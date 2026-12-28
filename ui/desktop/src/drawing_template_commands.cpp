@@ -138,7 +138,7 @@ void DesktopWorkspace::OnOpenTemplate() {
         }
         auto read = drawing::ReadTemplate(ToPath(PickedFile(file).ReadablePath()));
         if (!read) {
-            Refuse(tr("%1 was not opened. %2").arg(QFileInfo(file).fileName(), QString::fromStdString(read.error)));
+            Refuse(tr("%1 was not opened. %2").arg(NameWithEnding(file), QString::fromStdString(read.error)));
             return;
         }
         chosen = std::move(read.value);
@@ -223,7 +223,7 @@ void DesktopWorkspace::OnTitleBlock() {
         }
         auto read = drawing::ReadTitleBlockDxf(ToPath(PickedFile(file).ReadablePath()));
         if (!read) {
-            Refuse(tr("%1 was not opened. %2").arg(QFileInfo(file).fileName(), QString::fromStdString(read.error)));
+            Refuse(tr("%1 was not opened. %2").arg(NameWithEnding(file), QString::fromStdString(read.error)));
             return;
         }
         for (const auto& sheet : drawing_.Get().sheets) {

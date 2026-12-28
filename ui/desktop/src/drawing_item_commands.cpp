@@ -10,6 +10,7 @@
 #include "picked_file.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
 #include "spark3d/drawing/arrange.hpp"
+#include "spark3d/ui/files/picked_address.hpp"
 
 #include <QApplication>
 #include <QBuffer>
@@ -441,7 +442,7 @@ void DesktopWorkspace::OnInsertSheetPicture() {
     if (file.isEmpty()) {
         return;
     }
-    QFile source(file);
+    picked::File source(file);
     QImage image;
     if (source.open(QIODevice::ReadOnly)) {
         QImageReader reader(&source);
@@ -538,7 +539,7 @@ void DesktopWorkspace::EditCustomTable(int id) {
     });
     button("readTable", tr("Read CSV File..."), [this, &panel, table]() {
         const QString file = files::OpenFileName(this, tr("Read Table"), QString(), tr("Tables (*.csv *.txt)"));
-        QFile source(file);
+        picked::File source(file);
         if (file.isEmpty() || !source.open(QIODevice::ReadOnly)) {
             return;
         }

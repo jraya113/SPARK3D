@@ -269,6 +269,7 @@ target_include_directories(spark3d_ui_desktop
 target_link_libraries(spark3d_ui_desktop
     PUBLIC
         spark3d_compile_options
+        spark3d::ui_files
         spark3d::ui_icons
         spark3d::ui_help
         spark3d::ui_registry

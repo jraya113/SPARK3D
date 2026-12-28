@@ -1,4 +1,5 @@
 #include "picked_file.hpp"
+#include "spark3d/ui/files/picked_address.hpp"
 
 #include <gtest/gtest.h>
 
@@ -172,6 +173,29 @@ TEST_F(PickedFileTest, MessagesNameTheFileAndNotItsAddress) {
     const QString path = Path(QStringLiteral("bracket.stl"));
     EXPECT_FALSE(IsFileAddress(path));
     EXPECT_EQ(ShownFile(path), path);
+}
+
+// Android compares addresses letter by letter, and Qt gives brackets back as %28 and %29.
+TEST(PickedAddress, IsWrittenAsAndroidWritesIt) {
+    using spark3d::ui::picked::AsAndroidWrites;
+    const QString documents = QStringLiteral("content://com.android.externalstorage.documents/document/primary%3ADocuments%2F");
+    const QString address = documents + QStringLiteral("Part1%20(1).SPARK");
+    EXPECT_EQ(AsAndroidWrites(address), address);
+    EXPECT_EQ(AsAndroidWrites(documents + QStringLiteral("Part1%20%281%29.SPARK")), address);
+    EXPECT_EQ(AsAndroidWrites(documents + QStringLiteral("Part1 (1).SPARK")), address);
+    EXPECT_EQ(AsAndroidWrites(documents + QStringLiteral("100%25 Bob's.stl")), documents + QStringLiteral("100%25%20Bob's.stl"));
+    const QString inTree = QStringLiteral("content://app/tree/primary%3AParts/document/primary%3AParts%2F");
+    EXPECT_EQ(AsAndroidWrites(inTree + QStringLiteral("a%281%29.stl")), inTree + QStringLiteral("a(1).stl"));
+    // Not a document of Android's file window
+    for (const auto* other : {"content://mail/attachment/a%281%29.stl", "/parts/a%281%29.stl", "content://app/document"}) {
+        EXPECT_EQ(AsAndroidWrites(QString::fromLatin1(other)), QString::fromLatin1(other));
+    }
+}
+
+TEST(PickedAddress, MessagesShowAReadableName) {
+    const QString address = QStringLiteral("content://com.android.externalstorage.documents/document/primary%3ADocuments%2FPart1%20%281%29.SPARK");
+    EXPECT_EQ(ShownFile(address), QStringLiteral("Part1 (1).SPARK"));
+    EXPECT_EQ(ShownFile(QStringLiteral("content://app/document/primary%3Aa.stl")), QStringLiteral("a.stl"));
 }
 
 // Android numbers a name that is taken behind the ending.

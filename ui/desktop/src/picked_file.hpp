@@ -33,6 +33,9 @@ inline constexpr bool kCoreCanOpenPickedFiles = true;
 /// How a message names this file: a path stays whole, and an address becomes the name of its file.
 [[nodiscard]] QString ShownFile(const QString& file);
 
+/// The name of a picked file with its ending at the end, also where Android numbered it as "Part1.stl (1)".
+[[nodiscard]] QString NameWithEnding(const QString& file);
+
 /// A file that the user picked to open, at a path that the core can read.
 class PickedFile {
 public:

@@ -249,7 +249,7 @@ void DesktopWorkspace::OnPrintDrawings() {
             return;
         }
         const auto written = WritePickedFile(file, [&](const std::filesystem::path& path) {
-            return WriteSheetsPdf(all, QString::fromStdU16String(path.u16string()), QFileInfo(file).completeBaseName());
+            return WriteSheetsPdf(all, QString::fromStdU16String(path.u16string()), QFileInfo(NameWithEnding(file)).completeBaseName());
         });
         if (!written) {
             problems.prepend(QString::fromStdString(written.error));

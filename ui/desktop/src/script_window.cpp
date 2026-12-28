@@ -8,6 +8,7 @@
 
 #include "spark3d/services/automation/model_api.hpp"
 #include "spark3d/services/scripting/script_runner.hpp"
+#include "spark3d/ui/files/picked_address.hpp"
 
 #include <QCloseEvent>
 #include <QDialog>
@@ -220,13 +221,13 @@ void DesktopWorkspace::OnShowScripts() {
         if (path.isEmpty()) {
             return;
         }
-        QFile file(path);
+        picked::File file(path);
         if (!file.open(QIODevice::ReadOnly) || file.size() > kLargestScript) {
-            say(tr("Cannot open %1").arg(QFileInfo(path).fileName()), true);
+            say(tr("Cannot open %1").arg(NameWithEnding(path)), true);
             return;
         }
         editor->setPlainText(QString::fromUtf8(file.readAll()));
-        say(QFileInfo(path).fileName());
+        say(NameWithEnding(path));
     });
     connect(save, &QPushButton::clicked, &dialog, [&]() {
         QString path = files::SaveFileName(&dialog, tr("Save Script"), kCoreCanOpenPickedFiles ? QString() : tr("Script") + QStringLiteral(".js"), filter);
@@ -237,7 +238,7 @@ void DesktopWorkspace::OnShowScripts() {
             path += QStringLiteral(".js");
         }
         const bool saved = WritePickedText(path, editor->toPlainText().toUtf8()).ok;
-        say(saved ? tr("Saved %1").arg(QFileInfo(path).fileName()) : tr("Cannot write %1").arg(QFileInfo(path).fileName()), !saved);
+        say(saved ? tr("Saved %1").arg(NameWithEnding(path)) : tr("Cannot write %1").arg(NameWithEnding(path)), !saved);
     });
 
     std::unique_ptr<document::ICommandSession> copy;
