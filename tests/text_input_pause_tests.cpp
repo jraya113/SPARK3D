@@ -109,3 +109,27 @@ TEST_F(TextInputPauseTest, AWindowThatOpensInTheBackgroundDoesNotEndThePause) {
     QTest::qWait(800);
     EXPECT_EQ(told, nullptr);
 }
+
+TEST(RunWithoutKeyboardTest, AnOpenKeyboardClosesFirst) {
+    using spark3d::ui::tablet::RunWithoutKeyboard;
+    QObject receiver;
+    int runs = 0;
+    RunWithoutKeyboard(&receiver, [&]() { ++runs; }, false);
+    EXPECT_EQ(runs, 0);
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return runs == 1; }, 300));
+
+    RunWithoutKeyboard(&receiver, [&]() { ++runs; }, true);
+    QTest::qWait(400);
+    EXPECT_EQ(runs, 1);
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return runs == 2; }, 5000));
+}
+
+TEST(RunWithoutKeyboardTest, NothingRunsForAReceiverThatIsGone) {
+    int runs = 0;
+    {
+        QObject receiver;
+        spark3d::ui::tablet::RunWithoutKeyboard(&receiver, [&]() { ++runs; }, true);
+    }
+    QTest::qWait(1000);
+    EXPECT_EQ(runs, 0);
+}

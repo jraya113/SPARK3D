@@ -1,9 +1,12 @@
 #pragma once
 
 #include <QGuiApplication>
+#include <QInputMethod>
 #include <QObject>
 #include <QSet>
 #include <QTimer>
+
+#include <functional>
 
 namespace spark3d::ui::tablet {
 
@@ -32,5 +35,11 @@ private:
     QTimer drawn_;
     QSet<const QObject*> withSurface_; ///< Windows that were shown since the app was last in front
 };
+
+/// Runs `action` once the keyboard is closed, and never inside this call. An action that opens a window would
+/// otherwise need a surface while Android closes the keyboard, which asks for the text at that moment too.
+/// Nothing runs when `receiver` is gone by then.
+void RunWithoutKeyboard(QObject* receiver, const std::function<void()>& action,
+                        bool isOpen = QGuiApplication::inputMethod()->isVisible());
 
 } // namespace spark3d::ui::tablet

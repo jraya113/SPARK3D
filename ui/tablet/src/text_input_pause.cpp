@@ -16,6 +16,9 @@ constexpr std::chrono::milliseconds kUntilDrawn{500};
 /// Lists and hints can open while someone types. They are small and drawn at once.
 constexpr std::chrono::milliseconds kUntilHintDrawn{100};
 
+/// Android's animation takes about 0.3 s, and its keyboard asks for the text until then.
+constexpr std::chrono::milliseconds kUntilClosed{700};
+
 /// What QWindow says when its focus moves on. Qt passes it to the keyboard.
 void TellKeyboard(QObject* focus) {
     if (auto* window = QGuiApplication::focusWindow()) {
@@ -74,6 +77,13 @@ void TextInputPause::Resume() {
         paused_ = false;
         TellKeyboard(QGuiApplication::focusObject());
     }
+}
+
+void RunWithoutKeyboard(QObject* receiver, const std::function<void()>& action, bool isOpen) {
+    if (isOpen) {
+        QGuiApplication::inputMethod()->hide();
+    }
+    QTimer::singleShot(isOpen ? kUntilClosed : std::chrono::milliseconds{0}, receiver, action);
 }
 
 } // namespace spark3d::ui::tablet
