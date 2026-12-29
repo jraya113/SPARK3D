@@ -70,6 +70,8 @@ void DesktopWorkspace::BuildPartTab() {
                                   tr("Suggests shapes that join faces and go around other bodies"))})}},
              {tr("Modify"),
               {large(CommandItem("holeButton", tr("Hole"), "model.hole", tr("Drills into a flat face, or at the points of a sketch"))),
+               large(CommandItem("pressPullButton", tr("Press Pull"), "model.press_pull",
+                                 tr("Pulls a face, and changes the size that it comes from"))),
                large(CommandItem("filletButton", tr("Fillet"), "model.fillet", tr("Rounds edges"))),
                small({CommandItem("chamferButton", tr("Chamfer"), "model.chamfer", tr("Bevels edges")),
                       CommandItem("shellButton", tr("Shell"), "model.shell", tr("Hollows a body out, open at the picked faces")),

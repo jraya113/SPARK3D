@@ -42,6 +42,10 @@ void Drop(FeatureNode& f, std::initializer_list<const char*> names) {
 
 bool FeatureForm::AddInputs() {
     using Type = FeatureType;
+    if (pull_) {
+        PressPullInputs();
+        return true;
+    }
     switch (start_.type) {
     case Type::ExtrudeSketch: Extrude(); return true;
     case Type::RevolveSketch: Revolve(); return true;
