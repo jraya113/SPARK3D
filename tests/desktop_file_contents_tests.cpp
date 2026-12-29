@@ -1,5 +1,6 @@
 // One file that holds parts, assemblies, drawings and presentations
 #include "desktop_test_fixture.hpp"
+#include "picked_file.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/file_contents.hpp"
@@ -255,6 +256,30 @@ TEST_F(DesktopFileContentsTest, SaveAsTakesTheWholeFileAlong) {
     PickFile(At("copy.SPARK"));
     Run("file.save_as");
     EXPECT_EQ(spark3d::package::DocumentsIn(At("copy.SPARK").toStdString()).size(), 1U) << Error();
+}
+
+TEST_F(DesktopFileContentsTest, ATabletKeepsThePartsInAPickedFile) {
+    using namespace spark3d;
+    MakePump();
+    const QString file = At("pump.SPARK");
+    // A tablet opens and saves a copy, and brings that back.
+    document::ComponentLibrary library;
+    DocumentSession other;
+    {
+        const ui::desktop::PickedFile picked(file, false);
+        const auto state = document::LoadDocument(picked.ReadablePath().toStdString(), &library);
+        ASSERT_TRUE(state) << state.error;
+        ASSERT_TRUE(other.LoadState(state.value).ok);
+    }
+    const auto saved = ui::desktop::WritePickedFile(
+        file, [&](const std::filesystem::path& path) { return document::SaveDocument(other.ExportState(), path); }, false);
+    ASSERT_TRUE(saved) << saved.error;
+    const auto contents = document::ListContents(file.toStdString());
+    ASSERT_TRUE(contents) << contents.error;
+    ASSERT_GE(contents.value.size(), 2U);
+    EXPECT_TRUE(contents.value.front().links.empty()) << contents.value.front().links.front();
+    EXPECT_EQ(contents.value.back().usedBy.size(), 1U) << "the assembly still uses the part in its file";
+    EXPECT_NEAR(SavedVolume(file), 5000.0, 1e-6);
 }
 
 TEST_F(DesktopFileContentsTest, SavingTheAssemblySavesItsChangedParts) {
