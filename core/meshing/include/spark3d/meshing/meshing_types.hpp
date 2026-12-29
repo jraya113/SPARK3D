@@ -40,6 +40,8 @@ struct VolumeMeshOptions {
     std::vector<FaceMeshSize> faceSizes;
     /// The largest edge length at a place, for elements that grow away from something. Optional.
     std::function<double(const kernel::Vec3&)> sizeAt;
+    /// Gets the lines that Gmsh writes, after it is done. Optional.
+    std::function<void(const std::string&)> onLog;
 };
 
 struct MeshStats {

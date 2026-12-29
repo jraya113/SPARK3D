@@ -26,6 +26,9 @@ struct RunRequest {
     std::function<void(RunStage)> onStage;   // Called from the thread of the run
     std::function<void(int done, int most)> onIteration; // The same, in a flow study
     std::function<void(int microseconds)> onTime; // The same: how much of an impact is calculated
+    /// The lines that Gmsh and the solvers write. Called from the thread of the run. Those of Gmsh
+    /// come when it is done with a body.
+    std::function<void(const std::string& line)> onLog;
     std::atomic<bool>* cancel = nullptr;
     std::atomic<bool>* enough = nullptr;     // Ends an impact early, and keeps what was found until then
 };
@@ -42,6 +45,9 @@ struct RunRequest {
 /// Takes seconds to minutes. A cancelled run fails with an empty error. Meshing cannot be
 /// interrupted, so cancelling takes effect after it.
 [[nodiscard]] kernel::Result<StudyResult> RunStudy(const RunRequest& request);
+/// The input file for CalculiX that RunStudy would solve, for another program or for a look at it.
+/// Not for flow, warping, impact and cooling studies, which have no such file.
+[[nodiscard]] kernel::Result<std::string> WriteSolverInput(const RunRequest& request);
 /// The part of RunStudy for flow studies. It uses OpenFOAM.
 [[nodiscard]] kernel::Result<StudyResult> RunFlow(const RunRequest& request);
 /// The part of RunStudy for cooling studies. It needs no other program.

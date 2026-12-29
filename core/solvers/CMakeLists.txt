@@ -1,4 +1,5 @@
 add_library(spark3d_solvers STATIC
+    src/solver_backend.cpp
     src/solver_runner.cpp
 )
 add_library(spark3d::solvers ALIAS spark3d_solvers)

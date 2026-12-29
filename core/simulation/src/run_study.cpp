@@ -4,7 +4,7 @@
 #include "spark3d/kernel/small_holes.hpp"
 #include "spark3d/meshing/gmsh_mesher.hpp"
 #include "spark3d/simulation/deck.hpp"
-#include "spark3d/solvers/solver_runner.hpp"
+#include "spark3d/solvers/solver_backend.hpp"
 #include "impact.hpp"
 #include "integrate.hpp"
 #include "print_warping.hpp"
@@ -133,6 +133,7 @@ kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, std::ve
             }
         }
         options.sizeAt = SizeAroundSpots(request.study);
+        options.onLog = request.onLog;
         auto mesh = meshing::GmshMesher::MeshSolid(shape, options);
         if (!mesh) {
             mesh.error = bodies.size() > 1 ? name + ": " + mesh.error : mesh.error;
@@ -351,12 +352,7 @@ void AddWarpingWarnings(StudyResult& result) {
 } // namespace
 
 bool SolverIsInstalled() {
-#ifdef _WIN32
-    return !solvers::SolverRunner::FindExecutable("ccx.exe").empty() ||
-           !solvers::SolverRunner::FindExecutable("ccx_static.exe").empty();
-#else
-    return !solvers::SolverRunner::FindExecutable("ccx").empty();
-#endif
+    return solvers::SolverRegistry::Standard().Find(solvers::kCalculixId)->IsInstalled();
 }
 
 double AutomaticElementSize(const kernel::Shape& shape) {
@@ -377,9 +373,51 @@ double AutomaticElementSize(const kernel::Shape& shape) {
 
 namespace {
 
+/// Finds the faces of the study in the mesh of all parts. Uses both arguments for as long as it is used.
+FaceLookup LookupIn(const RunRequest& request, const std::vector<MeshPart>& parts) {
+    return [&request, &parts](std::string_view key) {
+        const auto it = request.faceIndices.find(std::string(key));
+        if (it == request.faceIndices.end() || it->second < 0) {
+            return -1;
+        }
+        const auto body = BodyAndFace(request.study, key).bodyId;
+        const auto part = std::find_if(parts.begin(), parts.end(), [&body](const MeshPart& p) { return p.bodyId == body; });
+        return part == parts.end() ? -1 : it->second + static_cast<int>(part->faces.begin);
+    };
+}
+
+kernel::Result<std::string> SolverInput(RunRequest request) {
+    using Out = kernel::Result<std::string>;
+    request.study = WithoutSuppressed(std::move(request.study));
+    const auto kind = request.study.kind;
+    if (kind == StudyKind::Flow || kind == StudyKind::Warping || kind == StudyKind::Impact || kind == StudyKind::Cooling) {
+        return Out::Failure(std::string(TitleOf(kind)) + " studies have no input file for CalculiX");
+    }
+    if (auto missing = MissingInput(request.study); !missing.empty()) {
+        return Out::Failure(std::move(missing));
+    }
+    if (BodiesOf(request.study).size() != request.others.size() + 1) {
+        return Out::Failure("One of the bodies of the study no longer exists");
+    }
+    if (request.study.leftOutHoles > 0.0) {
+        if (auto reason = LeaveOutHoles(request); !reason.empty()) {
+            return Out::Failure(std::move(reason));
+        }
+    }
+    std::vector<MeshPart> parts;
+    const auto mesh = MeshParts(request, parts);
+    if (!mesh) {
+        return Out::Failure(mesh.error);
+    }
+    auto deck = BuildDeck(request.study, mesh.value, LookupIn(request, parts), parts);
+    return deck ? Out::Success(std::move(deck.value.text)) : Out::Failure(std::move(deck.error));
+}
+
 kernel::Result<StudyResult> Solve(const RunRequest& given) {
     using Out = kernel::Result<StudyResult>;
     RunRequest request = given;
+    request.study = WithoutSuppressed(std::move(request.study));
+    const Study asked = request.study; // Before small holes are left out
     const auto started = std::chrono::steady_clock::now();
     const auto stage = [&request](RunStage s) {
         if (request.onStage) {
@@ -412,15 +450,7 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
     }
     std::vector<MeshPart> parts;
     auto mesh = MeshParts(request, parts);
-    const auto lookup = [&request, &parts](std::string_view key) {
-        const auto it = request.faceIndices.find(std::string(key));
-        if (it == request.faceIndices.end() || it->second < 0) {
-            return -1;
-        }
-        const auto body = BodyAndFace(request.study, key).bodyId;
-        const auto part = std::find_if(parts.begin(), parts.end(), [&body](const MeshPart& p) { return p.bodyId == body; });
-        return part == parts.end() ? -1 : it->second + static_cast<int>(part->faces.begin);
-    };
+    const auto lookup = LookupIn(request, parts);
     if (!mesh) {
         return Out::Failure(mesh.error);
     }
@@ -433,7 +463,7 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
         if (!warped) {
             return warped;
         }
-        warped.value.study = given.study;
+        warped.value.study = asked;
         AddWarpingWarnings(warped.value);
         warped.value.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
         return warped;
@@ -450,7 +480,7 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
             return Out::Failure(found.error);
         }
         StudyResult result;
-        result.study = given.study;
+        result.study = asked;
         result.mesh = std::move(mesh.value);
         result.steps = std::move(found.value.steps);
         result.impact = std::move(found.value.impact);
@@ -476,15 +506,16 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
         deck.value.text.clear();
         deck.value.text.shrink_to_fit();
     }
-    solvers::CalculixJob job;
-    job.jobName = kJob;
+    solvers::SolverJob job;
+    job.name = kJob;
     job.workDir = folder.Path();
-    job.ccxExecutable = request.solver;
+    job.executable = request.solver;
     job.cancelToken = request.cancel;
+    job.onLogLine = request.onLog;
     if (request.study.kind == StudyKind::Vibration || request.study.kind == StudyKind::Buckling) {
         job.threads = 1; // CalculiX 2.21 now and then finds wrong shapes with more.
     }
-    const auto run = solvers::SolverRunner::RunCalculix(job);
+    const auto run = solvers::SolverRegistry::Standard().Run(solvers::kCalculixId, job);
     if (run.cancelled) {
         return Out::Failure({});
     }
@@ -516,7 +547,7 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
         }
     }
     StudyResult result;
-    result.study = given.study;
+    result.study = asked;
     result.mesh = std::move(mesh.value);
     result.steps = std::move(steps.value);
     result.parts = parts; // `lookup` still needs them.
@@ -546,6 +577,14 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
         return Solve(given);
     } catch (const std::bad_alloc&) {
         return kernel::Result<StudyResult>::Failure("The calculation needs more memory than there is. Choose larger elements");
+    }
+}
+
+kernel::Result<std::string> WriteSolverInput(const RunRequest& request) {
+    try {
+        return SolverInput(request);
+    } catch (const std::bad_alloc&) {
+        return kernel::Result<std::string>::Failure("The input needs more memory than there is. Choose larger elements");
     }
 }
 

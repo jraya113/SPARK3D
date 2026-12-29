@@ -174,6 +174,35 @@ private:
     std::lock_guard<std::mutex> lock_;
 };
 
+/// Collects what Gmsh writes and passes it on at the end, also when Gmsh fails. Must end before the session.
+class GmshLog {
+public:
+    explicit GmshLog(const std::function<void(const std::string&)>& receiver) : receiver_(receiver) {
+        if (receiver_) {
+            gmsh::logger::start();
+        }
+    }
+    ~GmshLog() {
+        if (!receiver_) {
+            return;
+        }
+        try {
+            std::vector<std::string> lines;
+            gmsh::logger::get(lines);
+            gmsh::logger::stop();
+            for (const auto& line : lines) {
+                receiver_(line);
+            }
+        } catch (...) { // A log must not hide the result of the mesh, and a destructor must not throw.
+        }
+    }
+    GmshLog(const GmshLog&) = delete;
+    GmshLog& operator=(const GmshLog&) = delete;
+
+private:
+    const std::function<void(const std::string&)>& receiver_;
+};
+
 /// The Gmsh surface of every face, in the order of the faces of the solid. 0 where there is none.
 struct ImportedModel {
     std::vector<int> faceTags;
@@ -526,6 +555,7 @@ kernel::Result<VolumeMesh> GmshMesher::MeshSolid(const kernel::Shape& shape, con
     }
     try {
         GmshSession session;
+        const GmshLog log(options.onLog);
         gmsh::model::add("spark3d_mesh");
         const auto model = ImportShape(occt, smallest);
         if (!model || model->volumeTags.empty()) {

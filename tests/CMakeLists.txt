@@ -1055,8 +1055,23 @@ if(TARGET spark3d::meshing)
     gtest_discover_tests(spark3d_meshing_tests DISCOVERY_TIMEOUT 60)
 endif()
 
+if(TARGET spark3d::solvers)
+    add_executable(spark3d_solver_tests
+        solver_backend_tests.cpp
+    )
+    target_link_libraries(spark3d_solver_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::solvers
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_solver_tests DISCOVERY_TIMEOUT 60)
+endif()
+
 add_executable(spark3d_study_tests
     printing_tests.cpp
+    readiness_tests.cpp
     study_tests.cpp
 )
 target_link_libraries(spark3d_study_tests
@@ -1075,6 +1090,7 @@ if(TARGET spark3d::simulation_run)
         impact_tests.cpp
         optimize_shape_tests.cpp
         simulation_tests.cpp
+        study_run_tests.cpp
     )
     target_include_directories(spark3d_simulation_tests PRIVATE ${CMAKE_SOURCE_DIR}/core/simulation/src) # For the air solver alone
     target_link_libraries(spark3d_simulation_tests
@@ -1088,6 +1104,24 @@ if(TARGET spark3d::simulation_run)
     # Lets the tests find the solvers that scripts/setup_tools.ps1 installed.
     gtest_discover_tests(spark3d_simulation_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+    )
+endif()
+
+# Compares studies with textbook answers and prints how far off they are. scripts/run_simulation_benchmarks.py
+# runs it alone. Its tests are never skipped: without CalculiX they fail.
+if(TARGET spark3d::simulation_run AND TARGET spark3d::document)
+    add_executable(spark3d_simulation_benchmarks
+        simulation_benchmarks.cpp
+    )
+    target_link_libraries(spark3d_simulation_benchmarks
+        PRIVATE
+            spark3d_compile_options
+            spark3d::document
+            spark3d::simulation_run
+            GTest::gtest
+    )
+    gtest_discover_tests(spark3d_simulation_benchmarks DISCOVERY_TIMEOUT 60
+        PROPERTIES LABELS benchmark ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
     )
 endif()
 

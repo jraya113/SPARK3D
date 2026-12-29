@@ -3,7 +3,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/simulation/flow_case.hpp"
 #include "spark3d/simulation/flow_space.hpp"
-#include "spark3d/solvers/solver_runner.hpp"
+#include "spark3d/solvers/solver_backend.hpp"
 #include "vec.hpp"
 #include "work_folder.hpp"
 
@@ -165,11 +165,7 @@ std::string ReasonIn(const std::string& log) {
 } // namespace
 
 bool FlowSolverIsInstalled() {
-#ifdef _WIN32
-    return !solvers::SolverRunner::FindExecutable("simpleFoam.exe").empty();
-#else
-    return !solvers::SolverRunner::FindExecutable("simpleFoam").empty();
-#endif
+    return solvers::SolverRegistry::Standard().Find(solvers::kOpenFoamId)->IsInstalled();
 }
 
 kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
@@ -181,7 +177,7 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
         }
     };
     const auto cancelled = [&request]() { return request.cancel && request.cancel->load(); };
-    const Study& study = request.study;
+    const Study study = WithoutSuppressed(request.study);
     if (auto missing = MissingInput(study); !missing.empty()) {
         return Out::Failure(std::move(missing));
     }
@@ -307,11 +303,14 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
     bool swings = false;
     std::vector<FlowTotals> seen;
     int same = 0;
-    solvers::OpenFoamJob job;
-    job.caseDir = folder.Path();
-    job.openFoamBinDir = request.solver.empty() ? std::filesystem::path{} : request.solver.parent_path();
+    solvers::SolverJob job;
+    job.workDir = folder.Path();
+    job.executable = request.solver;
     job.cancelToken = &stop;
     job.onLogLine = [&](const std::string& line) {
+        if (request.onLog) {
+            request.onLog(line);
+        }
         if (cancelled()) {
             stop = true;
             return;
@@ -341,7 +340,7 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
             stop = true;
         }
     };
-    const auto run = solvers::SolverRunner::RunOpenFoam(job);
+    const auto run = solvers::SolverRegistry::Standard().Run(solvers::kOpenFoamId, job);
     if (cancelled()) {
         return Out::Failure({});
     }

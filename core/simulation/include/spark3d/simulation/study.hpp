@@ -3,6 +3,7 @@
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/simulation/printing.hpp"
+#include "spark3d/simulation/probe.hpp"
 
 #include <array>
 #include <optional>
@@ -76,6 +77,7 @@ struct Support {
     bool holdsTurning = false;
     /// Displacement only, in mm. An axis without a value is free.
     std::array<std::optional<double>, 3> displacement;
+    bool suppressed = false; // Stays in the study, but the calculation leaves it out
 
     friend bool operator==(const Support&, const Support&) = default;
 };
@@ -149,6 +151,7 @@ struct Load {
     // Only for a speed
     bool hitsFloor = false; // All parts fall on a hard, flat floor that lies across the direction
     double friction = 0.3;  // On that floor
+    bool suppressed = false; // Stays in the study, but the calculation leaves it out
 
     friend bool operator==(const Load& a, const Load& b);
 };
@@ -189,6 +192,7 @@ struct Study {
     Printing printing;
     std::vector<Support> supports;
     std::vector<Load> loads;
+    std::vector<Probe> probes; // They do not change the results
     double elementSize = 0.0; // mm. 0 picks one that suits the size of the body
     std::vector<LocalSize> localSizes;
     double leftOutHoles = 0.0;     // mm. Holes up to this size are filled before the study is solved. Not for flows
@@ -259,6 +263,9 @@ void SetBodies(Study& study, const std::vector<std::string>& bodyIds);
 
 /// True for studies whose results depend on how the body is printed.
 [[nodiscard]] bool UsesPrinting(StudyKind kind);
+
+/// The study as it is calculated: without the supports and loads that are suppressed.
+[[nodiscard]] Study WithoutSuppressed(Study study);
 
 /// What is still missing before the study can run, in words for the user. Empty when it is ready.
 [[nodiscard]] std::string MissingInput(const Study& study);

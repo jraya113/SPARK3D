@@ -101,7 +101,8 @@ bool operator==(const Load& a, const Load& b) {
     const auto same = [](const kernel::Vec3& u, const kernel::Vec3& v) { return u.x == v.x && u.y == v.y && u.z == v.z; };
     return a.id == b.id && a.name == b.name && a.kind == b.kind && a.faceIds == b.faceIds && a.magnitude == b.magnitude &&
            a.along == b.along && same(a.direction, b.direction) && a.ambient == b.ambient &&
-           same(a.at, b.at) && a.diameter == b.diameter && a.bodyId == b.bodyId && a.hitsFloor == b.hitsFloor && a.friction == b.friction;
+           same(a.at, b.at) && a.diameter == b.diameter && a.bodyId == b.bodyId && a.hitsFloor == b.hitsFloor && a.friction == b.friction &&
+           a.suppressed == b.suppressed;
 }
 
 bool operator==(const Surroundings& a, const Surroundings& b) {
@@ -425,6 +426,7 @@ void SetBodies(Study& study, const std::vector<std::string>& bodyIds) {
     for (auto& s : study.supports) {
         rename(s.faceIds);
     }
+    std::erase_if(study.probes, [&stays](const Probe& p) { return !stays(p.bodyId); });
     for (auto& l : study.loads) {
         rename(l.faceIds);
         if (!stays(l.bodyId)) {
@@ -464,7 +466,14 @@ std::string MissingInMaterial(const Study& study, const Material& m) {
 
 } // namespace
 
-std::string MissingInput(const Study& study) {
+Study WithoutSuppressed(Study study) {
+    std::erase_if(study.supports, [](const Support& s) { return s.suppressed; });
+    std::erase_if(study.loads, [](const Load& l) { return l.suppressed; });
+    return study;
+}
+
+std::string MissingInput(const Study& given) {
+    const Study study = WithoutSuppressed(given);
     const Material& m = study.material;
     const bool moves = study.kind != StudyKind::Heat;
     const bool warm = study.kind == StudyKind::Heat || study.kind == StudyKind::HeatStress;

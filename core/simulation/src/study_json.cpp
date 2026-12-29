@@ -16,7 +16,9 @@ namespace {
 
 using nlohmann::json;
 
-constexpr int kVersion = 1;
+// Version 2 has suppressed supports and loads. An earlier SPARK3D would calculate with them, so it
+// must not open such a study. All others are still saved as version 1.
+constexpr int kVersion = 2;
 
 template <typename Enum>
 struct NamedValue {
@@ -192,6 +194,9 @@ json Write(const Study& s) {
             }
             j["move"] = std::move(move);
         }
+        if (support.suppressed) {
+            j["suppressed"] = true;
+        }
         supports.push_back(std::move(j));
     }
     json loads = json::array();
@@ -214,6 +219,9 @@ json Write(const Study& s) {
         if (load.hitsFloor) {
             loads.back()["hitsFloor"] = true;
             loads.back()["friction"] = load.friction;
+        }
+        if (load.suppressed) {
+            loads.back()["suppressed"] = true;
         }
     }
     json sizes = json::array();
@@ -245,6 +253,13 @@ json Write(const Study& s) {
     }
     if (!s.rocketId.empty()) {
         out["rocket"] = s.rocketId;
+    }
+    if (!s.probes.empty()) {
+        json probes = json::array();
+        for (const auto& p : s.probes) {
+            probes.push_back({{"id", p.id}, {"name", p.name}, {"body", p.bodyId}, {"at", {p.at.x, p.at.y, p.at.z}}});
+        }
+        out["probes"] = std::move(probes);
     }
     if (s.largeMovement) {
         out["largeMovement"] = true;
@@ -299,6 +314,7 @@ Study ReadStudy(const json& j) {
                 }
             }
         }
+        support.suppressed = entry.value("suppressed", false);
         s.supports.push_back(std::move(support));
     }
     for (const auto& entry : j.at("loads")) {
@@ -322,6 +338,7 @@ Study ReadStudy(const json& j) {
         if (load.hitsFloor) {
             load.friction = std::max(0.0, Number(entry.at("friction")));
         }
+        load.suppressed = entry.value("suppressed", false);
         s.loads.push_back(std::move(load));
     }
     s.elementSize = std::max(0.0, Number(j.at("elementSize")));
@@ -345,6 +362,13 @@ Study ReadStudy(const json& j) {
         const auto& air = j.at("air");
         const auto& up = air.at("up");
         s.air = {std::max(-273.15, Number(air.at("celsius"))), {Number(up.at(0)), Number(up.at(1)), Number(up.at(2))}, std::clamp(Number(air.at("emissivity")), 0.0, 1.0), Number(air.at("limit"))};
+    }
+    if (j.contains("probes")) {
+        for (const auto& entry : j.at("probes")) {
+            const auto& at = entry.at("at");
+            s.probes.push_back({package::WholeNumber(entry.at("id")), entry.at("name").get<std::string>(), entry.at("body").get<std::string>(),
+                                {Number(at.at(0)), Number(at.at(1)), Number(at.at(2))}});
+        }
     }
     s.rocketId = j.value("rocket", std::string());
     s.largeMovement = j.value("largeMovement", false);
@@ -376,10 +400,14 @@ Study ReadStudy(const json& j) {
 
 std::string Serialize(const StudyBook& book) {
     json studies = json::array();
+    int version = 1;
     for (const auto& study : book.studies) {
         studies.push_back(Write(study));
+        if (WithoutSuppressed(study) != study) {
+            version = kVersion;
+        }
     }
-    return json{{"version", kVersion}, {"active", book.active}, {"nextId", book.nextId}, {"studies", std::move(studies)}}.dump();
+    return json{{"version", version}, {"active", book.active}, {"nextId", book.nextId}, {"studies", std::move(studies)}}.dump();
 }
 
 kernel::Result<StudyBook> Parse(std::string_view text) {
@@ -405,6 +433,9 @@ kernel::Result<StudyBook> Parse(std::string_view text) {
             }
             for (const auto& l : study.localSizes) {
                 book.nextId = std::max(book.nextId, l.id + 1);
+            }
+            for (const auto& p : study.probes) {
+                book.nextId = std::max(book.nextId, p.id + 1);
             }
             for (const auto& c : study.contacts) {
                 book.nextId = std::max(book.nextId, c.id + 1);

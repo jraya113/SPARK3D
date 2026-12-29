@@ -237,7 +237,7 @@ kernel::Result<StudyResult> RunCooling(const RunRequest& request) {
             request.onStage(s);
         }
     };
-    const Study& study = request.study;
+    const Study study = WithoutSuppressed(request.study);
     if (auto missing = MissingInput(study); !missing.empty()) {
         return Out::Failure(std::move(missing));
     }

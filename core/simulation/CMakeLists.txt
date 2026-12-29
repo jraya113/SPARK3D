@@ -4,6 +4,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(spark3d_simulation STATIC
     src/infill_plan.cpp
     src/printing.cpp
+    src/readiness.cpp
     src/stiffness.hpp
     src/study.cpp
     src/study_json.cpp
@@ -60,6 +61,7 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/print_mesh.cpp
         src/print_warping.cpp
         src/print_warping.hpp
+        src/probe_reading.cpp
         src/recovery.cpp
         src/recovery.hpp
         src/report.cpp

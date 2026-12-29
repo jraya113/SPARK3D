@@ -344,7 +344,7 @@ namespace {
 kernel::Result<LighterShapes> FindShapes(const RunRequest& request, const ShapeOptions& options) {
     using Out = kernel::Result<LighterShapes>;
     const auto cancelled = [&request]() { return request.cancel != nullptr && request.cancel->load(); };
-    Study study = request.study;
+    Study study = WithoutSuppressed(request.study);
     if (study.kind != StudyKind::Stress) {
         return Out::Failure("Only a stress study can lead to a lighter shape");
     }

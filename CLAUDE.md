@@ -127,7 +127,7 @@ When refactoring existing code:
 | `/core/recognition` | Feature recognition on imported solids, design history, solid comparison | Headless; zero Qt headers |
 | `/core/io` | STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF | Headless; zero Qt headers |
 | `/core/meshing` | Gmsh C++ bridge | Headless; zero Qt headers |
-| `/core/solvers` | Out-of-process CalculiX & OpenFOAM runners | Headless; zero Qt headers |
+| `/core/solvers` | Out-of-process CalculiX & OpenFOAM runners behind `ISolverBackend`; a new solver is a class of its own in `SolverRegistry` | Headless; zero Qt headers |
 | `/core/simulation` | FEA/CFD studies: loads, supports, solver decks, results, and reports | Headless; zero Qt headers |
 | `/core/electronics` | Electronic devices, KiCad boards, AVR/ESP32/Pico/Pi/PLC simulation & wiring | Headless; zero Qt headers |
 | `/core/aircraft` | Airfoils, wings, flow5 aerodynamics, drone frames, electric propulsion, flight | Headless; zero Qt headers |

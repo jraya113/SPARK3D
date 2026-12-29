@@ -1,6 +1,6 @@
 #include "print_warping.hpp"
 
-#include "spark3d/solvers/solver_runner.hpp"
+#include "spark3d/solvers/solver_backend.hpp"
 #include "stiffness.hpp"
 #include "vec.hpp"
 #include "work_folder.hpp"
@@ -583,12 +583,13 @@ private:
                 return "The input for CalculiX could not be written. The disk may be full";
             }
         }
-        solvers::CalculixJob job;
-        job.jobName = kJob;
+        solvers::SolverJob job;
+        job.name = kJob;
         job.workDir = folder_.Path();
-        job.ccxExecutable = request_.solver;
+        job.executable = request_.solver;
         job.cancelToken = request_.cancel;
-        const auto run = solvers::SolverRunner::RunCalculix(job);
+        job.onLogLine = request_.onLog;
+        const auto run = solvers::SolverRegistry::Standard().Run(solvers::kCalculixId, job);
         if (run.cancelled) {
             return {};
         }
