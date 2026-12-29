@@ -1,4 +1,6 @@
 // The command search, Enter to repeat, and the sizes in the status bar.
+#include "command_catalog.hpp"
+#include "command_search.hpp"
 #include "desktop_test_fixture.hpp"
 #include "live_readout.hpp"
 #include "spark3d/ui/shell/command_matching.hpp"
@@ -102,6 +104,34 @@ TEST_F(DesktopQuickTest, EveryCommandWithOtherWordsExists) {
     for (const auto label : spark3d::ui::shell::CommandsWithOtherWords()) {
         EXPECT_TRUE(labels.contains(std::string(label))) << label;
     }
+}
+
+TEST_F(DesktopQuickTest, SearchFollowsCommandsThatComeAndGo) {
+    using namespace spark3d::ui::desktop;
+    const CatalogCommand drill{"plugin.holes.drill", "Bolt Circle", "Plugins", "hole", CommandPlace::Model, {}};
+    CommandCatalog catalog;
+    QWidget window;
+    QLineEdit field(&window);
+    CommandSearch search(
+        field, [&catalog]() { return &catalog; }, [](const CatalogCommand&) { return SearchContext(); },
+        [](const CatalogCommand&) { return QString(); }, &window);
+    QString chosen;
+    QObject::connect(&search, &CommandSearch::Chosen, &window, [&chosen](const QString& id) { chosen = id; });
+
+    field.setText(QStringLiteral("bolt circle"));
+    QTest::keyClick(&field, Qt::Key_Return);
+    EXPECT_TRUE(chosen.isEmpty());
+
+    catalog.Add(drill);
+    field.setText(QStringLiteral("bolt circl"));
+    catalog = CommandCatalog(); // Gone while the list still shows it
+    QTest::keyClick(&field, Qt::Key_Return);
+    EXPECT_TRUE(chosen.isEmpty());
+
+    catalog.Add(drill);
+    field.setText(QStringLiteral("bolt circle"));
+    QTest::keyClick(&field, Qt::Key_Return);
+    EXPECT_EQ(chosen, drill.id);
 }
 
 TEST_F(DesktopQuickTest, ArrowKeysMarkAnotherCommand) {
