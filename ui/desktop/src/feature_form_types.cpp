@@ -171,6 +171,16 @@ bool FeatureForm::AddInputs() {
     case Type::SnapFit: SnapFit(); return true;
     case Type::Lip: Lip(); return true;
     case Type::Rest: Rest(); return true;
+    case Type::Teardrop:
+    case Type::Knurl:
+    case Type::Lightening:
+    case Type::BoltPocket:
+    case Type::TwistLock:
+    case Type::EdgeJoint:
+    case Type::BodyJoint:
+    case Type::PrintHinge:
+    case Type::SplitForBed:
+    case Type::FitCoupon: return PrintInputs();
     case Type::MoldedPart: MoldedPart(); return true;
     case Type::EditFaces: EditFaces(); return true;
     case Type::MoldedElement: MoldedElement(); return true;

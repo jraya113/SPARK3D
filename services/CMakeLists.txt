@@ -1,4 +1,5 @@
 add_subdirectory(voice)
+add_subdirectory(plugins)
 
 # Commands that draw sketches need the constraint solver, which the first configuration of a build
 # folder does not have yet.

@@ -53,10 +53,11 @@ struct LibraryItem {
     std::string family;
     std::string size;
     double length = 0.0; // In the unit of the family. 0 without a length
+    bool modeledThread = false; // Cut into the solid. Otherwise the thread is only shown
 };
 
 /// How an assembly names a part of the library where it would name a file otherwise, such as
-/// "library:iso-4017?size=M8&length=30".
+/// "library:iso-4017?size=M8&length=30". "&thread=modeled" follows when the thread is cut.
 [[nodiscard]] std::string LibraryKey(const LibraryItem& item);
 [[nodiscard]] bool IsLibraryKey(std::string_view text);
 /// Empty when the text is not a key. The family and the size may still be unknown.
@@ -68,18 +69,31 @@ struct LibraryItem {
 /// "Hex head screw ISO 4017 M8 x 30". Falls back to the ID for a family that is not known.
 [[nodiscard]] std::string LibraryPartName(const LibraryItem& item);
 
-/// The thread on the shank of a screw or a rod, from its lower end. All sizes are in mm.
+/// The key of the same part to order: how its thread is made in the model does not matter there.
+[[nodiscard]] std::string OrderKey(std::string_view key);
+
+/// The thread on the shank of a screw or a rod, from its lower end, or in a nut. All sizes are in mm.
 struct PartThread {
-    double diameter = 0.0;
+    double diameter = 0.0; // The outside of the thread
     double pitch = 0.0;
     double length = 0.0; // Without the chamfer at the end. 0 when it covers the whole shank
     bool inch = false;
+    bool forWood = false; // The thread of a lag screw, only good enough to look at
 };
-/// Empty for a part without a thread that goes into a nut, and for nuts themselves.
+/// Empty for a part without a thread, and for nuts.
 [[nodiscard]] std::optional<PartThread> ThreadOfPart(const LibraryItem& item);
+/// The one in a nut, over the whole of its hole. Empty for everything else.
+[[nodiscard]] std::optional<PartThread> ThreadOfNut(const LibraryItem& item);
+
+/// Whether `modeledThread` makes a difference.
+[[nodiscard]] bool CanCutThread(const LibraryItem& item);
+
+/// The narrow hole of a nut before its thread is cut. Without a cut thread, the hole is as wide as the screw.
+[[nodiscard]] double CoreOfNut(double diameter, double pitch);
 
 /// Heads, washers, nuts and rings stand on Z = 0, and shanks and pins go down from there. Steel
-/// starts at Z = 0 and goes up. Threads are not modeled.
-[[nodiscard]] kernel::Result<kernel::Shape> MakeLibraryPart(const LibraryItem& item);
+/// starts at Z = 0 and goes up. With a modeled thread, `cut` gets what became of the faces and edges
+/// of the part without it.
+[[nodiscard]] kernel::Result<kernel::Shape> MakeLibraryPart(const LibraryItem& item, kernel::TopologyHistory* cut = nullptr);
 
 } // namespace spark3d::generators

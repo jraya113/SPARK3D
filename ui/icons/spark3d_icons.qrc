@@ -22,6 +22,16 @@
         <file>svg/intersection-curve.svg</file>
         <file>svg/bridge-curve.svg</file>
         <file>svg/rest.svg</file>
+        <file>svg/teardrop.svg</file>
+        <file>svg/lightening.svg</file>
+        <file>svg/knurl.svg</file>
+        <file>svg/edge-joint.svg</file>
+        <file>svg/body-joint.svg</file>
+        <file>svg/twist-lock.svg</file>
+        <file>svg/bolt-pocket.svg</file>
+        <file>svg/print-hinge.svg</file>
+        <file>svg/split-for-bed.svg</file>
+        <file>svg/fit-coupon.svg</file>
         <file>svg/part-from-drawing.svg</file>
         <file>svg/glue-joint.svg</file>
         <file>svg/composite-layup.svg</file>
@@ -227,6 +237,7 @@
         <file>svg/export-dxf.svg</file>
         <file>svg/export-html.svg</file>
         <file>svg/export-pdf.svg</file>
+        <file>svg/assembly-manual.svg</file>
         <file>svg/export-step.svg</file>
         <file>svg/export-stl.svg</file>
         <file>svg/export.svg</file>
@@ -497,6 +508,7 @@
         <file>svg/curvature.svg</file>
         <file>svg/offset-surface.svg</file>
         <file>svg/script.svg</file>
+        <file>svg/plugins.svg</file>
         <file>svg/search.svg</file>
         <file>svg/section-view.svg</file>
         <file>svg/ground-plane.svg</file>
@@ -626,6 +638,8 @@
         <file>svg/constraints-hide.svg</file>
         <file>svg/keep-relations.svg</file>
         <file>svg/open-ends.svg</file>
+        <file>svg/check-profile.svg</file>
+        <file>svg/fix-conflict.svg</file>
         <file>svg/insert-picture.svg</file>
         <file>svg/spring.svg</file>
         <file>svg/split-body.svg</file>
@@ -657,6 +671,8 @@
         <file>svg/replace-face.svg</file>
         <file>svg/return-to-assembly.svg</file>
         <file>svg/ruled-surface.svg</file>
+        <file>svg/local-update.svg</file>
+        <file>svg/workspace-preset.svg</file>
         <file>svg/update-parts.svg</file>
         <file>svg/vertical.svg</file>
         <file>svg/view-representation.svg</file>

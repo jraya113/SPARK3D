@@ -8,7 +8,7 @@ The interface on phones and foldables: a viewer for models, assemblies and drawi
 - **`ModelShelf`**: Copies of the last opened files. Android gives a picked file to Qt only, and an assembly needs its part files beside it. Missing ones are copied to where the assembly looks for them, never outside the entry.
 - **`model_loader`**: Reads documents and files of other programs, without Qt Quick.
 - **`SheetView`**: Shows a sheet of a drawing, which `/ui/sheets` reads and paints. A file that is a drawing shows its sheets at once. A document that holds a drawing gets a button for it.
-- **`PhoneWindow::SetVault`**: Lets the app add "Open from PDM" with a page of its own. This folder knows nothing about the PDM.
+- **`PhoneWindow::SetVault`**: Lets the app add "Open from Spark Vault" with a page of its own. This folder knows nothing about the Spark Vault.
 - **`TabletBridge::SetViewOnly`**: Turns off everything that changes the document.
 
 ## Layouts

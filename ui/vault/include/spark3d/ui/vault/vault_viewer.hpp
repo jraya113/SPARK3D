@@ -9,7 +9,7 @@
 
 namespace spark3d::ui::vault {
 
-/// A look into a vault, on a PDM server or in Google Drive: its folders and files, and the newest version of one of them.
+/// A look into a vault, on a Spark Vault server or in Google Drive: its folders and files, and the newest version of one of them.
 /// It never changes anything there. The work runs on a thread of its own.
 class VaultViewer final : public QObject {
     Q_OBJECT

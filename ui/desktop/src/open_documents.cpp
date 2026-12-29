@@ -16,6 +16,7 @@
 #include "render_settings.hpp"
 #include "rocket_panel.hpp"
 #include "section_tool.hpp"
+#include "stale_documents.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
 #endif
@@ -43,6 +44,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <set>
 #include <utility>
 
 // Several documents can be open, each with a tab at the bottom of the window. The workspace and the
@@ -234,6 +236,17 @@ void DesktopWorkspace::BuildDocumentTabs() {
         }
     });
     BuildReturnButton();
+    const auto partsOfShown = [this]() {
+        std::set<std::shared_ptr<const document::ComponentPart>> parts;
+        for (const auto& f : session_.ListFeatures()) {
+            if (f.component && !f.notLoaded) {
+                parts.insert(f.component);
+            }
+        }
+        return StaleDocuments::Parts(parts.begin(), parts.end());
+    };
+    auto* stale = new StaleDocuments(components_, partsOfShown, *findChild<QToolButton*>(QStringLiteral("localUpdateButton")), this);
+    connect(this, &DesktopWorkspace::DocumentMutated, stale, &StaleDocuments::CheckSoon);
     AddDocumentTab();
     shown_ = documents_.front();
     recoveryKey_ = NextRecoveryKey();
@@ -307,6 +320,9 @@ void DesktopWorkspace::MarkShownTab() {
         document->tab->setChecked(isShown && !homeTab_->isChecked());
     }
     activeDocTab_ = shown_->tab;
+    if (auto* stale = findChild<StaleDocuments*>()) {
+        stale->Show(shown_->tab);
+    }
     static_cast<TabStrip*>(tabStrip_)->Follow(shown_->tab);
 }
 
@@ -524,6 +540,7 @@ bool DesktopWorkspace::LeaveDocument() {
 }
 
 void DesktopWorkspace::SetDocumentAside() {
+    findChild<StaleDocuments*>()->Check(); // Its tab goes by the parts that it has now.
     shown_->isModified = IsModified();
     if (shown_->isModified && recoveryTimer_->isActive()) {
         SaveForRecovery(); // It does not change from here on, so this copy stays right.
@@ -653,7 +670,7 @@ void DesktopWorkspace::TellChangedParts() {
     }
     const qsizetype more = changed.size() - kMostNamed;
     const QString names = changed.mid(0, kMostNamed).join(QStringLiteral(", ")) + (more > 0 ? tr(" and %1 more").arg(more) : QString());
-    Refuse(tr("Changed since this assembly read them: %1. Click Update Parts to take over the changes.").arg(names));
+    Refuse(tr("Changed since this assembly read them: %1. Click Local Update to take over the changes.").arg(names));
 }
 
 std::vector<QString> DesktopWorkspace::OpenFiles(bool onlyModified) const {

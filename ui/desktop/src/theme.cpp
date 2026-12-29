@@ -48,7 +48,8 @@ QString Filled(QString style, const Theme& t) {
         {"@titleBar", t.titleBar}, {"@tabRow", t.tabRow},   {"@surface", t.surface},
         {"@field", t.field},       {"@border", t.border},   {"@text", t.text},
         {"@faintText", t.faintText}, {"@hover", t.hover},   {"@pressed", t.pressed},
-        {"@accentText", t.accentText}, {"@accent", t.accent}, {"@error", t.error}};
+        {"@accentText", t.accentText}, {"@accent", t.accent}, {"@error", t.error},
+        {"@staleBack", t.dark ? QColor(0x5a, 0x43, 0x12) : QColor(0xff, 0xe2, 0x9a)}, {"@staleLine", QColor(0xb8, 0x6e, 0x00)}};
     for (const auto& [name, color] : names) {
         style.replace(QLatin1String(name), color.name());
     }
@@ -192,6 +193,10 @@ QString WorkspaceStyle(const Theme& theme) {
         QToolBar#documentBar QToolButton[closable="true"] { padding-right: 30px; }
         QToolBar#documentBar QToolButton:hover { background: @hover; }
         QToolBar#documentBar QToolButton:checked { background: @surface; border-bottom: 2px solid @accent; }
+        QToolBar#documentBar QToolButton[stale="true"] { background: @staleBack; }
+        QToolBar#documentBar QToolButton[stale="true"]:hover, QToolBar#documentBar QToolButton[stale="true"]:checked {
+            background: @staleBack; border-bottom: 2px solid @staleLine;
+        }
         QToolBar#documentBar QToolButton#closeDocumentTab {
             padding: 0; border-radius: 3px; color: @faintText; font-size: 13px;
         }

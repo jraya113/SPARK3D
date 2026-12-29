@@ -1,6 +1,7 @@
 #include "spark3d/generators/bolts.hpp"
 
 #include "library_tables.hpp"
+#include "modeled_threads.hpp"
 #include "part_shapes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/outline_solids.hpp"
@@ -132,7 +133,9 @@ double StandardBoltLength(const BoltSize& size, double atLeast) {
     return 0.0;
 }
 
-Result<Shape> MakeBolt(const BoltSize& size, BoltHead head, double length) {
+namespace {
+
+Made PlainBolt(const BoltSize& size, BoltHead head, double length) {
     const double radius = 0.5 * size.diameter;
     const double tip = 0.6 * size.pitch; // Chamfer at the end of the thread
     if (length <= 2.0 * tip) {
@@ -166,10 +169,20 @@ Result<Shape> MakeBolt(const BoltSize& size, BoltHead head, double length) {
                    BooleanOp::Cut);
 }
 
-Result<Shape> MakeNut(const BoltSize& size) {
-    return Combine(ChamferedHexagon(size.nutWidth > 0.0 ? size.nutWidth : size.hexWidth, size.nutHeight, true),
-                   KernelAdapter::MakeCylinder(0.5 * size.diameter, size.nutHeight + 2.0, {{0, 0, -1.0}, {0, 0, 1}}),
-                   BooleanOp::Cut);
+} // namespace
+
+Result<Shape> MakeBolt(const BoltSize& size, BoltHead head, double length, bool modeledThread) {
+    const auto bolt = PlainBolt(size, head, length);
+    return bolt && modeledThread
+               ? CutShankThread(bolt.value, {size.diameter, size.pitch, ThreadLength(size.diameter, length, size.inch, head != BoltHead::Hex) - 0.6 * size.pitch, size.inch})
+               : bolt;
+}
+
+Result<Shape> MakeNut(const BoltSize& size, bool modeledThread) {
+    const double hole = modeledThread ? CoreOfNut(size.diameter, size.pitch) : size.diameter;
+    const auto nut = Combine(ChamferedHexagon(size.nutWidth > 0.0 ? size.nutWidth : size.hexWidth, size.nutHeight, true),
+                             KernelAdapter::MakeCylinder(0.5 * hole, size.nutHeight + 2.0, {{0, 0, -1.0}, {0, 0, 1}}), BooleanOp::Cut);
+    return nut && modeledThread ? CutNutThread(nut.value, {size.diameter, size.pitch, 0.0, size.inch}) : nut;
 }
 
 Result<Shape> MakeWasher(const BoltSize& size) {

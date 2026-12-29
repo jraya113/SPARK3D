@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "assemble_tool.hpp"
+#include "last_command.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
@@ -216,11 +217,10 @@ void DesktopWorkspace::ShowMarkingMenu(const QPoint& at) {
             entries[i] = {command->id, command->label, command->icon};
         }
     }
+    const auto* last = catalog_->Find(lastCommand_);
     markingMenu_->ShowAt(at, context,
                          inSketch_ ? shell::WorkbenchContext::ActiveSketch : shell::WorkbenchContext::Part,
-                         shell::CommandRegistry::Instance().FindById(lastCommand_.toStdString())
-                             ? tr("Repeat %1").arg(CommandLabel(lastCommand_))
-                             : QString(),
+                         last ? tr("Repeat %1").arg(last->label) : QString(),
                          own ? &entries : nullptr);
 }
 
@@ -267,6 +267,11 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
         return true;
     }
     if (pressed && !inSketch_ && panel && typeValue_ && typeValue_(*event)) {
+        return true;
+    }
+    if (pressed && !inSketch_ && !panel && !choosingPlane_ && viewport_->CurrentNavigationTool() == NavigationTool::None && RepeatsWith(*event, lastCommand_)) {
+        // After this key, because the command can open a panel that waits for the next one.
+        QTimer::singleShot(0, this, [this]() { ExecuteRegistryCommand(QStringLiteral("edit.repeat")); });
         return true;
     }
     if (event->modifiers() != Qt::NoModifier) {
@@ -407,6 +412,7 @@ void DesktopWorkspace::OnSelectionChanged(const viewport::SelectionInfo& selecti
 
 void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     selection_ = selection;
+    emit SelectionShown();
     selectedDatum_.clear();
     selectedFeature_.clear();
     if (choosingPlane_ && selection.kind == SelectionKind::Face) {

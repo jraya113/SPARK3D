@@ -372,7 +372,7 @@ private:
                 const json request = body_.isEmpty() ? json::object() : json::parse(body_.constBegin(), body_.constEnd());
                 Answer(200, Run(target_.mid(5).toStdString(), request));
             } else {
-                throw Refusal{404, QStringLiteral("This is the PDM server of SPARK3D. Connect to it from the PDM tab.")};
+                throw Refusal{404, QStringLiteral("This is the Spark Vault server of SPARK3D. Connect to it from the Spark Vault tab.")};
             }
         } catch (const VaultError& error) {
             Answer(409, json{{"error", error.what()}});

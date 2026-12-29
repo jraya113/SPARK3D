@@ -2,6 +2,7 @@
 
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/document/datums.hpp"
+#include "spark3d/document/noted_threads.hpp"
 #include "spark3d/drawing/model_annotations.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
@@ -30,6 +31,7 @@ struct BodyGeometry {
     std::vector<document::FaceRef> faces;
     std::vector<document::EdgeRef> edges;
     kernel::Shape display; // See PrepareForDisplay. Of a copy: its original. Null: the scene makes it
+    std::vector<document::NotedThread> threads{}; // Those without a groove in the solid are drawn on its faces
 };
 
 [[nodiscard]] std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session);

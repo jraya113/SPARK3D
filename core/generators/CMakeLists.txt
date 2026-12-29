@@ -2,6 +2,7 @@
 # frames and model rockets.
 # All geometry goes through the kernel, so nothing here includes Open CASCADE.
 add_library(spark3d_generators STATIC
+    src/bar_nesting.cpp
     src/bearings.cpp
     src/bolts.cpp
     src/cams.cpp
@@ -16,6 +17,7 @@ add_library(spark3d_generators STATIC
     src/library.cpp
     src/library_tables.cpp
     src/hole_sizes.cpp
+    src/modeled_threads.cpp
     src/mold_base.cpp
     src/part_shapes.cpp
     src/pipe_tables.cpp

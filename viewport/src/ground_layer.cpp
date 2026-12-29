@@ -1,5 +1,6 @@
 #include "ground_layer.hpp"
 
+#include "thread_look.hpp"
 #include "triangle_pixels.hpp"
 
 #include <vtkActor.h>
@@ -234,6 +235,7 @@ struct GroundLayer::Impl {
             }
             vtkNew<vtkPolyDataMapper> mapper;
             mapper->SetInputData(source->GetInput());
+            ConnectThreads(mapper);
             mapper->SetScalarVisibility(source->GetScalarVisibility());
             mapper->SetLookupTable(source->GetLookupTable());
             mapper->SetScalarRange(source->GetScalarRange());

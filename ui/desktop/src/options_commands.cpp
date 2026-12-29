@@ -89,9 +89,11 @@ void DesktopWorkspace::UseOptions() {
         viewport_->SetReverseZoom(options.reverseZoom);
         viewport_->SetPickRadius(options.pickReach);
     }
+    UpdateBodyDrags();
 #ifdef SPARK3D_HAS_SKETCH
     if (sketchCanvas_) {
         sketchCanvas_->SetConstraintsShown(options.showConstraints);
+        sketchCanvas_->SetFirstSizeScales(options.scaleFirstSize);
     }
 #endif
 }

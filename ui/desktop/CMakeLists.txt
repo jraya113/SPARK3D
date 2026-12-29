@@ -72,6 +72,8 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form.cpp
     src/feature_form.hpp
     src/cut_list_dialog.cpp
+    src/stock_bars_dialog.cpp
+    src/stock_bars_dialog.hpp
     src/feature_form_frames.cpp
     src/calculator_window.cpp
     src/feature_form_drives.cpp
@@ -87,10 +89,26 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_view.cpp
     src/panel_presets.cpp
     src/panel_presets.hpp
+    src/command_search.cpp
+    src/command_search.hpp
     src/command_start.cpp
+    src/last_command.cpp
+    src/last_command.hpp
+    src/edge_chain.cpp
+    src/edge_chain.hpp
+    src/stale_documents.cpp
+    src/stale_documents.hpp
+    src/live_readout.cpp
+    src/live_readout.hpp
     src/form_commands.cpp
     src/mesh_forms.cpp
     src/flat_pattern_panel.cpp
+    src/flat_pattern_tab.cpp
+    src/flat_pattern_tab.hpp
+    src/more_options.cpp
+    src/more_options.hpp
+    src/ribbon_preset_controller.cpp
+    src/ribbon_preset_controller.hpp
     src/flat_sheet_view.cpp
     src/flat_drawing.cpp
     src/punch_library.cpp
@@ -122,6 +140,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_mold.cpp
     src/feature_form_faces.cpp
     src/feature_form_plastic.cpp
+    src/feature_form_print.cpp
     src/feature_form_loft.cpp
     src/feature_form_points.cpp
     src/feature_form_space.cpp
@@ -311,15 +330,44 @@ if(TARGET spark3d::scripting)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::automation spark3d::scripting)
 endif()
 
+if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_PLUGINS=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        plugins/plugin_samples.qrc
+        src/plugin_controller.cpp
+        src/plugin_controller.hpp
+        src/plugin_panel.cpp
+        src/plugin_panel.hpp
+        src/plugin_run.cpp
+        src/plugin_run.hpp
+        src/plugin_window.cpp
+        src/plugin_window.hpp
+    )
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::plugins)
+endif()
+
 if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_ASSISTANT=1)
     target_sources(spark3d_ui_desktop PRIVATE
+        src/assistant_badge.cpp
+        src/assistant_badge.hpp
         src/assistant_connection.cpp
         src/assistant_connection.hpp
         src/assistant_files.cpp
         src/assistant_files.hpp
+        src/assistant_folders.cpp
+        src/assistant_folders.hpp
+        src/assistant_job.cpp
+        src/assistant_job.hpp
+        src/assistant_paths.cpp
+        src/assistant_paths.hpp
+        src/assistant_selection.cpp
+        src/assistant_selection.hpp
         src/assistant_window.cpp
     )
+    if(TARGET spark3d::plugins)
+        target_sources(spark3d_ui_desktop PRIVATE src/assistant_plugins.cpp src/assistant_plugins.hpp)
+    endif()
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>)
     if(TARGET spark3d::mcp_bridge)
         target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MCP_BRIDGE=1)
@@ -399,20 +447,29 @@ endif()
 
 if(TARGET spark3d::presentation)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRESENTATION=1)
-    target_sources(spark3d_ui_desktop PRIVATE src/document_exports.cpp)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/assembly_manual_command.cpp
+        src/assembly_manual_command.hpp
+        src/assembly_manual_dialog.cpp
+        src/assembly_manual_dialog.hpp
+        src/document_exports.cpp
+    )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::presentation spark3d::io spark3d::mbd_step)
 endif()
 
-target_sources(spark3d_ui_desktop PRIVATE src/picture_file.cpp src/picture_file.hpp)
+target_sources(spark3d_ui_desktop PRIVATE src/picture_file.cpp src/picture_file.hpp src/undo_names.cpp src/undo_names.hpp)
 
 if(TARGET spark3d::sketch)
     target_sources(spark3d_ui_desktop PRIVATE
         src/sketch_canvas.cpp
         src/sketch_canvas_dimensions.cpp
+        src/sketch_canvas_marks.cpp
         src/sketch_canvas_shapes.cpp
         src/sketch_canvas_snaps.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
+        src/sketch_diagnostics.cpp
+        src/sketch_diagnostics.hpp
         src/sketch_insert.cpp
     )
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)

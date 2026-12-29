@@ -294,4 +294,40 @@ TEST(PresentationTest, HtmlExportTreatsDocumentTextAsPlainText) {
     EXPECT_EQ(ReadAll(second).find(nonce), std::string::npos);
 }
 
+TEST(PresentationTest, HtmlExportLeavesOtherFilesAlone) {
+    TempDir tmp("spark3d_pres_html_files");
+    const auto block = KernelAdapter::MakeBox(10.0, 10.0, 10.0);
+    ASSERT_TRUE(block.ok);
+    AssemblyDocument asmDoc;
+    asmDoc.roots.push_back({"Block", block.value, {}, false, {}, {}});
+    std::ofstream(tmp.File("manual_tmp.glb")) << "mine";
+
+    const auto path = tmp.File("manual.html");
+    const auto res = PresentationEngine::ExportInteractiveHtml({}, asmDoc, path);
+    ASSERT_TRUE(res.ok) << res.error;
+    EXPECT_EQ(ReadAll(tmp.File("manual_tmp.glb")), "mine");
+    const std::string html = ReadAll(path);
+    EXPECT_NE(html.find("SPARK3D_GLB_BASE64 = \"Z2xURg"), std::string::npos) << "a GLB file starts with glTF";
+    EXPECT_NE(html.find("embedded, not displayed"), std::string::npos);
+}
+
+TEST(PresentationTest, HtmlExportWithoutFacesHasNoModel) {
+    TempDir tmp("spark3d_pres_html_empty");
+    const auto path = tmp.File("manual.html");
+    const auto res = PresentationEngine::ExportInteractiveHtml({}, AssemblyDocument{}, path);
+    ASSERT_TRUE(res.ok) << res.error;
+    EXPECT_NE(ReadAll(path).find("Model data (GLB): none"), std::string::npos);
+}
+
+#ifdef __linux__ // Only Linux has a file that is always full.
+TEST(PresentationTest, HtmlExportSaysWhenTheDiskIsFull) {
+    if (!std::filesystem::exists("/dev/full")) {
+        GTEST_SKIP() << "/dev/full does not exist here";
+    }
+    const auto res = PresentationEngine::ExportInteractiveHtml({}, AssemblyDocument{}, "/dev/full");
+    EXPECT_FALSE(res.ok);
+    EXPECT_FALSE(res.error.empty());
+}
+#endif
+
 } // namespace

@@ -104,7 +104,7 @@ void DescribeTopology(BodyRecord& body) {
 bool HasCutThread(const std::vector<FeatureNode>& features) {
     return std::any_of(features.begin(), features.end(), [](const FeatureNode& f) {
         const auto modeled = f.parameters.find(param::kModeled);
-        return (f.type == FeatureType::Hole || f.type == FeatureType::Thread) && IsActive(f) &&
+        return (f.type == FeatureType::Hole || f.type == FeatureType::Thread || f.type == FeatureType::BoltedJoint) && IsActive(f) &&
                modeled != f.parameters.end() && modeled->second != 0.0;
     });
 }

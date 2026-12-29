@@ -199,6 +199,16 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::FittedSurface, "FittedSurface"},
     NamedValue{FeatureType::ScanSolid, "ScanSolid"},
     NamedValue{FeatureType::FreeSurface, "FreeSurface"},
+    NamedValue{FeatureType::Teardrop, "Teardrop"},
+    NamedValue{FeatureType::Knurl, "Knurl"},
+    NamedValue{FeatureType::Lightening, "Lightening"},
+    NamedValue{FeatureType::BoltPocket, "BoltPocket"},
+    NamedValue{FeatureType::TwistLock, "TwistLock"},
+    NamedValue{FeatureType::EdgeJoint, "EdgeJoint"},
+    NamedValue{FeatureType::BodyJoint, "BodyJoint"},
+    NamedValue{FeatureType::PrintHinge, "PrintHinge"},
+    NamedValue{FeatureType::SplitForBed, "SplitForBed"},
+    NamedValue{FeatureType::FitCoupon, "FitCoupon"},
 };
 
 constexpr std::array kBooleanOps{

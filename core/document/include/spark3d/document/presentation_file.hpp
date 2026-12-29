@@ -33,6 +33,14 @@ struct PresentationCamera {
     friend bool operator==(const PresentationCamera&, const PresentationCamera&) = default;
 };
 
+/// What goes on in one step of the assembly manual.
+struct PresentationStep {
+    std::string title;               // Can be empty
+    std::vector<std::string> bodies;
+
+    friend bool operator==(const PresentationStep&, const PresentationStep&) = default;
+};
+
 struct PresentationView {
     int id = 0;
     std::string name;
@@ -42,6 +50,7 @@ struct PresentationView {
     std::vector<std::string> hidden;           // Bodies that are not drawn
     std::optional<PresentationCamera> camera;  // Without one, the whole model is shown from the home side
     Animation animation;
+    std::vector<PresentationStep> steps{}; // Of its assembly manual. Empty until the user has made one
 };
 
 /// A body that the model no longer has stays in the views, because it can come back.

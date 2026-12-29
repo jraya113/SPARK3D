@@ -47,6 +47,7 @@ RULES = {
     "services/mcp": (QT,),
     "services/automation": (QT,),
     "services/voice": (QT,),
+    "services/plugins": (QT,),
 }
 
 

@@ -37,7 +37,7 @@ QString DesktopWorkspace::FileContents::OldParts() const {
         texts << tr("The files of these parts are missing, so it shows the copies that it keeps: %1.").arg(missing.join(QStringLiteral(", ")));
     }
     if (!changed.isEmpty()) {
-        texts << tr("These parts have changed since it was saved: %1. Click Update Parts to take over the changes.")
+        texts << tr("These parts have changed since it was saved: %1. Click Local Update to take over the changes.")
                      .arg(changed.join(QStringLiteral(", ")));
     }
     return texts.join(QLatin1Char(' '));

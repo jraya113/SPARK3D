@@ -167,7 +167,7 @@ TEST_F(DesktopComponentTest, AnAssemblySaysThatAPartHasChanged) {
     SaveBlock("block", 25);
     leaveAndComeBack();
     EXPECT_NE(Error().find("block"), std::string::npos) << Error();
-    EXPECT_NE(Error().find("Update Parts"), std::string::npos) << Error();
+    EXPECT_NE(Error().find("Local Update"), std::string::npos) << Error();
     EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 10.0, 1e-6) << "nothing changes without being asked";
     Click(QStringLiteral("updateComponentsButton"));
     EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 25.0, 1e-6);

@@ -48,6 +48,13 @@ json ToJson(const PresentationViews& all) {
         if (!view.animation.actions.empty()) {
             j["animation"] = AnimationToJson(view.animation);
         }
+        if (!view.steps.empty()) {
+            json steps = json::array();
+            for (const auto& step : view.steps) {
+                steps.push_back({{"title", step.title}, {"bodies", step.bodies}});
+            }
+            j["steps"] = std::move(steps);
+        }
         views.push_back(std::move(j));
     }
     return views;
@@ -79,6 +86,11 @@ PresentationViews ViewsFrom(const json& views) {
         }
         if (const auto actions = j.find("animation"); actions != j.end()) {
             view.animation = AnimationFromJson(*actions);
+        }
+        if (const auto steps = j.find("steps"); steps != j.end()) {
+            for (const auto& step : *steps) {
+                view.steps.push_back({step.at("title").get<std::string>(), step.at("bodies").get<std::vector<std::string>>()});
+            }
         }
         all.views.push_back(std::move(view));
     }

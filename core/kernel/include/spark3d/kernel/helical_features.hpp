@@ -30,6 +30,8 @@ struct ThreadCut {
     double length = 10.0; // From one end of the face
     bool fromFarEnd = false;
     bool leftHanded = false;
+    double before = 0.0;  // Starts this far in front of the face, so that it runs out through a chamfer
+    double after = 0.0;   // The same behind `length`
 };
 /// Cuts a 60 degree screw thread into a round face. `groove` is set to the shape that was cut away.
 [[nodiscard]] Result<Shape> CutThread(const Shape& body, const ThreadCut& thread,

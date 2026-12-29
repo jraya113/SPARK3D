@@ -51,20 +51,31 @@ std::shared_ptr<const ComponentPart> StandardPart(const std::string& key) {
         return Unusable(std::move(part), "\"" + key + "\" is not a part of the library");
     }
     part.name = generators::LibraryPartName(*item);
-    auto made = generators::MakeLibraryPart(*item);
+    kernel::TopologyHistory cut; // Empty when the thread is not cut
+    auto made = generators::MakeLibraryPart(*item, &cut);
     if (!made) {
         return Unusable(std::move(part), made.error);
     }
     part.shape = std::move(made.value);
     // The same part is always built the same way, and another length or size of one kind has its faces
-    // in the same order, so a constraint finds its face again after a change of size.
-    const auto number = [](std::vector<std::string>& ids, std::size_t count, char kind) {
-        for (std::size_t i = 0; i < count; ++i) {
-            ids.push_back(kind + std::to_string(i + 1));
+    // in the same order, so a constraint finds its face again after a change of size. A cut thread keeps
+    // the names of the part without it, and its own faces come after them.
+    const auto number = [](std::vector<std::string>& ids, std::size_t count, const std::vector<std::vector<int>>& moved, char kind) {
+        ids.resize(count);
+        for (std::size_t i = 0; i < moved.size(); ++i) {
+            if (!moved[i].empty() && static_cast<std::size_t>(moved[i].front()) < count) {
+                ids[static_cast<std::size_t>(moved[i].front())] = kind + std::to_string(i + 1);
+            }
+        }
+        std::size_t next = moved.size();
+        for (auto& id : ids) {
+            if (id.empty()) {
+                id = kind + std::to_string(++next);
+            }
         }
     };
-    number(part.faceIds, kernel::KernelAdapter::EnumerateFaces(part.shape).size(), 'f');
-    number(part.edgeIds, kernel::KernelAdapter::EnumerateEdges(part.shape).size(), 'e');
+    number(part.faceIds, kernel::KernelAdapter::EnumerateFaces(part.shape).size(), cut.faces, 'f');
+    number(part.edgeIds, kernel::KernelAdapter::EnumerateEdges(part.shape).size(), cut.edges, 'e');
     if (const auto volume = kernel::KernelAdapter::ComputeVolume(part.shape)) {
         part.ownVolume = volume.value;
     }

@@ -1,9 +1,13 @@
 // Flat Pattern. The part unfolds in the 3D view and stays flat while the panel
 // is open.
 #include "flat_drawing.hpp"
+#include "file_dialogs.hpp"
+#include "flat_pattern_tab.hpp"
 #include "flat_sheet_view.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
+#include "spark3d/sheetmetal/sheet_check.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
@@ -11,8 +15,10 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTimer>
 
@@ -51,6 +57,55 @@ QTableWidget* AddBendTable(
     table->setFixedHeight(table->horizontalHeader()->sizeHint().height() +
                           rows * table->verticalHeader()->defaultSectionSize() + 4);
     return table;
+}
+
+/// The bends for a spreadsheet, with plain numbers in the unit of the document.
+QByteArray BendsAsCsv(const std::vector<sheetmetal::FlatBend>& bends, document::LengthUnit unit) {
+    const QString in = QString::fromUtf8(document::SymbolOf(unit));
+    const auto length = [unit](double mm) { return QString::number(mm / document::MillimetersIn(unit), 'f', 4); };
+    QStringList lines{QStringList{DesktopWorkspace::tr("Bend"), DesktopWorkspace::tr("Direction"), DesktopWorkspace::tr("Angle (°)"),
+                                  DesktopWorkspace::tr("Radius (%1)").arg(in), DesktopWorkspace::tr("K-factor"),
+                                  DesktopWorkspace::tr("Bend allowance (%1)").arg(in), DesktopWorkspace::tr("Bend deduction (%1)").arg(in)}
+                          .join(QLatin1Char(','))};
+    for (const auto& bend : bends) {
+        QString name = QString::fromStdString(bend.id);
+        // A spreadsheet would run a name that looks like a formula.
+        if (!name.isEmpty() && QStringLiteral("=+-@\t\r").contains(name.front())) {
+            name.prepend(QLatin1Char('\''));
+        }
+        name = QLatin1Char('"') + name.replace(QLatin1Char('"'), QStringLiteral("\"\"")) + QLatin1Char('"');
+        lines << QStringList{name,
+                             bend.up ? DesktopWorkspace::tr("Up") : DesktopWorkspace::tr("Down"),
+                             QString::number(bend.angleDeg, 'f', 2),
+                             length(bend.radiusMm),
+                             QString::number(bend.kFactor, 'f', 3),
+                             bend.isMark ? QString() : length(bend.bendAllowanceMm),
+                             bend.isMark ? QString() : length(bend.bendDeductionMm)}
+                     .join(QLatin1Char(','));
+    }
+    // Excel only reads UTF-8 when the file starts with this mark.
+    return "\xEF\xBB\xBF" + lines.join(QStringLiteral("\r\n")).toUtf8() + "\r\n";
+}
+
+QString ConcernsText(const sheetmetal::FlatPattern& sheet, document::LengthUnit unit) {
+    const auto concerns = sheetmetal::CheckFlatSheet(sheet);
+    if (concerns.empty()) {
+        return DesktopWorkspace::tr("No tight bends, and no holes too close to a bend.");
+    }
+    QStringList lines;
+    for (const auto& concern : concerns) {
+        const QString text = concern.kind == sheetmetal::SheetConcern::Kind::TightBend
+                                 ? DesktopWorkspace::tr("%1: the radius of %2 is smaller than the thickness of %3, so the sheet can crack.")
+                                 : DesktopWorkspace::tr("%1: a hole is %2 from the middle of the bend and can lose its shape. Keep at least %3.");
+        lines << text.arg(QString::fromStdString(sheet.bends[static_cast<std::size_t>(concern.bend)].id),
+                          viewport::LengthText(concern.isMm, unit, 2), viewport::LengthText(concern.leastMm, unit, 2));
+    }
+    constexpr int kMostLines = 6;
+    if (const auto more = lines.size() - kMostLines; more > 0) {
+        lines = lines.first(kMostLines);
+        lines << DesktopWorkspace::tr("And %n more.", nullptr, static_cast<int>(more));
+    }
+    return lines.join(QLatin1Char('\n'));
 }
 
 } // namespace
@@ -140,13 +195,24 @@ void DesktopWorkspace::OnShowFlatPattern() {
         }
     });
     connect(drawing, &FlatDrawing::Picked, table, [table](int bend) { table->setCurrentCell(bend, 0); });
-    panel.SetOnlyButton(tr("Fold Back"), [&panel, &flat]() {
+    const auto foldBack = [&panel, &flat]() {
         if (flat) {
             flat->Fold([&panel]() { panel.accept(); });
         } else {
             panel.accept();
         }
-    });
+    };
+    panel.SetOnlyButton(tr("Fold Back"), foldBack);
+    const auto saveBends = [this, &panel, &sheet, unit]() {
+        const QString file = files::SaveFileName(&panel, tr("Save Bend Table"), documentName_ + QStringLiteral(" bends.csv"), tr("CSV Files (*.csv)"));
+        if (!file.isEmpty()) {
+            ReportFile(WritePickedText(file, BendsAsCsv(sheet.bends, unit)), tr("Saved the bend table: %1").arg(ShownFile(file)));
+        }
+    };
+    auto* tab = FlatPatternTab::Of(*ribbon_);
+    const auto closesTab = qScopeGuard([tab]() { tab->Close(); });
+    tab->Open({saveBends, [&panel, &sheet, unit]() { panel.SetMessage(ConcernsText(sheet, unit)); }, [this, &sheet]() { SaveFlatPattern(sheet); }, foldBack},
+              !sheet.bends.empty());
     // Another part is not what lies there flat.
     connect(this, &DesktopWorkspace::DocumentMutated, &panel, &QDialog::reject);
     static_cast<void>(panel.Run());

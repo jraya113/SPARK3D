@@ -4,6 +4,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QDialogButtonBox>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QTreeWidget>
@@ -184,6 +185,29 @@ TEST_F(DesktopPartToolsTest, AHeldPartIsMovedAwayUntilTheNextUpdate) {
     Run("asm.update");
     EXPECT_NE(view->ItemAt(from.x(), from.y() + 200, spark3d::viewport::SelectionFilter::Bodies).bodyId, "body_2");
     EXPECT_EQ(view->ItemAt(from.x(), from.y(), spark3d::viewport::SelectionFilter::Bodies).bodyId, "body_2");
+}
+
+TEST_F(DesktopPartToolsTest, AnOptionKeepsPartsFromBeingDragged) {
+    PlaceHeldPair();
+    const auto choose = [this](bool drag) {
+        QTimer::singleShot(0, [drag]() {
+            auto* window = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(window, nullptr);
+            window->findChild<QCheckBox*>(QStringLiteral("dragParts"))->setChecked(drag);
+            window->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        Click(QStringLiteral("optionsButton"));
+    };
+    EXPECT_TRUE(view->BodiesDraggable());
+    choose(false);
+    EXPECT_FALSE(view->BodiesDraggable());
+    // Free Move drags them all the same, while it runs.
+    Click(QStringLiteral("freeMoveButton"));
+    EXPECT_TRUE(view->BodiesDraggable());
+    QTest::keyClick(view.get(), Qt::Key_Escape);
+    EXPECT_FALSE(view->BodiesDraggable());
+    choose(true);
+    EXPECT_TRUE(view->BodiesDraggable());
 }
 
 TEST_F(DesktopPartToolsTest, AFreePartStaysWhereItIsTurned) {

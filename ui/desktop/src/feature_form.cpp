@@ -167,6 +167,9 @@ FeatureForm::~FeatureForm() {
 }
 
 bool FeatureForm::Run() {
+    if (IsNew() && MoreOptions::IsFolding()) { // An existing feature shows all that it uses.
+        panel_.FoldRareInputs(RareInputsOf(start_.type));
+    }
     changed_ = false;
     timer_.start(0);
     return panel_.Run();

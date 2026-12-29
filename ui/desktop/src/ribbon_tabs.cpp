@@ -1,6 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "flat_pattern_tab.hpp"
 #include "ribbon_builder.hpp"
+#include "ribbon_preset_controller.hpp"
 #include "spark3d/document/component.hpp"
 
 #include <QComboBox>
@@ -55,7 +57,8 @@ void DesktopWorkspace::SortTabs() {
         {tr("Inspect"), TabUse::Always},        {tr("Tools"), TabUse::Tools},             {tr("Manage"), TabUse::Model},
         {tr("View"), TabUse::Always},           {tr("Simulate"), TabUse::Environment},    {tr("Electronics"), TabUse::Environment},
         {tr("Aircraft"), TabUse::Environment},  {tr("Render"), TabUse::Environment},      {tr("Presentation"), TabUse::Presentation},
-        {tr("Environments"), TabUse::Model},    {tr("PDM"), TabUse::Always},
+        {tr("Environments"), TabUse::Model},    {tr("Spark Vault"), TabUse::Always},
+        {tr("Plugins"), TabUse::Part},
     };
     for (int i = 0; i < ribbon_->count(); ++i) {
         const auto use = uses.find(ribbon_->tabText(i));
@@ -81,6 +84,15 @@ void DesktopWorkspace::SortTabs() {
             page->SetGuard([this]() { return !inSketch_ || OnFinishSketch(); });
         }
     }
+    std::vector<int> mayHide;
+    for (int i = 0; i < ribbon_->count(); ++i) {
+        const TabUse use = tabUses_[static_cast<std::size_t>(i)];
+        if (use != TabUse::Environment && use != TabUse::Presentation && use != TabUse::Sheet) { // Those were asked for.
+            mayHide.push_back(i);
+        }
+    }
+    auto* presets = new RibbonPresetController(*ribbon_, std::move(mayHide), *findChild<QToolButton*>(QStringLiteral("workspaceButton")));
+    connect(presets, &RibbonPresetController::Changed, this, &DesktopWorkspace::ShowUsableTabs);
 }
 
 bool DesktopWorkspace::IsAssembly() const {
@@ -108,6 +120,9 @@ bool DesktopWorkspace::HasContentsFor(int tab) const {
 
 bool DesktopWorkspace::ShowsTab(int tab) const {
     const bool model = !presentation_;
+    if (const auto* flat = FlatPatternTab::Of(*ribbon_); tab == flat->Index()) {
+        return flat->IsOpen();
+    }
     if (drawingFile_ && !atHome_) {
         const auto use = tabUses_[static_cast<std::size_t>(tab)];
         return tab == drawingTabIndex_ || use == TabUse::Sheet || use == TabUse::Tools || (use == TabUse::Always && ribbon_->tabText(tab) != tr("Inspect"));
@@ -115,6 +130,12 @@ bool DesktopWorkspace::ShowsTab(int tab) const {
     if (atHome_) {
         // The vault is where models come from, so it needs none to be open.
         return tab == pdmTabIndex_ || tabUses_[static_cast<std::size_t>(tab)] == TabUse::Tools;
+    }
+    if (!RibbonPresetController::Of(*ribbon_)->ShowsTab(tab)) {
+        return false;
+    }
+    if (const auto* page = dynamic_cast<const RibbonPage*>(ribbon_->widget(tab)); page && page->IsEmpty()) {
+        return false; // The one of the plugins, while none is on
     }
     switch (tabUses_[static_cast<std::size_t>(tab)]) {
     case TabUse::Always:
@@ -135,6 +156,14 @@ bool DesktopWorkspace::ShowsTab(int tab) const {
 int DesktopWorkspace::FirstTab() const {
     if (drawingFile_) {
         return drawingTabIndex_;
+    }
+    if (!presentation_ && !IsAssembly()) {
+        const QString first = RibbonPresetController::Of(*ribbon_)->FirstPartTab();
+        for (int i = 0; i < ribbon_->count(); ++i) {
+            if (ribbon_->tabText(i) == first) {
+                return i;
+            }
+        }
     }
     const TabUse wanted = presentation_ ? TabUse::Presentation : IsAssembly() ? TabUse::Assembly : TabUse::Model;
     const auto found = std::find(tabUses_.begin(), tabUses_.end(), wanted);
