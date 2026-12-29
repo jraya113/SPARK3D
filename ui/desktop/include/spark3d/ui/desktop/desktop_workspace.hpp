@@ -121,6 +121,7 @@ class RelationMarks;
 class Simulation;
 class FlightPlayer;
 class RocketPanel;
+class TitleLabel;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Quick access row and tabbed Ribbon toolbar, whose panels fold when space is short
@@ -1696,7 +1697,7 @@ private:
     QString recoveryKey_;
     int recoveryCounter_ = 0;
     std::string rocketSetupToShow_; // On its way to the rocket panel
-    QLabel* titleLabel_ = nullptr;
+    TitleLabel* titleLabel_ = nullptr;
     QComboBox* filterChoice_ = nullptr; // The data of an entry is its SelectionFilter.
     std::vector<viewport::SelectionInfo> wholeFeatures_; // What the filter "Features" has selected
     std::string selectedFeature_;                        // The feature of the last one of them

@@ -1,6 +1,7 @@
 #include "desktop_test_fixture.hpp"
 
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
+#include "title_label.hpp"
 
 #include <QImage>
 #include <QLabel>
@@ -156,6 +157,36 @@ TEST_F(DesktopInterfaceTest, RibbonFoldsInsteadOfCuttingButtonsOff) {
     EXPECT_LE(workspace.width(), 800);
     workspace.resize(kRoomy, 800);
     EXPECT_TRUE(shows()) << page->sizeHint().width() << " needed, " << page->width() << " there";
+}
+
+TEST_F(DesktopInterfaceTest, ASmallWindowShowsTheTitleAndEveryButtonAtTheTop) {
+    const auto* bar = workspace.findChild<QWidget*>(QStringLiteral("InventorQAT"));
+    const auto* label = dynamic_cast<spark3d::ui::desktop::TitleLabel*>(workspace.findChild<QLabel*>(QStringLiteral("documentTitle")));
+    const auto* last = workspace.findChild<QToolButton*>(QStringLiteral("tabletModeButton"));
+    ASSERT_TRUE(bar && label && last);
+    for (const int width : {1360, 1024}) {
+        workspace.resize(width, 760);
+        // Windows may give the new size a moment later.
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return bar->width() == width && last->isVisible(); }, 3000)) << width << ", the bar has " << bar->width();
+        EXPECT_LE(last->geometry().right(), bar->width()) << width;
+        EXPECT_TRUE(label->Shown().startsWith(QStringLiteral("Part1"))) << width << ": " << label->Shown().toStdString();
+        EXPECT_FALSE(label->Shown().contains(QChar(0x2026))) << label->Shown().toStdString();
+        for (const auto* name : {"materialChoice", "appearanceChoice", "selectionFilter", "commandSearch"}) {
+            EXPECT_GE(workspace.findChild<QWidget*>(QString::fromLatin1(name))->width(), 90) << name << " at " << width;
+        }
+    }
+}
+
+TEST_F(DesktopInterfaceTest, ALongNameKeepsItsBeginningAndItsEnd) {
+    spark3d::ui::desktop::TitleLabel label(nullptr);
+    const QString name = QStringLiteral("Gearbox of the conveyor in hall 2, left side *");
+    label.SetTitle(name + QStringLiteral("  -  SPARK3D"), name);
+    label.resize(2000, 20);
+    EXPECT_EQ(label.Shown(), label.text());
+    label.resize(150, 20);
+    EXPECT_TRUE(label.Shown().startsWith(QStringLiteral("Gear"))) << label.Shown().toStdString();
+    EXPECT_TRUE(label.Shown().endsWith(QStringLiteral("*"))) << label.Shown().toStdString();
+    EXPECT_LE(label.fontMetrics().horizontalAdvance(label.Shown()), 150);
 }
 
 TEST_F(DesktopInterfaceTest, EveryRibbonButtonHasAnIconAndATip) {

@@ -134,6 +134,8 @@ add_library(spark3d_ui_desktop STATIC
     src/open_documents.cpp
     src/own_files.cpp
     src/own_files.hpp
+    src/title_label.cpp
+    src/title_label.hpp
     src/panel_place.cpp
     src/panel_place.hpp
     src/parameter_dialog.cpp
