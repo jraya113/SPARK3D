@@ -1,6 +1,7 @@
 #include "sketch_model_fixture.hpp"
 
 #include <algorithm>
+#include <chrono>
 
 namespace {
 
@@ -238,6 +239,47 @@ TEST_F(PrintFeaturesTest, CouponHasOneHoleForEachStep) {
     }
     ExpectSolids();
     EXPECT_FALSE(session.SetParameter(id, param::kDiameter, 0.1).ok);
+}
+
+/// Numbers from a damaged file give a message or a sound body, and never a long wait.
+TEST_F(PrintFeaturesTest, OddNumbersDoNoHarm) {
+    const auto lower = Box(60, 40, 20);
+    const auto upper = Box(60, 40, 20, {0, 0, 20});
+    const auto round = Cylinder(10, 20, {100, 0, 0});
+    const auto wall = Box(80, 40, 6, {0, 100, 0});
+    const auto stand = Box(60, 6, 30, {10, 117, 6});
+    const auto line = Sketch(Drawing().Chain({{0, 20}, {60, 20}}, false), StandardPlane::XY, 20.0);
+    const auto point = Sketch(Drawing().Mark({30, 20}), StandardPlane::XY, 20.0);
+
+    auto knurl = On(FeatureType::Knurl, round, {{param::kPitch, 4}, {param::kDepth, 0.8}});
+    knurl.targetFaceId = FaceWhere(round, [](const auto& f) { return f.surfaceType == kernel::FaceSurfaceType::Cylinder; });
+    auto windows = On(FeatureType::Lightening, upper);
+    windows.targetFaceId = Top(upper);
+    auto joint = From(FeatureType::EdgeJoint, line, lower);
+    joint.toolBodyId = upper;
+    auto twist = From(FeatureType::TwistLock, point, lower);
+    twist.toolBodyId = upper;
+    auto bodies = From(FeatureType::BodyJoint, {}, wall);
+    bodies.toolBodyId = stand;
+    const std::vector<FeatureNode> steps{On(FeatureType::Teardrop, Drilled()), knurl, windows, joint, twist, bodies,
+                                         From(FeatureType::BoltPocket, point, lower), On(FeatureType::PrintHinge, {}),
+                                         On(FeatureType::SplitForBed, lower, {{param::kWidth, 50}, {param::kLength, 50}}), On(FeatureType::FitCoupon, {})};
+    for (const auto& step : steps) {
+        const auto id = Add(step);
+        for (const auto name : AllowedParameters(step.type)) {
+            for (const double odd : {-1.0, 0.0, 1.0e5, 1.0e9}) {
+                const auto start = std::chrono::steady_clock::now();
+                const auto result = session.SetParameter(id, name, odd);
+                const std::chrono::duration<double> took = std::chrono::steady_clock::now() - start;
+                EXPECT_LT(took.count(), 10.0) << FeatureTypeName(step.type) << " " << name << " " << odd;
+                if (result.ok) {
+                    EXPECT_TRUE(session.ValidateAll()) << FeatureTypeName(step.type) << " " << name << " " << odd;
+                    ASSERT_TRUE(session.Undo().ok);
+                }
+            }
+        }
+        ASSERT_TRUE(session.RemoveFeature(id).ok);
+    }
 }
 
 /// All steps come back from a file, with the same bodies.

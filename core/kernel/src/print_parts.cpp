@@ -210,7 +210,7 @@ Result<Shape> MakeFitCoupon(const FitCouponSpec& s) {
     return Guarded("The plate could not be made", [&]() {
         constexpr double kLetters = 3.0, kEngraved = 0.4;
         const double largest = s.diameter + s.first + s.step * (s.count - 1);
-        const double pitch = std::max(largest + 4.0, 8.0); // A label of two digits stays easy to read.
+        const double pitch = std::max(largest + 4.0, 10.0); // Labels stay large and apart.
         const Place flat{gp::Origin(), gp::DX(), gp::DZ()};
         TopoDS_Shape plate = Block(flat, {0.0, pitch * s.count + 2.0}, {0.0, largest + kLetters + 6.0}, {0.0, s.thickness});
         std::vector<TopoDS_Shape> rods;
@@ -221,7 +221,7 @@ Result<Shape> MakeFitCoupon(const FitCouponSpec& s) {
             const Place there{gp_Pnt(x, kLetters + 4.0 + 0.5 * largest, 0.0), gp::DX(), gp::DZ()};
             const double top = s.pegs ? s.thickness + std::max(5.0, size) : s.thickness;
             rods.push_back(Rod(there, 0.5 * size, {s.pegs ? 0.5 * s.thickness : 0.0, top}));
-            labels.Add(DifferenceText(difference), x, 1.5, s.thickness, kLetters, pitch - 1.0);
+            labels.Add(DifferenceText(difference), x, 1.5, s.thickness, kLetters, pitch - 2.5);
         }
         auto cuts = labels.Solids();
         if (s.pegs) {

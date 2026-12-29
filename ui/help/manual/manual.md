@@ -2148,7 +2148,7 @@ Cuts windows into a flat face, with webs between them, to save material and weig
 2. Choose squares, triangles or hexagons, and set their size and the material between them.
 3. Set how much **Material along the border and holes** stays.
 
-Only whole windows are cut. With a **Depth** of 0 they go through the body. Lightening does not check the strength. Use a [study](#newStudyButton) for that.
+Windows at the border are cut off there, and very small ones are left out. With a **Depth** of 0 they go through the body. Lightening does not check the strength. Use a [study](#newStudyButton) for that.
 
 #### Knurl {#knurlButton model.knurl icon=knurl}
 
@@ -2195,7 +2195,9 @@ The socket is a pocket inside the body, so the body must be deeper than the post
 
 #### Bolt Pocket {#boltPocketButton model.bolt_pocket icon=bolt-pocket}
 
-Cuts a bolt hole and a pocket under it, for a T-bolt, a carriage bolt or a nut. The head slides in from the side, and the walls of the pocket keep it from turning.
+Cuts a bolt hole and a pocket under it, for a T-bolt or a nut. The head slides in from the side.
+
+The walls of the pocket keep the head from turning.
 
 1. Draw a sketch on the face, with a point for each bolt.
 2. Click **Bolt Pocket** and select the body.
@@ -2204,7 +2206,9 @@ Cuts a bolt hole and a pocket under it, for a T-bolt, a carriage bolt or a nut. 
 
 #### Print Hinge {#printHingeButton model.print_hinge icon=print-hinge}
 
-Adds a hinge that a 3D printer makes in one go, with the pin already inside. Its halves are two bodies. Join each one to your part with [Combine](#combineButton).
+Adds a hinge that a 3D printer makes in one go, with the pin already inside.
+
+Its halves are two bodies. Join each one to your part with [Combine](#combineButton).
 
 1. Click **Print Hinge**. Place it freely or on a face.
 2. Set the length, the number of knuckles and the sizes of the leaves and the pin.
@@ -2214,7 +2218,9 @@ Print it lying flat, as it is drawn, and bend it a few times to free it.
 
 #### Split for Bed {#splitForBedButton model.split_for_bed icon=split-for-bed}
 
-Cuts a body that is too large for the printer into even pieces, with holes for pins that line them up. The pins are bodies of their own, to be printed too.
+Cuts a body that is too large for the printer into even pieces, with holes for pins that line them up.
+
+The pins are bodies of their own, to be printed too.
 
 1. Click **Split for Bed** and select the body.
 2. Set the room of your printer, and which axis of the body is **Up in the printer**. The panel shows the size of the body.
@@ -2224,7 +2230,9 @@ Where the body is too thin for pins, the cut stays without them. Export the piec
 
 #### Fit Coupon {#fitCouponButton model.fit_coupon icon=fit-coupon}
 
-Makes a small test plate with a row of holes or pegs, each a little larger than the one before. The number beside each one is its difference from the **Diameter**.
+Makes a small test plate with a row of holes or pegs, each a little larger than the one before.
+
+The number beside each one is its difference from the **Diameter**.
 
 1. Click **Fit Coupon** and choose **Holes** or **Pegs**.
 2. Set the diameter that you want to test, the first difference and the step.

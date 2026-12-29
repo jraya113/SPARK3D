@@ -7,6 +7,8 @@
 #include "spark3d/kernel/print_joints.hpp"
 #include "spark3d/kernel/print_parts.hpp"
 
+#include <cmath>
+
 namespace spark3d::document {
 
 namespace {
@@ -284,6 +286,13 @@ Outcome FitCoupon(const FeatureNode& f, const FeatureContext& context) {
 } // namespace
 
 kernel::Result<FeatureOutcome> EvaluatePrint(const FeatureNode& f, const FeatureContext& context) {
+    // A damaged file can hold any number, and booleans with a huge and a small shape take for ever.
+    constexpr double kFarthest = 100000.0;
+    for (const auto& [name, value] : f.parameters) {
+        if (!(std::abs(value) <= kFarthest)) {
+            return Fail("A size of this feature is too large. Enter at most 100 m");
+        }
+    }
     switch (f.type) {
     case FeatureType::Teardrop: return Teardrop(f, context);
     case FeatureType::Knurl: return Knurl(f, context);
