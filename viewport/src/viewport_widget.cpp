@@ -80,6 +80,7 @@ struct ViewportWidget::Impl {
     vtkSmartPointer<vtkOrientationMarkerWidget> axesWidget;
     std::unique_ptr<ModelScene> scene;
     std::unique_ptr<StudyScene> study;
+    bool waitsForPicture = false; // RefreshView was called since the last picture
 
     QPoint pressPos{};
     bool hasPress = false;
@@ -922,6 +923,7 @@ QImage ViewportWidget::Picture() {
         impl_->axesWidget->SetEnabled(0);
     }
     RefreshView();
+    RenderNow();
     QImage picture = grabFramebuffer();
     if (axes) {
         impl_->axesWidget->SetEnabled(1);
@@ -977,6 +979,18 @@ void ViewportWidget::RefreshView() {
         impl_->renderer->ResetCameraClippingRange();
         impl_->scene->Handles().Place(devicePixelRatioF());
     }
+    if (!impl_->waitsForPicture) {
+        impl_->waitsForPicture = true;
+        // Nothing reaches the screen before the command ends, so all its changes need only one picture.
+        QMetaObject::invokeMethod(this, &ViewportWidget::RenderNow, Qt::QueuedConnection);
+    }
+}
+
+void ViewportWidget::RenderNow() {
+    if (!impl_->waitsForPicture) {
+        return;
+    }
+    impl_->waitsForPicture = false;
     if (impl_->renderWindow && isVisible() && context() && context()->isValid()) {
         makeCurrent();
         impl_->renderWindow->Render();

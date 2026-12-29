@@ -4,13 +4,17 @@
 
 #include <gtest/gtest.h>
 
+#include <vtkCallbackCommand.h>
+#include <vtkCommand.h>
 #include <vtkGenericOpenGLRenderWindow.h>
+#include <vtkNew.h>
 #include <vtkRenderer.h>
 #include <vtkRendererCollection.h>
 
 #include <QApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QOpenGLContext>
 #include <QPoint>
 #include <QTest>
 #include <QWidget>
@@ -375,6 +379,32 @@ TEST_F(ViewportSelectTest, AnAxisOfTheOriginIsPickedWithEverything) {
     EXPECT_EQ(datums, std::vector<std::string>{"origin/x"});
     EXPECT_EQ(view.SelectedDatum(), "origin/x");
     EXPECT_TRUE(view.SelectedItems().empty());
+}
+
+TEST_F(ViewportSelectTest, OneCommandDrawsOnePicture) {
+    view.show();
+    if (!QTest::qWaitForWindowExposed(&view) || !view.context() || !view.context()->isValid()) {
+        GTEST_SKIP() << "This computer has no OpenGL";
+    }
+    QTest::qWait(100);
+    int pictures = 0;
+    vtkNew<vtkCallbackCommand> count;
+    count->SetClientData(&pictures);
+    count->SetCallback([](vtkObject*, unsigned long, void* data, void*) { ++*static_cast<int*>(data); });
+    const auto tag = view.renderWindow()->AddObserver(vtkCommand::EndEvent, count);
+
+    const SelectionInfo top{SelectionKind::Face, "body_1", FaceId({0.0, 0.0, 1.0}), -1, {}};
+    view.SetSelectedItems({top});
+    view.SetSelectedItems({});
+    view.SetCenterMark(kernel::Vec3{1.0, 2.0, 3.0});
+    EXPECT_EQ(pictures, 0) << "the command still goes on";
+    QTest::qWait(100);
+    EXPECT_EQ(pictures, 1);
+
+    view.SetCenterMark({});
+    EXPECT_FALSE(view.Picture().isNull());
+    EXPECT_GE(pictures, 2) << "a picture for a file shows the last change";
+    view.renderWindow()->RemoveObserver(tag);
 }
 
 } // namespace
