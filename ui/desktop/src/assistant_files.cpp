@@ -45,7 +45,7 @@ using drawing::Sheet;
 using package::OwnFile;
 using services::mcp::ExtraTool;
 using services::mcp::ToolAnswer;
-using Runner = AssistantConnection::Runner;
+using Host = AssistantConnection::Host;
 /// A part of the work in the thread of the document. Nothing when it has to be
 /// called again a little later.
 using Step = std::function<std::optional<ToolAnswer>()>;
@@ -153,11 +153,17 @@ ToolAnswer Done(const QJsonObject& answer) {
 }
 
 /// Calls `step` until it has an answer. The window stays usable in between.
-ToolAnswer Repeat(const Runner& run, const Step& step, const std::function<void()>& giveUp = {}) {
+ToolAnswer Repeat(const Host& host, const Step& step, const std::function<void()>& giveUp = {}) {
     const auto end = std::chrono::steady_clock::now() + kLongestWait;
     for (;;) {
+        if (host.isStopped()) {
+            if (giveUp) {
+                static_cast<void>(host.run(giveUp));
+            }
+            return Failed(AssistantConnection::PausedReason());
+        }
         std::optional<ToolAnswer> answer;
-        if (!run([&]() { answer = step(); })) {
+        if (!host.run([&]() { answer = step(); })) {
             return Failed(Tr("SPARK3D has stopped the connection"));
         }
         if (answer) {
@@ -165,7 +171,7 @@ ToolAnswer Repeat(const Runner& run, const Step& step, const std::function<void(
         }
         if (std::chrono::steady_clock::now() > end) {
             if (giveUp) {
-                static_cast<void>(run(giveUp));
+                static_cast<void>(host.run(giveUp));
             }
             return Failed(Tr("The views of this model take too long to draw. Leave out hidden lines, or draw fewer parts"));
         }
@@ -272,7 +278,7 @@ QStringList Problems(const std::vector<drawing::SheetGraphics>& sheets) {
 
 } // namespace
 
-std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace& workspace, const Runner& run) {
+std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace& workspace, const Host& host) {
     DesktopWorkspace* const w = &workspace;
 
     // --- Several documents ---
@@ -478,7 +484,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         }
         return {path, {}};
     };
-    const auto make = [w, run, startDrawing, fileToDraw](const QJsonObject& input) {
+    const auto make = [w, host, startDrawing, fileToDraw](const QJsonObject& input) {
         struct Work {
             std::shared_ptr<OpenDocument> before; // Shown when the drawing was started for this
             std::shared_ptr<OpenDocument> document;
@@ -590,7 +596,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             w->drawingCanvas_->FitAll();
             return Done(answer);
         };
-        return Repeat(run, step, close);
+        return Repeat(host, step, close);
     };
 
     /// The sheets of the drawing that is shown, as soon as their views are
@@ -634,8 +640,8 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         }
         return out;
     };
-    const auto look = [run, compose](const QJsonObject& input) {
-        return Repeat(run, [&]() -> std::optional<ToolAnswer> {
+    const auto look = [host, compose](const QJsonObject& input) {
+        return Repeat(host, [&]() -> std::optional<ToolAnswer> {
             const auto composed = compose(input["sheet"].toInt());
             if (!composed.error.isEmpty()) {
                 return Failed(composed.error);
@@ -679,8 +685,8 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             return ToolAnswer{true, Problems(composed.sheets).join(QLatin1Char('\n')).toStdString(), png.toBase64().toStdString()};
         });
     };
-    const auto exportDrawing = [w, run, compose, folderOf](const QJsonObject& input) {
-        return Repeat(run, [&]() -> std::optional<ToolAnswer> {
+    const auto exportDrawing = [w, host, compose, folderOf](const QJsonObject& input) {
+        return Repeat(host, [&]() -> std::optional<ToolAnswer> {
             if (const QString busy = w->BusyReason(); !busy.isEmpty()) {
                 return Failed(busy);
             }
@@ -730,9 +736,9 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
     };
 
     /// For tools that need one visit to the document
-    const auto once = [run](std::function<ToolAnswer(const QJsonObject&)> use) {
-        return [run, use = std::move(use)](const std::string& arguments) {
-            return Repeat(run, [&]() { return std::optional(use(Parse(arguments))); });
+    const auto once = [host](std::function<ToolAnswer(const QJsonObject&)> use) {
+        return [host, use = std::move(use)](const std::string& arguments) {
+            return Repeat(host, [&]() { return std::optional(use(Parse(arguments))); });
         };
     };
     return {

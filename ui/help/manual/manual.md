@@ -2691,6 +2691,8 @@ The assistant can also finish the job, for example "Save the plate, make an A3 d
 - A file from a [PDM](#pdm) vault is only saved when it is checked out.
 - Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it, and it cannot write files.
+- While the connection is on, the status bar at the bottom shows the name of the AI program and whether it is working. **Stop** ends what it is doing, such as a script that runs too long. After that it can look at the part but change nothing, until you click **Continue**. Steps that were finished before stay, and **Undo** takes them back.
+- Select a face, an edge or a body and say "this face" or "the edges that I selected". The assistant can ask SPARK3D what you mean.
 - The assistant has to wait while you have a sketch, a command or a window open.
 - Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when SPARK3D starts, unless **Turn on when SPARK3D starts** is set.
 - If another program uses the port, choose another number.

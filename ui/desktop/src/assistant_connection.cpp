@@ -74,23 +74,32 @@ AssistantConnection::AssistantConnection(document::ICommandSession& session, std
     : QObject(parent), session_(session), busy_(std::move(busy)) {}
 
 AssistantConnection::~AssistantConnection() {
-    Stop();
+    End();
 }
 
 bool AssistantConnection::Start(int port) {
-    Stop();
+    End();
     stop_ = false;
+    paused_ = false;
     server_ = std::make_unique<services::mcp::McpServer>(session_, [this]() { emit DocumentChanged(); });
     server_->SetDocumentThread([this](const std::function<void()>& action) { return OnDocumentThread(action); });
     server_->SetChangeGate([this]() {
-        return (readOnly_ ? tr("The person allows looking at the document only. They can change that in the AI Assistant window of SPARK3D.") : busy_()).toStdString();
+        if (readOnly_) {
+            return tr("The person allows looking at the document only. They can change that in the AI Assistant window of SPARK3D.").toStdString();
+        }
+        return (paused_ || IsCallStopped() ? PausedReason() : busy_()).toStdString();
+    });
+    server_->SetClientLog([this](const std::string& name) { emit ProgramNamed(QString::fromStdString(name)); });
+    server_->SetCallStart([this](const std::string& tool) {
+        pausesAtCall_ = pauses_.load();
+        emit ToolStarted(QString::fromStdString(tool));
     });
     server_->SetCallLog([this](const std::string& tool, bool ok, const std::string& error) {
         emit ToolUsed(QString::fromStdString(tool), ok ? QString() : QString::fromStdString(error));
     });
     AddTools(*server_);
     if (moreTools_) {
-        for (auto& tool : moreTools_([this](const std::function<void()>& action) { return OnDocumentThread(action); })) {
+        for (auto& tool : moreTools_({[this](const std::function<void()>& action) { return OnDocumentThread(action); }, [this]() { return IsCallStopped(); }})) {
             server_->AddTool(std::move(tool));
         }
     }
@@ -111,12 +120,14 @@ bool AssistantConnection::Start(int port) {
     thread_->start();
     port_ = started.get();
     if (port_ == 0) {
-        Stop();
+        End();
+        emit StateChanged();
         return false;
     }
 #ifdef SPARK3D_HAS_MCP_BRIDGE
     TellBridge();
 #endif
+    emit StateChanged();
     return true;
 }
 
@@ -133,6 +144,29 @@ void AssistantConnection::TellBridge() {
 #endif
 
 void AssistantConnection::Stop() {
+    const bool wasRunning = IsRunning();
+    End();
+    if (wasRunning) {
+        emit StateChanged();
+    }
+}
+
+void AssistantConnection::Pause() {
+    ++pauses_;
+    paused_ = true;
+    emit StateChanged();
+}
+
+void AssistantConnection::Continue() {
+    paused_ = false;
+    emit StateChanged();
+}
+
+QString AssistantConnection::PausedReason() {
+    return tr("The person pressed Stop in SPARK3D, so nothing can be changed until they press Continue there. Do not try again before they say so.");
+}
+
+void AssistantConnection::End() {
     if (!thread_) {
         return;
     }
@@ -300,7 +334,7 @@ ToolAnswer AssistantConnection::RunScript(const std::string& arguments) {
         std::unique_lock lock(mutex);
         while (!changed.wait_for(lock, kStopCheck, [&]() { return finished; })) {
             tookTooLong = std::chrono::steady_clock::now() > end;
-            if (stop_ || tookTooLong) {
+            if (stop_ || tookTooLong || IsCallStopped()) {
                 runner.Stop();
             }
         }
@@ -324,8 +358,8 @@ ToolAnswer AssistantConnection::RunScript(const std::string& arguments) {
         output << tr("(The rest of the output was left out)");
     }
     if (!result.ok) {
-        const QString reason = tookTooLong      ? tr("The script took too long and was stopped")
-                               : result.stopped ? stopped
+        const QString reason = tookTooLong       ? tr("The script took too long and was stopped")
+                               : result.stopped  ? (stop_ ? stopped : PausedReason())
                                : result.line > 0 ? tr("Line %1: %2").arg(result.line).arg(result.error)
                                                  : result.error;
         output << reason << tr("The part has not changed.");
@@ -342,6 +376,10 @@ ToolAnswer AssistantConnection::RunScript(const std::string& arguments) {
 QString AssistantConnection::TakeOver(const document::ICommandSession& changed, std::uint64_t before, const std::string& name) {
     QString problem;
     const bool ran = OnDocumentThread([&]() {
+        if (IsCallStopped()) {
+            problem = PausedReason();
+            return;
+        }
         if (session_.ContentId() != before) {
             problem = tr("The person changed the part meanwhile, so the result was not used. Look at the part again and repeat this");
             return;
@@ -388,7 +426,7 @@ ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string&
     std::promise<void> finished;
     std::thread watch([&, done = finished.get_future()]() {
         while (done.wait_for(kStopCheck) != std::future_status::ready) {
-            if (stop_) {
+            if (stop_ || IsCallStopped()) {
                 cancelled = true;
             }
         }
@@ -410,7 +448,7 @@ ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string&
     finished.set_value();
     watch.join();
     if (!found) {
-        return Failed(QString::fromStdString(found.error));
+        return Failed(IsCallStopped() ? PausedReason() : QString::fromStdString(found.error));
     }
     if (const auto replaced = scanSolid.empty() ? copy->ReplaceFeature(import, found.value.features) : recognition::UseScanFeatures(*copy, scan); !replaced.ok) {
         return Failed(QString::fromStdString(replaced.error));

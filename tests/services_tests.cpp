@@ -32,6 +32,7 @@
 #include <sstream>
 #include <chrono>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -141,6 +142,25 @@ const json kBox{{"type", "Box"}, {"dx", 10}, {"dy", 10}, {"dz", 10}};
 
 json Ask(McpServer& server, const std::string& method, const json& params) {
     return json::parse(server.HandleJsonRpc(json{{"jsonrpc", "2.0"}, {"id", 1}, {"method", method}, {"params", params}}.dump()));
+}
+
+TEST(ServicesTest, McpTellsWhoCallsAndWhenACallEnds) {
+    DocumentSession session;
+    McpServer server(session);
+    std::vector<std::string> log;
+    server.SetClientLog([&](const std::string& name) { log.push_back("is " + name); });
+    server.SetCallStart([&](const std::string& tool) { log.push_back("starts " + tool); });
+    server.SetCallLog([&](const std::string& tool, bool ok, const std::string& error) { log.push_back(tool + (ok ? " worked" : " failed: " + error)); });
+    server.AddTool({"broken", "Throws", R"({"type": "object", "properties": {}})", false,
+                    [](const std::string&) -> spark3d::services::mcp::ToolAnswer { throw std::runtime_error("out of order"); }});
+
+    Ask(server, "initialize", {{"clientInfo", {{"name", "helper"}, {"title", "Helper"}}}});
+    for (const json& strange : {json::object(), json{{"clientInfo", 5}}, json{{"clientInfo", {{"name", 5}}}}, json{{"clientInfo", {{"name", ""}}}}}) {
+        EXPECT_TRUE(Ask(server, "initialize", strange).contains("result")) << strange;
+    }
+    CallTool(server, "add_feature", kBox);
+    EXPECT_EQ(CallTool(server, "broken", json::object())["error"]["code"], -32603);
+    EXPECT_EQ(log, (std::vector<std::string>{"is Helper", "starts add_feature", "add_feature worked", "starts broken", "broken failed: out of order"}));
 }
 
 TEST(ServicesTest, McpTellsAnAssistantHowToRebuildAPart) {

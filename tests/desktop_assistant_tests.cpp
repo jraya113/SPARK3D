@@ -181,6 +181,32 @@ TEST_F(DesktopAssistantTest, StoppingEndsAScriptThatNeverEnds) {
     EXPECT_TRUE(connection.Start(port)) << "the port is free again";
 }
 
+TEST_F(DesktopAssistantTest, StopEndsAScriptAndRefusesChangesUntilContinue) {
+    ASSERT_TRUE(connection.Start(0));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("add_feature"), kBox)));
+    // Continue comes at once, and the script ends all the same.
+    QTimer::singleShot(500, [&]() {
+        connection.Pause();
+        connection.Continue();
+    });
+    const auto endless = Use(QStringLiteral("run_script"), {{"script", "model.box(5, 5, 5); for (;;) {}"}});
+    EXPECT_FALSE(Worked(endless));
+    EXPECT_NE(Text(endless).find("pressed Stop"), std::string::npos) << Text(endless);
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+
+    connection.Pause();
+    EXPECT_NE(Text(Use(QStringLiteral("add_feature"), kBox)).find("pressed Stop"), std::string::npos);
+    EXPECT_NE(Text(Use(QStringLiteral("run_script"), {{"script", "model.box(1, 1, 1);"}})).find("pressed Stop"), std::string::npos);
+    EXPECT_TRUE(Worked(Use(QStringLiteral("list_bodies"), {}))) << "it can still look";
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+    connection.Continue();
+    EXPECT_TRUE(Worked(Use(QStringLiteral("add_feature"), kBox)));
+
+    connection.Pause();
+    ASSERT_TRUE(connection.Start(0));
+    EXPECT_FALSE(connection.IsPaused()) << "a new start begins afresh";
+}
+
 TEST_F(DesktopAssistantTest, TheWindowTurnsTheConnectionOnAndOff) {
     QTcpServer other;
     ASSERT_TRUE(other.listen(QHostAddress::LocalHost, 0));
@@ -229,6 +255,66 @@ TEST_F(DesktopAssistantTest, TheBridgeReachesTheRunningProgram) {
     const auto refused = ask("tools/call", {{"name", "add_feature"}, {"arguments", kBox}});
     EXPECT_FALSE(Worked(refused));
     EXPECT_NE(Text(refused).find("open SPARK3D"), std::string::npos) << Text(refused);
+}
+
+TEST_F(DesktopAssistantFilesTest, TheStatusBarShowsWhoIsWorking) {
+    auto* badge = workspace.findChild<QWidget*>(QStringLiteral("assistantBadge"));
+    ASSERT_NE(badge, nullptr);
+    auto* text = badge->findChild<QLabel*>(QStringLiteral("assistantBadgeText"));
+    auto* button = badge->findChild<QToolButton*>(QStringLiteral("assistantStop"));
+    EXPECT_FALSE(badge->isHidden());
+    EXPECT_EQ(text->text(), QStringLiteral("AI program: ready"));
+
+    Ask(QStringLiteral("initialize"), {{"clientInfo", QJsonObject{{"name", "<b>Helper</b>\n with a name that is far too long for the bar"}}}});
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return text->text().startsWith(QStringLiteral("<b>Helper</b> with")); })) << text->text().toStdString();
+    EXPECT_EQ(text->textFormat(), Qt::PlainText);
+    EXPECT_LT(text->text().size(), 45);
+    Ask(QStringLiteral("initialize"), {{"clientInfo", QJsonObject{{"name", "helper"}, {"title", "Helper"}}}});
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return text->text() == QStringLiteral("Helper: ready"); })) << text->text().toStdString();
+
+    Answer("add_feature", kBox);
+    EXPECT_EQ(text->text(), QStringLiteral("Helper is working"));
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return text->text() == QStringLiteral("Helper: ready"); }, 10000));
+
+    button->click();
+    EXPECT_EQ(text->text(), QStringLiteral("Helper: stopped"));
+    EXPECT_NE(Refusal("make_drawing", {}).find("pressed Stop"), std::string::npos);
+    EXPECT_EQ(Answer("list_documents", {})["documents"].toArray().size(), 1);
+    button->click();
+    Answer("add_feature", kBox);
+
+    used->Stop();
+    EXPECT_TRUE(badge->isHidden());
+}
+
+TEST_F(DesktopAssistantFilesTest, StopEndsADrawingAndLeavesNoEmptyOne) {
+    SavePlate();
+    // Pressed as soon as the drawing has its tab, while its views are still being worked out.
+    QTimer watch;
+    bool isPressed = false;
+    QObject::connect(&watch, &QTimer::timeout, &watch, [&]() {
+        if (!isPressed && workspace.findChildren<QToolButton*>(QStringLiteral("closeDocumentTab")).size() > 1) {
+            isPressed = true;
+            used->Pause();
+        }
+    });
+    watch.start(1);
+    const auto reason = Refusal("make_drawing", {});
+    if (!isPressed || reason.empty()) {
+        GTEST_SKIP() << "the drawing was finished before Stop";
+    }
+    EXPECT_NE(reason.find("pressed Stop"), std::string::npos) << reason;
+    EXPECT_EQ(Answer("list_documents", {})["documents"].toArray().size(), 1);
+}
+
+TEST_F(DesktopAssistantFilesTest, AnAssistantSeesWhatIsSelected) {
+    Answer("add_feature", kBox);
+    EXPECT_TRUE(Answer("list_selection", {})["selected"].toArray().isEmpty());
+    const auto face = session.ListFaces("body_1").front().id;
+    Select(face);
+    const auto selected = Answer("list_selection", {})["selected"].toArray();
+    ASSERT_EQ(selected.size(), 1);
+    EXPECT_EQ(selected[0].toObject(), (QJsonObject{{"kind", "face"}, {"id", QString::fromStdString(face)}, {"body", "body_1"}}));
 }
 
 TEST_F(DesktopAssistantFilesTest, AnAssistantSavesTheDocument) {
