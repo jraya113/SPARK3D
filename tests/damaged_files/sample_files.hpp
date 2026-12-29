@@ -31,6 +31,7 @@ using Folder = std::filesystem::path;
 [[nodiscard]] Files PlyPoints(const Folder& folder);
 
 [[nodiscard]] Files Document(const Folder& folder);
+[[nodiscard]] Files OneFile(const Folder& folder);
 [[nodiscard]] Files DocumentText(const Folder& folder);
 [[nodiscard]] Files SheetFile(const Folder& folder);
 [[nodiscard]] Files Presentation(const Folder& folder);

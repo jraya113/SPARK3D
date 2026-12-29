@@ -3,8 +3,10 @@
 #include "sample_files.hpp"
 
 #include "spark3d/aircraft/airfoil.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/file_contents.hpp"
 #include "spark3d/document/openrocket_import.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
 #include "spark3d/document/presentation_file.hpp"
@@ -20,6 +22,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/stack_up.hpp"
+#include "spark3d/package/revisions.hpp"
 #include "spark3d/recognition/design_history.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/simulation/study.hpp"
@@ -50,6 +53,21 @@ Read FromText(Reader reader) {
 bool OpenDocument(const kernel::Result<document::DocumentState>& state) {
     document::DocumentSession session;
     return state && session.LoadState(state.value).ok;
+}
+
+/// Every part and assembly in it, and what else goes through the whole file
+bool ReadOneFile(const fs::path& file) {
+    const auto contents = document::ListContents(document::ComponentFileName(file));
+    static_cast<void>(package::RevisionsIn(file));
+    bool isGood = static_cast<bool>(contents);
+    for (const auto& each : contents.value) {
+        document::ComponentLibrary library;
+        document::DocumentSession session;
+        const auto state = document::LoadDocument(document::ComponentPath(each.file), &library);
+        isGood = state && session.LoadState(state.value).ok && isGood;
+    }
+    const bool isReleased = package::Release(file).empty();
+    return isReleased && isGood;
 }
 
 bool ReadTable(const fs::path& file) {
@@ -83,6 +101,7 @@ std::vector<FileReader> MakeReaders() {
         {"points_ply", ".ply", samples::PlyPoints, points},
         {"document", ".SPARK", samples::Document,
          [](const std::string&, const fs::path& file) { return OpenDocument(document::LoadDocument(file)); }, true},
+        {"one_file", ".SPARK", samples::OneFile, FromFile(ReadOneFile), true},
         {"document_text", ".json", samples::DocumentText,
          [](const std::string& text, const fs::path&) { return OpenDocument(document::ParseDocument(text)); }, true},
         {"sheet_file", ".SPARK", samples::SheetFile, FromFile([](const fs::path& f) { return document::LoadSheetFile(f); })},
