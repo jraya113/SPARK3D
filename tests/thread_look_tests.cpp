@@ -17,6 +17,7 @@
 #include <vtkPolyData.h>
 #include <vtkRenderWindow.h>
 #include <vtkRenderer.h>
+#include <vtkShaderProperty.h>
 #include <vtkUnsignedCharArray.h>
 
 #include <algorithm>
@@ -26,6 +27,8 @@
 #include <cstdlib>
 #include <memory>
 #include <numbers>
+#include <regex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -143,6 +146,35 @@ TEST(ThreadLookTest, ACutThreadIsNotDrawnTwice) {
     EXPECT_EQ(Places(*stage.scene, "body_1"), nullptr);
 }
 
+/// On Android, VTK hands on only these values of a mesh. The tests draw with VTK for computers, which knows more.
+TEST(ThreadLookTest, TheShadersReadOnlyWhatAndroidHandsOn) {
+    Stage stage;
+    stage.scene->Sync({Standard("library:iso-4017?size=M8&length=30")});
+    auto* actor = stage.scene->BodyActor("body_1");
+    auto* mesh = vtkPolyData::SafeDownCast(actor->GetMapper()->GetInputDataObject(0, 0));
+    ASSERT_NE(mesh->GetPointData()->GetTCoords(), nullptr);
+    EXPECT_STREQ(mesh->GetPointData()->GetTCoords()->GetName(), viewport::kThreadPlaces);
+    const std::set<std::string> handedOn{"vertexMC", "normalMC", "scalarColor", "tangentMC", "tcoord", "colorTCoord"};
+    const std::regex input(R"((?:^|\n)\s*in\s+\w+\s+(\w+)\s*;)");
+    int inputs = 0;
+    auto* shaders = actor->GetShaderProperty();
+    for (int i = 0; i < shaders->GetNumberOfShaderReplacements(); ++i) {
+        if (shaders->GetNthShaderReplacementTypeAsString(i) != "Vertex") {
+            continue;
+        }
+        std::string name;
+        std::string code;
+        bool isFirst = false;
+        bool isAll = false;
+        shaders->GetNthShaderReplacement(i, name, isFirst, code, isAll);
+        for (std::sregex_iterator found(code.begin(), code.end(), input), end; found != end; ++found) {
+            ++inputs;
+            EXPECT_TRUE(handedOn.contains((*found)[1].str())) << (*found)[1].str() << " would be 0 on Android";
+        }
+    }
+    EXPECT_EQ(inputs, 1);
+}
+
 /// Along a helix the turns from the start and the way around stay together.
 TEST(ThreadLookTest, PointsKnowTheirPlaceInTheThread) {
     for (const bool leftHanded : {false, true}) {
@@ -156,20 +188,23 @@ TEST(ThreadLookTest, PointsKnowTheirPlaceInTheThread) {
         auto* mesh = vtkPolyData::SafeDownCast(stage.scene->BodyActor("body_1")->GetMapper()->GetInputDataObject(0, 0));
         int onThread = 0;
         double first = -1.0;
+        double all = -1.0;
         for (vtkIdType i = 0; i < places->GetNumberOfTuples(); ++i) {
-            std::array<double, 4> at{};
+            std::array<double, 3> at{};
             std::array<double, 3> p{};
             places->GetTuple(i, at.data());
             mesh->GetPoint(i, p.data());
-            if (at[3] <= 0.0) {
+            if (std::hypot(at[0], at[1]) < 0.5) {
                 continue;
             }
             ++onThread;
             EXPECT_NEAR(std::hypot(p[0], p[1]), 4.0, 1.0e-3);
-            EXPECT_NEAR(at[2], (p[2] + 30.0 - 0.75) / 1.25, 1.0e-3);
+            const double turns = at[2] + (p[2] + 30.0) / 1.25;
+            all = all < 0.0 ? turns : all;
+            EXPECT_NEAR(turns, all, 1.0e-3) << "One turn less for each pitch up from the tip";
             // The same line of the groove in the model: up by one pitch for one turn, to the right or to the left
             const double way = p[2] / 1.25 - (leftHanded ? -1.0 : 1.0) * std::atan2(p[1], p[0]) / (2.0 * std::numbers::pi);
-            const double drawn = at[2] - std::atan2(at[1], at[0]) / (2.0 * std::numbers::pi);
+            const double drawn = -at[2] - std::atan2(at[1], at[0]) / (2.0 * std::numbers::pi);
             const double shift = way - drawn - std::floor(way - drawn);
             first = first < 0.0 ? shift : first;
             const double off = std::abs(shift - first);

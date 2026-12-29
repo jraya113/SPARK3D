@@ -14,14 +14,13 @@
 
 #include <vtkActor.h>
 #include <vtkCellData.h>
-#include <vtkDataObject.h>
 #include <vtkFloatArray.h>
 #include <vtkIdList.h>
 #include <vtkIdTypeArray.h>
+#include <vtkMapper.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
 #include <vtkPolyData.h>
-#include <vtkPolyDataMapper.h>
 #include <vtkShaderProperty.h>
 
 #include <algorithm>
@@ -37,13 +36,12 @@ namespace spark3d::viewport {
 
 namespace {
 
-constexpr const char* kAttribute = "threadPlace";
 constexpr double kTurn = 2.0 * std::numbers::pi;
 
 /// The groove of ISO 68-1 in turns: half as wide at the surface as 7/8, half as wide at its bottom as 1/4, with walls
 /// that lean 30 degrees. `threadGroove` follows the view into it from `from`, moving `way` sideways for each step
 /// down, and gives which wall it meets (-1, 1, or 0 for the bottom and the crest) and how deep that is.
-const std::string kGroove = "in vec4 threadPlaceVS;\n"
+const std::string kGroove = "in vec3 threadPlaceVS;\n"
                             "const float threadWide = 0.4375;\n"
                             "const float threadFlat = 0.125;\n"
                             "const float threadDeep = 0.5413;\n"
@@ -64,14 +62,14 @@ const std::string kGroove = "in vec4 threadPlaceVS;\n"
 
 /// How the turns grow over the picture comes from the direction around the axis itself, which has no jump, unlike
 /// its angle. The mean of several places within a pixel keeps small threads from flickering.
-const std::string kShade = "  if (threadPlaceVS.w > 0.0) {\n"
+const std::string kShade = "  if (dot(threadPlaceVS.xy, threadPlaceVS.xy) > 0.0) {\n"
                            "    vec2 threadAround = threadPlaceVS.xy;\n"
                            "    float threadSize = max(dot(threadAround, threadAround), 1.0e-6) * 6.2831853;\n"
-                           "    float threadTurn = threadPlaceVS.z - atan(threadAround.y, threadAround.x) / 6.2831853;\n"
+                           "    float threadTurn = -threadPlaceVS.z - atan(threadAround.y, threadAround.x) / 6.2831853;\n"
                            "    vec2 threadDx = dFdx(threadAround);\n"
                            "    vec2 threadDy = dFdy(threadAround);\n"
-                           "    float threadTx = dFdx(threadPlaceVS.z) - (threadAround.x * threadDx.y - threadAround.y * threadDx.x) / threadSize;\n"
-                           "    float threadTy = dFdy(threadPlaceVS.z) - (threadAround.x * threadDy.y - threadAround.y * threadDy.x) / threadSize;\n"
+                           "    float threadTx = -dFdx(threadPlaceVS.z) - (threadAround.x * threadDx.y - threadAround.y * threadDx.x) / threadSize;\n"
+                           "    float threadTy = -dFdy(threadPlaceVS.z) - (threadAround.x * threadDy.y - threadAround.y * threadDy.x) / threadSize;\n"
                            "    vec3 threadN = normalize(normalVCVSOutput);\n"
                            "    vec3 threadPx = dFdx(vertexVC.xyz);\n"
                            "    vec3 threadPy = dFdy(vertexVC.xyz);\n"
@@ -91,7 +89,7 @@ const std::string kShade = "  if (threadPlaceVS.w > 0.0) {\n"
                            "        threadDark += threadHit.y;\n"
                            "      }\n"
                            // The groove runs out over the last turn, unless the thread goes on to the end of the face.
-                           "      float threadLeft = clamp(threadPlaceVS.w - threadPlaceVS.z, 0.0, 1.0);\n"
+                           "      float threadLeft = clamp(threadPlaceVS.z, 0.0, 1.0);\n"
                            "      normalVCVSOutput = normalize(mix(threadN, threadSum / 8.0, threadLeft));\n"
                            "      float threadLit = 1.0 - threadLeft * 0.30 * threadDark / (8.0 * threadDeep);\n"
                            // Thin lines along the crest, like the edges of a cut thread, until the turns get too narrow for them.
@@ -141,8 +139,8 @@ void PlaceThread(vtkPolyData* mesh, const std::vector<vtkIdType>& points, const 
     const double turned = kTurn * start / thread.pitch;
     for (const vtkIdType point : points) {
         const gp_Vec at = from(point);
-        const double angle = std::atan2(at.Dot(y), at.Dot(x)) * (thread.leftHanded ? -1.0 : 1.0) - turned;
-        places->SetTuple4(point, std::cos(angle), std::sin(angle), (at.Dot(up) - start) / thread.pitch, turns);
+        const double angle = std::atan2(at.Dot(y), at.Dot(x)) * (thread.leftHanded ? -1.0 : 1.0) - turned - kTurn * turns;
+        places->SetTuple3(point, std::cos(angle), std::sin(angle), turns - (at.Dot(up) - start) / thread.pitch);
     }
 }
 
@@ -173,7 +171,7 @@ vtkSmartPointer<vtkPolyData> WithThreads(vtkPolyData* mesh, const std::vector<do
     }
     vtkNew<vtkFloatArray> places;
     places->SetName(kThreadPlaces);
-    places->SetNumberOfComponents(4);
+    places->SetNumberOfComponents(3);
     places->SetNumberOfTuples(mesh->GetNumberOfPoints());
     places->Fill(0.0);
     for (auto& [id, own] : pointsOf) {
@@ -186,7 +184,7 @@ vtkSmartPointer<vtkPolyData> WithThreads(vtkPolyData* mesh, const std::vector<do
     }
     auto out = vtkSmartPointer<vtkPolyData>::New();
     out->ShallowCopy(mesh);
-    out->GetPointData()->AddArray(places);
+    out->GetPointData()->SetTCoords(places);
     return out;
 }
 
@@ -195,20 +193,13 @@ bool HasThreads(vtkMapper* mapper) {
     return mesh && mesh->GetPointData()->HasArray(kThreadPlaces) != 0;
 }
 
-void ConnectThreads(vtkMapper* mapper) {
-    if (auto* own = vtkPolyDataMapper::SafeDownCast(mapper); own && HasThreads(mapper)) {
-        own->MapDataArrayToVertexAttribute(kAttribute, kThreadPlaces, vtkDataObject::FIELD_ASSOCIATION_POINTS, -1);
-    }
-}
-
 void ShadeThreads(vtkActor* actor) {
     if (!HasThreads(actor->GetMapper())) {
         return;
     }
-    ConnectThreads(actor->GetMapper());
     auto* shaders = actor->GetShaderProperty();
-    shaders->AddVertexShaderReplacement("//VTK::Normal::Dec", true, "//VTK::Normal::Dec\nin vec4 threadPlace;\nout vec4 threadPlaceVS;\n", false);
-    shaders->AddVertexShaderReplacement("//VTK::Normal::Impl", true, "//VTK::Normal::Impl\n  threadPlaceVS = threadPlace;\n", false);
+    shaders->AddVertexShaderReplacement("//VTK::Normal::Dec", true, "//VTK::Normal::Dec\nin vec3 tcoord;\nout vec3 threadPlaceVS;\n", false);
+    shaders->AddVertexShaderReplacement("//VTK::Normal::Impl", true, "//VTK::Normal::Impl\n  threadPlaceVS = tcoord;\n", false);
     shaders->AddFragmentShaderReplacement("//VTK::Normal::Dec", true, "//VTK::Normal::Dec\n" + kGroove, false);
     shaders->AddFragmentShaderReplacement("//VTK::Normal::Impl", true, "//VTK::Normal::Impl\n" + kShade, false);
 }
