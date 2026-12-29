@@ -32,6 +32,7 @@ namespace spark3d::ui::desktop {
 
 struct PickField;
 class ParameterDialog;
+class SimulationBrowser;
 struct RibbonGroup;
 
 /// The Simulate tab: the studies of the document, their loads and supports on the model, solving
@@ -87,6 +88,7 @@ public:
     bool DeleteBrowserItem(const QTreeWidgetItem* item);
 
 private:
+    friend class SimulationBrowser;
     using Study = simulation::Study;
 
     void OnNewStudy();
@@ -146,6 +148,7 @@ private:
     /// Replaces the study with the same ID, or adds it, as one undo step.
     void Store(Study study, int nextId, const QString& message);
     void SetActive(int id);
+    void SelectTab();
     void EditItem(int studyId, int itemId);
     void DeleteItem(int studyId, int itemId);
     [[nodiscard]] const Study* Find(int id) const;
@@ -195,6 +198,7 @@ private:
     [[nodiscard]] std::string CurvePicture(const simulation::ImpactResult& impact) const;
 
     DesktopWorkspace& workspace_;
+    SimulationBrowser* browser_ = nullptr; // A child of this
     simulation::StudyEditor editor_;
     simulation::StudyBook saved_;
     std::map<int, Solved> results_; // By study ID

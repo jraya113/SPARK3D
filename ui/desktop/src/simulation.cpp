@@ -2,23 +2,21 @@
 
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "simulation_browser.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/simulation/run_study.hpp"
-#include "theme.hpp"
 
 #include <QApplication>
 #include <QComboBox>
 #include <QEventLoop>
 #include <QLabel>
 #include <QLocale>
-#include <QMenu>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QToolButton>
-#include <QTreeWidgetItem>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -39,11 +37,6 @@ using simulation::SupportKind;
 
 namespace {
 
-constexpr int kRoleStudy = Qt::UserRole + 20; // The study of a row in the browser
-constexpr int kRoleItem = Qt::UserRole + 21;  // The support, load or local size of the study
-constexpr int kItemContacts = -4;              // Rows that stand for no support or load
-constexpr int kItemSurroundings = -5;
-constexpr int kItemFirstPart = -100;           // The material of the second body. The ones after it count down
 constexpr int kFrameMs = 40;
 constexpr int kFlowLines = 60;
 constexpr int kCutAcrossY = 3;                // In the list of places where a flow is shown
@@ -72,7 +65,8 @@ QString Text(const std::string& text) {
 
 Simulation::Simulation(DesktopWorkspace& workspace)
     : QObject(&workspace),
-      workspace_(workspace) {
+      workspace_(workspace),
+      browser_(new SimulationBrowser(*this)) {
     animation_.setInterval(kFrameMs);
     connect(&animation_, &QTimer::timeout, this, &Simulation::NextFrame);
 }
@@ -489,6 +483,10 @@ void Simulation::SetActive(int id) {
     Changed();
 }
 
+void Simulation::SelectTab() {
+    workspace_.SelectRibbonTabByName(DesktopWorkspace::tr("Simulate"));
+}
+
 void Simulation::Changed() {
     if (!studies_) {
         return; // The ribbon does not exist yet.
@@ -527,193 +525,19 @@ std::optional<simulation::Study> Simulation::CurrentStudy() {
 
 void Simulation::AddToBrowser(QTreeWidgetItem* root,
                               const std::function<QTreeWidgetItem*(QTreeWidgetItem*, const QString&, const QString&)>& add) {
-    const auto& book = editor_.Get();
-    const auto row = [&](QTreeWidgetItem* parent, const QString& text, const QString& icon, int study, int item) {
-        auto* added = add(parent, text, icon);
-        added->setData(0, kRoleStudy, study);
-        added->setData(0, kRoleItem, item);
-        return added;
-    };
-    const auto warn = [](QTreeWidgetItem* item, const QString& reason) {
-        item->setForeground(0, CurrentTheme().error);
-        item->setToolTip(0, reason);
-    };
-    const auto lost = [this](const Study& study, const std::vector<std::string>& faces) {
-        return std::any_of(faces.begin(), faces.end(),
-                           [&](const std::string& id) { return !FaceIndex(study, id); });
-    };
-    const QString gone = tr("A face of this no longer exists. Double-click and pick the faces again.");
-    for (const auto& study : book.studies) {
-        auto* top = row(root, Text(study.name), QStringLiteral("new-study"), study.id, 0);
-        top->setToolTip(0, tr("%1 study of %2").arg(tr(simulation::TitleOf(study.kind)),
-                                                    study.rocketId.empty() ? NamesOf(study) : tr("the whole rocket")));
-        if (study.id == book.active) {
-            QFont font = top->font(0);
-            font.setBold(true);
-            top->setFont(0, font);
-        }
-        if (!HasShape(study)) {
-            warn(top, study.others.empty() ? tr("The body of this study no longer exists. Right-click and choose Edit Study.")
-                                           : tr("A body of this study no longer exists. Right-click and choose Edit Study."));
-        }
-        if (study.kind == StudyKind::Flow) {
-            row(top, Text(study.fluid.name), QStringLiteral("flow-fluid"), study.id, -1);
-        } else {
-            const auto bodies = simulation::BodiesOf(study);
-            for (std::size_t i = 0; i < bodies.size(); ++i) {
-                const auto& material = simulation::MaterialOf(study, i).name;
-                const QString name = material.empty() ? tr("No material") : Text(material);
-                row(top, bodies.size() == 1 ? name : tr("%1: %2").arg(workspace_.NameOfPart(bodies[i]), name), QStringLiteral("study-material"), study.id,
-                    i == 0 ? -1 : kItemFirstPart + 1 - static_cast<int>(i));
-            }
-        }
-        const auto solved = results_.find(study.id);
-        const bool isNew = solved != results_.end() && !IsOutOfDate(study.id);
-        if (study.kind == StudyKind::Cooling) {
-            row(top, tr("Air at %1 °C").arg(Text(simulation::NumberText(study.air.celsius))), QStringLiteral("flow-fluid"), study.id, kItemSurroundings);
-        }
-        if (!study.others.empty() && study.kind != StudyKind::Cooling) {
-            const auto pair = [this](const std::array<std::string, 2>& bodies) {
-                return tr("%1 and %2").arg(workspace_.NameOfPart(bodies[0]), workspace_.NameOfPart(bodies[1]));
-            };
-            auto* usual = row(top, tr("Where parts touch: %1").arg(tr(simulation::TitleOf(study.contact))), QStringLiteral("study-contacts"), study.id, kItemContacts);
-            std::vector<QTreeWidgetItem*> own;
-            for (const auto& contact : study.contacts) {
-                own.push_back(row(top, tr("%1: %2").arg(pair(contact.bodyIds), tr(simulation::TitleOf(contact.kind))), QStringLiteral("study-contacts"), study.id, contact.id));
-                own.back()->setToolTip(0, Text(simulation::Describe(contact)));
-            }
-            if (isNew) {
-                for (const auto& contact : solved->second.result.contacts) {
-                    const double force = std::hypot(contact.force.x, contact.force.y, contact.force.z);
-                    const auto same = std::ranges::find_if(study.contacts, [&contact](const simulation::Contact& c) {
-                        return c.bodyIds == contact.bodyIds || (c.bodyIds[0] == contact.bodyIds[1] && c.bodyIds[1] == contact.bodyIds[0]);
-                    });
-                    const bool usually = same == study.contacts.end();
-                    row(usually ? usual : own[static_cast<std::size_t>(same - study.contacts.begin())],
-                        tr("%1: %2 N").arg(pair(contact.bodyIds), Text(simulation::NumberText(force))), QStringLiteral("load-force"), study.id,
-                        usually ? kItemContacts : same->id)
-                        ->setToolTip(0, tr("The force that passes from one part to the other"));
-                }
-            }
-        }
-        if (study.printing.on && simulation::UsesPrinting(study.kind)) {
-            row(top, study.printing.IsSolid() ? tr("3D printed, solid") : (study.printing.denser.IsEmpty() ? tr("3D printed, %1 % infill") : tr("3D printed, %1 % infill and more")).arg(Text(simulation::NumberText(100.0 * study.printing.infill))),
-                QStringLiteral("study-printing"), study.id, -3)
-                ->setToolTip(0, Text(simulation::Describe(study.printing)));
-        }
-        for (const auto& s : study.supports) {
-            auto* item = row(top, Text(s.name), IconOf(s.kind), study.id, s.id);
-            item->setToolTip(0, Text(simulation::Describe(s)));
-            if (lost(study, s.faceIds)) {
-                warn(item, gone);
-            }
-        }
-        for (const auto& l : study.loads) {
-            QString name = Text(l.name);
-            if (isNew) {
-                const auto& spots = solved->second.result.spots;
-                if (const auto spot = std::ranges::find(spots, l.id, &simulation::SpotTemperature::loadId); spot != spots.end()) {
-                    name = tr("%1: %2 °C").arg(name, QLocale().toString(spot->celsius, 'f', 1));
-                }
-            }
-            auto* item = row(top, name, IconOf(l.kind), study.id, l.id);
-            item->setToolTip(0, Text(simulation::Describe(l)));
-            if (lost(study, l.faceIds)) {
-                warn(item, gone);
-            }
-        }
-        for (const auto& size : study.localSizes) {
-            auto* item = row(top, tr("Elements of %1 mm").arg(Text(simulation::NumberText(size.size))), QStringLiteral("mesh-local"), study.id, size.id);
-            if (lost(study, size.faceIds)) {
-                warn(item, gone);
-            }
-        }
-        if (results_.contains(study.id)) {
-            const bool old = IsOutOfDate(study.id);
-            auto* item = row(top, old ? tr("Results (out of date)") : tr("Results"), QStringLiteral("results-show"), study.id, -2);
-            if (const auto drag = simulation::DragOf(results_.at(study.id).result); drag && !study.rocketId.empty()) {
-                item->setText(0, tr("%1: %2 N of drag").arg(item->text(0), Text(simulation::NumberText(drag->force))));
-            }
-            if (old) {
-                warn(item, tr("The study or the body has changed. Press Simulate again."));
-            }
-        }
-    }
+    browser_->AddTo(root, add);
 }
 
 bool Simulation::OpenBrowserItem(const QTreeWidgetItem* item) {
-    if (!item || !item->data(0, kRoleStudy).isValid()) {
-        return false;
-    }
-    const int study = item->data(0, kRoleStudy).toInt();
-    const int part = item->data(0, kRoleItem).toInt();
-    // The tree must not be rebuilt while it reports the click.
-    QMetaObject::invokeMethod(this, [this, study, part]() {
-        workspace_.SelectRibbonTabByName(DesktopWorkspace::tr("Simulate"));
-        SetActive(study);
-        if (part > 0) {
-            ParameterDialog::RunCommand(&workspace_, [this, study, part]() { EditItem(study, part); });
-        } else if (part == -1) {
-            const auto* opened = Find(study);
-            const bool flows = opened && opened->kind == StudyKind::Flow;
-            ParameterDialog::RunCommand(&workspace_, [this, flows]() { flows ? OnFluid() : OnMaterial(); });
-        } else if (part == kItemContacts) {
-            ParameterDialog::RunCommand(&workspace_, [this]() { OnContacts(); });
-        } else if (part == kItemSurroundings) {
-            ParameterDialog::RunCommand(&workspace_, [this]() { OnSurroundings(); });
-        } else if (part <= kItemFirstPart) {
-            ParameterDialog::RunCommand(&workspace_, [this, part]() { OnMaterial(kItemFirstPart + 1 - part); });
-        } else if (part == -3) {
-            ParameterDialog::RunCommand(&workspace_, [this]() { OnPrinting(); });
-        } else if (part == -2) {
-            show_->setChecked(true);
-        }
-    }, Qt::QueuedConnection);
-    return true;
+    return browser_->Open(item);
 }
 
 bool Simulation::DeleteBrowserItem(const QTreeWidgetItem* item) {
-    if (!item || !item->data(0, kRoleStudy).isValid()) {
-        return false;
-    }
-    const int study = item->data(0, kRoleStudy).toInt();
-    const int part = item->data(0, kRoleItem).toInt();
-    if (part >= 0) {
-        ParameterDialog::RunCommand(&workspace_, [this, study, part]() { part > 0 ? DeleteItem(study, part) : OnDeleteStudy(study); });
-    }
-    return true;
+    return browser_->Delete(item);
 }
 
 bool Simulation::ShowBrowserMenu(const QTreeWidgetItem* item, const QPoint& at) {
-    if (!item || !item->data(0, kRoleStudy).isValid()) {
-        return false;
-    }
-    const int study = item->data(0, kRoleStudy).toInt();
-    const int part = item->data(0, kRoleItem).toInt();
-    const auto run = [this](auto command) {
-        return [this, command]() { ParameterDialog::RunCommand(&workspace_, command); };
-    };
-    QMenu menu(&workspace_);
-    if (part == 0) {
-        menu.addAction(tr("Show Study"), this, [this, item]() { OpenBrowserItem(item); });
-        menu.addAction(tr("Edit Study"), this, run([this, study]() {
-            SetActive(study);
-            OnEditStudy();
-        }));
-        menu.addAction(tr("Copy Study"), this, run([this, study]() {
-            SetActive(study);
-            OnCopyStudy();
-        }));
-        menu.addSeparator();
-        menu.addAction(tr("Delete"), this, run([this, study]() { OnDeleteStudy(study); }));
-    } else {
-        menu.addAction(part == -2 ? tr("Show") : tr("Edit"), this, [this, item]() { OpenBrowserItem(item); });
-        if (part > 0) {
-            menu.addAction(tr("Delete"), this, run([this, study, part]() { DeleteItem(study, part); }));
-        }
-    }
-    menu.exec(at);
-    return true;
+    return browser_->ShowMenu(item, at);
 }
 
 // --- What a study is about ---

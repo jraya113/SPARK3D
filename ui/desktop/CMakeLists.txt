@@ -446,6 +446,8 @@ if(TARGET spark3d::simulation_run)
         src/simulation.cpp
         src/simulation.hpp
         src/simulation_board.cpp
+        src/simulation_browser.cpp
+        src/simulation_browser.hpp
         src/simulation_compare.cpp
         src/simulation_impact.cpp
         src/simulation_shapes.cpp
