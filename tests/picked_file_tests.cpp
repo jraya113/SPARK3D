@@ -1,13 +1,24 @@
+#include "background_work.hpp"
 #include "picked_file.hpp"
 #include "spark3d/ui/files/picked_address.hpp"
 
 #include <gtest/gtest.h>
 
+#include <QApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QProgressDialog>
 #include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+#include <QWidget>
 
+#include <chrono>
+#include <filesystem>
 #include <fstream>
+#include <stdexcept>
+#include <string>
+#include <thread>
 
 namespace {
 
@@ -16,6 +27,7 @@ using spark3d::ui::desktop::IsFileAddress;
 using spark3d::ui::desktop::PickedFile;
 using spark3d::ui::desktop::ShownFile;
 using spark3d::ui::desktop::ToPath;
+using spark3d::ui::desktop::WriteInBackground;
 using spark3d::ui::desktop::WritePickedFile;
 using spark3d::ui::desktop::WritePickedText;
 
@@ -245,5 +257,34 @@ TEST_F(PickedFileTest, WritesATextWhereNoFileCanBeMadeBesideIt) {
     EXPECT_TRUE(WritePickedText(file, before.trimmed(), false));
 }
 #endif
+
+TEST_F(PickedFileTest, TheWindowStaysAliveWhileAFileIsWritten) {
+    const QString file = Path(QStringLiteral("large.txt"));
+    QWidget window;
+    int ticks = 0;
+    QTimer timer;
+    QObject::connect(&timer, &QTimer::timeout, &window, [&]() {
+        ++ticks;
+        if (auto* dialog = qobject_cast<QProgressDialog*>(QApplication::activeModalWidget()); dialog && ticks == 3) {
+            QTest::keyClick(dialog, Qt::Key_Escape); // Half a file is no use, so this does nothing.
+        }
+    });
+    timer.start(20);
+    const auto written = WriteInBackground(&window, QStringLiteral("Export"), file, [](const std::filesystem::path& path) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+        std::ofstream(path) << "all of it";
+        return Result<bool>::Success(true);
+    });
+    EXPECT_TRUE(written) << written.error;
+    EXPECT_GT(ticks, 5);
+    EXPECT_EQ(Get(file), "all of it");
+}
+
+TEST_F(PickedFileTest, AFaultWhileWritingIsAMessage) {
+    const auto written = WriteInBackground(nullptr, QStringLiteral("Export"), Path(QStringLiteral("a.txt")),
+                                           [](const std::filesystem::path&) -> Result<bool> { throw std::runtime_error("no memory"); });
+    EXPECT_FALSE(written);
+    EXPECT_NE(written.error.find("no memory"), std::string::npos) << written.error;
+}
 
 } // namespace

@@ -6,6 +6,7 @@
 
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "document_exports.hpp"
+#include "background_work.hpp"
 #include "spark3d/presentation/presentation_engine.hpp"
 #endif
 
@@ -164,10 +165,10 @@ void DesktopWorkspace::OnPublishHtml() {
         return;
     }
     const auto title = QFileInfo(NameWithEnding(file)).completeBaseName().toStdString();
-    ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
-                   return presentation::PresentationEngine::ExportInteractiveHtml(
-                       WorkInstructions(session_, title, activeMaterialName_.toStdString()),
-                       AssemblyOf(session_, title), path);
+    const auto instructions = WorkInstructions(session_, title, activeMaterialName_.toStdString());
+    const auto model = AssemblyOf(session_, title);
+    ReportFile(WriteInBackground(this, tr("Export HTML Manual"), file, [&](const std::filesystem::path& path) {
+                   return presentation::PresentationEngine::ExportInteractiveHtml(instructions, model, path);
                }),
                tr("Exported HTML manual: %1").arg(ShownFile(file)));
 #else
@@ -186,9 +187,9 @@ void DesktopWorkspace::OnPublishPdf() {
         return;
     }
     const auto title = QFileInfo(NameWithEnding(file)).completeBaseName().toStdString();
-    ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
-                   return presentation::PresentationEngine::ExportWorkInstructionPdf(
-                       WorkInstructions(session_, title, activeMaterialName_.toStdString()), path);
+    const auto instructions = WorkInstructions(session_, title, activeMaterialName_.toStdString());
+    ReportFile(WriteInBackground(this, tr("Export Work Instruction PDF"), file, [&](const std::filesystem::path& path) {
+                   return presentation::PresentationEngine::ExportWorkInstructionPdf(instructions, path);
                }),
                tr("Exported PDF work instructions: %1").arg(ShownFile(file)));
 #else
