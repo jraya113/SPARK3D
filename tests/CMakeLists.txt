@@ -15,6 +15,7 @@ add_executable(spark3d_core_tests
     constraint_solver_tests.cpp
     document_file_tests.cpp
     document_schema_tests.cpp
+    file_contents_tests.cpp
     presentation_file_tests.cpp
     sheet_file_tests.cpp
     file_names_tests.cpp

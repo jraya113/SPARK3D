@@ -27,11 +27,10 @@ target_include_directories(spark3d_pdm_client PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(spark3d_pdm_client
     PUBLIC
         spark3d_compile_options
+        spark3d::package
         nlohmann_json::nlohmann_json
         Qt6::Core
         Qt6::Network
-    PRIVATE
-        spark3d::package
 )
 target_compile_definitions(spark3d_pdm_client PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
 target_compile_features(spark3d_pdm_client PUBLIC cxx_std_20)

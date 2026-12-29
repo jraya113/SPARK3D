@@ -52,6 +52,7 @@ add_library(spark3d_document STATIC
     src/fastener_stack.cpp
     src/feature_operations.cpp
     src/file_bytes.cpp
+    src/file_contents.cpp
     src/file_bytes.hpp
     src/feature_params.cpp
     src/finishes.cpp

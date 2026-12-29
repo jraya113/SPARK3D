@@ -1,7 +1,11 @@
 #include "spark3d/package/documents.hpp"
 
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/sha256.hpp"
 #include "spark3d/package/writer.hpp"
+
+#include "packing.hpp"
+#include "zip_directory.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -314,6 +318,40 @@ bool Container::Copy(const Container& from, std::string_view theirs, const std::
     Remove(inside);
     documents_.push_back(std::move(document));
     return true;
+}
+
+std::optional<std::string> Container::Read(std::string_view inside, std::string_view entry) const {
+    const Document* document = Find(inside);
+    if (!document) {
+        return std::nullopt;
+    }
+    const auto found = std::ranges::find(document->entries, entry, &PackedEntry::name);
+    if (found == document->entries.end()) {
+        return std::nullopt;
+    }
+    auto data = found->method == kStored ? std::optional(found->packed) : Inflate(found->packed, static_cast<std::size_t>(found->size));
+    return data && data->size() == found->size && (found->sha256.empty() || Sha256(*data) == found->sha256) ? data : std::nullopt;
+}
+
+bool Container::SetEntry(std::string_view inside, const Entry& entry) {
+    const auto document = std::ranges::find(documents_, inside, &Document::inside);
+    auto packed = PackListed(entry);
+    if (document == documents_.end() || !packed) {
+        return false;
+    }
+    const auto old = std::ranges::find(document->entries, entry.name, &PackedEntry::name);
+    if (old == document->entries.end()) {
+        document->entries.push_back(std::move(*packed));
+    } else {
+        *old = std::move(*packed);
+    }
+    return true;
+}
+
+void Container::Move(std::string_view inside, const std::string& to) {
+    if (const auto document = std::ranges::find(documents_, inside, &Document::inside); document != documents_.end()) {
+        document->inside = to;
+    }
 }
 
 void Container::Remove(std::string_view inside) {

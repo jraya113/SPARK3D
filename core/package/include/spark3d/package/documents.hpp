@@ -80,6 +80,12 @@ public:
     [[nodiscard]] bool Put(const std::string& inside, Kind kind, const std::vector<Entry>& entries);
     /// Takes a document of another file over as it is.
     [[nodiscard]] bool Copy(const Container& from, std::string_view theirs, const std::string& inside);
+    /// The unpacked content of an entry. Empty when it is not there or damaged.
+    [[nodiscard]] std::optional<std::string> Read(std::string_view inside, std::string_view entry) const;
+    /// Puts one entry in the place of the one with the same name, or beside the others.
+    [[nodiscard]] bool SetEntry(std::string_view inside, const Entry& entry);
+    /// Nothing else may be at the new place. Links to the document stay as they are.
+    void Move(std::string_view inside, const std::string& to);
     void Remove(std::string_view inside);
 
     /// Gives what went wrong, or nothing.
