@@ -5,6 +5,7 @@
 #include "ribbon_builder.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
+#include "assembly_manual_command.hpp"
 #include "document_exports.hpp"
 #include "spark3d/presentation/presentation_engine.hpp"
 #endif
@@ -43,6 +44,33 @@ void DesktopWorkspace::BuildPresentationTab() {
     connect(btnMbom, &QToolButton::clicked, this, &DesktopWorkspace::OnShowMbomBop);
     connect(btnPubHtml, &QToolButton::clicked, this, &DesktopWorkspace::OnPublishHtml);
     connect(btnPubPdf, &QToolButton::clicked, this, &DesktopWorkspace::OnPublishPdf);
+#ifdef SPARK3D_HAS_PRESENTATION
+    const auto makeManual = [this]() {
+        if (!RequireBodies()) {
+            return;
+        }
+        ManualSource source{session_, documentName_, PartLines(), {exploded_.spacing, exploded_.moved}, hiddenBodies_, {}, {}, {}};
+        for (const auto& look : PartColors()) {
+            if (look.color) {
+                source.colors[look.bodyId] = *look.color;
+            }
+        }
+        auto views = presentation_ ? PresentedViews() : document::PresentationViews{};
+        auto* view = presentation_ ? views.Find(presentation_->shown) : nullptr;
+        if (view) {
+            source.camera = view->camera;
+            source.steps = view->steps;
+        }
+        const auto made = MakeAssemblyManual(this, source);
+        if (view && made.isAccepted) {
+            view->steps = made.steps;
+            StoreViews(views, tr("This view keeps the steps of the manual."));
+        }
+        if (made.written) {
+            ReportFile(*made.written, tr("Saved the assembly manual: %1").arg(ShownFile(made.file)));
+        }
+    };
+#endif
     ribbon_->addTab(
         MakeRibbonTab(ribbon_, {
             {tr("Presentation"),
@@ -65,7 +93,14 @@ void DesktopWorkspace::BuildPresentationTab() {
              {MakeLargeButton(this, {QStringLiteral("animationButton"), tr("Animation"), QStringLiteral("animation"),
                                      [this]() { OnShowAnimation(); }, tr("Move the model and save it as a video")})}},
 #endif
+#ifdef SPARK3D_HAS_PRESENTATION
+            {tr("Publish"),
+             {MakeLargeButton(this, {QStringLiteral("assemblyManualButton"), tr("Assembly\nManual"), QStringLiteral("assembly-manual"), makeManual,
+                                     tr("Makes a PDF file with pictures that show how the parts go together, step by step")}),
+              btnPubHtml, btnPubPdf}},
+#else
             {tr("Publish"), {btnPubHtml, btnPubPdf}},
+#endif
         }),
         tr("Presentation"));
 }

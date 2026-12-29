@@ -227,6 +227,7 @@
         <file>svg/export-dxf.svg</file>
         <file>svg/export-html.svg</file>
         <file>svg/export-pdf.svg</file>
+        <file>svg/assembly-manual.svg</file>
         <file>svg/export-step.svg</file>
         <file>svg/export-stl.svg</file>
         <file>svg/export.svg</file>

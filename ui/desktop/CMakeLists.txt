@@ -67,6 +67,8 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form.cpp
     src/feature_form.hpp
     src/cut_list_dialog.cpp
+    src/stock_bars_dialog.cpp
+    src/stock_bars_dialog.hpp
     src/feature_form_frames.cpp
     src/calculator_window.cpp
     src/feature_form_drives.cpp
@@ -404,7 +406,13 @@ endif()
 
 if(TARGET spark3d::presentation)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRESENTATION=1)
-    target_sources(spark3d_ui_desktop PRIVATE src/document_exports.cpp)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/assembly_manual_command.cpp
+        src/assembly_manual_command.hpp
+        src/assembly_manual_dialog.cpp
+        src/assembly_manual_dialog.hpp
+        src/document_exports.cpp
+    )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::presentation spark3d::io spark3d::mbd_step)
 endif()
 

@@ -3980,6 +3980,15 @@ Members that are the same share a line, and copies made with Mirror or a pattern
 
 A bent tube also shows its **Bends**, in the order in which a bending machine takes them. Each has the straight length before it, how far to turn the tube, and the angle. The last number is the straight length that is left.
 
+**Stock Bars** plans how to saw the members from the bars that you can buy:
+
+1. Click **Stock Bars** in the cut list.
+2. Type the length of the bars, the width of the saw blade, and what has to be cut off when the end of a new bar is not clean. A section that comes in another length gets its own in the first table.
+3. The first table says how many bars of each section to buy. The second one shows which pieces come from each bar, and what is left over. The numbers in the drawings are the items of the cut list.
+4. **Save as CSV** writes the plan for the workshop.
+
+A piece with slanted ends takes its full length on the bar. Pieces that are longer than a bar are named below the tables, because they need a longer bar or a joint. SPARK3D remembers the lengths for the next time. The plan is a good one, but with many different lengths there can be one that saves a bar more.
+
 See it done step by step: [Cut List - lengths, angles and mass](#example-024).
 
 #### Pipe {#pipeButton design.pipe icon=pipe}
@@ -5811,6 +5820,19 @@ Moves the model over time, and saves that as a video.
 - With **Gentle**, a motion starts and stops slowly.
 - The part itself does not change. Parameters and joints get their own values back afterwards.
 - The video is an AVI file (Motion JPEG) with 30 pictures for each second, without sound. Such files are large. A video program can turn them into MP4.
+
+#### Assembly Manual {#assemblyManualButton icon=assembly-manual}
+
+Makes a PDF file with pictures that show how the parts go together, step by step.
+
+1. Click **Assembly Manual**. SPARK3D finds an order in which no part is in the way of the next one, and in which screws come after the parts that they hold.
+2. Change the steps when you know a better way: **Earlier** and **Later** move a step, **Join with Previous** makes one of two, and **Split** gives each kind of part a step of its own. **Suggest Again** goes back to the first proposal.
+3. Give a step a title when the picture alone does not say enough, such as "Tighten to 10 Nm".
+4. Choose the paper, how many steps go on a page, and whether the pictures are shaded, then click **Save PDF**.
+
+The first page lists all parts with their names and how many there are. Screws are drawn at their true size there when they have room, so that you can hold one against the paper. In each step, the new parts are blue, arrows show where they go, and the frame beside the number counts what you need.
+
+The parts come from the side on which [Exploded View](#explodeButton) puts them. When an arrow points the wrong way, move that part there by hand and make the manual again. In a presentation, the pictures look from where the camera of the view is, hidden parts are left out, and the view keeps the steps. A part or an assembly that is not a presentation proposes new steps every time. Parts that are meshes appear in no picture.
 
 #### Export HTML {#exportHtmlButton icon=export-html}
 
