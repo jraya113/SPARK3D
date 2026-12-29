@@ -10,6 +10,7 @@ set(SPARK3D_PRES_OCCT_LIBS
 )
 
 add_library(spark3d_presentation STATIC
+    src/embedded_model.cpp
     src/presentation_engine.cpp
 )
 add_library(spark3d::presentation ALIAS spark3d_presentation)

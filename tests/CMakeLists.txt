@@ -1040,6 +1040,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME BoundaryCheckTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/boundary_tests.py"
     )
+    add_test(NAME AndroidBackupTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/android_backup_tests.py"
+    )
 endif()
 
 if(TARGET spark3d::meshing)
@@ -1170,6 +1173,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
     if(TARGET spark3d::cloud)
         target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_HAS_CLOUD=1)
         target_link_libraries(spark3d_services_tests PRIVATE spark3d::cloud)
+        target_include_directories(spark3d_services_tests PRIVATE "${CMAKE_SOURCE_DIR}/services/cloud/src")
     endif()
     gtest_discover_tests(spark3d_services_tests DISCOVERY_TIMEOUT 60)
 endif()

@@ -1,5 +1,6 @@
 #include "spark3d/services/cloud/storage_provider.hpp"
 
+#include "credential_name.hpp"
 #include "http_policy.hpp"
 
 #include <QByteArray>
@@ -387,8 +388,7 @@ StorageResult KeychainSecretStore::StoreSecret(
     loop.exec();
     return {job.error() == QKeychain::NoError, job.errorString().toStdString()};
 #elif defined(_WIN32)
-    const std::string target = service + "/" + key;
-    const std::wstring wTarget(target.begin(), target.end());
+    const std::wstring wTarget = CredentialName(service, key);
     CREDENTIALW cred{};
     cred.Type = CRED_TYPE_GENERIC;
     cred.TargetName = const_cast<LPWSTR>(wTarget.c_str());
@@ -420,8 +420,7 @@ StorageResult KeychainSecretStore::LoadSecret(
     outValue = job.textData().toStdString();
     return {true, ""};
 #elif defined(_WIN32)
-    const std::string target = service + "/" + key;
-    const std::wstring wTarget(target.begin(), target.end());
+    const std::wstring wTarget = CredentialName(service, key);
     PCREDENTIALW cred = nullptr;
     if (!CredReadW(wTarget.c_str(), CRED_TYPE_GENERIC, 0, &cred)) {
         return {false, "Credential not found"};
@@ -449,8 +448,7 @@ StorageResult KeychainSecretStore::DeleteSecret(
     loop.exec();
     return {job.error() == QKeychain::NoError, job.errorString().toStdString()};
 #elif defined(_WIN32)
-    const std::string target = service + "/" + key;
-    const std::wstring wTarget(target.begin(), target.end());
+    const std::wstring wTarget = CredentialName(service, key);
     const BOOL ok = CredDeleteW(wTarget.c_str(), CRED_TYPE_GENERIC, 0);
     return {ok == TRUE, ok ? "" : "CredDeleteW failed"};
 #else

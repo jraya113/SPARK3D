@@ -8,6 +8,7 @@
 #endif
 
 #ifdef SPARK3D_HAS_CLOUD
+#include "credential_name.hpp"
 #include "spark3d/services/cloud/storage_provider.hpp"
 
 #include <QCoreApplication>
@@ -235,6 +236,17 @@ TEST(ServicesTest, McpListensUntilItIsStopped) {
     stop = true;
     thread.join();
     EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(2));
+}
+
+TEST(ServicesTest, McpRefusesAPortThatDoesNotExist) {
+    DocumentSession session;
+    McpServer server(session);
+    std::atomic<bool> stop{true}; // So that a wrongly accepted port ends the test at once.
+    for (const int port : {-1, 65536, 65536 + 8080}) {
+        bool listened = false;
+        EXPECT_FALSE(server.RunHttpServer(port, stop, [&](int) { listened = true; })) << port;
+        EXPECT_FALSE(listened) << port;
+    }
 }
 
 #ifndef _WIN32 // Only the test uses POSIX sockets; the limit is the same code there.
@@ -537,6 +549,12 @@ TEST(ServicesTest, AiKeysStayOutOfUrlsAndUnencryptedConnections) {
 #endif
 
 #ifdef SPARK3D_HAS_CLOUD
+TEST(ServicesTest, CredentialNamesKeepLettersOutsideEnglish) {
+    using spark3d::services::cloud::CredentialName;
+    EXPECT_EQ(CredentialName("SPARK3D Google Drive", "client"), L"SPARK3D Google Drive/client");
+    EXPECT_EQ(CredentialName("Werkst\xC3\xBC" "ck", "\xE2\x82\xAC"), L"Werkst\u00FCck/\u20AC");
+}
+
 /// Qt networking needs an application object, which gtest_main does not create.
 void EnsureQtApplication() {
     if (QCoreApplication::instance() == nullptr) {
