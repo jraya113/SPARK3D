@@ -15,6 +15,7 @@
 #include <vtkNew.h>
 #include <vtkPointData.h>
 #include <vtkPolyData.h>
+#include <vtkProperty.h>
 #include <vtkRenderWindow.h>
 #include <vtkRenderer.h>
 #include <vtkShaderProperty.h>
@@ -144,6 +145,24 @@ TEST(ThreadLookTest, ACutThreadIsNotDrawnTwice) {
     Stage stage;
     stage.scene->Sync({Standard("library:iso-4017?size=M8&length=16&thread=modeled")});
     EXPECT_EQ(Places(*stage.scene, "body_1"), nullptr);
+}
+
+/// Shadows are textures of the bodies. With textures, VTK reads texture coordinates of one or two values itself, under
+/// the same name as the thread. That is why the thread needs its three values.
+TEST(ThreadLookTest, ThreadsAndShadowsShowTogether) {
+    Stage stage;
+    stage.scene->SetDisplayMode(DisplayMode::Shaded);
+    stage.scene->Sync({Standard("library:iso-4017?size=M8&length=30")});
+    stage.Look(-15.0, 6.25);
+    const auto without = stage.Draw();
+    auto wanted = stage.scene->CurrentGroundAndShadows();
+    wanted.objectShadows = true;
+    wanted.ambientShadows = true;
+    stage.scene->SetGroundAndShadows(wanted);
+    const auto shadowed = stage.Draw();
+    EXPECT_NEAR(Stripes(shadowed, kSize / 2), 20, 2);
+    EXPECT_GT(Differences(without, shadowed), 200) << "the shadows show";
+    EXPECT_FALSE(stage.scene->BodyActor("body_1")->GetProperty()->GetAllTextures().empty());
 }
 
 /// On Android, VTK hands on only these values of a mesh. The tests draw with VTK for computers, which knows more.
