@@ -28,6 +28,15 @@ add_library(spark3d_kernel STATIC
     src/decal_place.cpp
     src/sketch_profile.cpp
     src/plastic_features.cpp
+    src/print_shapes.cpp
+    src/print_shapes.hpp
+    src/teardrops.cpp
+    src/lightening.cpp
+    src/knurl.cpp
+    src/print_joints.cpp
+    src/body_joint.cpp
+    src/print_parts.cpp
+    src/bed_split.cpp
     src/molded_part.cpp
     src/bonded_area.cpp
     src/ply.cpp

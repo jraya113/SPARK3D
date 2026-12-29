@@ -441,6 +441,7 @@ void FeatureForm::BoltedJoint() {
     auto* nutWasher = Check(param::kNutWasher, "nutWasher", Tr("Washer under the nut"), true);
     auto* engagement = Length(param::kEngagement, "engagement", Tr("Length in the thread (0 is automatic):"), 0.0, 0.0);
     Length(param::kLength, "length", Tr("Bolt length (0 is automatic):"), 0.0, 0.0);
+    Check(param::kModeled, "modeled", Tr("Cut the threads into the solids"));
     auto* grade = Choice(param::kGrade, "grade", Tr("Strength class:"), {Tr("8.8"), Tr("10.9"), Tr("12.9")}, 0);
     auto* note = panel_.AddNote(QStringLiteral("facts"));
     PlaceByClicks(at);

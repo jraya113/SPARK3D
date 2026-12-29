@@ -3,10 +3,12 @@
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 #include "sketch_canvas.hpp"
+#include "sketch_diagnostics.hpp"
 #include "text_outlines.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/hole_place.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/sketch/sketch_steps.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -15,6 +17,7 @@
 #include <QTimer>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QLabel>
@@ -243,12 +246,21 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         sketchCanvas_->installEventFilter(this);
         sketchCanvas_->SetProjector([this](const viewport::CameraState& camera) { return InProjection(camera); });
         sketchCanvas_->SetConstraintsShown(Options().showConstraints);
+        sketchCanvas_->SetFirstSizeScales(Options().scaleFirstSize);
         sketchCanvas_->SetRelationsKept(Settings().value(QStringLiteral("sketch/keepRelations"), false).toBool());
         PlaceSketchCanvas();
         connect(sketchCanvas_, &SketchCanvas::Changed, this, [this]() {
             ClearError();
             UpdateSketchDofStatus();
             UpdateDocumentTitle();
+        });
+        auto* diagnostics = new SketchDiagnosticsController(sketchCanvas_, statusBar());
+        connect(diagnostics, &SketchDiagnosticsController::Message, this, &DesktopWorkspace::StatusMessage);
+        connect(diagnostics, &SketchDiagnosticsController::Failed, this, &DesktopWorkspace::Refuse);
+        connect(this, &DesktopWorkspace::SketchStateChanged, diagnostics, [this, diagnostics]() {
+            if (!inSketch_) {
+                diagnostics->Clear();
+            }
         });
         sketchCanvas_->SetEvaluator(FormulaEvaluator());
         sketchCanvas_->SetSnaps(SavedSnaps());
@@ -321,6 +333,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         sketchCanvas_->FaceSketch(viewOptions_.animate);
     }
     UpdateSketchDofStatus();
+    sketchCanvas_->findChild<SketchDiagnosticsController*>()->Refresh(); // A parameter may have broken it.
     if (!lost.isEmpty()) {
         Refuse(tr("These projected edges no longer match the model and keep their old place: %1")
                    .arg(lost.join(QStringLiteral(", "))));
@@ -338,6 +351,7 @@ bool DesktopWorkspace::OnFinishSketch() {
     }
     const auto& editor = sketchCanvas_->Editor();
     const bool isNew = openSketch_.id.empty();
+    sketch::StepLimits limits;
     if (isNew && editor.Data().points.empty()) {
         LeaveSketchView();
         ExitSketchMode();
@@ -353,9 +367,18 @@ bool DesktopWorkspace::OnFinishSketch() {
         openSketch_.id = session_.ListFeatures().back().id;
     } else if (editor.CanUndo()) {
         openSketch_.sketch = std::make_shared<const document::SketchData>(editor.Data());
+        QElapsedTimer timer;
+        timer.start();
         if (!ChangeFeature(openSketch_, {})) {
             return false;
         }
+        limits.each = 0.001 * static_cast<double>(std::max<qint64>(timer.elapsed(), 1)); // It builds everything after the sketch.
+    }
+    // Undo then goes back edit by edit, as it did in the sketch.
+    if (const auto steps = sketch::PutStepsInHistory(session_, openSketch_.id, editor.Steps(), limits); !steps.ok) {
+        openSketch_.id = isNew ? std::string() : openSketch_.id;
+        Refuse(QString::fromStdString(steps.error));
+        return false; // The drawing is still open, so that nothing is lost.
     }
     const bool hasProfile = !document::ProfileOf(editor.Data()).empty();
     lastSketchId_ = openSketch_.id;
@@ -655,6 +678,8 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
     if (id == "sketch.insert_picture") { OnInsertPicture(); return true; }
     if (id == "sketch.equation") { OnSketchEquation(0); return true; }
     if (id == "sketch.dimension") { OnSketchDimension(); return true; }
+    if (id == "sketch.fix_conflict") { sketchCanvas_->findChild<SketchDiagnosticsController*>()->FixConflict(); return true; }
+    if (id == "sketch.check_profile") { sketchCanvas_->findChild<SketchDiagnosticsController*>()->CheckProfile(); return true; }
     if (const auto tool = DrawingTools().find(id); tool != DrawingTools().end()) {
         sketchCanvas_->SetTool(tool->second);
         sketchCanvas_->setFocus();
@@ -810,7 +835,7 @@ bool DesktopWorkspace::AskDimension() {
     }
     dimension->constraint.value = value->value();
     dimension->constraint.formula = value->Formula().toStdString();
-    if (EditedSketch(editor.Constrain(dimension->constraint), tr("Added the dimension. Double-click it to change it."))) {
+    if (EditedSketch(sketchCanvas_->AddSize(dimension->constraint), tr("Added the dimension. Double-click it to change it."))) {
         sketchCanvas_->ClearSelection();
     }
     return true;
@@ -836,7 +861,7 @@ void DesktopWorkspace::OnEditDimension(int constraintId) {
     const bool accepted = dlg.Run();
     sketchCanvas_->OfferNames({});
     if (accepted) {
-        EditedSketch(editor.SetDimension(constraintId, value->value(), value->Formula().toStdString()),
+        EditedSketch(sketchCanvas_->SetSize(constraintId, value->value(), value->Formula().toStdString()),
                      tr("Changed the dimension."));
     }
 }

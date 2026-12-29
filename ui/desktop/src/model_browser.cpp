@@ -121,6 +121,16 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SnapFit: return QStringLiteral("snap-fit");
     case FeatureType::Lip: return QStringLiteral("lip");
     case FeatureType::Rest: return QStringLiteral("rest");
+    case FeatureType::Teardrop: return QStringLiteral("teardrop");
+    case FeatureType::Lightening: return QStringLiteral("lightening");
+    case FeatureType::Knurl: return QStringLiteral("knurl");
+    case FeatureType::EdgeJoint: return QStringLiteral("edge-joint");
+    case FeatureType::BodyJoint: return QStringLiteral("body-joint");
+    case FeatureType::TwistLock: return QStringLiteral("twist-lock");
+    case FeatureType::BoltPocket: return QStringLiteral("bolt-pocket");
+    case FeatureType::PrintHinge: return QStringLiteral("print-hinge");
+    case FeatureType::SplitForBed: return QStringLiteral("split-for-bed");
+    case FeatureType::FitCoupon: return QStringLiteral("fit-coupon");
     case FeatureType::GlueJoint: return QStringLiteral("glue-joint");
     case FeatureType::CompositeLayup: return QStringLiteral("composite-layup");
     case FeatureType::MoldedPart: return QStringLiteral("molded-part");

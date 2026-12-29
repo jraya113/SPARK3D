@@ -175,8 +175,18 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::FittedSurface, "An exact flat or round surface, such as one fitted to a scan. The normal of frame is its axis, or the way a plane faces. diameter is for a Cylinder, Ball and Ring, radius the tube of a Ring, and angleDeg a Cone from side to side, whose tip is at the origin of frame. A Plane goes from fromU to toU and from fromV to toV in mm, and offset moves it along its normal. For the others, U is the angle around the axis, and V the distance along it, the angle up from the middle of a Ball, or around the tube of a Ring. extendBy makes it larger on every side. flipped 1 turns the front to the axis, as in a hole", "frame"},
     TypeText{FeatureType::ScanSolid, "The solid that the surfaces toolBodies enclose, such as the ones fitted to a scan. toolBody is the mesh of the scan. It says on which side the part is, and stays. extendBy is how much further the surfaces reach, so that they cross. Surfaces closer than gap to each other become one. A step with a text that starts with a brace follows the mesh instead, and only its surfaces can be changed", "toolBody toolBodies"},
     TypeText{FeatureType::FreeSurface, "A smooth surface over a freeform part of a scan. toolBody is the mesh of the scan, and stays. limit is how far the scan may be from the surface, in mm, and a larger one gives a smoother surface. Where the scan has no edge, a Tangent surface runs into the surfaces toolBodies without a bend, and with Curvature also reflections run on evenly. extendBy is how far it goes on past sharp edges. The command Fit Freeform Surface chooses the triangles", "toolBody toolBodies"},
+    TypeText{FeatureType::Teardrop, "Gives round holes that lie flat in a 3D printer a roof of 45 degrees, so that they print without supports. axis is up in the printer, or down with flipped. Without faces, all holes from the diameter smallest on change", "body faces"},
+    TypeText{FeatureType::Knurl, "Cuts a grip into the outside of a round face. pitch is from groove to groove around the face", "body face"},
+    TypeText{FeatureType::Lightening, "Cuts windows into a flat face to save material. width is the size of a window, wall the web between two, margin the distance to the border and to holes, radius that of the corners. depth 0 goes through", "body face"},
+    TypeText{FeatureType::BoltPocket, "Cuts a bolt hole and a pocket under it for the head at each loose point of a sketch. The head slides in from the side, along the first axis of the sketch turned by angleDeg. headDiameter is the width of the head, height its height, depth the wall over it, opening how far the pocket goes on", "body sketch"},
+    TypeText{FeatureType::TwistLock, "A post with lugs on the body and its socket in toolBody, at the loose points of a sketch where they meet. It holds after turnDeg. Without toolBody, kind says which of the two the body gets. width, reach and height are the size of a lug, startOffset its distance from the face", "body toolBody sketch"},
+    TypeText{FeatureType::EdgeJoint, "Tabs, a dovetail or fingers on the body along the straight lines of a sketch, and the room for them in toolBody. Without toolBody, makes says if the body gets the tabs or the room. count is the number of tabs on a line, or of fingers and gaps together", "body toolBody sketch"},
+    TypeText{FeatureType::BodyJoint, "Joins body and toolBody where they overlap, or where toolBody stands on a flat face of body, without a sketch. toolBody goes into body. depth 0 goes through it. For a TwistLock, count is the number of lugs, and diameter 0 takes a post that fits", "body toolBody"},
+    TypeText{FeatureType::PrintHinge, "A hinge of two bodies that a 3D printer makes in one go, on a face or at the origin point. count is the number of knuckles, an odd one. innerDiameter is that of the pin, width that of a leaf", "body face at origin"},
+    TypeText{FeatureType::SplitForBed, "Cuts a body into even pieces that fit a 3D printer with room for width x length x height, where axis is up. Pins of diameter line up the pieces and are bodies of their own. diameter 0 leaves them out", "body"},
+    TypeText{FeatureType::FitCoupon, "A plate that shows which fit a 3D printer makes. It has count holes or pegs around diameter, each with its difference beside it. shift is the difference of the first one, spacing the step", "body face at origin"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::FreeSurface) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::FitCoupon) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -199,6 +209,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     }
     if (parameter == param::kGrowth) {
         return {"Across", "Upward", "Outward"};
+    }
+    if (parameter == param::kMakes && type == FeatureType::EdgeJoint) {
+        return {"Tabs", "Slots"};
     }
     if (parameter == param::kMakes) {
         return {"Raise", "Cut", "Separate"};
@@ -351,6 +364,13 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::FacePattern: return {"Dome", "Cylinder", "Box", "Hexagon", "Cone"};
         case FeatureType::ConnectFaces: return {"SmoothArms", "FlatArms", "Chain", "Web", "Block", "Frame"};
         case FeatureType::FreeSurface: return {"Apart", "Tangent", "Curvature"};
+        case FeatureType::Teardrop: return {"Point", "Flat"};
+        case FeatureType::Knurl: return {"Diamond", "Straight"};
+        case FeatureType::Lightening: return {"Square", "Triangle", "Hexagon"};
+        case FeatureType::TwistLock: return {"Post", "Socket"};
+        case FeatureType::EdgeJoint: return {"Tabs", "Dovetail", "Fingers"};
+        case FeatureType::BodyJoint: return {"Fingers", "Tabs", "Dovetails", "TwistLock"};
+        case FeatureType::FitCoupon: return {"Holes", "Pegs"};
         case FeatureType::FittedSurface: return {"Plane", "Cylinder", "Cone", "Ball", "Ring"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};

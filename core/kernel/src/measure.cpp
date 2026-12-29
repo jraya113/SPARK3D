@@ -8,6 +8,7 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
@@ -190,6 +191,21 @@ Result<BodyMass> MeasureMass(const Shape& body) {
     } catch (const Standard_Failure& ex) {
         return Result<BodyMass>::Failure(std::string("The body could not be measured: ") + ex.what());
     }
+}
+
+Result<MeasuredItem> CopyForMeasuring(const MeasuredItem& item) {
+    return Guarded<MeasuredItem>([&] {
+        const auto found = ShapeOf(item);
+        if (!found) {
+            return Result<MeasuredItem>::Failure(found.error);
+        }
+        // A mesh has nothing but its triangles.
+        BRepBuilderAPI_Copy copy(UnwrapShape(found.value), true, IsMesh(found.value));
+        if (!copy.IsDone() || copy.Shape().IsNull()) {
+            return Result<MeasuredItem>::Failure("The item could not be copied");
+        }
+        return Result<MeasuredItem>::Success({WrapShape(copy.Shape()), item.kind, item.kind == MeasuredItem::Kind::Body ? -1 : 0});
+    });
 }
 
 Result<ItemSize> MeasureSize(const MeasuredItem& item) {

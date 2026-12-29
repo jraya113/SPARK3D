@@ -1,4 +1,4 @@
-// Change Orders of the PDM tab: files that are reviewed, approved and released together.
+// Change Orders of the Spark Vault tab: files that are reviewed, approved and released together.
 #include "pdm_orders.hpp"
 
 #include "spark3d/services/pdm/vault.hpp"

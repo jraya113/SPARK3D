@@ -69,6 +69,8 @@ struct CopyToPlace {
 [[nodiscard]] bool IsClosedEdge(const Shape& edge);
 
 [[nodiscard]] Result<CylinderFace> DescribeCylinderFace(const Shape& shape, int faceIndex);
+/// How far the wall of a cone leans away from its axis, in degrees.
+[[nodiscard]] Result<double> DescribeConeLean(const Shape& shape, int faceIndex);
 
 /// Number of groups of faces that share edges. A single connected sheet or solid has one.
 [[nodiscard]] int CountConnectedParts(const Shape& shape);

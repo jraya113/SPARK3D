@@ -1,4 +1,5 @@
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/bar_cuts.hpp"
 #include "spark3d/document/cut_list.hpp"
 #include "spark3d/document/space_sketch.hpp"
 #include "spark3d/generators/frames.hpp"
@@ -266,6 +267,28 @@ TEST_F(FrameFeatureTest, RectangleGivesFourMembersAndTwoRowsInTheCutList) {
     ASSERT_TRUE(session.UpdateFeature(f).ok);
     EXPECT_EQ(session.ListBodies().size(), 4U);
     EXPECT_DOUBLE_EQ(CutListOf(session)[0].endAngle, 0.0);
+}
+
+TEST_F(FrameFeatureTest, MembersAreCutFromStockBars) {
+    Add(FrameOn({Sketch(Drawing().Rect({0, 0}, {600, 400}))}));
+    auto rows = CutListOf(session);
+    auto& wire = rows.emplace_back(); // Comes from a roll
+    wire.name = "Wire 0.5 mm²";
+    wire.length = 900.0;
+    const auto pieces = BarPiecesOf(rows);
+    ASSERT_EQ(pieces.size(), 2U);
+    EXPECT_EQ(pieces[0].section, "SHS 40x40x3");
+    EXPECT_EQ(pieces[0].quantity, 2);
+    EXPECT_EQ(pieces[1].item, 1);
+    const auto plan = spark3d::generators::NestBars(pieces, {1500.0, {}, 3.0, 0.0});
+    ASSERT_EQ(plan.bars.size(), 2U) << "640 + 640 and 440 + 440 leave a longer rest than 640 + 440 twice";
+    EXPECT_EQ(plan.CountOf("SHS 40x40x3"), 2);
+    const auto csv = BarPlanCsv(plan, rows);
+    EXPECT_NE(csv.find("1,1,\"SHS 40x40x3\",1500.0,1,"), std::string::npos) << csv;
+    EXPECT_NE(csv.find(",640.0,45.0,45.0,"), std::string::npos) << csv;
+
+    rows[0].material = "Aluminum 6061-T6";
+    EXPECT_EQ(BarPiecesOf(rows)[0].section, "SHS 40x40x3, Aluminum 6061-T6") << "Another material is another bar";
 }
 
 // Mirror keeps its copies in one body. The list called four legs one bent tube.

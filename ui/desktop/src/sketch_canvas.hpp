@@ -46,6 +46,15 @@ struct SketchSnaps {
 /// Draws the open sketch over the 3D view, where it lies in the model. The view can be turned while
 /// the sketch is open. The canvas turns clicks into edits of a SketchEditor, which keeps the
 /// geometry in line with its constraints.
+/// What a check points out in the sketch, by ID or by place
+struct SketchMarks {
+    std::vector<int> constraints;
+    std::vector<int> curves;
+    std::vector<int> points;
+    std::vector<kernel::Vec2> rings;
+    std::optional<kernel::Vec2> chosen; // With a larger ring
+};
+
 class SketchCanvas final : public QWidget {
     Q_OBJECT
 
@@ -95,6 +104,7 @@ public:
         unit_ = unit;
         update();
     }
+    [[nodiscard]] document::LengthUnit ShownUnit() const { return unit_; }
     /// Gives a camera the projection that the user chose, with or without perspective.
     using Projector = std::function<viewport::CameraState(const viewport::CameraState&)>;
     void SetProjector(Projector projector) { projector_ = std::move(projector); }
@@ -136,6 +146,15 @@ public:
     [[nodiscard]] bool RelationsKept() const { return editor_.KeepsRelations(); }
     /// Opens a box at a dimension to type its size into.
     void EditSize(int constraint);
+    /// Whether the first dimension of a sketch without a model around it makes the whole sketch that large.
+    void SetFirstSizeScales(bool on) { firstSizeScales_ = on; }
+    /// Gives a dimension its size. Call AfterEdit then, as after other edits from outside.
+    sketch::EditError SetSize(int constraint, double value, const std::string& formula);
+    /// Adds a dimension with a size that the user has typed.
+    sketch::EditError AddSize(const document::SketchConstraint& dimension);
+    /// Draws these in red until the next call.
+    void SetMarks(SketchMarks marks);
+    [[nodiscard]] const SketchMarks& Marks() const { return marks_; }
 
     void SetSnaps(const SketchSnaps& snaps);
     [[nodiscard]] const SketchSnaps& Snaps() const { return snaps_; }
@@ -342,6 +361,8 @@ private:
     /// level, the side decides what it measures: across, upwards or straight.
     [[nodiscard]] std::optional<document::SketchConstraint> DimensionAt(const kernel::Vec2& at) const;
     void ClickDimension(const Snap& snap);
+    /// Scales the sketch to its first dimension, which `wanted` holds. False when that does not apply.
+    bool ScaleToFirstSize(const document::SketchData& wanted, int constraint);
     void DrawDimensions(QPainter& painter) const;
     void PlaceSizeBox();
     void CloseSizeBox();
@@ -370,6 +391,7 @@ private:
     [[nodiscard]] std::vector<Label> Labels() const;
     void DrawCurve(QPainter& painter, const kernel::ProfileCurve& curve) const;
     void DrawPreview(QPainter& painter) const;
+    void DrawMarks(QPainter& painter) const;
 
     sketch::SketchEditor editor_;
     document::LengthUnit unit_ = document::LengthUnit::Millimeter;
@@ -390,6 +412,9 @@ private:
     bool drivenMode_ = false;
     bool constraintsShown_ = true;
     bool openEndsShown_ = false;
+    bool firstSizeScales_ = true;
+    int freshSize_ = 0; // A dimension that was placed and has no size from the user yet
+    SketchMarks marks_;
     int draggedSize_ = 0; // The dimension whose text is dragged
 
     sketch::ShapeOptions options_;

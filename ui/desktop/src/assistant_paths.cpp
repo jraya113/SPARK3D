@@ -81,7 +81,7 @@ WantedPath WantedFile(const QString& asked, const QString& document, const QStri
 QString WhyNotInVault([[maybe_unused]] const QString& file) {
 #ifdef SPARK3D_HAS_PDM
     if (const auto tracked = services::pdm::Workspace::Find(ToPath(file)); tracked && !tracked->checkedOut) {
-        return Tr("%1 belongs to a vault and is not checked out. Ask the person to check it out in the PDM tab, or choose another name")
+        return Tr("%1 belongs to a vault and is not checked out. Ask the person to check it out in the Spark Vault tab, or choose another name")
             .arg(QFileInfo(file).fileName());
     }
 #endif

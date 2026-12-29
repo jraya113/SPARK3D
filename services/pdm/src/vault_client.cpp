@@ -111,7 +111,7 @@ QString VaultClient::AskFingerprint(const ServerAddress& address) {
     const QString reason = socket.errorString();
     socket.abort();
     if (fingerprint.isEmpty()) {
-        throw VaultError("No PDM server answers at " + ToText(address).toStdString() + ". " + reason.toStdString(), VaultError::Kind::Connection);
+        throw VaultError("No Spark Vault server answers at " + ToText(address).toStdString() + ". " + reason.toStdString(), VaultError::Kind::Connection);
     }
     return fingerprint;
 }
@@ -163,7 +163,7 @@ void VaultClient::Check(QNetworkReply& reply, const std::string& body) {
         throw VaultError("Cancelled.");
     }
     if (status == 0 || status == 200) {
-        throw VaultError("The connection to the PDM server at " + ToText(address_).toStdString() + " failed. " + reply.errorString().toStdString(),
+        throw VaultError("The connection to the Spark Vault server at " + ToText(address_).toStdString() + " failed. " + reply.errorString().toStdString(),
                          VaultError::Kind::Connection);
     }
     const json answer = json::parse(body, nullptr, false);
@@ -221,7 +221,7 @@ json WithPassword(const UserInfo& user, const std::string& password) {
 VaultClient::About VaultClient::Connect() {
     const json about = Call("about", json::object());
     if (Field<std::string>(about, "program") != "SPARK3D PDM") {
-        throw VaultError("This is not a PDM server of SPARK3D.", VaultError::Kind::Connection);
+        throw VaultError("This is not a Spark Vault server of SPARK3D.", VaultError::Kind::Connection);
     }
     const About found{Field<std::string>(about, "name"), Field<std::string>(about, "id"), Field<std::string>(about, "version"), Field<bool>(about, "cloud")};
     if (Field<int>(about, "protocol") != kProtocol) {

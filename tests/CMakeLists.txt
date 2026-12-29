@@ -38,6 +38,7 @@ add_executable(spark3d_core_tests
     surface_history_tests.cpp
     body_features_tests.cpp
     plastic_features_tests.cpp
+    print_features_tests.cpp
     part_from_views_tests.cpp
     composite_tests.cpp
     part_command_tests.cpp
@@ -90,7 +91,8 @@ target_link_libraries(spark3d_core_tests
 if(TARGET spark3d::sketch)
     target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_HAS_SKETCH=1)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::sketch)
-    target_sources(spark3d_core_tests PRIVATE sketch_tests.cpp sketch_shape_tests.cpp sketch_link_tests.cpp)
+    target_sources(spark3d_core_tests PRIVATE sketch_tests.cpp sketch_shape_tests.cpp sketch_link_tests.cpp
+        sketch_repair_tests.cpp sketch_steps_tests.cpp)
 endif()
 if(TARGET spark3d::recognition)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
@@ -147,6 +149,7 @@ endif()
 gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(spark3d_generator_tests
+    bar_nesting_tests.cpp
     frame_tests.cpp
     generator_tests.cpp
     calculator_tests.cpp
@@ -620,6 +623,7 @@ endif()
 
 if(TARGET spark3d::presentation)
     add_executable(spark3d_presentation_tests
+        assembly_manual_tests.cpp
         presentation_tests.cpp
     )
     target_link_libraries(spark3d_presentation_tests
@@ -669,6 +673,7 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
     gtest_discover_tests(spark3d_v050_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_sheet_metal_tests
+        sheet_check_tests.cpp
         sheet_metal_join_tests.cpp
         sheet_metal_shape_tests.cpp
         sheet_metal_tests.cpp
@@ -715,6 +720,7 @@ if(TARGET spark3d::scene)
         model_scene_tests.cpp
         render_image_tests.cpp
         surroundings_tests.cpp
+        thread_look_tests.cpp
     )
     target_link_libraries(spark3d_model_scene_tests
         PRIVATE
@@ -775,6 +781,8 @@ endif()
 
 if(TARGET spark3d::ui_registry AND TARGET spark3d::viewport)
     add_executable(spark3d_ui_registry_tests
+        command_matching_tests.cpp
+        ribbon_presets_tests.cpp
         ui_registry_tests.cpp
     )
     target_link_libraries(spark3d_ui_registry_tests
@@ -902,6 +910,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_visibility_tests.cpp
         desktop_feature_tests.cpp
         desktop_part_command_tests.cpp
+        desktop_print_feature_tests.cpp
         desktop_frame_tests.cpp
         desktop_calculator_tests.cpp
         desktop_generator_tests.cpp
@@ -951,7 +960,7 @@ if(TARGET spark3d::ui_desktop)
     # keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_keys_tests.cpp desktop_panel_place_tests.cpp desktop_select_tests.cpp desktop_sketch_tests.cpp)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_keys_tests.cpp desktop_panel_place_tests.cpp desktop_presets_tests.cpp desktop_quick_tests.cpp desktop_select_tests.cpp desktop_sketch_repair_tests.cpp desktop_sketch_tests.cpp desktop_stale_tests.cpp)
     endif()
     if(TARGET spark3d::presentation AND TARGET spark3d::io)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::io)
@@ -1040,6 +1049,9 @@ if(Python3_Interpreter_FOUND)
     )
     add_test(NAME BoundaryCheckTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/boundary_tests.py"
+    )
+    add_test(NAME AndroidBackupTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/android_backup_tests.py"
     )
 endif()
 
@@ -1186,6 +1198,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
     if(TARGET spark3d::cloud)
         target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_HAS_CLOUD=1)
         target_link_libraries(spark3d_services_tests PRIVATE spark3d::cloud)
+        target_include_directories(spark3d_services_tests PRIVATE "${CMAKE_SOURCE_DIR}/services/cloud/src")
     endif()
     gtest_discover_tests(spark3d_services_tests DISCOVERY_TIMEOUT 60)
 endif()

@@ -195,6 +195,20 @@ private:
     void SnapFit();
     void Lip();
     void Rest();
+    /// The features for 3D-printed parts. False for any other type.
+    bool PrintInputs();
+    /// Which axis of the model stands upright in the printer.
+    QComboBox* UprightAxis();
+    void Teardrop();
+    void Knurl();
+    void Lightening();
+    void BoltPocket();
+    void TwistLock();
+    void EdgeJoint();
+    void BodyJoint();
+    void PrintHinge();
+    void SplitForBed();
+    void FitCoupon();
     void MoldedPart();
     void MoldedElement();
     void EditFaces();

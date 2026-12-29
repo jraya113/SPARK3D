@@ -166,9 +166,10 @@ EditError SketchEditor::Edit(const std::function<EditError()>& edits) {
         }
     }
     if (!error.empty()) {
-        data_ = before;
+        refused_ = std::exchange(data_, before);
         return error;
     }
+    refused_.reset();
     moving_ = false;
     freedom_.reset();
     undo_.push_back(before);
@@ -183,6 +184,7 @@ void SketchEditor::Undo() {
     if (undo_.empty()) {
         return;
     }
+    refused_.reset();
     moving_ = false;
     redo_.push_back(std::exchange(data_, std::move(undo_.back())));
     undo_.pop_back();
@@ -194,6 +196,7 @@ void SketchEditor::Redo() {
     if (redo_.empty()) {
         return;
     }
+    refused_.reset();
     moving_ = false;
     undo_.push_back(std::exchange(data_, std::move(redo_.back())));
     redo_.pop_back();

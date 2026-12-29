@@ -670,7 +670,7 @@ void PdmPage::Disconnect(const QString& reason) {
         search_->clear();
     }
     ClearDetails();
-    title_->setText(tr("PDM"));
+    title_->setText(tr("Spark Vault"));
     content_->hide();
     search_->hide();
 #if defined(SPARK3D_HAS_PDM_SERVER)
@@ -1878,7 +1878,7 @@ bool PdmPage::SaveNew(QWidget* parent) {
     };
     const auto problemWith = [&](const QString& name, const QString& folder) -> QString {
         if (!connected_) { // A look at another name can have ended it.
-            return tr("The vault is no longer connected. Connect again in the PDM tab.");
+            return tr("The vault is no longer connected. Connect again in the Spark Vault tab.");
         }
         if (const auto problem = services::pdm::NameProblem(host_.withEnding(name).toStdString())) {
             return Q(*problem);
@@ -1915,7 +1915,7 @@ bool PdmPage::SaveNew(QWidget* parent) {
         access.files->Add(plan, dialog.Comment().toStdString(), dialog.Keeps());
     });
     if (reason) {
-        QMessageBox::warning(parent, tr("Save"), tr("%1 is saved on this device, but it is not in the vault yet. %2 Try again with Add This Document in the PDM tab.")
+        QMessageBox::warning(parent, tr("Save"), tr("%1 is saved on this device, but it is not in the vault yet. %2 Try again with Add This Document in the Spark Vault tab.")
                                                      .arg(QDir::toNativeSeparators(file), *reason));
     } else {
         const QString done = tr("Saved %1 into the vault %2.").arg(place, VaultName());

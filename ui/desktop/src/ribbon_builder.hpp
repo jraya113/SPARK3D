@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 #include <QToolButton>
 #include <QWidget>
 
@@ -50,6 +51,8 @@ public:
 
     /// Makes this command the one that the picture runs. False when the list does not have it.
     bool Show(const QString& name);
+    /// The object names of all commands in the list.
+    [[nodiscard]] QStringList Names() const;
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;
@@ -78,6 +81,9 @@ public:
     void AddLastPanel(const RibbonGroup& group) { AddPanel(group); }
     /// Asked before a button of this tab runs its command. False stops it.
     void SetGuard(std::function<bool()> mayRun) { mayRun_ = std::move(mayRun); }
+    /// Hides the panels and buttons that `shows` turns down. It is asked for each panel by its caption,
+    /// then for the buttons by their object names. The panel that the user has filled always stays.
+    void Withhold(const std::function<bool(const QString& panel, const QString& command)>& shows);
     [[nodiscard]] bool MayRun() const { return !mayRun_ || mayRun_(); }
 
 protected:
@@ -92,6 +98,8 @@ private:
         QWidget* popup = nullptr;
         bool isFolded = false;
         bool foldsLast = false;
+        QString caption;
+        bool isWithheld = false;
     };
     void AddPanel(const RibbonGroup& group);
     void RemoveLastPanel();

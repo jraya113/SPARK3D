@@ -1,5 +1,6 @@
 #include "picked_file.hpp"
 #include "file_dialogs.hpp"
+#include "stock_bars_dialog.hpp"
 #include "spark3d/document/cut_list.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
@@ -83,6 +84,15 @@ void DesktopWorkspace::OnShowCutList() {
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     auto* save = buttons->addButton(tr("Save as CSV..."), QDialogButtonBox::ActionRole);
     save->setObjectName(QStringLiteral("saveCutList"));
+    auto* bars = buttons->addButton(tr("Stock Bars..."), QDialogButtonBox::ActionRole);
+    bars->setObjectName(QStringLiteral("stockBars"));
+    bars->setToolTip(tr("Says how many bars to buy and which pieces to cut from each"));
+    bars->setEnabled(std::any_of(rows.begin(), rows.end(), [](const auto& row) { return row.fromBar; }));
+    connect(bars, &QPushButton::clicked, &dialog, [&]() {
+        StockBarsDialog plan(rows, Unit(), &dialog);
+        connect(&plan, &StockBarsDialog::Saved, this, [this]() { emit StatusMessage(tr("Saved the stock bars.")); });
+        plan.exec();
+    });
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(save, &QPushButton::clicked, &dialog, [&]() {
         QString path = files::SaveFileName(&dialog, tr("Save Cut List"), QStringLiteral("cut-list.csv"),

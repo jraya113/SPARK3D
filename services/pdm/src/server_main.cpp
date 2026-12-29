@@ -1,4 +1,4 @@
-// The PDM server: keeps a vault and lets SPARK3D on this and other computers use it.
+// The Spark Vault server: keeps a vault and lets SPARK3D on this and other computers use it.
 #include "spark3d/services/pdm/vault_server.hpp"
 #include "wire.hpp"
 
@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral(
-        "Keeps the vault of the PDM tab of SPARK3D.\n\n"
+        "Keeps the vault of the Spark Vault tab of SPARK3D.\n\n"
         "Make a vault:    spark3d-pdm-server --vault <folder> --create \"My vault\" --administrator <user>\n"
         "Start it:        spark3d-pdm-server --vault <folder> --network\n"
         "Back it up:      spark3d-pdm-server --vault <folder> --backup <other folder>"));

@@ -38,6 +38,7 @@ protected:
         view.hidden = {"body_1"};
         view.camera = PresentationCamera{{1, 2, 3}, {4, 5, 6}, {0, 1, 0}, 42.0, 25.0, true};
         view.animation.actions = {{AnimationAction::Kind::ExplodeView, {}, 100.0, 0.0, 0.0, 4.0, true}};
+        view.steps = {{"Base", {"body_1"}}, {"", {"body_2", "body_3"}}};
         show.views.Add({});
         show.shown = show.views.Add(view);
         show.properties["view"] = "text";
@@ -66,8 +67,11 @@ TEST_F(PresentationFileTest, KeepsEverything) {
     ASSERT_NE(view, nullptr);
     EXPECT_EQ(view->camera, show.views.Find(2)->camera);
     EXPECT_EQ(view->animation, show.views.Find(2)->animation);
+    EXPECT_EQ(view->steps, show.views.Find(2)->steps);
     EXPECT_FALSE(view->trails);
     EXPECT_FALSE(read.value.views.Find(1)->camera);
+    EXPECT_TRUE(read.value.views.Find(1)->steps.empty());
+    EXPECT_EQ(SerializeViews({{*read.value.views.Find(1)}}).find("steps"), std::string::npos) << "Files without a manual stay as they were";
 }
 
 TEST_F(PresentationFileTest, FindsTheModelAfterBothMoved) {

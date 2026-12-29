@@ -99,6 +99,18 @@ public:
     [[nodiscard]] bool CanRedo() const { return !redo_.empty(); }
     void Undo();
     void Redo();
+    /// The sketch as it was before each edit, the oldest first.
+    [[nodiscard]] const std::vector<document::SketchData>& Steps() const { return undo_; }
+    /// Puts another version of the sketch in its place, as one undo step.
+    EditError Replace(document::SketchData sketch) {
+        return Edit([&]() -> EditError {
+            data_ = std::move(sketch);
+            return {};
+        });
+    }
+    /// What the last edit wanted, when it was refused. FindConflict tells what stands against it.
+    [[nodiscard]] const std::optional<document::SketchData>& Refused() const { return refused_; }
+    void ForgetRefused() { refused_.reset(); }
 
     // --- Drawing. These return the new ID and must run inside Edit. ---
     int AddPoint(const kernel::Vec2& at);
@@ -260,6 +272,7 @@ private:
     SolveResult status_;
     std::vector<document::SketchData> undo_;
     std::vector<document::SketchData> redo_;
+    std::optional<document::SketchData> refused_;
     int depth_ = 0;
     bool moving_ = false;
     bool keepRelations_ = false;

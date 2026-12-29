@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "file_dialogs.hpp"
+#include "flat_pattern_tab.hpp"
 #include "picked_file.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
@@ -61,6 +62,7 @@ void DesktopWorkspace::BuildSheetMetalTab() {
                       [this]() { OnSheetMetalDefaults(); },
                       tr("Sets the thickness, bend radius, material and other values that the sheets of this part follow")})}}}),
         tr("Sheet Metal"));
+    new FlatPatternTab(*ribbon_); // Belongs to the ribbon
 }
 
 std::optional<sheetmetal::FlatPattern> DesktopWorkspace::FlatPatternOfSelection() {
