@@ -4424,6 +4424,7 @@ The part opens step by step, then the view turns to look at the flat sheet from 
 - The lines in the middle of the bends have one color for bends that go up and another for bends that go down. Select a row of the table, or click a line in the drawing, to see that bend stronger, with its K-factor, bend allowance and bend deduction.
 - **Export DXF…** saves the flat sheet for a cutting machine.
 - **Fold Back** folds the part again and closes the panel. **Esc** does the same at once.
+- While the sheet lies flat, the ribbon shows the **Flat Pattern** tab with the commands below.
 
 The part itself does not change. Other bodies are hidden until you fold it back.
 
@@ -4434,6 +4435,31 @@ It works on every body that is a sheet of one thickness with plain bends, also a
 Saves the flat pattern at full size as a DXF file for a cutting machine.
 
 The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wide ends of countersinks and the borders of raised shapes.
+
+#### Save Bend Table {#flatBendTableButton icon=bend-table}
+
+Saves the bends of the flat sheet as a table that a spreadsheet can open.
+
+The button is on the **Flat Pattern** tab, which is there while a sheet lies flat. Every bend has a row with its direction, angle, radius, K-factor, bend allowance and bend deduction, in the unit of the document.
+
+#### Check Sheet {#flatCheckButton icon=annotation-check}
+
+Looks for bends that are too tight, and for holes that a bend would pull out of shape.
+
+- A bend is tight when its inner radius is smaller than the thickness of the sheet. The sheet can then crack. Hems are left out, because they are tight on purpose.
+- A hole should end at least twice the thickness away from where the bend begins.
+
+These are general rules. Your material and your machine can allow more or less. The panel shows what was found, and nothing changes.
+
+#### Save DXF {#flatDxfButton icon=export-dxf}
+
+Saves the sheet that lies flat at full size as a DXF file for a cutting machine.
+
+It writes the same file as **Export DXF**.
+
+#### Go to Folded Part {#flatFoldBackButton icon=sheet-refold}
+
+Folds the part again, and closes the flat pattern and its tab.
 
 #### Sheet Metal Defaults {#sheetDefaultsButton icon=sheet-defaults}
 

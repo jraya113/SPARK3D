@@ -401,6 +401,46 @@ TEST_F(DesktopSheetMetalTest, FlatPatternUnfoldsTheModelInTheView) {
     EXPECT_FALSE(view->HasStandIn());
 }
 
+TEST_F(DesktopSheetMetalTest, TheFlatSheetHasATabOfItsOwn) {
+    AddSheet(50, 100);
+    const auto sheet = LastBody();
+    Select(EdgeAt(sheet, {100, 25, 2}));
+    ClickAndAccept(QStringLiteral("sheetFlangeButton"), {{"length", 30}, {"bendRadius", 1}});
+    auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    const auto button = [&](const char* name) { return workspace.findChild<QToolButton*>(QString::fromLatin1(name)); };
+    int flat = 0;
+    while (flat < ribbon->count() && ribbon->tabText(flat) != QStringLiteral("Flat Pattern")) {
+        ++flat;
+    }
+    ASSERT_LT(flat, ribbon->count());
+    EXPECT_FALSE(ribbon->isTabVisible(flat));
+    EXPECT_FALSE(button("flatDxfButton")->isEnabled());
+    const int before = ribbon->currentIndex();
+    workspace.show();
+
+    QByteArray table;
+    Select(sheet);
+    ClickAndUse(QStringLiteral("flatPatternButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(ribbon->isTabVisible(flat));
+        EXPECT_EQ(ribbon->currentIndex(), flat);
+        button("flatCheckButton")->click();
+        EXPECT_TRUE(panel.isVisible()); // The commands of the tab leave the sheet flat.
+        const auto labels = panel.findChildren<QLabel*>();
+        EXPECT_TRUE(std::any_of(labels.begin(), labels.end(), [](const QLabel* label) { return label->text().contains(QStringLiteral("can crack")); }));
+        table = Export(QStringLiteral("flatBendTableButton"), QStringLiteral("bends.csv"));
+        EXPECT_TRUE(panel.isVisible());
+        button("flatFoldBackButton")->click();
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return !panel.isVisible(); }, 10000));
+    });
+    EXPECT_FALSE(ribbon->isTabVisible(flat));
+    EXPECT_EQ(ribbon->currentIndex(), before);
+    EXPECT_FALSE(button("flatDxfButton")->isEnabled());
+    const auto lines = QString::fromUtf8(table).trimmed().split(QStringLiteral("\r\n"));
+    ASSERT_EQ(lines.size(), 2);
+    EXPECT_TRUE(lines[0].contains(QStringLiteral("Radius (mm)"))) << lines[0].toStdString();
+    EXPECT_TRUE(lines[1].contains(QStringLiteral(",90.00,"))) << lines[1].toStdString();
+}
+
 TEST_F(DesktopSheetMetalTest, PunchUnfoldAndRefoldTakeTheirInputs) {
     AddSketch(Drawing().Chain({{0, 30}, {0, 0}, {60, 0}}, false));
     ClickAndAccept(QStringLiteral("sheetContourButton"), {{"width", 40}});

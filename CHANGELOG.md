@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Flat Pattern tab**: While a sheet metal part lies flat, the ribbon shows a tab for it. It saves the bend table for a spreadsheet and the DXF file, finds tight bends and holes too close to a bend, and goes back to the folded part.
 - **Whole edge loops by double-click**: Double-click an edge to select all edges that go on from it without a corner. Double-click again for the whole border of the face. A double-click on an edge no longer opens the feature that made it. Double-click the face for that.
 - **Dragging parts can be turned off**: An option in Application Options leaves parts where they are, so that a window can start on a part.
 - **Local Update**: A lightning bolt at the top lights up when a part of the open assembly was saved in another tab or by another program. Point at it to see which parts changed, and click it or press Ctrl+U to take them over. The tabs of other documents with changed parts turn amber.

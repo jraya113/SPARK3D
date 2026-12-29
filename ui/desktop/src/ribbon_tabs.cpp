@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "flat_pattern_tab.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/component.hpp"
 
@@ -108,6 +109,9 @@ bool DesktopWorkspace::HasContentsFor(int tab) const {
 
 bool DesktopWorkspace::ShowsTab(int tab) const {
     const bool model = !presentation_;
+    if (const auto* flat = FlatPatternTab::Of(*ribbon_); tab == flat->Index()) {
+        return flat->IsOpen();
+    }
     if (drawingFile_ && !atHome_) {
         const auto use = tabUses_[static_cast<std::size_t>(tab)];
         return tab == drawingTabIndex_ || use == TabUse::Sheet || use == TabUse::Tools || (use == TabUse::Always && ribbon_->tabText(tab) != tr("Inspect"));

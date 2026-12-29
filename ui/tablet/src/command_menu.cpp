@@ -255,6 +255,11 @@ constexpr Place kPlaces[] = {
     {"customizeButton", "", nullptr},
     {"sideBySideButton", "", nullptr},
     {"stackWindowsButton", "", nullptr},
+    // The tab of the ribbon that is there while a sheet lies flat
+    {"flatBendTableButton", "", nullptr},
+    {"flatCheckButton", "", nullptr},
+    {"flatDxfButton", "", nullptr},
+    {"flatFoldBackButton", "", nullptr},
     // Opens the page of the vault, which has the other commands in a bar of its own.
     {"pdmConnectButton", "pdm-connect", "File", QT_TRANSLATE_NOOP("TabletMenu", "Spark Vault")},
     {"pdmUsersButton", "", nullptr},

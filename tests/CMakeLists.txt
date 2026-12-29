@@ -668,6 +668,7 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
     gtest_discover_tests(spark3d_v050_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_sheet_metal_tests
+        sheet_check_tests.cpp
         sheet_metal_join_tests.cpp
         sheet_metal_shape_tests.cpp
         sheet_metal_tests.cpp

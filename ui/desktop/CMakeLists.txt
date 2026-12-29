@@ -96,6 +96,8 @@ add_library(spark3d_ui_desktop STATIC
     src/form_commands.cpp
     src/mesh_forms.cpp
     src/flat_pattern_panel.cpp
+    src/flat_pattern_tab.cpp
+    src/flat_pattern_tab.hpp
     src/flat_sheet_view.cpp
     src/flat_drawing.cpp
     src/punch_library.cpp
