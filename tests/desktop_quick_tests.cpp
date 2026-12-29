@@ -85,6 +85,8 @@ TEST_F(DesktopQuickTest, SearchKnowsOtherWordsAndForgivesSlips) {
     EXPECT_EQ(List()->topLevelItem(0)->text(2), QStringLiteral("CH"));
     Type("filet");
     EXPECT_EQ(FirstFound(), QStringLiteral("Fillet"));
+    Type("bayonet");
+    EXPECT_EQ(FirstFound(), QStringLiteral("Twist Lock"));
     Press(Qt::Key_Escape);
     EXPECT_FALSE(List()->isVisible());
 }
