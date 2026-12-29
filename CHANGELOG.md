@@ -233,6 +233,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Undocked command panels**: A docked panel that is dragged away near the bottom of the screen lands high enough to be whole in sight, with its buttons.
 - **Files with brackets in their names on Android**: Saving under a name that was taken left an empty file such as `Part1 (1).SPARK` in Documents. Such files, and those with an apostrophe in their name, can now be written and opened. Messages show their names in plain text. Insert Drawing and Insert Points in a sketch also read files from Android's window now.
 - **Crash after choosing a file on Android**: SPARK3D could crash on the way back from Android's window for files, or from another app, while a text field was in use, for example when a script was saved. The new file was then empty. It could also crash when a window such as Scripts opened while the keyboard was open. The tablet now closes the keyboard first.
 - **Small windows**: In a window that is 1024 pixels wide, the title and the last button at the top right are no longer cut off. The lists and the search get narrower instead.

@@ -1076,6 +1076,28 @@ PanelPlace ParameterDialog::PlaceUnder(const QPoint& cursor) const {
     return isWindow() ? PanelPlace::Window : PanelPlace::OverModel;
 }
 
+QRect ParameterDialog::LandingAt(PanelPlace next, const QPoint& cursor, const QPoint& grabbed) const {
+    const auto* host = parentWidget();
+    const QRect area = ViewArea(*host);
+    const QPoint start = host->mapToGlobal(area.topLeft());
+    const int across = std::min(width_, area.width());
+    if (next == PanelPlace::Left) {
+        return {start, QSize(across, area.height())};
+    }
+    if (next == PanelPlace::Right) {
+        return {start + QPoint(area.width() - across, 0), QSize(across, area.height())};
+    }
+    // A docked panel is as high as its column, and gets shorter when it leaves it.
+    const auto* under = next == PanelPlace::Window ? QGuiApplication::screenAt(cursor) : nullptr;
+    const int most = under ? under->availableGeometry().height() : area.height();
+    const auto [around, inputs] = HeightsAt(*layout(), *scroll_, width_);
+    QRect landing(cursor - grabbed, QSize(width_, around + std::min(inputs, std::max(kLeastInputs, most - 2 * kMargin - around))));
+    // Moves up as far as needed to keep the buttons at its bottom in sight.
+    const QRect room = next == PanelPlace::OverModel ? QRect(host->mapToGlobal(QPoint()), host->size()) : under ? under->availableGeometry() : landing;
+    landing.moveTop(std::max(room.top(), std::min(landing.top(), room.bottom() + 1 - landing.height())));
+    return landing;
+}
+
 void ParameterDialog::Drag(const QPoint& cursor) {
     const QPoint corner = cursor - *dragFrom_;
     if (!isWindow() && !Column()) {
@@ -1101,34 +1123,20 @@ void ParameterDialog::Drag(const QPoint& cursor) {
         landing_->setObjectName(QStringLiteral("panelLanding"));
         landing_->setWindowFlags(Qt::ToolTip | Qt::FramelessWindowHint); // On Windows it would get a title bar.
     }
-    const QRect area = ViewArea(*parentWidget());
-    const QPoint start = parentWidget()->mapToGlobal(area.topLeft());
-    const int across = std::min(width_, area.width());
-    if (next == PanelPlace::Left) {
-        landing_->setGeometry(QRect(start, QSize(across, area.height())));
-    } else if (next == PanelPlace::Right) {
-        landing_->setGeometry(QRect(start + QPoint(area.width() - across, 0), QSize(across, area.height())));
-    } else {
-        // A docked panel is as high as its column, and gets shorter when it leaves it.
-        const auto* under = QGuiApplication::screenAt(cursor);
-        const int most = next == PanelPlace::Window && under ? under->availableGeometry().height() : area.height();
-        const auto [around, inputs] = HeightsAt(*layout(), *scroll_, width_);
-        const int free = around + std::min(inputs, std::max(kLeastInputs, most - 2 * kMargin - around));
-        landing_->setGeometry(QRect(corner, QSize(width_, free)));
-    }
+    landing_->setGeometry(LandingAt(next, cursor, *dragFrom_));
     landing_->show();
 }
 
 void ParameterDialog::EndDrag(const QPoint& cursor) {
     landing_.reset();
-    const QPoint corner = cursor - *std::exchange(dragFrom_, std::nullopt);
+    const QPoint grabbed = *std::exchange(dragFrom_, std::nullopt);
     if (!placeButton_ || (cursor - pressedAt_).manhattanLength() < QApplication::startDragDistance()) {
         return;
     }
     const auto next = PlaceUnder(cursor);
     if (next != place_) {
         SavePanelPlace(next);
-        GoTo(next, corner);
+        GoTo(next, LandingAt(next, cursor, grabbed).topLeft());
     } else if (isWindow()) {
         SavePanelPosition(pos());
     }
