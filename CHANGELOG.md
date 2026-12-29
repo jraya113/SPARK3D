@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Parts for 3D printing**: The new group 3D Printing on the 3D Model tab has ten commands. Teardrop gives lying holes a roof that prints without supports. Lightening cuts windows into a plate, and Knurl a grip into a knob. Edge Joint, Body Joint, Twist Lock and Bolt Pocket join parts after printing. Print Hinge makes a hinge that prints in one go, Split for Bed cuts large bodies into pieces that fit the printer, and Fit Coupon is a test plate for clearances. Older versions can't open documents that use them.
 - **Places for command panels**: A command panel can lie over the 3D view, dock at its left or right side, or be a window of its own, also on another monitor. The next panels open in the same place.
 - **Snaps in sketches**: The pointer also snaps to quadrants, crossings and edges of the model, and each kind of place has its own switch. Project Geometry takes a whole face at once.
 - **Sizes that follow each other**: A dimension of a sketch can use another one by its name, such as `d5 / 2 + 3`. Click or tap the other dimension to put its name in.

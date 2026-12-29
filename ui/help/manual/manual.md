@@ -2124,6 +2124,114 @@ New bosses, snap fits, lips, rests, shells and drafts take their sizes from the 
 
 [Wall Thickness](#wallThicknessButton) and [Draft Analysis](#draftAnalysisButton) start with the limits of the rule, so they show where the part breaks it. The ranges are common guidelines. Ask your molder for the limits of your material.
 
+### Parts for 3D printing {#printing-features}
+
+These commands are in the group **3D Printing** of the 3D Model tab. They add shapes that a printer makes well without supports, and joints for parts that are put together after printing. Every size can be changed later, like that of any other feature.
+
+Printers differ. Print a [Fit Coupon](#fitCouponButton) first, and use the **Clearance** that works on yours.
+
+#### Teardrop Holes {#teardropButton model.teardrop icon=teardrop}
+
+Gives holes that lie flat in the printer a roof of 45 degrees, so that they print without supports. The round part of the hole stays as it is.
+
+1. Click **Teardrop**. Leave **All that lie flat in the printer**, or choose the walls of single holes.
+2. Set which axis is **Up in the printer**.
+3. Choose a **Pointed** roof, or one that is **Cut off level with the hole**. The second one takes less material away, and its short flat top still prints well.
+
+Upright holes and holes below the **Smallest diameter** don't change.
+
+#### Lightening {#lighteningButton model.lightening icon=lightening}
+
+Cuts windows into a flat face, with webs between them, to save material and weight.
+
+1. Click **Lightening** and select a flat face.
+2. Choose squares, triangles or hexagons, and set their size and the material between them.
+3. Set how much **Material along the border and holes** stays.
+
+Only whole windows are cut. With a **Depth** of 0 they go through the body. Lightening does not check the strength. Use a [study](#newStudyButton) for that.
+
+#### Knurl {#knurlButton model.knurl icon=knurl}
+
+Cuts a grip into the outside of a knob, a cap or a handle.
+
+1. Click **Knurl** and select the round face.
+2. Choose **Diamonds** or **Straight grooves**.
+3. Set the distance **From groove to groove** and the **Depth**.
+
+The diameter stays the same at the tips. A fine grip on a large part has thousands of small faces and takes some seconds. SPARK3D refuses a grip with more than 4,000 tips. Add the knurl last, because later changes to the part cut it again.
+
+#### Edge Joint {#edgeJointButton model.edge_joint icon=edge-joint}
+
+Joins two bodies along the straight lines of a sketch. The first body gets the tabs, and the other one the room for them, larger by the **Clearance**.
+
+1. Draw a sketch on the face where the bodies meet, with a line along the middle of the joint.
+2. Click **Edge Joint**. Select the body with the tabs, and the body that they go into.
+3. Choose the type:
+   - **Tab and slot**: single tabs, spread evenly along each line.
+   - **Dovetail**: a rail that is wider at its end. The parts slide together along the line, and can't be pulled apart.
+   - **Finger joint**: fingers and gaps in turn along the whole line.
+
+With one body only, choose whether it gets the tabs or the slots.
+
+#### Body Joint {#bodyJointButton model.body_joint icon=body-joint}
+
+Joins two bodies where they meet, without a sketch. It suits boxes made of plates, and legs that stand on a plate.
+
+1. Place the bodies so that they overlap at a corner, or so that one stands on a flat face of the other.
+2. Click **Body Joint** and select the two bodies. The second one goes into the first one.
+3. Choose **Fingers**, **Tabs**, **Dovetails** or a **Twist lock**, and how many there are.
+
+The joint goes through the first body unless you set a **Depth**.
+
+#### Twist Lock {#twistLockButton model.twist_lock icon=twist-lock}
+
+Adds a post with lugs to one body and its socket to the other one. The post goes in straight and holds after a turn, like a camera lens.
+
+1. Draw a sketch in the plane where the bodies meet, with a point for each lock.
+2. Click **Twist Lock**. Select the body with the post, and the body with the socket.
+3. Set the diameter, the number of lugs and the angle of the turn.
+
+The socket is a pocket inside the body, so the body must be deeper than the post. With two or more locks between the same bodies, the parts can't turn. Use one.
+
+#### Bolt Pocket {#boltPocketButton model.bolt_pocket icon=bolt-pocket}
+
+Cuts a bolt hole and a pocket under it, for a T-bolt, a carriage bolt or a nut. The head slides in from the side, and the walls of the pocket keep it from turning.
+
+1. Draw a sketch on the face, with a point for each bolt.
+2. Click **Bolt Pocket** and select the body.
+3. Set the size of the bolt and of its head, and the **Material over the head**.
+4. Set how far the **Pocket goes on to the side**, so that it reaches the outside of the part. **Turn the opening** changes the side.
+
+#### Print Hinge {#printHingeButton model.print_hinge icon=print-hinge}
+
+Adds a hinge that a 3D printer makes in one go, with the pin already inside. Its halves are two bodies. Join each one to your part with [Combine](#combineButton).
+
+1. Click **Print Hinge**. Place it freely or on a face.
+2. Set the length, the number of knuckles and the sizes of the leaves and the pin.
+3. Set the **Gap between the moving parts**. If the gap is too small, the printer fuses the halves.
+
+Print it lying flat, as it is drawn, and bend it a few times to free it.
+
+#### Split for Bed {#splitForBedButton model.split_for_bed icon=split-for-bed}
+
+Cuts a body that is too large for the printer into even pieces, with holes for pins that line them up. The pins are bodies of their own, to be printed too.
+
+1. Click **Split for Bed** and select the body.
+2. Set the room of your printer, and which axis of the body is **Up in the printer**. The panel shows the size of the body.
+3. Set the diameter of the pins, or 0 for none.
+
+Where the body is too thin for pins, the cut stays without them. Export the pieces one by one, or lay them out in your slicer. To cut at a place of your choice, use [Split Body](#splitBodyButton).
+
+#### Fit Coupon {#fitCouponButton model.fit_coupon icon=fit-coupon}
+
+Makes a small test plate with a row of holes or pegs, each a little larger than the one before. The number beside each one is its difference from the **Diameter**.
+
+1. Click **Fit Coupon** and choose **Holes** or **Pegs**.
+2. Set the diameter that you want to test, the first difference and the step.
+3. Print the plate and try it with the real bolt, pin or bearing.
+
+If the hole marked +0.2 fits best, make such holes 0.2 mm larger on this printer, or use a clearance of 0.1 mm on every side.
+
 ### Work planes, axes and points {#work-features}
 
 Work features are references for other commands. They appear in the model browser and in the 3D view, and [Visibility](#origin) hides them.
