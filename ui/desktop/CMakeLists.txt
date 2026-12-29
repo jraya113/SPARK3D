@@ -313,6 +313,8 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_connection.hpp
         src/assistant_files.cpp
         src/assistant_files.hpp
+        src/assistant_paths.cpp
+        src/assistant_paths.hpp
         src/assistant_window.cpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>)
