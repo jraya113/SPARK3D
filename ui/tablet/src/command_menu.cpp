@@ -480,6 +480,7 @@ constexpr Place kPlaces[] = {
     {"homeButton", "", nullptr},
     {"lookAtButton", "", nullptr},
     {"directEditButton", "", nullptr},
+    {"pressPullButton", "", nullptr},
     {"exportStepButton", "", nullptr},
     {"zoomWindowButton", "", nullptr},
     {"reverseZoomButton", "", nullptr},

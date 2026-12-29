@@ -32,7 +32,7 @@ const std::map<std::string_view, std::map<std::string_view, Names>>& SimpleTabs(
          {{"Sketch", {"startSketchButton"}},
           {"Primitives", {}},
           {"Create", {"extrudeButton", "revolveButton"}},
-          {"Modify", {"holeButton", "filletButton", "chamferButton", "shellButton"}},
+          {"Modify", {"holeButton", "pressPullButton", "filletButton", "chamferButton", "shellButton"}},
           {"Bodies", {"combineButton", "moveBodyButton"}},
           {"Pattern", {"rectangularPatternButton", "circularPatternButton", "mirrorButton"}}}},
         {"Sketch", {{"Sketch", {}}, {"Create", {}}, {"Modify", {}}, {"Pattern", {}}, {"Constrain", {}}, {"Exit", {}}}},

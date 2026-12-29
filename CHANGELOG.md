@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Press Pull**: Select a face, press Q and pull. SPARK3D changes the size that the face comes from, such as the distance of the extrusion, the diameter of the hole or the dimension in the sketch, and says what it changes. Any other face is moved in a new step, and an edge is rounded.
 - **A ribbon for your work**: The Workspace button on the View tab fits the ribbon to mechanical parts, sheet metal, 3D printing or aerospace, and shows simple, advanced or all commands. In the simple view, command panels keep seldom used inputs behind "More Options". The command search still finds everything.
 - **Flat Pattern tab**: While a sheet metal part lies flat, the ribbon shows a tab for it. It saves the bend table for a spreadsheet and the DXF file, finds tight bends and holes too close to a bend, and goes back to the folded part.
 - **Whole edge loops by double-click**: Double-click an edge to select all edges that go on from it without a corner. Double-click again for the whole border of the face. A double-click on an edge no longer opens the feature that made it. Double-click the face for that.

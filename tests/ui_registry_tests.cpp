@@ -34,6 +34,7 @@ TEST(UiRegistryTest, ReturnsExpectedToolSubsetsForPlanarFaceEdgeAndSketchProfile
     const auto faceCmds = reg.GetCommandsForSelection(SelectionContext::PlanarFace, WorkbenchContext::Part);
     EXPECT_TRUE(ContainsId(faceCmds, "model.extrude"));
     EXPECT_TRUE(ContainsId(faceCmds, "model.offset_face"));
+    EXPECT_TRUE(ContainsId(faceCmds, "model.press_pull"));
     EXPECT_TRUE(ContainsId(faceCmds, "model.shell"));
     EXPECT_TRUE(ContainsId(faceCmds, "sketch.on_face"));
     EXPECT_FALSE(ContainsId(faceCmds, "model.fillet"));

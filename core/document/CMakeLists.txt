@@ -71,6 +71,7 @@ add_library(spark3d_document STATIC
     src/molded_features.cpp
     src/layup.cpp
     src/face_edits.cpp
+    src/press_pull.cpp
     src/fastener_fill.cpp
     src/glue_joints.cpp
     src/goal_seek.cpp

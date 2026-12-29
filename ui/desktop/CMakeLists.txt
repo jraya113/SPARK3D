@@ -132,6 +132,7 @@ add_library(spark3d_ui_desktop STATIC
     src/surface_analysis.cpp
     src/feature_form_mold.cpp
     src/feature_form_faces.cpp
+    src/feature_form_pull.cpp
     src/feature_form_plastic.cpp
     src/feature_form_loft.cpp
     src/feature_form_points.cpp
