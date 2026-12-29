@@ -82,9 +82,9 @@ TEST_F(TextInputPauseTest, ANewWindowIsDrawnBeforeTheKeyboardGetsItsField) {
     EXPECT_TRUE(QTest::qWaitFor([&]() { return told == text; }, 5000));
 
     // It keeps its surface while it is hidden.
-    script.hide();
-    window.activateWindow();
+    window.activateWindow(); // First, because Windows calls the app inactive when its active window goes.
     ASSERT_TRUE(QTest::qWaitForWindowActive(&window));
+    script.hide();
     ASSERT_TRUE(QTest::qWaitFor([this]() { return told == &second; }, 5000));
     script.show();
     EXPECT_EQ(told, &second);
