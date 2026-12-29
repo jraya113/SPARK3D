@@ -6,6 +6,7 @@ add_library(spark3d_simulation STATIC
     src/printing.cpp
     src/stiffness.hpp
     src/study.cpp
+    src/study_json.cpp
     src/vec.hpp
 )
 add_library(spark3d::simulation ALIAS spark3d_simulation)
