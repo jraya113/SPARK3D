@@ -93,7 +93,11 @@ const std::string kShade = "  if (threadPlaceVS.w > 0.0) {\n"
                            // The groove runs out over the last turn, unless the thread goes on to the end of the face.
                            "      float threadLeft = clamp(threadPlaceVS.w - threadPlaceVS.z, 0.0, 1.0);\n"
                            "      normalVCVSOutput = normalize(mix(threadN, threadSum / 8.0, threadLeft));\n"
-                           "      float threadLit = 1.0 - threadLeft * 0.40 * threadDark / (8.0 * threadDeep);\n"
+                           "      float threadLit = 1.0 - threadLeft * 0.30 * threadDark / (8.0 * threadDeep);\n"
+                           // Thin lines along the crest, like the edges of a cut thread, until the turns get too narrow for them.
+                           "      float threadPixel = 8.0 * threadStep;\n"
+                           "      float threadRim = abs(abs(fract(threadTurn) - 0.5) - threadWide) / max(threadPixel, 1.0e-6);\n"
+                           "      threadLit *= 1.0 - 0.6 * threadLeft * clamp(1.3 - threadRim, 0.0, 1.0) * clamp(1.5 - 7.0 * threadPixel, 0.0, 1.0);\n"
                            "      diffuseColor *= threadLit;\n"
                            "      ambientColor *= threadLit;\n"
                            "    }\n"

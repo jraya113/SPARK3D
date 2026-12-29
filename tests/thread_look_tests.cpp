@@ -110,14 +110,14 @@ vtkFloatArray* Places(const ModelScene& scene, const std::string& id) {
     return vtkArrayDownCast<vtkFloatArray>(mesh->GetPointData()->GetArray(viewport::kThreadPlaces));
 }
 
-TEST(ThreadLookTest, AScrewShowsOneStripeForEachTurn) {
+TEST(ThreadLookTest, AScrewShowsEveryTurn) {
     Stage stage;
     const auto screw = Standard("library:iso-4017?size=M8&length=30");
     stage.scene->SetDisplayMode(DisplayMode::Shaded);
     stage.scene->Sync({screw});
     stage.Look(-15.0, 6.25); // Ten turns fit in.
     const auto threaded = stage.Draw();
-    EXPECT_NEAR(Stripes(threaded, kSize / 2), 10, 1);
+    EXPECT_NEAR(Stripes(threaded, kSize / 2), 20, 2) << "a line on each side of the crest";
     auto smooth = screw;
     smooth.threads.clear();
     stage.scene->Sync({smooth});
@@ -132,7 +132,7 @@ TEST(ThreadLookTest, TheThreadEndsWhereItShould) {
     stage.scene->Sync({Standard("library:iso-4014?size=M8&length=80")}); // 22 mm of thread, up from the tip at -80
     stage.scene->SetDisplayMode(DisplayMode::Shaded);
     stage.Look(-70.0, 6.25);
-    EXPECT_NEAR(Stripes(stage.Draw(), kSize / 2), 10, 1);
+    EXPECT_NEAR(Stripes(stage.Draw(), kSize / 2), 20, 2);
     stage.Look(-30.0, 6.25);
     EXPECT_LE(Stripes(stage.Draw(), kSize / 2), 1) << "The shank is smooth";
 }
