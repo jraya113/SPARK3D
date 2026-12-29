@@ -1,0 +1,206 @@
+#include "spark3d/package/safe_file.hpp"
+
+#include "spark3d/package/package.hpp"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdint>
+#include <random>
+#include <system_error>
+#include <utility>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+namespace spark3d::package {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr std::size_t kStep = std::size_t{1} << 26;
+
+#ifdef _WIN32
+
+std::string LastProblem() {
+    return std::system_category().message(static_cast<int>(GetLastError()));
+}
+
+/// A new file that is open for writing
+class NewFile {
+public:
+    explicit NewFile(const fs::path& path)
+        : handle_(CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr)) {}
+    NewFile(const NewFile&) = delete;
+    NewFile& operator=(const NewFile&) = delete;
+    ~NewFile() { static_cast<void>(Close()); }
+
+    [[nodiscard]] bool IsOpen() const { return handle_ != INVALID_HANDLE_VALUE; }
+    [[nodiscard]] bool Write(std::string_view bytes) {
+        while (!bytes.empty()) {
+            DWORD written = 0;
+            const auto count = static_cast<DWORD>(std::min(bytes.size(), kStep));
+            if (!WriteFile(handle_, bytes.data(), count, &written, nullptr) || written == 0) {
+                return false;
+            }
+            bytes.remove_prefix(written);
+        }
+        return true;
+    }
+    [[nodiscard]] bool PutOnDisk() { return FlushFileBuffers(handle_) != 0; }
+    [[nodiscard]] bool Close() {
+        const HANDLE handle = std::exchange(handle_, INVALID_HANDLE_VALUE);
+        return handle == INVALID_HANDLE_VALUE || CloseHandle(handle) != 0;
+    }
+
+private:
+    HANDLE handle_;
+};
+
+bool Replace(const fs::path& from, const fs::path& to) {
+    return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+}
+
+unsigned long ProcessNumber() {
+    return GetCurrentProcessId();
+}
+
+#else
+
+std::string LastProblem() {
+    return std::generic_category().message(errno);
+}
+
+/// Some file systems, such as those of network drives and of Android's shared folders, cannot do it and say so.
+bool PutOnDisk(int file) {
+    return ::fsync(file) == 0 || errno == EINVAL || errno == ENOTSUP || errno == ENOSYS;
+}
+
+/// A new file that is open for writing
+class NewFile {
+public:
+    explicit NewFile(const fs::path& path) : file_(::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666)) {}
+    NewFile(const NewFile&) = delete;
+    NewFile& operator=(const NewFile&) = delete;
+    ~NewFile() { static_cast<void>(Close()); }
+
+    [[nodiscard]] bool IsOpen() const { return file_ >= 0; }
+    [[nodiscard]] bool Write(std::string_view bytes) {
+        while (!bytes.empty()) {
+            const auto written = ::write(file_, bytes.data(), std::min(bytes.size(), kStep));
+            if (written < 0 && errno == EINTR) {
+                continue;
+            }
+            if (written <= 0) {
+                return false;
+            }
+            bytes.remove_prefix(static_cast<std::size_t>(written));
+        }
+        return true;
+    }
+    [[nodiscard]] bool PutOnDisk() { return package::PutOnDisk(file_); }
+    [[nodiscard]] bool Close() {
+        const int file = std::exchange(file_, -1);
+        return file < 0 || ::close(file) == 0;
+    }
+
+private:
+    int file_;
+};
+
+bool Replace(const fs::path& from, const fs::path& to) {
+    if (::rename(from.c_str(), to.c_str()) != 0) {
+        return false;
+    }
+    // The new name is on the disk only once the folder is. When that fails, the file is in place all the same.
+    const fs::path folder = to.has_parent_path() ? to.parent_path() : fs::path(".");
+    const int opened = ::open(folder.c_str(), O_RDONLY | O_CLOEXEC);
+    if (opened >= 0) {
+        static_cast<void>(PutOnDisk(opened));
+        ::close(opened);
+    }
+    return true;
+}
+
+long ProcessNumber() {
+    return static_cast<long>(::getpid());
+}
+
+#endif
+
+/// A name in the same folder that no other file has
+fs::path UnfinishedName(const fs::path& file) {
+    constexpr std::size_t kLongestName = 200; // Leaves room below the 255 that most disks allow.
+    std::random_device random;
+    std::uint32_t number = random();
+    std::string digits;
+    for (int i = 0; i < 8; ++i) {
+        digits += "0123456789abcdef"[number & 0xfU];
+        number >>= 4U;
+    }
+    fs::path name = file.filename().native().size() > kLongestName ? fs::path("spark3d") : file.filename();
+    name += std::string(kUnfinishedMark) + std::to_string(ProcessNumber()) + "." + digits;
+    return file.parent_path() / name;
+}
+
+/// Deletes the unfinished file unless it got its name.
+struct Unfinished {
+    fs::path path;
+    ~Unfinished() {
+        std::error_code ignored;
+        fs::remove(path, ignored);
+    }
+};
+
+/// The file gets a second name when the disk can do that, and is copied otherwise. So it never leaves its place.
+void KeepBackup(const fs::path& file) {
+    if (!Reader::OpenFile(file)) {
+        return;
+    }
+    fs::path backup = file;
+    backup += ".bak";
+    const Unfinished next{UnfinishedName(backup)};
+    std::error_code failed;
+    fs::create_hard_link(file, next.path, failed);
+    if (failed) {
+        fs::copy_file(file, next.path, failed);
+    }
+    if (!failed) {
+        static_cast<void>(Replace(next.path, backup)); // Saving matters more than the backup.
+    }
+}
+
+} // namespace
+
+std::string WriteSafely(const fs::path& file, std::string_view bytes, Backup backup) {
+    const Unfinished unfinished{UnfinishedName(file)};
+    {
+        NewFile out(unfinished.path);
+        if (!out.IsOpen()) {
+            return "Cannot write to this folder: " + LastProblem();
+        }
+        if (!out.Write(bytes) || !out.PutOnDisk()) {
+            return "Cannot write the file: " + LastProblem();
+        }
+        if (!out.Close()) {
+            return "Cannot finish the file: " + LastProblem();
+        }
+    }
+    if (backup == Backup::Keep) {
+        KeepBackup(file);
+    }
+    return Replace(unfinished.path, file) ? std::string() : "Cannot replace the file: " + LastProblem();
+}
+
+} // namespace spark3d::package

@@ -1,14 +1,21 @@
 # Links neither Open CASCADE nor Qt, so that a server can read documents as well.
 find_package(ZLIB REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(spark3d_package STATIC
     src/file_names.cpp
     src/json_depth.cpp
     src/linked_file.cpp
+    src/manifest.cpp
     src/package.cpp
     src/packing.cpp
     src/packing.hpp
+    src/safe_file.cpp
+    src/sha256.cpp
+    src/zip_directory.cpp
+    src/zip_directory.hpp
     src/zip_numbers.hpp
+    src/zip_writer.cpp
 )
 add_library(spark3d::package ALIAS spark3d_package)
 
@@ -22,6 +29,7 @@ target_link_libraries(spark3d_package
         spark3d_compile_options
     PRIVATE
         ZLIB::ZLIB
+        nlohmann_json::nlohmann_json
 )
 
 target_compile_features(spark3d_package PUBLIC cxx_std_20)

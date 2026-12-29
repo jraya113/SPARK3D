@@ -1,6 +1,10 @@
 #include "spark3d/package/package.hpp"
 
 #include "packing.hpp"
+#include "spark3d/package/manifest.hpp"
+#include "spark3d/package/sha256.hpp"
+#include "spark3d/package/writer.hpp"
+#include "zip_directory.hpp"
 #include "zip_numbers.hpp"
 
 #include <algorithm>
@@ -9,219 +13,173 @@
 
 namespace spark3d::package {
 
-namespace {
+struct Reader::Archive {
+    ZipSource zip;
+    std::vector<ZipItem> items;
+    std::optional<Manifest> manifest;
 
-constexpr std::uint32_t kLocalHeader = 0x04034b50;
-constexpr std::uint32_t kDirectoryHeader = 0x02014b50;
-constexpr std::uint32_t kEndOfDirectory = 0x06054b50;
-constexpr std::size_t kLocalHeaderSize = 30;
-constexpr std::size_t kDirectoryHeaderSize = 46;
-constexpr std::size_t kEndOfDirectorySize = 22;
-constexpr std::size_t kLongestComment = 0xffff;
-constexpr unsigned kVersionNeeded = 20;    // Folders and deflate
-constexpr unsigned kFirstDay = 0x0021;     // 1 January 1980, the earliest date that a ZIP file can have
-constexpr unsigned kEncrypted = 0x0001;
-constexpr int kStored = 0;
-constexpr int kDeflated = 8;
-constexpr std::size_t kMostBytes = std::numeric_limits<std::uint32_t>::max() - 1; // The last value means ZIP64
-constexpr std::size_t kMostEntries = 0xfffe;
-
-/// In the ZIP64 form, which 3MF files use whatever their size, long numbers stand somewhere else and leave this behind.
-constexpr std::uint32_t kElsewhere = 0xffffffffU;
-
-/// The long numbers of one entry: its size, its packed size and the place of its header, in this order
-struct LongNumbers {
-    std::string_view bytes; // What is left of them
-    /// False when a number should be there and is not
-    bool Take(std::uint64_t& number) {
-        if (number != kElsewhere) {
-            return true;
-        }
-        if (bytes.size() < 8) {
-            return false;
-        }
-        number = GetLong(bytes, 0);
-        bytes.remove_prefix(8);
-        return true;
+    [[nodiscard]] const ZipItem* Find(std::string_view name) const {
+        const auto it = std::ranges::find(items, name, &ZipItem::name);
+        return it == items.end() ? nullptr : &*it;
     }
-};
 
-/// Finds the long numbers in the extra fields of an entry.
-LongNumbers LongNumbersIn(std::string_view extra) {
-    while (extra.size() >= 4) {
-        const std::string_view field = extra.substr(4, Get(extra, 2, 2));
-        if (Get(extra, 0, 2) == 1) {
-            return {field};
-        }
-        extra.remove_prefix(4 + field.size());
-    }
-    return {};
-}
-
-} // namespace
-
-std::optional<std::string> Write(std::span<const Entry> entries) {
-    if (entries.size() > kMostEntries) {
-        return std::nullopt;
-    }
-    std::string out;
-    std::string directory;
-    for (const auto& entry : entries) {
-        if (entry.data.size() > kMostBytes || out.size() > kMostBytes || entry.name.size() > 0xffff) {
+    [[nodiscard]] std::optional<std::string> Read(std::string_view name) const {
+        const ZipItem* item = Find(name);
+        if (!item) {
             return std::nullopt;
         }
-        auto packed = Deflate(entry.data);
+        std::string room;
+        const auto packed = PackedBytes(zip, *item, room);
         if (!packed) {
             return std::nullopt;
         }
-        const bool stored = packed->size() >= entry.data.size();
-        const std::string_view data = stored ? std::string_view(entry.data) : std::string_view(*packed);
-        std::string common; // The part that both headers have
-        Put(common, kVersionNeeded, 2);
-        Put(common, 0, 2);
-        Put(common, stored ? kStored : kDeflated, 2);
-        Put(common, 0, 2);
-        Put(common, kFirstDay, 2);
-        Put(common, Crc(entry.data), 4);
-        Put(common, static_cast<std::uint32_t>(data.size()), 4);
-        Put(common, static_cast<std::uint32_t>(entry.data.size()), 4);
-        Put(common, static_cast<std::uint32_t>(entry.name.size()), 2);
-        Put(common, 0, 2);
-
-        Put(directory, kDirectoryHeader, 4);
-        Put(directory, kVersionNeeded, 2);
-        directory += common;
-        Put(directory, 0, 10 - 4);
-        Put(directory, 0, 4);
-        Put(directory, static_cast<std::uint32_t>(out.size()), 4);
-        directory += entry.name;
-
-        Put(out, kLocalHeader, 4);
-        out += common;
-        out += entry.name;
-        out += data;
+        std::optional<std::string> data;
+        if (item->method == kStored && packed->size() == item->size) {
+            data = std::string(*packed);
+        } else if (item->method == kDeflated && item->size / kBestRatio <= packed->size()) {
+            data = Inflate(*packed, static_cast<std::size_t>(item->size));
+        }
+        if (!data || Crc(*data) != item->crc || (name.ends_with(".json") && IsTooDeep(*data))) {
+            return std::nullopt;
+        }
+        const ManifestItem* listed = manifest ? manifest->Find(name) : nullptr;
+        if (listed && (listed->bytes != data->size() || listed->sha256 != Sha256(*data))) {
+            return std::nullopt;
+        }
+        return data;
     }
-    const std::size_t start = out.size();
-    if (start > kMostBytes || directory.size() > kMostBytes) {
+};
+
+std::optional<std::string> Write(std::span<const Entry> entries) {
+    Writer writer;
+    for (const auto& entry : entries) {
+        const auto packed = Pack(entry);
+        if (!packed || !writer.Add(*packed)) {
+            return std::nullopt;
+        }
+    }
+    return std::move(writer).Finish();
+}
+
+std::optional<std::string> WriteContainer(Kind kind, std::span<const PackedEntry> entries) {
+    Manifest manifest;
+    manifest.kind = kind;
+    for (const auto& entry : entries) {
+        if (!entry.sha256.empty()) {
+            manifest.entries[entry.name] = {entry.sha256, entry.size, entry.schemaVersion};
+        }
+    }
+    const auto list = Pack({std::string(kManifestEntry), ToText(manifest)});
+    Writer writer;
+    if (!list || !writer.Add(*list) || !std::ranges::all_of(entries, [&](const PackedEntry& entry) { return writer.Add(entry); })) {
         return std::nullopt;
     }
-    out += directory;
-    Put(out, kEndOfDirectory, 4);
-    Put(out, 0, 4);
-    Put(out, static_cast<std::uint32_t>(entries.size()), 2);
-    Put(out, static_cast<std::uint32_t>(entries.size()), 2);
-    Put(out, static_cast<std::uint32_t>(directory.size()), 4);
-    Put(out, static_cast<std::uint32_t>(start), 4);
-    Put(out, 0, 2);
-    return out;
+    return std::move(writer).Finish();
+}
+
+std::optional<std::string> WriteContainer(Kind kind, std::span<const Entry> entries) {
+    std::vector<PackedEntry> packed;
+    packed.reserve(entries.size());
+    for (const auto& entry : entries) {
+        auto one = Pack(entry);
+        if (!one) {
+            return std::nullopt;
+        }
+        one->sha256 = Sha256(entry.data);
+        packed.push_back(std::move(*one));
+    }
+    return WriteContainer(kind, packed);
 }
 
 bool IsPackage(std::string_view bytes) {
     return bytes.size() >= 4 && Get(bytes, 0, 4) == kLocalHeader;
 }
 
-std::optional<Reader> Reader::Open(std::string_view bytes) {
-    if (!IsPackage(bytes) || bytes.size() < kEndOfDirectorySize) {
+std::optional<Reader> Reader::From(Archive archive, std::string* problem) {
+    const auto fail = [problem](const char* why) {
+        if (problem) {
+            *problem = why;
+        }
         return std::nullopt;
+    };
+    std::string room;
+    const auto first = archive.zip.At(0, 4, room);
+    auto items = first && IsPackage(*first) ? ReadDirectory(archive.zip) : std::nullopt;
+    if (!items) {
+        return fail("The file is damaged: its end is missing");
     }
-    // Another program can have added a comment after the end.
-    std::size_t end = bytes.size() - kEndOfDirectorySize;
-    const std::size_t last = end > kLongestComment ? end - kLongestComment : 0;
-    while (Get(bytes, end, 4) != kEndOfDirectory) {
-        if (end == last) {
-            return std::nullopt;
+    archive.items = std::move(*items);
+    if (const auto list = archive.Read(kManifestEntry)) {
+        archive.manifest = ParseManifest(*list);
+        if (archive.manifest && archive.manifest->version > kContainerVersion) {
+            return fail("This file was saved by a newer version of SPARK3D");
         }
-        --end;
     }
-    std::uint64_t count = Get(bytes, end + 10, 2);
-    std::uint64_t start = Get(bytes, end + 16, 4);
-    if (count == 0xffffU || start == kElsewhere) {
-        constexpr std::size_t kPointerSize = 20;
-        constexpr std::size_t kLongEndSize = 56;
-        if (end < kPointerSize + kLongEndSize || Get(bytes, end - kPointerSize, 4) != 0x07064b50U) {
-            return std::nullopt;
+    return Reader(std::make_shared<const Archive>(std::move(archive)));
+}
+
+std::optional<Reader> Reader::Open(std::string_view bytes, std::string* problem) {
+    auto reader = From(Archive{ZipSource(bytes), {}, {}}, problem);
+    std::string room;
+    if (reader && !std::ranges::all_of(reader->archive_->items, [&](const ZipItem& item) {
+            return PackedBytes(reader->archive_->zip, item, room).has_value();
+        })) {
+        if (problem) {
+            *problem = "The file is damaged: a part of it is missing";
         }
-        const std::uint64_t longEnd = GetLong(bytes, end - kPointerSize + 8);
-        if (longEnd > end - kPointerSize - kLongEndSize || Get(bytes, static_cast<std::size_t>(longEnd), 4) != 0x06064b50U) {
-            return std::nullopt;
-        }
-        count = GetLong(bytes, static_cast<std::size_t>(longEnd) + 32);
-        start = GetLong(bytes, static_cast<std::size_t>(longEnd) + 48);
-    }
-    if (start > end) {
         return std::nullopt;
-    }
-    std::size_t at = static_cast<std::size_t>(start);
-    Reader reader;
-    for (std::uint64_t i = 0; i < count; ++i) {
-        if (at > end || end - at < kDirectoryHeaderSize || Get(bytes, at, 4) != kDirectoryHeader) {
-            return std::nullopt;
-        }
-        const std::size_t nameSize = Get(bytes, at + 28, 2);
-        const std::size_t next = at + kDirectoryHeaderSize + nameSize + Get(bytes, at + 30, 2) + Get(bytes, at + 32, 2);
-        if (next > end) {
-            return std::nullopt;
-        }
-        std::uint64_t size = Get(bytes, at + 24, 4);
-        std::uint64_t packedSize = Get(bytes, at + 20, 4);
-        std::uint64_t place = Get(bytes, at + 42, 4);
-        auto numbers = LongNumbersIn(bytes.substr(at + kDirectoryHeaderSize + nameSize, Get(bytes, at + 30, 2)));
-        if (!numbers.Take(size) || !numbers.Take(packedSize) || !numbers.Take(place) || place > end || end - place < kLocalHeaderSize ||
-            size > std::numeric_limits<std::size_t>::max()) {
-            return std::nullopt;
-        }
-        const std::size_t header = static_cast<std::size_t>(place);
-        if (Get(bytes, header, 4) != kLocalHeader) {
-            return std::nullopt;
-        }
-        const std::size_t data = header + kLocalHeaderSize + Get(bytes, header + 26, 2) + Get(bytes, header + 28, 2);
-        if (data > end || end - data < packedSize) {
-            return std::nullopt;
-        }
-        Item item;
-        item.name = bytes.substr(at + kDirectoryHeaderSize, nameSize);
-        item.method = (Get(bytes, at + 8, 2) & kEncrypted) != 0 ? -1 : static_cast<int>(Get(bytes, at + 10, 2));
-        item.crc = Get(bytes, at + 16, 4);
-        item.size = static_cast<std::size_t>(size);
-        item.packed = bytes.substr(data, static_cast<std::size_t>(packedSize));
-        reader.items_.push_back(std::move(item));
-        at = next;
     }
     return reader;
 }
 
-const Reader::Item* Reader::Find(std::string_view name) const {
-    const auto it = std::find_if(items_.begin(), items_.end(), [&](const Item& item) { return item.name == name; });
-    return it == items_.end() ? nullptr : &*it;
+std::optional<Reader> Reader::OpenFile(const std::filesystem::path& file, std::string* problem) {
+    return From(Archive{ZipSource(file), {}, {}}, problem);
+}
+
+const Manifest* Reader::Listed() const {
+    return archive_->manifest ? &*archive_->manifest : nullptr;
+}
+
+std::vector<std::string> Reader::Names() const {
+    std::vector<std::string> names;
+    names.reserve(archive_->items.size());
+    for (const auto& item : archive_->items) {
+        names.push_back(item.name);
+    }
+    return names;
 }
 
 std::uint64_t Reader::UnpackedSize() const {
     double size = 0.0; // Lies can add up to more than 64 bits.
-    for (const auto& item : items_) {
+    for (const auto& item : archive_->items) {
         size += static_cast<double>(item.size);
     }
     return size < 1.0e18 ? static_cast<std::uint64_t>(size) : std::numeric_limits<std::uint64_t>::max();
 }
 
 bool Reader::Has(std::string_view name) const {
-    return Find(name) != nullptr;
+    return archive_->Find(name) != nullptr;
 }
 
 std::optional<std::string> Reader::Read(std::string_view name) const {
-    const Item* item = Find(name);
-    if (!item) {
+    return archive_->Read(name);
+}
+
+std::optional<PackedEntry> Reader::ReadPacked(std::string_view name) const {
+    const ZipItem* item = archive_->Find(name);
+    std::string room;
+    const auto packed = item ? PackedBytes(archive_->zip, *item, room) : std::nullopt;
+    if (!packed || (item->method != kStored && item->method != kDeflated)) {
         return std::nullopt;
     }
-    std::optional<std::string> data;
-    if (item->method == kStored && item->packed.size() == item->size) {
-        data = std::string(item->packed);
-    } else if (item->method == kDeflated && item->size / kBestRatio <= item->packed.size()) {
-        data = Inflate(item->packed, item->size);
+    PackedEntry out{item->name, item->method, item->crc, item->size, std::string(*packed), {}, 0};
+    if (const ManifestItem* listed = archive_->manifest ? archive_->manifest->Find(name) : nullptr) {
+        out.sha256 = listed->sha256;
+        out.schemaVersion = listed->schemaVersion;
+    } else if (const auto data = Read(name)) {
+        out.sha256 = Sha256(*data);
     }
-    if (!data || Crc(*data) != item->crc || (name.ends_with(".json") && IsTooDeep(*data))) {
-        return std::nullopt;
-    }
-    return data;
+    return out;
 }
 
 std::optional<std::string> DocumentText(std::string_view bytes, std::string& error) {
@@ -232,9 +190,8 @@ std::optional<std::string> DocumentText(std::string_view bytes, std::string& err
         }
         return std::string(bytes);
     }
-    const auto reader = Reader::Open(bytes);
+    const auto reader = Reader::Open(bytes, &error);
     if (!reader) {
-        error = "The document is damaged: its end is missing";
         return std::nullopt;
     }
     if (!reader->Has(kDocumentEntry)) {

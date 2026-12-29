@@ -23,27 +23,10 @@ kernel::Result<std::string> ReadBytes(const std::filesystem::path& path) {
     return file.bad() ? Out::Failure("Cannot read the file") : Out::Success(std::move(bytes));
 }
 
-kernel::Result<bool> WriteBytes(const std::filesystem::path& path, std::string_view bytes, const std::string& what) {
+kernel::Result<bool> WriteBytes(const std::filesystem::path& path, std::string_view bytes, const std::string& what, package::Backup backup) {
     using Out = kernel::Result<bool>;
-    std::filesystem::path temporary = path;
-    temporary += ".tmp";
-    std::error_code ignored;
-    {
-        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-        file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        file.close();
-        if (!file) {
-            std::filesystem::remove(temporary, ignored);
-            return Out::Failure("Cannot write to this folder. The " + what + " was not saved");
-        }
-    }
-    std::error_code failed;
-    std::filesystem::rename(temporary, path, failed);
-    if (failed) {
-        std::filesystem::remove(temporary, ignored);
-        return Out::Failure("Cannot replace the file. The " + what + " was not saved: " + failed.message());
-    }
-    return Out::Success(true);
+    const std::string problem = package::WriteSafely(path, bytes, backup);
+    return problem.empty() ? Out::Success(true) : Out::Failure("The " + what + " was not saved. " + problem);
 }
 
 std::string NameFrom(const std::filesystem::path& folder, const std::string& file) {

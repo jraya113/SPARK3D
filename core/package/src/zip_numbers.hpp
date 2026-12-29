@@ -5,12 +5,29 @@
 #include <string>
 #include <string_view>
 
-// The whole numbers in a ZIP file, which have their lowest byte first.
+// The records of a ZIP file and the whole numbers in them, which have their lowest byte first.
 namespace spark3d::package {
 
-inline void Put(std::string& out, std::uint32_t value, int bytes) {
+inline constexpr std::uint32_t kLocalHeader = 0x04034b50;
+inline constexpr std::uint32_t kDirectoryHeader = 0x02014b50;
+inline constexpr std::uint32_t kEndOfDirectory = 0x06054b50;
+inline constexpr std::uint32_t kLongEnd = 0x06064b50;     // ZIP64, for files with long numbers
+inline constexpr std::uint32_t kLongPointer = 0x07064b50; // ZIP64, says where kLongEnd is
+inline constexpr std::size_t kLocalHeaderSize = 30;
+inline constexpr std::size_t kDirectoryHeaderSize = 46;
+inline constexpr std::size_t kEndOfDirectorySize = 22;
+inline constexpr std::size_t kLongEndSize = 56;
+inline constexpr std::size_t kLongPointerSize = 20;
+
+/// In the ZIP64 form, which 3MF files use whatever their size, long numbers stand somewhere else and leave this behind.
+inline constexpr std::uint32_t kElsewhere = 0xffffffffU;
+inline constexpr std::uint32_t kCountElsewhere = 0xffffU;
+/// The extra field of an entry that holds its long numbers
+inline constexpr std::uint32_t kLongNumbersField = 1;
+
+inline void Put(std::string& out, std::uint64_t value, int bytes) {
     for (int i = 0; i < bytes; ++i) {
-        out += i < 4 ? static_cast<char>((value >> (8 * i)) & 0xffU) : '\0';
+        out += static_cast<char>((value >> static_cast<unsigned>(8 * i)) & 0xffU);
     }
 }
 
