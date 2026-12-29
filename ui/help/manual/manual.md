@@ -1171,6 +1171,26 @@ Shows the desktop layout in dark colors.
 
 SPARK3D remembers the choice.
 
+#### Workspace {#workspaceButton icon=workspace-preset}
+
+Chooses which tabs and commands the ribbon shows.
+
+**Workspace** fits the ribbon to your kind of work. It hides tabs and panels that this work seldom needs:
+
+- **General** shows everything. SPARK3D starts with it.
+- **Mechanical** is for machined parts, assemblies and machine elements.
+- **Sheet Metal** is for bent and cut sheets, frames and pipes. A part begins with the **Sheet Metal** tab.
+- **3D Printing** is for printed parts, plastic parts and meshes.
+- **Aerospace** is for surfaces, light structures, aircraft and rockets.
+
+**Commands Shown** sets how much there is in it:
+
+- **Simple** shows only what most models need. A command panel for a new feature also keeps inputs that are seldom needed behind **More Options**.
+- **Advanced** leaves out only what specialists use.
+- **Expert** shows every command. SPARK3D starts with it.
+
+Nothing is taken away. The command search (**Ctrl+F**) finds and runs every command, the keys work as before, and documents open and change the same way. SPARK3D remembers your choice.
+
 #### Reverse Zoom {#reverseZoomButton icon=reverse-zoom}
 
 Swaps the direction of the mouse wheel. Rolling it away from you then zooms out instead of in.

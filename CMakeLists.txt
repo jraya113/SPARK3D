@@ -370,11 +370,13 @@ if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND 
     add_library(spark3d_ui_registry STATIC
         ui/shell/include/spark3d/ui/shell/command_matching.hpp
         ui/shell/include/spark3d/ui/shell/command_registry.hpp
+        ui/shell/include/spark3d/ui/shell/ribbon_presets.hpp
         ui/shell/include/spark3d/ui/shell/stalled_thread.hpp
         ui/shell/include/spark3d/ui/shell/startup_options.hpp
         ui/shell/include/spark3d/ui/shell/workspace_host.hpp
         ui/shell/src/command_matching.cpp
         ui/shell/src/command_registry.cpp
+        ui/shell/src/ribbon_presets.cpp
     )
     add_library(spark3d::ui_registry ALIAS spark3d_ui_registry)
     target_include_directories(spark3d_ui_registry PUBLIC ${CMAKE_SOURCE_DIR}/ui/shell/include)

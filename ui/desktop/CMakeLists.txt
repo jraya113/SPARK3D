@@ -98,6 +98,10 @@ add_library(spark3d_ui_desktop STATIC
     src/flat_pattern_panel.cpp
     src/flat_pattern_tab.cpp
     src/flat_pattern_tab.hpp
+    src/more_options.cpp
+    src/more_options.hpp
+    src/ribbon_preset_controller.cpp
+    src/ribbon_preset_controller.hpp
     src/flat_sheet_view.cpp
     src/flat_drawing.cpp
     src/punch_library.cpp

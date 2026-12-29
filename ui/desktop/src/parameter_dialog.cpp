@@ -750,7 +750,22 @@ void ParameterDialog::SetLabel(QWidget* input, const QString& label) {
     }
 }
 
+std::optional<bool> ParameterDialog::IsRowShown(QWidget* input) const {
+    if (const auto* row = RowOf(input)) {
+        input = row->row;
+    }
+    for (const auto* form : forms_) {
+        if (form && form->indexOf(input) >= 0) {
+            return form->isRowVisible(input);
+        }
+    }
+    return std::nullopt;
+}
+
 void ParameterDialog::SetShown(QWidget* input, bool shown) {
+    if (more_.Holds(input, shown)) {
+        return;
+    }
     if (const auto* row = RowOf(input)) {
         input = row->row;
     }

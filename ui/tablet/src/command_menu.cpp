@@ -255,6 +255,7 @@ constexpr Place kPlaces[] = {
     {"customizeButton", "", nullptr},
     {"sideBySideButton", "", nullptr},
     {"stackWindowsButton", "", nullptr},
+    {"workspaceButton", "", nullptr},
     // The tab of the ribbon that is there while a sheet lies flat
     {"flatBendTableButton", "", nullptr},
     {"flatCheckButton", "", nullptr},
