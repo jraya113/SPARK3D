@@ -1038,6 +1038,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME BoundaryCheckTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/boundary_tests.py"
     )
+    add_test(NAME AndroidBackupTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/android_backup_tests.py"
+    )
 endif()
 
 if(TARGET spark3d::meshing)
