@@ -44,13 +44,13 @@ protected:
         QApplication::processEvents();
     }
 
-    /// The title of the panel that `start` opens, or nothing. A panel runs its own event loop until it is closed.
+    /// The opened of the panel that `start` opens, or nothing. A panel runs its own event loop until it is closed.
     QString TitleOpenedBy(const std::function<void()>& start, const std::function<void()>& look = {}) {
-        QString title;
+        QString opened;
         QTimer watch;
         QObject::connect(&watch, &QTimer::timeout, &workspace, [&]() {
             if (auto* panel = OpenPanel()) {
-                title = panel->windowTitle();
+                opened = panel->windowTitle();
                 if (look) {
                     look();
                 }
@@ -60,7 +60,7 @@ protected:
         watch.start(50);
         start();
         QTest::qWait(200);
-        return title;
+        return opened;
     }
 
     [[nodiscard]] LiveReadout* Readout() { return workspace.findChild<LiveReadout*>(QStringLiteral("liveReadout")); }
@@ -158,10 +158,10 @@ TEST_F(DesktopQuickTest, CommandsThatCannotRunSayWhy) {
 TEST_F(DesktopQuickTest, EnterRepeatsTheLastCommand) {
     EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return); }), QString()) << "nothing to repeat yet";
     AddBox(10, 10, 10);
-    const QString title = TitleOpenedBy([this]() { Run("model.shell"); });
-    ASSERT_FALSE(title.isEmpty()) << status;
+    const QString opened = TitleOpenedBy([this]() { Run("model.shell"); });
+    ASSERT_FALSE(opened.isEmpty()) << status;
     EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return, Qt::ShiftModifier); }), QString());
-    EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return); }), title) << status;
+    EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return); }), opened) << status;
 }
 
 TEST_F(DesktopQuickTest, EnterRepeatsAButtonOfTheRibbon) {
