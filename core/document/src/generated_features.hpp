@@ -8,4 +8,7 @@ namespace spark3d::document {
 [[nodiscard]] kernel::Result<FeatureOutcome> EvaluateGenerated(
     const FeatureNode& feature, const FeatureContext& context);
 
+/// Where a generated part stands: upright on a flat face, around the axis of a round face, or free.
+[[nodiscard]] kernel::Result<kernel::Plane3> StandingFrameOf(const FeatureNode& f, const FeatureContext& context);
+
 } // namespace spark3d::document

@@ -8,22 +8,10 @@
 
 namespace spark3d::document {
 
-namespace {
-
 using namespace support;
-using generators::BoltHead;
-using generators::BoltSize;
 using Frame = kernel::Result<Plane3>;
 
-constexpr std::size_t kMostBolts = 200;
-
-std::string Number(double value) {
-    const auto tenths = std::lround(value * 10.0);
-    return std::to_string(tenths / 10) + (tenths % 10 == 0 ? "" : "." + std::to_string(std::abs(tenths % 10)));
-}
-
-/// Where a generated part stands: upright on a flat face, around the axis of a round face, or free.
-Frame FrameOf(const FeatureNode& f, const FeatureContext& context) {
+Frame StandingFrameOf(const FeatureNode& f, const FeatureContext& context) {
     Plane3 frame;
     if (f.targetFaceId.empty()) {
         frame.origin = f.origin;
@@ -55,6 +43,18 @@ Frame FrameOf(const FeatureNode& f, const FeatureContext& context) {
     return Frame::Success(frame);
 }
 
+namespace {
+
+using generators::BoltHead;
+using generators::BoltSize;
+
+constexpr std::size_t kMostBolts = 200;
+
+std::string Number(double value) {
+    const auto tenths = std::lround(value * 10.0);
+    return std::to_string(tenths / 10) + (tenths % 10 == 0 ? "" : "." + std::to_string(std::abs(tenths % 10)));
+}
+
 /// Puts a part made around the origin where the feature says.
 kernel::Result<Shape> Stand(const kernel::Result<Shape>& part, const Frame& frame) {
     if (!part) {
@@ -80,7 +80,7 @@ Outcome GearPair(const FeatureNode& f, const FeatureContext& context) {
         return Fail("Unknown kind of gear");
     }
     const auto spec = GearsOf(f);
-    const auto frame = FrameOf(f, context);
+    const auto frame = StandingFrameOf(f, context);
     if (!frame) {
         return Fail(frame.error);
     }
@@ -125,7 +125,7 @@ Outcome Shaft(const FeatureNode& f, const FeatureContext& context) {
         return Fail("A shaft can have 1 to " + std::to_string(param::kMostSections) + " sections");
     }
     const auto spec = ShaftOf(f);
-    const auto frame = FrameOf(f, context);
+    const auto frame = StandingFrameOf(f, context);
     auto outcome = Done(Stand(generators::MakeShaft(spec), frame));
     if (!outcome || GetInt(f, param::kKeys, 0) == 0) {
         return outcome;
@@ -158,7 +158,7 @@ Outcome BeltDrive(const FeatureNode& f, const FeatureContext& context) {
     if (!facts) {
         return Fail(facts.error);
     }
-    const auto frame = FrameOf(f, context);
+    const auto frame = StandingFrameOf(f, context);
     const auto parts = static_cast<DriveParts>(made);
     const bool isChain = spec.kind == DriveKind::Chain;
     const std::string size = generators::DriveSizes(spec.kind)[static_cast<std::size_t>(spec.size)];
@@ -209,7 +209,7 @@ Outcome Cam(const FeatureNode& f, const FeatureContext& context) {
         motion > static_cast<int>(generators::CamMotion::Uniform)) {
         return Fail("Unknown kind of cam");
     }
-    return Done(Stand(generators::MakeCam(CamOf(f), HubOf(f, false)), FrameOf(f, context)));
+    return Done(Stand(generators::MakeCam(CamOf(f), HubOf(f, false)), StandingFrameOf(f, context)));
 }
 
 // --- Splines and seals on faces ---
@@ -810,7 +810,7 @@ Outcome Spring(const FeatureNode& f, const FeatureContext& context) {
     if (kind < 0 || kind > static_cast<int>(generators::SpringKind::Disc)) {
         return Fail("Unknown kind of spring");
     }
-    const auto frame = FrameOf(f, context);
+    const auto frame = StandingFrameOf(f, context);
     auto spec = SpringOf(f);
     if (!f.toolFaceId.empty()) {
         if (!frame) {
@@ -847,7 +847,7 @@ Outcome EvaluateGenerated(const FeatureNode& f, const FeatureContext& context) {
         }
         const auto series = static_cast<generators::BearingSeries>(kind);
         const double bore = Get(f, param::kBore, 20.0);
-        auto outcome = Done(Stand(generators::MakeBearing(series, bore), FrameOf(f, context)));
+        auto outcome = Done(Stand(generators::MakeBearing(series, bore), StandingFrameOf(f, context)));
         if (outcome) {
             outcome.value.bodyName = "Bearing " + generators::BearingName(series, bore);
         }
