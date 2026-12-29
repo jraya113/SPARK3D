@@ -70,6 +70,7 @@ TEST_F(TextInputPauseTest, ANewWindowIsDrawnBeforeTheKeyboardGetsItsField) {
     ASSERT_EQ(told, &second);
 
     QWidget script;
+    script.setAttribute(Qt::WA_ShowWithoutActivating); // Windows would move the focus inside show().
     auto* column = new QVBoxLayout(&script);
     auto* text = new QLineEdit(&script);
     column->addWidget(text);
@@ -86,7 +87,7 @@ TEST_F(TextInputPauseTest, ANewWindowIsDrawnBeforeTheKeyboardGetsItsField) {
     ASSERT_TRUE(QTest::qWaitForWindowActive(&window));
     ASSERT_TRUE(QTest::qWaitFor([this]() { return told == &second; }, 5000));
     script.show();
-    EXPECT_NE(told, nullptr);
+    EXPECT_EQ(told, &second);
 }
 
 TEST_F(TextInputPauseTest, AListInterruptsTypingOnlyForAMoment) {
