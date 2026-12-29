@@ -9,6 +9,7 @@
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 
 #include <algorithm>
@@ -241,10 +242,7 @@ bool ComponentLibrary::IsCurrent(const Key& key) const {
     if (generators::IsLibraryKey(file)) {
         return true;
     }
-    std::error_code failed;
-    const auto path = PresentPath(file);
-    if (std::filesystem::last_write_time(path, failed) != entry->second.changed || failed ||
-        std::filesystem::file_size(path, failed) != entry->second.size || failed) {
+    if (package::StampOf(PresentPath(file)) != entry->second.stamp) {
         return false;
     }
     const auto isCurrent = [this](const std::shared_ptr<const ComponentPart>& used) {
@@ -267,7 +265,7 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
     }
     store_->entries.erase(key);
     if (generators::IsLibraryKey(file)) {
-        return store_->entries.insert_or_assign(key, Entry{{}, 0, StandardPart(file)}).first->second.part;
+        return store_->entries.insert_or_assign(key, Entry{{}, StandardPart(file)}).first->second.part;
     }
 
     const auto path = PresentPath(file);
@@ -283,12 +281,8 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         return Unusable(std::move(part), shown + " contains itself");
     }
     Entry entry;
-    std::error_code failed;
-    entry.changed = std::filesystem::last_write_time(path, failed);
-    if (!failed) {
-        entry.size = std::filesystem::file_size(path, failed);
-    }
-    if (failed) {
+    entry.stamp = package::StampOf(path);
+    if (!entry.stamp) {
         return Unusable(std::move(part), shown + " was not found");
     }
 
@@ -350,15 +344,12 @@ bool ComponentLibrary::HasChanged(const ComponentPart& part) const {
     if (generators::IsLibraryKey(part.file) || !IsUsable(part)) {
         return false;
     }
-    std::error_code failed;
-    const auto path = PresentPath(part.file);
-    const auto changed = std::filesystem::last_write_time(path, failed);
-    const auto size = failed ? 0 : std::filesystem::file_size(path, failed);
-    if (failed) {
+    const auto stamp = package::StampOf(PresentPath(part.file));
+    if (!stamp) {
         return false;
     }
     const auto entry = store_->entries.find({part.file, part.configuration});
-    if (entry == store_->entries.end() || entry->second.part.get() != &part || entry->second.changed != changed || entry->second.size != size) {
+    if (entry == store_->entries.end() || entry->second.part.get() != &part || entry->second.stamp != stamp) {
         return true;
     }
     return std::any_of(part.children.begin(), part.children.end(), [this](const auto& child) { return child.part && HasChanged(*child.part); }) ||

@@ -95,7 +95,7 @@ TEST_F(PresentationFileTest, RefusesOtherFiles) {
     EXPECT_FALSE(LoadPresentation(file));
     ASSERT_TRUE(SaveDocument(DocumentSession().ExportState(), file));
     EXPECT_FALSE(LoadPresentation(file));
-    Write(file, R"({"format":"SPARK3D presentation","version":2})");
+    Write(file, R"({"format":"SPARK3D presentation","version":99})");
     EXPECT_NE(LoadPresentation(file).error.find("newer"), std::string::npos);
     Write(file, R"({"format":"SPARK3D presentation","version":1,"model":"a","shown":1,"properties":{},"views":[]})");
     EXPECT_NE(LoadPresentation(file).error.find("damaged"), std::string::npos);

@@ -96,8 +96,8 @@ CommandResult StorePointClouds(ICommandSession& session, const std::vector<Point
     return session.SetRecord(kPointCloudsRecord, TextOf(clouds));
 }
 
-void NamePointCloudsFrom(std::map<std::string, std::string>& records, const std::filesystem::path& folder) {
-    ChangeNames(records, [&](const std::string& file) { return NameFrom(folder, file); });
+void NamePointCloudsFrom(std::map<std::string, std::string>& records, const std::filesystem::path& document) {
+    ChangeNames(records, [&](const std::string& file) { return NameFrom(document, file); });
 }
 
 void FindPointClouds(std::map<std::string, std::string>& records, const std::filesystem::path& document) {

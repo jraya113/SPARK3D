@@ -32,6 +32,10 @@ add_library(spark3d_document STATIC
     src/representations.cpp
     src/point_clouds.cpp
     src/scan_regions.cpp
+    src/shape_signatures.cpp
+    src/shape_signatures.hpp
+    src/schema_migrations.cpp
+    src/schema_migrations.hpp
     src/scan_cover.cpp
     src/scan_solid.cpp
     src/free_surfaces.cpp

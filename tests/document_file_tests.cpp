@@ -402,7 +402,7 @@ TEST_F(DocumentFileTest, DamagedFinishedBodiesAreBuiltAgain) {
     expectBuilt("shapes/1.brep", [](std::string& text) { text.resize(text.size() / 2); });
     expectBuilt("shapes/1.brep", [](std::string& text) { text = "nonsense"; });
     expectBuilt("shapes/shapes.json", [](std::string& text) { text = "{"; });
-    expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "\"version\": 1", "\"version\": 2"); });
+    expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "\"version\": 2", "\"version\": 99"); });
     expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "shapes/2.brep", "shapes/3.brep"); });
     expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "shapes/2.brep", "shapes/1.brep"); });
 }

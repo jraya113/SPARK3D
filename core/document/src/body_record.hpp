@@ -34,11 +34,12 @@ struct BodyRecord {
     mutable Measured measured;
 
     /// What the file says about a body that was read from it. Reading rounds the last digit of some
-    /// directions, so writing the shape anew would change the file without a reason.
+    /// directions, so writing the shape or its signatures anew would change the file without a reason.
     struct Stored {
         std::shared_ptr<const kernel::ShapeImpl> of;
         std::string brep;
         double volume = 0.0;
+        std::string signatures; // Those of its faces and edges, as JSON
     };
     std::shared_ptr<const Stored> stored;
 };

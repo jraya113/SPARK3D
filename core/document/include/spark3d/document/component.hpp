@@ -5,6 +5,7 @@
 #include "spark3d/document/decals.hpp"
 #include "spark3d/document/noted_threads.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -124,8 +125,7 @@ public:
 
 private:
     struct Entry {
-        std::filesystem::file_time_type changed{};
-        std::uintmax_t size = 0;
+        std::optional<std::uint64_t> stamp; // See package::StampOf. None for a standard part
         std::shared_ptr<const ComponentPart> part;
     };
     using Key = std::pair<std::string, std::string>; // The file and its configuration

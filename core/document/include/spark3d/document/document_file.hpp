@@ -3,6 +3,7 @@
 #include "spark3d/document/document_state.hpp"
 #include "spark3d/document/layup.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/package/manifest.hpp"
 
 #include <filesystem>
 #include <set>
@@ -15,10 +16,13 @@ namespace spark3d::document {
 class ComponentLibrary;
 
 /// The version that this program writes. Raise it when an older program could misread a new file.
-inline constexpr int kDocumentFileVersion = 2;
+inline constexpr int kDocumentFileVersion = 3;
 
 /// A property of a document that was started as an assembly, with the value "1".
 inline constexpr const char* kAssemblyProperty = "assembly";
+
+/// An assembly when it was started as one or has placed parts, otherwise a part.
+[[nodiscard]] package::Kind KindOf(const DocumentState& state);
 
 /// The ending for the name of this document's file, with the dot: that of an assembly when it was started
 /// as one or has placed parts, otherwise that of a part.
