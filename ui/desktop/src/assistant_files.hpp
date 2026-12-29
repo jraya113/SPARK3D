@@ -16,9 +16,9 @@ namespace spark3d::ui::desktop {
 /// reason instead.
 class DesktopWorkspace::AssistantFiles {
 public:
-    /// `run` carries out what touches the document. The tools can be used as long
+    /// `host` carries out what touches the document. The tools can be used as long
     /// as `workspace` exists.
-    [[nodiscard]] static std::vector<services::mcp::ExtraTool> Tools(DesktopWorkspace& workspace, const AssistantConnection::Runner& run);
+    [[nodiscard]] static std::vector<services::mcp::ExtraTool> Tools(DesktopWorkspace& workspace, const AssistantConnection::Host& host);
 
     struct Entry {
         std::shared_ptr<OpenDocument> document;

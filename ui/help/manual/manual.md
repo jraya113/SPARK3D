@@ -2707,10 +2707,13 @@ The assistant can also finish the job, for example "Save the plate, make an A3 d
 
 - A drawing shows the file of a model, so the model has to be saved first. The assistant makes it as [Automatic](#autoDrawingButton) does. Check the sizes before you use it, and change the drawing like any other.
 - One drawing can have several sheets, for example one for an assembly and one for each of its parts. A sheet can also show some of the bodies of one part, such as "one sheet for the left leg only". They are tabs below the drawing, and a PDF file has all of them.
-- Files go beside the open document, or into your Documents folder when it has no file yet, unless you name another folder. Ask for it when an existing file should be replaced, because the assistant is refused otherwise. It never writes to other computers on its own.
+- Files go beside the open document, or into your Documents folder when it has no file yet. To let the assistant use another folder, click **Add...** in the AI Assistant window. The folders inside count too.
+- The assistant can save the open document into its own file, and replace files that it made since you turned the connection on. Other files stay as they are, unless you check **May replace files that they did not make**. It never writes to other computers on its own.
 - A file from a [PDM](#pdm) vault is only saved when it is checked out.
-- Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
+- When the assistant has finished a job, one **Undo** takes back all of it. The same is true after **Stop**. Its changes stay separate steps when you changed the document yourself in between, or when the AI program does not say where a job begins. The list in the window shows everything that the assistant did.
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it, and it cannot write files.
+- While the connection is on, the status bar at the bottom shows the name of the AI program and whether it is working. **Stop** ends what it is doing, such as a script that runs too long. After that it can look at the part but change nothing, until you click **Continue**. What was finished before stays, and **Undo** takes it back.
+- Select a face, an edge or a body and say "this face" or "the edges that I selected". The assistant can ask SPARK3D what you mean.
 - The assistant has to wait while you have a sketch, a command or a window open.
 - Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when SPARK3D starts, unless **Turn on when SPARK3D starts** is set.
 - If another program uses the port, choose another number.

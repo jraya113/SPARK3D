@@ -1,7 +1,10 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "assistant_badge.hpp"
 #include "assistant_connection.hpp"
 #include "assistant_files.hpp"
+#include "assistant_folders.hpp"
+#include "assistant_selection.hpp"
 #include "parameter_dialog.hpp"
 #include "settings.hpp"
 #include "theme.hpp"
@@ -20,6 +23,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QStatusBar>
 #include <QTime>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -49,12 +53,22 @@ QString DesktopWorkspace::BusyReason() const {
 AssistantConnection& DesktopWorkspace::Assistant() {
     if (!assistant_) {
         assistant_ = new AssistantConnection(session_, [this]() { return BusyReason(); }, this);
-        assistant_->SetMoreTools([this](const AssistantConnection::Runner& run) { return AssistantFiles::Tools(*this, run); });
+        assistant_->SetMoreTools([this](const AssistantConnection::Host& host) {
+            auto tools = AssistantFiles::Tools(*this, host);
+            tools.push_back(SelectionTool([this]() { return selectedItems_; }, host.run));
+            return tools;
+        });
         assistant_->SetReadOnly(Settings().value(kReadOnlySetting, false).toBool());
         connect(assistant_, &AssistantConnection::DocumentChanged, this, [this]() {
             ClearError();
             emit DocumentMutated();
         });
+        connect(assistant_, &AssistantConnection::StepsJoined, this, [this](std::uint64_t before, std::uint64_t after) {
+            if (savedContentId_ == before) { // Saved as the last thing of the job
+                savedContentId_ = after;
+            }
+        });
+        statusBar()->insertPermanentWidget(0, new AssistantBadge(*assistant_, statusBar()));
     }
     return *assistant_;
 }
@@ -81,7 +95,7 @@ void DesktopWorkspace::OnShowAssistant() {
     assistantWindow_ = window;
     window->setObjectName(QStringLiteral("assistantDialog"));
     window->setWindowTitle(tr("AI Assistant"));
-    window->resize(560, 520);
+    window->resize(560, 640);
     auto* layout = new QVBoxLayout(window);
 
     auto* intro = new QLabel(tr("An AI program on this computer, such as Claude, can look at the open part, build features, "
@@ -116,6 +130,7 @@ void DesktopWorkspace::OnShowAssistant() {
     start->setChecked(Settings().value(kStartSetting, false).toBool());
     form->addRow(QString(), start);
     layout->addLayout(form);
+    layout->addWidget(new AssistantFolders(window));
 
     auto* message = new QLabel(window);
     message->setObjectName(QStringLiteral("assistantMessage"));

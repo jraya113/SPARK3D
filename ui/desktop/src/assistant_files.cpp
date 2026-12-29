@@ -1,5 +1,6 @@
 #include "assistant_files.hpp"
 
+#include "assistant_paths.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "file_path.hpp"
@@ -9,12 +10,8 @@
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/first_drawing.hpp"
-#include "spark3d/package/linked_file.hpp"
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "spark3d/io/file_formats.hpp"
-#endif
-#ifdef SPARK3D_HAS_PDM
-#include "spark3d/services/pdm/workspace.hpp"
 #endif
 
 #include <QBuffer>
@@ -48,7 +45,7 @@ using drawing::Sheet;
 using package::OwnFile;
 using services::mcp::ExtraTool;
 using services::mcp::ToolAnswer;
-using Runner = AssistantConnection::Runner;
+using Host = AssistantConnection::Host;
 /// A part of the work in the thread of the document. Nothing when it has to be
 /// called again a little later.
 using Step = std::function<std::optional<ToolAnswer>()>;
@@ -67,13 +64,13 @@ const char* const kShowSchema =
 const char* const kSaveSchema =
     R"({"type": "object", "required": [], "properties": {
   "file": {"type": "string", "description": "Whole path of the new file, or only a name to put it beside the document, or into the Documents folder when it has no file yet. SPARK3D adds the ending. Left out: the file that the document has"},
-  "replace": {"type": "boolean", "description": "Replace another file that is there already. Only when the person wants that"}}})";
+  "replace": {"type": "boolean", "description": "Replace another file that is there already. Only when the person wants that. They can forbid it"}}})";
 
 const char* const kExportSchema =
     R"({"type": "object", "required": ["file"], "properties": {
   "file": {"type": "string", "description": "Whole path, or only a name to put it beside the document. The ending decides about the format: .step, .iges, .brep, .stl, .3mf, .obj, .ply or .glb"},
   "bodies": {"type": "array", "items": {"type": "string"}, "description": "IDs of the bodies to export. All when left out"},
-  "replace": {"type": "boolean", "description": "Replace a file that is there already. Only when the person wants that"}}})";
+  "replace": {"type": "boolean", "description": "Replace a file that is there already. Only when the person wants that. They can forbid it"}}})";
 
 const char* const kMakeSchema =
     R"({"type": "object", "required": [], "properties": {
@@ -104,7 +101,7 @@ const char* const kDrawingFileSchema =
     R"({"type": "object", "required": ["file"], "properties": {
   "file": {"type": "string", "description": "Whole path, or only a name to put it beside the document. The ending decides about the format: .pdf, .dxf or .dwg"},
   "sheet": {"type": "integer", "description": "1 for the first one. When left out, a PDF file gets all sheets, and the others the one that is shown"},
-  "replace": {"type": "boolean", "description": "Replace a file that is there already. Only when the person wants that"}}})";
+  "replace": {"type": "boolean", "description": "Replace a file that is there already. Only when the person wants that. They can forbid it"}}})";
 
 QString Tr(const char* text) {
     return DesktopWorkspace::tr(text);
@@ -156,11 +153,17 @@ ToolAnswer Done(const QJsonObject& answer) {
 }
 
 /// Calls `step` until it has an answer. The window stays usable in between.
-ToolAnswer Repeat(const Runner& run, const Step& step, const std::function<void()>& giveUp = {}) {
+ToolAnswer Repeat(const Host& host, const Step& step, const std::function<void()>& giveUp = {}) {
     const auto end = std::chrono::steady_clock::now() + kLongestWait;
     for (;;) {
+        if (host.isStopped()) {
+            if (giveUp) {
+                static_cast<void>(host.run(giveUp));
+            }
+            return Failed(AssistantConnection::PausedReason());
+        }
         std::optional<ToolAnswer> answer;
-        if (!run([&]() { answer = step(); })) {
+        if (!host.run([&]() { answer = step(); })) {
             return Failed(Tr("SPARK3D has stopped the connection"));
         }
         if (answer) {
@@ -168,7 +171,7 @@ ToolAnswer Repeat(const Runner& run, const Step& step, const std::function<void(
         }
         if (std::chrono::steady_clock::now() > end) {
             if (giveUp) {
-                static_cast<void>(run(giveUp));
+                static_cast<void>(host.run(giveUp));
             }
             return Failed(Tr("The views of this model take too long to draw. Leave out hidden lines, or draw fewer parts"));
         }
@@ -187,65 +190,6 @@ QString NameOf(OwnFile kind) {
     default:
         return QStringLiteral("part");
     }
-}
-
-/// A file that an assistant wants to write.
-struct Wanted {
-    QString file;
-    QString error;
-};
-
-/// The server that a path leads to, also when it does so only after "/./" and the like are taken out.
-std::string ServerBehind(const QString& path) {
-    const std::string server = package::ServerOf(path.toStdString());
-    return server.empty() ? package::ServerOf(QDir::cleanPath(QDir::fromNativeSeparators(path)).toStdString()) : server;
-}
-
-/// `document` is the file of the open document, and `folder` where a name without one goes.
-Wanted WantedFile(const QString& asked, const QString& document, const QString& folder) {
-    const auto wrong = [](const QString& reason) { return Wanted{{}, reason}; };
-    QString file = QDir::fromNativeSeparators(asked.trimmed());
-    // Windows signs in to a server that it is asked about, so look at the name only.
-    if (const auto server = ServerBehind(file); !server.empty() && server != package::ServerOf(document.toStdString())) {
-        return wrong(Tr("Files on other computers are only written by the person"));
-    }
-    if (!QDir::isAbsolutePath(file) || file.startsWith(QLatin1Char(':'))) {
-        if (file.contains(QLatin1Char('/'))) {
-            return wrong(Tr("Give the whole path of the file, or only its name"));
-        }
-        file = folder + QLatin1Char('/') + file;
-    }
-    const QString name = file.section(QLatin1Char('/'), -1);
-    const auto isBad = [](QChar c) { return c < QLatin1Char(' ') || QStringLiteral("<>:\"|?*").contains(c); };
-    if (name.isEmpty() || name.startsWith(QLatin1Char('.')) || std::any_of(name.begin(), name.end(), isBad)) {
-        return wrong(Tr("'%1' cannot be the name of a file").arg(name));
-    }
-    file = QDir::cleanPath(file);
-    if (const QString place = QFileInfo(file).absolutePath(); !QFileInfo(place).isDir()) {
-        return wrong(Tr("There is no folder %1").arg(QDir::toNativeSeparators(place)));
-    }
-    return {file, {}};
-}
-
-QString WhyNotInVault([[maybe_unused]] const QString& file) {
-#ifdef SPARK3D_HAS_PDM
-    if (const auto tracked = services::pdm::Workspace::Find(ToPath(file)); tracked && !tracked->checkedOut) {
-        return Tr("%1 belongs to a vault and is not checked out. Ask the person to check it out in the PDM tab, or choose another name")
-            .arg(QFileInfo(file).fileName());
-    }
-#endif
-    return {};
-}
-
-QString WhyNotReplace(const QString& file, const QJsonObject& input) {
-    const QFileInfo info(file);
-    if (info.isDir()) {
-        return Tr("%1 is a folder").arg(QDir::toNativeSeparators(file));
-    }
-    if ((info.exists() || info.isSymLink()) && !input["replace"].toBool()) {
-        return Tr("%1 is there already. Choose another name, or ask the person whether to replace it").arg(QDir::toNativeSeparators(file));
-    }
-    return WhyNotInVault(file);
 }
 
 QJsonObject About(const QString& file) {
@@ -334,7 +278,7 @@ QStringList Problems(const std::vector<drawing::SheetGraphics>& sheets) {
 
 } // namespace
 
-std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace& workspace, const Runner& run) {
+std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace& workspace, const Host& host) {
     DesktopWorkspace* const w = &workspace;
 
     // --- Several documents ---
@@ -372,11 +316,14 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
                                                                                      : QString();
         return near.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) : QFileInfo(near).absolutePath();
     };
-    const auto save = [w, folderOf](const QJsonObject& input) {
+    // Starts empty each time that the connection is turned on.
+    const auto limits = std::make_shared<FileLimits>();
+    const auto save = [w, folderOf, limits](const QJsonObject& input) {
         if (const QString busy = w->BusyReason(); !busy.isEmpty()) {
             return Failed(busy);
         }
         QString file = w->documentPath_;
+        bool isOther = false;
         if (input.contains("file")) {
             const auto wanted = WantedFile(input["file"].toString(), w->documentPath_, folderOf());
             if (!wanted.error.isEmpty()) {
@@ -385,10 +332,9 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             // The own file can still have an old ending.
             const bool isOwn = !file.isEmpty() && QDir::cleanPath(QDir::fromNativeSeparators(file)) == wanted.file;
             file = isOwn ? file : WithEndingOfNew(wanted.file, w->KindOfFile());
-            if (QDir::cleanPath(QDir::fromNativeSeparators(w->documentPath_)) != file && !isOwn) {
-                if (const QString reason = WhyNotReplace(file, input); !reason.isEmpty()) {
-                    return Failed(reason);
-                }
+            isOther = !isOwn && QDir::cleanPath(QDir::fromNativeSeparators(w->documentPath_)) != file;
+            if (const QString reason = isOther ? limits->WhyNot(file, input, folderOf()) : QString(); !reason.isEmpty()) {
+                return Failed(reason);
             }
         }
         if (file.isEmpty()) {
@@ -400,14 +346,18 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         if (const QString reason = WhyNotInVault(file); !reason.isEmpty()) {
             return Failed(reason);
         }
+        const bool isMade = isOther || limits->IsMade(file);
         if (const QString reason = w->WriteDocument(file); !reason.isEmpty()) {
             return Failed(reason);
+        }
+        if (isMade) {
+            limits->Remember(file);
         }
         auto answer = About(file);
         answer["kind"] = NameOf(w->KindOfFile());
         return Done(answer);
     };
-    const auto exportModel = [w, folderOf](const QJsonObject& input) {
+    const auto exportModel = [w, folderOf, limits](const QJsonObject& input) {
         if (const QString busy = w->BusyReason(); !busy.isEmpty()) {
             return Failed(busy);
         }
@@ -440,13 +390,14 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
                 "The name has to end in .step, .iges, .brep, .stl, .3mf, .obj, .ply or .glb. Use save_document for SPARK3D's own files and export_drawing for .pdf, .dxf and .dwg"));
         }
 #endif
-        if (const QString reason = WhyNotReplace(wanted.file, input); !reason.isEmpty()) {
+        if (const QString reason = limits->WhyNot(wanted.file, input, folderOf()); !reason.isEmpty()) {
             return Failed(reason);
         }
         const auto written = w->WriteBodies(wanted.file, bodies);
         if (!written) {
             return Failed(QString::fromStdString(written.error));
         }
+        limits->Remember(wanted.file);
         auto answer = About(wanted.file);
         answer["bodies"] = static_cast<int>((bodies.empty() ? known.size() : bodies.size()) - written.value.size());
         if (!written.value.empty()) {
@@ -508,10 +459,10 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         return {};
     };
     /// What the next sheet shows. `asked` is empty for the same as before.
-    const auto fileToDraw = [w](const QString& asked) -> Wanted {
+    const auto fileToDraw = [w](const QString& asked) -> WantedPath {
         const auto files = w->FilesToDraw();
         if (asked.isEmpty()) {
-            return files.empty() ? Wanted{{}, Tr("This drawing has no model yet. Say which model to show")} : Wanted{files.front(), {}};
+            return files.empty() ? WantedPath{{}, Tr("This drawing has no model yet. Say which model to show")} : WantedPath{files.front(), {}};
         }
         const QString path = QDir::cleanPath(QDir::fromNativeSeparators(asked));
         std::vector<QString> found;
@@ -540,7 +491,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         }
         return {path, {}};
     };
-    const auto make = [w, run, startDrawing, fileToDraw](const QJsonObject& input) {
+    const auto make = [w, host, startDrawing, fileToDraw](const QJsonObject& input) {
         struct Work {
             std::shared_ptr<OpenDocument> before; // Shown when the drawing was started for this
             std::shared_ptr<OpenDocument> document;
@@ -652,7 +603,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             w->drawingCanvas_->FitAll();
             return Done(answer);
         };
-        return Repeat(run, step, close);
+        return Repeat(host, step, close);
     };
 
     /// The sheets of the drawing that is shown, as soon as their views are
@@ -696,8 +647,8 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         }
         return out;
     };
-    const auto look = [run, compose](const QJsonObject& input) {
-        return Repeat(run, [&]() -> std::optional<ToolAnswer> {
+    const auto look = [host, compose](const QJsonObject& input) {
+        return Repeat(host, [&]() -> std::optional<ToolAnswer> {
             const auto composed = compose(input["sheet"].toInt());
             if (!composed.error.isEmpty()) {
                 return Failed(composed.error);
@@ -741,8 +692,8 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             return ToolAnswer{true, Problems(composed.sheets).join(QLatin1Char('\n')).toStdString(), png.toBase64().toStdString()};
         });
     };
-    const auto exportDrawing = [w, run, compose, folderOf](const QJsonObject& input) {
-        return Repeat(run, [&]() -> std::optional<ToolAnswer> {
+    const auto exportDrawing = [w, host, compose, folderOf, limits](const QJsonObject& input) {
+        return Repeat(host, [&]() -> std::optional<ToolAnswer> {
             if (const QString busy = w->BusyReason(); !busy.isEmpty()) {
                 return Failed(busy);
             }
@@ -761,7 +712,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             if (isDwg && program.empty()) {
                 return Failed(Tr("DWG files cannot be written on this device. Export the sheet as DXF instead"));
             }
-            if (const QString reason = WhyNotReplace(file, input); !reason.isEmpty()) {
+            if (const QString reason = limits->WhyNot(file, input, folderOf()); !reason.isEmpty()) {
                 return Failed(reason);
             }
             const auto composed = compose(isPdf && !input.contains("sheet") ? std::nullopt : std::optional(input["sheet"].toInt()));
@@ -779,6 +730,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             if (!written) {
                 return Failed(QString::fromStdString(written.error));
             }
+            limits->Remember(file);
             QStringList warnings = Problems(composed.sheets);
             if (!isPdf && !composed.sheets.front().pictures.empty()) {
                 warnings << Tr("Pictures and shaded faces were left out, because this format cannot hold them");
@@ -792,9 +744,9 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
     };
 
     /// For tools that need one visit to the document
-    const auto once = [run](std::function<ToolAnswer(const QJsonObject&)> use) {
-        return [run, use = std::move(use)](const std::string& arguments) {
-            return Repeat(run, [&]() { return std::optional(use(Parse(arguments))); });
+    const auto once = [host](std::function<ToolAnswer(const QJsonObject&)> use) {
+        return [host, use = std::move(use)](const std::string& arguments) {
+            return Repeat(host, [&]() { return std::optional(use(Parse(arguments))); });
         };
     };
     return {
