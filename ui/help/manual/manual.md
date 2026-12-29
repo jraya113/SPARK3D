@@ -189,6 +189,8 @@ The buttons under the view cube do the same with the left mouse button. Press **
 
 A small toolbar with fitting commands appears next to the selection. Double-click a face to edit the feature that made it, or a sketch to edit the sketch. In an assembly, double-click a part to open it.
 
+Double-click an edge of a part to select all edges that go on from it without a corner. Double-click it again to select the whole border of the face, and once more for the border of the face on the other side. **Shift** with the double-click selects the border at once.
+
 #### Selection filter {#selectionFilter icon=select}
 
 Chooses what a click or a window in the 3D view selects, such as only edges, corner points, sketches or whole bodies.
@@ -3899,6 +3901,8 @@ A pattern or a mirror that is missing in the list comes from a file that was sav
 ### Drag parts {#drag-parts}
 
 With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.
+
+If you would rather select with a window that starts on a part, clear **Move parts by dragging them, without a command** in the [Application Options](#optionsButton), on the page **Assembly**. [Free Move](#freeMoveButton) still moves parts then.
 
 ## Design tab {#design}
 

@@ -29,6 +29,7 @@ constexpr auto kRecentCount = "options/recentFiles";
 constexpr auto kFaceSketch = "options/faceSketch";
 constexpr auto kShowConstraints = "options/showConstraints";
 constexpr auto kGroundFirst = "options/groundFirst";
+constexpr auto kDragParts = "options/dragParts";
 // Named by the parts of the program that had them first
 constexpr auto kCopyUnsaved = "automaticSaving";
 constexpr auto kCopyMinutes = "automaticSavingMinutes";
@@ -121,6 +122,7 @@ AppOptions LoadAppOptions() {
     flag(kFaceSketch, out.faceSketch);
     flag(kShowConstraints, out.showConstraints);
     flag(kGroundFirst, out.groundFirst);
+    flag(kDragParts, out.dragParts);
     flag(kInches, out.inches);
     out.view = LoadViewOptions();
     return out;
@@ -143,6 +145,7 @@ void SaveAppOptions(const AppOptions& options) {
     save(kFaceSketch, options.faceSketch);
     save(kShowConstraints, options.showConstraints);
     save(kGroundFirst, options.groundFirst);
+    save(kDragParts, options.dragParts);
     save(kInches, options.inches);
     SaveViewOptions(options.view);
 }
@@ -190,6 +193,7 @@ OptionsWindow::OptionsWindow(const AppOptions& options, const QStringList& style
 
     Page assembly(tabs, tr("Assembly"));
     assembly.Check("groundFirst", tr("Place the first part at the origin and ground it"), options_.groundFirst);
+    assembly.Check("dragParts", tr("Move parts by dragging them, without a command"), options_.dragParts);
 
     Page fresh(tabs, tr("New Documents"));
     fresh.Choice("units", tr("Lengths:"), {tr("Millimeters"), tr("Inches")}, options_.inches ? 1 : 0,

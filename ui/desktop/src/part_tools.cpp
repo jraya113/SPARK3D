@@ -48,6 +48,7 @@ void DesktopWorkspace::BuildPartTools() {
          [this](const MoveTool::Motions& motions, bool done) { ShowLoose(motions, done); }, [this]() { return loose_; }},
         this);
     connect(moveTool_, &MoveTool::Message, this, &DesktopWorkspace::StatusMessage);
+    connect(moveTool_, &MoveTool::Message, this, &DesktopWorkspace::UpdateBodyDrags); // It has started or ended.
     BuildAssembleTool();
     relationMarks_ = new RelationMarks(
         [this](const kernel::Vec3& point) -> std::optional<QPointF> {

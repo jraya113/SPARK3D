@@ -33,6 +33,7 @@ struct AppOptions {
     bool showConstraints = true;
     // Assembly
     bool groundFirst = false; // The first part goes to the origin and stays there
+    bool dragParts = true;    // Dragging a part moves it, without a command
     // New documents
     bool inches = false;
 

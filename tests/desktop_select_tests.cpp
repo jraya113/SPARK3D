@@ -203,6 +203,28 @@ TEST_F(DesktopSelectTest, ADoubleClickOpensTheFeatureOrTheSketch) {
     EXPECT_EQ(heading, QStringLiteral("Edit Fillet1"));
 }
 
+TEST_F(DesktopSelectTest, DoubleClicksOnAnEdgeSelectItsChainAndThenItsLoops) {
+    const auto box = AddBox(40, 30, 10);
+    ShowModel();
+    const auto edge = EdgeAt(box, {20, 0, 10});
+    Select(edge);
+    const auto item = view->CurrentSelection();
+    emit view->ItemActivated(item);
+    EXPECT_EQ(Count(SelectionKind::Edge), 1U); // Nothing goes on without a corner.
+    view->SetSelection(item); // The first of two clicks
+    emit view->ItemActivated(item);
+    EXPECT_EQ(Count(SelectionKind::Edge), 4U);
+    EXPECT_EQ(view->CurrentSelection().subId, edge);
+    const auto first = view->SelectedItems();
+    view->SetSelection(item);
+    emit view->ItemActivated(item);
+    EXPECT_EQ(Count(SelectionKind::Edge), 4U);
+    EXPECT_NE(view->SelectedItems(), first) << "the face on the other side";
+    view->SetSelection(item);
+    emit view->ItemActivated(item);
+    EXPECT_EQ(Count(SelectionKind::Edge), 1U) << "and from the start again";
+}
+
 TEST_F(DesktopSelectTest, MeasureKeepsARunningTotal) {
     const auto body = AddBox(40, 30, 10);
     ShowModel();
