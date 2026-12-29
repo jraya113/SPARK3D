@@ -141,10 +141,11 @@ TEST_F(DesktopPanelPlaceTest, DraggingTheHeaderDocksAndUndocks) {
         EXPECT_EQ(SavedPanelPlace(), PanelPlace::Right);
         EXPECT_EQ(OnScreen(panel), OnScreen(*PanelColumn(workspace)));
 
-        DragHeader(panel, ViewArea().center());
+        const QPoint inView(ViewArea().center().x(), ViewArea().top() + 40); // With room for the panel below it
+        DragHeader(panel, inView);
         EXPECT_EQ(SavedPanelPlace(), PanelPlace::OverModel);
         EXPECT_FALSE(panel.isWindow());
-        EXPECT_NEAR(panel.mapToGlobal(QPoint(30, 8)).y(), ViewArea().center().y(), 3);
+        EXPECT_NEAR(panel.mapToGlobal(QPoint(30, 8)).y(), inView.y(), 3);
         EXPECT_EQ(landing.size(), panel.size()) << "the frame is not as high as the column";
 
         const QPoint outside = OnScreen(workspace).bottomLeft() + QPoint(100, 30);
@@ -152,6 +153,12 @@ TEST_F(DesktopPanelPlaceTest, DraggingTheHeaderDocksAndUndocks) {
         EXPECT_EQ(SavedPanelPlace(), PanelPlace::Window);
         EXPECT_TRUE(panel.isWindow());
         EXPECT_NEAR(panel.mapToGlobal(QPoint(30, 8)).y(), outside.y(), 3);
+        EXPECT_EQ(landing.size(), panel.size());
+        Choose(panel, "right");
+        const int docked = panel.height();
+        DragHeader(panel, outside);
+        EXPECT_TRUE(panel.isWindow());
+        EXPECT_EQ(landing.size(), panel.size()) << "docked it was " << docked << " high";
 
         DragHeader(panel, {ViewArea().left() + 3, ViewArea().center().y()});
         EXPECT_EQ(SavedPanelPlace(), PanelPlace::Left);
@@ -162,6 +169,29 @@ TEST_F(DesktopPanelPlaceTest, DraggingTheHeaderDocksAndUndocks) {
     for (auto* top : QApplication::topLevelWidgets()) {
         EXPECT_NE(top->objectName(), QStringLiteral("panelLanding")) << "the frame is gone";
     }
+}
+
+TEST_F(DesktopPanelPlaceTest, AnUndockedPanelIsWholeInSight) {
+    workspace.move(0, 0);
+    workspace.resize(1000, 600);
+    Settle();
+    ClickAndUse(QStringLiteral("filletButton"), [&](QDialog& panel) {
+        Choose(panel, "right");
+        const int docked = panel.height();
+        DragHeader(panel, {ViewArea().center().x(), ViewArea().bottom() - 5});
+        ASSERT_EQ(SavedPanelPlace(), PanelPlace::OverModel);
+        EXPECT_LT(panel.height(), docked);
+        EXPECT_EQ(OnScreen(panel), landing);
+        EXPECT_TRUE(OnScreen(workspace).contains(OnScreen(panel))) << panel.geometry().bottom();
+
+        Choose(panel, "right");
+        const QRect screen = workspace.screen()->availableGeometry();
+        DragHeader(panel, {300, screen.bottom() - 5});
+        ASSERT_EQ(SavedPanelPlace(), PanelPlace::Window);
+        EXPECT_EQ(OnScreen(panel), landing);
+        EXPECT_LE(OnScreen(panel).bottom(), screen.bottom());
+        panel.reject();
+    });
 }
 
 TEST_F(DesktopPanelPlaceTest, ADockedPanelIsAsWideAsItsColumn) {
