@@ -1,11 +1,10 @@
 #include "spark3d/package/package.hpp"
 
-#include <zlib.h>
+#include "packing.hpp"
+#include "zip_numbers.hpp"
 
 #include <algorithm>
-#include <array>
 #include <limits>
-#include <span>
 #include <utility>
 
 namespace spark3d::package {
@@ -26,30 +25,6 @@ constexpr int kStored = 0;
 constexpr int kDeflated = 8;
 constexpr std::size_t kMostBytes = std::numeric_limits<std::uint32_t>::max() - 1; // The last value means ZIP64
 constexpr std::size_t kMostEntries = 0xfffe;
-/// Deflate cannot pack anything tighter, so a larger claim is a lie that would fill the memory.
-constexpr std::size_t kBestRatio = 1032;
-/// Faster than the usual 6, for almost the same size
-constexpr int kDeepest = 1000; // Lists inside each other in a JSON text
-constexpr int kLevel = 5;
-constexpr std::size_t kStep = std::size_t{1} << 30; // zlib counts in 32 bits.
-
-void Put(std::string& out, std::uint32_t value, int bytes) {
-    for (int i = 0; i < bytes; ++i) {
-        out += i < 4 ? static_cast<char>((value >> (8 * i)) & 0xffU) : '\0';
-    }
-}
-
-std::uint32_t Get(std::string_view bytes, std::size_t at, int count) {
-    std::uint32_t value = 0;
-    for (int i = 0; i < count; ++i) {
-        value |= static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at + static_cast<std::size_t>(i)])) << (8 * i);
-    }
-    return value;
-}
-
-std::uint64_t GetLong(std::string_view bytes, std::size_t at) {
-    return Get(bytes, at, 4) | static_cast<std::uint64_t>(Get(bytes, at + 4, 4)) << 32U;
-}
 
 /// In the ZIP64 form, which 3MF files use whatever their size, long numbers stand somewhere else and leave this behind.
 constexpr std::uint32_t kElsewhere = 0xffffffffU;
@@ -81,66 +56,6 @@ LongNumbers LongNumbersIn(std::string_view extra) {
         extra.remove_prefix(4 + field.size());
     }
     return {};
-}
-
-std::uint32_t Crc(std::string_view data) {
-    return static_cast<std::uint32_t>(crc32_z(0, reinterpret_cast<const Bytef*>(data.data()), data.size()));
-}
-
-std::optional<std::string> Deflate(std::string_view data) {
-    z_stream stream{};
-    if (deflateInit2(&stream, kLevel, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
-        return std::nullopt;
-    }
-    std::string out;
-    std::string block(1 << 18, '\0');
-    int state = Z_OK;
-    do {
-        const auto part = data.substr(0, kStep);
-        data.remove_prefix(part.size());
-        stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(part.data())); // zlib does not write there.
-        stream.avail_in = static_cast<uInt>(part.size());
-        do {
-            stream.next_out = reinterpret_cast<Bytef*>(block.data());
-            stream.avail_out = static_cast<uInt>(block.size());
-            state = deflate(&stream, data.empty() ? Z_FINISH : Z_NO_FLUSH);
-            out.append(block.data(), block.size() - stream.avail_out);
-        } while (stream.avail_out == 0);
-    } while (!data.empty());
-    deflateEnd(&stream);
-    return state == Z_STREAM_END ? std::optional(std::move(out)) : std::nullopt;
-}
-
-/// Empty unless exactly `size` bytes come out.
-std::optional<std::string> Inflate(std::string_view packed, std::size_t size) {
-    z_stream stream{};
-    if (inflateInit2(&stream, -MAX_WBITS) != Z_OK) {
-        return std::nullopt;
-    }
-    std::string out(size, '\0');
-    std::size_t written = 0;
-    char spare = 0; // Takes a byte too many, and gives zlib somewhere to write when `size` is 0.
-    int state = Z_OK;
-    while (state == Z_OK) {
-        if (stream.avail_in == 0) {
-            const auto part = packed.substr(0, kStep);
-            packed.remove_prefix(part.size());
-            stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(part.data()));
-            stream.avail_in = static_cast<uInt>(part.size());
-        }
-        const std::size_t room = std::min(size - written, kStep);
-        stream.next_out = reinterpret_cast<Bytef*>(room > 0 ? out.data() + written : &spare);
-        stream.avail_out = static_cast<uInt>(room > 0 ? room : 1);
-        const auto before = stream.avail_out;
-        state = inflate(&stream, Z_NO_FLUSH);
-        const std::size_t made = before - stream.avail_out;
-        if (room == 0 && made > 0) {
-            break;
-        }
-        written += made;
-    }
-    inflateEnd(&stream);
-    return state == Z_STREAM_END && written == size ? std::optional(std::move(out)) : std::nullopt;
 }
 
 } // namespace
@@ -307,70 +222,6 @@ std::optional<std::string> Reader::Read(std::string_view name) const {
         return std::nullopt;
     }
     return data;
-}
-
-namespace {
-
-/// How far a reader of JSON is: in how many lists, and in which part of a text.
-struct Level {
-    int depth = 0;
-    bool isText = false;
-    bool isEscaped = false; // After a backslash
-    int digits = 0;         // Still to come of a character written as \u005b
-    unsigned code = 0;
-};
-
-/// Takes the next character of a text that is JSON. The characters of the texts in it go on to the next
-/// level. False when there are too many lists inside each other.
-bool Take(std::span<Level> levels, char c) {
-    if (levels.empty()) {
-        return true;
-    }
-    Level& me = levels.front();
-    const auto inside = levels.subspan(1);
-    if (!me.isText) {
-        if (c == '"') {
-            me.isText = true;
-            std::ranges::fill(inside, Level{});
-        } else if (c == '[' || c == '{') {
-            return ++me.depth <= kDeepest;
-        } else if (c == ']' || c == '}') {
-            me.depth = std::max(0, me.depth - 1);
-        }
-        return true;
-    }
-    if (me.digits > 0) {
-        const int digit = c >= '0' && c <= '9' ? c - '0' : (c | 0x20) >= 'a' && (c | 0x20) <= 'f' ? (c | 0x20) - 'a' + 10 : 0;
-        me.code = me.code * 16U + static_cast<unsigned>(digit);
-        if (--me.digits > 0) {
-            return true;
-        }
-        c = me.code < 0x80U ? static_cast<char>(me.code) : ' ';
-    } else if (me.isEscaped) {
-        me.isEscaped = false;
-        if (c == 'u') {
-            me.digits = 4;
-            me.code = 0;
-            return true;
-        }
-        if (c != '"' && c != '\\') {
-            c = ' '; // A new line or the like
-        }
-    } else if (c == '\\') {
-        me.isEscaped = true;
-        return true;
-    } else if (c == '"') {
-        me.isText = false;
-        return true;
-    }
-    return Take(inside, c);
-}
-
-} // namespace
-
-bool IsTooDeep(std::string_view json) {
-    std::array<Level, 4> levels; // Texts that are JSON hold texts that are JSON.
-    return !std::ranges::all_of(json, [&](char c) { return Take(levels, c); });
 }
 
 std::optional<std::string> DocumentText(std::string_view bytes, std::string& error) {
