@@ -12,6 +12,22 @@
 
 namespace spark3d::services::pdm {
 
+package::OwnFile KindOf(const FileInfo& file) {
+    using package::OwnFile;
+    const auto byName = package::OwnFileOf(file.name);
+    if (byName == OwnFile::None) {
+        return byName;
+    }
+    if (const auto type = file.properties.find(kTypeProperty); type != file.properties.end()) {
+        return type->second == kAssemblyType       ? OwnFile::Assembly
+               : type->second == kDrawingType      ? OwnFile::Drawing
+               : type->second == kPresentationType ? OwnFile::Presentation
+                                                   : OwnFile::Part;
+    }
+    // The vault knows whether an old model uses others.
+    return !package::IsModel(byName) ? byName : byName == OwnFile::Assembly || file.usesModels ? OwnFile::Assembly : OwnFile::Part;
+}
+
 std::string NameOf(Role role) {
     switch (role) {
     case Role::Viewer: return "Viewer";

@@ -85,7 +85,7 @@ std::vector<FileReader> MakeReaders() {
          [](const std::string&, const fs::path& file) { return OpenDocument(document::LoadDocument(file)); }, true},
         {"document_text", ".json", samples::DocumentText,
          [](const std::string& text, const fs::path&) { return OpenDocument(document::ParseDocument(text)); }, true},
-        {"sheet_file", ".SPARKD", samples::SheetFile, FromFile([](const fs::path& f) { return document::LoadSheetFile(f); })},
+        {"sheet_file", ".SPARK", samples::SheetFile, FromFile([](const fs::path& f) { return document::LoadSheetFile(f); })},
         {"presentation", ".json", samples::Presentation, FromText([](const std::string& t) { return document::ParseViews(t); })},
         {"drawing", ".json", samples::DrawingText, FromText([](const std::string& t) { return drawing::Parse(t); })},
         {"annotations", ".json", samples::Annotations, FromText([](const std::string& t) { return mbd::Parse(t); })},

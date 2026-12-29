@@ -48,6 +48,9 @@ struct Place {
 /// the same file does, or when the same content is saved again. Empty when there is no such document.
 [[nodiscard]] std::optional<std::uint64_t> StampOf(const std::filesystem::path& address);
 
+/// What a document is. Empty when there is none, and for the text of an old document.
+[[nodiscard]] std::optional<Kind> KindAt(const std::filesystem::path& address);
+
 /// Opens the file and shows only the entries of this document, by their usual names.
 [[nodiscard]] std::optional<Reader> OpenAt(const std::filesystem::path& address, std::string* problem = nullptr);
 

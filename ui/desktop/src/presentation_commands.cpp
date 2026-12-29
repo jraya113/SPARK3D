@@ -92,7 +92,7 @@ void DesktopWorkspace::OnSaveAsPresentation() {
     }
 
     const QFileInfo model(documentPath_);
-    const QString suggestion = model.absolutePath() + QLatin1Char('/') + model.completeBaseName() + EndingOfNew(package::OwnFile::Presentation);
+    const QString suggestion = model.absolutePath() + QLatin1Char('/') + model.completeBaseName() + EndingOfNew();
     const QString file = AskWhereToSave(this, tr("Save as Presentation"), suggestion, package::OwnFile::Presentation);
     if (file.isEmpty()) {
         return;

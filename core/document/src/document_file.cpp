@@ -1043,10 +1043,6 @@ package::Kind KindOf(const DocumentState& state) {
     return isAssembly ? package::Kind::Assembly : package::Kind::Part;
 }
 
-std::string_view EndingFor(const DocumentState& state) {
-    return KindOf(state) == package::Kind::Assembly ? package::kAssemblyEnding : package::kPartEnding;
-}
-
 kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
     const auto j = DocumentToJson(state);
     return j ? TextOf(j.value) : kernel::Result<std::string>::Failure(j.error);

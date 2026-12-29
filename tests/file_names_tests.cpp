@@ -4,6 +4,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/document/linked_parts.hpp"
+#include "spark3d/document/sheet_file.hpp"
 #include "spark3d/package/file_names.hpp"
 
 #include <gtest/gtest.h>
@@ -36,8 +37,8 @@ protected:
 } // namespace
 
 TEST_F(FileNamesTest, TheEndingSaysTheKindInCapitalAndSmallLetters) {
-    EXPECT_EQ(OwnFileOf("a.SPARK"), OwnFile::Part);
-    EXPECT_EQ(OwnFileOf("a.spark"), OwnFile::Part);
+    EXPECT_EQ(OwnFileOf("a.SPARK"), OwnFile::Any) << "only the content says it";
+    EXPECT_EQ(OwnFileOf("a.spark"), OwnFile::Any);
     EXPECT_EQ(OwnFileOf("folder.d/a.Sparks"), OwnFile::Assembly);
     EXPECT_EQ(OwnFileOf("a.sparkd"), OwnFile::Drawing);
     EXPECT_EQ(OwnFileOf("a.SPARKP"), OwnFile::Presentation);
@@ -49,6 +50,7 @@ TEST_F(FileNamesTest, TheEndingSaysTheKindInCapitalAndSmallLetters) {
     }
     EXPECT_TRUE(HasOldEnding("a.Spark3D"));
     EXPECT_TRUE(HasOldEnding("a.spark3ddraw"));
+    EXPECT_TRUE(HasOldEnding("a.SPARKD"));
     EXPECT_FALSE(HasOldEnding("a.SPARK"));
     EXPECT_FALSE(HasOldEnding("a.step"));
 }
@@ -68,10 +70,23 @@ TEST_F(FileNamesTest, AnOldNameLeadsToTheRenamedFile) {
     EXPECT_EQ(PresentFile(folder / "pin.spark3d"), folder / "pin.spark3d") << "the file that is meant comes first";
 }
 
+TEST_F(FileNamesTest, AFileOfAnotherKindIsNotTheRenamedOne) {
+    Box(10, 10, 10);
+    ASSERT_TRUE(SaveDocument(session.ExportState(), folder / "press.SPARK"));
+    ASSERT_TRUE(SaveSheetFile({}, folder / "press Drawing.SPARK"));
+    EXPECT_EQ(OwnFileAt(folder / "press.SPARK"), OwnFile::Part);
+    EXPECT_EQ(OwnFileAt(folder / "press Drawing.SPARK"), OwnFile::Drawing);
+    EXPECT_EQ(PresentFile(folder / "press.SPARKD"), folder / "press Drawing.SPARK");
+    EXPECT_EQ(PresentFile(folder / "press.spark3ddraw"), folder / "press Drawing.SPARK");
+    EXPECT_EQ(PresentFile(folder / "press.SPARKS"), folder / "press.SPARKS") << "the part is no assembly";
+    EXPECT_EQ(PresentFile(folder / "press.spark3d"), folder / "press.SPARK");
+    EXPECT_EQ(OwnFileAt(folder / "nothing.SPARK"), OwnFile::Any);
+}
+
 TEST_F(FileNamesTest, AssembliesFindTheirRenamedParts) {
     const auto old = folder / "pin.spark3d";
     Box(10, 10, 10);
-    EXPECT_EQ(EndingFor(session.ExportState()), kPartEnding);
+    EXPECT_EQ(KindOf(session.ExportState()), Kind::Part);
     ASSERT_TRUE(SaveDocument(session.ExportState(), old));
 
     ComponentLibrary library;
@@ -79,7 +94,7 @@ TEST_F(FileNamesTest, AssembliesFindTheirRenamedParts) {
     ASSERT_TRUE(IsUsable(*part)) << part->error;
     const auto assembly = AssembleInPlace({part}, LengthUnit::Millimeter);
     ASSERT_TRUE(assembly) << assembly.error;
-    EXPECT_EQ(EndingFor(assembly.value), kAssemblyEnding);
+    EXPECT_EQ(KindOf(assembly.value), Kind::Assembly);
     const auto file = folder / "press.SPARKS";
     ASSERT_TRUE(SaveDocument(assembly.value, file));
 
@@ -95,11 +110,10 @@ TEST_F(FileNamesTest, AssembliesFindTheirRenamedParts) {
     ASSERT_EQ(whole.ListBodies().size(), 1u);
     EXPECT_NEAR(whole.ListBodies()[0].volume, 1000.0, 1e-6);
 
-    EXPECT_EQ(OldNameOf("a.b/pin.SPARK"), "a.b/pin.spark3d");
-    EXPECT_EQ(OldNameOf("press.sparks"), "press.spark3d");
-    EXPECT_EQ(OldNameOf("press.SPARKD"), "press.spark3ddraw");
-    EXPECT_EQ(OldNameOf("press.SPARKP"), "press.spark3dshow");
-    EXPECT_EQ(OldNameOf("press.step"), "");
+    EXPECT_EQ(OwnFileAt(folder / "pin.SPARK"), OwnFile::Part);
+    EXPECT_EQ(OldNamesOf("a.b/pin.SPARK").front(), "a.b/pin.SPARKS");
+    EXPECT_EQ(OldNamesOf("press.sparkd").back(), "press.spark3dshow");
+    EXPECT_TRUE(OldNamesOf("press.step").empty());
 
     // Changes of the renamed file are seen.
     Box(10, 10, 10, {50, 0, 0});

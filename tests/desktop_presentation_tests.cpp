@@ -18,7 +18,7 @@ using spark3d::document::PresentationViews;
 class DesktopPresentationTest : public DesktopWorkspaceTest {
 protected:
     QString Model() const { return folder.filePath(QStringLiteral("press.SPARK")); }
-    QString Show() const { return folder.filePath(QStringLiteral("press.SPARKP")); }
+    QString Show() const { return folder.filePath(QStringLiteral("press Presentation.SPARK")); }
 
     void SaveModel(int boxes) {
         for (int i = 0; i < boxes; ++i) {

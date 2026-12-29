@@ -231,7 +231,7 @@ bool DesktopWorkspace::OnSaveAs() {
     const QString title = presentation_ ? tr("Save Presentation") : drawingFile_ ? tr("Save Drawing") : tr("Save Document");
     // As in Autodesk Inventor, a new drawing gets the folder of its model.
     const QString folder = drawingFile_ && !drawingFile_->latest.isEmpty() ? QFileInfo(drawingFile_->latest).absolutePath() + QLatin1Char('/') : QString();
-    const QString file = AskWhereToSave(this, title, documentPath_.isEmpty() ? folder + documentName_ + EndingOfNew(KindOfFile()) : documentPath_, KindOfFile());
+    const QString file = AskWhereToSave(this, title, documentPath_.isEmpty() ? folder + documentName_ + EndingOfNew() : documentPath_, KindOfFile());
     return !file.isEmpty() && SaveTo(file);
 }
 
@@ -343,11 +343,6 @@ QString DesktopWorkspace::WriteDocument(const QString& file) {
                                .arg(ShownFile(file), left.join(QStringLiteral(", "))));
         return {};
     }
-    if (KindOfFile() == package::OwnFile::Assembly && OwnFileOf(file) == package::OwnFile::Part) {
-        // Renaming it here would break the links of other files.
-        emit StatusMessage(tr("Saved %1. It is an assembly now. Save As gives it the ending %2.").arg(ShownFile(file), EndingOfNew(package::OwnFile::Assembly)));
-        return {};
-    }
     emit StatusMessage(sheetPath_.isEmpty() || !SheetBeside(file).isEmpty()
                            ? tr("Saved %1").arg(ShownFile(file))
                            : tr("Saved %1. It does not remember its spreadsheet, because that is in another folder. "
@@ -382,14 +377,10 @@ QString DesktopWorkspace::WithNewEnding(const QString& file, package::OwnFile ki
         return file; // The vault knows it by its name.
     }
 #endif
-    const QString named = WithEndingOfNew(file, kind);
-    // Other files ask for the old name, which could mean the part or the assembly when both are there.
-    const auto other = kind == package::OwnFile::Part ? package::OwnFile::Assembly : kind == package::OwnFile::Assembly ? package::OwnFile::Part : kind;
-    for (const QString& taken : {named, WithEndingOfNew(file, other)}) {
-        if (QFileInfo::exists(taken)) {
-            note = tr("Opened %1. It keeps its old ending, because there is a file %2 already.").arg(file, QFileInfo(taken).fileName());
-            return file;
-        }
+    const QString named = NewNameFor(file, kind);
+    if (named.isEmpty()) {
+        note = tr("Opened %1. It keeps its old ending, because there is a file %2 already.").arg(file, QFileInfo(WithEndingOfNew(file)).fileName());
+        return file;
     }
     // Never replaces a file, also not one that came just now.
     if (!info.isWritable() || !QFile::rename(file, named)) {
@@ -505,7 +496,10 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     }
     QString renaming;
     if (!recovered && (isOwn || isPresentation || isDrawing)) {
-        const auto kind = isPresentation ? package::OwnFile::Presentation : isDrawing ? package::OwnFile::Drawing : package::OwnFileOf(document::EndingFor(state.value));
+        const auto kind = isPresentation                                                         ? package::OwnFile::Presentation
+                          : isDrawing                                                             ? package::OwnFile::Drawing
+                          : document::KindOf(state.value) == package::Kind::Assembly ? package::OwnFile::Assembly
+                                                                                                  : package::OwnFile::Part;
         place = WithNewEnding(file, kind, renaming);
     }
 

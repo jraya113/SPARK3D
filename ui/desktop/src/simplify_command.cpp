@@ -75,7 +75,7 @@ void DesktopWorkspace::OnSimplify() {
         return;
     }
     const QString folder = documentPath_.isEmpty() ? QDir::homePath() : QFileInfo(documentPath_).absolutePath();
-    const QString suggestion = QDir(folder).filePath(tr("%1 simplified").arg(documentName_) + EndingOfNew(package::OwnFile::Part));
+    const QString suggestion = QDir(folder).filePath(tr("%1 simplified").arg(documentName_) + EndingOfNew());
     const QString file = AskWhereToSave(this, tr("Simplify"), suggestion, package::OwnFile::Part);
     if (file.isEmpty()) {
         return;

@@ -1,17 +1,16 @@
-// New files get the new endings, and files with the old ones get them when they are opened.
+// New files have one ending, whatever they hold, and files with the old ones get it when they are opened.
 #include "desktop_test_fixture.hpp"
 
 #include "file_dialogs.hpp"
 #include "own_files.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/presentation_file.hpp"
+#include "spark3d/document/sheet_file.hpp"
 
 #include <QDir>
 #include <QFile>
 
 namespace {
-
-using spark3d::package::OwnFile;
 
 class DesktopFileEndingsTest : public DesktopWorkspaceTest {
 protected:
@@ -44,7 +43,7 @@ TEST_F(DesktopFileEndingsTest, ANewFileGetsTheNewEnding) {
     SaveAs("bolt.spark3d");
     EXPECT_TRUE(Has("bolt.SPARK")) << status;
     EXPECT_FALSE(Has("bolt.spark3d"));
-    SaveAs("nut.SPARKS"); // A part, whatever was typed
+    SaveAs("nut.SPARKS");
     EXPECT_TRUE(Has("nut.SPARK")) << status;
 }
 
@@ -81,14 +80,13 @@ TEST_F(DesktopFileEndingsTest, ARenameNeverReplacesAFile) {
     EXPECT_EQ(other.value.features.front().parameters.at(spark3d::document::param::kDx), 30.0);
 }
 
-TEST_F(DesktopFileEndingsTest, APartIsNotRenamedBesideAnAssemblyOfTheSameName) {
-    OldPart("frame.spark3d", 10);
-    OldPart("frame.SPARKS", 30); // Only its name matters here.
-    ASSERT_TRUE(workspace.OpenInTab(Place("frame.spark3d"))) << status;
-    EXPECT_NEAR(session.ListBodies().at(0).volume, 1000.0, 1e-6);
-    EXPECT_TRUE(Has("frame.spark3d")) << "files that ask for the old name could mean either";
-    EXPECT_FALSE(Has("frame.SPARK"));
-    EXPECT_NE(status.find("frame.SPARKS already"), std::string::npos) << status;
+TEST_F(DesktopFileEndingsTest, ANameSaysTheKindWhenThePlainNameIsTaken) {
+    OldPart("press.SPARK", 10);
+    ASSERT_TRUE(spark3d::document::SaveSheetFile({}, Place("press.SPARKD").toStdString()));
+    ASSERT_TRUE(workspace.OpenInTab(Place("press.SPARKD"))) << status;
+    EXPECT_TRUE(Has("press Drawing.SPARK")) << status;
+    EXPECT_TRUE(Has("press.SPARK"));
+    EXPECT_FALSE(Has("press.SPARKD"));
 }
 
 TEST_F(DesktopFileEndingsTest, AReadOnlyFileOpensAndKeepsItsName) {
@@ -122,34 +120,34 @@ TEST_F(DesktopFileEndingsTest, AnOldPresentationIsRenamedAndFindsItsModel) {
     AddBox(10, 10, 10);
     SaveAs("press.SPARK");
     ASSERT_TRUE(Has("press.SPARK")) << status;
-    PickFile(Place("press.SPARKP"));
+    PickFile(Place("press Presentation.SPARK"));
     Click(QStringLiteral("savePresentationButton"));
-    ASSERT_TRUE(Has("press.SPARKP")) << status;
+    ASSERT_TRUE(Has("press Presentation.SPARK")) << status;
     Run("file.close");
     Run("file.close");
     // As an older version left them
-    auto show = spark3d::document::LoadPresentation(Place("press.SPARKP").toStdString());
+    auto show = spark3d::document::LoadPresentation(Place("press Presentation.SPARK").toStdString());
     ASSERT_TRUE(show) << show.error;
     const auto oldModel = Place("press.spark3d");
     show.value.model = oldModel.toStdString();
     ASSERT_TRUE(spark3d::document::SavePresentation(show.value, Place("press.spark3dshow").toStdString()));
-    ASSERT_TRUE(QFile::remove(Place("press.SPARKP")));
+    ASSERT_TRUE(QFile::remove(Place("press Presentation.SPARK")));
     ASSERT_TRUE(QFile::rename(model, oldModel));
 
     ASSERT_TRUE(workspace.OpenInTab(oldModel)) << status;
     ASSERT_TRUE(Has("press.SPARK"));
     ASSERT_TRUE(workspace.OpenInTab(Place("press.spark3dshow"))) << status;
-    EXPECT_TRUE(Has("press.SPARKP"));
+    EXPECT_TRUE(Has("press Presentation.SPARK")) << status;
     EXPECT_FALSE(Has("press.spark3dshow"));
     EXPECT_EQ(session.ListBodies().size(), 1u) << status;
 }
 
 TEST_F(DesktopFileEndingsTest, NamesForNewFiles) {
     using spark3d::ui::desktop::WithEndingOfNew;
-    EXPECT_EQ(WithEndingOfNew("a", OwnFile::Part), "a.SPARK");
-    EXPECT_EQ(WithEndingOfNew("a.spark3d", OwnFile::Assembly), "a.SPARKS");
-    EXPECT_EQ(WithEndingOfNew("a.SPARK", OwnFile::Drawing), "a.SPARKD");
-    EXPECT_EQ(WithEndingOfNew("rev 1.2", OwnFile::Presentation), "rev 1.2.SPARKP");
+    EXPECT_EQ(WithEndingOfNew("a"), "a.SPARK");
+    EXPECT_EQ(WithEndingOfNew("a.spark3d"), "a.SPARK");
+    EXPECT_EQ(WithEndingOfNew("a.SPARKD"), "a.SPARK");
+    EXPECT_EQ(WithEndingOfNew("rev 1.2"), "rev 1.2.SPARK");
 }
 
 // Android gives a file in Downloads an address like content://.../document/15, and Qt would make 15.SPARK of it.

@@ -167,7 +167,7 @@ TEST_F(DesktopInPlaceTest, BodiesBecomeLinkedPartsInAnAssembly) {
     lid.parameters["dz"] = 30.0;
     ASSERT_TRUE(session.UpdateFeature(lid).ok);
     Run("file.save");
-    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("layout Assembly.SPARKS"))));
+    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("layout Assembly.SPARK"))));
     Click(QStringLiteral("updateComponentsButton"));
     EXPECT_NEAR(session.ListBodies()[1].volume, 3000.0, 1e-6) << Error();
 }

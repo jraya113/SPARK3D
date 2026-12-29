@@ -1,7 +1,8 @@
 #include "spark3d/package/file_names.hpp"
 
+#include "spark3d/package/documents.hpp"
+
 #include <algorithm>
-#include <system_error>
 #include <vector>
 
 namespace spark3d::package {
@@ -18,9 +19,11 @@ std::string Small(std::string_view text) {
     return out;
 }
 
-bool IsThere(const std::filesystem::path& file) {
-    std::error_code failed;
-    return std::filesystem::exists(file, failed) && !failed;
+std::string_view WordFor(OwnFile kind) {
+    return kind == OwnFile::Assembly       ? "Assembly"
+           : kind == OwnFile::Drawing      ? "Drawing"
+           : kind == OwnFile::Presentation ? "Presentation"
+                                           : "Part";
 }
 
 } // namespace
@@ -32,26 +35,47 @@ OwnFile OwnFileOf(std::string_view name) {
     }
     const auto ending = Small(name.substr(dot));
     const auto is = [&ending](std::string_view wanted) { return ending == Small(wanted); };
-    return is(kPartEnding)                                          ? OwnFile::Part
-           : is(kAssemblyEnding)                                    ? OwnFile::Assembly
-           : is(kOldModelEnding)                                    ? OwnFile::Model
-           : is(kDrawingEnding) || is(kOldDrawingEnding)            ? OwnFile::Drawing
-           : is(kPresentationEnding) || is(kOldPresentationEnding) ? OwnFile::Presentation
-                                                                    : OwnFile::None;
+    return is(kEnding)                                               ? OwnFile::Any
+           : is(kFormerAssemblyEnding)                                  ? OwnFile::Assembly
+           : is(kOldModelEnding)                                        ? OwnFile::Model
+           : is(kFormerDrawingEnding) || is(kOldDrawingEnding)           ? OwnFile::Drawing
+           : is(kFormerPresentationEnding) || is(kOldPresentationEnding) ? OwnFile::Presentation
+                                                                         : OwnFile::None;
+}
+
+OwnFile OwnFileAt(const std::filesystem::path& file) {
+    const auto name = file.filename().u8string(); // string() can fail on Windows
+    const auto byName = OwnFileOf(std::string(name.begin(), name.end()));
+    if (byName != OwnFile::Any) {
+        return byName;
+    }
+    switch (const auto kind = KindAt(file); kind.value_or(Kind::Part)) {
+    case Kind::Assembly: return OwnFile::Assembly;
+    case Kind::Drawing: return OwnFile::Drawing;
+    case Kind::Presentation: return OwnFile::Presentation;
+    default: return kind ? OwnFile::Part : OwnFile::Any;
+    }
 }
 
 bool HasOldEnding(std::string_view name) {
-    const auto text = Small(name);
-    return text.ends_with(kOldModelEnding) || text.ends_with(kOldDrawingEnding) || text.ends_with(kOldPresentationEnding);
+    const auto kind = OwnFileOf(name);
+    return kind != OwnFile::None && kind != OwnFile::Any;
 }
 
-std::string OldNameOf(std::string_view name) {
-    const auto kind = OwnFileOf(name);
-    if (kind == OwnFile::None) {
-        return {};
+std::vector<std::string> OldNamesOf(std::string_view name) {
+    std::vector<std::string> out;
+    if (OwnFileOf(name) != OwnFile::None) {
+        const std::string base(name.substr(0, name.find_last_of('.')));
+        for (const auto ending : {kFormerAssemblyEnding, kFormerDrawingEnding, kFormerPresentationEnding, kOldModelEnding,
+                                  kOldDrawingEnding, kOldPresentationEnding}) {
+            out.push_back(base + std::string(ending));
+        }
     }
-    const auto ending = IsModel(kind) ? kOldModelEnding : kind == OwnFile::Drawing ? kOldDrawingEnding : kOldPresentationEnding;
-    return std::string(name.substr(0, name.find_last_of('.'))) + std::string(ending);
+    return out;
+}
+
+std::string NameWithKind(std::string_view name, OwnFile kind) {
+    return std::string(name) + " " + std::string(WordFor(kind));
 }
 
 std::string WithEndingLast(std::string_view name) {
@@ -70,30 +94,34 @@ std::string WithEndingLast(std::string_view name) {
     return std::string(name.substr(0, dot)).append(name.substr(open)).append(ending);
 }
 
-OwnFile OwnFileAt(const std::filesystem::path& file) {
-    const auto name = file.filename().u8string(); // string() can fail on Windows
-    return OwnFileOf(std::string(name.begin(), name.end()));
-}
-
 std::filesystem::path PresentFile(const std::filesystem::path& file) {
-    const auto text = file.extension().u8string();
-    const auto ending = Small(std::string(text.begin(), text.end()));
-    std::vector<std::string_view> now;
-    if (ending == kOldModelEnding) {
-        now = {kPartEnding, kAssemblyEnding};
-    } else if (ending == kOldDrawingEnding) {
-        now = {kDrawingEnding};
-    } else if (ending == kOldPresentationEnding) {
-        now = {kPresentationEnding};
+    const auto place = PlaceOf(file);
+    if (!place.IsMain()) {
+        return AddressOf({PresentFile(place.file), place.inside});
     }
-    if (now.empty() || IsThere(file)) {
+    const auto name = file.filename().u8string();
+    const std::string text(name.begin(), name.end());
+    if (!HasOldEnding(text) || IsThere(file)) {
         return file;
     }
-    for (const auto wanted : now) {
-        for (const auto& each : {std::string(wanted), Small(wanted)}) { // Not the same file on Linux
-            auto renamed = file;
-            if (IsThere(renamed.replace_extension(each))) {
-                return renamed;
+    const auto wanted = OwnFileOf(text);
+    const std::string base = text.substr(0, text.find_last_of('.'));
+    std::vector<std::string> names{base + std::string(kEnding)};
+    if (wanted == OwnFile::Model) {
+        names.insert(names.end(), {base + std::string(kFormerAssemblyEnding), NameWithKind(base, OwnFile::Part) + std::string(kEnding),
+                                   NameWithKind(base, OwnFile::Assembly) + std::string(kEnding)});
+    } else {
+        names.push_back(NameWithKind(base, wanted) + std::string(kEnding));
+        names.push_back(base + std::string(wanted == OwnFile::Drawing        ? kFormerDrawingEnding
+                                           : wanted == OwnFile::Presentation ? kFormerPresentationEnding
+                                                                             : kFormerAssemblyEnding));
+    }
+    for (const auto& each : names) {
+        const auto dot = each.find_last_of('.');
+        for (const auto& spelled : {each, each.substr(0, dot) + Small(each.substr(dot))}) { // Not the same file on Linux
+            const auto found = file.parent_path() / std::filesystem::path(std::u8string(spelled.begin(), spelled.end()));
+            if (IsThere(found) && CanBe(OwnFileAt(found), wanted)) {
+                return found;
             }
         }
     }

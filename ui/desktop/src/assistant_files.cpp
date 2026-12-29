@@ -384,7 +384,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             }
             // The own file can still have an old ending.
             const bool isOwn = !file.isEmpty() && QDir::cleanPath(QDir::fromNativeSeparators(file)) == wanted.file;
-            file = isOwn ? file : WithEndingOfNew(wanted.file, w->KindOfFile());
+            file = isOwn ? file : WithEndingOfNew(wanted.file);
             if (QDir::cleanPath(QDir::fromNativeSeparators(w->documentPath_)) != file && !isOwn) {
                 if (const QString reason = WhyNotReplace(file, input); !reason.isEmpty()) {
                     return Failed(reason);

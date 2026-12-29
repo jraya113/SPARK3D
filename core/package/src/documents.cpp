@@ -101,27 +101,60 @@ std::uint64_t Mix(std::uint64_t hash, std::string_view text) {
     return (hash ^ 0xffU) * 0x100000001b3U; // Between two texts
 }
 
-/// The stamps of the documents of a file, until the file changes
-struct Stamps {
-    fs::file_time_type changed{};
-    std::uintmax_t size = 0;
-    std::map<std::string, std::uint64_t> stamps; // By the place in the file
+/// What is known of a document without opening it
+struct Known {
+    std::uint64_t stamp = 0;
+    std::optional<Kind> kind;
 };
 
-std::map<std::string, std::uint64_t> ReadStamps(const fs::path& file, const Stamps& now) {
-    std::map<std::string, std::uint64_t> stamps;
+/// The documents of a file, until the file changes
+struct KnownFile {
+    fs::file_time_type changed{};
+    std::uintmax_t size = 0;
+    std::map<std::string, Known> documents; // By the place in the file
+};
+
+std::map<std::string, Known> LookInto(const fs::path& file, const KnownFile& now) {
+    std::map<std::string, Known> documents;
     const auto whole = Reader::OpenFile(file);
     if (!whole) { // A file of another kind, or an old document: when it was saved is all there is to know.
-        stamps[""] = Mix(Mix(1, std::to_string(now.size)), std::to_string(now.changed.time_since_epoch().count()));
-        return stamps;
+        documents[""].stamp = Mix(Mix(1, std::to_string(now.size)), std::to_string(now.changed.time_since_epoch().count()));
+        return documents;
     }
     for (const auto& name : whole->Names()) {
         if (name != kManifestEntry) {
-            auto& stamp = stamps[std::string(PlaceOfEntry(name))];
+            auto& stamp = documents[std::string(PlaceOfEntry(name))].stamp;
             stamp = Mix(Mix(stamp, name), whole->ContentMark(name));
         }
     }
-    return stamps;
+    for (const auto& document : DocumentsOf(*whole)) {
+        documents[document.inside].kind = document.kind;
+    }
+    return documents;
+}
+
+std::optional<Known> KnownOf(const fs::path& address) {
+    static std::mutex mutex;
+    static std::map<fs::path, KnownFile> files;
+    const auto place = PlaceOf(address);
+    std::error_code failed;
+    KnownFile now;
+    now.changed = fs::last_write_time(place.file, failed);
+    if (!failed) {
+        now.size = fs::file_size(place.file, failed);
+    }
+    const std::scoped_lock lock(mutex);
+    if (failed) {
+        files.erase(place.file);
+        return std::nullopt;
+    }
+    auto& entry = files[place.file];
+    if (entry.documents.empty() || entry.changed != now.changed || entry.size != now.size) {
+        now.documents = LookInto(place.file, now);
+        entry = std::move(now);
+    }
+    const auto found = entry.documents.find(place.inside);
+    return found == entry.documents.end() ? std::nullopt : std::optional(found->second);
 }
 
 } // namespace
@@ -146,7 +179,7 @@ fs::path AddressOf(const Place& place) {
     if (place.IsMain()) {
         return place.file;
     }
-    return place.file / PathOf(place.inside + std::string(kPartEnding));
+    return place.file / PathOf(place.inside + std::string(kEnding));
 }
 
 fs::path FileOf(const fs::path& address) {
@@ -164,27 +197,13 @@ bool IsThere(const fs::path& address) {
 }
 
 std::optional<std::uint64_t> StampOf(const fs::path& address) {
-    static std::mutex mutex;
-    static std::map<fs::path, Stamps> known;
-    const auto place = PlaceOf(address);
-    std::error_code failed;
-    Stamps now;
-    now.changed = fs::last_write_time(place.file, failed);
-    if (!failed) {
-        now.size = fs::file_size(place.file, failed);
-    }
-    const std::scoped_lock lock(mutex);
-    if (failed) {
-        known.erase(place.file);
-        return std::nullopt;
-    }
-    auto& entry = known[place.file];
-    if (entry.stamps.empty() || entry.changed != now.changed || entry.size != now.size) {
-        now.stamps = ReadStamps(place.file, now);
-        entry = std::move(now);
-    }
-    const auto found = entry.stamps.find(place.inside);
-    return found == entry.stamps.end() ? std::nullopt : std::optional(found->second);
+    const auto known = KnownOf(address);
+    return known ? std::optional(known->stamp) : std::nullopt;
+}
+
+std::optional<Kind> KindAt(const fs::path& address) {
+    const auto known = KnownOf(address);
+    return known ? known->kind : std::nullopt;
 }
 
 std::optional<Reader> OpenAt(const fs::path& address, std::string* problem) {

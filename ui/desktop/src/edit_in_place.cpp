@@ -137,7 +137,7 @@ void DesktopWorkspace::OnCreateComponent() {
         }
         f = form.Read();
     }
-    const QString file = QDir(QFileInfo(documentPath_).absolutePath()).filePath(QString::fromStdString(f.name) + EndingOfNew(package::OwnFile::Part));
+    const QString file = QDir(QFileInfo(documentPath_).absolutePath()).filePath(QString::fromStdString(f.name) + EndingOfNew());
     document::DocumentState state;
     document::SetUnit(state, Unit());
     if (const auto saved = document::SaveDocument(state, ToPath(file)); !saved) {
@@ -287,7 +287,7 @@ void DesktopWorkspace::OnMakePart() {
     const auto summaries = session_.ListBodies();
     const auto summary = std::find_if(summaries.begin(), summaries.end(), [&](const auto& b) { return b.id == body; });
     const QString suggestion = QDir(QFileInfo(documentPath_).absolutePath())
-                                   .filePath(QString::fromStdString(summary->name.empty() ? body : summary->name) + EndingOfNew(package::OwnFile::Part));
+                                   .filePath(QString::fromStdString(summary->name.empty() ? body : summary->name) + EndingOfNew());
     const QString file = AskWhereToSave(this, tr("Make Part"), suggestion, package::OwnFile::Part);
     if (file.isEmpty()) {
         return;

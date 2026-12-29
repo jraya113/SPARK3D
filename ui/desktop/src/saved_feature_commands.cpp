@@ -181,7 +181,7 @@ void DesktopWorkspace::OnSaveFeature() {
         folder = QFileInfo(documentPath_).absolutePath();
     }
     const QString name = QString::fromStdString(saved.name);
-    const QString path = AskWhereToSave(this, tr("Save Feature"), QDir(folder).filePath(name + EndingOfNew(package::OwnFile::Part)), package::OwnFile::Part);
+    const QString path = AskWhereToSave(this, tr("Save Feature"), QDir(folder).filePath(name + EndingOfNew()), package::OwnFile::Part);
     if (path.isEmpty()) {
         return;
     }

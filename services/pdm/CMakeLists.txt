@@ -13,6 +13,7 @@ add_library(spark3d_pdm_client STATIC
     src/content_hash.hpp
     src/google_account.cpp
     src/google_drive.cpp
+    src/model_facts.cpp
     src/part_counts.cpp
     src/part_counts.hpp
     src/repair.cpp

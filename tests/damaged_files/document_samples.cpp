@@ -120,8 +120,8 @@ Files DocumentText(const Folder&) {
 
 Files SheetFile(const Folder& folder) {
     const document::SheetFile sheets{{{0, document::ComponentFileName(folder / "frame.SPARK")}}, {{"lengthUnit", "in"}}, {{"drawing", "text"}}};
-    static_cast<void>(Good(document::SaveSheetFile(sheets, folder / "good.SPARKD")));
-    return {ReadBytes(folder / "good.SPARKD")};
+    static_cast<void>(Good(document::SaveSheetFile(sheets, folder / "good.SPARK")));
+    return {ReadBytes(folder / "good.SPARK")};
 }
 
 Files Presentation(const Folder&) {

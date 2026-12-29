@@ -83,11 +83,11 @@ protected:
 
 TEST_F(DesktopPdmStructureTest, ListsPartsAndUsesAtAllLevels) {
     Store("wheel.SPARK", {});
-    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
-    Store("car.SPARKS", {{"axle.SPARKS", 2}, {"wheel.SPARK", 1}});
+    Store("axle.SPARK", {{"wheel.SPARK", 2}});
+    Store("car.SPARK", {{"axle.SPARK", 2}, {"wheel.SPARK", 1}});
     Connect();
 
-    SelectFile(QStringLiteral("car.SPARKS"));
+    SelectFile(QStringLiteral("car.SPARK"));
     See("pdmPartsListButton", [&](QTreeWidget& levels, QTreeWidget& list, QDialog& dialog) {
         const auto* wheel = Line(&list, QStringLiteral("wheel.SPARK"));
         ASSERT_TRUE(wheel);
@@ -96,7 +96,7 @@ TEST_F(DesktopPdmStructureTest, ListsPartsAndUsesAtAllLevels) {
         const auto* screw = Line(&list, QStringLiteral("Hex head screw ISO 4017 M8 x 30"));
         ASSERT_TRUE(screw);
         EXPECT_EQ(screw->text(1), QStringLiteral("12"));
-        auto* axle = Line(&levels, QStringLiteral("axle.SPARKS"));
+        auto* axle = Line(&levels, QStringLiteral("axle.SPARK"));
         ASSERT_TRUE(axle);
         EXPECT_EQ(axle->text(1), QStringLiteral("2"));
         axle->setExpanded(true);
@@ -117,26 +117,26 @@ TEST_F(DesktopPdmStructureTest, ListsPartsAndUsesAtAllLevels) {
     EXPECT_FALSE(Button("pdmPartVersionsButton")->isEnabled());
     See("pdmWhereUsedButton", [&](QTreeWidget& levels, QTreeWidget& list, QDialog&) {
         EXPECT_EQ(levels.topLevelItem(0)->childCount(), 2);
-        EXPECT_TRUE(Line(&levels, QStringLiteral("car.SPARKS"))->font(0).bold());
-        EXPECT_FALSE(Line(&levels, QStringLiteral("axle.SPARKS"))->font(0).bold());
+        EXPECT_TRUE(Line(&levels, QStringLiteral("car.SPARK"))->font(0).bold());
+        EXPECT_FALSE(Line(&levels, QStringLiteral("axle.SPARK"))->font(0).bold());
         ASSERT_EQ(list.topLevelItemCount(), 2);
-        const auto* car = Line(&list, QStringLiteral("car.SPARKS"));
+        const auto* car = Line(&list, QStringLiteral("car.SPARK"));
         ASSERT_TRUE(car);
         EXPECT_EQ(car->text(1), QStringLiteral("5"));
         EXPECT_TRUE(car->font(0).bold());
-        EXPECT_FALSE(Line(&list, QStringLiteral("axle.SPARKS"))->font(0).bold());
+        EXPECT_FALSE(Line(&list, QStringLiteral("axle.SPARK"))->font(0).bold());
     });
 }
 
 TEST_F(DesktopPdmStructureTest, WhereUsedExplainsAQuestionMark) {
     Store("wheel.SPARK", {});
-    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Store("axle.SPARK", {{"wheel.SPARK", 2}});
     Connect();
     const auto see = [&](const QString& quantity, bool isExplained) {
         SelectFile(QStringLiteral("wheel.SPARK"));
         See("pdmWhereUsedButton", [&](QTreeWidget&, QTreeWidget& list, QDialog& dialog) {
-            const auto* line = Line(&list, QStringLiteral("axle.SPARKS"));
-            const auto* old = Line(&list, QStringLiteral("old.SPARKS"));
+            const auto* line = Line(&list, QStringLiteral("axle.SPARK"));
+            const auto* old = Line(&list, QStringLiteral("old.SPARK"));
             ASSERT_TRUE(line);
             EXPECT_EQ((old ? old : line)->text(1), quantity);
             const auto* state = dialog.findChild<QLabel*>(QStringLiteral("pdmStructureState"));
@@ -144,7 +144,7 @@ TEST_F(DesktopPdmStructureTest, WhereUsedExplainsAQuestionMark) {
         });
     };
     see(QStringLiteral("2"), false);
-    Store("old.SPARKS", {{"wheel.SPARK", 1}}, 0, false); // As an older version of SPARK3D checked it in
+    Store("old.SPARK", {{"wheel.SPARK", 1}}, 0, false); // As an older version of SPARK3D checked it in
     see(QStringLiteral("?"), true);
 }
 
@@ -192,9 +192,9 @@ TEST_F(DesktopPdmStructureTest, ButtonsAndHeadingsAreWholeInLargeLetters) {
 
 TEST_F(DesktopPdmStructureTest, AnAssemblyKeepsTheVersionThatWasChosen) {
     const auto wheel = Store("wheel.SPARK", {});
-    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Store("axle.SPARK", {{"wheel.SPARK", 2}});
     Connect();
-    SelectFile(QStringLiteral("axle.SPARKS"));
+    SelectFile(QStringLiteral("axle.SPARK"));
     EXPECT_EQ(Text("pdmUses", 0, 5), "2");
     EXPECT_EQ(Text("pdmUses", 0, 6), "Newest");
     const auto choose = [&](const QString& choice) {
@@ -207,14 +207,14 @@ TEST_F(DesktopPdmStructureTest, AnAssemblyKeepsTheVersionThatWasChosen) {
         });
         Click("pdmPartVersionsButton");
         Settle();
-        SelectFile(QStringLiteral("axle.SPARKS"));
+        SelectFile(QStringLiteral("axle.SPARK"));
     };
     choose(QStringLiteral("Always version 1"));
     EXPECT_EQ(Text("pdmUses", 0, 6), "Always version 1");
     Store("wheel.SPARK", {}, wheel);
     Click("pdmRefreshButton");
     Settle();
-    SelectFile(QStringLiteral("axle.SPARKS"));
+    SelectFile(QStringLiteral("axle.SPARK"));
     EXPECT_EQ(Text("pdmUses", 0, 1), "1");
     EXPECT_EQ(Text("pdmUses", 0, 2), "2");
 
@@ -227,22 +227,22 @@ TEST_F(DesktopPdmStructureTest, AnAssemblyKeepsTheVersionThatWasChosen) {
 
 TEST_F(DesktopPdmStructureTest, AReleaseFixesTheParts) {
     Store("wheel.SPARK", {});
-    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Store("axle.SPARK", {{"wheel.SPARK", 2}});
     Connect();
-    for (const char* file : {"wheel.SPARK", "axle.SPARKS"}) {
+    for (const char* file : {"wheel.SPARK", "axle.SPARK"}) {
         SelectFile(QString::fromLatin1(file));
         NextText(QStringLiteral("Checked"));
         Click("pdmReleaseButton");
         Settle();
     }
-    SelectFile(QStringLiteral("axle.SPARKS"));
+    SelectFile(QStringLiteral("axle.SPARK"));
     EXPECT_EQ(Text("pdmUses", 0, 6), "Fixed by the release") << Error();
     EXPECT_FALSE(Button("pdmPartVersionsButton")->isEnabled());
 }
 
 TEST_F(DesktopPdmStructureTest, AChangeOrderReleasesFiles) {
     const auto wheel = Store("wheel.SPARK", {});
-    const auto axle = Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    const auto axle = Store("axle.SPARK", {{"wheel.SPARK", 2}});
     const pdm::Vault::User ada{"ada", pdm::Role::Administrator};
     vault->SetState(ada, {wheel, axle}, pdm::State::Released, "First");
     vault->Revise(ben, {wheel}, "Stronger");
@@ -344,9 +344,9 @@ TEST_F(DesktopPdmStructureTest, TheTabNamesTheBranch) {
 
 TEST_F(DesktopPdmStructureTest, ABranchIsTakenOver) {
     const auto wheel = Store("wheel.SPARK", {});
-    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Store("axle.SPARK", {{"wheel.SPARK", 2}});
     Connect();
-    SelectFile(QStringLiteral("axle.SPARKS"));
+    SelectFile(QStringLiteral("axle.SPARK"));
     const auto see = [&](const std::function<void(QDialog&, const std::function<void(const char*)>&, QTableWidget&)>& use) {
         Next<QDialog>([&, use](QDialog& dialog) {
             ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmBranchesDialog"));
@@ -375,7 +375,7 @@ TEST_F(DesktopPdmStructureTest, ABranchIsTakenOver) {
         EXPECT_EQ(files.rowCount(), 2);
         click("pdmBranchShow");
     });
-    SelectFile(QStringLiteral("axle.SPARKS")); // The one in the branch, whose folder is open now
+    SelectFile(QStringLiteral("axle.SPARK")); // The one in the branch, whose folder is open now
     EXPECT_EQ(Text("pdmUses", 0, 0), "Branches/Lighter/wheel.SPARK");
     Store("Branches/Lighter/wheel.SPARK", {}, vault->FilesAt({"Branches/Lighter/wheel.SPARK"}).front().id);
     Store("wheel.SPARK", {}, wheel);
@@ -446,14 +446,14 @@ TEST_F(DesktopPdmStructureTest, StorageRepairsAndCleansUp) {
 
 TEST_F(DesktopPdmStructureTest, ListsAreMadeForFingersOnATablet) {
     Store("wheel.SPARK", {});
-    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Store("axle.SPARK", {{"wheel.SPARK", 2}});
     Connect();
     workspace.UseByTouch(true);
     Click("pdmRefreshButton"); // In Tablet mode, this only opens the window.
     Settle();
     touch = workspace.window()->findChild<QWidget*>(QStringLiteral("pdmTouchWindow"));
     ASSERT_NE(touch, nullptr);
-    SelectFile(QStringLiteral("axle.SPARKS"));
+    SelectFile(QStringLiteral("axle.SPARK"));
     const auto picture = [](QDialog& dialog, const char* name) {
         if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
             dialog.grab().save(pictures + QLatin1Char('/') + QString::fromLatin1(name));

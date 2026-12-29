@@ -178,7 +178,7 @@ TEST_F(DesktopComponentTest, AnAssemblySaysThatAPartHasChanged) {
 
 TEST_F(DesktopComponentTest, OpeningNamesTheMissingParts) {
     const QString block = SaveBlock("block", 10);
-    const QString assembly = folder.filePath(QStringLiteral("assembly.SPARKS"));
+    const QString assembly = folder.filePath(QStringLiteral("assembly.SPARK"));
     Place(block);
     PickFile(assembly);
     Run("file.save_as");
@@ -349,7 +349,7 @@ TEST_F(DesktopComponentTest, AnotherPartIsPutInTheSamePlace) {
 
 TEST_F(DesktopComponentTest, APartIsOpenedFromItsAssemblyAndBack) {
     const QString block = SaveBlock("block", 10);
-    const QString assembly = folder.filePath(QStringLiteral("assembly.SPARKS"));
+    const QString assembly = folder.filePath(QStringLiteral("assembly.SPARK"));
     Place(block);
     Place(block, {{"y", 100}});
     PickFile(assembly);
@@ -940,7 +940,7 @@ TEST_F(DesktopComponentTest, TheExplodedViewIsDraggedAndSaved) {
     EXPECT_NEAR(lowest("body_2"), start - 40, 2);
     EXPECT_EQ(session.ContentId(), content); // Only the view
 
-    const QString file = folder.filePath(QStringLiteral("assembly.SPARKS"));
+    const QString file = folder.filePath(QStringLiteral("assembly.SPARK"));
     PickFile(file);
     Run("file.save_as");
     Click(QStringLiteral("presentationExplodeButton")); // The same view, from the other tab

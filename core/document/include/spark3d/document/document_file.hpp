@@ -24,10 +24,6 @@ inline constexpr const char* kAssemblyProperty = "assembly";
 /// An assembly when it was started as one or has placed parts, otherwise a part.
 [[nodiscard]] package::Kind KindOf(const DocumentState& state);
 
-/// The ending for the name of this document's file, with the dot: that of an assembly when it was started
-/// as one or has placed parts, otherwise that of a part.
-[[nodiscard]] std::string_view EndingFor(const DocumentState& state);
-
 /// Writes the state as JSON text.
 [[nodiscard]] kernel::Result<std::string> SerializeDocument(const DocumentState& state);
 

@@ -27,16 +27,17 @@ std::filesystem::path NameAsPath(const QString& file) {
     return std::filesystem::path(QFileInfo(file).fileName().toStdU16String());
 }
 
-bool IsDrawing(const QString& file) {
-    return sheets::IsDrawingFile(NameAsPath(file));
+bool IsDrawing(const ModelShelf::Entry& entry) {
+    return sheets::IsDrawingFile(entry.path);
 }
 
-QString KindOf(const QString& file) {
-    switch (package::OwnFileOf(file.toStdString())) {
+QString KindOf(const ModelShelf::Entry& entry) {
+    switch (package::OwnFileAt(entry.path)) {
     case package::OwnFile::Part: return PhoneModel::tr("Part");
     case package::OwnFile::Assembly: return PhoneModel::tr("Assembly");
     case package::OwnFile::Drawing: return PhoneModel::tr("Drawing");
-    default: return QFileInfo(file).suffix().toUpper();
+    case package::OwnFile::Any: return PhoneModel::tr("Part");
+    default: return QFileInfo(entry.file).suffix().toUpper();
     }
 }
 
@@ -67,8 +68,8 @@ void PhoneModel::ReadShelf() {
     for (const auto& entry : shelf_.Entries()) {
         recents_ << QVariantMap{{QStringLiteral("id"), entry.id},
                                 {QStringLiteral("name"), QFileInfo(entry.file).completeBaseName()},
-                                {QStringLiteral("kind"), KindOf(entry.file)},
-                                {QStringLiteral("icon"), IsDrawing(entry.file) ? QStringLiteral("drawing") : QStringLiteral("part")},
+                                {QStringLiteral("kind"), KindOf(entry)},
+                                {QStringLiteral("icon"), IsDrawing(entry) ? QStringLiteral("drawing") : QStringLiteral("part")},
                                 {QStringLiteral("opened"), QLocale().toString(entry.opened.toLocalTime().date(), QLocale::ShortFormat)}};
     }
 }

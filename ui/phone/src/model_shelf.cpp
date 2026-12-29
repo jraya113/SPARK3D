@@ -77,10 +77,8 @@ int FoldersInCommon(const fs::path& wanted, const QStringList& folders) {
 bool IsRenamed(const QString& wanted, const QString& found) {
     using package::OwnFile;
     const auto kind = [](const QString& name) { return package::OwnFileOf(name.toStdString()); };
-    const auto old = kind(wanted);
-    const bool wasOld = package::HasOldEnding(wanted.toStdString());
-    const bool fits = old == OwnFile::Model ? package::IsModel(kind(found)) : old != OwnFile::None && old == kind(found);
-    return wasOld && fits && QFileInfo(wanted).completeBaseName().compare(QFileInfo(found).completeBaseName(), Qt::CaseInsensitive) == 0;
+    return package::HasOldEnding(wanted.toStdString()) && kind(found) != OwnFile::None && package::CanBe(kind(found), kind(wanted)) &&
+           QFileInfo(wanted).completeBaseName().compare(QFileInfo(found).completeBaseName(), Qt::CaseInsensitive) == 0;
 }
 
 void Collect(const QString& folder, const QStringList& above, std::vector<FoundFile>& out) {

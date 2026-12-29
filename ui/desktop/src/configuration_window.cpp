@@ -528,7 +528,7 @@ void DesktopWorkspace::OnShowConfigurations() {
                     }
                 }
                 state.configurations = {};
-                file.replace_extension(document::EndingFor(state));
+                file.replace_extension(package::kEnding);
                 written = document::SaveDocument(state, file);
             }
 #ifdef SPARK3D_HAS_PRESENTATION
