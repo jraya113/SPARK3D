@@ -1,6 +1,7 @@
 #include "assistant_paths.hpp"
 
 #include "file_path.hpp"
+#include "settings.hpp"
 #include "spark3d/package/linked_file.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #ifdef SPARK3D_HAS_PDM
@@ -18,6 +19,31 @@ namespace {
 
 QString Tr(const char* text) {
     return DesktopWorkspace::tr(text);
+}
+
+const QString kFoldersSetting = QStringLiteral("assistantFolders");
+const QString kReplaceSetting = QStringLiteral("assistantReplace");
+
+#ifdef Q_OS_WIN
+constexpr auto kCase = Qt::CaseInsensitive;
+#else
+constexpr auto kCase = Qt::CaseSensitive;
+#endif
+
+/// True when the folder `place`, whose links are followed already, is `folder` or lies in it.
+bool IsIn(const QString& place, const QString& folder, bool withInner) {
+    const QString allowed = QFileInfo(folder).canonicalFilePath();
+    if (place.isEmpty() || allowed.isEmpty()) { // One of them does not exist.
+        return false;
+    }
+    const QString start = allowed.endsWith(QLatin1Char('/')) ? allowed : allowed + QLatin1Char('/');
+    return place.compare(allowed, kCase) == 0 || (withInner && place.startsWith(start, kCase));
+}
+
+/// A document that lies in one of these must not open everything inside.
+bool IsWide(const QString& folder) {
+    const QDir inside(QFileInfo(folder).canonicalFilePath());
+    return inside.isRoot() || inside == QDir(QDir::home().canonicalPath());
 }
 
 } // namespace
@@ -62,15 +88,59 @@ QString WhyNotInVault([[maybe_unused]] const QString& file) {
     return {};
 }
 
-QString WhyNotReplace(const QString& file, const QJsonObject& input) {
+FileRules FileRules::Saved() {
+    const auto settings = Settings();
+    return {settings.value(kFoldersSetting).toStringList(), settings.value(kReplaceSetting, false).toBool()};
+}
+
+void FileRules::Save() const {
+    auto settings = Settings();
+    settings.setValue(kFoldersSetting, folders);
+    settings.setValue(kReplaceSetting, mayReplace);
+}
+
+QString FileLimits::WhyNot(const QString& file, const QJsonObject& input, const QString& folder) const {
     const QFileInfo info(file);
-    if (info.isDir()) {
-        return Tr("%1 is a folder").arg(QDir::toNativeSeparators(file));
+    const QString shown = QDir::toNativeSeparators(file);
+    const auto rules = FileRules::Saved();
+    // Links are followed, so that none of them leads out of the folders.
+    const QString place = QFileInfo(info.absolutePath()).canonicalFilePath();
+    const bool isAllowed = IsIn(place, folder, !IsWide(folder)) ||
+                           std::any_of(rules.folders.begin(), rules.folders.end(), [&](const QString& each) { return IsIn(place, each, true); });
+    if (!isAllowed) {
+        return Tr("The person does not allow writing in %1. Use a name without a folder to put the file beside the document, or ask them to add the folder in the AI Assistant window of SPARK3D")
+            .arg(QDir::toNativeSeparators(info.absolutePath()));
     }
-    if ((info.exists() || info.isSymLink()) && !input["replace"].toBool()) {
-        return Tr("%1 is there already. Choose another name, or ask the person whether to replace it").arg(QDir::toNativeSeparators(file));
+    if (info.isSymLink()) {
+        return Tr("%1 is a link to another place. Choose another name").arg(shown);
+    }
+    if (info.isDir()) {
+        return Tr("%1 is a folder").arg(shown);
+    }
+    if (info.exists()) {
+        if (!input["replace"].toBool()) {
+            return Tr("%1 is there already. Choose another name, or ask the person whether to replace it").arg(shown);
+        }
+        if (!IsMade(file) && !rules.mayReplace) {
+            return Tr("%1 is there already, and the person does not allow replacing files that you did not make. Choose another name, or ask them to allow it in the AI Assistant window of SPARK3D")
+                .arg(shown);
+        }
     }
     return WhyNotInVault(file);
+}
+
+bool FileLimits::IsMade(const QString& file) const {
+    const auto made = made_.constFind(QFileInfo(file).canonicalFilePath());
+    return made != made_.constEnd() && *made == StampOf(file);
+}
+
+void FileLimits::Remember(const QString& file) {
+    made_.insert(QFileInfo(file).canonicalFilePath(), StampOf(file));
+}
+
+FileLimits::Stamp FileLimits::StampOf(const QString& file) {
+    const QFileInfo info(file);
+    return {info.size(), info.lastModified()};
 }
 
 } // namespace spark3d::ui::desktop

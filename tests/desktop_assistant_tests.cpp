@@ -2,6 +2,7 @@
 #include "desktop_test_fixture.hpp"
 
 #include "assistant_connection.hpp"
+#include "assistant_paths.hpp"
 #include "spark3d/services/mcp/bridge.hpp"
 
 #include <QEventLoop>
@@ -9,7 +10,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QListWidget>
 #include <QPlainTextEdit>
+#include <QSettings>
 #include <QTcpServer>
 #include <QTcpSocket>
 
@@ -55,6 +58,8 @@ const QJsonObject kBox{{"type", "Box"}, {"dx", 30}, {"dy", 20}, {"dz", 10}};
 class DesktopAssistantFilesTest : public DesktopAssistantTest {
 protected:
     void SetUp() override {
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+        Allow({folder.path()});
         Click(QStringLiteral("assistantButton"));
         auto* window = workspace.findChild<QDialog*>(QStringLiteral("assistantDialog"));
         ASSERT_NE(window, nullptr);
@@ -63,6 +68,8 @@ protected:
         ASSERT_NE(used, nullptr);
         ASSERT_TRUE(used->Start(0));
     }
+    QTemporaryDir settings;
+    static void Allow(const QStringList& folders, bool mayReplace = false) { spark3d::ui::desktop::FileRules{folders, mayReplace}.Save(); }
     QString Path(const char* name) const { return folder.filePath(QString::fromLatin1(name)); }
     QJsonObject Answer(const char* tool, const QJsonObject& arguments) {
         const auto result = Use(QString::fromLatin1(tool), arguments);
@@ -287,24 +294,20 @@ TEST_F(DesktopAssistantFilesTest, TheStatusBarShowsWhoIsWorking) {
     EXPECT_TRUE(badge->isHidden());
 }
 
-TEST_F(DesktopAssistantFilesTest, StopEndsADrawingAndLeavesNoEmptyOne) {
+TEST_F(DesktopAssistantFilesTest, StopEndsWorkOnDrawings) {
     SavePlate();
-    // Pressed as soon as the drawing has its tab, while its views are still being worked out.
-    QTimer watch;
-    bool isPressed = false;
-    QObject::connect(&watch, &QTimer::timeout, &watch, [&]() {
-        if (!isPressed && workspace.findChildren<QToolButton*>(QStringLiteral("closeDocumentTab")).size() > 1) {
-            isPressed = true;
-            used->Pause();
-        }
-    });
-    watch.start(1);
-    const auto reason = Refusal("make_drawing", {});
-    if (!isPressed || reason.empty()) {
-        GTEST_SKIP() << "the drawing was finished before Stop";
-    }
-    EXPECT_NE(reason.find("pressed Stop"), std::string::npos) << reason;
-    EXPECT_EQ(Answer("list_documents", {})["documents"].toArray().size(), 1);
+    // Pressed while the call is on its way, in the thread of the server.
+    auto stop = QObject::connect(used, &AssistantConnection::ToolStarted, used, [this]() { used->Pause(); }, Qt::DirectConnection);
+    EXPECT_NE(Refusal("make_drawing", {}).find("pressed Stop"), std::string::npos);
+    QObject::disconnect(stop);
+    EXPECT_EQ(Answer("list_documents", {})["documents"].toArray().size(), 1) << "no empty drawing is left";
+    used->Continue();
+    Answer("make_drawing", {});
+
+    stop = QObject::connect(used, &AssistantConnection::ToolStarted, used, [this]() { used->Pause(); }, Qt::DirectConnection);
+    EXPECT_NE(Refusal("look_at_drawing", {}).find("pressed Stop"), std::string::npos) << "it waits for the views";
+    QObject::disconnect(stop);
+    EXPECT_EQ(Refusal("look_at_drawing", {}), std::string()) << "looking is allowed after Stop";
 }
 
 TEST_F(DesktopAssistantFilesTest, AnAssistantSeesWhatIsSelected) {
@@ -359,6 +362,88 @@ TEST_F(DesktopAssistantFilesTest, OnlySensiblePlacesAreWritten) {
     EXPECT_FALSE(QDir(folder.path()).exists(QStringLiteral("missing")));
 }
 
+TEST_F(DesktopAssistantFilesTest, OnlyAllowedFoldersAreWritten) {
+    const QTemporaryDir other;
+    const auto elsewhere = [&](const char* name) { return other.filePath(QString::fromLatin1(name)); };
+    ASSERT_TRUE(QDir(folder.path()).mkpath(QStringLiteral("inner")) && QDir(other.path()).mkpath(QStringLiteral("inner")));
+    SavePlate();
+    Allow({});
+    EXPECT_NE(Refusal("export_model", {{"file", elsewhere("a.step")}}).find("does not allow writing"), std::string::npos);
+    EXPECT_NE(Refusal("save_document", {{"file", elsewhere("a")}}).find("does not allow writing"), std::string::npos);
+    EXPECT_NE(Refusal("save_document", {{"file", folder.path() + QStringLiteral("/../a")}}).find("does not allow writing"), std::string::npos);
+    EXPECT_TRUE(QDir(other.path()).entryList(QDir::Files).isEmpty());
+    // The folder of the document counts, with the folders inside.
+    Answer("export_model", {{"file", Path("a.step")}});
+    Answer("export_model", {{"file", Path("inner/a.step")}});
+    // A folder whose name only begins the same does not.
+    Allow({elsewhere("inn")});
+    EXPECT_FALSE(Refusal("export_model", {{"file", elsewhere("inner/a.step")}}).empty());
+    Allow({other.path()});
+    Answer("export_model", {{"file", elsewhere("inner/a.step")}});
+
+    // Links do not lead out.
+    Allow({});
+    const QTemporaryDir secret;
+    if (QFile::link(secret.path(), Path("way")) && QFileInfo(Path("way")).isDir()) {
+        EXPECT_NE(Refusal("export_model", {{"file", Path("way/a.step")}}).find("does not allow writing"), std::string::npos);
+        ASSERT_TRUE(QFile::link(secret.filePath(QStringLiteral("b.step")), Path("b.step")));
+        EXPECT_NE(Refusal("export_model", {{"file", Path("b.step")}, {"replace", true}}).find("is a link"), std::string::npos);
+        EXPECT_TRUE(QDir(secret.path()).entryList(QDir::Files).isEmpty());
+    }
+}
+
+TEST_F(DesktopAssistantFilesTest, OnlyItsOwnFilesAreReplaced) {
+    SavePlate();
+    const auto write = [this](const char* name) {
+        QFile file(Path(name));
+        EXPECT_TRUE(file.open(QIODevice::WriteOnly) && file.write("of the person") > 0);
+    };
+    const QJsonObject again{{"file", Path("a.step")}, {"replace", true}};
+    write("a.step");
+    EXPECT_NE(Refusal("export_model", again).find("did not make"), std::string::npos);
+    EXPECT_EQ(Content(Path("a.step")), "of the person");
+    Allow({}, true);
+    Answer("export_model", again);
+    Allow({});
+    Answer("export_model", again); // Its own by now
+    write("a.step");
+    EXPECT_NE(Refusal("export_model", again).find("did not make"), std::string::npos) << "the person changed it since";
+    Answer("save_document", {}); // The file of the document itself
+
+    Answer("export_model", {{"file", Path("b.step")}});
+    ASSERT_TRUE(used->Start(0));
+    EXPECT_FALSE(Refusal("export_model", {{"file", Path("b.step")}, {"replace", true}}).empty()) << "a new start forgets";
+}
+
+TEST_F(DesktopAssistantFilesTest, ThePersonChoosesTheFolders) {
+    using spark3d::ui::desktop::FileRules;
+    Allow({});
+    auto* window = workspace.findChild<QDialog*>(QStringLiteral("assistantDialog"));
+    auto* list = window->findChild<QListWidget*>(QStringLiteral("assistantFolders"));
+    auto* remove = window->findChild<QPushButton*>(QStringLiteral("assistantRemoveFolder"));
+    list->clear();
+    const auto add = [&]() {
+        QTimer::singleShot(200, window, [&]() {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(dialog, nullptr);
+            NameFile(*dialog, folder.path());
+            static_cast<QDialog*>(dialog)->accept(); // Not public in QFileDialog
+        });
+        window->findChild<QPushButton*>(QStringLiteral("assistantAddFolder"))->click();
+    };
+    add();
+    add(); // Twice is once.
+    EXPECT_EQ(FileRules::Saved().folders, QStringList{folder.path()});
+    window->findChild<QCheckBox*>(QStringLiteral("assistantReplace"))->setChecked(true);
+    EXPECT_TRUE(FileRules::Saved().mayReplace);
+    EXPECT_EQ(FileRules::Saved().folders.size(), 1);
+    list->setCurrentRow(0);
+    EXPECT_TRUE(remove->isEnabled());
+    remove->click();
+    EXPECT_TRUE(FileRules::Saved().folders.isEmpty());
+    EXPECT_FALSE(remove->isEnabled());
+}
+
 TEST_F(DesktopAssistantFilesTest, FilesOfAVaultHaveToBeCheckedOut) {
     if (!workspace.findChild<QToolButton*>(QStringLiteral("pdmConnectButton"))) {
         GTEST_SKIP() << "built without PDM";
@@ -370,6 +455,7 @@ TEST_F(DesktopAssistantFilesTest, FilesOfAVaultHaveToBeCheckedOut) {
     };
     write("a.step", "from the vault");
     write("a.SPARK", "from the vault");
+    Allow({folder.path()}, true);
     write(".spark3d-pdm.json", R"({"name": "Shop", "files": {"1": {"path": "a.step"}, "2": {"path": "a.SPARK"}}})");
     EXPECT_NE(Refusal("export_model", {{"file", Path("a.step")}, {"replace", true}}).find("vault"), std::string::npos);
     EXPECT_NE(Refusal("save_document", {{"file", Path("a.SPARK")}, {"replace", true}}).find("vault"), std::string::npos);

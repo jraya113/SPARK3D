@@ -64,13 +64,13 @@ const char* const kShowSchema =
 const char* const kSaveSchema =
     R"({"type": "object", "required": [], "properties": {
   "file": {"type": "string", "description": "Whole path of the new file, or only a name to put it beside the document, or into the Documents folder when it has no file yet. SPARK3D adds the ending. Left out: the file that the document has"},
-  "replace": {"type": "boolean", "description": "Replace another file that is there already. Only when the person wants that"}}})";
+  "replace": {"type": "boolean", "description": "Replace another file that is there already. Only when the person wants that. They can forbid it"}}})";
 
 const char* const kExportSchema =
     R"({"type": "object", "required": ["file"], "properties": {
   "file": {"type": "string", "description": "Whole path, or only a name to put it beside the document. The ending decides about the format: .step, .iges, .brep, .stl, .3mf, .obj, .ply or .glb"},
   "bodies": {"type": "array", "items": {"type": "string"}, "description": "IDs of the bodies to export. All when left out"},
-  "replace": {"type": "boolean", "description": "Replace a file that is there already. Only when the person wants that"}}})";
+  "replace": {"type": "boolean", "description": "Replace a file that is there already. Only when the person wants that. They can forbid it"}}})";
 
 const char* const kMakeSchema =
     R"({"type": "object", "required": [], "properties": {
@@ -101,7 +101,7 @@ const char* const kDrawingFileSchema =
     R"({"type": "object", "required": ["file"], "properties": {
   "file": {"type": "string", "description": "Whole path, or only a name to put it beside the document. The ending decides about the format: .pdf, .dxf or .dwg"},
   "sheet": {"type": "integer", "description": "1 for the first one. When left out, a PDF file gets all sheets, and the others the one that is shown"},
-  "replace": {"type": "boolean", "description": "Replace a file that is there already. Only when the person wants that"}}})";
+  "replace": {"type": "boolean", "description": "Replace a file that is there already. Only when the person wants that. They can forbid it"}}})";
 
 QString Tr(const char* text) {
     return DesktopWorkspace::tr(text);
@@ -316,11 +316,14 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
                                                                                      : QString();
         return near.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) : QFileInfo(near).absolutePath();
     };
-    const auto save = [w, folderOf](const QJsonObject& input) {
+    // Starts empty each time that the connection is turned on.
+    const auto limits = std::make_shared<FileLimits>();
+    const auto save = [w, folderOf, limits](const QJsonObject& input) {
         if (const QString busy = w->BusyReason(); !busy.isEmpty()) {
             return Failed(busy);
         }
         QString file = w->documentPath_;
+        bool isOther = false;
         if (input.contains("file")) {
             const auto wanted = WantedFile(input["file"].toString(), w->documentPath_, folderOf());
             if (!wanted.error.isEmpty()) {
@@ -329,10 +332,9 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             // The own file can still have an old ending.
             const bool isOwn = !file.isEmpty() && QDir::cleanPath(QDir::fromNativeSeparators(file)) == wanted.file;
             file = isOwn ? file : WithEndingOfNew(wanted.file, w->KindOfFile());
-            if (QDir::cleanPath(QDir::fromNativeSeparators(w->documentPath_)) != file && !isOwn) {
-                if (const QString reason = WhyNotReplace(file, input); !reason.isEmpty()) {
-                    return Failed(reason);
-                }
+            isOther = !isOwn && QDir::cleanPath(QDir::fromNativeSeparators(w->documentPath_)) != file;
+            if (const QString reason = isOther ? limits->WhyNot(file, input, folderOf()) : QString(); !reason.isEmpty()) {
+                return Failed(reason);
             }
         }
         if (file.isEmpty()) {
@@ -344,14 +346,18 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         if (const QString reason = WhyNotInVault(file); !reason.isEmpty()) {
             return Failed(reason);
         }
+        const bool isMade = isOther || limits->IsMade(file);
         if (const QString reason = w->WriteDocument(file); !reason.isEmpty()) {
             return Failed(reason);
+        }
+        if (isMade) {
+            limits->Remember(file);
         }
         auto answer = About(file);
         answer["kind"] = NameOf(w->KindOfFile());
         return Done(answer);
     };
-    const auto exportModel = [w, folderOf](const QJsonObject& input) {
+    const auto exportModel = [w, folderOf, limits](const QJsonObject& input) {
         if (const QString busy = w->BusyReason(); !busy.isEmpty()) {
             return Failed(busy);
         }
@@ -384,13 +390,14 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
                 "The name has to end in .step, .iges, .brep, .stl, .3mf, .obj, .ply or .glb. Use save_document for SPARK3D's own files and export_drawing for .pdf, .dxf and .dwg"));
         }
 #endif
-        if (const QString reason = WhyNotReplace(wanted.file, input); !reason.isEmpty()) {
+        if (const QString reason = limits->WhyNot(wanted.file, input, folderOf()); !reason.isEmpty()) {
             return Failed(reason);
         }
         const auto written = w->WriteBodies(wanted.file, bodies);
         if (!written) {
             return Failed(QString::fromStdString(written.error));
         }
+        limits->Remember(wanted.file);
         auto answer = About(wanted.file);
         answer["bodies"] = static_cast<int>((bodies.empty() ? known.size() : bodies.size()) - written.value.size());
         if (!written.value.empty()) {
@@ -685,7 +692,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             return ToolAnswer{true, Problems(composed.sheets).join(QLatin1Char('\n')).toStdString(), png.toBase64().toStdString()};
         });
     };
-    const auto exportDrawing = [w, host, compose, folderOf](const QJsonObject& input) {
+    const auto exportDrawing = [w, host, compose, folderOf, limits](const QJsonObject& input) {
         return Repeat(host, [&]() -> std::optional<ToolAnswer> {
             if (const QString busy = w->BusyReason(); !busy.isEmpty()) {
                 return Failed(busy);
@@ -705,7 +712,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             if (isDwg && program.empty()) {
                 return Failed(Tr("DWG files cannot be written on this device. Export the sheet as DXF instead"));
             }
-            if (const QString reason = WhyNotReplace(file, input); !reason.isEmpty()) {
+            if (const QString reason = limits->WhyNot(file, input, folderOf()); !reason.isEmpty()) {
                 return Failed(reason);
             }
             const auto composed = compose(isPdf && !input.contains("sheet") ? std::nullopt : std::optional(input["sheet"].toInt()));
@@ -723,6 +730,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             if (!written) {
                 return Failed(QString::fromStdString(written.error));
             }
+            limits->Remember(file);
             QStringList warnings = Problems(composed.sheets);
             if (!isPdf && !composed.sheets.front().pictures.empty()) {
                 warnings << Tr("Pictures and shaded faces were left out, because this format cannot hold them");

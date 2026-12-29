@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Folders for AI programs**: An AI program that is connected through AI Assistant can only write beside the open document, in Documents when it has no file yet, and in folders that you add in the AI Assistant window. It cannot replace files that it did not make, unless you allow it there.
 - **Stop button for AI programs**: While AI Assistant is on, the status bar shows which AI program is connected and whether it is working. Stop ends what it is doing, and it can change nothing until you click Continue. It also understands "this face", because it can ask what you have selected.
 - **Places for command panels**: A command panel can lie over the 3D view, dock at its left or right side, or be a window of its own, also on another monitor. The next panels open in the same place.
 - **Snaps in sketches**: The pointer also snaps to quadrants, crossings and edges of the model, and each kind of place has its own switch. Project Geometry takes a whole face at once.

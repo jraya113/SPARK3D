@@ -3,6 +3,7 @@
 #include "assistant_badge.hpp"
 #include "assistant_connection.hpp"
 #include "assistant_files.hpp"
+#include "assistant_folders.hpp"
 #include "assistant_selection.hpp"
 #include "parameter_dialog.hpp"
 #include "settings.hpp"
@@ -89,7 +90,7 @@ void DesktopWorkspace::OnShowAssistant() {
     assistantWindow_ = window;
     window->setObjectName(QStringLiteral("assistantDialog"));
     window->setWindowTitle(tr("AI Assistant"));
-    window->resize(560, 520);
+    window->resize(560, 640);
     auto* layout = new QVBoxLayout(window);
 
     auto* intro = new QLabel(tr("An AI program on this computer, such as Claude, can look at the open part, build features, "
@@ -124,6 +125,7 @@ void DesktopWorkspace::OnShowAssistant() {
     start->setChecked(Settings().value(kStartSetting, false).toBool());
     form->addRow(QString(), start);
     layout->addLayout(form);
+    layout->addWidget(new AssistantFolders(window));
 
     auto* message = new QLabel(window);
     message->setObjectName(QStringLiteral("assistantMessage"));
