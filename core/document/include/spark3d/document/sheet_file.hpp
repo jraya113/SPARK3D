@@ -12,7 +12,7 @@
 namespace spark3d::document {
 
 /// The version that this program writes. Raise it when an older program could misread a new file.
-inline constexpr int kSheetFileVersion = 1;
+inline constexpr int kSheetFileVersion = 2;
 
 struct SheetFile {
     /// What the drawing shows, by the number that its views have for it. Like ComponentFileName. Beside

@@ -16,7 +16,7 @@
 namespace spark3d::document {
 
 /// The version that this program writes. Raise it when an older program could misread a new file.
-inline constexpr int kPresentationFileVersion = 1;
+inline constexpr int kPresentationFileVersion = 2;
 
 /// The record of a session that holds the views while a presentation is open, see AllowOnlyRecord.
 inline constexpr std::string_view kPresentationRecord = "presentation";

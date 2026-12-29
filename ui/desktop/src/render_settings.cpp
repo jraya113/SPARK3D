@@ -1,3 +1,4 @@
+#include "document_address.hpp"
 #include "render_settings.hpp"
 
 #include "picked_file.hpp"
@@ -28,7 +29,7 @@ QString Beside(const QString& document, const QString& file) {
     if (document.isEmpty() || file.isEmpty()) {
         return {};
     }
-    const QString place = QFileInfo(document).absoluteDir().relativeFilePath(file);
+    const QString place = QDir(FolderWith(document)).relativeFilePath(file);
     const bool below = QDir::isRelativePath(place) && !place.startsWith(QLatin1String("..")) && !place.contains(QLatin1Char(':'));
     return below ? place : QString();
 }
@@ -39,7 +40,7 @@ QString FromBeside(const QString& document, const QString& place) {
     if (place.isEmpty() || !QDir::isRelativePath(clean) || clean.startsWith(QLatin1String("..")) || clean.contains(QLatin1Char(':'))) {
         return {};
     }
-    return QFileInfo(document).absoluteDir().absoluteFilePath(clean);
+    return QDir(FolderWith(document)).absoluteFilePath(clean);
 }
 
 template <typename Choice>

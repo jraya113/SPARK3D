@@ -5,7 +5,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/package/json_numbers.hpp"
-#include "spark3d/package/package.hpp"
+#include "spark3d/package/json_texts.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -150,28 +150,25 @@ kernel::Result<bool> SavePresentation(const PresentationFile& presentation, cons
     try {
         const json j{{"format", kFormatName},
                      {"version", kPresentationFileVersion},
-                     {"model", NameFrom(std::filesystem::absolute(path).parent_path(), presentation.model)},
+                     {"model", NameFrom(path, presentation.model)},
                      {"shown", presentation.shown},
                      {"views", ToJson(presentation.views)},
-                     {"properties", presentation.properties}};
+                     {"properties", package::ValuesFor<json>(presentation.properties)}};
         text = j.dump(1);
     } catch (const std::exception& ex) { // Text that is not UTF-8
         return Out::Failure(std::string("Cannot save: ") + ex.what());
     }
-    const package::Entry entry{std::string(package::kPresentationEntry), std::move(text)};
-    const auto bytes = package::Write({&entry, 1});
-    return bytes ? WriteBytes(path, *bytes, "presentation") : Out::Failure("The presentation is too large to save");
+    return SaveEntries(path, package::Kind::Presentation,
+                       {{std::string(package::kPresentationEntry), std::move(text), kPresentationFileVersion}}, "presentation");
 }
 
 kernel::Result<PresentationFile> LoadPresentation(const std::filesystem::path& path) {
     using Out = kernel::Result<PresentationFile>;
-    const auto bytes = ReadBytes(path);
-    if (!bytes) {
-        return Out::Failure(bytes.error);
+    const auto opened = OpenEntries(path, package::kPresentationEntry, "presentation");
+    if (!opened) {
+        return Out::Failure(opened.error);
     }
-    const auto package = package::Reader::Open(bytes.value);
-    const auto text = package ? package->Read(package::kPresentationEntry) : std::nullopt;
-    const json j = json::parse(text.value_or(std::string()), nullptr, false);
+    const json j = json::parse(opened.value.text, nullptr, false);
     if (!j.is_object() || j.value("format", json()) != kFormatName) {
         return Out::Failure("This file is not a SPARK3D presentation, or it is damaged");
     }
@@ -186,7 +183,7 @@ kernel::Result<PresentationFile> LoadPresentation(const std::filesystem::path& p
         if (!out.views.Find(out.shown)) {
             out.shown = out.views.views.front().id;
         }
-        out.properties = j.at("properties").get<std::map<std::string, std::string>>();
+        out.properties = package::TextsFrom(j.at("properties"));
         return Out::Success(std::move(out));
     } catch (const std::exception& ex) {
         return Out::Failure(std::string("The presentation is damaged: ") + ex.what());

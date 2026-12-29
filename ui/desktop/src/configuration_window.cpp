@@ -1,6 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "file_dialogs.hpp"
+#include "own_files.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -496,7 +498,7 @@ void DesktopWorkspace::OnShowConfigurations() {
         build(tr("Building every configuration..."), [](const auto&, const auto&) { return QString(); });
     });
     const auto exportTo = [&](const QString& ending) {
-        const QString folder = files::ExistingDirectory(&dialog, tr("Export All"), QFileInfo(documentPath_).path());
+        const QString folder = files::ExistingDirectory(&dialog, tr("Export All"), FolderWith(documentPath_));
         if (folder.isEmpty()) {
             return;
         }
@@ -528,7 +530,7 @@ void DesktopWorkspace::OnShowConfigurations() {
                     }
                 }
                 state.configurations = {};
-                file.replace_extension(document::EndingFor(state));
+                file.replace_extension(package::kEnding);
                 written = document::SaveDocument(state, file);
             }
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -556,7 +558,7 @@ void DesktopWorkspace::OnShowConfigurations() {
 
     const QString kinds = document::CanUseExcelFiles() ? tr("Spreadsheets (*.xlsx *.csv)") : tr("CSV Files (*.csv)");
     connect(read, &QPushButton::clicked, &dialog, [&]() {
-        const QString file = files::OpenFileName(&dialog, tr("Read Spreadsheet"), QFileInfo(documentPath_).path(), kinds);
+        const QString file = files::OpenFileName(&dialog, tr("Read Spreadsheet"), FolderWith(documentPath_), kinds);
         if (file.isEmpty()) {
             return;
         }
@@ -569,7 +571,7 @@ void DesktopWorkspace::OnShowConfigurations() {
         changed(session_.SetConfigurations(found.value));
     });
     connect(save, &QPushButton::clicked, &dialog, [&]() {
-        files::Dialog files(&dialog, tr("Save as Spreadsheet"), QFileInfo(documentPath_).path(),
+        files::Dialog files(&dialog, tr("Save as Spreadsheet"), FolderWith(documentPath_),
                             document::CanUseExcelFiles() ? tr("Excel Files (*.xlsx);;CSV Files (*.csv)") : tr("CSV Files (*.csv)"));
         files.setAcceptMode(QFileDialog::AcceptSave);
         const QString usual = document::CanUseExcelFiles() ? QStringLiteral("xlsx") : QStringLiteral("csv");

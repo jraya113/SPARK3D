@@ -44,7 +44,8 @@ public:
     PickedFile(const QString& file, bool direct);
 
     /// The path for the core. It has the same file name as the picked file, and is valid for as
-    /// long as this object. When the file could not be read, nothing exists there.
+    /// long as this object, or as long as the program runs for a file of SPARK3D. When the file could not be read,
+    /// nothing exists there.
     [[nodiscard]] const QString& ReadablePath() const noexcept { return path_; }
 
     /// Why the copy for the core could not be made, or empty.

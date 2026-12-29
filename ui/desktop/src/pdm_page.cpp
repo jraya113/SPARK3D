@@ -83,21 +83,15 @@ QString StateText(State state) { return Q(NameOf(state)); }
 
 /// What a file is. Other programs' files go by the ending of their name.
 QString TypeText(const FileInfo& file) {
-    const auto kind = package::OwnFileOf(file.name);
-    if (kind == package::OwnFile::Drawing) {
-        return PdmPage::tr("Drawing");
+    switch (services::pdm::KindOf(file)) {
+    case package::OwnFile::Drawing: return PdmPage::tr("Drawing");
+    case package::OwnFile::Presentation: return PdmPage::tr("Presentation");
+    case package::OwnFile::Assembly: return PdmPage::tr("Assembly");
+    case package::OwnFile::None: break;
+    default: return PdmPage::tr("Part");
     }
-    if (kind == package::OwnFile::Presentation) {
-        return PdmPage::tr("Presentation");
-    }
-    if (!package::IsModel(kind)) {
-        const QString ending = QFileInfo(Q(file.name)).suffix();
-        return ending.isEmpty() ? PdmPage::tr("File") : ending.toUpper();
-    }
-    // Files that an older version stored do not say what they are, but the vault knows whether they use models.
-    const auto type = file.properties.find(kTypeProperty);
-    const bool isAssembly = type != file.properties.end() ? type->second == kAssemblyType : kind == package::OwnFile::Assembly || file.usesModels;
-    return isAssembly ? PdmPage::tr("Assembly") : PdmPage::tr("Part");
+    const QString ending = QFileInfo(Q(file.name)).suffix();
+    return ending.isEmpty() ? PdmPage::tr("File") : ending.toUpper();
 }
 
 QString HereText(LocalState state) {
@@ -1198,7 +1192,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::UndoCheckOut:
         return MayEdit() && all([&](const Row* row) { return isMine(row) || (me_.role == Role::Administrator && !row->file.checkedOutBy.empty()); });
     case PdmCommand::Open: return one && !deleted;
-    case PdmCommand::Place: return one && !deleted && package::IsModel(package::OwnFileOf(selected.front()->file.name));
+    case PdmCommand::Place: return one && !deleted && package::IsModel(services::pdm::KindOf(selected.front()->file));
     case PdmCommand::ToInWork: return mayMove(State::InWork);
     case PdmCommand::ToReview: return mayMove(State::InReview);
     case PdmCommand::Release: return mayMove(State::Released);
@@ -1885,7 +1879,8 @@ bool PdmPage::SaveNew(QWidget* parent) {
         }
         const std::string place = placeOf(name, folder).toStdString();
         // Other files can still ask for the old name, and would then find the new file.
-        const std::vector<std::string> names{place, package::OldNameOf(place)};
+        auto names = package::OldNamesOf(place);
+        names.insert(names.begin(), place);
         for (const auto& each : names) {
             if (QFileInfo::exists(HerePath(each))) {
                 return tr("%1 is there already. Choose another name.").arg(Q(each));

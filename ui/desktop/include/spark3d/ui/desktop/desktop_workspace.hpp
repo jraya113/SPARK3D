@@ -875,6 +875,8 @@ private:
     [[nodiscard]] document::Animation CurrentAnimation() const;
     bool StoreAnimation(const document::Animation& animation);
     // --- Several documents ---
+    /// What can be done with a file that holds more than one of them
+    class FileContents;
     struct OpenDocument;
     void BuildDocumentTabs();
     std::shared_ptr<OpenDocument> AddDocumentTab();

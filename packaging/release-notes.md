@@ -2,8 +2,8 @@
 
 ## Before you update
 
-- **Update all your computers, tablets and phones together.** v0.8.0-review.11 refuses drawings whose views show only some bodies of a model, and may not be able to change parts in which one size of a sketch follows another. SPARK3D up to v0.8.0-review.10 can't open any file that this version saves.
-- **Files have new endings since v0.8.0-review.11**: `.SPARK` for parts, `.SPARKS` for assemblies, `.SPARKD` for drawings and `.SPARKP` for presentations. Your old files still open. SPARK3D then renames them to the new ending, and assemblies and drawings that use them still find them. Files in a PDM vault and read-only files keep their names.
+- **Update all your computers, tablets and phones together.** Older versions of SPARK3D can't open any file that this version saves.
+- **All files now end in `.SPARK`**: parts, assemblies, drawings and presentations. Your old files still open. SPARK3D gives them the new ending when it can, and assemblies and drawings that use them still find them. If two files would get the same name, the kind is added, such as `Bracket Drawing.SPARK`. Files in a Spark Vault and read-only files keep their names.
 - **Keep a copy of your old files** if you may want to go back to an older version.
 
 ## Install
@@ -15,17 +15,19 @@
   - Without installing: extract `SPARK3D-{TAG}-windows-x64.zip` to a folder of your own and start `SPARK3D.exe`.
 - **Linux (x64)**: On Ubuntu 24.04 or newer, or Linux Mint 22 or newer, run `sudo apt install ./SPARK3D-{TAG}-linux-x64.deb` in the folder of the file. On other systems, extract the `.tar.gz` file and start `bin/SPARK3D`.
 - **Android 9 or newer (64-bit tablets and phones)**: Open `SPARK3D-{TAG}-android-arm64.apk` on the device and allow the installation.
-  - Remove an older SPARK3D app first, because Android does not install this one over it. **That deletes the models that are only inside the app**, so save them to another place first: export them or check them in to your PDM vault.
+  - Remove an older SPARK3D app first, because Android does not install this one over it. **That deletes the models that are only inside the app**, so save them to another place first: export them or check them in to your vault.
   - On phones, SPARK3D only shows models and drawings.
 
 ## New since v0.8.0-review.11
 
+- **One file for a whole project**: an assembly, its parts, drawings and presentations can be in one `.SPARK` file. Every part in it stays editable and has its own revision.
+- **Assemblies stay as you saved them**: they keep copies of the parts that they link, and take over changes when you click Update Parts.
 - **Sketches**: more places to snap to, each with its own switch. A size can follow another one, lines show by their color whether they can still move, and Project Geometry takes a whole face.
 - **Command panels** can lie over the 3D view, dock at its side or be a window of their own, also on another monitor.
 - **Drawings** can show only some bodies of a model, so that each piece of a frame gets its own sheet.
 - **AI programs** such as Google Antigravity can save, export and make drawings, not only model.
-- **PDM**: Save puts new documents straight into the vault, and the PDM tab shows where files are on the computer.
-- **Tablets**: sizes can be linked by tapping, panels no longer disappear, the first number after a double-tap counts, and the PDM buttons explain themselves.
+- **Spark Vault**: Save puts new documents straight into the vault, and the Spark Vault tab shows where files are on the computer.
+- **Tablets**: sizes can be linked by tapping, panels no longer disappear, the first number after a double-tap counts, and the Spark Vault buttons explain themselves.
 - **Logo**: finer sparks, and a new small icon.
 
 ## Good to know

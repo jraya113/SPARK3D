@@ -3,10 +3,11 @@
 #include "content_hash.hpp"
 #include "part_counts.hpp"
 
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/linked_file.hpp"
-#include "spark3d/package/package.hpp"
+#include "spark3d/package/revisions.hpp"
 
 #include <QDateTime>
 #include <QFile>
@@ -17,7 +18,6 @@
 
 #include <algorithm>
 #include <set>
-#include <string_view>
 #include <system_error>
 
 namespace spark3d::services::pdm {
@@ -28,7 +28,6 @@ using json = nlohmann::json;
 namespace {
 
 constexpr const char* kIndexFile = ".spark3d-pdm.json";
-constexpr std::string_view kLibraryPart = "library:"; // Standard parts, which have no file
 
 std::string Utf8(const fs::path& path) {
     const auto text = path.generic_u8string();
@@ -101,97 +100,12 @@ std::string TextIn(const json& object, const char* name) {
     return found != object.end() && found->is_string() ? found->get<std::string>() : std::string();
 }
 
-std::optional<std::string> EntryText(const std::string& bytes, std::string_view entry) {
-    const auto package = package::Reader::Open(bytes);
-    return package ? package->Read(entry) : std::nullopt;
-}
-
 bool IsInside(const fs::path& path, const fs::path& folder) {
     const fs::path relative = path.lexically_relative(folder);
     return !relative.empty() && *relative.begin() != fs::path("..");
 }
 
 } // namespace
-
-ModelFacts ReadFacts(const fs::path& path) {
-    ModelFacts facts;
-    const auto kind = package::OwnFileAt(path);
-    const bool isPresentation = kind == package::OwnFile::Presentation;
-    const bool isDrawing = kind == package::OwnFile::Drawing;
-    if (kind == package::OwnFile::None) {
-        return facts;
-    }
-    QFile file(Name(path));
-    if (!file.open(QIODevice::ReadOnly)) {
-        throw VaultError(Utf8(path) + " cannot be read. " + file.errorString().toStdString());
-    }
-    std::string error;
-    const std::string bytes = file.readAll().toStdString();
-    const auto text = isPresentation ? EntryText(bytes, package::kPresentationEntry)
-                      : isDrawing    ? EntryText(bytes, package::kDrawingEntry)
-                                     : package::DocumentText(bytes, error);
-    const json document = text ? json::parse(*text, nullptr, false) : json();
-    if (!document.is_object()) {
-        throw VaultError(Utf8(path) + " is damaged. Save it again before you put it into the vault.");
-    }
-    std::set<std::string> uses;
-    bool isAssembly = false;
-    if (const std::string model = TextIn(document, "model"); isPresentation && !model.empty()) {
-        uses.insert(model);
-    }
-    if (const auto models = document.find("models"); isDrawing && models != document.end() && models->is_array()) {
-        for (const auto& model : *models) {
-            if (const std::string name = TextIn(model, "file"); !name.empty()) {
-                uses.insert(name);
-            }
-        }
-    }
-    if (const auto features = document.find("features"); features != document.end() && features->is_array()) {
-        for (const auto& feature : *features) {
-            const std::string part = TextIn(feature, "component");
-            isAssembly = isAssembly || TextIn(feature, "type") == "Component";
-            if (!part.empty() && !part.starts_with(kLibraryPart)) {
-                uses.insert(part);
-            }
-        }
-    }
-    if (const auto properties = document.find("properties"); properties != document.end()) {
-        if (const std::string sheet = TextIn(*properties, "parameterSheet"); !sheet.empty()) {
-            uses.insert(sheet);
-        }
-        isAssembly = isAssembly || !TextIn(*properties, "assembly").empty(); // One that has no parts yet
-        const json render = json::parse(TextIn(*properties, "render"), nullptr, false);
-        if (const std::string photo = TextIn(render, "photo"); !photo.empty()) {
-            uses.insert(photo);
-        }
-        const auto add = [&facts](const char* name, const std::string& value) {
-            if (!value.empty()) {
-                facts.properties[name] = value;
-            }
-        };
-        add("Material", TextIn(*properties, "material"));
-        const json drawing = json::parse(TextIn(*properties, "drawing"), nullptr, false);
-        if (drawing.is_object() && drawing.contains("titleBlock")) {
-            add("Title", TextIn(drawing["titleBlock"], "title"));
-            add("Part number", TextIn(drawing["titleBlock"], "number"));
-        }
-    }
-    if (!isPresentation && !isDrawing) {
-        facts.properties[kTypeProperty] = isAssembly ? kAssemblyType : kPartType;
-    }
-    facts.uses.assign(uses.begin(), uses.end());
-    for (auto& [part, count] : CountParts(document)) {
-        if (part.starts_with(kLibraryPart)) {
-            facts.standardParts.emplace(part, count);
-        } else if (uses.contains(part)) {
-            facts.counts.emplace(part, count);
-        }
-    }
-    for (const auto& use : uses) {
-        facts.counts.try_emplace(use, 0);
-    }
-    return facts;
-}
 
 Workspace::Workspace(VaultClient& client, const VaultClient::About& vault, const fs::path& root, std::string computer)
     : client_(client), vault_(vault), root_(root), computer_(std::move(computer)) {
@@ -217,7 +131,7 @@ void Workspace::Load() {
         for (const auto& [id, saved] : index.at("files").items()) {
             entries_[std::stoll(id)] = {saved.at("path").get<std::string>(), package::WholeNumber(saved.at("version")), saved.at("content").get<std::string>(),
                                         saved.at("checkedOut").get<bool>(), package::WholeNumber<std::int64_t>(saved.at("time")),
-                                        package::WholeNumber<std::int64_t>(saved.at("size")), saved.at("seen").get<std::string>()};
+                                        package::WholeNumber<std::int64_t>(saved.at("size")), saved.at("seen").get<std::string>(), TextIn(saved, "marked")};
         }
     } catch (const VaultError&) {
         throw;
@@ -231,6 +145,9 @@ void Workspace::Save() const {
     for (const auto& [id, entry] : entries_) {
         files[std::to_string(id)] = {{"path", entry.path},         {"version", entry.version},  {"content", entry.content}, {"checkedOut", entry.checkedOut},
                                      {"time", entry.seenTime}, {"size", entry.seenSize}, {"seen", entry.seenContent}};
+        if (!entry.marked.empty()) {
+            files[std::to_string(id)]["marked"] = entry.marked;
+        }
     }
     const std::string text = json{{"vault", vault_.id}, {"name", vault_.name}, {"files", files}}.dump(1);
     QSaveFile file(Name(root_ / kIndexFile));
@@ -298,9 +215,10 @@ std::string Workspace::ContentOf(const fs::path& file, Entry* entry) {
     if (!info.exists()) {
         return {};
     }
+    const auto known = [entry](const std::string& content) { return entry && content == entry->marked ? entry->content : content; };
     const std::int64_t time = info.lastModified().toMSecsSinceEpoch();
     if (entry && entry->seenTime == time && entry->seenSize == info.size() && !entry->seenContent.empty()) {
-        return entry->seenContent;
+        return known(entry->seenContent);
     }
     const std::string content = HashOf(file);
     // A file that was changed a moment ago could change again within the same tick of the clock.
@@ -309,7 +227,7 @@ std::string Workspace::ContentOf(const fs::path& file, Entry* entry) {
         entry->seenSize = info.size();
         entry->seenContent = content;
     }
-    return content;
+    return known(content);
 }
 
 bool Workspace::IsMine(const FileInfo& file) const {
@@ -350,7 +268,7 @@ void Workspace::Report(const std::string& file, int number, int count) const {
 void Workspace::Track(Id file, const std::string& path, int version, const std::string& content, bool checkedOut) {
     std::erase_if(entries_, [&](const auto& other) { return other.first != file && KeyOf(other.second.path) == KeyOf(path); });
     auto& entry = entries_[file];
-    entry = {path, version, content, checkedOut, 0, -1, {}};
+    entry = {path, version, content, checkedOut, 0, -1, {}, entry.content == content ? entry.marked : std::string()};
     SetWritable(PathOf(path), checkedOut);
 }
 
@@ -475,10 +393,29 @@ Workspace::Fetched Workspace::CheckOut(const std::vector<Id>& files) {
         SetWritable(PathOf(entry.path), true);
         if (changed.contains(file)) {
             std::erase(result.kept, entry.path);
+        } else {
+            NoteReleased(file, entry);
         }
     }
     Save();
     return result;
+}
+
+void Workspace::NoteReleased(Id file, Entry& entry) {
+    const fs::path path = PathOf(entry.path);
+    if (package::OwnFileAt(path) == package::OwnFile::None) {
+        return;
+    }
+    const auto versions = client_.Details(file).versions;
+    const auto version = std::ranges::find(versions, entry.version, &VersionInfo::number);
+    if (version == versions.end() || !version->released || ContentOf(path, &entry) != entry.content) {
+        return;
+    }
+    // When it cannot be noted, as in a file from before there were packages, the parts keep the revisions that they have.
+    if (package::Release(path, version->revision).empty()) {
+        entry.marked = HashOf(path);
+        entry.seenContent.clear();
+    }
 }
 
 Workspace::Fetched Workspace::UndoCheckOut(const std::vector<Id>& files) {
@@ -610,6 +547,9 @@ std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const 
         CommitItem item = ItemFor(path, file.path);
         item.file = file.id;
         item.baseVersion = entry->second.version;
+        if (item.content == entry->second.marked) {
+            item.content = entry->second.content;
+        }
         const bool changed = item.content != file.content;
         versions.push_back(file.version + (changed ? 1 : 0));
         if (!changed && unchanged) {

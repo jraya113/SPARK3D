@@ -219,7 +219,7 @@ TEST_F(DesktopBrowserTest, TheHomePageStartsEveryKindOfDocument) {
     EXPECT_TRUE(session.ListFeatures().empty());
 
     // It is still an assembly after saving and opening it.
-    const QString file = folder.filePath(QStringLiteral("frame.SPARKS"));
+    const QString file = folder.filePath(QStringLiteral("frame.SPARK"));
     PickFile(file);
     Run("file.save_as");
     Run("file.new");

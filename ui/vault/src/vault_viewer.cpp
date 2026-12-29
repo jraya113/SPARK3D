@@ -52,13 +52,13 @@ QString KnownKey(const ServerAddress& address) {
 }
 
 /// What the viewer can show. Anything else stays in the list, but cannot be opened.
-bool CanShow(const QString& name) {
+bool CanShow(const FileInfo& file) {
     static const QStringList kEndings{QStringLiteral("step"), QStringLiteral("stp"),
                                       QStringLiteral("iges"),    QStringLiteral("igs"),         QStringLiteral("brep"), QStringLiteral("stl"),
                                       QStringLiteral("3mf"),     QStringLiteral("obj"),         QStringLiteral("ply"),  QStringLiteral("gltf"),
                                       QStringLiteral("glb")};
-    const auto kind = package::OwnFileOf(name.toStdString());
-    return package::IsModel(kind) || kind == package::OwnFile::Drawing || kEndings.contains(QFileInfo(name).suffix().toLower());
+    const auto kind = services::pdm::KindOf(file);
+    return package::IsModel(kind) || kind == package::OwnFile::Drawing || kEndings.contains(QFileInfo(Q(file.name)).suffix().toLower());
 }
 
 } // namespace
@@ -309,7 +309,7 @@ QVariantList VaultViewer::Entries() const {
         const QString name = Q(file.name);
         entries << QVariantMap{{QStringLiteral("id"), QVariant::fromValue<qint64>(file.id)}, {QStringLiteral("name"), name},
                                {QStringLiteral("folder"), false}, {QStringLiteral("detail"), detail.join(QStringLiteral("  ·  "))},
-                               {QStringLiteral("canOpen"), CanShow(name)}};
+                               {QStringLiteral("canOpen"), CanShow(file)}};
     }
     return entries;
 }

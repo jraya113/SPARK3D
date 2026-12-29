@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 
@@ -7,6 +8,7 @@
 #include "spark3d/electronics/circuit.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
+#include <QDir>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -256,7 +258,7 @@ void DesktopWorkspace::RecordBoard(document::DocumentState& state, const electro
         const QString file = Text(record.source.file);
         // Only names the file. Nothing looks for it before the user wants an update.
         if (!file.isEmpty() && QDir::isRelativePath(file) && !document.isEmpty()) {
-            record.source.file = QDir::cleanPath(QFileInfo(document).absoluteDir().absoluteFilePath(file)).toStdString();
+            record.source.file = QDir::cleanPath(QDir(FolderWith(document)).absoluteFilePath(file)).toStdString();
         }
     }
     record.device = device;
@@ -289,7 +291,7 @@ void DesktopWorkspace::OnUpdateBoard() {
     const auto document = ToPath(documentPath_.isEmpty() ? QDir::home().filePath(QStringLiteral("unsaved.SPARK")) : documentPath_);
     QString file = source.file.empty() ? QString() : Text(document::LinkedFile(document, source.file));
     if (file.isEmpty() || !QFileInfo::exists(file)) {
-        const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).absolutePath() + QLatin1Char('/');
+        const QString folder = documentPath_.isEmpty() ? QString() : FolderWith(documentPath_) + QLatin1Char('/');
         file = files::OpenFileName(this, tr("Find the Board of This Device"), folder + (file.isEmpty() ? QString() : QFileInfo(file).fileName()),
                                    tr("KiCad Boards (*.kicad_pcb)"));
         if (file.isEmpty()) {

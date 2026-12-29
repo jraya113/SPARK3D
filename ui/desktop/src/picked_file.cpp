@@ -1,5 +1,6 @@
 #include "picked_file.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/sha256.hpp"
 #include "spark3d/ui/files/picked_address.hpp"
 
 #include <QBuffer>
@@ -8,6 +9,8 @@
 #include <QFile>
 #include <QSaveFile>
 #include <QStandardPaths>
+
+#include <map>
 
 namespace spark3d::ui::desktop {
 
@@ -27,6 +30,24 @@ QString PathFor(const QTemporaryDir& folder, const QString& file) {
     const QString name = NameWithEnding(file);
     const QString shown = name.isEmpty() ? QStringLiteral("file") : name;
     return folder.isValid() ? folder.filePath(shown) : QDir::tempPath() + QStringLiteral("/no folder/") + shown;
+}
+
+/// The place for the copy of a file of SPARK3D, always the same one while the program runs. An assembly names the parts
+/// inside its own file by that place, so saving has to use the same one as opening. Empty for all other files.
+QString KeptPathFor(const QString& file) {
+    const QString name = NameWithEnding(file);
+    if (package::OwnFileOf(name.toStdString()) == package::OwnFile::None) {
+        return {};
+    }
+    static std::map<QString, QTemporaryDir> places; // One in all, but tests move the place for temporary files.
+    const QString place = TemporaryPlace();
+    const auto all = places.try_emplace(place, place).first;
+    if (!all->second.isValid()) {
+        places.erase(all); // It may work the next time.
+        return {};
+    }
+    const QString folder = all->second.filePath(QString::fromStdString(package::Sha256(file.toStdString())));
+    return QDir().mkpath(folder) ? folder + QLatin1Char('/') + name : QString();
 }
 
 QString NoFolder(const QString& file, const QTemporaryDir& folder) {
@@ -86,11 +107,14 @@ PickedFile::PickedFile(const QString& file, bool direct) {
         path_ = file;
         return;
     }
-    folder_.emplace(TemporaryPlace());
-    path_ = PathFor(*folder_, file);
-    if (!folder_->isValid()) {
-        error_ = NoFolder(file, *folder_);
-        return;
+    path_ = KeptPathFor(file);
+    if (path_.isEmpty()) {
+        folder_.emplace(TemporaryPlace());
+        path_ = PathFor(*folder_, file);
+        if (!folder_->isValid()) {
+            error_ = NoFolder(file, *folder_);
+            return;
+        }
     }
     picked::File original(file);
     QFile copy(path_);
@@ -112,7 +136,16 @@ kernel::Result<bool> WritePickedFile(
     if (!folder.isValid()) {
         return kernel::Result<bool>::Failure(NoFolder(file, folder).toStdString());
     }
-    const QString path = PathFor(folder, file);
+    const QString kept = KeptPathFor(file);
+    const QString path = kept.isEmpty() ? PathFor(folder, file) : kept;
+    if (package::OwnFileOf(path.toStdString()) == package::OwnFile::Any) {
+        // Saving one document of a file keeps the others, so they have to be there.
+        picked::File before(file);
+        QFile start(path);
+        if (!CopyContents(before, start) || start.size() == 0) {
+            start.remove();
+        }
+    }
     auto written = write(ToPath(path));
     if (!written) {
         return written;

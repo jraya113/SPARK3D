@@ -58,6 +58,9 @@ add_library(spark3d_drawing STATIC
     src/title_block_dxf.cpp
     src/vec.hpp
     src/view_geometry.cpp
+    src/view_print.cpp
+    src/view_print.hpp
+    src/view_store.cpp
     src/worker.cpp
     src/worker.hpp
 )

@@ -1,7 +1,9 @@
 // Bodies, sketches and parameters that come from another document and follow it.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "feature_form.hpp"
+#include "file_contents.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "own_files.hpp"
@@ -72,8 +74,7 @@ std::optional<FeatureNode> DesktopWorkspace::SelectedDerived() const {
 }
 
 void DesktopWorkspace::OnDerive() {
-    const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).absolutePath();
-    const QString chosen = files::OpenFileName(this, tr("Derive"), folder, ModelFilter());
+    const QString chosen = FileContents(*this).AskForModel(tr("Derive"), documentPath_);
     if (chosen.isEmpty()) {
         return;
     }

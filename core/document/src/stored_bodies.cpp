@@ -1,5 +1,6 @@
 #include "stored_bodies.hpp"
 
+#include "shape_signatures.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/package/json_numbers.hpp"
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <exception>
+#include <numeric>
 #include <stdexcept>
 #include <utility>
 
@@ -19,19 +21,28 @@ namespace {
 using nlohmann::json;
 
 /// Raise it when an older program could misread the entries. It then builds the bodies itself.
-constexpr int kVersion = 1;
+constexpr int kVersion = 2;
+/// Files before version 2 know the faces and edges only by their order.
+constexpr int kWithSignatures = 2;
 /// Threads that were cut before are built again, because many of them were drawn wrong.
 constexpr int kThreads = 2;
 constexpr const char* kFolder = "shapes/";
 constexpr std::array kRoles{"generated", "modified", "split"}; // In the order of TopoRole
 
+/// `signatures` are those of the same shape in the file that it came from, or null.
 template <typename Ref>
-json ToJson(const std::vector<Ref>& refs) {
+json ToJson(const std::vector<Ref>& refs, const json& signatures) {
     json out = json::array();
     for (const auto& ref : refs) {
+        const auto index = out.size();
         json item{{"id", ref.id}, {"from", ref.sourceFeatureId}, {"role", kRoles.at(static_cast<std::size_t>(ref.role))}};
         if (!ref.parentId.empty()) {
             item["parent"] = ref.parentId;
+        }
+        item["mapIndex"] = index;
+        json signature = signatures.is_array() ? signatures.at(index) : SignatureOf(ref.info);
+        if (!signature.is_null()) {
+            item["sig"] = std::move(signature);
         }
         out.push_back(std::move(item));
     }
@@ -39,13 +50,20 @@ json ToJson(const std::vector<Ref>& refs) {
 }
 
 template <typename Ref>
-void TakeNames(std::vector<Ref>& refs, const json& names, std::set<std::string>& usedIds) {
-    if (names.size() != refs.size()) {
+void TakeNames(std::vector<Ref>& refs, const json& names, bool hasSignatures, std::set<std::string>& usedIds) {
+    std::vector<std::size_t> places;
+    if (hasSignatures) {
+        places = MatchSignatures(names, refs);
+    } else {
+        places.resize(names.size());
+        std::iota(places.begin(), places.end(), std::size_t{0});
+    }
+    if (names.size() != refs.size() || places.size() != refs.size()) {
         throw std::runtime_error("the shape has other faces or edges");
     }
     for (std::size_t i = 0; i < refs.size(); ++i) {
         const json& item = names.at(i);
-        Ref& ref = refs[i];
+        Ref& ref = refs[places[i]];
         ref.id = item.at("id").get<std::string>();
         ref.parentId = item.value("parent", std::string());
         ref.sourceFeatureId = item.at("from").get<std::string>();
@@ -56,6 +74,18 @@ void TakeNames(std::vector<Ref>& refs, const json& names, std::set<std::string>&
         ref.role = static_cast<TopoRole>(role - kRoles.begin());
         usedIds.insert(ref.id);
     }
+}
+
+/// What the file says about the faces or edges, by their places in the shape. Null when it lacks one.
+json SignaturesIn(const json& names) {
+    json out = json::array();
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (package::WholeNumber(names.at(i), "mapIndex", -1) != static_cast<int>(i) || !names.at(i).contains("sig")) {
+            return nullptr;
+        }
+        out.push_back(names.at(i).at("sig"));
+    }
+    return out;
 }
 
 /// Finds the faces and edges of the shape, in the order that BodyRecord keeps them in.
@@ -112,7 +142,12 @@ std::vector<package::Entry> StoreBodies(const FinishedBodies& finished, const st
         for (const auto& e : body.edges) {
             lost.erase(e.id);
         }
-        json item{{"id", body.id}, {"name", body.name}, {"file", file}, {"faces", ToJson(body.faces)}, {"edges", ToJson(body.edges)}};
+        const json signatures = unchanged ? json::parse(body.stored->signatures) : json::object();
+        json item{{"id", body.id},
+                  {"name", body.name},
+                  {"file", file},
+                  {"faces", ToJson(body.faces, signatures.value("faces", json()))},
+                  {"edges", ToJson(body.edges, signatures.value("edges", json()))}};
         if (!lost.empty()) {
             item["lostIds"] = lost;
         }
@@ -123,7 +158,7 @@ std::vector<package::Entry> StoreBodies(const FinishedBodies& finished, const st
     if (HasCutThread(finished.features)) {
         shapes["threads"] = kThreads;
     }
-    entries.front() = {std::string(package::kShapesEntry), shapes.dump(1)};
+    entries.front() = {std::string(package::kShapesEntry), shapes.dump(1), kVersion};
     return entries;
 }
 
@@ -135,7 +170,8 @@ std::shared_ptr<const FinishedBodies> ReadBodies(
     }
     try {
         const json j = json::parse(*text);
-        if (package::WholeNumber(j.at("version")) != kVersion || j.at("history").get<std::string>() != history) {
+        const int version = package::WholeNumber(j.at("version"));
+        if (version < 1 || version > kVersion || j.at("history").get<std::string>() != history) {
             return nullptr;
         }
         if (HasCutThread(state.features) && package::WholeNumber(j, "threads", 1) < kThreads) {
@@ -159,12 +195,14 @@ std::shared_ptr<const FinishedBodies> ReadBodies(
             body.valid = body.shape.Impl(); // Reading it checked it.
             body.usedIds = item.value("lostIds", std::set<std::string>());
             DescribeTopology(body);
-            TakeNames(body.faces, item.at("faces"), body.usedIds);
-            TakeNames(body.edges, item.at("edges"), body.usedIds);
+            const bool hasSignatures = version >= kWithSignatures;
+            TakeNames(body.faces, item.at("faces"), hasSignatures, body.usedIds);
+            TakeNames(body.edges, item.at("edges"), hasSignatures, body.usedIds);
             const auto volume = state.bodyVolumes.find(body.id);
             if (volume != state.bodyVolumes.end()) {
                 body.stored = std::make_shared<const BodyRecord::Stored>(
-                    BodyRecord::Stored{body.shape.Impl(), std::move(*data), volume->second});
+                    BodyRecord::Stored{body.shape.Impl(), std::move(*data), volume->second,
+                                       json{{"faces", SignaturesIn(item.at("faces"))}, {"edges", SignaturesIn(item.at("edges"))}}.dump()});
             }
             finished->bodies.push_back(std::move(body));
         }

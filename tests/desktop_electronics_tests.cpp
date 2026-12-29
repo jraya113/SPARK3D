@@ -90,7 +90,7 @@ protected:
 
     /// Saves the assembly as it is now and opens it, so that Save knows its file.
     QString OpenAssembly() {
-        const QString path = folder.filePath(QStringLiteral("assembly.SPARKS"));
+        const QString path = folder.filePath(QStringLiteral("assembly.SPARK"));
         const auto saved = spark3d::document::SaveDocument(session.ExportState(), std::filesystem::path(path.toStdU16String()));
         EXPECT_TRUE(saved) << saved.error;
         EXPECT_TRUE(workspace.OpenFile(path)) << Error();

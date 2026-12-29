@@ -124,7 +124,7 @@ void DesktopWorkspace::BuildHomePage() {
         for (int i = 0; i < recentFiles_->count(); ++i) {
             auto* item = recentFiles_->item(i);
             const QFileInfo info(item->data(Qt::UserRole).toString());
-            const auto kind = OwnFileOf(info.fileName());
+            const auto kind = OwnFileOf(info.filePath());
             const bool fits = wanted.isEmpty() || (wanted == QLatin1String("model")          ? package::IsModel(kind)
                                                    : wanted == QLatin1String("presentation") ? kind == package::OwnFile::Presentation
                                                                                              : kind == package::OwnFile::Drawing);
