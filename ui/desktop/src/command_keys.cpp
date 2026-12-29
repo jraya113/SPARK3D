@@ -1,7 +1,9 @@
 // Keys, the own panel of the ribbon and the right-click menus: everything that the user can change about commands.
 #include "alias_box.hpp"
 #include "command_catalog.hpp"
+#include "command_search.hpp"
 #include "customize_window.hpp"
+#include "last_command.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
@@ -91,6 +93,9 @@ void DesktopWorkspace::BuildCatalog() {
             if (!dynamic_cast<DropButton*>(button) && !button->objectName().isEmpty()) {
                 add(button, button->text(), tab, place);
             }
+        }
+        if (place == CommandPlace::Model) {
+            RememberButtonsOf(*ribbon_->widget(i), catalog_, lastCommand_);
         }
     }
     for (auto* button : findChildren<QToolButton*>()) {
@@ -310,6 +315,32 @@ void DesktopWorkspace::RunCatalogCommand(const QString& id) {
             return;
         }
     }
+}
+
+void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
+    const auto stateOf = [this](const CatalogCommand& command) {
+        const auto controls = commandControls_.find(command.id);
+        const bool isRegistered = shell::CommandRegistry::Instance().FindById(command.id.toStdString()) != nullptr;
+        SearchContext now{atHome_, inSketch_, HasComponents(), presentation_ || drawingFile_, true};
+        if (!isRegistered && controls != commandControls_.end()) {
+            now.isEnabled = std::any_of(controls->second.begin(), controls->second.end(), [](const auto& control) {
+                return control && control->property("enabled").toBool();
+            });
+        }
+        return now;
+    };
+    const auto tipOf = [this](const CatalogCommand& command) {
+        const auto controls = commandControls_.find(command.id);
+        const bool has = controls != commandControls_.end() && !controls->second.empty() && controls->second.front();
+        return has ? controls->second.front()->property(kPlainTip).toString() : QString();
+    };
+    auto* found = new CommandSearch(*search, [this]() { return catalog_.get(); }, stateOf, tipOf, this);
+    connect(found, &CommandSearch::Chosen, this, [this](const QString& id) {
+        viewportHost_->setFocus();
+        RunCatalogCommand(id);
+    });
+    connect(found, &CommandSearch::Refused, this, &DesktopWorkspace::Refuse);
+    connect(found, &CommandSearch::Left, this, [this]() { viewportHost_->setFocus(); });
 }
 
 void DesktopWorkspace::RunDelete() {

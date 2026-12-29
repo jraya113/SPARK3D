@@ -119,6 +119,7 @@ void CommandRegistry::RegisterDefaults() {
         {"file.save", "Save", "save", "Ctrl+S", false, false, AlwaysTrue},
         {"edit.undo", "Undo", "undo", "Ctrl+Z", false, false, AlwaysTrue},
         {"edit.redo", "Redo", "redo", "Ctrl+Y", false, false, AlwaysTrue},
+        {"edit.find_command", "Search Commands", "search", "Ctrl+F", false, false, InRibbonOnly},
         {"ui.toggle_mode", "Desktop / Tablet", "desktop-tablet", "Ctrl+Shift+T", false, false, AlwaysTrue},
         {"help.manual", "Manual", "help", "F1", false, false, InRibbonOnly},
         {"help.about", "About SPARK3D", "about", "", false, false, InRibbonOnly},

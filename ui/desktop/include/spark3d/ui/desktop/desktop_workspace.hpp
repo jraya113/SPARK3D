@@ -272,6 +272,8 @@ signals:
     void SketchStateChanged();
     /// The panel of a command was opened or closed.
     void PanelStateChanged();
+    /// What is selected in the model has changed.
+    void SelectionShown();
     /// The drawing sheet was opened or closed, or its tool, selection or sheets changed.
     void SheetStateChanged();
     /// The drawing sheet looks different now.

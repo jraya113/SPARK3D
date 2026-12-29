@@ -281,11 +281,29 @@ Brings back the change that Undo took away.
 
 It works until you make a new change.
 
-#### Search commands {#commandSearch tablet.search icon=search}
+#### Search commands {#commandSearch edit.find_command tablet.search icon=search}
 
-Finds a command by its name and runs it.
+Finds a command and runs it.
 
-Type part of the name and press **Enter** to run the first match, or click a match in the list. In Tablet mode, tap **Search**.
+Press **Ctrl+F** or click the field, and type what you are looking for. Part of the name is enough, and small slips such as "filet" are fine. Other common words work too: "round" finds Fillet, "bevel" finds Chamfer and "hollow" finds Shell.
+
+The list shows the tab and the keys of each command. **Enter** runs the marked one, the up and down arrow keys mark another, and **Esc** ends the search. Commands that cannot be used right now are gray and say why. In Tablet mode, tap **Search**.
+
+#### Sizes of the selection {#liveReadout icon=measure}
+
+Shows the sizes of what is selected, in the status bar at the bottom. A click copies them.
+
+No command is needed. The sizes are in the units of the document:
+
+| Selected | Shown |
+| --- | --- |
+| An edge | Length, and radius and diameter of a circle or an arc |
+| A face | Area, and radius and diameter of a cylinder or a ball |
+| A corner | X, Y and Z |
+| Two of them | Shortest distance, the angle between flat faces or straight edges, and the distance between two centers |
+| Three or more edges, or faces | Total length or total area |
+
+It is hidden while a command or a sketch is open. [Measure](#measureButton) shows more, and also measures whole bodies.
 
 #### Desktop and Tablet {#tabletModeButton ui.toggle_mode icon=desktop-tablet}
 
@@ -6808,6 +6826,8 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | Ctrl+W | Close the document |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next document, previous document. Ctrl+Page Down and Ctrl+Page Up do the same |
 | Ctrl+Z, Ctrl+Y | Undo, Redo |
+| Ctrl+F | Search commands |
+| Enter | Run the last command again, while no command is open. It does not repeat commands that delete something |
 | Ctrl+Shift+T | Switch between Desktop and Tablet mode |
 | Home | Zoom All |
 | F6, F5 | Home View, Previous View |

@@ -5,6 +5,9 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Command search that understands you**: Press Ctrl+F and type what you want to do. The search knows other words for a command, such as "round" for Fillet, forgives typing slips, and shows the tab and the keys of each command. Commands that cannot be used right now are gray and say why. The search in Tablet mode knows the same words.
+- **Enter repeats the last command**: Press Enter in the 3D view while no command is open.
+- **Sizes in the status bar**: Select edges, faces or corners to see their length, area, radius, distance or angle at once, without a command. A click copies them.
 - **Places for command panels**: A command panel can lie over the 3D view, dock at its left or right side, or be a window of its own, also on another monitor. The next panels open in the same place.
 - **Snaps in sketches**: The pointer also snaps to quadrants, crossings and edges of the model, and each kind of place has its own switch. Project Geometry takes a whole face at once.
 - **Sizes that follow each other**: A dimension of a sketch can use another one by its name, such as `d5 / 2 + 3`. Click or tap the other dimension to put its name in.

@@ -82,7 +82,13 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_view.cpp
     src/panel_presets.cpp
     src/panel_presets.hpp
+    src/command_search.cpp
+    src/command_search.hpp
     src/command_start.cpp
+    src/last_command.cpp
+    src/last_command.hpp
+    src/live_readout.cpp
+    src/live_readout.hpp
     src/form_commands.cpp
     src/mesh_forms.cpp
     src/flat_pattern_panel.cpp

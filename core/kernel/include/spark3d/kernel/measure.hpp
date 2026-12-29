@@ -52,6 +52,9 @@ struct BodyMass {
 
 /// Fails for a body that encloses nothing, such as an open surface.
 [[nodiscard]] Result<BodyMass> MeasureMass(const Shape& body);
+/// The same face, edge or corner point with geometry of its own, so that another thread can measure it while
+/// the model changes.
+[[nodiscard]] Result<MeasuredItem> CopyForMeasuring(const MeasuredItem& item);
 [[nodiscard]] Result<ItemSize> MeasureSize(const MeasuredItem& item);
 [[nodiscard]] Result<Separation> MeasureSeparation(const MeasuredItem& a, const MeasuredItem& b);
 

@@ -734,7 +734,7 @@ TEST_F(TabletControlsTest, EveryCommandAndStepHasADrawing) {
     EXPECT_GT(commands.size(), 40);
     // Buttons of the desktop's window, and those that the tablet has its own controls for
     for (const char* name : {"Dark", "Reverse Zoom", "SpaceMouse", "Wireframe", "Zoom All"}) {
-        EXPECT_TRUE(Bridge()->search(name).isEmpty()) << name;
+        EXPECT_FALSE(Labels(commands).contains(name)) << name;
     }
     for (const auto& entry : commands) {
         const auto command = entry.toMap();
@@ -824,6 +824,8 @@ TEST_F(TabletControlsTest, EveryDesktopCommandIsReachable) {
         EXPECT_NE(command.label, "");
     }
     EXPECT_EQ(Labels(Bridge()->search("swee")), QStringList{"Sweep"});
+    ASSERT_FALSE(Bridge()->search("sweap").isEmpty());
+    EXPECT_EQ(Labels(Bridge()->search("sweap")).front(), "Sweep"); // In spite of the slip
 }
 
 TEST_F(TabletControlsTest, MenuRunsADesktopCommand) {
