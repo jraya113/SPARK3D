@@ -150,6 +150,54 @@ TEST_F(ScriptTest, AnEndlessScriptCanBeStopped) {
     EXPECT_TRUE(Run("print('again');").ok) << "the next one runs";
 }
 
+TEST_F(ScriptTest, FilesStayOutOfReach) {
+    for (const char* type : {"Component", "Derive", "DerivedParameters", "ImportedBody"}) {
+        const auto script = QStringLiteral("model.add({type: '%1', file: '/etc/passwd', componentFile: '/etc/passwd'})").arg(QLatin1String(type));
+        EXPECT_FALSE(RunOn(session, script).ok) << type;
+        EXPECT_FALSE(RunOn(session, QStringLiteral("model.add({type: '%1'})").arg(QLatin1String(type))).ok) << type;
+    }
+    EXPECT_TRUE(session.ListFeatures().empty());
+}
+
+TEST_F(ScriptTest, GetsAnswers) {
+    ASSERT_TRUE(Run("model.box(20, 20, 20);").ok);
+    const auto face = QString::fromStdString(session.ListFaces("body_1").back().id);
+    const auto edge = QString::fromStdString(session.ListEdges("body_1").front().id);
+    spark3d::services::scripting::ScriptOptions options;
+    options.values = QStringLiteral(R"({"size": 5, "on": true, "top": {"face": "%1"}, "rims": [{"edge": "%2"}], "whole": {"body": "body_1"}, "none": null})").arg(face, edge);
+    const auto run = [&](const char* script) {
+        output.clear();
+        return runner.Run(QString::fromUtf8(script), session, [this](const QString& text) { output << text; }, options);
+    };
+    const auto result = run(R"(
+        print(values.size, values.on, values.top.kind, values.rims.length, values.rims[0].kind, values.whole.volume, values.none);
+        model.hole(values.top, values.size);
+        values.size = 7;
+        print(values.size);
+    )");
+    ASSERT_TRUE(result.ok) << result.error.toStdString();
+    EXPECT_EQ(output, (QStringList{QStringLiteral("5 true plane 1 line 8000 null"), QStringLiteral("5")}));
+    EXPECT_EQ(session.ListFeatures().size(), 2u);
+    options.values = QStringLiteral(R"({"top": {"face": "body_1/face/gone"}})");
+    EXPECT_FALSE(run("print(1);").ok);
+    ASSERT_TRUE(Run("print(typeof values);").ok);
+    EXPECT_EQ(output, QStringList{QStringLiteral("undefined")});
+}
+
+TEST_F(ScriptTest, ForeignScriptsHaveLimits) {
+    spark3d::services::scripting::ScriptOptions options;
+    options.longest = std::chrono::milliseconds(300);
+    options.mostFeatures = 3;
+    const auto run = [&](const char* script) { return runner.Run(QString::fromUtf8(script), session, {}, options); };
+    const auto endless = run("while (true) { }");
+    EXPECT_FALSE(endless.ok);
+    EXPECT_TRUE(endless.tookTooLong);
+    options.longest = std::chrono::minutes(1);
+    const auto many = run("for (let i = 0; i < 4; ++i) model.box(1, 1, 1);");
+    EXPECT_NE(many.error.indexOf(QStringLiteral("more than 3 features")), -1) << many.error.toStdString();
+    EXPECT_EQ(session.ListFeatures().size(), 3u);
+}
+
 TEST_F(ScriptTest, ThePartCanBeWrittenAsAScript) {
     const auto made = Run(R"(
         model.box(1, 1, 1).remove();

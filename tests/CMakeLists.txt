@@ -1145,6 +1145,21 @@ if(TARGET spark3d::voice)
     gtest_discover_tests(spark3d_voice_tests DISCOVERY_TIMEOUT 60)
 endif()
 
+if(TARGET spark3d::plugins)
+    add_executable(spark3d_plugin_tests
+        plugin_tests.cpp
+    )
+    target_link_libraries(spark3d_plugin_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::package
+            spark3d::plugins
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_plugin_tests DISCOVERY_TIMEOUT 60)
+endif()
+
 if(TARGET spark3d::mcp AND TARGET spark3d::voice)
     add_executable(spark3d_services_tests
         services_tests.cpp

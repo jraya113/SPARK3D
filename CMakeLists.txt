@@ -410,7 +410,7 @@ if(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_MOBILE)
     set(_spark3d_expected
         kernel rocketry document sketch mbd io mbd_step meshing solvers simulation assembly sheetmetal aircraft flight presentation
         aircraft_flight rocket_flight
-        postproc automation mcp voice
+        postproc automation mcp voice plugins
     )
     if(SPARK3D_BUILD_UI)
         list(APPEND _spark3d_expected scripting ai cloud pdm motors viewport ui_registry ui_desktop ui_tablet)

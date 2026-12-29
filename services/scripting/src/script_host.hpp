@@ -13,10 +13,14 @@ class ScriptHost final : public QObject {
     Q_OBJECT
 
 public:
-    ScriptHost(QJSEngine& engine, document::ICommandSession& session, ScriptRunner::Print print)
-        : engine_(engine), api_(session), print_(std::move(print)) {}
+    ScriptHost(QJSEngine& engine, document::ICommandSession& session, ScriptRunner::Print print, int mostFeatures)
+        : engine_(engine), api_(session), print_(std::move(print)), mostFeatures_(mostFeatures) {}
 
     Q_INVOKABLE QString call(const QString& name, const QString& arguments) {
+        if (name == QLatin1String("add_feature") && mostFeatures_ > 0 && ++features_ > mostFeatures_) {
+            engine_.throwError(QStringLiteral("The script adds more than %1 features").arg(mostFeatures_));
+            return {};
+        }
         const auto result = api_.Call(name.toStdString(), arguments.toStdString());
         if (!result) {
             engine_.throwError(QString::fromStdString(result.error));
@@ -34,6 +38,8 @@ private:
     QJSEngine& engine_;
     automation::ModelApi api_;
     ScriptRunner::Print print_;
+    int mostFeatures_ = 0; // Without end when 0
+    int features_ = 0;
 };
 
 } // namespace spark3d::services::scripting

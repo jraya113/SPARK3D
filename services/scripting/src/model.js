@@ -1,5 +1,5 @@
 // What scripts see of the part. Every call goes to the commands of ModelApi.
-(function (host, global) {
+(function (host, global, values) {
     "use strict";
 
     const call = (name, fields) => JSON.parse(host.call(name, JSON.stringify(fields === undefined ? {} : fields)));
@@ -134,6 +134,22 @@
         : value instanceof Handle ? value.id
         : value === undefined ? "undefined" : JSON.stringify(value);
     const print = (...values) => { host.print(values.map(show).join(" ")); };
+    // The answers of the person to the questions of a plugin.
+    const answer = item => {
+        if (Array.isArray(item)) return Object.freeze(item.map(answer));
+        if (item === null || typeof item !== "object") return item;
+        if (item.body !== undefined) return new Body(item.body);
+        const kind = item.face !== undefined ? "faces" : "edges";
+        const id = item.face !== undefined ? item.face : item.edge;
+        const found = new Body(id.split("/")[0])[kind](each => each.id === id);
+        if (found.length === 0) throw new Error("'" + id + "' is no longer there");
+        return found[0];
+    };
+    if (values) {
+        const answers = JSON.parse(values);
+        for (const name of Object.keys(answers)) answers[name] = answer(answers[name]);
+        Object.defineProperty(global, "values", { value: Object.freeze(answers) });
+    }
     Object.defineProperty(global, "model", { value: Object.freeze(model) });
     Object.defineProperty(global, "print", { value: print });
     Object.defineProperty(global, "console", { value: Object.freeze({ log: print }) });
