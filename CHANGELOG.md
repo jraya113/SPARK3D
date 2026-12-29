@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Local Update**: A lightning bolt at the top lights up when a part of the open assembly was saved in another tab or by another program. Point at it to see which parts changed, and click it or press Ctrl+U to take them over. The tabs of other documents with changed parts turn amber.
 - **Spark Vault**: The PDM tab is now called Spark Vault, on the computer, the tablet and the phone. Vaults and servers from earlier versions keep working as they are.
 - **Command search that understands you**: Press Ctrl+F and type what you want to do. The search knows other words for a command, such as "round" for Fillet, forgives typing slips, and shows the tab and the keys of each command. Commands that cannot be used right now are gray and say why. The search in Tablet mode knows the same words.
 - **Enter repeats the last command**: Press Enter in the 3D view while no command is open.

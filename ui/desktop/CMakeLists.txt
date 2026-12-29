@@ -87,6 +87,8 @@ add_library(spark3d_ui_desktop STATIC
     src/command_start.cpp
     src/last_command.cpp
     src/last_command.hpp
+    src/stale_documents.cpp
+    src/stale_documents.hpp
     src/live_readout.cpp
     src/live_readout.hpp
     src/form_commands.cpp

@@ -352,6 +352,7 @@ void CommandRegistry::RegisterDefaults() {
         {"asm.connect_imates", "Connect iMates", "imate-connect", "", false, false, InRibbonOnly},
         {"asm.adapt_size", "Adapt Size", "adapt-size", "", false, false, InRibbonOnly},
         {"asm.cut_parts", "Cut Parts", "cut-parts", "", false, false, InRibbonOnly},
+        {"doc.local_update", "Local Update", "local-update", "Ctrl+U", false, false, InRibbonOnly},
         {"asm.update", "Update Parts", "update-parts", "", false, false, InRibbonOnly},
         {"asm.replace", "Replace Part", "replace-component", "Ctrl+H", false, false, InRibbonOnly},
         {"asm.open_part", "Open Part", "open-part", "", false, false, InRibbonOnly},

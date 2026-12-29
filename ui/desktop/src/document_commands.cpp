@@ -128,6 +128,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     qat->addSeparator();
     addCommand("undoButton", "undo", "edit.undo");
     addCommand("redoButton", "redo", "edit.redo");
+    addCommand("localUpdateButton", "local-update", "doc.local_update");
     qat->addSeparator();
     addCommand("homeViewButton", "home-view", "view.iso");
 
@@ -317,6 +318,14 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"tools.three_quarter_section", viewport::SectionView::Kind::ThreeQuarter}};
     if (id == "ui.toggle_mode") {
         emit ModeSwitchRequested();
+        return;
+    }
+    if (id == "doc.local_update") {
+        if (findChild<QToolButton*>(QStringLiteral("localUpdateButton"))->isEnabled()) {
+            UpdateParts();
+        } else {
+            emit StatusMessage(tr("All parts are up to date."));
+        }
         return;
     }
     if (id == "edit.repeat") {

@@ -281,6 +281,14 @@ Brings back the change that Undo took away.
 
 It works until you make a new change.
 
+#### Local Update {#localUpdateButton doc.local_update icon=local-update}
+
+Takes over parts that were saved after this document read them.
+
+The lightning bolt lights up when a file that the document uses has changed, no matter if you saved it in another tab or someone else did with another program. Point at the bolt to see which parts changed. Nothing changes in your document until you click it or press **Ctrl+U**.
+
+The tabs of other open documents turn amber when their parts have changed. Click the tab, then the bolt.
+
 #### Search commands {#commandSearch edit.find_command tablet.search icon=search}
 
 Finds a command and runs it.
@@ -3442,7 +3450,7 @@ When another body needs the same features, they stay in the assembly, and the pa
 
 Reads the part files again and takes over what has changed since the assembly was opened.
 
-Opening an assembly always reads the newest parts. When you come back to the tab of an assembly and a part was saved in the meantime, a message names it. The assembly shows the old part until you choose **Update Parts**.
+Opening an assembly always reads the newest parts. When you come back to the tab of an assembly and a part was saved in the meantime, a message names it. The assembly shows the old part until you choose **Update Parts** or [Local Update](#localUpdateButton).
 
 When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
 
@@ -6827,6 +6835,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | Ctrl+Tab, Ctrl+Shift+Tab | Next document, previous document. Ctrl+Page Down and Ctrl+Page Up do the same |
 | Ctrl+Z, Ctrl+Y | Undo, Redo |
 | Ctrl+F | Search commands |
+| Ctrl+U | Local Update |
 | Enter | Run the last command again, while no command is open. It does not repeat commands that delete something |
 | Ctrl+Shift+T | Switch between Desktop and Tablet mode |
 | Home | Zoom All |

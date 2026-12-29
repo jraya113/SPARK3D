@@ -657,6 +657,7 @@
         <file>svg/replace-face.svg</file>
         <file>svg/return-to-assembly.svg</file>
         <file>svg/ruled-surface.svg</file>
+        <file>svg/local-update.svg</file>
         <file>svg/update-parts.svg</file>
         <file>svg/vertical.svg</file>
         <file>svg/view-representation.svg</file>
