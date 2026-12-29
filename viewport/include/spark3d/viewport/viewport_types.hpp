@@ -145,6 +145,7 @@ enum class NavigationTool {
     Zoom,
     Orbit,
     ZoomWindow,
+    ConstrainedOrbit, // Keeps the model upright
 };
 
 enum class MouseStyle {

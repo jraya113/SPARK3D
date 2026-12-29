@@ -1050,6 +1050,14 @@ Turns the view around the model while you drag with the left mouse button.
 
 You can also hold **F4**, or hold **Shift** and drag with the middle mouse button. Press **Esc** to put the tool away.
 
+The view can tilt while it turns. **Constrained Orbit** keeps the model upright, and **Home View** sets it upright again.
+
+#### Constrained Orbit {#nav.view.constrained_orbit view.constrained_orbit icon=constrained-orbit}
+
+Turns the view around the model like **Orbit**, but keeps the model upright.
+
+Drag sideways to go around the model, and up or down to look at it from higher or lower. It stops when you look straight down or straight up. Press **Esc** to put the tool away.
+
 #### Zoom All {#fitButton nav.view.fit_all view.fit_all icon=fit}
 
 Zooms so that the whole model fits in the view.

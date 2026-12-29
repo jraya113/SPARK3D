@@ -395,6 +395,7 @@
         <file>svg/ok.svg</file>
         <file>svg/open.svg</file>
         <file>svg/orbit.svg</file>
+        <file>svg/constrained-orbit.svg</file>
         <file>svg/origin.svg</file>
         <file>svg/orthographic.svg</file>
         <file>svg/pan.svg</file>

@@ -141,6 +141,7 @@ void CommandRegistry::RegisterDefaults() {
         {"view.pan", "Pan", "pan", "", false, false, InRibbonOnly},
         {"view.zoom", "Zoom", "zoom", "", false, false, InRibbonOnly},
         {"view.orbit", "Orbit", "orbit", "", false, false, InRibbonOnly},
+        {"view.constrained_orbit", "Constrained Orbit", "constrained-orbit", "", false, false, InRibbonOnly},
 
         // Context-sensitive modeling actions (queried by both Marking Menu & Shapr3D floating menu)
         {"model.extrude", "Extrude", "extrude", "E", false, false, OnExtrudable},

@@ -1,6 +1,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
 #ifdef SPARK3D_HAS_SKETCH
 #include "spark3d/sketch/parametric_sketch.hpp"
@@ -209,6 +210,52 @@ TEST(KernelTest, BooleansAndEdgeModifiersWork) {
 // =============================================================================
 // /core/document tests (OCAF undo/redo, parametric rebuild, direct edit, rollback)
 // =============================================================================
+
+// Cuts run on several processors. The names of faces and edges depend on their order.
+TEST(KernelTest, CutsGiveTheSameResultEveryTime) {
+    const auto plate = KernelAdapter::MakeBox(110.0, 110.0, 5.0);
+    ASSERT_TRUE(plate) << plate.error;
+    std::vector<spark3d::kernel::Shape> holes;
+    for (int i = 0; i < 100; ++i) {
+        const auto hole = KernelAdapter::MakeCylinder(3.0, 9.0, {{10.0 + 10.0 * (i % 10), 10.0 + 10.0 * (i / 10), -2.0}, {0.0, 0.0, 1.0}});
+        ASSERT_TRUE(hole) << hole.error;
+        holes.push_back(hole.value);
+    }
+    const auto tool = spark3d::kernel::MakeCompound(holes);
+    ASSERT_TRUE(tool) << tool.error;
+    std::string first;
+    for (int round = 0; round < 8; ++round) {
+        const auto cut = KernelAdapter::Boolean(plate.value, tool.value, BooleanOp::Cut);
+        ASSERT_TRUE(cut) << cut.error;
+        const auto text = KernelAdapter::SerializeBrep(cut.value);
+        ASSERT_TRUE(text) << text.error;
+        if (round == 0) {
+            first = text.value;
+            EXPECT_EQ(KernelAdapter::EnumerateFaces(cut.value).size(), 106U);
+        }
+        EXPECT_EQ(text.value, first) << round;
+    }
+}
+
+TEST(DocumentTest, TwoEqualBodiesAtOnePlaceCanBeUndone) {
+    DocumentSession session;
+    for (const char* id : {"one", "two"}) {
+        FeatureNode box;
+        box.id = id;
+        box.type = FeatureType::Box;
+        box.parameters = {{"dx", 10.0}, {"dy", 10.0}, {"dz", 10.0}};
+        const auto added = session.AddFeature(box);
+        ASSERT_TRUE(added.ok) << added.error;
+    }
+    ASSERT_TRUE(session.SetParameter("two", "dz", 20.0).ok);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(session.GetBodyVolume(session.ListBodies().back().id).value, 1000.0, kVolTol);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+    ASSERT_TRUE(session.Redo().ok);
+    ASSERT_TRUE(session.Redo().ok);
+    EXPECT_NEAR(session.GetBodyVolume(session.ListBodies().back().id).value, 2000.0, kVolTol);
+}
 
 TEST(DocumentTest, ParametricRebuildAndOcafUndoRedo) {
     DocumentSession session;

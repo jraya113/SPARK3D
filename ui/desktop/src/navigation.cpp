@@ -52,6 +52,7 @@ void DesktopWorkspace::BuildNavigationBar() {
         {"view.zoom", "zoom", tr("Zoom: drag up or down with the left button (hold F3)"), NavigationTool::Zoom},
         {"view.zoom_window", "zoom-window", tr("Zoom Window: drag a box around what to see (Shift+F3)"), NavigationTool::ZoomWindow},
         {"view.orbit", "orbit", tr("Free Orbit: drag with the left button (hold F4)"), NavigationTool::Orbit},
+        {"view.constrained_orbit", "constrained-orbit", tr("Constrained Orbit: turn around the model and keep it upright"), NavigationTool::ConstrainedOrbit},
         {"view.look_at", "look-at", tr("Look At: turn the selected flat face, or the open sketch, to the front (Page Up)"), NavigationTool::None},
         {"view.fit_all", "fit", tr("Zoom All (Home)"), NavigationTool::None},
     };
@@ -145,6 +146,7 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
     static const std::map<std::string, NavigationTool> kTools{{"view.pan", NavigationTool::Pan},
                                                               {"view.zoom", NavigationTool::Zoom},
                                                               {"view.orbit", NavigationTool::Orbit},
+                                                              {"view.constrained_orbit", NavigationTool::ConstrainedOrbit},
                                                               {"view.zoom_window", NavigationTool::ZoomWindow}};
     if (!id.starts_with("view.")) {
         return false;

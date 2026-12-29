@@ -2,13 +2,12 @@
 
 #include "spark3d/io/detail/pdf_file.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/process/dwg_converter.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepLib.hxx>
-#include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <HLRAlgo_Projector.hxx>
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_HLRToShape.hxx>
@@ -42,7 +41,6 @@ HPDF_EXPORT(HPDF_STATUS) HPDF_3DView_SetPerspectiveProjection(HPDF_Dict view, HP
 #include <limits>
 #include <map>
 #include <optional>
-#include <sstream>
 
 namespace spark3d::io {
 
@@ -66,18 +64,6 @@ std::string EscapeXml(const std::string& text) {
 /// DXF header stating that one drawing unit is one millimetre ($INSUNITS = 4).
 constexpr const char* kDxfMillimetreHeader =
     "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n";
-
-TopoDS_Shape ToOcct(const kernel::Shape& shape) {
-    const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
-    if (!brep) {
-        return TopoDS_Shape();
-    }
-    std::istringstream iss(brep.value);
-    TopoDS_Shape out;
-    BRep_Builder builder;
-    BRepTools::Read(out, iss, builder);
-    return out;
-}
 
 gp_Ax2 ViewAxis(OrthoView view) {
     switch (view) {
@@ -286,7 +272,8 @@ kernel::Result<Drawing2D> IoPipeline::ProjectOrthographic(
     const kernel::Shape& shape,
     OrthoView view,
     int edgeSamples) {
-    const TopoDS_Shape occt = ToOcct(kernel::WithoutMeshes(shape));
+    const kernel::Shape exact = kernel::WithoutMeshes(shape);
+    const TopoDS_Shape& occt = kernel::OcctShape(exact);
     if (occt.IsNull()) {
         return kernel::Result<Drawing2D>::Failure("ProjectOrthographic: shape is null");
     }
