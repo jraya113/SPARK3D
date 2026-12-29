@@ -146,6 +146,7 @@ endif()
 gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(spark3d_generator_tests
+    bar_nesting_tests.cpp
     frame_tests.cpp
     generator_tests.cpp
     calculator_tests.cpp

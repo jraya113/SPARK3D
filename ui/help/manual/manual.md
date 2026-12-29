@@ -3957,6 +3957,15 @@ Members that are the same share a line, and copies made with Mirror or a pattern
 
 A bent tube also shows its **Bends**, in the order in which a bending machine takes them. Each has the straight length before it, how far to turn the tube, and the angle. The last number is the straight length that is left.
 
+**Stock Bars** plans how to saw the members from the bars that you can buy:
+
+1. Click **Stock Bars** in the cut list.
+2. Type the length of the bars, the width of the saw blade, and what has to be cut off when the end of a new bar is not clean. A section that comes in another length gets its own in the first table.
+3. The first table says how many bars of each section to buy. The second one shows which pieces come from each bar, and what is left over. The numbers in the drawings are the items of the cut list.
+4. **Save as CSV** writes the plan for the workshop.
+
+A piece with slanted ends takes its full length on the bar. Pieces that are longer than a bar are named below the tables, because they need a longer bar or a joint. SPARK3D remembers the lengths for the next time. The plan is a good one, but with many different lengths there can be one that saves a bar more.
+
 See it done step by step: [Cut List - lengths, angles and mass](#example-024).
 
 #### Pipe {#pipeButton design.pipe icon=pipe}

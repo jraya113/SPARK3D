@@ -54,6 +54,7 @@ add_library(spark3d_document STATIC
     src/decals.cpp
     src/edge_rounds.cpp
     src/part_commands.cpp
+    src/bar_cuts.cpp
     src/cut_list.cpp
     src/datums.cpp
     src/form_from_mesh.cpp

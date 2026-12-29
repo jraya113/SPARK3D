@@ -208,6 +208,8 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
                                              ? static_cast<std::size_t>(std::atoi(body.id.c_str() + prefix.size())) - 1
                                              : 0;
                 if (part < route.parts.size()) {
+                    using Kind = generators::PipePart::Kind;
+                    row.fromBar = route.parts[part].kind == Kind::Tube || route.parts[part].kind == Kind::Pipe;
                     row.length = Rounded(route.parts[part].length, 0.1);
                     if (route.parts[part].kind == generators::PipePart::Kind::Elbow) {
                         row.length = 0.0;
@@ -217,6 +219,7 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
                     }
                 }
                 if (const double area = AreaOf(f); isMember && area > 0.0) {
+                    row.fromBar = true;
                     const auto along = LongestEdge(piece);
                     row.bent = IsBent(piece, volume, area, along);
                     if (row.bent) {
