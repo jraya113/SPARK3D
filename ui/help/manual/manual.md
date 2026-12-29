@@ -1961,6 +1961,19 @@ Choose the standard, the size and the class. SPARK3D starts with the size that f
 
 The 3D view draws the thread on the face, and the solid stays smooth. Turn on **Cut the thread into the solid** to model it.
 
+#### Press Pull {#pressPullButton model.press_pull mini.model.press_pull icon=push-pull}
+
+Pulls a face, and changes the size that it comes from.
+
+1. Select a face and start Press Pull, or press `Q`.
+2. Drag the arrow, or type the distance or the new size.
+
+SPARK3D finds what holds the face: the distance of an extrusion, the diameter of a hole, the radius of a fillet, or a dimension in the sketch. The panel says what changes, and from which size to which. The history gets no new step. A size with a formula keeps it, and the pull is added to it.
+
+A face that no single size holds, such as one of an imported part, is moved in a new step, as with **Direct**. Set **Change** to **Only the face** to do so for any face. Several faces also move this way.
+
+On an edge, Press Pull opens **Fillet**.
+
 #### Direct {#directEditButton model.offset_face mini.model.offset_face edit.offset icon=offset-face}
 
 Moves, turns, resizes, aligns or copies faces of any solid, also of an imported one. Fillets and faces beside them follow.

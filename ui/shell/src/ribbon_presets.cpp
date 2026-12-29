@@ -14,10 +14,10 @@ using Names = std::vector<std::string_view>;
 const Names& LeftOutBy(Trade trade) {
     static const std::map<Trade, Names> kLeftOut{
         {Trade::General, {}},
-        {Trade::Mechanical, {"3D Model/Freeform", "3D Model/Plastic Part", "Manage/Mesh", "Manage/Scan"}},
+        {Trade::Mechanical, {"3D Model/Freeform", "3D Model/Plastic Part", "3D Model/3D Printing", "Manage/Mesh", "Manage/Scan"}},
         {Trade::SheetMetal,
-         {"3D Model/Freeform", "3D Model/Plastic Part", "3D Model/Surface", "Design/Mold", "Design/Power Transmission", "Design/Spring",
-          "Manage/Mesh", "Manage/Scan"}},
+         {"3D Model/Freeform", "3D Model/Plastic Part", "3D Model/3D Printing", "3D Model/Surface", "Design/Mold", "Design/Power Transmission",
+          "Design/Spring", "Manage/Mesh", "Manage/Scan"}},
         {Trade::Printing, {"3D Model/Surface", "Sheet Metal", "Design/Frame", "Design/Mold", "Design/Pipe and Cable"}},
         {Trade::Aerospace, {"3D Model/Plastic Part", "Design/Mold", "Manage/Scan"}},
     };
@@ -32,7 +32,7 @@ const std::map<std::string_view, std::map<std::string_view, Names>>& SimpleTabs(
          {{"Sketch", {"startSketchButton"}},
           {"Primitives", {}},
           {"Create", {"extrudeButton", "revolveButton"}},
-          {"Modify", {"holeButton", "filletButton", "chamferButton", "shellButton"}},
+          {"Modify", {"holeButton", "pressPullButton", "filletButton", "chamferButton", "shellButton"}},
           {"Bodies", {"combineButton", "moveBodyButton"}},
           {"Pattern", {"rectangularPatternButton", "circularPatternButton", "mirrorButton"}}}},
         {"Sketch", {{"Sketch", {}}, {"Create", {}}, {"Modify", {}}, {"Pattern", {}}, {"Constrain", {}}, {"Exit", {}}}},
@@ -109,6 +109,9 @@ bool Has(const Names& names, std::string_view name) {
 bool SimpleShows(Trade trade, const Place& at) {
     const auto tab = SimpleTabs().find(at.tab);
     if (tab == SimpleTabs().end() || (trade == Trade::SheetMetal && at.tab == kSheetMetal)) {
+        return true;
+    }
+    if (trade == Trade::Printing && at.tab == "3D Model" && at.panel == "3D Printing") {
         return true;
     }
     if (at.panel.empty()) {

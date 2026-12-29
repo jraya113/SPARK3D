@@ -89,6 +89,7 @@ void DesktopWorkspace::BuildMiniToolbar() {
     const Entry entries[] = {
         {SelectionKind::Face, "sketch.on_face", "sketch", tr("Create Sketch")},
         {SelectionKind::Face, "model.extrude", "extrude", tr("Extrude")},
+        {SelectionKind::Face, "model.press_pull", "push-pull", tr("Press Pull")},
         {SelectionKind::Face, "model.offset_face", "offset-face", tr("Move this face")},
         {SelectionKind::Face, "model.hole", "hole", tr("Hole")},
         {SelectionKind::Edge, "model.fillet", "fillet", tr("Fillet")},
