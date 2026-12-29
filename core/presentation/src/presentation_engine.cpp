@@ -3,6 +3,7 @@
 #include "spark3d/io/detail/pdf_file.hpp"
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/process/process_runner.hpp"
 
@@ -10,11 +11,10 @@
 #include <BRepBndLib.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
-#include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <Standard_Failure.hxx>
+#include <NCollection_List.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
@@ -41,22 +41,18 @@ namespace {
 
 using json = nlohmann::json;
 
-TopoDS_Shape ToOcct(const kernel::Shape& shape) {
-    const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
-    if (!brep) {
-        return TopoDS_Shape();
-    }
-    std::istringstream iss(brep.value);
-    TopoDS_Shape out;
-    BRep_Builder builder;
-    BRepTools::Read(out, iss, builder);
-    return out;
-}
-
 /// True when the solids share volume. Parts that only touch, such as a pin sliding in its
 /// hole, share none.
 bool Overlap(const TopoDS_Shape& a, const TopoDS_Shape& b) {
-    BRepAlgoAPI_Common common(a, b);
+    NCollection_List<TopoDS_Shape> objects;
+    objects.Append(a);
+    NCollection_List<TopoDS_Shape> tools;
+    tools.Append(b);
+    BRepAlgoAPI_Common common;
+    common.SetArguments(objects);
+    common.SetTools(tools);
+    common.SetNonDestructive(true); // The document uses these shapes too.
+    common.Build();
     if (!common.IsDone()) {
         return true; // Unknown, so assume that the part is blocked.
     }
@@ -129,7 +125,7 @@ struct SweepPart {
 
 SweepPart MakeSweepPart(const kernel::Shape& shape) {
     SweepPart part;
-    part.shape = ToOcct(shape);
+    part.shape = kernel::OcctShape(shape);
     if (!part.shape.IsNull()) {
         BRepBndLib::Add(part.shape, part.box);
     }
@@ -640,7 +636,7 @@ kernel::Result<CollisionResult> PresentationEngine::CheckClearance(
     const std::string& obstaclePartId,
     double clearanceThreshold) {
     return MeasureClearance(
-        ToOcct(movingShape), ToOcct(obstacleShape), movingPartId, obstaclePartId, clearanceThreshold);
+        kernel::OcctShape(movingShape), kernel::OcctShape(obstacleShape), movingPartId, obstaclePartId, clearanceThreshold);
 }
 
 std::vector<CollisionResult> PresentationEngine::CheckInsertionSweep(

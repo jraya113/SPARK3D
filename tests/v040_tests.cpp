@@ -327,6 +327,29 @@ TEST(V040AssemblyTest, TouchingPartsAreContactNotCollision) {
     EXPECT_TRUE(eng.CheckDynamicSweep("b", {0.0, 15.0, 0.0}, 5).empty());
 }
 
+TEST(V040AssemblyTest, TwoPartsWithTheSameShapeStayTwoParts) {
+    const auto box = KernelAdapter::MakeBox(10.0, 10.0, 10.0);
+    ASSERT_TRUE(box.ok);
+    AssemblyEngine engine;
+    ASSERT_TRUE(engine.RegisterPrototype("A", "Part A", box.value, "Steel", 7850.0).ok);
+    ASSERT_TRUE(engine.RegisterPrototype("B", "Part B", box.value, "Steel", 7850.0).ok);
+    ASSERT_TRUE(engine.PlaceInstance("a", "A", {}, true, "").ok);
+    ASSERT_TRUE(engine.PlaceInstance("b", "B", {}, false, "").ok);
+    EXPECT_TRUE(engine.VerifySharedXcafPrototype("A"));
+    EXPECT_TRUE(engine.VerifySharedXcafPrototype("B"));
+}
+
+TEST(V040AssemblyTest, ClearanceChecksLeaveTheShapesUnchanged) {
+    const auto a = KernelAdapter::MakeBox(10.0, 10.0, 10.0);
+    const auto b = KernelAdapter::MakeCylinder(3.0, 10.0, {{5.0, 5.0, 5.0}, {0.0, 0.0, 1.0}});
+    ASSERT_TRUE(a.ok && b.ok);
+    const std::string before = KernelAdapter::SerializeBrep(a.value).value + KernelAdapter::SerializeBrep(b.value).value;
+    const auto checked = PresentationEngine::CheckClearance(b.value, a.value, "b", "a", 1.0);
+    ASSERT_TRUE(checked.ok) << checked.error;
+    EXPECT_TRUE(checked.value.hasCollision);
+    EXPECT_EQ(KernelAdapter::SerializeBrep(a.value).value + KernelAdapter::SerializeBrep(b.value).value, before);
+}
+
 TEST(V040AssemblyTest, FastenerFamilyAndPresentationSync) {
     const std::vector<std::pair<FastenerStandard, FastenerType>> variants = {
         {FastenerStandard::ISO, FastenerType::HexBolt},
