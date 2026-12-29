@@ -398,16 +398,19 @@ if(TARGET spark3d::presentation)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::presentation spark3d::io spark3d::mbd_step)
 endif()
 
-target_sources(spark3d_ui_desktop PRIVATE src/picture_file.cpp src/picture_file.hpp)
+target_sources(spark3d_ui_desktop PRIVATE src/picture_file.cpp src/picture_file.hpp src/undo_names.cpp src/undo_names.hpp)
 
 if(TARGET spark3d::sketch)
     target_sources(spark3d_ui_desktop PRIVATE
         src/sketch_canvas.cpp
         src/sketch_canvas_dimensions.cpp
+        src/sketch_canvas_marks.cpp
         src/sketch_canvas_shapes.cpp
         src/sketch_canvas_snaps.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
+        src/sketch_diagnostics.cpp
+        src/sketch_diagnostics.hpp
         src/sketch_insert.cpp
     )
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)

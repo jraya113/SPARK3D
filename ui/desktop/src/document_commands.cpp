@@ -10,6 +10,7 @@
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
 #include "title_label.hpp"
+#include "undo_names.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
@@ -516,11 +517,17 @@ void DesktopWorkspace::OnNewPresentation() {
 }
 
 void DesktopWorkspace::OnUndo() {
-    Report(session_.Undo(), tr("Undid last operation."));
+    const auto before = session_.ListFeatures();
+    const auto done = session_.Undo();
+    const QString step = SketchStepText(before, session_.ListFeatures(), false);
+    Report(done, step.isEmpty() ? tr("Undid last operation.") : step);
 }
 
 void DesktopWorkspace::OnRedo() {
-    Report(session_.Redo(), tr("Redid operation."));
+    const auto before = session_.ListFeatures();
+    const auto done = session_.Redo();
+    const QString step = SketchStepText(before, session_.ListFeatures(), true);
+    Report(done, step.isEmpty() ? tr("Redid operation.") : step);
 }
 
 bool DesktopWorkspace::RequireBodies() {

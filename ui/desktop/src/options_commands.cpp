@@ -92,6 +92,7 @@ void DesktopWorkspace::UseOptions() {
 #ifdef SPARK3D_HAS_SKETCH
     if (sketchCanvas_) {
         sketchCanvas_->SetConstraintsShown(options.showConstraints);
+        sketchCanvas_->SetFirstSizeScales(options.scaleFirstSize);
     }
 #endif
 }

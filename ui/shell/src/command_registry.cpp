@@ -309,6 +309,8 @@ void CommandRegistry::RegisterDefaults() {
         {"sketch.keep_relations", "Keep Relations", "keep-relations", "", true, false, InRibbonOnly},
         {"sketch.snaps", "Snaps", "sketch-snaps", "", true, false, InRibbonOnly},
         {"sketch.open_ends", "Show Open Ends", "open-ends", "", true, false, InRibbonOnly},
+        {"sketch.check_profile", "Check Profile", "check-profile", "", true, false, InRibbonOnly},
+        {"sketch.fix_conflict", "Fix Conflict", "fix-conflict", "", true, false, InRibbonOnly},
         {"sketch.arc3", "Three Point Arc", "arc-3-point", "A3", true, false, InRibbonOnly},
         {"sketch.arc_tangent", "Tangent Arc", "arc-tangent", "", true, false, InRibbonOnly},
         {"sketch.rect_three_point", "Three Point Rectangle", "rectangle-three-point", "REC3", true, false, InRibbonOnly},

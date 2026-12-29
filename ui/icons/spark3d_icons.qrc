@@ -626,6 +626,8 @@
         <file>svg/constraints-hide.svg</file>
         <file>svg/keep-relations.svg</file>
         <file>svg/open-ends.svg</file>
+        <file>svg/check-profile.svg</file>
+        <file>svg/fix-conflict.svg</file>
         <file>svg/insert-picture.svg</file>
         <file>svg/spring.svg</file>
         <file>svg/split-body.svg</file>

@@ -155,6 +155,8 @@ void SketchCanvas::Open(document::SketchData sketch, const kernel::Plane3& plane
     lensSize_ = {};
     selection_ = {};
     hover_ = {};
+    marks_ = {};
+    freshSize_ = 0;
     if (sizeBox_) {
         CloseSizeBox();
     }
@@ -1361,6 +1363,7 @@ void SketchCanvas::Paint(QPainter& painter) {
         painter.drawText(label.box, Qt::AlignCenter, label.text);
     }
 
+    DrawMarks(painter);
     painter.setBrush(Qt::NoBrush);
     DrawPreview(painter);
     if (boxFrom_ && dragging_) {
