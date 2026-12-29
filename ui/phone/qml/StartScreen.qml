@@ -73,7 +73,7 @@ Rectangle {
                 color: "#ffffff"
                 border.color: Theme.line
                 icon: "pdm-open"
-                text: qsTr("Open from PDM")
+                text: qsTr("Open from Spark Vault")
                 onClicked: screen.vaultWanted()
             }
             Text {

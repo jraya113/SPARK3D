@@ -55,7 +55,7 @@ struct PdmHost {
     std::function<QByteArray(QString& problem)> makeView; // For the web browser. Empty with a problem
 };
 
-/// The page of the PDM tab: the folders and files of the vault, and what is known about one file.
+/// The page of the Spark Vault tab: the folders and files of the vault, and what is known about one file.
 class PdmPage final : public QWidget {
     Q_OBJECT
 

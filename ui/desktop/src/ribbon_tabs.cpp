@@ -55,7 +55,7 @@ void DesktopWorkspace::SortTabs() {
         {tr("Inspect"), TabUse::Always},        {tr("Tools"), TabUse::Tools},             {tr("Manage"), TabUse::Model},
         {tr("View"), TabUse::Always},           {tr("Simulate"), TabUse::Environment},    {tr("Electronics"), TabUse::Environment},
         {tr("Aircraft"), TabUse::Environment},  {tr("Render"), TabUse::Environment},      {tr("Presentation"), TabUse::Presentation},
-        {tr("Environments"), TabUse::Model},    {tr("PDM"), TabUse::Always},
+        {tr("Environments"), TabUse::Model},    {tr("Spark Vault"), TabUse::Always},
     };
     for (int i = 0; i < ribbon_->count(); ++i) {
         const auto use = uses.find(ribbon_->tabText(i));

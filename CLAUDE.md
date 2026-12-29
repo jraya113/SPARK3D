@@ -140,7 +140,7 @@ When refactoring existing code:
 | `/ui/sheets` | Reads drawing files and paints sheets | Qt 6 Gui only; shared by desktop, tablet, phone |
 | `/ui/icons` | Original SVG command icons and light/dark themes | Qt 6 Gui/Svg only; shared by desktop and tablet |
 | `/ui/help` | User manual, icon help pop-ups, and About window | Qt 6 UI library; shared by desktop and tablet |
-| `/ui/vault` | PDM vault browser QML/C++ UI | Qt 6 UI library; depends on `services/pdm` |
+| `/ui/vault` | Spark Vault browser QML/C++ UI | Qt 6 UI library; depends on `services/pdm` |
 | `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks | Qt 6 desktop UI layer; zero direct OCCT headers |
 | `/ui/tablet` | Shapr3D-style minimalist touch/stylus QML interface | Qt 6 tablet UI layer; never depends on `/ui/desktop` |
 | `/ui/phone` | Viewer for models, assemblies, and drawings on phones/foldables | Reuses `/ui/tablet` & `/ui/sheets`; never `/ui/desktop` |
@@ -152,7 +152,7 @@ When refactoring existing code:
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface; zero Qt headers |
 | `/services/motors` | Rocket motor lookup on ThrustCurve.org | Clean interface boundary |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
-| `/services/pdm` | PDM vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
+| `/services/pdm` | Spark Vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
 | `/designs` | Starter aircraft/drone designs with authors and licenses | Unchanged design files and `design.json` only |
 | `/android`, `/ios` | Mobile platform manifests, icons, and packaging glue | Platform wrappers only; no business logic |
 | `/packaging` | Windows & Linux installers and app icons | Built by `scripts/make_installer.py`; tools pinned |

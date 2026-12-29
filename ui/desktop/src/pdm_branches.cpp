@@ -1,4 +1,4 @@
-// Branches of the PDM tab: a change is tried out beside the main version, and then taken over or dropped.
+// Branches of the Spark Vault tab: a change is tried out beside the main version, and then taken over or dropped.
 #include "pdm_branches.hpp"
 
 #include "theme.hpp"

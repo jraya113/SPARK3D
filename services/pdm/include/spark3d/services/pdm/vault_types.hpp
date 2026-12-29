@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-/// Product data management (PDM): a vault on a server that keeps every version of every model.
+/// Product data management (PDM), called Spark Vault in the program: a vault on a server that keeps every version of every model.
 /// All texts are UTF-8, all times are seconds since 1970, and paths in the vault use "/".
 namespace spark3d::services::pdm {
 

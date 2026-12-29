@@ -18,7 +18,7 @@ namespace spark3d::ui::desktop {
 /// Makes the lists of a dialog wide enough for their headings, and good for fingers if it belongs to a PdmTouchWindow.
 void FitLists(QDialog& dialog);
 
-/// The PDM page for fingers: a window of its own over the tablet interface, with the commands of the PDM tab
+/// The Spark Vault page for fingers: a window of its own over the tablet interface, with the commands of the Spark Vault tab
 /// in a bar at the top. The page itself is the one of the desktop, lent while the window is in use.
 class PdmTouchWindow final : public QWidget {
     Q_OBJECT

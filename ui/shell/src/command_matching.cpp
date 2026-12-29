@@ -22,6 +22,7 @@ constexpr OtherWords kOtherWords[] = {
     {"Hole Wizard", "drill bore tap counterbore countersink"},
     {"Fillet", "round radius blend"},
     {"Chamfer", "bevel edge break"},
+    {"Connect", "pdm vault"},
     {"Shell", "hollow wall"},
     {"Thread", "screw tap"},
     {"Rib", "web stiffener"},

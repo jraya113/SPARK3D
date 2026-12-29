@@ -1660,7 +1660,7 @@ private:
     int renderTabIndex_ = -1;
     bool renderShown_ = false;
     PdmTouchWindow* pdmTouchWindow_ = nullptr; // Created when the tablet first shows the vault
-    PdmPage* pdmPage_ = nullptr; // Created when the PDM tab is first opened
+    PdmPage* pdmPage_ = nullptr; // Created when the Spark Vault tab is first opened
     int pdmTabIndex_ = -1;
     bool pdmShown_ = false;
     std::vector<std::pair<QToolButton*, int>> pdmButtons_; // With their PdmCommand

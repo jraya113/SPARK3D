@@ -204,7 +204,7 @@ PdmConnectDialog::PdmConnectDialog(const PdmSession::Login& last, const QString&
     : PdmDialog("pdmConnectDialog", tr("Connect to a Vault"), tr("Connect"), parent), last_(last), localName_(localName), google_(google) {
     place_ = new QComboBox(this);
     place_->setObjectName(QStringLiteral("pdmPlace"));
-    place_->addItems({tr("On a PDM server"), tr("In Google Drive")});
+    place_->addItems({tr("On a Spark Vault server"), tr("In Google Drive")});
     form_->addRow(tr("The vault is"), place_);
     server_ = AddLogin(*form_, "pdmServer", tr("Server"), last.local ? localName_ : ToText(last.address));
     server_->setPlaceholderText(tr("Name or address of the computer with the vault"));
@@ -273,7 +273,7 @@ QString PdmConnectDialog::ClientFile() const {
 QString PdmConnectDialog::Problem() const {
     if (WantsDrive()) {
         if (clientFile_->text().trimmed().isEmpty() && !google_.hasClient) {
-            return tr("Choose the client file that you got from Google Cloud. The user manual says how, under PDM.");
+            return tr("Choose the client file that you got from Google Cloud. The user manual says how, under Spark Vault.");
         }
         return user_->text().trimmed().isEmpty() ? tr("Give your name.") : FolderProblem(*folder_);
     }
