@@ -125,6 +125,32 @@ TEST(V060AutomationTest, ThreePointParametricRuleSweepUpdatesGeometryAndMass) {
     EXPECT_NEAR(sweep[0].estimatedMaxStressMPa / sweep[2].estimatedMaxStressMPa, 4.0, 1.0e-4);
 }
 
+TEST(V060AutomationTest, EveryVariantIsOneStep) {
+    DocumentSession session;
+    FeatureNode f;
+    f.id = "feat_beam";
+    f.type = FeatureType::Box;
+    f.parameters = {{"dx", 100.0}, {"dy", 20.0}, {"dz", 10.0}};
+    ASSERT_TRUE(session.AddFeature(f).ok);
+
+    RuleEngine engine;
+    engine.AddRule({"half", "dy", "dz * 2"});
+    const auto sweep = engine.RunDesignTableSweep(session, "feat_beam", "", "dz", {{"large", {{"dx", 50.0}, {"dz", 30.0}}}}, 2700.0, 1000.0);
+    ASSERT_EQ(sweep.size(), 1U);
+    ASSERT_TRUE(sweep[0].ok) << sweep[0].error;
+    EXPECT_NEAR(sweep[0].volumeMm3, 50.0 * 60.0 * 30.0, 1.0);
+    EXPECT_DOUBLE_EQ(sweep[0].drivenValue, 30.0);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(session.ListBodies().front().volume, 20000.0, 1.0) << "one undo takes back the whole variant";
+
+    // A variant that does not work changes nothing.
+    const auto wrong = engine.RunDesignTableSweep(session, "feat_beam", "", "dz", {{"wrong", {{"dx", 50.0}, {"dz", -1.0}}}}, 2700.0, 1000.0);
+    ASSERT_EQ(wrong.size(), 1U);
+    EXPECT_FALSE(wrong[0].ok);
+    EXPECT_FALSE(wrong[0].error.empty());
+    EXPECT_NEAR(session.ListBodies().front().volume, 20000.0, 1.0);
+}
+
 TEST(V060McpTradeStudyTest, TradeStudyToolExecutesCleanlyWithZeroStdoutPollution) {
     DocumentSession session;
     FeatureNode f;
