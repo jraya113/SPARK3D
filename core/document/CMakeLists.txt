@@ -69,6 +69,8 @@ add_library(spark3d_document STATIC
     src/mesh_operations.cpp
     src/mold_features.cpp
     src/plastic_features.cpp
+    src/print_features.cpp
+    src/print_feature_params.cpp
     src/molded_features.cpp
     src/layup.cpp
     src/face_edits.cpp

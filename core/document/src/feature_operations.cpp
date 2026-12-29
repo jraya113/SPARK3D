@@ -10,6 +10,7 @@
 #include "mold_features.hpp"
 #include "molded_features.hpp"
 #include "plastic_features.hpp"
+#include "print_features.hpp"
 #include "part_commands.hpp"
 #include "rocket_features.hpp"
 #include "route_features.hpp"
@@ -2130,6 +2131,16 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Rest: return EvaluatePlastic(f, context);
     case FeatureType::MoldedPart:
     case FeatureType::MoldedElement: return EvaluateMolded(f, context);
+    case FeatureType::Teardrop:
+    case FeatureType::Knurl:
+    case FeatureType::Lightening:
+    case FeatureType::BoltPocket:
+    case FeatureType::TwistLock:
+    case FeatureType::EdgeJoint:
+    case FeatureType::BodyJoint:
+    case FeatureType::PrintHinge:
+    case FeatureType::SplitForBed:
+    case FeatureType::FitCoupon: return EvaluatePrint(f, context);
     case FeatureType::Slot:
     case FeatureType::Grill:
     case FeatureType::RuleFillet:
