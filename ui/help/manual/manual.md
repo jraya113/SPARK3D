@@ -1848,8 +1848,8 @@ The kinds of holes are:
 
 - **Simple:** any diameter.
 - **Clearance for a screw:** choose the fastener, its size and a close, normal or loose fit. The diameter follows ISO 273 or ASME B18.2.8. The seat gets the size that the head needs.
-- **Tapped:** choose the standard, the size and the class. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
-- **Tapped for a pipe:** NPT or Rc threads. The hole gets narrower by 1 in 16. The thread itself is not cut.
+- **Tapped:** choose the standard, the size and the class. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The 3D view draws the thread on the wall of the hole, and the solid stays smooth. Check **Cut the thread into the solid** to model it. Cut threads make the model slower, so keep them for parts that you 3D print.
+- **Tapped for a pipe:** NPT or Rc threads. The hole gets narrower by 1 in 16. The 3D view shows the thread, but it can't be cut into the solid.
 
 The seat is a counterbore, a countersink or a spotface. The depth of a hole with a spotface counts from the bottom of the spotface.
 
@@ -1903,7 +1903,7 @@ Notes a standard thread on a round face.
 
 Choose the standard, the size and the class. SPARK3D starts with the size that fits the face: M8 for a hole of 6.8 mm. The thread covers the full length, or a length from one end. **Own values** takes any pitch. Drawings write the size and the class, such as `M8x1.25-6H`.
 
-Turn on **Cut the thread into the solid** to model it.
+The 3D view draws the thread on the face, and the solid stays smooth. Turn on **Cut the thread into the solid** to model it.
 
 #### Direct {#directEditButton model.offset_face mini.model.offset_face edit.offset icon=offset-face}
 
@@ -3537,7 +3537,7 @@ The categories are:
 - **Structural steel**: beams, channels, angles, tees, tubes, pipe and bars in any length.
 - **Bearings**: ball, roller and thrust bearings.
 
-Inch screws come with coarse (UNC) and fine (UNF) threads. Threads are not modeled: a thread is a plain cylinder as wide as its outer diameter. Check the dimensions against the standard or the maker's data before you order or build something critical.
+Inch screws come with coarse (UNC) and fine (UNF) threads. The 3D view draws the threads of screws, rods and nuts, and the solid stays a plain cylinder as wide as the outside of the thread. That keeps large assemblies fast. Check **Cut the thread into the solid** to model the thread of one part, for example to 3D print it. The thread of a lag screw is only drawn. A bill of materials counts parts with and without a cut thread as the same part. Check the dimensions against the standard or the maker's data before you order or build something critical.
 
 To put a washer under a bolt, place the washer on the hole first, then place the bolt on the edge of the hole in the washer. A part stays where it was placed when the body under it changes later.
 
@@ -3911,7 +3911,7 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 
-The bolt length follows the thickness of the bodies and takes the next standard length. On a beam or a channel, the bolt ends at the first flange. Through a tube it goes through both walls, because a nut inside could not be reached. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. Threads are not modeled: a threaded hole has the diameter of its drill.
+The bolt length follows the thickness of the bodies and takes the next standard length. On a beam or a channel, the bolt ends at the first flange. Through a tube it goes through both walls, because a nut inside could not be reached. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. The 3D view draws the threads. The solids stay smooth, and a threaded hole has the diameter of its drill. Check **Cut the threads into the solids** to model the threads of the bolts, the nuts and the threaded holes.
 
 #### Fill Holes {#fillHolesButton design.fill_holes icon=fill-holes}
 

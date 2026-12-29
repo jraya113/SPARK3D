@@ -551,7 +551,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::BoltedJoint: {
         static const Names kNames{param::kKind, param::kDiameter, param::kEnd, param::kLength, param::kEngagement,
                                   param::kHeadWasher, param::kNutWasher, param::kGrade, param::kOffsetU,
-                                  param::kOffsetV, param::kFlipped, param::kEdgeDistance1, param::kEdgeDistance2};
+                                  param::kOffsetV, param::kFlipped, param::kEdgeDistance1, param::kEdgeDistance2,
+                                  param::kModeled};
         return kNames;
     }
     case FeatureType::Frame: {

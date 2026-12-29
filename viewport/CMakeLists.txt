@@ -106,6 +106,8 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/shadow_maps.cpp
         src/shadow_maps.hpp
         src/study_scene.cpp
+        src/thread_look.cpp
+        src/thread_look.hpp
         src/triangle_pixels.hpp
         src/view_styles.cpp
         src/view_styles.hpp

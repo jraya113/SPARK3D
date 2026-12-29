@@ -9,6 +9,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Fix Conflict**: When a constraint does not fit, a red button in the status bar shows which ones contradict each other. Delete one of them, or make a dimension driven.
 - **Check Profile**: Finds gaps, open ends, crossings and curves that lie on each other in a sketch, and closes small gaps with one click.
 - **Undo edit by edit after Finish Sketch**: Undo and Redo go through the last edits of a sketch one at a time, also when it is finished, and say what they changed.
+- **Threads in the 3D view**: Screws, threaded rods, nuts, threaded holes and shafts with a thread now show their threads, in every visual style and on tablets and phones. They are drawn on the faces, so models stay as fast as before. The Content Center and Bolted Joint have a new check box that cuts the thread into the solid, as Hole and Thread already had. Older versions can't open parts of the Content Center with a cut thread.
 - **Places for command panels**: A command panel can lie over the 3D view, dock at its left or right side, or be a window of its own, also on another monitor. The next panels open in the same place.
 - **Snaps in sketches**: The pointer also snaps to quadrants, crossings and edges of the model, and each kind of place has its own switch. Project Geometry takes a whole face at once.
 - **Sizes that follow each other**: A dimension of a sketch can use another one by its name, such as `d5 / 2 + 3`. Click or tap the other dimension to put its name in.

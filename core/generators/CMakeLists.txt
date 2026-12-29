@@ -16,6 +16,7 @@ add_library(spark3d_generators STATIC
     src/library.cpp
     src/library_tables.cpp
     src/hole_sizes.cpp
+    src/modeled_threads.cpp
     src/mold_base.cpp
     src/part_shapes.cpp
     src/pipe_tables.cpp

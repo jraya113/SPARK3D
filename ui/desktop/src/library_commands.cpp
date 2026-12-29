@@ -167,6 +167,7 @@ void FeatureForm::StandardPart() {
         panel_.SetItems(seat, {offered_});
         offered_ = {};
     }
+    auto* modeled = panel_.AddCheck(QStringLiteral("modeled"), Tr("Cut the thread into the solid"), item.modeledThread);
     auto* over = panel_.AddCheck(QStringLiteral("turnOver"), Tr("Turn over"), false);
     const auto place = Placement();
 
@@ -271,6 +272,7 @@ void FeatureForm::StandardPart() {
         shown->size = name;
         panel_.SetShown(length, !row->lengths.empty() && !now->anyLength);
         panel_.SetShown(cut, now->anyLength);
+        panel_.SetShown(modeled, generators::CanCutThread({now->id, name, 1.0}));
         for (auto* field : place) {
             panel_.SetShown(field, !on);
         }
@@ -284,6 +286,7 @@ void FeatureForm::StandardPart() {
         } else if (length->count() > 0) {
             read.length = length->currentData().toDouble();
         }
+        read.modeledThread = modeled->isChecked() && generators::CanCutThread(read);
         const std::string before = f.component ? f.component->name + ":" : ":";
         f.componentFile = generators::LibraryKey(read);
         f.component = workspace_.components_.Load(f.componentFile);
