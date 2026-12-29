@@ -1,5 +1,9 @@
 // AI assistants that work on the open document.
 #include "desktop_test_fixture.hpp"
+#ifdef SPARK3D_HAS_PLUGINS
+#include "plugin_controller.hpp"
+#include "plugin_window.hpp"
+#endif
 
 #include "assistant_connection.hpp"
 #include "assistant_paths.hpp"
@@ -20,6 +24,9 @@
 #include <future>
 
 using spark3d::ui::desktop::AssistantConnection;
+#ifdef SPARK3D_HAS_PLUGINS
+using spark3d::ui::desktop::PluginController;
+#endif
 
 namespace {
 
@@ -696,3 +703,28 @@ TEST_F(DesktopAssistantFilesTest, OneDrawingShowsSeveralModels) {
     EXPECT_EQ(Answer("make_drawing", {{"model", "Two bodies"}})["sheet"].toInt(), 3);
     EXPECT_EQ(Answer("export_drawing", {{"file", "All.pdf"}})["sheets"].toInt(), 3);
 }
+
+#ifdef SPARK3D_HAS_PLUGINS
+TEST_F(DesktopAssistantFilesTest, PluginsThatAreOnCanBeUsed) {
+    auto& plugins = *workspace.findChild<PluginController*>(QStringLiteral("pluginController"));
+    for (const auto& sample : spark3d::ui::desktop::PluginSamples()) {
+        ASSERT_TRUE(plugins.Add(sample));
+    }
+    const QJsonObject tray{{"plugin", "divided-tray"}, {"command", "make"}, {"values", QJsonObject{{"rows", 1}}}};
+    EXPECT_TRUE(Answer("list_plugins", {})["plugins"].toArray().isEmpty()) << "none is on";
+    EXPECT_NE(Refusal("run_plugin", tray).find("switch them on"), std::string::npos);
+    plugins.SetOn("divided-tray", true);
+    const auto listed = Answer("list_plugins", {})["plugins"].toArray();
+    ASSERT_EQ(listed.size(), 1);
+    EXPECT_EQ(listed[0].toObject()["commands"].toArray()[0].toObject()["fields"].toArray().size(), 6);
+
+    EXPECT_NE(Refusal("run_plugin", {{"plugin", "divided-tray"}, {"command", "make"}, {"values", QJsonObject{{"rows", 0}}}}).find("rows"), std::string::npos);
+    EXPECT_TRUE(session.ListBodies().empty());
+    EXPECT_EQ(Refusal("run_plugin", tray), "");
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.ListBodies().empty());
+    used->SetReadOnly(true);
+    EXPECT_NE(Refusal("run_plugin", tray), "");
+}
+#endif

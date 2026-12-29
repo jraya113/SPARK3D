@@ -1473,6 +1473,7 @@ private:
     friend class Aircraft;    // The Aircraft tab
     friend class VoiceControl; // Spoken commands
     friend class SpokenQuestions;
+    friend class PluginController; // The Plugins tab
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

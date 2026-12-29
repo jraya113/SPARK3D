@@ -1,0 +1,25 @@
+{
+    "api": 1,
+    "id": "hole-circle",
+    "name": "Hole Circle",
+    "version": "1.0",
+    "author": "SPARK3D",
+    "description": "Drills holes that lie evenly on a circle around the middle of a flat face, such as those of a flange. A sample that shows how a plugin works on a selected face.",
+    "commands": [
+        {
+            "id": "drill",
+            "title": "Hole Circle",
+            "tip": "Drills holes on a circle around the middle of a face",
+            "script": "holes.js",
+            "icon": "holes.png",
+            "fields": [
+                { "name": "face", "label": "Flat face", "kind": "pick", "of": ["face"] },
+                { "name": "count", "label": "Holes", "kind": "count", "value": 6, "min": 1, "max": 100 },
+                { "name": "circle", "label": "Circle diameter", "kind": "length", "value": 40 },
+                { "name": "hole", "label": "Hole diameter", "kind": "length", "value": 5 },
+                { "name": "through", "label": "Through the whole body", "kind": "yes_no", "value": true },
+                { "name": "depth", "label": "Depth, when not through", "kind": "length", "value": 10 }
+            ]
+        }
+    ]
+}

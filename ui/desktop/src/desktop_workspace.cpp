@@ -19,6 +19,9 @@
 #include "theme.hpp"
 #ifdef SPARK3D_HAS_PDM
 #include "pdm_page.hpp"
+#ifdef SPARK3D_HAS_PLUGINS
+#include "plugin_controller.hpp"
+#endif
 #endif
 
 #include <QApplication>
@@ -91,6 +94,9 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildRocketPanel();
     BuildHomePage();
     BuildShortcuts();
+#ifdef SPARK3D_HAS_PLUGINS
+    findChild<PluginController*>(QStringLiteral("pluginController"))->Refresh(); // Its commands join the catalog.
+#endif
     UseOptions();
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
     BuildRecovery();
@@ -131,6 +137,9 @@ void DesktopWorkspace::BuildRibbon() {
     BuildRenderTab();
     BuildPresentationTab();
     BuildEnvironmentsTab();
+#ifdef SPARK3D_HAS_PLUGINS
+    new PluginController(*this);
+#endif
 #ifdef SPARK3D_HAS_PDM
     BuildPdmTab();
 #endif

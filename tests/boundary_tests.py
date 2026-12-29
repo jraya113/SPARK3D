@@ -41,7 +41,7 @@ class BoundaryTest(unittest.TestCase):
                 ("ui/tablet/src/a.cpp", '"spark3d/ui/desktop/a.hpp"'),
                 ("ui/phone/src/a.cpp", '"../../desktop/src/a.hpp"'),
                 ("services/mcp/src/a.cpp", "<QObject>"), ("services/automation/src/a.cpp", "<QObject>"),
-                ("services/voice/src/a.cpp", "<QObject>")):
+                ("services/voice/src/a.cpp", "<QObject>"), ("services/plugins/src/a.cpp", "<QObject>")):
             with self.subTest(name=name, header=header):
                 self.assertEqual(len(self.problems(name, f"#pragma once\n  # include {header}\n")), 1)
 

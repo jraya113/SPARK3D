@@ -33,7 +33,7 @@ Enforce a strictly unidirectional dependency architecture:
 - **Viewport isolation**: `/viewport` depends on `/core`, VTK, OCCT IVtk, and Qt for its own widgets — NEVER on `/ui/*`.
 - **UI isolation from OCCT**: `/ui/*` MUST NOT include direct OCCT headers (`TopoDS*`, `BRep*`, `gp_*`, `Geom*`, `AIS_*`, `V3d_*`). All geometry and document operations go through `/core` interfaces (e.g., `ICommandSession`, `KernelAdapter`, domain engines) and `/viewport`.
 - **Mobile UI boundary**: `/ui/tablet` and `/ui/phone` NEVER depend on `/ui/desktop`. `/ui/phone` reuses `/ui/tablet` and `/ui/sheets` without pulling desktop widgets.
-- **Services boundary**: `/services/mcp`, `/services/automation`, and `/services/voice` stay Qt-free. Services that use Qt networking/QML (`ai`, `cloud`, `motors`, `pdm`, `scripting`) must never leak Qt types into `/core` headers.
+- **Services boundary**: `/services/mcp`, `/services/automation`, `/services/plugins`, and `/services/voice` stay Qt-free. Services that use Qt networking/QML (`ai`, `cloud`, `motors`, `pdm`, `scripting`) must never leak Qt types into `/core` headers.
 
 ## 5. C++20, Formatting, Zero Warnings, and Unit Tests
 
@@ -148,6 +148,7 @@ When refactoring existing code:
 | `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface; zero Qt headers |
 | `/services/automation` | Design rules and parametric trade-study sweeps (`ICommandSession`) | Clean interface; zero Qt headers |
 | `/services/scripting` | JavaScript part-modeling runner backed by `ModelApi` | Qt QJSEngine adapter; no `/core` leakage |
+| `/services/plugins` | Reads, checks and keeps plugins: commands with questions as data and a script | Clean interface; zero Qt headers |
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface; zero Qt headers |
 | `/services/motors` | Rocket motor lookup on ThrustCurve.org | Clean interface boundary |
@@ -168,7 +169,7 @@ When refactoring existing code:
    - Zero Qt headers or `Qt6::*` linkage under `/core`.
    - Zero OCCT headers in `/core/process`, `/core/package`, `/core/meshedit`, `/core/scan`, or `/ui`.
    - Zero Qt or VTK headers in `/viewport/render`; zero `/ui` includes in `/viewport`; zero `/ui/desktop` includes in `/ui/tablet` or `/ui/phone`.
-   - Zero Qt headers in `/services/mcp`, `/services/automation`, or `/services/voice`.
+   - Zero Qt headers in `/services/mcp`, `/services/automation`, `/services/plugins`, or `/services/voice`.
 3. **Manifest hygiene**: Any dependency change is recorded strictly in `vcpkg.json` (with `builtin-baseline`), `tools-manifest.json`, or as an unaltered Git submodule in `/external`.
 4. **Code quality & size**: Modified C++20 files are formatted as section 5 says, compile with zero warnings, and did not grow frozen hotspot classes (`DesktopWorkspace`, `TabletBridge`, `ModelScene`, `DocumentSession`, `KernelAdapter`).
 5. **Tests pass**: Relevant GoogleTest suites in `/tests` (and `ctest --preset <preset>`) pass; new or refactored code has test coverage. A change to a file reader also passes `spark3d_damaged_files_tests`, best with the memory checks of the preset `linux-clang-asan` (`tests/README.md`).

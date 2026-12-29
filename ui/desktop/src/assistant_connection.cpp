@@ -107,7 +107,11 @@ bool AssistantConnection::Start(int port) {
     AddTools(*server_);
     AddJobTools(*server_);
     if (moreTools_) {
-        for (auto& tool : moreTools_({[this](const std::function<void()>& action) { return OnDocumentThread(action); }, [this]() { return IsCallStopped(); }})) {
+        const Host host{[this](const std::function<void()>& action) { return OnDocumentThread(action); }, [this]() { return IsCallStopped(); },
+                        [this](const QString& script, const services::scripting::ScriptOptions& options, const std::string& name) {
+                            return RunScript(script, options, name);
+                        }};
+        for (auto& tool : moreTools_(host)) {
             server_->AddTool(std::move(tool));
         }
     }
@@ -240,7 +244,7 @@ void AssistantConnection::AddTools(services::mcp::McpServer& server) {
                     "height: 40}); const plate = model.extrude(s, 5, {name: \"Plate\"}).body; model.hole(plate.face(\"top\"), 6, {at: [10, 0, 5], depth: 4}); "
                     "model.fillet(plate.edges(e => e.kind === \"line\" && e.start[2] !== e.end[2]), 3); print(plate.volume). model.add({type: ...}) takes the "
                     "fields of add_feature. When the script fails, the part stays as it was",
-                    kScriptSchema, true, [this](const std::string& arguments) { return RunScript(arguments); }});
+                    kScriptSchema, true, [this](const std::string& arguments) { return RunScript(Parse(arguments)["script"].toString(), {}, "Script"); }});
 #ifdef SPARK3D_HAS_RECOGNITION
     server.AddTool({"find_features",
                     "Finds the holes, extrusions, pockets, fillets and chamfers of a body that was imported from a file or made from a 3D scan, and puts them "
@@ -372,7 +376,7 @@ ToolAnswer AssistantConnection::DrawPicture(const std::string& arguments) {
 }
 
 // The script runs in the thread of the request, on a copy, so that the window stays usable.
-ToolAnswer AssistantConnection::RunScript(const std::string& arguments) {
+ToolAnswer AssistantConnection::RunScript(const QString& script, const services::scripting::ScriptOptions& options, const std::string& name) {
     const QString stopped = tr("SPARK3D has stopped the connection");
     std::unique_ptr<document::ICommandSession> copy;
     std::uint64_t before = 0;
@@ -401,12 +405,12 @@ ToolAnswer AssistantConnection::RunScript(const std::string& arguments) {
     });
     QStringList output;
     qsizetype length = 0;
-    const auto result = runner.Run(Parse(arguments)["script"].toString(), *copy, [&](const QString& line) {
+    const auto result = runner.Run(script, *copy, [&](const QString& line) {
         length += line.size();
         if (length <= kMostOutput) {
             output << line;
         }
-    });
+    }, options);
     {
         const std::lock_guard lock(mutex);
         finished = true;
@@ -426,7 +430,7 @@ ToolAnswer AssistantConnection::RunScript(const std::string& arguments) {
         return Failed(output.join(QLatin1Char('\n')));
     }
     if (copy->ContentId() != copied) {
-        if (const QString problem = TakeOver(*copy, before, "Script"); !problem.isEmpty()) {
+        if (const QString problem = TakeOver(*copy, before, name); !problem.isEmpty()) {
             return Failed(problem);
         }
     }
