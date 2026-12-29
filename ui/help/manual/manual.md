@@ -5798,6 +5798,19 @@ Moves the model over time, and saves that as a video.
 - The part itself does not change. Parameters and joints get their own values back afterwards.
 - The video is an AVI file (Motion JPEG) with 30 pictures for each second, without sound. Such files are large. A video program can turn them into MP4.
 
+#### Assembly Manual {#assemblyManualButton icon=assembly-manual}
+
+Makes a PDF file with pictures that show how the parts go together, step by step.
+
+1. Click **Assembly Manual**. SPARK3D finds an order in which no part is in the way of the next one, and in which screws come after the parts that they hold.
+2. Change the steps when you know a better way: **Earlier** and **Later** move a step, **Join with Previous** makes one of two, and **Split** gives each kind of part a step of its own. **Suggest Again** goes back to the first proposal.
+3. Give a step a title when the picture alone does not say enough, such as "Tighten to 10 Nm".
+4. Choose the paper, how many steps go on a page, and whether the pictures are shaded, then click **Save PDF**.
+
+The first page lists all parts with their names and how many there are. Screws are drawn at their true size there when they have room, so that you can hold one against the paper. In each step, the new parts are blue, arrows show where they go, and the frame beside the number counts what you need.
+
+The parts come from the side on which [Exploded View](#explodeButton) puts them. When an arrow points the wrong way, move that part there by hand and make the manual again. In a presentation, the pictures look from where the camera of the view is, hidden parts are left out, and the view keeps the steps. A part or an assembly that is not a presentation proposes new steps every time. Parts that are meshes appear in no picture.
+
 #### Export HTML {#exportHtmlButton icon=export-html}
 
 Saves the assembly instructions as a web page.

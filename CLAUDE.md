@@ -133,7 +133,7 @@ When refactoring existing code:
 | `/core/aircraft` | Airfoils, wings, flow5 aerodynamics, drone frames, electric propulsion, flight | Headless; zero Qt headers |
 | `/core/rocketry` | Model rockets: mass/CG, stability, drag, motor files, altitude & flight | Headless; zero Qt headers |
 | `/core/flight` | JSBSim 6-DOF flight dynamics and flight recording | Headless; zero Qt headers |
-| `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP | Headless; zero Qt headers |
+| `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP, assembly manual with pictures | Headless; zero Qt headers |
 | `/viewport` | Unified VTK + OCCT IVtk rendering, overlays, picking, & ParaView filters | Depends on `/core`; zero `/ui` deps |
 | `/viewport/render` | Photorealistic path tracer, Embree/OIDN, material library, lighting | Depends on `/core`; zero VTK, Qt, or `/ui` |
 | `/ui/files` | Opens and names files by the addresses that Android's file window returns | Qt 6 Core only; shared by desktop and phone |

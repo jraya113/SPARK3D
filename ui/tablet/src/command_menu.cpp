@@ -200,6 +200,7 @@ constexpr Place kPlaces[] = {
     {"mbomButton", "process-plan", "More"},
     {"exportHtmlButton", "export-html", "More"},
     {"exportPdfButton", "export-pdf", "More"},
+    {"assemblyManualButton", "assembly-manual", "More"},
     {"deriveButton", "derive", "Insert"},
     {"partFromDrawingButton", "part-from-drawing", "Insert", QT_TRANSLATE_NOOP("TabletMenu", "Part from Drawing")},
     {"createPartButton", "create-part", "Insert", QT_TRANSLATE_NOOP("TabletMenu", "New Part in Assembly")},

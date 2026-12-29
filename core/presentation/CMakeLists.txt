@@ -10,6 +10,8 @@ set(SPARK3D_PRES_OCCT_LIBS
 )
 
 add_library(spark3d_presentation STATIC
+    src/manual_pages.cpp
+    src/manual_steps.cpp
     src/presentation_engine.cpp
 )
 add_library(spark3d::presentation ALIAS spark3d_presentation)
@@ -35,6 +37,7 @@ target_link_libraries(spark3d_presentation
         spark3d::kernel
         spark3d::io
         spark3d::assembly
+        spark3d::drawing
     PRIVATE
         spark3d::package
         spark3d::process

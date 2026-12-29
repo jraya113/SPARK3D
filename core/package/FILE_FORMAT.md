@@ -70,6 +70,7 @@ A view has these values:
 - `hidden` lists the bodies that are not drawn.
 - `camera` is where the view looks from: `position`, `focalPoint`, `viewUp`, `parallelScale` (half the height of the picture, when `parallelProjection` is true) and `viewAngle`. Without a camera, the whole model is shown.
 - `animation` is a list of actions like the one in `document.json`.
+- `steps` are those of the assembly manual, in order. Each one has the `bodies` that go on in it, and a `title` that can be empty. Without it, a program can propose steps of its own.
 
 The names of the bodies are those of the model. A program must keep the ones that the model does not have, because they can come back.
 

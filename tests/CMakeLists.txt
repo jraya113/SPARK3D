@@ -620,6 +620,7 @@ endif()
 
 if(TARGET spark3d::presentation)
     add_executable(spark3d_presentation_tests
+        assembly_manual_tests.cpp
         presentation_tests.cpp
     )
     target_link_libraries(spark3d_presentation_tests
