@@ -626,6 +626,21 @@ TEST_F(ComponentTest, StandardPartsNeedNoFile) {
     EXPECT_EQ(opened.ListBodies().size(), 1u);
 }
 
+TEST_F(ComponentTest, AThreadCutIntoTheSolidMakesNoOtherPart) {
+    DocumentSession session;
+    for (const char* key : {"library:iso-4017?size=M8&length=30", "library:iso-4017?size=M8&length=30&thread=modeled"}) {
+        FeatureNode bolt;
+        bolt.type = FeatureType::Component;
+        bolt.componentFile = key;
+        bolt.component = library.Load(key);
+        const auto added = session.AddFeature(bolt);
+        ASSERT_TRUE(added.ok) << added.error;
+    }
+    const auto lines = BillOfMaterials(session, "", "Plain", [](const std::string&, const auto*) { return 7850.0; });
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0].count, 2);
+}
+
 TEST_F(ComponentTest, AMirroredStandardPartIsTheSamePart) {
     DocumentSession session;
     FeatureNode bolt;

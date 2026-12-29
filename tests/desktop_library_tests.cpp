@@ -284,6 +284,35 @@ TEST_F(DesktopLibraryTest, SizeLengthAndPlaceCanBeChangedLater) {
     EXPECT_NEAR(session.ListBodies()[0].bounds.min.z, -45.0, 1.0e-3);
 }
 
+TEST_F(DesktopLibraryTest, AThreadCanBeCutIntoTheSolid) {
+    const auto modeled = [](QDialog& panel) { return panel.findChild<QCheckBox*>(QStringLiteral("modeled")); };
+    PlaceStandard("iso-4017", [&](QDialog& panel) {
+        Choose(panel, "size", QStringLiteral("M8"));
+        Choose(panel, "length", 16.0);
+        ASSERT_NE(modeled(panel), nullptr);
+        EXPECT_FALSE(modeled(panel)->isChecked()) << "Threads are only shown at first";
+        EXPECT_FALSE(modeled(panel)->isHidden());
+        Accept(panel);
+    });
+    EXPECT_EQ(session.ListFeatures().at(0).componentFile, "library:iso-4017?size=M8&length=16");
+    const int smooth = session.ListBodies()[0].faceCount;
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        modeled(*panel)->setChecked(true);
+        Accept(*panel);
+    });
+    workspace.EditStep(session.ListFeatures().at(0).id);
+    EXPECT_EQ(session.ListFeatures().at(0).componentFile, "library:iso-4017?size=M8&length=16&thread=modeled") << status;
+    EXPECT_GT(session.ListBodies()[0].faceCount, smooth);
+    // The box stays checked for the next part, but a washer has no thread.
+    PlaceStandard("iso-7089", [&](QDialog& panel) {
+        EXPECT_TRUE(modeled(panel)->isHidden());
+        Accept(panel);
+    });
+    EXPECT_EQ(session.ListFeatures().at(1).componentFile.find("thread"), std::string::npos);
+}
+
 TEST_F(DesktopLibraryTest, FastenerStacksFindAndChangeAShortScrew) {
     Click(QStringLiteral("fastenerStackButton"));
     EXPECT_NE(Error().find("Content Center"), std::string::npos) << Error();

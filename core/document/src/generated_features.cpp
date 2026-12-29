@@ -3,8 +3,10 @@
 #include "feature_support.hpp"
 #include "spark3d/document/generated_parts.hpp"
 #include "spark3d/kernel/solid_features.hpp"
+#include "thread_holes.hpp"
 
 #include <limits>
+#include <map>
 
 namespace spark3d::document {
 
@@ -486,6 +488,7 @@ struct Clamped {
     std::string id;
     BodyView body;
     std::vector<kernel::HoleSpec> holes;
+    std::vector<kernel::HoleSpec> tapped; // Those of `holes` that get a cut thread
     bool isHeld = false;
 };
 
@@ -536,6 +539,7 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
     const bool threaded = GetInt(f, param::kEnd, 0) == static_cast<int>(BoltEnd::ThreadedHole);
     const bool headWasher = head != BoltHead::Countersunk && GetInt(f, param::kHeadWasher, 1) != 0;
     const bool nutWasher = !threaded && GetInt(f, param::kNutWasher, 1) != 0;
+    const bool modeled = GetInt(f, param::kModeled, 0) != 0;
     const auto places = BoltPlaces(f, context);
     if (!places) {
         return Fail(places.error);
@@ -552,7 +556,7 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
         if (!body.shape) {
             return Fail(BodyMissing(id));
         }
-        bodies.push_back({id, body, {}, false});
+        bodies.push_back({id, body, {}, {}, false});
     }
 
     FeatureOutcome outcome;
@@ -567,6 +571,12 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
         }
         return placed;
     };
+    std::map<double, kernel::Result<Shape>> screws; // By length. Most are the same, and threads take long to cut.
+    const auto screwOf = [&](double length) {
+        const auto found = screws.find(length);
+        return found != screws.end() ? found->second : screws.emplace(length, generators::MakeBolt(*size, head, length, modeled)).first->second;
+    };
+    const auto nut = threaded ? kernel::Result<Shape>{} : generators::MakeNut(*size, modeled);
     for (std::size_t i = 0; i < places.value.size(); ++i) {
         const BoltPlace& place = places.value[i];
         // Around a hole that is there, the material begins behind its wall.
@@ -647,6 +657,9 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
                 }
             }
             body->holes.push_back(hole);
+            if (tapped && modeled) {
+                body->tapped.push_back(hole);
+            }
         }
 
         const std::string number = std::to_string(i + 1);
@@ -654,7 +667,7 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
         const Vec3 side = AnyPerpendicular(up);
         const Plane3 top{place.at, up, side};
         const Plane3 underHead{place.at + up * washer, up, side};
-        const auto bolt = kernel::Result<Shape>(generators::MakeBolt(*size, head, length));
+        const auto bolt = kernel::Result<Shape>(screwOf(length));
         const std::string name = std::string(headNames[kind]) + " " + thread + " x " + generators::BoltLengthText(*size, length);
         kernel::Result<Shape> placed = bolt;
         if (i == 0) {
@@ -674,7 +687,7 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
         }
         if (placed && !threaded) {
             const double below = nutWasher ? size->washerThickness : 0.0;
-            placed = add("nut" + number, "Hex nut " + thread, generators::MakeNut(*size),
+            placed = add("nut" + number, "Hex nut " + thread, nut,
                          {bottom + place.into * below, place.into, side});
         }
         if (!placed) {
@@ -694,7 +707,11 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
         if (!drilled) {
             return Fail(drilled.error);
         }
-        outcome.others.push_back({body.id, {}, drilled.value, std::move(history)});
+        const auto made = ThreadHoles(drilled.value, body.tapped, size->pitch, 0.0, false, history);
+        if (!made) {
+            return Fail(made.error);
+        }
+        outcome.others.push_back({body.id, {}, made.value, std::move(history)});
     }
     return Outcome::Success(std::move(outcome));
 }

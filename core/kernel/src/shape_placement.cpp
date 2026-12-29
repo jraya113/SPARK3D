@@ -286,6 +286,20 @@ Result<CylinderFace> DescribeCylinderFace(const Shape& shape, int faceIndex) {
     });
 }
 
+Result<double> DescribeConeLean(const Shape& shape, int faceIndex) {
+    return Guarded<double>("DescribeConeLean", [&] {
+        const auto face = KernelAdapter::GetFaceSubShape(shape, faceIndex);
+        if (!face) {
+            return Result<double>::Failure(face.error);
+        }
+        const BRepAdaptor_Surface surface(TopoDS::Face(UnwrapShape(face.value)));
+        if (surface.GetType() != GeomAbs_Cone) {
+            return Result<double>::Failure("The face is not a cone");
+        }
+        return Result<double>::Success(std::abs(surface.Cone().SemiAngle()) * 180.0 / std::numbers::pi);
+    });
+}
+
 std::vector<Shape> SolidsIn(const Shape& shape) {
     std::vector<Shape> found;
     if (shape.IsNull()) {

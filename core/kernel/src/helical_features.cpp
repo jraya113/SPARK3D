@@ -299,23 +299,31 @@ Result<Shape> CutThread(const Shape& body, const ThreadCut& thread, TopologyHist
         // Runs one turn past both ends, and is then cut off there.
         HelixSpec helix;
         helix.pitch = pitch;
-        helix.turns = thread.length / pitch + 2.0;
+        helix.turns = (thread.before + thread.length + thread.after) / pitch + 2.0;
         helix.leftHanded = thread.leftHanded;
         const double surfaceSide = radius - out * over;
         const double rootSide = radius + out * depth;
+        const gp_Pnt first = start.Translated(gp_Vec(up) * -thread.before);
         const TopoDS_Shape limits =
-            BRepPrimAPI_MakeCylinder(gp_Ax2(start, up), radius + 2.0 * pitch, thread.length).Shape();
+            BRepPrimAPI_MakeCylinder(gp_Ax2(first, up), radius + 2.0 * pitch, thread.before + thread.length + thread.after).Shape();
         // The area of the groove below the surface, times the way that its center travels.
         const double centroid = radius + out * depth * (wide + 2.0 * narrow) / (3.0 * (wide + narrow));
         const double expected =
             depth * (7.0 / 16.0 * pitch + narrow) * kTurn * centroid * thread.length / pitch;
+        const double most = expected * (1.0 + (thread.before + thread.after) / thread.length); // A chamfer has less to cut.
+
+        // Slots across the wall, as in a castle nut, leave less to cut.
+        GProp_GProps area;
+        BRepGProp::SurfaceProperties(face, area);
+        const double share = std::min(1.0, area.Mass() / (kTurn * radius * wall.value.length));
+        const double least = expected * (share > 0.999 ? 0.95 : 0.85 * share);
 
         // The booleans can go wrong without an error when the groove starts right at the seam of the
         // round face. So check how much was cut, and start somewhere else if that is off.
         const auto before = KernelAdapter::ComputeVolume(body);
         std::string problem = "The thread could not be cut into this face";
         for (const double angle : {0.7, 1.9, 2.8, 3.7, 5.1}) {
-            gp_Ax3 frame(start.Translated(gp_Vec(up) * -pitch), up);
+            gp_Ax3 frame(first.Translated(gp_Vec(up) * -pitch), up);
             frame.Rotate(frame.Axis(), angle);
             const gp_Vec x(frame.XDirection());
             const gp_Vec z(up);
@@ -338,7 +346,8 @@ Result<Shape> CutThread(const Shape& body, const ThreadCut& thread, TopologyHist
             }
             const auto cut = KernelAdapter::Boolean(body, cutter.value, BooleanOp::Cut, history);
             const auto after = cut ? KernelAdapter::ComputeVolume(cut.value) : before;
-            if (cut && before && after && std::abs((before.value - after.value) / expected - 1.0) < 0.05) {
+            const double gone = before && after ? before.value - after.value : 0.0;
+            if (cut && gone > least && gone < 1.05 * most) {
                 if (groove != nullptr) {
                     *groove = cutter.value;
                 }

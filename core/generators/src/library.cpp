@@ -1,6 +1,7 @@
 #include "spark3d/generators/library.hpp"
 
 #include "library_tables.hpp"
+#include "modeled_threads.hpp"
 #include "spark3d/generators/bearings.hpp"
 #include "spark3d/generators/bolts.hpp"
 #include "spark3d/generators/frames.hpp"
@@ -27,6 +28,7 @@ using tables::Families;
 constexpr std::string_view kScheme = "library:";
 constexpr std::string_view kSize = "?size=";
 constexpr std::string_view kLength = "&length=";
+constexpr std::string_view kModeledThread = "&thread=modeled";
 constexpr double kInch = 25.4;
 
 /// Reads all of `text` as a number. Android and iPad have no std::from_chars for double.
@@ -157,6 +159,11 @@ const LibrarySize* FindSize(const LibraryFamily& family, std::string_view name) 
     return found == family.sizes.end() ? nullptr : &*found;
 }
 
+/// Shoulder screws and lag screws go by their diameter. The others have their diameter and pitch first.
+bool IsNamedByThread(const LibrarySize& size) {
+    return size.values.size() >= 2 && (size.name.starts_with('M') || size.name.find(" UN") != std::string::npos);
+}
+
 } // namespace
 
 std::string LibraryGroupName(LibraryGroup group) {
@@ -187,7 +194,8 @@ const LibraryFamily* FindLibraryFamily(std::string_view id) {
 
 std::string LibraryKey(const LibraryItem& item) {
     std::string key = std::string(kScheme) + item.family + std::string(kSize) + item.size;
-    return item.length > 0.0 ? key + std::string(kLength) + Text(item.length) : key;
+    key += item.length > 0.0 ? std::string(kLength) + Text(item.length) : std::string();
+    return item.modeledThread ? key + std::string(kModeledThread) : key;
 }
 
 bool IsLibraryKey(std::string_view text) {
@@ -200,6 +208,10 @@ std::optional<LibraryItem> ReadLibraryKey(std::string_view key) {
         return std::nullopt;
     }
     LibraryItem item;
+    if (key.ends_with(kModeledThread)) {
+        item.modeledThread = true;
+        key.remove_suffix(kModeledThread.size());
+    }
     item.family = key.substr(kScheme.size(), size - kScheme.size());
     const auto rest = key.substr(size + kSize.size());
     const auto length = rest.find(kLength);
@@ -212,6 +224,10 @@ std::optional<LibraryItem> ReadLibraryKey(std::string_view key) {
         item.length = *read;
     }
     return item;
+}
+
+std::string OrderKey(std::string_view key) {
+    return std::string(IsLibraryKey(key) && key.ends_with(kModeledThread) ? key.substr(0, key.size() - kModeledThread.size()) : key);
 }
 
 std::string LibraryLengthText(const LibraryFamily& family, double length) {
@@ -232,14 +248,23 @@ std::string LibraryPartName(const LibraryItem& item) {
 std::optional<PartThread> ThreadOfPart(const LibraryItem& item) {
     const auto* family = FindLibraryFamily(item.family);
     const auto* size = family ? FindSize(*family, item.size) : nullptr;
-    // Shoulder screws and lag screws go by their diameter.
-    if (!size || size->values.size() < 2 || (family->group != LibraryGroup::Bolts && family->group != LibraryGroup::SetScrews) ||
-        !(size->name.starts_with('M') || size->name.find(" UN") != std::string::npos)) {
+    if (!size || (family->group != LibraryGroup::Bolts && family->group != LibraryGroup::SetScrews)) {
         return std::nullopt;
     }
-    PartThread out{size->values[0], size->values[1], 0.0, family->inch};
+    const auto& values = size->values;
     const double length = item.length * (family->inch ? kInch : 1.0);
     const auto isOne = [&](std::initializer_list<std::string_view> ids) { return std::find(ids.begin(), ids.end(), family->id) != ids.end(); };
+    if (isOne({"iso-7379", "asme-b18.3-shoulder"})) {
+        return PartThread{values[4], values[5], 0.0, family->inch}; // Below the shoulder
+    }
+    if (isOne({"din-571", "asme-b18.2.1-lag"})) {
+        const double point = 1.5 * values[0];
+        return PartThread{values[0], 0.4 * values[0], std::max(0.6 * length - point, 0.1 * length), family->inch, true};
+    }
+    if (!IsNamedByThread(*size)) {
+        return std::nullopt;
+    }
+    PartThread out{values[0], values[1], 0.0, family->inch};
     double threaded = length;
     if (isOne({"iso-4762", "asme-b18.3-socket"})) {
         threaded = ThreadLength(out.diameter, length, out.inch, true);
@@ -265,7 +290,18 @@ std::optional<PartThread> ThreadOfPart(const LibraryItem& item) {
     return out;
 }
 
-Result<Shape> MakeLibraryPart(const LibraryItem& item) {
+std::optional<PartThread> ThreadOfNut(const LibraryItem& item) {
+    const auto* family = FindLibraryFamily(item.family);
+    const auto* size = family && family->group == LibraryGroup::Nuts ? FindSize(*family, item.size) : nullptr;
+    return size && IsNamedByThread(*size) ? std::optional(PartThread{size->values[0], size->values[1], 0.0, family->inch}) : std::nullopt;
+}
+
+bool CanCutThread(const LibraryItem& item) {
+    const auto onShank = ThreadOfPart(item);
+    return onShank ? !onShank->forWood : ThreadOfNut(item).has_value();
+}
+
+Result<Shape> MakeLibraryPart(const LibraryItem& item, kernel::TopologyHistory* cut) {
     const auto* family = FindLibraryFamily(item.family);
     if (!family) {
         return Result<Shape>::Failure("The library has no \"" + item.family + "\"");
@@ -278,7 +314,21 @@ Result<Shape> MakeLibraryPart(const LibraryItem& item) {
     if (!size->lengths.empty() && (length <= 0.0 || length > 50'000.0)) {
         return Result<Shape>::Failure(LibraryPartName(item) + " needs a length up to 50 m");
     }
-    auto made = family->make(size->values, length);
+    auto onShank = item.modeledThread ? ThreadOfPart(item) : std::nullopt;
+    if (onShank && onShank->forWood) {
+        onShank.reset();
+    }
+    const auto inNut = item.modeledThread ? ThreadOfNut(item) : std::nullopt;
+    auto values = size->values;
+    if (inNut) {
+        values[0] = CoreOfNut(inNut->diameter, inNut->pitch); // The size of its hole
+    }
+    auto made = family->make(values, length);
+    if (made && inNut) {
+        made = CutNutThread(made.value, *inNut, cut);
+    } else if (made && onShank) {
+        made = CutShankThread(made.value, *onShank, cut);
+    }
     return made ? made : Result<Shape>::Failure(LibraryPartName(item) + ": " + made.error);
 }
 

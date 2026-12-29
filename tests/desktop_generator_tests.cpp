@@ -1,4 +1,5 @@
 #include "desktop_test_fixture.hpp"
+#include "spark3d/document/noted_threads.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <map>
@@ -172,6 +173,26 @@ TEST_F(DesktopGeneratorTest, BoltedJointJoinsTwoPlates) {
     EXPECT_LT(Volume(lower), before);
     EXPECT_EQ(session.ListBodies().size(), 6U);
     EXPECT_NE(NameOf(session.ListFeatures().back().outputBodyId).find("M6"), std::string::npos);
+}
+
+TEST_F(DesktopGeneratorTest, ThreadsOfABoltedJointCanBeCutIntoTheSolids) {
+    AddBox(60, 40, 10);
+    const auto upper = AddBox(60, 40, 12, {0, 0, 10});
+    Select(Face(upper, up));
+    ClickAndUse("boltedJointButton", [&](QDialog& panel) {
+        auto* modeled = panel.findChild<QCheckBox*>("modeled");
+        ASSERT_NE(modeled, nullptr);
+        EXPECT_FALSE(modeled->isChecked());
+        modeled->setChecked(true);
+        Accept(panel, {{"size", 3}});
+    });
+    ExpectAdded(FeatureType::BoltedJoint, 3);
+    EXPECT_EQ(session.ListFeatures().back().parameters.at(spark3d::document::param::kModeled), 1.0);
+    const auto threads = spark3d::document::NotedThreads(session);
+    EXPECT_EQ(threads.size(), 2U) << "the screw and the nut";
+    for (const auto& [body, own] : threads) {
+        EXPECT_TRUE(own.at(0).isCut) << body;
+    }
 }
 
 TEST_F(DesktopGeneratorTest, ABoltIsMeasuredFromEdgesAndTakesThePlatesBelow) {

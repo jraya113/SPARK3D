@@ -126,6 +126,18 @@ TEST_F(FastenerStackTest, ABoltWithWashersAndANut) {
     EXPECT_FALSE(stack.betterLength);
 }
 
+TEST_F(FastenerStackTest, ThreadsCutIntoTheSolidMeasureTheSame) {
+    AddPlate(0, 10, 9);
+    AddPlate(-12, 0, 9);
+    Place("library:iso-4032?size=M8&thread=modeled", -12, true);
+    Place("library:iso-4017?size=M8&length=25&thread=modeled", 10);
+    const auto stack = Only();
+    EXPECT_EQ(stack.held.size(), 2u);
+    EXPECT_EQ(stack.nuts.size(), 1u);
+    EXPECT_EQ(Kinds(stack), Notes{Kind::TooShortForNut});
+    EXPECT_EQ(stack.betterKey, "library:iso-4017?size=M8&length=35&thread=modeled");
+}
+
 TEST_F(FastenerStackTest, ABoltThatIsTooShortGetsALongerOne) {
     AddPlate(0, 10, 9);
     AddPlate(-12, 0, 9);

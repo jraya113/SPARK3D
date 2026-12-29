@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Threads in the 3D view**: Screws, threaded rods, nuts, threaded holes and shafts with a thread now show their threads, in every visual style and on tablets and phones. They are drawn on the faces, so models stay as fast as before. The Content Center and Bolted Joint have a new check box that cuts the thread into the solid, as Hole and Thread already had. Older versions can't open parts of the Content Center with a cut thread.
 - **Places for command panels**: A command panel can lie over the 3D view, dock at its left or right side, or be a window of its own, also on another monitor. The next panels open in the same place.
 - **Snaps in sketches**: The pointer also snaps to quadrants, crossings and edges of the model, and each kind of place has its own switch. Project Geometry takes a whole face at once.
 - **Sizes that follow each other**: A dimension of a sketch can use another one by its name, such as `d5 / 2 + 3`. Click or tap the other dimension to put its name in.
