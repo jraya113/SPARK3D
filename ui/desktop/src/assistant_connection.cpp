@@ -55,6 +55,9 @@ const char* const kPictureSchema = R"({"type": "object", "required": [], "proper
 const char* const kScriptSchema = R"({"type": "object", "required": ["script"], "properties": {
   "script": {"type": "string", "description": "JavaScript"}}})";
 
+const char* const kJobSchema = R"({"type": "object", "required": ["name"], "properties": {
+  "name": {"type": "string", "description": "What the job does, in a few words"}}})";
+
 #ifdef SPARK3D_HAS_RECOGNITION
 const char* const kBodySchema = R"({"type": "object", "required": [], "properties": {
   "body": {"type": "string", "description": "ID of the imported body. Not needed when there is only one body"}}})";
@@ -71,7 +74,7 @@ ToolAnswer Failed(const QString& reason) {
 } // namespace
 
 AssistantConnection::AssistantConnection(document::ICommandSession& session, std::function<QString()> busy, QObject* parent)
-    : QObject(parent), session_(session), busy_(std::move(busy)) {}
+    : QObject(parent), session_(session), job_(session), busy_(std::move(busy)) {}
 
 AssistantConnection::~AssistantConnection() {
     End();
@@ -81,13 +84,17 @@ bool AssistantConnection::Start(int port) {
     End();
     stop_ = false;
     paused_ = false;
-    server_ = std::make_unique<services::mcp::McpServer>(session_, [this]() { emit DocumentChanged(); });
+    server_ = std::make_unique<services::mcp::McpServer>(session_, [this]() { TellChange(); });
     server_->SetDocumentThread([this](const std::function<void()>& action) { return OnDocumentThread(action); });
     server_->SetChangeGate([this]() {
         if (readOnly_) {
             return tr("The person allows looking at the document only. They can change that in the AI Assistant window of SPARK3D.").toStdString();
         }
-        return (paused_ || IsCallStopped() ? PausedReason() : busy_()).toStdString();
+        const QString reason = paused_ || IsCallStopped() ? PausedReason() : busy_();
+        if (reason.isEmpty()) {
+            job_.NoteOthers();
+        }
+        return reason.toStdString();
     });
     server_->SetClientLog([this](const std::string& name) { emit ProgramNamed(QString::fromStdString(name)); });
     server_->SetCallStart([this](const std::string& tool) {
@@ -98,6 +105,7 @@ bool AssistantConnection::Start(int port) {
         emit ToolUsed(QString::fromStdString(tool), ok ? QString() : QString::fromStdString(error));
     });
     AddTools(*server_);
+    AddJobTools(*server_);
     if (moreTools_) {
         for (auto& tool : moreTools_({[this](const std::function<void()>& action) { return OnDocumentThread(action); }, [this]() { return IsCallStopped(); }})) {
             server_->AddTool(std::move(tool));
@@ -154,6 +162,11 @@ void AssistantConnection::Stop() {
 void AssistantConnection::Pause() {
     ++pauses_;
     paused_ = true;
+    if (busy_().isEmpty()) {
+        EndJob();
+    } else {
+        job_.Forget();
+    }
     emit StateChanged();
 }
 
@@ -175,6 +188,7 @@ void AssistantConnection::End() {
     thread_.reset();
     server_.reset();
     painter_.reset();
+    job_.Forget();
     port_ = 0;
 }
 
@@ -234,6 +248,52 @@ void AssistantConnection::AddTools(services::mcp::McpServer& server) {
                     "is false, the first feature is a fixed shape that holds what could not be explained. Can take a minute",
                     kBodySchema, true, [this](const std::string& arguments) { return FindFeatures(arguments); }});
 #endif
+}
+
+void AssistantConnection::TellChange() {
+    emit DocumentChanged(); // What listens can change the document too.
+    job_.NoteChange();
+}
+
+AssistantJob::Outcome AssistantConnection::EndJob() {
+    const auto before = session_.ContentId();
+    const auto outcome = job_.End();
+    if (outcome == AssistantJob::Outcome::Joined) {
+        emit StepsJoined(before, session_.ContentId());
+        emit DocumentChanged();
+    }
+    return outcome;
+}
+
+void AssistantConnection::AddJobTools(services::mcp::McpServer& server) {
+    server.AddTool({"begin_job",
+                    "Call this before a task that takes several changes. The person sees each change at once, and end_job then makes one step for "
+                    "undo of them. A job that is still open ends first",
+                    kJobSchema, true, [this](const std::string& arguments) {
+                        const bool ran = OnDocumentThread([&]() {
+                            EndJob();
+                            job_.Begin(Parse(arguments)["name"].toString().simplified().toStdString());
+                        });
+                        return ran ? ToolAnswer{true, tr("The job has begun").toStdString(), {}} : Failed(tr("SPARK3D has stopped the connection"));
+                    }});
+    server.AddTool({"end_job", "Call this when the task of begin_job is finished, also when it failed", R"({"type": "object", "properties": {}})", true,
+                    [this](const std::string&) {
+                        auto outcome = AssistantJob::Outcome::NoJob;
+                        if (!OnDocumentThread([&]() { outcome = EndJob(); })) {
+                            return Failed(tr("SPARK3D has stopped the connection"));
+                        }
+                        switch (outcome) {
+                        case AssistantJob::Outcome::NoJob:
+                            return Failed(tr("No job is open. It also ends when the person presses Stop"));
+                        case AssistantJob::Outcome::Unchanged:
+                            return ToolAnswer{true, tr("The job has ended. Nothing has changed").toStdString(), {}};
+                        case AssistantJob::Outcome::Joined:
+                            return ToolAnswer{true, tr("The job has ended. It is one step for undo").toStdString(), {}};
+                        case AssistantJob::Outcome::KeptApart:
+                            break;
+                        }
+                        return ToolAnswer{true, tr("The job has ended. Its changes stay separate steps for undo, because the person worked on the document too, another document is shown, or there were too many").toStdString(), {}};
+                    }});
 }
 
 ToolAnswer AssistantConnection::DrawPicture(const std::string& arguments) {
@@ -392,7 +452,7 @@ QString AssistantConnection::TakeOver(const document::ICommandSession& changed, 
             problem = QString::fromStdString(taken.error);
             return;
         }
-        emit DocumentChanged();
+        TellChange();
     });
     return ran ? problem : tr("SPARK3D has stopped the connection");
 }

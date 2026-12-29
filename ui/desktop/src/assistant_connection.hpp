@@ -1,5 +1,6 @@
 #pragma once
 
+#include "assistant_job.hpp"
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/services/mcp/mcp_server.hpp"
 #include "spark3d/viewport/render_image.hpp"
@@ -46,7 +47,8 @@ public:
     /// With this, assistants can look at the document but not change it.
     void SetReadOnly(bool on) { readOnly_ = on; }
 
-    /// Ends what an assistant is doing, and refuses its changes until Continue. It can still look.
+    /// Ends what an assistant is doing, and refuses its changes until Continue. It can still look. What it did in
+    /// the job that is open becomes one step for undo.
     void Pause();
     void Continue();
     [[nodiscard]] bool IsPaused() const { return paused_; }
@@ -62,6 +64,8 @@ signals:
     /// An assistant used a tool. `error` says why it failed, and is empty otherwise.
     void ToolUsed(const QString& tool, const QString& error);
     void DocumentChanged();
+    /// The steps of a job became one. The document with the content `after` is the same as with `before`.
+    void StepsJoined(std::uint64_t before, std::uint64_t after);
 
 private:
     /// Runs `action` in the thread of this object and waits for it. False when Stop came first.
@@ -76,11 +80,16 @@ private:
     [[nodiscard]] services::mcp::ToolAnswer DrawPicture(const std::string& arguments);
     [[nodiscard]] services::mcp::ToolAnswer RunScript(const std::string& arguments);
     [[nodiscard]] services::mcp::ToolAnswer FindFeatures(const std::string& arguments);
+    void AddJobTools(services::mcp::McpServer& server);
+    /// After a change of an assistant, in the thread of the document.
+    void TellChange();
+    AssistantJob::Outcome EndJob();
     /// Takes over a copy that was changed since the document had the content `before`, as one step.
     /// Returns why not, or an empty text.
     [[nodiscard]] QString TakeOver(const document::ICommandSession& changed, std::uint64_t before, const std::string& name);
 
     document::ICommandSession& session_;
+    AssistantJob job_;
     std::function<QString()> busy_;
     std::function<std::vector<services::mcp::ExtraTool>(const Host&)> moreTools_;
     std::unique_ptr<services::mcp::McpServer> server_;

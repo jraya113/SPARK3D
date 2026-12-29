@@ -389,7 +389,8 @@ constexpr const char* kInstructions =
     "ExtrudeSketch of it, a Hole in a face, a Fillet of edges and so on. list_feature_types says what each kind takes. "
     "Use parameters of the part (set_parameters) and formulas for sizes that belong together, so that the person can "
     "change them later. IDs of faces and edges can change after a change to the part, so list them again. Each change "
-    "is one step that undo takes back. When a change fails, the part stays as it was and the error says why. When there "
+    "is one step that undo takes back. For a task with several changes, call begin_job first and end_job last if there are "
+    "such tools, so that one undo takes back all of it. When a change fails, the part stays as it was and the error says why. When there "
     "are tools for files and drawings: save the part before make_drawing, look at every sheet before export_drawing, and "
     "use show_document to go back to the part, because a drawing is a document of its own. Never replace a file unless "
     "the person said so.";

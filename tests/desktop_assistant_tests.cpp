@@ -214,6 +214,77 @@ TEST_F(DesktopAssistantTest, StopEndsAScriptAndRefusesChangesUntilContinue) {
     EXPECT_FALSE(connection.IsPaused()) << "a new start begins afresh";
 }
 
+TEST_F(DesktopAssistantTest, AJobIsOneStepForUndo) {
+    ASSERT_TRUE(connection.Start(0));
+    const auto end = [this]() { return Text(Use(QStringLiteral("end_job"), {})); };
+    const auto begin = [this]() { return Worked(Use(QStringLiteral("begin_job"), {{"name", "Plate"}})); };
+    const auto addBox = [this]() { return Worked(Use(QStringLiteral("add_feature"), kBox)); };
+    EXPECT_NE(end().find("No job"), std::string::npos);
+    ASSERT_TRUE(session.SetGlobalParameter("mine", "1").ok);
+
+    ASSERT_TRUE(begin());
+    ASSERT_TRUE(addBox());
+    ASSERT_TRUE(Worked(Use(QStringLiteral("run_script"), {{"script", "model.box(5, 5, 5);"}})));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("set_parameters"), {{"values", QJsonObject{{"a", 5}}}})));
+    EXPECT_EQ(session.ListFeatures().size(), 2u) << "each change shows at once";
+    EXPECT_NE(end().find("one step"), std::string::npos);
+    EXPECT_EQ(session.ListFeatures().size(), 2u);
+    const double volume = Volume("body_1");
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.ListFeatures().empty());
+    EXPECT_EQ(session.ListGlobalParameters().size(), 1u) << "the work of the person before it stays";
+    ASSERT_TRUE(session.Redo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), 2u);
+    EXPECT_EQ(session.ListGlobalParameters().size(), 2u);
+    EXPECT_DOUBLE_EQ(Volume("body_1"), volume);
+    EXPECT_FALSE(session.CanRedo());
+
+    ASSERT_TRUE(begin());
+    EXPECT_NE(end().find("Nothing has changed"), std::string::npos);
+}
+
+TEST_F(DesktopAssistantTest, ChangesOfThePersonKeepTheStepsOfAJobApart) {
+    ASSERT_TRUE(connection.Start(0));
+    const auto addBox = [this]() { return Worked(Use(QStringLiteral("add_feature"), kBox)); };
+    for (const bool isLast : {false, true}) {
+        const auto count = session.ListFeatures().size();
+        ASSERT_TRUE(Worked(Use(QStringLiteral("begin_job"), {{"name", "Plate"}})));
+        ASSERT_TRUE(addBox());
+        if (!isLast) {
+            ASSERT_TRUE(session.SetGlobalParameter("mine", "1").ok);
+        }
+        ASSERT_TRUE(addBox());
+        if (isLast) {
+            ASSERT_TRUE(session.SetGlobalParameter("mine", "2").ok);
+        }
+        EXPECT_NE(Text(Use(QStringLiteral("end_job"), {})).find("separate"), std::string::npos);
+        EXPECT_EQ(session.ListFeatures().size(), count + 2);
+        ASSERT_TRUE(session.Undo().ok);
+        EXPECT_EQ(session.ListFeatures().size(), count + (isLast ? 2 : 1));
+        ASSERT_TRUE(session.Redo().ok);
+    }
+    // More than undo keeps
+    ASSERT_TRUE(Worked(Use(QStringLiteral("begin_job"), {{"name", "Long"}})));
+    for (int i = 0; i < 105; ++i) {
+        ASSERT_TRUE(Worked(Use(QStringLiteral("set_parameters"), {{"values", QJsonObject{{"a", i}}}})));
+    }
+    const auto content = session.ContentId();
+    EXPECT_NE(Text(Use(QStringLiteral("end_job"), {})).find("separate"), std::string::npos);
+    EXPECT_EQ(session.ContentId(), content);
+    EXPECT_FALSE(session.CanRedo());
+}
+
+TEST_F(DesktopAssistantTest, StopMakesOneStepOfTheJobSoFar) {
+    ASSERT_TRUE(connection.Start(0));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("begin_job"), {{"name", "Boxes"}})));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("add_feature"), kBox)));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("add_feature"), kBox)));
+    connection.Pause();
+    EXPECT_EQ(session.ListFeatures().size(), 2u);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.ListFeatures().empty());
+}
+
 TEST_F(DesktopAssistantTest, TheWindowTurnsTheConnectionOnAndOff) {
     QTcpServer other;
     ASSERT_TRUE(other.listen(QHostAddress::LocalHost, 0));
@@ -292,6 +363,20 @@ TEST_F(DesktopAssistantFilesTest, TheStatusBarShowsWhoIsWorking) {
 
     used->Stop();
     EXPECT_TRUE(badge->isHidden());
+}
+
+TEST_F(DesktopAssistantFilesTest, ASavedJobStaysSaved) {
+    Answer("add_feature", kBox);
+    ASSERT_TRUE(Worked(Use(QStringLiteral("begin_job"), {{"name", "Plate"}})));
+    Answer("add_feature", kBox);
+    Answer("add_feature", kBox);
+    Answer("save_document", {{"file", Path("Plate")}});
+    ASSERT_FALSE(workspace.IsModified());
+    EXPECT_NE(Text(Use(QStringLiteral("end_job"), {})).find("one step"), std::string::npos);
+    EXPECT_FALSE(workspace.IsModified());
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+    EXPECT_TRUE(workspace.IsModified());
 }
 
 TEST_F(DesktopAssistantFilesTest, StopEndsWorkOnDrawings) {

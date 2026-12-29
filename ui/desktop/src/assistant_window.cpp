@@ -63,6 +63,11 @@ AssistantConnection& DesktopWorkspace::Assistant() {
             ClearError();
             emit DocumentMutated();
         });
+        connect(assistant_, &AssistantConnection::StepsJoined, this, [this](std::uint64_t before, std::uint64_t after) {
+            if (savedContentId_ == before) { // Saved as the last thing of the job
+                savedContentId_ = after;
+            }
+        });
         statusBar()->insertPermanentWidget(0, new AssistantBadge(*assistant_, statusBar()));
     }
     return *assistant_;
