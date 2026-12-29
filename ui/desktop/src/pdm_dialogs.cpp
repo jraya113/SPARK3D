@@ -83,7 +83,7 @@ QLineEdit* AddFile(QFormLayout& form, const char* name, const QString& label, co
     choose->setAutoDefault(false);
     line->addWidget(choose);
     QObject::connect(choose, &QPushButton::clicked, field, [field, label, filter]() {
-        const QString file = QFileDialog::getOpenFileName(field, label, field->text(), filter);
+        const QString file = QFileDialog::getOpenFileName(field, label, field->text(), files::FilterToOpen(filter));
         if (!file.isEmpty()) {
             field->setText(QDir::toNativeSeparators(file));
         }

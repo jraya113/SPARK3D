@@ -3,6 +3,7 @@
 #include "circuit_graph.hpp"
 #include "circuit_screen.hpp"
 #include "file_dialogs.hpp"
+#include "picked_file.hpp"
 #include "settings.hpp"
 
 #include <QCheckBox>
@@ -11,7 +12,6 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
-#include <QFileInfo>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -478,14 +478,19 @@ bool CircuitDialog::LoadProgram(const QString& component, const QString& file) {
         return false;
     }
     const auto& chip = chips_[static_cast<std::size_t>(firmware - firmware_.begin())].chip;
-    auto program = electronics::OpenProgramFile(file.toStdU16String(), chip);
+    const PickedFile picked(file);
+    if (!picked.Error().isEmpty()) {
+        message_->setText(picked.Error());
+        return false;
+    }
+    auto program = electronics::OpenProgramFile(picked.ReadablePath().toStdU16String(), chip);
     if (!program) {
         message_->setText(Text(program.error) + QLatin1Char('.'));
         return false;
     }
     firmware->hex = std::move(program.value);
     // Only the name. The folder could hold the name of a person.
-    firmware->name = QFileInfo(file).fileName().toStdString();
+    firmware->name = NameWithEnding(file).toStdString();
     ShowPrograms();
     ShowPermission();
     message_->clear();

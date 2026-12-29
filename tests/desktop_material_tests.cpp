@@ -300,6 +300,7 @@ TEST_F(DesktopMaterialTest, OneBodyHasAMaterialOfItsOwn) {
     Select(Face(heavy, {0, 0, 1})); // A face stands for its body.
     ClickAndUse(QStringLiteral("bodyMaterialButton"), [&](QDialog& panel) {
         auto* material = panel.findChild<QComboBox*>(QStringLiteral("material"));
+        EXPECT_TRUE(material->lineEdit()->inputMethodHints().testFlag(Qt::ImhNoPredictiveText));
         material->setEditText(QStringLiteral("no such thing"));
         panel.accept();
         EXPECT_NE(panel.result(), QDialog::Accepted);
