@@ -1,5 +1,6 @@
 #include "spark3d/presentation/presentation_engine.hpp"
 
+#include "embedded_model.hpp"
 #include "spark3d/io/detail/pdf_file.hpp"
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -394,35 +395,6 @@ PresentationDocument JsonToDoc(const json& j) {
         }
     }
     return doc;
-}
-
-std::string Base64Encode(const std::vector<std::uint8_t>& data) {
-    static constexpr char kTable[] =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string out;
-    out.reserve(((data.size() + 2U) / 3U) * 4U);
-    std::size_t i = 0;
-    while (i + 3 <= data.size()) {
-        const std::uint32_t n =
-            (static_cast<std::uint32_t>(data[i]) << 16) |
-            (static_cast<std::uint32_t>(data[i + 1]) << 8) |
-            static_cast<std::uint32_t>(data[i + 2]);
-        out.push_back(kTable[(n >> 18) & 63U]);
-        out.push_back(kTable[(n >> 12) & 63U]);
-        out.push_back(kTable[(n >> 6) & 63U]);
-        out.push_back(kTable[n & 63U]);
-        i += 3;
-    }
-    if (i < data.size()) {
-        const std::uint32_t n =
-            (static_cast<std::uint32_t>(data[i]) << 16) |
-            ((i + 1 < data.size()) ? (static_cast<std::uint32_t>(data[i + 1]) << 8) : 0U);
-        out.push_back(kTable[(n >> 18) & 63U]);
-        out.push_back(kTable[(n >> 12) & 63U]);
-        out.push_back((i + 1 < data.size()) ? kTable[(n >> 6) & 63U] : '=');
-        out.push_back('=');
-    }
-    return out;
 }
 
 std::string EscapeHtml(const std::string& s) {
@@ -845,22 +817,11 @@ kernel::Result<bool> PresentationEngine::ExportInteractiveHtml(
         std::filesystem::create_directories(path.parent_path());
     }
 
-    // Export assembly GLB into a temp file and embed as base64 so the HTML is 100% standalone.
-    std::filesystem::path tempGlb = path;
-    tempGlb.replace_extension();
-    tempGlb += "_tmp.glb";
-    std::string glbB64;
-    const auto glbRes = io::IoPipeline::ExportGltf(assembly, tempGlb, {linearDeflection});
-    if (glbRes && std::filesystem::exists(tempGlb)) {
-        std::ifstream ifs(tempGlb, std::ios::binary | std::ios::ate);
-        const auto sz = static_cast<std::size_t>(ifs.tellg());
-        ifs.seekg(0, std::ios::beg);
-        std::vector<std::uint8_t> bytes(sz);
-        ifs.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(sz));
-        glbB64 = Base64Encode(bytes);
-        std::error_code ec;
-        std::filesystem::remove(tempGlb, ec);
+    const auto model = EmbeddedModel(assembly, linearDeflection);
+    if (!model) {
+        return kernel::Result<bool>::Failure(model.error);
     }
+    const std::string& glbB64 = model.value;
 
     const auto mbom = GenerateMbom(doc);
     const auto bop = GenerateBop(doc);
@@ -924,7 +885,9 @@ kernel::Result<bool> PresentationEngine::ExportInteractiveHtml(
         << "document.getElementById('prevBtn').addEventListener('click',prevStep);\n"
         << "document.getElementById('nextBtn').addEventListener('click',nextStep);\n"
         << "renderStep();\n</script></body></html>\n";
-    return kernel::Result<bool>::Success(static_cast<bool>(ofs));
+    ofs.close();
+    return ofs ? kernel::Result<bool>::Success(true)
+               : kernel::Result<bool>::Failure("ExportInteractiveHtml: the file could not be written completely");
 }
 
 kernel::Result<bool> PresentationEngine::ExportWorkInstructionPdf(
