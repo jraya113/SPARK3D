@@ -5,6 +5,16 @@ GoogleTest regression suite covering headless `/core` geometry, sketch constrain
 - **Boundary**: Headless tests must compile and run without Qt or a display server.
 - **Policy**: Keep test fixtures lightweight; never commit large upstream binaries or solver build outputs.
 
+## Simulation benchmarks
+
+`spark3d_simulation_benchmarks` solves studies whose exact answers are known, from the CAD body to the result: bending under a load and under its own weight, the stress at a hole, three natural frequencies, heat, thermal stress, and a study that follows its part when the part gets longer. It prints how far off each result is. It needs CalculiX and fails without it, so that a missing solver never looks like a passed test.
+
+```bash
+python3 scripts/run_simulation_benchmarks.py
+```
+
+It runs with the other tests too. `ctest -L benchmark` runs it alone. It runs on the project's own computers, never on GitHub's.
+
 ## Memory checks
 
 The preset `linux-clang-asan` builds the program and its tests with AddressSanitizer and UndefinedBehaviorSanitizer. A test stops as soon as the code uses memory that is not its own, or does something that C++ does not define. The checks make programs two to three times slower and are never part of a release. They need Clang on Linux with its `compiler-rt` package.
