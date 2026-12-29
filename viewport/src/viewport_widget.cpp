@@ -1105,7 +1105,8 @@ void ViewportWidget::SetNavigationTool(NavigationTool tool) {
     case NavigationTool::None: unsetCursor(); break;
     case NavigationTool::Pan: setCursor(Qt::OpenHandCursor); break;
     case NavigationTool::Zoom: setCursor(Qt::SizeVerCursor); break;
-    case NavigationTool::Orbit: setCursor(Qt::SizeAllCursor); break;
+    case NavigationTool::Orbit:
+    case NavigationTool::ConstrainedOrbit: setCursor(Qt::SizeAllCursor); break;
     case NavigationTool::ZoomWindow: setCursor(Qt::CrossCursor); break;
     }
     emit NavigationToolChanged(tool);
@@ -1234,6 +1235,7 @@ void ViewportWidget::Drag(NavigationTool tool, const QPointF& to) {
     case NavigationTool::None: return;
     case NavigationTool::Pan: impl_->scene->PanByPixels(delta.x() * dpr, -delta.y() * dpr); break;
     case NavigationTool::Orbit: OrbitBy(-0.4 * delta.x(), 0.4 * delta.y()); return;
+    case NavigationTool::ConstrainedOrbit: OrbitUpright(-0.4 * delta.x(), 0.4 * delta.y()); return;
     case NavigationTool::Zoom:
         impl_->scene->ZoomAt(0.5 * width() * dpr, 0.5 * height() * dpr, std::pow(1.01, delta.y()));
         break;

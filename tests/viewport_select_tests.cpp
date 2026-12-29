@@ -19,6 +19,7 @@
 #include <QTest>
 #include <QWidget>
 
+#include <cmath>
 #include <set>
 #include <string>
 #include <vector>
@@ -405,6 +406,33 @@ TEST_F(ViewportSelectTest, OneCommandDrawsOnePicture) {
     EXPECT_FALSE(view.Picture().isNull());
     EXPECT_GE(pictures, 2) << "a picture for a file shows the last change";
     view.renderWindow()->RemoveObserver(tag);
+}
+
+TEST_F(ViewportSelectTest, ConstrainedOrbitKeepsTheModelUpright) {
+    // How far the right side of the screen points up or down in the model.
+    const auto tilt = [this]() {
+        const auto camera = view.CaptureCameraState();
+        const auto& from = camera.position;
+        const auto& to = camera.focalPoint;
+        const auto& up = camera.viewUp;
+        return std::abs((to[0] - from[0]) * up[1] - (to[1] - from[1]) * up[0]);
+    };
+    view.SetStandardView(viewport::StandardView::Isometric);
+    view.RollBy(20.0);
+    EXPECT_GT(tilt(), 1.0);
+    const auto before = view.CaptureCameraState().position;
+    view.SetNavigationTool(NavigationTool::ConstrainedOrbit);
+    Drag({300, 300}, {420, 340});
+    EXPECT_LT(tilt(), 1.0e-6);
+    EXPECT_NE(view.CaptureCameraState().position, before);
+
+    // It stops above the model instead of going over the top.
+    Drag({300, 100}, {300, 590});
+    Drag({300, 100}, {300, 590});
+    const auto above = view.CaptureCameraState();
+    EXPECT_NEAR(above.position[0], above.focalPoint[0], 1.0e-6);
+    EXPECT_GT(above.position[2], above.focalPoint[2]);
+    EXPECT_EQ(changes, 0) << "dragging selects nothing";
 }
 
 } // namespace
