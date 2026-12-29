@@ -1,5 +1,7 @@
 #include "spark3d/document/feature_params.hpp"
 
+#include "print_features.hpp"
+
 #include <algorithm>
 #include <utility>
 
@@ -394,6 +396,16 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kShare, param::kClearance};
         return kNames;
     }
+    case FeatureType::Teardrop:
+    case FeatureType::Knurl:
+    case FeatureType::Lightening:
+    case FeatureType::BoltPocket:
+    case FeatureType::TwistLock:
+    case FeatureType::EdgeJoint:
+    case FeatureType::BodyJoint:
+    case FeatureType::PrintHinge:
+    case FeatureType::SplitForBed:
+    case FeatureType::FitCoupon: return PrintFeatureParameters(type);
     case FeatureType::FreeSurface: {
         static const Names kNames{param::kKind, param::kLimit, param::kExtendBy};
         return kNames;
@@ -777,6 +789,14 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::CutParts:
     case FeatureType::Lattice:
     case FeatureType::FacePattern:
+    case FeatureType::Teardrop:
+    case FeatureType::Knurl:
+    case FeatureType::Lightening:
+    case FeatureType::BoltPocket:
+    case FeatureType::TwistLock:
+    case FeatureType::EdgeJoint:
+    case FeatureType::BodyJoint:
+    case FeatureType::SplitForBed:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -827,6 +847,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::MoldBase:
     case FeatureType::CopyObject:
     case FeatureType::Unwrap:
+    case FeatureType::PrintHinge:
+    case FeatureType::FitCoupon:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:

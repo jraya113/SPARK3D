@@ -37,6 +37,7 @@ add_executable(spark3d_core_tests
     surface_history_tests.cpp
     body_features_tests.cpp
     plastic_features_tests.cpp
+    print_features_tests.cpp
     part_from_views_tests.cpp
     composite_tests.cpp
     part_command_tests.cpp
@@ -907,6 +908,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_visibility_tests.cpp
         desktop_feature_tests.cpp
         desktop_part_command_tests.cpp
+        desktop_print_feature_tests.cpp
         desktop_frame_tests.cpp
         desktop_calculator_tests.cpp
         desktop_generator_tests.cpp

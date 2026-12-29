@@ -47,6 +47,16 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.align", {FeatureType::AlignBody, "Align"}},
         {"model.boss", {FeatureType::Boss, "Boss"}},
         {"model.snap_fit", {FeatureType::SnapFit, "Snap Fit"}},
+        {"model.teardrop", {FeatureType::Teardrop, "Teardrop Holes"}},
+        {"model.lightening", {FeatureType::Lightening, "Lightening"}},
+        {"model.knurl", {FeatureType::Knurl, "Knurl"}},
+        {"model.edge_joint", {FeatureType::EdgeJoint, "Edge Joint"}},
+        {"model.body_joint", {FeatureType::BodyJoint, "Body Joint"}},
+        {"model.twist_lock", {FeatureType::TwistLock, "Twist Lock"}},
+        {"model.bolt_pocket", {FeatureType::BoltPocket, "Bolt Pocket"}},
+        {"model.print_hinge", {FeatureType::PrintHinge, "Print Hinge"}},
+        {"model.split_for_bed", {FeatureType::SplitForBed, "Split for Bed"}},
+        {"model.fit_coupon", {FeatureType::FitCoupon, "Fit Coupon"}},
         {"model.lip", {FeatureType::Lip, "Lip"}},
         {"model.rest", {FeatureType::Rest, "Rest"}},
         {"asm.glue_joint", {FeatureType::GlueJoint, "Glue Joint"}},
@@ -144,6 +154,9 @@ bool NeedsSketch(FeatureType type) {
     case FeatureType::Coil:
     case FeatureType::Emboss:
     case FeatureType::Grill:
+    case FeatureType::BoltPocket:
+    case FeatureType::TwistLock:
+    case FeatureType::EdgeJoint:
     case FeatureType::BendPart:
     case FeatureType::Mark:
     case FeatureType::CutParts:

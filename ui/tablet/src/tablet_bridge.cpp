@@ -333,6 +333,16 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SnapFit: return "snap-fit";
     case FeatureType::Lip: return "lip";
     case FeatureType::Rest: return "rest";
+    case FeatureType::Teardrop: return "teardrop";
+    case FeatureType::Lightening: return "lightening";
+    case FeatureType::Knurl: return "knurl";
+    case FeatureType::EdgeJoint: return "edge-joint";
+    case FeatureType::BodyJoint: return "body-joint";
+    case FeatureType::TwistLock: return "twist-lock";
+    case FeatureType::BoltPocket: return "bolt-pocket";
+    case FeatureType::PrintHinge: return "print-hinge";
+    case FeatureType::SplitForBed: return "split-for-bed";
+    case FeatureType::FitCoupon: return "fit-coupon";
     case FeatureType::GlueJoint: return "glue-joint";
     case FeatureType::CompositeLayup: return "composite-layup";
     case FeatureType::MoldedPart: return "molded-part";
