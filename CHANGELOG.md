@@ -235,6 +235,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Fixed
 - **Files with brackets in their names on Android**: Saving under a name that was taken left an empty file such as `Part1 (1).SPARK` in Documents. Such files, and those with an apostrophe in their name, can now be written and opened. Messages show their names in plain text. Insert Drawing and Insert Points in a sketch also read files from Android's window now.
 - **Crash after choosing a file on Android**: SPARK3D could crash on the way back from Android's window for files, or from another app, while a text field was in use, for example when a script was saved. The new file was then empty. It could also crash when a window such as Scripts opened while the keyboard was open. The tablet now closes the keyboard first.
+- **Small windows**: In a window that is 1024 pixels wide, the title and the last button at the top right are no longer cut off. The lists and the search get narrower instead.
 - **Numbered copies on Android**: A file that Android names `Part1.SPARK (1)`, because the name is taken, opens like any other.
 - **Study reports as PDF**: Pictures stay within the margins, a heading is always on the page of what follows it, and a table that fits on one page is no longer split.
 - **Messages about files**: They no longer start with internal names such as "ImportStep". The tab of a file that is being opened has its name from the start, not only a star.

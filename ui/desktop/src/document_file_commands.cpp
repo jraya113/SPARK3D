@@ -15,6 +15,7 @@
 #include "render_settings.hpp"
 #include "rocket_lists.hpp"
 #include "rocket_panel.hpp"
+#include "title_label.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/imported_body.hpp"
@@ -116,7 +117,7 @@ void DesktopWorkspace::UpdateDocumentTitle() {
     if (windowTitle_) {
         windowTitle_->setText(title);
     }
-    titleLabel_->setText(tr("%1  -  SPARK3D").arg(title));
+    titleLabel_->SetTitle(tr("%1  -  SPARK3D").arg(title), title);
     if (title != documentTitle_) {
         documentTitle_ = title;
         emit DocumentTitleChanged(title);
