@@ -15,6 +15,10 @@
 #include <utility>
 #include <vector>
 
+namespace spark3d::services::scripting {
+struct ScriptOptions;
+}
+
 namespace spark3d::ui::desktop {
 
 /// Lets AI assistants on this computer look at the open document and change it, through the Model
@@ -35,6 +39,8 @@ public:
         Runner run;
         /// True when the person pressed Stop since the call of the tool began.
         std::function<bool()> isStopped;
+        /// Runs a script on a copy of the document and takes the copy over as one step for undo with this name.
+        std::function<services::mcp::ToolAnswer(const QString& script, const services::scripting::ScriptOptions& options, const std::string& name)> runScript;
     };
     /// Adds the tools that need more than the document, each time that the connection starts.
     void SetMoreTools(std::function<std::vector<services::mcp::ExtraTool>(const Host& host)> make) { moreTools_ = std::move(make); }
@@ -78,7 +84,7 @@ private:
     void End();
     [[nodiscard]] bool IsCallStopped() const { return pauses_ != pausesAtCall_; }
     [[nodiscard]] services::mcp::ToolAnswer DrawPicture(const std::string& arguments);
-    [[nodiscard]] services::mcp::ToolAnswer RunScript(const std::string& arguments);
+    [[nodiscard]] services::mcp::ToolAnswer RunScript(const QString& script, const services::scripting::ScriptOptions& options, const std::string& name);
     [[nodiscard]] services::mcp::ToolAnswer FindFeatures(const std::string& arguments);
     void AddJobTools(services::mcp::McpServer& server);
     /// After a change of an assistant, in the thread of the document.

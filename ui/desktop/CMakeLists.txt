@@ -306,6 +306,22 @@ if(TARGET spark3d::scripting)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::automation spark3d::scripting)
 endif()
 
+if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_PLUGINS=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        plugins/plugin_samples.qrc
+        src/plugin_controller.cpp
+        src/plugin_controller.hpp
+        src/plugin_panel.cpp
+        src/plugin_panel.hpp
+        src/plugin_run.cpp
+        src/plugin_run.hpp
+        src/plugin_window.cpp
+        src/plugin_window.hpp
+    )
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::plugins)
+endif()
+
 if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_ASSISTANT=1)
     target_sources(spark3d_ui_desktop PRIVATE
@@ -325,6 +341,9 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_selection.hpp
         src/assistant_window.cpp
     )
+    if(TARGET spark3d::plugins)
+        target_sources(spark3d_ui_desktop PRIVATE src/assistant_plugins.cpp src/assistant_plugins.hpp)
+    endif()
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>)
     if(TARGET spark3d::mcp_bridge)
         target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MCP_BRIDGE=1)

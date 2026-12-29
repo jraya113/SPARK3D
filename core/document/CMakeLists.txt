@@ -41,6 +41,7 @@ add_library(spark3d_document STATIC
     src/noted_threads.cpp
     src/component_copy.cpp
     src/curve_equation.cpp
+    src/document_changes.cpp
     src/document_file.cpp
     src/configuration_table.cpp
     src/design_rules.cpp

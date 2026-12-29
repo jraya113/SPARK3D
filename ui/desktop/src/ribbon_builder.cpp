@@ -269,15 +269,31 @@ void RibbonPage::AddPanel(const RibbonGroup& group) {
     panels_.push_back(panel);
 }
 
+void RibbonPage::RemoveLastPanel() {
+    Fold(panels_.back(), false); // Brings the content back from the popup.
+    delete panels_.back().popup;
+    // Not at once, because a button of the panel may be what led here.
+    panels_.back().slot->hide();
+    panels_.back().slot->deleteLater();
+    row_->removeWidget(panels_.back().slot);
+    panels_.pop_back();
+}
+
+void RibbonPage::SetPanels(const std::vector<RibbonGroup>& groups) {
+    while (!panels_.empty()) {
+        RemoveLastPanel();
+    }
+    hasOwnPanel_ = false;
+    for (const auto& group : groups) {
+        AddPanel(group);
+    }
+    updateGeometry();
+    Fit();
+}
+
 void RibbonPage::SetOwnPanel(const RibbonGroup& group) {
     if (hasOwnPanel_) {
-        Fold(panels_.back(), false); // Brings the content back from the popup.
-        delete panels_.back().popup;
-        // Not at once, because a button of the panel may be what led here.
-        panels_.back().slot->hide();
-        panels_.back().slot->deleteLater();
-        row_->removeWidget(panels_.back().slot);
-        panels_.pop_back();
+        RemoveLastPanel();
         hasOwnPanel_ = false;
     }
     if (!group.items.empty()) {

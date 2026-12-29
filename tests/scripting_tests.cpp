@@ -232,3 +232,19 @@ int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }
+
+TEST_F(ScriptTest, FindsPlacesOnFacesForSketches) {
+    const auto result = Run(R"(
+        const block = model.box(40, 30, 20, { origin: [7, -3, 5] }).body;
+        for (const side of block.faces()) {
+            const middle = side.inSketch(side.center);
+            const post = model.extrude(model.sketch(side, { kind: "circle", center: middle, radius: 2 }), 10).body;
+            const far = [0, 1, 2].map(i => post.box.min[i] / 2 + post.box.max[i] / 2 - side.center[i] - 5 * side.normal[i]);
+            if (Math.hypot(...far) > 1e-6) throw new Error(side + " is off by " + far);
+        }
+        const round = model.cylinder(5, 5).body.faces(f => f.kind !== "plane")[0];
+        try { round.inSketch([0, 0, 0]); print("no error"); } catch (problem) { print("refused"); }
+    )");
+    ASSERT_TRUE(result.ok) << result.error.toStdString() << " in line " << result.line;
+    EXPECT_EQ(output, QStringList{QStringLiteral("refused")});
+}

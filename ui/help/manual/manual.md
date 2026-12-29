@@ -2651,6 +2651,7 @@ print(plate.volume);
 | `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` lists all of them |
 | `model.feature("Hole1").set({ diameter: 8 })` | Change a feature. `suppress()` and `remove()` work too |
 | `body.faces()`, `body.edges()`, `body.face("top")`, `body.volume`, `body.size` | Look at a body. Faces and edges have `kind`, `center`, `normal`, `radius`, `area` or `length` |
+| `face.inSketch(face.center)` | Get the place `[x, y]` of a point in a sketch on that flat face |
 | `model.compare(original, rebuilt)` | See where two bodies differ: `match` from 0 to 1, `missing` and `extra` |
 | `model.crossSection(body, { plane: "XY", offset: 5 })` | Get the `area` and the outlines, `edges`, of a cut |
 | `model.parameter("width")`, `model.setParameter("width", 80)` | Read and set parameters. A text is a formula |
@@ -2659,6 +2660,52 @@ print(plate.volume);
 - Lengths are in millimeters and angles in degrees. A point is `[x, y]` in a sketch and `[x, y, z]` in space.
 - A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
 - The window keeps the last script. Use **Save As** to keep more than one.
+
+#### Plugins {#pluginsButton icon=plugins}
+
+Adds commands that you or other people made. Each one has a button in the **Plugins** tab and asks for its values in a panel, like any other command.
+
+1. Click **Plugins** and then **Add**. Choose a ZIP file, a folder, or one of the two samples.
+2. Read on the right what the plugin says about itself, and check its box. The **Plugins** tab appears.
+3. Open a part, click a command in that tab and fill in the panel. The part shows what will come out. Click **OK**, and one **Undo** takes all of it back.
+
+- A plugin can only change the open part. It cannot reach files, the internet or other programs, so plugins from other people are safe to try.
+- What a plugin makes are ordinary features. They stay in the part and can be edited when the plugin is gone, also by people who never had it.
+- A new plugin is off until you check its box, also when it replaces an older version of itself.
+- Plugins work on parts, not on assemblies or drawings. One run ends after two minutes, or when you click **Stop**.
+- An [AI program](#assistantButton) can use the plugins that are on. It cannot add one or switch one on.
+
+**Write a plugin.** Add a sample and click **Show Files** to see how it is made. A plugin is a folder with a file `plugin.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
+
+```
+{
+    "api": 1, "id": "round-plate", "name": "Round Plate", "version": "1.0",
+    "commands": [{
+        "id": "make", "title": "Round Plate", "script": "plate.js",
+        "fields": [
+            { "name": "size", "label": "Diameter", "kind": "length", "value": 50 },
+            { "name": "thick", "label": "Thickness", "kind": "length", "value": 4 }
+        ]
+    }]
+}
+```
+
+The script `plate.js` finds the answers in `values`, and builds with the same commands as in the Scripts window:
+
+```
+model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
+```
+
+| Kind of field | The script gets |
+| --- | --- |
+| `length`, `angle`, `number`, `count` | A number, in millimeters or degrees. `min` and `max` limit it |
+| `yes_no` | `true` or `false` |
+| `choice` | One of the texts in `choices` |
+| `text` | A text |
+| `pick` | A face, edge or body that the user selects. `"of": ["face", "edge"]` says which, `"many": true` gives a list, and `"optional": true` lets it stay empty |
+
+- `throw new Error("...")` shows its text in the panel and changes nothing. `print()` writes a line below the fields.
+- After a change to the files, add the folder again and check the box again.
 
 #### AI Assistant {#assistantButton icon=assistant}
 

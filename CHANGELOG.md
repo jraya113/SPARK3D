@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Plugins**: A plugin adds commands of its own to SPARK3D, with a panel, a preview and one undo step. **Manage > Plugins** adds plugins from a folder or a ZIP file and switches them on. It has two samples to start from, Hole Circle and Divided Tray. A plugin can only change the open part. It cannot reach files, the internet or other programs. AI programs can use the plugins that you switched on. The manual says how to write one.
 - **One undo for the whole job of an AI program**: An AI program can say when a job begins and ends. You see each change at once, and afterwards one Undo takes back all of them. When you change the document yourself in between, the steps stay separate.
 - **Folders for AI programs**: An AI program that is connected through AI Assistant can only write beside the open document, in Documents when it has no file yet, and in folders that you add in the AI Assistant window. It cannot replace files that it did not make, unless you allow it there.
 - **Stop button for AI programs**: While AI Assistant is on, the status bar shows which AI program is connected and whether it is working. Stop ends what it is doing, and it can change nothing until you click Continue. It also understands "this face", because it can ask what you have selected.

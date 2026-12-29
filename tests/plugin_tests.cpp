@@ -1,6 +1,7 @@
 // Reading, checking and keeping plugins, which can come from strangers.
 #include "spark3d/package/package.hpp"
 #include "spark3d/services/plugins/plugin.hpp"
+#include "spark3d/services/plugins/plugin_answers.hpp"
 #include "spark3d/services/plugins/plugin_folder.hpp"
 
 #include <gtest/gtest.h>
@@ -123,6 +124,26 @@ TEST(PluginTest, RefusesWhatIsWrong) {
 }
 
 // A damaged file must end in an error or in a plugin, never in a crash.
+TEST(PluginTest, AnswersOfProgramsAreCheckedAndCompleted) {
+    const auto plugin = Read(Files(kGood));
+    ASSERT_TRUE(plugin) << plugin.error;
+    const auto& command = plugin.value.commands.front();
+    const auto whole = CompleteAnswers(command, R"({"width": 80, "on": [{"face": "body_1/face/1"}]})");
+    ASSERT_TRUE(whole) << whole.error;
+    for (const char* part : {R"("width":80)", R"("count":4)", R"("round":true)", R"("size":"M5")", R"("note":"Plate")", R"("on":[{"face":"body_1/face/1"}])"}) {
+        EXPECT_NE(whole.value.find(part), std::string::npos) << part << " in " << whole.value;
+    }
+    const std::string on = R"(, "on": [{"edge": "e"}]})";
+    for (const std::string& wrong : {std::string("[]"), std::string("{"), std::string("{}"), R"({"width": 5)" + on, R"({"width": "wide")" + on, R"({"count": 1.5)" + on,
+                                    R"({"round": 1)" + on, R"({"size": "M6")" + on, R"({"other": 1)" + on, std::string(R"({"on": []})"),
+                                    std::string(R"({"on": [{"body": "b"}]})"), std::string(R"({"on": {"face": "f"}})"), std::string(R"({"on": ["f"]})")}) {
+        EXPECT_FALSE(CompleteAnswers(command, wrong)) << wrong;
+    }
+    const auto fields = DescribeFields(command);
+    EXPECT_NE(fields.find(R"("choices":["M4","M5"])"), std::string::npos) << fields;
+    EXPECT_NE(fields.find(R"("of":["face","edge"])"), std::string::npos) << fields;
+}
+
 TEST(PluginTest, SurvivesDamage) {
     for (std::size_t i = 0; i < kGood.size(); ++i) {
         static_cast<void>(Read(Files(kGood.substr(0, i))));

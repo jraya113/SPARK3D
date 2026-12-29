@@ -56,6 +56,7 @@ void DesktopWorkspace::SortTabs() {
         {tr("View"), TabUse::Always},           {tr("Simulate"), TabUse::Environment},    {tr("Electronics"), TabUse::Environment},
         {tr("Aircraft"), TabUse::Environment},  {tr("Render"), TabUse::Environment},      {tr("Presentation"), TabUse::Presentation},
         {tr("Environments"), TabUse::Model},    {tr("PDM"), TabUse::Always},
+        {tr("Plugins"), TabUse::Part},
     };
     for (int i = 0; i < ribbon_->count(); ++i) {
         const auto use = uses.find(ribbon_->tabText(i));
@@ -115,6 +116,9 @@ bool DesktopWorkspace::ShowsTab(int tab) const {
     if (atHome_) {
         // The vault is where models come from, so it needs none to be open.
         return tab == pdmTabIndex_ || tabUses_[static_cast<std::size_t>(tab)] == TabUse::Tools;
+    }
+    if (const auto* page = dynamic_cast<const RibbonPage*>(ribbon_->widget(tab)); page && page->IsEmpty()) {
+        return false; // The one of the plugins, while none is on
     }
     switch (tabUses_[static_cast<std::size_t>(tab)]) {
     case TabUse::Always:

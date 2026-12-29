@@ -131,7 +131,7 @@ QStringList ScriptRunner::Keywords() {
 QStringList ScriptRunner::ModelFunctions() {
     return QStringLiteral("model print console add box cylinder sphere sketch extrude revolve sweep loft hole fillet chamfer shell "
                           "mirror pattern patternAround workPlane combine bodies body features feature parameter parameters "
-                          "setParameter setParameters evaluate configurations activate faces edges face Math")
+                          "setParameter setParameters evaluate configurations activate faces edges face inSketch Math")
         .split(QLatin1Char(' '));
 }
 

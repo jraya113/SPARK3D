@@ -8,6 +8,7 @@ add_executable(spark3d_core_tests
     body_to_part_tests.cpp
     linked_parts_tests.cpp
     assembly_reuse_tests.cpp
+    document_changes_tests.cpp
     saved_feature_tests.cpp
     derive_tests.cpp
     fastener_stack_tests.cpp
@@ -885,6 +886,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_properties_tests.cpp
         $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
+        $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::plugins>>:desktop_plugin_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_browser_tests.cpp
@@ -940,6 +942,7 @@ if(TARGET spark3d::ui_desktop)
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp>
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>
             $<TARGET_NAME_IF_EXISTS:spark3d::voice>
+            $<TARGET_NAME_IF_EXISTS:spark3d::plugins>
             GTest::gtest
             Qt6::Network
             Qt6::Test

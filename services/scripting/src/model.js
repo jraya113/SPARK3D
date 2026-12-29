@@ -15,6 +15,11 @@
 
     class Face extends Handle {
         constructor(data) { super(data.id); Object.assign(this, data); }
+        // Where a point [x, y, z] lies in a sketch on this face, such as its center
+        inSketch(point) {
+            if (this.kind !== "plane") throw new Error("inSketch needs a flat face");
+            return Array.from(host.inSketch(this.body, this.id, point[0], point[1], point[2]));
+        }
     }
     class Edge extends Handle {
         constructor(data) { super(data.id); Object.assign(this, data); }

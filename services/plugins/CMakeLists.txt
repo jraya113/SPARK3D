@@ -2,6 +2,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(spark3d_plugins STATIC
     src/plugin.cpp
+    src/plugin_answers.cpp
     src/plugin_folder.cpp
 )
 add_library(spark3d::plugins ALIAS spark3d_plugins)

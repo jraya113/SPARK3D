@@ -5,6 +5,10 @@
 #include "assistant_files.hpp"
 #include "assistant_folders.hpp"
 #include "assistant_selection.hpp"
+#ifdef SPARK3D_HAS_PLUGINS
+#include "assistant_plugins.hpp"
+#include "plugin_controller.hpp"
+#endif
 #include "parameter_dialog.hpp"
 #include "settings.hpp"
 #include "theme.hpp"
@@ -56,6 +60,11 @@ AssistantConnection& DesktopWorkspace::Assistant() {
         assistant_->SetMoreTools([this](const AssistantConnection::Host& host) {
             auto tools = AssistantFiles::Tools(*this, host);
             tools.push_back(SelectionTool([this]() { return selectedItems_; }, host.run));
+#ifdef SPARK3D_HAS_PLUGINS
+            for (auto& tool : PluginTools(*findChild<PluginController*>(QStringLiteral("pluginController")), host)) {
+                tools.push_back(std::move(tool));
+            }
+#endif
             return tools;
         });
         assistant_->SetReadOnly(Settings().value(kReadOnlySetting, false).toBool());
