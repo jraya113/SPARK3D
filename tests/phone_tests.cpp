@@ -274,6 +274,8 @@ TEST_F(PhoneFilesTest, OneFileHasAllItsParts) {
 
 TEST_F(PhoneFilesTest, AnAssemblyWithCopiesNeedsNoOtherFiles) {
     Write(At("project/pin.SPARK"), {Box(5.0)});
+    const auto pin = document::LoadDocument(ToPath(At("project/pin.SPARK")));
+    ASSERT_TRUE(document::SaveDocument(pin.value, ToPath(At("project/pin.SPARK")))); // Files that are only text get no copies.
     const auto door = Write(At("project/door.SPARK"), {Placed("pin.SPARK", 1)});
     document::ComponentLibrary library;
     const auto state = document::LoadDocument(ToPath(door), &library);
