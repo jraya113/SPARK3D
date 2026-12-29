@@ -4,6 +4,7 @@
 #include "spark3d/services/pdm/vault.hpp"
 #include "theme.hpp"
 
+#include <QCheckBox>
 #include <QDateTime>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -72,8 +73,21 @@ PdmOrderTextDialog::PdmOrderTextDialog(const QString& title, const QString& reas
     reason_->setTabChangesFocus(true);
     reason_->setMaximumHeight(100);
     form_->addRow(tr("Reason"), reason_);
+    files_ = new QCheckBox(this);
+    files_->setObjectName(QStringLiteral("pdmOrderTakesFiles"));
+    files_->hide();
+    form_->addRow(files_);
     Finish();
 }
+
+void PdmOrderTextDialog::OfferFiles(std::size_t count) {
+    files_->setText(tr("Add the selected files (%1)").arg(count));
+    files_->setChecked(true);
+    files_->show();
+    Fit();
+}
+
+bool PdmOrderTextDialog::TakesFiles() const { return files_->isChecked(); }
 
 QString PdmOrderTextDialog::Title() const { return title_->text().trimmed(); }
 QString PdmOrderTextDialog::Reason() const { return reason_->toPlainText().trimmed(); }
@@ -111,6 +125,8 @@ PdmOrdersDialog::PdmOrdersDialog(PdmSession& session, Role role, std::vector<Fil
         table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     }
     record_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
+    // The column gets its width only when the tab is on show.
+    connect(record_->horizontalHeader(), &QHeaderView::sectionResized, record_, &QTableWidget::resizeRowsToContents, Qt::QueuedConnection);
     tabs_->setMinimumHeight(220);
     form_->addRow(tabs_);
     AddFileButtons();
@@ -125,14 +141,7 @@ void PdmOrdersDialog::AddFileButtons() {
     auto* row = new QHBoxLayout;
     const auto mayEdit = [this]() { return role_ >= Role::Editor; };
     const auto isDraft = [this, mayEdit]() { return mayEdit() && IsShown(OrderState::Draft); };
-    AddButton(*row, "pdmOrderNew", tr("New..."), mayEdit, [this]() {
-        PdmOrderTextDialog dialog({}, {}, true, this);
-        if (dialog.exec() == QDialog::Accepted) {
-            Run([title = dialog.Title().toStdString(), reason = dialog.Reason().toStdString()](
-                    PdmSession::Access& access) { return access.client->AddOrder(title, reason); },
-                tr("Made the change order."));
-        }
-    });
+    AddButton(*row, "pdmOrderNew", tr("New..."), mayEdit, [this]() { Start(); });
     AddButton(*row, "pdmOrderEdit", tr("Edit..."), isDraft, [this]() {
         PdmOrderTextDialog dialog(Q(shown_->order.title), Q(shown_->order.reason), false, this);
         if (dialog.exec() == QDialog::Accepted) {
@@ -176,6 +185,24 @@ void PdmOrdersDialog::AddFileButtons() {
     form_->addRow(row);
 }
 
+void PdmOrdersDialog::Start() {
+    PdmOrderTextDialog dialog({}, {}, true, this);
+    if (!selected_.empty() && std::ranges::all_of(selected_, [](const FileInfo& file) { return file.state == State::InWork; })) {
+        dialog.OfferFiles(selected_.size());
+    }
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    // One after the other, so that the order stays when a file cannot be added.
+    std::function<void()> then;
+    if (dialog.TakesFiles()) {
+        then = [this]() { AddSelected(OrderAction::Release); };
+    }
+    Run([title = dialog.Title().toStdString(), reason = dialog.Reason().toStdString()](
+            PdmSession::Access& access) { return access.client->AddOrder(title, reason); },
+        tr("Made the change order."), std::move(then));
+}
+
 void PdmOrdersDialog::AddStateButtons() {
     auto* row = new QHBoxLayout;
     const auto add = [&](const char* name, const QString& text, OrderState to, const QString& question) {
@@ -191,7 +218,7 @@ void PdmOrdersDialog::AddStateButtons() {
     form_->addRow(row);
 }
 
-void PdmOrdersDialog::Run(std::function<Id(PdmSession::Access&)> work, const QString& done) {
+void PdmOrdersDialog::Run(std::function<Id(PdmSession::Access&)> work, const QString& done, std::function<void()> then) {
     Load<Contents>(
         [work = std::move(work)](PdmSession::Access& access) {
             Id order = work ? work(access) : 0;
@@ -204,7 +231,13 @@ void PdmOrdersDialog::Run(std::function<Id(PdmSession::Access&)> work, const QSt
             }
             return contents;
         },
-        [this](const Contents& contents) { Show(contents); }, done);
+        [this, then = std::move(then)](const Contents& contents) {
+            Show(contents);
+            if (then) {
+                then();
+            }
+        },
+        done);
 }
 
 void PdmOrdersDialog::AddSelected(OrderAction action) {

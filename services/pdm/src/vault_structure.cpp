@@ -77,11 +77,24 @@ void Vault::Impl::NeedNoLoop(const std::vector<Id>& files) const {
     }
 }
 
+void Vault::Impl::BeAtVersion(FileInfo& f, const LinkGraph::Node& node) const {
+    if (!node.isFixed && node.version == f.version) {
+        return;
+    }
+    auto row = db.Query("SELECT revision, released FROM versions WHERE id = ?", VersionRow(node.file, node.version));
+    row.Next();
+    f.revision = row.Text(0);
+    if (f.state != State::Obsolete && (row.Int(1) != 0 || node.version != f.version)) {
+        f.state = row.Int(1) != 0 ? State::Released : State::InWork;
+    }
+}
+
 std::vector<Link> Vault::Impl::Uses(Id file) const {
     std::vector<Link> links;
     const auto node = graph.At(file);
     for (const auto& use : graph.Uses(node)) {
-        const FileInfo f = File(use.part.file);
+        FileInfo f = File(use.part.file);
+        BeAtVersion(f, use.part);
         links.push_back({f.id, f.path, use.part.version, f.version, f.state, f.revision, use.quantity, use.follow, node.isFixed});
     }
     std::ranges::sort(links, {}, &Link::path);
@@ -224,7 +237,9 @@ Structure Vault::PartsList(Id file, int version) const {
     std::map<std::string, int> standard; // Places in the list
     for (std::size_t i = 0; i < walk.nodes.size(); ++i) {
         const auto& node = walk.nodes[i];
-        auto item = ItemOf(impl_->File(node.file), node.version);
+        FileInfo f = impl_->File(node.file);
+        impl_->BeAtVersion(f, node);
+        auto item = ItemOf(f, node.version);
         auto row = impl_->db.Query("SELECT v.id, v.revision, c.version IS NOT NULL FROM versions v LEFT JOIN counted_versions c ON c.version = v.id "
                                    "WHERE v.file = ? AND v.number = ?",
                                    node.file, static_cast<Id>(node.version));
@@ -258,7 +273,9 @@ Structure Vault::WhereUsed(Id file) const {
     Structure list;
     list.links = walk.links;
     for (const auto& node : walk.nodes) {
-        list.items.push_back(ItemOf(impl_->File(node.file), node.version));
+        FileInfo f = impl_->File(node.file);
+        impl_->BeAtVersion(f, node);
+        list.items.push_back(ItemOf(f, node.version));
     }
     // How many of the file are in one of each, so the same sum from the file upwards.
     auto links = walk.links;

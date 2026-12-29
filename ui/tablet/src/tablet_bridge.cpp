@@ -9,6 +9,7 @@
 #include "spark3d/ui/help/ask_window.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
+#include "spark3d/ui/tablet/text_input_pause.hpp"
 #include "spark3d/ui/tablet/touch_sizes.hpp"
 #include "spark3d/viewport/exploded_view.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
@@ -1959,7 +1960,7 @@ void TabletBridge::WithHost(const std::function<void(shell::WorkspaceHost&)>& ac
         toggleMeasure();
     }
     // The command may open a dialog, which must not run inside the tap that asked for it.
-    QTimer::singleShot(0, this, [this, action]() {
+    RunWithoutKeyboard(this, [this, action]() {
         if (!host_) {
             return;
         }

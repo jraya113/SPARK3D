@@ -65,6 +65,7 @@ protected:
                 EXPECT_EQ(top->windowType(), Qt::ToolTip);
                 EXPECT_TRUE(top->windowFlags().testFlag(Qt::FramelessWindowHint)) << "it has no title bar";
                 ++framesSeen;
+                landing = top->geometry();
             }
         }
         send(QEvent::MouseButtonRelease, to, Qt::NoButton);
@@ -73,6 +74,7 @@ protected:
 
     std::string edge;
     int framesSeen = 0; // Of those that show where the panel lands
+    QRect landing;      // The last of them
 };
 
 TEST_F(DesktopPanelPlaceTest, APanelIsDockedBesideTheViewAndStaysThere) {
@@ -143,6 +145,7 @@ TEST_F(DesktopPanelPlaceTest, DraggingTheHeaderDocksAndUndocks) {
         EXPECT_EQ(SavedPanelPlace(), PanelPlace::OverModel);
         EXPECT_FALSE(panel.isWindow());
         EXPECT_NEAR(panel.mapToGlobal(QPoint(30, 8)).y(), ViewArea().center().y(), 3);
+        EXPECT_EQ(landing.size(), panel.size()) << "the frame is not as high as the column";
 
         const QPoint outside = OnScreen(workspace).bottomLeft() + QPoint(100, 30);
         DragHeader(panel, outside);

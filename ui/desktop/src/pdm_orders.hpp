@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 
+class QCheckBox;
 class QHBoxLayout;
 class QTabWidget;
 
@@ -15,6 +16,9 @@ namespace spark3d::ui::desktop {
 class PdmOrderTextDialog final : public PdmDialog {
 public:
     PdmOrderTextDialog(const QString& title, const QString& reason, bool isNew, QWidget* parent);
+    /// Offers to put this many files into the new order at once.
+    void OfferFiles(std::size_t count);
+    [[nodiscard]] bool TakesFiles() const;
     [[nodiscard]] QString Title() const;
     [[nodiscard]] QString Reason() const;
 
@@ -23,6 +27,7 @@ private:
 
     QLineEdit* title_ = nullptr;
     QPlainTextEdit* reason_ = nullptr;
+    QCheckBox* files_ = nullptr;
 };
 
 /// The change orders of the vault, with their files, what they affect and who did what.
@@ -39,8 +44,9 @@ private:
     };
     void AddFileButtons();
     void AddStateButtons();
-    /// Does the work, which returns the order to show, and reads the orders again.
-    void Run(std::function<Id(PdmSession::Access&)> work, const QString& done);
+    /// Does the work, which returns the order to show, and reads the orders again. `then` runs once they are on show.
+    void Run(std::function<Id(PdmSession::Access&)> work, const QString& done, std::function<void()> then = {});
+    void Start();
     void AddSelected(services::pdm::OrderAction action);
     void Move(services::pdm::OrderState to, const QString& question);
     void Show(const Contents& contents);

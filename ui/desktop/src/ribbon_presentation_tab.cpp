@@ -163,7 +163,7 @@ void DesktopWorkspace::OnPublishHtml() {
     if (file.isEmpty()) {
         return;
     }
-    const auto title = QFileInfo(file).completeBaseName().toStdString();
+    const auto title = QFileInfo(NameWithEnding(file)).completeBaseName().toStdString();
     ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
                    return presentation::PresentationEngine::ExportInteractiveHtml(
                        WorkInstructions(session_, title, activeMaterialName_.toStdString()),
@@ -185,7 +185,7 @@ void DesktopWorkspace::OnPublishPdf() {
     if (file.isEmpty()) {
         return;
     }
-    const auto title = QFileInfo(file).completeBaseName().toStdString();
+    const auto title = QFileInfo(NameWithEnding(file)).completeBaseName().toStdString();
     ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
                    return presentation::PresentationEngine::ExportWorkInstructionPdf(
                        WorkInstructions(session_, title, activeMaterialName_.toStdString()), path);

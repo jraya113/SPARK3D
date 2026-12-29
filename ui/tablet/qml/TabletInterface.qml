@@ -397,8 +397,9 @@ Item {
             }
         }
         onChosen: function(command) {
-            root.menu = ""
+            // First, because it looks whether the keyboard is open. Closing the menu closes the keyboard.
             tabletBridge.run(command)
+            root.menu = ""
         }
         TextField {
             id: searchField

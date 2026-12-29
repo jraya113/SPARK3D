@@ -110,7 +110,7 @@ kernel::Result<bool> IoPipeline::Export3mf(
     const AssemblyDocument& doc, const std::filesystem::path& path, const MeshOptions& options) {
     const auto parts = TessellateParts(doc, options);
     if (parts.empty()) {
-        return kernel::Result<bool>::Failure("Export3mf: assembly has no geometry");
+        return kernel::Result<bool>::Failure("There is no geometry");
     }
     try {
         if (!path.parent_path().empty()) {
@@ -139,14 +139,14 @@ kernel::Result<bool> IoPipeline::Export3mf(
         model->QueryWriter("3mf")->WriteToFile(process::PathToUtf8(path));
         return kernel::Result<bool>::Success(true);
     } catch (const std::exception& ex) {
-        return kernel::Result<bool>::Failure(std::string("Export3mf failed: ") + ex.what());
+        return kernel::Result<bool>::Failure(std::string("The file could not be written. ") + ex.what());
     }
 }
 
 kernel::Result<std::vector<MeshPart>> Read3mf(const std::filesystem::path& path) {
     using Res = kernel::Result<std::vector<MeshPart>>;
     if (!std::filesystem::is_regular_file(path)) {
-        return Res::Failure("Import3mf: file not found");
+        return Res::Failure("The file was not found");
     }
     try {
         const Lib3MF::PWrapper wrapper = Lib3MF::CWrapper::loadLibrary();
@@ -155,13 +155,13 @@ kernel::Result<std::vector<MeshPart>> Read3mf(const std::filesystem::path& path)
         const std::string bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
         // lib3mf ends the program when an entry of the ZIP file goes on after the end of the file.
         if (!package::Reader::Open(bytes)) {
-            return Res::Failure("Import3mf: the file is damaged or not a 3MF file");
+            return Res::Failure("The file is damaged or not a 3MF file");
         }
         model->QueryReader("3mf")->ReadFromFile(process::PathToUtf8(path));
         auto parts = ObjectReader(model).Read();
-        return parts.empty() ? Res::Failure("Import3mf: the file places no objects") : Res::Success(std::move(parts));
+        return parts.empty() ? Res::Failure("The file places no objects") : Res::Success(std::move(parts));
     } catch (const std::exception& ex) {
-        return Res::Failure(std::string("Import3mf failed: ") + ex.what());
+        return Res::Failure(std::string("The file could not be read. ") + ex.what());
     }
 }
 

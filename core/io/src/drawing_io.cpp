@@ -337,7 +337,7 @@ kernel::Result<bool> IoPipeline::ExportDrawingSvg(
 
     std::ofstream ofs(path);
     if (!ofs) {
-        return kernel::Result<bool>::Failure("ExportDrawingSvg: failed to open file");
+        return kernel::Result<bool>::Failure("The file could not be written");
     }
     ofs << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
         << "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\""
@@ -385,7 +385,7 @@ kernel::Result<bool> IoPipeline::ExportDrawingPdf2D(
     }
     HPDF_Doc pdf = HPDF_New(nullptr, nullptr);
     if (!pdf) {
-        return kernel::Result<bool>::Failure("ExportDrawingPdf2D: HPDF_New failed");
+        return kernel::Result<bool>::Failure("The PDF file could not be made");
     }
     HPDF_Page page = HPDF_AddPage(pdf);
     HPDF_Page_SetSize(page, HPDF_PAGE_SIZE_A4, HPDF_PAGE_LANDSCAPE);
@@ -449,7 +449,7 @@ kernel::Result<bool> IoPipeline::ExportDrawingPdf2D(
     HPDF_Free(pdf);
     return saved
                ? kernel::Result<bool>::Success(true)
-               : kernel::Result<bool>::Failure("ExportDrawingPdf2D: failed to write file");
+               : kernel::Result<bool>::Failure("The file could not be written");
 }
 
 kernel::Result<bool> IoPipeline::ExportDrawingDxf(
@@ -460,7 +460,7 @@ kernel::Result<bool> IoPipeline::ExportDrawingDxf(
     }
     std::ofstream ofs(path);
     if (!ofs) {
-        return kernel::Result<bool>::Failure("ExportDrawingDxf: failed to open file");
+        return kernel::Result<bool>::Failure("The file could not be written");
     }
     ofs << kDxfMillimetreHeader << "0\nSECTION\n2\nENTITIES\n";
     auto writeLayer = [&](const char* layer, const std::vector<Polyline2D>& polys) {
@@ -503,7 +503,7 @@ kernel::Result<bool> IoPipeline::Export3dPdf(
         AppendNodeMeshForPdf(root, mesh, linearDeflection);
     }
     if (mesh.Empty()) {
-        return kernel::Result<bool>::Failure("Export3dPdf: assembly has no tessellatable geometry");
+        return kernel::Result<bool>::Failure("There is no geometry");
     }
     if (!path.parent_path().empty()) {
         std::filesystem::create_directories(path.parent_path());
@@ -513,7 +513,7 @@ kernel::Result<bool> IoPipeline::Export3dPdf(
 
     HPDF_Doc pdf = HPDF_New(nullptr, nullptr);
     if (!pdf) {
-        return kernel::Result<bool>::Failure("Export3dPdf: HPDF_New failed");
+        return kernel::Result<bool>::Failure("The PDF file could not be made");
     }
     HPDF_Page page = HPDF_AddPage(pdf);
     HPDF_Page_SetSize(page, HPDF_PAGE_SIZE_A4, HPDF_PAGE_LANDSCAPE);
@@ -525,7 +525,7 @@ kernel::Result<bool> IoPipeline::Export3dPdf(
         pdf, u3dBytes.data(), static_cast<HPDF_UINT>(u3dBytes.size()));
     if (!u3d) {
         HPDF_Free(pdf);
-        return kernel::Result<bool>::Failure("Export3dPdf: HPDF_LoadU3DFromMem failed");
+        return kernel::Result<bool>::Failure("The 3D model could not be put into the PDF file");
     }
 
     HPDF_Dict view = HPDF_Create3DView(HPDF_GetDocMMgr(pdf), "DefaultIsometric");
@@ -551,7 +551,7 @@ kernel::Result<bool> IoPipeline::Export3dPdf(
     HPDF_Free(pdf);
     return saved
                ? kernel::Result<bool>::Success(true)
-               : kernel::Result<bool>::Failure("Export3dPdf: failed to write file");
+               : kernel::Result<bool>::Failure("The file could not be written");
 }
 
 } // namespace spark3d::io

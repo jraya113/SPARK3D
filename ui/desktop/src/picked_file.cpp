@@ -1,10 +1,11 @@
 #include "picked_file.hpp"
+#include "spark3d/package/file_names.hpp"
+#include "spark3d/ui/files/picked_address.hpp"
 
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -23,14 +24,14 @@ QString TemporaryPlace() {
 /// QTemporaryDir gives no path at all when it could not be made. The core would then complain about
 /// the format, so this names a place where no file can be.
 QString PathFor(const QTemporaryDir& folder, const QString& file) {
-    const QString name = QFileInfo(file).fileName();
+    const QString name = NameWithEnding(file);
     const QString shown = name.isEmpty() ? QStringLiteral("file") : name;
     return folder.isValid() ? folder.filePath(shown) : QDir::tempPath() + QStringLiteral("/no folder/") + shown;
 }
 
 QString NoFolder(const QString& file, const QTemporaryDir& folder) {
     return QCoreApplication::translate("PickedFile", "There is no place for a temporary copy of %1. %2")
-        .arg(QFileInfo(file).fileName(), folder.errorString());
+        .arg(picked::NameOf(file), folder.errorString());
 }
 
 /// Overwrites `to` in place, because a tablet app may not create files next to a picked one.
@@ -67,13 +68,17 @@ bool CoreCanOpen([[maybe_unused]] const QString& file) {
 }
 
 bool IsFileAddress(const QString& file) {
-    return file.contains(QStringLiteral("://"));
+    return picked::IsAddress(file);
 }
 
 QString ShownFile(const QString& file) {
     // Android looks the name up, because the address does not always hold it.
-    const QString name = IsFileAddress(file) ? QFileInfo(file).fileName() : QString();
+    const QString name = IsFileAddress(file) ? picked::NameOf(file) : QString();
     return name.isEmpty() ? file : name;
+}
+
+QString NameWithEnding(const QString& file) {
+    return QString::fromStdString(package::WithEndingLast(picked::NameOf(file).toStdString()));
 }
 
 PickedFile::PickedFile(const QString& file, bool direct) {
@@ -87,11 +92,11 @@ PickedFile::PickedFile(const QString& file, bool direct) {
         error_ = NoFolder(file, *folder_);
         return;
     }
-    QFile picked(file);
+    picked::File original(file);
     QFile copy(path_);
-    if (!CopyContents(picked, copy)) {
-        const QString reason = picked.error() != QFileDevice::NoError ? picked.errorString() : copy.errorString();
-        error_ = QCoreApplication::translate("PickedFile", "%1 could not be read. %2").arg(QFileInfo(file).fileName(), reason);
+    if (!CopyContents(original, copy)) {
+        const QString reason = original.error() != QFileDevice::NoError ? original.errorString() : copy.errorString();
+        error_ = QCoreApplication::translate("PickedFile", "%1 could not be read. %2").arg(picked::NameOf(file), reason);
         copy.remove(); // Half a file could still load, with parts missing.
     }
 }
@@ -113,10 +118,10 @@ kernel::Result<bool> WritePickedFile(
         return written;
     }
     QFile copy(path);
-    QFile picked(file);
-    if (!CopyContents(copy, picked)) {
+    picked::File target(file);
+    if (!CopyContents(copy, target)) {
         const QString reason = QCoreApplication::translate("PickedFile", "%1 could not be written completely. %2")
-                                   .arg(QFileInfo(file).fileName(), picked.errorString());
+                                   .arg(picked::NameOf(file), target.errorString());
         return kernel::Result<bool>::Failure(reason.toStdString());
     }
     return written;
@@ -139,7 +144,7 @@ kernel::Result<bool> WritePickedText(const QString& file, const QByteArray& text
     // can refuse that although everything is written.
     QBuffer from;
     from.setData(text);
-    QFile to(file);
+    picked::File to(file);
     return CopyContents(from, to) ? Out::Success(true) : Out::Failure(to.errorString().toStdString());
 }
 

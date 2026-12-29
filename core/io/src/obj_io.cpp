@@ -50,7 +50,7 @@ kernel::Result<bool> IoPipeline::ExportObj(
     const AssemblyDocument& doc, const std::filesystem::path& path, const MeshOptions& options) {
     const auto parts = TessellateParts(doc, options);
     if (parts.empty()) {
-        return kernel::Result<bool>::Failure("ExportObj: there is no geometry");
+        return kernel::Result<bool>::Failure("There is no geometry");
     }
     std::ofstream file;
     if (auto opened = OpenForWriting(path, file); !opened) {
@@ -76,7 +76,7 @@ kernel::Result<std::vector<MeshPart>> ReadObj(const std::filesystem::path& path)
     using Res = kernel::Result<std::vector<MeshPart>>;
     std::ifstream ifs(path);
     if (!ifs || !std::filesystem::is_regular_file(path)) {
-        return Res::Failure("ImportObj: unable to open file");
+        return Res::Failure("The file could not be opened");
     }
     struct Object {
         std::string name;
@@ -111,7 +111,7 @@ kernel::Result<std::vector<MeshPart>> ReadObj(const std::filesystem::path& path)
             for (std::size_t i = 0; i < 3; ++i) {
                 const auto v = i + 1 < fields.size() ? detail::ParseFloat(fields[i + 1]) : std::nullopt;
                 if (!v) {
-                    return Res::Failure("ImportObj: invalid vertex" + at());
+                    return Res::Failure("Invalid vertex" + at());
                 }
                 *values[i] = *v;
             }
@@ -128,12 +128,12 @@ kernel::Result<std::vector<MeshPart>> ReadObj(const std::filesystem::path& path)
                 const std::int64_t zeroBased =
                     !idx ? -1 : (*idx > 0 ? *idx - 1 : static_cast<std::int64_t>(points.size()) + *idx);
                 if (!idx || *idx == 0 || zeroBased < 0 || zeroBased > std::numeric_limits<std::uint32_t>::max()) {
-                    return Res::Failure("ImportObj: invalid face index" + at());
+                    return Res::Failure("Invalid face index" + at());
                 }
                 corners.push_back(static_cast<std::uint32_t>(zeroBased));
             }
             if (corners.size() < 3) {
-                return Res::Failure("ImportObj: face has fewer than 3 vertices" + at());
+                return Res::Failure("Face has fewer than 3 vertices" + at());
             }
             for (std::size_t i = 1; i + 1 < corners.size(); ++i) {
                 objects.back().triangles.push_back({corners[0], corners[i], corners[i + 1]});
@@ -144,14 +144,14 @@ kernel::Result<std::vector<MeshPart>> ReadObj(const std::filesystem::path& path)
     for (auto& object : objects) {
         for (const auto& t : object.triangles) {
             if (t[0] >= points.size() || t[1] >= points.size() || t[2] >= points.size()) {
-                return Res::Failure("ImportObj: a face refers to a vertex that does not exist");
+                return Res::Failure("A face refers to a vertex that does not exist");
             }
         }
         if (!object.triangles.empty()) {
             parts.push_back(WithOwnCorners(std::move(object.name), object.triangles, points));
         }
     }
-    return parts.empty() ? Res::Failure("ImportObj: the file has no faces") : Res::Success(std::move(parts));
+    return parts.empty() ? Res::Failure("The file has no faces") : Res::Success(std::move(parts));
 }
 
 kernel::Result<TriangleMesh> IoPipeline::ImportObj(const std::filesystem::path& path) {

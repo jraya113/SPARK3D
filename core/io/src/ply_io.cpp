@@ -117,12 +117,12 @@ struct Header {
 kernel::Result<Header> ReadHeader(std::istream& in) {
     using Res = kernel::Result<Header>;
     const auto bad = [](std::size_t line) {
-        return Res::Failure("ImportPly: invalid header at line " + std::to_string(line));
+        return Res::Failure("Invalid header at line " + std::to_string(line));
     };
     Header header;
     std::string line;
     if (!std::getline(in, line) || detail::Trim(line) != "ply") {
-        return Res::Failure("ImportPly: this is not a PLY file");
+        return Res::Failure("This is not a PLY file");
     }
     bool hasFormat = false;
     for (std::size_t lineNo = 2; std::getline(in, line); ++lineNo) {
@@ -163,7 +163,7 @@ kernel::Result<Header> ReadHeader(std::istream& in) {
             return bad(lineNo);
         }
     }
-    return Res::Failure("ImportPly: the header has no end");
+    return Res::Failure("The header has no end");
 }
 
 } // namespace
@@ -176,7 +176,7 @@ kernel::Result<bool> IoPipeline::ExportPly(
     }
     const TriangleMesh mesh = CombineParts(parts);
     if (mesh.Empty()) {
-        return kernel::Result<bool>::Failure("ExportPly: there is no geometry");
+        return kernel::Result<bool>::Failure("There is no geometry");
     }
     std::ofstream file;
     if (auto opened = OpenForWriting(path, file); !opened) {
@@ -208,7 +208,7 @@ kernel::Result<std::vector<MeshPart>> ReadPly(const std::filesystem::path& path)
     using Res = kernel::Result<std::vector<MeshPart>>;
     std::ifstream ifs(path, std::ios::binary);
     if (!ifs || !std::filesystem::is_regular_file(path)) {
-        return Res::Failure("ImportPly: unable to open file");
+        return Res::Failure("The file could not be opened");
     }
     const auto header = ReadHeader(ifs);
     if (!header) {
@@ -223,11 +223,11 @@ kernel::Result<std::vector<MeshPart>> ReadPly(const std::filesystem::path& path)
         const bool isVertex = element.name == "vertex";
         const bool isFace = element.name == "face";
         if (element.properties.empty() && element.count > 0) {
-            return Res::Failure("ImportPly: the header does not say what a " + element.name + " holds");
+            return Res::Failure("The header does not say what a " + element.name + " holds");
         }
         for (std::size_t i = 0; i < element.count; ++i) {
             const auto bad = [&]() {
-                return Res::Failure("ImportPly: invalid or missing " + element.name + " " + std::to_string(i + 1));
+                return Res::Failure("Invalid or missing " + element.name + " " + std::to_string(i + 1));
             };
             kernel::Vec3 p;
             int found = 0;
@@ -272,19 +272,19 @@ kernel::Result<std::vector<MeshPart>> ReadPly(const std::filesystem::path& path)
             }
             if (isVertex) {
                 if (found != 3) {
-                    return Res::Failure("ImportPly: the vertices have no x, y and z");
+                    return Res::Failure("The vertices have no x, y and z");
                 }
                 mesh.points.push_back(p);
             }
         }
     }
     if (mesh.corners.empty()) {
-        return Res::Failure(mesh.points.empty() ? "ImportPly: the file is empty"
-                                                : "ImportPly: the file only has points, and no faces between them");
+        return Res::Failure(mesh.points.empty() ? "The file is empty"
+                                                : "The file only has points, and no faces between them");
     }
     for (const auto& t : mesh.corners) {
         if (t[0] >= mesh.points.size() || t[1] >= mesh.points.size() || t[2] >= mesh.points.size()) {
-            return Res::Failure("ImportPly: a face refers to a vertex that does not exist");
+            return Res::Failure("A face refers to a vertex that does not exist");
         }
     }
     return Res::Success({std::move(part)});

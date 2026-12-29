@@ -233,9 +233,18 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Files with brackets in their names on Android**: Saving under a name that was taken left an empty file such as `Part1 (1).SPARK` in Documents. Such files, and those with an apostrophe in their name, can now be written and opened. Messages show their names in plain text. Insert Drawing and Insert Points in a sketch also read files from Android's window now.
+- **Crash after choosing a file on Android**: SPARK3D could crash on the way back from Android's window for files, or from another app, while a text field was in use, for example when a script was saved. The new file was then empty. It could also crash when a window such as Scripts opened while the keyboard was open. The tablet now closes the keyboard first.
+- **Small windows**: In a window that is 1024 pixels wide, the title and the last button at the top right are no longer cut off. The lists and the search get narrower instead.
+- **Numbered copies on Android**: A file that Android names `Part1.SPARK (1)`, because the name is taken, opens like any other.
+- **Study reports as PDF**: Pictures stay within the margins, a heading is always on the page of what follows it, and a table that fits on one page is no longer split.
+- **Messages about files**: They no longer start with internal names such as "ImportStep". The tab of a file that is being opened has its name from the start, not only a star.
+- **Frame of a command panel**: While a docked panel is dragged away, the frame is as high as the panel will be, not as high as the window.
 - **Saving into Downloads on Android**: A new document could not be saved into Downloads and left an empty file there. Exports, pictures, tables and templates had the same fault.
 - **File names on Android**: Messages after opening, saving and exporting name the file instead of its long internal address.
 - **Exporting rules and shortcuts on Android**: Export of the model rules and of the customized keys and menus could not write its file. Reports, lists and scripts are now written the same safe way there.
+- **Parts of a released assembly in the PDM tab**: The lists of its parts show the state and revision of the version that it holds, not those of newer work on the part.
+- **Names of new files in the PDM vault**: SPARK3D no longer takes a name that a file with the old ending has in the same folder, because other files could mistake one for the other.
 - **Files from other apps on Android**: SPARK3D could crash when another app, such as Files, opened a file with it while it was already open.
 - **Back button on Android phones**: It closes the About window. While a file is still opening, it puts the app into the background.
 - **Damaged files**: Many damaged files that ended SPARK3D or made it use far too much memory are now refused with a message. This covers SPARK3D documents and STEP, IGES, BREP, STL, 3MF, PDF and Excel files. Some damaged IGES files can still keep it busy without an end.

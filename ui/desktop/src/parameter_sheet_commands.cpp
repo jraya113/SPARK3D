@@ -4,6 +4,7 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
+#include "spark3d/ui/files/picked_address.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -26,7 +27,7 @@ constexpr int kBusyMs = 1000;
 
 /// Nothing when the file cannot be read right now.
 std::optional<QByteArray> Contents(const QString& name) {
-    QFile file(name);
+    picked::File file(name);
     return file.open(QIODevice::ReadOnly) ? std::optional(file.readAll()) : std::nullopt;
 }
 
@@ -128,7 +129,7 @@ void DesktopWorkspace::OnSaveSheet() {
         return;
     }
     ClearError();
-    emit StatusMessage(tr("Saved %1. Link it to change the parameters there.").arg(QFileInfo(file).fileName()));
+    emit StatusMessage(tr("Saved %1. Link it to change the parameters there.").arg(NameWithEnding(file)));
 }
 
 bool DesktopWorkspace::UpdateFromSheet() {

@@ -562,7 +562,7 @@ void DesktopWorkspace::OnShowConfigurations() {
         }
         auto found = document::ReadConfigurationSheet(ToPath(PickedFile(file).ReadablePath()), session_.ListFeatures());
         if (!found) {
-            say(tr("%1 was not used. %2").arg(QFileInfo(file).fileName(), QString::fromStdString(found.error)));
+            say(tr("%1 was not used. %2").arg(NameWithEnding(file), QString::fromStdString(found.error)));
             return;
         }
         found.value.active = session_.Configurations().active;

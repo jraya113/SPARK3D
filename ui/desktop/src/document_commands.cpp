@@ -9,6 +9,7 @@
 #include "render_page.hpp"
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
+#include "title_label.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
@@ -128,7 +129,10 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     qat->addSeparator();
     addCommand("homeViewButton", "home-view", "view.iso");
 
-    qat->addWidget(MakeFilterChoice(qat));
+    // The lists, the title and the search get narrower, so that a small window still shows every button.
+    auto* filter = MakeFilterChoice(qat);
+    filter->setMinimumWidth(90);
+    qat->addWidget(filter);
     auto* moreButton = addButton("selectMoreButton", "select-more", tr("Select more items that belong with the selected ones"));
     moreButton->setPopupMode(QToolButton::InstantPopup);
     auto* moreMenu = new QMenu(moreButton);
@@ -140,7 +144,8 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     materialCombo_ = new QComboBox(qat);
     materialCombo_->setObjectName(QStringLiteral("materialChoice"));
     materialCombo_->setToolTip(tr("Material of the document. It sets the mass and the finishes to choose from."));
-    materialCombo_->setFixedWidth(130);
+    materialCombo_->setMinimumWidth(90);
+    materialCombo_->setMaximumWidth(130);
     materialCombo_->view()->setMinimumWidth(240); // Shows long names whole
     connect(materialCombo_, &QComboBox::currentIndexChanged, this, &DesktopWorkspace::OnMaterialChanged);
     qat->addWidget(materialCombo_);
@@ -148,25 +153,24 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     appearanceCombo_ = new QComboBox(qat);
     appearanceCombo_->setObjectName(QStringLiteral("appearanceChoice"));
     appearanceCombo_->setToolTip(tr("Appearance (filtered to finishes compatible with selected Material)"));
-    appearanceCombo_->setFixedWidth(150);
+    appearanceCombo_->setMinimumWidth(90);
+    appearanceCombo_->setMaximumWidth(150);
     connect(appearanceCombo_, &QComboBox::currentIndexChanged,
             this, &DesktopWorkspace::OnAppearanceChanged);
     qat->addWidget(appearanceCombo_);
 
     RestoreMaterial({});
 
-    titleLabel_ = new QLabel(qat);
+    titleLabel_ = new TitleLabel(qat);
     titleLabel_->setObjectName(QStringLiteral("documentTitle"));
-    titleLabel_->setAlignment(Qt::AlignCenter);
-    titleLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    titleLabel_->setMinimumWidth(1); // Gives way to the buttons
     qat->addWidget(titleLabel_);
 
     auto* search = new QLineEdit(qat);
     search->setObjectName(QStringLiteral("commandSearch"));
     search->setPlaceholderText(tr("Search commands"));
     search->setClearButtonEnabled(true);
-    search->setFixedWidth(190);
+    search->setMinimumWidth(110);
+    search->setMaximumWidth(190);
     qat->addWidget(search);
     addCommand("helpButton", "help", "help.manual");
     addCommand("aboutButton", "about", "help.about");

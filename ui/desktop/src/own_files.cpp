@@ -94,7 +94,7 @@ QString WithEndingOfNew(const QString& name, OwnFile kind) {
 }
 
 QString AskWhereToSave(QWidget* parent, const QString& title, const QString& suggestion, OwnFile kind) {
-    const QString start = WithEndingOfNew(ShownFile(suggestion), kind);
+    const QString start = WithEndingOfNew(IsFileAddress(suggestion) ? Q(package::WithEndingLast(ShownFile(suggestion).toStdString())) : suggestion, kind);
     files::Dialog dialog(parent, title, start, FilterOfNew(kind));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.SetEnding(EndingOfNew(kind).mid(1));

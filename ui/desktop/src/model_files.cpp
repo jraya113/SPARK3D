@@ -597,7 +597,7 @@ void DesktopWorkspace::OnImportHere() {
     if (file.isEmpty()) {
         return;
     }
-    const QString name = QFileInfo(file).fileName();
+    const QString name = NameWithEnding(file);
     const PickedFile picked(file);
     const auto parts = picked.Error().isEmpty() ? ImportFile(picked.ReadablePath(), &session_)
                                                 : kernel::Result<ImportedParts>::Failure(picked.Error().toStdString());
@@ -758,11 +758,12 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
             names << QString::fromStdString(name);
         }
         Refuse(tr("Exported %1 without these meshes, which this format cannot hold: %2")
-                   .arg(QFileInfo(file).fileName(), names.join(QStringLiteral(", "))));
+                   .arg(NameWithEnding(file), names.join(QStringLiteral(", "))));
         return;
     }
     ClearError();
-    emit StatusMessage(tr("Exported %1 bodies to %2.").arg(bodies.empty() ? session_.ListBodies().size() : bodies.size()).arg(ShownFile(file)));
+    const auto count = bodies.empty() ? session_.ListBodies().size() : bodies.size();
+    emit StatusMessage(count == 1 ? tr("Exported 1 body to %1.").arg(ShownFile(file)) : tr("Exported %1 bodies to %2.").arg(count).arg(ShownFile(file)));
 #else
     static_cast<void>(title);
     static_cast<void>(ending);

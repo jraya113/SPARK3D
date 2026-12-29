@@ -95,6 +95,12 @@ TEST_F(FileNamesTest, AssembliesFindTheirRenamedParts) {
     ASSERT_EQ(whole.ListBodies().size(), 1u);
     EXPECT_NEAR(whole.ListBodies()[0].volume, 1000.0, 1e-6);
 
+    EXPECT_EQ(OldNameOf("a.b/pin.SPARK"), "a.b/pin.spark3d");
+    EXPECT_EQ(OldNameOf("press.sparks"), "press.spark3d");
+    EXPECT_EQ(OldNameOf("press.SPARKD"), "press.spark3ddraw");
+    EXPECT_EQ(OldNameOf("press.SPARKP"), "press.spark3dshow");
+    EXPECT_EQ(OldNameOf("press.step"), "");
+
     // Changes of the renamed file are seen.
     Box(10, 10, 10, {50, 0, 0});
     ASSERT_TRUE(SaveDocument(session.ExportState(), folder / "pin.SPARK"));
@@ -102,4 +108,14 @@ TEST_F(FileNamesTest, AssembliesFindTheirRenamedParts) {
     ComponentLibrary fresh;
     EXPECT_EQ(fresh.Load(ComponentFileName(old))->bodies.size(), 2u);
     EXPECT_EQ(library.Load(ComponentFileName(old))->bodies.size(), 2u);
+}
+
+TEST(NumberedNames, TheEndingComesLastAgain) {
+    EXPECT_EQ(WithEndingLast("Part1.SPARK (1)"), "Part1 (1).SPARK");
+    EXPECT_EQ(WithEndingLast("a.b.stl (12)"), "a.b (12).stl");
+    EXPECT_EQ(OwnFileOf(WithEndingLast("Gear.SPARKS (2)")), OwnFile::Assembly);
+    for (const char* name : {"Part1.SPARK", "Part1 (1).SPARK", "Part1 (1)", "Part1.SPARK (new)", "Part1.SPARK ()", "Plate 2.5 (1)",
+                             "Dr. Miller (1)", ".SPARK (1)", "a.b/Part (1)", " (1)", ")", ""}) {
+        EXPECT_EQ(WithEndingLast(name), name);
+    }
 }

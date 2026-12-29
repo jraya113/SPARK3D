@@ -338,10 +338,10 @@ kernel::Result<bool> IoPipeline::ExportStl(
     }
     const TriangleMesh mesh = CombineParts(parts);
     if (mesh.Empty()) {
-        return kernel::Result<bool>::Failure("ExportStl: there is no geometry");
+        return kernel::Result<bool>::Failure("There is no geometry");
     }
     if (mesh.triangles.size() > std::numeric_limits<std::uint32_t>::max()) {
-        return kernel::Result<bool>::Failure("ExportStl: too many triangles");
+        return kernel::Result<bool>::Failure("Too many triangles");
     }
     // StlAPI_Writer opens the file by an ANSI name on Windows, so the file is written here.
     std::ofstream file;
@@ -396,10 +396,10 @@ bool SaysFarTooManyTriangles(const std::filesystem::path& path) {
 kernel::Result<std::vector<MeshPart>> ReadStl(const std::filesystem::path& path) try {
     using Res = kernel::Result<std::vector<MeshPart>>;
     if (!std::filesystem::is_regular_file(path)) {
-        return Res::Failure("ImportStl: file not found");
+        return Res::Failure("The file was not found");
     }
     if (SaysFarTooManyTriangles(path)) {
-        return Res::Failure("ImportStl: the file is damaged. It has fewer triangles than it says");
+        return Res::Failure("The file is damaged. It has fewer triangles than it says");
     }
     // A text file can hold several solids, one after the other.
     NCollection_Sequence<Handle(Poly_Triangulation)> solids;
@@ -413,7 +413,7 @@ kernel::Result<std::vector<MeshPart>> ReadStl(const std::filesystem::path& path)
         for (int i = 1; i <= solid->NbNodes(); ++i) {
             const gp_Pnt p = solid->Node(i);
             if (!std::isfinite(p.X()) || !std::isfinite(p.Y()) || !std::isfinite(p.Z())) {
-                return Res::Failure("ImportStl: a corner is not a finite number");
+                return Res::Failure("A corner is not a finite number");
             }
             mesh.points.push_back({p.X(), p.Y(), p.Z()});
         }
@@ -426,12 +426,12 @@ kernel::Result<std::vector<MeshPart>> ReadStl(const std::filesystem::path& path)
                                     static_cast<std::uint32_t>(c - 1)});
         }
     }
-    return parts.empty() ? Res::Failure("ImportStl: the file has no triangles") : Res::Success(std::move(parts));
+    return parts.empty() ? Res::Failure("The file has no triangles") : Res::Success(std::move(parts));
 } catch (const Standard_Failure& ex) {
     return kernel::Result<std::vector<MeshPart>>::Failure(
-        std::string("ImportStl failed: ") + (ex.what() ? ex.what() : "unknown"));
+        std::string("The file could not be read. ") + (ex.what() ? ex.what() : "unknown"));
 } catch (const std::exception& ex) {
-    return kernel::Result<std::vector<MeshPart>>::Failure(std::string("ImportStl failed: ") + ex.what());
+    return kernel::Result<std::vector<MeshPart>>::Failure(std::string("The file could not be read. ") + ex.what());
 }
 
 kernel::Result<kernel::Shape> IoPipeline::ImportStl(const std::filesystem::path& path) {

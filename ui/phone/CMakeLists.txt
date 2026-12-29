@@ -41,6 +41,7 @@ target_link_libraries(spark3d_ui_phone
         Qt6::Quick
         Qt6::QuickWidgets
     PRIVATE
+        spark3d::ui_files
         spark3d::generators
         spark3d::io
         spark3d::materials

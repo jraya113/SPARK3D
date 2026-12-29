@@ -1,6 +1,7 @@
 #include "spark3d/ui/phone/model_shelf.hpp"
 
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/ui/files/picked_address.hpp"
 #include "spark3d/ui/phone/model_loader.hpp"
 
 #include <QCoreApplication>
@@ -37,7 +38,7 @@ QString ToText(const fs::path& path) {
 }
 
 bool Copy(const QString& from, const QString& to) {
-    QFile in(from);
+    picked::File in(from);
     QSaveFile out(to); // Half a file never stays behind.
     if (!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly)) {
         return false;
@@ -133,7 +134,7 @@ kernel::Result<ModelShelf::Entry> ModelShelf::Add(const QString& source) {
     Entry entry;
     entry.id = QUuid::createUuid().toString(QUuid::Id128);
     // Another app may give a name with folders in it.
-    entry.file = QFileInfo(QFileInfo(source).fileName()).fileName();
+    entry.file = QString::fromStdString(package::WithEndingLast(QFileInfo(picked::NameOf(source)).fileName().toStdString()));
     entry.source = source;
     entry.opened = QDateTime::currentDateTimeUtc();
     if (entry.file.isEmpty() || entry.file == QLatin1String(".") || entry.file == QLatin1String("..")) {

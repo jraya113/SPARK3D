@@ -163,11 +163,6 @@ void PdmStructureDialog::ShowList() {
     for (std::size_t i = 1; i < structure_.items.size(); ++i) {
         auto* line = LineFor(static_cast<int>(i), structure_.items[i].total);
         line->setChildIndicatorPolicy(QTreeWidgetItem::DontShowIndicator);
-        if (kind_ == Kind::WhereUsed && below_[i].empty()) {
-            QFont bold = list_->font();
-            bold.setBold(true);
-            line->setFont(kName, bold);
-        }
         lines.append(line);
     }
     std::ranges::stable_sort(lines, [](const QTreeWidgetItem* a, const QTreeWidgetItem* b) {
@@ -194,6 +189,11 @@ QTreeWidgetItem* PdmStructureDialog::LineFor(int item, std::int64_t quantity) co
         line->setText(kRevision, Q(shown.revision));
         line->setText(kState, Q(NameOf(shown.state)));
         line->setText(kFolder, path.section(QLatin1Char('/'), 0, -2));
+    }
+    if (kind_ == Kind::WhereUsed && item != 0 && below_[static_cast<std::size_t>(item)].empty()) {
+        QFont bold = list_->font();
+        bold.setBold(true);
+        line->setFont(kName, bold);
     }
     line->setChildIndicatorPolicy(below_[static_cast<std::size_t>(item)].empty() ? QTreeWidgetItem::DontShowIndicator : QTreeWidgetItem::ShowIndicator);
     return line;

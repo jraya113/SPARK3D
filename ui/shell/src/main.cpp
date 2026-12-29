@@ -15,6 +15,7 @@
 #include "android_surface_guard.hpp"
 #include "spark3d/ui/desktop/touch_dialogs.hpp"
 #include "spark3d/ui/tablet/context_release.hpp"
+#include "spark3d/ui/tablet/text_input_pause.hpp"
 #endif
 
 #include <QApplication>
@@ -104,6 +105,8 @@ int main(int argc, char* argv[]) {
     spark3d::ui::shell::AndroidSurfaceGuard surfaceGuard(&app);
     // And a file from another app may be drawn while the app is still coming back.
     const spark3d::ui::tablet::ContextRelease contextRelease(app);
+    // The keyboard may ask for text at that moment too.
+    const spark3d::ui::tablet::TextInputPause textInputPause(app);
     spark3d::ui::shell::ListenToBackButton();
 #endif
     spark3d::ui::help::KeepLabelsPlain(app);

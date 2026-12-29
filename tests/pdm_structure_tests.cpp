@@ -398,8 +398,19 @@ TEST_F(StructureTest, AReleaseKeepsItsParts) {
     const Id arm = Add("arm.sparks", {{"bolt.spark", 4}});
     const Id robot = Add("robot.sparks", {{"arm.sparks", 1}});
     Release({robot, arm, bolt});
+    const auto boltOfArm = [&]() {
+        const auto items = vault->PartsList(arm).items;
+        const auto item = std::ranges::find(items, "bolt.spark", &StructureItem::path);
+        const auto use = vault->Details(arm).uses.at(0);
+        EXPECT_EQ(item->state, use.state);
+        EXPECT_EQ(item->revision, use.revision);
+        return NameOf(item->state) + " " + item->revision;
+    };
+    // The part goes on, and the assembly still holds what was released.
     Revise(bolt);
+    EXPECT_EQ(boltOfArm(), "Released A");
     Change({{bolt, {}}});
+    EXPECT_EQ(boltOfArm(), "Released A");
     Change({{Add("x.spark"), {}}});
     EXPECT_EQ(Opened(robot), (Versions{{"robot.sparks", 1}, {"arm.sparks", 1}, {"bolt.spark", 1}}));
     EXPECT_TRUE(vault->Details(arm).uses.at(0).isFixed);
@@ -407,6 +418,8 @@ TEST_F(StructureTest, AReleaseKeepsItsParts) {
     EXPECT_EQ(vault->Details(arm).uses.at(0).latest, 2);
     // Back in work, it follows the newest one again.
     Revise(arm);
+    EXPECT_EQ(boltOfArm(), "In Work B");
+    EXPECT_EQ(vault->WhereUsed(bolt).items.at(0).revision, "B");
     EXPECT_EQ(Opened(arm).at("bolt.spark"), 2);
     EXPECT_EQ(Opened(robot).at("bolt.spark"), 1);
 }

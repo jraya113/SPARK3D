@@ -136,6 +136,7 @@ When refactoring existing code:
 | `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP | Headless; zero Qt headers |
 | `/viewport` | Unified VTK + OCCT IVtk rendering, overlays, picking, & ParaView filters | Depends on `/core`; zero `/ui` deps |
 | `/viewport/render` | Photorealistic path tracer, Embree/OIDN, material library, lighting | Depends on `/core`; zero VTK, Qt, or `/ui` |
+| `/ui/files` | Opens and names files by the addresses that Android's file window returns | Qt 6 Core only; shared by desktop and phone |
 | `/ui/sheets` | Reads drawing files and paints sheets | Qt 6 Gui only; shared by desktop, tablet, phone |
 | `/ui/icons` | Original SVG command icons and light/dark themes | Qt 6 Gui/Svg only; shared by desktop and tablet |
 | `/ui/help` | User manual, icon help pop-ups, and About window | Qt 6 UI library; shared by desktop and tablet |
