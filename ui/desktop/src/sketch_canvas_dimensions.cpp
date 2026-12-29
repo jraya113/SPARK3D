@@ -2,6 +2,7 @@
 
 #include "theme.hpp"
 
+#include "spark3d/sketch/sketch_first_size.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
 #include <QLineEdit>
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
@@ -265,6 +267,7 @@ void SketchCanvas::ClickDimension(const Snap& snap) {
         emit Message(tr("This dimension does not fit the sketch."));
         return;
     }
+    freshSize_ = added;
     emit Changed();
     const auto& all = editor_.Data().constraints;
     const auto placed = std::find_if(all.begin(), all.end(), [&](const auto& c) { return c.id == added; });
@@ -297,6 +300,42 @@ void SketchCanvas::DrawDimensions(QPainter& painter) const {
         painter.setPen(CurrentTheme().accent);
         painter.drawText(QRectF(drawing.label - QPointF(60.0, 20.0), QSizeF(120.0, 16.0)), Qt::AlignCenter, SizeText(*next));
     }
+}
+
+bool SketchCanvas::ScaleToFirstSize(const document::SketchData& wanted, int constraint) {
+    if (!firstSizeScales_ || !model_.empty()) {
+        return false; // Beside a model, the sketch is as large as it was drawn.
+    }
+    const auto scaled = sketch::ScaledToFirstSize(wanted, constraint);
+    if (!scaled || !editor_.Replace(*scaled).empty()) {
+        return false;
+    }
+    FitAll();
+    emit Message(tr("The first dimension set the scale: the whole sketch has the new size."));
+    return true;
+}
+
+sketch::EditError SketchCanvas::SetSize(int constraint, double value, const std::string& formula) {
+    if (constraint == std::exchange(freshSize_, 0)) {
+        auto wanted = editor_.Data();
+        for (auto& c : wanted.constraints) {
+            if (c.id == constraint) {
+                c.value = value;
+                c.formula = formula;
+            }
+        }
+        if (ScaleToFirstSize(wanted, constraint)) {
+            return {};
+        }
+    }
+    return editor_.SetDimension(constraint, value, formula);
+}
+
+sketch::EditError SketchCanvas::AddSize(const SketchConstraint& dimension) {
+    auto wanted = editor_.Data();
+    wanted.constraints.push_back(dimension);
+    wanted.constraints.back().id = wanted.nextId++;
+    return ScaleToFirstSize(wanted, wanted.nextId - 1) ? sketch::EditError{} : editor_.Constrain(dimension);
 }
 
 // --- The box to type a size ---
@@ -429,7 +468,7 @@ void SketchCanvas::TakeSizeBox() {
             }
         } else {
             CloseSizeBox();
-            Done(editor_.SetDimension(constraint, size->value, size->formula));
+            Done(SetSize(constraint, size->value, size->formula));
         }
     }
     CloseSizeBox();

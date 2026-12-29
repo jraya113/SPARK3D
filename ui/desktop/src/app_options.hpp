@@ -31,6 +31,7 @@ struct AppOptions {
     // Sketch
     bool faceSketch = true;       // Turn the view to look straight at a sketch
     bool showConstraints = true;
+    bool scaleFirstSize = true; // The first dimension makes the whole sketch that large
     // Assembly
     bool groundFirst = false; // The first part goes to the origin and stays there
     // New documents

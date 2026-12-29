@@ -5,6 +5,10 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **The first dimension scales the sketch**: The first size in a new sketch makes the whole sketch that large and keeps its shape. An option on the page Sketch turns this off.
+- **Fix Conflict**: When a constraint does not fit, a red button in the status bar shows which ones contradict each other. Delete one of them, or make a dimension driven.
+- **Check Profile**: Finds gaps, open ends, crossings and curves that lie on each other in a sketch, and closes small gaps with one click.
+- **Undo edit by edit after Finish Sketch**: Undo and Redo go through the last edits of a sketch one at a time, also when it is finished, and say what they changed.
 - **Places for command panels**: A command panel can lie over the 3D view, dock at its left or right side, or be a window of its own, also on another monitor. The next panels open in the same place.
 - **Snaps in sketches**: The pointer also snaps to quadrants, crossings and edges of the model, and each kind of place has its own switch. Project Geometry takes a whole face at once.
 - **Sizes that follow each other**: A dimension of a sketch can use another one by its name, such as `d5 / 2 + 3`. Click or tap the other dimension to put its name in.

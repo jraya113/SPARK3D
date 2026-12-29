@@ -275,6 +275,8 @@ Takes back the last change to the model.
 
 SPARK3D keeps the last 100 steps of each document until you close it. While a sketch is open, it takes back the last change to the sketch.
 
+After **Finish Sketch**, Undo goes on edit by edit: it takes back the last dimension, line or other change of the sketch, and the solid follows. The status bar says what was taken back. Up to 50 edits of a sketch are kept like this. In a large model that takes long to rebuild there are fewer, and earlier edits go back in one step.
+
 #### Redo {#redoButton edit.redo icon=redo}
 
 Brings back the change that Undo took away.
@@ -1495,6 +1497,16 @@ Puts a red ring around every place where the outline is not closed. Click it aga
 
 An outline must be closed before it can become a solid. A ring goes away as soon as the end meets another curve.
 
+#### Check Profile {#sketch.check_profile icon=check-profile}
+
+Finds what may keep a sketch from becoming a solid, and closes small gaps.
+
+The panel lists gaps, open ends, curves that lie on each other, and curves that cross. Click a line of the list to see the place in the sketch. **Largest gap** says how far apart two ends may be to count as a gap. Construction lines are left out.
+
+**Close Gaps** joins the ends with a constraint. The panel says before how many gaps it closes and how far the points move. It never moves a point further than the largest gap. When three ends lie close together, join them yourself with [Coincident](#sketch.coincident).
+
+Crossings can be intended, because Extrude lets you choose the areas between the curves.
+
 ### Sizes and constraints {#sketch-constrain}
 
 Constraints keep a relation true while you change the sketch. In Desktop mode, click the constraint and then the items, or select the items first. After the first way, the constraint stays on for the next items until you press **Esc**. In Tablet mode, select the items first.
@@ -1517,6 +1529,8 @@ You can dimension a line, a circle, an arc, two points, two lines, or a point an
 
 **Make a size follow another one:** while the box for the size is open, click another dimension. Its name, such as `d5`, goes into the box, and every dimension shows its name. Leave it at that for an equal size, or type a formula such as `d5 / 2 + 3`. When the first size changes, the other one follows. Rest the pointer on a dimension to read its name and formula. Formulas can also use your [parameters](#parametersButton).
 
+**The first dimension sets the scale:** when you give a sketch its first dimension, the whole sketch grows or shrinks with it and keeps its shape. This happens only in a part without solids, for a length and not for an angle. Projected and fixed geometry stays as it is. You can turn it off in the [Application Options](#optionsButton), on the page **Sketch**.
+
 Two sizes cannot follow each other in a circle. When you delete a dimension that others use, they keep their present size.
 
 #### Auto Dimension {#sketch.auto_dimension icon=sketch-auto-dimension}
@@ -1530,6 +1544,12 @@ Select curves first to do only those. In the panel, choose whether to add dimens
 Makes the selected dimensions only show a size, in brackets, or adds new ones that way. They follow the sketch and do not hold it.
 
 A dimension becomes driven by itself when the other constraints already set its size.
+
+#### Fix Conflict {#sketch.fix_conflict icon=fix-conflict}
+
+Shows which constraints contradict each other, and lets you choose what gives way.
+
+When a new size or constraint does not fit, the sketch stays as it was and a red **Conflict — Fix** button appears in the status bar. Click it. The constraints that cannot all hold are marked in red, with your last change chosen. Delete one of them, or make a dimension [driven](#sketch.driven), so that it only shows the size. **Cancel** changes nothing.
 
 #### Show Constraints {#sketch.show_constraints icon=constraints-show}
 
@@ -3311,7 +3331,7 @@ Opens a window with what you prefer in every document. **Apply** shows a change 
 - **Save:** whether and how often SPARK3D keeps [copies of unsaved changes](#automaticSavingAction).
 - **Colors:** light or dark.
 - **Display:** the visual style, the projection, smooth turns, the view cube and the direction of the mouse wheel.
-- **Sketch:** whether the view turns to a sketch when it opens, and whether the signs of constraints show.
+- **Sketch:** whether the view turns to a sketch when it opens, whether the signs of constraints show, and whether the first dimension scales a new sketch.
 - **Assembly:** whether the first part is placed at the origin and grounded.
 - **New Documents:** millimeters or inches, and which axis points up.
 
