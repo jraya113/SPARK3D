@@ -7,6 +7,7 @@
 
 #include <QClipboard>
 #include <QKeyEvent>
+#include <QLocale>
 #include <QTreeWidget>
 
 #include <vtkGenericOpenGLRenderWindow.h>
@@ -155,7 +156,7 @@ TEST_F(DesktopQuickTest, StatusBarShowsSizes) {
     EXPECT_TRUE(Says(QStringLiteral("30 mm"))) << Readout()->Sizes().toStdString();
     Select(Face(body, {1, 0, 0}), true);
     EXPECT_TRUE(Says(QStringLiteral("3 faces"))) << Readout()->Sizes().toStdString();
-    EXPECT_TRUE(Says(QStringLiteral("1000"))) << Readout()->Sizes().toStdString(); // 200 + 200 + 600
+    EXPECT_TRUE(Says(QLocale().toString(1000))) << Readout()->Sizes().toStdString(); // 200 + 200 + 600
     bool wasHidden = false;
     TitleOpenedBy([this]() { Run("model.shell"); }, [&]() { wasHidden = Readout()->isHidden(); });
     EXPECT_TRUE(wasHidden);
