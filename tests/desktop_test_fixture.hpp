@@ -342,7 +342,8 @@ protected:
 
     /// Presses a button in the message box that opens next, then runs `next`.
     void Answer(QMessageBox::StandardButton button, const std::function<void()>& next = {}, int tries = 200) {
-        QTimer::singleShot(tries == 200 ? 0 : 10, [this, button, next, tries]() {
+        // Ends with the test, so that it never waits for a box of the next one.
+        QTimer::singleShot(tries == 200 ? 0 : 10, &workspace, [this, button, next, tries]() {
             auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
             if (!box && tries > 0) {
                 Answer(button, next, tries - 1); // Showing a box over a visible window takes a moment.
