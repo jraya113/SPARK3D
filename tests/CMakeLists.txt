@@ -1,6 +1,9 @@
 # The files of SPARK3D themselves, without Open CASCADE
 find_package(nlohmann_json CONFIG REQUIRED)
-add_executable(spark3d_package_tests package_tests.cpp)
+add_executable(spark3d_package_tests
+    documents_in_file_tests.cpp
+    package_tests.cpp
+)
 target_link_libraries(spark3d_package_tests
     PRIVATE
         spark3d_compile_options

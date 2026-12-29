@@ -29,8 +29,11 @@ struct ManifestItem {
 struct Manifest {
     int version = kContainerVersion;
     Kind kind = Kind::Part;
+    std::map<std::string, Kind, std::less<>> others; // Further documents, by their folder such as "parts/Shaft"
     std::map<std::string, ManifestItem, std::less<>> entries;
 
+    /// Of the document in this folder, or of the main one when it is empty
+    [[nodiscard]] std::optional<Kind> KindOf(std::string_view folder) const;
     [[nodiscard]] const ManifestItem* Find(std::string_view name) const;
 };
 

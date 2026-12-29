@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <exception>
+#include <stdexcept>
 #include <utility>
 
 namespace spark3d::package {
@@ -38,6 +39,14 @@ std::string_view RoleOf(std::string_view name) {
     return name.ends_with(".brep") ? "brep_cache" : "other";
 }
 
+Kind KindFrom(const json& name) {
+    const auto kind = std::ranges::find(kKinds, name.get<std::string>());
+    if (kind == kKinds.end()) {
+        throw std::runtime_error("unknown kind of document");
+    }
+    return static_cast<Kind>(kind - kKinds.begin());
+}
+
 bool IsSha256(std::string_view text) {
     return text.size() == 64 && std::ranges::all_of(text, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
 }
@@ -46,6 +55,14 @@ bool IsSha256(std::string_view text) {
 
 std::string_view NameOf(Kind kind) {
     return kKinds.at(static_cast<std::size_t>(kind));
+}
+
+std::optional<Kind> Manifest::KindOf(std::string_view folder) const {
+    if (folder.empty()) {
+        return kind;
+    }
+    const auto it = others.find(folder);
+    return it == others.end() ? std::nullopt : std::optional(it->second);
 }
 
 const ManifestItem* Manifest::Find(std::string_view name) const {
@@ -62,12 +79,15 @@ std::string ToText(const Manifest& manifest) {
         }
         entries[name] = std::move(entry);
     }
-    return json{{"format", kFormat},
-                {"container_version", manifest.version},
-                {"kind", NameOf(manifest.kind)},
-                {"producer", {{"name", "SPARK3D"}}},
-                {"entries", std::move(entries)}}
-        .dump(1);
+    json j{{"format", kFormat},
+           {"container_version", manifest.version},
+           {"kind", NameOf(manifest.kind)},
+           {"producer", {{"name", "SPARK3D"}}},
+           {"entries", std::move(entries)}};
+    for (const auto& [folder, kind] : manifest.others) {
+        j["documents"][folder] = {{"kind", NameOf(kind)}};
+    }
+    return j.dump(1);
 }
 
 std::optional<Manifest> ParseManifest(std::string_view text) {
@@ -84,11 +104,14 @@ std::optional<Manifest> ParseManifest(std::string_view text) {
         if (out.version > kContainerVersion) {
             return out;
         }
-        const auto kind = std::ranges::find(kKinds, j.at("kind").get<std::string>());
-        if (out.version < 1 || kind == kKinds.end()) {
+        if (out.version < 1) {
             return std::nullopt;
         }
-        out.kind = static_cast<Kind>(kind - kKinds.begin());
+        out.kind = KindFrom(j.at("kind"));
+        const json documents = j.value("documents", json::object());
+        for (const auto& [folder, document] : documents.items()) {
+            out.others.emplace(folder, KindFrom(document.at("kind")));
+        }
         for (const auto& [name, entry] : j.at("entries").items()) {
             ManifestItem item{entry.at("sha256").get<std::string>(), WholeNumber<std::uint64_t>(entry.at("bytes")),
                               WholeNumber(entry, "schema_version", 0)};

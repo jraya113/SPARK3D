@@ -61,8 +61,18 @@ std::optional<std::string> Write(std::span<const Entry> entries) {
     return std::move(writer).Finish();
 }
 
-std::optional<std::string> WriteContainer(Kind kind, std::span<const PackedEntry> entries) {
+std::optional<PackedEntry> PackListed(const Entry& entry) {
+    auto packed = Pack(entry);
+    if (packed) {
+        packed->sha256 = Sha256(entry.data);
+    }
+    return packed;
+}
+
+std::optional<std::string> WriteContainer(Kind kind, std::span<const PackedEntry> entries,
+                                          const std::map<std::string, Kind, std::less<>>& others) {
     Manifest manifest;
+    manifest.others = others;
     manifest.kind = kind;
     for (const auto& entry : entries) {
         if (!entry.sha256.empty()) {
@@ -81,11 +91,10 @@ std::optional<std::string> WriteContainer(Kind kind, std::span<const Entry> entr
     std::vector<PackedEntry> packed;
     packed.reserve(entries.size());
     for (const auto& entry : entries) {
-        auto one = Pack(entry);
+        auto one = PackListed(entry);
         if (!one) {
             return std::nullopt;
         }
-        one->sha256 = Sha256(entry.data);
         packed.push_back(std::move(*one));
     }
     return WriteContainer(kind, packed);
@@ -140,11 +149,20 @@ const Manifest* Reader::Listed() const {
     return archive_->manifest ? &*archive_->manifest : nullptr;
 }
 
+Reader Reader::In(std::string_view folder) const {
+    Reader inside = *this;
+    if (!folder.empty()) {
+        inside.folder_ += std::string(folder) + "/";
+    }
+    return inside;
+}
+
 std::vector<std::string> Reader::Names() const {
     std::vector<std::string> names;
-    names.reserve(archive_->items.size());
     for (const auto& item : archive_->items) {
-        names.push_back(item.name);
+        if (item.name.starts_with(folder_)) {
+            names.push_back(item.name.substr(folder_.size()));
+        }
     }
     return names;
 }
@@ -158,28 +176,37 @@ std::uint64_t Reader::UnpackedSize() const {
 }
 
 bool Reader::Has(std::string_view name) const {
-    return archive_->Find(name) != nullptr;
+    return archive_->Find(Whole(name)) != nullptr;
 }
 
 std::optional<std::string> Reader::Read(std::string_view name) const {
-    return archive_->Read(name);
+    return archive_->Read(Whole(name));
 }
 
 std::optional<PackedEntry> Reader::ReadPacked(std::string_view name) const {
-    const ZipItem* item = archive_->Find(name);
+    const ZipItem* item = archive_->Find(Whole(name));
     std::string room;
     const auto packed = item ? PackedBytes(archive_->zip, *item, room) : std::nullopt;
     if (!packed || (item->method != kStored && item->method != kDeflated)) {
         return std::nullopt;
     }
-    PackedEntry out{item->name, item->method, item->crc, item->size, std::string(*packed), {}, 0};
-    if (const ManifestItem* listed = archive_->manifest ? archive_->manifest->Find(name) : nullptr) {
+    PackedEntry out{std::string(name), item->method, item->crc, item->size, std::string(*packed), {}, 0};
+    if (const ManifestItem* listed = archive_->manifest ? archive_->manifest->Find(item->name) : nullptr) {
         out.sha256 = listed->sha256;
         out.schemaVersion = listed->schemaVersion;
     } else if (const auto data = Read(name)) {
         out.sha256 = Sha256(*data);
     }
     return out;
+}
+
+std::string Reader::ContentMark(std::string_view name) const {
+    const ZipItem* item = archive_->Find(Whole(name));
+    if (!item) {
+        return {};
+    }
+    const ManifestItem* listed = archive_->manifest ? archive_->manifest->Find(item->name) : nullptr;
+    return std::to_string(item->size) + " " + std::to_string(item->crc) + " " + (listed ? listed->sha256 : std::string());
 }
 
 std::optional<std::string> DocumentText(std::string_view bytes, std::string& error) {

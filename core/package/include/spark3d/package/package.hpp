@@ -61,6 +61,8 @@ public:
 
     /// Null for a file without a manifest, or with a damaged one.
     [[nodiscard]] const Manifest* Listed() const;
+    /// The same file, but with only the entries of a folder such as "parts/Shaft", by their names in there.
+    [[nodiscard]] Reader In(std::string_view folder) const;
     [[nodiscard]] std::vector<std::string> Names() const;
     [[nodiscard]] bool Has(std::string_view name) const;
     /// How many bytes all entries say they have when unpacked. Other libraries set that much memory aside.
@@ -69,13 +71,18 @@ public:
     [[nodiscard]] std::optional<std::string> Read(std::string_view name) const;
     /// The entry without unpacking it, to copy it into another file. Damage goes along and is found when it is read.
     [[nodiscard]] std::optional<PackedEntry> ReadPacked(std::string_view name) const;
+    /// Stands for the content of an entry, from the list alone. Empty when there is no such entry.
+    [[nodiscard]] std::string ContentMark(std::string_view name) const;
 
 private:
     struct Archive;
     explicit Reader(std::shared_ptr<const Archive> archive) : archive_(std::move(archive)) {}
     [[nodiscard]] static std::optional<Reader> From(Archive archive, std::string* problem);
 
+    [[nodiscard]] std::string Whole(std::string_view name) const { return folder_ + std::string(name); }
+
     std::shared_ptr<const Archive> archive_;
+    std::string folder_; // With "/" at the end, or empty
 };
 
 /// The JSON text of a document, out of a package or out of an older document that is the text itself.

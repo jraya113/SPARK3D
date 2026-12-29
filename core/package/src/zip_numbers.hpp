@@ -27,7 +27,7 @@ inline constexpr std::uint32_t kLongNumbersField = 1;
 
 inline void Put(std::string& out, std::uint64_t value, int bytes) {
     for (int i = 0; i < bytes; ++i) {
-        out += static_cast<char>((value >> static_cast<unsigned>(8 * i)) & 0xffU);
+        out += i < 8 ? static_cast<char>((value >> static_cast<unsigned>(8 * i)) & 0xffU) : '\0';
     }
 }
 
