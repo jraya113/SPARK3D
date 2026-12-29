@@ -144,7 +144,7 @@ When refactoring existing code:
 | `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks | Qt 6 desktop UI layer; zero direct OCCT headers |
 | `/ui/tablet` | Shapr3D-style minimalist touch/stylus QML interface | Qt 6 tablet UI layer; never depends on `/ui/desktop` |
 | `/ui/phone` | Viewer for models, assemblies, and drawings on phones/foldables | Reuses `/ui/tablet` & `/ui/sheets`; never `/ui/desktop` |
-| `/ui/shell` | Shared Qt 6 host with live Desktop <-> Tablet switch & command registry | Qt 6 host shell |
+| `/ui/shell` | Shared Qt 6 host with live Desktop <-> Tablet switch & command registry; command search words (`command_matching.cpp`) and what each workspace and level shows (`ribbon_presets.cpp`) | Qt 6 host shell; those two files stay Qt-free |
 | `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface; zero Qt headers |
 | `/services/automation` | Design rules and parametric trade-study sweeps (`ICommandSession`) | Clean interface; zero Qt headers |
 | `/services/scripting` | JavaScript part-modeling runner backed by `ModelApi` | Qt QJSEngine adapter; no `/core` leakage |
