@@ -833,6 +833,9 @@ McpServer::HttpReply McpServer::HandleHttpRequest(const std::string& rawRequest)
 }
 
 bool McpServer::RunHttpServer(int port, std::atomic<bool>& stopFlag, const std::function<void(int port)>& onListening) {
+    if (port < 0 || port > 65535) {
+        return false; // Otherwise it would listen on another port than the one asked for.
+    }
 #ifdef _WIN32
     WSADATA wsa{};
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
