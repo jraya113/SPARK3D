@@ -84,8 +84,10 @@ Assert-That (Wait-Until { -not (& $isOpen) } 30) "SPARK3D is closed again"
 Remove-Item -LiteralPath $document
 
 $types = [ordered]@{
-    ".SPARK" = "SPARK3D.Part"; ".SPARKS" = "SPARK3D.Assembly"; ".SPARKD" = "SPARK3D.Drawing"; ".SPARKP" = "SPARK3D.Presentation"
-    ".spark3d" = "SPARK3D.Document"; ".spark3ddraw" = "SPARK3D.Drawing"; ".spark3dshow" = "SPARK3D.Presentation" # From older versions
+    ".SPARK" = "SPARK3D.Document"
+    # From older versions
+    ".SPARKS" = "SPARK3D.Assembly"; ".SPARKD" = "SPARK3D.Drawing"; ".SPARKP" = "SPARK3D.Presentation"
+    ".spark3d" = "SPARK3D.Document"; ".spark3ddraw" = "SPARK3D.Drawing"; ".spark3dshow" = "SPARK3D.Presentation"
 }
 foreach ($type in $types.GetEnumerator()) {
     Assert-That ((Get-ItemProperty "$Classes\$($type.Key)")."(default)" -eq $type.Value) "$($type.Key) files open with SPARK3D"

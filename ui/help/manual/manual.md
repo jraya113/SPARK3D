@@ -1762,7 +1762,7 @@ Takes over bodies, sketches or parameters of another document, and follows them 
 
 This keeps parts in step that belong together, such as a cover and its housing, or several parts with the same width.
 
-- When the other file has changed, choose [Update Parts](#updateComponentsButton). Opening the document takes over the changes as well.
+- When the other file has changed, choose [Update Parts](#updateComponentsButton). When you open the document, a message names what has changed.
 - What was derived can only be changed in its own file. Right-click it in the browser and choose **Open Part**.
 - A parameter whose name is taken here gets the name of the file behind its own.
 - Two files cannot derive from each other.
@@ -3312,7 +3312,7 @@ Opens a window with what you prefer in every document. **Apply** shows a change 
 - **Colors:** light or dark.
 - **Display:** the visual style, the projection, smooth turns, the view cube and the direction of the mouse wheel.
 - **Sketch:** whether the view turns to a sketch when it opens, and whether the signs of constraints show.
-- **Assembly:** whether the first part is placed at the origin and grounded.
+- **Assembly:** whether the first part is placed at the origin and grounded, whether [Place](#placeButton) copies a part into the file or links it, and whether the file [keeps copies](#one-file) of linked parts.
 - **New Documents:** millimeters or inches, and which axis points up.
 
 #### Document Settings {#documentSettingsButton icon=document-settings}
@@ -3373,11 +3373,12 @@ Save each part as its own document first. Keep the parts in the folder of the as
 
 #### Place {#placeButton asm.place icon=insert-component}
 
-Adds a part, or another assembly, that is saved in its own file.
+Adds a part, or another assembly.
 
-1. Choose the file. The part hangs on the pointer.
-2. Click where it goes. Every click adds one more.
-3. Press **Esc** or **Enter** when you have enough.
+1. Choose the part. SPARK3D offers those of [this file](#one-file) first, and **Another File** opens the file window.
+2. For a part from another file, choose **Copy into This File**, or **Link** when other assemblies use it too. The part then hangs on the pointer.
+3. Click where it goes. Every click adds one more.
+4. Press **Esc** or **Enter** when you have enough.
 
 Right-click before you click to turn the part by 90° around X, Y or Z, or to choose **Place Grounded at Origin**. When the file has a [Table of Sizes](#configurationsButton), the same menu has its versions. Each copy keeps its own version, and the bill of materials lists the versions apart.
 
@@ -3391,7 +3392,7 @@ See it done step by step: [Place - ground the first part and turn the second](#e
 
 Makes a new part right in the assembly, where you can see what it has to fit to.
 
-1. Save the assembly once. Its new parts go into the same folder.
+1. Save the assembly once. Its new parts go into the same file.
 2. Select the flat face that the part starts on, if there is one, and click **Create**.
 3. Type the name of the part, and choose **OK**. The part opens, still empty, with the assembly drawn faintly around it.
 4. Model the part. Then choose [Return](#returnToAssemblyButton).
@@ -3414,7 +3415,7 @@ Shows or hides the assembly around the part that you edit in place.
 
 #### Make Part {#makePartButton asm.make_part icon=make-part}
 
-Turns a body that you modeled in the assembly into a part with a file of its own.
+Turns a body that you modeled in the assembly into a part of its own.
 
 Select the body, click **Make Part** and choose the file. The features of the body move into the part, with the parameters that they use, so the part can still be changed. The assembly keeps one placed part in the same place.
 
@@ -3424,9 +3425,9 @@ When another body needs the same features, they stay in the assembly, and the pa
 
 Reads the part files again and takes over what has changed since the assembly was opened.
 
-Opening an assembly always reads the newest parts. When you come back to the tab of an assembly and a part was saved in the meantime, a message names it. The assembly shows the old part until you choose **Update Parts**.
+Opening an assembly shows its parts as it was saved with them, and a message names those that have changed since. When you come back to the tab of an assembly and a part was saved in the meantime, a message names it. The assembly shows the old part until you choose **Update Parts**.
 
-When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
+When a file is missing, the assembly shows the [copy that it keeps](#one-file). Without a copy, the part is marked in the browser. Put the file back and choose **Update Parts**.
 
 #### Open Part {#openPartButton asm.open_part icon=open-part}
 
@@ -5727,21 +5728,21 @@ This tab is there while a presentation is open. To make one, see [Save as Presen
 
 [Exploded View](#explodeButton) draws the parts apart. It is the same command as in the **Assemble** tab, and [Animation](#animationButton) can show the parts coming together.
 
-A **presentation** is a file of its own that shows a part or an assembly in one or more views. Each view has its own spacing between the parts, hidden parts, camera and animation. The model stays in its own file, and the presentation follows its changes.
+A **presentation** shows a part or an assembly in one or more views. Each view has its own spacing between the parts, hidden parts, camera and animation. The presentation follows the changes of its model.
 
 #### Save as Presentation {#savePresentationButton saveAsPresentationAction icon=new-presentation}
 
-Saves the model or assembly as a presentation, a `.SPARKP` file with views of it, and opens that in a tab of its own.
+Makes a presentation with views of the model or assembly, and opens it in a tab of its own. It goes into the file of the model.
 
 1. Open the part or assembly and save it.
-2. Click **Save as Presentation** in the **File** menu, and choose a name.
+2. Click **Save as Presentation** in the **File** menu.
 3. The presentation starts with the views **Assembled** and **Exploded**. A part with one body gets one view.
 4. Double-click a view in the browser to show it. What you now change with [Exploded View](#explodeButton), by dragging a part, by hiding parts or with [Animation](#animationButton) belongs to that view.
 5. Save the presentation like any other document.
 
 Undo works for all changes to the views. To rename or delete one, right-click it in the browser.
 
-A presentation can have a drawing and render settings of its own. It cannot change the model, so the tabs for modeling are away while it is open. Keep both files in one folder, or move them together: the presentation finds the model from its own place. If it does not, it asks for the model when you open it.
+A presentation can have a drawing and render settings of its own. It cannot change the model, so the tabs for modeling are away while it is open. To get a presentation with a file of its own, use **Own File** in [File Contents](#fileContentsAction). Keep both files in one folder then, or move them together. If the presentation does not find its model, it asks for it when you open it.
 
 #### Open Model {#openModelButton icon=open-part}
 
@@ -5815,7 +5816,7 @@ The vault is in your **Google Drive**, or on a **PDM server**: this computer, or
 
 If you save a copy that is not checked out, SPARK3D offers to check it out first.
 
-**Type** in the list tells parts, assemblies, drawings and presentations apart. Parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`. Files that are in the vault keep the endings of older versions.
+**Type** in the list tells parts, assemblies, drawings and presentations apart. All of them end in `.SPARK`. Files that are in the vault keep the endings of older versions. A file with [several documents](#one-file) is checked in and out as a whole.
 
 **The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
 
@@ -6378,11 +6379,56 @@ Closes the vault in Tablet mode and shows the model again. You stay connected.
 
 ## Files {#files}
 
-Parts end in `.SPARK` and assemblies in `.SPARKS`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
+All files of SPARK3D end in `.SPARK`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
 
-A document also holds the finished bodies. A large part opens faster that way, because SPARK3D does not have to calculate every step of its history again. Assemblies take the bodies from the files of their parts.
+A document also holds the finished bodies. A large part opens faster that way, because SPARK3D does not have to calculate every step of its history again. Assemblies take the bodies from their parts.
 
-The file is packed to save space. It is an ordinary ZIP file: rename a copy to `.zip` to look inside. The document is readable text, and each body is a BREP file that programs such as FreeCAD open. Files from older versions of SPARK3D open as before, and the next save packs them. Older versions of SPARK3D cannot open a packed file.
+The file is packed to save space. It is an ordinary ZIP file: rename a copy to `.zip` to look inside. The document is readable text, and each body is a BREP file that programs such as FreeCAD open. Files from older versions of SPARK3D open as before, and the next save packs them. Older versions of SPARK3D cannot open the files of this one, so update all your devices together.
+
+Saving never leaves half a file behind, even when the computer goes off in the middle. The first time that SPARK3D saves over a file with several documents, it keeps the file from before with `.bak` at the end of its name. Every part of the file has a checksum, so SPARK3D notices damage when it opens it.
+
+### One file for parts, assembly and drawings {#one-file}
+
+One file can hold an assembly with all its parts, their drawings and presentations. Every part in it can be edited like a part with a file of its own.
+
+- **Parts:** [Place](#placeButton) asks whether a part is copied into the file of the assembly or stays linked. New parts that you make in the assembly go into its file.
+- **Drawings and presentations** go into the file of the model that they show.
+- **Open** on such a file shows its main document. [File Contents](#fileContentsAction) lists the others and opens them, and [Open Part](#openPartButton) opens a part of the assembly.
+- **Save** saves all open documents of the file.
+
+**Link a part that several assemblies use**, such as a standard bracket. It keeps its own file and its own revision, and each assembly takes over its changes when you choose [Update Parts](#updateComponentsButton). A copy in a file does not follow the original.
+
+An assembly keeps a copy of its linked parts in its file. It then stays as you saved it when a linked file changes, and can be opened when one is missing. To save space, clear **Keep a copy of linked parts in the file of the assembly** in [Application Options](#optionsButton). The assembly then always shows the newest parts. Remember that a file that you send also has the copies in it.
+
+### Revisions in a file {#file-revisions}
+
+Every part and assembly has a revision of its own, also when they share a file. A drawing has the revision of what it shows.
+
+1. When the design is finished, open [File Contents](#fileContentsAction), select the assembly and click **Release**. That releases it with all its parts in the file.
+2. Go on working. When you save a change to one part, that part gets the next revision, and so does every assembly around it. All other parts keep theirs.
+3. Release again when the change is finished.
+
+The revision goes up once for each release, however often you save and however many parts you change. When you undo a change, the old revision comes back. For example, after a change to the bracket only:
+
+| | Before | After |
+| --- | --- | --- |
+| Assembly | B | **C** |
+| Bracket | A | **B** |
+| Shaft | C | C |
+
+An assembly with a linked part gets a new revision when it takes over the changed part, not before. In a [vault](#pdm), [Release](#pdmReleaseButton) does the same for the whole file.
+
+#### File Contents {#fileContentsAction icon=documents}
+
+Lists the parts, assemblies, drawings and presentations in the open file, with their revisions and what they use, also from other files.
+
+- **Open** shows the document in a tab.
+- **Rename** changes its name. What uses it still finds it.
+- **Delete** takes it out of the file. Nothing in the file may use it any more.
+- **Own File** saves it as a file of its own. For a part that other assemblies need too, choose to use that file from now on.
+- **Release** keeps its revision, see [Revisions in a file](#file-revisions).
+- **Take In Linked Files** copies everything that the file links into it. You can then send this one file.
+
 
 #### File menu {#fileButton tablet.file icon=folder}
 
@@ -6423,7 +6469,7 @@ The size that you chose last is selected the next time. If you have a start temp
 
 Then click [Base View](#baseViewsButton), which starts with the model that was open. A model that has no file yet has to be saved first. The choice of metric or inch is also the unit of the dimensions.
 
-A drawing is saved as a `.SPARKD` file. See [Models of a drawing](#drawingBrowser).
+A drawing is saved in the file of the first model that it shows. **Save As** makes a file of its own. See [Models of a drawing](#drawingBrowser).
 
 In Tablet mode, the drawing stays in the document of its model, and its dimensions use the unit of the model.
 
@@ -6435,9 +6481,9 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 Opens a SPARK3D document, drawing or presentation, or a file from another program: a SolidWorks or Inventor part, STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
-Parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`.
+All files of SPARK3D end in `.SPARK`, in capital or small letters. What is inside says whether it is a part, an assembly, a drawing or a presentation.
 
-Files from older versions end in `.spark3d`, `.spark3ddraw` or `.spark3dshow`. SPARK3D opens them and gives them the new ending: `bracket.spark3d` becomes `bracket.SPARK`. Assemblies, drawings and presentations that use the file still find it. A file keeps its old ending when it cannot be renamed, when there is a file with the new name already, when it is in a PDM vault, and on tablets when it is outside the app. Older versions of SPARK3D do not open the new endings.
+Files from older versions end in `.SPARKS`, `.SPARKD`, `.SPARKP`, `.spark3d`, `.spark3ddraw` or `.spark3dshow`. SPARK3D opens them and gives them the new ending: `bracket.spark3d` becomes `bracket.SPARK`. When a model has that name already, a drawing becomes `bracket Drawing.SPARK`, and a presentation `bracket Presentation.SPARK`. Assemblies, drawings and presentations that use the file still find it. A file keeps its old ending when it cannot be renamed, when there is a file with the new name already, when it is in a PDM vault, and on tablets when it is outside the app. Older versions of SPARK3D do not open the new endings.
 
 A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.SPARK` file and leaves the original alone.
 
@@ -6891,7 +6937,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | “CalculiX, which does the calculation, is not installed” | Get it as described in [CalculiX](#calculix) |
 | “OpenFOAM, which calculates flows, is not installed” | Install it as described in [New Study](#newStudyButton) |
 | Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |
-| A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts** |
+| A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts**. An assembly that [keeps copies](#one-file) opens without the file |
 | An imported mesh cannot be drilled or cut | Use [Convert to Solid](#meshToSolidButton) first |
 | SPARK3D does not reach the PDM server | See [When it does not connect](#pdm-problems) |
 | “No microphone was found” | Connect one, or type the command or question into the field of the window |

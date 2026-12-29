@@ -1,40 +1,94 @@
 # The SPARK3D document format
 
-| Ending | File |
+All files of SPARK3D end in `.SPARK`. Capital and small letters are the same. A file holds one document or several: parts, assemblies, [drawings](#drawings) and [presentations](#presentations). Older versions of SPARK3D gave each kind an ending of its own:
+
+| Former ending | File |
 | --- | --- |
-| `.SPARK` | A part |
 | `.SPARKS` | An assembly |
-| `.SPARKD` | A [drawing](#drawings) |
-| `.SPARKP` | A [presentation](#presentations) |
+| `.SPARKD`, `.spark3ddraw` | A drawing |
+| `.SPARKP`, `.spark3dshow` | A presentation |
+| `.spark3d` | A part or an assembly |
 
-Capital and small letters are the same. Older versions of SPARK3D used `.spark3d` for parts and assemblies, `.spark3ddraw` for drawings and `.spark3dshow` for presentations. SPARK3D still opens those and then renames them to the new endings, without changing what is inside. So a file can still name another one with its old ending. When there is no such file, look for the same name with the new ending.
+SPARK3D still opens those and then renames them, without changing what is inside. So a file can still name another one with its old ending. When there is no such file, look for the same name with the new ending. When that name belongs to a file of another kind, the kind is part of the new name, such as `Pump Drawing.SPARK`.
 
-A part or an assembly is an ordinary ZIP file. Rename a copy to `.zip`, or open it with any ZIP program, to look inside. Anyone may read and write this format.
+A file is an ordinary ZIP file. Rename a copy to `.zip`, or open it with any ZIP program, to look inside. Anyone may read and write this format.
 
 | Entry | What it is |
 | --- | --- |
-| `document.json` | The document: features, sketches, parameters, material, drawing, annotations, studies and settings. This is the only entry that must be there. |
-| `shapes/shapes.json` | Which finished bodies the document has, and the names of their faces and edges. |
+| `manifest.json` | What the file holds, with a [checksum of every entry](#manifestjson) |
+| `document.json` | A part or an assembly: features, sketches, parameters, material, annotations, studies and settings |
+| `drawing.json` | A drawing, in place of `document.json` |
+| `presentation.json` | A presentation, in place of `document.json` |
+| `shapes/shapes.json` | Which finished bodies the document has, and the names of their faces and edges |
 | `shapes/1.brep`, `shapes/2.brep`, ... | One finished body each, in the BREP text format of Open CASCADE. FreeCAD and other programs based on Open CASCADE open these files. |
+| `released.json` | The [revision](#revisions) that was released last |
+| `linked/` | [Copies of parts](#links-to-other-files) that have files of their own |
 
-Entries are stored or packed with deflate. Encryption and ZIP64 are not used, so a file holds at most 4 GB. The dates in the ZIP file are always 1 January 1980: saving the same document again gives the same bytes.
+Only the one with the document must be there. Entries are stored or packed with deflate, and not encrypted. An entry or a file of 4 GB or more has the longer numbers of ZIP64. The dates in the ZIP file are always 1 January 1980, and there are no other dates: saving the same document again gives the same bytes.
+
+SPARK3D writes a file under another name first, such as `Pump.SPARK.sparktmp.4711.09af33c1`, and puts it in the place of the old one when all of it is on the disk. When it saves a file with several documents for the first time after it was started, it keeps the file from before as `Pump.SPARK.bak`.
+
+## Several documents in one file
+
+The entries of the main document are at the top. Each further document has a folder with entries of the same names:
+
+```
+manifest.json
+document.json                       the assembly "Pump"
+parts/Shaft/document.json           a part
+parts/Shaft/shapes/shapes.json
+parts/Shaft/shapes/1.brep
+parts/Bearing unit/document.json    an assembly in the assembly
+drawings/Pump/drawing.json
+presentations/Pump/presentation.json
+```
+
+A document names another one of the same file with `#` and its folder, such as `#parts/Shaft`. The names of the folders are those that the user sees. No two differ only in capital and small letters.
+
+## manifest.json
+
+UTF-8 JSON. A file without it is from an older version, and is read as before.
+
+- `format` is `"SPARK3D_CONTAINER"`, and `container_version` is 1. A program must refuse a newer version.
+- `kind` is what the main document is: `part`, `assembly`, `drawing` or `presentation`.
+- `documents` has the `kind` of each further document by its folder. It is missing when there are none.
+- `entries` has each other entry by its name, with its checksum in `sha256`, its unpacked size in `bytes`, and what it is for in `role`. `schema_version` is the version of the entry when it has one.
+- `producer` says which program wrote the file. Its version is not there, because the same document would then not give the same bytes.
+
+An entry with another checksum is damaged. SPARK3D refuses to open a damaged document, but builds finished bodies again when only those are damaged. A program that changes an entry has to write its new checksum.
 
 ## Older documents
 
-SPARK3D documents used to be the text of `document.json` alone, without a ZIP file around it. SPARK3D still opens those, also when another program made them. The next save writes a ZIP file. Versions of SPARK3D from before this change cannot open the ZIP file, but they open the unpacked `document.json`.
+SPARK3D documents first were the text of `document.json` alone, without a ZIP file around it. SPARK3D still opens those, also when another program made them. The next save writes a ZIP file. Versions of SPARK3D from before this change cannot open the ZIP file, but they open the unpacked `document.json`.
 
 ## document.json
 
-UTF-8 JSON. `format` is `"SPARK3D document"`, and `version` is 2. The version goes up when an older program could misread a new file, and a program must refuse a version that it does not know. A new key that an older program can leave out does not change the version.
+UTF-8 JSON. `format` is `"SPARK3D document"`, and `version` is 3. The version goes up when an older program could misread a new file, and a program must refuse a version that it does not know. A new key that an older program can leave out does not change the version.
 
-In version 2, `offsetU` and `offsetV` count from the center of what the outer border of the face encloses. In version 1 they counted from the center of the area that earlier holes had left. A feature with `placedFromArea` still does. SPARK3D sets it when it opens a document of version 1, so that nothing moves.
+Version 3 can name documents of the same file, and has JSON as JSON where version 2 had a text with JSON in it: in `properties` and `records`. A program that reads version 3 should understand both, because the text stays where it is not valid JSON or would not give the same text again. A standard part can end with `&thread=modeled` when its thread is cut into it, which older versions do not know.
 
-- `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to this document. A solid from a sketch can have `areas`: the closed areas of the sketch that it uses, each with a point `inside` and the numbers of the curves around it in `border`. Without them it uses the whole sketch.
+From version 2 on, `offsetU` and `offsetV` count from the center of what the outer border of the face encloses. In version 1 they counted from the center of the area that earlier holes had left. A feature with `placedFromArea` still does. SPARK3D sets it when it opens a document of version 1, so that nothing moves.
+
+- `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to the file, or its place in the same file. See [links to other files](#links-to-other-files) for `componentContent`. A solid from a sketch can have `areas`: the closed areas of the sketch that it uses, each with a point `inside` and the numbers of the curves around it in `border`. Without them it uses the whole sketch.
 - `parameters` are the global parameters with their formulas.
-- `boundaryGroups`, `configurations`, `rules`, `records` and `animation` belong to the features with the same names in the user manual. Each of the `records` is a text by name. `project` has the part number, revision, title, description and comments, and `browser` the names and colors of bodies, the folders, and which sketches are shared, shown or show their sizes. Both are JSON, and leaving them out changes no shape.
+- `boundaryGroups`, `configurations`, `rules`, `records` and `animation` belong to the features with the same names in the user manual. The `records` are texts or JSON by name. `project` has the part number, revision, title, description and comments, and `browser` the names and colors of bodies, the folders, and which sketches are shared, shown or show their sizes. Leaving them out changes no shape.
 - `properties` are settings by name. `material` is the name of the material, and `materialData` is a CSV table with all values of each material that the document uses, so that the document keeps the numbers it was designed with.
 
 Lengths are in millimeters and angles in degrees, unless the name of the value says otherwise.
+
+## Links to other files
+
+`component` can name a file that also belongs to other assemblies. `componentContent` then stands for what that part was like when the assembly took it over: a SHA-256 checksum of its content, which does not change when the part is only saved again, looked at in another way or released.
+
+The file can keep a copy of the linked part in `linked/`, named by that checksum: `linked/<componentContent>.SPARK`. The copy is a whole file of this format, with everything that the part uses. SPARK3D shows the copy when the linked file is missing or has another content, until the user takes over the changed part. Without a copy, it shows the file as it is. A program that cannot tell whether the linked file is still the same can always use the copy.
+
+## Revisions
+
+Each part and assembly has a revision of its own, in `revision` of its record `project`. A drawing has the revision of the part or assembly that it shows first.
+
+`released.json` is there once a document was released. `revision` is what was released last, `content` stands for what the document was like, and `earlier` lists the revisions before. While the document has another content, its revision is the one after `revision`; otherwise it is `revision`. The content of an assembly includes its parts from the same file, and that of every item includes its drawings, but not settings of the view. So one released change gives the part, its drawing and every assembly around it one new revision, and leaves all other parts alone.
+
+A program that changes documents and does not work with revisions can leave `released.json` as it is. SPARK3D corrects the revisions when it saves the file.
 
 ## The finished bodies
 
@@ -42,10 +96,11 @@ The features are what counts. The finished bodies only save the time to build th
 
 `shapes/shapes.json`:
 
-- `version` is 1. A program that does not know the version ignores the folder.
+- `version` is 2. A program that does not know the version ignores the folder.
 - `history` stands for the features that the bodies were made from: the 64-bit FNV-1a hash, as 16 hexadecimal digits, of the array `features` written without spaces and with sorted keys, the way JSON for Modern C++ writes it. When it does not fit, SPARK3D builds the bodies again.
 - `threads` is 2 when a thread is cut into a body. SPARK3D builds the bodies again when such a thread comes without this number, because earlier versions made threads that could not always be drawn right.
-- `bodies` has an `id`, a `name` and the `file` of each body. `faces` and `edges` list the names of its faces and edges, in the order in which `TopExp::MapShapes` finds them. `from` is the feature that made or last changed the item, `role` is `generated`, `modified` or `split`, and `parent` is the item that a piece was split from. `lostIds` are names that no longer exist and must not be used again.
+- `bodies` has an `id`, a `name` and the `file` of each body. `faces` and `edges` list the names of its faces and edges. `from` is the feature that made or last changed the item, `role` is `generated`, `modified` or `split`, and `parent` is the item that a piece was split from. `lostIds` are names that no longer exist and must not be used again.
+- `mapIndex` is the place of the face or edge in the order in which `TopExp::MapShapes` finds them, from 0. `sig` says what it looks like: `surf`, `area`, `centroid` and `normal` of a face, and `curve`, `length`, `midpoint` and `direction` of an edge. When the item at `mapIndex` does not fit, because another version of Open CASCADE counts in another order, look for the only one that does. Sizes may differ by 1%, places by 0.001 mm, and directions by a cosine of 0.99; an edge can also run the other way. Without a clear answer, build the bodies again. Version 1 has neither, and there the order of the list counts.
 
 SPARK3D does not store finished bodies in these cases, and builds them when it opens the document:
 
@@ -55,9 +110,9 @@ SPARK3D does not store finished bodies in these cases, and builds them when it o
 
 ## Presentations
 
-A `.SPARKP` file shows a part or an assembly that stays in its own file. It is a ZIP file of the same kind, with one entry, `presentation.json`: UTF-8 JSON, where `format` is `"SPARK3D presentation"` and `version` is 1. The rules for the version are those of `document.json`.
+A presentation shows a part or an assembly, in the same file or in another one. Its entry is `presentation.json`: UTF-8 JSON, where `format` is `"SPARK3D presentation"` and `version` is 2. The rules for the version are those of `document.json`.
 
-- `model` is the path of the model, relative to the presentation.
+- `model` is the place of the model in the same file, such as `#` for the main document, or the path of its file, relative to this one.
 - `views` is a list with at least one view. `shown` is the `id` of the view that it opens with.
 - `properties` are settings by name, with the same meaning as in `document.json`: `drawing`, `render` and `view`.
 
@@ -75,9 +130,9 @@ The names of the bodies are those of the model. A program must keep the ones tha
 
 ## Drawings
 
-A `.SPARKD` file is a drawing of one or more parts, assemblies and presentations that stay in their own files. It is a ZIP file of the same kind, with one entry, `drawing.json`: UTF-8 JSON, where `format` is `"SPARK3D drawing"` and `version` is 1. The rules for the version are those of `document.json`.
+A drawing shows one or more parts, assemblies and presentations, of the same file or of others. Its entry is `drawing.json`: UTF-8 JSON, where `format` is `"SPARK3D drawing"` and `version` is 2. The rules for the version are those of `document.json`.
 
-- `models` is a list with the `id` and the `file` of each model. `id` is a number from 0 that no other model has, and `file` is a path relative to the drawing.
+- `models` is a list with the `id` and the `file` of each model. `id` is a number from 0 that no other model has, and `file` is a place in the same file or a path relative to this file.
 - `records` are texts by name, with the same meaning as in `document.json`. A drawing has `lengthUnit`, the unit of its dimensions.
 - `properties` are settings by name. `drawing` has the sheets, as in `document.json`.
 

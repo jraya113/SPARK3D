@@ -143,11 +143,11 @@ Section "SPARK3D" SectionProgram
         WriteRegStr HKCU "${CLASSES}\.${EXTENSION}" "" "${CLASS}"
         WriteRegStr HKCU "${CLASSES}\.${EXTENSION}\OpenWithProgids" "${CLASS}" ""
     !macroend
-    !insertmacro AddFileType "SPARK" "SPARK3D.Part" "SPARK3D Part"
+    !insertmacro AddFileType "SPARK" "SPARK3D.Document" "SPARK3D Document"
+    ; The endings of older versions
     !insertmacro AddFileType "SPARKS" "SPARK3D.Assembly" "SPARK3D Assembly"
     !insertmacro AddFileType "SPARKD" "SPARK3D.Drawing" "SPARK3D Drawing"
     !insertmacro AddFileType "SPARKP" "SPARK3D.Presentation" "SPARK3D Presentation"
-    ; The endings of older versions
     !insertmacro AddFileType "spark3d" "SPARK3D.Document" "SPARK3D Document"
     !insertmacro AddFileType "spark3dshow" "SPARK3D.Presentation" "SPARK3D Presentation"
     !insertmacro AddFileType "spark3ddraw" "SPARK3D.Drawing" "SPARK3D Drawing"
@@ -293,7 +293,7 @@ Section "Uninstall"
         DeleteRegKey /ifempty HKCU "${CLASSES}\.${EXTENSION}\OpenWithProgids"
         DeleteRegKey /ifempty HKCU "${CLASSES}\.${EXTENSION}"
     !macroend
-    !insertmacro RemoveFileType "SPARK" "SPARK3D.Part"
+    !insertmacro RemoveFileType "SPARK" "SPARK3D.Document"
     !insertmacro RemoveFileType "SPARKS" "SPARK3D.Assembly"
     !insertmacro RemoveFileType "SPARKD" "SPARK3D.Drawing"
     !insertmacro RemoveFileType "SPARKP" "SPARK3D.Presentation"
