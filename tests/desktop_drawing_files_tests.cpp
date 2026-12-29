@@ -253,7 +253,7 @@ TEST_F(DrawingFileTest, TheFileIsSavedAndOpenedAgain) {
     Click(QStringLiteral("partsListButton"));
     SaveDrawing("press Drawing.SPARK");
     EXPECT_FALSE(workspace.IsModified());
-    EXPECT_EQ(title, "press");
+    EXPECT_EQ(title, "press Drawing");
     const auto saved = LoadSheetFile(Place("press Drawing.SPARK").toStdString());
     ASSERT_TRUE(saved) << saved.error;
     EXPECT_EQ(saved.value.models.size(), 2U);
@@ -266,7 +266,7 @@ TEST_F(DrawingFileTest, TheFileIsSavedAndOpenedAgain) {
     }
     Click(QStringLiteral("closeAction"));
     ASSERT_TRUE(workspace.OpenInTab(Place("press Drawing.SPARK"))) << status;
-    EXPECT_EQ(title, "press");
+    EXPECT_EQ(title, "press Drawing");
     EXPECT_TRUE(Canvas().isVisible());
     ASSERT_EQ(TheSheet().views.size(), 2U);
     EXPECT_DOUBLE_EQ(WidthOf(0), 30.0);
@@ -293,7 +293,7 @@ TEST_F(DrawingFileTest, AnOldDrawingIsRenamedAndFindsItsRenamedPart) {
     ASSERT_TRUE(QFile::remove(Place("press Drawing.SPARK")));
 
     ASSERT_TRUE(workspace.OpenInTab(Place("press.spark3ddraw"))) << status;
-    EXPECT_TRUE(QFile::exists(Place("press Drawing.SPARK")));
+    EXPECT_TRUE(QFile::exists(Place("press.SPARK"))) << "no model has this name";
     EXPECT_FALSE(QFile::exists(Place("press.spark3ddraw")));
     ASSERT_EQ(TheSheet().views.size(), 1U);
     EXPECT_DOUBLE_EQ(WidthOf(0), 30.0);

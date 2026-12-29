@@ -2,6 +2,7 @@
 
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/package.hpp"
+#include "spark3d/package/revisions.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -22,6 +23,9 @@ constexpr std::array<std::string_view, 4> kKinds{"part", "assembly", "drawing", 
 
 /// What an entry is for, for people and other programs that look into the file
 std::string_view RoleOf(std::string_view name) {
+    if (name.starts_with("linked/") || name.find("/linked/") != std::string_view::npos) {
+        return "linked_part";
+    }
     const auto slash = name.rfind('/');
     const std::string_view file = slash == std::string_view::npos ? name : name.substr(slash + 1);
     if (file == kDocumentEntry) {
@@ -32,6 +36,9 @@ std::string_view RoleOf(std::string_view name) {
     }
     if (file == kPresentationEntry) {
         return "presentation";
+    }
+    if (file == kReleasedEntry) {
+        return "released_revision";
     }
     if (name.ends_with(kShapesEntry)) {
         return "topology_map";

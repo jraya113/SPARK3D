@@ -113,6 +113,14 @@ kernel::Result<bool> WritePickedFile(
         return kernel::Result<bool>::Failure(NoFolder(file, folder).toStdString());
     }
     const QString path = PathFor(folder, file);
+    if (package::OwnFileOf(path.toStdString()) == package::OwnFile::Any) {
+        // Saving one document of a file keeps the others, so they have to be there.
+        picked::File before(file);
+        QFile start(path);
+        if (!CopyContents(before, start) || start.size() == 0) {
+            start.remove();
+        }
+    }
     auto written = write(ToPath(path));
     if (!written) {
         return written;

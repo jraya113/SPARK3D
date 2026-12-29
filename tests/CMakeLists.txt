@@ -6,6 +6,7 @@ add_executable(spark3d_core_tests
     animation_tests.cpp
     component_tests.cpp
     body_to_part_tests.cpp
+    linked_copies_tests.cpp
     linked_parts_tests.cpp
     assembly_reuse_tests.cpp
     saved_feature_tests.cpp
@@ -136,6 +137,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_executable(spark3d_package_tests
     documents_in_file_tests.cpp
     package_tests.cpp
+    revisions_tests.cpp
 )
 target_link_libraries(spark3d_package_tests
     PRIVATE
@@ -367,6 +369,7 @@ if(TARGET spark3d::drawing)
         drawing_tests.cpp
         drawing_arrange_tests.cpp
         drawing_bodies_tests.cpp
+        drawing_view_store_tests.cpp
         drawing_first_tests.cpp
         drawing_cut_views_tests.cpp
         drawing_view_kinds_tests.cpp
@@ -909,6 +912,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_component_tests.cpp
         desktop_part_tools_tests.cpp
         desktop_derive_tests.cpp
+        desktop_file_contents_tests.cpp
         desktop_in_place_tests.cpp
         desktop_saved_feature_tests.cpp
         desktop_presentation_tests.cpp

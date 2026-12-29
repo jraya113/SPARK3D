@@ -27,7 +27,10 @@ kernel::Result<std::string> ReadBytes(const std::filesystem::path& path) {
 kernel::Result<bool> SaveEntries(
     const std::filesystem::path& path, package::Kind kind, const std::vector<package::Entry>& entries, const std::string& what) {
     using Out = kernel::Result<bool>;
-    const std::string problem = package::SaveAt(path, kind, entries);
+    std::string problem = package::PlaceOf(path).IsMain() ? std::string() : NeedPackage(package::FileOf(path));
+    if (problem.empty()) {
+        problem = package::SaveAt(path, kind, entries);
+    }
     return problem.empty() ? Out::Success(true) : Out::Failure("The " + what + " was not saved. " + problem);
 }
 

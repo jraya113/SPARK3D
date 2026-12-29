@@ -17,6 +17,10 @@ namespace spark3d::document {
 [[nodiscard]] kernel::Result<bool> SaveEntries(
     const std::filesystem::path& path, package::Kind kind, const std::vector<package::Entry>& entries, const std::string& what);
 
+/// The oldest documents are a text without a package. This makes one of the file, so that others fit beside the document.
+/// Does nothing to a package. Gives what went wrong, or nothing.
+[[nodiscard]] std::string NeedPackage(const std::filesystem::path& file);
+
 /// A document whose main entry was read
 struct OpenedFile {
     std::string text;

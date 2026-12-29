@@ -1,6 +1,7 @@
 // The inputs of the part commands Slot, Grill, Rule Fillet, Sculpt, Copy Object, Bend Part, Unwrap, Mark,
 // Finish and Decal. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "document_address.hpp"
 #include "spark3d/viewport/measurement.hpp"
 #include "spark3d/document/glue_joints.hpp"
 #include "picture_file.hpp"
@@ -482,7 +483,7 @@ void FeatureForm::Decal() {
     Number(param::kOpacity, "opacity", Tr("Opacity in percent:"), Unit::Ratio, 100.0, 0.0, 100.0);
     OnRead([picture](FeatureNode& f) { f.picture = *picture; });
     connect(choose, &QPushButton::clicked, &panel_, [=, this]() {
-        const QString file = AskForPicture(&panel_, Tr("Decal"), QFileInfo(workspace_.documentPath_).path());
+        const QString file = AskForPicture(&panel_, Tr("Decal"), FolderWith(workspace_.documentPath_));
         QString problem;
         if (file.isEmpty()) {
             return;

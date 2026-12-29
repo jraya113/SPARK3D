@@ -1,5 +1,6 @@
 // Puts drawing files and pictures into the open sketch.
 #include "parameter_dialog.hpp"
+#include "document_address.hpp"
 #include "file_dialogs.hpp"
 #include "picked_file.hpp"
 #include "picture_file.hpp"
@@ -95,7 +96,7 @@ std::pair<Vec2, Vec2> CornersOf(const std::vector<Drawn>& things) {
 } // namespace
 
 void DesktopWorkspace::OnInsertDrawing() {
-    const QString file = files::OpenFileName(this, tr("Insert Drawing"), QFileInfo(documentPath_).path(),
+    const QString file = files::OpenFileName(this, tr("Insert Drawing"), FolderWith(documentPath_),
                                              tr("2D drawings (*.dxf *.svg *.pdf)"));
     if (!file.isEmpty()) {
         const PickedFile picked(file); // Reading needs a path.
@@ -300,7 +301,7 @@ bool DesktopWorkspace::InsertDrawing(const QString&) {
 #endif
 
 void DesktopWorkspace::OnInsertPoints() {
-    const QString file = files::OpenFileName(this, tr("Insert Points"), QFileInfo(documentPath_).path(),
+    const QString file = files::OpenFileName(this, tr("Insert Points"), FolderWith(documentPath_),
                                              document::CanUseExcelFiles() ? tr("Spreadsheets (*.xlsx *.csv)") : tr("CSV Files (*.csv)"));
     if (!file.isEmpty()) {
         const PickedFile picked(file); // Reading needs a path.
@@ -421,7 +422,7 @@ void DesktopWorkspace::OnMeshSection() {
 }
 
 void DesktopWorkspace::OnInsertPicture() {
-    const QString file = AskForPicture(this, tr("Insert Picture"), QFileInfo(documentPath_).path());
+    const QString file = AskForPicture(this, tr("Insert Picture"), FolderWith(documentPath_));
     if (!file.isEmpty()) {
         InsertPicture(file);
     }

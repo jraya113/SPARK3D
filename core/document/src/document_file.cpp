@@ -4,6 +4,7 @@
 #include "base64.hpp"
 #include "body_record.hpp"
 #include "file_bytes.hpp"
+#include "linked_copies.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -15,6 +16,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/meshedit/mesh_edit.hpp"
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/json_texts.hpp"
@@ -718,6 +720,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.componentFile.empty()) {
         j["component"] = f.componentFile;
     }
+    if (!f.componentContent.empty()) {
+        j["componentContent"] = f.componentContent;
+    }
     if (!f.componentConfiguration.empty()) {
         j["configuration"] = f.componentConfiguration;
     }
@@ -828,6 +833,7 @@ FeatureNode FeatureFrom(const json& j) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
     }
     f.componentFile = j.value("component", std::string());
+    f.componentContent = j.value("componentContent", std::string());
     f.componentConfiguration = j.value("configuration", std::string());
     f.sourceId = j.value("source", std::string());
     f.text = j.value("text", std::string());
@@ -1131,9 +1137,10 @@ kernel::Result<freeform::Cage> ParseCage(std::string_view text) {
     }
 }
 
-kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesystem::path& path) {
+kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesystem::path& path, LinkedCopies copies) {
     using Out = kernel::Result<bool>;
     DocumentState written = state;
+    auto linked = NoteLinkedParts(written.features, path, copies);
     for (auto& f : written.features) {
         if (!f.componentFile.empty() && !generators::IsLibraryKey(f.componentFile)) {
             f.componentFile = NameFrom(path, f.componentFile);
@@ -1150,6 +1157,7 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
         auto shapes = StoreBodies(*state.finished, HistoryOf(j.value));
         std::move(shapes.begin(), shapes.end(), std::back_inserter(entries));
     }
+    std::move(linked.begin(), linked.end(), std::back_inserter(entries));
     return SaveEntries(path, KindOf(state), entries, "document");
 }
 
@@ -1161,7 +1169,7 @@ kernel::Result<std::string> ReadDocumentText(const std::filesystem::path& path) 
 
 namespace {
 
-/// The document of a file, with its finished bodies when they still belong to it
+/// The document of a file, with its finished bodies when they still belong to it, and with whole paths of other files
 kernel::Result<DocumentState> ReadState(const std::filesystem::path& path) {
     const auto opened = OpenEntries(path, package::kDocumentEntry, "document");
     if (!opened) {
@@ -1176,6 +1184,17 @@ kernel::Result<DocumentState> ReadState(const std::filesystem::path& path) {
     if (state && hasBodies) {
         state.value.finished = ReadBodies(*entries, history, state.value);
     }
+    if (!state) {
+        return state;
+    }
+    for (auto& f : state.value.features) {
+        if (!f.componentFile.empty() && !generators::IsLibraryKey(f.componentFile)) {
+            f.componentFile = LinkedFile(path, f.componentFile);
+        }
+    }
+    if (entries) {
+        UseCopies(state.value.features, *entries);
+    }
     return state;
 }
 
@@ -1189,9 +1208,6 @@ kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::pa
     FindPointClouds(state.value.records, path);
     for (auto& f : state.value.features) {
         if (!f.componentFile.empty()) {
-            if (!generators::IsLibraryKey(f.componentFile)) {
-                f.componentFile = LinkedFile(path, f.componentFile);
-            }
             f.component = f.type == FeatureType::Component && !generators::IsLibraryKey(f.componentFile) ? library.StandIn(f)
                                                                                                          : library.Load(f);
         }

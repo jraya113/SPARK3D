@@ -4,7 +4,9 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/document/sheet_file.hpp"
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/package.hpp"
+#include "spark3d/package/revisions.hpp"
 #include "spark3d/services/pdm/vault_client.hpp"
 #include "spark3d/services/pdm/vault_server.hpp"
 #include "spark3d/services/pdm/workspace.hpp"
@@ -529,7 +531,7 @@ protected:
     /// A block, or an assembly of the parts in `uses`.
     void Save(const fs::path& path, double height, const std::vector<fs::path>& uses = {}) {
         using namespace spark3d::document;
-        fs::create_directories(path.parent_path());
+        fs::create_directories(spark3d::package::HomeOf(path));
         DocumentSession session;
         FeatureNode box;
         box.type = FeatureType::Box;
@@ -793,6 +795,55 @@ TEST_F(ServerTest, TwoPeopleWorkOnAnAssembly) {
     // The first pump comes with the first bolt.
     EXPECT_EQ(ed.files->Get({pump}, 1).changed.size(), 1U);
     EXPECT_EQ(Contents(Root("Ed") / "Products" / "parts" / "bolt.spark3d"), Contents(mine / "parts" / "bolt.spark3d"));
+}
+
+TEST_F(ServerTest, PartsInOneFileCountTheirRevisionsFromTheRelease) {
+    using spark3d::package::RevisionsIn;
+    auto ed = Join("Ed");
+    const fs::path mine = ToPath(folder.filePath(QStringLiteral("mine"))) / "pump.SPARK";
+    Save(mine, 20);
+    Save(mine / "parts" / "bolt.SPARK", 5);
+    Save(mine / "parts" / "cover.SPARK", 6);
+    Save(mine, 20, {mine / "parts" / "bolt.SPARK", mine / "parts" / "cover.SPARK"});
+    ed.files->Add(ed.files->PlanAdd({mine}, {}), "Start", false);
+    const Id pump = ed.At("pump.SPARK").id;
+    EXPECT_EQ(ed.At("pump.SPARK").properties.at("Contents"), "bolt, cover");
+
+    QMetaObject::invokeMethod(&context, [&]() {
+        const Vault::User admin{"Admin", Role::Administrator};
+        server->Files().SetState(admin, {pump}, State::Released, {});
+        server->Files().Revise(admin, {pump}, {});
+    }, Qt::BlockingQueuedConnection);
+    const fs::path copy = Root("Ed") / "pump.SPARK";
+    ed.files->CheckOut({pump});
+    EXPECT_EQ(RevisionsIn(copy)[""].released, "A");
+    EXPECT_EQ(ed.State("pump.SPARK"), LocalState::Current) << "noting the release is no change";
+
+    // Nothing was changed, so the vault gets no new version.
+    std::vector<std::string> unchanged;
+    ed.files->CheckIn({pump}, {}, false, &unchanged);
+    EXPECT_EQ(unchanged.size(), 1U);
+    EXPECT_EQ(ed.At("pump.SPARK").version, 1);
+    EXPECT_EQ(ed.State("pump.SPARK"), LocalState::Current);
+
+    ed.files->CheckOut({pump});
+    Save(copy / "parts" / "bolt.SPARK", 8);
+    EXPECT_EQ(ed.State("pump.SPARK"), LocalState::Changed);
+    ed.files->CheckIn({pump}, "Longer bolt", false);
+    EXPECT_EQ(ed.At("pump.SPARK").version, 2);
+    EXPECT_EQ(ed.At("pump.SPARK").revision, "B");
+    EXPECT_EQ(ed.At("pump.SPARK").properties.at("Contents"), "bolt (revision B), cover (revision A)");
+    EXPECT_EQ(RevisionsIn(copy)[""].now, "B");
+}
+
+TEST_F(ServerTest, ALinkIntoAnotherFileNeedsThatFile) {
+    const fs::path mine = ToPath(folder.filePath(QStringLiteral("mine")));
+    Save(mine / "common" / "bolts.SPARK", 4);
+    Save(mine / "common" / "bolts.SPARK" / "parts" / "long.SPARK", 9);
+    Save(mine / "pump.SPARK", 20, {mine / "common" / "bolts.SPARK" / "parts" / "long.SPARK"});
+    const auto facts = ReadFacts(mine / "pump.SPARK");
+    EXPECT_EQ(facts.uses, std::vector<std::string>{"common/bolts.SPARK"});
+    EXPECT_EQ(facts.counts.at("common/bolts.SPARK"), 1);
 }
 
 TEST_F(ServerTest, CheckingOutStartsFromTheNewestVersion) {

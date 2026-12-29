@@ -25,6 +25,7 @@
 #include <QPointer>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QSettings>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -68,6 +69,7 @@ inline void NameFile(QFileDialog& dialog, const QString& path) {
 class DesktopWorkspaceTest : public ::testing::Test {
 protected:
     DesktopWorkspaceTest() {
+        PlaceParts(kLink);
         // Without the shell window around it, the workspace has nobody to refresh it.
         QObject::connect(&workspace, &DesktopWorkspace::DocumentMutated, &workspace,
                          [this]() { workspace.RefreshFromDocument(); });
@@ -188,6 +190,14 @@ protected:
     void ClickAndAccept(const QString& buttonName, const std::map<QString, double>& values = {}) {
         refusal.clear();
         ClickAndUse(buttonName, [&](QDialog& dialog) { Accept(dialog, values); });
+    }
+
+    /// What Place Component does with a part from another file, as in the Application Options.
+    static constexpr int kAsk = 0;
+    static constexpr int kCopy = 1;
+    static constexpr int kLink = 2;
+    static void PlaceParts(int how) {
+        QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Desktop")).setValue(QStringLiteral("options/placing"), how);
     }
 
     std::string AddBox(double dx, double dy, double dz, Vec3 origin = {}) {

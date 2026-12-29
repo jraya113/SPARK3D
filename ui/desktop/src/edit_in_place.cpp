@@ -1,10 +1,11 @@
 // Parts that are made and changed with their assembly around them.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "feature_form.hpp"
+#include "file_contents.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
-#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "part_files.hpp"
 #include "spark3d/document/body_to_part.hpp"
@@ -17,8 +18,6 @@
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <QAction>
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QLineEdit>
 #include <QRegularExpression>
@@ -58,28 +57,26 @@ viewport::CameraState Moved(viewport::CameraState camera, const kernel::Plane3& 
 
 } // namespace
 
-QString ProblemOfName(const QString& name, const QString& folder) {
+QString ProblemOfName(const QString& name, const QString& document) {
     static const QRegularExpression kNotInFileNames(QStringLiteral("[<>:\"/\\\\|?*\\x00-\\x1f]"));
     if (name.isEmpty()) {
         return DesktopWorkspace::tr("Type a name for the new part.");
     }
     if (name.contains(kNotInFileNames) || name.endsWith(QLatin1Char('.'))) {
-        return DesktopWorkspace::tr("A file cannot be named %1.").arg(name);
+        return DesktopWorkspace::tr("A part cannot be named %1.").arg(name);
     }
-    for (const auto ending : package::kModelEndings) {
-        if (const QString file = name + QString::fromUtf8(ending.data(), static_cast<qsizetype>(ending.size())); QFileInfo::exists(QDir(folder).filePath(file))) {
-            return DesktopWorkspace::tr("There is already a file %1 in the folder of the assembly.").arg(file);
-        }
+    if (QFileInfo(NewPlaceIn(document, package::Kind::Part, name)).completeBaseName() != name) {
+        return DesktopWorkspace::tr("%1 already has a part %2.").arg(QFileInfo(FileWith(document)).fileName(), name);
     }
     return {};
 }
 
 bool DesktopWorkspace::HasPlaceForParts() {
     if (documentPath_.isEmpty()) {
-        Refuse(tr("Save the assembly first. Its new parts go into the same folder."));
+        Refuse(tr("Save the assembly first. Its new parts go into the same file."));
         return false;
     }
-    return true;
+    return FileContents(*this).MayChange(documentPath_);
 }
 
 double DesktopWorkspace::IsFirstPart() const {
@@ -89,16 +86,16 @@ double DesktopWorkspace::IsFirstPart() const {
 
 void FeatureForm::NewPart() {
     panel_.SetSection(ParameterDialog::Section::Input);
-    const QString folder = QFileInfo(workspace_.documentPath_).absolutePath();
+    const QString document = workspace_.documentPath_;
     QString free;
     for (int number = 1; free.isEmpty(); ++number) {
         const QString name = Tr("Part%1").arg(number);
-        if (ProblemOfName(name, folder).isEmpty()) {
+        if (ProblemOfName(name, document).isEmpty()) {
             free = name;
         }
     }
     auto* name = panel_.AddText(QStringLiteral("partName"), Tr("Name:"), free);
-    name->setToolTip(Tr("The part is saved with this name in the folder of the assembly"));
+    name->setToolTip(Tr("The part is saved with this name in the file of the assembly"));
     PlaneInputs(Tr("XY plane of the part on:"), 2);
     auto problem = std::make_shared<QString>();
     OnRead([this, name, problem](FeatureNode& f) {
@@ -117,7 +114,7 @@ void FeatureForm::NewPart() {
         f.toolBodyId.clear();
         f.toolFaceId.clear();
     });
-    problemOfInputs_ = [name, folder, problem]() { return problem->isEmpty() ? ProblemOfName(name->text().trimmed(), folder) : *problem; };
+    problemOfInputs_ = [name, document, problem]() { return problem->isEmpty() ? ProblemOfName(name->text().trimmed(), document) : *problem; };
 }
 
 void DesktopWorkspace::OnCreateComponent() {
@@ -137,7 +134,7 @@ void DesktopWorkspace::OnCreateComponent() {
         }
         f = form.Read();
     }
-    const QString file = QDir(QFileInfo(documentPath_).absolutePath()).filePath(QString::fromStdString(f.name) + EndingOfNew());
+    const QString file = NewPlaceIn(documentPath_, package::Kind::Part, QString::fromStdString(f.name));
     document::DocumentState state;
     document::SetUnit(state, Unit());
     if (const auto saved = document::SaveDocument(state, ToPath(file)); !saved) {
@@ -148,7 +145,7 @@ void DesktopWorkspace::OnCreateComponent() {
     f.component = components_.Load(f);
     f.name += ":";
     if (!Commit(f, {})) {
-        QFile::remove(file); // Nothing else has seen it yet.
+        static_cast<void>(document::RemoveFromFile(f.componentFile)); // Nothing else has seen it yet.
         return;
     }
     EditInPlace(session_.ListFeatures().back());
@@ -286,15 +283,18 @@ void DesktopWorkspace::OnMakePart() {
     }
     const auto summaries = session_.ListBodies();
     const auto summary = std::find_if(summaries.begin(), summaries.end(), [&](const auto& b) { return b.id == body; });
-    const QString suggestion = QDir(QFileInfo(documentPath_).absolutePath())
-                                   .filePath(QString::fromStdString(summary->name.empty() ? body : summary->name) + EndingOfNew());
-    const QString file = AskWhereToSave(this, tr("Make Part"), suggestion, package::OwnFile::Part);
-    if (file.isEmpty()) {
-        return;
-    }
-    if (DocumentAt(file)) {
-        Refuse(tr("%1 is open. Choose another name for the part.").arg(QFileInfo(file).fileName()));
-        return;
+    const QString suggestion = QString::fromStdString(package::FitName(summary->name.empty() ? body : summary->name));
+    QString file;
+    {
+        ParameterDialog panel(tr("Make Part"), this);
+        auto* name = panel.AddText(QStringLiteral("partName"), tr("Name:"),
+                                   QFileInfo(NewPlaceIn(documentPath_, package::Kind::Part, suggestion)).completeBaseName());
+        name->setToolTip(tr("The part is saved with this name in the file of the assembly"));
+        panel.SetCheck([&]() { return ProblemOfName(name->text().trimmed(), documentPath_); });
+        if (!panel.Run()) {
+            return;
+        }
+        file = NewPlaceIn(documentPath_, package::Kind::Part, name->text().trimmed());
     }
     const auto material = MaterialOfBody(body);
     auto& properties = made.value.part.properties;
@@ -303,7 +303,6 @@ void DesktopWorkspace::OnMakePart() {
     if (material.name == activeMaterial_.name) {
         properties[document::kAppearanceColumn] = activeAppearanceId_.toStdString();
     }
-    const bool isNew = !QFileInfo::exists(file);
     if (const auto saved = document::SaveDocument(made.value.part, ToPath(file)); !saved) {
         Refuse(QString::fromStdString(saved.error));
         return;
@@ -318,8 +317,8 @@ void DesktopWorkspace::OnMakePart() {
                                : tr("Made %1 from the body. Other features need its steps, so they stay here, and the part has a finished solid.")
                                      .arg(QString::fromStdString(f.component->name));
     Select({});
-    if (!Report(session_.PutComponentForBody(body, made.value.movedFeatureIds, f), done) && isNew) {
-        QFile::remove(file);
+    if (!Report(session_.PutComponentForBody(body, made.value.movedFeatureIds, f), done)) {
+        static_cast<void>(document::RemoveFromFile(f.componentFile));
     }
 }
 

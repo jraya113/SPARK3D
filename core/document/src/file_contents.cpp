@@ -1,16 +1,19 @@
 #include "spark3d/document/file_contents.hpp"
 
+#include "document_text.hpp"
 #include "file_bytes.hpp"
+#include "linked_copies.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/linked_file.hpp"
-#include "spark3d/document/point_clouds.hpp"
 #include "spark3d/generators/library.hpp"
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/package/json_numbers.hpp"
-#include "spark3d/package/json_texts.hpp"
+#include "spark3d/package/revisions.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -24,117 +27,7 @@ using nlohmann::json;
 using package::Container;
 using package::Kind;
 
-/// The text of a document as JSON. What it says about other files can be read and changed without building anything.
-struct Text {
-    Kind kind = Kind::Part;
-    json content;
-    int version = 0;
-    bool isAlone = false; // The oldest documents are the text without a package.
-};
-
-std::string_view MainEntry(Kind kind) {
-    return kind == Kind::Drawing ? package::kDrawingEntry : kind == Kind::Presentation ? package::kPresentationEntry : package::kDocumentEntry;
-}
-
-std::string NameOf(const std::filesystem::path& path) {
-    const auto name = path.filename().u8string();
-    return {name.begin(), name.end()};
-}
-
-std::string StemOf(const std::string& file) {
-    const auto name = ComponentPath(file).stem().u8string();
-    return {name.begin(), name.end()};
-}
-
-bool HasParts(const json& content) {
-    const auto features = content.find("features");
-    return features != content.end() && features->is_array() &&
-           std::any_of(features->begin(), features->end(), [](const json& f) { return f.is_object() && f.value("type", json()) == "Component"; });
-}
-
-Text ReadText(const std::string& file) {
-    const auto path = ComponentPath(file);
-    Text out;
-    const auto kind = package::KindAt(path);
-    out.kind = kind.value_or(Kind::Part);
-    auto opened = OpenEntries(path, MainEntry(out.kind), "document");
-    if (!opened) {
-        throw std::runtime_error(NameOf(path) + ": " + opened.error);
-    }
-    out.content = json::parse(opened.value.text, nullptr, false);
-    if (!out.content.is_object()) {
-        throw std::runtime_error(NameOf(path) + " is damaged: its content cannot be read");
-    }
-    out.version = package::WholeNumber(out.content, "version", 1);
-    out.isAlone = !opened.value.entries;
-    if (!kind && HasParts(out.content)) {
-        out.kind = Kind::Assembly;
-    }
-    return out;
-}
-
-package::Entry EntryOf(const Text& text) {
-    return {std::string(MainEntry(text.kind)), text.content.dump(1), text.version};
-}
-
-/// Gives `change` every name of another file in the document, and takes the new name from it.
-void ChangeLinks(Text& text, const std::function<std::string(const std::string&)>& change) {
-    const auto changeIn = [&](json& object, const char* field) {
-        const auto name = object.is_object() ? object.find(field) : object.end();
-        if (name == object.end() || !name->is_string()) {
-            return;
-        }
-        const auto& old = name->get_ref<const std::string&>();
-        if (!old.empty() && !generators::IsLibraryKey(old)) {
-            *name = change(old);
-        }
-    };
-    const auto changeInEach = [&](const char* list, const char* field) {
-        if (const auto found = text.content.find(list); found != text.content.end() && found->is_array()) {
-            for (auto& each : *found) {
-                changeIn(each, field);
-            }
-        }
-    };
-    if (text.kind == Kind::Presentation) {
-        changeIn(text.content, "model");
-        return;
-    }
-    if (text.kind == Kind::Drawing) {
-        changeInEach("models", "file");
-        return;
-    }
-    changeInEach("features", "component");
-}
-
-/// The links as whole paths. Point clouds are files of other programs, which always stay outside.
-std::vector<std::string> LinksOf(Text text, const std::string& file) {
-    std::vector<std::string> out;
-    ChangeLinks(text, [&](const std::string& name) {
-        auto whole = LinkedFile(ComponentPath(file), name);
-        if (std::find(out.begin(), out.end(), whole) == out.end()) {
-            out.push_back(std::move(whole));
-        }
-        return name;
-    });
-    return out;
-}
-
-void ChangePointClouds(Text& text, const std::string& from, const std::filesystem::path& to) {
-    const auto records = text.content.find("records");
-    if (records == text.content.end() || !records->is_object()) {
-        return;
-    }
-    const std::string name(kPointCloudsRecord);
-    if (const auto found = records->find(name); found != records->end()) {
-        std::map<std::string, std::string> clouds{{name, package::TextFrom(*found)}};
-        FindPointClouds(clouds, ComponentPath(from));
-        NamePointCloudsFrom(clouds, to);
-        if (const auto changed = clouds.find(name); changed != clouds.end()) {
-            *found = package::ValueFor<json>(changed->second);
-        }
-    }
-}
+constexpr const char* kContent = "componentContent"; // See FeatureNode::componentContent
 
 Container Load(const std::string& file) {
     std::string problem;
@@ -150,7 +43,36 @@ Container Load(const std::string& file) {
     return out;
 }
 
-void Save(const Container& container, const std::filesystem::path& file, package::Backup backup) {
+/// Takes out the copies of linked parts that no feature needs any more.
+void DropUnusedCopies(Container& container) {
+    for (const auto& document : container.Documents()) {
+        const auto names = container.EntriesOf(document.inside);
+        const std::string start = CopyEntry({}).substr(0, CopyEntry({}).find('/') + 1);
+        if (std::none_of(names.begin(), names.end(), [&](const auto& name) { return name.starts_with(start); })) {
+            continue;
+        }
+        const auto text = container.Read(document.inside, package::kDocumentEntry).value_or(std::string());
+        std::set<std::string> used;
+        const json content = json::parse(text, nullptr, false);
+        for (const auto& feature : content.is_object() ? content.value("features", json::array()) : json::array()) {
+            const auto mark = feature.is_object() ? feature.find(kContent) : feature.end();
+            if (mark != feature.end() && mark->is_string()) {
+                used.insert(CopyEntry(mark->get<std::string>()));
+            }
+        }
+        for (const auto& name : names) {
+            if (name.starts_with(start) && !used.contains(name)) {
+                container.RemoveEntry(document.inside, name);
+            }
+        }
+    }
+}
+
+void Save(Container& container, const std::filesystem::path& file, package::Backup backup) {
+    DropUnusedCopies(container);
+    if (!package::RaiseRevisions(container)) {
+        throw std::runtime_error("There is not enough memory to pack the file");
+    }
     if (const auto problem = container.Save(file, backup); !problem.empty()) {
         throw std::runtime_error("The file was not saved. " + problem);
     }
@@ -178,20 +100,11 @@ public:
         if (!open_.insert(document).second) {
             throw std::runtime_error(StemOf(document) + " uses itself");
         }
-        Text text = ReadText(document);
+        DocumentText text = ReadText(document);
         const auto own = package::FileOf(ComponentPath(document));
         ChangeLinks(text, [&](const std::string& name) {
             const auto link = LinkedFile(ComponentPath(document), name);
-            const auto linked = package::FileOf(ComponentPath(link));
-            const bool isWanted = linked != file_ && (linked == own || (takes_ && takes_(link)));
-            if (isWanted && !package::IsThere(ComponentPath(link))) {
-                if (std::find(missing_.begin(), missing_.end(), link) == missing_.end()) {
-                    missing_.push_back(link);
-                }
-            } else if (isWanted) {
-                return "#" + Put(link);
-            }
-            return NameFrom(file_, link);
+            return NewLink(link, own).value_or(NameFrom(file_, link));
         });
         ChangePointClouds(text, document, file_);
         const auto entry = EntryOf(text);
@@ -203,6 +116,22 @@ public:
         open_.erase(document);
         places_.emplace(document, inside);
         return inside;
+    }
+
+    /// How a copy of the linked document is named, or nothing when the link stays. `own` is the file of the document with
+    /// the link, whose documents are always taken.
+    std::optional<std::string> NewLink(const std::string& link, const std::filesystem::path& own = {}) {
+        const auto linked = package::FileOf(ComponentPath(link));
+        if (linked == file_ || (linked != own && !(takes_ && takes_(link)))) {
+            return std::nullopt;
+        }
+        if (package::IsThere(ComponentPath(link))) {
+            return "#" + Put(link);
+        }
+        if (std::find(missing_.begin(), missing_.end(), link) == missing_.end()) {
+            missing_.push_back(link);
+        }
+        return std::nullopt;
     }
 
     [[nodiscard]] CopiedDocuments Result() && {
@@ -225,7 +154,7 @@ private:
         return target_.FreePlace(kind, name);
     }
 
-    void Store(const std::string& document, const std::string& inside, const Text& text, const package::Entry& entry) {
+    void Store(const std::string& document, const std::string& inside, const DocumentText& text, const package::Entry& entry) {
         if (text.isAlone) {
             NeedMemory(target_.Put(inside, text.kind, {entry}));
             return;
@@ -257,12 +186,17 @@ kernel::Result<T> Try(const Work& work) {
     }
 }
 
-/// Changes the names of other files in all documents of the container that `from` had.
+/// Changes the names of other files in all documents of the container that `from` had. A file from before there were
+/// packages has only the main one.
 void ChangeAllLinks(Container& container, const std::string& from, const std::filesystem::path& to,
                     const std::function<std::string(const std::string& document, const std::string& name)>& change) {
-    for (const auto& listed : package::DocumentsIn(ComponentPath(from))) {
+    auto documents = package::DocumentsIn(ComponentPath(from));
+    if (documents.empty()) {
+        documents.emplace_back();
+    }
+    for (const auto& listed : documents) {
         const auto document = ComponentFileName(package::AddressOf({ComponentPath(from), listed.inside}));
-        Text text = ReadText(document);
+        DocumentText text = ReadText(document);
         const json before = text.content;
         ChangeLinks(text, [&](const std::string& name) { return change(document, name); });
         ChangePointClouds(text, document, to);
@@ -272,7 +206,75 @@ void ChangeAllLinks(Container& container, const std::string& from, const std::fi
     }
 }
 
+/// Puts copies of what the documents link beside them, where there are none yet.
+void AddCopies(Container& container, const std::filesystem::path& file) {
+    for (const auto& document : container.Documents()) {
+        json content = json::parse(container.Read(document.inside, package::kDocumentEntry).value_or(std::string()), nullptr, false);
+        if (!content.is_object() || !content.contains("features") || !content["features"].is_array()) {
+            continue;
+        }
+        bool changed = false;
+        for (auto& feature : content["features"]) {
+            const auto name = feature.is_object() ? feature.value("component", json()) : json();
+            if (!name.is_string() || name.get_ref<const std::string&>().starts_with('#') || generators::IsLibraryKey(name.get<std::string>())) {
+                continue;
+            }
+            const auto had = feature.value(kContent, json());
+            if (had.is_string() && container.Read(document.inside, CopyEntry(had.get<std::string>()))) {
+                continue;
+            }
+            const auto link = LinkedFile(file, name.get<std::string>());
+            const auto mark = package::ContentAt(ComponentPath(link));
+            const auto copy = mark.empty() ? kernel::Result<std::string>::Failure({}) : PackAlone(link);
+            if (copy && container.SetEntry(document.inside, {CopyEntry(mark), copy.value})) {
+                feature[kContent] = mark;
+                changed = true;
+            }
+        }
+        if (changed) {
+            NeedMemory(container.SetEntry(document.inside, {std::string(package::kDocumentEntry), content.dump(1), package::WholeNumber(content, "version", 1)}));
+        }
+    }
+}
+
 } // namespace
+
+kernel::Result<std::string> PackAlone(const std::string& document) {
+    static thread_local std::set<std::string> open; // On the way down, in case files link each other in a circle
+    return Try<std::string>([&]() {
+        if (!open.insert(document).second) {
+            throw std::runtime_error(StemOf(document) + " uses itself");
+        }
+        const auto close = std::unique_ptr<const std::string, void (*)(const std::string*)>(&document, [](const std::string* done) { open.erase(*done); });
+        // As if it were beside its file, so that it names other files in the same way.
+        const auto path = package::HomeOf(ComponentPath(document)) / (".copy" + std::string(package::kEnding));
+        const TakesAlong none;
+        Container container;
+        Copier copier(container, path, none);
+        static_cast<void>(copier.Put(document, std::string()));
+        AddCopies(container, path);
+        DropUnusedCopies(container);
+        auto bytes = container.Bytes();
+        NeedMemory(bytes.has_value());
+        return std::move(*bytes);
+    });
+}
+
+std::string NeedPackage(const std::filesystem::path& file) {
+    std::error_code ignored;
+    if (!std::filesystem::exists(file, ignored)) {
+        return {};
+    }
+    const auto done = Try<bool>([&]() {
+        const auto name = ComponentFileName(file);
+        if (package::DocumentsIn(file).empty()) {
+            auto container = Load(name);
+            Save(container, file, package::Backup::Keep);
+        }
+        return true;
+    });
+    return done.error;
+}
 
 kernel::Result<std::vector<ContainedDocument>> ListContents(const std::string& file) {
     return Try<std::vector<ContainedDocument>>([&]() {
@@ -284,9 +286,11 @@ kernel::Result<std::vector<ContainedDocument>> ListContents(const std::string& f
         std::vector<ContainedDocument> out;
         std::map<std::string, std::vector<std::string>> usedBy;
         for (const auto& [inside, name, kind] : documents) {
-            ContainedDocument document{ComponentFileName(package::AddressOf({path, inside})), inside, name, kind, {}, {}};
+            ContainedDocument document{ComponentFileName(package::AddressOf({path, inside})), inside, name, kind, {}, {}, {}};
             document.name = inside.empty() ? StemOf(document.file) : name;
-            for (const auto& link : LinksOf(ReadText(document.file), document.file)) {
+            const auto text = ReadText(document.file);
+            document.copied = CopiedLinksOf(text, document.file);
+            for (const auto& link : LinksOf(text, document.file)) {
                 if (package::FileOf(ComponentPath(link)) == ComponentPath(ComponentFileName(path))) {
                     usedBy[link].push_back(document.file);
                 } else {
@@ -326,6 +330,46 @@ kernel::Result<CopiedDocuments> CopyOut(const std::string& document, const std::
         static_cast<void>(copier.Put(document, std::string()));
         Save(container, path, package::Backup::None);
         return std::move(copier).Result();
+    });
+}
+
+kernel::Result<CopiedDocuments> MoveOut(const std::string& document, const std::string& file) {
+    const auto place = package::PlaceOf(ComponentPath(document));
+    if (place.IsMain()) {
+        return kernel::Result<CopiedDocuments>::Failure("The main document stays in its file");
+    }
+    auto copied = CopyOut(document, file);
+    if (!copied) {
+        return copied;
+    }
+    return Try<CopiedDocuments>([&]() {
+        const auto own = ComponentFileName(place.file);
+        auto container = Load(own);
+        ChangeAllLinks(container, own, place.file, [&](const std::string&, const std::string& name) {
+            return name == "#" + place.inside ? NameFrom(place.file, ComponentFileName(ComponentPath(file))) : name;
+        });
+        container.Remove(place.inside);
+        Save(container, place.file, package::Backup::Keep);
+        return std::move(copied.value);
+    });
+}
+
+kernel::Result<CopiedDocuments> PackLinks(const std::string& file, const TakesAlong& takes) {
+    return Try<CopiedDocuments>([&]() {
+        const auto path = package::FileOf(ComponentPath(file));
+        const auto own = ComponentFileName(path);
+        const TakesAlong all = [](const std::string&) { return true; };
+        auto container = Load(own);
+        Copier copier(container, path, takes ? takes : all);
+        ChangeAllLinks(container, own, path, [&](const std::string& document, const std::string& name) {
+            const auto link = LinkedFile(ComponentPath(document), name);
+            return name.starts_with('#') ? name : copier.NewLink(link).value_or(name);
+        });
+        auto done = std::move(copier).Result();
+        if (!done.places.empty()) {
+            Save(container, path, package::Backup::Keep);
+        }
+        return done;
     });
 }
 
@@ -383,6 +427,24 @@ kernel::Result<bool> RemoveFromFile(const std::string& document) {
         auto container = Load(ComponentFileName(place.file));
         container.Remove(place.inside);
         Save(container, place.file, package::Backup::Keep);
+        return true;
+    });
+}
+
+kernel::Result<bool> KeepOnlyMain(const std::string& file) {
+    return Try<bool>([&]() {
+        const auto path = ComponentPath(file);
+        const auto documents = package::DocumentsIn(path);
+        if (documents.size() < 2) {
+            return true;
+        }
+        auto container = Load(file);
+        for (const auto& document : documents) {
+            if (!document.inside.empty()) {
+                container.Remove(document.inside);
+            }
+        }
+        Save(container, path, package::Backup::None);
         return true;
     });
 }

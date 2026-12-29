@@ -3,15 +3,14 @@
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/file_contents.hpp"
 #include "spark3d/document/finishes.hpp"
 #include "spark3d/document/imported_body.hpp"
-#include "spark3d/document/presentation_file.hpp"
 #include "spark3d/document/representations.hpp"
-#include "spark3d/document/sheet_file.hpp"
-#include "spark3d/generators/library.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/ui/sheets/drawing_reader.hpp"
 
@@ -158,11 +157,20 @@ kernel::Result<LoadedModel> Show(const DocumentState& state) {
     return Out::Success(std::move(model));
 }
 
-std::vector<fs::path> PartsIn(const DocumentState& state, const fs::path& folder) {
+/// The other files that the documents of this file use. Without those that it has copies of, when `withCopied` is false.
+std::vector<fs::path> LinkedFilesOf(const fs::path& file, bool withCopied) {
     std::vector<fs::path> out;
-    for (const auto& feature : state.features) {
-        if (!feature.componentFile.empty() && !generators::IsLibraryKey(feature.componentFile)) {
-            out.push_back(package::PresentFile((folder / document::ComponentPath(feature.componentFile)).lexically_normal()));
+    if (!IsOwnFile(file)) {
+        return out;
+    }
+    const auto contents = document::ListContents(document::ComponentFileName(file));
+    for (const auto& document : contents ? contents.value : std::vector<document::ContainedDocument>{}) {
+        for (const auto& link : document.links) {
+            const bool isCopied = std::find(document.copied.begin(), document.copied.end(), link) != document.copied.end();
+            const auto linked = package::FileOf(document::ComponentPath(link)).lexically_normal();
+            if ((withCopied || !isCopied) && std::find(out.begin(), out.end(), linked) == out.end()) {
+                out.push_back(linked);
+            }
         }
     }
     return out;
@@ -184,25 +192,7 @@ kernel::Result<LoadedModel> LoadModel(const fs::path& file) {
 }
 
 std::vector<fs::path> PartFiles(const fs::path& file) {
-    if (sheets::IsDrawingFile(file)) {
-        std::vector<fs::path> out;
-        if (const auto drawing = document::LoadSheetFile(file)) {
-            for (const auto& [id, model] : drawing.value.models) {
-                out.push_back(document::ComponentPath(model).lexically_normal());
-            }
-        }
-        return out;
-    }
-    if (IsPresentation(file)) {
-        const auto presentation = document::LoadPresentation(file);
-        return presentation ? std::vector<fs::path>{document::ComponentPath(presentation.value.model).lexically_normal()} : std::vector<fs::path>{};
-    }
-    if (!IsDocument(file)) {
-        return {};
-    }
-    const auto text = document::ReadDocumentText(file);
-    const auto state = document::ParseDocument(text ? text.value : std::string());
-    return state ? PartsIn(state.value, file.parent_path()) : std::vector<fs::path>{};
+    return LinkedFilesOf(file, true);
 }
 
 std::vector<fs::path> MissingParts(const fs::path& assembly) {
@@ -210,7 +200,7 @@ std::vector<fs::path> MissingParts(const fs::path& assembly) {
     std::set<fs::path> seen{assembly.lexically_normal()};
     std::deque<fs::path> open{assembly};
     while (!open.empty()) {
-        const auto parts = PartFiles(open.front());
+        const auto parts = LinkedFilesOf(open.front(), false);
         open.pop_front();
         for (const auto& part : parts) {
             if (!seen.insert(part).second) {

@@ -1,6 +1,7 @@
 #include "spark3d/package/documents.hpp"
 
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/revisions.hpp"
 #include "spark3d/package/sha256.hpp"
 #include "spark3d/package/writer.hpp"
 
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <mutex>
 #include <set>
 #include <system_error>
@@ -79,6 +81,10 @@ std::optional<Kind> KindIn(const Reader& document) {
     return Kind::Part;
 }
 
+std::string NameInside(const std::string& place) {
+    return place.substr(place.find('/') + 1); // All of an empty place
+}
+
 std::vector<DocumentInFile> DocumentsOf(const Reader& whole) {
     std::set<std::string> places;
     for (const auto& name : whole.Names()) {
@@ -93,7 +99,7 @@ std::vector<DocumentInFile> DocumentsOf(const Reader& whole) {
         const auto* list = whole.Listed();
         const auto listed = list ? list->KindOf(place) : std::nullopt;
         const auto kind = listed ? listed : KindIn(whole.In(place));
-        out.push_back({place, place.substr(place.find('/') == std::string::npos ? 0 : place.find('/') + 1), kind.value_or(Kind::Part)});
+        out.push_back({place, NameInside(place), kind.value_or(Kind::Part)});
     }
     return out;
 }
@@ -126,7 +132,7 @@ std::map<std::string, Known> LookInto(const fs::path& file, const KnownFile& now
         return documents;
     }
     for (const auto& name : whole->Names()) {
-        if (name != kManifestEntry) {
+        if (name != kManifestEntry && !name.ends_with(kReleasedEntry)) { // A release does not change the document.
             auto& stamp = documents[std::string(PlaceOfEntry(name))].stamp;
             stamp = Mix(Mix(stamp, name), whole->ContentMark(name));
         }
@@ -284,6 +290,14 @@ bool Container::Has(std::string_view inside) const {
     return Find(inside) != nullptr;
 }
 
+std::vector<DocumentInFile> Container::Documents() const {
+    std::vector<DocumentInFile> out;
+    for (const auto& document : documents_) {
+        out.push_back({document.inside, NameInside(document.inside), document.kind});
+    }
+    return out;
+}
+
 std::string Container::FreePlace(Kind kind, std::string_view wanted) const {
     const std::string start = std::string(FolderFor(kind)) + "/" + FitName(wanted);
     std::string place = start;
@@ -358,7 +372,21 @@ void Container::Remove(std::string_view inside) {
     std::erase_if(documents_, [&](const Document& document) { return document.inside == inside; });
 }
 
-std::string Container::Save(const fs::path& file, Backup backup) const {
+std::vector<std::string> Container::EntriesOf(std::string_view inside) const {
+    std::vector<std::string> out;
+    if (const Document* document = Find(inside)) {
+        std::ranges::transform(document->entries, std::back_inserter(out), &PackedEntry::name);
+    }
+    return out;
+}
+
+void Container::RemoveEntry(std::string_view inside, std::string_view entry) {
+    if (const auto document = std::ranges::find(documents_, inside, &Document::inside); document != documents_.end()) {
+        std::erase_if(document->entries, [&](const PackedEntry& each) { return each.name == entry; });
+    }
+}
+
+std::optional<std::string> Container::Bytes() const {
     // In one order, so that the way to a file does not change its bytes.
     std::vector<const Document*> sorted;
     for (const auto& document : documents_) {
@@ -366,7 +394,7 @@ std::string Container::Save(const fs::path& file, Backup backup) const {
     }
     std::ranges::sort(sorted, {}, [](const Document* document) { return std::string_view(document->inside); });
     if (sorted.empty() || !sorted.front()->inside.empty()) {
-        return "The file has no main document";
+        return std::nullopt;
     }
     std::vector<PackedEntry> entries;
     std::map<std::string, Kind, std::less<>> others;
@@ -379,7 +407,14 @@ std::string Container::Save(const fs::path& file, Backup backup) const {
             entries.push_back(std::move(entry));
         }
     }
-    const auto bytes = WriteContainer(sorted.front()->kind, entries, others);
+    return WriteContainer(sorted.front()->kind, entries, others);
+}
+
+std::string Container::Save(const fs::path& file, Backup backup) const {
+    if (!Has({})) {
+        return "The file has no main document";
+    }
+    const auto bytes = Bytes();
     return bytes ? WriteSafely(file, *bytes, backup) : std::string("There is not enough memory to pack the file");
 }
 
@@ -398,7 +433,10 @@ std::string SaveAt(const fs::path& address, Kind kind, const std::vector<Entry>&
             return problem;
         }
     }
-    if (!container.Put(place.inside, kind, entries)) {
+    // Whoever saves a document does not know that it was released.
+    const auto released = container.Read(place.inside, kReleasedEntry);
+    if (!container.Put(place.inside, kind, entries) || (released && !container.SetEntry(place.inside, {std::string(kReleasedEntry), *released, 1})) ||
+        !RaiseRevisions(container)) {
         return "There is not enough memory to pack the file";
     }
     const std::scoped_lock lock(mutex);

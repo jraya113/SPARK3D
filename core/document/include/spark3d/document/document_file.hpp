@@ -56,10 +56,18 @@ inline constexpr const char* kAssemblyProperty = "assembly";
 /// that SaveDocument writes and the plain ones of older versions.
 [[nodiscard]] kernel::Result<std::string> ReadDocumentText(const std::filesystem::path& path);
 
+/// Whether a saved document keeps copies of the parts that it links from other files. With them, it stays as it is when
+/// those files change or are missing.
+enum class LinkedCopies {
+    AsBefore, // When the file at that place has some
+    Keep,
+    None
+};
+
 /// Packs the JSON text and the finished bodies into one file, see core/package/FILE_FORMAT.md. Writes to
 /// a temporary file first, so that a failure never damages an existing document.
 [[nodiscard]] kernel::Result<bool> SaveDocument(
-    const DocumentState& state, const std::filesystem::path& path);
+    const DocumentState& state, const std::filesystem::path& path, LinkedCopies copies = LinkedCopies::AsBefore);
 
 /// Also reads the files of the components, from `library` when they are there already. A component
 /// whose file cannot be read does not make this fail. Components that were not loaded when the document

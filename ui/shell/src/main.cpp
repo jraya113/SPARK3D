@@ -1,3 +1,4 @@
+#include "spark3d/drawing/view_store.hpp"
 #include "spark3d/ui/help/plain_labels.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/spark_shell_window.hpp"
@@ -41,6 +42,7 @@
 #endif
 
 #include <cmath>
+#include <filesystem>
 #include <iostream>
 #include <string>
 
@@ -133,6 +135,11 @@ int main(int argc, char* argv[]) {
         if (std::string(argv[i]) == "--self-test") {
             selfTest = true;
         }
+    }
+
+    // Drawings that did not change open without working out their lines again.
+    if (const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation); !cache.isEmpty() && !selfTest) {
+        spark3d::drawing::KeepViewsIn(std::filesystem::path((cache + QStringLiteral("/views")).toStdU16String()));
     }
 
 #ifdef SPARK3D_HAS_PHONE

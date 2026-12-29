@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -92,6 +93,72 @@ protected:
 };
 
 using Names = std::vector<std::string>;
+
+TEST_F(FileContentsTest, LinkedFilesAreTakenIntoTheFile) {
+    const auto pin = Part("parts/pin.SPARK", 10);
+    const auto plate = Part("parts/plate.SPARK", 20);
+    const auto press = Assembly("press.SPARK", {pin, plate});
+    const auto some = PackLinks(press, [&](const std::string& file) { return file == pin; });
+    ASSERT_TRUE(some) << some.error;
+    EXPECT_EQ(Insides(press), (Names{"", "parts/pin"}));
+    fs::remove(folder / "parts" / "pin.SPARK");
+    EXPECT_NEAR(Volume(press), 3000.0, 1e-6) << "the plate is still linked";
+    const auto all = PackLinks(press);
+    ASSERT_TRUE(all) << all.error;
+    fs::remove_all(folder / "parts");
+    EXPECT_NEAR(Volume(press), 3000.0, 1e-6);
+    const auto none = PackLinks(press);
+    ASSERT_TRUE(none);
+    EXPECT_TRUE(none.value.places.empty());
+}
+
+TEST_F(FileContentsTest, APartMovesIntoAFileThatOthersCanUse) {
+    const auto press = Assembly("press.SPARK", {Part("parts/pin.SPARK", 10)});
+    ASSERT_TRUE(PackLinks(press));
+    fs::remove_all(folder / "parts");
+    const auto moved = MoveOut(press + "/parts/pin.SPARK", At("shared.SPARK"));
+    ASSERT_TRUE(moved) << moved.error;
+    EXPECT_EQ(Insides(press), Names{""});
+    const auto contents = ListContents(press);
+    ASSERT_TRUE(contents);
+    EXPECT_EQ(contents.value.front().links, Names{At("shared.SPARK")});
+    EXPECT_NEAR(Volume(press), 1000.0, 1e-6);
+    EXPECT_FALSE(MoveOut(press, At("all.SPARK")));
+}
+
+TEST_F(FileContentsTest, AMissingFileStaysLinked) {
+    const auto pin = Part("parts/pin.SPARK", 10);
+    const auto press = Assembly("press.SPARK", {pin});
+    fs::remove(folder / "parts" / "pin.SPARK");
+    const auto packed = PackLinks(press);
+    ASSERT_TRUE(packed) << packed.error;
+    EXPECT_EQ(packed.value.missing, Names{pin});
+    const auto contents = ListContents(press);
+    ASSERT_TRUE(contents);
+    EXPECT_EQ(contents.value.front().links, Names{pin});
+}
+
+TEST_F(FileContentsTest, OnlyTheMainDocumentStays) {
+    const auto press = Assembly("press.SPARK", {Part("parts/pin.SPARK", 10)});
+    ASSERT_TRUE(PackLinks(press));
+    const auto kept = KeepOnlyMain(press);
+    ASSERT_TRUE(kept) << kept.error;
+    EXPECT_EQ(Insides(press), Names{""});
+}
+
+TEST_F(FileContentsTest, APartGoesBesideADocumentFromBeforeThereWerePackages) {
+    session.Reset();
+    Box(10, 10, 10);
+    const auto old = SerializeDocument(session.ExportState());
+    ASSERT_TRUE(old) << old.error;
+    std::ofstream(folder / "old.spark3d", std::ios::binary) << old.value;
+    session.Reset();
+    Box(20, 10, 10);
+    const auto saved = SaveDocument(session.ExportState(), folder / "old.spark3d" / "parts" / "new.SPARK");
+    ASSERT_TRUE(saved) << saved.error;
+    EXPECT_NEAR(Volume(At("old.spark3d")), 1000.0, 1e-6);
+    EXPECT_NEAR(Volume(At("old.spark3d/parts/new.SPARK")), 2000.0, 1e-6);
+}
 
 } // namespace
 

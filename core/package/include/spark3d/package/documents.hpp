@@ -73,6 +73,7 @@ public:
 
     [[nodiscard]] bool Has(std::string_view inside) const;
     [[nodiscard]] std::size_t Count() const { return documents_.size(); }
+    [[nodiscard]] std::vector<DocumentInFile> Documents() const;
     /// The place for a new document. Capital and small letters count as the same, and a number makes the name free.
     [[nodiscard]] std::string FreePlace(Kind kind, std::string_view wanted) const;
 
@@ -84,10 +85,14 @@ public:
     [[nodiscard]] std::optional<std::string> Read(std::string_view inside, std::string_view entry) const;
     /// Puts one entry in the place of the one with the same name, or beside the others.
     [[nodiscard]] bool SetEntry(std::string_view inside, const Entry& entry);
+    [[nodiscard]] std::vector<std::string> EntriesOf(std::string_view inside) const;
+    void RemoveEntry(std::string_view inside, std::string_view entry);
     /// Nothing else may be at the new place. Links to the document stay as they are.
     void Move(std::string_view inside, const std::string& to);
     void Remove(std::string_view inside);
 
+    /// The whole file. Empty without a main document, or when the memory is not enough.
+    [[nodiscard]] std::optional<std::string> Bytes() const;
     /// Gives what went wrong, or nothing.
     [[nodiscard]] std::string Save(const std::filesystem::path& file, Backup backup = Backup::None) const;
 
@@ -103,7 +108,7 @@ private:
 };
 
 /// Saves one document and leaves the others of its file as they are. A file with several documents gets a backup
-/// when this program saves it for the first time. Gives what went wrong, or nothing.
+/// when this program saves it for the first time. The revisions follow, see RaiseRevisions. Gives what went wrong, or nothing.
 [[nodiscard]] std::string SaveAt(const std::filesystem::path& address, Kind kind, const std::vector<Entry>& entries);
 
 } // namespace spark3d::package

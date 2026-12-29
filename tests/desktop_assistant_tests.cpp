@@ -381,7 +381,7 @@ TEST_F(DesktopAssistantFilesTest, AnAssistantMakesADrawing) {
 
     // The drawing is a document of its own.
     const auto saved = Answer("save_document", {{"file", "Plate"}});
-    EXPECT_EQ(QDir::fromNativeSeparators(saved["file"].toString()), Path("Plate.SPARK"));
+    EXPECT_EQ(QDir::fromNativeSeparators(saved["file"].toString()), Path("Plate.SPARK/drawings/Plate.SPARK"));
     auto all = Answer("list_documents", {})["documents"].toArray();
     ASSERT_EQ(all.size(), 2);
     EXPECT_EQ(all[0].toObject()["kind"].toString(), QStringLiteral("part"));

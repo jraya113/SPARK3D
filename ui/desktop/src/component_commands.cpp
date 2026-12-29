@@ -1,7 +1,9 @@
 // Parts of an assembly that are saved in files of their own.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "feature_form.hpp"
+#include "file_contents.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "own_files.hpp"
@@ -47,13 +49,13 @@ void DesktopWorkspace::OnPlaceComponent() {
     // "+" in the panel places the same part again.
     auto [file, version] = std::exchange(placeAgain_, {});
     if (file.empty()) {
-        const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).absolutePath();
-        const QString chosen = files::OpenFileName(this, tr("Place Component"), folder,
-                                                   ModelFilter());
-        if (chosen.isEmpty()) {
+        const FileContents contents(*this);
+        const QString chosen = contents.AskForModel(tr("Place Component"), documentPath_);
+        const auto used = chosen.isEmpty() ? std::nullopt : contents.PlaceToUse(chosen);
+        if (!used) {
             return;
         }
-        file = document::ComponentFileName(ToPath(chosen));
+        file = document::ComponentFileName(ToPath(*used));
     }
     const auto part = LoadPart(file, version);
     if (!part) {
@@ -141,13 +143,13 @@ void DesktopWorkspace::OnReplaceComponent() {
     // A standard part has no folder of its own.
     const QString beside = generators::IsLibraryKey(selected->componentFile) ? documentPath_
                                                                            : QString::fromStdString(selected->componentFile);
-    const QString chosen = files::OpenFileName(
-        this, tr("Replace %1").arg(QString::fromStdString(selected->name)),
-        beside.isEmpty() ? QString() : QFileInfo(beside).absolutePath(), ModelFilter());
-    if (chosen.isEmpty()) {
+    const FileContents contents(*this);
+    const QString chosen = contents.AskForModel(tr("Replace %1").arg(QString::fromStdString(selected->name)), beside);
+    const auto used = chosen.isEmpty() ? std::nullopt : contents.PlaceToUse(chosen);
+    if (!used) {
         return;
     }
-    auto part = LoadPart(document::ComponentFileName(ToPath(chosen)));
+    auto part = LoadPart(document::ComponentFileName(ToPath(*used)));
     if (!part) {
         return;
     }

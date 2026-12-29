@@ -46,6 +46,10 @@ add_library(spark3d_document STATIC
     src/component_copy.cpp
     src/curve_equation.cpp
     src/document_file.cpp
+    src/document_text.cpp
+    src/document_text.hpp
+    src/linked_copies.cpp
+    src/linked_copies.hpp
     src/configuration_table.cpp
     src/design_rules.cpp
     src/document_session.cpp
@@ -149,6 +153,7 @@ target_link_libraries(spark3d_document
         spark3d::sheetmetal
         spark3d::package
     PRIVATE
+        spark3d::process
         nlohmann_json::nlohmann_json
         ${SPARK3D_OCAF_LIBS}
 )

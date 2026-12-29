@@ -9,6 +9,11 @@
 
 namespace spark3d::ui::desktop {
 
+/// What Place Component does with a part from another file
+enum class Placing { Ask,
+                     Copy, // Into the file of the assembly
+                     Link };
+
 /// What the user prefers in every document.
 struct AppOptions {
     // General
@@ -33,6 +38,8 @@ struct AppOptions {
     bool showConstraints = true;
     // Assembly
     bool groundFirst = false; // The first part goes to the origin and stays there
+    Placing placing = Placing::Ask;
+    bool keepLinked = true; // Saved files keep copies of the parts from other files
     // New documents
     bool inches = false;
 

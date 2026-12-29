@@ -248,7 +248,8 @@ void PhoneModel::Open(const QStringList& files) {
             entries.push_back(std::move(entry.value));
         }
         auto top = std::find_if(entries.begin(), entries.end(), [&](const auto& e) {
-            return !used.contains(e.file.toLower()) && !PartFiles(e.path).empty();
+            // A presentation uses its model, but the phone does not show it.
+            return CanLoad(e.path) && !used.contains(e.file.toLower()) && !PartFiles(e.path).empty();
         });
         if (top == entries.end()) {
             top = entries.begin();

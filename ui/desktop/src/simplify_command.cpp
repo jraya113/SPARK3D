@@ -1,6 +1,7 @@
 // Simplify: saves one light part made from an assembly.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "own_files.hpp"
@@ -74,7 +75,7 @@ void DesktopWorkspace::OnSimplify() {
         Refuse(QString::fromStdString(made.error));
         return;
     }
-    const QString folder = documentPath_.isEmpty() ? QDir::homePath() : QFileInfo(documentPath_).absolutePath();
+    const QString folder = documentPath_.isEmpty() ? QDir::homePath() : FolderWith(documentPath_);
     const QString suggestion = QDir(folder).filePath(tr("%1 simplified").arg(documentName_) + EndingOfNew());
     const QString file = AskWhereToSave(this, tr("Simplify"), suggestion, package::OwnFile::Part);
     if (file.isEmpty()) {

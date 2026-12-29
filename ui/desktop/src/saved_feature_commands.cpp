@@ -1,6 +1,7 @@
 // Keeps features in a file and puts them onto other parts. See saved_feature.hpp.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "own_files.hpp"
@@ -178,7 +179,7 @@ void DesktopWorkspace::OnSaveFeature() {
     }
     QString folder = Settings().value(kFolderSetting).toString();
     if (folder.isEmpty() && !documentPath_.isEmpty()) {
-        folder = QFileInfo(documentPath_).absolutePath();
+        folder = FolderWith(documentPath_);
     }
     const QString name = QString::fromStdString(saved.name);
     const QString path = AskWhereToSave(this, tr("Save Feature"), QDir(folder).filePath(name + EndingOfNew()), package::OwnFile::Part);
@@ -201,7 +202,7 @@ void DesktopWorkspace::OnSaveFeature() {
 void DesktopWorkspace::OnInsertFeature() {
     QString folder = Settings().value(kFolderSetting).toString();
     if (folder.isEmpty() && !documentPath_.isEmpty()) {
-        folder = QFileInfo(documentPath_).absolutePath();
+        folder = FolderWith(documentPath_);
     }
     const QString path = files::OpenFileName(this, tr("Insert Feature"), folder, FeatureFilter());
     if (path.isEmpty()) {

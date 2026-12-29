@@ -29,6 +29,8 @@ constexpr auto kRecentCount = "options/recentFiles";
 constexpr auto kFaceSketch = "options/faceSketch";
 constexpr auto kShowConstraints = "options/showConstraints";
 constexpr auto kGroundFirst = "options/groundFirst";
+constexpr auto kPlacing = "options/placing";
+constexpr auto kKeepLinked = "options/keepLinkedParts";
 // Named by the parts of the program that had them first
 constexpr auto kCopyUnsaved = "automaticSaving";
 constexpr auto kCopyMinutes = "automaticSavingMinutes";
@@ -121,6 +123,10 @@ AppOptions LoadAppOptions() {
     flag(kFaceSketch, out.faceSketch);
     flag(kShowConstraints, out.showConstraints);
     flag(kGroundFirst, out.groundFirst);
+    int placing = 0;
+    number(kPlacing, placing, 0, static_cast<int>(Placing::Link));
+    out.placing = static_cast<Placing>(placing);
+    flag(kKeepLinked, out.keepLinked);
     flag(kInches, out.inches);
     out.view = LoadViewOptions();
     return out;
@@ -143,6 +149,8 @@ void SaveAppOptions(const AppOptions& options) {
     save(kFaceSketch, options.faceSketch);
     save(kShowConstraints, options.showConstraints);
     save(kGroundFirst, options.groundFirst);
+    save(kPlacing, static_cast<int>(options.placing));
+    save(kKeepLinked, options.keepLinked);
     save(kInches, options.inches);
     SaveViewOptions(options.view);
 }
@@ -190,6 +198,9 @@ OptionsWindow::OptionsWindow(const AppOptions& options, const QStringList& style
 
     Page assembly(tabs, tr("Assembly"));
     assembly.Check("groundFirst", tr("Place the first part at the origin and ground it"), options_.groundFirst);
+    assembly.Choice("placing", tr("Place a part from another file:"), {tr("Ask"), tr("Copy it into the file of the assembly"), tr("Link its file")},
+                    static_cast<int>(options_.placing), [this](int at) { options_.placing = static_cast<Placing>(at); });
+    assembly.Check("keepLinked", tr("Keep a copy of linked parts in the file of the assembly"), options_.keepLinked);
 
     Page fresh(tabs, tr("New Documents"));
     fresh.Choice("units", tr("Lengths:"), {tr("Millimeters"), tr("Inches")}, options_.inches ? 1 : 0,

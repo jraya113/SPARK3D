@@ -9,6 +9,7 @@
 #include "spark3d/generators/library.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
+#include "document_address.hpp"
 #include "theme.hpp"
 
 #include <QDialog>
@@ -234,7 +235,7 @@ void DesktopWorkspace::ShowDocumentProperties() {
     general.Add(tr("Name:"), documentName_);
     general.Add(tr("Kind:"), presentation_ ? tr("Presentation") : drawingFile_ ? tr("Drawing") : IsAssembly() ? tr("Assembly") : tr("Part"), "propertiesKind");
     if (const QFileInfo file(documentPath_); !documentPath_.isEmpty() && file.exists()) {
-        general.Add(tr("Folder:"), QDir::toNativeSeparators(file.absolutePath()));
+        general.Add(tr("Folder:"), QDir::toNativeSeparators(FolderWith(file.filePath())));
         general.Add(tr("Size on disk:"), QLocale().formattedDataSize(file.size()));
         general.Add(tr("Saved:"), QLocale().toString(file.lastModified(), QLocale::ShortFormat));
     } else {

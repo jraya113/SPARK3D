@@ -20,6 +20,7 @@ struct ContainedDocument {
     package::Kind kind = package::Kind::Part;
     std::vector<std::string> usedBy; // Addresses of the documents of this file that need it
     std::vector<std::string> links;  // What it uses from other files
+    std::vector<std::string> copied; // Those of `links` that the file has a copy of, so that it opens without them
 };
 /// The main document comes first. Fails when the file cannot be read.
 [[nodiscard]] kernel::Result<std::vector<ContainedDocument>> ListContents(const std::string& file);
@@ -38,6 +39,13 @@ using TakesAlong = std::function<bool(const std::string& file)>;
 /// Makes a document the main one of a new file, with everything it uses as in CopyInto. Replaces a file at that place.
 [[nodiscard]] kernel::Result<CopiedDocuments> CopyOut(const std::string& document, const std::string& file, const TakesAlong& takes = {});
 
+/// As CopyOut, but the document leaves its file, and the others there use the new file from then on.
+[[nodiscard]] kernel::Result<CopiedDocuments> MoveOut(const std::string& document, const std::string& file);
+
+/// Takes files that the documents of a file use into this file, and links them to these copies. All of them without `takes`.
+/// `places` stays empty when there was nothing to take.
+[[nodiscard]] kernel::Result<CopiedDocuments> PackLinks(const std::string& file, const TakesAlong& takes = {});
+
 /// Copies a file with all its documents, which still find the other files that they use. Replaces a file at that place.
 [[nodiscard]] kernel::Result<bool> CopyFile(const std::string& from, const std::string& to);
 
@@ -46,5 +54,8 @@ using TakesAlong = std::function<bool(const std::string& file)>;
 
 /// Takes a document out of its file. Refuses while another one there uses it.
 [[nodiscard]] kernel::Result<bool> RemoveFromFile(const std::string& document);
+
+/// Takes everything but the main document out of a file, also what is in use.
+[[nodiscard]] kernel::Result<bool> KeepOnlyMain(const std::string& file);
 
 } // namespace spark3d::document

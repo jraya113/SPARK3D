@@ -2,9 +2,11 @@
 // the session is empty while one is open.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
+#include "file_contents.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "own_files.hpp"
@@ -251,7 +253,7 @@ bool DesktopWorkspace::UpdateDrawnModel(int id, DrawnModel& drawn) {
     const auto model = std::exchange(drawn.model, nullptr);
     drawn.files = {{drawn.file, QFileInfo(place).lastModified()}};
     drawn.stamp.clear();
-    if (!QFileInfo::exists(place)) {
+    if (!IsThere(place)) {
         drawn.error = tr("%1 is not where the drawing expects it").arg(name);
         return true;
     }
@@ -354,8 +356,7 @@ std::vector<QString> DesktopWorkspace::FilesToDraw() const {
 }
 
 QString DesktopWorkspace::AskWhatToDraw() {
-    const QString near = drawingFile_ && !drawingFile_->latest.isEmpty() ? QFileInfo(drawingFile_->latest).absolutePath() : QString();
-    const QString file = files::OpenFileName(this, tr("Choose What to Draw"), near, ModelFilter());
+    const QString file = FileContents(*this).AskForModel(tr("Choose What to Draw"), drawingFile_ ? drawingFile_->latest : QString());
     return file.isEmpty() ? QString() : QString::fromStdString(document::ComponentFileName(ToPath(file)));
 }
 

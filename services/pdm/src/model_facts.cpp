@@ -91,11 +91,17 @@ Documents ReadDocuments(const fs::path& path) {
     return out;
 }
 
+/// The file of a link, which can also name one document inside of that file
+std::string FileOf(const std::string& link) {
+    const auto place = package::PlaceOf(fs::path(std::u8string(link.begin(), link.end())));
+    return place.IsMain() ? link : Utf8(place.file); // As it was written, because a path can lose the "//" of another computer
+}
+
 /// The files that this document names, without those that are in the same file
 void AddUses(const Document& document, std::set<std::string>& uses) {
     const auto add = [&uses](const std::string& file) {
         if (!file.empty() && !file.starts_with(kLibraryPart) && file.front() != kSameFile) {
-            uses.insert(file);
+            uses.insert(FileOf(file));
         }
     };
     const auto addEach = [&](const char* list, const char* name) {
@@ -157,10 +163,24 @@ void AddCounts(const Documents& documents, const std::string& inside, int times,
         if (part.front() == kSameFile) {
             AddCounts(documents, part.substr(1), times * count, above, counts);
         } else {
-            counts[part] += times * count;
+            counts[part.starts_with(kLibraryPart) ? part : FileOf(part)] += times * count;
         }
     }
     above.erase(inside);
+}
+
+/// The parts and assemblies beside the main document, each with its revision
+std::string ContentsOf(const Documents& documents) {
+    std::string out;
+    for (const auto& [inside, document] : documents) {
+        if (inside.empty() || document.kind == Kind::Drawing || document.kind == Kind::Presentation) {
+            continue;
+        }
+        const auto records = document.content.find("records");
+        const std::string revision = records == document.content.end() ? std::string() : TextIn(SettingIn(*records, "project"), "revision");
+        out += (out.empty() ? "" : ", ") + inside.substr(inside.find('/') + 1) + (revision.empty() ? "" : " (revision " + revision + ")");
+    }
+    return out;
 }
 
 } // namespace
@@ -172,6 +192,9 @@ ModelFacts ReadFacts(const fs::path& path) {
     }
     const auto documents = ReadDocuments(path);
     facts.properties = PropertiesOf(documents.at(""));
+    if (auto contents = ContentsOf(documents); !contents.empty()) {
+        facts.properties["Contents"] = std::move(contents);
+    }
     std::set<std::string> uses;
     for (const auto& [inside, document] : documents) {
         AddUses(document, uses);

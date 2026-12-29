@@ -1904,6 +1904,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
             }
             f.componentConfiguration = version;
             f.component = std::move(part);
+            f.componentCopy.clear();
             changed = true;
         }
         if (changed) {
@@ -2340,7 +2341,10 @@ CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
     std::map<std::string, std::shared_ptr<const ComponentPart>> changed;
     for (const auto& f : impl_->features) {
         if (!f.componentFile.empty() && !f.notLoaded) {
-            auto part = library.Load(f);
+            auto part = library.Load(f.componentFile, f.componentConfiguration);
+            if (!f.componentCopy.empty() && !IsUsable(*part)) {
+                continue; // The copy is all there is.
+            }
             const bool stillMissing = f.component && !IsUsable(*part) && !IsUsable(*f.component) && part->error == f.component->error;
             if (part != f.component && !stillMissing) {
                 changed[f.id] = std::move(part);
@@ -2354,6 +2358,7 @@ CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
         for (auto& f : impl_->features) {
             if (const auto part = changed.find(f.id); part != changed.end()) {
                 f.component = part->second;
+                f.componentCopy.clear();
             }
         }
         if (auto error = impl_->TakeAllSources(); !error.empty()) {
@@ -2410,6 +2415,7 @@ CommandResult DocumentSession::ReplaceComponents(const std::vector<std::string>&
                 f->name = part->name + f->name.substr(f->component->name.size());
             }
             f->componentFile = part->file;
+            f->componentCopy = part->copy;
             f->componentConfiguration = part->configuration;
             f->component = part;
             if (f->notLoaded) {

@@ -11,6 +11,7 @@ add_library(spark3d_package STATIC
     src/package.cpp
     src/packing.cpp
     src/packing.hpp
+    src/revisions.cpp
     src/safe_file.cpp
     src/sha256.cpp
     src/zip_directory.cpp

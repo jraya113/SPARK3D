@@ -1,6 +1,8 @@
 // Turns the bodies of a part into parts of their own that follow it, and an assembly of them.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
+#include "file_contents.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
@@ -10,8 +12,6 @@
 #include "spark3d/document/linked_parts.hpp"
 
 #include <QCheckBox>
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLineEdit>
@@ -58,7 +58,9 @@ void DesktopWorkspace::OnMakeComponents() {
         Refuse(QString::fromStdString(source->error));
         return;
     }
-    const QString folder = QFileInfo(documentPath_).absolutePath();
+    if (!FileContents(*this).MayChange(documentPath_)) {
+        return;
+    }
     const auto selected = SelectedBodies();
 
     std::vector<std::pair<std::string, QString>> wanted; // Bodies and the names of their parts
@@ -112,11 +114,11 @@ void DesktopWorkspace::OnMakeComponents() {
                 all << assembly;
             }
             for (const auto& each : all) {
-                if (const QString problem = ProblemOfName(each, folder); !problem.isEmpty()) {
+                if (const QString problem = ProblemOfName(each, documentPath_); !problem.isEmpty()) {
                     return problem;
                 }
                 if (!names.insert(each.toLower()).second) {
-                    return tr("Two files would be named %1. Double-click one to change its name.").arg(each);
+                    return tr("Two parts would be named %1. Double-click one to change its name.").arg(each);
                 }
             }
             return QString();
@@ -133,7 +135,7 @@ void DesktopWorkspace::OnMakeComponents() {
         if (!state) {
             return state.error;
         }
-        const QString file = QDir(folder).filePath(name + EndingOfNew());
+        const QString file = NewPlaceIn(documentPath_, document::KindOf(state.value), name);
         if (const auto saved = document::SaveDocument(state.value, ToPath(file)); !saved) {
             return saved.error;
         }
@@ -168,8 +170,8 @@ void DesktopWorkspace::OnMakeComponents() {
     }
     QGuiApplication::restoreOverrideCursor();
     if (!error.empty()) {
-        for (const auto& file : written) {
-            QFile::remove(file); // None of them was there before.
+        while (!written.isEmpty()) { // None of them was there before. The assembly goes first, because it uses the others.
+            static_cast<void>(document::RemoveFromFile(document::ComponentFileName(ToPath(written.takeLast()))));
         }
         Refuse(QString::fromStdString(error));
         return;

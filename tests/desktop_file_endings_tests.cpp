@@ -6,6 +6,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/document/sheet_file.hpp"
+#include "spark3d/drawing/drawing_file.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -82,7 +83,8 @@ TEST_F(DesktopFileEndingsTest, ARenameNeverReplacesAFile) {
 
 TEST_F(DesktopFileEndingsTest, ANameSaysTheKindWhenThePlainNameIsTaken) {
     OldPart("press.SPARK", 10);
-    ASSERT_TRUE(spark3d::document::SaveSheetFile({}, Place("press.SPARKD").toStdString()));
+    const auto drawing = spark3d::drawing::NewDrawing();
+    ASSERT_TRUE(spark3d::document::SaveSheetFile({{}, {}, {{"drawing", spark3d::drawing::Serialize(drawing)}}}, Place("press.SPARKD").toStdString()));
     ASSERT_TRUE(workspace.OpenInTab(Place("press.SPARKD"))) << status;
     EXPECT_TRUE(Has("press Drawing.SPARK")) << status;
     EXPECT_TRUE(Has("press.SPARK"));
@@ -120,18 +122,15 @@ TEST_F(DesktopFileEndingsTest, AnOldPresentationIsRenamedAndFindsItsModel) {
     AddBox(10, 10, 10);
     SaveAs("press.SPARK");
     ASSERT_TRUE(Has("press.SPARK")) << status;
-    PickFile(Place("press Presentation.SPARK"));
     Click(QStringLiteral("savePresentationButton"));
-    ASSERT_TRUE(Has("press Presentation.SPARK")) << status;
     Run("file.close");
     Run("file.close");
     // As an older version left them
-    auto show = spark3d::document::LoadPresentation(Place("press Presentation.SPARK").toStdString());
+    auto show = spark3d::document::LoadPresentation(Place("press.SPARK/presentations/press.SPARK").toStdString());
     ASSERT_TRUE(show) << show.error;
     const auto oldModel = Place("press.spark3d");
     show.value.model = oldModel.toStdString();
     ASSERT_TRUE(spark3d::document::SavePresentation(show.value, Place("press.spark3dshow").toStdString()));
-    ASSERT_TRUE(QFile::remove(Place("press Presentation.SPARK")));
     ASSERT_TRUE(QFile::rename(model, oldModel));
 
     ASSERT_TRUE(workspace.OpenInTab(oldModel)) << status;

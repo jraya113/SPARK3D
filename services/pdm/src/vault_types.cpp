@@ -1,7 +1,7 @@
 #include "spark3d/services/pdm/vault_types.hpp"
 
+#include "spark3d/package/revisions.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
-
 #include "spark3d/services/pdm/vault.hpp"
 
 #include <QString>
@@ -117,17 +117,7 @@ bool Vault::MayMove(State from, State to, Role role) {
 }
 
 std::string NextRevision(const std::string& revision) {
-    static constexpr std::string_view kLetters = "ABCDEFGHJKLMNPRTUVWY";
-    std::string next = revision;
-    for (std::size_t i = next.size(); i-- > 0;) {
-        const auto at = kLetters.find(next[i]);
-        if (at != std::string_view::npos && at + 1 < kLetters.size()) {
-            next[i] = kLetters[at + 1];
-            return next;
-        }
-        next[i] = kLetters.front();
-    }
-    return std::string(1, kLetters.front()) + next;
+    return package::NextRevision(revision); // The same letters as inside of a file
 }
 
 } // namespace spark3d::services::pdm

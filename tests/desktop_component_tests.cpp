@@ -185,8 +185,9 @@ TEST_F(DesktopComponentTest, OpeningNamesTheMissingParts) {
     EXPECT_NE(Row("assembly"), nullptr) << "the browser shows the new name";
     ASSERT_TRUE(QFile::remove(block));
     ASSERT_TRUE(workspace.OpenFile(assembly));
-    EXPECT_NE(Error().find("block.SPARK was not found"), std::string::npos) << Error();
+    EXPECT_NE(Error().find("missing, so it shows the copies that it keeps: block"), std::string::npos) << Error();
     ASSERT_EQ(session.ListFeatures().size(), 1u);
+    EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 10.0, 1e-6);
 
     // The assembly cannot be placed in itself.
     Place(SaveBlock("block", 10));

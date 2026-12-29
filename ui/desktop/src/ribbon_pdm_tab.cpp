@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "drawing_file_models.hpp"
 #include "file_path.hpp"
 #include "model_files.hpp"
@@ -181,7 +182,7 @@ void DesktopWorkspace::MakePdmPage() {
             emit pdmPage_->Refused(tr("SPARK3D cannot open %1.").arg(QFileInfo(file).fileName()));
             return;
 #endif
-            QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(file).absolutePath()));
+            QDesktopServices::openUrl(QUrl::fromLocalFile(FolderWith(file)));
             emit StatusMessage(tr("SPARK3D cannot open %1. This is its folder.").arg(QFileInfo(file).fileName()));
             return;
         }
@@ -332,7 +333,7 @@ std::optional<bool> DesktopWorkspace::SaveNewIntoVault() {
 }
 
 bool DesktopWorkspace::MayWriteTo(const QString& file) {
-    const auto tracked = Workspace::Find(ToPath(file));
+    const auto tracked = Workspace::Find(ToPath(FileWith(file)));
     if (!tracked || tracked->checkedOut) {
         return true;
     }

@@ -1,7 +1,9 @@
 #include "assistant_files.hpp"
 
+#include "document_address.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
+#include "file_contents.hpp"
 #include "file_path.hpp"
 #include "own_files.hpp"
 #include "picked_file.hpp"
@@ -229,7 +231,7 @@ Wanted WantedFile(const QString& asked, const QString& document, const QString& 
 
 QString WhyNotInVault([[maybe_unused]] const QString& file) {
 #ifdef SPARK3D_HAS_PDM
-    if (const auto tracked = services::pdm::Workspace::Find(ToPath(file)); tracked && !tracked->checkedOut) {
+    if (const auto tracked = services::pdm::Workspace::Find(ToPath(FileWith(file))); tracked && !tracked->checkedOut) {
         return Tr("%1 belongs to a vault and is not checked out. Ask the person to check it out in the PDM tab, or choose another name")
             .arg(QFileInfo(file).fileName());
     }
@@ -370,7 +372,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         const QString near = !w->documentPath_.isEmpty()                             ? w->documentPath_
                              : w->drawingFile_ && !w->drawingFile_->latest.isEmpty() ? w->drawingFile_->latest
                                                                                      : QString();
-        return near.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) : QFileInfo(near).absolutePath();
+        return near.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) : FolderWith(near);
     };
     const auto save = [w, folderOf](const QJsonObject& input) {
         if (const QString busy = w->BusyReason(); !busy.isEmpty()) {
@@ -384,7 +386,11 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             }
             // The own file can still have an old ending.
             const bool isOwn = !file.isEmpty() && QDir::cleanPath(QDir::fromNativeSeparators(file)) == wanted.file;
+            const QString inModel = w->drawingFile_ && file.isEmpty() ? FileContents(*w).PlaceOfDrawing() : QString();
             file = isOwn ? file : WithEndingOfNew(wanted.file);
+            if (!inModel.isEmpty() && FileWith(inModel) == file) {
+                file = inModel; // The drawing goes into the file of its model.
+            }
             if (QDir::cleanPath(QDir::fromNativeSeparators(w->documentPath_)) != file && !isOwn) {
                 if (const QString reason = WhyNotReplace(file, input); !reason.isEmpty()) {
                     return Failed(reason);

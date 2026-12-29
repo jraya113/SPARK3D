@@ -1,5 +1,7 @@
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/file_contents.hpp"
 #include "spark3d/document/sheet_file.hpp"
 #include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
@@ -251,6 +253,37 @@ TEST_F(PhoneFilesTest, FindsPartsThatWereRenamed) {
     const auto entry = shelf_.Add(Write(At("project/door.SPARKS"), {Placed("pin.spark3d", 1)}));
     ASSERT_TRUE(entry) << entry.error;
     EXPECT_EQ(shelf_.AddParts(entry.value, ModelShelf::DocumentsIn(At("project"))), 1);
+    EXPECT_TRUE(ui::phone::MissingParts(entry.value.path).empty());
+    const auto model = ui::phone::LoadModel(entry.value.path);
+    ASSERT_TRUE(model) << model.error;
+    EXPECT_EQ(model.value.session.ListBodies().size(), 1U);
+}
+
+TEST_F(PhoneFilesTest, OneFileHasAllItsParts) {
+    Write(At("project/pin.SPARK"), {Box(5.0)});
+    const auto door = Write(At("project/door.SPARK"), {Placed("pin.SPARK", 1)});
+    const auto packed = document::PackLinks(door.toStdString());
+    ASSERT_TRUE(packed) << packed.error;
+    const auto entry = shelf_.Add(door);
+    ASSERT_TRUE(entry) << entry.error;
+    EXPECT_TRUE(ui::phone::MissingParts(entry.value.path).empty());
+    const auto model = ui::phone::LoadModel(entry.value.path);
+    ASSERT_TRUE(model) << model.error;
+    EXPECT_EQ(model.value.session.ListBodies().size(), 1U);
+}
+
+TEST_F(PhoneFilesTest, AnAssemblyWithCopiesNeedsNoOtherFiles) {
+    Write(At("project/pin.SPARK"), {Box(5.0)});
+    const auto door = Write(At("project/door.SPARK"), {Placed("pin.SPARK", 1)});
+    document::ComponentLibrary library;
+    const auto state = document::LoadDocument(ToPath(door), &library);
+    ASSERT_TRUE(state) << state.error;
+    document::DocumentSession session;
+    ASSERT_TRUE(session.LoadState(state.value).ok);
+    ASSERT_TRUE(document::SaveDocument(session.ExportState(), ToPath(door), document::LinkedCopies::Keep));
+    const auto entry = shelf_.Add(door);
+    ASSERT_TRUE(entry) << entry.error;
+    EXPECT_EQ(ui::phone::PartFiles(entry.value.path).size(), 1U);
     EXPECT_TRUE(ui::phone::MissingParts(entry.value.path).empty());
     const auto model = ui::phone::LoadModel(entry.value.path);
     ASSERT_TRUE(model) << model.error;
