@@ -104,6 +104,7 @@ void DesktopWorkspace::OnBodyMaterial() {
     auto* choice = panel.AddChoice(QStringLiteral("material"), tr("Material:"), choices);
     choice->setEditable(true);
     choice->setInsertPolicy(QComboBox::NoInsert);
+    choice->setInputMethodHints(Qt::ImhNoPredictiveText); // A word that Android's keyboard has not finished does not search.
     choice->completer()->setCompletionMode(QCompleter::PopupCompletion);
     choice->completer()->setFilterMode(Qt::MatchContains);
     choice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);

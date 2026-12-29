@@ -96,6 +96,7 @@ public:
         material_->addItems(host_.materials);
         material_->setEditable(true);
         material_->setInsertPolicy(QComboBox::NoInsert);
+        material_->setInputMethodHints(Qt::ImhNoPredictiveText); // A word that Android's keyboard has not finished does not search.
         material_->completer()->setFilterMode(Qt::MatchContains);
         material_->completer()->setCompletionMode(QCompleter::PopupCompletion);
         material_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);

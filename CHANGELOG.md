@@ -234,6 +234,7 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Fixed
 - **Files that could not be chosen on Android**: Android's window for files grayed out DXF files and others whose type Android does not know. It now offers all files, and SPARK3D says so when it cannot read the chosen one.
+- **Searching for a material on a tablet**: The list of matches could stay behind what was typed, because the keyboard held the word back. The field now asks the keyboard for each letter at once.
 - **Files with brackets in their names on Android**: Saving under a name that was taken left an empty file such as `Part1 (1).SPARK` in Documents. Such files, and those with an apostrophe in their name, can now be written and opened. Messages show their names in plain text. Insert Drawing and Insert Points in a sketch also read files from Android's window now.
 - **Crash after choosing a file on Android**: SPARK3D could crash on the way back from Android's window for files, or from another app, while a text field was in use, for example when a script was saved. The new file was then empty. It could also crash when a window such as Scripts opened while the keyboard was open. The tablet now closes the keyboard first.
 - **Small windows**: In a window that is 1024 pixels wide, the title and the last button at the top right are no longer cut off. The lists and the search get narrower instead.
