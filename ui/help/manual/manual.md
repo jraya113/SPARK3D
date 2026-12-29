@@ -93,8 +93,8 @@ These came with v0.8.0-review.12, after v0.8.0-review.11:
 - **Command panels:** they can lie over the 3D view, dock at its side or be [a window of their own](#panel), also on another monitor.
 - **Drawings of single bodies:** [Base View](#baseViewsButton) and [Automatic](#autoDrawingButton) can show only the bodies that you check. Older versions refuse such drawings, so update all your devices together.
 - **AI programs:** a program that is connected through [AI Assistant](#assistantButton) can also save, export and make drawings.
-- **PDM vault:** Save puts a new document [straight into the vault](#pdmAddDocumentButton), and the [PDM tab](#pdm) shows where files are on the computer.
-- **Tablets:** sizes can be linked by tapping, panels no longer disappear, and the [PDM buttons](#pdm-tablet) explain themselves when you press and hold them.
+- **Spark Vault:** Save puts a new document [straight into the vault](#pdmAddDocumentButton), and the [Spark Vault tab](#pdm) shows where files are on the computer.
+- **Tablets:** sizes can be linked by tapping, panels no longer disappear, and the [Spark Vault buttons](#pdm-tablet) explain themselves when you press and hold them.
 - **Logo:** finer sparks, and a new small icon.
 
 New in the version before: files end in `.SPARK`, `.SPARKS`, `.SPARKD` or `.SPARKP`, and old files [get the new ending](#files) when you open them.
@@ -156,7 +156,7 @@ The ribbon only has the tabs that fit what is open:
 | [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists. While a sheet is shown, it is called **Place Views** |
 | [Render](#render) | Make photorealistic pictures |
 | [Presentation](#presentation) | Make exploded views, assembly instructions and videos |
-| [PDM](#pdm) | Keep every version of your models in a vault, alone or with a team |
+| [Spark Vault](#pdm) | Keep every version of your models in a vault, alone or with a team |
 
 The **File** button opens, saves, imports and exports. See [Files](#files).
 
@@ -188,6 +188,8 @@ The buttons under the view cube do the same with the left mouse button. Press **
 - **Nothing:** press **Esc**, or click an empty part of the 3D view.
 
 A small toolbar with fitting commands appears next to the selection. Double-click a face to edit the feature that made it, or a sketch to edit the sketch. In an assembly, double-click a part to open it.
+
+Double-click an edge of a part to select all edges that go on from it without a corner. Double-click it again to select the whole border of the face, and once more for the border of the face on the other side. **Shift** with the double-click selects the border at once.
 
 #### Selection filter {#selectionFilter icon=select}
 
@@ -283,11 +285,37 @@ Brings back the change that Undo took away.
 
 It works until you make a new change.
 
-#### Search commands {#commandSearch tablet.search icon=search}
+#### Local Update {#localUpdateButton doc.local_update icon=local-update}
 
-Finds a command by its name and runs it.
+Takes over parts that were saved after this document read them.
 
-Type part of the name and press **Enter** to run the first match, or click a match in the list. In Tablet mode, tap **Search**.
+The lightning bolt lights up when a file that the document uses has changed, no matter if you saved it in another tab or someone else did with another program. Point at the bolt to see which parts changed. Nothing changes in your document until you click it or press **Ctrl+U**.
+
+The tabs of other open documents turn amber when their parts have changed. Click the tab, then the bolt.
+
+#### Search commands {#commandSearch edit.find_command tablet.search icon=search}
+
+Finds a command and runs it.
+
+Press **Ctrl+F** or click the field, and type what you are looking for. Part of the name is enough, and small slips such as "filet" are fine. Other common words work too: "round" finds Fillet, "bevel" finds Chamfer and "hollow" finds Shell.
+
+The list shows the tab and the keys of each command. **Enter** runs the marked one, the up and down arrow keys mark another, and **Esc** ends the search. Commands that cannot be used right now are gray and say why. In Tablet mode, tap **Search**.
+
+#### Sizes of the selection {#liveReadout icon=measure}
+
+Shows the sizes of what is selected, in the status bar at the bottom. A click copies them.
+
+No command is needed. The sizes are in the units of the document:
+
+| Selected | Shown |
+| --- | --- |
+| An edge | Length, and radius and diameter of a circle or an arc |
+| A face | Area, and radius and diameter of a cylinder or a ball |
+| A corner | X, Y and Z |
+| Two of them | Shortest distance, the angle between flat faces or straight edges, and the distance between two centers |
+| Three or more edges, or faces | Total length or total area |
+
+It is hidden while a command or a sketch is open. [Measure](#measureButton) shows more, and also measures whole bodies.
 
 #### Desktop and Tablet {#tabletModeButton ui.toggle_mode icon=desktop-tablet}
 
@@ -1123,7 +1151,7 @@ Shows all open documents beside each other, for example a part and its drawing. 
 
 ![A part at the left and the drawing that shows it at the right. The blue line above the drawing says that it is the one to work on.](images/side-by-side.png)
 
-The [Home page](#home) and the **PDM** tab use the whole window.
+The [Home page](#home) and the **Spark Vault** tab use the whole window.
 
 #### Stacked {#stackWindowsButton icon=windows-stacked}
 
@@ -1144,6 +1172,26 @@ SPARK3D remembers the choice.
 Shows the desktop layout in dark colors.
 
 SPARK3D remembers the choice.
+
+#### Workspace {#workspaceButton icon=workspace-preset}
+
+Chooses which tabs and commands the ribbon shows.
+
+**Workspace** fits the ribbon to your kind of work. It hides tabs and panels that this work seldom needs:
+
+- **General** shows everything. SPARK3D starts with it.
+- **Mechanical** is for machined parts, assemblies and machine elements.
+- **Sheet Metal** is for bent and cut sheets, frames and pipes. A part begins with the **Sheet Metal** tab.
+- **3D Printing** is for printed parts, plastic parts and meshes.
+- **Aerospace** is for surfaces, light structures, aircraft and rockets.
+
+**Commands Shown** sets how much there is in it:
+
+- **Simple** shows only what most models need. A command panel for a new feature also keeps inputs that are seldom needed behind **More Options**.
+- **Advanced** leaves out only what specialists use.
+- **Expert** shows every command. SPARK3D starts with it.
+
+Nothing is taken away. The command search (**Ctrl+F**) finds and runs every command, the keys work as before, and documents open and change the same way. SPARK3D remembers your choice.
 
 #### Reverse Zoom {#reverseZoomButton icon=reverse-zoom}
 
@@ -2709,7 +2757,7 @@ The assistant can also finish the job, for example "Save the plate, make an A3 d
 - One drawing can have several sheets, for example one for an assembly and one for each of its parts. A sheet can also show some of the bodies of one part, such as "one sheet for the left leg only". They are tabs below the drawing, and a PDF file has all of them.
 - Files go beside the open document, or into your Documents folder when it has no file yet. To let the assistant use another folder, click **Add...** in the AI Assistant window. The folders inside count too.
 - The assistant can save the open document into its own file, and replace files that it made since you turned the connection on. Other files stay as they are, unless you check **May replace files that they did not make**. It never writes to other computers on its own.
-- A file from a [PDM](#pdm) vault is only saved when it is checked out.
+- A file from a [vault](#pdm) is only saved when it is checked out.
 - When the assistant has finished a job, one **Undo** takes back all of it. The same is true after **Stop**. Its changes stay separate steps when you changed the document yourself in between, or when the AI program does not say where a job begins. The list in the window shows everything that the assistant did.
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it, and it cannot write files.
 - While the connection is on, the status bar at the bottom shows the name of the AI program and whether it is working. **Stop** ends what it is doing, such as a script that runs too long. After that it can look at the part but change nothing, until you click **Continue**. What was finished before stays, and **Undo** takes it back.
@@ -3447,7 +3495,7 @@ When another body needs the same features, they stay in the assembly, and the pa
 
 Reads the part files again and takes over what has changed since the assembly was opened.
 
-Opening an assembly always reads the newest parts. When you come back to the tab of an assembly and a part was saved in the meantime, a message names it. The assembly shows the old part until you choose **Update Parts**.
+Opening an assembly always reads the newest parts. When you come back to the tab of an assembly and a part was saved in the meantime, a message names it. The assembly shows the old part until you choose **Update Parts** or [Local Update](#localUpdateButton).
 
 When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
 
@@ -3896,6 +3944,8 @@ A pattern or a mirror that is missing in the list comes from a file that was sav
 ### Drag parts {#drag-parts}
 
 With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.
+
+If you would rather select with a window that starts on a part, clear **Move parts by dragging them, without a command** in the [Application Options](#optionsButton), on the page **Assembly**. [Free Move](#freeMoveButton) still moves parts then.
 
 ## Design tab {#design}
 
@@ -4426,6 +4476,7 @@ The part opens step by step, then the view turns to look at the flat sheet from 
 - The lines in the middle of the bends have one color for bends that go up and another for bends that go down. Select a row of the table, or click a line in the drawing, to see that bend stronger, with its K-factor, bend allowance and bend deduction.
 - **Export DXF…** saves the flat sheet for a cutting machine.
 - **Fold Back** folds the part again and closes the panel. **Esc** does the same at once.
+- While the sheet lies flat, the ribbon shows the **Flat Pattern** tab with the commands below.
 
 The part itself does not change. Other bodies are hidden until you fold it back.
 
@@ -4436,6 +4487,31 @@ It works on every body that is a sheet of one thickness with plain bends, also a
 Saves the flat pattern at full size as a DXF file for a cutting machine.
 
 The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wide ends of countersinks and the borders of raised shapes.
+
+#### Save Bend Table {#flatBendTableButton icon=bend-table}
+
+Saves the bends of the flat sheet as a table that a spreadsheet can open.
+
+The button is on the **Flat Pattern** tab, which is there while a sheet lies flat. Every bend has a row with its direction, angle, radius, K-factor, bend allowance and bend deduction, in the unit of the document.
+
+#### Check Sheet {#flatCheckButton icon=annotation-check}
+
+Looks for bends that are too tight, and for holes that a bend would pull out of shape.
+
+- A bend is tight when its inner radius is smaller than the thickness of the sheet. The sheet can then crack. Hems are left out, because they are tight on purpose.
+- A hole should end at least twice the thickness away from where the bend begins.
+
+These are general rules. Your material and your machine can allow more or less. The panel shows what was found, and nothing changes.
+
+#### Save DXF {#flatDxfButton icon=export-dxf}
+
+Saves the sheet that lies flat at full size as a DXF file for a cutting machine.
+
+It writes the same file as **Export DXF**.
+
+#### Go to Folded Part {#flatFoldBackButton icon=sheet-refold}
+
+Folds the part again, and closes the flat pattern and its tab.
 
 #### Sheet Metal Defaults {#sheetDefaultsButton icon=sheet-defaults}
 
@@ -5842,13 +5918,13 @@ Saves the assembly instructions as a web page.
 
 Saves the assembly instructions as a PDF file.
 
-## PDM tab {#pdm}
+## Spark Vault tab {#pdm}
 
-PDM stands for product data management. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
+Spark Vault is the product data management (PDM) of SPARK3D. Earlier versions called this tab **PDM**, and vaults and servers from then keep working. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
 
-![A vault in the PDM tab. The folders of the vault are at the left and the files in the middle. The properties and a preview of the selected file are below them.](images/pdm-tab.png)
+![A vault in the Spark Vault tab. The folders of the vault are at the left and the files in the middle. The properties and a preview of the selected file are below them.](images/pdm-tab.png)
 
-The vault is in your **Google Drive**, or on a **PDM server**: this computer, or another one in your network. You choose it when you connect. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
+The vault is in your **Google Drive**, or on a **Spark Vault server**: this computer, or another one in your network. You choose it when you connect. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
 
 **A new model** goes straight into the vault: save it, choose **In the Vault** and type a name. [Add This Document](#pdmAddDocumentButton) does the same.
 
@@ -5870,7 +5946,7 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 First choose where the vault is. The rest works the same way in both, and you can use one vault of each kind.
 
-| | In Google Drive | On a PDM server |
+| | In Google Drive | On a Spark Vault server |
 | --- | --- | --- |
 | Made for | One person with several devices | A team, or one person |
 | A computer that stays on | Not needed | Needed as soon as others connect |
@@ -5882,7 +5958,7 @@ First choose where the vault is. The rest works the same way in both, and you ca
 
 **In Google Drive:** go on with [Set up a vault in Google Drive](#pdm-drive).
 
-**On a PDM server:** you set up the vault once, on one computer with Windows or Linux. Everyone else only connects to it.
+**On a Spark Vault server:** you set up the vault once, on one computer with Windows or Linux. Everyone else only connects to it.
 
 ![The computer with the vault in the middle. Other computers, tablets and phones connect to it. A copy of the vault goes into the folder of a cloud service.](images/pdm-overview.png)
 
@@ -5910,7 +5986,7 @@ The names of the files start with `client_secret`. They work like a key, so do n
 
 **Make the vault** on your first computer:
 
-1. Open the **PDM** tab and click [Connect](#pdmConnectButton).
+1. Open the **Spark Vault** tab and click [Connect](#pdmConnectButton).
 2. At **The vault is**, choose **In Google Drive**.
 3. **Google client file:** choose the file for computers. SPARK3D remembers it.
 4. **Your name** is shown beside your changes. Use the same one on all your devices.
@@ -5933,7 +6009,7 @@ Copy the client file for Android to the device first, for example with a USB cab
 
 **On a tablet:**
 
-1. In Tablet mode, tap the name of the document at the top left, then **PDM Vault**, then **Connect**.
+1. In Tablet mode, tap the name of the document at the top left, then **Spark Vault**, then **Connect**.
 2. Choose **In Google Drive** and the client file for Android. Type your name and tap **Connect**.
 3. SPARK3D shows a code. Tap **Open Google's Page**, sign in with the same Google account as on the computer, and give the code there. You can also open `www.google.com/device` on another device.
 4. Go back to SPARK3D. Choose the vault and tap **Open**.
@@ -5944,7 +6020,7 @@ Then [work on the files](#pdm-tablet) as with a server.
 
 **On a phone:**
 
-1. On the start screen of SPARK3D, tap **Open from PDM**, then **Google Drive**.
+1. On the start screen of SPARK3D, tap **Open from Spark Vault**, then **Google Drive**.
 2. Tap **Choose the Google Client File** and choose the file for Android. Then tap **Connect**.
 3. Tap **Open Google's Page**, sign in with the same Google account, and give the code that SPARK3D shows.
 4. Go back to SPARK3D. If you have several vaults, choose one. Tap a model or a drawing to look at it.
@@ -5964,7 +6040,7 @@ If a part was changed on two devices, only the one that had it checked out can c
 
 ### Set up the computer with the vault {#pdm-set-up-desktop}
 
-1. Open the **PDM** tab, at the right end of the ribbon. The [Home page](#home) has it too.
+1. Open the **Spark Vault** tab, at the right end of the ribbon. The [Home page](#home) has it too.
 2. Click [Connect](#pdmConnectButton).
 3. Click **Set Up a Server on This Computer**.
 4. Give the vault a name, such as `Workshop`. It cannot be changed later.
@@ -6001,7 +6077,7 @@ Tablets and phones often cannot find a computer by its name. They need its numbe
 
 ### Connect another computer {#pdm-connect-desktop}
 
-1. Install SPARK3D and start it. Then open the **PDM** tab and click [Connect](#pdmConnectButton).
+1. Install SPARK3D and start it. Then open the **Spark Vault** tab and click [Connect](#pdmConnectButton).
 2. **Server:** type the address from **Server Info**, such as `workshop-pc` or `192.168.1.20`.
 3. Type your user name and password.
 4. Choose a folder for the copies on this computer. It must not be a folder that a cloud service or another computer shares.
@@ -6023,15 +6099,15 @@ Then work as described [above](#pdm): check out, change, check in.
 A Windows tablet has the whole program. It can connect to a vault or keep one itself, as on a [desktop computer](#pdm-set-up-desktop). An Android tablet connects to a vault on a computer. It cannot keep one.
 
 1. Put the tablet into the same network as the computer with the vault, for example the same Wi-Fi.
-2. In Tablet mode, tap the name of the document at the top left, then **PDM Vault**.
+2. In Tablet mode, tap the name of the document at the top left, then **Spark Vault**.
 3. Tap **Connect**. Type the number of the computer with the vault, such as `192.168.1.20`, then your user name and password. [Add the people who may use it](#pdm-add-people) says where to find the number.
 4. The first time, compare the fingerprint with the one under **Server Info** on the computer with the vault, and tap **Trust This Server**.
 
-![The menu of the document in Tablet mode with the entry PDM Vault.](images/pdm-tablet-menu.png)
+![The menu of the document in Tablet mode with the entry Spark Vault.](images/pdm-tablet-menu.png)
 
 ![The vault in Tablet mode, with large buttons for Connect, Open, Check Out and Check In above the files.](images/pdm-tablet.png)
 
-**To work on a file:** tap it, then **Check Out**, then **Open**. Change the model and save it. Tap **PDM Vault** again, then the file and **Check In**. **Back to Model** closes the vault without leaving it.
+**To work on a file:** tap it, then **Check Out**, then **Open**. Change the model and save it. Tap **Spark Vault** again, then the file and **Check In**. **Back to Model** closes the vault without leaving it.
 
 **Add This** puts the open model into the vault. **More** has the other commands, such as **Release**, **Get Version** and **Server Info**.
 
@@ -6046,12 +6122,12 @@ On Android, the copies are inside the app. Removing the app deletes them, so che
 A phone shows models and drawings from the vault. It cannot check files out or change them. An administrator can give the user the role **View and get files** under [Users](#pdmUsersButton).
 
 1. Put the phone into the same Wi-Fi as the computer with the vault, or connect it through your VPN.
-2. On the start screen of SPARK3D, tap **Open from PDM**.
+2. On the start screen of SPARK3D, tap **Open from Spark Vault**.
 3. Type the number of the computer with the vault, such as `192.168.1.20`, then your user name and password, and tap **Connect**.
 4. The first time, compare the fingerprint and tap **Trust This Server**.
 5. Tap a folder to open it, or type a name into the search field. Tap a model or a drawing to look at it. The parts of an assembly come with it.
 
-![Three screens of a phone: the start screen with Open from PDM, signing in, and comparing the fingerprint.](images/pdm-phone.png)
+![Three screens of a phone: the start screen with Open from Spark Vault, signing in, and comparing the fingerprint.](images/pdm-phone.png)
 
 ![Three screens of a phone: the files of the vault, an assembly and a drawing.](images/pdm-phone-open.png)
 
@@ -6186,7 +6262,7 @@ See [Set up a vault](#pdm-set-up). SPARK3D remembers the place and your name. It
 
 Adds people to the vault, and sets what each of them may do.
 
-Only administrators can use it, and only with a PDM server. Turn off **Can sign in** for someone who has left: their name stays in the history.
+Only administrators can use it, and only with a Spark Vault server. Turn off **Can sign in** for someone who has left: their name stays in the history.
 
 #### Server Info {#pdmServerInfoButton icon=pdm-server-info}
 
@@ -6198,9 +6274,9 @@ You can disconnect here, sign out of Google, or change your password on a server
 
 Checks whether the files in the vault are all there and undamaged, and deletes uploads that nothing uses.
 
-- **Check Now** compares every stored file with its checksum. A PDM server also does this by itself while it runs, for each file once a month. With Google Drive, the list is checked each time you open it.
+- **Check Now** compares every stored file with its checksum. A Spark Vault server also does this by itself while it runs, for each file once a month. With Google Drive, the list is checked each time you open it.
 - **Repair from This Computer** sends a file again when your copy still has the right contents.
-- **Repair from Backup** does the same with the folder of a [backup](#pdmServerInfoButton). It is only there with a PDM server.
+- **Repair from Backup** does the same with the folder of a [backup](#pdmServerInfoButton). It is only there with a Spark Vault server.
 - **Clean Up** deletes uploads that no version uses, for example after a check-in that was interrupted. They must be 7 days old. All versions stay, and so do the files under **Deleted Files**.
 
 Only administrators can use it. In a Google Drive vault, everyone can.
@@ -6209,7 +6285,7 @@ Only administrators can use it. In a Google Drive vault, everyone can.
 
 Makes a link that shows the open model in a web browser, as the 3D view shows it now.
 
-Others can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The link works for everyone who reaches your PDM server.
+Others can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The link works for everyone who reaches your Spark Vault server.
 
 #### Shared Views {#pdmSharedViewsButton icon=pdm-shared-views}
 
@@ -6482,7 +6558,7 @@ Opens a SPARK3D document, drawing or presentation, or a file from another progra
 
 Parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`.
 
-Files from older versions end in `.spark3d`, `.spark3ddraw` or `.spark3dshow`. SPARK3D opens them and gives them the new ending: `bracket.spark3d` becomes `bracket.SPARK`. Assemblies, drawings and presentations that use the file still find it. A file keeps its old ending when it cannot be renamed, when there is a file with the new name already, when it is in a PDM vault, and on tablets when it is outside the app. Older versions of SPARK3D do not open the new endings.
+Files from older versions end in `.spark3d`, `.spark3ddraw` or `.spark3dshow`. SPARK3D opens them and gives them the new ending: `bracket.spark3d` becomes `bracket.SPARK`. Assemblies, drawings and presentations that use the file still find it. A file keeps its old ending when it cannot be renamed, when there is a file with the new name already, when it is in a Spark Vault, and on tablets when it is outside the app. Older versions of SPARK3D do not open the new endings.
 
 A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.SPARK` file and leaves the original alone.
 
@@ -6809,7 +6885,7 @@ On an Android phone or a foldable, SPARK3D is a viewer. It opens models, assembl
 
 You can also choose the assembly and its part files together in **Open a file**.
 
-**Open from PDM** opens models and drawings from a [vault in Google Drive](#pdm-drive-android) or [on a PDM server](#pdm-phone).
+**Open from Spark Vault** opens models and drawings from a [vault in Google Drive](#pdm-drive-android) or [on a Spark Vault server](#pdm-phone).
 
 The start screen lists the last 12 models. They are copies on the phone, so they also open without a connection. Android can clear them away when space runs out.
 
@@ -6853,6 +6929,9 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | Ctrl+W | Close the document |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next document, previous document. Ctrl+Page Down and Ctrl+Page Up do the same |
 | Ctrl+Z, Ctrl+Y | Undo, Redo |
+| Ctrl+F | Search commands |
+| Ctrl+U | Local Update |
+| Enter | Run the last command again, while no command is open. It does not repeat commands that delete something |
 | Ctrl+Shift+T | Switch between Desktop and Tablet mode |
 | Home | Zoom All |
 | F6, F5 | Home View, Previous View |
@@ -6938,7 +7017,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |
 | A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts** |
 | An imported mesh cannot be drilled or cut | Use [Convert to Solid](#meshToSolidButton) first |
-| SPARK3D does not reach the PDM server | See [When it does not connect](#pdm-problems) |
+| SPARK3D does not reach the Spark Vault server | See [When it does not connect](#pdm-problems) |
 | “No microphone was found” | Connect one, or type the command or question into the field of the window |
 | “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
 
@@ -6955,5 +7034,5 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 - Run on a Mac, an iPhone or an iPad.
 - Change a model on a phone.
 - Undo a change after you close the document.
-- Keep a PDM vault on an Android device, or check files out and in on a phone.
+- Keep a Spark Vault on an Android device, or check files out and in on a phone.
 - Rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.

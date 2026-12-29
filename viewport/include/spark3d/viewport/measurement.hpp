@@ -33,6 +33,14 @@ struct Measurement {
 
 [[nodiscard]] Measurement Measure(const document::ICommandSession& session, const std::vector<SelectionInfo>& items);
 
+/// What the kernel measures for a selected item. Empty when the model no longer has it.
+[[nodiscard]] std::optional<kernel::MeasuredItem> ItemOf(const document::ICommandSession& session, const SelectionInfo& item);
+
+/// The sizes of the items on one line: those of one item, the distance and angle between two, or the total of
+/// more faces or of more edges. Empty when they have nothing in common to say. Needs no document, so it can
+/// run on another thread with items from kernel::CopyForMeasuring.
+[[nodiscard]] QString SummaryText(const std::vector<kernel::MeasuredItem>& items, document::LengthUnit unit);
+
 /// A sum of measured values in the unit of the document.
 [[nodiscard]] QString QuantityText(Measurement::Quantity quantity, double number, document::LengthUnit unit);
 

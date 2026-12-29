@@ -1,0 +1,163 @@
+// The command search, Enter to repeat, and the sizes in the status bar.
+#include "desktop_test_fixture.hpp"
+#include "live_readout.hpp"
+#include "spark3d/ui/shell/command_matching.hpp"
+#include "spark3d/ui/shell/command_registry.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+
+#include <QClipboard>
+#include <QKeyEvent>
+#include <QTreeWidget>
+
+#include <vtkGenericOpenGLRenderWindow.h>
+
+#include <set>
+
+namespace {
+
+using spark3d::ui::desktop::LiveReadout;
+using spark3d::viewport::ViewportWidget;
+
+class DesktopQuickTest : public DesktopWorkspaceTest {
+protected:
+    DesktopQuickTest() {
+        workspace.resize(1360, 800);
+        workspace.show();
+        QApplication::processEvents();
+        view = new ViewportWidget; // Never draws, so that no graphics driver is needed
+        workspace.AttachViewport(view);
+        view->hide();
+        view->renderWindow()->SetSize(1000, 600);
+    }
+
+    void Type(const char* text) { workspace.findChild<QLineEdit*>(QStringLiteral("commandSearch"))->setText(QString::fromLatin1(text)); }
+    void Press(int key) { QTest::keyClick(workspace.findChild<QLineEdit*>(QStringLiteral("commandSearch")), static_cast<Qt::Key>(key)); }
+    [[nodiscard]] QTreeWidget* List() { return workspace.findChild<QTreeWidget*>(QStringLiteral("commandSearchList")); }
+    [[nodiscard]] QString FirstFound() { return List()->topLevelItem(0)->text(0); }
+
+    void KeyInView(int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        QKeyEvent event(QEvent::KeyPress, key, modifiers);
+        QApplication::sendEvent(view, &event);
+        QApplication::processEvents();
+    }
+
+    /// The title of the panel that `start` opens, or nothing. A panel runs its own event loop until it is closed.
+    QString TitleOpenedBy(const std::function<void()>& start, const std::function<void()>& look = {}) {
+        QString title;
+        QTimer watch;
+        QObject::connect(&watch, &QTimer::timeout, &workspace, [&]() {
+            if (auto* panel = OpenPanel()) {
+                title = panel->windowTitle();
+                if (look) {
+                    look();
+                }
+                panel->reject();
+            }
+        });
+        watch.start(50);
+        start();
+        QTest::qWait(200);
+        return title;
+    }
+
+    [[nodiscard]] LiveReadout* Readout() { return workspace.findChild<LiveReadout*>(QStringLiteral("liveReadout")); }
+    /// Waits until the sizes are measured.
+    bool Says(const QString& text) {
+        return QTest::qWaitFor([&]() { return Readout()->Sizes().contains(text); }, 5000);
+    }
+    /// The sizes, once they are measured.
+    [[nodiscard]] QString Sizes() {
+        static_cast<void>(QTest::qWaitFor([this]() { return !Readout()->Sizes().isEmpty(); }, 5000));
+        return Readout()->Sizes();
+    }
+
+    ViewportWidget* view = nullptr;
+};
+
+} // namespace
+
+TEST_F(DesktopQuickTest, SearchKnowsOtherWordsAndForgivesSlips) {
+    AddBox(10, 10, 10);
+    Type("bevel");
+    EXPECT_TRUE(List()->isVisible());
+    EXPECT_EQ(FirstFound(), QStringLiteral("Chamfer"));
+    EXPECT_EQ(List()->topLevelItem(0)->text(2), QStringLiteral("CH"));
+    Type("filet");
+    EXPECT_EQ(FirstFound(), QStringLiteral("Fillet"));
+    Press(Qt::Key_Escape);
+    EXPECT_FALSE(List()->isVisible());
+}
+
+TEST_F(DesktopQuickTest, EveryCommandWithOtherWordsExists) {
+    std::set<std::string> labels;
+    for (const auto& command : workspace.Commands()) {
+        labels.insert(command.label);
+    }
+    for (const auto& command : spark3d::ui::shell::CommandRegistry::Instance().AllCommands()) {
+        labels.insert(command.label);
+    }
+    for (const auto label : spark3d::ui::shell::CommandsWithOtherWords()) {
+        EXPECT_TRUE(labels.contains(std::string(label))) << label;
+    }
+}
+
+TEST_F(DesktopQuickTest, ArrowKeysMarkAnotherCommand) {
+    AddBox(10, 10, 10);
+    Type("fillet");
+    ASSERT_GT(List()->topLevelItemCount(), 1);
+    Press(Qt::Key_Down);
+    EXPECT_EQ(List()->indexOfTopLevelItem(List()->currentItem()), 1);
+    Press(Qt::Key_Up);
+    Press(Qt::Key_Up);
+    EXPECT_EQ(List()->indexOfTopLevelItem(List()->currentItem()), List()->topLevelItemCount() - 1);
+}
+
+TEST_F(DesktopQuickTest, CommandsThatCannotRunSayWhy) {
+    AddBox(10, 10, 10);
+    Type("Constrain");
+    ASSERT_EQ(FirstFound(), QStringLiteral("Constrain"));
+    EXPECT_NE(List()->topLevelItem(0)->text(1).indexOf(QStringLiteral("only in an assembly")), -1);
+    status.clear();
+    Press(Qt::Key_Return);
+    EXPECT_NE(status.find("only in an assembly"), std::string::npos) << status;
+}
+
+TEST_F(DesktopQuickTest, EnterRepeatsTheLastCommand) {
+    EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return); }), QString()) << "nothing to repeat yet";
+    AddBox(10, 10, 10);
+    const QString title = TitleOpenedBy([this]() { Run("model.shell"); });
+    ASSERT_FALSE(title.isEmpty()) << status;
+    EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return, Qt::ShiftModifier); }), QString());
+    EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return); }), title) << status;
+}
+
+TEST_F(DesktopQuickTest, EnterRepeatsAButtonOfTheRibbon) {
+    auto* button = workspace.findChild<QToolButton*>(QStringLiteral("sheetDefaultsButton")); // Not in the command registry
+    emit button->pressed(); // click() of a hidden button does not always say so
+    EXPECT_FALSE(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return); }).isEmpty()) << status;
+}
+
+TEST_F(DesktopQuickTest, StatusBarShowsSizes) {
+    const auto body = AddBox(10, 20, 30);
+    EXPECT_TRUE(Readout()->isHidden());
+
+    Select(EdgeAt(body, {0, 0, 15}));
+    EXPECT_TRUE(Says(QStringLiteral("30 mm"))) << Readout()->Sizes().toStdString();
+    EXPECT_FALSE(Readout()->isHidden());
+    Readout()->click();
+    EXPECT_EQ(QApplication::clipboard()->text(), Readout()->Sizes());
+
+    workspace.Select({});
+    EXPECT_TRUE(Readout()->isHidden());
+
+    Select(Face(body, {0, 0, 1}));
+    Select(Face(body, {0, 0, -1}), true);
+    EXPECT_TRUE(Says(QStringLiteral("30 mm"))) << Readout()->Sizes().toStdString();
+    Select(Face(body, {1, 0, 0}), true);
+    EXPECT_TRUE(Says(QStringLiteral("3 faces"))) << Readout()->Sizes().toStdString();
+    EXPECT_TRUE(Says(QStringLiteral("1000"))) << Readout()->Sizes().toStdString(); // 200 + 200 + 600
+    bool wasHidden = false;
+    TitleOpenedBy([this]() { Run("model.shell"); }, [&]() { wasHidden = Readout()->isHidden(); });
+    EXPECT_TRUE(wasHidden);
+    EXPECT_FALSE(Sizes().isEmpty()) << "comes back after the command";
+}

@@ -21,6 +21,7 @@ namespace {
 
 constexpr const char* kIconName = "iconName";
 constexpr const char* kIconSize = "iconPixels";
+constexpr const char* kWithheld = "withheld"; // Hidden by RibbonPage::Withhold
 constexpr int kSpacing = 2;
 
 QString Tip(const RibbonItem& item) {
@@ -190,6 +191,16 @@ bool DropButton::Show(const QString& name) {
     return false;
 }
 
+QStringList DropButton::Names() const {
+    QStringList names;
+    for (const auto& item : items_) {
+        if (!item.name.isEmpty()) {
+            names << item.name;
+        }
+    }
+    return names;
+}
+
 void DropButton::mousePressEvent(QMouseEvent* event) {
     constexpr int kPicture = 42; // The upper part of the button, down to below the icon
     if (event->button() == Qt::LeftButton && event->position().y() > kPicture) {
@@ -215,6 +226,7 @@ RibbonPage::RibbonPage(QWidget* parent, const std::vector<RibbonGroup>& groups)
 void RibbonPage::AddPanel(const RibbonGroup& group) {
     Panel panel;
     panel.foldsLast = group.foldsLast;
+    panel.caption = group.caption;
     panel.slot = new QWidget(this);
     auto* slotRow = new QHBoxLayout(panel.slot);
     slotRow->setContentsMargins(0, 0, 0, 0);
@@ -288,6 +300,31 @@ void RibbonPage::SetOwnPanel(const RibbonGroup& group) {
     Fit();
 }
 
+void RibbonPage::Withhold(const std::function<bool(const QString&, const QString&)>& shows) {
+    const auto keeps = [&shows](const QString& caption, const QToolButton& button) {
+        const auto* list = dynamic_cast<const DropButton*>(&button);
+        const auto names = list ? list->Names() : QStringList{button.objectName()};
+        return std::any_of(names.begin(), names.end(), [&](const QString& name) { return name.isEmpty() || shows(caption, name); });
+    };
+    const std::size_t count = panels_.size() - (hasOwnPanel_ ? 1 : 0);
+    for (std::size_t i = 0; i < count; ++i) {
+        auto& panel = panels_[i];
+        for (auto* button : panel.content->findChildren<QToolButton*>()) {
+            // Only what was hidden here comes back, because a command can hide its button too.
+            const bool hide = !keeps(panel.caption, *button);
+            if (hide != button->property(kWithheld).toBool()) {
+                button->setProperty(kWithheld, hide);
+                button->setVisible(!hide);
+            }
+        }
+        panel.isWithheld = !shows(panel.caption, {});
+        panel.slot->setVisible(!panel.isWithheld);
+        panel.content->layout()->activate();
+    }
+    updateGeometry();
+    Fit();
+}
+
 QSize RibbonPage::minimumSizeHint() const {
     return {60, sizeHint().height()}; // Folding makes room, so the window may get narrow.
 }
@@ -302,11 +339,11 @@ void RibbonPage::Fit() {
     const auto full = [](const Panel& p) { return p.content->sizeHint().width() + 2 * kSpacing + 1; };
     const auto small = [](const Panel& p) { return p.folded->sizeHint().width() + 6 + 2 * kSpacing + 1; };
     for (const auto& panel : panels_) {
-        total += full(panel);
+        total += panel.isWithheld ? 0 : full(panel);
     }
     for (const bool last : {false, true}) {
         for (std::size_t i = panels_.size(); i-- > 0 && total > width();) {
-            if (panels_[i].foldsLast == last && small(panels_[i]) < full(panels_[i])) {
+            if (!panels_[i].isWithheld && panels_[i].foldsLast == last && small(panels_[i]) < full(panels_[i])) {
                 total += small(panels_[i]) - full(panels_[i]);
                 fold[i] = true;
             }

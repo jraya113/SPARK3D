@@ -79,7 +79,7 @@ void FitLists(QDialog& dialog) {
 
 PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt::Window), page_(page) {
     setObjectName(QStringLiteral("pdmTouchWindow"));
-    setWindowTitle(tr("PDM"));
+    setWindowTitle(tr("Spark Vault"));
     column_ = new QVBoxLayout(this);
     column_->setContentsMargins(0, 0, 0, 0);
     column_->setSpacing(0);

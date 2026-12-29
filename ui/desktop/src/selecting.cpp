@@ -2,6 +2,8 @@
 // rules that select what belongs with an item.
 #include "app_options.hpp"
 #include "assemble_tool.hpp"
+#include "edge_chain.hpp"
+#include "move_tool.hpp"
 #include "parameter_dialog.hpp"
 #include "section_tool.hpp"
 #include "spark3d/document/component.hpp"
@@ -14,6 +16,7 @@
 
 #include <QComboBox>
 #include <QCursor>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QMenu>
 #include <QTimer>
@@ -146,7 +149,8 @@ std::vector<SelectionInfo> DesktopWorkspace::WithWholeFeatures(const std::vector
 void DesktopWorkspace::UpdateBodyDrags() {
     if (viewport_ && !OnTablet()) {
         const bool alone = !ParameterDialog::Current() && !assembleTool_->IsRunning();
-        viewport_->SetBodiesDraggable(formDrag_ != nullptr || (alone && (exploded_.on || HasComponents())));
+        const bool movesParts = HasComponents() && (Options().dragParts || moveTool_->IsRunning());
+        viewport_->SetBodiesDraggable(formDrag_ != nullptr || (alone && (exploded_.on || movesParts)));
     }
 }
 
@@ -305,6 +309,11 @@ void DesktopWorkspace::OnItemActivated(const SelectionInfo& item) {
         feature = QString::fromStdString(item.bodyId);
     } else if (document::ComponentOfBody(features, item.bodyId).component) {
         QTimer::singleShot(0, this, [this]() { ExecuteRegistryCommand(QStringLiteral("asm.open_part")); });
+        return;
+    } else if (item.kind == SelectionKind::Edge) {
+        auto* chain = findChild<EdgeChain*>();
+        chain = chain ? chain : new EdgeChain(session_, this);
+        SelectItems(chain->Next(item, QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier)));
         return;
     } else {
         feature = FeatureOfSelection();

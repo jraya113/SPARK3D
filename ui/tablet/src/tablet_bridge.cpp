@@ -1,6 +1,7 @@
 #include "spark3d/ui/tablet/tablet_bridge.hpp"
 
 #include "command_menu.hpp"
+#include "spark3d/ui/shell/command_matching.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -2134,13 +2135,19 @@ QVariantList TabletBridge::menu(const QString& name) const {
 }
 
 QVariantList TabletBridge::search(const QString& text) const {
-    QVariantList out;
-    for (const auto& entry : AllMenuEntries(host_ ? host_->Commands() : std::vector<shell::HostCommand>{})) {
+    const auto entries = AllMenuEntries(host_ ? host_->Commands() : std::vector<shell::HostCommand>{});
+    if (text.trimmed().isEmpty()) {
+        return entries;
+    }
+    std::vector<shell::SearchableCommand> commands;
+    for (const auto& entry : entries) {
         const auto command = entry.toMap();
-        if (command.value(QStringLiteral("label")).toString().contains(text, Qt::CaseInsensitive) ||
-            command.value(QStringLiteral("group")).toString().contains(text, Qt::CaseInsensitive)) {
-            out << entry;
-        }
+        commands.push_back({command.value(QStringLiteral("label")).toString().toStdString(),
+                            command.value(QStringLiteral("group")).toString().toStdString(), {}, {}});
+    }
+    QVariantList out;
+    for (const auto index : shell::FindCommands(text.toStdString(), commands, commands.size())) {
+        out << entries[static_cast<qsizetype>(index)];
     }
     return out;
 }

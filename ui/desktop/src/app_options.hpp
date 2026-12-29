@@ -34,6 +34,7 @@ struct AppOptions {
     bool scaleFirstSize = true; // The first dimension makes the whole sketch that large
     // Assembly
     bool groundFirst = false; // The first part goes to the origin and stays there
+    bool dragParts = true;    // Dragging a part moves it, without a command
     // New documents
     bool inches = false;
 

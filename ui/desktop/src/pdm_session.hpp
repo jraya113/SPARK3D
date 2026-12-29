@@ -58,7 +58,7 @@ struct DriveLogin {
 /// Whether the user signs in at Google with a code, as on phones and tablets.
 [[nodiscard]] bool UsesGoogleCode();
 
-/// The connection of the PDM tab. The work runs on a thread of its own, one job after the other, so
+/// The connection of the Spark Vault tab. The work runs on a thread of its own, one job after the other, so
 /// that the window never waits for the server or the disk.
 class PdmSession final : public QObject {
     Q_OBJECT

@@ -170,7 +170,7 @@ Vault::Vault(const fs::path& folder) : folder_(folder) {
     auto row = impl_->db.Query("PRAGMA user_version");
     row.Next();
     if (row.Int(0) != kSchema) {
-        throw VaultError(row.Int(0) > kSchema ? "A newer version of the PDM server made this vault. Update SPARK3D on the server."
+        throw VaultError(row.Int(0) > kSchema ? "A newer version of the Spark Vault server made this vault. Update SPARK3D on the server."
                                               : "This is not a vault of SPARK3D.");
     }
     impl_->db.Script(kLaterTables);
@@ -664,7 +664,7 @@ void Vault::BackUp(const fs::path& folder) const {
                 continue;
             }
             if (!fs::exists(ContentPath(hash), failed)) {
-                throw VaultError("The backup is not complete, because a file in the vault is damaged or missing. Storage in the PDM tab repairs it.");
+                throw VaultError("The backup is not complete, because a file in the vault is damaged or missing. Storage in the Spark Vault tab repairs it.");
             }
             fs::create_directories(target.parent_path(), failed);
             fs::path partial = target;

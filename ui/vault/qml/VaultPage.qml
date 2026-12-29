@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic // As in the tablet interface
 import "qrc:/spark3d/ui/tablet/qml"
 
-// Finds a model or a drawing in a vault, on a PDM server or in Google Drive, for looking only. `vault` is a VaultViewer.
+// Finds a model or a drawing in a vault, on a Spark Vault server or in Google Drive, for looking only. `vault` is a VaultViewer.
 Rectangle {
     id: page
     signal closed()
@@ -69,7 +69,7 @@ Rectangle {
             elide: Text.ElideRight
             font.pixelSize: 18
             font.weight: Font.DemiBold
-            text: vault.step === "files" ? vault.title : qsTr("Open from PDM")
+            text: vault.step === "files" ? vault.title : qsTr("Open from Spark Vault")
         }
         IconButton {
             id: out
@@ -143,7 +143,7 @@ Rectangle {
                     wide: true
                     strong: !vault.drive
                     border.color: Theme.line
-                    text: qsTr("PDM server")
+                    text: qsTr("Spark Vault server")
                     onClicked: vault.drive = false
                 }
                 IconButton {
@@ -188,7 +188,7 @@ Rectangle {
             Words {
                 visible: !vault.drive
                 color: Theme.quiet
-                text: qsTr("Look at the models and drawings in the vault of your PDM server. This device has to be in the same network, or in its VPN.")
+                text: qsTr("Look at the models and drawings in the vault of your Spark Vault server. This device has to be in the same network, or in its VPN.")
             }
             Field {
                 id: server

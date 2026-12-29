@@ -84,10 +84,26 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_view.cpp
     src/panel_presets.cpp
     src/panel_presets.hpp
+    src/command_search.cpp
+    src/command_search.hpp
     src/command_start.cpp
+    src/last_command.cpp
+    src/last_command.hpp
+    src/edge_chain.cpp
+    src/edge_chain.hpp
+    src/stale_documents.cpp
+    src/stale_documents.hpp
+    src/live_readout.cpp
+    src/live_readout.hpp
     src/form_commands.cpp
     src/mesh_forms.cpp
     src/flat_pattern_panel.cpp
+    src/flat_pattern_tab.cpp
+    src/flat_pattern_tab.hpp
+    src/more_options.cpp
+    src/more_options.hpp
+    src/ribbon_preset_controller.cpp
+    src/ribbon_preset_controller.hpp
     src/flat_sheet_view.cpp
     src/flat_drawing.cpp
     src/punch_library.cpp

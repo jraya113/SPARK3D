@@ -203,7 +203,10 @@ void DesktopWorkspace::BuildViewTab() {
              {tr("Theme"),
               {MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(false), {}},
                                        {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(true), {}}})}},
-             {tr("Options"), {reverse}}}),
+             {tr("Options"),
+              {large({QStringLiteral("workspaceButton"), tr("Workspace"), QStringLiteral("workspace-preset"), {},
+                      tr("Chooses which tabs and commands the ribbon shows")}),
+               reverse}}}),
         tr("View"));
     for (const char* name : {"partColorsButton", "sideBySideButton", "stackWindowsButton"}) {
         findChild<QToolButton*>(QString::fromLatin1(name))->setCheckable(true);

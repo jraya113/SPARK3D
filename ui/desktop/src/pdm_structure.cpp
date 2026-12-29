@@ -1,4 +1,4 @@
-// The parts list, Where Used and Part Versions of the PDM tab.
+// The parts list, Where Used and Part Versions of the Spark Vault tab.
 #include "pdm_structure.hpp"
 
 #include "file_dialogs.hpp"
