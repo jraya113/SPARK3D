@@ -80,6 +80,7 @@ struct ViewportWidget::Impl {
     vtkSmartPointer<vtkOrientationMarkerWidget> axesWidget;
     std::unique_ptr<ModelScene> scene;
     std::unique_ptr<StudyScene> study;
+    bool waitsForPicture = false; // RefreshView was called since the last picture
 
     QPoint pressPos{};
     bool hasPress = false;
@@ -922,6 +923,7 @@ QImage ViewportWidget::Picture() {
         impl_->axesWidget->SetEnabled(0);
     }
     RefreshView();
+    RenderNow();
     QImage picture = grabFramebuffer();
     if (axes) {
         impl_->axesWidget->SetEnabled(1);
@@ -977,6 +979,18 @@ void ViewportWidget::RefreshView() {
         impl_->renderer->ResetCameraClippingRange();
         impl_->scene->Handles().Place(devicePixelRatioF());
     }
+    if (!impl_->waitsForPicture) {
+        impl_->waitsForPicture = true;
+        // Nothing reaches the screen before the command ends, so all its changes need only one picture.
+        QMetaObject::invokeMethod(this, &ViewportWidget::RenderNow, Qt::QueuedConnection);
+    }
+}
+
+void ViewportWidget::RenderNow() {
+    if (!impl_->waitsForPicture) {
+        return;
+    }
+    impl_->waitsForPicture = false;
     if (impl_->renderWindow && isVisible() && context() && context()->isValid()) {
         makeCurrent();
         impl_->renderWindow->Render();
@@ -1091,7 +1105,8 @@ void ViewportWidget::SetNavigationTool(NavigationTool tool) {
     case NavigationTool::None: unsetCursor(); break;
     case NavigationTool::Pan: setCursor(Qt::OpenHandCursor); break;
     case NavigationTool::Zoom: setCursor(Qt::SizeVerCursor); break;
-    case NavigationTool::Orbit: setCursor(Qt::SizeAllCursor); break;
+    case NavigationTool::Orbit:
+    case NavigationTool::ConstrainedOrbit: setCursor(Qt::SizeAllCursor); break;
     case NavigationTool::ZoomWindow: setCursor(Qt::CrossCursor); break;
     }
     emit NavigationToolChanged(tool);
@@ -1220,6 +1235,7 @@ void ViewportWidget::Drag(NavigationTool tool, const QPointF& to) {
     case NavigationTool::None: return;
     case NavigationTool::Pan: impl_->scene->PanByPixels(delta.x() * dpr, -delta.y() * dpr); break;
     case NavigationTool::Orbit: OrbitBy(-0.4 * delta.x(), 0.4 * delta.y()); return;
+    case NavigationTool::ConstrainedOrbit: OrbitUpright(-0.4 * delta.x(), 0.4 * delta.y()); return;
     case NavigationTool::Zoom:
         impl_->scene->ZoomAt(0.5 * width() * dpr, 0.5 * height() * dpr, std::pow(1.01, delta.y()));
         break;

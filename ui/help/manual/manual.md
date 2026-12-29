@@ -1050,6 +1050,14 @@ Turns the view around the model while you drag with the left mouse button.
 
 You can also hold **F4**, or hold **Shift** and drag with the middle mouse button. Press **Esc** to put the tool away.
 
+The view can tilt while it turns. **Constrained Orbit** keeps the model upright, and **Home View** sets it upright again.
+
+#### Constrained Orbit {#nav.view.constrained_orbit view.constrained_orbit icon=constrained-orbit}
+
+Turns the view around the model like **Orbit**, but keeps the model upright.
+
+Drag sideways to go around the model, and up or down to look at it from higher or lower. It stops when you look straight down or straight up. Press **Esc** to put the tool away.
+
 #### Zoom All {#fitButton nav.view.fit_all view.fit_all icon=fit}
 
 Zooms so that the whole model fits in the view.
@@ -1952,6 +1960,19 @@ Notes a standard thread on a round face.
 Choose the standard, the size and the class. SPARK3D starts with the size that fits the face: M8 for a hole of 6.8 mm. The thread covers the full length, or a length from one end. **Own values** takes any pitch. Drawings write the size and the class, such as `M8x1.25-6H`.
 
 The 3D view draws the thread on the face, and the solid stays smooth. Turn on **Cut the thread into the solid** to model it.
+
+#### Press Pull {#pressPullButton model.press_pull mini.model.press_pull icon=push-pull}
+
+Pulls a face, and changes the size that it comes from.
+
+1. Select a face and start Press Pull, or press `Q`.
+2. Drag the arrow, or type the distance or the new size.
+
+SPARK3D finds what holds the face: the distance of an extrusion, the diameter of a hole, the radius of a fillet, or a dimension in the sketch. The panel says what changes, and from which size to which. The history gets no new step. A size with a formula keeps it, and the pull is added to it.
+
+A face that no single size holds, such as one of an imported part, is moved in a new step, as with **Direct**. Set **Change** to **Only the face** to do so for any face. Several faces also move this way.
+
+On an edge, Press Pull opens **Fillet**.
 
 #### Direct {#directEditButton model.offset_face mini.model.offset_face edit.offset icon=offset-face}
 

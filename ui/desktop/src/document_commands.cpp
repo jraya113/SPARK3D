@@ -4,6 +4,7 @@
 #include "command_search.hpp"
 #include "drawing_canvas.hpp"
 #include "file_contents.hpp"
+#include "feature_form.hpp"
 #include "file_dialogs.hpp"
 #include "last_command.hpp"
 #include "model_files.hpp"
@@ -321,6 +322,10 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"tools.three_quarter_section", viewport::SectionView::Kind::ThreeQuarter}};
     if (id == "ui.toggle_mode") {
         emit ModeSwitchRequested();
+        return;
+    }
+    if (id == "model.press_pull") {
+        FeatureForm::RunPressPull(*this);
         return;
     }
     if (id == "doc.local_update") {

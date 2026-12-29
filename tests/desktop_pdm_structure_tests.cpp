@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QHeaderView>
 #include <QLabel>
+#include <QScrollBar>
 #include <QTabWidget>
 #include <QTreeWidget>
 
@@ -275,7 +276,7 @@ TEST_F(DesktopPdmStructureTest, AChangeOrderReleasesFiles) {
         if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
             dialog.grab().save(pictures + QStringLiteral("/pdm-orders.png"));
         }
-        NextText(QStringLiteral("Look at the spokes"));
+        NextText(QStringLiteral("Look at the spokes, which are thicker now, and at the hub, because the first wheel broke there under load in the test"));
         click("pdmOrderToReview");
         NextText({});
         click("pdmOrderApprove");
@@ -295,6 +296,9 @@ TEST_F(DesktopPdmStructureTest, AChangeOrderReleasesFiles) {
         for (int i = 0; i < record->rowCount(); ++i) {
             EXPECT_LE(record->rowHeight(i), 5 * record->fontMetrics().lineSpacing()) << "row " << i;
         }
+        EXPECT_GE(record->rowHeight(2), 2 * record->fontMetrics().lineSpacing()) << "a long reason goes over several lines";
+        EXPECT_EQ(record->horizontalScrollBar()->maximum(), 0);
+        EXPECT_GT(record->columnWidth(4), record->fontMetrics().horizontalAdvance(QStringLiteral("Bracket Drawing.spark3ddraw")));
         if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
             dialog.grab().save(pictures + QStringLiteral("/pdm-orders-record.png"));
         }

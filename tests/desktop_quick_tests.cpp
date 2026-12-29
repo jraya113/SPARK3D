@@ -1,4 +1,6 @@
 // The command search, Enter to repeat, and the sizes in the status bar.
+#include "command_catalog.hpp"
+#include "command_search.hpp"
 #include "desktop_test_fixture.hpp"
 #include "live_readout.hpp"
 #include "spark3d/ui/shell/command_matching.hpp"
@@ -42,13 +44,13 @@ protected:
         QApplication::processEvents();
     }
 
-    /// The title of the panel that `start` opens, or nothing. A panel runs its own event loop until it is closed.
+    /// The opened of the panel that `start` opens, or nothing. A panel runs its own event loop until it is closed.
     QString TitleOpenedBy(const std::function<void()>& start, const std::function<void()>& look = {}) {
-        QString title;
+        QString opened;
         QTimer watch;
         QObject::connect(&watch, &QTimer::timeout, &workspace, [&]() {
             if (auto* panel = OpenPanel()) {
-                title = panel->windowTitle();
+                opened = panel->windowTitle();
                 if (look) {
                     look();
                 }
@@ -58,7 +60,7 @@ protected:
         watch.start(50);
         start();
         QTest::qWait(200);
-        return title;
+        return opened;
     }
 
     [[nodiscard]] LiveReadout* Readout() { return workspace.findChild<LiveReadout*>(QStringLiteral("liveReadout")); }
@@ -85,6 +87,8 @@ TEST_F(DesktopQuickTest, SearchKnowsOtherWordsAndForgivesSlips) {
     EXPECT_EQ(List()->topLevelItem(0)->text(2), QStringLiteral("CH"));
     Type("filet");
     EXPECT_EQ(FirstFound(), QStringLiteral("Fillet"));
+    Type("bayonet");
+    EXPECT_EQ(FirstFound(), QStringLiteral("Twist Lock"));
     Press(Qt::Key_Escape);
     EXPECT_FALSE(List()->isVisible());
 }
@@ -100,6 +104,34 @@ TEST_F(DesktopQuickTest, EveryCommandWithOtherWordsExists) {
     for (const auto label : spark3d::ui::shell::CommandsWithOtherWords()) {
         EXPECT_TRUE(labels.contains(std::string(label))) << label;
     }
+}
+
+TEST_F(DesktopQuickTest, SearchFollowsCommandsThatComeAndGo) {
+    using namespace spark3d::ui::desktop;
+    const CatalogCommand drill{"plugin.holes.drill", "Bolt Circle", "Plugins", "hole", CommandPlace::Model, {}};
+    CommandCatalog catalog;
+    QWidget window;
+    QLineEdit field(&window);
+    CommandSearch search(
+        field, [&catalog]() { return &catalog; }, [](const CatalogCommand&) { return SearchContext(); },
+        [](const CatalogCommand&) { return QString(); }, &window);
+    QString chosen;
+    QObject::connect(&search, &CommandSearch::Chosen, &window, [&chosen](const QString& id) { chosen = id; });
+
+    field.setText(QStringLiteral("bolt circle"));
+    QTest::keyClick(&field, Qt::Key_Return);
+    EXPECT_TRUE(chosen.isEmpty());
+
+    catalog.Add(drill);
+    field.setText(QStringLiteral("bolt circl"));
+    catalog = CommandCatalog(); // Gone while the list still shows it
+    QTest::keyClick(&field, Qt::Key_Return);
+    EXPECT_TRUE(chosen.isEmpty());
+
+    catalog.Add(drill);
+    field.setText(QStringLiteral("bolt circle"));
+    QTest::keyClick(&field, Qt::Key_Return);
+    EXPECT_EQ(chosen, drill.id);
 }
 
 TEST_F(DesktopQuickTest, ArrowKeysMarkAnotherCommand) {
@@ -126,10 +158,10 @@ TEST_F(DesktopQuickTest, CommandsThatCannotRunSayWhy) {
 TEST_F(DesktopQuickTest, EnterRepeatsTheLastCommand) {
     EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return); }), QString()) << "nothing to repeat yet";
     AddBox(10, 10, 10);
-    const QString title = TitleOpenedBy([this]() { Run("model.shell"); });
-    ASSERT_FALSE(title.isEmpty()) << status;
+    const QString opened = TitleOpenedBy([this]() { Run("model.shell"); });
+    ASSERT_FALSE(opened.isEmpty()) << status;
     EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return, Qt::ShiftModifier); }), QString());
-    EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return); }), title) << status;
+    EXPECT_EQ(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return); }), opened) << status;
 }
 
 TEST_F(DesktopQuickTest, EnterRepeatsAButtonOfTheRibbon) {

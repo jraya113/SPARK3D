@@ -328,6 +328,8 @@ protected:
     bool event(QEvent* event) override;
 
 private:
+    /// Draws the picture that RefreshView asked for, if it was not drawn yet.
+    void RenderNow();
     /// Moves the camera with a mouse drag from the last position to `to`.
     void Drag(NavigationTool tool, const QPointF& to);
     void DragBody(const QPointF& to);

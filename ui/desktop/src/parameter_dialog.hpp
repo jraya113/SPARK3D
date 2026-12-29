@@ -241,6 +241,8 @@ private:
     /// Where the panel goes when the user lets go of its header here.
     [[nodiscard]] PanelPlace PlaceUnder(const QPoint& cursor) const;
     void Drag(const QPoint& cursor);
+    /// Where the panel lands on the screen, when the cursor holds it `grabbed` away from its corner.
+    [[nodiscard]] QRect LandingAt(PanelPlace next, const QPoint& cursor, const QPoint& grabbed) const;
     void EndDrag(const QPoint& cursor);
     /// The first click into a number selects all of it, so that typing replaces it. The next click sets the cursor.
     void SelectWholeNumber(QObject* watched, QEvent* event);

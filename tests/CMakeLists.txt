@@ -55,6 +55,7 @@ add_executable(spark3d_core_tests
     measure_tests.cpp
     related_items_tests.cpp
     edit_faces_tests.cpp
+    press_pull_tests.cpp
     goal_seek_tests.cpp
     model_review_tests.cpp
     fastener_fill_tests.cpp
@@ -948,6 +949,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_library_tests.cpp
         desktop_mold_tests.cpp
         desktop_smart_edit_tests.cpp
+        desktop_press_pull_tests.cpp
         desktop_rocket_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp

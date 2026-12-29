@@ -22,6 +22,10 @@ bool OnEdge(SelectionContext s, WorkbenchContext) {
     return s == SelectionContext::Edge;
 }
 
+bool OnFaceOrEdge(SelectionContext s, WorkbenchContext w) {
+    return OnAnyFace(s, w) || OnEdge(s, w);
+}
+
 bool OnExtrudable(SelectionContext s, WorkbenchContext) {
     return s == SelectionContext::PlanarFace || s == SelectionContext::SketchProfile;
 }
@@ -141,11 +145,13 @@ void CommandRegistry::RegisterDefaults() {
         {"view.pan", "Pan", "pan", "", false, false, InRibbonOnly},
         {"view.zoom", "Zoom", "zoom", "", false, false, InRibbonOnly},
         {"view.orbit", "Orbit", "orbit", "", false, false, InRibbonOnly},
+        {"view.constrained_orbit", "Constrained Orbit", "constrained-orbit", "", false, false, InRibbonOnly},
 
         // Context-sensitive modeling actions (queried by both Marking Menu & Shapr3D floating menu)
         {"model.extrude", "Extrude", "extrude", "E", false, false, OnExtrudable},
         {"model.revolve", "Revolve", "revolve", "R", false, false, OnSketchProfile},
         {"model.offset_face", "Offset Face", "offset-face", "O", false, false, OnAnyFace},
+        {"model.press_pull", "Press Pull", "push-pull", "Q", false, false, OnFaceOrEdge},
         {"model.shell", "Shell", "shell", "SH", false, false, OnPlanarFace},
         {"sketch.on_face", "Sketch on Face", "sketch", "S", false, false, OnPlanarFace},
         {"model.fillet", "Fillet", "fillet", "F", false, false, OnEdge},
@@ -458,7 +464,7 @@ std::array<std::string, 8> CommandRegistry::GetMarkingMenuSectors(
     if (selection == SelectionContext::PlanarFace || selection == SelectionContext::CylindricalFace) {
         return {
             "model.extrude",     // N
-            "model.offset_face", // NE
+            "model.press_pull",  // NE
             "sketch.on_face",    // E
             "model.shell",       // SE
             "model.hole",        // S

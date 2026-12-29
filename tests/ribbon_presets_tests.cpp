@@ -59,4 +59,7 @@ TEST(RibbonPresetsTest, SimpleKeepsTheWayToAModel) {
     // The tab that the trade is about is there, but not for the others.
     EXPECT_TRUE(ShowsPlace(Trade::SheetMetal, Level::Simple, "Sheet Metal/Modify/sheetRipButton"));
     EXPECT_FALSE(ShowsPlace(Trade::General, Level::Simple, "Sheet Metal"));
+    EXPECT_TRUE(ShowsPlace(Trade::Printing, Level::Simple, "3D Model/3D Printing/teardropButton"));
+    EXPECT_FALSE(ShowsPlace(Trade::General, Level::Simple, "3D Model/3D Printing"));
+    EXPECT_FALSE(ShowsPlace(Trade::Mechanical, Level::Expert, "3D Model/3D Printing"));
 }

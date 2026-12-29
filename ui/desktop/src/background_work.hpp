@@ -1,8 +1,11 @@
 #pragma once
 
+#include "spark3d/kernel/kernel_types.hpp"
+
 #include <QString>
 
 #include <atomic>
+#include <filesystem>
 #include <functional>
 
 class QWidget;
@@ -14,5 +17,12 @@ namespace spark3d::ui::desktop {
 /// window blocks the others. Returns false when the user canceled.
 bool RunInBackground(QWidget* parent, const QString& title, const QString& text, const QString& objectName,
                      const std::function<void(const std::atomic<bool>&)>& work);
+
+/// Lets `write` create the file that the user picked to save, on a thread of its own like RunInBackground. It cannot
+/// be canceled, because that would leave half a file. The window only comes when it takes longer than a moment.
+/// `write` must not use the document: collect what it needs before.
+[[nodiscard]] kernel::Result<bool> WriteInBackground(
+    QWidget* parent, const QString& title, const QString& file,
+    const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write);
 
 } // namespace spark3d::ui::desktop

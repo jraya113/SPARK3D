@@ -131,6 +131,10 @@ void CommandSearch::Run(int row) {
         return;
     }
     const auto* command = catalog_()->Find(found_[static_cast<std::size_t>(row)]);
+    if (!command) { // Its plugin was turned off while the list was open
+        Look();
+        return;
+    }
     if (const QString reason = WhyNot(*command, state_(*command)); !reason.isEmpty()) {
         list_->hide();
         emit Refused(tr("%1 cannot be used right now: %2.").arg(command->label, reason));

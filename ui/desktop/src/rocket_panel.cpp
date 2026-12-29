@@ -2,6 +2,7 @@
 
 #include "file_dialogs.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "rocket_lists.hpp"
 #ifdef SPARK3D_HAS_MOTOR_LOOKUP
 #include "motor_lookup.hpp"
@@ -19,11 +20,11 @@
 #include "spark3d/rocketry/recovery.hpp"
 #include "spark3d/rocketry/staging.hpp"
 #include "spark3d/rocketry/vertical_flight.hpp"
+#include "spark3d/ui/files/picked_address.hpp"
 
 #include <QApplication>
 #include <QComboBox>
 #include <QDoubleSpinBox>
-#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -748,14 +749,14 @@ void RocketPanel::AskForMotorFile() {
 }
 
 void RocketPanel::ReadMotorFile(const QString& file) {
-    const QString name = QFileInfo(file).fileName();
-    QFile input(file);
+    const QString name = NameWithEnding(file);
+    picked::File input(file);
     if (!input.open(QIODevice::ReadOnly) || input.size() > kLargestMotorFile) {
         QMessageBox::warning(this, tr("Read Motor File"), tr("%1 can't be read.").arg(name));
         return;
     }
     const std::string text = input.readAll().toStdString();
-    const bool isRockSim = QFileInfo(file).suffix().compare(QStringLiteral("rse"), Qt::CaseInsensitive) == 0;
+    const bool isRockSim = QFileInfo(name).suffix().compare(QStringLiteral("rse"), Qt::CaseInsensitive) == 0;
     auto found = isRockSim ? rocketry::ReadRockSimMotors(text) : rocketry::ReadRaspMotors(text);
     if (found.motors.empty()) {
         const QString why = found.problems.empty() ? QString() : QString::fromStdString(found.problems.front());
