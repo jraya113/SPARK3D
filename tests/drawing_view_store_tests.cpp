@@ -69,9 +69,9 @@ protected:
     /// As when the drawing is opened: the model is built anew.
     static Model Opened(double pinHeight = 30.0) {
         const auto plate = KernelAdapter::MakeBox(100.0, 60.0, 5.0, {0.0, 0.0, 0.0}).value;
-        const auto drill = KernelAdapter::MakeCylinder(8.0, 20.0, {30.0, 30.0, -5.0}).value;
+        const auto drill = KernelAdapter::MakeCylinder(8.0, 20.0, {{30.0, 30.0, -5.0}}).value;
         std::vector<ModelBody> bodies{Named("plate", KernelAdapter::Boolean(plate, drill, spark3d::kernel::BooleanOp::Cut).value),
-                                      Named("pin", KernelAdapter::MakeCylinder(8.0, pinHeight, {150.0, 30.0, 0.0}).value)};
+                                      Named("pin", KernelAdapter::MakeCylinder(8.0, pinHeight, {{150.0, 30.0, 0.0}}).value)};
         return Model(std::move(bodies));
     }
     std::vector<ViewGeometry> ViewsOf(const Model& model) {

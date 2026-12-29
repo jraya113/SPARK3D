@@ -171,7 +171,7 @@ void DesktopWorkspace::MakePdmPage() {
     host.save = [this]() { return documentPath_.isEmpty() ? OnSaveAs() : OnSave(); };
 #endif
     host.newName = [this]() { return documentName_; };
-    host.withEnding = [this](const QString& name) { return WithEndingOfNew(name); };
+    host.withEnding = [](const QString& name) { return WithEndingOfNew(name); };
     host.saveAs = [this](const QString& file) { return OnFinishSketch() && SaveTo(file); };
     host.usedFiles = [this]() { return FilesItUses(); };
     host.open = [this](const QString& file) {
