@@ -241,9 +241,12 @@ void FeatureForm::SealRing() {
     using generators::SealUse;
     auto* face = TargetFace(Tr("Select a round face of a shaft or bore, or a flat face"));
     auto* use = Choice(param::kKind, "type", Tr("Use:"), {Tr("Stands still"), Tr("Slides, as on a piston or rod")}, 0);
-    auto* size = panel_.AddChoice(QStringLiteral("size"), Tr("Thickness:"),
-                                  {Tr("1.78 mm"), Tr("2.62 mm"), Tr("3.53 mm"), Tr("5.33 mm"), Tr("6.99 mm"), Tr("Other")});
+    auto* size = panel_.AddChoice(QStringLiteral("size"), Tr("Thickness:"), {});
     static constexpr std::array kThicknesses{1.78, 2.62, 3.53, 5.33, 6.99};
+    for (const double each : kThicknesses) {
+        size->addItem(viewport::LengthText(each, panel_.Unit()));
+    }
+    size->addItem(Tr("Other"));
     const double stored = Value(param::kThickness, 3.53);
     const auto known = std::find(kThicknesses.begin(), kThicknesses.end(), stored);
     size->setCurrentIndex(static_cast<int>(known - kThicknesses.begin()));

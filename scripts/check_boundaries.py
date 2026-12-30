@@ -35,8 +35,10 @@ DESKTOP = ("/ui/desktop",
 
 RULES = {
     "core": (QT, UI),
+    "core/bim": (OCCT,),
     "core/process": (OCCT,),
     "core/package": (OCCT,),
+    "core/machining": (OCCT,),
     "core/meshedit": (OCCT,),
     "core/scan": (OCCT,),
     "viewport": (UI,),

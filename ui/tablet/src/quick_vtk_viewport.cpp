@@ -71,6 +71,7 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
         state->scene->ShowPreview(*preview_);
     }
     state->scene->SetStandIn(standIn_);
+    state->scene->SetColoredParts(parts_);
     if (camera_) {
         state->scene->SetCamera(*camera_);
     }
@@ -194,6 +195,11 @@ void QuickVtkViewport::MoveStandIn(
         standIn_->normals = normals;
         OnScene([points, normals](viewport::ModelScene& scene) { scene.MoveStandIn(points, normals); });
     }
+}
+
+void QuickVtkViewport::SetColoredParts(const viewport::ColoredParts& parts) {
+    parts_ = parts;
+    OnScene([parts](viewport::ModelScene& scene) { scene.SetColoredParts(parts); });
 }
 
 void QuickVtkViewport::ShowPreview(const document::FeaturePreview& preview) {

@@ -487,6 +487,14 @@ TEST_F(TabletControlsTest, TapsCollectFacesOfOneBody) {
     EXPECT_EQ(Bridge()->SelectionKindString(), "none");
 }
 
+TEST_F(TabletControlsTest, DeleteFaceSaysWhyAFaceHasToStay) {
+    Pick(SelectionKind::Face, "body_1", FaceTo(1, 0, 0));
+    Bridge()->run(QStringLiteral("tablet.delete_face"));
+    EXPECT_NE(Toast().find("cannot close"), std::string::npos) << Toast();
+    EXPECT_EQ(session_.ListFeatures().size(), 1u);
+    EXPECT_NEAR(Volume(), kBlock, 1.0);
+}
+
 TEST_F(TabletControlsTest, PanelsDoNotCoverTheValueOfAnArrow) {
     viewport_->SetStandardView(viewport::StandardView::Front);
     Pick(SelectionKind::Face, "body_1", FaceTo(-1, 0, 0)); // Its arrow points to the left

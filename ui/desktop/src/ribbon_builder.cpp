@@ -291,8 +291,8 @@ void RibbonPage::RemoveLastPanel() {
     panels_.pop_back();
 }
 
-void RibbonPage::SetPanels(const std::vector<RibbonGroup>& groups) {
-    while (!panels_.empty()) {
+void RibbonPage::SetPanels(const std::vector<RibbonGroup>& groups, std::size_t kept) {
+    while (panels_.size() > kept) {
         RemoveLastPanel();
     }
     hasOwnPanel_ = false;
@@ -396,6 +396,28 @@ void RibbonPage::OpenPopup(Panel& panel) {
     panel.popup->adjustSize();
     panel.popup->move(panel.slot->mapToGlobal(QPoint(0, panel.slot->height())));
     panel.popup->show();
+}
+
+QWidget* RibbonPage::Uncover(const QWidget& control) {
+    const auto place = [this, &control]() {
+        // A page that was never shown gets its layout only with the next events. From the outside to the inside.
+        std::vector<QLayout*> layouts;
+        for (const QWidget* above = control.parentWidget(); above; above = above == this ? nullptr : above->parentWidget()) {
+            if (above->layout()) {
+                layouts.push_back(above->layout());
+            }
+        }
+        std::for_each(layouts.rbegin(), layouts.rend(), [](QLayout* layout) { layout->activate(); });
+    };
+    place();
+    for (auto& panel : panels_) {
+        if (panel.isFolded && panel.content->isAncestorOf(&control)) {
+            OpenPopup(panel);
+            place();
+            return panel.popup;
+        }
+    }
+    return nullptr;
 }
 
 void RibbonPage::resizeEvent(QResizeEvent* event) {

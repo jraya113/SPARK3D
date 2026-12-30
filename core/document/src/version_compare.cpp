@@ -1,6 +1,7 @@
 #include "spark3d/document/version_compare.hpp"
 
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/parameter_notes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <utility>
 
 namespace spark3d::document {
 
@@ -19,6 +21,39 @@ std::string NumberText(double value) {
     std::snprintf(text, sizeof text, "%.6g", value);
     return text;
 }
+
+/// Writes the values of a document in the unit in which they are shown.
+class ValueWriter {
+public:
+    ValueWriter(const ICommandSession& session, LengthUnit unit)
+        : unit_(unit) {
+        if (unit_ == LengthUnit::Millimeter) {
+            return; // The numbers are in millimeters already.
+        }
+        parameters_ = KindsOfParameters(session);
+        for (const auto& value : ModelValues(session)) {
+            values_[{value.featureId, value.parameter}] = value.kind;
+        }
+    }
+
+    [[nodiscard]] std::string Parameter(const GlobalParameter& p) const {
+        const auto kind = parameters_.find(p.name);
+        return Text(p.value, kind != parameters_.end() && kind->second == ValueKind::Length);
+    }
+    [[nodiscard]] std::string OfFeature(const std::string& feature, const std::string& name, double value) const {
+        const auto kind = values_.find({feature, name});
+        return Text(value, kind != values_.end() && kind->second == ValueKind::Length);
+    }
+
+private:
+    [[nodiscard]] std::string Text(double value, bool isLength) const {
+        return isLength ? NumberText(value / MillimetersIn(unit_)) + " " + SymbolOf(unit_) : NumberText(value);
+    }
+
+    LengthUnit unit_;
+    std::map<std::string, ValueKind> parameters_;
+    std::map<std::pair<std::string, std::string>, ValueKind> values_;
+};
 
 /// How much of the space of both boxes they share, from 0 to 1.
 double Shared(const kernel::BoundingBox& a, const kernel::BoundingBox& b) {
@@ -53,7 +88,9 @@ std::vector<std::optional<std::size_t>> Pair(const std::vector<BodySummary>& old
     return out;
 }
 
-void CompareHistory(const ICommandSession& older, const ICommandSession& newer, std::vector<ValueChange>& out) {
+void CompareHistory(const ICommandSession& older, const ICommandSession& newer, LengthUnit unit, std::vector<ValueChange>& out) {
+    const ValueWriter wrote(older, unit);
+    const ValueWriter writes(newer, unit);
     std::map<std::string, GlobalParameter> before;
     for (const auto& p : older.ListGlobalParameters()) {
         before[p.name] = p;
@@ -61,16 +98,16 @@ void CompareHistory(const ICommandSession& older, const ICommandSession& newer, 
     for (const auto& p : newer.ListGlobalParameters()) {
         const auto was = before.find(p.name);
         if (was == before.end()) {
-            out.push_back({p.name, {}, {}, NumberText(p.value)});
+            out.push_back({p.name, {}, {}, writes.Parameter(p)});
             continue;
         }
         if (std::abs(was->second.value - p.value) > 1.0e-9 * std::max(1.0, std::abs(p.value))) {
-            out.push_back({p.name, {}, NumberText(was->second.value), NumberText(p.value)});
+            out.push_back({p.name, {}, wrote.Parameter(was->second), writes.Parameter(p)});
         }
         before.erase(was);
     }
     for (const auto& [name, p] : before) {
-        out.push_back({name, {}, NumberText(p.value), {}});
+        out.push_back({name, {}, wrote.Parameter(p), {}});
     }
 
     std::map<std::string, FeatureNode> had;
@@ -106,7 +143,8 @@ void CompareHistory(const ICommandSession& older, const ICommandSession& newer, 
             if (hadIt && hasIt && std::abs(a->second - b->second) <= 1.0e-9 * std::max(1.0, std::abs(b->second))) {
                 continue;
             }
-            features.push_back({name, value, hadIt ? NumberText(a->second) : std::string(), hasIt ? NumberText(b->second) : std::string()});
+            features.push_back({name, value, hadIt ? wrote.OfFeature(f.id, value, a->second) : std::string(),
+                                hasIt ? writes.OfFeature(f.id, value, b->second) : std::string()});
         }
         had.erase(was);
     }
@@ -125,7 +163,7 @@ bool VersionChanges::IsSame() const {
     return values.empty() && std::all_of(bodies.begin(), bodies.end(), [](const auto& b) { return b.kind == BodyChange::Kind::Same; });
 }
 
-VersionChanges CompareVersions(const ICommandSession& older, const ICommandSession& newer) {
+VersionChanges CompareVersions(const ICommandSession& older, const ICommandSession& newer, LengthUnit unit) {
     using Kind = BodyChange::Kind;
     VersionChanges out;
     const auto before = older.ListBodies();
@@ -173,7 +211,7 @@ VersionChanges CompareVersions(const ICommandSession& older, const ICommandSessi
             out.bodies.push_back(std::move(change));
         }
     }
-    CompareHistory(older, newer, out.values);
+    CompareHistory(older, newer, unit, out.values);
     return out;
 }
 

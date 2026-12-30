@@ -1,5 +1,6 @@
 #include "desktop_test_fixture.hpp"
 #include "drawing_canvas.hpp"
+#include "formula_reader.hpp"
 
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/drawing/dimensions.hpp"
@@ -78,6 +79,63 @@ TEST_F(DesktopUnitsTest, FormulasInInchesUseTheParametersInMillimeters) {
     });
     ASSERT_TRUE(session.SetGlobalParameter("width", "2").ok);
     EXPECT_NEAR(Volume(body), 25.4 * 50.8 * 12.7 - kPi * 0.25 * 5.175 * 5.175 * 12.7, 1e-3) << Error();
+}
+
+TEST_F(DesktopUnitsTest, AFormulaIsShownInTheUnitOfTheDocument) {
+    const auto body = AddBox(25.4, 50.8, 12.7);
+    ASSERT_TRUE(session.SetGlobalParameter("width", "4").ok);
+    Select(Face(body, up));
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        Type(panel, "diameter", "width + 2.54");
+        Accept(panel, {{"extent", 1}});
+    });
+    const double before = Volume(body);
+    UseInches();
+    const auto open = [&](const std::function<void(QDialog&, QDoubleSpinBox&)>& act) {
+        const auto feature = session.ListFeatures().back();
+        bool sawPanel = false;
+        QTimer::singleShot(0, [&]() {
+            auto* panel = OpenDialog();
+            ASSERT_NE(panel, nullptr);
+            sawPanel = true;
+            act(*panel, *panel->findChild<QDoubleSpinBox*>(QStringLiteral("diameter")));
+            Accept(*panel);
+        });
+        emit workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))->itemDoubleClicked(Row(feature.name.empty() ? feature.id : feature.name), 0);
+        QApplication::processEvents();
+        EXPECT_TRUE(sawPanel) << status;
+    };
+    for (int i = 0; i < 2; ++i) {
+        open([](QDialog&, QDoubleSpinBox& diameter) {
+            EXPECT_EQ(diameter.text(), QStringLiteral("width + 0.1 in = 0.2575 in"));
+            diameter.setFocus();
+            diameter.interpretText();
+        });
+        EXPECT_NEAR(Volume(body), before, 1e-6) << "opening the panel changes nothing";
+    }
+    open([](QDialog& panel, QDoubleSpinBox& diameter) {
+        Type(panel, "diameter", "width + 0.2");
+        EXPECT_NEAR(diameter.value(), 9.08, 1e-9) << "the number is a length, so it is in inches";
+    });
+    Run("edit.undo");
+    ClickAndAccept(QStringLiteral("unitsButton"), {{"unit", 0}});
+    open([](QDialog&, QDoubleSpinBox& diameter) { EXPECT_NEAR(diameter.value(), 6.54, 1e-9) << diameter.text().toStdString(); });
+}
+
+TEST(FormulaReaderTest, AFormulaIsNeverShownAsAnotherSize) {
+    spark3d::document::DocumentSession session;
+    ASSERT_TRUE(session.SetGlobalParameters({{"width", "40"}, {"height", "30"}}).ok);
+    const spark3d::ui::desktop::FormulaReader reader([&](const QString& formula) {
+        const auto value = session.EvaluateFormula(formula.toStdString());
+        return value ? std::optional(value.value) : std::nullopt;
+    });
+    for (const char* formula : {"sqrt(height * 2 / max(100, width))", "width + 5", "if(width > 2, 3, 4)", "width * height", "width * height + 5", "width / (height + 5) + 1"}) {
+        const auto shown = reader.Shown(QString::fromLatin1(formula), LengthUnit::Inch);
+        ASSERT_TRUE(shown) << formula;
+        const auto typed = spark3d::document::ParseLength(shown->toStdString(), LengthUnit::Inch, reader.KindOf());
+        ASSERT_TRUE(typed) << formula;
+        EXPECT_NEAR(*reader(QString::fromStdString(typed->formula)), *reader(QString::fromLatin1(formula)), 1e-9) << formula << " shown as " << shown->toStdString();
+    }
 }
 
 TEST_F(DesktopUnitsTest, MillimeterPanelsTakeInches) {

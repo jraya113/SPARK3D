@@ -2,6 +2,7 @@
 
 #include "assemble_tool.hpp"
 #include "live_readout.hpp"
+#include "machining_controller.hpp"
 #include "move_tool.hpp"
 #include "numbered_name.hpp"
 #include "parameter_dialog.hpp"
@@ -22,6 +23,9 @@
 #ifdef SPARK3D_HAS_PLUGINS
 #include "plugin_controller.hpp"
 #endif
+#endif
+#ifdef SPARK3D_HAS_BUILDINGS
+#include "building_controller.hpp"
 #endif
 
 #include <QApplication>
@@ -137,6 +141,10 @@ void DesktopWorkspace::BuildRibbon() {
     BuildRenderTab();
     BuildPresentationTab();
     BuildEnvironmentsTab();
+    new MachiningController(*this);
+#ifdef SPARK3D_HAS_BUILDINGS
+    new BuildingController(*this);
+#endif
 #ifdef SPARK3D_HAS_PLUGINS
     new PluginController(*this);
 #endif

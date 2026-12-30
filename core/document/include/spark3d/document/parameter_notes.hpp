@@ -1,8 +1,10 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/length_unit.hpp"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,6 +20,7 @@ struct ParameterNote {
     bool isKey = false;                 // One of those that matter, for the filter
     bool isExported = false;            // Also a property of the document
     std::vector<std::string> choices{}; // Formulas to choose from. Empty: any
+    std::optional<ValueKind> kind{};    // What the user says it is. Nothing: see KindsOfParameters
 
     bool operator==(const ParameterNote&) const = default;
 };
@@ -35,10 +38,6 @@ using ParameterNotes = std::map<std::string, ParameterNote>;
 CommandResult StoreParameterNotes(ICommandSession& session, const ParameterNotes& notes);
 /// The names of the parameters that are properties as well.
 [[nodiscard]] std::vector<std::string> ExportedNames(const ParameterNotes& notes);
-
-enum class ValueKind { Length,
-                       Angle, // Degrees
-                       Number };
 
 /// A size of a feature or a dimension of a sketch.
 struct ModelValue {
@@ -59,5 +58,9 @@ CommandResult NameModelValue(ICommandSession& session, const ModelValue& value, 
 
 /// Where the parameter is used, such as "Extrude1: Distance" or another parameter.
 [[nodiscard]] std::vector<std::string> UsesOf(const ICommandSession& session, std::string_view parameter);
+
+/// Whether each parameter is a length, an angle or a plain number: as its note says, or else as the sizes that
+/// follow it. One that nothing tells about counts as a length.
+[[nodiscard]] std::map<std::string, ValueKind> KindsOfParameters(const ICommandSession& session);
 
 } // namespace spark3d::document

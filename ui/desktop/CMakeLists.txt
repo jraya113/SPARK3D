@@ -69,9 +69,26 @@ add_library(spark3d_ui_desktop STATIC
     src/fastener_stack_window.cpp
     src/feature_commands.cpp
     src/selecting.cpp
+    src/selection_json.cpp
+    src/selection_json.hpp
     src/feature_form.cpp
     src/feature_form.hpp
     src/cut_list_dialog.cpp
+    src/machining_controller.cpp
+    src/machining_controller.hpp
+    src/machining_forms.cpp
+    src/machining_forms.hpp
+    src/machining_outcome.hpp
+    src/machining_panel.cpp
+    src/machining_panel.hpp
+    src/machining_programs.cpp
+    src/machining_sheet_forms.cpp
+    src/machining_view.cpp
+    src/machining_view.hpp
+    src/program_player.cpp
+    src/program_player.hpp
+    src/tool_table_dialog.cpp
+    src/tool_table_dialog.hpp
     src/stock_bars_dialog.cpp
     src/stock_bars_dialog.hpp
     src/feature_form_frames.cpp
@@ -89,6 +106,8 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_view.cpp
     src/panel_presets.cpp
     src/panel_presets.hpp
+    src/popup_replay.cpp
+    src/popup_replay.hpp
     src/command_search.cpp
     src/command_search.hpp
     src/command_start.cpp
@@ -124,6 +143,14 @@ add_library(spark3d_ui_desktop STATIC
     src/browser_menu.cpp
     src/properties_window.cpp
     src/library_commands.cpp
+    src/library_picker.cpp
+    src/library_picker.hpp
+    src/custom_part_files.cpp
+    src/custom_part_files.hpp
+    src/custom_part_form.cpp
+    src/custom_part_form.hpp
+    src/custom_parts_window.cpp
+    src/custom_parts_window.hpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp
     src/fit_surfaces_command.cpp
@@ -165,7 +192,11 @@ add_library(spark3d_ui_desktop STATIC
     src/panel_place.hpp
     src/parameter_dialog.cpp
     src/parameter_sheet_commands.cpp
+    src/formula_reader.cpp
+    src/formula_reader.hpp
     src/parameter_table.cpp
+    src/parameter_units.cpp
+    src/parameter_units.hpp
     src/unit_commands.cpp
     src/parameter_dialog.hpp
     include/spark3d/ui/desktop/touch_dialogs.hpp
@@ -316,6 +347,11 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::scan
         spark3d::electronics
         spark3d::process
+    PRIVATE
+        $<TARGET_NAME_IF_EXISTS:spark3d::bim>
+        $<TARGET_NAME_IF_EXISTS:spark3d::bim_engines>
+        spark3d::machining
+    PUBLIC
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
@@ -337,6 +373,15 @@ if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_PLUGINS=1)
     target_sources(spark3d_ui_desktop PRIVATE
         plugins/plugin_samples.qrc
+        src/addon_edit.cpp
+        src/addon_edit.hpp
+        src/addon_functions.cpp
+        src/addon_host.cpp
+        src/addon_host.hpp
+        src/addon_panel.cpp
+        src/addon_panel.hpp
+        src/addon_process.cpp
+        src/addon_process.hpp
         src/plugin_controller.cpp
         src/plugin_controller.hpp
         src/plugin_panel.cpp
@@ -436,6 +481,22 @@ endif()
 if(TARGET spark3d::pdm_vault) # A vault in Google Drive
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_DRIVE_VAULT=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm_vault)
+endif()
+
+# The Building tab
+if(TARGET spark3d::bim_engines)
+    set_source_files_properties(src/assistant_files.cpp src/desktop_workspace.cpp src/document_commands.cpp src/ribbon_tabs.cpp
+        PROPERTIES COMPILE_DEFINITIONS SPARK3D_HAS_BUILDINGS=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/building_controller.cpp
+        src/building_controller.hpp
+        src/building_forms.cpp
+        src/building_forms.hpp
+        src/building_panel.cpp
+        src/building_panel.hpp
+        src/building_results.cpp
+        src/building_tools.cpp
+    )
 endif()
 
 if(TARGET spark3d::io)

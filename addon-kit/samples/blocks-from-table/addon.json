@@ -1,0 +1,16 @@
+{
+    "api": 2,
+    "id": "blocks-from-table",
+    "name": "Blocks from Table",
+    "version": "1.0",
+    "author": "SPARK3D",
+    "description": "Adds a block for each line of a table, beside each other. A line has a name, the length, the width and the height in millimeters, with semicolons between them. A sample that shows how an add-on with a program of its own works, written in Python.",
+    "program": "blocks_from_table.py",
+    "runs_with": "python",
+    "commands": [
+        {
+            "id": "add", "title": "Blocks from Table", "tip": "Adds a block for each line of a table", "group": "Shapes",
+            "fields": [{ "name": "gap", "label": "Gap between blocks", "kind": "length", "value": 10, "min": 0 }]
+        }
+    ]
+}

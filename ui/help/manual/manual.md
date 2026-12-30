@@ -156,6 +156,7 @@ The ribbon only has the tabs that fit what is open:
 | [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists. While a sheet is shown, it is called **Place Views** |
 | [Render](#render) | Make photorealistic pictures |
 | [Presentation](#presentation) | Make exploded views, assembly instructions and videos |
+| [Addons](#addons) | Use commands that you or other people added to SPARK3D |
 | [Spark Vault](#pdm) | Keep every version of your models in a vault, alone or with a team |
 
 The **File** button opens, saves, imports and exports. See [Files](#files).
@@ -343,7 +344,7 @@ The examples use Desktop mode. Each one has videos, too. A video opens on the in
 
 ### Steel from the library {#example-steel}
 
-The Content Center makes standard parts: steel sections in any length, bolts, screws, washers and nuts.
+The Content Center makes standard parts, such as steel sections in any length, bolts, screws, washers and nuts.
 
 #### Content Center - steel beam {#example-001 icon=fastener}
 
@@ -1818,7 +1819,7 @@ On a flat face, a **Taper** makes the shape smaller away from the face.
 
 #### From Drawing {#partFromDrawingButton model.from_drawing icon=part-from-drawing}
 
-Makes a part from its views in a flat drawing. Draw the views in one sketch, or insert a DXF, DWG, SVG or PDF file into it, and leave a gap between them.
+Makes a part from its views in a flat drawing. Draw the views in one sketch, or insert a DXF, SVG or PDF file into it, and leave a gap between them.
 
 1. Click **From Drawing** and choose the sketch. The picture in the panel numbers the views.
 2. Choose the **Projection** and check which side each view shows.
@@ -1983,6 +1984,8 @@ Select faces, start the command, and choose the change. Drag an arrow or type th
 #### Delete Face {#deleteFaceButton model.delete_heal tablet.delete_face icon=delete-face}
 
 Removes the selected faces and closes the gap. Use it to take away a hole or a fillet.
+
+The faces around the gap have to meet when they are lengthened. That is why a pocket or a boss needs all of its faces selected, and why the side of a plain box cannot be deleted. SPARK3D then says so and leaves the body as it is.
 
 #### Split Face {#splitFaceButton model.split_face icon=split-face}
 
@@ -2671,6 +2674,14 @@ Opens the [Aircraft tab](#aircraft) for wings, drones and their flight.
 
 Opens the [Rocket tab](#rockets) for model rockets.
 
+#### CAM {#openCamButton icon=mill-setup}
+
+Opens the [CAM tab](#cam), which makes programs for mills, routers, laser and plasma cutters.
+
+#### Building {#openBuildingTabButton icon=building}
+
+Opens the [Building tab](#building) for walls, floors, stairs and ducts.
+
 #### Finish {#finishEnvironmentButton icon=finish-sketch}
 
 Closes the tab and goes back to the model. Everything in it stays in the document.
@@ -2691,8 +2702,10 @@ Shows and takes lengths in millimeters or inches. The model keeps its size.
 The unit is saved with the document. Panels, sketch dimensions, drawings, sizes on the model and **Measure** all follow it.
 
 - A number without a unit is in the unit of the document. You can always type another one: `10 mm`, `1/2 in`, `1 1/2 in`, `2 ft` or `3 cm`.
-- In a formula with a [parameter](#parametersButton), type the unit with each length that is not in millimeters, such as `width + 1/4 in`. Parameters are always in millimeters.
-- Wire sizes, paper sizes, picture sizes, spreadsheets, scripts, and the Simulate, Rocket and Aircraft tabs keep their own units.
+- This is also true in formulas. With inches, `width + 1/4` adds a quarter of an inch. Formulas are shown again in the new unit after a change, and the model keeps its size.
+- [Parameters](#parametersButton) follow the unit as well. When a parameter is an angle or a plain number, such as a count, choose that in its **Unit** column.
+- Some sizes keep their own units: metric screws, wire sizes, line widths, motor catalogs, model rules, scripts, and results such as stresses.
+- In a spreadsheet, each row has its own unit. A row without one is in millimeters.
 
 #### Parameters {#parametersButton propertiesAction icon=parameters}
 
@@ -2866,55 +2879,9 @@ print(plate.volume);
 - A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
 - The window keeps the last script. Use **Save As** to keep more than one.
 
-#### Plugins {#pluginsButton icon=plugins}
-
-Adds commands that you or other people made. Each one has a button in the **Plugins** tab and asks for its values in a panel, like any other command.
-
-1. Click **Plugins** and then **Add**. Choose a ZIP file, a folder, or one of the two samples.
-2. Read on the right what the plugin says about itself, and check its box. The **Plugins** tab appears.
-3. Open a part, click a command in that tab and fill in the panel. The part shows what will come out. Click **OK**, and one **Undo** takes all of it back.
-
-- A plugin can only change the open part. It cannot reach files, the internet or other programs, so plugins from other people are safe to try.
-- What a plugin makes are ordinary features. They stay in the part and can be edited when the plugin is gone, also by people who never had it.
-- A new plugin is off until you check its box, also when it replaces an older version of itself.
-- Plugins work on parts, not on assemblies or drawings. One run ends after two minutes, or when you click **Stop**.
-- An [AI program](#assistantButton) can use the plugins that are on. It cannot add one or switch one on.
-
-**Write a plugin.** Add a sample and click **Show Files** to see how it is made. A plugin is a folder with a file `plugin.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
-
-```
-{
-    "api": 1, "id": "round-plate", "name": "Round Plate", "version": "1.0",
-    "commands": [{
-        "id": "make", "title": "Round Plate", "script": "plate.js",
-        "fields": [
-            { "name": "size", "label": "Diameter", "kind": "length", "value": 50 },
-            { "name": "thick", "label": "Thickness", "kind": "length", "value": 4 }
-        ]
-    }]
-}
-```
-
-The script `plate.js` finds the answers in `values`, and builds with the same commands as in the Scripts window:
-
-```
-model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
-```
-
-| Kind of field | The script gets |
-| --- | --- |
-| `length`, `angle`, `number`, `count` | A number, in millimeters or degrees. `min` and `max` limit it |
-| `yes_no` | `true` or `false` |
-| `choice` | One of the texts in `choices` |
-| `text` | A text |
-| `pick` | A face, edge or body that the user selects. `"of": ["face", "edge"]` says which, `"many": true` gives a list, and `"optional": true` lets it stay empty |
-
-- `throw new Error("...")` shows its text in the panel and changes nothing. `print()` writes a line below the fields.
-- After a change to the files, add the folder again and check the box again.
-
 #### AI Assistant {#assistantButton icon=assistant}
 
-Lets an AI program on your computer build parts, rebuild imported ones, make drawings, and save and export files.
+Lets an AI program on your computer build parts, rebuild imported ones, plan [buildings](#building), make drawings, and save and export files.
 
 SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude or Google Antigravity. What that program does with your part, and what it costs, is up to its maker.
 
@@ -3750,14 +3717,15 @@ A left hand made from a right hand is another part to make. The model of the par
 
 #### Content Center {#fastenerButton icon=fastener}
 
-Adds a standard part from the library: fasteners, pins, retaining rings, structural steel and bearings, metric or in inches.
+Adds a standard part from the library, metric or in inches, such as a screw, pin, bearing, O-ring, extrusion or board.
 
-The library has over 100 kinds of parts in about 3,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
+[Custom parts](#customPartsButton) that you added are there too. The library has 285 kinds of parts in about 7,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
 
-1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1.
+1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1. Or type a few letters of a name or a standard under **Find** and choose from the list.
 2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
 3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
-4. Choose **OK**, or **+** to place another one.
+4. Choose the **Material**. The first one is what the part is usually made of. The panel shows its density, stiffness and strength, and the mass of the part.
+5. Choose **OK**, or **+** to place another one.
 
 On a hole or shaft, an [Insert constraint](#constrainButton) holds the part there, so it goes along when the hole or the part around it moves. To let go, delete the constraint in the browser. On a flat face, the part only stands in its place.
 
@@ -3767,19 +3735,42 @@ The categories are:
 - **Set screws and rods**: flat, cone, dog and cup points, and threaded rod in any length.
 - **Nuts**: hex, thin, heavy, lock, flange, castle, cap, wing, square and coupling nuts.
 - **Washers**: plain, small, large, hardened and spring lock washers, and taper washers for beams and channels.
-- **Pins**: clevis pins, cotter pins, and dowel, taper, slotted and coiled spring pins.
+- **Pins**: clevis pins, cotter pins, hitch and detent pins, and dowel, taper, slotted, grooved and coiled spring pins.
 - **Rivets**: round head, countersunk and blind rivets.
 - **Retaining rings**: rings for shafts and bores, and E-clips.
 - **Structural steel**: beams, channels, angles, tees, tubes, pipe and bars in any length.
-- **Bearings**: ball, roller and thrust bearings.
+- **Bearings**: ball, self-aligning, roller, tapered, needle and thrust bearings, inserts with pillow blocks and flanges, and plain bushings.
+- **Linear motion**: linear ball bearings, shafts and their supports, and profile rails with carriages.
+- **Aluminum extrusions**: T-slot and V-slot sections in any length.
+- **Extrusion hardware**: T-nuts and T-bolts, brackets, plates, corners, end caps, slot covers, feet, casters, hinges, handles and wheels.
+- **Keys**: parallel, taper and Woodruff keys.
+- **O-rings**: AS568 and ISO 3601 sizes, and plain metric sizes.
+- **Construction lumber**: boards, framing lumber, timbers, decking, and plywood, OSB and MDF sheets in their real sizes. A 2 x 4 is 1.5 by 3.5 inches.
 
-Inch screws come with coarse (UNC) and fine (UNF) threads. The 3D view draws the threads of screws, rods and nuts, and the solid stays a plain cylinder as wide as the outside of the thread. That keeps large assemblies fast. Check **Cut the thread into the solid** to model the thread of one part, for example to 3D print it. The thread of a lag screw is only drawn. A bill of materials counts parts with and without a cut thread as the same part. Check the dimensions against the standard or the maker's data before you order or build something critical.
+Inch screws come with coarse (UNC) and fine (UNF) threads. The 3D view draws the threads of screws, rods and nuts, and the solid stays a plain cylinder as wide as the outside of the thread. That keeps large assemblies fast. Check **Cut the thread into the solid** to model the thread of one part, for example to 3D print it. The thread of a lag screw is only drawn. A bill of materials counts parts with and without a cut thread as the same part. The outer sizes of extrusions and their slots are those that makers publish. The hollows inside differ from maker to maker, so they, the insides of bearings and hardware without a standard, such as brackets, are drawn as a likeness. The mass follows from that shape. The strength of lumber depends on its grade. Check the dimensions against the standard or the maker's data before you order or build something critical.
 
 To put a washer under a bolt, place the washer on the hole first, then place the bolt on the edge of the hole in the washer. A part stays where it was placed when the body under it changes later.
 
 To change the size, length or place, double-click the part in the browser.
 
 See it done step by step: [Content Center - steel beam](#example-001), [Content Center - generate a bolt, washers and nut](#example-007), [Content Center - washers and socket head screws](#example-016).
+
+#### Custom Parts {#customPartsButton icon=custom-parts}
+
+Adds your own parts to the Content Center, for example castings, bent sheet metal, special extrusions or parts from a supplier.
+
+1. Open or model the part. Files of other programs, such as STEP, can be opened too. Model it so that it sits on the XY plane at the origin, because that point goes onto the hole or face that you pick when you place it.
+2. Click **Custom Parts**, then **Add Open Part**. **Add Files** takes several SPARK3D files at once.
+3. Type a name, and choose the **Process** that makes the part or type your own. Part number, supplier, material and notes are optional. A bill of materials shows the part number, the material and the notes.
+4. Choose **OK**.
+
+The part is now in the [Content Center](#fastenerButton) under the category **Custom parts**, sorted by process. **Place** in this window goes there right away.
+
+The Content Center keeps a copy, so later changes to your own file don't reach it. To change the part, choose **Open**, change it and save it. Or add it again with the same name: SPARK3D asks before it replaces the part. Assemblies that use the part can take over the change with **Update Parts**.
+
+**Edit** changes the texts and the material. **Remove** takes the part off the list. Its file stays in the folder, because assemblies can use it.
+
+**Folder** keeps the parts in another folder, for example on a shared drive, so that several people use the same ones. The parts that are there already stay in the old folder.
 
 #### Assemble {#assembleButton asm.assemble assembleFlip assembleApply assembleOk assembleCancel icon=assemble}
 
@@ -5337,6 +5328,278 @@ The propellers do not turn in the picture. The winged drone Peregrine only hover
 
 ![An airplane flies a circle in the 3D view. Its path is colored by speed, and the graph in the Flight panel below shows its height.](images/airplane-flight.png)
 
+## CAM tab {#cam}
+
+The **CAM** tab makes programs for machines that cut: 3-axis mills and routers, laser cutters and plasma tables. The programs are G-code for GRBL, LinuxCNC and Mach3.
+
+Open it with [CAM](#openCamButton) in the Environments tab. The **CAM** panel lists the setups of the document. A setup is one job: a body or some flat parts, a machine, tools, and how to cut. Setups are saved with the document, and Undo takes back each change.
+
+**Before the first cut:** SPARK3D checks every program, but it knows only the block, the tools and the machine that you entered. It cannot see clamps, a wrong zero point, or a tool that differs from the tool table. Run a new program above the material first, stay at the machine, and keep a hand near its emergency stop.
+
+### The CAM panel {#cam-panel}
+
+#### Edit {#camEdit icon=edit-feature}
+
+Changes the selected line of the list: a setup, its machine, its tools or an operation. A double-click does the same.
+
+Clear the check mark of an operation to leave it out.
+
+#### Copy this setup {#camCopy icon=copy-object}
+
+Adds a second setup with the same values, for example to try another tool.
+
+The arrows beside it move an operation up or down. The machine runs them from top to bottom.
+
+#### Delete {#camDelete icon=delete}
+
+Deletes the selected operation or the whole setup. Undo brings it back.
+
+### Mill a part {#cam-mill}
+
+1. Select the body and click **Milling Setup**. Choose the side that the tool comes from, the size of the block and the zero point.
+2. Click **Machine** and enter its controller, travel and speeds.
+3. Click **Tool Table** and enter the end mills that you have.
+4. A new setup starts with some operations. Double-click each one and set the tool, the feed and the spindle speed for your material. Add more with **Roughing**, **Waterline** and **Raster**.
+5. Click **Simulate** and look at the result.
+6. Click **Save Program**.
+
+To mill the other side, add a setup for the opposite side and turn on **Go on with the block of the setup before**. Turn the block over around the X axis in the machine. The simulation then starts with what the first setup left.
+
+### Cut flat parts from sheets {#cam-sheets}
+
+1. Select the flat bodies and click **Cut Sheets**. Enter the quantity of each part and the size of the sheet.
+2. Click **Machine** and enter its controller and travel.
+3. Click **Cutting Values** and enter the width of the cut, the feed and the power for your material.
+4. Click **Simulate** to see how the parts lie on the sheets.
+5. Click **Save Program**, or **Save Sheets as DXF** in the simulation for another program.
+
+SPARK3D turns the parts and lays them close together. Holes are cut before the outline around them, and the path is moved to the side by half the width of the cut, so that the parts keep their size.
+
+### Setup
+
+#### Milling Setup {#millSetupButton cam.mill icon=mill-setup}
+
+Mills a body from one side with a router or a 3-axis mill.
+
+- **The tool comes from** is the side of the body that faces up in the machine.
+- **Block** is how much larger the raw material is than the part. The simulation starts with this block, so measure yours.
+- **Depth** stops the tool at that depth below the top of the part. 0 mills the whole part.
+- **Zero point** is the corner or middle of the block where X, Y and Z are 0. Set the machine to the same point. **Zero point in the machine** is its number, G54 to G59.
+
+#### Cut Sheets {#cutSheetsButton cam.sheets icon=cut-sheets}
+
+Lays flat parts on sheets and cuts them with a laser, a plasma torch or a router.
+
+Each part must be flat, with the same thickness everywhere. Clear **May turn** for material with a grain, such as plywood. **Between the parts** has to be wider than the cut.
+
+### Machine and tools
+
+#### Machine {#camMachineButton cam.machine icon=cam-machine}
+
+Sets the controller, the travel and the speeds of the machine for the selected setup.
+
+- **Popular machine** fills in what the makers of popular hobby routers, small mills and lasers publish: controller, travel and speeds. A speed of 0 is one that the maker doesn't state. Compare the values with your own machine, because makers change them.
+- **Controller** is what reads the program. For **Other**, SPARK3D writes only the commands that nearly all controllers know.
+- **Travel** is how far each axis can move. With it, the check finds programs that are too large for the machine.
+- **Changes tools within a program** is for machines with M6. Without it, each tool gets a file of its own, and you change the tool between them.
+- **Number after S for full power** is for lasers. In GRBL it is the setting `$30`, usually 1000.
+
+When the machine can't reach the speeds of the setup, SPARK3D lowers them. A slower spindle also gets a slower feed. Small machines bend easily, so start with a small **Down for each level**.
+
+These machines are not in the list, because their controllers need other commands or have not been checked: Onefinity, xTool, Tormach and Langmuir. For a plasma table with its own software, choose **Save Sheets as DXF** in the simulation and open that file there.
+
+The next setup starts with the machine that you used last.
+
+#### Tool Table {#toolTableButton cam.tools icon=tool-table}
+
+Lists the end mills of the selected milling setup: flat, ball and bull nose.
+
+**Out of the holder** is how far the tool sticks out, and **Holder diameter** how thick the holder is. The check uses both to find a holder that would touch the part.
+
+**Remember** keeps the tools on this computer, and **From My Tools** takes them into another setup. A setup keeps its own copy, so later changes don't reach it.
+
+### Operations
+
+#### Roughing {#roughingButton cam.roughing icon=mill-roughing}
+
+Removes most of the material, level by level, with a flat end mill.
+
+**Material to leave on the part** stays for the operations after it. A smaller **Down for each level** is gentler to the tool and takes longer.
+
+#### Waterline {#waterlineButton cam.waterline icon=mill-waterline}
+
+Goes around the part at each height. This gives steep walls a clean surface.
+
+**Only walls steeper than** leaves flatter faces to **Raster**.
+
+#### Raster {#rasterButton cam.raster icon=mill-raster}
+
+Goes over the part in lines side by side, for flat and slightly curved faces.
+
+A ball end mill and a small distance between the lines give a smooth surface.
+
+#### Cutting Values {#cuttingButton cam.cutting icon=cutting-values}
+
+Sets how the laser, the torch or the router cuts the sheets of the selected setup.
+
+- **Width of the cut** (kerf) is the material that the beam removes. Cut a small square, measure it, and enter the difference between the drawn and the measured size.
+- **Lead-in** starts the cut beside the part, so that the first hole of the beam doesn't mark the edge.
+- **Tabs** are for routers: small bridges hold each part until you cut them by hand.
+
+### Program
+
+#### Simulate {#camSimulateButton cam.simulate icon=simulate-program}
+
+Reads the finished program back, cuts a virtual block with it, and lists the faults that it finds.
+
+The simulation doesn't use the planned paths. It reads the lines of the program, as the machine does. Play it, or move the slider to any moment. **Show the way of the tool** draws where it cuts, with thick lines for what is done. For a milling program, only the way close to the tool is drawn, so that you still see the block.
+
+The check looks for cuts into the part, rapid moves through material, a holder that touches the block, levels deeper than the cutting edges, and moves beyond the travel of the machine. Click a fault to see where it happens. A program with a fault that would do damage can't be saved. A tool that sticks out too little stays higher, so that its holder doesn't touch the block. A note then says that some material stays.
+
+The time is an estimate. It leaves out tool changes, and how the machine speeds up and slows down.
+
+#### Save Program {#saveProgramButton cam.save icon=save-program}
+
+Checks the program and saves it as G-code for the machine.
+
+One program becomes one file. For several, choose a folder: each sheet, and each tool when the machine doesn't change tools itself, gets a file of its own.
+
+### What CAM cannot do {#cam-limits}
+
+- Drill with drilling cycles, or cut threads.
+- Move more than three axes at once, or turn on a lathe.
+- Measure the part in the machine, or send the program to it. Use the program of your controller for that.
+- Work out feeds and speeds for a material. Ask the maker of the tool.
+
+## Building tab {#building}
+
+The **Building** tab plans a building with levels, walls, doors, windows, floors, roofs, rooms, columns, footings, beams, stairs, ducts and pipes. It exchanges buildings with other programs as IFC.
+
+Open it with [Building](#openBuildingTabButton) in the Environments tab. The **Building** panel lists the levels with their parts. A document holds one building. It is saved with the document, and Undo takes back each change.
+
+The building is drawn beside the bodies of the model but is not made of bodies, so commands such as Fillet or Combine do not work on it.
+
+1. Click **New Building**. Start with empty levels, or with an example.
+2. Add walls, and put doors and windows into them.
+3. Add floors, columns, stairs and ducts.
+4. Click **Collisions** and **Check**.
+5. Click **Save Building As** for the drawings as PDF or for IFC.
+
+### The Building panel {#building-panel}
+
+Click a part in the list or in the 3D view to select it. Clear the check mark of a level to hide it.
+
+#### Edit {#buildingEdit icon=edit-feature}
+
+Changes the selected part or level. A double-click does the same.
+
+#### Copy {#buildingCopy icon=copy-object}
+
+Copies the selected part.
+
+#### Delete {#buildingDelete icon=delete}
+
+Deletes the selected part, with the doors and windows in it. A level must be empty first.
+
+### Start, open and save {#building-files}
+
+#### New Building {#newBuildingButton bim.new icon=building}
+
+Starts a building with as many levels as you want, or with an example. A building that is there already is replaced. Undo brings it back.
+
+#### Open Building {#openBuildingButton bim.open icon=open-building}
+
+Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF file. SPARK3D says what it could not read.
+
+Save a DWG plan as DXF first, in the program that made it.
+
+#### Save Building As {#saveBuildingButton bim.save icon=save-building}
+
+Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, or a 3D model.
+
+The document itself is saved with [Save](#saveButton) as always.
+
+#### Level {#levelButton bim.level icon=building-level}
+
+Adds a level at a height. Parts stand on their level.
+
+### Parts {#building-parts}
+
+#### Wall {#buildingWallButton bim.wall icon=building-wall}
+
+Adds a wall between two points, or a wall along each line of a sketch. So you can draw the plan as a sketch first.
+
+#### Door or Window {#openingButton bim.opening icon=building-opening}
+
+Cuts an opening into a wall and puts a door or a window into it. **From the start of the wall** says where. The opening moves with its wall.
+
+#### Floor, Roof or Room {#floorButton bim.floor icon=building-floor}
+
+Adds a rectangular floor, a flat roof or a room between two corners. Rooms are not solid. They are used for the list of rooms and for checks.
+
+#### Columns {#columnButton bim.column icon=building-column}
+
+Adds one column or a grid of them, or footings.
+
+#### Beam {#buildingBeamButton bim.beam icon=building-beam}
+
+Adds a beam between two points.
+
+#### Stair {#stairButton bim.stair icon=building-stair}
+
+Adds a straight stair from one level to another.
+
+#### Duct or Pipe {#ductButton bim.duct icon=building-duct}
+
+Adds a duct or a pipe between two points at a height above the level.
+
+### Change parts {#building-change}
+
+#### Edit Part {#editBuildingPartButton bim.edit icon=edit-feature}
+
+Changes the place, the size, the name and the material of the selected part.
+
+#### Copy Part {#copyBuildingPartButton bim.copy icon=copy-object}
+
+Copies the selected part to another place or to another level.
+
+#### Delete Part {#deleteBuildingPartButton bim.delete icon=delete}
+
+Deletes the selected part or level.
+
+#### Show {#showBuildingButton bim.show icon=building-show}
+
+Chooses which levels and trades are in the picture, and whether collisions are red.
+
+### Results {#building-results}
+
+#### Collisions {#collisionsButton bim.collisions icon=building-collisions}
+
+Lists ducts and pipes that run through walls, floors, beams and other parts. **Lead It Below** lowers the selected one until it is free.
+
+#### Schedules {#schedulesButton bim.schedules icon=building-schedules}
+
+Lists the material with its volume, the doors and windows, or the rooms with their area.
+
+#### Check {#checkBuildingButton bim.check icon=building-check}
+
+Lists faults in the model, such as doors without a wall, and doors and stairs that are too small.
+
+The sizes are compared with a few rules from the United States (ADA and IBC). Other countries have other rules.
+
+#### Stress {#buildingStressButton bim.stress icon=building-stress}
+
+Calculates stress and bending of the floors, columns, beams and footings with CalculiX.
+
+The loads are their own weight, a load on the floors and a push from the side. All parts count as one block of material. The result is a first estimate.
+
+### What the Building tab cannot do {#building-limits}
+
+- Replace an architect, a structural engineer or a building permit. All checks and calculations are first estimates.
+- Round walls, sloped roofs and turning stairs.
+- Read every shape of an IFC file. Shapes that are turned or swept along a curve are left out, and SPARK3D lists them.
+- Make bodies from the building. Save it as a 3D model and import that instead.
+
 ## Drawing tab {#drawings}
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
@@ -6102,6 +6365,144 @@ Saves the assembly instructions as a web page.
 #### Export Instructions as PDF {#exportPdfButton icon=export-pdf}
 
 Saves the assembly instructions as a PDF file.
+
+## Addons tab {#addons}
+
+Add-ons bring new commands, panels and windows into SPARK3D without a new version of it. The **Addons** tab is always there, and has the commands of the add-ons that you switched on.
+
+There are two kinds:
+
+| | With scripts | With a program of its own |
+| --- | --- | --- |
+| Can reach | The open part, and nothing else | Everything that you can reach on this computer |
+| Can show | A panel that asks for values, with a preview | Panels beside the 3D view, and windows of its own |
+| When it has a fault | It is stopped, and the part stays as it was | The same, because it runs beside SPARK3D and not inside it |
+| Is made with | JavaScript | C++, Python or any other language |
+| Is safe from people you don't know | Yes | No |
+
+### Use add-ons {#addon-use}
+
+#### Add-On Manager {#addonsButton icon=plugins}
+
+Adds add-ons that you or other people made, switches them on and off, and removes them.
+
+1. Click **Add-On Manager** and then **Add**. Choose a ZIP file, a folder, or one of the two samples.
+2. Read on the right what the add-on says about itself, and whether it runs a program of its own.
+3. Check its box. SPARK3D asks whether you trust the author when the add-on is a program. Its commands are now in the **Addons** tab.
+4. Click a command and fill in its panel, if it has one. One **Undo** takes back all that a command did.
+
+- An add-on is off until you check its box, also when it replaces an older version of itself.
+- What an add-on makes are ordinary features. They stay in the document and can be edited when the add-on is gone, also by people who never had it.
+- Add-ons with scripts work on parts, not on assemblies or drawings, and one run ends after two minutes or when you click **Stop**. The others say where each command works.
+- An add-on with a program starts with its first command, and ends when you uncheck its box or close SPARK3D.
+- When such an add-on works for long, a window with **Stop** appears. Stopping it changes nothing in the document.
+- An add-on that is written in Python needs Python on your computer. SPARK3D tells you when it is missing.
+- An [AI program](#assistantButton) can use the add-ons with scripts that are on. It cannot use those with a program, add one or switch one on.
+- Add-ons with a program work on Windows and Linux, not on tablets and phones.
+
+### Write an add-on with scripts {#addon-scripts}
+
+Add a sample and click **Show Files** to see how it is made. An add-on is a folder with a file `addon.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
+
+```
+{
+    "api": 1, "id": "round-plate", "name": "Round Plate", "version": "1.0",
+    "commands": [{
+        "id": "make", "title": "Round Plate", "script": "plate.js",
+        "fields": [
+            { "name": "size", "label": "Diameter", "kind": "length", "value": 50 },
+            { "name": "thick", "label": "Thickness", "kind": "length", "value": 4 }
+        ]
+    }]
+}
+```
+
+The script `plate.js` finds the answers in `values`, and builds with the same commands as in the Scripts window:
+
+```
+model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
+```
+
+| Kind of field | The script gets |
+| --- | --- |
+| `length`, `angle`, `number`, `count` | A number, in millimeters or degrees. `min` and `max` limit it |
+| `yes_no` | `true` or `false` |
+| `choice` | One of the texts in `choices` |
+| `text` | A text |
+| `pick` | A face, edge or body that the user selects. `"of": ["face", "edge"]` says which, `"many": true` gives a list, and `"optional": true` lets it stay empty |
+
+- `throw new Error("...")` shows its text in the panel and changes nothing. `print()` writes a line below the fields.
+- `"group"` puts a command into a panel of the ribbon with that name.
+- After a change to the files, add the folder again and check the box again.
+
+### Write an add-on with a program {#addon-programs}
+
+SPARK3D starts such an add-on as a program, and the two exchange messages. The folder `addon-kit` beside SPARK3D has all that you need: a small file for Python, two header files for C++, and a sample for each. Its `README.md` describes the messages for other languages. The folder is under the MIT license, so you can use its files in an add-on with any license, also in one that you sell.
+
+This is a whole add-on in Python:
+
+```
+from spark3d_addon import Addon
+
+class Plates(Addon):
+    def run(self, command, values):
+        self.call("model.add_feature", type="Box", dx=60, dy=40, dz=values["thick"])
+
+Plates().main()
+```
+
+And the same in C++:
+
+```
+#include "spark3d/addon/addon.hpp"
+
+class Plates final : public spark3d::addon::Addon {
+public:
+    using Addon::Addon;
+    void Run(const std::string& command, const Json& values) override {
+        spark3d.Call("model.add_feature", {{"type", "Box"}, {"dx", 60}, {"dy", 40}, {"dz", values["thick"]}});
+    }
+};
+SPARK3D_ADDON(Plates)
+```
+
+`addon.json` is the same as above, with `"api": 2`, without `script`, and with these entries:
+
+| Entry | Meaning |
+| --- | --- |
+| `"program": { "windows": "plates.exe", "linux": "plates" }` | The program for each system. One is enough, and SPARK3D asks only for the file of the system it runs on. `"program": "plates.py"` is the same file for both |
+| `"runs_with": "python"` | What starts the file, when it cannot start by itself. Everybody who uses the add-on needs it installed |
+| `"where": "part"` | In each command: `part`, `assembly` or `anywhere` |
+
+The add-on calls these functions of SPARK3D:
+
+| Function | What it does |
+| --- | --- |
+| `model.add_feature`, `model.list_bodies` and others | The commands that scripts and AI programs have too. `model.list_feature_types` says what a feature can be |
+| `document.info` | The `kind`, `name`, `file` and `unit` of the document. `content` is another text after each change |
+| `document.selection` | What is selected, with IDs |
+| `document.export` | Writes the `file`, such as a STEP file, with all bodies or with those in `bodies` |
+| `document.import` | Adds the shapes of a `file` |
+| `edit.begin`, `edit.end`, `edit.cancel` | Makes one undo step of several changes that come from a window of the add-on. A command is one step already, and so is a button of a panel |
+| `panel.show` | Shows a panel beside the 3D view with an `id`, a `title` and `items`. Without `items` it brings back one that was closed, and `"quietly": true` leaves it closed |
+| `panel.close` | Closes the panel with this `id` |
+| `ui.status`, `ui.message` | Shows a `text`. The `kind` of a message is `info`, `warning` or `question` |
+| `ui.ask` | Asks for `fields` as in `addon.json`, and gives back `answers`, or `null` after Cancel |
+| `ui.choose_file` | Asks for a file. The `kind` is `open`, `save` or `folder` |
+
+SPARK3D draws the items of a panel, one below the other:
+
+| Item | What it is |
+| --- | --- |
+| `{ "kind": "note", "text": "..." }` | A text |
+| `{ "kind": "length", "name": "size", "label": "Size", "value": 5 }` | A field, as in `addon.json`, of each kind but `pick` |
+| `{ "kind": "table", "name": "list", "columns": ["Body"], "rows": [["Solid1"]] }` | A table. Its value is the number of the chosen row, from 0 |
+| `{ "kind": "button", "name": "save", "label": "Save" }` | A button. SPARK3D calls `pressed` with its name and the values of the panel |
+
+- An error that leaves `run` or `pressed` shows its text, and the document stays as it was.
+- `changed` tells the add-on that the document or the selection is another one.
+- To show new values, call `panel.show` again. Items that are the same as before keep what the user entered.
+- While a command runs, the user can only stop it. Open windows of your own after it has ended.
 
 ## Spark Vault tab {#pdm}
 
@@ -6951,6 +7352,7 @@ Otherwise the tools work as in Desktop mode.
 ### What is only in Desktop mode {#tablet-differences}
 
 - The [Simulate tab](#simulate).
+- The [CAM tab](#cam). The setups stay in the document when you change it in Tablet mode.
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes, edge smoothness, curvature, curvature combs and reflections.
 - Drawings with a [file of their own](#drawingBrowser), and documents [side by side](#sideBySideButton).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
@@ -7256,6 +7658,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 - Turn the free curves of a mesh into exact faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Save a drawing as a DWG file on Android. Save it as DXF there.
+- Open a DWG file. Save it as DXF in the program that made it.
 - Keep the pictures and shaded faces of a drawing in a DXF or DWG file.
 - Model the threads of bolts and screws.
 - Simulate how a material breaks, or flows and warping with several bodies.

@@ -1,14 +1,17 @@
 #include "step_cycles.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <istream>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <unordered_map>
+#include <vector>
 
 namespace spark3d::io {
 
@@ -22,6 +25,29 @@ std::optional<std::uint64_t> NumberAt(std::string_view text, std::size_t at) {
     std::uint64_t number = 0;
     const auto read = std::from_chars(text.data() + at + 1, text.data() + text.size(), number);
     return read.ec == std::errc() ? std::optional(number) : std::nullopt;
+}
+
+/// Leaves out texts such as 'Bolt #5' and comments. A "#" at the start of a line ends a text, because in a damaged file
+/// a text can have lost its own end.
+std::string WithoutTexts(std::istream& file) {
+    std::string rest;
+    char last = ' ';
+    char end = 0; // Of the text or comment that is being left out
+    for (char c = 0; file.get(c); last = c) {
+        if (end == '\'' && last == '\n' && c == '#') {
+            end = 0;
+        }
+        if (end == '\'' ? c == '\'' : end == '*' && last == '*' && c == '/') {
+            end = 0;
+            c = ' ';
+        } else if (end == 0 && (c == '\'' || (last == '/' && c == '*'))) {
+            end = c;
+            c = ' ';
+        } else if (end == 0) {
+            rest += c;
+        }
+    }
+    return rest;
 }
 
 } // namespace
@@ -51,6 +77,25 @@ bool HasEndlessEdges(const std::filesystem::path& step) {
         }
     }
     return false;
+}
+
+bool HasRepeatedNumbers(const std::filesystem::path& step) {
+    std::ifstream file(step, std::ios::binary);
+    const std::string text = WithoutTexts(file);
+    if (text.find("&SCOPE") != std::string::npos) {
+        return false; // Files from before 2002 can use a number once in each scope.
+    }
+    std::vector<std::uint64_t> given;
+    for (std::size_t at = text.find('#'); at != std::string::npos; at = text.find('#', at + 1)) {
+        const auto number = NumberAt(text, at);
+        const std::size_t after = text.find_first_not_of("0123456789", at + 1);
+        const std::size_t next = after == std::string::npos ? after : text.find_first_not_of(" \t\r\n", after);
+        if (number && next != std::string::npos && text[next] == '=') {
+            given.push_back(*number);
+        }
+    }
+    std::ranges::sort(given);
+    return std::ranges::adjacent_find(given) != given.end();
 }
 
 } // namespace spark3d::io

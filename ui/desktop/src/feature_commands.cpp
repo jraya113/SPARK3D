@@ -1,5 +1,6 @@
 #include "feature_form.hpp"
 #include "numbered_name.hpp"
+#include "parameter_units.hpp"
 #include "picture_file.hpp"
 
 #include "spark3d/document/constraint_items.hpp"
@@ -13,6 +14,8 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <memory>
+#include <optional>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -505,11 +508,23 @@ bool DesktopWorkspace::ChangeFeature(const FeatureNode& feature, const QString& 
     return Report(result, success);
 }
 
-std::function<std::optional<double>(const QString&)> DesktopWorkspace::FormulaEvaluator() const {
-    return [this](const QString& formula) -> std::optional<double> {
+FormulaReader DesktopWorkspace::FormulaEvaluator() const {
+    const auto evaluate = [this](const QString& formula) -> std::optional<double> {
         const auto value = inSketch_ ? EvaluateInOpenSketch(formula.toStdString()) : session_.EvaluateFormula(formula.toStdString());
         return value ? std::optional(value.value) : std::nullopt;
     };
+    // Finding out what the parameters are takes a look at every size of the model, so it is done once per change.
+    struct Known {
+        std::uint64_t content = 0;
+        std::optional<ParameterUnits> parameters;
+    };
+    return {evaluate, [this, known = std::make_shared<Known>()](std::string_view name) {
+                if (!known->parameters || known->content != session_.ContentId()) {
+                    known->parameters.emplace(session_);
+                    known->content = session_.ContentId();
+                }
+                return known->parameters->KindOf(std::string(name));
+            }};
 }
 
 void DesktopWorkspace::ToggleSuppressed(const QString& featureId) {

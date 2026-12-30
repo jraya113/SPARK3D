@@ -37,6 +37,7 @@ class QVBoxLayout;
 namespace spark3d::ui::desktop {
 
 class RenderCanvas;
+class ValueBox;
 
 /// The Render tab: a photorealistic picture of the model that keeps improving, and beside it the
 /// panels with the materials, the light, the background, the camera and the finished picture.
@@ -150,6 +151,8 @@ private:
     [[nodiscard]] QWidget* BuildCamera();
     [[nodiscard]] QWidget* BuildPicture();
     void FillMaterialList();
+    /// Shows the lengths of the panels in the unit of the document.
+    void ShowUnit();
     void ShowSettings();
     void ShowLampMarks();
     /// Changes the selected lamp.
@@ -250,7 +253,7 @@ private:
     QLineEdit* search_ = nullptr;
     QComboBox* group_ = nullptr;
     QListWidget* materials_ = nullptr;
-    QDoubleSpinBox* pictureWidth_ = nullptr;
+    ValueBox* pictureWidth_ = nullptr;
 
     QComboBox* lighting_ = nullptr;
     QLabel* photoLabel_ = nullptr;
@@ -263,7 +266,7 @@ private:
     QCheckBox* lampOn_ = nullptr;
     QSlider* lampBrightness_ = nullptr;
     QPushButton* lampColor_ = nullptr;
-    QDoubleSpinBox* lampSize_ = nullptr;
+    ValueBox* lampSize_ = nullptr;
     QDoubleSpinBox* lampBeam_ = nullptr;
     std::array<QDoubleSpinBox*, 3> lampPlace_{};
     std::array<QDoubleSpinBox*, 3> lampTarget_{};
@@ -279,7 +282,7 @@ private:
     QComboBox* aperture_ = nullptr;
     QSlider* exposure_ = nullptr;
     QComboBox* tone_ = nullptr;
-    QDoubleSpinBox* edges_ = nullptr;
+    ValueBox* edges_ = nullptr;
 
     QComboBox* size_ = nullptr;
     QSpinBox* width_ = nullptr;

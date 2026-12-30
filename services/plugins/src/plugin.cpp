@@ -32,6 +32,7 @@ constexpr std::array kKinds{
     std::pair{"length", FieldKind::Length}, std::pair{"angle", FieldKind::Angle}, std::pair{"number", FieldKind::Number},
     std::pair{"count", FieldKind::Count},   std::pair{"yes_no", FieldKind::YesNo}, std::pair{"choice", FieldKind::Choice},
     std::pair{"text", FieldKind::Text},     std::pair{"pick", FieldKind::Pick}};
+constexpr std::array kPlaces{std::pair{"part", Place::Part}, std::pair{"assembly", Place::Assembly}, std::pair{"anywhere", Place::Anywhere}};
 
 /// What is wrong with a plugin
 struct PluginError : std::runtime_error {
@@ -43,6 +44,14 @@ bool IsLetter(char c) {
 }
 bool IsDigit(char c) {
     return c >= '0' && c <= '9';
+}
+
+/// Windows opens a device instead of a file called CON, nul.txt or COM1.
+bool IsDeviceName(std::string_view part) {
+    std::string stem(part.substr(0, part.find('.')));
+    std::transform(stem.begin(), stem.end(), stem.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
+    return stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" ||
+           (stem.size() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && IsDigit(stem.back()));
 }
 
 const json& Member(const json& object, const char* key, const std::string& where) {
@@ -107,7 +116,7 @@ std::string FileName(const json& object, const char* key, std::string_view endin
     auto name = Line(object, key, kLongestName, isNeeded, where);
     const bool isPlain = std::all_of(name.begin(), name.end(), [](char c) { return IsLetter(c) || IsDigit(c) || c == '-' || c == '_' || c == '.'; });
     if (!name.empty() && (!isPlain || name.front() == '.' || !name.ends_with(ending) || name.size() == ending.size())) {
-        throw PluginError(where + ": \"" + key + "\" has to be a file beside plugin.json, with letters and digits and the ending " + std::string(ending));
+        throw PluginError(where + ": \"" + key + "\" has to be a file beside addon.json, with letters and digits and the ending " + std::string(ending));
     }
     return name;
 }
@@ -192,6 +201,18 @@ Field ReadField(const json& entry, const std::string& command) {
     return field;
 }
 
+std::vector<Field> Fields(const json& entry, const std::string& where) {
+    std::vector<Field> fields;
+    std::set<std::string> names;
+    for (const auto& each : List(entry, "fields", 0, kMostFields, where)) {
+        fields.push_back(ReadField(each, where));
+        if (!names.insert(fields.back().name).second) {
+            throw PluginError(where + " has two fields called " + fields.back().name);
+        }
+    }
+    return fields;
+}
+
 std::string Content(const FileSource& files, const std::string& name, std::size_t most) {
     auto content = files(name, most);
     if (!content) {
@@ -200,7 +221,59 @@ std::string Content(const FileSource& files, const std::string& name, std::size_
     return std::move(*content);
 }
 
-Command ReadCommand(const json& entry, const FileSource& files) {
+Place ReadPlace(const json& entry, const std::string& where) {
+    if (!entry.contains("where")) {
+        return Place::Part;
+    }
+    const auto name = Line(entry, "where", kLongestName, true, where);
+    const auto known = std::find_if(kPlaces.begin(), kPlaces.end(), [&](const auto& p) { return name == p.first; });
+    if (known == kPlaces.end()) {
+        throw PluginError(where + ": \"where\" takes \"part\", \"assembly\" and \"anywhere\"");
+    }
+    return known->second;
+}
+
+/// The program for one system, or nothing.
+std::string ProgramName(const json& all, const char* system, std::string_view ending) {
+    auto name = Line(all, system, kLongestText, false, "\"program\"");
+    if (!name.empty() && (!IsInnerFile(name) || !name.ends_with(ending) || name.size() == ending.size())) {
+        throw PluginError(std::string("\"program\": \"") + system + "\" has to be a file in the folder of the add-on" +
+                          (ending.empty() ? "" : " with the ending " + std::string(ending)));
+    }
+    return name;
+}
+
+/// The name of a program that is installed on the computer. It is no path, so that it works on every computer.
+std::string RunsWith(const json& root, const std::string& where) {
+    auto name = Line(root, "runs_with", kLongestName, false, where);
+    if (!std::all_of(name.begin(), name.end(), [](char c) { return IsLetter(c) || IsDigit(c) || c == '-' || c == '_' || c == '.' || c == '+'; }) ||
+        name.starts_with('.')) {
+        throw PluginError(where + ": \"runs_with\" has to be the name of a program, such as python");
+    }
+    return name;
+}
+
+void ReadProgram(Plugin& plugin, const json& root, const std::string& where) {
+    const auto found = root.find("program");
+    if (found == root.end()) {
+        return;
+    }
+    plugin.runsWith = RunsWith(root, where);
+    const json both = found->is_string() ? json{{"windows", *found}, {"linux", *found}} : *found;
+    if (!both.is_object()) {
+        throw PluginError(where + ": \"program\" has to be the name of a file, or an object with one for \"windows\" and \"linux\"");
+    }
+    plugin.windowsProgram = ProgramName(both, "windows", plugin.runsWith.empty() ? ".exe" : "");
+    plugin.linuxProgram = ProgramName(both, "linux", "");
+    if (!plugin.HasProgram()) {
+        throw PluginError(where + ": \"program\" has to name a file for \"windows\" or \"linux\"");
+    }
+    if (root["api"] < 2) {
+        throw PluginError(where + ": an add-on with a \"program\" needs \"api\" 2");
+    }
+}
+
+Command ReadCommand(const json& entry, const FileSource& files, bool hasProgram) {
     if (!entry.is_object()) {
         throw PluginError("Each command has to be an object");
     }
@@ -209,18 +282,25 @@ Command ReadCommand(const json& entry, const FileSource& files) {
     const std::string where = "Command " + command.id;
     command.title = Line(entry, "title", kLongestLabel, true, where);
     command.tip = Line(entry, "tip", kLongestText, false, where);
-    command.scriptFile = FileName(entry, "script", ".js", true, where);
+    command.group = Line(entry, "group", kLongestLabel, false, where);
+    if (hasProgram) {
+        command.place = ReadPlace(entry, where);
+        if (entry.contains("script")) {
+            throw PluginError(where + ": an add-on has either a \"program\" or scripts");
+        }
+    } else {
+        if (entry.contains("where")) {
+            throw PluginError(where + ": scripts work on parts, so \"where\" is only for add-ons with a \"program\"");
+        }
+        command.scriptFile = FileName(entry, "script", ".js", true, where);
+    }
     command.iconFile = FileName(entry, "icon", ".png", false, where);
     if (entry.contains("fields")) {
-        std::set<std::string> names;
-        for (const auto& each : List(entry, "fields", 0, kMostFields, where)) {
-            command.fields.push_back(ReadField(each, where));
-            if (!names.insert(command.fields.back().name).second) {
-                throw PluginError(where + " has two fields called " + command.fields.back().name);
-            }
-        }
+        command.fields = Fields(entry, where);
     }
-    command.script = Content(files, command.scriptFile, kLargestScript);
+    if (!hasProgram) {
+        command.script = Content(files, command.scriptFile, kLargestScript);
+    }
     if (!command.iconFile.empty()) {
         command.icon = Content(files, command.iconFile, kLargestIcon);
         constexpr std::string_view kPng = "\x89PNG\r\n\x1a\n";
@@ -233,27 +313,28 @@ Command ReadCommand(const json& entry, const FileSource& files) {
 
 Plugin Read(const FileSource& files) {
     Plugin plugin;
-    plugin.manifest = Content(files, "plugin.json", kLargestManifest);
+    plugin.manifest = Content(files, kManifestFile, kLargestManifest);
     const auto root = package::IsTooDeep(plugin.manifest) ? json() : json::parse(plugin.manifest, nullptr, false);
     if (!root.is_object()) {
-        throw PluginError("plugin.json is not valid JSON");
+        throw PluginError("addon.json is not valid JSON");
     }
-    const std::string where = "plugin.json";
+    const std::string where = "addon.json";
     const json& api = Member(root, "api", where);
     if (!api.is_number_integer() || api < 1) {
-        throw PluginError(where + ": \"api\" has to be 1");
+        throw PluginError(where + ": \"api\" has to be 1 or 2");
     }
     if (api > kApi) {
-        throw PluginError("This plugin needs a newer version of SPARK3D");
+        throw PluginError("This add-on needs a newer version of SPARK3D");
     }
     plugin.id = Id(root, where);
     plugin.name = Line(root, "name", kLongestLabel, true, where);
     plugin.version = Line(root, "version", kLongestName, true, where);
     plugin.author = Line(root, "author", kLongestLabel, false, where);
     plugin.description = Line(root, "description", kLongestText, false, where);
+    ReadProgram(plugin, root, where);
     std::set<std::string> ids;
     for (const auto& each : List(root, "commands", 1, kMostCommands, where)) {
-        plugin.commands.push_back(ReadCommand(each, files));
+        plugin.commands.push_back(ReadCommand(each, files, plugin.HasProgram()));
         if (!ids.insert(plugin.commands.back().id).second) {
             throw PluginError("There are two commands called " + plugin.commands.back().id);
         }
@@ -268,13 +349,55 @@ bool IsId(std::string_view text) {
            std::all_of(text.begin(), text.end(), [](char c) { return (c >= 'a' && c <= 'z') || IsDigit(c) || c == '-' || c == '_'; });
 }
 
+kernel::Result<std::vector<Field>> ReadFields(const std::string& list) {
+    using Out = kernel::Result<std::vector<Field>>;
+    if (list.size() > kLargestManifest || package::IsTooDeep(list)) {
+        return Out::Failure("The fields are too large");
+    }
+    try {
+        return Out::Success(Fields(json{{"fields", json::parse(list)}}, "The question"));
+    } catch (const std::exception& problem) { // Of the fields or of the JSON
+        return Out::Failure(problem.what());
+    }
+}
+
+bool IsInnerFile(std::string_view name) {
+    constexpr std::size_t kLongestPath = 200;
+    constexpr std::string_view kForbidden = "\\:*?\"<>|"; // On Windows
+    if (name.empty() || name.size() > kLongestPath) {
+        return false;
+    }
+    for (std::size_t start = 0; start <= name.size();) {
+        const std::size_t end = std::min(name.find('/', start), name.size());
+        const std::string_view part = name.substr(start, end - start);
+        // Windows drops dots and spaces at the end, and "." and ".." lead elsewhere.
+        if (part.empty() || part.back() == '.' || part.back() == ' ' || IsDeviceName(part) ||
+            std::any_of(part.begin(), part.end(), [&](char c) { return static_cast<unsigned char>(c) < ' ' || c == 127 || kForbidden.find(c) != kForbidden.npos; })) {
+            return false;
+        }
+        start = end + 1;
+    }
+    return true;
+}
+
+const std::string& Plugin::Program() const {
+#if defined(_WIN32)
+    return windowsProgram;
+#elif defined(__linux__) && !defined(__ANDROID__)
+    return linuxProgram;
+#else
+    static const std::string none;
+    return none;
+#endif
+}
+
 kernel::Result<Plugin> ReadPlugin(const FileSource& files) {
     try {
         return kernel::Result<Plugin>::Success(Read(files));
     } catch (const PluginError& problem) {
         return kernel::Result<Plugin>::Failure(problem.what());
     } catch (const json::exception& problem) { // Such as a text that is not UTF-8
-        return kernel::Result<Plugin>::Failure(std::string("plugin.json cannot be read: ") + problem.what());
+        return kernel::Result<Plugin>::Failure(std::string("addon.json cannot be read: ") + problem.what());
     }
 }
 

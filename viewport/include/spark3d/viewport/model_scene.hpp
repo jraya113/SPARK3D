@@ -133,6 +133,10 @@ public:
     void SetGuides(const Guides& guides);
     /// Draws these in place of the earlier ones. A section cuts them too.
     void SetPointClouds(const std::vector<PointCloudGeometry>& clouds);
+    /// Draws these beside the bodies, in place of the earlier ones. A section cuts them too.
+    void SetColoredParts(const ColoredParts& parts);
+    /// The ID of the colored part at a point given in pixels from the bottom left. Empty for none.
+    [[nodiscard]] std::string ColoredPartAt(double x, double y) const;
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
     /// Where the grid of the Paper style lies: on the plane of an open sketch, or else at the bottom.

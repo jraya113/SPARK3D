@@ -4,6 +4,7 @@
 #include "simulation.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -1228,7 +1229,7 @@ void Simulation::OnMeshSettings() {
         if (holes) {
             study->leftOutHoles = holes->value();
         }
-        Store(std::move(*study), 0, chosen > 0.0 ? tr("The elements will be about %1 mm large.").arg(Text(simulation::NumberText(chosen)))
+        Store(std::move(*study), 0, chosen > 0.0 ? tr("The elements will be about %1 large.").arg(viewport::LengthText(chosen, workspace_.Unit()))
                                                  : tr("SPARK3D chooses the element size."));
     }
 }

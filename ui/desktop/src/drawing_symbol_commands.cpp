@@ -10,6 +10,7 @@
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/project_properties.hpp"
 #include "spark3d/drawing/template.hpp"
+#include "spark3d/viewport/measurement.hpp"
 #include "value_box.hpp"
 
 #include <QCheckBox>
@@ -275,7 +276,7 @@ void DesktopWorkspace::OnOwnSymbol() {
         return;
     }
     if (const auto& sheet = drawingCanvas_->CurrentSheet(); read.value.block.width > sheet.width || read.value.block.height > sheet.height) {
-        Refuse(tr("The symbol is %1 x %2 mm. That is larger than the sheet.").arg(read.value.block.width, 0, 'f', 0).arg(read.value.block.height, 0, 'f', 0));
+        Refuse(tr("The symbol is %1 x %2. That is larger than the sheet.").arg(viewport::LengthText(read.value.block.width, Unit(), 0), viewport::LengthText(read.value.block.height, Unit(), 0)));
         return;
     }
     MakeOwnSymbol(std::move(read.value.block));

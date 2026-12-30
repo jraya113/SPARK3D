@@ -1,0 +1,104 @@
+add_library(spark3d_bim STATIC
+    include/spark3d/bim/bim_types.hpp
+    include/spark3d/bim/ifc_document.hpp
+    include/spark3d/bim/spark3d_engine_bridges.hpp
+    include/spark3d/bim/scene_model.hpp
+    include/spark3d/bim/analysis_adapters.hpp
+    include/spark3d/bim/authoring.hpp
+    include/spark3d/bim/auto_classifier.hpp
+    include/spark3d/bim/drawing_2d.hpp
+    include/spark3d/bim/dxf_exporter.hpp
+    include/spark3d/bim/sheet_annotations.hpp
+    include/spark3d/bim/sheet_composer.hpp
+    include/spark3d/bim/model_audit.hpp
+    include/spark3d/bim/project_report.hpp
+    include/spark3d/bim/project_sidecar.hpp
+    include/spark3d/bim/model_diff.hpp
+    include/spark3d/bim/mcp_server.hpp
+    include/spark3d/bim/bim_constraints.hpp
+    include/spark3d/bim/building_systems.hpp
+    include/spark3d/bim/code_compliance.hpp
+    include/spark3d/bim/constraint_solver.hpp
+    include/spark3d/bim/content_catalog.hpp
+    include/spark3d/bim/engineering_advanced.hpp
+    include/spark3d/bim/export_formats.hpp
+    include/spark3d/bim/family_editor.hpp
+    include/spark3d/bim/gltf_exporter.hpp
+    include/spark3d/bim/mesh_reports.hpp
+    include/spark3d/bim/mep_routing.hpp
+    include/spark3d/bim/solid_primitives.hpp
+    include/spark3d/bim/visualization.hpp
+    include/spark3d/bim/worksets.hpp
+    include/spark3d/bim/worksharing_sync.hpp
+    include/spark3d/bim/engineering_checks.hpp
+    include/spark3d/bim/addon_interface.hpp
+    include/spark3d/bim/advanced_geometry.hpp
+    include/spark3d/bim/spark3d_addon_adapter.hpp
+    include/spark3d/bim/spatial_index.hpp
+    include/spark3d/bim/structural_detailing.hpp
+    include/spark3d/bim/element_shape.hpp
+    src/element_shape.cpp
+    src/ifc_document.cpp
+    src/ifc_file.hpp
+    src/ifc_profiles.cpp
+    src/ifc_reader.cpp
+    src/ifc_shapes.cpp
+    src/ifc_shapes.hpp
+    src/ifc_writer.cpp
+    include/spark3d/bim/plain_text.hpp
+    src/plain_text.cpp
+    src/polygon.cpp
+    src/polygon.hpp
+    src/step_file.cpp
+    src/step_file.hpp
+    src/scene_model.cpp
+    src/analysis_adapters.cpp
+    src/authoring.cpp
+    src/building_edit.cpp
+    src/building_requests.cpp
+    src/auto_classifier.cpp
+    src/drawing_2d.cpp
+    src/dxf_exporter.cpp
+    src/sheet_annotations.cpp
+    src/sheet_composer.cpp
+    src/sheet_list.cpp
+    src/model_audit.cpp
+    src/project_report.cpp
+    src/project_sidecar.cpp
+    src/model_diff.cpp
+    src/mcp_server.cpp
+    src/bim_constraints.cpp
+    src/building_systems.cpp
+    src/code_compliance.cpp
+    src/constraint_solver.cpp
+    src/content_catalog.cpp
+    src/engineering_advanced.cpp
+    src/export_formats.cpp
+    src/family_editor.cpp
+    src/gltf_exporter.cpp
+    src/mesh_reports.cpp
+    src/mep_routing.cpp
+    src/solid_primitives.cpp
+    src/visualization.cpp
+    src/worksets.cpp
+    src/worksharing_sync.cpp
+    src/engineering_checks.cpp
+    src/advanced_geometry.cpp
+    src/spatial_index.cpp
+    src/structural_detailing.cpp
+)
+add_library(spark3d::bim ALIAS spark3d_bim)
+
+target_include_directories(spark3d_bim
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_libraries(spark3d_bim
+    PUBLIC
+        spark3d_compile_options
+    PRIVATE
+        nlohmann_json::nlohmann_json
+)
+
+target_compile_features(spark3d_bim PUBLIC cxx_std_20)

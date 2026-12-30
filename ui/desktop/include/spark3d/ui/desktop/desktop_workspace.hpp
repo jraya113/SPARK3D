@@ -108,6 +108,7 @@ class ViewCubeWidget;
 class MarkingMenuWidget;
 class ParameterDialog;
 class ValueBox;
+class FormulaReader;
 class SketchCanvas;
 struct PickField;
 struct RibbonItem;
@@ -1240,7 +1241,7 @@ private:
     /// Asks for a text. `place` returns the anchor of a new one; null changes `textId` instead.
     void OnSketchText(int textId, const std::function<int()>& place);
     /// For number fields that take formulas with the parameters of the document.
-    [[nodiscard]] std::function<std::optional<double>(const QString&)> FormulaEvaluator() const;
+    [[nodiscard]] FormulaReader FormulaEvaluator() const;
     /// Like EvaluateFormula of the document, and also with the dimensions of the open sketch.
     [[nodiscard]] kernel::Result<double> EvaluateInOpenSketch(const std::string& formula) const;
     /// Hands the parameters of the document to the open sketch, whose dimensions follow them.
@@ -1475,7 +1476,11 @@ private:
     friend class Aircraft;    // The Aircraft tab
     friend class VoiceControl; // Spoken commands
     friend class SpokenQuestions;
-    friend class PluginController; // The Plugins tab
+    friend class PluginController; // The Addons tab
+    friend class AddonHost;        // Add-ons with a program of their own
+    friend class MachiningController; // The CAM tab
+    friend class BuildingController; // The Building tab
+    friend class CustomPartsWindow;   // The user's parts in the Content Center
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

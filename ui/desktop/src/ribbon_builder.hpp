@@ -73,10 +73,8 @@ public:
     [[nodiscard]] int FoldedPanels() const;
     /// The panel after all others that the user has filled. One without buttons takes it away.
     void SetOwnPanel(const RibbonGroup& group);
-    /// Replaces all panels, also the one that the user has filled.
-    void SetPanels(const std::vector<RibbonGroup>& groups);
-    /// Nothing but what the user has put here
-    [[nodiscard]] bool IsEmpty() const { return panels_.size() == (hasOwnPanel_ ? 1U : 0U); }
+    /// Replaces the panels after the first `kept` ones, also the one that the user has filled.
+    void SetPanels(const std::vector<RibbonGroup>& groups, std::size_t kept = 0);
     /// Before SetOwnPanel is called for the first time.
     void AddLastPanel(const RibbonGroup& group) { AddPanel(group); }
     /// Asked before a button of this tab runs its command. False stops it.
@@ -84,6 +82,10 @@ public:
     /// Hides the panels and buttons that `shows` turns down. It is asked for each panel by its caption,
     /// then for the buttons by their object names. The panel that the user has filled always stays.
     void Withhold(const std::function<bool(const QString& panel, const QString& command)>& shows);
+
+    /// Puts a control of this page in its final place at once, so that a list can open beside it. When its panel is
+    /// folded, this opens the panel and returns the window of it, which the caller hides again.
+    QWidget* Uncover(const QWidget& control);
     [[nodiscard]] bool MayRun() const { return !mayRun_ || mayRun_(); }
 
 protected:

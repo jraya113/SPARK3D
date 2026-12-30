@@ -303,6 +303,7 @@
         <file>svg/edit-in-place.svg</file>
         <file>svg/make-components.svg</file>
         <file>svg/save-feature.svg</file>
+        <file>svg/custom-parts.svg</file>
         <file>svg/insert-feature.svg</file>
         <file>svg/make-part.svg</file>
         <file>svg/show-assembly.svg</file>
@@ -494,6 +495,34 @@
         <file>svg/rocket-fins.svg</file>
         <file>svg/side-boosters.svg</file>
         <file>svg/rocket-flight.svg</file>
+        <file>svg/mill-setup.svg</file>
+        <file>svg/cut-sheets.svg</file>
+        <file>svg/building.svg</file>
+        <file>svg/open-building.svg</file>
+        <file>svg/save-building.svg</file>
+        <file>svg/building-level.svg</file>
+        <file>svg/building-wall.svg</file>
+        <file>svg/building-opening.svg</file>
+        <file>svg/building-floor.svg</file>
+        <file>svg/building-column.svg</file>
+        <file>svg/building-beam.svg</file>
+        <file>svg/building-stair.svg</file>
+        <file>svg/building-duct.svg</file>
+        <file>svg/building-show.svg</file>
+        <file>svg/building-collisions.svg</file>
+        <file>svg/building-schedules.svg</file>
+        <file>svg/building-check.svg</file>
+        <file>svg/building-copy.svg</file>
+        <file>svg/building-edit.svg</file>
+        <file>svg/building-stress.svg</file>
+        <file>svg/cam-machine.svg</file>
+        <file>svg/tool-table.svg</file>
+        <file>svg/mill-roughing.svg</file>
+        <file>svg/mill-waterline.svg</file>
+        <file>svg/mill-raster.svg</file>
+        <file>svg/cutting-values.svg</file>
+        <file>svg/simulate-program.svg</file>
+        <file>svg/save-program.svg</file>
         <file>svg/rocket-transition.svg</file>
         <file>svg/rotate.svg</file>
         <file>svg/forms.svg</file>

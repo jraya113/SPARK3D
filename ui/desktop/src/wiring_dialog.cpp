@@ -2,6 +2,7 @@
 
 #include "file_dialogs.hpp"
 #include "picked_file.hpp"
+#include "value_box.hpp"
 
 #include "spark3d/generators/routes.hpp"
 
@@ -57,8 +58,9 @@ WiringDialog::WiringDialog(
     const std::map<std::string, kernel::Plane3>& places,
     std::vector<document::HarnessWireInfo> cables,
     std::vector<electronics::Wire> wires,
+    document::LengthUnit unit,
     QWidget* parent)
-    : QDialog(parent), devices_(devices), cables_(std::move(cables)) {
+    : QDialog(parent), devices_(devices), cables_(std::move(cables)), unit_(unit) {
     setObjectName(QStringLiteral("wiringDialog"));
     setWindowTitle(tr("Wiring"));
     resize(980, 480);
@@ -219,10 +221,10 @@ void WiringDialog::AddRow(const electronics::Wire& wire) {
     area->setCurrentIndex(area->findData(wire.area));
     table_->setCellWidget(row, kArea, area);
 
-    auto* length = new QDoubleSpinBox(table_);
+    auto* length = new ValueBox({}, table_);
     length->setRange(1.0, 1e6);
     length->setDecimals(1);
-    length->setSuffix(tr(" mm"));
+    length->ShowAsLength(unit_);
     length->setValue(wire.meters * 1000.0);
     table_->setCellWidget(row, kLength, length);
     ShowCable(row);

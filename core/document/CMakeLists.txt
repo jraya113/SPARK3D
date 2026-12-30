@@ -45,6 +45,7 @@ add_library(spark3d_document STATIC
     src/noted_threads.cpp
     src/component_copy.cpp
     src/curve_equation.cpp
+    src/custom_parts.cpp
     src/document_changes.cpp
     src/document_file.cpp
     src/document_text.cpp
@@ -72,6 +73,10 @@ add_library(spark3d_document STATIC
     src/generated_features.cpp
     src/hole_place.cpp
     src/imported_body.cpp
+    src/length_formula.cpp
+    src/length_formula.hpp
+    src/length_tokens.cpp
+    src/length_tokens.hpp
     src/length_unit.cpp
     src/linked_file.cpp
     src/wire_list.cpp
@@ -115,6 +120,8 @@ add_library(spark3d_document STATIC
     src/presentation_file.cpp
     src/sheet_file.cpp
     src/input_form.cpp
+    src/parameter_counts.cpp
+    src/parameter_counts.hpp
     src/parameter_notes.cpp
     src/project_properties.cpp
 )
@@ -151,6 +158,7 @@ target_link_libraries(spark3d_document
         spark3d_compile_options
         spark3d::kernel
         spark3d::generators
+        spark3d::materials
         spark3d::assembly
         spark3d::connect_faces
         spark3d::freeform

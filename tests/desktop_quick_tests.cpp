@@ -37,6 +37,26 @@ protected:
 
     void Type(const char* text) { workspace.findChild<QLineEdit*>(QStringLiteral("commandSearch"))->setText(QString::fromLatin1(text)); }
     void Press(int key) { QTest::keyClick(workspace.findChild<QLineEdit*>(QStringLiteral("commandSearch")), static_cast<Qt::Key>(key)); }
+    /// Chooses Shadows from the search, and closes its list with Esc. Returns where the list was, below the button.
+    QPoint ShadowsFromSearch() {
+        const auto& button = *workspace.findChild<QToolButton*>(QStringLiteral("shadowsButton"));
+        QPoint place(-10000, -10000);
+        QTimer watch; // The list runs its own event loop until it is closed.
+        QObject::connect(&watch, &QTimer::timeout, &workspace, [&]() {
+            if (button.menu()->isVisible()) {
+                watch.stop();
+                place = button.menu()->pos() - button.mapToGlobal(QPoint(0, button.height()));
+                EXPECT_TRUE(button.isVisible());
+                QTest::keyClick(button.menu(), Qt::Key_Escape);
+            }
+        });
+        watch.start(5);
+        Type("shadows");
+        EXPECT_EQ(FirstFound(), QStringLiteral("Shadows"));
+        Press(Qt::Key_Return);
+        QApplication::processEvents();
+        return place;
+    }
     [[nodiscard]] QTreeWidget* List() { return workspace.findChild<QTreeWidget*>(QStringLiteral("commandSearchList")); }
     [[nodiscard]] QString FirstFound() { return List()->topLevelItem(0)->text(0); }
 
@@ -130,7 +150,7 @@ TEST_F(DesktopQuickTest, EveryCommandWithOtherWordsExists) {
 
 TEST_F(DesktopQuickTest, SearchFollowsCommandsThatComeAndGo) {
     using namespace spark3d::ui::desktop;
-    const CatalogCommand drill{"plugin.holes.drill", "Bolt Circle", "Plugins", "hole", CommandPlace::Model, {}};
+    const CatalogCommand drill{"plugin.holes.drill", "Bolt Circle", "Addons", "hole", CommandPlace::Model, {}};
     CommandCatalog catalog;
     QWidget window;
     QLineEdit field(&window);
@@ -190,6 +210,41 @@ TEST_F(DesktopQuickTest, EnterRepeatsAButtonOfTheRibbon) {
     auto* button = workspace.findChild<QToolButton*>(QStringLiteral("sheetDefaultsButton")); // Not in the command registry
     emit button->pressed(); // click() of a hidden button does not always say so
     EXPECT_FALSE(TitleOpenedBy([this]() { KeyInView(Qt::Key_Return); }).isEmpty()) << status;
+}
+
+TEST_F(DesktopQuickTest, ListFromTheSearchOpensAtItsButton) {
+    const auto* button = workspace.findChild<QToolButton*>(QStringLiteral("shadowsButton"));
+    ASSERT_FALSE(button->isVisible()) << "its tab has not been shown yet";
+    for (int i = 0; i < 2; ++i) {
+        const QPoint place = ShadowsFromSearch();
+        EXPECT_LE(place.manhattanLength(), 4) << place.x() << ", " << place.y();
+        EXPECT_GT(button->mapTo(&workspace, QPoint()).x(), 0);
+    }
+}
+
+TEST_F(DesktopQuickTest, ListFromTheSearchOpensAtItsButtonInAFoldedPanel) {
+    workspace.resize(700, 800);
+    QApplication::processEvents();
+    const QPoint place = ShadowsFromSearch();
+    EXPECT_LE(place.manhattanLength(), 4) << place.x() << ", " << place.y();
+    EXPECT_FALSE(workspace.findChild<QToolButton*>(QStringLiteral("shadowsButton"))->isVisible()) << "folded again";
+    EXPECT_EQ(QApplication::activePopupWidget(), nullptr);
+}
+
+// The windows of the tests cannot hold the mouse as those of Windows do, so this looks at what Qt goes by.
+TEST_F(DesktopQuickTest, AKeyThatClosesAListLeavesNoClickBehind) {
+    auto* menu = workspace.findChild<QToolButton*>(QStringLiteral("workspaceButton"))->menu();
+    menu->popup(workspace.mapToGlobal(QPoint(50, 50)));
+    EXPECT_FALSE(menu->testAttribute(Qt::WA_NoMouseReplay));
+    QTest::mouseMove(menu, QPoint(5, 5));
+    EXPECT_FALSE(menu->testAttribute(Qt::WA_NoMouseReplay)) << "a click beside it still reaches what lies below";
+    QTest::keyClick(menu, Qt::Key_Escape);
+    EXPECT_FALSE(menu->isVisible());
+    EXPECT_TRUE(menu->testAttribute(Qt::WA_NoMouseReplay));
+    menu->popup(workspace.mapToGlobal(QPoint(50, 50)));
+    QTest::mouseMove(menu, QPoint(6, 6));
+    EXPECT_FALSE(menu->testAttribute(Qt::WA_NoMouseReplay)) << "the mouse takes it back";
+    menu->close();
 }
 
 TEST_F(DesktopQuickTest, StatusBarShowsSizes) {

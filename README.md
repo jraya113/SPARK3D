@@ -35,6 +35,8 @@ Download the file for your computer from the [Releases](https://github.com/jraya
   /sketch           2D/3D constraint solver adapter
   /document         OCAF / parametric feature tree & undo/redo
   /io               STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF
+  /bim              Buildings: levels, walls and ducts, IFC files, collisions, schedules and sheets
+  /bim_engines      Connects buildings with plans from DXF and DWG, PDF, Open CASCADE and CalculiX
   /meshedit         Joins, cuts, hollows, smooths and repairs meshes
   /meshing          Gmsh C++ bridge
   /solvers          Out-of-process CalculiX & OpenFOAM runners
@@ -60,7 +62,7 @@ The iPad app is described in [ios/README.md](ios/README.md).
 
 ## License
 
-SPARK3D is licensed under the [GNU General Public License, version 3](LICENSE). The libraries and tools it uses keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+SPARK3D is licensed under the [GNU General Public License, version 3](LICENSE). The files for authors of add-ons in `addon-kit` are under the [MIT license](addon-kit/LICENSE) instead. The libraries and tools it uses keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Dependency Policy
 

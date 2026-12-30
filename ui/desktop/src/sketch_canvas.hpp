@@ -1,5 +1,6 @@
 #pragma once
 
+#include "formula_reader.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/sketch_sizes.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
@@ -169,7 +170,7 @@ public:
     }
     [[nodiscard]] const sketch::ShapeOptions& Polygon() const { return options_; }
     /// Works out what is typed while drawing, when it is not a plain number.
-    using Evaluator = std::function<std::optional<double>(const QString&)>;
+    using Evaluator = FormulaReader;
     void SetEvaluator(Evaluator evaluator) { evaluator_ = std::move(evaluator); }
     /// While `taker` is set, a panel asks for a size: every dimension shows its name, and a click on one gives the
     /// name to `taker`. `size` is the dimension that the panel changes, or 0 for a new one.

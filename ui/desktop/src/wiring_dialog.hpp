@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/cut_list.hpp"
 #include "spark3d/electronics/wiring.hpp"
 
@@ -27,6 +28,7 @@ public:
         const std::map<std::string, kernel::Plane3>& places,
         std::vector<document::HarnessWireInfo> cables,
         std::vector<electronics::Wire> wires,
+        document::LengthUnit unit,
         QWidget* parent);
 
     [[nodiscard]] const std::vector<electronics::Wire>& Wires() const { return wires_; }
@@ -55,6 +57,7 @@ private:
     std::vector<document::HarnessWireInfo> cables_;
     std::vector<electronics::Wire> wires_; // One for each row
     std::vector<End> ends_;
+    document::LengthUnit unit_;
     QStringList endNames_;
     QStringList connectorNames_;
     QTableWidget* table_;

@@ -213,7 +213,7 @@ std::optional<double> ValueBox::EvaluateLength(const QString& typed) const {
             }
         }
     }
-    const auto length = evaluator_ ? document::ParseLength(typed.toStdString(), *unit_) : std::nullopt;
+    const auto length = evaluator_ ? document::ParseLength(typed.toStdString(), *unit_, evaluator_.KindOf()) : std::nullopt;
     if (!length) {
         return std::nullopt;
     }
@@ -250,14 +250,10 @@ QString ValueBox::Formula() const {
 }
 
 void ValueBox::SetFormula(const QString& formula) {
-    if (unit_ == document::LengthUnit::Inch) {
-        // The formula gives millimeters. Without a parameter, it would now be read as inches.
-        const auto length = document::ParseLength(formula.toStdString(), *unit_);
-        if (!length || !length->isLinked) {
-            return;
-        }
+    if (unit_ == document::LengthUnit::Inch && !evaluator_.Shown(formula, *unit_)) {
+        return; // Without a parameter, it is just a number.
     }
-    if (const auto value = Evaluate(formula)) {
+    if (const auto value = evaluator_ ? evaluator_(formula) : std::nullopt) {
         // The value may be the same as before, and then setValue does not write the text.
         setValue(*value);
         formula_ = formula;
@@ -306,7 +302,11 @@ QString ValueBox::textFromValue(double value) const {
     if (!formula_.isEmpty() && evaluator_) {
         const auto now = evaluator_(formula_);
         if (now && std::abs(*now - value) <= std::pow(10.0, -decimals())) {
-            return formula_ + QStringLiteral(" = ") + number;
+            const auto shown = unit_ ? evaluator_.Shown(formula_, *unit_) : std::optional(formula_);
+            if (!shown && unit_ == document::LengthUnit::Inch) {
+                return number; // The formula would be read as another size.
+            }
+            return shown.value_or(formula_) + QStringLiteral(" = ") + number;
         }
         // Keep the formula. Qt also asks for the text of the limits, to find the width of the field.
     }

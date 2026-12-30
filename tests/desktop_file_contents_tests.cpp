@@ -197,13 +197,15 @@ TEST_F(DesktopFileContentsTest, TheWindowListsAndChangesWhatIsInTheFile) {
         window.findChild<QPushButton*>(QStringLiteral("renameContained"))->click();
         EXPECT_FALSE(table.findItems(QStringLiteral("lid"), Qt::MatchExactly).isEmpty()) << Note(window);
 
-        Choose(window, QStringLiteral("lid"));
-        Answer(QMessageBox::Yes);
+        Choose(window, QStringLiteral("lid")); // It is in use, so there is no question to answer.
         window.findChild<QPushButton*>(QStringLiteral("deleteContained"))->click();
         EXPECT_NE(Note(window).find("used by pump"), std::string::npos) << Note(window);
     });
     EXPECT_FALSE(workspace.IsModified());
     EXPECT_TRUE(session.ListFeatures()[1].componentFile.ends_with("/parts/lid.SPARK")) << "the open assembly follows";
+    EXPECT_EQ(session.ListFeatures()[1].name, "lid:1");
+    EXPECT_EQ(session.ListBodies()[1].name, "lid:1");
+    EXPECT_NE(Row("lid:1"), nullptr) << "and so does its tree";
     EXPECT_NEAR(SavedVolume(At("pump.SPARK")), 5000.0, 1e-6);
 }
 

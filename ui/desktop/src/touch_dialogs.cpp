@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/touch_dialogs.hpp"
 
+#include "choice_search.hpp"
 #include "theme.hpp"
 
 #include <QAbstractItemView>
@@ -20,6 +21,7 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -27,6 +29,8 @@ namespace spark3d::ui::desktop {
 namespace {
 
 constexpr int kFrame = 2;
+/// Until Android's keyboard is closed, as in text_input_pause.cpp
+constexpr std::chrono::milliseconds kUntilClosed{700};
 
 /// Lies over a dialog, so that no kind of dialog has to know about it.
 class DialogFrame final : public QWidget {
@@ -77,6 +81,26 @@ void HideCursorMark(const QWidget* touched) {
     auto* method = QGuiApplication::inputMethod();
     method->reset();                         // Forgets the mark
     method->update(Qt::ImCursorRectangle); // Draws what is left of it
+}
+
+/// Opens the list of a choice after this touch has ended for everyone. A list of its own is a window, and Android's
+/// keyboard must not ask for the text while one opens, or Qt ends the program. So the keyboard goes away first.
+void OpenSoon(QComboBox& choice) {
+    QTimer::singleShot(0, &choice, [&choice]() {
+        if (!choice.isVisible() || OpenInPanel(choice)) {
+            return;
+        }
+        auto* method = QGuiApplication::inputMethod();
+        const bool isTyping = method->isVisible();
+        if (isTyping) {
+            method->hide();
+        }
+        QTimer::singleShot(isTyping ? kUntilClosed : std::chrono::milliseconds{0}, &choice, [&choice]() {
+            if (choice.isVisible() && !choice.view()->isVisible()) {
+                choice.showPopup();
+            }
+        });
+    });
 }
 
 void MakeRoom(QWidget* dialog) {
@@ -181,12 +205,7 @@ bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
             pressed_ = nullptr;
             if (list->isEnabled() && list->rect().contains(static_cast<QMouseEvent*>(event)->position().toPoint())) {
                 list->setFocus(Qt::MouseFocusReason);
-                // After this touch has ended for everyone
-                QTimer::singleShot(0, list, [list]() {
-                    if (list->isVisible() && !list->view()->isVisible()) {
-                        list->showPopup();
-                    }
-                });
+                OpenSoon(*list);
             }
             return true;
         }

@@ -3,6 +3,7 @@
 #include "document_address.hpp"
 #include "file_dialogs.hpp"
 #include "parameter_dialog.hpp"
+#include "parameter_units.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
 #include "spark3d/ui/files/picked_address.hpp"
@@ -166,8 +167,10 @@ bool DesktopWorkspace::UpdateFromSheet() {
     }
     emit DocumentMutated();
     QStringList values;
+    const ParameterUnits units(session_);
     for (const auto& parameter : changed) {
-        values << QString::fromStdString(parameter.name + " = " + parameter.expression);
+        values << QString::fromStdString(parameter.name) + QStringLiteral(" = ") +
+                      units.Shown(parameter.expression, units.KindOf(parameter.name));
     }
     constexpr qsizetype kShown = 4;
     const auto more = values.size() - kShown;

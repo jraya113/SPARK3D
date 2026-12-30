@@ -28,7 +28,7 @@ This document defines mandatory rules for all human and AI contributors working 
 Enforce a strictly unidirectional dependency architecture:
 
 - **`/core` MUST compile with zero Qt headers.** Any `#include <Q...>` (other than OCCT `Quantity_*`), `Qt6::*` linkage, or UI/rendering dependency inside `/core` is strictly prohibited.
-- **Zero-OCCT core modules**: `/core/process`, `/core/package`, `/core/meshedit`, and `/core/scan` MUST NOT include any OCCT headers (`TopoDS*`, `BRep*`, `gp_*`, `Geom*`, `Standard_*`, `TopExp*`, `TopAbs*`, `Poly_*`).
+- **Zero-OCCT core modules**: `/core/process`, `/core/package`, `/core/machining`, `/core/meshedit`, and `/core/scan` MUST NOT include any OCCT headers (`TopoDS*`, `BRep*`, `gp_*`, `Geom*`, `Standard_*`, `TopExp*`, `TopAbs*`, `Poly_*`).
 - **Headless path tracer**: `/viewport/render` depends on `/core` only — zero VTK, Qt, or `/ui` headers.
 - **Viewport isolation**: `/viewport` depends on `/core`, VTK, OCCT IVtk, and Qt for its own widgets — NEVER on `/ui/*`.
 - **UI isolation from OCCT**: `/ui/*` MUST NOT include direct OCCT headers (`TopoDS*`, `BRep*`, `gp_*`, `Geom*`, `AIS_*`, `V3d_*`). All geometry and document operations go through `/core` interfaces (e.g., `ICommandSession`, `KernelAdapter`, domain engines) and `/viewport`.
@@ -111,6 +111,9 @@ When refactoring existing code:
 | `/core/package` | ZIP container of SPARK3D files with one or several documents (`FILE_FORMAT.md`), addresses of documents inside a file (`documents.hpp`), revisions, safe saving, safe whole numbers from JSON (`json_numbers.hpp`) | Headless; zero Qt and OCCT headers |
 | `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/kernel` | Open CASCADE (OCCT) adapter & B-Rep modeling operations | Headless; zero Qt headers |
+| `/core/bim` | Buildings (BIM): the model, IFC2x3/IFC4/IFC4.3 reading and IFC4 writing, editing, collisions, schedules, checks, and sheets | Headless; zero Qt, zero third-party libraries except nlohmann_json |
+| `/core/bim_engines` | Connects buildings with DXF/DWG plans, PDF sheets, OCCT, libslvs, and CalculiX; the program `spark3d-bim` for the command line | Headless; zero Qt headers |
+| `/core/machining` | Milling and flat cutting: toolpaths, nesting, G-code programs, and the simulator that reads each program back | Headless; zero Qt and OCCT headers |
 | `/core/meshedit` | Mesh booleans, hollowing, smoothing, repair, and sections | Headless; zero Qt and OCCT headers |
 | `/core/freeform` | Subdivision / cage editing and freeform sections | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D sketch editor & SolveSpace (`libslvs`) constraint solver adapter | Headless; zero Qt headers |
@@ -148,12 +151,13 @@ When refactoring existing code:
 | `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface; zero Qt headers |
 | `/services/automation` | Design rules and parametric trade-study sweeps (`ICommandSession`) | Clean interface; zero Qt headers |
 | `/services/scripting` | JavaScript part-modeling runner backed by `ModelApi` | Qt QJSEngine adapter; no `/core` leakage |
-| `/services/plugins` | Reads, checks and keeps plugins: commands with questions as data and a script | Clean interface; zero Qt headers |
+| `/services/plugins` | Reads, checks and keeps add-ons (called plugins in the code): commands with questions as data, and scripts or a program of their own | Clean interface; zero Qt headers |
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface; zero Qt headers |
 | `/services/motors` | Rocket motor lookup on ThrustCurve.org | Clean interface boundary |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
 | `/services/pdm` | Spark Vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
+| `/addon-kit` | What people need to write an add-on that is a program of its own: the messages (`README.md`), a C++ and a Python part, and a sample of each. SPARK3D starts the program in `AddonProcess` and answers it in `AddonHost` (`ui/desktop`) | Nothing but the standard libraries of C++ and Python; MIT license, so no code from other parts of SPARK3D |
 | `/designs` | Starter aircraft/drone designs with authors and licenses | Unchanged design files and `design.json` only |
 | `/android`, `/ios` | Mobile platform manifests, icons, and packaging glue | Platform wrappers only; no business logic |
 | `/packaging` | Windows & Linux installers and app icons | Built by `scripts/make_installer.py`; tools pinned |
@@ -167,7 +171,7 @@ When refactoring existing code:
 1. **No vendored or build artifacts**: Confirm zero upstream sources, binaries, archives, `build/`, `vcpkg_installed/`, or `toolchains/` are staged (`git status` / `git diff --staged`).
 2. **Boundary checks pass**: Run `python3 scripts/check_boundaries.py` (and `python3 tests/boundary_tests.py` when editing boundary rules) to confirm:
    - Zero Qt headers or `Qt6::*` linkage under `/core`.
-   - Zero OCCT headers in `/core/process`, `/core/package`, `/core/meshedit`, `/core/scan`, or `/ui`.
+   - Zero OCCT headers in `/core/process`, `/core/package`, `/core/machining`, `/core/meshedit`, `/core/scan`, or `/ui`.
    - Zero Qt or VTK headers in `/viewport/render`; zero `/ui` includes in `/viewport`; zero `/ui/desktop` includes in `/ui/tablet` or `/ui/phone`.
    - Zero Qt headers in `/services/mcp`, `/services/automation`, `/services/plugins`, or `/services/voice`.
 3. **Manifest hygiene**: Any dependency change is recorded strictly in `vcpkg.json` (with `builtin-baseline`), `tools-manifest.json`, or as an unaltered Git submodule in `/external`.

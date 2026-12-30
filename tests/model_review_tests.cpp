@@ -52,6 +52,25 @@ TEST_F(ModelReviewTest, TheSameModelHasNoChanges) {
     EXPECT_EQ(changes.bodies[0].kind, BodyChange::Kind::Same);
 }
 
+TEST_F(ModelReviewTest, ChangedSizesAreWrittenInInches) {
+    Box(25.4, 40, 20);
+    ASSERT_TRUE(session.SetGlobalParameter("depth", "25.4").ok);
+    const auto older = session.Copy();
+    auto box = session.ListFeatures().front();
+    box.parameters["dx"] = 50.8;
+    ASSERT_TRUE(session.UpdateFeature(box).ok);
+    ASSERT_TRUE(session.SetGlobalParameter("depth", "12.7").ok);
+    const auto texts = [](const VersionChanges& changes) {
+        std::map<std::string, std::string> out;
+        for (const auto& value : changes.values) {
+            out[value.value.empty() ? value.what : value.value] = value.before + " to " + value.after;
+        }
+        return out;
+    };
+    EXPECT_EQ(texts(CompareVersions(*older, session, LengthUnit::Inch)), (std::map<std::string, std::string>{{"depth", "1 in to 0.5 in"}, {"dx", "1 in to 2 in"}}));
+    EXPECT_EQ(texts(CompareVersions(*older, session)), (std::map<std::string, std::string>{{"depth", "25.4 to 12.7"}, {"dx", "25.4 to 50.8"}}));
+}
+
 TEST_F(ModelReviewTest, ChangedSizesAndBodiesAreFound) {
     const auto block = Box(60, 40, 20);
     const auto gone = Box(5, 5, 5, {200, 0, 0});

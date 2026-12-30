@@ -112,6 +112,26 @@ TEST(DamagedModelTest, MissingEntityIsAnError) {
     std::filesystem::remove_all(folder);
 }
 
+/// When another number was missing too, Open CASCADE sometimes searched for it without end.
+TEST(DamagedModelTest, StepWithARepeatedNumberIsAnError) {
+    const auto folder = std::filesystem::temp_directory_path() / "spark3d_damaged_numbers";
+    std::filesystem::create_directories(folder);
+    const std::string good = samples::Step(folder).at(0);
+    const std::size_t at = good.find(" = PCURVE('");
+    ASSERT_NE(at, std::string::npos);
+    const std::size_t start = good.rfind('#', at) + 1;
+    WriteBytes(folder / "damaged.step", std::string(good).replace(start, at - start, "1"));
+    const auto read = io::ReadExactFile(folder / "damaged.step");
+    EXPECT_FALSE(read.ok);
+    EXPECT_NE(read.error.find("same number"), std::string::npos) << read.error;
+
+    // The same number in a text or a comment is no fault.
+    WriteBytes(folder / "named.step", std::string(good).insert(at + 11, "Bolt; #1 = left").insert(start - 1, "/* #1 = '; */"));
+    const auto named = io::ReadExactFile(folder / "named.step");
+    EXPECT_TRUE(named.ok) << named.error;
+    std::filesystem::remove_all(folder);
+}
+
 TEST(DamagedModelTest, StepEdgeThatStandsForItselfIsAnError) {
     const auto folder = std::filesystem::temp_directory_path() / "spark3d_damaged_edge";
     std::filesystem::create_directories(folder);

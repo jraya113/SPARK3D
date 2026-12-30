@@ -31,6 +31,7 @@ add_library(spark3d_kernel STATIC
     src/print_shapes.cpp
     src/print_shapes.hpp
     src/teardrops.cpp
+    src/flat_outline.cpp
     src/lightening.cpp
     src/knurl.cpp
     src/print_joints.cpp

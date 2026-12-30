@@ -308,4 +308,22 @@ kernel::Result<std::vector<int>> FacesOfEdit(const ICommandSession& session, con
     return Out::Success(std::move(out));
 }
 
+std::string WhyFacesStay(const FeatureNode& feature, const std::vector<BodyRecord>& bodies) {
+    if (feature.type != FeatureType::DeleteFaces || feature.suppressed || feature.rolledBack) {
+        return {};
+    }
+    const auto body = std::find_if(bodies.begin(), bodies.end(), [&](const auto& b) { return b.id == feature.targetBodyId; });
+    const bool stays = body != bodies.end() && std::any_of(body->faces.begin(), body->faces.end(), [&](const auto& f) {
+        return std::find(feature.targetFaceIds.begin(), feature.targetFaceIds.end(), f.id) != feature.targetFaceIds.end();
+    });
+    if (!stays) {
+        return {};
+    }
+    return feature.targetFaceIds.size() == 1
+               ? "The body cannot close without this face, because the faces around it do not meet. To remove a "
+                 "pocket or a boss, select all of its faces"
+               : "The body cannot close without these faces, because the faces around them do not meet. To remove a "
+                 "pocket or a boss, select all of its faces";
+}
+
 } // namespace spark3d::document

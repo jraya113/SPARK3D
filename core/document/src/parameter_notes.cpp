@@ -1,5 +1,6 @@
 #include "spark3d/document/parameter_notes.hpp"
 
+#include "parameter_counts.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/document/space_sketch.hpp"
@@ -10,6 +11,7 @@
 #include <array>
 #include <cstdio>
 #include <set>
+#include <utility>
 
 namespace spark3d::document {
 
@@ -134,6 +136,13 @@ const char* LabelOf(SketchConstraintKind kind) {
     }
 }
 
+constexpr std::array kKindNames{std::pair{ValueKind::Length, "length"}, std::pair{ValueKind::Angle, "angle"}, std::pair{ValueKind::Number, "number"}};
+
+std::optional<ValueKind> KindNamed(const std::string& name) {
+    const auto found = std::find_if(kKindNames.begin(), kKindNames.end(), [&](const auto& each) { return each.second == name; });
+    return found == kKindNames.end() ? std::nullopt : std::optional(found->first);
+}
+
 bool Uses(std::string_view formula, std::string_view name) {
     return RenameInFormula(formula, name, "?") != formula;
 }
@@ -149,7 +158,7 @@ ParameterNotes ParseParameterNotes(std::string_view text) {
         const json all = json::parse(text);
         for (const auto& [name, j] : all.items()) {
             notes[name] = {j.value("comment", std::string()), j.value("key", false), j.value("exported", false),
-                           j.value("choices", std::vector<std::string>())};
+                           j.value("choices", std::vector<std::string>()), KindNamed(j.value("kind", std::string()))};
         }
         return notes;
     } catch (const json::exception&) {
@@ -175,6 +184,9 @@ std::string ParameterNotesText(const ParameterNotes& notes) {
         }
         if (!note.choices.empty()) {
             j["choices"] = note.choices;
+        }
+        if (note.kind) {
+            j["kind"] = std::find_if(kKindNames.begin(), kKindNames.end(), [&](const auto& each) { return each.first == *note.kind; })->second;
         }
         all[name] = std::move(j);
     }
@@ -265,6 +277,66 @@ std::vector<std::string> UsesOf(const ICommandSession& session, std::string_view
             out.push_back(rule.name);
         }
     }
+    return out;
+}
+
+std::map<std::string, ValueKind> KindsOfParameters(const ICommandSession& session) {
+    const auto parameters = session.ListGlobalParameters();
+    if (parameters.empty()) {
+        return {};
+    }
+    const auto notes = ReadParameterNotes(session);
+    std::vector<std::pair<std::string, ValueKind>> known; // Formulas and what they give
+    for (const auto& value : ModelValues(session)) {
+        if (!value.formula.empty()) {
+            known.emplace_back(value.formula, value.kind);
+        }
+    }
+    const auto sizes = known;
+    std::set<std::string> settled; // What the user says, and what is a size itself
+    std::map<std::string, std::string> expressions;
+    std::map<std::string, ValueKind> out;
+    for (const auto& p : parameters) {
+        expressions[p.name] = p.expression;
+        if (std::any_of(sizes.begin(), sizes.end(), [&](const auto& size) { return size.first == p.name; })) {
+            settled.insert(p.name);
+        }
+        if (const auto note = notes.find(p.name); note != notes.end() && note->second.kind) {
+            out[p.name] = *note->second.kind;
+            settled.insert(p.name);
+            known.emplace_back(p.expression, *note->second.kind);
+        }
+    }
+    const auto kindOf = [&](const std::string& name) -> std::optional<ValueKind> {
+        std::set<ValueKind> kinds;
+        for (const auto& [formula, kind] : known) {
+            if (formula == name) {
+                return kind; // The size is the parameter.
+            }
+            if (Uses(formula, name)) {
+                kinds.insert(kind);
+            }
+        }
+        return kinds.empty() ? std::nullopt : std::optional(kinds.contains(ValueKind::Length) ? ValueKind::Length : *kinds.begin());
+    };
+    // What is known about a parameter tells about those in its formula.
+    for (bool goesOn = true; goesOn;) {
+        goesOn = false;
+        for (const auto& p : parameters) {
+            if (out.contains(p.name)) {
+                continue;
+            }
+            if (const auto kind = kindOf(p.name)) {
+                out[p.name] = *kind;
+                known.emplace_back(p.expression, *kind);
+                goesOn = true;
+            }
+        }
+    }
+    for (const auto& p : parameters) {
+        out.emplace(p.name, ValueKind::Length);
+    }
+    FindCounts(out, sizes, expressions, settled);
     return out;
 }
 

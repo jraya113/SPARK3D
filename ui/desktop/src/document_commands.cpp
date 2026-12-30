@@ -7,6 +7,7 @@
 #include "feature_form.hpp"
 #include "file_dialogs.hpp"
 #include "last_command.hpp"
+#include "machining_controller.hpp"
 #include "model_files.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
@@ -25,6 +26,9 @@
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "document_exports.hpp"
 #include "spark3d/io/io_pipeline.hpp"
+#endif
+#ifdef SPARK3D_HAS_BUILDINGS
+#include "building_controller.hpp"
 #endif
 
 #include <QAction>
@@ -373,11 +377,11 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     }
     static const std::set<std::string> kForPresentations{"asm.explode", "asm.open_part", "asm.return"};
     if (presentation_ && !kForPresentations.contains(id) &&
-        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || addsParts)) {
+        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id.starts_with("cam.") || id.starts_with("bim.") || addsParts)) {
         Refuse(tr("A presentation cannot change its model. Choose Open Model on the Presentation tab."));
         return;
     }
-    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || addsParts)) {
+    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id.starts_with("cam.") || id.starts_with("bim.") || addsParts)) {
         Refuse(tr("A drawing cannot change its models. Right-click a model in the browser and choose Open."));
         return;
     }
@@ -433,6 +437,16 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     if (IsWorthRepeating(id)) {
         lastCommand_ = QString::fromStdString(id);
     }
+    if (id.starts_with("cam.")) {
+        MachiningController::Of(*this)->Run(id);
+        return;
+    }
+#ifdef SPARK3D_HAS_BUILDINGS
+    if (id.starts_with("bim.")) {
+        BuildingController::Of(*this)->Run(id);
+        return;
+    }
+#endif
     if (RunFeatureCommand(id)) {
         return;
     }

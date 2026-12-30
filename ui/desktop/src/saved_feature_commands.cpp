@@ -6,6 +6,7 @@
 #include "file_path.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
+#include "parameter_units.hpp"
 #include "picked_file.hpp"
 #include "settings.hpp"
 #include "spark3d/document/datums.hpp"
@@ -248,13 +249,16 @@ void DesktopWorkspace::OnInsertFeature() {
         auto* v = panel.AddLength(QStringLiteral("offsetV"), tr("Offset along 2:"), 0.0, -1.0e6, 1.0e6);
         auto* turn = panel.AddAngle(QStringLiteral("turn"), tr("Turned by:"), 0.0, -360.0, 360.0);
         const auto notes = document::ReadParameterNotes(*feature.part);
+        const ParameterUnits units(*feature.part, Unit()); // In the unit of this document, not of the saved one
+        std::map<std::string, std::string> saved;
         std::vector<std::pair<std::string, QLineEdit*>> fields;
         for (const auto& parameter : feature.part->ListGlobalParameters()) {
             if (std::find(feature.saved.asked.begin(), feature.saved.asked.end(), parameter.name) == feature.saved.asked.end()) {
                 continue;
             }
             const QString label = QString::fromStdString(parameter.name);
-            auto* field = panel.AddText(QStringLiteral("size_") + label, label + QLatin1Char(':'), QString::fromStdString(parameter.expression));
+            auto* field = panel.AddText(QStringLiteral("size_") + label, label + QLatin1Char(':'), units.Shown(parameter.expression, units.KindOf(parameter.name)));
+            saved[parameter.name] = parameter.expression;
             if (const auto note = notes.find(parameter.name); note != notes.end()) {
                 field->setToolTip(QString::fromStdString(note->second.comment).toHtmlEscaped());
             }
@@ -290,7 +294,7 @@ void DesktopWorkspace::OnInsertFeature() {
             }
             values.clear();
             for (const auto& [parameter, field] : fields) {
-                values.push_back({parameter, field->text().trimmed().toStdString()});
+                values.push_back({parameter, units.FormulaFor(field->text(), units.KindOf(parameter), {saved[parameter]})});
             }
         };
 

@@ -5,6 +5,7 @@
 
 #include <array>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -95,8 +96,9 @@ using PropertyTexts = std::vector<std::pair<std::string, std::string>>;
 /// Every property that says something, with its text as others see it. "=Plate <Width> x <Vendor>" becomes
 /// "Plate 40 x Acme": a name in angle brackets stands for a parameter or another property, in upper or lower
 /// case. A name that means nothing stays as it is. `exported` are parameters that are properties as well.
+/// `inInches` are lengths that are written as "1 in" instead of "25.4", except in front of "mm".
 [[nodiscard]] PropertyTexts Resolved(const ProjectProperties& properties, const std::map<std::string, double>& parameters,
-                                     const std::vector<std::string>& exported = {});
+                                     const std::vector<std::string>& exported = {}, const std::set<std::string>& inInches = {});
 [[nodiscard]] PropertyTexts PropertiesOf(const ICommandSession& session);
 [[nodiscard]] PropertyTexts PropertiesOf(const ComponentPart& part);
 

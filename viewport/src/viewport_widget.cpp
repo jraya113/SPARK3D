@@ -113,6 +113,7 @@ struct ViewportWidget::Impl {
     bool annotationsPickable = true;
     bool datumsPickable = false; // Also when annotations are not
     bool placeClicks = false; // Of SetPlaceClicks
+    bool hasColoredParts = false;
     bool annotationMoved = false;
     std::optional<kernel::Plane3> sectionPlane; // Of the handle
     kernel::Plane3 sectionFrom{};               // Where it was when the mouse was pressed
@@ -343,6 +344,25 @@ void ViewportWidget::SetPointClouds(const std::vector<PointCloudGeometry>& cloud
     RefreshView();
 }
 
+void ViewportWidget::SetColoredParts(const ColoredParts& parts) {
+    const bool wasEmpty = !VisibleBox();
+    impl_->scene->SetColoredParts(parts);
+    impl_->hasColoredParts = parts.parts && !parts.parts->empty();
+    emit ColoredPartsShown(parts);
+    if (wasEmpty && impl_->hasColoredParts) {
+        FitAll();
+    }
+    RefreshView();
+}
+
+void ViewportWidget::ClickColoredPart(double x, double y) {
+    if (impl_->hasColoredParts) {
+        PrepareToPick();
+        const QPointF at = ToFramebuffer({x, y});
+        emit ColoredPartClicked(impl_->scene->ColoredPartAt(at.x(), at.y()));
+    }
+}
+
 void ViewportWidget::SetGuides(const Guides& guides) {
     impl_->scene->SetGuides(guides);
     RefreshView();
@@ -483,6 +503,9 @@ SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
     }
     NoteClick(QPointF(x, y));
     SetSelection(result);
+    if (result.kind == SelectionKind::None) {
+        ClickColoredPart(x, y);
+    }
     return result;
 }
 
