@@ -313,4 +313,32 @@ double MillSimulation::MostLeft() const noexcept {
     return most;
 }
 
+bool MillReview::IsBlocked() const noexcept {
+    return std::any_of(issues.begin(), issues.end(), [](const Issue& issue) { return issue.blocks; });
+}
+
+MillReview ReviewMillPrograms(const std::vector<ProgramFile>& files, const Machine& machine, const MillJob& job,
+                              const std::atomic<bool>* cancel) {
+    MillReview out;
+    out.stock = job.stock;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        const auto program = Read(files[i].text, machine);
+        MillJob next = job;
+        next.stock = std::move(out.stock);
+        std::erase_if(next.tools, [&](const Tool& tool) {
+            return std::find(files[i].tools.begin(), files[i].tools.end(), tool.number) == files[i].tools.end();
+        });
+        MillSimulation simulation(std::move(next));
+        simulation.AdvanceTo(program, program.motions.size(), cancel);
+        for (const auto* found : {&program.issues, &simulation.Issues()}) {
+            out.issues.insert(out.issues.end(), found->begin(), found->end());
+        }
+        out.files.resize(out.issues.size(), static_cast<int>(i));
+        out.seconds += program.seconds;
+        out.mostLeft = simulation.MostLeft();
+        out.stock = simulation.Block();
+    }
+    return out;
+}
+
 } // namespace spark3d::machining

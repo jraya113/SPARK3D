@@ -3,6 +3,7 @@
 #include "spark3d/machining/cut_grid.hpp"
 #include "spark3d/machining/machine.hpp"
 #include "spark3d/machining/program_reader.hpp"
+#include "spark3d/machining/program_writer.hpp"
 
 #include <atomic>
 #include <cstddef>
@@ -41,5 +42,19 @@ private:
     std::size_t next_ = 0;
     std::vector<Issue> issues_;
 };
+
+struct MillReview {
+    std::vector<Issue> issues;
+    std::vector<int> files; // For each issue, the number of its program, from 0
+    Stock stock;            // After all programs
+    double seconds = 0.0;   // About how long the machine runs
+    double mostLeft = 0.0;  // How much material stays on the part where it is thickest, in mm
+
+    [[nodiscard]] bool IsBlocked() const noexcept;
+};
+
+/// Reads the finished programs one after another, as the machine does, and cuts the block with them.
+[[nodiscard]] MillReview ReviewMillPrograms(const std::vector<ProgramFile>& files, const Machine& machine, const MillJob& job,
+                                            const std::atomic<bool>* cancel = nullptr);
 
 } // namespace spark3d::machining
