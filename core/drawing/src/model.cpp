@@ -1533,6 +1533,7 @@ ViewGeometry Clip(const ViewGeometry& parent, const Region& region) {
         side.hidden = side.hidden && any;
         out.sides.push_back(std::move(side));
     }
+    std::copy_if(parent.labels.begin(), parent.labels.end(), std::back_inserter(out.labels), [&](const BuildingLabel& label) { return inside(label.at); });
     out.holeCircles = parent.holeCircles;
     for (const auto& [from, to] : {std::pair{&parent.marks, &out.marks}, std::pair{&parent.arcMarks, &out.arcMarks}}) {
         for (const auto& mark : *from) {
@@ -1762,6 +1763,7 @@ bool HaveCommon(const Choice& a, const Choice& b) {
 
 struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
     std::vector<ModelDimension> dimensions;
+    std::optional<BuildingPainter> building;
     std::map<int, ModelSource> sources; // When there are any, they do everything, and the rest is empty.
     std::vector<ModelAnnotation> annotations;
     std::vector<Body> bodies;
@@ -2026,6 +2028,33 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
         changed.wait_for(lock, patience, [&]() { return !asked.contains(key); });
     }
 
+    [[nodiscard]] std::shared_ptr<const ViewGeometry> BuildingGeometry(const BuildingView& view, double scale) {
+        ViewGeometry lost;
+        if (!building) {
+            lost.error = "The building of this view is gone";
+            return std::make_shared<const ViewGeometry>(std::move(lost));
+        }
+        const std::string key = drawing::KeyOf(view, scale);
+        std::unique_lock lock(mutex);
+        if (const auto it = known.find(key); it != known.end()) {
+            return it->second;
+        }
+        Work(lock, key, [key, view, scale](Impl& impl) {
+            ViewGeometry found;
+            try {
+                found = impl.building->draw(view, scale);
+            } catch (const std::exception& failure) {
+                found.error = std::string("This view could not be drawn: ") + failure.what();
+            }
+            return [&impl, key, done = std::make_shared<const ViewGeometry>(std::move(found))]() mutable { impl.known.try_emplace(key, std::move(done)); };
+        });
+        if (const auto it = known.find(key); it != known.end()) {
+            return it->second;
+        }
+        ++guesses;
+        return std::make_shared<const ViewGeometry>(UnfinishedBuilding(*building, view));
+    }
+
     /// What stands for a view until it is finished.
     [[nodiscard]] std::shared_ptr<const ViewGeometry> Placeholder(const Frame& frame, const Choice& chosen) const {
         ++guesses;
@@ -2217,8 +2246,12 @@ void Model::SetDimensions(std::vector<ModelDimension> dimensions) {
     impl_->dimensions = std::move(dimensions);
 }
 
+void Model::SetBuilding(BuildingPainter painter) {
+    impl_->building = std::move(painter);
+}
+
 bool Model::Empty() const {
-    return impl_->bodies.empty() &&
+    return impl_->bodies.empty() && !impl_->building &&
            std::all_of(impl_->sources.begin(), impl_->sources.end(), [](const auto& each) { return !each.second.model || each.second.model->Empty(); });
 }
 
@@ -2234,6 +2267,9 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         ViewGeometry lost;
         lost.error = it == impl_->sources.end() || it->second.error.empty() ? "The file that this view shows is gone" : it->second.error;
         return std::make_shared<const ViewGeometry>(std::move(lost));
+    }
+    if (view.kind == ViewKind::Base && view.building && !view.crop) {
+        return impl_->BuildingGeometry(*view.building, view.scale);
     }
     const auto& bodies = BodiesOf(sheet, view);
     const Choice chosen(bodies.begin(), bodies.end());

@@ -59,7 +59,7 @@ include(GoogleTest)
 gtest_discover_tests(spark3d_bim_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::bim_engines)
-    add_executable(spark3d_bim_engines_tests bim_engines_tests.cpp)
+    add_executable(spark3d_bim_engines_tests bim_engines_tests.cpp building_drawing_tests.cpp)
     target_link_libraries(spark3d_bim_engines_tests
         PRIVATE
             spark3d_compile_options

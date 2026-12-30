@@ -25,6 +25,7 @@ target_link_libraries(spark3d_ui_sheets
         Qt6::Core
         Qt6::Gui
     PRIVATE
+        spark3d::bim_engines
         spark3d::generators
         spark3d::materials
         spark3d::mbd

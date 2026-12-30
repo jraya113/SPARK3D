@@ -153,8 +153,60 @@ private:
             for (std::size_t i = 1; i < loops.size(); ++i) {
                 area -= std::abs(AreaOf(loops[i]));
             }
-            picture_.texts.push_back({room.globalId, InnerPlace(loops), {room.name, AreaText(area)}, 3.5, ViewText::Frame::None});
+            picture_.texts.push_back({room.globalId, TextPlace(loops, room.name), {room.name, AreaText(area)}, 3.5, ViewText::Frame::None});
         }
+    }
+
+    /// Whether the line from a to b is inside from end to end
+    static bool IsWhole(const std::vector<Loop>& loops, const Point2& a, const Point2& b) {
+        double sum = 0.0;
+        for (const auto& [from, to] : InsideOf(loops, a, b)) {
+            sum += to - from;
+        }
+        constexpr double kNearlyAll = 0.999;
+        return sum > kNearlyAll;
+    }
+
+    /// Close to the middle of the room, but not on a stair or a column where the room is large enough
+    [[nodiscard]] Point2 TextPlace(const std::vector<Loop>& loops, const std::string& name) const {
+        const Point2 middle = InnerPlace(loops);
+        const double width = Paper(1.4 * static_cast<double>(std::max<std::size_t>(name.size(), 8)));
+        const double height = Paper(6.5);
+        const auto isFree = [&](const Point2& at) {
+            for (const auto* part : facts_.parts) {
+                const bool stands = part->type == IfcElementType::Stair || part->type == IfcElementType::Ramp || part->type == IfcElementType::Column;
+                const auto& box = part->bounds;
+                if (stands && part->levelGlobalId == facts_.view.level && at.x + width > box.min.x && at.x - width < box.max.x && at.y + height > box.min.y &&
+                    at.y - height < box.max.y) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (isFree(middle)) {
+            return middle;
+        }
+        const auto isInside = [&](const Point2& at) {
+            return IsWhole(loops, {at.x - width, at.y - height}, {at.x + width, at.y + height}) && IsWhole(loops, {at.x - width, at.y + height}, {at.x + width, at.y - height});
+        };
+        constexpr int kSteps = 24;
+        Point2 low = loops.front().front();
+        Point2 high = low;
+        for (const auto& p : loops.front()) {
+            low = {std::min(low.x, p.x), std::min(low.y, p.y)};
+            high = {std::max(high.x, p.x), std::max(high.y, p.y)};
+        }
+        Point2 best = middle;
+        double nearest = 1e300;
+        for (int i = 1; i < kSteps * kSteps; ++i) {
+            const Point2 at{low.x + (high.x - low.x) * (i % kSteps) / kSteps, low.y + (high.y - low.y) * (i / kSteps) / kSteps};
+            const double away = std::hypot(at.x - middle.x, at.y - middle.y);
+            if (away < nearest && isFree(at) && isInside(at)) {
+                nearest = away;
+                best = at;
+            }
+        }
+        return best;
     }
 
     [[nodiscard]] std::string AreaText(double area) const {
@@ -267,7 +319,7 @@ private:
                 continue; // It does not point at the viewer.
             }
             picture_.holds.push_back({kGridPart, grid.label, {from.x, low.y}, {from.x, high.y}});
-            const double top = high.y + Paper(kBeyond);
+            const double top = high.y + Paper(12.0);
             Line(kGridPart, {from.x, low.y - Paper(6.0)}, {from.x, top}, Style::Axis);
             picture_.texts.push_back({kGridPart, {from.x, top + Paper(kBubble)}, {grid.label}, 3.5, ViewText::Frame::Circle});
         }
@@ -296,7 +348,7 @@ private:
     }
 
     static constexpr double kBubble = 4.5;  // Radius of the circle around the name of an axis, in mm on the paper
-    static constexpr double kBeyond = 30.0; // How far axes go beyond the building, which leaves room for dimensions
+    static constexpr double kBeyond = 36.0; // How far axes go beyond a plan, which leaves room for dimensions
 
     const ViewFacts& facts_;
     BuildingPicture& picture_;

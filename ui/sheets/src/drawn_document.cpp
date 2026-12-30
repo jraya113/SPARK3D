@@ -1,6 +1,8 @@
 #include "spark3d/ui/sheets/drawn_document.hpp"
 
 #include "harness_sheets.hpp"
+#include "spark3d/bim/building_edit.hpp"
+#include "spark3d/bim_engines/building_drawing.hpp"
 #include "spark3d/document/animation.hpp"
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/component.hpp"
@@ -265,6 +267,9 @@ std::shared_ptr<drawing::Model> MakeModel(const document::ICommandSession& sessi
     drawing::SetSource(source, bodies, arrangements, flats);
     auto model = std::make_shared<drawing::Model>(std::move(bodies), std::move(annotations), std::move(arrangements), std::move(flats));
     model->SetDimensions(mbd::ModelDimensions(session));
+    if (auto building = session.Record(bim::kBuildingRecord); !building.empty()) {
+        model->SetBuilding(bim_engines::PainterFor(std::move(building), source, document::UnitOf(session) == document::LengthUnit::Inch));
+    }
     if (!arranged.views) { // The model of a presentation belongs to another file.
         model->SetPoser(PoserOf(session, source));
     }

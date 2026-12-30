@@ -18,6 +18,8 @@ set(SPARK3D_DRAWING_OCCT_LIBS
 
 add_library(spark3d_drawing STATIC
     src/arrange.cpp
+    include/spark3d/drawing/building_view.hpp
+    src/building_view.cpp
     src/bent_section.cpp
     src/bent_section.hpp
     src/thread_lines.cpp
