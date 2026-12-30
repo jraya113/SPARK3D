@@ -5,6 +5,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/package/package.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QLayout>
 #include <QLineEdit>
@@ -385,7 +386,7 @@ TEST_F(DesktopComponentTest, AGlueJointShowsItsArea) {
         panel.findChild<QDoubleSpinBox*>("shearStrength")->setValue(20);
         const auto* label = panel.findChild<QLabel*>("facts");
         const auto facts = label->text();
-        EXPECT_TRUE(facts.contains("1200")) << facts.toStdString();
+        EXPECT_TRUE(facts.contains(spark3d::viewport::AreaText(1200.0, spark3d::document::LengthUnit::Millimeter))) << facts.toStdString();
         EXPECT_TRUE(facts.contains("24000")) << facts.toStdString();
         QCoreApplication::processEvents();
         // By at least one line. The number of lines depends on the font.

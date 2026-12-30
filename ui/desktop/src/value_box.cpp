@@ -302,7 +302,11 @@ QString ValueBox::textFromValue(double value) const {
     if (!formula_.isEmpty() && evaluator_) {
         const auto now = evaluator_(formula_);
         if (now && std::abs(*now - value) <= std::pow(10.0, -decimals())) {
-            return (unit_ ? evaluator_.Shown(formula_, *unit_).value_or(formula_) : formula_) + QStringLiteral(" = ") + number;
+            const auto shown = unit_ ? evaluator_.Shown(formula_, *unit_) : std::optional(formula_);
+            if (!shown && unit_ == document::LengthUnit::Inch) {
+                return number; // The formula would be read as another size.
+            }
+            return shown.value_or(formula_) + QStringLiteral(" = ") + number;
         }
         // Keep the formula. Qt also asks for the text of the limits, to find the width of the field.
     }
