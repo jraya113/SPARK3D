@@ -303,6 +303,18 @@ void CommandRegistry::RegisterDefaults() {
         {"rocket.load", "Parachute or Load", "parachute", "", false, false, InRibbonOnly},
         {"rocket.flight", "Rocket Flight", "rocket-flight", "", false, false, InRibbonOnly},
 
+        // Machines
+        {"cam.mill", "Milling Setup", "mill-setup", "", false, false, InRibbonOnly},
+        {"cam.sheets", "Cut Sheets", "cut-sheets", "", false, false, InRibbonOnly},
+        {"cam.machine", "Machine", "cam-machine", "", false, false, InRibbonOnly},
+        {"cam.tools", "Tool Table", "tool-table", "", false, false, InRibbonOnly},
+        {"cam.roughing", "Roughing", "mill-roughing", "", false, false, InRibbonOnly},
+        {"cam.waterline", "Waterline", "mill-waterline", "", false, false, InRibbonOnly},
+        {"cam.raster", "Raster", "mill-raster", "", false, false, InRibbonOnly},
+        {"cam.cutting", "Cutting Values", "cutting-values", "", false, false, InRibbonOnly},
+        {"cam.simulate", "Simulate Program", "simulate-program", "", false, false, InRibbonOnly},
+        {"cam.save", "Save Program", "save-program", "", false, false, InRibbonOnly},
+
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},
         {"sketch.circle", "Circle", "circle", "C", true, false, InSketchOnly},

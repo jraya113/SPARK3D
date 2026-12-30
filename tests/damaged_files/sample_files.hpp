@@ -45,6 +45,7 @@ using Folder = std::filesystem::path;
 [[nodiscard]] Files ExcelTable(const Folder& folder);
 [[nodiscard]] Files KicadBoard(const Folder& folder);
 [[nodiscard]] Files CircuitSetup(const Folder& folder);
+[[nodiscard]] Files Machining(const Folder& folder);
 [[nodiscard]] Files ChipProgram(const Folder& folder);
 [[nodiscard]] Files DesignHistory(const Folder& folder);
 [[nodiscard]] Files OpenRocket(const Folder& folder);

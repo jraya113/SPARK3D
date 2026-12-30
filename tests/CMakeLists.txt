@@ -41,6 +41,7 @@ add_executable(spark3d_core_tests
     surface_history_tests.cpp
     body_features_tests.cpp
     plastic_features_tests.cpp
+    flat_outline_tests.cpp
     print_features_tests.cpp
     part_from_views_tests.cpp
     composite_tests.cpp
@@ -495,6 +496,23 @@ if(TARGET spark3d::io)
     )
     gtest_discover_tests(spark3d_mesh_edit_tests DISCOVERY_TIMEOUT 60)
 
+    add_executable(spark3d_machining_tests
+        machining_flat_tests.cpp
+        machining_job_tests.cpp
+        machining_mill_tests.cpp
+        machining_reader_tests.cpp
+        machining_replay_tests.cpp
+        machining_simulation_tests.cpp
+    )
+    target_link_libraries(spark3d_machining_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::machining
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_machining_tests DISCOVERY_TIMEOUT 60)
+
     add_executable(spark3d_scan_tests
         exact_scan_tests.cpp
         free_surface_tests.cpp
@@ -607,6 +625,7 @@ if(TARGET spark3d::io AND TARGET spark3d::recognition AND TARGET spark3d::electr
             spark3d::mbd
             spark3d::simulation
             spark3d::electronics
+            spark3d::machining
             spark3d::recognition
             spark3d::rocketry
             spark3d::aircraft
@@ -949,6 +968,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_library_tests.cpp
         desktop_mold_tests.cpp
         desktop_smart_edit_tests.cpp
+        desktop_machining_tests.cpp
         desktop_press_pull_tests.cpp
         desktop_rocket_tests.cpp
         desktop_view_cube_tests.cpp
@@ -968,6 +988,7 @@ if(TARGET spark3d::ui_desktop)
     target_link_libraries(spark3d_desktop_workspace_tests
         PRIVATE
             spark3d_compile_options
+            spark3d::machining
             spark3d::rocketry
             $<TARGET_NAME_IF_EXISTS:spark3d::rocket_flight>
             spark3d::ui_desktop

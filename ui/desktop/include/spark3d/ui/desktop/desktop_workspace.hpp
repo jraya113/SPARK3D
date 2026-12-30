@@ -1476,6 +1476,7 @@ private:
     friend class VoiceControl; // Spoken commands
     friend class SpokenQuestions;
     friend class PluginController; // The Plugins tab
+    friend class MachiningController; // The CAM tab
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
