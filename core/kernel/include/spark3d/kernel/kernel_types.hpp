@@ -13,11 +13,15 @@ struct Vec3 {
     double x = 0.0;
     double y = 0.0;
     double z = 0.0;
+
+    friend bool operator==(const Vec3&, const Vec3&) = default;
 };
 
 struct Vec2 {
     double u = 0.0;
     double v = 0.0;
+
+    friend bool operator==(const Vec2&, const Vec2&) = default;
 };
 
 struct Axis3 {
@@ -29,6 +33,8 @@ struct Plane3 {
     Vec3 origin{};
     Vec3 normal{0.0, 0.0, 1.0};
     Vec3 xDir{1.0, 0.0, 0.0};
+
+    friend bool operator==(const Plane3&, const Plane3&) = default;
 };
 
 struct BoundingBox {
@@ -222,6 +228,9 @@ public:
     [[nodiscard]] explicit operator bool() const noexcept { return !IsNull(); }
 
     [[nodiscard]] const std::shared_ptr<const ShapeImpl>& Impl() const noexcept { return impl_; }
+
+    /// Whether both are the same shape in memory. Two shapes that only look the same are not equal.
+    friend bool operator==(const Shape&, const Shape&) = default;
 
 private:
     std::shared_ptr<const ShapeImpl> impl_;

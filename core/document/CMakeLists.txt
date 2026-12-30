@@ -19,6 +19,7 @@ add_library(spark3d_document STATIC
     src/base64.cpp
     src/base64.hpp
     src/bill_of_materials.cpp
+    src/rebuild_checkpoints.cpp
     src/related_parts.cpp
     src/body_materials.cpp
     src/sheet_metal_style.cpp

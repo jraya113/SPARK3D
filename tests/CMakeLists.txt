@@ -22,6 +22,7 @@ add_executable(spark3d_core_tests
     sheet_file_tests.cpp
     file_names_tests.cpp
     feature_history_tests.cpp
+    rebuild_checkpoints_tests.cpp
     freeform_tests.cpp
     freeform_tools_tests.cpp
     modeling_features_tests.cpp

@@ -9,6 +9,7 @@
 #include "molded_features.hpp"
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
+#include "rebuild_checkpoints.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/curve_equation.hpp"
 #include "spark3d/document/datums.hpp"
@@ -402,6 +403,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
     };
     std::map<std::string, PlacedBody> placedBodies; // By feature ID
     std::map<std::string, kernel::Shape> madeAhead; // The same, only during a rebuild
+    RebuildCheckpoints checkpoints;
 
     Impl() {
         app = new TDocStd_Application();
@@ -1226,11 +1228,12 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return &last->second.body;
     }
 
-    /// Places the components that are new or have moved, all at once.
-    void PlaceAhead() {
+    /// Places the components from feature `first` on that are new or have moved, all at once.
+    void PlaceAhead(std::size_t first) {
         std::vector<std::string> ids;
         std::vector<kernel::CopyToPlace> wanted;
-        for (const auto& f : features) {
+        for (std::size_t i = first; i < features.size(); ++i) {
+            const FeatureNode& f = features[i];
             if (f.type == FeatureType::Component && !f.suppressed && !f.rolledBack && f.component && !f.component->shape.IsNull() && !LastPlaced(f)) {
                 ids.push_back(f.id);
                 wanted.push_back({f.component->shape, f.plane});
@@ -1244,7 +1247,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         }
     }
 
-    /// Evaluates every active feature again. A feature that fails leaves the bodies as they are and
+    /// Builds the bodies anew, from the first feature that changed on. A feature that fails leaves the bodies as they are and
     /// keeps its error. `failedFeatureIds` lists the ones that did not fail before.
     CommandResult RebuildAllBodies(LaterFailures failures = LaterFailures::Refuse) {
         std::set<std::string> failedBefore;
@@ -1283,41 +1286,81 @@ struct DocumentSession::Impl : DocumentSnapshot {
     CommandResult EvaluateAll(std::vector<BodyRecord>& rebuiltBodies) {
         CommandResult result = CommandResult::Success("Rebuild");
         steps.clear();
-        PlaceAhead();
         std::set<std::string> repeated;
         for (const auto& f : features) {
             repeated.insert(f.referenceFeatureIds.begin(), f.referenceFeatureIds.end());
         }
-
-        for (auto& f : features) {
-            f.error.clear();
-            if (f.suppressed || f.rolledBack) {
-                continue;
+        const auto start = checkpoints.Begin(features, repeated, constraintErrors);
+        for (std::size_t i = 0; i < start.index; ++i) {
+            const auto& same = checkpoints.At(i);
+            if (same.tools) {
+                steps[same.feature.id] = *same.tools;
             }
-            const bool isRepeated = repeated.contains(f.id);
+            Report(same, result);
+        }
+        if (start.bodies) {
+            rebuiltBodies = *start.bodies;
+        }
+        PlaceAhead(start.index);
+        for (std::size_t i = start.index; i < features.size(); ++i) {
+            checkpoints.Before(i, rebuiltBodies);
+            auto rebuilt = EvaluateNext(features[i], repeated.contains(features[i].id), rebuiltBodies);
+            Report(rebuilt, result);
+            checkpoints.Add(std::move(rebuilt));
+        }
+        checkpoints.Before(features.size(), rebuiltBodies);
+        madeAhead.clear();
+        return result;
+    }
+
+    /// Evaluates one feature of a rebuild, unless it is left out.
+    RebuiltFeature EvaluateNext(FeatureNode& f, bool isRepeated, std::vector<BodyRecord>& rebuiltBodies) {
+        RebuiltFeature rebuilt;
+        f.error.clear();
+        if (const auto held = constraintErrors.find(f.id); held != constraintErrors.end()) {
+            rebuilt.constraintError = held->second;
+        }
+        if (isRepeated) {
+            rebuilt.tools.emplace();
+        }
+        if (!f.suppressed && !f.rolledBack) {
             const bool isPart = f.type == FeatureType::Component && !isRepeated;
             auto again = isPart ? PlaceAgain(f, rebuiltBodies) : std::nullopt;
-            const auto evaluated = again        ? std::move(*again)
-                                   : isRepeated ? EvaluateSteps(f, rebuiltBodies)
-                                                : EvaluateFeature(f, rebuiltBodies);
+            auto evaluated = again        ? std::move(*again)
+                             : isRepeated ? EvaluateSteps(f, rebuiltBodies)
+                                          : EvaluateFeature(f, rebuiltBodies);
             if (isPart && !again && evaluated.ok && !evaluated.affectedBodyIds.empty()) {
                 placedBodies[f.id] = {f, rebuiltBodies.back()};
             }
             if (!evaluated.ok) {
                 f.error = evaluated.error.empty() ? "This feature cannot be built" : evaluated.error;
-                result.failedFeatureIds.push_back(f.id);
-                continue;
+            } else {
+                rebuilt.bodyIds = std::move(evaluated.affectedBodyIds);
             }
-            result.affectedFeatureIds.push_back(f.id);
-            for (const auto& bid : evaluated.affectedBodyIds) {
-                if (std::find(result.affectedBodyIds.begin(), result.affectedBodyIds.end(), bid) ==
-                    result.affectedBodyIds.end()) {
-                    result.affectedBodyIds.push_back(bid);
-                }
+            if (const auto found = steps.find(f.id); isRepeated && found != steps.end()) {
+                rebuilt.tools = found->second;
             }
         }
-        madeAhead.clear();
-        return result;
+        rebuilt.feature = f;
+        return rebuilt;
+    }
+
+    /// Adds what a feature did to the result of a rebuild.
+    static void Report(const RebuiltFeature& rebuilt, CommandResult& result) {
+        const FeatureNode& f = rebuilt.feature;
+        if (f.suppressed || f.rolledBack) {
+            return;
+        }
+        if (!f.error.empty()) {
+            result.failedFeatureIds.push_back(f.id);
+            return;
+        }
+        result.affectedFeatureIds.push_back(f.id);
+        for (const auto& id : rebuilt.bodyIds) {
+            if (std::find(result.affectedBodyIds.begin(), result.affectedBodyIds.end(), id) == result.affectedBodyIds.end()) {
+                result.affectedBodyIds.push_back(id);
+            }
+        }
     }
 
     /// A failure that names the features which cannot be rebuilt, with the reason for the first.
@@ -2244,6 +2287,7 @@ CommandResult DocumentSession::SetParameter(
 
 CommandResult DocumentSession::Rebuild() {
     return ExecuteTransaction("Rebuild", [&]() -> CommandResult {
+        impl_->checkpoints.Clear(); // Whoever asks for this wants everything made anew.
         return impl_->RebuildAllBodies();
     });
 }
@@ -3245,6 +3289,7 @@ void DocumentSession::SetPartLoader(PartLoader loader) {
 void DocumentSession::SetSketchSolver(SketchSolveFunction solver, SpaceSolveFunction spaceSolver) {
     impl_->solveSketch = std::move(solver);
     impl_->solveSpace = std::move(spaceSolver);
+    impl_->checkpoints.Clear();
 }
 
 CommandResult DocumentSession::BindFeatureParameter(
@@ -3436,6 +3481,7 @@ std::unique_ptr<ICommandSession> DocumentSession::Copy() const {
     copy->impl_->solveSketch = impl_->solveSketch;
     copy->impl_->loadPart = impl_->loadPart;
     copy->impl_->solveSpace = impl_->solveSpace;
+    copy->impl_->checkpoints = impl_->checkpoints;
     return copy;
 }
 
