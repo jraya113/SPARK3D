@@ -207,6 +207,125 @@ Result<bool> MoveParts(IfcDocument& building, const std::vector<std::string>& id
     return Result<bool>::Success(true);
 }
 
+namespace {
+
+bool HasEnds(const IfcElement& part) {
+    return part.type == IfcElementType::Wall || part.type == IfcElementType::Beam || part.type == IfcElementType::Duct || part.type == IfcElementType::Pipe;
+}
+
+/// The two ends of a part that has them
+std::optional<PartForm> RunOf(const IfcElement& part) {
+    auto form = HasEnds(part) ? FormOf(part) : std::nullopt;
+    return form && form->line.size() == 2 ? form : std::nullopt;
+}
+
+constexpr double kSamePlace = 0.001;
+
+bool IsSamePlace(const Vec3& a, const Vec3& b) {
+    return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) < kSamePlace;
+}
+
+/// Where an end that touches this line goes when the line moves
+std::optional<Vec3> Followed(const std::vector<Vec3>& line, const Vec3& by, const Vec3& end, const Vec3& other) {
+    if (IsSamePlace(line[0], end) || IsSamePlace(line[1], end)) {
+        return Vec3{end.x + by.x, end.y + by.y, end.z + by.z};
+    }
+    const Vec3 way{line[1].x - line[0].x, line[1].y - line[0].y, 0.0};
+    const double length = std::hypot(way.x, way.y);
+    const Vec3 across{-way.y / length, way.x / length, 0.0};
+    const Vec3 to{end.x - line[0].x, end.y - line[0].y, end.z - line[0].z};
+    const double along = (to.x * way.x + to.y * way.y) / length;
+    if (std::abs(to.x * across.x + to.y * across.y) > kSamePlace || std::abs(to.z) > kSamePlace || along < 0.0 || along > length) {
+        return std::nullopt;
+    }
+    // It ends at the side, so it only gets longer or shorter.
+    const Vec3 own{end.x - other.x, end.y - other.y, 0.0};
+    const double slope = own.x * across.x + own.y * across.y;
+    if (std::abs(slope) < 1e-3 * std::hypot(own.x, own.y)) {
+        return std::nullopt;
+    }
+    const double at = (by.x * across.x + by.y * across.y) / slope;
+    return Vec3{end.x + at * own.x, end.y + at * own.y, end.z + by.z};
+}
+
+} // namespace
+
+Result<bool> MoveEnd(IfcDocument& building, std::string_view id, std::size_t end, const Vec3& to) {
+    const auto part = building.FindElement(id);
+    const auto form = part ? RunOf(*part) : std::nullopt;
+    if (!form || end > 1) {
+        return Result<bool>::Failure("This part has no ends to move.");
+    }
+    const Vec3 from = form->line[end];
+    IfcDocument moved = building;
+    for (const auto& each : building.Elements()) {
+        auto own = each.type == part->type && each.levelGlobalId == part->levelGlobalId ? RunOf(each) : std::nullopt;
+        if (!own) {
+            continue;
+        }
+        bool isChanged = false;
+        for (std::size_t i = 0; i < 2; ++i) {
+            if (each.globalId == id ? i == end : IsSamePlace(own->line[i], from)) {
+                own->line[i] = {to.x, to.y, own->line[i].z};
+                isChanged = true;
+            }
+        }
+        if (isChanged) {
+            if (auto done = ChangeForm(moved, each.globalId, std::move(*own)); !done) {
+                return done;
+            }
+        }
+    }
+    building = std::move(moved);
+    return Result<bool>::Success(true);
+}
+
+Result<bool> MoveJoined(IfcDocument& building, const std::vector<std::string>& ids, const Vec3& by) {
+    IfcDocument moved = building;
+    if (auto done = MoveParts(moved, ids, by); !done) {
+        return done;
+    }
+    const std::set<std::string_view> all(ids.begin(), ids.end());
+    struct Line {
+        IfcElementType type{};
+        std::string level;
+        std::vector<Vec3> ends;
+    };
+    std::vector<Line> lines;
+    for (const auto& id : ids) {
+        const auto part = building.FindElement(id);
+        if (auto form = part ? RunOf(*part) : std::nullopt) {
+            lines.push_back({part->type, part->levelGlobalId, std::move(form->line)});
+        }
+    }
+    for (const auto& each : building.Elements()) {
+        if (lines.empty() || !HasEnds(each) || all.contains(each.globalId)) {
+            continue;
+        }
+        const auto old = RunOf(each);
+        if (!old) {
+            continue;
+        }
+        auto own = *old;
+        for (std::size_t i = 0; i < 2; ++i) {
+            for (const auto& line : lines) {
+                const auto to = line.type == each.type && line.level == each.levelGlobalId ? Followed(line.ends, by, old->line[i], old->line[1 - i]) : std::nullopt;
+                if (to) {
+                    own.line[i] = *to;
+                    break;
+                }
+            }
+        }
+        if (own.line != old->line) {
+            if (auto done = ChangeForm(moved, each.globalId, std::move(own)); !done) {
+                return done;
+            }
+        }
+    }
+    building = std::move(moved);
+    return Result<bool>::Success(true);
+}
+
 Result<bool> TurnParts(IfcDocument& building, const std::vector<std::string>& ids, const Vec3& middle, double degrees) {
     const double angle = std::remainder(degrees, 360.0) * std::numbers::pi / 180.0;
     // Exact for quarter turns, so that walls along the axes stay plain boxes

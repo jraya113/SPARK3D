@@ -132,3 +132,50 @@ TEST(SeveralPartsTest, ATiedTopFollowsItsLevel) {
     ASSERT_TRUE(read.ok);
     EXPECT_EQ(TopLevelOf(*read.value.FindElement("W2")), "LVL_2");
 }
+
+namespace {
+
+/// A room of 6 x 4 m with a wall inside at x = 2, and a door in the first wall
+IfcDocument Room() {
+    auto doc = EmptyBuilding("House", 1);
+    const std::vector<Vec3> corners{{0, 0, 0}, {6, 0, 0}, {6, 4, 0}, {0, 4, 0}};
+    for (std::size_t i = 0; i < 4; ++i) {
+        EXPECT_TRUE(BimAuthoring::AddWallBetween(doc, "W" + std::to_string(i + 1), "Wall", "LVL_1", corners[i], corners[(i + 1) % 4], 0.2, 2.8, "Brick").ok);
+    }
+    EXPECT_TRUE(BimAuthoring::AddWallBetween(doc, "IN", "Inside", "LVL_1", {2, 0, 0}, {2, 4, 0}, 0.1, 2.8, "Brick").ok);
+    EXPECT_TRUE(BimAuthoring::AddHostedOpening(doc, "W1", "D1", "Door", IfcElementType::Door, 4.0, 0.0, 0.9, 2.1).ok);
+    UpdateShapes(doc);
+    return doc;
+}
+
+std::vector<Vec3> LineOf(const IfcDocument& doc, const char* id) {
+    return FormOf(*doc.FindElement(id))->line;
+}
+
+} // namespace
+
+TEST(SeveralPartsTest, JoinedWallsStretchWhenOneIsMoved) {
+    auto doc = Room();
+    ASSERT_TRUE(MoveJoined(doc, {"W3"}, {0, 1, 0}).ok);
+    UpdateShapes(doc);
+    EXPECT_NEAR(LineOf(doc, "W2")[1].y, 5.0, 1e-9);
+    EXPECT_NEAR(LineOf(doc, "W4")[0].y, 5.0, 1e-9);
+    EXPECT_NEAR(LineOf(doc, "IN")[1].y, 5.0, 1e-9) << "it ends at the side of the moved one";
+    EXPECT_NEAR(LineOf(doc, "IN")[0].y, 0.0, 1e-9);
+    EXPECT_NEAR(doc.FindElement("D1")->bounds.min.x, 4.0, 1e-9);
+    ASSERT_TRUE(MoveJoined(doc, {"W2"}, {-1, 0, 0}).ok);
+    EXPECT_NEAR(LineOf(doc, "W1")[1].x, 5.0, 1e-9);
+    const auto before = doc.Elements();
+    EXPECT_FALSE(MoveJoined(doc, {"W2"}, {-2, 0, 0}).ok) << "no room for the door";
+    EXPECT_EQ(doc.Elements(), before);
+}
+
+TEST(SeveralPartsTest, AnEndTakesTheJoinedEndAlong) {
+    auto doc = Room();
+    ASSERT_TRUE(MoveEnd(doc, "W2", 1, {7, 5, 0}).ok);
+    EXPECT_NEAR(LineOf(doc, "W3")[0].x, 7.0, 1e-9);
+    EXPECT_NEAR(LineOf(doc, "W3")[0].y, 5.0, 1e-9);
+    EXPECT_NEAR(LineOf(doc, "W2")[0].x, 6.0, 1e-9);
+    EXPECT_FALSE(MoveEnd(doc, "D1", 0, {}).ok);
+    EXPECT_FALSE(MoveEnd(doc, "W2", 0, LineOf(doc, "W2")[1]).ok) << "no length is left";
+}

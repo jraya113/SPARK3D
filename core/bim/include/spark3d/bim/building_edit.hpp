@@ -33,6 +33,13 @@ Result<std::string> CopyPart(IfcDocument& building, std::string_view id, const V
 /// moved, nothing changes.
 Result<bool> MoveParts(IfcDocument& building, const std::vector<std::string>& ids, const Vec3& by);
 
+/// Moves one end of a wall, a beam, a duct or a pipe: 0 for the start and 1 for the end. Parts of the same kind that end at
+/// the same place go along. The height of the end stays.
+Result<bool> MoveEnd(IfcDocument& building, std::string_view id, std::size_t end, const Vec3& to);
+
+/// Like MoveParts, and walls, beams, ducts and pipes that end at a moved one of their kind stay joined to it.
+Result<bool> MoveJoined(IfcDocument& building, const std::vector<std::string>& ids, const Vec3& by);
+
 /// Turns parts around an upright axis through `middle`, counterclockwise seen from above. Doors and windows go along with their walls.
 Result<bool> TurnParts(IfcDocument& building, const std::vector<std::string>& ids, const Vec3& middle, double degrees);
 
