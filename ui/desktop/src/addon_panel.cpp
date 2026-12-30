@@ -27,6 +27,7 @@ namespace {
 using services::plugins::FieldKind;
 
 constexpr int kDecimals = 3;
+constexpr int kLeastWidth = 260;
 constexpr qsizetype kMostItems = 200;
 constexpr qsizetype kMostColumns = 100;
 constexpr qsizetype kMostCells = 200'000;
@@ -62,6 +63,7 @@ AddonPanel::AddonPanel(FormulaReader evaluator, document::LengthUnit unit, QWidg
       unit_(unit) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    setMinimumWidth(kLeastWidth); // The panel gets its place before its items.
     auto* scroll = new QScrollArea(this); // So that many items do not make the whole window higher
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);

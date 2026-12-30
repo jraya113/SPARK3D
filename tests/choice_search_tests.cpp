@@ -129,6 +129,27 @@ TEST_F(ChoiceSearchTest, TheArrowOpensAllEntriesInTheWindow) {
     EXPECT_EQ(OpenWindows(), before);
 }
 
+TEST_F(ChoiceSearchTest, TheEndOfATapDoesNotOpenAWindow) {
+    // On Android a choice opens its own list when the finger leaves the screen, not when it touches.
+    class Choice : public QComboBox {
+    public:
+        using QComboBox::QComboBox;
+        int releases = 0;
+
+    protected:
+        void mouseReleaseEvent(QMouseEvent* event) override {
+            ++releases;
+            QComboBox::mouseReleaseEvent(event);
+        }
+    } tapped(&window);
+    tapped.addItems({QStringLiteral("Steel"), QStringLiteral("Wood")});
+    tapped.setGeometry(10, 60, 200, 30);
+    spark3d::ui::desktop::SearchWhileTyping(tapped, true);
+    tapped.show();
+    QTest::mouseClick(&tapped, Qt::LeftButton, {}, QPoint(194, 15));
+    EXPECT_EQ(tapped.releases, 0);
+}
+
 TEST_F(ChoiceSearchTest, AnInputWithoutAChoiceFindsEntriesToo) {
     QLineEdit input(&window);
     input.setObjectName(QStringLiteral("find"));

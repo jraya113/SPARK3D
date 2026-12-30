@@ -42,6 +42,9 @@ public:
             ToggleAll();
             return true; // The choice would open its own list, which is a window.
         }
+        if (watched == &field_ && event->type() == QEvent::MouseButtonRelease && qobject_cast<QComboBox*>(watched)) {
+            return true; // On Android it does that when the finger leaves the screen.
+        }
         if (!list_ || list_->isHidden()) {
             return QObject::eventFilter(watched, event);
         }

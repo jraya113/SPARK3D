@@ -8,7 +8,9 @@
 #include "zip_numbers.hpp"
 
 #include <algorithm>
+#include <fstream>
 #include <limits>
+#include <system_error>
 #include <utility>
 
 namespace spark3d::package {
@@ -133,6 +135,13 @@ std::optional<Reader> Reader::Open(std::string_view bytes, std::string* problem)
 }
 
 std::optional<Reader> Reader::OpenFile(const std::filesystem::path& file, std::string* problem) {
+    std::error_code unknown;
+    if (std::filesystem::is_regular_file(file, unknown) && !std::ifstream(file, std::ios::binary)) {
+        if (problem) {
+            *problem = "The file cannot be read. Another program is probably using it";
+        }
+        return std::nullopt;
+    }
     return From(Archive{ZipSource(file), {}, {}}, problem);
 }
 

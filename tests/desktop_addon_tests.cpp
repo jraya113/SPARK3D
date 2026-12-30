@@ -314,6 +314,7 @@ TEST_F(DesktopAddonTest, TheSampleInCppWorks) {
     };
     ASSERT_NE(table(), nullptr) << Error();
     EXPECT_EQ(table()->rowCount(), 0);
+    EXPECT_GE(table()->window()->findChild<QWidget*>(QStringLiteral("addon.body-table.table"))->width(), 260) << "wide enough to read";
     AddBox(20, 30, 40, {5, 0, 0});
     emit workspace.DocumentMutated();
     ASSERT_TRUE(QTest::qWaitFor([&]() { return table()->rowCount() == 1; }, 5000));

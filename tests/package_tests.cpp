@@ -301,6 +301,26 @@ TEST_F(PackageFileTest, AVeryLongNameCanBeSaved) {
     EXPECT_EQ(FileCount(), 1);
 }
 
+TEST_F(PackageFileTest, AFileThatCannotBeReadIsNotCalledDamaged) {
+#ifdef _WIN32
+    const auto file = Save("old");
+    HANDLE other = CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    ASSERT_NE(other, INVALID_HANDLE_VALUE);
+#else
+    const fs::path file = "/sys/bus/platform/uevent"; // On Linux not even the administrator can read this one.
+    if (!fs::exists(file)) {
+        GTEST_SKIP() << "every file can be read here";
+    }
+#endif
+    std::string problem;
+    EXPECT_FALSE(Reader::OpenFile(file, &problem));
+    EXPECT_EQ(problem.find("damaged"), std::string::npos) << problem;
+    EXPECT_NE(problem.find("cannot be read"), std::string::npos) << problem;
+#ifdef _WIN32
+    CloseHandle(other);
+#endif
+}
+
 #ifdef _WIN32
 TEST_F(PackageFileTest, APathThatIsTooLongIsRefusedWithAReason) {
     const auto file = folder / (std::string(240, 'n') + ".SPARK");
