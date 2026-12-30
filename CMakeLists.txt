@@ -39,6 +39,8 @@ if(SPARK3D_MEMORY_CHECKS)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         # Notes which lines ran, so that spark3d_damage_search finds files that reach new ones.
         target_compile_options(spark3d_compile_options INTERFACE -fsanitize=fuzzer-no-link)
+        target_compile_options(spark3d_compile_options INTERFACE
+            "-fsanitize-ignorelist=${CMAKE_CURRENT_SOURCE_DIR}/cmake/memory_checks_ignore.txt")
     endif()
     # Also finds an index past the end of a vector that has room to spare.
     target_compile_definitions(spark3d_compile_options INTERFACE _GLIBCXX_ASSERTIONS)

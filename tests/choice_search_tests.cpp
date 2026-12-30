@@ -11,10 +11,13 @@
 #include <QInputMethodEvent>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPointingDevice>
+#include <QScrollBar>
 #include <QTest>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <memory>
 
 namespace {
 
@@ -146,6 +149,65 @@ TEST_F(ChoiceSearchTest, ATapOnATabletOpensTheListInTheWindow) {
     QTest::mouseClick(choice, Qt::LeftButton, {}, arrow);
     EXPECT_TRUE(QTest::qWaitFor([this]() { return !List()->isVisible(); })) << "a second tap closes it";
     EXPECT_EQ(OpenWindows(), before);
+}
+
+TEST_F(ChoiceSearchTest, AnUnderlinedWordSearchesToo) {
+    choice->lineEdit()->clear();
+    const auto underline = [&](const char* text, int before) { // As Android's keyboard does it with the letters before the cursor
+        QInputMethodEvent event(QString::fromLatin1(text), {});
+        event.setCommitString({}, -before, before);
+        QApplication::sendEvent(choice->lineEdit(), &event);
+        QTest::qWait(1);
+    };
+    underline("ste", 0);
+    ASSERT_NE(List(), nullptr);
+    EXPECT_TRUE(List()->isVisible());
+    EXPECT_EQ(List()->count(), 2);
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, {}, List()->visualItemRect(List()->item(1)).center());
+    EXPECT_EQ(choice->currentText(), QStringLiteral("Stainless Steel"));
+
+    underline("Steel", 5); // It takes back the last word of the entry.
+    EXPECT_FALSE(List()->isVisible()) << "nothing new was typed";
+    Type("Steel");
+    QTest::qWait(1);
+    EXPECT_FALSE(List()->isVisible());
+    EXPECT_EQ(choice->currentText(), QStringLiteral("Stainless Steel"));
+    QTest::keyClick(choice->lineEdit(), Qt::Key_Backspace);
+    EXPECT_TRUE(List()->isVisible());
+}
+
+TEST_F(ChoiceSearchTest, AFingerScrollsALongList) {
+    const spark3d::ui::desktop::TouchDialogs touch(*qApp);
+    for (int i = 0; i < 60; ++i) {
+        choice->addItem(QStringLiteral("Alloy %1").arg(i));
+    }
+    window.resize(300, 260);
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&window));
+    ASSERT_TRUE(spark3d::ui::desktop::OpenInPanel(*choice));
+    auto* view = List()->viewport();
+    const std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice());
+    QPoint at(40, view->height() - 10);
+    QTest::touchEvent(&window, screen.get()).press(0, at, view);
+    for (int i = 0; i < 12; ++i) {
+        QTest::qWait(16);
+        at.ry() -= 8;
+        QTest::touchEvent(&window, screen.get()).move(0, at, view);
+    }
+    QTest::touchEvent(&window, screen.get()).release(0, at, view);
+    QTest::qWait(50);
+    EXPECT_TRUE(List()->isVisible());
+    EXPECT_EQ(choice->currentIndex(), 0);
+    EXPECT_GT(List()->verticalScrollBar()->value(), 40);
+    EXPECT_GE(List()->visualItemRect(List()->item(30)).height(), 40) << "high enough for a finger";
+
+    QTest::qWait(1500); // The list comes to rest.
+    at = {40, 15};
+    const int row = List()->row(List()->itemAt(at));
+    QTest::touchEvent(&window, screen.get()).press(0, at, view);
+    QTest::qWait(30);
+    QTest::touchEvent(&window, screen.get()).release(0, at, view);
+    EXPECT_TRUE(QTest::qWaitFor([this]() { return !List()->isVisible(); }));
+    EXPECT_EQ(choice->currentIndex(), row);
 }
 
 TEST_F(ChoiceSearchTest, AnInputWithoutAChoiceFindsEntriesToo) {
