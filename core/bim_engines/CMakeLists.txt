@@ -24,6 +24,8 @@ add_library(spark3d_bim_engines STATIC
     src/requirements.cpp
     src/svg_pdf.cpp
     src/svg_pdf.hpp
+    src/xml_pattern.cpp
+    src/xml_pattern.hpp
     src/xml_tree.cpp
     src/xml_tree.hpp
 )

@@ -362,7 +362,11 @@ std::string ProblemWith(const ReadFacet& each, const Subject& subject) {
     return each.facet->Problem(subject);
 }
 
-RequirementResult Check(const XmlElement& specification, const std::vector<Subject>& subjects) {
+bool IsStopped(const std::atomic<bool>* stop) {
+    return stop && stop->load();
+}
+
+RequirementResult Check(const XmlElement& specification, const std::vector<Subject>& subjects, const std::atomic<bool>* stop) {
     RequirementResult result;
     result.name = specification.Attribute("name");
     result.description = specification.Attribute("description").empty() ? specification.Attribute("instructions") : specification.Attribute("description");
@@ -375,6 +379,9 @@ RequirementResult Check(const XmlElement& specification, const std::vector<Subje
     const auto wanted = FacetsOf(specification.Child("requirements"), result);
     const bool isForbidden = applicability->Attribute("maxOccurs") == "0";
     for (const auto& subject : subjects) {
+        if (IsStopped(stop)) {
+            return result;
+        }
         if (std::any_of(conditions.begin(), conditions.end(), [&](const auto& each) { return !each.facet->Problem(subject).empty(); })) {
             continue;
         }
@@ -404,7 +411,7 @@ RequirementResult Check(const XmlElement& specification, const std::vector<Subje
 
 } // namespace
 
-Result<std::vector<RequirementResult>> CheckRequirements(const bim::IfcDocument& building, const std::string& idsText) {
+Result<std::vector<RequirementResult>> CheckRequirements(const bim::IfcDocument& building, const std::string& idsText, const std::atomic<bool>* stop) {
     using Answer = Result<std::vector<RequirementResult>>;
     const auto read = ParseXml(idsText);
     if (!read || read->name != "ids") {
@@ -418,17 +425,20 @@ Result<std::vector<RequirementResult>> CheckRequirements(const bim::IfcDocument&
     }
     std::vector<RequirementResult> results;
     for (const auto* specification : read->Every("specification")) {
-        results.push_back(Check(*specification, subjects));
+        results.push_back(Check(*specification, subjects, stop));
+        if (IsStopped(stop)) {
+            return Answer::Failure("The check was stopped.");
+        }
     }
     return results.empty() ? Answer::Failure("The file has no specifications.") : Answer::Success(std::move(results));
 }
 
-Result<std::vector<RequirementResult>> CheckRequirementsFile(const bim::IfcDocument& building, const std::filesystem::path& file) {
+Result<std::vector<RequirementResult>> CheckRequirementsFile(const bim::IfcDocument& building, const std::filesystem::path& file, const std::atomic<bool>* stop) {
     std::ifstream in(file, std::ios::binary);
     if (!in) {
         return Result<std::vector<RequirementResult>>::Failure("The file could not be opened.");
     }
-    return CheckRequirements(building, {std::istreambuf_iterator<char>(in), {}});
+    return CheckRequirements(building, {std::istreambuf_iterator<char>(in), {}}, stop);
 }
 
 } // namespace spark3d::bim_engines
