@@ -1,5 +1,5 @@
 #include "spark3d/bim/code_compliance.hpp"
-#include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim/bim_constraints.hpp"
 
 #include "spark3d/bim/plain_text.hpp"
@@ -97,6 +97,7 @@ FacadeHeatLoad BimCodeCompliance::ComputeGlazingHeatLoad(
 std::vector<SteelTonnageRow> BimCodeCompliance::ComputeSteelTonnage(const IfcDocument& doc) {
     std::map<std::string, SteelTonnageRow> byLvl;
     constexpr double kSteelDensityKgM3 = 7850.0;
+    const PartAmounts amounts(doc);
     for (const auto& el : doc.Elements()) {
         if (el.materialName.find("Steel") == std::string::npos &&
             el.materialName.find("steel") == std::string::npos) continue;
@@ -105,7 +106,7 @@ std::vector<SteelTonnageRow> BimCodeCompliance::ComputeSteelTonnage(const IfcDoc
         auto& row = byLvl[lname];
         row.levelName = lname;
         ++row.memberCount;
-        const double vol = SolidVolume(el);
+        const double vol = amounts.VolumeOf(el);
         row.volumeM3 += vol;
         row.massKg += vol * kSteelDensityKgM3;
         row.metricTons = row.massKg / 1000.0;
@@ -118,6 +119,7 @@ std::vector<SteelTonnageRow> BimCodeCompliance::ComputeSteelTonnage(const IfcDoc
 std::vector<ConcretePourRow> BimCodeCompliance::ComputeConcretePourByLevel(const IfcDocument& doc) {
     std::map<std::string, ConcretePourRow> byLvl;
     constexpr double kM3ToYd3 = 1.30795;
+    const PartAmounts amounts(doc);
     for (const auto& el : doc.Elements()) {
         if (el.materialName.find("Concrete") == std::string::npos &&
             el.materialName.find("concrete") == std::string::npos) continue;
@@ -125,7 +127,7 @@ std::vector<ConcretePourRow> BimCodeCompliance::ComputeConcretePourByLevel(const
         const std::string lname = lvl ? lvl->name : "Unassigned";
         auto& row = byLvl[lname];
         row.levelName = lname;
-        row.volumeM3 += SolidVolume(el);
+        row.volumeM3 += amounts.VolumeOf(el);
         row.volumeYd3 = row.volumeM3 * kM3ToYd3;
         row.truckloads10Yd3 = static_cast<int>(std::ceil(row.volumeYd3 / 10.0));
     }
@@ -165,7 +167,7 @@ StormwaterRunoffResult BimCodeCompliance::EstimateRoofStormwaterRunoff(
     r.rainfallMmPerHr = rainfallMmPerHr;
     for (const auto& el : doc.Elements()) {
         if (el.type == IfcElementType::Roof) {
-            r.roofAreaM2 += std::max(0.0, el.bounds.SizeX()) * std::max(0.0, el.bounds.SizeY());
+            r.roofAreaM2 += FootprintArea(el);
         }
     }
     if (r.roofAreaM2 <= 0.0) {
@@ -173,7 +175,7 @@ StormwaterRunoffResult BimCodeCompliance::EstimateRoofStormwaterRunoff(
         for (const auto& el : doc.Elements()) maxZ = std::max(maxZ, el.bounds.max.z);
         for (const auto& el : doc.Elements()) {
             if (el.type == IfcElementType::Slab && std::abs(el.bounds.max.z - maxZ) < 0.5) {
-                r.roofAreaM2 += std::max(0.0, el.bounds.SizeX()) * std::max(0.0, el.bounds.SizeY());
+                r.roofAreaM2 += FootprintArea(el);
             }
         }
     }

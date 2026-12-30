@@ -1,8 +1,7 @@
 #include "spark3d/bim/ifc_document.hpp"
 
 #include "ifc_file.hpp"
-#include "spark3d/bim/element_shape.hpp"
-
+#include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim/plain_text.hpp"
 
 #include <nlohmann/json.hpp>
@@ -171,51 +170,6 @@ std::vector<IfcElement> IfcDocument::FilterElements(
     return out;
 }
 
-std::vector<ClashIssue> IfcDocument::DetectClashes(
-    bool crossDisciplineOnly,
-    double clearanceToleranceMeters) const {
-    std::vector<ClashIssue> clashes;
-    int idx = 1;
-    for (std::size_t i = 0; i < elements_.size(); ++i) {
-        const auto& a = elements_[i];
-        if (a.type == IfcElementType::Space) continue;
-        for (std::size_t j = i + 1; j < elements_.size(); ++j) {
-            const auto& b = elements_[j];
-            if (b.type == IfcElementType::Space) continue;
-            if (a.hostGlobalId == b.globalId || b.hostGlobalId == a.globalId) continue;
-            if (crossDisciplineOnly && a.discipline == b.discipline) continue;
-            if (!a.bounds.Intersects(b.bounds, clearanceToleranceMeters)) continue;
-
-            const double ox = std::min(a.bounds.max.x, b.bounds.max.x) - std::max(a.bounds.min.x, b.bounds.min.x);
-            const double oy = std::min(a.bounds.max.y, b.bounds.max.y) - std::max(a.bounds.min.y, b.bounds.min.y);
-            const double oz = std::min(a.bounds.max.z, b.bounds.max.z) - std::max(a.bounds.min.z, b.bounds.min.z);
-            const double pen = std::max(0.0, std::min({ox, oy, oz}));
-
-            ClashIssue issue;
-            issue.id = "CLASH-" + std::to_string(idx++);
-            issue.elementAGlobalId = a.globalId;
-            issue.elementBGlobalId = b.globalId;
-            issue.elementAName = a.name;
-            issue.elementBName = b.name;
-            issue.disciplineA = a.discipline;
-            issue.disciplineB = b.discipline;
-            issue.penetrationDepthMeters = pen;
-            issue.midpoint = {
-                (std::max(a.bounds.min.x, b.bounds.min.x) + std::min(a.bounds.max.x, b.bounds.max.x)) * 0.5,
-                (std::max(a.bounds.min.y, b.bounds.min.y) + std::min(a.bounds.max.y, b.bounds.max.y)) * 0.5,
-                (std::max(a.bounds.min.z, b.bounds.min.z) + std::min(a.bounds.max.z, b.bounds.max.z)) * 0.5,
-            };
-            std::ostringstream desc;
-            desc << ToDisciplineLabel(a.discipline) << " (" << a.name << ") clashes with "
-                 << ToDisciplineLabel(b.discipline) << " (" << b.name << ") depth="
-                 << std::fixed << std::setprecision(3) << pen << " m";
-            issue.description = desc.str();
-            clashes.push_back(std::move(issue));
-        }
-    }
-    return clashes;
-}
-
 bool IfcDocument::AutoFixClash(std::string_view clashId, double extraClearanceMeters) {
     const auto clashes = DetectClashes(true, 0.0);
     for (const auto& c : clashes) {
@@ -365,6 +319,7 @@ Result<std::vector<BcfTopic>> IfcDocument::ParseBcf21Xml(std::string_view xmlTex
 std::vector<ScheduleRow> IfcDocument::BuildSchedule() const {
     using Key = std::tuple<IfcElementType, std::string, std::string>;
     std::map<Key, ScheduleRow> agg;
+    const PartAmounts amounts(*this);
     for (const auto& el : elements_) {
         const auto lvl = FindLevel(el.levelGlobalId);
         const std::string lvlName = lvl ? lvl->name : "Unassigned";
@@ -374,9 +329,9 @@ std::vector<ScheduleRow> IfcDocument::BuildSchedule() const {
         row.levelName = lvlName;
         row.materialName = matName;
         ++row.count;
-        const double vol = SolidVolume(el);
+        const double vol = amounts.VolumeOf(el);
         row.totalVolumeM3 += vol;
-        row.totalFootprintM2 += std::max(0.0, el.bounds.SizeX()) * std::max(0.0, el.bounds.SizeY());
+        row.totalFootprintM2 += FootprintArea(el);
         if (!el.familyTypeId.empty()) {
             if (const auto ft = FindFamilyType(el.familyTypeId); ft && ft->unitCostPerM3 > 0.0) {
                 row.estimatedCost += vol * ft->unitCostPerM3;
