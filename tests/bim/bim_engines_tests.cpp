@@ -11,6 +11,7 @@
 #include "spark3d/bim_engines/part_shapes.hpp"
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/process/dwg_converter.hpp"
 #include "spark3d/process/temporary_folder.hpp"
 #include "spark3d/simulation/run_study.hpp"
@@ -206,10 +207,10 @@ TEST(BimEngines, AStepFileHasExactSolids) {
             const auto one = spark3d::kernel::KernelAdapter::ComputeVolume(node.shape);
             ASSERT_TRUE(one) << node.name;
             volume += one.value / 1e9;
-            for (TopExp_Explorer at(node.shape, TopAbs_FACE); at.More(); at.Next()) {
+            for (TopExp_Explorer at(spark3d::kernel::OcctShape(node.shape), TopAbs_FACE); at.More(); at.Next()) {
                 ++faces;
             }
-            EXPECT_TRUE(BRepCheck_Analyzer(node.shape).IsValid()) << node.name;
+            EXPECT_TRUE(BRepCheck_Analyzer(spark3d::kernel::OcctShape(node.shape)).IsValid()) << node.name;
         }
         for (const auto& child : node.children) {
             look(child);
@@ -296,7 +297,9 @@ TEST(BimEnginesTest, APartFromAFileKeepsItsShapeInMeters) {
     const auto shape = spark3d::kernel::KernelAdapter::MakeBox(100.0, 200.0, 1000.0);
     ASSERT_TRUE(shape) << shape.error;
     spark3d::io::AssemblyDocument parts;
-    parts.roots.push_back({"Post", shape.value});
+    parts.roots.emplace_back();
+    parts.roots.back().name = "Post";
+    parts.roots.back().shape = shape.value;
     ASSERT_TRUE(spark3d::io::IoPipeline::ExportStep(parts, file));
     const auto read = engines::PartShapeFrom(file);
     ASSERT_TRUE(read) << read.error;
