@@ -22,7 +22,8 @@ namespace {
 constexpr int kId = Qt::UserRole;
 
 QString Number(double value, int decimals = 1) {
-    return QString::number(value, 'f', decimals);
+    const auto text = QString::number(value, 'f', decimals);
+    return text.toDouble() == 0.0 ? QString::number(0.0, 'f', decimals) : text; // Never "-0.0"
 }
 
 void ListMembers(QTreeWidget* table, const bim::StructureCheck& check) {

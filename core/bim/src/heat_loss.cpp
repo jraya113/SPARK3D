@@ -9,6 +9,7 @@
 #include <cmath>
 #include <numbers>
 #include <unordered_map>
+#include <utility>
 
 namespace spark3d::bim {
 

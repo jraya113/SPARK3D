@@ -142,6 +142,8 @@ struct IfcGridLine {
     std::string label;
     Vec3 start{};
     Vec3 end{};
+
+    bool operator==(const IfcGridLine&) const = default;
 };
 
 struct ElementMesh {

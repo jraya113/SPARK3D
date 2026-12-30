@@ -9,6 +9,7 @@
 #include "spark3d/bim/project_report.hpp"
 #include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/sheet_composer.hpp"
+#include "spark3d/bim/shared_building.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -69,7 +70,7 @@ const std::vector<BuildingFormat>& BuildingFormats() {
 Result<bool> SaveBuilding(const bim::IfcDocument& building, const Path& file) {
     const std::string extension = ExtensionOf(file);
     if (extension == ".ifc") {
-        return building.ExportIfc4(file);
+        return bim::WithoutTeam(building, true).ExportIfc4(file); // Who works on what is not for other programs.
     }
     if (extension == ".pdf") {
         return SaveSheets(building, file);

@@ -6,6 +6,7 @@
 #include "run_joints.hpp"
 #include "spark3d/bim/building_text.hpp"
 #include "spark3d/bim/design_options.hpp"
+#include "spark3d/bim/shared_building.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/steel_sections.hpp"
@@ -702,7 +703,7 @@ private:
         for (const auto& system : document_->Systems()) {
             const auto found = systems_.find(system.id);
             const bool isEmpty = found == systems_.end() || found->second.members.empty();
-            if (isEmpty && !IsOptionPurpose(system.purpose)) {
+            if (isEmpty && !IsOptionPurpose(system.purpose) && !IsTeamPurpose(system.purpose)) {
                 continue;
             }
             const std::string entity(EntityOf(system.kind));

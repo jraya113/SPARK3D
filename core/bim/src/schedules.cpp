@@ -10,6 +10,7 @@
 #include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/part_marks.hpp"
+#include "spark3d/bim/site_parts.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -228,6 +229,9 @@ Result<bool> ChangePart(IfcDocument& building, const std::string& id, Field fiel
 } // namespace
 
 Schedule ScheduleOf(const IfcDocument& building, ScheduleKind kind) {
+    if (HasSiteParts(building)) {
+        return ScheduleOf(WithoutSite(building), kind);
+    }
     switch (kind) {
     case ScheduleKind::Openings:
         return OpeningList(building);

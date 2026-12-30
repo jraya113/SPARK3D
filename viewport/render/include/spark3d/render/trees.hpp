@@ -3,6 +3,7 @@
 #include "spark3d/render/scene.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace spark3d::render {
@@ -18,6 +19,7 @@ struct TreePlaces {
     Vec3f high;
     std::vector<Vec3f> cameras;
     int count = 0;
+    std::function<float(float x, float y)> heightAt{}; // Of the ground, when it is not flat
 };
 [[nodiscard]] std::vector<Object> MakeTrees(const TreePlaces& places, float ground);
 

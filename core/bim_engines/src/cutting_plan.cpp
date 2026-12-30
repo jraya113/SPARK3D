@@ -4,6 +4,7 @@
 #include "spark3d/generators/bar_nesting.hpp"
 
 #include <set>
+#include <utility>
 
 namespace spark3d::bim_engines {
 

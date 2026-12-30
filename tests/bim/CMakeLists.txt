@@ -13,6 +13,7 @@ add_executable(spark3d_bim_tests
     structure_check_tests.cpp
     part_detail_tests.cpp
     energy_tests.cpp
+    site_tests.cpp
     service_tests.cpp
     bim_engineering_tests.cpp
     bim_revit_parity_tests.cpp
@@ -34,7 +35,7 @@ add_executable(spark3d_bim_tests
     bim_phase2_tests.cpp
     bim_phase3_tests.cpp
     bim_phase4_tests.cpp
-    bim_phase5_tests.cpp
+    shared_building_tests.cpp
     bim_phase7_tests.cpp
     bim_phase8_tests.cpp
     bim_phase9_tests.cpp

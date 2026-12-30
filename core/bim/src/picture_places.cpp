@@ -1,5 +1,7 @@
 #include "spark3d/bim/picture_places.hpp"
 
+#include "spark3d/bim/site_parts.hpp"
+
 #include "polygon.hpp"
 
 #include <algorithm>
@@ -7,6 +9,7 @@
 #include <limits>
 #include <optional>
 #include <tuple>
+#include <utility>
 
 namespace spark3d::bim {
 
@@ -111,6 +114,7 @@ std::vector<EyePlace> EyePlacesOf(const IfcDocument& building) {
         return out;
     }
     const double ground = GroundHeightOf(building);
+    const auto heights = GroundOf(building);
     const Vec3 middle{(all->min.x + all->max.x) * 0.5, (all->min.y + all->max.y) * 0.5, 0.0};
     const double height = std::max(1.0, all->max.z - ground);
     const Vec3 eye{middle.x, middle.y, ground + kEyeHeight};
@@ -121,6 +125,7 @@ std::vector<EyePlace> EyePlacesOf(const IfcDocument& building) {
         const double away = half + 0.9 * std::max(wide, 2.0 * height) + 2.0;
         // A little from the side, so that two walls are seen
         EyePlace place{from, {}, {}, {eye.x + x * away - y * 0.35 * away, eye.y + y * away + x * 0.35 * away, eye.z}, {middle.x, middle.y, ground + 0.45 * height}};
+        place.eye.z = std::max(ground, heights(place.eye.x, place.eye.y)) + kEyeHeight;
         out.push_back(std::move(place));
     }
     for (const auto& part : building.Elements()) {
@@ -156,7 +161,7 @@ double GroundHeightOf(const IfcDocument& building) {
     }
     double lowest = std::numeric_limits<double>::infinity();
     for (const auto& part : building.Elements()) {
-        lowest = part.type != IfcElementType::Space && part.bounds.Volume() > 0.0 ? std::min(lowest, part.bounds.min.z) : lowest;
+        lowest = part.type != IfcElementType::Space && part.discipline != IfcDiscipline::Site && part.bounds.Volume() > 0.0 ? std::min(lowest, part.bounds.min.z) : lowest;
     }
     const double ground = nearest.value_or(0.0) - kStep;
     constexpr double kInGround = 0.005; // A building without a floor doesn't float.

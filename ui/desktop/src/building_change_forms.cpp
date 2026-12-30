@@ -13,6 +13,7 @@
 #include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim/heat_loss.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/site_parts.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -208,6 +209,10 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     const auto old = building.FindElement(id);
     if (!old) {
         return false;
+    }
+    if (bim::IsSitePart(*old)) {
+        std::string same = id;
+        return old->properties.contains(bim::kTerrain) ? AskTerrain(building, same) : AskPropertyLine(building, same);
     }
     ParameterDialog panel(QString::fromStdString(old->name), host_.window);
     Prepare(panel);

@@ -11,6 +11,7 @@
 #include <QTreeWidget>
 
 #include <algorithm>
+#include <iterator>
 
 namespace {
 
@@ -47,6 +48,8 @@ protected:
 };
 
 TEST_F(BuildingServicePanelTest, DuctsAreSizedForTheirOutlets) {
+    workspace.resize(1400, 900);
+    workspace.show();
     Put("Air Handling Unit", {{"above", 2200}});
     ClickAndAccept(QStringLiteral("ductButton"), {{"round", 1}, {"width", 500}, {"above", 2700}, {"toX", 8000}});
     ASSERT_EQ(refusal, "");
@@ -78,6 +81,8 @@ TEST_F(BuildingServicePanelTest, APipeCanFall) {
 }
 
 TEST_F(BuildingServicePanelTest, CircuitsArePlanned) {
+    workspace.resize(1400, 900);
+    workspace.show();
     Click(QStringLiteral("circuitsButton"));
     EXPECT_EQ(OpenDialog(), nullptr) << "There is no board yet.";
     Put("Distribution Board", {});

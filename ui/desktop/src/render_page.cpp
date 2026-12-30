@@ -3,6 +3,7 @@
 #include "file_dialogs.hpp"
 #include "picked_file.hpp"
 #include "picture_file.hpp"
+#include "render_building.hpp"
 #include "render_canvas.hpp"
 #include "value_box.hpp"
 #include "spark3d/document/component.hpp"

@@ -76,8 +76,11 @@ public:
     bool AskTypes(bim::IfcDocument& building, const std::string& typeId);
     /// Radiators, sockets and other devices. In building_service_forms.cpp.
     bool AskEquipment(bim::IfcDocument& building, const std::string& level, std::string& id);
-    /// Where the building stands. In building_site_forms.cpp.
+    // These are in building_site_forms.cpp.
+    /// Where the building stands on the earth
     bool AskLocation(bim::IfcDocument& building);
+    bool AskTerrain(bim::IfcDocument& building, std::string& id);
+    bool AskPropertyLine(bim::IfcDocument& building, std::string& id);
     // These are in building_structure_forms.cpp.
     bool AskReinforcement(bim::IfcDocument& building, const std::vector<std::string>& ids);
     bool AskJoint(bim::IfcDocument& building, const std::string& id);
@@ -96,6 +99,8 @@ private:
     bool Run(ParameterDialog& panel, bim::IfcDocument& building, std::string& id, const Make& make, BuildingClicks* clicks = nullptr,
              const std::function<std::string()>& level = {}) const;
     void Prepare(ParameterDialog& panel) const;
+    /// The points of a file that the user chooses, or none
+    [[nodiscard]] std::vector<bim::Vec3> ReadSurvey() const;
 
     Host host_;
 };

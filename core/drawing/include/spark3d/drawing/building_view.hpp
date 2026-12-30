@@ -34,6 +34,7 @@ struct BuildingView {
     bool marks = true;
     bool axes = true;
     bool hatch = true;
+    bool site = false; // The ground and the property line
     /// Parts that were there, are torn down or are new
     enum class Phase { After, // When all is done
                        Before,

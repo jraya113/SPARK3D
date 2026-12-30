@@ -1,5 +1,7 @@
 #include "noise.hpp"
 
+#include <cmath>
+
 namespace spark3d::render {
 
 /// Smooth random values from 0 to 1, about one hill per unit of length.

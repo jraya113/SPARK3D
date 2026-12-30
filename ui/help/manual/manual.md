@@ -5722,6 +5722,21 @@ The result is a first plan for mains with 230 and 400 V or with 120 and 240 V. A
 
 ### Site {#building-site}
 
+#### Terrain {#terrainButton bim.terrain icon=building-terrain}
+
+Shows the ground around the building. It is dug out by itself where floors and walls lie in it.
+
+- **Around the building, with four heights** makes a sloping piece of ground. Type the height at each corner.
+- **Measured points** takes one point in each line: X, Y and the height in meters. **Read Points** reads them from a CSV or text file of a survey. When a survey counts from far away, SPARK3D fills in the zero of the building, which you can correct. From large surveys, it uses up to 600 points that are spread evenly.
+
+Schedules say how much earth is dug out. In a drawing, check **Ground and property line** in a view of the building to show the ground. There is one terrain in a building, and Terrain changes it again.
+
+#### Property Line {#propertyLineButton bim.propertyline icon=building-property-line}
+
+Draws the border of the property and says how far the building must stay away from it.
+
+Click the corners, take the outline of a sketch, or type X and Y of each corner. The panel shows the area. **Walls keep away by** is the distance that your building rules ask for. [Check](#checkBuildingButton) lists walls and columns that are closer or outside.
+
 #### Location {#locationButton bim.location icon=building-location}
 
 Says where the building stands on the earth, so that the sun shines from the right side.
@@ -5756,6 +5771,22 @@ Keeps different solutions for one place in the building, such as two plans of a 
 3. **Show** switches to the selected option.
 
 Parts that are in no option are always there. Lists, checks and saved files count the options that are shown. Drawings use the main ones.
+
+#### Work Together {#workTogetherButton bim.team icon=building-team}
+
+Several people change one building at the same time. It is shared through [Spark Vault](#pdm).
+
+1. One person chooses **Share this building** and a name. The building becomes an IFC file in the vault.
+2. The others open a new document, choose **Join a building in the vault** and select it.
+3. Everyone works in a copy of their own. **Synchronize** brings the changes of the others and gives them yours.
+
+Changes of different parts never get in each other's way, and neither do different values of one part, such as its place and its material. When two people have changed the same value, SPARK3D asks whose counts. Undo takes back what Synchronize did in your copy, but not in the vault.
+
+**Take** reserves a level or a work area for you. Others cannot change its parts until you choose **Give Back**. What they changed there before still arrives. For a work area, type a name such as Facade, choose **Add Work Area** and put selected parts in.
+
+**Stop Sharing Here** makes the building in this document an ordinary one again. Give back what you have taken first.
+
+Don't check the IFC file out by hand, because nobody can synchronize during that time. You can move or rename it in the vault. Issues, linked buildings, rules for collisions and drawings stay in the document of each person.
 
 #### Compare {#compareBuildingButton bim.compare icon=building-compare}
 

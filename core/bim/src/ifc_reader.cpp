@@ -9,6 +9,7 @@
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/design_options.hpp"
+#include "spark3d/bim/shared_building.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/part_form.hpp"
@@ -700,7 +701,7 @@ private:
             }
             const auto values = step_.ValuesOf(id);
             const std::string purpose = values.size() > 4 ? values[4].text : "";
-            if (members.empty() && !IsOptionPurpose(purpose)) {
+            if (members.empty() && !IsOptionPurpose(purpose) && !IsTeamPurpose(purpose)) {
                 continue;
             }
             BuildingSystem system{NameFor(id, OwnOf(id)), values.size() > 2 ? values[2].text : "", GroupClassOf(step_.TypeOf(id), values), purpose};

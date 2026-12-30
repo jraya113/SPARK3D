@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "render_canvas.hpp"
+#include "render_building.hpp"
 #include "render_page.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"

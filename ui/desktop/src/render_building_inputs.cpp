@@ -1,5 +1,6 @@
 #include "render_building_inputs.hpp"
 
+#include "render_building.hpp"
 #include "spark3d/render/trees.hpp"
 
 #include <QCheckBox>
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {

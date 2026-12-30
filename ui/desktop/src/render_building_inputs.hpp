@@ -1,8 +1,10 @@
 #pragma once
 
-#include "render_building.hpp"
+#include "render_settings.hpp"
+#include "spark3d/viewport/viewport_types.hpp"
 
 #include <QObject>
+#include <QString>
 
 #include <functional>
 #include <memory>
@@ -15,7 +17,13 @@ class QLabel;
 class QSlider;
 class QSpinBox;
 
+namespace spark3d::bim {
+struct EyePlace;
+}
+
 namespace spark3d::ui::desktop {
+
+struct RenderBuilding;
 
 /// The inputs in the panels of the Render tab that only a building has: the sun by place and time, the trees, and
 /// places to look from. They are hidden while the document has no building.

@@ -47,6 +47,8 @@ protected:
 };
 
 TEST_F(BuildingEnergyPanelTest, RoomsHaveHeatLossDaylightAndSun) {
+    workspace.resize(1400, 900);
+    workspace.show();
     const auto building = Building();
     const auto rooms = std::count_if(building.Elements().begin(), building.Elements().end(), [](const auto& part) { return part.type == IfcElementType::Space; });
     ASSERT_GT(rooms, 0);

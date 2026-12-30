@@ -993,6 +993,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_coordination_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_render_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_energy_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_site_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_service_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_structure_tests.cpp>
         desktop_machining_tests.cpp
@@ -1041,7 +1042,8 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
     endif()
     if(TARGET spark3d::pdm)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
+            $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_team_tests.cpp>)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm)
         target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_pdm_server)

@@ -11,10 +11,15 @@
 #include "ribbon_builder.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/shared_building.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
+#ifdef SPARK3D_HAS_PDM
+#include "building_team.hpp"
+#include "pdm_page.hpp"
+#endif
 
 #include <QCheckBox>
 #include <QDockWidget>
@@ -49,6 +54,28 @@ BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&w
                               [this](const QString& text) { emit workspace_.StatusMessage(text); }},
                              this);
     coordination_ = new BuildingCoordination(CoordinationHost(), this);
+#ifdef SPARK3D_HAS_PDM
+    BuildingTeam::Host team;
+    const auto shared = CoordinationHost();
+    team.window = shared.window;
+    team.building = shared.building;
+    team.store = shared.store;
+    team.storeFromVault = [this](IfcDocument building, const QString& message) {
+        const bool isStored = StoreFreely(std::move(building), message);
+        Refresh();
+        return isStored;
+    };
+    team.selected = shared.selected;
+    team.refuse = shared.refuse;
+    team.vault = [this]() -> PdmPage& {
+        if (!workspace_.pdmPage_) {
+            workspace_.MakePdmPage(); // The Spark Vault tab was not opened yet.
+            workspace_.pdmPage_->hide();
+        }
+        return *workspace_.pdmPage_;
+    };
+    team_ = new BuildingTeam(std::move(team), this);
+#endif
     connect(workspace_.ribbon_, &QTabWidget::currentChanged, this, &BuildingController::ShowPanel);
     connect(&workspace_, &DesktopWorkspace::DocumentMutated, this, &BuildingController::Refresh);
 }
@@ -107,7 +134,10 @@ void BuildingController::BuildTab() {
               {large("equipmentButton", tr("Equipment"), "bim.equipment", tr("Adds air outlets, radiators, washbasins, sockets, lights and what feeds them")),
                MakeSmallButtons(&workspace_, {item("runSizesButton", tr("Sizes"), "bim.sizes", tr("Finds the sizes of ducts and pipes from what flows through them")),
                                               item("circuitsButton", tr("Circuits"), "bim.circuits", tr("Puts sockets, lights and machines on circuits with breakers and cables"))})}},
-             {tr("Site"), {MakeSmallButtons(&workspace_, {item("locationButton", tr("Location"), "bim.location", tr("Where the building stands on the earth, for the sun and the climate"))})}},
+             {tr("Site"),
+              {MakeSmallButtons(&workspace_, {item("terrainButton", tr("Terrain"), "bim.terrain", tr("The ground around the building, from four heights or from measured points")),
+                                              item("propertyLineButton", tr("Property Line"), "bim.propertyline", tr("The border of the property, and how far walls must stay away from it")),
+                                              item("locationButton", tr("Location"), "bim.location", tr("Where the building stands on the earth, for the sun and the climate"))})}},
              {tr("Results"),
               {large("buildingDrawingButton", tr("Building\nDrawing"), "bim.drawing", tr("Makes a drawing with dimensioned plans, elevations and sections of the building")),
                MakeSmallButtons(&workspace_, {item("schedulesButton", tr("Schedules"), "bim.schedules", tr("Lists of parts, doors, rooms, materials and types, to change them or save them for Excel")),
@@ -119,6 +149,7 @@ void BuildingController::BuildTab() {
                MakeSmallButtons(&workspace_, {item("linkedBuildingsButton", tr("Linked Buildings"), "bim.links", tr("Shows the buildings of other files beside this one, such as the plan of the structural engineer")),
                                               item("designOptionsButton", tr("Design Options"), "bim.options", tr("Different solutions for one place, such as two plans of a kitchen")),
                                               item("compareBuildingButton", tr("Compare"), "bim.compare", tr("Shows what was added, changed and removed since an older version"))}),
+               large("workTogetherButton", tr("Work\nTogether"), "bim.team", tr("Several people change one building, which is shared through Spark Vault")),
                MakeSmallButtons(&workspace_, {item("buildingIssuesButton", tr("Issues"), "bim.issues", tr("Notes about parts that have to be changed or decided, also as BCF files for other programs")),
                                               item("requirementsButton", tr("Requirements"), "bim.requirements", tr("Checks the building with an IDS file, which says what a customer wants to know about its parts"))})},
               true}}),
@@ -311,6 +342,21 @@ void BuildingController::BodySelected(const viewport::SelectionInfo& item) {
 
 bool BuildingController::Store(IfcDocument building, const QString& message) {
     bim::UpdateShapes(building);
+    if (const auto* before = Building()) {
+        const auto place = bim::SharedPlaceOf(*before);
+        const auto problem = place ? bim::ProblemOfChange(*before, building, place->person) : std::string();
+        if (!problem.empty()) {
+            workspace_.Refuse(QString::fromStdString(problem));
+            if (showsTrial_) {
+                Draw();
+            }
+            return false;
+        }
+    }
+    return StoreFreely(std::move(building), message);
+}
+
+bool BuildingController::StoreFreely(IfcDocument building, const QString& message) {
     const bool isStored = workspace_.Report(workspace_.session_.SetRecord(bim::kBuildingRecord, record_.Write(std::move(building))), message);
     if (showsTrial_) {
         Draw(); // Nothing has changed.
@@ -376,6 +422,10 @@ void BuildingController::Run(const std::string& id) {
     }
     if (id == "bim.open") {
         Open();
+        return;
+    }
+    if (id == "bim.team") { // One can join a building without having one.
+        WorkTogether();
         return;
     }
     if (!record_.Building()) {
@@ -491,6 +541,10 @@ void BuildingController::Add(const std::string& command) {
     bool isAdded = false;
     if (command == "bim.level") {
         isAdded = forms.AskLevel(building, id);
+    } else if (command == "bim.terrain") {
+        isAdded = forms.AskTerrain(building, id);
+    } else if (command == "bim.propertyline") {
+        isAdded = forms.AskPropertyLine(building, id);
     } else if (building.Levels().empty()) {
         workspace_.Refuse(tr("Add a level first."));
     } else if (command == "bim.opening") {
@@ -518,6 +572,16 @@ std::vector<std::string> BuildingController::PartsToChange() {
         return {};
     }
     return selected_;
+}
+
+void BuildingController::WorkTogether() {
+    if (team_) {
+#ifdef SPARK3D_HAS_PDM
+        team_->Show();
+#endif
+    } else {
+        workspace_.Refuse(tr("Working together needs Spark Vault, which this version of SPARK3D does not have."));
+    }
 }
 
 void BuildingController::EditLocation() {

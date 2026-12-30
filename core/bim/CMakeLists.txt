@@ -39,7 +39,7 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/solid_primitives.hpp
     include/spark3d/bim/visualization.hpp
     include/spark3d/bim/worksets.hpp
-    include/spark3d/bim/worksharing_sync.hpp
+    include/spark3d/bim/shared_building.hpp
     include/spark3d/bim/engineering_checks.hpp
     include/spark3d/bim/addon_interface.hpp
     include/spark3d/bim/advanced_geometry.hpp
@@ -78,6 +78,8 @@ add_library(spark3d_bim STATIC
     src/part_facts.cpp
     src/part_form.cpp
     src/plan_snap.cpp
+    src/ground_shape.cpp
+    src/ground_shape.hpp
     src/part_rays.cpp
     src/part_rays.hpp
     src/part_shape.cpp
@@ -123,6 +125,9 @@ add_library(spark3d_bim STATIC
     src/ifc_profiles.cpp
     src/gbxml_writer.cpp
     src/heat_loss.cpp
+    src/site_parts.cpp
+    src/triangulation.cpp
+    src/triangulation.hpp
     src/ifc_classes.cpp
     src/ifc_quantities.cpp
     src/ifc_reader.cpp
@@ -197,7 +202,8 @@ add_library(spark3d_bim STATIC
     src/solid_primitives.cpp
     src/visualization.cpp
     src/worksets.cpp
-    src/worksharing_sync.cpp
+    src/building_merge.cpp
+    src/shared_building.cpp
     src/engineering_checks.cpp
     src/advanced_geometry.cpp
     src/spatial_index.cpp

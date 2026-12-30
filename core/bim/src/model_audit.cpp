@@ -2,11 +2,28 @@
 
 #include "spark3d/bim/engineering_checks.hpp"
 #include "spark3d/bim/rooms.hpp"
+#include "spark3d/bim/site_parts.hpp"
 
+#include <cmath>
 #include <set>
 #include <sstream>
 
 namespace spark3d::bim {
+
+namespace {
+
+/// What stands beyond the property line or too close to it
+void AddSiteFaults(const IfcDocument& doc, ModelAuditReport& report) {
+    for (const auto& fault : SiteFaultsOf(doc)) {
+        const auto part = doc.FindElement(fault.part);
+        const std::string far = std::to_string(std::lround(fault.distance * 1000.0)) + " mm";
+        const std::string what = fault.isOutside ? " stands " + far + " beyond the property line." : " is only " + far + " away from the property line, less than the setback.";
+        ++report.warningCount;
+        report.issues.push_back({AuditSeverity::Warning, "AUD-PROPERTY-LINE", fault.part, (part ? part->name : fault.part) + what});
+    }
+}
+
+} // namespace
 
 const char* BimModelAudit::SeverityLabel(AuditSeverity severity) noexcept {
     switch (severity) {
@@ -18,6 +35,11 @@ const char* BimModelAudit::SeverityLabel(AuditSeverity severity) noexcept {
 }
 
 ModelAuditReport BimModelAudit::RunAudit(const IfcDocument& doc) {
+    if (HasSiteParts(doc)) {
+        auto report = RunAudit(WithoutSite(doc));
+        AddSiteFaults(doc, report);
+        return report;
+    }
     ModelAuditReport report;
     report.elementCount = doc.Elements().size();
     report.levelCount = doc.Levels().size();

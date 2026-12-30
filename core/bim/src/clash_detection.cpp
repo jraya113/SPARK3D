@@ -1,3 +1,4 @@
+#include "spark3d/bim/site_parts.hpp"
 #include "spark3d/bim/ifc_document.hpp"
 
 #include "shape_distance.hpp"
@@ -102,6 +103,9 @@ ClashIssue IssueFor(const IfcElement& a, const IfcElement& b, const Aabb3& regio
 
 /// What is torn down is gone before the new parts come.
 bool AreNeverTogether(const IfcElement& a, const IfcElement& b) {
+    if (IsSitePart(a) || IsSitePart(b)) {
+        return true; // The ground is dug out for the building.
+    }
     return (a.phase == BimPhase::Demolished && b.phase == BimPhase::NewConstruction) || (b.phase == BimPhase::Demolished && a.phase == BimPhase::NewConstruction);
 }
 

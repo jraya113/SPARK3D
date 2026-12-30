@@ -6,6 +6,7 @@
 #include "spark3d/bim/picture_places.hpp"
 #include "spark3d/bim/sun_position.hpp"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -24,6 +25,7 @@ struct RenderBuilding {
     std::vector<render::Material> looks;
     std::vector<int> lookOf;                // By face, in `looks`
     double ground = 0.0;                    // Its height, in millimeters
+    std::function<double(double x, double y)> heightAt; // Of a ground that isn't flat, in meters
     std::vector<bim::EyePlace> places;
     std::optional<bim::SitePlace> site;
 };

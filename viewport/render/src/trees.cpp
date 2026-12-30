@@ -4,7 +4,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <memory>
 #include <string>
+#include <utility>
 
 namespace spark3d::render {
 
@@ -129,7 +132,9 @@ std::vector<Object> MakeTrees(const TreePlaces& places, float ground) {
         const float angle = angles[std::min(angles.size() - 1, static_cast<std::size_t>(along * static_cast<float>(angles.size())))];
         const float height = dice.Between(6000.0F, 11000.0F);
         const float away = half + 0.45F * height + dice.Between(1000.0F, 0.6F * half + 6000.0F);
-        for (auto& each : MakeTree({middle.x + away * std::cos(angle), middle.y + away * std::sin(angle), ground}, height, static_cast<std::uint32_t>(i))) {
+        const float x = middle.x + away * std::cos(angle);
+        const float y = middle.y + away * std::sin(angle);
+        for (auto& each : MakeTree({x, y, places.heightAt ? places.heightAt(x, y) : ground}, height, static_cast<std::uint32_t>(i))) {
             out.push_back(std::move(each));
         }
     }

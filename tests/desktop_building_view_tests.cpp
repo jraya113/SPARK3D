@@ -3,6 +3,7 @@
 #include "desktop_test_fixture.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QMouseEvent>
@@ -156,7 +157,9 @@ TEST_F(BuildingViewTest, AHouseIsDrawnByClicks) {
         ClickAt(6.0, 6.0);
         Accept(panel);
     });
-    EXPECT_EQ(All(IfcElementType::Duct).size(), 3U) << refusal;
+    const auto ducts = All(IfcElementType::Duct);
+    EXPECT_EQ(std::count_if(ducts.begin(), ducts.end(), [](const auto& part) { return !IsDetail(part); }), 3) << refusal;
+    EXPECT_EQ(ducts.size(), 4U) << "and the bend between the first two";
 }
 
 TEST_F(BuildingViewTest, ClicksCanBeTakenBackAndCanceled) {

@@ -4,6 +4,7 @@
 #include "spark3d/bim/building_view.hpp"
 #include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/phases.hpp"
+#include "spark3d/bim/site_parts.hpp"
 
 #include <algorithm>
 #include <map>
@@ -48,8 +49,14 @@ public:
             return std::nullopt;
         }
         auto all = building_->value.Elements().front().bounds;
+        bool isFirst = true;
         for (const auto& part : building_->value.Elements()) {
+            if (bim::IsSitePart(part)) {
+                continue;
+            }
             const auto& box = part.bounds;
+            all = isFirst ? box : all;
+            isFirst = false;
             all.min = {std::min(all.min.x, box.min.x), std::min(all.min.y, box.min.y), std::min(all.min.z, box.min.z)};
             all.max = {std::max(all.max.x, box.max.x), std::max(all.max.y, box.max.y), std::max(all.max.z, box.max.z)};
         }
@@ -210,7 +217,10 @@ drawing::BuildingPainter PainterFor(std::string buildingText, int source, bool i
         }
         static constexpr bim::PhaseView kPhases[] = {bim::PhaseView::After, bim::PhaseView::Before, bim::PhaseView::Demolition, bim::PhaseView::Everything};
         const auto phase = kPhases[static_cast<std::size_t>(view.phase)];
-        const auto shown = bim::InPhase(bim::WithOptions(building.value), phase);
+        auto shown = bim::InPhase(bim::WithOptions(building.value), phase);
+        if (!view.site && bim::HasSiteParts(shown)) {
+            shown = bim::WithoutSite(shown);
+        }
         auto picture = bim::PictureOf(shown, ViewFor(view, scale, imperial));
         if (phase == bim::PhaseView::Everything || phase == bim::PhaseView::Demolition) {
             DashTornDown(shown, picture);

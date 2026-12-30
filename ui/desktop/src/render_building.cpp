@@ -1,6 +1,7 @@
 #include "render_building.hpp"
 
 #include "spark3d/bim/part_pieces.hpp"
+#include "spark3d/bim/site_parts.hpp"
 #include "spark3d/render/building_looks.hpp"
 #include "spark3d/render/trees.hpp"
 
@@ -138,11 +139,12 @@ std::shared_ptr<const RenderBuilding> MakeRenderBuilding(const bim::IfcDocument&
             openings[part.hostGlobalId].push_back(part.bounds);
         }
         const bool isShown = !filter.hiddenLevels.contains(part.levelGlobalId) && !filter.hiddenTrades.contains(part.discipline);
-        if (isShown && part.type != IfcElementType::Space && part.phase != bim::BimPhase::Demolished && part.bounds.Volume() > 0.0) {
+        if (isShown && part.type != IfcElementType::Space && !part.properties.contains(bim::kPropertyLine) && part.phase != bim::BimPhase::Demolished && part.bounds.Volume() > 0.0) {
             onLevel[building.FindLevel(part.levelGlobalId) ? part.levelGlobalId : std::string()].push_back(&part);
         }
     }
     Looks looks(*out);
+    bool hasBounds = false;
     const auto addLevel = [&](const std::string& id, const QString& name) {
         const auto found = onLevel.find(id);
         if (found == onLevel.end()) {
@@ -162,7 +164,10 @@ std::shared_ptr<const RenderBuilding> MakeRenderBuilding(const bim::IfcDocument&
             }
             const int end = static_cast<int>(out->faces.size());
             if (end > first) {
-                Include(out->bounds, part->bounds, first == 0);
+                if (!bim::IsSitePart(*part)) {
+                    Include(out->bounds, part->bounds, !hasBounds);
+                    hasBounds = true;
+                }
                 out->parts.push_back({path + '/' + part->globalId, QString::fromStdString(part->name), 1, first, end, KindOfPart(*part)});
             }
         }
@@ -177,6 +182,11 @@ std::shared_ptr<const RenderBuilding> MakeRenderBuilding(const bim::IfcDocument&
     }
     out->mesh = std::move(mesh);
     out->ground = bim::GroundHeightOf(building) * kMm;
+    if (const auto terrain = bim::TerrainOf(building)) {
+        const auto lowest = std::min_element(terrain->points.begin(), terrain->points.end(), [](const auto& a, const auto& b) { return a.z < b.z; });
+        out->ground = std::min(out->ground, (lowest->z - 0.02) * kMm); // The endless ground lies below the measured one.
+        out->heightAt = bim::GroundOf(building);
+    }
     out->places = bim::EyePlacesOf(building);
     out->site = building.Site();
     return out;
@@ -217,11 +227,14 @@ void PlaceSurroundings(const RenderBuilding& building, const RenderSettings& set
     }
     if (settings.trees > 0 && scene.ground == render::Ground::Surface) {
         const auto to = [](const kernel::Vec3& p) { return render::Vec3f{static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)}; };
-        render::TreePlaces places{to(building.bounds.min), to(building.bounds.max), {}, settings.trees};
+        render::TreePlaces places{to(building.bounds.min), to(building.bounds.max), {}, settings.trees, {}};
         for (const auto& place : building.places) {
             if (place.from != bim::EyePlace::From::Room) {
                 places.cameras.push_back(ToMm(place.eye));
             }
+        }
+        if (building.heightAt) {
+            places.heightAt = [&building](float x, float y) { return static_cast<float>(std::max(building.ground, building.heightAt(x / kMm, y / kMm) * kMm)); };
         }
         for (auto& tree : render::MakeTrees(places, scene.groundHeight)) {
             scene.objects.push_back(std::move(tree));

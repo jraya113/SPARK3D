@@ -5,6 +5,7 @@
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/site_parts.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -19,6 +20,8 @@
 namespace spark3d::bim {
 
 namespace {
+
+constexpr const char* kSiteStays = "The terrain and the property line stay where they are. Edit Part changes them.";
 
 Aabb3 Moved(Aabb3 box, const Vec3& by) {
     for (Vec3* corner : {&box.min, &box.max}) {
@@ -153,6 +156,9 @@ Result<bool> MovePart(IfcDocument& building, std::string_view id, const Vec3& by
     if (!part) {
         return Result<bool>::Failure("This part is no longer in the building.");
     }
+    if (IsSitePart(*part)) {
+        return Result<bool>::Failure(kSiteStays);
+    }
     const auto host = part->hostGlobalId.empty() ? std::nullopt : building.FindElement(part->hostGlobalId);
     auto place = host ? PlaceIn(*host, *part) : std::nullopt;
     if (place) {
@@ -181,6 +187,9 @@ Result<std::string> CopyPart(IfcDocument& building, std::string_view id, const V
     const auto part = building.FindElement(id);
     if (!part) {
         return Result<std::string>::Failure("This part is no longer in the building.");
+    }
+    if (IsSitePart(*part)) {
+        return Result<std::string>::Failure(kSiteStays);
     }
     Vec3 way = by;
     std::string to = part->levelGlobalId;
@@ -365,6 +374,11 @@ Result<bool> MoveJoined(IfcDocument& building, const std::vector<std::string>& i
 }
 
 Result<bool> TurnParts(IfcDocument& building, const std::vector<std::string>& ids, const Vec3& middle, double degrees) {
+    for (const auto& id : ids) {
+        if (const auto part = building.FindElement(id); part && IsSitePart(*part)) {
+            return Result<bool>::Failure(kSiteStays);
+        }
+    }
     const double angle = std::remainder(degrees, 360.0) * std::numbers::pi / 180.0;
     // Exact for quarter turns, so that walls along the axes stay plain boxes
     const double quarters = std::remainder(degrees, 360.0) / 90.0;

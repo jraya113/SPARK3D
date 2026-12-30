@@ -490,6 +490,13 @@ if(TARGET spark3d::pdm_vault) # A vault in Google Drive
 endif()
 
 # The Building tab
+if(TARGET spark3d::bim_engines AND TARGET spark3d::pdm_client)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/building_team.cpp
+        src/building_team.hpp
+        src/building_vault.cpp
+        src/building_vault.hpp)
+endif()
 if(TARGET spark3d::bim_engines)
     set_source_files_properties(src/assistant_files.cpp src/desktop_workspace.cpp src/document_commands.cpp src/ribbon_render_tab.cpp src/ribbon_tabs.cpp
         PROPERTIES COMPILE_DEFINITIONS SPARK3D_HAS_BUILDINGS=1)

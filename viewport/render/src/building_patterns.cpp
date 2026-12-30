@@ -2,6 +2,9 @@
 
 #include "noise.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace spark3d::render {
 
 namespace {

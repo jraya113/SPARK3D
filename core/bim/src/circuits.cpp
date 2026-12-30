@@ -10,6 +10,8 @@
 #include <numbers>
 #include <optional>
 #include <set>
+#include <string_view>
+#include <utility>
 
 namespace spark3d::bim {
 

@@ -12,6 +12,7 @@
 #include <map>
 #include <numbers>
 #include <optional>
+#include <utility>
 
 namespace spark3d::bim {
 

@@ -4,6 +4,7 @@
 #include "spark3d/materials/material_library.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <numeric>

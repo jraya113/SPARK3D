@@ -7,6 +7,7 @@
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/building_requests.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/site_parts.hpp"
 #include "spark3d/render/building_looks.hpp"
 
 #include <QElapsedTimer>
@@ -15,7 +16,9 @@
 #include <QTreeWidget>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
+#include <set>
 
 namespace {
 
@@ -100,6 +103,28 @@ TEST(RenderBuildingTest, TheSunStandsWhereItDoesAtThePlace) {
     EXPECT_GT(scene.sunHeight, 0.0F) << "On the horizon at night";
 }
 
+/// Rises from the street to the back
+IfcDocument OnASlope() {
+    auto house = House();
+    EXPECT_TRUE(bim::SetTerrain(house, {{{-15, -15, -0.6}, {20, -15, -0.6}, {20, 20, 2.4}, {-15, 20, 2.4}}, 1.0}));
+    EXPECT_TRUE(bim::SetPropertyLine(house, {{{-10, -10, 0}, {15, -10, 0}, {15, 15, 0}, {-10, 15, 0}}, 3.0}));
+    bim::UpdateShapes(house);
+    return house;
+}
+
+TEST(RenderBuildingTest, TheHouseStandsOnItsGround) {
+    const auto house = OnASlope();
+    const auto made = MakeRenderBuilding(house, {});
+    ASSERT_TRUE(made);
+    EXPECT_EQ(LooksOf(*made, bim::TerrainOf(house) ? "Terrain" : ""), std::set<std::string>{"grass"});
+    EXPECT_TRUE(LooksOf(*made, "Property Line").empty());
+    EXPECT_NEAR(made->bounds.max.x, 6100.0, 1.0) << "The camera looks at the house.";
+    render::Scene scene;
+    auto settings = BuildingRenderSettings();
+    PlaceSurroundings(*made, settings, scene);
+    EXPECT_LT(scene.groundHeight, -600.0F) << "The flat ground around lies lower.";
+}
+
 TEST(RenderBuildingTest, SettingsAreKept) {
     const QString file = QStringLiteral("/models/house.SPARK");
     auto settings = BuildingRenderSettings();
@@ -160,6 +185,20 @@ TEST_F(DesktopBuildingRenderTest, ABuildingStandsInDaylightAndItsPartsTakeMateri
     EXPECT_EQ(Page().Settings().partMaterials.size(), 4U);
     Page().ApplyMaterial({});
     EXPECT_TRUE(Page().Settings().partMaterials.empty());
+}
+
+TEST_F(DesktopBuildingRenderTest, TheGroundIsInThePicture) {
+    ASSERT_TRUE(session.SetRecord(bim::kBuildingRecord, OnASlope().SerializeIfc4().value).ok);
+    workspace.RefreshFromDocument();
+    OpenRender();
+    ASSERT_TRUE(WaitUntil([&]() { return Page().PassesShown() > 0; }));
+    if (const auto pictures = qEnvironmentVariable("SPARK3D_SCREENSHOTS"); !pictures.isEmpty()) {
+        auto& places = In<QComboBox>("renderPlaces");
+        places.setCurrentIndex(1);
+        emit places.activated(1);
+        QTest::qWait(8000);
+        workspace.grab().save(pictures + QStringLiteral("/building-slope.png"));
+    }
 }
 
 TEST_F(DesktopBuildingRenderTest, TheSunFollowsTheClockAndTheCameraGoesIntoARoom) {

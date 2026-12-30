@@ -44,6 +44,7 @@ struct RequirementResult;
 namespace spark3d::ui::desktop {
 
 class BuildingPanel;
+class BuildingTeam;
 class DesktopWorkspace;
 class FileLimits;
 class ParameterDialog;
@@ -111,6 +112,8 @@ private:
     void BodySelected(const viewport::SelectionInfo& item);
     /// Joins the walls and gives the document this building, as one undo step.
     bool Store(bim::IfcDocument building, const QString& message);
+    /// The same without a look at who has taken the changed parts
+    bool StoreFreely(bim::IfcDocument building, const QString& message);
     [[nodiscard]] BuildingForms Forms();
     /// The level that new parts go to: the selected one, or that of the selected part
     [[nodiscard]] std::string LevelInUse() const;
@@ -131,6 +134,7 @@ private:
     void ShowTrial(const bim::IfcDocument& building, std::optional<std::map<std::string, bim::PartColor>> colors);
     void ShowPlan();
     void EditLocation();
+    void WorkTogether();
     // These are in building_results.cpp.
     void ShowChecks();
     void EditTypes(); // Starts with the type of the selected part
@@ -185,6 +189,7 @@ private:
     std::vector<std::string> selected_;
     BuildingDrag* drag_ = nullptr;
     BuildingCoordination* coordination_ = nullptr;
+    BuildingTeam* team_ = nullptr; // Null without Spark Vault
     BuildingPlan plan_;
     std::set<std::string> hiddenLevels_;
     std::set<bim::IfcDiscipline> hiddenTrades_;

@@ -31,7 +31,7 @@ std::string KeyOf(const BuildingView& view, double scale) {
     std::ostringstream text;
     text.precision(12);
     text << "building " << static_cast<int>(view.kind) << ' ' << view.cutHeight << ' ' << view.at.x << ' ' << view.at.y << ' ' << view.at.z << ' ' << view.direction << ' '
-         << view.depth << ' ' << view.rooms << view.marks << view.axes << view.hatch << static_cast<int>(view.phase) << ' ' << scale << ' ' << view.level;
+         << view.depth << ' ' << view.rooms << view.marks << view.axes << view.hatch << view.site << static_cast<int>(view.phase) << ' ' << scale << ' ' << view.level;
     return text.str();
 }
 

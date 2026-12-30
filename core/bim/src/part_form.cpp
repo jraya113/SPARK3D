@@ -8,6 +8,7 @@
 #include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_details.hpp"
+#include "spark3d/bim/site_parts.hpp"
 #include "wall_joints.hpp"
 #include "wall_tops.hpp"
 
@@ -313,6 +314,7 @@ void UpdateShapes(IfcDocument& building) {
     if (options.empty()) {
         UpdateTogether(elements);
         UpdateDetails(building);
+        UpdateSite(building);
         return;
     }
     std::vector<std::string> optionOf;
@@ -351,6 +353,7 @@ void UpdateShapes(IfcDocument& building) {
     }
     update(nullptr);
     UpdateDetails(building);
+    UpdateSite(building);
 }
 
 Result<bool> ChangeForm(IfcDocument& building, std::string_view id, PartForm form) {

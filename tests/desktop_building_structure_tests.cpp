@@ -11,6 +11,7 @@
 #include <QTreeWidget>
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 
 namespace {
@@ -73,14 +74,20 @@ TEST_F(BuildingStructurePanelTest, SteelSectionsStayWhenAPartIsEdited) {
 }
 
 TEST_F(BuildingStructurePanelTest, TheFrameIsCalculated) {
+    workspace.resize(1400, 900);
+    workspace.show();
     std::vector<QString> uses;
     QString notes;
+    int polls = 0;
     QTimer results; // They open when the calculation has ended.
     QObject::connect(&results, &QTimer::timeout, &workspace, [&]() {
         auto* panel = OpenPanel();
         const auto* table = panel ? panel->findChild<QTreeWidget*>(QStringLiteral("members")) : nullptr;
         if (!table) {
             return;
+        }
+        if (++polls < 6) {
+            return; // Until the panel has its size
         }
         results.stop();
         for (int i = 0; i < table->topLevelItemCount(); ++i) {
@@ -94,7 +101,7 @@ TEST_F(BuildingStructurePanelTest, TheFrameIsCalculated) {
         panel->reject();
     });
     results.start(50);
-    ClickAndAccept(QStringLiteral("frameCheckButton"), {{"wind", 20}});
+    ClickAndAccept(QStringLiteral("frameCheckButton"), {{"wind", 20}, {"feet", 1}});
     ASSERT_EQ(uses.size(), 3U) << status;
     EXPECT_TRUE(uses.front().endsWith(QLatin1Char('%')));
     EXPECT_FALSE(notes.isEmpty());
@@ -121,7 +128,7 @@ TEST_F(BuildingStructurePanelTest, JointsAndReinforcement) {
     int lines = 0;
     ClickAndUse(QStringLiteral("schedulesButton"), [&](QDialog& panel) {
         auto* which = panel.findChild<QComboBox*>(QStringLiteral("schedule"));
-        for (const int list : {5, 6, 7}) {
+        for (const int list : {5, 6, 10}) {
             which->setCurrentIndex(list);
             lines = panel.findChild<QTreeWidget*>()->topLevelItemCount();
             EXPECT_GT(lines, 0) << list;
