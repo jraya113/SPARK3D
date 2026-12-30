@@ -261,6 +261,23 @@ TEST_F(DesktopMachiningTest, CutsSheets) {
     EXPECT_TRUE(QFileInfo::exists(path)) << status;
 }
 
+TEST_F(DesktopMachiningTest, TwoOperationsAreSwitchedOffAtOnce) {
+    AddMilledBox();
+    auto plan = Plan();
+    plan.mill[0].operations = StarterSetup("body").operations;
+    Store(plan);
+    auto* top = Tree().topLevelItem(0);
+    // The first change fills the list again, so the row of the second one is gone when its turn comes.
+    top->child(2)->setCheckState(0, Qt::Unchecked);
+    top->child(3)->setCheckState(0, Qt::Unchecked);
+    QTest::qWait(50);
+    plan = Plan();
+    ASSERT_EQ(plan.mill[0].operations.size(), 3U);
+    EXPECT_FALSE(plan.mill[0].operations[0].active);
+    EXPECT_FALSE(plan.mill[0].operations[1].active);
+    EXPECT_TRUE(plan.mill[0].operations[2].active);
+}
+
 TEST_F(DesktopMachiningTest, WhatIsMissingIsSaid) {
     Click(QStringLiteral("openCamButton"));
     for (const char* name : {"millSetupButton", "cutSheetsButton", "roughingButton", "camSimulateButton", "saveProgramButton"}) {
