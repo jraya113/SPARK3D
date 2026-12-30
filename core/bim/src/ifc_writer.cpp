@@ -2,6 +2,7 @@
 #include "spark3d/bim/building_text.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "wall_tops.hpp"
 
 #include <array>
 #include <charconv>
@@ -342,7 +343,7 @@ private:
         const int set = PropertySet(kOwnSet, last_ + 1, own);
         std::string name = type.familyName + (type.typeName.empty() ? "" : ":" + type.typeName);
         name = name.empty() ? type.typeId : name;
-        std::string values = Root("type", type.typeId, name.empty() ? "Type" : name) + ",$," + Refs({set}) + ",$,$,$,.NOTDEFINED.";
+        std::string values = Root("type", type.typeId, name.empty() ? "Type" : name) + ",$," + Refs({set}) + (type.category == IfcElementType::Ceiling ? ",$,$,$,.CEILING." : ",$,$,$,.NOTDEFINED.");
         if (type.category == IfcElementType::Door || type.category == IfcElementType::Window) {
             values += ",.NOTDEFINED.,$,$";
         } else if (type.category == IfcElementType::Space) {
@@ -371,7 +372,10 @@ private:
         return Add("IFCARBITRARYPROFILEDEFWITHVOIDS", ".AREA.,$," + Ref(curves.front()) + "," + Refs({curves.begin() + 1, curves.end()}));
     }
 
-    static bool IsPushedUp(const IfcElement& element) { return element.form && !element.form->footprint.empty() && !element.form->footprint.front().empty(); }
+    static bool IsPushedUp(const IfcElement& element) {
+        const bool isSpecial = element.type == IfcElementType::CurtainWall || (element.type == IfcElementType::Wall && element.properties.contains(kTopRoof));
+        return !isSpecial && element.form && !element.form->footprint.empty() && !element.form->footprint.front().empty();
+    }
 
     /// The body as a box or an outline that is pushed up, or as triangles. "$" when there is none.
     std::string Shape(const IfcElement& element, const Aabb3& box, bool plain) {
@@ -430,7 +434,7 @@ private:
             const double width = std::max(box.SizeX(), box.SizeY());
             values += "," + (box.SizeZ() > 0.0 ? Real(box.SizeZ()) : "$") + "," + (width > 0.0 ? Real(width) : "$") + ",$,$,$";
         } else {
-            values += ",$";
+            values += element.type == IfcElementType::Ceiling ? ",.CEILING." : ",$";
         }
         const int step = Add(ToIfcEntityName(element.type), values);
         block.step = step;

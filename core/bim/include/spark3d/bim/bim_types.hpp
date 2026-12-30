@@ -63,6 +63,11 @@ enum class IfcElementType {
     Pipe,
     Space,
     Generic,
+    // Files keep the numbers, so new kinds come at the end.
+    Railing,
+    Ramp,
+    Ceiling,
+    CurtainWall,
 };
 
 enum class BimPhase {
@@ -131,12 +136,19 @@ struct ElementMesh {
 /// What a part was drawn from, in meters. Its shape and its bounds are made from it, see part_form.hpp.
 struct PartForm {
     /// Walls, beams, ducts, doors and windows: where the middle starts and ends. For walls, doors and windows this is
-    /// at the bottom, for beams, ducts and pipes in the middle of their height.
+    /// at the bottom, for beams, ducts and pipes in the middle of their height. Stairs, ramps and railings have a corner
+    /// wherever they turn.
     std::vector<Vec3> line;
-    /// Floors, roofs, rooms, columns and footings: the outer edge at the bottom, and after it the edges of holes.
+    /// Floors, roofs, ceilings, rooms, columns and footings: the outer edge at the bottom, and after it the edges of holes.
     std::vector<std::vector<Vec3>> outline;
     double width = 0.0; // Across the line
     double height = 0.0;
+    /// Sloped roofs: the angle in degrees of each side of the outer edge, 90 for a gable. Empty for flat roofs.
+    std::vector<double> slopes{};
+    int steps = 0;       // Stairs: how many times one steps up
+    double frame = 0.0;  // Stairs and ramps: thickness of the slab. Railings and glass walls: width of posts and frames
+    double across = 0.0; // Railings: from post to post at most. Glass walls: width of a pane at most
+    double up = 0.0;     // Railings: from bar to bar at most, 0 without bars. Glass walls: height of a pane at most
     /// Made from the rest: what the part covers seen from above, with its joints to other walls. Empty when it does not
     /// stand upright, such as a duct that rises.
     std::vector<std::vector<Vec3>> footprint{};
@@ -241,6 +253,10 @@ struct Result {
     case IfcElementType::Duct:    return "IFCDUCTSEGMENT";
     case IfcElementType::Pipe:    return "IFCPIPESEGMENT";
     case IfcElementType::Space:   return "IFCSPACE";
+    case IfcElementType::Railing: return "IFCRAILING";
+    case IfcElementType::Ramp:    return "IFCRAMP";
+    case IfcElementType::Ceiling: return "IFCCOVERING";
+    case IfcElementType::CurtainWall: return "IFCCURTAINWALL";
     case IfcElementType::Generic:
     default:                      return "IFCBUILDINGELEMENTPROXY";
     }

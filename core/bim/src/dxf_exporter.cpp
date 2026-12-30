@@ -73,6 +73,11 @@ const char* LayerFor(IfcElementType type) noexcept {
     case IfcElementType::Door:    return "A-DOOR";
     case IfcElementType::Window:  return "A-GLAZ";
     case IfcElementType::Roof:    return "A-ROOF";
+    case IfcElementType::CurtainWall: return "A-GLAZ";
+    case IfcElementType::Stair:
+    case IfcElementType::Ramp:
+    case IfcElementType::Railing: return "A-FLOR-STRS";
+    case IfcElementType::Ceiling: return "A-CLNG";
     case IfcElementType::Column:  return "S-COLS";
     case IfcElementType::Beam:    return "S-BEAM";
     case IfcElementType::Footing: return "S-COLS";

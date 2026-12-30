@@ -1,5 +1,7 @@
 #include "default_types.hpp"
 
+#include "spark3d/bim/building_types.hpp"
+
 #include <cmath>
 #include <string_view>
 
@@ -21,6 +23,7 @@ std::string_view NameOf(IfcElementType part) {
     case Stair: return "Stair";
     case Duct: return "Duct";
     case Pipe: return "Pipe";
+    case Ceiling: return "Ceiling";
     default: return "Part";
     }
 }
@@ -33,7 +36,7 @@ std::string Millimeters(double meters) {
 
 std::string TypeFor(IfcDocument& building, IfcElementType part, const std::string& material, double widthM, double heightM) {
     // Layers of these have one size, all others two.
-    const bool layer = part == IfcElementType::Wall || part == IfcElementType::Slab || part == IfcElementType::Roof;
+    const bool layer = HasLayers(part);
     const std::string size = layer ? Millimeters(widthM) + " mm" : Millimeters(widthM) + " x " + Millimeters(heightM) + " mm";
     const std::string family(NameOf(part));
     const std::string name = size + (material.empty() ? "" : ", " + material);

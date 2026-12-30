@@ -3,6 +3,7 @@
 #include "default_types.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/stairs.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -284,13 +285,12 @@ Result<std::string> BimAuthoring::AddStair(
     if (stepCount < 2 || widthM <= 0.0 || runLengthM <= 0.0) {
         return Result<std::string>::Failure("Invalid stair geometry parameters.");
     }
-    Aabb3 bb{{minX, minY, base->elevationMeters},
-             {minX + runLengthM, minY + widthM, top->elevationMeters}};
-    doc.AddElement({globalId, name, IfcElementType::Stair, IfcDiscipline::Architecture,
-                    baseLevelGlobalId, "", material, TypeFor(doc, IfcElementType::Stair, material, widthM, top->elevationMeters - base->elevationMeters), BimPhase::NewConstruction, bb,
-                    {{"StepCount", std::to_string(stepCount)},
-                     {"TopLevel", topLevelGlobalId}}});
-    return Result<std::string>::Success(globalId);
+    StairWish wish;
+    wish.start = {minX, minY + widthM * 0.5, 0.0};
+    wish.width = widthM;
+    wish.steps = stepCount;
+    wish.tread = runLengthM / stepCount;
+    return AddStairs(doc, globalId, name, baseLevelGlobalId, topLevelGlobalId, wish, material);
 }
 
 Result<std::string> BimAuthoring::AddFooting(

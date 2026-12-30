@@ -52,6 +52,7 @@ PartForm Resized(PartForm form, const IfcFamilyType& type) {
         form.height = width;
         break;
     case IfcElementType::Roof:
+    case IfcElementType::Ceiling:
         form.height = width;
         break;
     case IfcElementType::Beam:
@@ -127,11 +128,21 @@ Result<bool> GiveType(IfcDocument& building, const std::vector<std::string>& ids
 } // namespace
 
 bool HasLayers(IfcElementType type) noexcept {
-    return type == IfcElementType::Wall || type == IfcElementType::Slab || type == IfcElementType::Roof;
+    return type == IfcElementType::Wall || type == IfcElementType::Slab || type == IfcElementType::Roof || type == IfcElementType::Ceiling;
 }
 
 bool HasTypeSizes(IfcElementType type) noexcept {
-    return type != IfcElementType::Space && type != IfcElementType::Stair && type != IfcElementType::Generic;
+    switch (type) {
+    case IfcElementType::Space:
+    case IfcElementType::Stair:
+    case IfcElementType::Generic:
+    case IfcElementType::Railing:
+    case IfcElementType::Ramp:
+    case IfcElementType::CurtainWall:
+        return false;
+    default:
+        return true;
+    }
 }
 
 std::string MaterialOf(const std::vector<TypeLayer>& layers) {
@@ -181,7 +192,7 @@ std::string ProblemOf(const IfcFamilyType& type) {
         return "The type needs a name.";
     }
     if (!type.layers.empty() && !HasLayers(type.category)) {
-        return "Only walls, floors and roofs have layers.";
+        return "Only walls, floors, roofs and ceilings have layers.";
     }
     for (const auto& layer : type.layers) {
         if (layer.material.empty()) {
@@ -258,7 +269,7 @@ std::optional<std::pair<double, double>> SizesOf(const IfcElement& part) {
     if (!form) {
         return std::nullopt;
     }
-    if (part.type == IfcElementType::Slab || part.type == IfcElementType::Roof) {
+    if (HasLayers(part.type) && part.type != IfcElementType::Wall) {
         return std::pair{form->height, form->height};
     }
     if (!form->line.empty()) {

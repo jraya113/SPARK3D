@@ -3,6 +3,8 @@
 #include "outline.hpp"
 #include "part_shape.hpp"
 #include "room_outline.hpp"
+#include "special_shapes.hpp"
+#include "wall_tops.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "wall_joints.hpp"
 
@@ -36,6 +38,7 @@ bool IsArea(IfcElementType type) {
     switch (type) {
     case IfcElementType::Slab:
     case IfcElementType::Roof:
+    case IfcElementType::Ceiling:
     case IfcElementType::Space:
     case IfcElementType::Column:
     case IfcElementType::Footing:
@@ -153,6 +156,9 @@ void ForEachPoint(PartForm& form, const std::function<void(Vec3&)>& change) {
 
 /// Runs the points of every loop the other way, which mirroring turns around
 void TurnLoops(PartForm& form) {
+    if (!form.slopes.empty()) {
+        std::reverse(form.slopes.begin(), form.slopes.end() - 1); // The last side stays between the same two points.
+    }
     for (auto* loops : {&form.outline, &form.footprint}) {
         for (auto& loop : *loops) {
             std::reverse(loop.begin(), loop.end());
@@ -263,7 +269,8 @@ void UpdateShapes(IfcDocument& building) {
             walls.emplace(elements[i].globalId, i);
         }
     }
-    std::vector<std::vector<WallHole>> holes(elements.size());
+    FollowStairs(elements);
+    std::vector<WallCuts> cuts(elements.size());
     for (const auto& each : elements) {
         const auto host = IsFilling(each) ? walls.find(each.hostGlobalId) : walls.end();
         if (host == walls.end()) {
@@ -271,7 +278,7 @@ void UpdateShapes(IfcDocument& building) {
         }
         if (const auto place = PlaceIn(elements[host->second], each)) {
             const double bottom = BottomOf(IfcElementType::Wall, *elements[host->second].form) + place->sill;
-            holes[host->second].push_back({place->offset, place->offset + place->width, bottom, bottom + place->height});
+            cuts[host->second].holes.push_back({place->offset, place->offset + place->width, bottom, bottom + place->height});
         }
     }
     auto joined = JoinWalls(elements);
@@ -285,7 +292,12 @@ void UpdateShapes(IfcDocument& building) {
         } else {
             each.form->footprint = each.form->line.empty() ? each.form->outline : std::vector<std::vector<Vec3>>{StraightFootprint(each.type, *each.form)};
         }
-        ApplyForm(each, holes[i]);
+        ApplyForm(each, cuts[i]);
+    }
+    // Under their roofs, which have their shape now
+    for (const auto& [index, top] : TopsUnderRoofs(elements)) {
+        cuts[index].top = top;
+        ApplyForm(elements[index], cuts[index]);
     }
     UpdateRooms(elements);
 }
@@ -296,12 +308,15 @@ Result<bool> ChangeForm(IfcDocument& building, std::string_view id, PartForm for
     if (!old) {
         return Answer::Failure("This part is no longer in the building.");
     }
+    if (const std::string problem = ProblemOfSpecial(old->type, form); !problem.empty()) {
+        return Answer::Failure(problem);
+    }
     if (form.line.size() == 2) {
         const Vec3 way{form.line[1].x - form.line[0].x, form.line[1].y - form.line[0].y, form.line[1].z - form.line[0].z};
-        if (std::hypot(way.x, way.y, way.z) < 0.05 || form.width <= 0.0) {
+        if (std::hypot(way.x, way.y, way.z) < 0.05 || (form.width <= 0.0 && old->type != IfcElementType::Railing)) {
             return Answer::Failure("The part has to be longer than 50 mm and thicker than 0.");
         }
-    } else if (const std::string problem = ProblemOf(form.outline); !problem.empty()) {
+    } else if (const std::string problem = form.line.empty() ? ProblemOf(form.outline) : ""; !problem.empty()) {
         return Answer::Failure(problem);
     }
     if (form.height <= 0.0) {
@@ -355,7 +370,8 @@ Result<bool> PutInto(const IfcElement& wall, IfcElement& opening, const OpeningP
     if (place.offset + place.width > line->length + kGap) {
         return Answer::Failure("Opening exceeds host wall length.");
     }
-    if (place.sill + place.height > host->height + kGap) {
+    // A wall under a roof can go higher than its own height.
+    if (place.sill + place.height > std::max(host->height, wall.bounds.max.z - host->line[0].z) + kGap) {
         return Answer::Failure("Opening exceeds host wall height.");
     }
     const Point2 a = line->At(place.offset, 0.0);

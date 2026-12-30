@@ -1,5 +1,6 @@
 #include "part_shape.hpp"
 
+#include "special_shapes.hpp"
 #include "spark3d/bim/element_shape.hpp"
 
 #include <algorithm>
@@ -111,32 +112,36 @@ std::vector<double> Steps(std::vector<double> values) {
 }
 
 /// A wall as pieces between the sides of its holes. Neighboring pieces have no faces between them.
-class HoledWall {
+class CutWall {
 public:
-    HoledWall(const PlanLine& line, const Loop& footprint, double bottom, double top, const std::vector<WallHole>& holes) : line_(line), holes_(holes) {
+    CutWall(const PlanLine& line, const Loop& footprint, double bottom, double top, const WallCuts& cuts) : line_(line), cuts_(cuts), top_(top) {
         Loop local;
         for (const auto& p : footprint) {
             local.push_back({line.Along(p), line.Beside(p)});
         }
-        std::vector<double> along;
-        std::vector<double> up{bottom, top};
-        for (const auto& hole : holes) {
-            along.insert(along.end(), {hole.from, hole.to});
-            up.insert(up.end(), {std::clamp(hole.bottom, bottom, top), std::clamp(hole.top, bottom, top)});
+        std::vector<double> up{bottom};
+        for (const auto& hole : cuts.holes) {
+            columns_.insert(columns_.end(), {hole.from, hole.to});
+            for (const double z : {hole.bottom, hole.top}) {
+                if (z > bottom) {
+                    up.push_back(z);
+                }
+            }
         }
-        cuts_ = Steps(std::move(along));
-        heights_ = Steps(std::move(up));
-        for (std::size_t i = 0; i <= cuts_.size(); ++i) {
+        rows_ = Steps(std::move(up));
+        AddTopCuts();
+        columns_ = Steps(std::move(columns_));
+        for (std::size_t i = 0; i <= columns_.size(); ++i) {
             Loop strip = local;
-            strip = i > 0 ? CutLoop(strip, cuts_[i - 1], 1.0) : strip;
-            strip = i < cuts_.size() ? CutLoop(strip, cuts_[i], -1.0) : strip;
+            strip = i > 0 ? CutLoop(strip, columns_[i - 1], 1.0) : strip;
+            strip = i < columns_.size() ? CutLoop(strip, columns_[i], -1.0) : strip;
             strips_.push_back(strip.size() >= 3 && AreaOf(strip) > 1e-9 ? std::move(strip) : Loop{});
         }
     }
 
     ElementMesh Run() {
         for (std::size_t column = 0; column < strips_.size(); ++column) {
-            for (std::size_t row = 0; row + 1 < heights_.size(); ++row) {
+            for (std::size_t row = 0; row < rows_.size(); ++row) {
                 if (IsSolid(column, row)) {
                     AddPiece(column, row);
                 }
@@ -146,16 +151,58 @@ public:
     }
 
 private:
+    /// Cuts where the upper edge has a corner, and where it goes through one of the rows
+    void AddTopCuts() {
+        for (std::size_t i = 0; i < cuts_.top.size(); ++i) {
+            const Point2& a = cuts_.top[i];
+            columns_.push_back(a.x);
+            if (i + 1 == cuts_.top.size()) {
+                break;
+            }
+            const Point2& b = cuts_.top[i + 1];
+            for (const double z : rows_) {
+                if ((a.y - z) * (b.y - z) < 0.0) {
+                    columns_.push_back(a.x + (b.x - a.x) * (z - a.y) / (b.y - a.y));
+                }
+            }
+        }
+    }
+
+    /// The upper edge there
+    [[nodiscard]] double TopAt(double along) const {
+        const auto& top = cuts_.top;
+        if (top.empty()) {
+            return top_;
+        }
+        const auto next = std::find_if(top.begin(), top.end(), [&](const Point2& each) { return each.x >= along; });
+        if (next == top.begin() || next == top.end()) {
+            return next == top.end() ? top.back().y : next->y;
+        }
+        const Point2& a = *(next - 1);
+        return a.y + (next->y - a.y) * (along - a.x) / (next->x - a.x);
+    }
+
+    [[nodiscard]] double MiddleOf(std::size_t column) const {
+        if (columns_.empty()) {
+            return line_.length * 0.5;
+        }
+        return column == 0 ? columns_.front() - 1e-3 : column == columns_.size() ? columns_.back() + 1e-3 : (columns_[column - 1] + columns_[column]) * 0.5;
+    }
+
+    /// True when the row goes up to the edge of the wall
+    [[nodiscard]] bool IsLastRow(std::size_t column, std::size_t row) const { return row + 1 >= rows_.size() || rows_[row + 1] >= TopAt(MiddleOf(column)) - kSame; }
+
     [[nodiscard]] bool IsSolid(std::size_t column, std::size_t row) const {
-        if (column >= strips_.size() || row + 1 >= heights_.size() || strips_[column].empty()) {
+        if (column >= strips_.size() || row >= rows_.size() || strips_[column].empty()) {
             return false;
         }
-        if (column == 0 || column == cuts_.size()) {
-            return true;
+        const double at = MiddleOf(column);
+        const double top = TopAt(at);
+        if (rows_[row] >= top - kSame) {
+            return false;
         }
-        const double at = (cuts_[column - 1] + cuts_[column]) * 0.5;
-        const double z = (heights_[row] + heights_[row + 1]) * 0.5;
-        return std::none_of(holes_.begin(), holes_.end(),
+        const double z = (rows_[row] + (IsLastRow(column, row) ? top : rows_[row + 1])) * 0.5;
+        return std::none_of(cuts_.holes.begin(), cuts_.holes.end(),
                             [&](const WallHole& hole) { return at > hole.from && at < hole.to && z > hole.bottom && z < hole.top; });
     }
 
@@ -165,10 +212,11 @@ private:
         return static_cast<std::uint32_t>(mesh_.points.size() - 1);
     }
 
-    void AddLid(const Loop& strip, double z, bool isTop) {
+    template <typename HeightAt>
+    void AddLid(const Loop& strip, const HeightAt& heightAt, bool isTop) {
         const auto first = static_cast<std::uint32_t>(mesh_.points.size());
         for (const auto& p : strip) {
-            Add(p, z);
+            Add(p, heightAt(p));
         }
         for (const auto& t : TrianglesOf({strip})) {
             mesh_.triangles.push_back({first + t[0], first + t[isTop ? 1 : 2], first + t[isTop ? 2 : 1]});
@@ -177,35 +225,41 @@ private:
 
     void AddPiece(std::size_t column, std::size_t row) {
         const Loop& strip = strips_[column];
-        const double low = heights_[row];
-        const double high = heights_[row + 1];
+        const double low = rows_[row];
+        const bool isLast = IsLastRow(column, row);
+        const auto high = [&](const Point2& p) { return isLast ? TopAt(p.x) : rows_[row + 1]; };
         for (std::size_t i = 0; i < strip.size(); ++i) {
             const Point2& a = strip[i];
             const Point2& b = strip[(i + 1) % strip.size()];
-            const auto isOn = [&](std::size_t cut) { return cut < cuts_.size() && std::abs(a.x - cuts_[cut]) < kSame && std::abs(b.x - cuts_[cut]) < kSame; };
+            const auto isOn = [&](std::size_t cut) { return cut < columns_.size() && std::abs(a.x - columns_[cut]) < kSame && std::abs(b.x - columns_[cut]) < kSame; };
             const bool isJoined = (column > 0 && isOn(column - 1) && IsSolid(column - 1, row)) || (isOn(column) && IsSolid(column + 1, row));
             if (isJoined || std::hypot(b.x - a.x, b.y - a.y) < kSame) {
                 continue;
             }
             const auto first = Add(a, low);
             Add(b, low);
-            Add(b, high);
-            Add(a, high);
-            mesh_.triangles.push_back({first, first + 1, first + 2});
-            mesh_.triangles.push_back({first, first + 2, first + 3});
+            Add(b, high(b));
+            Add(a, high(a));
+            if (high(b) - low > kSame) {
+                mesh_.triangles.push_back({first, first + 1, first + 2});
+            }
+            if (high(a) - low > kSame) {
+                mesh_.triangles.push_back({first, first + 2, first + 3});
+            }
         }
         if (row == 0 || !IsSolid(column, row - 1)) {
-            AddLid(strip, low, false);
+            AddLid(strip, [&](const Point2&) { return low; }, false);
         }
-        if (!IsSolid(column, row + 1)) {
+        if (isLast || !IsSolid(column, row + 1)) {
             AddLid(strip, high, true);
         }
     }
 
     const PlanLine& line_;
-    const std::vector<WallHole>& holes_;
-    std::vector<double> cuts_;
-    std::vector<double> heights_;
+    const WallCuts& cuts_;
+    double top_ = 0.0;
+    std::vector<double> columns_;
+    std::vector<double> rows_;  // The lower side of each
     std::vector<Loop> strips_; // One before the first cut, and one after each
     ElementMesh mesh_;
 };
@@ -317,11 +371,20 @@ double BottomOf(IfcElementType type, const PartForm& form) {
     return StandsOnLine(type) ? form.line.front().z : form.line.front().z - form.height * 0.5;
 }
 
-void ApplyForm(IfcElement& element, const std::vector<WallHole>& holes) {
+void ApplyForm(IfcElement& element, const WallCuts& cuts) {
     if (!element.form) {
         return;
     }
     PartForm& form = *element.form;
+    if (auto mesh = SpecialShape(element.type, form)) {
+        form.footprint.clear();
+        if (element.type == IfcElementType::CurtainWall) {
+            form.footprint = {StraightFootprint(element.type, form)}; // Rooms end at it.
+        }
+        PutMesh(element, std::move(*mesh));
+        form.box = element.bounds;
+        return;
+    }
     if (form.line.size() == 2 && !IsLevel(form)) {
         form.footprint.clear();
         // Upright along Z it is a box, for which the shape is not needed.
@@ -343,10 +406,11 @@ void ApplyForm(IfcElement& element, const std::vector<WallHole>& holes) {
     }
     const double bottom = BottomOf(element.type, form);
     const double top = bottom + form.height;
-    if (const auto box = BoxOf(loops, bottom, top)) {
+    const auto line = PlanLineOf(form);
+    if (const auto box = cuts.top.empty() ? BoxOf(loops, bottom, top) : std::nullopt) {
         PutBox(element, *box);
-    } else if (const auto line = PlanLineOf(form); line && !holes.empty()) {
-        PutMesh(element, HoledWall(*line, loops.front(), bottom, top, holes).Run());
+    } else if (line && (!cuts.holes.empty() || !cuts.top.empty())) {
+        PutMesh(element, CutWall(*line, loops.front(), bottom, top, cuts).Run());
     } else {
         PutMesh(element, PrismOf(loops, bottom, top));
     }

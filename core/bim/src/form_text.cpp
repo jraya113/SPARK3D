@@ -2,6 +2,7 @@
 
 #include "spark3d/bim/plain_text.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 #include <utility>
@@ -20,8 +21,8 @@ std::string PointsText(const std::vector<Vec3>& points) {
     return out;
 }
 
-/// Nothing when it is not a list of points
-std::optional<std::vector<Vec3>> PointsFrom(const std::string& text) {
+/// Nothing when it is not a list of numbers
+std::optional<std::vector<double>> NumbersFrom(const std::string& text) {
     std::vector<double> values;
     const char* at = text.data();
     const char* const end = at + text.size();
@@ -40,9 +41,16 @@ std::optional<std::vector<Vec3>> PointsFrom(const std::string& text) {
             break;
         }
     }
-    if (values.empty() || values.size() % 3 != 0) {
+    return values;
+}
+
+/// Nothing when it is not a list of points
+std::optional<std::vector<Vec3>> PointsFrom(const std::string& text) {
+    const auto numbers = NumbersFrom(text);
+    if (!numbers || numbers->empty() || numbers->size() % 3 != 0) {
         return std::nullopt;
     }
+    const auto& values = *numbers;
     std::vector<Vec3> out;
     for (std::size_t i = 0; i < values.size(); i += 3) {
         out.push_back({values[i], values[i + 1], values[i + 2]});
@@ -54,6 +62,15 @@ std::optional<std::vector<Vec3>> PointsFrom(const std::string& text) {
 
 std::map<std::string, std::string> TextOf(const PartForm& form) {
     std::map<std::string, std::string> out{{"Height", NumberText(form.height)}};
+    for (const auto& [key, value] : {std::pair{"Frame", form.frame}, std::pair{"Across", form.across}, std::pair{"Up", form.up}, std::pair{"Steps", static_cast<double>(form.steps)}}) {
+        if (value != 0.0) {
+            out[key] = NumberText(value);
+        }
+    }
+    for (const double slope : form.slopes) {
+        auto& text = out["Slopes"];
+        text += (text.empty() ? "" : " ") + NumberText(slope);
+    }
     if (!form.line.empty()) {
         out["Line"] = PointsText(form.line);
         out["Width"] = NumberText(form.width);
@@ -76,14 +93,22 @@ std::optional<PartForm> FormFrom(const std::map<std::string, std::string>& texts
     PartForm form;
     form.width = number("Width");
     form.height = number("Height");
+    form.frame = std::max(0.0, number("Frame"));
+    form.across = std::max(0.0, number("Across"));
+    form.up = std::max(0.0, number("Up"));
+    form.steps = static_cast<int>(std::clamp(number("Steps"), 0.0, 200.0));
     if (form.height <= 0.0) {
         return std::nullopt;
     }
     if (const auto line = texts.find("Line"); line != texts.end()) {
         const auto points = PointsFrom(line->second);
-        if (!points || points->size() != 2 || form.width <= 0.0 ||
-            std::hypot((*points)[1].x - (*points)[0].x, (*points)[1].y - (*points)[0].y, (*points)[1].z - (*points)[0].z) < 1e-6) {
+        if (!points || points->size() < 2 || points->size() > 200 || (form.width <= 0.0 && form.frame <= 0.0)) {
             return std::nullopt;
+        }
+        for (std::size_t i = 0; i + 1 < points->size(); ++i) {
+            if (std::hypot((*points)[i + 1].x - (*points)[i].x, (*points)[i + 1].y - (*points)[i].y, (*points)[i + 1].z - (*points)[i].z) < 1e-6) {
+                return std::nullopt;
+            }
         }
         form.line = *points;
         return form;
@@ -99,6 +124,13 @@ std::optional<PartForm> FormFrom(const std::map<std::string, std::string>& texts
             return std::nullopt;
         }
         form.outline.push_back(*points);
+    }
+    if (const auto slopes = texts.find("Slopes"); slopes != texts.end()) {
+        const auto values = NumbersFrom(slopes->second);
+        if (!values || form.outline.empty() || values->size() != form.outline.front().size()) {
+            return std::nullopt;
+        }
+        form.slopes = *values;
     }
     return ProblemOf(form.outline).empty() ? std::optional(form) : std::nullopt;
 }

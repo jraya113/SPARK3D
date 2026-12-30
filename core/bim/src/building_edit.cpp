@@ -37,6 +37,10 @@ const char* IdPrefix(IfcElementType type) noexcept {
     case IfcElementType::Duct: return "DUCT_";
     case IfcElementType::Pipe: return "PIPE_";
     case IfcElementType::Space: return "ROOM_";
+    case IfcElementType::Railing: return "RAIL_";
+    case IfcElementType::Ramp: return "RAMP_";
+    case IfcElementType::Ceiling: return "CEIL_";
+    case IfcElementType::CurtainWall: return "GLASS_";
     case IfcElementType::Generic: break;
     }
     return "PART_";
@@ -104,6 +108,10 @@ const char* KindName(IfcElementType type) noexcept {
     case IfcElementType::Duct: return "Duct";
     case IfcElementType::Pipe: return "Pipe";
     case IfcElementType::Space: return "Room";
+    case IfcElementType::Railing: return "Railing";
+    case IfcElementType::Ramp: return "Ramp";
+    case IfcElementType::Ceiling: return "Ceiling";
+    case IfcElementType::CurtainWall: return "Glass Wall";
     case IfcElementType::Generic: break;
     }
     return "Part";

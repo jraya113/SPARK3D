@@ -41,6 +41,8 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/part_amounts.hpp
     include/spark3d/bim/part_form.hpp
     include/spark3d/bim/plan_snap.hpp
+    include/spark3d/bim/roofs.hpp
+    include/spark3d/bim/stairs.hpp
     src/element_shape.cpp
     src/clash_detection.cpp
     src/default_types.cpp
@@ -92,7 +94,18 @@ add_library(spark3d_bim STATIC
     src/bim_constraints.cpp
     src/building_systems.cpp
     src/building_types.cpp
+    src/railing_shape.cpp
+    src/roof_planes.cpp
+    src/roof_planes.hpp
+    src/roof_shape.cpp
+    src/roofs.cpp
     src/room_outline.cpp
+    src/special_shapes.cpp
+    src/special_shapes.hpp
+    src/stair_shape.cpp
+    src/stairs.cpp
+    src/wall_tops.cpp
+    src/wall_tops.hpp
     src/code_compliance.cpp
     src/constraint_solver.cpp
     src/content_catalog.cpp

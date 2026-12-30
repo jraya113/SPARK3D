@@ -46,7 +46,7 @@ bool IsIn(const Point2& p, const Loop& loop) {
 
 /// The wall seen from above, or nothing when it does not reach this height
 std::vector<Loop> PlanOf(const IfcElement& wall, double height) {
-    const bool isWall = wall.type == IfcElementType::Wall && wall.phase != BimPhase::Demolished;
+    const bool isWall = (wall.type == IfcElementType::Wall || wall.type == IfcElementType::CurtainWall) && wall.phase != BimPhase::Demolished;
     if (!isWall || wall.bounds.min.z > height || wall.bounds.max.z < height) {
         return {};
     }

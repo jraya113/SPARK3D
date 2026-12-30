@@ -3,6 +3,7 @@
 #include "spark3d/bim/bim_constraints.hpp"
 
 #include "spark3d/bim/plain_text.hpp"
+#include "spark3d/bim/stairs.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -18,8 +19,8 @@ std::vector<AdaIssue> BimCodeCompliance::CheckAdaCompliance(const IfcDocument& d
             const bool pass = w >= 0.813; // 32" ADA clear opening
             out.push_back({el.globalId, "DoorWidth", w, 0.813, pass,
                            pass ? "OK" : "Door narrower than 0.813 m (32 in) ADA minimum"});
-        } else if (el.properties.contains("RampSlopePct")) {
-            const double slope = NumberOr(el.properties.at("RampSlopePct"), 0.0);
+        } else if (const auto ramp = el.type == IfcElementType::Ramp ? StairSizesOf(el) : std::nullopt; ramp || el.properties.contains("RampSlopePct")) {
+            const double slope = ramp ? ramp->slope * 100.0 : NumberOr(el.properties.at("RampSlopePct"), 0.0);
             const bool pass = slope <= 8.34; // 1:12 = 8.33%
             out.push_back({el.globalId, "RampSlope", slope, 8.33, pass,
                            pass ? "OK" : "Ramp exceeds 1:12 (8.33%) ADA max slope"});
@@ -35,6 +36,11 @@ std::vector<StairCodeIssue> BimCodeCompliance::CheckStairCodeIbc(const IfcDocume
         int steps = 12;
         if (auto it = el.properties.find("StepCount"); it != el.properties.end()) {
             try { steps = std::max(2, std::stoi(it->second)); } catch (...) { steps = 12; }
+        }
+        if (const auto sizes = StairSizesOf(el)) {
+            const bool pass = sizes->riser <= 0.179 && sizes->tread >= 0.278 && sizes->width >= 1.108;
+            out.push_back({el.globalId, sizes->riser * 1000.0, sizes->tread * 1000.0, sizes->width, pass, pass ? "OK" : "Review IBC 7-11 riser/tread/width limits"});
+            continue;
         }
         const double riserMm = (el.bounds.SizeZ() / static_cast<double>(steps)) * 1000.0;
         const double runM = std::max(el.bounds.SizeX(), el.bounds.SizeY());

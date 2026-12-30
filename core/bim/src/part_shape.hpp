@@ -47,8 +47,15 @@ struct WallHole {
     double top = 0.0;
 };
 
+/// What a wall has that its form does not say
+struct WallCuts {
+    std::vector<WallHole> holes;
+    /// Its upper edge under a roof: how far along its line (x), and the height there (y). Empty when it goes straight up.
+    std::vector<Point2> top;
+};
+
 /// Gives the element the bounds and the shape that go with its form and its footprint. A box gets no shape of its own.
 /// An element that is right already stays as it is.
-void ApplyForm(IfcElement& element, const std::vector<WallHole>& holes);
+void ApplyForm(IfcElement& element, const WallCuts& cuts);
 
 } // namespace spark3d::bim

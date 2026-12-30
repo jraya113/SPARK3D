@@ -28,11 +28,12 @@ constexpr int kDeepest = 16; // Parts in parts, or storeys in buildings
 const std::map<std::string_view, IfcElementType>& KnownTypes() {
     using enum IfcElementType;
     static const std::map<std::string_view, IfcElementType> types{
-        {"IFCWALL", Wall},           {"IFCWALLSTANDARDCASE", Wall},     {"IFCWALLELEMENTEDCASE", Wall}, {"IFCCURTAINWALL", Wall},
+        {"IFCWALL", Wall},           {"IFCWALLSTANDARDCASE", Wall},     {"IFCWALLELEMENTEDCASE", Wall}, {"IFCCURTAINWALL", CurtainWall},
         {"IFCSLAB", Slab},           {"IFCSLABSTANDARDCASE", Slab},     {"IFCSLABELEMENTEDCASE", Slab}, {"IFCCOLUMN", Column},
         {"IFCCOLUMNSTANDARDCASE", Column}, {"IFCBEAM", Beam},           {"IFCBEAMSTANDARDCASE", Beam},  {"IFCMEMBER", Beam},
         {"IFCMEMBERSTANDARDCASE", Beam},   {"IFCFOOTING", Footing},     {"IFCPILE", Footing},           {"IFCDOOR", Door},
         {"IFCDOORSTANDARDCASE", Door},     {"IFCWINDOW", Window},       {"IFCWINDOWSTANDARDCASE", Window}, {"IFCROOF", Roof},
+        {"IFCRAILING", Railing},     {"IFCRAMP", Ramp},                 {"IFCRAMPFLIGHT", Ramp},
         {"IFCSTAIR", Stair},         {"IFCSTAIRFLIGHT", Stair},         {"IFCDUCTSEGMENT", Duct},       {"IFCDUCTFITTING", Duct},
         {"IFCPIPESEGMENT", Pipe},    {"IFCPIPEFITTING", Pipe},          {"IFCSPACE", Space},            {"IFCBUILDINGELEMENTPROXY", Generic},
     };
@@ -445,8 +446,14 @@ private:
         return {};
     }
 
+    /// Coverings are ceilings, floor finishes and claddings. `at` is where their kind is.
+    bool IsCeiling(int id, std::size_t at) const {
+        const auto values = step_.ValuesOf(id);
+        return values.size() > at && values[at].text == "CEILING";
+    }
+
     bool IsType(int id, std::string_view entity) const {
-        return usedTypes_.contains(id) || KnownTypes().contains(ObjectOf(entity));
+        return usedTypes_.contains(id) || KnownTypes().contains(ObjectOf(entity)) || (entity == "IFCCOVERINGTYPE" && IsCeiling(id, 9));
     }
 
     void ReadType(int id, std::string_view entity) {
@@ -460,7 +467,7 @@ private:
         ReadSets(sets, own, &other);
         IfcFamilyType type;
         type.typeId = NameFor(id, own);
-        type.category = TypeFor(ObjectOf(entity));
+        type.category = entity == "IFCCOVERINGTYPE" && IsCeiling(id, 9) ? IfcElementType::Ceiling : TypeFor(ObjectOf(entity));
         const std::string name = values.size() > 2 ? values[2].text : "";
         const auto colon = name.find(':');
         type.familyName = own.contains("Family") ? own["Family"] : name.substr(0, colon);
@@ -552,7 +559,7 @@ private:
         const Properties own = OwnOf(id, &element.properties);
         element.globalId = names_[id];
         const int type = Find(typeOf_, id);
-        element.type = KindOf(entity, type);
+        element.type = entity == "IFCCOVERING" && (IsCeiling(id, 8) || (type != 0 && IsCeiling(type, 9))) ? IfcElementType::Ceiling : KindOf(entity, type);
         element.name = values.size() > 2 ? values[2].text : "";
         if (element.type == IfcElementType::Space && values.size() > 7 && !values[7].text.empty()) {
             element.name = values[7].text;
