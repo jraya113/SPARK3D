@@ -388,7 +388,17 @@ void DesktopWorkspace::PressInRibbon(QObject* control, const QString& name) {
     } else {
         LeaveDrawing();
     }
-    action ? action->trigger() : button->click();
+    if (action) {
+        action->trigger();
+        return;
+    }
+    button->click();
+    if (button->menu() && button->popupMode() == QToolButton::InstantPopup) { // Only a press with the mouse opens it.
+        if (tab >= 0 && !button->isVisible()) {
+            ribbon_->setCurrentIndex(tab);
+        }
+        button->showMenu();
+    }
 }
 
 void DesktopWorkspace::OnCustomize(int page) {
