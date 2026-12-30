@@ -1,5 +1,6 @@
 #pragma once
 
+#include "formula_reader.hpp"
 #include "spark3d/document/length_unit.hpp"
 
 #include <QDoubleSpinBox>
@@ -17,7 +18,7 @@ class ValueBox final : public QDoubleSpinBox {
     Q_OBJECT
 
 public:
-    using Evaluator = std::function<std::optional<double>(const QString&)>;
+    using Evaluator = FormulaReader;
 
     ValueBox(Evaluator evaluator, QWidget* parent);
 
@@ -83,7 +84,7 @@ private:
     bool offersMeasure_ = false;
     bool keepsWrongText_ = false;
     std::optional<document::LengthUnit> unit_; // Of a length
-    mutable QString formula_; // Set while Qt turns the text into a value
+    mutable QString formula_; // Gives mm or degrees. Set while Qt turns the text into a value
 };
 
 /// Field for a whole number that also keeps a wrong text, see ValueBox::KeepWrongText.

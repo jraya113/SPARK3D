@@ -146,7 +146,7 @@ void DesktopWorkspace::OnFitSurfaces() {
     auto* axes = panel.AddCheck(QStringLiteral("axes"), tr("Share axes"), true);
     axes->setToolTip(tr("Round surfaces that nearly have the same axis get exactly the same one."));
     auto* sizes = panel.AddCheck(QStringLiteral("sizes"), tr("Round the sizes"), true);
-    sizes->setToolTip(tr("A hole that measures 7.98 mm becomes 8 mm."));
+    sizes->setToolTip(Unit() == document::LengthUnit::Inch ? tr("A hole that measures 0.3142 in becomes 8 mm.") : tr("A hole that measures 7.98 mm becomes 8 mm."));
     auto* places = panel.AddCheck(QStringLiteral("places"), tr("Round the distances from the origin"), false);
     places->setToolTip(tr("Use this after Place Scan."));
     auto* reach = panel.AddLength(QStringLiteral("reach"), tr("Move by at most (0 = automatic):"), 0.0, 0.0, 1000.0);

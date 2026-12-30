@@ -229,3 +229,119 @@ TEST_F(DesktopPropertiesTest, AFormChangesPropertiesAndFeatures) {
     emit workspace.DocumentMutated();
     EXPECT_EQ(OpenForm(), nullptr) << "closes when the document has it no more";
 }
+
+TEST_F(DesktopPropertiesTest, ParametersAreShownAndTypedInInches) {
+    ASSERT_TRUE(session.SetGlobalParameter("depth", "25.4").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("tilt", "30").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("width", "depth + 12.7").ok);
+    ASSERT_TRUE(SetUnit(session, LengthUnit::Inch).ok);
+    Use("parametersButton", [&](QDialog& dialog) {
+        auto& table = Part<QTableWidget>(dialog, "parameterTable");
+        ASSERT_EQ(table.rowCount(), 3);
+        const auto row = [&](const char* name) {
+            int at = 0;
+            while (at + 1 < table.rowCount() && table.item(at, 0)->text() != QLatin1String(name)) {
+                ++at;
+            }
+            return at;
+        };
+        const auto text = [&](const char* name, int column) { return table.item(row(name), column)->text().toStdString(); };
+        const auto type = [&](const char* name, const char* typed) {
+            table.item(row(name), 1)->setText(QString::fromLatin1(typed));
+            QApplication::processEvents();
+        };
+        EXPECT_EQ(text("depth", 1), "1 in");
+        EXPECT_EQ(text("depth", 2), "1");
+        EXPECT_EQ(text("width", 1), "depth + 0.5 in");
+        EXPECT_EQ(text("width", 2), "1.5");
+        type("depth", "2");
+        EXPECT_NEAR(Volume(body), 63.5 * 50.8 * 10.0, 1e-6) << "a number without a unit is in inches";
+        type("width", "depth + 1");
+        EXPECT_NEAR(Volume(body), 76.2 * 50.8 * 10.0, 1e-6);
+        type("depth", "10 mm");
+        EXPECT_NEAR(Volume(body), 35.4 * 10.0 * 10.0, 1e-6);
+
+        // Nothing uses this one, so it counts as a length until somebody says what it is.
+        EXPECT_EQ(text("tilt", 1), "1.1811 in");
+        const auto steps = session.ContentId();
+        auto& unit = Part<QComboBox>(dialog, "unit.tilt");
+        emit unit.activated((unit.setCurrentIndex(1), 1));
+        QApplication::processEvents();
+        EXPECT_NE(session.ContentId(), steps);
+        EXPECT_EQ(text("tilt", 1), "30");
+        type("tilt", "45");
+        EXPECT_NEAR(session.EvaluateFormula("tilt").value, 45.0, 1e-9);
+
+        auto& model = Part<QTableWidget>(dialog, "modelTable");
+        bool hasHeight = false;
+        for (int i = 0; i < model.rowCount(); ++i) {
+            hasHeight = hasHeight || model.item(i, 3)->text() == QStringLiteral("0.3937 in");
+        }
+        EXPECT_TRUE(hasHeight);
+        Part<QPushButton>(dialog, "addParameter").click();
+        EXPECT_EQ(text("p1", 1), "1 in");
+    });
+    ASSERT_TRUE(SetUnit(session, LengthUnit::Millimeter).ok);
+    EXPECT_NEAR(Volume(body), 35.4 * 10.0 * 10.0, 1e-6) << "the unit never changes the part";
+}
+
+TEST_F(DesktopPropertiesTest, FormsAreInInches) {
+    FormItem slider = Item(FormItem::Kind::Slider, "width");
+    slider.low = 25.4;
+    slider.high = 76.2;
+    slider.step = 12.7;
+    FormItem button = Item(FormItem::Kind::Button, "", "Small");
+    button.set = {{"depth", "10"}};
+    ASSERT_TRUE(StoreForms(session, {{"Order", {slider, Item(FormItem::Kind::Value, "depth"), button}, true}}).ok);
+    ASSERT_TRUE(SetUnit(session, LengthUnit::Inch).ok);
+    workspace.OpenFormsOfDocument();
+    auto* form = OpenForm();
+    ASSERT_NE(form, nullptr);
+    Part<QSlider>(*form, "field0").setValue(4);
+    Settle();
+    EXPECT_NEAR(Volume(body), 76.2 * 10.0 * 10.0, 1e-6);
+    auto* depth = &Part<QLineEdit>(*form, "field1");
+    EXPECT_EQ(depth->text(), QStringLiteral("0.3937 in"));
+    emit depth->editingFinished(); // Nobody has typed, and the text is rounded.
+    Settle();
+    EXPECT_NEAR(Volume(body), 7620.0, 1e-6);
+    depth = &Part<QLineEdit>(*form, "field1");
+    depth->setText(QStringLiteral("1/2"));
+    emit depth->editingFinished();
+    Settle();
+    EXPECT_NEAR(Volume(body), 76.2 * 12.7 * 10.0, 1e-6);
+    Use("formsButton", [&](QDialog& dialog) {
+        auto& items = Part<QTableWidget>(dialog, "formItems");
+        items.setCurrentCell(0, 1);
+        EXPECT_NEAR(Part<QDoubleSpinBox>(dialog, "sliderHigh").value(), 3.0, 1e-9);
+        Part<QDoubleSpinBox>(dialog, "sliderHigh").setValue(4.0);
+        items.setCurrentCell(2, 1);
+        auto& settings = Part<QLineEdit>(dialog, "buttonSettings");
+        EXPECT_EQ(settings.text(), QStringLiteral("depth = 0.3937 in"));
+        settings.setText(settings.text() + QStringLiteral("; width = 2"));
+        Part<QPushButton>(dialog, "saveForms").click();
+    });
+    const auto items = ReadForms(session).at(0).items;
+    EXPECT_NEAR(items.at(0).high, 101.6, 1e-9);
+    EXPECT_NEAR(items.at(0).low, 25.4, 1e-9);
+    EXPECT_EQ(items.at(2).set, (std::vector<ParameterInput>{{"depth", "10"}, {"width", "50.8"}})) << "what was not typed keeps its digits";
+}
+
+TEST_F(DesktopPropertiesTest, VersionsAreInInches) {
+    ConfigurationTable versions;
+    versions.parameters = {"width"};
+    versions.rows = {{"Short", {{"width", "40"}}, {}}, {"Long", {{"width", "depth + 25.4"}}, {}}};
+    versions.active = "Short";
+    ASSERT_TRUE(session.SetConfigurations(versions).ok);
+    ASSERT_TRUE(SetUnit(session, LengthUnit::Inch).ok);
+    Use("configurationsButton", [&](QDialog& dialog) {
+        auto& table = Part<QTableWidget>(dialog, "configurationTable");
+        EXPECT_EQ(table.item(0, 1)->text(), QStringLiteral("1.5748 in"));
+        EXPECT_EQ(table.item(1, 1)->text(), QStringLiteral("depth + 1 in"));
+        table.item(0, 1)->setText(QStringLiteral("2"));
+        QApplication::processEvents();
+        Part<QPushButton>(dialog, "checkConfigurations").click();
+        EXPECT_TRUE(table.item(0, 2)->text().startsWith(QStringLiteral("2 × 0.393701 × 0.393701 in"))) << table.item(0, 2)->text().toStdString();
+    });
+    EXPECT_NEAR(Volume(body), 5080.0, 1e-6);
+}

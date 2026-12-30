@@ -1,6 +1,7 @@
 #pragma once
 
 #include "circuit_graph.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/aircraft/ready_designs.hpp"
 
 #include <QDialog>
@@ -20,6 +21,8 @@ class QTableWidget;
 class QTextBrowser;
 
 namespace spark3d::ui::desktop {
+
+class ValueBox;
 
 /// Lists the aircraft to start from, with their authors and licenses.
 class DesignsDialog final : public QDialog {
@@ -44,7 +47,7 @@ class AircraftDataDialog final : public QDialog {
     Q_OBJECT
 
 public:
-    AircraftDataDialog(const aircraft::ReadyDesign& design, QWidget* parent);
+    AircraftDataDialog(const aircraft::ReadyDesign& design, document::LengthUnit unit, QWidget* parent);
 
     /// The new text of the design, once the user has accepted.
     [[nodiscard]] const std::string& Data() const { return data_; }
@@ -54,7 +57,7 @@ public slots:
     void accept() override;
 
 private:
-    QDoubleSpinBox* AddNumber(QFormLayout* form, const char* name, const QString& label, const QString& unit, double value, double least,
+    ValueBox* AddNumber(QFormLayout* form, const char* name, const QString& label, const QString& unit, double value, double least,
                               double most, int decimals);
     void AddMass(const aircraft::MassItem& item);
     [[nodiscard]] std::vector<aircraft::MassItem> Masses() const;
@@ -63,6 +66,7 @@ private:
     std::string data_;
     aircraft::DesignChange change_;
     std::vector<kernel::Vec3> sizes_; // Of the masses, which the table does not show
+    document::LengthUnit unit_;
     QTableWidget* masses_;
     QLabel* sum_;
     QLabel* message_;
@@ -73,7 +77,7 @@ private:
     QDoubleSpinBox* resistance_;
     QDoubleSpinBox* noLoad_;
     QDoubleSpinBox* mostCurrent_;
-    QDoubleSpinBox* propeller_;
+    ValueBox* propeller_;
     QDoubleSpinBox* cruise_ = nullptr; // Of an airplane
 };
 

@@ -462,7 +462,7 @@ void FeatureForm::GlueJoint() {
                               .arg(viewport::LengthText(document::WidestGlueGap(s.layer), panel_.Unit())));
             return;
         }
-        QStringList lines{Tr("Glued area %1 mm\u00b2, %2 mm\u00b3 of glue").arg(s.area, 0, 'f', 1).arg(s.volume, 0, 'f', 1)};
+        QStringList lines{Tr("Glued area %1, %2 of glue").arg(viewport::AreaText(s.area, panel_.Unit(), 1), viewport::VolumeText(s.volume, panel_.Unit(), 1))};
         if (s.shearLoad > 0.0) {
             lines << Tr("Breaks at about %1 N in shear, if the load is even. Real joints carry less, because their ends are loaded most")
                          .arg(s.shearLoad, 0, 'f', 0);

@@ -46,7 +46,7 @@ void DesktopWorkspace::OnSheetMetalDefaults() {
 
     ParameterDialog panel(tr("Sheet Metal Defaults"), this);
     std::array<ValueBox*, document::kSheetMetalParameters.size()> boxes{};
-    panel.SetEvaluator([this, &boxes](const QString& typed) {
+    panel.SetEvaluator({[this, &boxes](const QString& typed) {
         // The parameters may not be in the document yet, and here they have the values of the panel.
         std::string formula = typed.toStdString();
         for (std::size_t i = 0; i < boxes.size(); ++i) {
@@ -56,7 +56,9 @@ void DesktopWorkspace::OnSheetMetalDefaults() {
             }
         }
         return FormulaEvaluator()(QString::fromStdString(formula));
-    });
+    }, [others = FormulaEvaluator()](std::string_view name) {
+        return name == document::kSheetKFactor ? document::ValueKind::Number : others.KindOf()(name);
+    }});
 
     auto* rule = panel.AddChoice(QStringLiteral("rule"), tr("Rule:"), {});
     auto* name = panel.AddText(QStringLiteral("name"), tr("Name:"), {});

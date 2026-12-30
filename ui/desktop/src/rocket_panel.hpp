@@ -131,6 +131,8 @@ private:
     void AskForMotorFile();
     void ChangeSetup(const std::function<void(rocketry::FlightSetup&)>& change);
     void ShowSetup();
+    /// In the unit of the document
+    [[nodiscard]] QString LengthOf(double meters, int decimals) const;
     void ShowRocket(const document::Rocket& rocket);
     void BuildWind(QWidget* content, QVBoxLayout* column);
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT

@@ -16,6 +16,7 @@
 #include "spark3d/electronics/kicad_device.hpp"
 #include "spark3d/electronics/plc_device.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QCoreApplication>
 #include <QDialog>
@@ -295,7 +296,7 @@ void DesktopWorkspace::OnWiring() {
             Refuse(QString::fromStdString(saved.error));
         }
     }
-    WiringDialog dialog(devices, places, document::HarnessWires(session_), std::move(wires), this);
+    WiringDialog dialog(devices, places, document::HarnessWires(session_), std::move(wires), Unit(), this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
@@ -381,9 +382,8 @@ void DesktopWorkspace::OnShowDevice() {
     auto* layout = new QVBoxLayout(&dialog);
     const auto connectors = device_->Connectors();
     const auto nets = device_->Nets();
-    const auto length = [](double value) { return QLocale().toString(value, 'f', 1); };
-    auto* summary = new QLabel(tr("%1: board %2 × %3 × %4 mm, %5 components, %6 connectors, %7 connections")
-                                   .arg(Text(device_->name), length(device_->size.u), length(device_->size.v), length(device_->thickness))
+    auto* summary = new QLabel(tr("%1: board %2, %3 components, %4 connectors, %5 connections")
+                                   .arg(Text(device_->name), viewport::SizeText({device_->size.u, device_->size.v, device_->thickness}, Unit(), 1))
                                    .arg(device_->components.size())
                                    .arg(connectors.size())
                                    .arg(nets.size()),

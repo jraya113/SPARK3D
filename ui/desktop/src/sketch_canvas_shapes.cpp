@@ -187,7 +187,7 @@ std::optional<SketchCanvas::TypedSize> SketchCanvas::ReadSize(QString text, bool
                 return TypedSize{*number * document::MillimetersIn(unit), {}};
             }
         }
-        const auto length = document::ParseLength(text.toStdString(), unit_);
+        const auto length = document::ParseLength(text.toStdString(), unit_, evaluator_.KindOf());
         if (!length) {
             return std::nullopt;
         }

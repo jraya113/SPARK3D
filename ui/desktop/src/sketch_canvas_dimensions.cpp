@@ -364,8 +364,9 @@ void SketchCanvas::EditSize(int constraint) {
     QString text = inInches ? InInches(found->value) : QString::number(found->value, 'g', 8);
     if (!found->formula.empty()) {
         // The formula gives millimeters. Without a parameter, it would now be read as inches.
-        const auto length = inInches ? document::ParseLength(found->formula, unit_) : std::nullopt;
-        text = !inInches || (length && length->isLinked) ? QString::fromStdString(found->formula) : text;
+        const QString formula = QString::fromStdString(found->formula);
+        const bool isAngle = found->kind == SketchConstraintKind::Angle;
+        text = (isAngle ? formula : evaluator_.Shown(formula, unit_).value_or(inInches ? text : formula));
     }
     sizeBox_->setText(text);
     sizeBox_->setModified(false);
