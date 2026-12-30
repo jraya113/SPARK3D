@@ -325,7 +325,7 @@ TEST_F(PackageFileTest, SavingWaitsForAnotherProgramThatReadsTheFile) {
     // A program that keeps the file gets it, and the old content stays.
     other = open();
     ASSERT_NE(other, INVALID_HANDLE_VALUE);
-    EXPECT_NE(WriteSafely(file, "newer"), "");
+    EXPECT_NE(WriteSafely(file, "newer").find("Another program"), std::string::npos);
     CloseHandle(other);
     EXPECT_EQ(Content(file), "new");
     EXPECT_EQ(FileCount(), 1) << "An unfinished file is left";

@@ -246,6 +246,11 @@ private:
                 feature.erase("error");
                 if (const auto part = InsideOf(feature, "component")) {
                     feature["component"] = ContentOf(*part);
+                    // "Shaft:1" is the name of the part and a number, and another name for a part is no change.
+                    const std::string own = part->substr(part->find('/') + 1) + ":";
+                    if (const auto name = feature.find("name"); name != feature.end() && name->is_string() && name->get_ref<const std::string&>().starts_with(own)) {
+                        *name = name->get_ref<const std::string&>().substr(own.size() - 1);
+                    }
                     feature.erase("componentContent"); // From when it was a file of its own
                 } else if (const auto link = feature.find("component"); link != feature.end() && link->is_string()) {
                     *link = NameIn(link->get<std::string>());

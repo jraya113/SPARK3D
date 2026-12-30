@@ -52,6 +52,8 @@ using TakesAlong = std::function<bool(const std::string& file)>;
 /// Gives a document inside of a file another name. The others still find it. The result is the new address.
 [[nodiscard]] kernel::Result<std::string> RenameInFile(const std::string& document, std::string_view name);
 
+/// Why a document cannot be taken out of its file, for example because another one there uses it.
+[[nodiscard]] kernel::Result<bool> CanRemoveFromFile(const std::string& document);
 /// Takes a document out of its file. Refuses while another one there uses it.
 [[nodiscard]] kernel::Result<bool> RemoveFromFile(const std::string& document);
 
