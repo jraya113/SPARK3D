@@ -102,6 +102,7 @@ TEST_F(TextInputPauseTest, AWindowThatIsDrawnLateStillKeepsTheKeyboardAway) {
     QTest::qWait(1000);
     EXPECT_EQ(told, nullptr) << "opened, but not drawn yet";
     late.show();
+    window.activateWindow(); // Without a real screen, Qt gives the new window the focus although it doesn't want it.
     EXPECT_TRUE(QTest::qWaitFor([this]() { return told == &second; }, 1500));
 }
 
