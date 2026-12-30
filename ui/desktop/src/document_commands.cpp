@@ -7,6 +7,7 @@
 #include "feature_form.hpp"
 #include "file_dialogs.hpp"
 #include "last_command.hpp"
+#include "machining_controller.hpp"
 #include "model_files.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
@@ -373,11 +374,11 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     }
     static const std::set<std::string> kForPresentations{"asm.explode", "asm.open_part", "asm.return"};
     if (presentation_ && !kForPresentations.contains(id) &&
-        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || addsParts)) {
+        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id.starts_with("cam.") || addsParts)) {
         Refuse(tr("A presentation cannot change its model. Choose Open Model on the Presentation tab."));
         return;
     }
-    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || addsParts)) {
+    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id.starts_with("cam.") || addsParts)) {
         Refuse(tr("A drawing cannot change its models. Right-click a model in the browser and choose Open."));
         return;
     }
@@ -432,6 +433,10 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     }
     if (IsWorthRepeating(id)) {
         lastCommand_ = QString::fromStdString(id);
+    }
+    if (id.starts_with("cam.")) {
+        MachiningController::Of(*this)->Run(id);
+        return;
     }
     if (RunFeatureCommand(id)) {
         return;

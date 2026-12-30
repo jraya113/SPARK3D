@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "flat_pattern_tab.hpp"
+#include "machining_controller.hpp"
 #include "ribbon_builder.hpp"
 #include "ribbon_preset_controller.hpp"
 #include "spark3d/document/component.hpp"
@@ -46,6 +47,8 @@ void DesktopWorkspace::BuildEnvironmentsTab() {
 #endif
     fields.push_back(open({"openRocketButton", tr("Rocket"), "rocket-flight", tr("Rocket"),
                            tr("Builds a model rocket and estimates its flight")}));
+    fields.push_back(open({"openCamButton", tr("CAM"), "mill-setup", tr("CAM"),
+                           tr("Programs for milling machines, routers, laser and plasma cutters")}));
     environmentsTabIndex_ = ribbon_->addTab(
         MakeRibbonTab(ribbon_, {{tr("Begin"), simulate}, {tr("Present"), present}, {tr("Fields of Work"), fields}}), tr("Environments"));
 }
@@ -57,7 +60,7 @@ void DesktopWorkspace::SortTabs() {
         {tr("Inspect"), TabUse::Always},        {tr("Tools"), TabUse::Tools},             {tr("Manage"), TabUse::Model},
         {tr("View"), TabUse::Always},           {tr("Simulate"), TabUse::Environment},    {tr("Electronics"), TabUse::Environment},
         {tr("Aircraft"), TabUse::Environment},  {tr("Render"), TabUse::Environment},      {tr("Presentation"), TabUse::Presentation},
-        {tr("Environments"), TabUse::Model},    {tr("Spark Vault"), TabUse::Always},
+        {tr("Environments"), TabUse::Model},    {tr("CAM"), TabUse::Environment},    {tr("Spark Vault"), TabUse::Always},
         {tr("Plugins"), TabUse::Part},
     };
     for (int i = 0; i < ribbon_->count(); ++i) {
@@ -114,6 +117,9 @@ bool DesktopWorkspace::HasContentsFor(int tab) const {
         const auto features = session_.ListFeatures();
         return std::any_of(features.begin(), features.end(),
                            [](const auto& f) { return f.type >= FeatureType::RocketNose && f.type <= FeatureType::RocketLoad; });
+    }
+    if (const auto* cam = MachiningController::Of(*this); cam && tab == cam->Index()) {
+        return cam->HasSetups();
     }
     return ribbon_->tabText(tab) == tr("Electronics") && (device_ || !wiring_.empty());
 }

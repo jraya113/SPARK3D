@@ -269,6 +269,17 @@ constexpr Place kPlaces[] = {
     {"stackWindowsButton", "", nullptr},
     {"workspaceButton", "", nullptr},
     // The tab of the ribbon that is there while a sheet lies flat
+    {"openCamButton", "", nullptr}, // The panel with the setups is on the desktop only
+    {"millSetupButton", "", nullptr},
+    {"cutSheetsButton", "", nullptr},
+    {"camMachineButton", "", nullptr},
+    {"toolTableButton", "", nullptr},
+    {"roughingButton", "", nullptr},
+    {"waterlineButton", "", nullptr},
+    {"rasterButton", "", nullptr},
+    {"cuttingButton", "", nullptr},
+    {"camSimulateButton", "", nullptr},
+    {"saveProgramButton", "", nullptr},
     {"flatBendTableButton", "", nullptr},
     {"flatCheckButton", "", nullptr},
     {"flatDxfButton", "", nullptr},

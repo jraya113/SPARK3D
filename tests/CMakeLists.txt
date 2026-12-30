@@ -501,6 +501,7 @@ if(TARGET spark3d::io)
         machining_job_tests.cpp
         machining_mill_tests.cpp
         machining_reader_tests.cpp
+        machining_replay_tests.cpp
         machining_simulation_tests.cpp
     )
     target_link_libraries(spark3d_machining_tests
@@ -624,6 +625,7 @@ if(TARGET spark3d::io AND TARGET spark3d::recognition AND TARGET spark3d::electr
             spark3d::mbd
             spark3d::simulation
             spark3d::electronics
+            spark3d::machining
             spark3d::recognition
             spark3d::rocketry
             spark3d::aircraft
@@ -966,6 +968,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_library_tests.cpp
         desktop_mold_tests.cpp
         desktop_smart_edit_tests.cpp
+        desktop_machining_tests.cpp
         desktop_press_pull_tests.cpp
         desktop_rocket_tests.cpp
         desktop_view_cube_tests.cpp
@@ -985,6 +988,7 @@ if(TARGET spark3d::ui_desktop)
     target_link_libraries(spark3d_desktop_workspace_tests
         PRIVATE
             spark3d_compile_options
+            spark3d::machining
             spark3d::rocketry
             $<TARGET_NAME_IF_EXISTS:spark3d::rocket_flight>
             spark3d::ui_desktop

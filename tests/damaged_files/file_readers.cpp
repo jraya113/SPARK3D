@@ -20,6 +20,7 @@
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/io/point_cloud.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/machining/job.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/stack_up.hpp"
 #include "spark3d/package/revisions.hpp"
@@ -114,6 +115,7 @@ std::vector<FileReader> MakeReaders() {
         {"table", ".csv", samples::Table, FromFile(ReadTable)},
         {"kicad", ".kicad_pcb", samples::KicadBoard, FromFile([](const fs::path& f) { return electronics::ReadKicadBoard(f); })},
         {"circuit", ".json", samples::CircuitSetup, FromText([](const std::string& t) { return electronics::ParseCircuitSetup(t); })},
+        {"machining", ".json", samples::Machining, FromText([](const std::string& t) { return machining::PlanFromJson(t); })},
         {"chip_program", ".hex", samples::ChipProgram,
          FromText([](const std::string& t) { return electronics::ReadProgramFile(t, "atmega328p"); })},
         {"design_history", ".json", samples::DesignHistory, FromText([](const std::string& t) {

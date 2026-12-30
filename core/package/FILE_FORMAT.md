@@ -76,6 +76,17 @@ From version 2 on, `offsetU` and `offsetV` count from the center of what the out
 
 Lengths are in millimeters and angles in degrees, unless the name of the value says otherwise.
 
+## Machining
+
+The record `machining` has the setups of the CAM tab. It changes no shape, and a program that does not know it can keep it as it is. A key that is missing has its usual value. Numbers stand for choices, counted from 0 in the order given here.
+
+- `mill` is a list of milling setups. `body` is the body, `side` where the tool comes from (top, bottom, front, back, left, right), and `margin`, `marginAbove` and `marginBelow` how much larger the block is. `depth` is 0 for the whole part. `zeroX` and `zeroY` are low, middle or high, `zeroOnTop` says whether Z is 0 on top of the block, and `zeroPoint` is 54 to 59 for G54 to G59. `goesOn` is true when the setup uses the block that the one before it left. `tools` and `operations` are lists.
+- `flat` is a list of setups for sheets, with `items` (`body`, `quantity`, `canTurn`), `sheet`, and `process` with its `tool`.
+- `machine` belongs to every setup. `kind` is mill, laser or plasma, and `controller` is GRBL, LinuxCNC, Mach3 or another one. A travel or speed of 0 is not known.
+- A tool has `shape` (flat, ball, bull nose), and an operation has `kind` (roughing, waterline, raster) and the number of its `tool`.
+
+Feeds are in millimeters per minute, spindle speeds in turns per minute, and `pierceTime` in seconds. The programs themselves are not in the file, because they are made again from the setups.
+
 ## Links to other files
 
 `component` can name a file that also belongs to other assemblies. `componentContent` then stands for what that part was like when the assembly took it over: a SHA-256 checksum of its content, which does not change when the part is only saved again, looked at in another way or released.
