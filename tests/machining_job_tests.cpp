@@ -125,7 +125,7 @@ TEST(MachiningJob, ShortToolsKeepTheirHolderOutOfTheBlock) {
 }
 
 TEST(MachiningJob, StartingValuesMillAnOrdinaryPart) {
-    const auto hole = KernelAdapter::MakeCylinder(17, 12, {40, 30, 13}).value;
+    const auto hole = KernelAdapter::MakeCylinder(17, 12, {{40, 30, 13}}).value;
     const auto body = KernelAdapter::Boolean(KernelAdapter::MakeBox(80, 60, 25).value, hole, kernel::BooleanOp::Cut).value;
     MachiningPlan plan;
     plan.mill = {StarterSetup("body")};

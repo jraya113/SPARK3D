@@ -322,7 +322,7 @@ TEST_F(DesktopAddonTest, TheSampleInCppWorks) {
 
     ClickAndAccept(QStringLiteral("plugin.body-table.block"), {{"answer_room", 5}});
     ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
-    const auto& bounds = session.ListBodies().back().bounds;
+    const auto bounds = session.ListBodies().back().bounds;
     EXPECT_NEAR(bounds.min.x, 0.0, 1e-3);
     EXPECT_NEAR(bounds.SizeZ(), 50.0, 1e-3);
 }

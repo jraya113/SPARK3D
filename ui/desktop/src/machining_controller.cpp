@@ -406,7 +406,7 @@ void MachiningController::Copy(const MachiningRow& row) {
     if (row.kind == Kind::None) {
         return;
     }
-    const auto named = [this](const std::string& name) { return name.empty() ? name : tr("%1 copy").arg(QString::fromStdString(name)).toStdString(); };
+    const auto named = [](const std::string& name) { return name.empty() ? name : tr("%1 copy").arg(QString::fromStdString(name)).toStdString(); };
     if (row.isFlat) {
         auto copy = plan.flat.at(at);
         copy.name = named(copy.name);
