@@ -35,6 +35,9 @@ enum class IconTheme { DesktopLight, DesktopDark, TabletLight, TabletDark };
 /// The icon of the program: the 3 of sparks inside the D of the logo. Sharp at every size.
 [[nodiscard]] QIcon AppIcon();
 
+/// The icon of Spark Vault, the program of its own: the door of a safe with sparks on its wheel.
+[[nodiscard]] QIcon VaultIcon();
+
 /// The theme of desktop icons made from now on. Icons that exist already keep their colors.
 void SetDesktopIconTheme(IconTheme theme);
 [[nodiscard]] IconTheme DesktopIconTheme();

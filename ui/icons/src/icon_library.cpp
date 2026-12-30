@@ -239,16 +239,28 @@ QImage RenderLogo(int height) {
     return RenderSvg(QStringLiteral(":/spark3d/ui/icons/logo.svg"), height);
 }
 
-QIcon AppIcon() {
+namespace {
+
+QIcon ProgramIcon(const QString& name) {
     // The sparks of the large drawing blur below this size.
     constexpr int kSmallest = 56;
     QIcon icon;
     for (const int pixels : {16, 20, 24, 32, 40, 48, 64, 96, 128, 256}) {
-        icon.addPixmap(QPixmap::fromImage(RenderSvg(pixels < kSmallest ? QStringLiteral(":/spark3d/ui/icons/app-icon-small.svg")
-                                                                       : QStringLiteral(":/spark3d/ui/icons/app-icon.svg"),
+        icon.addPixmap(QPixmap::fromImage(RenderSvg(pixels < kSmallest ? QStringLiteral(":/spark3d/ui/icons/%1-small.svg").arg(name)
+                                                                       : QStringLiteral(":/spark3d/ui/icons/%1.svg").arg(name),
                                                     pixels)));
     }
     return icon;
+}
+
+} // namespace
+
+QIcon AppIcon() {
+    return ProgramIcon(QStringLiteral("app-icon"));
+}
+
+QIcon VaultIcon() {
+    return ProgramIcon(QStringLiteral("vault-icon"));
 }
 
 void SetDesktopIconTheme(IconTheme theme) {
