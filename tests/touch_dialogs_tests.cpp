@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QInputMethod>
+#include <QInputMethodEvent>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
@@ -44,11 +45,12 @@ protected:
     }
 
     bool isOpenOverModel = false;
+    bool isTyping = false; // Whether the keyboard is open
     int asked = 0;
     const TouchDialogs touch{*qApp, [this]() {
         ++asked;
         return std::exchange(isOpenOverModel, false);
-    }};
+    }, [this]() { return isTyping; }};
     QDialog dialog;
     QComboBox list;
     QLineEdit text;
@@ -71,6 +73,46 @@ TEST_F(TouchDialogsTest, AListStaysOpenWhenTheFingerIsLifted) {
     QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->visualRect(view->model()->index(1, 0)).center());
     EXPECT_TRUE(QTest::qWaitFor([view]() { return !view->isVisible(); }));
     EXPECT_EQ(list.currentIndex(), 1);
+}
+
+TEST_F(TouchDialogsTest, AButtonWaitsUntilTheKeyboardHasClosed) {
+    int clicks = 0;
+    QObject::connect(&button, &QPushButton::clicked, &dialog, [&clicks]() { ++clicks; });
+    Show();
+    const QPoint middle = button.rect().center();
+    QTest::mouseClick(&button, Qt::LeftButton, {}, middle);
+    EXPECT_EQ(clicks, 1) << "nothing to wait for";
+
+    isTyping = true;
+    QTest::mouseClick(&button, Qt::LeftButton, {}, middle);
+    EXPECT_EQ(clicks, 1);
+    EXPECT_TRUE(QTest::qWaitFor([&clicks]() { return clicks == 2; }));
+
+    QTest::mousePress(&button, Qt::LeftButton, {}, middle);
+    QTest::mouseRelease(&button, Qt::LeftButton, {}, {-20, -20});
+    button.setEnabled(false);
+    QTest::mouseClick(&button, Qt::LeftButton, {}, middle);
+    QTest::qWait(1000);
+    EXPECT_EQ(clicks, 2) << "the finger left it, or it is off";
+}
+
+TEST_F(TouchDialogsTest, AButtonActsOnTheWordThatWasUnderlined) {
+    QString taken;
+    QObject::connect(&button, &QPushButton::clicked, &dialog, [this, &taken]() { taken = text.text(); });
+    QObject::connect(&text, &QLineEdit::textChanged, &button, [this](const QString& now) { button.setEnabled(!now.isEmpty()); });
+    button.setEnabled(false);
+    Show();
+    text.setFocus();
+    isTyping = true;
+    QInputMethodEvent underlined(QStringLiteral("Bracket"), {});
+    QApplication::sendEvent(&text, &underlined);
+    ASSERT_TRUE(text.text().isEmpty());
+    QTest::mousePress(&button, Qt::LeftButton, {}, button.rect().center());
+    QInputMethodEvent finished; // What Android's keyboard does when it loses its field
+    finished.setCommitString(QStringLiteral("Bracket"));
+    QApplication::sendEvent(&text, &finished);
+    QTest::mouseRelease(&button, Qt::LeftButton, {}, button.rect().center());
+    EXPECT_TRUE(QTest::qWaitFor([&taken]() { return taken == QStringLiteral("Bracket"); }));
 }
 
 TEST_F(TouchDialogsTest, AListStaysClosedWhenTheFingerLeavesItOrItIsOff) {

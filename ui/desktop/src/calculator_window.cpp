@@ -16,6 +16,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
+#include <QEvent>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -24,6 +25,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTimer>
@@ -57,6 +59,25 @@ struct CalculatorHost {
     std::function<void(const QString&)> tell;
     document::LengthUnit unit = document::LengthUnit::Millimeter;
     QStringList materials;
+};
+
+/// Never narrower than its fields, so that the results beside it cannot cut them off.
+class FieldArea final : public QScrollArea {
+public:
+    using QScrollArea::QScrollArea;
+
+    QSize minimumSizeHint() const override {
+        const int fields = widget() ? widget()->minimumSizeHint().width() : 0;
+        return {fields + verticalScrollBar()->sizeHint().width() + 2 * frameWidth(), QScrollArea::minimumSizeHint().height()};
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == widget() && event->type() == QEvent::LayoutRequest) {
+            updateGeometry();
+        }
+        return QScrollArea::eventFilter(watched, event);
+    }
 };
 
 class CalculatorWindow final : public QDialog {
@@ -99,7 +120,8 @@ public:
         material_->setMinimumContentsLength(20);
         materialLine->addWidget(material_, 1);
         leftColumn->addWidget(materialRow_);
-        scroll_ = new QScrollArea(left);
+        scroll_ = new FieldArea(left);
+        scroll_->setObjectName(QStringLiteral("calculatorFields"));
         scroll_->setWidgetResizable(true);
         scroll_->setFrameShape(QFrame::NoFrame);
         leftColumn->addWidget(scroll_, 1);
@@ -124,7 +146,9 @@ public:
         notes_->setTextFormat(Qt::PlainText);
         rightColumn->addWidget(notes_);
         auto* saveRow = new QHBoxLayout;
-        saveRow->addWidget(new QLabel(Tr("Save the selected result as the parameter:"), right));
+        auto* saveText = new QLabel(Tr("Save the selected result as the parameter:"), right);
+        saveText->setWordWrap(true); // Leaves room for the fields when the text is large.
+        saveRow->addWidget(saveText, 1);
         name_ = new QLineEdit(right);
         name_->setObjectName(QStringLiteral("resultName"));
         name_->setPlaceholderText(Tr("Name"));
@@ -237,6 +261,7 @@ private:
         auto* body = new QWidget;
         auto* rows = new QFormLayout(body);
         rows->setContentsMargins(0, 0, 4, 0);
+        rows->setRowWrapPolicy(QFormLayout::WrapLongRows); // A tablet's larger text would push the fields out at the right.
         form_ = rows;
         fields_.clear();
         bool hasMaterial = false;
@@ -282,6 +307,7 @@ private:
             old->deleteLater(); // One of its fields may have caused this.
         }
         scroll_->setWidget(body);
+        scroll_->updateGeometry();
         materialRow_->setVisible(hasMaterial);
         Update();
     }

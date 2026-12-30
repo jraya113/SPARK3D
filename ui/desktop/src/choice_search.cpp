@@ -2,8 +2,7 @@
 
 #include <QComboBox>
 #include <QCompleter>
-#include <QGuiApplication>
-#include <QInputMethod>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
@@ -20,6 +19,7 @@ namespace spark3d::ui::desktop {
 namespace {
 
 constexpr int kMostRows = 8;
+constexpr int kRow = 40; // High enough for a finger
 constexpr const char* kFoundEntries = "foundEntries";
 
 /// The entries that hold the typed text, drawn over the panel next to the input.
@@ -30,11 +30,11 @@ public:
 
     /// The list goes beside `field`, which is the input or the choice around it, and which owns this.
     FoundEntries(QWidget& field, QLineEdit& input, Entries entries, Taken taken)
-        : QObject(&field), field_(field), entries_(std::move(entries)), taken_(std::move(taken)) {
+        : QObject(&field), field_(field), input_(input), entries_(std::move(entries)), taken_(std::move(taken)) {
         setObjectName(QLatin1String(kFoundEntries));
         input.setCompleter(nullptr);
         input.installEventFilter(this);
-        connect(&input, &QLineEdit::textEdited, this, &FoundEntries::Find);
+        connect(&input, &QLineEdit::textEdited, this, &FoundEntries::Search);
         if (&field != &input) {
             field.installEventFilter(this); // A choice gets the focus and the keys for its input.
         }
@@ -42,6 +42,10 @@ public:
     ~FoundEntries() override { delete list_; }
 
     bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == &input_ && event->type() == QEvent::InputMethod) {
+            unfinished_ = static_cast<const QInputMethodEvent*>(event)->preeditString();
+            QMetaObject::invokeMethod(this, &FoundEntries::Search, Qt::QueuedConnection); // Once the input has it
+        }
         if (watched == &field_ && OpensAll(*event)) {
             ToggleAll();
             return true; // The choice would open its own list, which is a window.
@@ -80,7 +84,7 @@ public:
             Close();
             return;
         }
-        QGuiApplication::inputMethod()->commit(); // A word that comes later would search, and close the full list.
+        searched_ = Shown(); // The keyboard hands over its word about now, which is no new search.
         showsAll_ = true;
         Fill(entries_(), {});
         const int now = static_cast<const QComboBox&>(field_).currentIndex();
@@ -119,8 +123,16 @@ private:
         }
     }
 
-    void Find(const QString& typed) {
-        const QString wanted = typed.trimmed();
+    /// The text as the user sees it, with the word that Android's keyboard underlines and has not handed over yet
+    [[nodiscard]] QString Shown() const { return input_.text().insert(input_.cursorPosition(), unfinished_); }
+
+    void Search() {
+        const QString shown = Shown();
+        if (shown == searched_) {
+            return; // The keyboard also takes a word back to underline it, for example after an entry was chosen.
+        }
+        searched_ = shown;
+        const QString wanted = shown.trimmed();
         showsAll_ = false;
         Fill(wanted.isEmpty() ? QStringList() : entries_(), wanted);
     }
@@ -152,10 +164,11 @@ private:
         list_->setFocusPolicy(Qt::NoFocus); // The user goes on typing.
         list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         list_->setAutoFillBackground(true);
+        list_->setStyleSheet(QStringLiteral("QListView::item { min-height: %1px; }").arg(kRow));
         list_->hide();
         list_->parentWidget()->installEventFilter(this);
         list_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-        QScroller::grabGesture(list_->viewport(), QScroller::TouchGesture);
+        QScroller::grabGesture(list_->viewport(), QScroller::LeftMouseButtonGesture);
         connect(list_, &QListWidget::itemClicked, this, &FoundEntries::Take);
     }
 
@@ -175,10 +188,15 @@ private:
     void Take(const QListWidgetItem* item) {
         const int index = item->data(Qt::UserRole).toInt();
         Close();
+        unfinished_.clear();
         taken_(index);
+        searched_ = Shown();
     }
 
     QWidget& field_;
+    QLineEdit& input_;
+    QString unfinished_;
+    QString searched_; // What the list was last made for
     Entries entries_;
     Taken taken_;
     bool showsAll_ = false;

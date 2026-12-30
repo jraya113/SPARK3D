@@ -8,6 +8,7 @@
 
 class QApplication;
 class QKeyEvent;
+class QPushButton;
 class QWidget;
 
 namespace spark3d::ui::desktop {
@@ -25,13 +26,16 @@ namespace spark3d::ui::desktop {
 /// - A list opens when the finger is lifted. Qt opens it at the touch, and the same finger then
 ///   closes it again when it is lifted after a moment.
 /// - A dialog goes to the top of the screen for typing, or the keyboard would cover its buttons.
+/// - A button of a dialog, such as OK, acts once the keyboard has closed. A word that the keyboard still underlines then
+///   counts, and Qt can open the next window, which ends the program while the keyboard asks for the text.
 /// - The mark at the text cursor goes when the finger touches something else.
 /// - Android's back button closes the window that is in front: a menu, a dialog, or another one over the main window. In
 ///   the main window, `goBack` says whether it closed something there.
 /// - A dialog gets a frame. Android gives it none, and it has the color of the window below.
 class TouchDialogs : public QObject {
 public:
-    explicit TouchDialogs(QApplication& app, std::function<bool()> goBack = {});
+    /// Without `isTyping`, Qt says whether the keyboard is open.
+    explicit TouchDialogs(QApplication& app, std::function<bool()> goBack = {}, std::function<bool()> isTyping = {});
 
     bool eventFilter(QObject* watched, QEvent* event) override;
 
@@ -40,8 +44,12 @@ private:
     /// Whether the key was used up here.
     [[nodiscard]] bool GoBack(QWidget* receiver, QKeyEvent& event);
 
+    /// Whether the event was used up for a button that has to wait for the keyboard.
+    [[nodiscard]] bool WaitsForKeyboard(QPushButton& button, const QEvent& event);
+
     std::function<bool()> goBack_;
-    QPointer<QObject> pressed_; // The list under the finger
+    std::function<bool()> isTyping_;
+    QPointer<QObject> pressed_; // The list or button under the finger
     QPointer<QWidget> closing_; // The window in which the back button went down
     QPointer<QWidget> typing_;  // A dialog that will be moved
 };

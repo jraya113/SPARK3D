@@ -7,7 +7,7 @@ GoogleTest regression suite covering headless `/core` geometry, sketch constrain
 
 ## Memory checks
 
-The preset `linux-clang-asan` builds the program and its tests with AddressSanitizer and UndefinedBehaviorSanitizer. A test stops as soon as the code uses memory that is not its own, or does something that C++ does not define. The checks make programs two to three times slower and are never part of a release. They need Clang on Linux with its `compiler-rt` package.
+The preset `linux-clang-asan` builds the program and its tests with AddressSanitizer and UndefinedBehaviorSanitizer. A test stops as soon as the code uses memory that is not its own, or does something that C++ does not define. The checks make programs two to three times slower and are never part of a release. They need Clang on Linux with its `compiler-rt` package. `cmake/memory_checks_ignore.txt` names what they leave out and why.
 
 ```bash
 cmake --preset linux-clang-asan
