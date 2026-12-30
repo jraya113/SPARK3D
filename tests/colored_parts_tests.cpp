@@ -41,7 +41,14 @@ protected:
         scene_ = std::make_unique<viewport::ModelScene>(renderer_);
     }
     void Show(std::vector<ColoredPart> parts, std::vector<std::string> selected = {}) {
-        scene_->SetColoredParts({std::make_shared<const std::vector<ColoredPart>>(std::move(parts)), std::move(selected)});
+        viewport::ColoredPartList list;
+        for (auto& part : parts) {
+            list.push_back(std::make_shared<const ColoredPart>(std::move(part)));
+        }
+        Show(std::move(list), std::move(selected));
+    }
+    void Show(viewport::ColoredPartList list, std::vector<std::string> selected) {
+        scene_->SetColoredParts({std::make_shared<const viewport::ColoredPartList>(std::move(list)), std::move(selected)});
         scene_->SetStandardView(viewport::StandardView::Top);
         scene_->FitAll();
     }
@@ -78,6 +85,17 @@ TEST_F(ColoredPartsTest, TheNearestOneIsPickedAndTheSelectedOneChangesItsColor) 
     Show(parts, {"high"});
     const auto selected = ColorAt(100, 100);
     EXPECT_GT(selected[0], plain[0] + 60) << "orange";
+}
+
+TEST_F(ColoredPartsTest, AListWithMostlyTheSamePartsShowsTheNewOnes) {
+    const auto low = std::make_shared<const ColoredPart>(Square("low", 0, 0, 100, {40, 90, 200}, 1.0));
+    const auto high = std::make_shared<const ColoredPart>(Square("high", 50, 25, 75, {40, 90, 200}, 1.0));
+    Show({low, high}, {});
+    EXPECT_EQ(scene_->ColoredPartAt(100, 100), "high");
+    Show({low, std::make_shared<const ColoredPart>(Square("moved", 50, 80, 95, {200, 90, 40}, 1.0))}, {});
+    EXPECT_EQ(scene_->ColoredPartAt(100, 100), "low");
+    Show({high, low}, {});
+    EXPECT_EQ(scene_->ColoredPartAt(100, 100), "high");
 }
 
 TEST_F(ColoredPartsTest, GlassShowsWhatIsBehindIt) {

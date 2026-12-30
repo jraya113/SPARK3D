@@ -5519,7 +5519,7 @@ Save a DWG plan as DXF first, in the program that made it.
 
 #### Save Building As {#saveBuildingButton bim.save icon=save-building}
 
-Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, or a 3D model.
+Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, an exact 3D model as STEP, or a 3D model of triangles.
 
 The document itself is saved with [Save](#saveButton) as always.
 
@@ -5533,13 +5533,15 @@ Adds a level at a height. Parts stand on their level.
 
 Adds a wall between two points, or a wall along each line of a sketch. So you can draw the plan as a sketch first.
 
+Walls that meet are joined, at any angle. A wall that ends at the side of another one stops there.
+
 #### Door or Window {#openingButton bim.opening icon=building-opening}
 
-Cuts an opening into a wall and puts a door or a window into it. **From the start of the wall** says where. The opening moves with its wall.
+Cuts an opening into a wall and puts a door or a window into it. **From the start of the wall** says where. Every straight wall takes doors and windows, also a slanted one. They move with their wall.
 
 #### Floor, Roof or Room {#floorButton bim.floor icon=building-floor}
 
-Adds a rectangular floor, a flat roof or a room between two corners. Rooms are not solid. They are used for the list of rooms and for checks.
+Adds a floor, a flat roof or a room: a rectangle between two corners, or the outline of a sketch. Closed lines inside the outline become holes. Rooms are not solid. They are used for the list of rooms and for checks.
 
 #### Columns {#columnButton bim.column icon=building-column}
 
@@ -5561,7 +5563,7 @@ Adds a duct or a pipe between two points at a height above the level.
 
 #### Edit Part {#editBuildingPartButton bim.edit icon=edit-feature}
 
-Changes the place, the size, the name and the material of the selected part.
+Changes the place, the size, the name and the material of the selected part. For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall.
 
 #### Copy Part {#copyBuildingPartButton bim.copy icon=copy-object}
 
@@ -5602,7 +5604,7 @@ The loads are their own weight, a load on the floors and a push from the side. A
 - Replace an architect, a structural engineer or a building permit. All checks and calculations are first estimates.
 - Round walls, sloped roofs and turning stairs.
 - Read every shape of an IFC file. Shapes that are turned or swept along a curve are left out, and SPARK3D lists them.
-- Make bodies from the building. Save it as a 3D model and import that instead.
+- Make bodies from the building. Save it as STEP and import that instead.
 
 ## Drawing tab {#drawings}
 

@@ -8,6 +8,7 @@
 #include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/sheet_composer.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
+#include "exact_shapes.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -54,7 +55,7 @@ Result<bool> SaveSheets(const bim::IfcDocument& building, const Path& file) {
 
 const std::vector<BuildingFormat>& BuildingFormats() {
     static const std::vector<BuildingFormat> formats{
-        {".ifc", "Building (IFC4)"},  {".pdf", "All sheets (PDF)"},   {".dxf", "Floor plan (DXF)"}, {".gltf", "3D model (glTF)"},
+        {".ifc", "Building (IFC4)"},  {".pdf", "All sheets (PDF)"},   {".dxf", "Floor plan (DXF)"}, {".step", "Exact 3D model (STEP)"}, {".gltf", "3D model (glTF)"},
         {".obj", "3D model (OBJ)"},   {".stl", "3D model (STL)"},     {".html", "Report (HTML)"},
     };
     return formats;
@@ -70,6 +71,9 @@ Result<bool> SaveBuilding(const bim::IfcDocument& building, const Path& file) {
     }
     if (extension == ".dxf") {
         return SavePlan(building, file);
+    }
+    if (extension == ".step") {
+        return SaveStep(building, file);
     }
     if (extension == ".html") {
         return bim::BimProjectReport::WriteHtmlFile(bim::BimProjectReport::GenerateHtmlReport(building), file);

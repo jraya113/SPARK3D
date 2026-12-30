@@ -56,7 +56,7 @@ void BuildingController::ShowCollisions() {
     std::vector<bim::ClashIssue> found;
     const auto list = [&]() {
         table->clear();
-        found = building_->DetectClashes(true, 0.0);
+        found = record_.Building()->DetectClashes(true, 0.0);
         for (const auto& each : found) {
             auto* row = new QTreeWidgetItem(table, {QString::fromStdString(each.elementAName), QString::fromStdString(each.elementBName),
                                                     tr("%1 mm").arg(each.penetrationDepthMeters * 1000.0, 0, 'f', 0)});
@@ -78,10 +78,10 @@ void BuildingController::ShowCollisions() {
         if (at >= static_cast<int>(found.size())) {
             return;
         }
-        auto building = *building_;
+        auto building = *record_.Building();
         if (!building.AutoFixClash(found[static_cast<std::size_t>(at)].id)) {
             panel.SetMessage(tr("This one has to be solved by hand: no duct or pipe fits below the other part."));
-        } else if (Store(building, tr("Led the part below."))) {
+        } else if (Store(std::move(building), tr("Led the part below."))) {
             Refresh();
             list();
         }
@@ -98,17 +98,17 @@ void BuildingController::ShowChecks() {
         row->setToolTip(1, QString::fromStdString(text));
         row->setData(0, kId, QString::fromStdString(id));
     };
-    for (const auto& issue : bim::BimModelAudit::RunAudit(*building_).issues) {
+    for (const auto& issue : bim::BimModelAudit::RunAudit(*record_.Building()).issues) {
         if (issue.severity != bim::AuditSeverity::Info) {
             add(issue.severity == bim::AuditSeverity::Error ? tr("Fault") : tr("Warning"), issue.message, issue.elementGlobalId);
         }
     }
-    for (const auto& issue : bim::BimCodeCompliance::CheckAdaCompliance(*building_)) {
+    for (const auto& issue : bim::BimCodeCompliance::CheckAdaCompliance(*record_.Building())) {
         if (!issue.pass) {
             add(tr("Access"), issue.message, issue.globalId);
         }
     }
-    for (const auto& issue : bim::BimCodeCompliance::CheckStairCodeIbc(*building_)) {
+    for (const auto& issue : bim::BimCodeCompliance::CheckStairCodeIbc(*record_.Building())) {
         if (!issue.pass) {
             add(tr("Stair"), issue.message, issue.globalId);
         }
@@ -130,7 +130,7 @@ void BuildingController::ShowSchedules() {
     auto* which = panel.AddChoice(QStringLiteral("schedule"), tr("List:"), {tr("Material"), tr("Doors and windows"), tr("Rooms")});
     auto* table = AddTable(panel, "schedule", {tr("Part"), tr("Level"), tr("Material"), tr("Number"), tr("Volume")});
     const auto levelOf = [this](const bim::IfcElement& part) {
-        const auto level = building_->FindLevel(part.levelGlobalId);
+        const auto level = record_.Building()->FindLevel(part.levelGlobalId);
         return level ? QString::fromStdString(level->name) : QString();
     };
     const auto number = [](double value) { return QString::number(value, 'f', 2); };
@@ -139,14 +139,14 @@ void BuildingController::ShowSchedules() {
         switch (which->currentIndex()) {
         case 0:
             table->setHeaderLabels({tr("Part"), tr("Level"), tr("Material"), tr("Number"), tr("Volume")});
-            for (const auto& row : building_->BuildSchedule()) {
+            for (const auto& row : record_.Building()->BuildSchedule()) {
                 new QTreeWidgetItem(table, {BuildingForms::Tr(bim::KindName(row.type)), QString::fromStdString(row.levelName), QString::fromStdString(row.materialName),
                                             QString::number(row.count), tr("%1 m³").arg(number(row.totalVolumeM3))});
             }
             break;
         case 1:
             table->setHeaderLabels({tr("Name"), tr("Level"), tr("Kind"), tr("Width"), tr("Height")});
-            for (const auto& part : building_->Elements()) {
+            for (const auto& part : record_.Building()->Elements()) {
                 if (part.type == IfcElementType::Door || part.type == IfcElementType::Window) {
                     new QTreeWidgetItem(table, {QString::fromStdString(part.name), levelOf(part), BuildingForms::Tr(bim::KindName(part.type)),
                                                 tr("%1 m").arg(number(std::max(part.bounds.SizeX(), part.bounds.SizeY()))), tr("%1 m").arg(number(part.bounds.SizeZ()))});
@@ -155,7 +155,7 @@ void BuildingController::ShowSchedules() {
             break;
         default:
             table->setHeaderLabels({tr("Name"), tr("Level"), tr("Area"), tr("Height"), tr("Volume")});
-            for (const auto& part : building_->Elements()) {
+            for (const auto& part : record_.Building()->Elements()) {
                 if (part.type == IfcElementType::Space) {
                     const double area = part.bounds.SizeX() * part.bounds.SizeY();
                     new QTreeWidgetItem(table, {QString::fromStdString(part.name), levelOf(part), tr("%1 m²").arg(number(area)), tr("%1 m").arg(number(part.bounds.SizeZ())),
@@ -193,7 +193,7 @@ void BuildingController::CalculateStress() {
         side = push->value();
     }
     bim::Result<bim::FeaSolveSummary> result;
-    const auto building = *building_;
+    const auto building = *record_.Building();
     if (!RunInBackground(&workspace_, tr("Stress"), tr("Calculating the structure…"), QStringLiteral("buildingProgress"),
                          [&](const std::atomic<bool>&) { result = solver->RunStatic3DAnalysis(building, side, floor); })) {
         return;

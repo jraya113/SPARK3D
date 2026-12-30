@@ -35,7 +35,7 @@ const char* const kLookSchema = R"({"type": "object", "required": [], "propertie
 const char* const kChangeSchema = R"({"type": "object", "required": ["steps"], "properties": {
   "steps": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["do"], "properties": {
     "do": {"type": "string", "enum": ["level", "wall", "door", "window", "floor", "roof", "room", "column", "footing", "beam", "stair", "duct", "pipe", "move", "copy", "set", "delete", "lead_below"]},
-    "name": {"type": "string", "description": "Name of the new part or level, or with set the new name. Later steps can use it"},
+    "name": {"type": "string", "description": "Name of the new part or level, or with set the new name. Later steps can use it. set also changes from, to, outline, holes, thickness, width, height, offset and sill of the part"},
     "material": {"type": "string"},
     "level": {"type": "string", "description": "ID or name of the level of the part. The first one when left out. With copy the level of the copy, and with delete the level to delete"},
     "top_level": {"type": "string", "description": "Where a column or a stair ends. The next level when left out"},
@@ -44,6 +44,8 @@ const char* const kChangeSchema = R"({"type": "object", "required": ["steps"], "
     "wall": {"type": "string", "description": "ID or name of the wall that a door or a window goes into"},
     "from": {"type": "array", "items": {"type": "number"}, "description": "[x, y] where a wall or a beam starts, or a corner of a floor, a roof or a room. For ducts and pipes [x, y, height above the level]"},
     "to": {"type": "array", "items": {"type": "number"}, "description": "The other end or the opposite corner"},
+    "outline": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}, "description": "Corners [x, y] of a floor, a roof or a room in order, in place of from and to"},
+    "holes": {"type": "array", "items": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}, "description": "Openings in a floor or a roof, each with its corners like outline"},
     "at": {"type": "array", "items": {"type": "number"}, "description": "[x, y] of the middle of a column or a footing, or of the lower left corner of a stair"},
     "by": {"type": "array", "items": {"type": "number"}, "description": "[x, y] or [x, y, z] for move and copy"},
     "offset": {"type": "number", "description": "From the start of the wall to the door or the window"},
@@ -89,15 +91,15 @@ std::vector<BuildingController::Tool> BuildingController::Tools(std::shared_ptr<
             return Failed(busy);
         }
         Read();
-        if (!building_ && !text_.empty()) {
+        if (!record_.Building() && record_.HasText()) {
             return Failed(tr("The building in this document could not be read, so it stays as it is."));
         }
-        auto building = building_ ? *building_ : bim::EmptyBuilding(tr("Building").toStdString());
+        auto building = record_.Building() ? *record_.Building() : bim::EmptyBuilding(tr("Building").toStdString());
         const auto made = bim::ChangeBuilding(building, QJsonDocument(input["steps"].toArray()).toJson(QJsonDocument::Compact).toStdString());
         if (!made) {
             return Failed(QString::fromStdString(made.error));
         }
-        if (!Store(building, tr("An assistant changed the building."))) {
+        if (!Store(std::move(building), tr("An assistant changed the building."))) {
             return Failed(tr("The building could not be kept"));
         }
         return ToolAnswer{true, made.value, {}};

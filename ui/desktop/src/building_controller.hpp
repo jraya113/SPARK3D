@@ -1,6 +1,8 @@
 #pragma once
 
 #include "building_forms.hpp"
+#include "building_picture.hpp"
+#include "building_record.hpp"
 #include "spark3d/bim/ifc_document.hpp"
 #include "spark3d/services/mcp/mcp_server.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
@@ -11,7 +13,6 @@
 
 #include <functional>
 #include <memory>
-#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -73,7 +74,8 @@ private:
     void ShowInView();
     void ClickedInView(const std::string& id);
     void BodySelected(const viewport::SelectionInfo& item);
-    bool Store(const bim::IfcDocument& building, const QString& message);
+    /// Joins the walls and gives the document this building, as one undo step.
+    bool Store(bim::IfcDocument building, const QString& message);
     [[nodiscard]] BuildingForms Forms();
     /// The level that new parts go to: the selected one, or that of the selected part
     [[nodiscard]] std::string LevelInUse() const;
@@ -97,10 +99,10 @@ private:
     QDockWidget* dock_ = nullptr;
     BuildingPanel* panel_ = nullptr;
     QPointer<viewport::ViewportWidget> view_; // That is connected
-    std::string text_;                        // Of the record that building_ was read from
-    bool isShown_ = true;                     // False when the panel and the picture are behind
-    std::optional<bim::IfcDocument> building_;
-    std::shared_ptr<const std::vector<viewport::ColoredPart>> parts_;
+    BuildingRecord record_;
+    bool isShown_ = true; // False when the panel and the picture are behind
+    BuildingPicture picture_;
+    std::shared_ptr<const viewport::ColoredPartList> parts_;
     std::string selected_;
     std::set<std::string> hiddenLevels_;
     std::set<bim::IfcDiscipline> hiddenTrades_;

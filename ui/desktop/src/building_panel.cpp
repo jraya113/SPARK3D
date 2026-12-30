@@ -10,10 +10,11 @@
 #include <QSignalBlocker>
 #include <QToolButton>
 #include <QTreeWidget>
-#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
-#include <map>
+#include <algorithm>
+#include <string_view>
+#include <unordered_set>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -72,54 +73,94 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent) {
     Show(nullptr, {});
 }
 
-void BuildingPanel::Show(const bim::IfcDocument* building, const std::set<std::string>& hiddenLevels) {
-    const std::string before = Current();
+void BuildingPanel::ShowLevels(const bim::IfcDocument& building) {
     std::set<QString> closed;
     for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
         if (const auto* item = tree_->topLevelItem(i); !item->isExpanded()) {
             closed.insert(item->data(0, kId).toString());
         }
     }
-    const QSignalBlocker quiet(tree_);
     tree_->clear();
+    parts_.clear();
+    levels_ = building.Levels();
+    for (const auto& level : levels_) {
+        auto* item = new QTreeWidgetItem(tree_, {QString::fromStdString(level.name)});
+        item->setData(0, kId, QString::fromStdString(level.globalId));
+        item->setData(0, kIsLevel, true);
+        item->setExpanded(!closed.contains(item->data(0, kId).toString()));
+    }
+    auto* others = new QTreeWidgetItem(tree_, {tr("Without a level")});
+    others->setExpanded(!closed.contains(QString()));
+}
+
+void BuildingPanel::Show(const bim::IfcDocument* building, const std::set<std::string>& hiddenLevels) {
+    const std::string before = Current();
+    const QSignalBlocker quiet(tree_);
     empty_->setVisible(!building);
     tree_->setVisible(building != nullptr);
-    if (building) {
-        std::map<std::string, QTreeWidgetItem*> levels;
-        for (const auto& level : building->Levels()) {
-            auto* item = new QTreeWidgetItem(tree_, {QString::fromStdString(level.name)});
-            item->setData(0, kId, QString::fromStdString(level.globalId));
-            item->setData(0, kIsLevel, true);
-            item->setCheckState(0, hiddenLevels.contains(level.globalId) ? Qt::Unchecked : Qt::Checked);
-            levels[level.globalId] = item;
-        }
-        QTreeWidgetItem* others = nullptr;
-        for (const auto& part : building->Elements()) {
-            auto at = levels.find(part.levelGlobalId);
-            if (at == levels.end() && !others) {
-                others = new QTreeWidgetItem(tree_, {tr("Without a level")});
-            }
-            auto* item = new QTreeWidgetItem(at == levels.end() ? others : at->second, {QString::fromStdString(part.name)});
-            item->setData(0, kId, QString::fromStdString(part.globalId));
-            item->setToolTip(0, BuildingForms::Tr(bim::KindName(part.type)));
-        }
-        for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
-            auto* item = tree_->topLevelItem(i);
-            item->setExpanded(!closed.contains(item->data(0, kId).toString()));
+    if (!building) {
+        tree_->clear();
+        parts_.clear();
+        levels_.clear();
+        Select({});
+        return;
+    }
+    if (building->Levels() != levels_ || tree_->topLevelItemCount() == 0) {
+        ShowLevels(*building);
+    }
+    std::unordered_map<std::string_view, int> rows;
+    for (std::size_t i = 0; i < levels_.size(); ++i) {
+        rows[levels_[i].globalId] = static_cast<int>(i);
+        tree_->topLevelItem(static_cast<int>(i))->setCheckState(0, hiddenLevels.contains(levels_[i].globalId) ? Qt::Unchecked : Qt::Checked);
+    }
+    // Only the parts that changed get another row. A large building has thousands of them.
+    std::unordered_set<std::string_view> there;
+    for (const auto& part : building->Elements()) {
+        there.insert(part.globalId);
+    }
+    for (auto at = parts_.begin(); at != parts_.end();) {
+        if (there.contains(at->first)) {
+            ++at;
+        } else {
+            delete at->second.item;
+            at = parts_.erase(at);
         }
     }
+    std::vector<int> next(levels_.size() + 1, 0);
+    for (const auto& part : building->Elements()) {
+        const auto level = rows.find(part.levelGlobalId);
+        const int row = level == rows.end() ? static_cast<int>(levels_.size()) : level->second;
+        const int place = next[static_cast<std::size_t>(row)]++;
+        auto& known = parts_[part.globalId];
+        if (known.item && known.row != row) {
+            delete known.item;
+            known = {};
+        }
+        if (!known.item) {
+            known = {new QTreeWidgetItem({QString::fromStdString(part.name)}), row, part.name};
+            known.item->setData(0, kId, QString::fromStdString(part.globalId));
+            known.item->setToolTip(0, BuildingForms::Tr(bim::KindName(part.type)));
+            tree_->topLevelItem(row)->insertChild(place, known.item);
+        } else if (known.name != part.name) {
+            known.name = part.name;
+            known.item->setText(0, QString::fromStdString(part.name));
+        }
+    }
+    tree_->topLevelItem(static_cast<int>(levels_.size()))->setHidden(next.back() == 0);
     Select(before);
+}
+
+QTreeWidgetItem* BuildingPanel::ItemOf(const std::string& id) const {
+    if (const auto part = parts_.find(id); part != parts_.end()) {
+        return part->second.item;
+    }
+    const auto level = std::find_if(levels_.begin(), levels_.end(), [&](const auto& each) { return each.globalId == id; });
+    return level == levels_.end() ? nullptr : tree_->topLevelItem(static_cast<int>(level - levels_.begin()));
 }
 
 void BuildingPanel::Select(const std::string& id) {
     const QSignalBlocker quiet(tree_);
-    const QString wanted = QString::fromStdString(id);
-    QTreeWidgetItem* found = nullptr;
-    for (QTreeWidgetItemIterator it(tree_); !id.empty() && *it && !found; ++it) {
-        if ((*it)->data(0, kId).toString() == wanted) {
-            found = *it;
-        }
-    }
+    auto* found = ItemOf(id);
     tree_->setCurrentItem(found);
     if (found) {
         tree_->scrollToItem(found);

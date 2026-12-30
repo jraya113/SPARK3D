@@ -60,6 +60,7 @@ if(TARGET spark3d::bim_engines)
             spark3d_compile_options
             spark3d::bim_engines
             spark3d::io
+            spark3d::kernel
             spark3d::process
             GTest::gtest
             GTest::gtest_main

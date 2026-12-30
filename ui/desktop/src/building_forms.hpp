@@ -27,17 +27,20 @@ public:
     };
     struct Sketch {
         QString name;
-        std::vector<Line> lines;
+        std::vector<Line> lines;                      // For walls
+        std::vector<std::vector<bim::Vec3>> outline{}; // For floors: the outer edge, and after it the holes
     };
     struct Host {
         QWidget* window = nullptr;
         ValueBox::Evaluator evaluate;
-        std::vector<Sketch> sketches; // Whose lines walls can follow
+        std::vector<Sketch> sketches; // Whose lines walls and floors can follow
     };
 
     explicit BuildingForms(Host host) : host_(std::move(host)) {}
 
     [[nodiscard]] static QString Tr(const char* text);
+    /// True for straight walls
+    [[nodiscard]] static bool TakesOpenings(const bim::IfcElement& part);
 
     bool AskNew(bim::IfcDocument& building, bool replaces);
     /// An empty `levelId` adds a level.

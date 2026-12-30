@@ -16,7 +16,7 @@ using namespace spark3d;
 
 constexpr const char* kUsage = R"(Usage:
   spark3d-bim info <building.ifc>               What is in the building, and which parts collide
-  spark3d-bim convert <in> <out>                From .ifc or .dxf to .ifc, .pdf, .dxf, .gltf, .obj, .stl or .html
+  spark3d-bim convert <in> <out>                From .ifc or .dxf to .ifc, .pdf, .dxf, .step, .gltf, .obj, .stl or .html
   spark3d-bim sheets <building.ifc> <out.pdf> <number>...   Chosen sheets, such as A101 S101
   spark3d-bim compare <old.ifc> <new.ifc>       What has changed
   spark3d-bim stress <building.ifc> <kN from the side> <kPa on the floors>

@@ -7,6 +7,8 @@ add_library(spark3d_bim_engines STATIC
     src/brep_bridge.cpp
     src/building_files.cpp
     src/cad_bridge.cpp
+    src/exact_shapes.cpp
+    src/exact_shapes.hpp
     src/plan_reader.cpp
     src/plan_reader.hpp
     src/svg_pdf.cpp

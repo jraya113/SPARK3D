@@ -6,6 +6,8 @@
 
 #include <set>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 class QLabel;
 class QToolButton;
@@ -38,7 +40,18 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    /// The row of a part, and what it was made from
+    struct Row {
+        QTreeWidgetItem* item = nullptr;
+        int row = 0; // Of its level
+        std::string name;
+    };
+    void ShowLevels(const bim::IfcDocument& building);
+    [[nodiscard]] QTreeWidgetItem* ItemOf(const std::string& id) const;
     void UpdateButtons();
+
+    std::vector<bim::IfcLevel> levels_;
+    std::unordered_map<std::string, Row> parts_;
 
     QTreeWidget* tree_ = nullptr;
     QLabel* empty_ = nullptr;
