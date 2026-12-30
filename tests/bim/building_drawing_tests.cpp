@@ -79,6 +79,20 @@ TEST(BuildingDrawingTest, AHouseGetsPlansElevationsAndSections) {
     }
 }
 
+/// Buildings of other programs have walls that are only a shape.
+TEST(BuildingDrawingTest, WallsWithoutAFormGetNoDimensions) {
+    bim::IfcDocument house = SampleHouse();
+    for (auto part : std::vector<bim::IfcElement>(house.Elements())) {
+        if (part.type == bim::IfcElementType::Wall) {
+            part.form.reset();
+            house.UpdateElement(part);
+        }
+    }
+    const auto made = bim_engines::DrawingOf(house, PlansOnly());
+    ASSERT_TRUE(made) << made.error;
+    EXPECT_FALSE(made.value.sheets.empty());
+}
+
 TEST(BuildingDrawingTest, DimensionsFollowAMovedWall) {
     auto house = SampleHouse();
     BuildingSheets wish = PlansOnly();

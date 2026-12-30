@@ -84,8 +84,9 @@ public:
             if (part.levelGlobalId != view.building->level || (part.type != bim::IfcElementType::Wall && part.type != bim::IfcElementType::CurtainWall)) {
                 continue;
             }
-            if (const auto* left = Find(part.globalId, "left")) {
-                const auto* right = Find(part.globalId, "right");
+            const auto* left = Find(part.globalId, "left");
+            const auto* right = Find(part.globalId, "right");
+            if (left && right && Find(part.globalId, "middle")) { // Only walls along a line have a middle.
                 for (const auto* edge : {left, right}) {
                     for (const auto& p : {edge->start, edge->end}) {
                         box_.low = {std::min(box_.low.u, p.u), std::min(box_.low.v, p.v)};
