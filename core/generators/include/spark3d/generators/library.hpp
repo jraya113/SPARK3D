@@ -24,14 +24,21 @@ enum class LibraryGroup {
     Rings,
     Steel,
     Bearings,
+    Extrusions,
+    ExtrusionHardware,
+    Keys,
+    Seals,
+    LinearMotion,
+    Lumber,
 };
-inline constexpr int kLibraryGroups = 9;
+inline constexpr int kLibraryGroups = 15;
 [[nodiscard]] std::string LibraryGroupName(LibraryGroup group);
 
 struct LibrarySize {
     std::string name; // "M8" or "1/4-20 UNC". Saved documents hold it, so never change one.
     std::vector<double> values; // In mm, in the order that the family wants
     std::vector<double> lengths; // The usual ones, in mm or inches as the family is. Empty without a length
+    std::string note{}; // Shown with the name where that says too little, such as "20 x 47 x 14 mm". Not saved
 };
 
 struct LibraryFamily {
@@ -44,6 +51,8 @@ struct LibraryFamily {
     std::vector<LibrarySize> sizes;
     /// The length is in mm.
     std::function<kernel::Result<kernel::Shape>(const std::vector<double>& values, double length)> make;
+    /// What it is sold in, as IDs of the materials library. The usual one comes first.
+    std::vector<std::string> materials{};
 };
 [[nodiscard]] const std::vector<LibraryFamily>& LibraryFamilies();
 [[nodiscard]] const LibraryFamily* FindLibraryFamily(std::string_view id);
@@ -54,10 +63,12 @@ struct LibraryItem {
     std::string size;
     double length = 0.0; // In the unit of the family. 0 without a length
     bool modeledThread = false; // Cut into the solid. Otherwise the thread is only shown
+    std::string material{}; // An ID of the materials library. Empty for the usual one of the family
 };
 
 /// How an assembly names a part of the library where it would name a file otherwise, such as
-/// "library:iso-4017?size=M8&length=30". "&thread=modeled" follows when the thread is cut.
+/// "library:iso-4017?size=M8&length=30". "&material=" follows for another material than the usual one, and
+/// "&thread=modeled" when the thread is cut.
 [[nodiscard]] std::string LibraryKey(const LibraryItem& item);
 [[nodiscard]] bool IsLibraryKey(std::string_view text);
 /// Empty when the text is not a key. The family and the size may still be unknown.
@@ -68,6 +79,9 @@ struct LibraryItem {
 
 /// "Hex head screw ISO 4017 M8 x 30". Falls back to the ID for a family that is not known.
 [[nodiscard]] std::string LibraryPartName(const LibraryItem& item);
+
+/// The ID of what the part is made of. Empty for a family that is not known.
+[[nodiscard]] std::string MaterialOfPart(const LibraryItem& item);
 
 /// The key of the same part to order: how its thread is made in the model does not matter there.
 [[nodiscard]] std::string OrderKey(std::string_view key);

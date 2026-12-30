@@ -262,9 +262,14 @@ QString IconOf(const document::FeatureNode& feature) {
         if (const auto item = generators::ReadLibraryKey(feature.componentFile)) {
             const auto* family = generators::FindLibraryFamily(item->family);
             const auto group = family ? family->group : generators::LibraryGroup::Bolts;
-            return group == generators::LibraryGroup::Steel      ? QStringLiteral("frame")
-                   : group == generators::LibraryGroup::Bearings ? QStringLiteral("bearing")
-                                                                 : QStringLiteral("fastener");
+            switch (group) {
+            case generators::LibraryGroup::Steel:
+            case generators::LibraryGroup::Extrusions:
+            case generators::LibraryGroup::Lumber: return QStringLiteral("frame");
+            case generators::LibraryGroup::Bearings:
+            case generators::LibraryGroup::LinearMotion: return QStringLiteral("bearing");
+            default: return QStringLiteral("fastener");
+            }
         }
         return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }

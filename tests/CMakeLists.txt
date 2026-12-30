@@ -173,6 +173,8 @@ gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(spark3d_generator_tests
     bar_nesting_tests.cpp
+    content_center_tests.cpp
+    custom_parts_tests.cpp
     frame_tests.cpp
     generator_tests.cpp
     calculator_tests.cpp
@@ -193,6 +195,7 @@ target_link_libraries(spark3d_generator_tests
         spark3d::document
         spark3d::generators
         spark3d::calculators
+        spark3d::materials
         GTest::gtest
         GTest::gtest_main
 )
@@ -972,6 +975,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_spacemouse_tests.cpp
         desktop_surface_tests.cpp
         desktop_library_tests.cpp
+        desktop_content_center_tests.cpp
         desktop_mold_tests.cpp
         desktop_smart_edit_tests.cpp
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_tests.cpp>

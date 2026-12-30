@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "custom_parts_window.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -23,7 +24,10 @@ void DesktopWorkspace::BuildAssembleTab() {
               {large(CommandItem("placeButton", tr("Place"), "asm.place", tr("Adds a part that is saved in its own file"))),
                large(CommandItem("createPartButton", tr("Create"), "asm.create", tr("Makes a new part here, with the assembly around it"))),
                large({QStringLiteral("fastenerButton"), tr("Content\nCenter"), QStringLiteral("fastener"),
-                      [this]() { OnPlaceFastener(); }, tr("Adds a standard bolt, nut, washer, pin, rivet, steel section or bearing")}),
+                      [this]() { OnPlaceFastener(); },
+                      tr("Adds a standard part, such as a screw, pin, bearing, O-ring, extrusion or board, or a custom part")}),
+               large({QStringLiteral("customPartsButton"), tr("Custom\nParts"), QStringLiteral("custom-parts"),
+                      [this]() { CustomPartsWindow(*this).exec(); }, tr("Adds your own parts to the Content Center")}),
                large(CommandItem("editInPlaceButton", tr("Edit\nin Place"), "asm.edit_in_place",
                                  tr("Changes the selected part with the assembly around it"))),
                small({CommandItem("openPartButton", tr("Open Part"), "asm.open_part",

@@ -1480,6 +1480,7 @@ private:
     friend class AddonHost;        // Add-ons with a program of their own
     friend class MachiningController; // The CAM tab
     friend class BuildingController; // The Building tab
+    friend class CustomPartsWindow;   // The user's parts in the Content Center
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

@@ -28,6 +28,7 @@ using tables::Families;
 constexpr std::string_view kScheme = "library:";
 constexpr std::string_view kSize = "?size=";
 constexpr std::string_view kLength = "&length=";
+constexpr std::string_view kMaterial = "&material=";
 constexpr std::string_view kModeledThread = "&thread=modeled";
 constexpr double kInch = 25.4;
 
@@ -111,11 +112,16 @@ constexpr std::array kSteel{
     Steel{ProfileFamily::RoundBarUs, "steel-us-round-bar", "ASTM A6", true},
     Steel{ProfileFamily::SquareBarUs, "steel-us-square-bar", "ASTM A6", true},
 };
-static_assert(kSteel.size() == kProfileFamilies);
+constexpr std::array kExtrusions{
+    Steel{ProfileFamily::TSlot, "extrusion-t-slot", "Metric", false},
+    Steel{ProfileFamily::VSlot, "extrusion-v-slot", "Metric", false},
+    Steel{ProfileFamily::TSlotUs, "extrusion-t-slot-us", "Inch", true},
+};
+static_assert(kSteel.size() + kExtrusions.size() == kProfileFamilies);
 
 LibraryFamily SteelFamily(const Steel& steel) {
-    LibraryFamily out{steel.id, ProfileFamilyName(steel.family), steel.standard, LibraryGroup::Steel, steel.inch,
-                      true,     {},                              {}};
+    const auto group = IsExtrusion(steel.family) ? LibraryGroup::Extrusions : LibraryGroup::Steel;
+    LibraryFamily out{steel.id, ProfileFamilyName(steel.family), steel.standard, group, steel.inch, true, {}, {}, {}};
     const std::vector<double> lengths = steel.inch ? std::vector<double>{12, 24, 36, 48, 72, 96, 120, 240}
                                                    : std::vector<double>{250, 500, 1000, 1500, 2000, 3000, 6000, 12000};
     for (const std::size_t place : SizesInOrder(steel.family)) {
@@ -132,9 +138,10 @@ LibraryFamily SteelFamily(const Steel& steel) {
 }
 
 LibraryFamily BearingFamily(BearingSeries series, std::string id, std::string name, std::string standard) {
-    LibraryFamily out{std::move(id), std::move(name), std::move(standard), LibraryGroup::Bearings, false, false, {}, {}};
+    LibraryFamily out{std::move(id), std::move(name), std::move(standard), LibraryGroup::Bearings, false, false, {}, {}, {}};
     for (const auto& size : BearingSizes(series)) {
-        out.sizes.push_back({BearingName(series, size.bore), {size.bore}, {}});
+        out.sizes.push_back({BearingName(series, size.bore), {size.bore}, {},
+                             Text(size.bore) + " x " + Text(size.outer) + " x " + Text(size.width) + " mm"});
     }
     out.make = [series](const std::vector<double>& values, double) { return MakeBearing(series, values.front()); };
     return out;
@@ -144,6 +151,7 @@ Families AllFamilies() {
     Families all = tables::MetricFasteners();
     auto inch = tables::InchFasteners();
     std::move(inch.begin(), inch.end(), std::back_inserter(all));
+    tables::AddRingSizes(all);
     std::transform(kSteel.begin(), kSteel.end(), std::back_inserter(all), SteelFamily);
     all.push_back(BearingFamily(BearingSeries::Ball60, "bearing-60", "Ball bearing, light", "ISO 15"));
     all.push_back(BearingFamily(BearingSeries::Ball62, "bearing-62", "Ball bearing, medium", "ISO 15"));
@@ -151,6 +159,14 @@ Families AllFamilies() {
     all.push_back(BearingFamily(BearingSeries::Roller2, "bearing-roller-2", "Roller bearing, medium", "ISO 15"));
     all.push_back(BearingFamily(BearingSeries::Roller3, "bearing-roller-3", "Roller bearing, heavy", "ISO 15"));
     all.push_back(BearingFamily(BearingSeries::Thrust511, "bearing-511", "Thrust ball bearing", "ISO 104"));
+    std::transform(kExtrusions.begin(), kExtrusions.end(), std::back_inserter(all), SteelFamily);
+    for (auto more : {tables::RollingBearings(), tables::OtherBearings(), tables::LinearMotion(), tables::ExtrusionHardware(),
+                      tables::PinsAndRings(), tables::KeysAndSeals(), tables::Lumber()}) {
+        std::move(more.begin(), more.end(), std::back_inserter(all));
+    }
+    for (auto& family : all) {
+        family.materials = tables::MaterialsFor(family);
+    }
     return all;
 }
 
@@ -177,6 +193,12 @@ std::string LibraryGroupName(LibraryGroup group) {
     case LibraryGroup::Rings: return "Retaining rings";
     case LibraryGroup::Steel: return "Structural steel";
     case LibraryGroup::Bearings: return "Bearings";
+    case LibraryGroup::Extrusions: return "Aluminum extrusions";
+    case LibraryGroup::ExtrusionHardware: return "Extrusion hardware";
+    case LibraryGroup::Keys: return "Keys";
+    case LibraryGroup::Seals: return "O-rings";
+    case LibraryGroup::LinearMotion: return "Linear motion";
+    case LibraryGroup::Lumber: return "Construction lumber";
     }
     return {};
 }
@@ -195,6 +217,10 @@ const LibraryFamily* FindLibraryFamily(std::string_view id) {
 std::string LibraryKey(const LibraryItem& item) {
     std::string key = std::string(kScheme) + item.family + std::string(kSize) + item.size;
     key += item.length > 0.0 ? std::string(kLength) + Text(item.length) : std::string();
+    if (const auto* family = item.material.empty() ? nullptr : FindLibraryFamily(item.family);
+        !item.material.empty() && !(family && !family->materials.empty() && family->materials.front() == item.material)) {
+        key += std::string(kMaterial) + item.material;
+    }
     return item.modeledThread ? key + std::string(kModeledThread) : key;
 }
 
@@ -211,6 +237,10 @@ std::optional<LibraryItem> ReadLibraryKey(std::string_view key) {
     if (key.ends_with(kModeledThread)) {
         item.modeledThread = true;
         key.remove_suffix(kModeledThread.size());
+    }
+    if (const auto material = key.rfind(kMaterial); material != std::string_view::npos && material > size) {
+        item.material = key.substr(material + kMaterial.size());
+        key = key.substr(0, material);
     }
     item.family = key.substr(kScheme.size(), size - kScheme.size());
     const auto rest = key.substr(size + kSize.size());
@@ -230,6 +260,11 @@ std::string OrderKey(std::string_view key) {
     return std::string(IsLibraryKey(key) && key.ends_with(kModeledThread) ? key.substr(0, key.size() - kModeledThread.size()) : key);
 }
 
+std::string MaterialOfPart(const LibraryItem& item) {
+    const auto* family = item.material.empty() ? FindLibraryFamily(item.family) : nullptr;
+    return family && !family->materials.empty() ? family->materials.front() : item.material;
+}
+
 std::string LibraryLengthText(const LibraryFamily& family, double length) {
     return family.inch ? InchText(length) + " in" : Text(length) + " mm";
 }
@@ -237,8 +272,8 @@ std::string LibraryLengthText(const LibraryFamily& family, double length) {
 std::string LibraryPartName(const LibraryItem& item) {
     const auto* family = FindLibraryFamily(item.family);
     std::string name = family ? family->name + " " + family->standard : item.family;
-    // Sizes of steel already name the family: "IPE 100".
-    name = family && family->group == LibraryGroup::Steel ? item.size : name + " " + item.size;
+    // Sizes of steel and extrusions already name the family: "IPE 100".
+    name = family && (family->group == LibraryGroup::Steel || family->group == LibraryGroup::Extrusions) ? item.size : name + " " + item.size;
     if (item.length > 0.0) {
         name += " x " + (family && family->inch ? InchText(item.length) + " in" : Text(item.length));
     }
