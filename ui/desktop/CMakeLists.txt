@@ -139,6 +139,14 @@ add_library(spark3d_ui_desktop STATIC
     src/browser_menu.cpp
     src/properties_window.cpp
     src/library_commands.cpp
+    src/library_picker.cpp
+    src/library_picker.hpp
+    src/custom_part_files.cpp
+    src/custom_part_files.hpp
+    src/custom_part_form.cpp
+    src/custom_part_form.hpp
+    src/custom_parts_window.cpp
+    src/custom_parts_window.hpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp
     src/fit_surfaces_command.cpp

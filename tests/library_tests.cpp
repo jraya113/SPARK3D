@@ -21,7 +21,7 @@ class LibraryFamilyTest : public ::testing::TestWithParam<std::string> {};
 std::vector<std::string> FastenerIds() {
     std::vector<std::string> ids;
     for (const auto& family : LibraryFamilies()) {
-        if (family.group != LibraryGroup::Steel && family.group != LibraryGroup::Bearings) {
+        if (family.group <= LibraryGroup::Rings) { // The other groups are in content_center_tests.cpp
             ids.push_back(family.id);
         }
     }
@@ -51,7 +51,7 @@ TEST_P(LibraryFamilyTest, EverySizeIsOneSolid) {
             if (sized) {
                 const double mm = length * (family.inch ? 25.4 : 1.0);
                 EXPECT_LE(box.value.min.z, -mm + 0.02) << name; // Nothing is shorter than its name
-            } else if (family.group != LibraryGroup::Bolts) {
+            } else if (family.group != LibraryGroup::Bolts && family.group != LibraryGroup::Pins) {
                 EXPECT_NEAR(box.value.min.z, 0.0, 0.01) << name;
             }
             const auto volume = KernelAdapter::ComputeVolume(part.value);

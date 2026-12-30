@@ -343,7 +343,7 @@ The examples use Desktop mode. Each one has videos, too. A video opens on the in
 
 ### Steel from the library {#example-steel}
 
-The Content Center makes standard parts: steel sections in any length, bolts, screws, washers and nuts.
+The Content Center makes standard parts, such as steel sections in any length, bolts, screws, washers and nuts.
 
 #### Content Center - steel beam {#example-001 icon=fastener}
 
@@ -3756,14 +3756,15 @@ A left hand made from a right hand is another part to make. The model of the par
 
 #### Content Center {#fastenerButton icon=fastener}
 
-Adds a standard part from the library: fasteners, pins, retaining rings, structural steel and bearings, metric or in inches.
+Adds a standard part from the library, metric or in inches: fasteners, pins, keys, retaining rings, O-rings, bearings, linear motion, structural steel, aluminum extrusions with their hardware, and lumber. [Custom parts](#customPartsButton) that you added are there too.
 
-The library has over 100 kinds of parts in about 3,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
+The library has 285 kinds of parts in about 7,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
 
-1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1.
+1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1. Or type a few letters of a name or a standard under **Find** and choose from the list.
 2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
 3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
-4. Choose **OK**, or **+** to place another one.
+4. Choose the **Material**. The first one is what the part is usually made of. The panel shows its density, stiffness and strength, and the mass of the part.
+5. Choose **OK**, or **+** to place another one.
 
 On a hole or shaft, an [Insert constraint](#constrainButton) holds the part there, so it goes along when the hole or the part around it moves. To let go, delete the constraint in the browser. On a flat face, the part only stands in its place.
 
@@ -3773,19 +3774,42 @@ The categories are:
 - **Set screws and rods**: flat, cone, dog and cup points, and threaded rod in any length.
 - **Nuts**: hex, thin, heavy, lock, flange, castle, cap, wing, square and coupling nuts.
 - **Washers**: plain, small, large, hardened and spring lock washers, and taper washers for beams and channels.
-- **Pins**: clevis pins, cotter pins, and dowel, taper, slotted and coiled spring pins.
+- **Pins**: clevis pins, cotter pins, hitch and detent pins, and dowel, taper, slotted, grooved and coiled spring pins.
 - **Rivets**: round head, countersunk and blind rivets.
 - **Retaining rings**: rings for shafts and bores, and E-clips.
 - **Structural steel**: beams, channels, angles, tees, tubes, pipe and bars in any length.
-- **Bearings**: ball, roller and thrust bearings.
+- **Bearings**: ball, self-aligning, roller, tapered, needle and thrust bearings, inserts with pillow blocks and flanges, and plain bushings.
+- **Linear motion**: linear ball bearings, shafts and their supports, and profile rails with carriages.
+- **Aluminum extrusions**: T-slot and V-slot sections in any length.
+- **Extrusion hardware**: T-nuts and T-bolts, brackets, plates, corners, end caps, slot covers, feet, casters, hinges, handles and wheels.
+- **Keys**: parallel, taper and Woodruff keys.
+- **O-rings**: AS568 and ISO 3601 sizes, and plain metric sizes.
+- **Construction lumber**: boards, framing lumber, timbers, decking, and plywood, OSB and MDF sheets in their real sizes. A 2 x 4 is 1.5 by 3.5 inches.
 
-Inch screws come with coarse (UNC) and fine (UNF) threads. The 3D view draws the threads of screws, rods and nuts, and the solid stays a plain cylinder as wide as the outside of the thread. That keeps large assemblies fast. Check **Cut the thread into the solid** to model the thread of one part, for example to 3D print it. The thread of a lag screw is only drawn. A bill of materials counts parts with and without a cut thread as the same part. Check the dimensions against the standard or the maker's data before you order or build something critical.
+Inch screws come with coarse (UNC) and fine (UNF) threads. The 3D view draws the threads of screws, rods and nuts, and the solid stays a plain cylinder as wide as the outside of the thread. That keeps large assemblies fast. Check **Cut the thread into the solid** to model the thread of one part, for example to 3D print it. The thread of a lag screw is only drawn. A bill of materials counts parts with and without a cut thread as the same part. The outer sizes of extrusions and their slots are those that makers publish. The hollows inside differ from maker to maker, so they, the insides of bearings and hardware without a standard, such as brackets, are drawn as a likeness. The mass follows from that shape. The strength of lumber depends on its grade. Check the dimensions against the standard or the maker's data before you order or build something critical.
 
 To put a washer under a bolt, place the washer on the hole first, then place the bolt on the edge of the hole in the washer. A part stays where it was placed when the body under it changes later.
 
 To change the size, length or place, double-click the part in the browser.
 
 See it done step by step: [Content Center - steel beam](#example-001), [Content Center - generate a bolt, washers and nut](#example-007), [Content Center - washers and socket head screws](#example-016).
+
+#### Custom Parts {#customPartsButton icon=custom-parts}
+
+Adds your own parts to the Content Center, for example castings, bent sheet metal, special extrusions or parts from a supplier.
+
+1. Open or model the part. Files of other programs, such as STEP, can be opened too. Model it so that it sits on the XY plane at the origin, because that point goes onto the hole or face that you pick when you place it.
+2. Click **Custom Parts**, then **Add Open Part**. **Add Files** takes several SPARK3D files at once.
+3. Type a name, and choose the **Process** that makes the part or type your own. Part number, supplier, material and notes are optional. A bill of materials shows the part number, the material and the notes.
+4. Choose **OK**.
+
+The part is now in the [Content Center](#fastenerButton) under the category **Custom parts**, sorted by process. **Place** in this window goes there right away.
+
+The Content Center keeps a copy, so later changes to your own file don't reach it. To change the part, choose **Open**, change it and save it. Or add it again with the same name: SPARK3D asks before it replaces the part. Assemblies that use the part can take over the change with **Update Parts**.
+
+**Edit** changes the texts and the material. **Remove** takes the part off the list. Its file stays in the folder, because assemblies can use it.
+
+**Folder** keeps the parts in another folder, for example on a shared drive, so that several people use the same ones. The parts that are there already stay in the old folder.
 
 #### Assemble {#assembleButton asm.assemble assembleFlip assembleApply assembleOk assembleCancel icon=assemble}
 

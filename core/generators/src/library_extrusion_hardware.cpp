@@ -26,6 +26,12 @@ LibraryFamily Hardware(std::string id, std::string name, bool inch, std::vector<
 SlotNut NutOf(const RowValues& v) {
     return {v[0], v[1], v[2], v[3], v[4], v[5]};
 }
+/// The hole of a nut is as wide as the core of the thread, because some nuts are hardly wider than their screw.
+SlotNut Tapped(const RowValues& v) {
+    auto nut = NutOf(v);
+    nut.thread *= 0.84;
+    return nut;
+}
 
 struct Screw {
     const char* name;
@@ -69,11 +75,11 @@ void AddNuts(Families& all) {
                                       {"40 series slot 8", {7.8, 15, 22, 5.5, 9}, {m4, m5, m6, m8}},
                                       {"45 series slot 10", {9.8, 15.5, 22, 5.5, 9.5}, {m5, m6, m8}}};
     all.push_back(Hardware("extrusion-t-nut-turn", "T-nut, turns in the slot", false, Nuts(turning, false),
-                           [](const RowValues& v, double) { return extrusions::TurnNut(NutOf(v)); }));
-    const auto slide = [](const RowValues& v, double) { return extrusions::SlideNut(NutOf(v)); };
+                           [](const RowValues& v, double) { return extrusions::TurnNut(Tapped(v)); }));
+    const auto slide = [](const RowValues& v, double) { return extrusions::SlideNut(Tapped(v)); };
     all.push_back(Hardware("extrusion-t-nut-slide", "T-nut, slides in from the end", false, Nuts(sliding, false), slide));
     all.push_back(Hardware("extrusion-t-nut-roll", "T-nut with ball, rolls in", false, Nuts(rolling, false),
-                           [](const RowValues& v, double) { return extrusions::RollNut(NutOf(v)); }));
+                           [](const RowValues& v, double) { return extrusions::RollNut(Tapped(v)); }));
     all.push_back(Hardware("extrusion-t-nut-v", "T-nut for V-slot", false, Nuts({{"V-slot 20", {5.9, 9.5, 10, 2.6, 4}, {m3, m4, m5}}}, false), slide));
     const std::vector<NutRow> inch{{"1 in series", {0.25, 0.52, 0.75, 0.13, 0.2}, {{"10-32", 0.19}, {"1/4-20", 0.25}}},
                                    {"1.5 in series", {0.31, 0.76, 1, 0.2, 0.32}, {{"1/4-20", 0.25}, {"5/16-18", 0.3125}}}};
@@ -233,10 +239,10 @@ Made GantryPlate(const RowValues& v, double) {
     const double wheels = 0.5 * v[1]; // From the middle to the wheels, along X
     const double rail = 0.5 * v[2];   // And along Y
     auto plate = parts::Block({-half, -half, 0.0}, {half, half, v[3]});
-    std::vector<kernel::Vec2> small;
+    std::vector<kernel::Vec2> threaded;
     for (const double x : {-10.0, 10.0}) {
         for (const double y : {-30.0, -10.0, 10.0, 30.0}) {
-            small.push_back({x, y});
+            threaded.push_back({x, y});
         }
     }
     std::vector<kernel::Vec2> fixed;
@@ -246,7 +252,7 @@ Made GantryPlate(const RowValues& v, double) {
         fixed.push_back({x, -rail});
         turning.push_back({x, rail});
     }
-    return parts::Drilled(parts::Drilled(parts::Drilled(plate, small, 5.1), fixed, 5.1), turning, 7.2);
+    return parts::Drilled(parts::Drilled(parts::Drilled(plate, threaded, 5.1), fixed, 5.1), turning, 7.2);
 }
 
 void AddVSlotParts(Families& all) {

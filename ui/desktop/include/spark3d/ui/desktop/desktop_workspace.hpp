@@ -1478,6 +1478,7 @@ private:
     friend class SpokenQuestions;
     friend class PluginController; // The Plugins tab
     friend class MachiningController; // The CAM tab
+    friend class CustomPartsWindow;   // The user's parts in the Content Center
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

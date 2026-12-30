@@ -161,8 +161,8 @@ void AddSlot(Section& out, const Series& s, const Vec2& middle, const Vec2& righ
     std::transform(half.rbegin(), half.rend(), std::back_inserter(out.outer), [&](const Vec2& p) { return at(p.u, p.v); });
 }
 
-/// The hollow between two cells, around the middle of their common side. Where four hollows meet between four
-/// cells, webs lie between them and they end in a tip. `meets` says this for the end on the right and for the one on the left.
+/// The hollow between two cells, around the middle of their common side. Where hollows meet between three or
+/// four cells, webs lie between them and they end in a tip. `meets` says this for the end on the right and for the one on the left.
 void AddHollow(Section& out, const Series& s, const Vec2& middle, const Vec2& right, const std::array<bool, 2>& meets) {
     const Slot slot = SlotOf(s);
     const Vec2 up{-right.v, right.u};
@@ -287,11 +287,11 @@ Section SectionOf(const ProfileSize& size) {
             out.bores.push_back(middle);
             if (IsFilled(l, x + 1, y)) {
                 AddHollow(out, s, Along(middle, {1.0, 0.0}, 0.5 * s.cell), {0.0, 1.0},
-                          {IsFilled(l, x, y + 1) && IsFilled(l, x + 1, y + 1), IsFilled(l, x, y - 1) && IsFilled(l, x + 1, y - 1)});
+                          {IsFilled(l, x, y + 1) || IsFilled(l, x + 1, y + 1), IsFilled(l, x, y - 1) || IsFilled(l, x + 1, y - 1)});
             }
             if (IsFilled(l, x, y + 1)) {
                 AddHollow(out, s, Along(middle, {0.0, 1.0}, 0.5 * s.cell), {1.0, 0.0},
-                          {IsFilled(l, x + 1, y) && IsFilled(l, x + 1, y + 1), IsFilled(l, x - 1, y) && IsFilled(l, x - 1, y + 1)});
+                          {IsFilled(l, x + 1, y) || IsFilled(l, x + 1, y + 1), IsFilled(l, x - 1, y) || IsFilled(l, x - 1, y + 1)});
             }
         }
     }

@@ -9,6 +9,7 @@
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/materials/material_library.hpp"
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 
@@ -80,7 +81,8 @@ std::shared_ptr<const ComponentPart> StandardPart(const std::string& key) {
         part.ownVolume = volume.value;
     }
     part.threads = ThreadsOfStandardPart(part.shape, *item);
-    part.properties["material"] = kStandardPartMaterial;
+    const auto* material = materials::Find(generators::MaterialOfPart(*item));
+    part.properties["material"] = material ? material->name : std::string(kStandardPartMaterial);
     return std::make_shared<const ComponentPart>(std::move(part));
 }
 

@@ -59,7 +59,7 @@ const std::vector<Rule>& Rules() {
         {{"iso-15977", "ifi-114"}, {"aluminum-5052-h32", "steel-mild-a36", "stainless-steel-304", "monel-400"}},
         // Bearings
         {{"bearing-unit"}, {"cast-iron-gray-class-30", "cast-iron-ductile-65-45-12", "stainless-steel-304"}},
-        {{"bushing-sintered"}, {"bronze", "bronze-c93200-bearing-bronze"}},
+        {{"bushing-sintered"}, {"bronze-c93200-bearing-bronze", "bronze"}},
         {{"bushing-plastic"}, {"nylon-66-pa66", "acetal-copolymer-pom-c", "ptfe", "polyethylene-ultra-high-molecular-weight-uhmw-pe"}},
         {{"bushing"}, {"bronze-c93200-bearing-bronze", "bronze", "steel-mild-a36", "acetal-copolymer-pom-c"}},
         {{"linear-shaft"}, {"steel-1045-cold-drawn", "steel-52100-bearing-steel", "stainless-steel-440c-hardened", "stainless-steel-303", "aluminum-6061-t6"}},

@@ -45,6 +45,7 @@ add_library(spark3d_document STATIC
     src/noted_threads.cpp
     src/component_copy.cpp
     src/curve_equation.cpp
+    src/custom_parts.cpp
     src/document_changes.cpp
     src/document_file.cpp
     src/document_text.cpp
@@ -155,6 +156,7 @@ target_link_libraries(spark3d_document
         spark3d_compile_options
         spark3d::kernel
         spark3d::generators
+        spark3d::materials
         spark3d::assembly
         spark3d::connect_faces
         spark3d::freeform
