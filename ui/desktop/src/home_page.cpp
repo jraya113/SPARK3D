@@ -5,7 +5,6 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
-#include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 
 #include <QAction>
@@ -70,16 +69,7 @@ void DesktopWorkspace::BuildHomePage() {
         {"homeNewPresentation", tr("Presentation"), "new-presentation", &DesktopWorkspace::OnNewPresentation},
         {"homeOpen", tr("Open..."), "open", &DesktopWorkspace::OnOpen},
     };
-    auto* logo = new QLabel(homePage_);
-    logo->setObjectName(QStringLiteral("homeLogo"));
-    logo->setAccessibleName(QStringLiteral("SPARK3D"));
-    const qreal scale = devicePixelRatioF();
-    QPixmap picture = QPixmap::fromImage(icons::RenderLogo(qRound(84 * scale)));
-    picture.setDevicePixelRatio(scale);
-    logo->setPixmap(picture);
-    grid->addWidget(logo, 0, 0, 1, 7);
-    grid->setRowMinimumHeight(1, 8);
-    grid->addWidget(heading(tr("New")), 2, 0, 1, 7);
+    grid->addWidget(heading(tr("New")), 0, 0, 1, 7);
     int column = 0;
     for (const auto& entry : entries) {
         auto* button = new QToolButton(homePage_);
@@ -91,7 +81,7 @@ void DesktopWorkspace::BuildHomePage() {
         connect(button, &QToolButton::clicked, this, [this, run = entry.run]() {
             ParameterDialog::RunCommand(this, [this, run]() { (this->*run)(); });
         });
-        grid->addWidget(button, 3, column++);
+        grid->addWidget(button, 1, column++);
     }
     auto* recentRow = new QHBoxLayout();
     recentRow->addWidget(heading(tr("Recent")));
@@ -109,7 +99,7 @@ void DesktopWorkspace::BuildHomePage() {
     search->setClearButtonEnabled(true);
     search->setMaximumWidth(260);
     recentRow->addWidget(search);
-    grid->addLayout(recentRow, 4, 0, 1, 7);
+    grid->addLayout(recentRow, 2, 0, 1, 7);
     recentFiles_ = new QListWidget(homePage_);
     recentFiles_->setObjectName(QStringLiteral("recentFiles"));
     recentFiles_->setViewMode(QListView::IconMode);
@@ -140,9 +130,9 @@ void DesktopWorkspace::BuildHomePage() {
             OpenInTab(file);
         }, Qt::QueuedConnection);
     });
-    grid->addWidget(recentFiles_, 5, 0, 1, 7);
+    grid->addWidget(recentFiles_, 3, 0, 1, 7);
     grid->setColumnStretch(6, 1);
-    grid->setRowStretch(5, 1);
+    grid->setRowStretch(3, 1);
     homePage_->hide();
 }
 
