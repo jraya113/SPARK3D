@@ -80,6 +80,11 @@ Sheet SheetOf(const PartForm& form) {
         sheet.problem = "The roof needs a slope for each side of its outline.";
         return sheet;
     }
+    constexpr std::size_t kMostCorners = 200; // The work grows with the third power of them.
+    if (form.outline.front().size() < 3 || form.outline.front().size() > kMostCorners) {
+        sheet.problem = "A sloped roof needs 3 to 200 corners.";
+        return sheet;
+    }
     const Edge edge = EdgeOf(form);
     const auto roof = RoofPlanesOf(edge.outline, edge.slopes);
     sheet.problem = roof.problem;

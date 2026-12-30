@@ -612,6 +612,7 @@ endif()
 
 if(TARGET spark3d::io AND TARGET spark3d::recognition AND TARGET spark3d::electronics)
     add_library(spark3d_file_readers STATIC
+        damaged_files/building_samples.cpp
         damaged_files/document_samples.cpp
         damaged_files/file_readers.cpp
         damaged_files/file_readers.hpp
@@ -634,6 +635,7 @@ if(TARGET spark3d::io AND TARGET spark3d::recognition AND TARGET spark3d::electr
             spark3d::recognition
             spark3d::rocketry
             spark3d::aircraft
+            spark3d::bim
             nlohmann_json::nlohmann_json
     )
 

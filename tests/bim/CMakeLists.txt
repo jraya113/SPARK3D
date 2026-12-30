@@ -36,6 +36,7 @@ add_executable(spark3d_bim_tests
     bim_detailing_tests.cpp
     bim_ifc_exchange_tests.cpp
     building_edit_tests.cpp
+    damaged_forms_tests.cpp
     building_requests_tests.cpp
     building_results_tests.cpp
     building_types_tests.cpp

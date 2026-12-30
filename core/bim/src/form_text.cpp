@@ -11,6 +11,8 @@ namespace spark3d::bim {
 
 namespace {
 
+constexpr double kFarthest = 1e7; // Meters. National grids stay below.
+
 std::string PointsText(const std::vector<Vec3>& points) {
     std::string out;
     for (const auto& p : points) {
@@ -32,7 +34,7 @@ std::optional<std::vector<double>> NumbersFrom(const std::string& text) {
         }
         double value = 0.0;
         const char* const next = ReadNumber(at, end, value);
-        if (!next || next == at || !std::isfinite(value) || std::abs(value) > 1e7) {
+        if (!next || next == at || !(std::abs(value) <= kFarthest)) {
             return std::nullopt;
         }
         values.push_back(value);
@@ -88,7 +90,7 @@ std::optional<PartForm> FormFrom(const std::map<std::string, std::string>& texts
         const auto found = texts.find(key);
         double value = 0.0;
         const bool ok = found != texts.end() && ReadNumber(found->second.data(), found->second.data() + found->second.size(), value);
-        return ok && std::isfinite(value) ? value : 0.0;
+        return ok && std::abs(value) <= kFarthest ? value : 0.0; // Also false for what is no number
     };
     PartForm form;
     form.width = number("Width");

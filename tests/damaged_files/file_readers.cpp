@@ -3,6 +3,7 @@
 #include "sample_files.hpp"
 
 #include "spark3d/aircraft/airfoil.hpp"
+#include "spark3d/bim/ifc_document.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -146,6 +147,7 @@ std::vector<FileReader> MakeReaders() {
         {"motors_eng", ".eng", samples::RaspMotors, FromText([](const std::string& t) { return !rocketry::ReadRaspMotors(t).motors.empty(); })},
         {"motors_rse", ".rse", samples::RockSimMotors, FromText([](const std::string& t) { return !rocketry::ReadRockSimMotors(t).motors.empty(); })},
         {"airfoil", ".dat", samples::Airfoil, FromText([](const std::string& t) { return aircraft::ReadAirfoil(t); })},
+        {"building", ".ifc", samples::Building, FromText([](const std::string& t) { return bim::IfcDocument::ParseIfc4(t); })},
     };
     if (document::CanUseExcelFiles()) {
         readers.push_back({"excel_table", ".xlsx", samples::ExcelTable, FromFile(ReadTable)});
