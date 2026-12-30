@@ -2,7 +2,6 @@
 
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/revisions.hpp"
-#include "spark3d/package/sha256.hpp"
 #include "spark3d/package/writer.hpp"
 
 #include "packing.hpp"
@@ -12,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <fstream>
 #include <iterator>
 #include <mutex>
 #include <set>
@@ -165,6 +165,19 @@ std::optional<Known> KnownOf(const fs::path& address) {
     }
     const auto found = entry.documents.find(place.inside);
     return found == entry.documents.end() ? std::nullopt : std::optional(found->second);
+}
+
+/// Whether a file can be replaced as a whole: there is none, or it is certainly no package. A file that cannot be read
+/// now, for example on a network drive, may hold documents.
+bool HoldsNoDocuments(const fs::path& file) {
+    std::error_code failed;
+    if (fs::status(file, failed).type() == fs::file_type::not_found) {
+        return true;
+    }
+    std::array<char, 4> start{};
+    std::ifstream in(file, std::ios::binary);
+    in.read(start.data(), start.size());
+    return in.is_open() && !in.bad() && !IsPackage({start.data(), static_cast<std::size_t>(in.gcount())});
 }
 
 } // namespace
@@ -343,8 +356,7 @@ std::optional<std::string> Container::Read(std::string_view inside, std::string_
     if (found == document->entries.end()) {
         return std::nullopt;
     }
-    auto data = found->method == kStored ? std::optional(found->packed) : Inflate(found->packed, static_cast<std::size_t>(found->size));
-    return data && data->size() == found->size && (found->sha256.empty() || Sha256(*data) == found->sha256) ? data : std::nullopt;
+    return Unpack(*found);
 }
 
 bool Container::SetEntry(std::string_view inside, const Entry& entry) {
@@ -422,17 +434,15 @@ std::string SaveAt(const fs::path& address, Kind kind, const std::vector<Entry>&
     static std::mutex mutex;
     static std::set<fs::path> kept; // The files that have their backup
     const auto place = PlaceOf(address);
-    std::error_code ignored;
-    Container container;
-    if (fs::exists(place.file, ignored)) {
-        std::string problem;
-        auto loaded = Container::Load(place.file, problem);
-        if (loaded) {
-            container = std::move(*loaded);
-        } else if (!place.IsMain()) {
-            return problem;
-        }
+    std::string unread;
+    auto loaded = Container::Load(place.file, unread);
+    if (!loaded && !HoldsNoDocuments(place.file)) {
+        return unread + ". The file stays as it was, because its other documents would be lost. Save under another name, or try again.";
     }
+    if (!loaded && !place.IsMain()) {
+        return unread;
+    }
+    Container container = loaded ? std::move(*loaded) : Container();
     // Whoever saves a document does not know that it was released.
     const auto released = container.Read(place.inside, kReleasedEntry);
     if (!container.Put(place.inside, kind, entries) || (released && !container.SetEntry(place.inside, {std::string(kReleasedEntry), *released, 1})) ||

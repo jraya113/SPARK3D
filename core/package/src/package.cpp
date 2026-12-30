@@ -33,20 +33,11 @@ struct Reader::Archive {
         if (!packed) {
             return std::nullopt;
         }
-        std::optional<std::string> data;
-        if (item->method == kStored && packed->size() == item->size) {
-            data = std::string(*packed);
-        } else if (item->method == kDeflated && item->size / kBestRatio <= packed->size()) {
-            data = Inflate(*packed, static_cast<std::size_t>(item->size));
-        }
-        if (!data || Crc(*data) != item->crc || (name.ends_with(".json") && IsTooDeep(*data))) {
-            return std::nullopt;
-        }
         const ManifestItem* listed = manifest ? manifest->Find(name) : nullptr;
-        if (listed && (listed->bytes != data->size() || listed->sha256 != Sha256(*data))) {
+        if (listed && listed->bytes != item->size) {
             return std::nullopt;
         }
-        return data;
+        return Unpack({item->name, item->method, item->crc, item->size, {}, listed ? listed->sha256 : std::string(), 0}, *packed);
     }
 };
 

@@ -7,10 +7,12 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QStandardPaths>
 
 #include <map>
+#include <set>
 
 namespace spark3d::ui::desktop {
 
@@ -77,6 +79,39 @@ bool CopyContents(QIODevice& from, QFile& to) {
     return to.flush() && (to.size() <= written || to.resize(written));
 }
 
+/// The files that got only a part of the last save. Their whole content is still in the copy.
+std::set<QString>& HalfWritten() {
+    static std::set<QString> files;
+    return files;
+}
+
+/// Saving one document of a file keeps the others, so they have to be in the copy. Gives why they cannot be read, or nothing.
+QString BringOthers(const QString& file, const QString& path) {
+    if (HalfWritten().contains(file) && QFileInfo::exists(path)) {
+        return {};
+    }
+    if (!IsFileAddress(file) && !QFileInfo::exists(file)) {
+        QFile::remove(path);
+        return {};
+    }
+    // The old copy stays whole when this fails, because an open assembly still uses the parts in it.
+    picked::File before(file);
+    QFile fresh(path + QStringLiteral(".new"));
+    if (!CopyContents(before, fresh)) {
+        const QString reason = before.error() != QFileDevice::NoError ? before.errorString() : fresh.errorString();
+        fresh.remove();
+        return QCoreApplication::translate("PickedFile", "%1 could not be read, so it was not changed. Its other documents would be lost. %2")
+            .arg(picked::NameOf(file), reason);
+    }
+    fresh.close();
+    QFile::remove(path);
+    if (fresh.size() == 0) { // Android makes an empty file for a new name.
+        fresh.remove();
+        return {};
+    }
+    return fresh.rename(path) ? QString() : fresh.errorString();
+}
+
 } // namespace
 
 bool CoreCanOpen([[maybe_unused]] const QString& file) {
@@ -116,6 +151,7 @@ PickedFile::PickedFile(const QString& file, bool direct) {
             return;
         }
     }
+    HalfWritten().erase(file);
     picked::File original(file);
     QFile copy(path_);
     if (!CopyContents(original, copy)) {
@@ -139,11 +175,8 @@ kernel::Result<bool> WritePickedFile(
     const QString kept = KeptPathFor(file);
     const QString path = kept.isEmpty() ? PathFor(folder, file) : kept;
     if (package::OwnFileOf(path.toStdString()) == package::OwnFile::Any) {
-        // Saving one document of a file keeps the others, so they have to be there.
-        picked::File before(file);
-        QFile start(path);
-        if (!CopyContents(before, start) || start.size() == 0) {
-            start.remove();
+        if (const QString problem = BringOthers(file, path); !problem.isEmpty()) {
+            return kernel::Result<bool>::Failure(problem.toStdString());
         }
     }
     auto written = write(ToPath(path));
@@ -153,10 +186,12 @@ kernel::Result<bool> WritePickedFile(
     QFile copy(path);
     picked::File target(file);
     if (!CopyContents(copy, target)) {
+        HalfWritten().insert(file);
         const QString reason = QCoreApplication::translate("PickedFile", "%1 could not be written completely. %2")
                                    .arg(picked::NameOf(file), target.errorString());
         return kernel::Result<bool>::Failure(reason.toStdString());
     }
+    HalfWritten().erase(file);
     return written;
 }
 
