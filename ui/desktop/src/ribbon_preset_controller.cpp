@@ -71,8 +71,6 @@ RibbonPresetController::RibbonPresetController(QTabWidget& ribbon, std::vector<i
     FillMenu(*menu);
     button.setMenu(menu);
     button.setPopupMode(QToolButton::InstantPopup);
-    // The command search presses the button, which alone does not open the list.
-    connect(&button, &QToolButton::clicked, &button, &QToolButton::showMenu);
     Apply();
 }
 

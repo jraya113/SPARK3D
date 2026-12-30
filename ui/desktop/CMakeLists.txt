@@ -29,6 +29,11 @@ add_library(spark3d_ui_desktop STATIC
     src/bom_commands.cpp
     src/constraint_commands.cpp
     src/explode_commands.cpp
+    src/document_address.cpp
+    src/file_contents.cpp
+    src/file_contents_window.cpp
+    src/file_revisions.cpp
+    src/linked_files.cpp
     src/document_commands.cpp
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
@@ -166,6 +171,8 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/touch_dialogs.hpp
     src/page_pdf.cpp
     src/page_pdf.hpp
+    src/choice_search.cpp
+    src/choice_search.hpp
     src/picked_file.cpp
     src/picked_file.hpp
     src/touch_dialogs.cpp

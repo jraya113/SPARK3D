@@ -363,6 +363,12 @@ struct FeatureNode {
     std::shared_ptr<const ComponentPart> component;
     /// Which configuration of that file. Empty takes the one that was active when the file was saved.
     std::string componentConfiguration{};
+    /// What that file was like when the document was saved, see package::ContentAt. Only for a file of its own: the
+    /// document is another one once it uses a changed part, but not before.
+    std::string componentContent{};
+    /// Where a copy of that content is when `component` comes from there, because the file changed since then or is gone.
+    /// Only while the document is open, see linked_copies.hpp.
+    std::string componentCopy{};
     /// What a Derive or a derived Sketch takes from the file: the ID that the body or sketch has there.
     std::string sourceId{};
     /// Of DerivedParameters: the names in this document, with the names in the file.

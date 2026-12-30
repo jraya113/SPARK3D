@@ -5,9 +5,11 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QProgressDialog>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -67,6 +69,34 @@ private:
     QByteArray before_;
 };
 #endif
+
+TEST_F(PickedFileTest, ADocumentLinksToACopyThatStays) {
+    using spark3d::ui::desktop::FileToLink;
+    QStandardPaths::setTestModeEnabled(true);
+    const QString original = Path(QStringLiteral("bolt.SPARK"));
+    Put(original, "first, and longer");
+    const auto direct = FileToLink(original, true);
+    ASSERT_TRUE(direct) << direct.error;
+    EXPECT_EQ(direct.value, original);
+
+    const auto linked = FileToLink(original, kThroughACopy);
+    ASSERT_TRUE(linked) << linked.error;
+    EXPECT_NE(linked.value, original);
+    EXPECT_EQ(QFileInfo(linked.value).fileName(), QStringLiteral("bolt.SPARK"));
+    EXPECT_EQ(Get(linked.value), "first, and longer");
+
+    Put(original, "second");
+    const auto again = FileToLink(original, kThroughACopy);
+    ASSERT_TRUE(again) << again.error;
+    EXPECT_EQ(again.value, linked.value) << "assemblies name it by this place";
+    EXPECT_EQ(Get(linked.value), "second");
+
+    ASSERT_TRUE(QFile::remove(original));
+    EXPECT_FALSE(FileToLink(original, kThroughACopy));
+    EXPECT_EQ(Get(linked.value), "second") << "the old copy stays";
+    QDir(QFileInfo(linked.value).path()).removeRecursively();
+    QStandardPaths::setTestModeEnabled(false);
+}
 
 TEST_F(PickedFileTest, ReadsACopyWithTheSameNameAndRemovesItAfterwards) {
     // More than one block, and a name that needs Unicode.
@@ -162,6 +192,82 @@ TEST_F(PickedFileTest, KeepsThePickedFileWhenTheExportFails) {
 
     EXPECT_EQ(written.error, "No bodies");
     EXPECT_EQ(Get(file), "old");
+}
+
+#ifdef Q_OS_LINUX
+// Such a file may hold other documents, which saving would drop.
+TEST_F(PickedFileTest, DoesNotSaveOverAFileThatCannotBeRead) {
+    const QString file = Path(QStringLiteral("pump.SPARK"));
+    Put(file, "assembly and parts");
+    const PickedFile opened(file, kThroughACopy);
+    ASSERT_EQ(Get(opened.ReadablePath()), "assembly and parts");
+    ASSERT_TRUE(QFile::remove(file));
+    ASSERT_TRUE(QFile::link(QStringLiteral("/proc/self/mem"), file)); // Opens, but its start cannot be read.
+
+    bool isCalled = false;
+    const auto written = WritePickedFile(
+        file,
+        [&](const std::filesystem::path&) {
+            isCalled = true;
+            return Result<bool>::Success(true);
+        },
+        kThroughACopy);
+    EXPECT_FALSE(written);
+    EXPECT_NE(written.error.find("pump.SPARK"), std::string::npos) << written.error;
+    EXPECT_FALSE(isCalled);
+    // An open assembly still finds its parts in the copy.
+    EXPECT_EQ(Get(opened.ReadablePath()), "assembly and parts");
+}
+
+TEST_F(PickedFileTest, SavesTheWholeFileAfterASaveThatStoppedHalfway) {
+    const QString file = Path(QStringLiteral("pump.SPARK"));
+    Put(file, "parts");
+    const auto add = [&]() {
+        return WritePickedFile(
+            file,
+            [](const std::filesystem::path& path) {
+                std::ofstream(path, std::ios::app) << " more";
+                return Result<bool>::Success(true);
+            },
+            kThroughACopy);
+    };
+    // The place is full while the file is brought back.
+    const auto stopped = WritePickedFile(
+        file,
+        [&](const std::filesystem::path& path) {
+            std::ofstream(path, std::ios::app) << " more";
+            EXPECT_TRUE(QFile::remove(file));
+            EXPECT_TRUE(QFile::link(QStringLiteral("/dev/full"), file));
+            return Result<bool>::Success(true);
+        },
+        kThroughACopy);
+    EXPECT_FALSE(stopped);
+    ASSERT_TRUE(QFile::remove(file));
+    Put(file, "par");
+    EXPECT_TRUE(add());
+    EXPECT_EQ(Get(file), "parts more more");
+    EXPECT_TRUE(add()) << "and from then on from the file again";
+    EXPECT_EQ(Get(file), "parts more more more");
+}
+#endif
+
+TEST_F(PickedFileTest, ANewNameStartsEmpty) {
+    const QString file = Path(QStringLiteral("new.SPARK"));
+    for (const bool isMade : {false, true}) { // Android makes an empty file first.
+        if (isMade) {
+            Put(file, "");
+        }
+        const auto written = WritePickedFile(
+            file,
+            [](const std::filesystem::path& path) {
+                EXPECT_FALSE(std::filesystem::exists(path));
+                std::ofstream(path) << "new";
+                return Result<bool>::Success(true);
+            },
+            kThroughACopy);
+        EXPECT_TRUE(written) << written.error;
+        EXPECT_EQ(Get(file), "new");
+    }
 }
 
 TEST_F(PickedFileTest, ReportsAPickedFileThatCannotBeWritten) {

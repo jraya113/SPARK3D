@@ -3,6 +3,7 @@
 #include "spark3d/document/document_state.hpp"
 #include "spark3d/document/layup.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/package/manifest.hpp"
 
 #include <filesystem>
 #include <set>
@@ -15,14 +16,13 @@ namespace spark3d::document {
 class ComponentLibrary;
 
 /// The version that this program writes. Raise it when an older program could misread a new file.
-inline constexpr int kDocumentFileVersion = 2;
+inline constexpr int kDocumentFileVersion = 3;
 
 /// A property of a document that was started as an assembly, with the value "1".
 inline constexpr const char* kAssemblyProperty = "assembly";
 
-/// The ending for the name of this document's file, with the dot: that of an assembly when it was started
-/// as one or has placed parts, otherwise that of a part.
-[[nodiscard]] std::string_view EndingFor(const DocumentState& state);
+/// An assembly when it was started as one or has placed parts, otherwise a part.
+[[nodiscard]] package::Kind KindOf(const DocumentState& state);
 
 /// Writes the state as JSON text.
 [[nodiscard]] kernel::Result<std::string> SerializeDocument(const DocumentState& state);
@@ -56,10 +56,18 @@ inline constexpr const char* kAssemblyProperty = "assembly";
 /// that SaveDocument writes and the plain ones of older versions.
 [[nodiscard]] kernel::Result<std::string> ReadDocumentText(const std::filesystem::path& path);
 
+/// Whether a saved document keeps copies of the parts that it links from other files. With them, it stays as it is when
+/// those files change or are missing.
+enum class LinkedCopies {
+    AsBefore, // When the file at that place has some
+    Keep,
+    None
+};
+
 /// Packs the JSON text and the finished bodies into one file, see core/package/FILE_FORMAT.md. Writes to
 /// a temporary file first, so that a failure never damages an existing document.
 [[nodiscard]] kernel::Result<bool> SaveDocument(
-    const DocumentState& state, const std::filesystem::path& path);
+    const DocumentState& state, const std::filesystem::path& path, LinkedCopies copies = LinkedCopies::AsBefore);
 
 /// Also reads the files of the components, from `library` when they are there already. A component
 /// whose file cannot be read does not make this fail. Components that were not loaded when the document

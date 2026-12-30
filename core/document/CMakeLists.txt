@@ -32,6 +32,10 @@ add_library(spark3d_document STATIC
     src/representations.cpp
     src/point_clouds.cpp
     src/scan_regions.cpp
+    src/shape_signatures.cpp
+    src/shape_signatures.hpp
+    src/schema_migrations.cpp
+    src/schema_migrations.hpp
     src/scan_cover.cpp
     src/scan_solid.cpp
     src/free_surfaces.cpp
@@ -43,12 +47,17 @@ add_library(spark3d_document STATIC
     src/curve_equation.cpp
     src/document_changes.cpp
     src/document_file.cpp
+    src/document_text.cpp
+    src/document_text.hpp
+    src/linked_copies.cpp
+    src/linked_copies.hpp
     src/configuration_table.cpp
     src/design_rules.cpp
     src/document_session.cpp
     src/fastener_stack.cpp
     src/feature_operations.cpp
     src/file_bytes.cpp
+    src/file_contents.cpp
     src/file_bytes.hpp
     src/feature_params.cpp
     src/finishes.cpp
@@ -151,6 +160,7 @@ target_link_libraries(spark3d_document
         spark3d::sheetmetal
         spark3d::package
     PRIVATE
+        spark3d::process
         nlohmann_json::nlohmann_json
         ${SPARK3D_OCAF_LIBS}
 )

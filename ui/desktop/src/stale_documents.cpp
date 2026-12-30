@@ -1,5 +1,6 @@
 #include "stale_documents.hpp"
 
+#include "document_address.hpp"
 #include "file_path.hpp"
 
 #include <QFileInfo>
@@ -20,7 +21,7 @@ constexpr qsizetype kMostWatched = 400; // The system allows only so many. The o
 
 /// The file on the disk that a part comes from, or nothing when there is none to watch.
 QString FileToWatch(const document::ComponentPart& part) {
-    const QString file = QString::fromStdString(part.file);
+    const QString file = FileWith(QString::fromStdString(part.file)); // Several parts can be in one file.
     return QFileInfo::exists(file) ? file : QString();
 }
 

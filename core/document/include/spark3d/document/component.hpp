@@ -5,6 +5,7 @@
 #include "spark3d/document/decals.hpp"
 #include "spark3d/document/noted_threads.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -97,6 +98,8 @@ struct ComponentPart {
     std::vector<Pattern> patterns{};
     std::vector<NotedThread> threads{}; // On the faces of `shape`
     std::vector<Decal> decals{};        // The same
+    std::optional<std::uint64_t> stamp{}; // Of the file when it was read, see package::StampOf
+    std::string copy{}; // As FeatureNode::componentCopy. Then this is the part as the document that uses it took it over
     /// Reads the file. Only a stand-in has it, for a component that is not loaded yet.
     std::function<std::shared_ptr<const ComponentPart>()> read{};
 };
@@ -104,18 +107,23 @@ struct ComponentPart {
 /// True when an assembly can place this part. It may still be empty.
 [[nodiscard]] inline bool IsUsable(const ComponentPart& part) { return !part.shape.IsNull() || part.isEmpty; }
 
+/// True when the file of the part, and all that it uses, are still as they were when it was read.
+[[nodiscard]] bool IsAsRead(const ComponentPart& part);
+
 /// Reads the files that an assembly uses, each one once until it changes on the disk. Copies share what was read.
 class ComponentLibrary {
 public:
     /// Never null. A part that cannot be used has no shape and says why.
     /// `configuration` is as in FeatureNode::componentConfiguration.
-    [[nodiscard]] std::shared_ptr<const ComponentPart> Load(const std::string& file, const std::string& configuration = {});
+    /// With `copy`, that file is read in its place.
+    [[nodiscard]] std::shared_ptr<const ComponentPart> Load(const std::string& file, const std::string& configuration = {}, const std::string& copy = {});
     /// The part that a component or a derived feature uses.
     [[nodiscard]] std::shared_ptr<const ComponentPart> Load(const FeatureNode& f) {
-        return Load(f.componentFile, f.componentConfiguration);
+        return Load(f.componentFile, f.componentConfiguration, f.componentCopy);
     }
 
-    /// True when the file of the part, or one that it uses, was saved again after `part` was read.
+    /// True when the file of the part, or one that it uses, was saved again after `part` was read, or after the document
+    /// that uses `part` took it over.
     /// A file that is missing does not count.
     [[nodiscard]] bool HasChanged(const ComponentPart& part) const;
 
@@ -124,11 +132,11 @@ public:
 
 private:
     struct Entry {
-        std::filesystem::file_time_type changed{};
-        std::uintmax_t size = 0;
+        std::optional<std::uint64_t> stamp; // See package::StampOf. None for a standard part
         std::shared_ptr<const ComponentPart> part;
     };
-    using Key = std::pair<std::string, std::string>; // The file and its configuration
+    using Key = std::pair<std::string, std::string>; // The file or its copy, and the configuration
+    [[nodiscard]] static Key KeyOf(const ComponentPart& part) { return {part.copy.empty() ? part.file : part.copy, part.configuration}; }
     [[nodiscard]] bool IsCurrent(const Key& key) const;
 
     struct Store {

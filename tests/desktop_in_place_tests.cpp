@@ -3,6 +3,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/package/documents.hpp"
 
 #include <QListWidget>
 #include <QLineEdit>
@@ -11,6 +12,10 @@
 #include <algorithm>
 
 namespace {
+
+bool IsThere(const QString& document) {
+    return spark3d::package::IsThere(document.toStdString());
+}
 
 class DesktopInPlaceTest : public DesktopWorkspaceTest {
 protected:
@@ -43,7 +48,7 @@ protected:
 
 TEST_F(DesktopInPlaceTest, APartIsMadeInTheAssembly) {
     Create("leg");
-    EXPECT_EQ(title, "leg") << Error();
+    EXPECT_EQ(title, "leg (in table)") << Error();
     EXPECT_TRUE(session.ListBodies().empty());
     EXPECT_NE(Row("leg in table"), nullptr);
     EXPECT_TRUE(ReturnIsShown());
@@ -57,7 +62,7 @@ TEST_F(DesktopInPlaceTest, APartIsMadeInTheAssembly) {
     EXPECT_NEAR(leg.volume, 5000, 1e-6);
     EXPECT_NEAR(leg.bounds.min.z, 10, 1e-6) << "it stands on the plate";
     EXPECT_EQ(session.ListFeatures().back().name, "leg:1");
-    EXPECT_TRUE(QFile::exists(folder.filePath(QStringLiteral("leg.SPARK"))));
+    EXPECT_TRUE(IsThere(assembly + QStringLiteral("/parts/leg.SPARK")));
     EXPECT_EQ(workspace.findChildren<QToolButton*>(QStringLiteral("otherDocumentTab")).size(), 0) << "the tab of the part closes";
 
     // The name is taken now.
@@ -94,7 +99,7 @@ TEST_F(DesktopInPlaceTest, TheVersionThatIsPlacedIsEdited) {
     ASSERT_TRUE(session.SetGlobalParameter("Length", "60").ok);
     Run("asm.return");
     EXPECT_NEAR(Volume(LastBody()), 60 * 25, 1e-6) << Error();
-    const auto saved = spark3d::document::LoadDocument(folder.filePath(QStringLiteral("bar.SPARK")).toStdString());
+    const auto saved = spark3d::document::LoadDocument((assembly + QStringLiteral("/parts/bar.SPARK")).toStdString());
     EXPECT_EQ(saved.value.configurations.active, "Short") << "the file still shows its own version";
     EXPECT_EQ(saved.value.configurations.Find("Long")->parameters.at("Length"), "60");
 }
@@ -102,8 +107,10 @@ TEST_F(DesktopInPlaceTest, TheVersionThatIsPlacedIsEdited) {
 TEST_F(DesktopInPlaceTest, ABodyBecomesAPart) {
     const auto body = AddBox(20, 20, 20, {200, 0, 0});
     Select(body);
-    PickFile(folder.filePath(QStringLiteral("cube.SPARK")));
-    Click(QStringLiteral("makePartButton"));
+    ClickAndUse(QStringLiteral("makePartButton"), [&](QDialog& panel) {
+        panel.findChild<QLineEdit*>(QStringLiteral("partName"))->setText(QStringLiteral("cube"));
+        Accept(panel);
+    });
     ASSERT_EQ(session.ListFeatures().size(), 2u) << Error();
     const auto made = session.ListFeatures().back();
     EXPECT_EQ(made.type, FeatureType::Component);
@@ -114,7 +121,7 @@ TEST_F(DesktopInPlaceTest, ABodyBecomesAPart) {
     // The new part is one like any other.
     Select(LastBody());
     Click(QStringLiteral("editInPlaceButton"));
-    EXPECT_EQ(title, "cube") << Error();
+    EXPECT_EQ(title, "cube (in table)") << Error();
     EXPECT_EQ(session.ListFeatures().size(), 1u);
     Click(QStringLiteral("surroundingsButton"));
     EXPECT_NE(status.find("Only the part"), std::string::npos) << status;
@@ -130,7 +137,8 @@ TEST_F(DesktopInPlaceTest, BodiesBecomeLinkedPartsInAnAssembly) {
     ASSERT_TRUE(session.SetGlobalParameter("size", "20").ok);
     AddBox(20, 20, 20);
     AddBox(10, 10, 10, {50, 0, 0});
-    PickFile(folder.filePath(QStringLiteral("layout.SPARK")));
+    const QString layout = folder.filePath(QStringLiteral("layout.SPARK"));
+    PickFile(layout);
     Run("file.save_as");
     const auto make = [&](const std::function<void(QDialog&)>& act) {
         bool done = false;
@@ -156,18 +164,18 @@ TEST_F(DesktopInPlaceTest, BodiesBecomeLinkedPartsInAnAssembly) {
         panel.findChild<QListWidget*>(QStringLiteral("parameters"))->item(0)->setCheckState(Qt::Checked);
         ok->click();
     });
-    EXPECT_EQ(title, "layout Assembly") << Error();
+    EXPECT_EQ(title, "layout Assembly (in layout)") << Error();
     ASSERT_EQ(session.ListBodies().size(), 2u);
     EXPECT_NEAR(session.ListBodies()[1].bounds.min.x, 50.0, 1e-6);
-    EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("Lid.SPARK"))));
+    EXPECT_TRUE(IsThere(layout + QStringLiteral("/parts/Lid.SPARK")));
 
     // The first part changes, and the assembly shows it.
-    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("layout.SPARK"))));
+    ASSERT_TRUE(workspace.OpenInTab(layout));
     auto lid = session.ListFeatures().at(1);
     lid.parameters["dz"] = 30.0;
     ASSERT_TRUE(session.UpdateFeature(lid).ok);
     Run("file.save");
-    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("layout Assembly.SPARKS"))));
+    ASSERT_TRUE(workspace.OpenInTab(layout + QStringLiteral("/parts/layout Assembly.SPARK")));
     Click(QStringLiteral("updateComponentsButton"));
     EXPECT_NEAR(session.ListBodies()[1].volume, 3000.0, 1e-6) << Error();
 }

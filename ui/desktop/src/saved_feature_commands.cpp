@@ -1,10 +1,12 @@
 // Keeps features in a file and puts them onto other parts. See saved_feature.hpp.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "settings.hpp"
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -178,10 +180,10 @@ void DesktopWorkspace::OnSaveFeature() {
     }
     QString folder = Settings().value(kFolderSetting).toString();
     if (folder.isEmpty() && !documentPath_.isEmpty()) {
-        folder = QFileInfo(documentPath_).absolutePath();
+        folder = FolderWith(documentPath_);
     }
     const QString name = QString::fromStdString(saved.name);
-    const QString path = AskWhereToSave(this, tr("Save Feature"), QDir(folder).filePath(name + EndingOfNew(package::OwnFile::Part)), package::OwnFile::Part);
+    const QString path = AskWhereToSave(this, tr("Save Feature"), QDir(folder).filePath(name + EndingOfNew()), package::OwnFile::Part);
     if (path.isEmpty()) {
         return;
     }
@@ -189,7 +191,7 @@ void DesktopWorkspace::OnSaveFeature() {
         Refuse(tr("That is the file of this part. Choose another name for the feature."));
         return;
     }
-    if (const auto written = document::SaveDocument(file.value, ToPath(path)); !written) {
+    if (const auto written = WritePickedFile(path, [&](const auto& place) { return document::SaveDocument(file.value, place); }); !written) {
         Refuse(QString::fromStdString(written.error));
         return;
     }
@@ -201,7 +203,7 @@ void DesktopWorkspace::OnSaveFeature() {
 void DesktopWorkspace::OnInsertFeature() {
     QString folder = Settings().value(kFolderSetting).toString();
     if (folder.isEmpty() && !documentPath_.isEmpty()) {
-        folder = QFileInfo(documentPath_).absolutePath();
+        folder = FolderWith(documentPath_);
     }
     const QString path = files::OpenFileName(this, tr("Insert Feature"), folder, FeatureFilter());
     if (path.isEmpty()) {

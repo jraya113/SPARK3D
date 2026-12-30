@@ -116,6 +116,8 @@ private:
         std::int64_t seenTime = 0;
         std::int64_t seenSize = -1;
         std::string seenContent;
+        /// The file as it is after its released revision was noted in it. That is no change of the user.
+        std::string marked{};
     };
 
     void Load();
@@ -128,6 +130,8 @@ private:
     void Fetch(const FetchItem& item, bool replace, Fetched& result);
     void Track(Id file, const std::string& path, int version, const std::string& content, bool checkedOut);
     [[nodiscard]] CommitItem ItemFor(const std::filesystem::path& file, const std::string& path);
+    /// Notes the released revision in a file that is checked out, so that its parts count on from there.
+    void NoteReleased(Id file, Entry& entry);
     void Send(const std::vector<std::pair<std::filesystem::path, std::string>>& contents);
     void Report(const std::string& file, int number, int count) const;
 

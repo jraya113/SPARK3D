@@ -2,9 +2,11 @@
 // the session is empty while one is open.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
+#include "file_contents.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "own_files.hpp"
@@ -103,7 +105,7 @@ void DesktopWorkspace::StartDrawingFile(const Drawing& start, const QString& mod
         drawingCanvas_->FitAll();
     }
     if (!model.isEmpty()) {
-        drawingFile_->latest = QString::fromStdString(document::ComponentFileName(ToPath(model)));
+        drawingFile_->latest = QString::fromStdString(CoreName(model));
     }
     MarkSaved();
     GoToTab(drawingTabIndex_);
@@ -128,7 +130,7 @@ void DesktopWorkspace::OnSaveDrawingAsFile() {
         return;
     }
     Drawing copy = drawing_.Get();
-    const std::string model = document::ComponentFileName(ToPath(documentPath_));
+    const std::string model = CoreName(documentPath_);
     copy.sources = {{0, model}};
     const auto unit = Unit();
     if (!StartNewDocument(documentName_ + QLatin1Char(' ') + tr("Drawing%1"))) {
@@ -251,7 +253,7 @@ bool DesktopWorkspace::UpdateDrawnModel(int id, DrawnModel& drawn) {
     const auto model = std::exchange(drawn.model, nullptr);
     drawn.files = {{drawn.file, QFileInfo(place).lastModified()}};
     drawn.stamp.clear();
-    if (!QFileInfo::exists(place)) {
+    if (!IsThere(place)) {
         drawn.error = tr("%1 is not where the drawing expects it").arg(name);
         return true;
     }
@@ -348,15 +350,14 @@ std::vector<QString> DesktopWorkspace::FilesToDraw() const {
         add(PresentFile(QString::fromStdString(source.file)));
     }
     for (const auto& file : OpenFiles(false)) {
-        add(QString::fromStdString(document::ComponentFileName(ToPath(file))));
+        add(QString::fromStdString(CoreName(file)));
     }
     return files;
 }
 
 QString DesktopWorkspace::AskWhatToDraw() {
-    const QString near = drawingFile_ && !drawingFile_->latest.isEmpty() ? QFileInfo(drawingFile_->latest).absolutePath() : QString();
-    const QString file = files::OpenFileName(this, tr("Choose What to Draw"), near, ModelFilter());
-    return file.isEmpty() ? QString() : QString::fromStdString(document::ComponentFileName(ToPath(file)));
+    const QString file = FileContents(*this).AskForModel(tr("Choose What to Draw"), drawingFile_ ? drawingFile_->latest : QString());
+    return file.isEmpty() ? QString() : QString::fromStdString(CoreName(file));
 }
 
 std::optional<int> DesktopWorkspace::DrawnIdOf(const QString& file) {

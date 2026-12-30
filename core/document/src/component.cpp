@@ -9,6 +9,7 @@
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 
 #include <algorithm>
@@ -252,17 +253,14 @@ bool ComponentLibrary::IsCurrent(const Key& key) const {
     if (generators::IsLibraryKey(file)) {
         return true;
     }
-    std::error_code failed;
-    const auto path = PresentPath(file);
-    if (std::filesystem::last_write_time(path, failed) != entry->second.changed || failed ||
-        std::filesystem::file_size(path, failed) != entry->second.size || failed) {
+    if (package::StampOf(PresentPath(file)) != entry->second.stamp) {
         return false;
     }
     const auto isCurrent = [this](const std::shared_ptr<const ComponentPart>& used) {
         if (!used || !IsUsable(*used)) {
             return false; // It may have come back. This also ends a circle of files.
         }
-        const Key its{used->file, used->configuration};
+        const Key its = KeyOf(*used);
         const auto now = store_->entries.find(its);
         return IsCurrent(its) && now->second.part == used;
     };
@@ -271,39 +269,36 @@ bool ComponentLibrary::IsCurrent(const Key& key) const {
            std::all_of(part.sources.begin(), part.sources.end(), isCurrent);
 }
 
-std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& file, const std::string& configuration) {
-    const Key key{file, configuration};
+std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& file, const std::string& configuration, const std::string& copy) {
+    const Key key{copy.empty() ? file : copy, configuration};
     if (IsCurrent(key)) {
         return store_->entries.at(key).part;
     }
     store_->entries.erase(key);
     if (generators::IsLibraryKey(file)) {
-        return store_->entries.insert_or_assign(key, Entry{{}, 0, StandardPart(file)}).first->second.part;
+        return store_->entries.insert_or_assign(key, Entry{{}, StandardPart(file)}).first->second.part;
     }
 
-    const auto path = PresentPath(file);
+    const auto path = copy.empty() ? PresentPath(file) : ComponentPath(copy);
     ComponentPart part;
     part.file = file;
+    part.copy = copy;
     part.configuration = configuration;
     const auto name = path.stem().u8string();
     part.name.assign(name.begin(), name.end());
     const auto fileName = path.filename().u8string();
     const std::string shown(fileName.begin(), fileName.end());
 
-    if (std::find(store_->loading.begin(), store_->loading.end(), file) != store_->loading.end()) {
+    if (std::find(store_->loading.begin(), store_->loading.end(), key.first) != store_->loading.end()) {
         return Unusable(std::move(part), shown + " contains itself");
     }
     Entry entry;
-    std::error_code failed;
-    entry.changed = std::filesystem::last_write_time(path, failed);
-    if (!failed) {
-        entry.size = std::filesystem::file_size(path, failed);
-    }
-    if (failed) {
+    entry.stamp = package::StampOf(path);
+    if (!entry.stamp) {
         return Unusable(std::move(part), shown + " was not found");
     }
 
-    store_->loading.push_back(file);
+    store_->loading.push_back(key.first);
     const auto state = LoadDocument(path, this);
     store_->loading.pop_back();
     if (!state) {
@@ -352,24 +347,34 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
     if (part.isEmpty) {
         part.error = shown + " has no bodies yet";
     }
+    part.stamp = entry.stamp;
     entry.part = std::make_shared<const ComponentPart>(std::move(part));
     store_->entries[key] = entry;
     return entry.part;
+}
+
+bool IsAsRead(const ComponentPart& part) {
+    if (generators::IsLibraryKey(part.file)) {
+        return true;
+    }
+    return part.stamp && part.copy.empty() && package::StampOf(PresentPath(part.file)) == part.stamp &&
+           std::all_of(part.children.begin(), part.children.end(), [](const auto& child) { return child.part && IsAsRead(*child.part); }) &&
+           std::all_of(part.sources.begin(), part.sources.end(), [](const auto& source) { return source && IsAsRead(*source); });
 }
 
 bool ComponentLibrary::HasChanged(const ComponentPart& part) const {
     if (generators::IsLibraryKey(part.file) || !IsUsable(part)) {
         return false;
     }
-    std::error_code failed;
-    const auto path = PresentPath(part.file);
-    const auto changed = std::filesystem::last_write_time(path, failed);
-    const auto size = failed ? 0 : std::filesystem::file_size(path, failed);
-    if (failed) {
+    if (!part.copy.empty()) {
+        return package::IsThere(PresentPath(part.file));
+    }
+    const auto stamp = package::StampOf(PresentPath(part.file));
+    if (!stamp) {
         return false;
     }
-    const auto entry = store_->entries.find({part.file, part.configuration});
-    if (entry == store_->entries.end() || entry->second.part.get() != &part || entry->second.changed != changed || entry->second.size != size) {
+    const auto entry = store_->entries.find(KeyOf(part));
+    if (entry == store_->entries.end() || entry->second.part.get() != &part || entry->second.stamp != stamp) {
         return true;
     }
     return std::any_of(part.children.begin(), part.children.end(), [this](const auto& child) { return child.part && HasChanged(*child.part); }) ||
@@ -379,17 +384,18 @@ bool ComponentLibrary::HasChanged(const ComponentPart& part) const {
 std::shared_ptr<const ComponentPart> ComponentLibrary::StandIn(const FeatureNode& f) const {
     ComponentPart part;
     part.file = f.componentFile;
+    part.copy = f.componentCopy;
     part.configuration = f.componentConfiguration;
     const auto name = ComponentPath(f.componentFile).stem().u8string();
     part.name.assign(name.begin(), name.end());
     part.error = part.name + " is not loaded";
     // What was read holds on to parts, so this must not hold on to it.
-    part.read = [store = std::weak_ptr<Store>(store_), file = f.componentFile, configuration = f.componentConfiguration]() {
+    part.read = [store = std::weak_ptr<Store>(store_), file = f.componentFile, configuration = f.componentConfiguration, copy = f.componentCopy]() {
         ComponentLibrary library;
         if (auto shared = store.lock()) {
             library.store_ = std::move(shared);
         }
-        return library.Load(file, configuration);
+        return library.Load(file, configuration, copy);
     };
     return std::make_shared<const ComponentPart>(std::move(part));
 }

@@ -3,6 +3,7 @@
 #include "command_catalog.hpp"
 #include "command_search.hpp"
 #include "drawing_canvas.hpp"
+#include "file_contents.hpp"
 #include "feature_form.hpp"
 #include "file_dialogs.hpp"
 #include "last_command.hpp"
@@ -61,6 +62,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("newPresentationAction", tr("New Presentation"), "new-presentation", [this]() { OnNewPresentation(); });
     menu->addSeparator();
     add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
+    add("fileContentsAction", tr("File Contents..."), "documents", [this]() { FileContents(*this).Show(); });
     add("openPartlyAction", tr("Open Partly..."), "load-parts", [this]() { OnOpenPartly(); });
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { RunRegistryCommand("file.save_as"); });
@@ -342,6 +344,10 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         return;
     }
     if (id == "file.save") {
+        // They come first, because the shown document can use them.
+        if (FileContents(*this).SaveOthers()) {
+            TellChangedParts();
+        }
         OnSave();
         return;
     }
@@ -493,7 +499,7 @@ void DesktopWorkspace::OnNewPresentation() {
         return;
     }
     if (session_.ListBodies().empty() || !homePage_->isHidden()) {
-        const QString model = files::OpenFileName(this, tr("Choose a Part or an Assembly"), QString(), ModelFilter());
+        const QString model = FileContents(*this).AskForModel(tr("Choose a Part or an Assembly"), QString());
         if (model.isEmpty() || !OpenInTab(model)) {
             return;
         }

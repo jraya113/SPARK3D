@@ -4,6 +4,7 @@
 #include "base64.hpp"
 #include "body_record.hpp"
 #include "file_bytes.hpp"
+#include "linked_copies.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -15,9 +16,12 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/meshedit/mesh_edit.hpp"
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/json_numbers.hpp"
+#include "spark3d/package/json_texts.hpp"
 #include "spark3d/package/package.hpp"
+#include "schema_migrations.hpp"
 #include "stored_bodies.hpp"
 
 #include <nlohmann/json.hpp>
@@ -726,6 +730,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.componentFile.empty()) {
         j["component"] = f.componentFile;
     }
+    if (!f.componentContent.empty()) {
+        j["componentContent"] = f.componentContent;
+    }
     if (!f.componentConfiguration.empty()) {
         j["configuration"] = f.componentConfiguration;
     }
@@ -836,6 +843,7 @@ FeatureNode FeatureFrom(const json& j) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
     }
     f.componentFile = j.value("component", std::string());
+    f.componentContent = j.value("componentContent", std::string());
     f.componentConfiguration = j.value("configuration", std::string());
     f.sourceId = j.value("source", std::string());
     f.text = j.value("text", std::string());
@@ -936,12 +944,12 @@ kernel::Result<json> DocumentToJson(const DocumentState& state) {
             j["rules"].push_back({{"name", rule.name}, {"text", rule.text}, {"enabled", rule.enabled}});
         }
         if (!state.records.empty()) {
-            j["records"] = state.records;
+            j["records"] = package::ValuesFor<json>(state.records);
         }
         if (!state.animation.actions.empty()) {
             j["animation"] = AnimationToJson(state.animation);
         }
-        j["properties"] = state.properties;
+        j["properties"] = package::ValuesFor<json>(state.properties);
         return Out::Success(std::move(j));
     } catch (const std::exception& ex) {
         return Out::Failure(std::string("Cannot save: ") + ex.what());
@@ -956,27 +964,20 @@ kernel::Result<std::string> TextOf(const json& document) {
     }
 }
 
-kernel::Result<DocumentState> DocumentFromJson(const json& j) {
+kernel::Result<DocumentState> DocumentFromJson(json j) {
     using Out = kernel::Result<DocumentState>;
     if (!j.is_object() || j.value("format", json()) != kFormatName) {
         return Out::Failure("This file is not a SPARK3D document");
     }
     try {
-        const int version = package::WholeNumber(j.at("version"));
-        if (version > kDocumentFileVersion) {
-            return Out::Failure("This document was saved by a newer version of SPARK3D");
-        }
-        if (version < 1) {
-            return Out::Failure("This document has an unknown version");
+        if (auto problem = Migrate(j, DocumentMigrations(), kDocumentFileVersion, "document"); !problem.empty()) {
+            return Out::Failure(std::move(problem));
         }
         DocumentState state;
         state.nextFeatureNum = package::WholeNumber(j.at("nextFeature"));
         state.nextBodyNum = package::WholeNumber(j.at("nextBody"));
         for (const auto& f : j.at("features")) {
-            auto& read = state.features.emplace_back(FeatureFrom(f));
-            if (version == 1 && !read.targetFaceId.empty() && IsKnownParameter(read.type, param::kOffsetU)) {
-                read.placedFromArea = true; // Keeps it where that version put it.
-            }
+            state.features.push_back(FeatureFrom(f));
         }
         state.parameterExpressions = j.at("parameters").get<std::map<std::string, std::string>>();
         for (const auto& g : j.at("boundaryGroups")) {
@@ -1019,12 +1020,12 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
             }
         }
         if (const auto records = j.find("records"); records != j.end()) {
-            state.records = records->get<std::map<std::string, std::string>>();
+            state.records = package::TextsFrom(*records);
         }
         if (const auto actions = j.find("animation"); actions != j.end()) {
             state.animation = AnimationFromJson(*actions);
         }
-        state.properties = j.at("properties").get<std::map<std::string, std::string>>();
+        state.properties = package::TextsFrom(j.at("properties"));
         return Out::Success(std::move(state));
     } catch (const std::exception& ex) {
         return Out::Failure(std::string("The document is damaged: ") + ex.what());
@@ -1051,11 +1052,11 @@ bool SameFeatures(const std::vector<FeatureNode>& a, const std::vector<FeatureNo
     return true;
 }
 
-std::string_view EndingFor(const DocumentState& state) {
+package::Kind KindOf(const DocumentState& state) {
     const auto started = state.properties.find(kAssemblyProperty);
     const bool isAssembly = (started != state.properties.end() && !started->second.empty()) ||
                             std::any_of(state.features.begin(), state.features.end(), [](const auto& f) { return f.type == FeatureType::Component; });
-    return isAssembly ? package::kAssemblyEnding : package::kPartEnding;
+    return isAssembly ? package::Kind::Assembly : package::Kind::Part;
 }
 
 kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
@@ -1146,72 +1147,77 @@ kernel::Result<freeform::Cage> ParseCage(std::string_view text) {
     }
 }
 
-kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesystem::path& path) {
+kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesystem::path& path, LinkedCopies copies) {
     using Out = kernel::Result<bool>;
     DocumentState written = state;
-    const auto folder = std::filesystem::absolute(path).parent_path();
+    auto linked = NoteLinkedParts(written.features, path, copies);
     for (auto& f : written.features) {
         if (!f.componentFile.empty() && !generators::IsLibraryKey(f.componentFile)) {
-            f.componentFile = NameFrom(folder, f.componentFile);
+            f.componentFile = NameFrom(path, f.componentFile);
         }
     }
-    NamePointCloudsFrom(written.records, folder);
+    NamePointCloudsFrom(written.records, path);
     const auto j = DocumentToJson(written);
     const auto text = j ? TextOf(j.value) : kernel::Result<std::string>::Failure(j.error);
     if (!text) {
         return Out::Failure(text.error);
     }
-    std::vector<package::Entry> entries{{std::string(package::kDocumentEntry), text.value}};
+    std::vector<package::Entry> entries{{std::string(package::kDocumentEntry), text.value, kDocumentFileVersion}};
     if (state.finished && SameFeatures(state.finished->features, state.features)) {
         auto shapes = StoreBodies(*state.finished, HistoryOf(j.value));
         std::move(shapes.begin(), shapes.end(), std::back_inserter(entries));
     }
-    auto bytes = package::Write(entries);
-    if (!bytes && entries.size() > 1) {
-        bytes = package::Write({entries.data(), 1}); // Too large with the shapes
-    }
-    if (!bytes) {
-        return Out::Failure("The document is too large to save");
-    }
-    return WriteBytes(path, *bytes, "document");
+    std::move(linked.begin(), linked.end(), std::back_inserter(entries));
+    return SaveEntries(path, KindOf(state), entries, "document");
 }
 
 kernel::Result<std::string> ReadDocumentText(const std::filesystem::path& path) {
     using Out = kernel::Result<std::string>;
-    const auto bytes = ReadBytes(path);
-    if (!bytes) {
-        return bytes;
-    }
-    std::string error;
-    auto text = package::DocumentText(bytes.value, error);
-    return text ? Out::Success(std::move(*text)) : Out::Failure(error);
+    auto opened = OpenEntries(path, package::kDocumentEntry, "document");
+    return opened ? Out::Success(std::move(opened.value.text)) : Out::Failure(opened.error);
 }
 
-kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::path& path, ComponentLibrary& library) {
-    using Out = kernel::Result<DocumentState>;
-    const auto bytes = ReadBytes(path);
-    if (!bytes) {
-        return Out::Failure(bytes.error);
+namespace {
+
+/// The document of a file, with its finished bodies when they still belong to it, and with whole paths of other files
+kernel::Result<DocumentState> ReadState(const std::filesystem::path& path) {
+    const auto opened = OpenEntries(path, package::kDocumentEntry, "document");
+    if (!opened) {
+        return kernel::Result<DocumentState>::Failure(opened.error);
     }
-    std::string error;
-    const auto text = package::DocumentText(bytes.value, error);
-    if (!text) {
-        return Out::Failure(error);
+    json j = json::parse(opened.value.text, nullptr, false);
+    const auto& entries = opened.value.entries;
+    // Of the features as they are in the file, before an older version is brought up to date
+    const bool hasBodies = entries && entries->Has(package::kShapesEntry) && j.is_object() && j.contains("features");
+    const std::string history = hasBodies ? HistoryOf(j) : std::string();
+    auto state = DocumentFromJson(std::move(j));
+    if (state && hasBodies) {
+        state.value.finished = ReadBodies(*entries, history, state.value);
     }
-    const json j = json::parse(*text, nullptr, false);
-    auto state = DocumentFromJson(j);
     if (!state) {
         return state;
     }
-    if (const auto package = package::Reader::Open(bytes.value)) {
-        state.value.finished = ReadBodies(*package, HistoryOf(j), state.value);
+    for (auto& f : state.value.features) {
+        if (!f.componentFile.empty() && !generators::IsLibraryKey(f.componentFile)) {
+            f.componentFile = LinkedFile(path, f.componentFile);
+        }
+    }
+    if (entries) {
+        UseCopies(state.value.features, *entries);
+    }
+    return state;
+}
+
+} // namespace
+
+kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::path& path, ComponentLibrary& library) {
+    auto state = ReadState(path);
+    if (!state) {
+        return state;
     }
     FindPointClouds(state.value.records, path);
     for (auto& f : state.value.features) {
         if (!f.componentFile.empty()) {
-            if (!generators::IsLibraryKey(f.componentFile)) {
-                f.componentFile = LinkedFile(path, f.componentFile);
-            }
             f.component = f.type == FeatureType::Component && !generators::IsLibraryKey(f.componentFile) ? library.StandIn(f)
                                                                                                          : library.Load(f);
         }
@@ -1221,26 +1227,14 @@ kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::pa
 
 kernel::Result<kernel::Shape> ReadPartShape(const std::filesystem::path& path) {
     using Out = kernel::Result<kernel::Shape>;
-    const auto bytes = ReadBytes(path);
-    if (!bytes) {
-        return Out::Failure(bytes.error);
-    }
-    std::string error;
-    const auto text = package::DocumentText(bytes.value, error);
-    if (!text) {
-        return Out::Failure(error);
-    }
-    const json j = json::parse(*text, nullptr, false);
-    auto state = DocumentFromJson(j);
+    auto state = ReadState(path);
     if (!state) {
         return Out::Failure(state.error);
     }
     std::vector<kernel::Shape> shapes;
-    if (const auto package = package::Reader::Open(bytes.value)) {
-        if (const auto stored = ReadBodies(*package, HistoryOf(j), state.value)) {
-            for (const auto& body : stored->bodies) {
-                shapes.push_back(body.shape);
-            }
+    if (const auto& stored = state.value.finished) {
+        for (const auto& body : stored->bodies) {
+            shapes.push_back(body.shape);
         }
     }
     if (shapes.empty()) {

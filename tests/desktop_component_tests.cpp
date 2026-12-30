@@ -178,15 +178,16 @@ TEST_F(DesktopComponentTest, AnAssemblySaysThatAPartHasChanged) {
 
 TEST_F(DesktopComponentTest, OpeningNamesTheMissingParts) {
     const QString block = SaveBlock("block", 10);
-    const QString assembly = folder.filePath(QStringLiteral("assembly.SPARKS"));
+    const QString assembly = folder.filePath(QStringLiteral("assembly.SPARK"));
     Place(block);
     PickFile(assembly);
     Run("file.save_as");
     EXPECT_NE(Row("assembly"), nullptr) << "the browser shows the new name";
     ASSERT_TRUE(QFile::remove(block));
     ASSERT_TRUE(workspace.OpenFile(assembly));
-    EXPECT_NE(Error().find("block.SPARK was not found"), std::string::npos) << Error();
+    EXPECT_NE(Error().find("missing, so it shows the copies that it keeps: block"), std::string::npos) << Error();
     ASSERT_EQ(session.ListFeatures().size(), 1u);
+    EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 10.0, 1e-6);
 
     // The assembly cannot be placed in itself.
     Place(SaveBlock("block", 10));
@@ -349,7 +350,7 @@ TEST_F(DesktopComponentTest, AnotherPartIsPutInTheSamePlace) {
 
 TEST_F(DesktopComponentTest, APartIsOpenedFromItsAssemblyAndBack) {
     const QString block = SaveBlock("block", 10);
-    const QString assembly = folder.filePath(QStringLiteral("assembly.SPARKS"));
+    const QString assembly = folder.filePath(QStringLiteral("assembly.SPARK"));
     Place(block);
     Place(block, {{"y", 100}});
     PickFile(assembly);
@@ -940,7 +941,7 @@ TEST_F(DesktopComponentTest, TheExplodedViewIsDraggedAndSaved) {
     EXPECT_NEAR(lowest("body_2"), start - 40, 2);
     EXPECT_EQ(session.ContentId(), content); // Only the view
 
-    const QString file = folder.filePath(QStringLiteral("assembly.SPARKS"));
+    const QString file = folder.filePath(QStringLiteral("assembly.SPARK"));
     PickFile(file);
     Run("file.save_as");
     Click(QStringLiteral("presentationExplodeButton")); // The same view, from the other tab

@@ -4,6 +4,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/presentation_file.hpp"
+#include "spark3d/package/documents.hpp"
 
 #include <QDir>
 #include <QDirIterator>
@@ -19,7 +20,7 @@ using spark3d::document::PresentationViews;
 class DesktopPresentationTest : public DesktopWorkspaceTest {
 protected:
     QString Model() const { return folder.filePath(QStringLiteral("press.SPARK")); }
-    QString Show() const { return folder.filePath(QStringLiteral("press.SPARKP")); }
+    QString Show() const { return Model() + QStringLiteral("/presentations/press.SPARK"); }
 
     void SaveModel(int boxes) {
         for (int i = 0; i < boxes; ++i) {
@@ -32,7 +33,6 @@ protected:
     /// An open presentation of a model with this many bodies.
     void MakePresentation(int boxes = 2) {
         SaveModel(boxes);
-        PickFile(Show());
         Click(QStringLiteral("savePresentationButton"));
         ASSERT_EQ(title, "press") << status;
         ASSERT_NE(Row("Solid Bodies (" + std::to_string(boxes) + ")"), nullptr);
@@ -133,12 +133,11 @@ TEST_F(DesktopPresentationTest, TheModelIsSavedFirst) {
     AddBox(10, 10, 10);
     Answer(QMessageBox::Cancel);
     Click(QStringLiteral("savePresentationButton"));
-    EXPECT_FALSE(QFile::exists(Show()));
+    EXPECT_FALSE(spark3d::package::IsThere(Show().toStdString()));
 
-    // The answer is followed by one file dialog for the model and one for the presentation.
+    // The answer is followed by a file dialog for the model. The presentation goes into the same file.
     Answer(QMessageBox::Save, [this]() {
         QTimer::singleShot(0, [this]() {
-            PickFile(Show());
             auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(dialog, nullptr);
             NameFile(*dialog, Model());
@@ -147,7 +146,7 @@ TEST_F(DesktopPresentationTest, TheModelIsSavedFirst) {
     });
     Click(QStringLiteral("savePresentationButton"));
     ASSERT_TRUE(QFile::exists(Model()));
-    ASSERT_TRUE(QFile::exists(Show())) << status;
+    ASSERT_TRUE(spark3d::package::IsThere(Show().toStdString())) << status;
     ASSERT_EQ(Views().views.size(), 1u); // A single body has nothing to explode.
     Click(QStringLiteral("presentationExplodeButton"));
     EXPECT_NE(Error().find("only one part"), std::string::npos) << Error();
@@ -247,21 +246,24 @@ TEST_F(DesktopPresentationTest, FollowsTheChangesOfTheModel) {
 
 TEST_F(DesktopPresentationTest, AMissingModelIsLookedFor) {
     MakePresentation();
+    const QString alone = folder.filePath(QStringLiteral("show.SPARK")); // Inside its file, the model would always be there.
+    PickFile(alone);
+    Run("file.save_as");
     Run("file.close");
     Run("file.close");
     const QString moved = folder.filePath(QStringLiteral("other.SPARK"));
     ASSERT_TRUE(QFile::rename(Model(), moved));
     Answer(QMessageBox::Cancel);
-    EXPECT_FALSE(workspace.OpenInTab(Show()));
+    EXPECT_FALSE(workspace.OpenInTab(alone));
     EXPECT_TRUE(session.ListBodies().empty());
 
     Answer(QMessageBox::Yes, [&]() { PickFile(moved); });
-    ASSERT_TRUE(workspace.OpenInTab(Show())) << status;
+    ASSERT_TRUE(workspace.OpenInTab(alone)) << status;
     EXPECT_EQ(session.ListBodies().size(), 2u);
     EXPECT_TRUE(workspace.IsModified()); // The new place of the model is not saved yet.
     Run("file.save");
     EXPECT_FALSE(workspace.IsModified());
-    EXPECT_EQ(QFileInfo(QString::fromStdString(LoadPresentation(Show().toStdString()).value.model)), QFileInfo(moved));
+    EXPECT_EQ(QFileInfo(QString::fromStdString(LoadPresentation(alone.toStdString()).value.model)), QFileInfo(moved));
 }
 
 TEST_F(DesktopPresentationTest, NewPresentationAsksForAModel) {
@@ -270,7 +272,6 @@ TEST_F(DesktopPresentationTest, NewPresentationAsksForAModel) {
     QTimer::singleShot(0, [this]() {
         auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(dialog, nullptr);
-        PickFile(Show()); // The next dialog
         NameFile(*dialog, Model());
         static_cast<QDialog*>(dialog)->accept();
     });

@@ -1,6 +1,7 @@
 #include "spark3d/document/linked_file.hpp"
 
 #include "spark3d/document/component.hpp"
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/linked_file.hpp"
 
@@ -23,7 +24,14 @@ void SetServerQuestion(ServerQuestion question) {
 
 std::string LinkedFile(const std::filesystem::path& document, std::string_view file) {
     const auto whole = std::filesystem::absolute(document);
-    const auto folder = whole.parent_path();
+    if (file.starts_with('#')) { // In the same file
+        const package::Place place{package::FileOf(whole), std::string(file.substr(1))};
+        const auto address = package::AddressOf(place);
+        if (place.IsMain() || package::PlaceOf(address) == place) {
+            return ComponentFileName(address);
+        }
+    }
+    const auto folder = package::HomeOf(whole);
     const auto server = package::ServerOf(file);
     if (!server.empty() && server != package::ServerOf(ComponentFileName(whole)) &&
         (server == "?" || !Question() || !Question()(server))) {

@@ -40,7 +40,7 @@ QString Patterns(std::initializer_list<std::string_view> endings) {
 }
 
 QString FilterOfNew(OwnFile kind) {
-    const QString pattern = Patterns({EndingOfNew(kind).toStdString()});
+    const QString pattern = Patterns({package::kEnding});
     switch (kind) {
     case OwnFile::Assembly: return Tr("SPARK3D Assemblies (%1)").arg(pattern);
     case OwnFile::Drawing: return Tr("SPARK3D Drawings (%1)").arg(pattern);
@@ -49,23 +49,36 @@ QString FilterOfNew(OwnFile kind) {
     }
 }
 
+/// The same kind, where a part can become an assembly.
+bool IsAlike(OwnFile one, OwnFile other) {
+    return one == other || (package::IsModel(one) && package::IsModel(other));
+}
+
 } // namespace
 
 OwnFile OwnFileOf(const QString& file) {
-    return package::OwnFileOf(file.toStdString());
+    return IsFileAddress(file) ? package::OwnFileOf(file.toStdString()) : package::OwnFileAt(ToPath(file));
 }
 
 bool IsModelFile(const QString& file) {
     return package::IsModel(OwnFileOf(file));
 }
 
-QString EndingOfNew(OwnFile kind) {
-    switch (kind) {
-    case OwnFile::Assembly: return Q(package::kAssemblyEnding);
-    case OwnFile::Drawing: return Q(package::kDrawingEnding);
-    case OwnFile::Presentation: return Q(package::kPresentationEnding);
-    default: return Q(package::kPartEnding);
+QString EndingOfNew() {
+    return Q(package::kEnding);
+}
+
+QString NewNameFor(const QString& file, OwnFile kind) {
+    const QString plain = WithEndingOfNew(file);
+    if (!QFileInfo::exists(plain)) {
+        return plain;
     }
+    if (package::OwnFileOf(file.toStdString()) == OwnFile::Model && IsModelFile(plain)) {
+        return {}; // Links to the old name could mean the part or the assembly.
+    }
+    const QString base = plain.left(plain.size() - EndingOfNew().size());
+    const QString named = Q(package::NameWithKind(base.toStdString(), kind)) + EndingOfNew();
+    return QFileInfo::exists(named) ? QString() : named;
 }
 
 QString PresentFile(const QString& file) {
@@ -73,43 +86,45 @@ QString PresentFile(const QString& file) {
 }
 
 QString ModelPatterns() {
-    return Patterns({package::kPartEnding, package::kAssemblyEnding, package::kOldModelEnding});
+    return Patterns({package::kEnding, package::kFormerAssemblyEnding, package::kOldModelEnding});
 }
 
 QString DrawingPatterns() {
-    return Patterns({package::kDrawingEnding, package::kOldDrawingEnding});
+    return Patterns({package::kEnding, package::kFormerDrawingEnding, package::kOldDrawingEnding});
 }
 
 QString PresentationPatterns() {
-    return Patterns({package::kPresentationEnding, package::kOldPresentationEnding});
+    return Patterns({package::kEnding, package::kFormerPresentationEnding, package::kOldPresentationEnding});
 }
 
 QString ModelFilter() {
     return Tr("SPARK3D Parts and Assemblies (%1)").arg(ModelPatterns());
 }
 
-QString WithEndingOfNew(const QString& name, OwnFile kind) {
-    const QString base = OwnFileOf(name) == OwnFile::None ? name : name.left(name.lastIndexOf(QLatin1Char('.')));
-    return base + EndingOfNew(kind);
+QString WithEndingOfNew(const QString& name) {
+    const bool isOwn = package::OwnFileOf(name.toStdString()) != OwnFile::None;
+    return (isOwn ? name.left(name.lastIndexOf(QLatin1Char('.'))) : name) + EndingOfNew();
 }
 
 QString AskWhereToSave(QWidget* parent, const QString& title, const QString& suggestion, OwnFile kind) {
-    const QString start = WithEndingOfNew(IsFileAddress(suggestion) ? Q(package::WithEndingLast(ShownFile(suggestion).toStdString())) : suggestion, kind);
+    QString start = WithEndingOfNew(IsFileAddress(suggestion) ? Q(package::WithEndingLast(ShownFile(suggestion).toStdString())) : suggestion);
+    if (QFileInfo::exists(start) && !IsAlike(OwnFileOf(start), kind)) {
+        start = Q(package::NameWithKind(start.left(start.size() - EndingOfNew().size()).toStdString(), kind)) + EndingOfNew();
+    }
     files::Dialog dialog(parent, title, start, FilterOfNew(kind));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.SetEnding(EndingOfNew(kind).mid(1));
+    dialog.SetEnding(EndingOfNew().mid(1));
     dialog.selectFile(start);
     if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
         return {};
     }
     const QString file = dialog.selectedFiles().front();
     const auto typed = OwnFileOf(file);
-    const bool isNewEnding = file.endsWith(EndingOfNew(kind), Qt::CaseInsensitive);
-    const bool fits = typed == kind || (typed == OwnFile::Model && package::IsModel(kind));
-    if (IsFileAddress(file) || isNewEnding || (fits && QFileInfo::exists(file))) {
+    const bool isNewEnding = file.endsWith(EndingOfNew(), Qt::CaseInsensitive);
+    if (IsFileAddress(file) || isNewEnding || (IsAlike(typed, kind) && QFileInfo::exists(file))) {
         return file;
     }
-    const QString named = WithEndingOfNew(file, kind);
+    const QString named = WithEndingOfNew(file);
     if (QFileInfo::exists(named) && // The dialog asked about another name.
         QMessageBox::question(parent, title, Tr("%1 already exists. Do you want to replace it?").arg(QFileInfo(named).fileName())) != QMessageBox::Yes) {
         return {};

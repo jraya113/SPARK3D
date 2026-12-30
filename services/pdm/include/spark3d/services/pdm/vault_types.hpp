@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/package/file_names.hpp"
+
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -40,10 +42,17 @@ struct FolderInfo {
 };
 
 using Properties = std::map<std::string, std::string>; // Such as "Material"
-/// The property that says whether a model is a part or an assembly, with its values.
+/// The property that says what a file of SPARK3D is, with its values. Drawings and presentations that an older version
+/// stored do not have it.
 inline constexpr const char* kTypeProperty = "Type";
 inline constexpr const char* kPartType = "Part";
 inline constexpr const char* kAssemblyType = "Assembly";
+inline constexpr const char* kDrawingType = "Drawing";
+inline constexpr const char* kPresentationType = "Presentation";
+
+struct FileInfo;
+/// What a file of the vault is, by that property, or by its name when it has none. None for files of other programs.
+[[nodiscard]] package::OwnFile KindOf(const FileInfo& file);
 
 struct FileInfo {
     Id id = 0;

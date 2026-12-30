@@ -28,8 +28,8 @@ struct PointCloudLink {
 [[nodiscard]] std::vector<PointCloudLink> ReadPointClouds(const ICommandSession& session);
 CommandResult StorePointClouds(ICommandSession& session, const std::vector<PointCloudLink>& clouds);
 
-/// Changes the file names in the records of a document. A saved document names them from its own folder.
-void NamePointCloudsFrom(std::map<std::string, std::string>& records, const std::filesystem::path& folder);
+/// Changes the file names in the records of a document. A saved document names them from its own place.
+void NamePointCloudsFrom(std::map<std::string, std::string>& records, const std::filesystem::path& document);
 void FindPointClouds(std::map<std::string, std::string>& records, const std::filesystem::path& document);
 
 } // namespace spark3d::document

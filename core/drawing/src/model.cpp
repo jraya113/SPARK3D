@@ -10,6 +10,7 @@
 #include "shading.hpp"
 #include "thread_lines.hpp"
 #include "vec.hpp"
+#include "view_print.hpp"
 #include "worker.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -1373,6 +1374,54 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const std::vector<Trail>& 
     return out;
 }
 
+void NoteCuts(ViewPrint& print, const Cuts& cuts) {
+    print.Add(cuts.half ? 1.0 : 0.0);
+    if (cuts.half) {
+        print.Add(cuts.half->at);
+        print.Add(cuts.half->toward);
+        print.Add(cuts.half->bent ? 1.0 + static_cast<double>(cuts.half->bent->line.size()) : 0.0);
+        if (const auto& bent = cuts.half->bent) {
+            print.Add(bent->parent);
+            print.Add(bent->viewer);
+            print.Add(bent->unfolds ? 1.0 : 0.0);
+            std::for_each(bent->line.begin(), bent->line.end(), [&](const Vec2& p) { print.Add(p); });
+        }
+    }
+    print.Add(static_cast<double>(cuts.breakOuts.size()));
+    for (const auto& breakOut : cuts.breakOuts) {
+        print.Add(breakOut.smooth ? 1.0 : 0.0);
+        print.Add(breakOut.depth ? 1.0 : 0.0);
+        print.Add(breakOut.depth.value_or(0.0));
+        print.Add(static_cast<double>(breakOut.outline.size()));
+        std::for_each(breakOut.outline.begin(), breakOut.outline.end(), [&](const Vec2& p) { print.Add(p); });
+    }
+    print.Add(static_cast<double>(cuts.slices.size()));
+    for (const auto& slice : cuts.slices) {
+        print.Add(slice.at);
+        print.Add(slice.normal);
+    }
+    print.Add(static_cast<double>(cuts.whole.size()));
+    std::for_each(cuts.whole.begin(), cuts.whole.end(), [&](const std::string& body) { print.Add(body); });
+}
+
+/// Everything of a body that Compute uses, but for its shape. Its color only counts for shading.
+void NoteBody(ViewPrint& print, const Body& body) {
+    print.Add(body.id);
+    print.AddPlace(body.shape);
+    print.Add(static_cast<double>(body.edgeIds.size()));
+    std::for_each(body.edgeIds.begin(), body.edgeIds.end(), [&](const std::string& edge) { print.Add(edge); });
+    print.Add(static_cast<double>(body.threads.size()));
+    for (const auto& t : body.threads) {
+        print.Add(t.name);
+        for (const auto& v : {t.at, t.along, t.from, t.to}) {
+            print.Add(v);
+        }
+        for (const double value : {t.diameter, t.length, t.depth, t.other, t.pitch, t.isHole ? 1.0 : 0.0, t.isCut ? 1.0 : 0.0, t.stops ? 1.0 : 0.0}) {
+            print.Add(value);
+        }
+    }
+}
+
 /// The edges of a flat pattern get names of their own. The names hold the number of edges, so that a
 /// dimension on a part that has changed is lost rather than on another edge.
 ViewGeometry Unfolded(const FlatSheet& sheet) {
@@ -1733,6 +1782,7 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
     std::vector<Choice> annotated;                        // The bodies that each annotation is on
 
     // Found when the first view of some of the bodies needs them. Only for a job, see Work.
+    std::map<const TopoDS_TShape*, std::string> contents; // As ContentOf, of the bodies
     std::vector<Bnd_Box> boxes;
     std::map<std::string, Choice> sized; // By the ID of the size
     std::map<std::size_t, Choice> joined; // By the index of a weld bead: the bodies that it touches
@@ -1839,9 +1889,48 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
         return it->second;
     }
 
-    ViewGeometry Arranged(int id, const Choice& chosen, const Frame& frame, const Cuts& cuts, std::vector<ShadedShape>& seen) {
+    /// As Compute, or the same view from before. `needsFaces` when the view is shaded, which a kept view of a cut model
+    /// cannot be.
+    ViewGeometry Drawn(const std::vector<Body>& of, const std::vector<Trail>& trails, const Frame& frame, const Cuts& cuts, bool needsFaces,
+                       std::vector<ShadedShape>& seen) {
+        const bool isCut = cuts.half || !cuts.breakOuts.empty() || !cuts.slices.empty();
+        if (!AreViewsKept() || !cuts.overlays.empty() || (needsFaces && isCut)) {
+            CountComputed();
+            return Compute(of, trails, frame, cuts, seen);
+        }
+        ViewPrint print;
+        print.Add(frame);
+        NoteCuts(print, cuts);
+        for (const auto& body : of) {
+            const auto [content, isNew] = contents.try_emplace(body.shape.TShape().get());
+            if (isNew) {
+                content->second = ContentOf(body.shape);
+            }
+            print.Add(content->second);
+            NoteBody(print, body);
+        }
+        for (const auto& trail : trails) {
+            print.Add(trail.from);
+            print.Add(trail.to);
+        }
+        const std::string name = print.Name();
+        if (auto kept = ReadView(name)) {
+            if (!isCut) {
+                std::transform(of.begin(), of.end(), std::back_inserter(seen), [](const Body& body) { return ShadedShape{body.shape, body.color}; });
+            }
+            return std::move(*kept);
+        }
+        CountComputed();
+        auto view = Compute(of, trails, frame, cuts, seen);
+        if (view.error.empty()) {
+            KeepView(name, view);
+        }
+        return view;
+    }
+
+    ViewGeometry Arranged(int id, const Choice& chosen, const Frame& frame, const Cuts& cuts, bool needsFaces, std::vector<ShadedShape>& seen) {
         if (chosen.empty()) {
-            return Arranged(id, bodies, frame, cuts, seen);
+            return Arranged(id, bodies, frame, cuts, needsFaces, seen);
         }
         const auto some = Limited(chosen);
         if (some.empty()) {
@@ -1849,12 +1938,12 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
             lost.error = "The bodies that this view shows are gone";
             return lost;
         }
-        return Arranged(id, some, frame, cuts, seen);
+        return Arranged(id, some, frame, cuts, needsFaces, seen);
     }
 
-    ViewGeometry Arranged(int id, const std::vector<Body>& of, const Frame& frame, const Cuts& cuts, std::vector<ShadedShape>& seen) const {
+    ViewGeometry Arranged(int id, const std::vector<Body>& of, const Frame& frame, const Cuts& cuts, bool needsFaces, std::vector<ShadedShape>& seen) {
         if (id == 0) {
-            return Compute(of, {}, frame, cuts, seen);
+            return Drawn(of, {}, frame, cuts, needsFaces, seen);
         }
         const auto it = std::find_if(arrangements.begin(), arrangements.end(), [id](const Arrangement& each) { return each.id == id; });
         if (it == arrangements.end()) {
@@ -1887,7 +1976,7 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
                 trails.push_back({middle, Add(middle, by->second)});
             }
         }
-        return Compute(placed, trails, frame, cuts, seen);
+        return Drawn(placed, trails, frame, cuts, needsFaces, seen);
     }
 
     // --- In the background ---
@@ -2175,7 +2264,9 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
     std::shared_ptr<const ViewGeometry> whole;
     Region region;
     if (view.kind == ViewKind::Detail) {
-        whole = Geometry(sheet, *parent);
+        View from = *parent;
+        from.shaded = view.shaded;
+        whole = Geometry(sheet, from);
         region = DetailRegion(view);
     } else if (view.crop) {
         View uncropped = view;
@@ -2227,6 +2318,9 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
             }
         }
         key = std::to_string(ArrangementOf(sheet, view)) + ' ' + Key(view.frame, cuts) + Impl::KeyOf(chosen);
+        if (view.shaded && AreViewsKept()) {
+            key += " shaded"; // One from before can have no faces.
+        }
     }
     std::unique_lock lock(impl_->mutex);
     if (const auto it = impl_->known.find(key); it != impl_->known.end()) {
@@ -2237,11 +2331,11 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         impl_->faces[part.get()] = impl_->faces[whole.get()];
         return impl_->known[key] = std::move(part);
     }
-    impl_->Work(lock, key, [key, frame = view.frame, cuts, overlayError, chosen, arrangement = ArrangementOf(sheet, view)](Impl& impl) {
+    impl_->Work(lock, key, [key, frame = view.frame, cuts, overlayError, chosen, needsFaces = view.shaded, arrangement = ArrangementOf(sheet, view)](Impl& impl) {
         std::vector<ShadedShape> faces;
         ViewGeometry found;
         try {
-            found = impl.Arranged(arrangement, chosen, frame, cuts, faces);
+            found = impl.Arranged(arrangement, chosen, frame, cuts, needsFaces, faces);
         } catch (const std::exception& failure) {
             found = {};
             found.error = std::string("This view could not be drawn: ") + failure.what();

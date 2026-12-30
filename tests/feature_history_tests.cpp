@@ -178,7 +178,7 @@ TEST_F(FeatureHistoryTest, HolesOfOlderDocumentsStayWhereTheyWere) {
         Add(hole);
     }
     auto text = SerializeDocument(session.ExportState()).value;
-    const std::string now = "\"version\": 2";
+    const std::string now = "\"version\": 3";
     ASSERT_NE(text.find(now), std::string::npos);
     text.replace(text.find(now), now.size(), "\"version\": 1");
 

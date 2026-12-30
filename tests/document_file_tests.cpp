@@ -221,7 +221,7 @@ TEST_F(DocumentFileTest, DamagedOrForeignFilesAreRefused) {
         text.replace(text.find(from), from.size(), to);
         return text;
     };
-    EXPECT_NE(ParseDocument(replaced("\"version\": 2", "\"version\": 3")).error.find("newer version"),
+    EXPECT_NE(ParseDocument(replaced("\"version\": 3", "\"version\": 4")).error.find("newer version"),
               std::string::npos);
     EXPECT_NE(ParseDocument(replaced("\"Box\"", "\"Teapot\"")).error.find("Teapot"), std::string::npos);
     EXPECT_NE(ParseDocument(replaced("\"features\"", "\"other\"")).error.find("damaged"), std::string::npos);
@@ -330,6 +330,8 @@ TEST_F(DocumentFileTest, FinishedBodiesOpenWithoutBeingBuiltAgain) {
     ChangeEntry(path, "shapes/2.brep", [](std::string& text) {
         text = KernelAdapter::SerializeBrep(KernelAdapter::MakeCylinder(4.0, 10.0, {{20.0, 15.0, -5.0}, {0.0, 0.0, 1.0}}).value).value;
     });
+    // The sizes of its faces would tell it apart, which older files do not have.
+    ChangeEntry(path, "shapes/shapes.json", [](std::string& text) { Replace(text, "\"version\": 2", "\"version\": 1"); });
     auto state = spark3d::document::LoadDocument(path);
     ASSERT_TRUE(state.ok) << state.error;
     ASSERT_TRUE(state.value.finished);
@@ -402,7 +404,7 @@ TEST_F(DocumentFileTest, DamagedFinishedBodiesAreBuiltAgain) {
     expectBuilt("shapes/1.brep", [](std::string& text) { text.resize(text.size() / 2); });
     expectBuilt("shapes/1.brep", [](std::string& text) { text = "nonsense"; });
     expectBuilt("shapes/shapes.json", [](std::string& text) { text = "{"; });
-    expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "\"version\": 1", "\"version\": 2"); });
+    expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "\"version\": 2", "\"version\": 99"); });
     expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "shapes/2.brep", "shapes/3.brep"); });
     expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "shapes/2.brep", "shapes/1.brep"); });
 }
@@ -445,7 +447,8 @@ TEST_F(DocumentFileTest, DamagedPackagesAreRefused) {
     WriteBytes(path, good.substr(0, good.size() / 2));
     EXPECT_NE(spark3d::document::LoadDocument(path).error.find("damaged"), std::string::npos);
     std::string flipped = good;
-    flipped[200] = static_cast<char>(flipped[200] ^ 0x55); // Inside the packed text
+    const std::size_t inside = good.find("document.json") + 100; // In the packed text
+    flipped[inside] = static_cast<char>(flipped[inside] ^ 0x55);
     WriteBytes(path, flipped);
     EXPECT_NE(spark3d::document::LoadDocument(path).error.find("damaged"), std::string::npos);
     const std::vector<spark3d::package::Entry> other{{"mimetype", "something else"}};

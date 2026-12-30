@@ -1,8 +1,10 @@
 #include "assistant_files.hpp"
 
 #include "assistant_paths.hpp"
+#include "document_address.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
+#include "file_contents.hpp"
 #include "file_path.hpp"
 #include "own_files.hpp"
 #include "picked_file.hpp"
@@ -314,7 +316,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         const QString near = !w->documentPath_.isEmpty()                             ? w->documentPath_
                              : w->drawingFile_ && !w->drawingFile_->latest.isEmpty() ? w->drawingFile_->latest
                                                                                      : QString();
-        return near.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) : QFileInfo(near).absolutePath();
+        return near.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) : FolderWith(near);
     };
     // Starts empty each time that the connection is turned on.
     const auto limits = std::make_shared<FileLimits>();
@@ -331,8 +333,13 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             }
             // The own file can still have an old ending.
             const bool isOwn = !file.isEmpty() && QDir::cleanPath(QDir::fromNativeSeparators(file)) == wanted.file;
-            file = isOwn ? file : WithEndingOfNew(wanted.file, w->KindOfFile());
-            isOther = !isOwn && QDir::cleanPath(QDir::fromNativeSeparators(w->documentPath_)) != file;
+            const QString inModel = w->drawingFile_ && file.isEmpty() ? FileContents(*w).PlaceOfDrawing() : QString();
+            file = isOwn ? file : WithEndingOfNew(wanted.file);
+            const bool isInModel = !inModel.isEmpty() && FileWith(inModel) == file;
+            if (isInModel) {
+                file = inModel; // The drawing goes into the file of its open model, which replaces nothing there.
+            }
+            isOther = !isOwn && !isInModel && QDir::cleanPath(QDir::fromNativeSeparators(w->documentPath_)) != file;
             if (const QString reason = isOther ? limits->WhyNot(file, input, folderOf()) : QString(); !reason.isEmpty()) {
                 return Failed(reason);
             }
@@ -346,12 +353,12 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         if (const QString reason = WhyNotInVault(file); !reason.isEmpty()) {
             return Failed(reason);
         }
-        const bool isMade = isOther || limits->IsMade(file);
+        const bool isMade = isOther || limits->IsMade(FileWith(file));
         if (const QString reason = w->WriteDocument(file); !reason.isEmpty()) {
             return Failed(reason);
         }
         if (isMade) {
-            limits->Remember(file);
+            limits->Remember(FileWith(file));
         }
         auto answer = About(file);
         answer["kind"] = NameOf(w->KindOfFile());

@@ -1,3 +1,4 @@
+#include "choice_search.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 #include "picture_file.hpp"
@@ -13,7 +14,6 @@
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
-#include <QCompleter>
 #include <QLabel>
 
 #include <algorithm>
@@ -102,11 +102,7 @@ void DesktopWorkspace::OnBodyMaterial() {
     QStringList choices{tr("Like the document (%1)").arg(activeMaterialName_)};
     choices.append(QStringList(names.begin(), names.end()));
     auto* choice = panel.AddChoice(QStringLiteral("material"), tr("Material:"), choices);
-    choice->setEditable(true);
-    choice->setInsertPolicy(QComboBox::NoInsert);
-    choice->setInputMethodHints(Qt::ImhNoPredictiveText); // A word that Android's keyboard has not finished does not search.
-    choice->completer()->setCompletionMode(QCompleter::PopupCompletion);
-    choice->completer()->setFilterMode(Qt::MatchContains);
+    SearchWhileTyping(*choice);
     choice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     choice->setMinimumContentsLength(18);
 

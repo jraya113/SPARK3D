@@ -6,6 +6,7 @@ add_executable(spark3d_core_tests
     animation_tests.cpp
     component_tests.cpp
     body_to_part_tests.cpp
+    linked_copies_tests.cpp
     linked_parts_tests.cpp
     assembly_reuse_tests.cpp
     document_changes_tests.cpp
@@ -15,6 +16,8 @@ add_executable(spark3d_core_tests
     large_assembly_tests.cpp
     constraint_solver_tests.cpp
     document_file_tests.cpp
+    document_schema_tests.cpp
+    file_contents_tests.cpp
     presentation_file_tests.cpp
     sheet_file_tests.cpp
     file_names_tests.cpp
@@ -132,6 +135,23 @@ if(WIN32)
 endif()
 
 include(GoogleTest)
+
+# The files of SPARK3D themselves, without Open CASCADE
+find_package(nlohmann_json CONFIG REQUIRED)
+add_executable(spark3d_package_tests
+    documents_in_file_tests.cpp
+    package_tests.cpp
+    revisions_tests.cpp
+)
+target_link_libraries(spark3d_package_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::package
+        nlohmann_json::nlohmann_json
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_package_tests DISCOVERY_TIMEOUT 60)
 
 # vcpkg copies only the DLLs a program links to. Qt's QML plugins load more of them at run time,
 # so tests that show QML also search vcpkg's own folder.
@@ -354,6 +374,7 @@ if(TARGET spark3d::drawing)
         drawing_tests.cpp
         drawing_arrange_tests.cpp
         drawing_bodies_tests.cpp
+        drawing_view_store_tests.cpp
         drawing_first_tests.cpp
         drawing_cut_views_tests.cpp
         drawing_view_kinds_tests.cpp
@@ -902,6 +923,9 @@ if(TARGET spark3d::ui_desktop)
         desktop_component_tests.cpp
         desktop_part_tools_tests.cpp
         desktop_derive_tests.cpp
+        desktop_file_contents_tests.cpp
+        choice_search_tests.cpp
+        desktop_picked_files_tests.cpp
         desktop_in_place_tests.cpp
         desktop_saved_feature_tests.cpp
         desktop_presentation_tests.cpp

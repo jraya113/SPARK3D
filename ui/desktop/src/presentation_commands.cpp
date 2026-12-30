@@ -2,6 +2,8 @@
 // open, the session holds the model, which cannot be changed, and a record with the views.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_address.hpp"
+#include "file_contents.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "own_files.hpp"
@@ -91,21 +93,10 @@ void DesktopWorkspace::OnSaveAsPresentation() {
         shown = views.Add(std::move(together));
     }
 
-    const QFileInfo model(documentPath_);
-    const QString suggestion = model.absolutePath() + QLatin1Char('/') + model.completeBaseName() + EndingOfNew(package::OwnFile::Presentation);
-    const QString file = AskWhereToSave(this, tr("Save as Presentation"), suggestion, package::OwnFile::Presentation);
-    if (file.isEmpty()) {
+    if (!FileContents(*this).MayChange(documentPath_)) {
         return;
     }
-    if (DocumentAt(file)) {
-        Refuse(tr("%1 is open in another tab. Close it there first, or choose another name.").arg(QFileInfo(file).fileName()));
-        return;
-    }
-#ifdef SPARK3D_HAS_PDM
-    if (!MayWriteTo(file)) {
-        return;
-    }
-#endif
+    const QString file = NewPlaceIn(documentPath_, package::Kind::Presentation, QFileInfo(documentPath_).completeBaseName());
     const document::PresentationFile presentation{document::ComponentFileName(ToPath(documentPath_)), std::move(views), shown, {}};
     if (const auto saved = document::SavePresentation(presentation, ToPath(file)); !saved) {
         Refuse(QString::fromStdString(saved.error));
@@ -113,7 +104,7 @@ void DesktopWorkspace::OnSaveAsPresentation() {
     }
     if (OpenInTab(file)) {
         SelectRibbonTabByName(tr("Presentation"));
-        emit StatusMessage(tr("Saved the presentation %1. It follows the changes of its model.").arg(documentName_));
+        emit StatusMessage(tr("Saved the presentation %1 in the file of its model, whose changes it follows.").arg(documentName_));
     }
 }
 
@@ -128,7 +119,7 @@ std::optional<kernel::Result<document::DocumentState>> DesktopWorkspace::LoadPre
         return Out::Failure(read.error);
     }
     std::optional<QString> found;
-    if (const QString model = QString::fromStdString(read.value.model); !QFileInfo::exists(model)) {
+    if (const QString model = QString::fromStdString(read.value.model); !IsThere(model)) {
         QMessageBox question(QMessageBox::Question, tr("Open"),
                              tr("The model %1 is not where %2 expects it. Do you want to look for it?")
                                  .arg(QFileInfo(model).fileName(), QFileInfo(file).fileName()),
@@ -138,7 +129,7 @@ std::optional<kernel::Result<document::DocumentState>> DesktopWorkspace::LoadPre
             return std::nullopt;
         }
         found = files::OpenFileName(this, tr("Find %1").arg(QFileInfo(model).fileName()),
-                                    QFileInfo(file).absolutePath(), ModelFilter());
+                                    FolderWith(file), ModelFilter());
         if (found->isEmpty()) {
             return std::nullopt;
         }
@@ -204,7 +195,7 @@ QDateTime DesktopWorkspace::PresentedFileTime() const {
 }
 
 void DesktopWorkspace::UpdateFromChangedModel() {
-    if (presentation_ && QFileInfo::exists(PresentFile(presentation_->model)) && PresentedFileTime() != presentation_->modelTime) {
+    if (presentation_ && IsThere(PresentFile(presentation_->model)) && PresentedFileTime() != presentation_->modelTime) {
         OnUpdatePresentation();
     }
 }

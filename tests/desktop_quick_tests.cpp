@@ -10,6 +10,8 @@
 #include <QClipboard>
 #include <QKeyEvent>
 #include <QLocale>
+#include <QMenu>
+#include <QTimer>
 #include <QTreeWidget>
 
 #include <vtkGenericOpenGLRenderWindow.h>
@@ -91,6 +93,26 @@ TEST_F(DesktopQuickTest, SearchKnowsOtherWordsAndForgivesSlips) {
     EXPECT_EQ(FirstFound(), QStringLiteral("Twist Lock"));
     Press(Qt::Key_Escape);
     EXPECT_FALSE(List()->isVisible());
+}
+
+TEST_F(DesktopQuickTest, SearchOpensTheListOfACommandThatOnlyHasOne) {
+    AddBox(10, 10, 10);
+    Type("Shadows");
+    ASSERT_EQ(FirstFound(), QStringLiteral("Shadows"));
+    QStringList entries;
+    QTimer watch;
+    QObject::connect(&watch, &QTimer::timeout, &workspace, [&entries]() {
+        if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+            for (const auto* action : menu->actions()) {
+                entries << action->objectName();
+            }
+            menu->close();
+        }
+    });
+    watch.start(20);
+    Press(Qt::Key_Return);
+    QTest::qWait(200);
+    EXPECT_TRUE(entries.contains(QStringLiteral("allShadowsButton"))) << Error();
 }
 
 TEST_F(DesktopQuickTest, EveryCommandWithOtherWordsExists) {

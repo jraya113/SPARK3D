@@ -1,10 +1,12 @@
 #ifdef SPARK3D_HAS_ASSISTANT
 #include "assistant_files.hpp"
 #endif
+#include "document_address.hpp"
 #include "document_window.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
+#include "file_contents.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "own_files.hpp"
@@ -649,6 +651,7 @@ void DesktopWorkspace::UpdateParts() {
 }
 
 void DesktopWorkspace::TellChangedParts() {
+    FileContents(*this).TakeRevision(); // Saving another document of the file can have raised it.
     constexpr qsizetype kMostNamed = 3;
     QStringList changed;
     for (const auto& f : session_.ListFeatures()) {
@@ -661,6 +664,9 @@ void DesktopWorkspace::TellChangedParts() {
     }
     if (changed.isEmpty()) {
         return;
+    }
+    if (!FileContents(*this).UpdateOwn()) {
+        return; // What belongs together in one file fits together at once.
     }
     const qsizetype more = changed.size() - kMostNamed;
     const QString names = changed.mid(0, kMostNamed).join(QStringLiteral(", ")) + (more > 0 ? tr(" and %1 more").arg(more) : QString());
@@ -737,10 +743,10 @@ bool DesktopWorkspace::InNewTab(const std::function<bool()>& open, const QString
 }
 
 std::shared_ptr<DesktopWorkspace::OpenDocument> DesktopWorkspace::DocumentAt(const QString& file) const {
-    const QString wanted = QFileInfo(PresentFile(file)).canonicalFilePath();
+    const QString wanted = WholeAddress(PresentFile(file));
     for (const auto& document : documents_) {
         const QString& path = document == shown_ ? documentPath_ : document->path;
-        if (!wanted.isEmpty() && !path.isEmpty() && QFileInfo(path).canonicalFilePath() == wanted) {
+        if (!wanted.isEmpty() && !path.isEmpty() && WholeAddress(path) == wanted) {
             return document;
         }
     }
@@ -749,21 +755,29 @@ std::shared_ptr<DesktopWorkspace::OpenDocument> DesktopWorkspace::DocumentAt(con
 
 void DesktopWorkspace::MoveOpenFile(const QString& from, const QString& to) {
     // The file is no longer at the old place, so DocumentAt cannot find it.
-    for (const auto& document : documents_) {
-        const QString& path = document == shown_ ? documentPath_ : document->path;
-        if (!path.isEmpty() && QDir::cleanPath(path) == QDir::cleanPath(from)) {
-            WithDocument(document, [this, &to]() {
-                documentPath_ = to;
-                documentName_ = QFileInfo(to).completeBaseName();
-                UpdateDocumentTitle();
-                return true;
-            });
-            return;
+    const QString old = QDir::cleanPath(from);
+    const auto all = documents_;
+    for (const auto& document : all) {
+        const bool isShown = document == shown_;
+        const QString path = QDir::cleanPath(isShown ? documentPath_ : document->path);
+        const bool isMoved = path == old || path.startsWith(old + QLatin1Char('/'));
+        if (!isMoved && !IsSameFile(isShown ? documentPath_ : document->path, from)) {
+            continue; // Only documents of the same file can have links that nobody has changed yet.
         }
+        WithDocument(document, [&]() {
+            if (isMoved) {
+                documentPath_ = to + path.mid(old.size());
+                documentName_ = QFileInfo(documentPath_).completeBaseName();
+            }
+            FileContents(*this).TakeNewLinks(old, to);
+            UpdateDocumentTitle();
+            return true;
+        });
     }
 }
 
-bool DesktopWorkspace::OpenInTab(const QString& file) {
+bool DesktopWorkspace::OpenInTab(const QString& address) {
+    const QString file = IsInsideFile(address) ? address : LastingPlaceOf(address).file;
     if (const auto open = byTouch_ ? nullptr : DocumentAt(file)) {
         const bool shown = ShowDocument(open);
         if (shown) {

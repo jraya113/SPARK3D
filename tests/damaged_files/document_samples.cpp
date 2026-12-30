@@ -10,6 +10,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/file_contents.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/document/sheet_file.hpp"
@@ -19,6 +20,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/stack_up.hpp"
+#include "spark3d/package/revisions.hpp"
 #include "spark3d/simulation/study.hpp"
 
 #include <cmath>
@@ -114,14 +116,34 @@ Files Document(const Folder& folder) {
     return {ReadBytes(folder / "good.SPARK")};
 }
 
+/// An assembly that keeps a copy of its part, and the same one with the part itself in the file, after a release
+Files OneFile(const Folder& folder) {
+    static_cast<void>(Good(document::SaveDocument(Part(), folder / "part.SPARK")));
+    document::ComponentLibrary library;
+    FeatureNode placed;
+    placed.type = FeatureType::Component;
+    placed.componentFile = document::ComponentFileName(folder / "part.SPARK");
+    placed.component = library.Load(placed);
+    document::DocumentSession session;
+    static_cast<void>(session.AddFeature(placed));
+    const auto file = folder / "good.SPARK";
+    static_cast<void>(Good(document::SaveDocument(session.ExportState(), file, document::LinkedCopies::Keep)));
+    Files out{ReadBytes(file)};
+    if (Good(document::PackLinks(document::ComponentFileName(file))).places.empty() || !package::Release(file).empty()) {
+        throw std::runtime_error("The sample file could not take its part");
+    }
+    out.push_back(ReadBytes(file));
+    return out;
+}
+
 Files DocumentText(const Folder&) {
     return {Good(document::SerializeDocument(Part()))};
 }
 
 Files SheetFile(const Folder& folder) {
     const document::SheetFile sheets{{{0, document::ComponentFileName(folder / "frame.SPARK")}}, {{"lengthUnit", "in"}}, {{"drawing", "text"}}};
-    static_cast<void>(Good(document::SaveSheetFile(sheets, folder / "good.SPARKD")));
-    return {ReadBytes(folder / "good.SPARKD")};
+    static_cast<void>(Good(document::SaveSheetFile(sheets, folder / "good.SPARK")));
+    return {ReadBytes(folder / "good.SPARK")};
 }
 
 Files Presentation(const Folder&) {

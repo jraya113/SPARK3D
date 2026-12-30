@@ -470,11 +470,11 @@ TEST_F(DesktopPdmTest, SaveOffersTheVaultForANewDocument) {
         box.findChild<QPushButton*>(QStringLiteral("pdmSaveInFolder"))->click();
     });
     Next<QFileDialog>([this](QFileDialog& dialog) {
-        NameFile(dialog, folder.filePath(QStringLiteral("pair.SPARKS")));
+        NameFile(dialog, folder.filePath(QStringLiteral("pair.SPARK")));
         static_cast<QDialog&>(dialog).accept();
     });
     Run("file.save");
-    EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("pair.SPARKS")))) << Error();
+    EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("pair.SPARK")))) << Error();
 }
 
 TEST_F(DesktopPdmTest, SaveConnectsToAVaultThatWasUsedBefore) {
@@ -651,11 +651,11 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     Click("pdmAddDocumentButton");
     Settle();
     ASSERT_EQ(Table()->rowCount(), 2) << Error();
-    SelectFile(QStringLiteral("frame.SPARKS"));
+    SelectFile(QStringLiteral("frame.SPARK"));
     ASSERT_EQ(Table("pdmUses")->rowCount(), 1);
     EXPECT_EQ(Text("pdmUses", 0, 0), "bracket.SPARK");
-    EXPECT_EQ(Property(QStringLiteral("Path in the vault")), QStringLiteral("frame.SPARKS"));
-    EXPECT_EQ(Property(QStringLiteral("File on this device")), QDir::toNativeSeparators(Copy("frame.SPARKS")));
+    EXPECT_EQ(Property(QStringLiteral("Path in the vault")), QStringLiteral("frame.SPARK"));
+    EXPECT_EQ(Property(QStringLiteral("File on this device")), QDir::toNativeSeparators(Copy("frame.SPARK")));
     EXPECT_EQ(Property(QStringLiteral("Uses bracket.SPARK")), QDir::toNativeSeparators(Copy("bracket.SPARK")));
 
     // The list says what is what, and the preview shows the selected file, or the one under the pointer.
@@ -665,7 +665,7 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     const auto shows = [&](const QString& name) {
         return QTest::qWaitFor([&]() { return preview->Name() == name && !preview->Picture().isNull(); }, 20000);
     };
-    ASSERT_TRUE(shows(QStringLiteral("frame.SPARKS"))) << preview->Text().toStdString();
+    ASSERT_TRUE(shows(QStringLiteral("frame.SPARK"))) << preview->Text().toStdString();
     if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
         workspace.grab().save(pictures + QStringLiteral("/pdm-preview.png"));
     }
@@ -675,7 +675,7 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     EXPECT_EQ(Table("pdmUses")->rowCount(), 1) << "the other file stays selected";
     QEvent leave(QEvent::Leave);
     QApplication::sendEvent(list->viewport(), &leave);
-    EXPECT_TRUE(shows(QStringLiteral("frame.SPARKS")));
+    EXPECT_TRUE(shows(QStringLiteral("frame.SPARK")));
 }
 
 TEST_F(DesktopPdmTest, PreviewsDrawingsAndPicturesAndSaysWhenItCannot) {
