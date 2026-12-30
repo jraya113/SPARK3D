@@ -15,6 +15,19 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
+#include <chrono>
+#include <thread>
+#endif
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -293,5 +306,28 @@ TEST_F(PackageFileTest, APathThatIsTooLongIsRefusedWithAReason) {
     const auto file = folder / (std::string(240, 'n') + ".SPARK");
     EXPECT_NE(WriteSafely(file, "x").find("too long"), std::string::npos);
     EXPECT_EQ(FileCount(), 0) << "An unfinished file is left";
+}
+
+// Virus scanners and the search look into new files, and nobody can replace them meanwhile.
+TEST_F(PackageFileTest, SavingWaitsForAnotherProgramThatReadsTheFile) {
+    const auto file = Save("old");
+    const auto open = [&]() { return CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); };
+    HANDLE other = open();
+    ASSERT_NE(other, INVALID_HANDLE_VALUE);
+    std::thread reader([&]() {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        CloseHandle(other);
+    });
+    EXPECT_EQ(WriteSafely(file, "new"), "");
+    reader.join();
+    EXPECT_EQ(Content(file), "new");
+
+    // A program that keeps the file gets it, and the old content stays.
+    other = open();
+    ASSERT_NE(other, INVALID_HANDLE_VALUE);
+    EXPECT_NE(WriteSafely(file, "newer"), "");
+    CloseHandle(other);
+    EXPECT_EQ(Content(file), "new");
+    EXPECT_EQ(FileCount(), 1) << "An unfinished file is left";
 }
 #endif
