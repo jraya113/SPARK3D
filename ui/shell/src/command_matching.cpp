@@ -110,6 +110,8 @@ constexpr OtherWords kOtherWords[] = {
     {"Edit Part of Building", "bim building change wall"},
     {"Copy Part of Building", "bim building duplicate wall level"},
     {"Delete Part of Building", "bim building remove wall"},
+    {"Move or Turn Part of Building", "bim building rotate shift stretch wall"},
+    {"Plan View of Building", "bim building floor plan top level cut"},
     {"Show Parts of Building", "bim building hide levels trades"},
     {"Collisions", "bim building clash coordination"},
     {"Schedules", "bim building quantity takeoff doors windows rooms"},

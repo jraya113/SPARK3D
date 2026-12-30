@@ -51,6 +51,10 @@ BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&w
     setObjectName(QStringLiteral("buildingController"));
     BuildTab();
     BuildPanel();
+    drag_ = new BuildingDrag({[this]() { return workspace_.ribbon_->currentIndex() == index_ ? Building() : nullptr; }, [this]() { return selected_; },
+                              [this]() { return workspace_.Unit(); }, [this](IfcDocument building, const QString& message) { Store(std::move(building), message); },
+                              [this](const QString& text) { emit workspace_.StatusMessage(text); }},
+                             this);
     connect(workspace_.ribbon_, &QTabWidget::currentChanged, this, &BuildingController::ShowPanel);
     connect(&workspace_, &DesktopWorkspace::DocumentMutated, this, &BuildingController::Refresh);
 }
@@ -85,9 +89,11 @@ void BuildingController::BuildTab() {
                                               item("stairButton", tr("Stair"), "bim.stair", tr("Adds a straight stair between two levels"))}),
                large("ductButton", tr("Duct or\nPipe"), "bim.duct", tr("Adds a duct or a pipe between two points"))}},
              {tr("Change"),
-              {MakeSmallButtons(&workspace_, {item("editBuildingPartButton", tr("Edit Part"), "bim.edit", tr("Changes the selected part or level of the building")),
-                                              item("copyBuildingPartButton", tr("Copy Part"), "bim.copy", tr("Copies the selected part, also to another level")),
-                                              item("deleteBuildingPartButton", tr("Delete Part"), "bim.delete", tr("Deletes the selected part or level of the building"))}),
+              {large("moveBuildingPartButton", tr("Move or\nTurn"), "bim.move", tr("Moves or turns the selected parts. They can also be dragged in the view")),
+               MakeSmallButtons(&workspace_, {item("editBuildingPartButton", tr("Edit Part"), "bim.edit", tr("Changes the selected parts or the selected level of the building")),
+                                              item("copyBuildingPartButton", tr("Copy Part"), "bim.copy", tr("Copies the selected parts, also in rows and to another level")),
+                                              item("deleteBuildingPartButton", tr("Delete Part"), "bim.delete", tr("Deletes the selected parts or the selected level of the building"))}),
+               large("buildingPlanButton", tr("Plan\nView"), "bim.plan", tr("Shows the selected level from above, cut open, or the view from before")),
                large("showBuildingButton", tr("Show"), "bim.show", tr("Which levels and trades of the building are in the picture"))}},
              {tr("Results"),
               {large("collisionsButton", tr("Collisions"), "bim.collisions", tr("Finds ducts and pipes that run through walls, floors and beams")),
@@ -113,7 +119,7 @@ void BuildingController::BuildPanel() {
     connect(panel_, &BuildingPanel::EditWanted, this, later("bim.edit"));
     connect(panel_, &BuildingPanel::CopyWanted, this, later("bim.copy"));
     connect(panel_, &BuildingPanel::DeleteWanted, this, later("bim.delete"));
-    connect(panel_, &BuildingPanel::Selected, this, &BuildingController::Select);
+    connect(panel_, &BuildingPanel::Selected, this, &BuildingController::SelectAll);
     connect(panel_, &BuildingPanel::LevelShown, this, [this](const std::string& id, bool isShown) {
         if (isShown) {
             hiddenLevels_.erase(id);
@@ -126,6 +132,7 @@ void BuildingController::BuildPanel() {
 
 void BuildingController::ShowPanel() {
     dock_->setVisible(workspace_.ribbon_->currentIndex() == index_);
+    drag_->ShowEnds();
 }
 
 void BuildingController::Read() {
@@ -137,9 +144,7 @@ void BuildingController::Read() {
         workspace_.Refuse(tr("The building in this document could not be read: %1").arg(QString::fromStdString(record_.Error())));
     }
     const auto& building = record_.Building();
-    if (!building || (!building->FindElement(selected_) && !building->FindLevel(selected_))) {
-        selected_.clear();
-    }
+    std::erase_if(selected_, [&](const auto& id) { return !building || (!building->FindElement(id) && !building->FindLevel(id)); });
 }
 
 const IfcDocument* BuildingController::Building() {
@@ -150,12 +155,10 @@ const IfcDocument* BuildingController::Building() {
 void BuildingController::Refresh() {
     const bool isNewView = view_ != workspace_.viewport_;
     Read();
-    if (isNewView && workspace_.viewport_) {
-        view_ = workspace_.viewport_;
-        connect(view_, &viewport::ViewportWidget::ColoredPartClicked, this, &BuildingController::ClickedInView, Qt::UniqueConnection);
-        connect(view_, &viewport::ViewportWidget::SelectionChanged, this, &BuildingController::BodySelected, Qt::UniqueConnection);
+    if (isNewView) {
+        ConnectView();
     }
-    if (!isShown_ || (isNewView && record_.Building())) {
+    if (!isShown_ || showsTrial_ || (isNewView && record_.Building())) {
         isShown_ = true;
         panel_->Show(record_.Building() ? &*record_.Building() : nullptr, hiddenLevels_);
         panel_->Select(selected_);
@@ -163,7 +166,18 @@ void BuildingController::Refresh() {
     }
 }
 
+void BuildingController::ConnectView() {
+    view_ = workspace_.viewport_;
+    drag_->SetView(view_);
+    if (view_) {
+        connect(view_, &viewport::ViewportWidget::ColoredPartClicked, this, &BuildingController::ClickedInView, Qt::UniqueConnection);
+        connect(view_, &viewport::ViewportWidget::ColoredPartsInWindow, this, &BuildingController::DraggedWindow, Qt::UniqueConnection);
+        connect(view_, &viewport::ViewportWidget::SelectionChanged, this, &BuildingController::BodySelected, Qt::UniqueConnection);
+    }
+}
+
 void BuildingController::Draw() {
+    showsTrial_ = false;
     if (const auto& building = record_.Building()) {
         parts_ = picture_.Draw(*building, {hiddenLevels_, hiddenTrades_, showsCollisions_});
     } else {
@@ -175,22 +189,43 @@ void BuildingController::Draw() {
 
 void BuildingController::ShowInView() {
     if (workspace_.viewport_) {
-        workspace_.viewport_->SetColoredParts({parts_, selected_.empty() ? std::vector<std::string>{} : std::vector{selected_}});
+        workspace_.viewport_->SetColoredParts({parts_, selected_});
+        drag_->ShowEnds();
     }
 }
 
-void BuildingController::Select(const std::string& id) {
-    if (selected_ != id) {
-        selected_ = id;
-        panel_->Select(id);
+void BuildingController::SelectAll(std::vector<std::string> ids) {
+    const auto* building = Building();
+    if (ids.size() > 1 && building) { // A level is only selected alone.
+        std::erase_if(ids, [&](const auto& id) { return building->FindLevel(id).has_value(); });
+    }
+    if (selected_ != ids) {
+        selected_ = std::move(ids);
+        panel_->Select(selected_);
         ShowInView();
     }
 }
 
-void BuildingController::ClickedInView(const std::string& id) {
-    Select(id);
-    if (const auto part = record_.Building() ? record_.Building()->FindElement(id) : std::nullopt) {
+void BuildingController::ClickedInView(const std::string& id, bool add) {
+    auto ids = add ? selected_ : std::vector<std::string>{};
+    if (!id.empty() && std::erase(ids, id) == 0) {
+        ids.push_back(id);
+    }
+    SelectAll(std::move(ids));
+    if (selected_.size() > 1) {
+        emit workspace_.StatusMessage(tr("%1 parts are selected.").arg(selected_.size()));
+    } else if (const auto part = record_.Building() ? record_.Building()->FindElement(SelectedPart()) : std::nullopt) {
         emit workspace_.StatusMessage(tr("%1 (%2)").arg(QString::fromStdString(part->name), BuildingForms::Tr(bim::KindName(part->type))));
+    }
+}
+
+void BuildingController::DraggedWindow(const std::vector<std::string>& ids, bool add) {
+    auto all = add ? selected_ : std::vector<std::string>{};
+    const std::set<std::string> known(all.begin(), all.end());
+    std::copy_if(ids.begin(), ids.end(), std::back_inserter(all), [&](const auto& id) { return !known.contains(id); });
+    SelectAll(std::move(all));
+    if (!selected_.empty()) {
+        emit workspace_.StatusMessage(tr("%1 parts are selected.").arg(selected_.size()));
     }
 }
 
@@ -202,11 +237,27 @@ void BuildingController::BodySelected(const viewport::SelectionInfo& item) {
 
 bool BuildingController::Store(IfcDocument building, const QString& message) {
     bim::UpdateShapes(building);
-    return workspace_.Report(workspace_.session_.SetRecord(bim::kBuildingRecord, record_.Write(std::move(building))), message);
+    const bool isStored = workspace_.Report(workspace_.session_.SetRecord(bim::kBuildingRecord, record_.Write(std::move(building))), message);
+    if (showsTrial_) {
+        Draw(); // Nothing has changed.
+    }
+    return isStored;
 }
 
 BuildingForms BuildingController::Forms() {
-    BuildingForms::Host host{&workspace_, workspace_.FormulaEvaluator(), {}};
+    BuildingForms::Host host{&workspace_, workspace_.FormulaEvaluator()};
+    if (workspace_.viewport_) {
+        host.view = workspace_.viewport_;
+        host.show = [this](const IfcDocument* trial) {
+            if (!trial) {
+                Draw();
+                return;
+            }
+            parts_ = picture_.Draw(*trial, {hiddenLevels_, hiddenTrades_, false}); // To look for collisions takes too long here.
+            showsTrial_ = true;
+            workspace_.viewport_->SetColoredParts({parts_, selected_});
+        };
+    }
     const auto features = workspace_.session_.ListFeatures();
     for (const auto& sketch : viewport::CaptureSketches(workspace_.session_)) {
         BuildingForms::Sketch out;
@@ -232,8 +283,8 @@ BuildingForms BuildingController::Forms() {
 }
 
 std::string BuildingController::LevelInUse() const {
-    const auto part = record_.Building() ? record_.Building()->FindElement(selected_) : std::nullopt;
-    return part ? part->levelGlobalId : selected_;
+    const auto part = record_.Building() ? record_.Building()->FindElement(SelectedPart()) : std::nullopt;
+    return part ? part->levelGlobalId : SelectedPart();
 }
 
 void BuildingController::Run(const std::string& id) {
@@ -261,6 +312,7 @@ void BuildingController::Run(const std::string& id) {
     static const std::map<std::string, void (BuildingController::*)()> kCommands{
         {"bim.save", &BuildingController::Save},           {"bim.edit", &BuildingController::Edit},
         {"bim.copy", &BuildingController::Copy},           {"bim.delete", &BuildingController::Delete},
+        {"bim.move", &BuildingController::Move},           {"bim.plan", &BuildingController::ShowPlan},
         {"bim.show", &BuildingController::ShowWhat},       {"bim.collisions", &BuildingController::ShowCollisions},
         {"bim.check", &BuildingController::ShowChecks},    {"bim.schedules", &BuildingController::ShowSchedules},
         {"bim.stress", &BuildingController::CalculateStress}};
@@ -356,7 +408,7 @@ void BuildingController::Add(const std::string& command) {
             workspace_.Refuse(tr("Add a straight wall first."));
             return;
         }
-        id = selected_;
+        id = SelectedPart();
         isAdded = forms.AskOpening(building, id);
     } else if (const auto part = kParts.find(command); part != kParts.end()) {
         isAdded = (forms.*part->second)(building, LevelInUse(), id);
@@ -370,41 +422,72 @@ void BuildingController::Add(const std::string& command) {
     }
 }
 
+std::vector<std::string> BuildingController::PartsToChange() {
+    if (selected_.empty() || !record_.Building()->FindElement(selected_.front())) {
+        workspace_.Refuse(tr("Click a part of the building first."));
+        return {};
+    }
+    return selected_;
+}
+
 void BuildingController::Edit() {
     auto building = *record_.Building();
+    std::string id = SelectedPart();
+    const bool isLevel = building.FindLevel(id).has_value();
+    if (!isLevel && PartsToChange().empty()) {
+        return;
+    }
     auto forms = Forms();
-    std::string id = selected_;
-    if (id.empty()) {
-        workspace_.Refuse(tr("Click a part of the building first."));
-    } else if (building.FindLevel(id) ? forms.AskLevel(building, id) : forms.AskEdit(building, id)) {
+    if (isLevel ? forms.AskLevel(building, id) : selected_.size() > 1 ? forms.AskEditAll(building, selected_) : forms.AskEdit(building, id)) {
         Store(std::move(building), tr("Changed the building."));
+    }
+}
+
+void BuildingController::Move() {
+    auto building = *record_.Building();
+    if (const auto ids = PartsToChange(); !ids.empty() && Forms().AskMove(building, ids)) {
+        Store(std::move(building), tr("Moved it."));
     }
 }
 
 void BuildingController::Copy() {
     auto building = *record_.Building();
-    std::string id = selected_;
-    if (!building.FindElement(id)) {
-        workspace_.Refuse(tr("Click a part of the building first."));
-    } else if (Forms().AskCopy(building, id) && Store(std::move(building), tr("Copied the part."))) {
-        Select(id);
+    if (auto ids = PartsToChange(); !ids.empty() && Forms().AskCopy(building, ids) && Store(std::move(building), tr("Made %1 copies.").arg(ids.size()))) {
+        SelectAll(std::move(ids));
     }
 }
 
 void BuildingController::Delete() {
     auto building = *record_.Building();
-    if (const auto level = building.FindLevel(selected_)) {
-        const auto parts = std::count_if(building.Elements().begin(), building.Elements().end(), [&](const auto& each) { return each.levelGlobalId == selected_; });
+    if (const auto level = building.FindLevel(SelectedPart())) {
+        const auto parts = std::count_if(building.Elements().begin(), building.Elements().end(), [&](const auto& each) { return each.levelGlobalId == level->globalId; });
         if (parts > 0) {
             workspace_.Refuse(tr("%1 still has %2 parts. Delete them first, or move them to another level.").arg(QString::fromStdString(level->name)).arg(parts));
             return;
         }
-        building.RemoveLevel(selected_);
-    } else if (!building.RemoveElement(selected_)) {
-        workspace_.Refuse(tr("Click a part of the building first."));
-        return;
+        building.RemoveLevel(level->globalId);
+    } else {
+        const auto ids = PartsToChange();
+        if (ids.empty()) {
+            return;
+        }
+        for (const auto& id : ids) {
+            building.RemoveElement(id); // A door may be gone with its wall already.
+        }
     }
     Store(std::move(building), tr("Deleted it. Undo brings it back."));
+}
+
+void BuildingController::ShowPlan() {
+    auto level = record_.Building()->FindLevel(LevelInUse());
+    if (!level && !record_.Building()->Levels().empty()) {
+        level = record_.Building()->Levels().front();
+    }
+    if (!level || !workspace_.viewport_) {
+        workspace_.Refuse(tr("Add a level first."));
+    } else if (plan_.Toggle(*workspace_.viewport_, level->elevationMeters)) {
+        emit workspace_.StatusMessage(tr("Plan of %1. Plan View again goes back.").arg(QString::fromStdString(level->name)));
+    }
 }
 
 void BuildingController::ShowWhat() {

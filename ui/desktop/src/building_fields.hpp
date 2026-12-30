@@ -3,6 +3,7 @@
 
 #include "parameter_dialog.hpp"
 #include "spark3d/bim/ifc_document.hpp"
+#include "value_box.hpp"
 
 #include <QComboBox>
 #include <QLineEdit>
@@ -56,6 +57,19 @@ struct PlaceFields {
 
     ValueBox* x;
     ValueBox* y;
+};
+
+/// Whether the top of a wall has a height of its own or follows a level. Comes after the field "height" of the panel.
+class TopFields {
+public:
+    TopFields(ParameterDialog& panel, const bim::IfcDocument& building, const bim::IfcElement& old);
+    /// Gives the wall the height that is chosen.
+    bim::Result<std::string> Apply(bim::IfcDocument& made, const std::string& id) const;
+
+private:
+    std::vector<bim::IfcLevel> levels_;
+    QComboBox* upTo_ = nullptr;
+    ValueBox* gap_ = nullptr;
 };
 
 inline double Meters(const ValueBox* box) {

@@ -5484,26 +5484,26 @@ Open it with [Building](#openBuildingTabButton) in the Environments tab. The **B
 The building is drawn beside the bodies of the model but is not made of bodies, so commands such as Fillet or Combine do not work on it.
 
 1. Click **New Building**. Start with empty levels, or with an example.
-2. Add walls, and put doors and windows into them.
+2. Click **Plan View** and draw the walls, then put doors and windows into them.
 3. Add floors, columns, stairs and ducts.
 4. Click **Collisions** and **Check**.
 5. Click **Save Building As** for the drawings as PDF or for IFC.
 
 ### The Building panel {#building-panel}
 
-Click a part in the list or in the 3D view to select it. Clear the check mark of a level to hide it.
+Click a part in the list or in the 3D view to select it. Ctrl+click adds another part or takes it out again. Drag a window in the view to select all parts in it. Clear the check mark of a level to hide it.
 
 #### Edit {#buildingEdit icon=edit-feature}
 
-Changes the selected part or level. A double-click does the same.
+Changes the selected parts or the selected level. A double-click does the same.
 
 #### Copy {#buildingCopy icon=copy-object}
 
-Copies the selected part.
+Copies the selected parts.
 
 #### Delete {#buildingDelete icon=delete}
 
-Deletes the selected part, with the doors and windows in it. A level must be empty first.
+Deletes the selected parts, with the doors and windows in them. A level must be empty first.
 
 ### Start, open and save {#building-files}
 
@@ -5527,21 +5527,33 @@ The document itself is saved with [Save](#saveButton) as always.
 
 Adds a level at a height. Parts stand on their level.
 
+### Draw in the view {#building-drawing}
+
+**By clicking in the view** is the first choice under **Where** in the panels for walls, doors, windows, floors, columns, beams and ducts. The parts appear while you click. OK keeps them all as one step for Undo.
+
+- Clicks land on the level that the panel names. They snap to ends, corners, crossings and middles of what is there, and to lines straight on, at 45 degrees, or in line with another end. Other places are rounded, the finer the closer you zoom in.
+- **Next length** gives the next line an exact length. The click only says the direction.
+- Backspace takes back the last click. Esc ends a line, and pressed again it closes the panel.
+
+To change a part, select it and drag it. The marked ends of a wall, a beam, a duct or a pipe can be dragged too. Walls that were joined stay joined. A door or a window goes along its wall.
+
 ### Parts {#building-parts}
 
 #### Wall {#buildingWallButton bim.wall icon=building-wall}
 
-Adds a wall between two points, or a wall along each line of a sketch. So you can draw the plan as a sketch first.
+Adds walls from click to click, a wall between two typed points, or a wall along each line of a sketch.
+
+**Up to** ends the wall at a level instead of at a height of its own, for example 250 mm below it. When the level moves, the wall follows.
 
 Walls that meet are joined, at any angle. A wall that ends at the side of another one stops there.
 
 #### Door or Window {#openingButton bim.opening icon=building-opening}
 
-Cuts an opening into a wall and puts a door or a window into it. **From the start of the wall** says where. Every straight wall takes doors and windows, also a slanted one. They move with their wall.
+Cuts an opening into a wall and puts a door or a window into it, where you click or at a typed distance **from the start of the wall**. Every straight wall takes doors and windows, also a slanted one. They move with their wall.
 
 #### Floor, Roof or Room {#floorButton bim.floor icon=building-floor}
 
-Adds a floor, a flat roof or a room: a rectangle between two corners, or the outline of a sketch. Closed lines inside the outline become holes. Rooms are not solid. They are used for the list of rooms and for checks.
+Adds a floor, a flat roof or a room: a rectangle between two corners, an outline with any number of corners, or the outline of a sketch. A closed outline inside another one becomes a hole. Rooms are not solid. They are used for the list of rooms and for checks.
 
 #### Columns {#columnButton bim.column icon=building-column}
 
@@ -5565,13 +5577,23 @@ Adds a duct or a pipe between two points at a height above the level.
 
 Changes the place, the size, the name and the material of the selected part. For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall.
 
+When several parts are selected, it changes what they have in common: material, phase, and the thickness and height of walls.
+
+#### Move or Turn {#moveBuildingPartButton bim.move icon=building-move}
+
+Moves the selected parts by typed distances or by the way between two clicks, or turns them around their middle. **Keep joined walls joined** stretches the walls that end at a moved one.
+
 #### Copy Part {#copyBuildingPartButton bim.copy icon=copy-object}
 
-Copies the selected part to another place or to another level.
+Copies the selected parts to another place or to another level. **Copies** and **Rows** make several at once, each at the same distance from the one before.
 
 #### Delete Part {#deleteBuildingPartButton bim.delete icon=delete}
 
-Deletes the selected part or level.
+Deletes the selected parts or the selected level.
+
+#### Plan View {#buildingPlanButton bim.plan icon=building-plan}
+
+Shows the level of the selected part, or the selected level, straight from above and cut open 1.2 m above its floor. Click it again to go back to the view from before.
 
 #### Show {#showBuildingButton bim.show icon=building-show}
 

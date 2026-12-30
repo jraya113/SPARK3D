@@ -980,6 +980,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_mold_tests.cpp
         desktop_smart_edit_tests.cpp
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_view_tests.cpp>
         desktop_machining_tests.cpp
         desktop_press_pull_tests.cpp
         desktop_rocket_tests.cpp

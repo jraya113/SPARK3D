@@ -12,8 +12,13 @@
 
 class QWidget;
 
+namespace spark3d::viewport {
+class ViewportWidget;
+}
+
 namespace spark3d::ui::desktop {
 
+class BuildingClicks;
 class ParameterDialog;
 
 /// The panels that ask for a part of a building. Each one changes `building` and returns true when the user accepts
@@ -33,7 +38,10 @@ public:
     struct Host {
         QWidget* window = nullptr;
         ValueBox::Evaluator evaluate;
-        std::vector<Sketch> sketches; // Whose lines walls and floors can follow
+        std::vector<Sketch> sketches{}; // Whose lines walls and floors can follow
+        viewport::ViewportWidget* view = nullptr; // Where places can be clicked. May be null
+        /// Draws a building that is only tried out, or with null the real one again
+        std::function<void(const bim::IfcDocument*)> show{};
     };
 
     explicit BuildingForms(Host host) : host_(std::move(host)) {}
@@ -53,13 +61,20 @@ public:
     bool AskBeam(bim::IfcDocument& building, const std::string& level, std::string& id);
     bool AskStair(bim::IfcDocument& building, const std::string& level, std::string& id);
     bool AskDuct(bim::IfcDocument& building, const std::string& level, std::string& id);
+    // These are in building_change_forms.cpp.
     bool AskEdit(bim::IfcDocument& building, const std::string& id);
-    bool AskCopy(bim::IfcDocument& building, std::string& id);
+    /// What several parts can have in common
+    bool AskEditAll(bim::IfcDocument& building, const std::vector<std::string>& ids);
+    bool AskMove(bim::IfcDocument& building, const std::vector<std::string>& ids);
+    /// `ids` are the copies afterwards.
+    bool AskCopy(bim::IfcDocument& building, std::vector<std::string>& ids);
 
 private:
     using Make = std::function<bim::Result<std::string>(bim::IfcDocument&)>;
-    /// Tries `make` on a copy of the building each time the user accepts.
-    static bool Run(ParameterDialog& panel, bim::IfcDocument& building, std::string& id, const Make& make);
+    /// Tries `make` on a copy of the building after each change of the panel, and shows it. What the user clicks in the
+    /// view goes to the level that `level` names.
+    bool Run(ParameterDialog& panel, bim::IfcDocument& building, std::string& id, const Make& make, BuildingClicks* clicks = nullptr,
+             const std::function<std::string()>& level = {}) const;
     void Prepare(ParameterDialog& panel) const;
 
     Host host_;

@@ -1,6 +1,7 @@
 // The panels of the Building tab that add parts.
 #include "building_forms.hpp"
 
+#include "building_clicks.hpp"
 #include "building_fields.hpp"
 #include "spark3d/bim/authoring.hpp"
 #include "spark3d/bim/building_edit.hpp"
@@ -12,6 +13,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <optional>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
@@ -21,44 +25,107 @@ using bim::IfcElementType;
 using bim::Vec3;
 using Made = bim::Result<std::string>;
 
+namespace {
+
+/// How the user says where a part goes: by clicks in the view, when there is one, by typed places, or along a sketch
+class WayChoice {
+public:
+    WayChoice(ParameterDialog& panel, BuildingClicks& clicks, const QString& typed, const QStringList& sketches = {}) : clicks_(clicks) {
+        QStringList ways;
+        if (clicks.HasView()) {
+            ways << BuildingForms::Tr("By clicking in the view");
+        }
+        ways << typed;
+        box_ = panel.AddChoice(QStringLiteral("way"), BuildingForms::Tr("Where:"), ways + sketches);
+        panel.SetShown(box_, box_->count() > 1);
+    }
+    [[nodiscard]] bool IsClicked() const { return clicks_.HasView() && box_->currentIndex() == 0; }
+    [[nodiscard]] bool IsTyped() const { return Sketch() == -1; }
+    /// The number of the sketch. Below 0 for none
+    [[nodiscard]] int Sketch() const { return box_->currentIndex() - (clicks_.HasView() ? 2 : 1); }
+    [[nodiscard]] QComboBox* Box() const { return box_; }
+    /// Calls `show` now and after each other choice.
+    void OnChoice(ParameterDialog& panel, std::function<void()> show) const {
+        const auto all = [this, &panel, show = std::move(show)]() {
+            show();
+            if (!IsClicked()) {
+                panel.SetHint({});
+            }
+            clicks_.SetOn(IsClicked());
+        };
+        QObject::connect(box_, &QComboBox::currentIndexChanged, &panel, all);
+        all();
+    }
+
+private:
+    BuildingClicks& clicks_;
+    QComboBox* box_ = nullptr;
+};
+
+/// The length that the next clicked line gets
+ValueBox* AddNextLength(ParameterDialog& panel, BuildingClicks& clicks) {
+    auto* box = panel.AddLength(QStringLiteral("nextLength"), BuildingForms::Tr("Next length (0 is free):"), 0.0, 0.0, kFar);
+    clicks.SetLength([box]() { return Meters(box); });
+    return box;
+}
+
+Made NothingClicked() {
+    return Made::Failure(BuildingForms::Tr("Click in the view first.").toStdString());
+}
+
+} // namespace
+
 bool BuildingForms::AskWall(IfcDocument& building, const std::string& level, std::string& id) {
     ParameterDialog panel(Tr("Wall"), host_.window);
     Prepare(panel);
     const LevelChoice on(panel, "level", Tr("Level:"), building, level);
-    QStringList ways{Tr("Between two points")};
+    QStringList names;
     std::vector<const Sketch*> sketches;
     for (const auto& sketch : host_.sketches) {
         if (!sketch.lines.empty()) {
             sketches.push_back(&sketch);
-            ways << Tr("Along the lines of %1").arg(sketch.name);
+            names << Tr("Along the lines of %1").arg(sketch.name);
         }
     }
-    auto* way = panel.AddChoice(QStringLiteral("way"), Tr("Where:"), ways);
-    panel.SetShown(way, ways.size() > 1);
+    BuildingClicks clicks(host_.view, BuildingClicks::Kind::Chains, panel.Unit());
+    const WayChoice way(panel, clicks, Tr("Between two points"), names);
+    auto* next = AddNextLength(panel, clicks);
     const PlaceFields from(panel, QStringLiteral("from"), Tr("From X:"), Tr("From Y:"), {});
     const PlaceFields to(panel, QStringLiteral("to"), Tr("To X:"), Tr("To Y:"), {5.0, 0.0, 0.0});
     auto* thickness = panel.AddLength(QStringLiteral("thickness"), Tr("Thickness:"), 200.0, 11.0, 5000.0);
     auto* height = panel.AddLength(QStringLiteral("height"), Tr("Height:"), 2800.0, 101.0, 100000.0);
+    const TopFields top(panel, building, {});
     auto* material = panel.AddText(QStringLiteral("material"), Tr("Material:"), Tr("Masonry"));
-    const auto show = [&]() {
-        from.SetShown(panel, way->currentIndex() == 0);
-        to.SetShown(panel, way->currentIndex() == 0);
-    };
-    QObject::connect(way, &QComboBox::currentIndexChanged, &panel, show);
-    show();
-    return Run(panel, building, id, [&](IfcDocument& made) {
-        const int sketch = way->currentIndex() - 1;
-        const auto lines = sketch < 0 ? std::vector<Line>{{from.At(), to.At()}} : sketches[static_cast<std::size_t>(sketch)]->lines;
-        auto last = Made::Failure(Tr("This sketch has no lines that lie flat.").toStdString());
-        for (const auto& line : lines) {
-            last = BimAuthoring::AddWallBetween(made, bim::NewPartId(made, IfcElementType::Wall), bim::NewPartName(made, IfcElementType::Wall), on.Id(), line.from,
-                                                line.to, Meters(thickness), Meters(height), TextOf(material));
-            if (!last) {
-                break;
+    way.OnChoice(panel, [&]() {
+        panel.SetShown(next, way.IsClicked());
+        from.SetShown(panel, way.IsTyped());
+        to.SetShown(panel, way.IsTyped());
+    });
+    const auto linesOf = [&]() {
+        std::vector<Line> lines;
+        for (const auto& line : clicks.Lines()) {
+            for (std::size_t i = 1; i < line.size(); ++i) {
+                lines.push_back({line[i - 1], line[i]});
             }
         }
-        return last;
-    });
+        return lines;
+    };
+    return Run(
+        panel, building, id,
+        [&](IfcDocument& made) {
+            const auto lines = way.IsClicked() ? linesOf() : way.IsTyped() ? std::vector<Line>{{from.At(), to.At()}} : sketches[static_cast<std::size_t>(way.Sketch())]->lines;
+            auto last = way.IsClicked() ? NothingClicked() : Made::Failure(Tr("This sketch has no lines that lie flat.").toStdString());
+            for (const auto& line : lines) {
+                last = BimAuthoring::AddWallBetween(made, bim::NewPartId(made, IfcElementType::Wall), bim::NewPartName(made, IfcElementType::Wall), on.Id(), line.from,
+                                                    line.to, Meters(thickness), Meters(height), TextOf(material));
+                last = last ? top.Apply(made, last.value) : last;
+                if (!last) {
+                    break;
+                }
+            }
+            return last;
+        },
+        &clicks, [&]() { return on.Id(); });
 }
 
 bool BuildingForms::TakesOpenings(const bim::IfcElement& part) {
@@ -82,6 +149,8 @@ bool BuildingForms::AskOpening(IfcDocument& building, std::string& id) {
     ParameterDialog panel(Tr("Door or Window"), host_.window);
     Prepare(panel);
     auto* kind = panel.AddChoice(QStringLiteral("kind"), Tr("Kind:"), {Tr("Door"), Tr("Window")});
+    BuildingClicks clicks(host_.view, BuildingClicks::Kind::Walls, panel.Unit());
+    const WayChoice way(panel, clicks, Tr("At a distance in a wall"));
     auto* wall = panel.AddChoice(QStringLiteral("wall"), Tr("Wall:"), names);
     if (const auto chosen = std::find(walls.begin(), walls.end(), id); chosen != walls.end()) {
         wall->setCurrentIndex(static_cast<int>(chosen - walls.begin()));
@@ -96,11 +165,32 @@ bool BuildingForms::AskOpening(IfcDocument& building, std::string& id) {
         width->setValue(isDoor ? 900.0 : 1200.0);
         height->setValue(isDoor ? 2100.0 : 1200.0);
     });
-    return Run(panel, building, id, [&](IfcDocument& made) {
-        const auto type = kind->currentIndex() == 0 ? IfcElementType::Door : IfcElementType::Window;
-        return BimAuthoring::AddHostedOpening(made, walls[static_cast<std::size_t>(std::max(0, wall->currentIndex()))], bim::NewPartId(made, type), bim::NewPartName(made, type),
-                                              type, Meters(offset), Meters(sill), Meters(width), Meters(height));
+    way.OnChoice(panel, [&]() {
+        panel.SetShown(wall, way.IsTyped());
+        panel.SetShown(offset, way.IsTyped());
     });
+    return Run(
+        panel, building, id,
+        [&](IfcDocument& made) {
+            const auto type = kind->currentIndex() == 0 ? IfcElementType::Door : IfcElementType::Window;
+            const auto put = [&](const std::string& into, double start) {
+                return BimAuthoring::AddHostedOpening(made, into, bim::NewPartId(made, type), bim::NewPartName(made, type), type, start, Meters(sill), Meters(width), Meters(height));
+            };
+            if (way.IsTyped()) {
+                return put(walls[static_cast<std::size_t>(std::max(0, wall->currentIndex()))], Meters(offset));
+            }
+            auto last = NothingClicked();
+            for (const auto& place : clicks.Walls()) {
+                const auto line = bim::FormOf(*made.FindElement(place.wall))->line;
+                const double room = std::hypot(line[1].x - line[0].x, line[1].y - line[0].y) - Meters(width);
+                last = put(place.wall, std::clamp(place.along - Meters(width) / 2.0, 0.0, std::max(0.0, room)));
+                if (!last) {
+                    break;
+                }
+            }
+            return last;
+        },
+        &clicks);
 }
 
 bool BuildingForms::AskFloor(IfcDocument& building, const std::string& level, std::string& id) {
@@ -108,16 +198,17 @@ bool BuildingForms::AskFloor(IfcDocument& building, const std::string& level, st
     Prepare(panel);
     auto* kind = panel.AddChoice(QStringLiteral("kind"), Tr("Kind:"), {Tr("Floor"), Tr("Flat roof"), Tr("Room")});
     const LevelChoice on(panel, "level", Tr("Level:"), building, level);
-    QStringList ways{Tr("From corner to corner")};
+    QStringList names;
     std::vector<const Sketch*> sketches;
     for (const auto& sketch : host_.sketches) {
         if (!sketch.outline.empty()) {
             sketches.push_back(&sketch);
-            ways << Tr("The outline of %1").arg(sketch.name);
+            names << Tr("The outline of %1").arg(sketch.name);
         }
     }
-    auto* way = panel.AddChoice(QStringLiteral("way"), Tr("Where:"), ways);
-    panel.SetShown(way, ways.size() > 1);
+    BuildingClicks clicks(host_.view, BuildingClicks::Kind::Outlines, panel.Unit());
+    const WayChoice way(panel, clicks, Tr("From corner to corner"), names);
+    auto* next = AddNextLength(panel, clicks);
     const PlaceFields from(panel, QStringLiteral("from"), Tr("From X:"), Tr("From Y:"), {});
     const PlaceFields to(panel, QStringLiteral("to"), Tr("To X:"), Tr("To Y:"), {5.0, 4.0, 0.0});
     auto* thickness = panel.AddLength(QStringLiteral("thickness"), Tr("Thickness:"), 250.0, 11.0, 10000.0);
@@ -128,20 +219,21 @@ bool BuildingForms::AskFloor(IfcDocument& building, const std::string& level, st
         panel.SetShown(thickness, !isRoom);
         panel.SetShown(material, !isRoom);
         panel.SetShown(height, isRoom);
-        from.SetShown(panel, way->currentIndex() == 0);
-        to.SetShown(panel, way->currentIndex() == 0);
+        panel.SetShown(next, way.IsClicked());
+        from.SetShown(panel, way.IsTyped());
+        to.SetShown(panel, way.IsTyped());
     };
     QObject::connect(kind, &QComboBox::currentIndexChanged, &panel, show);
-    QObject::connect(way, &QComboBox::currentIndexChanged, &panel, show);
-    show();
-    return Run(panel, building, id, [&](IfcDocument& made) {
+    way.OnChoice(panel, show);
+    const auto make = [&](IfcDocument& made) {
         const auto type = kind->currentIndex() == 0 ? IfcElementType::Slab : kind->currentIndex() == 1 ? IfcElementType::Roof : IfcElementType::Space;
         const auto part = bim::NewPartId(made, type);
         const auto name = bim::NewPartName(made, type);
-        if (const int sketch = way->currentIndex() - 1; sketch >= 0) {
+        if (!way.IsTyped()) {
             const bool isRoom = type == IfcElementType::Space;
-            return BimAuthoring::AddOutline(made, part, name, on.Id(), type, sketches[static_cast<std::size_t>(sketch)]->outline, Meters(isRoom ? height : thickness),
-                                            isRoom ? std::string() : TextOf(material));
+            const auto outline = way.IsClicked() ? clicks.Lines() : sketches[static_cast<std::size_t>(way.Sketch())]->outline;
+            return outline.empty() ? NothingClicked()
+                                   : BimAuthoring::AddOutline(made, part, name, on.Id(), type, outline, Meters(isRoom ? height : thickness), isRoom ? std::string() : TextOf(material));
         }
         const Vec3 a = from.At();
         const Vec3 b = to.At();
@@ -156,7 +248,8 @@ bool BuildingForms::AskFloor(IfcDocument& building, const std::string& level, st
             return BimAuthoring::AddRoof(made, part, name, on.Id(), minX, minY, maxX, maxY, Meters(thickness), TextOf(material));
         }
         return BimAuthoring::AddRoomSpace(made, part, name, on.Id(), minX, minY, maxX, maxY, Meters(height));
-    });
+    };
+    return Run(panel, building, id, make, &clicks, [&]() { return on.Id(); });
 }
 
 bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, std::string& id) {
@@ -167,6 +260,8 @@ bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, s
     LevelChoice up(panel, "topLevel", Tr("Up to level:"), building, level);
     on.Box()->setCurrentIndex(std::max(0, std::min(on.Box()->currentIndex(), on.Box()->count() - 2))); // Nothing goes up from the last one.
     up.Select(on.Box()->currentIndex() + 1);
+    BuildingClicks clicks(host_.view, BuildingClicks::Kind::Points, panel.Unit());
+    const WayChoice way(panel, clicks, Tr("Typed"));
     const PlaceFields at(panel, QStringLiteral("at"), Tr("Middle X:"), Tr("Middle Y:"), {});
     auto* size = panel.AddLength(QStringLiteral("size"), Tr("Side:"), 300.0, 20.0, 20000.0);
     auto* thickness = panel.AddLength(QStringLiteral("thickness"), Tr("Thickness:"), 500.0, 20.0, 20000.0);
@@ -188,26 +283,30 @@ bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, s
     });
     QObject::connect(countX, &QSpinBox::valueChanged, &panel, show);
     QObject::connect(countY, &QSpinBox::valueChanged, &panel, show);
-    show();
-    return Run(panel, building, id, [&](IfcDocument& made) {
-        auto last = Made::Failure({});
-        for (int i = 0; i < countX->value(); ++i) {
-            for (int j = 0; j < countY->value(); ++j) {
-                const double x = at.At().x + i * Meters(spacingX);
-                const double y = at.At().y + j * Meters(spacingY);
-                const auto type = kind->currentIndex() == 0 ? IfcElementType::Column : IfcElementType::Footing;
-                const auto part = bim::NewPartId(made, type);
-                const auto name = bim::NewPartName(made, type);
-                last = type == IfcElementType::Column
-                           ? BimAuthoring::AddStructuralColumn(made, part, name, on.Id(), up.Id(), x, y, Meters(size), TextOf(material))
-                           : BimAuthoring::AddFooting(made, part, name, on.Id(), x, y, Meters(size), Meters(size), Meters(thickness), TextOf(material));
+    way.OnChoice(panel, [&]() {
+        at.SetShown(panel, way.IsTyped());
+        show();
+    });
+    const auto put = [&](IfcDocument& made, double x, double y) {
+        const auto type = kind->currentIndex() == 0 ? IfcElementType::Column : IfcElementType::Footing;
+        const auto part = bim::NewPartId(made, type);
+        const auto name = bim::NewPartName(made, type);
+        return type == IfcElementType::Column ? BimAuthoring::AddStructuralColumn(made, part, name, on.Id(), up.Id(), x, y, Meters(size), TextOf(material))
+                                              : BimAuthoring::AddFooting(made, part, name, on.Id(), x, y, Meters(size), Meters(size), Meters(thickness), TextOf(material));
+    };
+    const auto make = [&](IfcDocument& made) {
+        auto last = NothingClicked();
+        for (const auto& first : way.IsClicked() ? clicks.Points() : std::vector{at.At()}) {
+            for (int i = 0; i < countX->value() * countY->value(); ++i) {
+                last = put(made, first.x + (i / countY->value()) * Meters(spacingX), first.y + (i % countY->value()) * Meters(spacingY));
                 if (!last) {
                     return last;
                 }
             }
         }
         return last;
-    });
+    };
+    return Run(panel, building, id, make, &clicks, [&]() { return on.Id(); });
 }
 
 bool BuildingForms::AskBeam(IfcDocument& building, const std::string& level, std::string& id) {
@@ -217,19 +316,40 @@ bool BuildingForms::AskBeam(IfcDocument& building, const std::string& level, std
     if (on.Box()->currentIndex() == 0) {
         on.Select(1);
     }
+    BuildingClicks clicks(host_.view, BuildingClicks::Kind::Pairs, panel.Unit());
+    const WayChoice way(panel, clicks, Tr("Between two points"));
+    auto* next = AddNextLength(panel, clicks);
     const PlaceFields from(panel, QStringLiteral("from"), Tr("From X:"), Tr("From Y:"), {});
     const PlaceFields to(panel, QStringLiteral("to"), Tr("To X:"), Tr("To Y:"), {6.0, 0.0, 0.0});
     auto* width = panel.AddLength(QStringLiteral("width"), Tr("Width:"), 250.0, 10.0, 10000.0);
     auto* depth = panel.AddLength(QStringLiteral("depth"), Tr("Height:"), 400.0, 10.0, 10000.0);
     auto* below = panel.AddLength(QStringLiteral("below"), Tr("Top below the level:"), 250.0, -kFar, kFar);
     auto* material = panel.AddText(QStringLiteral("material"), Tr("Material:"), Tr("Concrete"));
-    return Run(panel, building, id, [&](IfcDocument& made) {
-        if (std::hypot(to.At().x - from.At().x, to.At().y - from.At().y) < 0.05) {
-            return Made::Failure(Tr("The two ends are at the same place.").toStdString());
-        }
-        return BimAuthoring::AddStructuralBeam(made, bim::NewPartId(made, IfcElementType::Beam), bim::NewPartName(made, IfcElementType::Beam), on.Id(), from.At(), to.At(),
-                                               Meters(width), Meters(depth), Meters(below), TextOf(material));
+    way.OnChoice(panel, [&]() {
+        panel.SetShown(next, way.IsClicked());
+        from.SetShown(panel, way.IsTyped());
+        to.SetShown(panel, way.IsTyped());
     });
+    // Beams are drawn in the plan of the level they stand on, where the columns and walls below them are.
+    const auto plan = [&]() {
+        const int above = on.Box()->currentIndex();
+        return above > 0 ? building.Levels()[static_cast<std::size_t>(above - 1)].globalId : on.Id();
+    };
+    const auto make = [&](IfcDocument& made) {
+        auto last = NothingClicked();
+        for (const auto& line : way.IsClicked() ? clicks.Lines() : std::vector<std::vector<Vec3>>{{from.At(), to.At()}}) {
+            if (std::hypot(line[1].x - line[0].x, line[1].y - line[0].y) < 0.05) {
+                return Made::Failure(Tr("The two ends are at the same place.").toStdString());
+            }
+            last = BimAuthoring::AddStructuralBeam(made, bim::NewPartId(made, IfcElementType::Beam), bim::NewPartName(made, IfcElementType::Beam), on.Id(), line[0], line[1],
+                                                   Meters(width), Meters(depth), Meters(below), TextOf(material));
+            if (!last) {
+                break;
+            }
+        }
+        return last;
+    };
+    return Run(panel, building, id, make, &clicks, plan);
 }
 
 bool BuildingForms::AskStair(IfcDocument& building, const std::string& level, std::string& id) {
@@ -255,6 +375,9 @@ bool BuildingForms::AskDuct(IfcDocument& building, const std::string& level, std
     Prepare(panel);
     auto* kind = panel.AddChoice(QStringLiteral("kind"), Tr("Kind:"), {Tr("Duct"), Tr("Pipe")});
     const LevelChoice on(panel, "level", Tr("Level:"), building, level);
+    BuildingClicks clicks(host_.view, BuildingClicks::Kind::Chains, panel.Unit());
+    const WayChoice way(panel, clicks, Tr("Between two points"));
+    auto* next = AddNextLength(panel, clicks);
     const PlaceFields from(panel, QStringLiteral("from"), Tr("From X:"), Tr("From Y:"), {});
     const PlaceFields to(panel, QStringLiteral("to"), Tr("To X:"), Tr("To Y:"), {5.0, 0.0, 0.0});
     auto* above = panel.AddLength(QStringLiteral("above"), Tr("Middle above the floor:"), 2500.0, -kFar, kFar);
@@ -266,15 +389,29 @@ bool BuildingForms::AskDuct(IfcDocument& building, const std::string& level, std
         height->setValue(index == 0 ? 250.0 : 60.0);
         material->setText(index == 0 ? Tr("Galvanized steel") : Tr("Copper"));
     });
-    return Run(panel, building, id, [&](IfcDocument& made) {
+    way.OnChoice(panel, [&]() {
+        panel.SetShown(next, way.IsClicked());
+        from.SetShown(panel, way.IsTyped());
+        to.SetShown(panel, way.IsTyped());
+    });
+    const auto make = [&](IfcDocument& made) {
         const auto type = kind->currentIndex() == 0 ? IfcElementType::Duct : IfcElementType::Pipe;
         const auto floor = made.FindLevel(on.Id());
         const double z = (floor ? floor->elevationMeters : 0.0) + Meters(above);
-        const Vec3 a{from.At().x, from.At().y, z};
-        const Vec3 b{to.At().x, to.At().y, z};
-        const auto run = BimAuthoring::AddMepRun(made, bim::NewPartId(made, type), on.Id(), type, {a, b}, Meters(width), Meters(height), TextOf(material));
-        return run && !run.value.empty() ? Made::Success(run.value.front()) : Made::Failure(run.error);
-    });
+        auto last = NothingClicked();
+        for (auto line : way.IsClicked() ? clicks.Lines() : std::vector<std::vector<Vec3>>{{from.At(), to.At()}}) {
+            for (auto& point : line) {
+                point.z = z;
+            }
+            const auto run = BimAuthoring::AddMepRun(made, bim::NewPartId(made, type), on.Id(), type, line, Meters(width), Meters(height), TextOf(material));
+            if (!run || run.value.empty()) {
+                return Made::Failure(run.error);
+            }
+            last = Made::Success(run.value.front());
+        }
+        return last;
+    };
+    return Run(panel, building, id, make, &clicks, [&]() { return on.Id(); });
 }
 
 } // namespace spark3d::ui::desktop

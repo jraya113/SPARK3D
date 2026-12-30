@@ -330,6 +330,8 @@ void CommandRegistry::RegisterDefaults() {
         {"bim.edit", "Edit Part of Building", "building-edit", "", false, false, InRibbonOnly},
         {"bim.copy", "Copy Part of Building", "building-copy", "", false, false, InRibbonOnly},
         {"bim.delete", "Delete Part of Building", "delete", "", false, false, InRibbonOnly},
+        {"bim.move", "Move or Turn Part of Building", "building-move", "", false, false, InRibbonOnly},
+        {"bim.plan", "Plan View of Building", "building-plan", "", false, false, InRibbonOnly},
         {"bim.show", "Show Parts of Building", "building-show", "", false, false, InRibbonOnly},
         {"bim.collisions", "Collisions", "building-collisions", "", false, false, InRibbonOnly},
         {"bim.schedules", "Schedules", "building-schedules", "", false, false, InRibbonOnly},

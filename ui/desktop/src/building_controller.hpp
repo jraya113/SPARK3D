@@ -3,6 +3,7 @@
 #include "building_forms.hpp"
 #include "building_picture.hpp"
 #include "building_record.hpp"
+#include "building_view.hpp"
 #include "spark3d/bim/ifc_document.hpp"
 #include "spark3d/services/mcp/mcp_server.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
@@ -48,9 +49,13 @@ public:
     [[nodiscard]] int Index() const { return index_; }
     /// Null when the document has none.
     [[nodiscard]] const bim::IfcDocument* Building();
-    [[nodiscard]] const std::string& SelectedPart() const { return selected_; }
+    /// The last one of the selected parts, or the selected level
+    [[nodiscard]] std::string SelectedPart() const { return selected_.empty() ? std::string() : selected_.back(); }
+    [[nodiscard]] const std::vector<std::string>& SelectedParts() const { return selected_; }
     /// A part or a level. Empty selects nothing.
-    void Select(const std::string& id);
+    void Select(const std::string& id) { SelectAll(id.empty() ? std::vector<std::string>{} : std::vector{id}); }
+    /// Parts, or one level
+    void SelectAll(std::vector<std::string> ids);
     /// Reads the building of the document again and draws it.
     void Refresh();
 
@@ -72,7 +77,9 @@ private:
     void Read();
     void Draw();
     void ShowInView();
-    void ClickedInView(const std::string& id);
+    void ConnectView();
+    void ClickedInView(const std::string& id, bool add);
+    void DraggedWindow(const std::vector<std::string>& ids, bool add);
     void BodySelected(const viewport::SelectionInfo& item);
     /// Joins the walls and gives the document this building, as one undo step.
     bool Store(bim::IfcDocument building, const QString& message);
@@ -84,10 +91,14 @@ private:
     void Open();
     void Save();
     void Add(const std::string& command);
+    /// The selected parts. Tells the user when there are none.
+    [[nodiscard]] std::vector<std::string> PartsToChange();
     void Edit();
+    void Move();
     void Copy();
     void Delete();
     void ShowWhat();
+    void ShowPlan();
     // These are in building_results.cpp.
     void ShowCollisions();
     void ShowChecks();
@@ -103,7 +114,10 @@ private:
     bool isShown_ = true; // False when the panel and the picture are behind
     BuildingPicture picture_;
     std::shared_ptr<const viewport::ColoredPartList> parts_;
-    std::string selected_;
+    bool showsTrial_ = false; // The picture is of a building that a panel tries out.
+    std::vector<std::string> selected_;
+    BuildingDrag* drag_ = nullptr;
+    BuildingPlan plan_;
     std::set<std::string> hiddenLevels_;
     std::set<bim::IfcDiscipline> hiddenTrades_;
     bool showsCollisions_ = true;

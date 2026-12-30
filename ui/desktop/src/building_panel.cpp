@@ -53,13 +53,14 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent) {
     tree_->setObjectName(QStringLiteral("buildingTree"));
     tree_->setHeaderHidden(true);
     tree_->setExpandsOnDoubleClick(false);
+    tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     layout->addWidget(tree_, 1);
 
     connect(edit_, &QToolButton::clicked, this, &BuildingPanel::EditWanted);
     connect(copy_, &QToolButton::clicked, this, &BuildingPanel::CopyWanted);
     connect(remove_, &QToolButton::clicked, this, &BuildingPanel::DeleteWanted);
     connect(tree_, &QTreeWidget::itemDoubleClicked, this, &BuildingPanel::EditWanted);
-    connect(tree_, &QTreeWidget::currentItemChanged, this, [this]() {
+    connect(tree_, &QTreeWidget::itemSelectionChanged, this, [this]() {
         UpdateButtons();
         emit Selected(Current());
     });
@@ -94,7 +95,7 @@ void BuildingPanel::ShowLevels(const bim::IfcDocument& building) {
 }
 
 void BuildingPanel::Show(const bim::IfcDocument* building, const std::set<std::string>& hiddenLevels) {
-    const std::string before = Current();
+    const auto before = Current();
     const QSignalBlocker quiet(tree_);
     empty_->setVisible(!building);
     tree_->setVisible(building != nullptr);
@@ -158,19 +159,29 @@ QTreeWidgetItem* BuildingPanel::ItemOf(const std::string& id) const {
     return level == levels_.end() ? nullptr : tree_->topLevelItem(static_cast<int>(level - levels_.begin()));
 }
 
-void BuildingPanel::Select(const std::string& id) {
+void BuildingPanel::Select(const std::vector<std::string>& ids) {
     const QSignalBlocker quiet(tree_);
-    auto* found = ItemOf(id);
-    tree_->setCurrentItem(found);
-    if (found) {
-        tree_->scrollToItem(found);
+    tree_->clearSelection();
+    tree_->setCurrentItem(ids.empty() ? nullptr : ItemOf(ids.back()), 0, QItemSelectionModel::NoUpdate);
+    for (const auto& id : ids) {
+        if (auto* item = ItemOf(id)) {
+            item->setSelected(true);
+        }
+    }
+    if (auto* last = tree_->currentItem()) {
+        tree_->scrollToItem(last);
     }
     UpdateButtons();
 }
 
-std::string BuildingPanel::Current() const {
-    const auto* item = tree_->currentItem();
-    return item ? item->data(0, kId).toString().toStdString() : std::string();
+std::vector<std::string> BuildingPanel::Current() const {
+    std::vector<std::string> ids;
+    for (const auto* item : tree_->selectedItems()) {
+        if (const auto id = item->data(0, kId).toString(); !id.isEmpty()) {
+            ids.push_back(id.toStdString());
+        }
+    }
+    return ids;
 }
 
 void BuildingPanel::resizeEvent(QResizeEvent* event) {
@@ -181,11 +192,13 @@ void BuildingPanel::resizeEvent(QResizeEvent* event) {
 }
 
 void BuildingPanel::UpdateButtons() {
-    const auto* item = tree_->currentItem();
-    const bool has = item && !item->data(0, kId).toString().isEmpty();
+    const auto items = tree_->selectedItems();
+    const auto isPart = [](const QTreeWidgetItem* item) { return !item->data(0, kId).toString().isEmpty() && !item->data(0, kIsLevel).toBool(); };
+    const bool hasParts = std::any_of(items.begin(), items.end(), isPart);
+    const bool has = hasParts || std::any_of(items.begin(), items.end(), [](const auto* item) { return item->data(0, kIsLevel).toBool(); });
     edit_->setEnabled(has);
     remove_->setEnabled(has);
-    copy_->setEnabled(has && !item->data(0, kIsLevel).toBool());
+    copy_->setEnabled(hasParts);
 }
 
 } // namespace spark3d::ui::desktop
