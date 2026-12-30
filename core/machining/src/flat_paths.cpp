@@ -303,6 +303,12 @@ FlatPaths FlatPlanner::Run() {
 
 } // namespace
 
+double GapFor(double gap, const FlatProcess& process, MachineKind kind) noexcept {
+    constexpr double kStays = 1.0;
+    const double width = process.Width(kind);
+    return gap < width ? width + kStays : gap;
+}
+
 std::string ProblemOf(const FlatProcess& process, const Machine& machine, const Sheet& sheet) {
     const auto good = [](double value) { return std::isfinite(value) && value > 0.0; };
     const auto notNegative = [](double value) { return std::isfinite(value) && value >= 0.0; };

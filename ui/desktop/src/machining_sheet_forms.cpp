@@ -122,6 +122,26 @@ bool MachiningForms::Ask(machining::FlatSetup& setup, bool isNew) {
     auto* gap = panel.AddLength(QStringLiteral("gap"), Tr("Between the parts:"), setup.sheet.gap, 0.0, 1.0e4);
     auto* most = panel.AddCount(QStringLiteral("mostSheets"), Tr("Sheets at most:"), setup.sheet.most, 1, 500);
 
+    // How the sheet is cut with the chosen kind of machine
+    const auto processNow = [&]() {
+        auto process = setup.process;
+        if (const auto chosen = static_cast<MachineKind>(kind->currentIndex()); chosen != setup.machine.kind) {
+            process.kerf = chosen == MachineKind::Plasma ? 1.5 : 0.2;
+        }
+        return process;
+    };
+    const auto widen = [&]() {
+        if (const double fits = machining::GapFor(gap->value(), processNow(), static_cast<MachineKind>(kind->currentIndex())); fits > gap->value()) {
+            gap->setValue(fits);
+        }
+    };
+    widen();
+    QObject::connect(kind, &QComboBox::currentIndexChanged, &panel, widen);
+    panel.SetCheck([&]() {
+        const double width = processNow().Width(static_cast<MachineKind>(kind->currentIndex()));
+        return gap->value() < width ? Tr("The gap between the parts must be at least as wide as the cut.") : QString();
+    });
+
     std::vector<std::string> bodies;
     const auto follow = [&](bool first) {
         const auto now = parts->Ids(viewport::SelectionKind::Body);
@@ -150,8 +170,8 @@ bool MachiningForms::Ask(machining::FlatSetup& setup, bool isNew) {
     setup.items = table->Items();
     setup.name = name->text().trimmed().toStdString();
     if (const auto chosen = static_cast<MachineKind>(kind->currentIndex()); chosen != setup.machine.kind) {
+        setup.process = processNow();
         setup.machine = machining::UsualMachine(chosen, setup.machine.controller);
-        setup.process.kerf = chosen == MachineKind::Plasma ? 1.5 : 0.2;
     }
     setup.sheet = {width->value(), depth->value(), thickness->value(), margin->value(), gap->value(), most->value()};
     return true;
@@ -237,6 +257,7 @@ bool MachiningForms::AskCutting(machining::FlatSetup& setup) {
         for (const auto& each : take) {
             each();
         }
+        changed.sheet.gap = machining::GapFor(setup.sheet.gap, changed.process, changed.machine.kind);
         return QString::fromStdString(machining::ProblemOf(changed.process, changed.machine, changed.sheet));
     });
     if (!panel.Run()) {

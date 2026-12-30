@@ -190,6 +190,32 @@ TEST_F(DesktopMachiningTest, PopularMachineFillsInTheRest) {
     EXPECT_NEAR(Plan().mill[0].machine.travel.z, 100.0, 1e-9);
 }
 
+TEST_F(DesktopMachiningTest, GapBetweenThePartsFitsTheCutter) {
+    Select(AddBox(40, 30, 3));
+    ClickAndUse(QStringLiteral("cutSheetsButton"), [&](QDialog& panel) {
+        auto* gap = panel.findChild<QDoubleSpinBox*>(QStringLiteral("gap"));
+        auto* kind = panel.findChild<QComboBox*>(QStringLiteral("kind"));
+        kind->setCurrentIndex(static_cast<int>(MachineKind::Laser));
+        gap->setValue(2.0);
+        kind->setCurrentIndex(static_cast<int>(MachineKind::Plasma));
+        EXPECT_NEAR(gap->value(), 2.0, 1e-9) << "wide enough for a torch";
+        kind->setCurrentIndex(static_cast<int>(MachineKind::Mill));
+        EXPECT_NEAR(gap->value(), 7.0, 1e-9) << "for a cutter of 6 mm";
+        Accept(panel, {});
+    });
+    ASSERT_EQ(refusal, "");
+    auto plan = Plan();
+    ASSERT_EQ(plan.flat.size(), 1U) << status;
+    EXPECT_NEAR(plan.flat[0].sheet.gap, 7.0, 1e-9);
+
+    ClickAndAccept(QStringLiteral("cuttingButton"), {{"diameter", 8}});
+    ASSERT_EQ(refusal, "");
+    EXPECT_NEAR(Plan().flat[0].sheet.gap, 9.0, 1e-9);
+    EXPECT_NE(status.find("widened"), std::string::npos) << status;
+    ClickAndAccept(QStringLiteral("cuttingButton"), {{"diameter", 3}});
+    EXPECT_NEAR(Plan().flat[0].sheet.gap, 9.0, 1e-9) << "stays as it is";
+}
+
 TEST_F(DesktopMachiningTest, ToolTableIsCheckedAndRemembered) {
     AddMilledBox();
     ClickAndUse(QStringLiteral("toolTableButton"), [](QDialog& dialog) {

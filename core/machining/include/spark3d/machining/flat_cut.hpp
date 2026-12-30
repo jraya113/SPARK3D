@@ -38,6 +38,10 @@ struct FlatProcess {
 
 [[nodiscard]] std::string ProblemOf(const FlatProcess& process, const Machine& machine, const Sheet& sheet);
 
+/// The gap between the parts, or a wider one when the cut does not fit into it. Some material then stays between the
+/// cuts of two parts.
+[[nodiscard]] double GapFor(double gap, const FlatProcess& process, MachineKind kind) noexcept;
+
 struct FlatPaths {
     std::vector<Motion> motions; // The top of the sheet is at height 0
     std::vector<std::string> notes;

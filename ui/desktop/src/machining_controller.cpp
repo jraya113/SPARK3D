@@ -349,9 +349,11 @@ void MachiningController::EditCutting() {
     }
     auto plan = Plan();
     auto& setup = plan.flat[static_cast<std::size_t>(row.setup)];
+    const double gap = setup.sheet.gap;
     if (Forms().AskCutting(setup)) {
         Remember(nullptr, &setup);
-        Store(plan, tr("Changed how the sheet is cut."));
+        Store(plan, setup.sheet.gap > gap ? tr("Changed how the sheet is cut, and widened the gap between the parts to fit the cut.")
+                                          : tr("Changed how the sheet is cut."));
     }
 }
 
