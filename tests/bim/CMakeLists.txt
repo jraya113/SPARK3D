@@ -33,6 +33,7 @@ add_executable(spark3d_bim_tests
     bim_phase13_tests.cpp
     bim_priorities_tests.cpp
     bim_detailing_tests.cpp
+    bim_ifc_exchange_tests.cpp
 )
 
 target_link_libraries(spark3d_bim_tests

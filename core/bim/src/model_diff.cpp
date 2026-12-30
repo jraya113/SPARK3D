@@ -1,4 +1,5 @@
 #include "spark3d/bim/model_diff.hpp"
+#include "spark3d/bim/element_shape.hpp"
 
 #include <cmath>
 #include <iomanip>
@@ -40,7 +41,7 @@ ModelDiffReport BimModelDiff::Compare(
     for (const auto& [gid, revEl] : revMap) {
         auto it = baseMap.find(gid);
         if (it == baseMap.end()) {
-            const double vol = revEl->bounds.Volume();
+            const double vol = SolidVolume(*revEl);
             report.entries.push_back({DiffKind::Added, gid, revEl->name,
                                       std::string("Added ") + ToIfcEntityName(revEl->type), vol});
             ++report.addedCount;
@@ -61,7 +62,7 @@ ModelDiffReport BimModelDiff::Compare(
                 if (i > 0) sum << ", ";
                 sum << changes[i];
             }
-            const double dVol = revEl->bounds.Volume() - baseEl->bounds.Volume();
+            const double dVol = SolidVolume(*revEl) - SolidVolume(*baseEl);
             report.entries.push_back({DiffKind::Modified, gid, revEl->name, sum.str(), dVol});
             ++report.modifiedCount;
             report.deltaTotalVolumeM3 += dVol;
@@ -70,7 +71,7 @@ ModelDiffReport BimModelDiff::Compare(
 
     for (const auto& [gid, baseEl] : baseMap) {
         if (revMap.find(gid) == revMap.end()) {
-            const double dVol = -baseEl->bounds.Volume();
+            const double dVol = -SolidVolume(*baseEl);
             report.entries.push_back({DiffKind::Removed, gid, baseEl->name,
                                       std::string("Removed ") + ToIfcEntityName(baseEl->type), dVol});
             ++report.removedCount;

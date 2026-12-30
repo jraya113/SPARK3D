@@ -1,4 +1,5 @@
 #include "spark3d/bim/code_compliance.hpp"
+#include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/bim_constraints.hpp"
 
 #include <algorithm>
@@ -103,7 +104,7 @@ std::vector<SteelTonnageRow> BimCodeCompliance::ComputeSteelTonnage(const IfcDoc
         auto& row = byLvl[lname];
         row.levelName = lname;
         ++row.memberCount;
-        const double vol = el.bounds.Volume();
+        const double vol = SolidVolume(el);
         row.volumeM3 += vol;
         row.massKg += vol * kSteelDensityKgM3;
         row.metricTons = row.massKg / 1000.0;
@@ -123,7 +124,7 @@ std::vector<ConcretePourRow> BimCodeCompliance::ComputeConcretePourByLevel(const
         const std::string lname = lvl ? lvl->name : "Unassigned";
         auto& row = byLvl[lname];
         row.levelName = lname;
-        row.volumeM3 += el.bounds.Volume();
+        row.volumeM3 += SolidVolume(el);
         row.volumeYd3 = row.volumeM3 * kM3ToYd3;
         row.truckloads10Yd3 = static_cast<int>(std::ceil(row.volumeYd3 / 10.0));
     }

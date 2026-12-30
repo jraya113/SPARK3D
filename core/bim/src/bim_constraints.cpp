@@ -1,4 +1,5 @@
 #include "spark3d/bim/bim_constraints.hpp"
+#include "spark3d/bim/element_shape.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -152,11 +153,13 @@ std::string BimConstraints::MirrorElement(
         const double x1 = 2.0 * planeCoord - src->bounds.min.x;
         m.bounds.min.x = std::min(x0, x1);
         m.bounds.max.x = std::max(x0, x1);
+        MirrorShape(m, false);
     } else if (axis == 'y' || axis == 'Y') {
         const double y0 = 2.0 * planeCoord - src->bounds.max.y;
         const double y1 = 2.0 * planeCoord - src->bounds.min.y;
         m.bounds.min.y = std::min(y0, y1);
         m.bounds.max.y = std::max(y0, y1);
+        MirrorShape(m, true);
     } else {
         return {};
     }
@@ -171,7 +174,7 @@ std::vector<MaterialCarbonRow> BimConstraints::ComputeMaterialCarbonTakeoff(cons
         const std::string mat = el.materialName.empty() ? "Unspecified" : el.materialName;
         auto& row = agg[mat];
         row.materialName = mat;
-        const double vol = el.bounds.Volume();
+        const double vol = SolidVolume(el);
         const auto [density, ef] = DensityAndCarbonFactor(mat);
         row.volumeM3 += vol;
         row.estimatedMassKg += vol * density;

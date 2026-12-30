@@ -39,11 +39,11 @@ TEST(Top100Tests, CobieGeoJsonAndBinaryStlExports) {
     EXPECT_EQ((stl.size() - 84u) % 50u, 0u);
 }
 
-TEST(Top100Tests, Ifc4FillsAddressAndBidirectionalBcf21Xml) {
+TEST(Top100Tests, Ifc4FillsOpeningsAndBidirectionalBcf21Xml) {
     const auto doc = BimViewerSession::BuildDemoOfficeBuilding();
     const auto step = doc.SerializeIfc4();
     ASSERT_TRUE(step.ok);
-    EXPECT_NE(step.value.find("IFCPOSTALADDRESS"), std::string::npos);
+    EXPECT_NE(step.value.find("IFCOPENINGELEMENT"), std::string::npos);
     EXPECT_NE(step.value.find("IFCRELFILLSELEMENT"), std::string::npos);
 
     const auto topics = doc.BuildBcfTopicsFromClashes(doc.DetectClashes(true, 0.0));

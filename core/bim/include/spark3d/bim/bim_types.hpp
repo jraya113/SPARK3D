@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -103,6 +104,11 @@ struct IfcGridLine {
     Vec3 end{};
 };
 
+struct ElementMesh {
+    std::vector<Vec3> points;
+    std::vector<std::array<std::uint32_t, 3>> triangles; // Counterclockwise from outside
+};
+
 struct IfcElement {
     std::string globalId;
     std::string name;
@@ -115,6 +121,9 @@ struct IfcElement {
     BimPhase phase = BimPhase::NewConstruction;
     Aabb3 bounds{};
     std::map<std::string, std::string> properties;
+    /// Its points go from 0 to 1 within the bounds, so the shape follows when these move or change.
+    /// Empty for a plain box. See element_shape.hpp.
+    std::shared_ptr<const ElementMesh> shape{};
 };
 
 struct SectionBox3D {

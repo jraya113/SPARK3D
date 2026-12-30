@@ -49,7 +49,31 @@ json ElementToJson(const IfcElement& el) {
     j["boundsMin"] = {el.bounds.min.x, el.bounds.min.y, el.bounds.min.z};
     j["boundsMax"] = {el.bounds.max.x, el.bounds.max.y, el.bounds.max.z};
     j["properties"] = el.properties;
+    if (el.shape) {
+        auto points = json::array();
+        for (const auto& p : el.shape->points) {
+            points.push_back({p.x, p.y, p.z});
+        }
+        j["shape"] = {{"points", points}, {"triangles", el.shape->triangles}};
+    }
     return j;
+}
+
+/// Nothing when a triangle has a point that is not there
+std::shared_ptr<const ElementMesh> ShapeFromJson(const json& j) {
+    ElementMesh mesh;
+    for (const auto& p : j.at("points")) {
+        mesh.points.push_back({p.at(0).get<double>(), p.at(1).get<double>(), p.at(2).get<double>()});
+    }
+    mesh.triangles = j.at("triangles").get<std::vector<std::array<std::uint32_t, 3>>>();
+    for (const auto& triangle : mesh.triangles) {
+        for (const auto corner : triangle) {
+            if (corner >= mesh.points.size()) {
+                return nullptr;
+            }
+        }
+    }
+    return std::make_shared<const ElementMesh>(std::move(mesh));
 }
 
 IfcElement ElementFromJson(const json& j) {
@@ -76,6 +100,9 @@ IfcElement ElementFromJson(const json& j) {
             }
         }
     }
+    if (j.contains("shape")) {
+        el.shape = ShapeFromJson(j["shape"]);
+    }
     return el;
 }
 
@@ -83,6 +110,15 @@ bool VecNear(const Vec3& a, const Vec3& b, double tol) {
     return std::abs(a.x - b.x) <= tol &&
            std::abs(a.y - b.y) <= tol &&
            std::abs(a.z - b.z) <= tol;
+}
+
+bool ShapesEqual(const IfcElement& a, const IfcElement& b) {
+    if (!a.shape || !b.shape || a.shape == b.shape) {
+        return a.shape == b.shape;
+    }
+    return a.shape->triangles == b.shape->triangles &&
+           std::equal(a.shape->points.begin(), a.shape->points.end(), b.shape->points.begin(), b.shape->points.end(),
+                      [](const Vec3& p, const Vec3& q) { return VecNear(p, q, 1e-9); });
 }
 
 bool ElementsEqual(const IfcElement& a, const IfcElement& b, double tol) {
@@ -96,7 +132,8 @@ bool ElementsEqual(const IfcElement& a, const IfcElement& b, double tol) {
            a.phase == b.phase &&
            VecNear(a.bounds.min, b.bounds.min, tol) &&
            VecNear(a.bounds.max, b.bounds.max, tol) &&
-           a.properties == b.properties;
+           a.properties == b.properties &&
+           ShapesEqual(a, b);
 }
 
 void UpsertElement(IfcDocument& doc, const IfcElement& el) {

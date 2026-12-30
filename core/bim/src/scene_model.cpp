@@ -1,5 +1,7 @@
 #include "spark3d/bim/scene_model.hpp"
 
+#include "spark3d/bim/element_shape.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -13,95 +15,36 @@ namespace {
 
 constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
 
-void AppendBoxMesh(const Aabb3& bb, std::vector<RenderVertex>& verts, std::vector<std::uint32_t>& idx) {
-    struct FaceDef {
-        Vec3 n;
-        std::array<Vec3, 4> corners;
+/// Every side with its own corners, so that the edges stay sharp
+void AppendMesh(const ElementMesh& mesh, RenderMeshNode& node) {
+    const auto normalOf = [&mesh](const std::array<std::uint32_t, 3>& t) {
+        const Vec3& a = mesh.points[t[0]];
+        const Vec3& b = mesh.points[t[1]];
+        const Vec3& c = mesh.points[t[2]];
+        const Vec3 u{b.x - a.x, b.y - a.y, b.z - a.z};
+        const Vec3 v{c.x - a.x, c.y - a.y, c.z - a.z};
+        const Vec3 n{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
+        const double length = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+        return length > 0.0 ? Vec3{n.x / length, n.y / length, n.z / length} : Vec3{0.0, 0.0, 1.0};
     };
-    const double x0 = bb.min.x, y0 = bb.min.y, z0 = bb.min.z;
-    const double x1 = bb.max.x, y1 = bb.max.y, z1 = bb.max.z;
-
-    const std::array<FaceDef, 6> faces = {{
-        {{ 0,  0, -1}, {{{x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0}}}}, // bottom
-        {{ 0,  0,  1}, {{{x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}}}}, // top
-        {{ 0, -1,  0}, {{{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}}}}, // south
-        {{ 0,  1,  0}, {{{x1, y1, z0}, {x0, y1, z0}, {x0, y1, z1}, {x1, y1, z1}}}}, // north
-        {{-1,  0,  0}, {{{x0, y1, z0}, {x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}}}}, // west
-        {{ 1,  0,  0}, {{{x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1}}}}, // east
-    }};
-
-    for (const auto& f : faces) {
-        const auto base = static_cast<std::uint32_t>(verts.size());
-        for (const auto& c : f.corners) {
-            verts.push_back({c, f.n});
+    for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
+        const auto& t = mesh.triangles[i];
+        const Vec3 n = normalOf(t);
+        const auto first = static_cast<std::uint32_t>(node.vertices.size());
+        for (const auto corner : t) {
+            node.vertices.push_back({mesh.points[corner], n});
         }
-        idx.push_back(base + 0);
-        idx.push_back(base + 1);
-        idx.push_back(base + 2);
-        idx.push_back(base + 0);
-        idx.push_back(base + 2);
-        idx.push_back(base + 3);
+        node.indices.insert(node.indices.end(), {first, first + 1, first + 2});
+        // The other half of a four-sided face
+        if (i + 1 < mesh.triangles.size() && mesh.triangles[i + 1][0] == t[0] && mesh.triangles[i + 1][1] == t[2]) {
+            const Vec3 m = normalOf(mesh.triangles[i + 1]);
+            if (n.x * m.x + n.y * m.y + n.z * m.z > 0.999999) {
+                node.vertices.push_back({mesh.points[mesh.triangles[i + 1][2]], n});
+                node.indices.insert(node.indices.end(), {first, first + 2, first + 3});
+                ++i;
+            }
+        }
     }
-}
-
-void AppendStairMesh(const Aabb3& bb, int stepCount, std::vector<RenderVertex>& verts, std::vector<std::uint32_t>& idx) {
-    const int n = std::max(2, std::min(stepCount, 30));
-    const double dx = bb.SizeX() / static_cast<double>(n);
-    const double dz = bb.SizeZ() / static_cast<double>(n);
-    const int mid = n / 2;
-    for (int i = 0; i < n; ++i) {
-        const double x0 = bb.min.x + i * dx;
-        const double x1 = x0 + dx;
-        const bool isLanding = (n >= 8 && i == mid);
-        const double zTop = bb.min.z + (i + 1) * dz;
-        const double zBot = std::max(bb.min.z, zTop - dz * (isLanding ? 2.2 : 1.6));
-        AppendBoxMesh({{x0, bb.min.y, zBot}, {x1, bb.max.y, zTop}}, verts, idx);
-    }
-    // Dual side steel stringer beams under the stair edges
-    const double strW = 0.08;
-    const double segCount = 6.0;
-    for (int s = 0; s < 6; ++s) {
-        const double t0 = static_cast<double>(s) / segCount;
-        const double t1 = static_cast<double>(s + 1) / segCount;
-        const double x0 = bb.min.x + bb.SizeX() * t0;
-        const double x1 = bb.min.x + bb.SizeX() * t1;
-        const double z0 = bb.min.z + bb.SizeZ() * t0;
-        const double z1 = bb.min.z + bb.SizeZ() * t1;
-        const double zBot = std::max(bb.min.z, z0 - 0.18);
-        AppendBoxMesh({{x0, bb.min.y - strW, zBot}, {x1, bb.min.y, z1}}, verts, idx);
-        AppendBoxMesh({{x0, bb.max.y, zBot}, {x1, bb.max.y + strW, z1}}, verts, idx);
-    }
-}
-
-void AppendPitchedRoofMesh(const Aabb3& bb, std::vector<RenderVertex>& verts, std::vector<std::uint32_t>& idx) {
-    const double x0 = bb.min.x, y0 = bb.min.y, z0 = bb.min.z;
-    const double x1 = bb.max.x, y1 = bb.max.y, z1 = bb.max.z;
-    const double ym = (y0 + y1) * 0.5;
-    auto pushTri = [&](Vec3 a, Vec3 b, Vec3 c) {
-        const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
-        const double vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
-        double nx = uy * vz - uz * vy;
-        double ny = uz * vx - ux * vz;
-        double nz = ux * vy - uy * vx;
-        const double len = std::sqrt(nx * nx + ny * ny + nz * nz);
-        if (len > 1e-9) { nx /= len; ny /= len; nz /= len; }
-        const auto base = static_cast<std::uint32_t>(verts.size());
-        const Vec3 n{nx, ny, nz};
-        verts.push_back({a, n}); verts.push_back({b, n}); verts.push_back({c, n});
-        idx.push_back(base); idx.push_back(base + 1); idx.push_back(base + 2);
-    };
-    // South slope (outward CCW normal points -Y, +Z)
-    pushTri({x0, y0, z0}, {x1, y0, z0}, {x1, ym, z1});
-    pushTri({x0, y0, z0}, {x1, ym, z1}, {x0, ym, z1});
-    // North slope (outward CCW normal points +Y, +Z)
-    pushTri({x1, y1, z0}, {x0, y1, z0}, {x0, ym, z1});
-    pushTri({x1, y1, z0}, {x0, ym, z1}, {x1, ym, z1});
-    // West & East gable triangles (outward -X / +X)
-    pushTri({x0, y1, z0}, {x0, y0, z0}, {x0, ym, z1});
-    pushTri({x1, y0, z0}, {x1, y1, z0}, {x1, ym, z1});
-    // Soffit underside (outward -Z)
-    pushTri({x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0});
-    pushTri({x0, y0, z0}, {x1, y1, z0}, {x1, y0, z0});
 }
 
 Aabb3 ClipAabb(const Aabb3& src, const Aabb3& clip) {
@@ -525,24 +468,21 @@ RenderScene BimViewerSession::BuildRenderScene() const {
         } else if (!node.hasClash && el.phase == BimPhase::Existing && el.type != IfcElementType::Window) {
             node.color = {0.58f, 0.60f, 0.64f, 0.88f};
         }
-        if (el.type == IfcElementType::Stair) {
-            int steps = 12;
-            if (auto it = el.properties.find("StepCount"); it != el.properties.end()) {
-                try { steps = std::stoi(it->second); } catch (...) { steps = 12; }
+        if (el.type == IfcElementType::Roof) {
+            if (IsPlainBox(el)) {
+                node.color.a = 0.35f; // A flat roof is see-through, so that the frame below it stays visible
+            } else {
+                node.color = {0.50f, 0.36f, 0.30f, 1.0f};
             }
-            AppendStairMesh(bb, steps, node.vertices, node.indices);
-        } else if (el.type == IfcElementType::Roof &&
-                   el.properties.contains("RoofStyle") &&
-                   el.properties.at("RoofStyle") == "Gable") {
-            node.color = {0.50f, 0.36f, 0.30f, 1.0f}; // Solid architectural shingle terracotta-slate
-            AppendPitchedRoofMesh(bb, node.vertices, node.indices);
-        } else {
-            if (el.type == IfcElementType::Roof) {
-                node.color.a = 0.35f; // Flat office roof translucent so interior frame stays visible
-            }
-            AppendBoxMesh(bb, node.vertices, node.indices);
         }
-
+        if (IsPlainBox(el)) {
+            IfcElement clipped = el;
+            clipped.bounds = bb;
+            AppendMesh(ShapeOf(clipped), node);
+        } else {
+            AppendMesh(sectionBox_.enabled ? ClipShape(ShapeOf(el), sectionBox_.bounds) : ShapeOf(el), node);
+        }
+        if (node.indices.empty()) continue;
         if (node.hasClash) ++scene.clashHighlightedCount;
         scene.totalVertices += node.vertices.size();
         scene.totalTriangles += node.indices.size() / 3;
@@ -588,7 +528,7 @@ ElementInspection BimViewerSession::InspectElement(std::string_view globalId) co
     }
     info.phase = ToPhaseLabel(el->phase);
     info.hostGlobalId = el->hostGlobalId;
-    info.volumeM3 = el->bounds.Volume();
+    info.volumeM3 = SolidVolume(*el);
     info.footprintM2 = std::max(0.0, el->bounds.SizeX()) * std::max(0.0, el->bounds.SizeY());
     info.bounds = el->bounds;
     info.properties = el->properties;

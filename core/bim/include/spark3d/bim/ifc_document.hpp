@@ -92,7 +92,10 @@ public:
     [[nodiscard]] Result<bool> ExportIfc4(const std::filesystem::path& outputPath) const;
     [[nodiscard]] static Result<IfcDocument> ImportIfc4(const std::filesystem::path& inputPath);
     [[nodiscard]] static Result<IfcDocument> ParseIfc4(std::string_view ifcText);
-    /// Lightweight structural sanity validator for ISO-10303-21 IFC4 STEP text.
+    /// What an import could not read, in sentences for the user.
+    [[nodiscard]] const std::vector<std::string>& ImportNotes() const noexcept { return importNotes_; }
+    void AddImportNote(std::string note) { importNotes_.push_back(std::move(note)); }
+    /// The number of entities. Fails when the text is damaged or refers to something that is not in it.
     [[nodiscard]] static Result<int> ValidateIfc4Text(std::string_view ifcText);
 
 private:
@@ -101,6 +104,7 @@ private:
     std::vector<IfcGridLine> grids_;
     std::vector<IfcFamilyType> familyTypes_;
     std::vector<IfcElement> elements_;
+    std::vector<std::string> importNotes_;
 };
 
 } // namespace spark3d::bim

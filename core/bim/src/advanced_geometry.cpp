@@ -1,5 +1,7 @@
 #include "spark3d/bim/advanced_geometry.hpp"
 
+#include "spark3d/bim/element_shape.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -177,6 +179,15 @@ Result<std::string> AdvancedGeometryBuilder::AddAngledWall(
     el.properties["StartY"] = std::to_string(startXY.y);
     el.properties["EndX"] = std::to_string(endXY.x);
     el.properties["EndY"] = std::to_string(endXY.y);
+    const RenderMeshNode wall = BuildAngledWallMesh(globalId, name, startXY, endXY, thicknessM, heightM, lvl->elevationMeters);
+    ElementMesh mesh;
+    for (const auto& vertex : wall.vertices) {
+        mesh.points.push_back(vertex.position);
+    }
+    for (std::size_t i = 0; i + 2 < wall.indices.size(); i += 3) {
+        mesh.triangles.push_back({wall.indices[i], wall.indices[i + 1], wall.indices[i + 2]});
+    }
+    SetShape(el, std::move(mesh));
     doc.AddElement(el);
     return Result<std::string>::Success(globalId);
 }

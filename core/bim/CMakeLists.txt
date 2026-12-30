@@ -38,7 +38,19 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/spark3d_addon_adapter.hpp
     include/spark3d/bim/spatial_index.hpp
     include/spark3d/bim/structural_detailing.hpp
+    include/spark3d/bim/element_shape.hpp
+    src/element_shape.cpp
     src/ifc_document.cpp
+    src/ifc_file.hpp
+    src/ifc_profiles.cpp
+    src/ifc_reader.cpp
+    src/ifc_shapes.cpp
+    src/ifc_shapes.hpp
+    src/ifc_writer.cpp
+    src/polygon.cpp
+    src/polygon.hpp
+    src/step_file.cpp
+    src/step_file.hpp
     src/scene_model.cpp
     src/analysis_adapters.cpp
     src/authoring.cpp

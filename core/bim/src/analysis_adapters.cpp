@@ -1,4 +1,5 @@
 #include "spark3d/bim/analysis_adapters.hpp"
+#include "spark3d/bim/element_shape.hpp"
 
 #include <fstream>
 #include <iomanip>
@@ -86,7 +87,7 @@ Result<std::string> BuildingAnalysisAdapters::GenerateEnergyPlusIdf(
             << "  " << c.x << ", " << c.y << ", " << el.bounds.min.z << ",\n"
             << "  1, 1,\n"
             << "  " << el.bounds.SizeZ() << ",\n"
-            << "  " << el.bounds.Volume() << ";\n\n";
+            << "  " << SolidVolume(el) << ";\n\n";
         ++spaceCount;
     }
 

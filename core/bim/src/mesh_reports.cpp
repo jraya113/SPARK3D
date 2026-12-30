@@ -1,4 +1,5 @@
 #include "spark3d/bim/mesh_reports.hpp"
+#include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/project_report.hpp"
 
 #include <nlohmann/json.hpp>
@@ -59,7 +60,7 @@ std::string BimMeshReports::ExportElementsJsonl(const IfcDocument& doc) {
             {"levelId", el.levelGlobalId},
             {"material", el.materialName},
             {"phase", ToPhaseLabel(el.phase)},
-            {"volumeM3", el.bounds.Volume()},
+            {"volumeM3", SolidVolume(el)},
         };
         out << row.dump() << "\n";
     }
@@ -96,7 +97,7 @@ std::string BimMeshReports::ComputeModelFingerprintHex(const IfcDocument& doc) {
     for (const auto& el : doc.Elements()) {
         mix(el.globalId);
         mix(el.materialName);
-        mix(std::to_string(static_cast<int>(el.bounds.Volume() * 1000.0)));
+        mix(std::to_string(static_cast<int>(SolidVolume(el) * 1000.0)));
     }
     std::ostringstream oss;
     oss << std::hex << std::setfill('0') << std::setw(16) << hash;

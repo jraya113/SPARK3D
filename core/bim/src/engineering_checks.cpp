@@ -1,4 +1,5 @@
 #include "spark3d/bim/engineering_checks.hpp"
+#include "spark3d/bim/element_shape.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -84,7 +85,7 @@ std::string BimEngineeringTools::ExportRoomAreaScheduleCsv(const IfcDocument& do
             << CsvEscape(lvl ? lvl->name : "Unassigned") << ','
             << area << ','
             << el.bounds.SizeZ() << ','
-            << el.bounds.Volume() << ','
+            << SolidVolume(el) << ','
             << CsvEscape(occIt != el.properties.end() ? occIt->second : "") << '\n';
     }
     return out.str();
@@ -107,7 +108,7 @@ std::string BimEngineeringTools::ExportStructuralMemberScheduleCsv(const IfcDocu
             << CsvEscape(lvl ? lvl->name : "Unassigned") << ','
             << CsvEscape(el.materialName) << ','
             << length << ','
-            << el.bounds.Volume() << '\n';
+            << SolidVolume(el) << '\n';
     }
     return out.str();
 }
@@ -278,7 +279,7 @@ EnvelopeMetrics BimEngineeringTools::ComputeEnvelopeMetrics(
             const double len = std::max(el.bounds.SizeX(), el.bounds.SizeY());
             m.grossWindowAreaM2 += std::max(0.0, len * el.bounds.SizeZ());
         } else if (el.type == IfcElementType::Slab) {
-            m.slabDeadLoadKN += el.bounds.Volume() * concreteUnitWeightKNPerM3;
+            m.slabDeadLoadKN += SolidVolume(el) * concreteUnitWeightKNPerM3;
         }
     }
     if (m.grossWallAreaM2 > 1e-6) {
@@ -310,7 +311,7 @@ LateralLoadCheckResult BimEngineeringTools::CheckLateralBaseShear(
         maxY = std::max(maxY, el.bounds.max.y);
         maxZ = std::max(maxZ, el.bounds.max.z);
         if (el.type == IfcElementType::Slab) {
-            slabWeightKN += el.bounds.Volume() * 24.0;
+            slabWeightKN += SolidVolume(el) * 24.0;
         } else if (el.type == IfcElementType::Wall) {
             ++r.shearWallCount;
         } else if (el.type == IfcElementType::Column) {

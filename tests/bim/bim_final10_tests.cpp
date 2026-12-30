@@ -15,7 +15,7 @@ TEST(BimFinal10Test, Ifc4RoundTripsCustomPropertySetsLosslessly) {
     const IfcDocument doc = BimViewerSession::BuildDemoOfficeBuilding();
     const auto step = doc.SerializeIfc4();
     ASSERT_TRUE(step.ok);
-    EXPECT_NE(step.value.find("PROPS:"), std::string::npos);
+    EXPECT_NE(step.value.find("SPARK3D_Properties"), std::string::npos);
 
     const auto parsed = IfcDocument::ParseIfc4(step.value);
     ASSERT_TRUE(parsed.ok);

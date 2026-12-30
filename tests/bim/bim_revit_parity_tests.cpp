@@ -39,7 +39,7 @@ TEST(BimRevitParityTest, FamilyTypePropagationCostAndStepRoundTrip) {
     // Round-trip through IFC4 STEP text preserves family types, TYPE tags, and PHASE tags
     const auto step = doc.SerializeIfc4();
     ASSERT_TRUE(step.ok);
-    EXPECT_NE(step.value.find("IFCTYPEPRODUCT"), std::string::npos);
+    EXPECT_NE(step.value.find("IFCBEAMTYPE"), std::string::npos);
 
     const auto parsed = IfcDocument::ParseIfc4(step.value);
     ASSERT_TRUE(parsed.ok);

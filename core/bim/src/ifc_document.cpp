@@ -1,5 +1,8 @@
 #include "spark3d/bim/ifc_document.hpp"
 
+#include "ifc_file.hpp"
+#include "spark3d/bim/element_shape.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -13,97 +16,17 @@ namespace spark3d::bim {
 
 namespace {
 
-std::string EscapeStepString(std::string_view s) {
-    std::string out;
-    out.reserve(s.size());
-    for (char c : s) {
-        if (c == '\'') {
-            out += "''";
-        } else if (c == '\n' || c == '\r') {
-            out += ' ';
-        } else {
-            out += c;
+/// The first entity that the value refers to and that is not there, or 0
+int MissingIn(const StepFile& step, const StepValue& value) {
+    if (value.kind == StepValue::Kind::Reference && step.TypeOf(value.id).empty()) {
+        return value.id;
+    }
+    for (const auto& item : value.items) {
+        if (const int missing = MissingIn(step, item); missing != 0) {
+            return missing;
         }
     }
-    return out;
-}
-
-IfcElementType ParseElementType(std::string_view entity) {
-    if (entity == "IFCWALL" || entity == "IFCWALLSTANDARDCASE") return IfcElementType::Wall;
-    if (entity == "IFCSLAB") return IfcElementType::Slab;
-    if (entity == "IFCCOLUMN") return IfcElementType::Column;
-    if (entity == "IFCBEAM") return IfcElementType::Beam;
-    if (entity == "IFCFOOTING") return IfcElementType::Footing;
-    if (entity == "IFCDOOR") return IfcElementType::Door;
-    if (entity == "IFCWINDOW") return IfcElementType::Window;
-    if (entity == "IFCROOF") return IfcElementType::Roof;
-    if (entity == "IFCSTAIR") return IfcElementType::Stair;
-    if (entity == "IFCDUCTSEGMENT" || entity == "IFCDUCTFITTING") return IfcElementType::Duct;
-    if (entity == "IFCPIPESEGMENT" || entity == "IFCPIPEFITTING") return IfcElementType::Pipe;
-    if (entity == "IFCSPACE") return IfcElementType::Space;
-    return IfcElementType::Generic;
-}
-
-IfcDiscipline InferDiscipline(IfcElementType t) {
-    switch (t) {
-    case IfcElementType::Column:
-    case IfcElementType::Beam:
-    case IfcElementType::Footing:
-        return IfcDiscipline::Structure;
-    case IfcElementType::Duct:
-    case IfcElementType::Pipe:
-        return IfcDiscipline::MEP;
-    default:
-        return IfcDiscipline::Architecture;
-    }
-}
-
-std::string ExtractQuotedArg(std::string_view text, std::size_t idx) {
-    std::size_t pos = 0;
-    std::size_t current = 0;
-    while (pos < text.size()) {
-        const auto start = text.find('\'', pos);
-        if (start == std::string_view::npos) break;
-        std::string val;
-        std::size_t i = start + 1;
-        while (i < text.size()) {
-            if (text[i] == '\'' && i + 1 < text.size() && text[i + 1] == '\'') {
-                val += '\'';
-                i += 2;
-            } else if (text[i] == '\'') {
-                break;
-            } else {
-                val += text[i++];
-            }
-        }
-        if (current == idx) {
-            return val;
-        }
-        ++current;
-        pos = i + 1;
-    }
-    return {};
-}
-
-Aabb3 ParseBoundsTag(std::string_view desc) {
-    Aabb3 bb;
-    const auto key = desc.find("AABB:");
-    if (key == std::string_view::npos) {
-        return bb;
-    }
-    std::istringstream iss(std::string(desc.substr(key + 5)));
-    char sep = 0;
-    iss >> bb.min.x >> sep >> bb.min.y >> sep >> bb.min.z >> sep
-        >> bb.max.x >> sep >> bb.max.y >> sep >> bb.max.z;
-    return bb;
-}
-
-std::string ParseTagValue(std::string_view desc, std::string_view tagPrefix) {
-    const auto start = desc.find(tagPrefix);
-    if (start == std::string_view::npos) return {};
-    const auto valStart = start + tagPrefix.size();
-    const auto end = desc.find(';', valStart);
-    return std::string(desc.substr(valStart, end == std::string_view::npos ? end : end - valStart));
+    return 0;
 }
 
 } // namespace
@@ -446,7 +369,7 @@ std::vector<ScheduleRow> IfcDocument::BuildSchedule() const {
         row.levelName = lvlName;
         row.materialName = matName;
         ++row.count;
-        const double vol = el.bounds.Volume();
+        const double vol = SolidVolume(el);
         row.totalVolumeM3 += vol;
         row.totalFootprintM2 += std::max(0.0, el.bounds.SizeX()) * std::max(0.0, el.bounds.SizeY());
         if (!el.familyTypeId.empty()) {
@@ -465,338 +388,54 @@ std::vector<ScheduleRow> IfcDocument::BuildSchedule() const {
 }
 
 Result<std::string> IfcDocument::SerializeIfc4() const {
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(6);
-    out << "ISO-10303-21;\n";
-    out << "HEADER;\n";
-    out << "FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');\n";
-    out << "FILE_NAME('spark3d_bim.ifc','2026-12-29T00:00:00',('SPARK3D-BIM'),('SPARK3D'),'SPARK3D-BIM','','');\n";
-    out << "FILE_SCHEMA(('IFC4'));\n";
-    out << "ENDSEC;\n";
-    out << "DATA;\n";
-
-    int id = 1;
-    const int projStepId = id++;
-    out << "#" << projStepId << "=IFCPROJECT('PROJ_001',$,'" << EscapeStepString(projectName_)
-        << "',$,$,$,$,$,$);\n";
-    out << "#" << id++ << "=IFCUNITASSIGNMENT(('METRE','SQUARE_METRE','CUBIC_METRE'));\n";
-    out << "#" << id++ << "=IFCPOSTALADDRESS(.OFFICE.,'Project Address',$,$,$,$,$,$,$,$);\n";
-    const int siteStepId = id++;
-    out << "#" << siteStepId << "=IFCSITE('SITE_001',$,'Project Site',$,$,$,$,$,.ELEMENT.,$,$,$,$,$);\n";
-    const int bldgStepId = id++;
-    out << "#" << bldgStepId << "=IFCBUILDING('BLDG_001',$,'" << EscapeStepString(projectName_)
-        << "',$,$,$,$,$,.ELEMENT.,$,$,$);\n";
-    out << "#" << id++ << "=IFCRELAGGREGATES('REL_AGG_PROJ_SITE',$,$,$,#" << projStepId << ",(#" << siteStepId << "));\n";
-    out << "#" << id++ << "=IFCRELAGGREGATES('REL_AGG_SITE_BLDG',$,$,$,#" << siteStepId << ",(#" << bldgStepId << "));\n";
-
-    std::map<std::string, int> storeyStepIds;
-    std::vector<int> allStoreyIds;
-    for (const auto& lvl : levels_) {
-        const int stepId = id++;
-        storeyStepIds[lvl.globalId] = stepId;
-        allStoreyIds.push_back(stepId);
-        out << "#" << stepId << "=IFCBUILDINGSTOREY('" << EscapeStepString(lvl.globalId)
-            << "',$,'" << EscapeStepString(lvl.name)
-            << "',$,$,$,$,$,.ELEMENT.," << lvl.elevationMeters << ");\n";
-    }
-    if (!allStoreyIds.empty()) {
-        out << "#" << id++ << "=IFCRELAGGREGATES('REL_AGG_BLDG_STOREYS',$,$,$,#" << bldgStepId << ",(";
-        for (std::size_t i = 0; i < allStoreyIds.size(); ++i) {
-            if (i > 0) out << ",";
-            out << "#" << allStoreyIds[i];
-        }
-        out << "));\n";
-    }
-
-    std::map<std::string, int> typeStepIds;
-    for (const auto& ft : familyTypes_) {
-        std::ostringstream tmeta;
-        tmeta << std::fixed << std::setprecision(4)
-              << "CAT:" << ToIfcEntityName(ft.category)
-              << ";MAT:" << ft.materialName
-              << ";W:" << ft.defaultWidthOrThicknessM
-              << ";H:" << ft.defaultHeightOrDepthM
-              << ";COST:" << ft.unitCostPerM3
-              << ";FIRE:" << ft.fireRating
-              << ";RVAL:" << ft.thermalRValue;
-        const int tid = id++;
-        typeStepIds[ft.typeId] = tid;
-        out << "#" << tid << "=IFCTYPEPRODUCT('" << EscapeStepString(ft.typeId)
-            << "',$,'" << EscapeStepString(ft.familyName + ":" + ft.typeName)
-            << "','" << EscapeStepString(tmeta.str()) << "',$,$,$);\n";
-    }
-
-    std::map<std::string, int> elementStepIds;
-    std::map<std::string, std::vector<int>> elementsByStorey;
-    for (const auto& el : elements_) {
-        std::ostringstream propsSer;
-        bool firstP = true;
-        for (const auto& [k, v] : el.properties) {
-            if (!firstP) propsSer << '|';
-            firstP = false;
-            propsSer << k << '=' << v;
-        }
-        std::ostringstream meta;
-        meta << std::fixed << std::setprecision(4)
-             << "LVL:" << el.levelGlobalId
-             << ";DISC:" << ToDisciplineLabel(el.discipline)
-             << ";MAT:" << el.materialName
-             << ";HOST:" << el.hostGlobalId
-             << ";TYPE:" << el.familyTypeId
-             << ";PHASE:" << ToPhaseLabel(el.phase)
-             << ";AABB:" << el.bounds.min.x << "," << el.bounds.min.y << "," << el.bounds.min.z
-             << "," << el.bounds.max.x << "," << el.bounds.max.y << "," << el.bounds.max.z;
-        if (!el.properties.empty()) {
-            meta << ";PROPS:" << propsSer.str();
-        }
-        const int elStepId = id++;
-        elementStepIds[el.globalId] = elStepId;
-        elementsByStorey[el.levelGlobalId].push_back(elStepId);
-        out << "#" << elStepId << "=" << ToIfcEntityName(el.type)
-            << "('" << EscapeStepString(el.globalId)
-            << "',$,'" << EscapeStepString(el.name)
-            << "','" << EscapeStepString(meta.str())
-            << "',$,$,$,$);\n";
-    }
-
-    // Emit true IFC4 IfcRelContainedInSpatialStructure links
-    for (const auto& [lvlId, elIds] : elementsByStorey) {
-        const auto sIt = storeyStepIds.find(lvlId);
-        if (sIt == storeyStepIds.end() || elIds.empty()) continue;
-        out << "#" << id++ << "=IFCRELCONTAINEDINSPATIALSTRUCTURE('REL_CONT_"
-            << EscapeStepString(lvlId) << "',$,$,$,(";
-        for (std::size_t i = 0; i < elIds.size(); ++i) {
-            if (i > 0) out << ",";
-            out << "#" << elIds[i];
-        }
-        out << "),#" << sIt->second << ");\n";
-    }
-
-    // Emit true IFC4 IfcOpeningElement + IfcRelVoidsElement + IfcRelFillsElement for hosted Doors & Windows
-    for (const auto& el : elements_) {
-        if (el.hostGlobalId.empty()) continue;
-        if (el.type != IfcElementType::Door && el.type != IfcElementType::Window) continue;
-        const auto hostIt = elementStepIds.find(el.hostGlobalId);
-        const auto fillIt = elementStepIds.find(el.globalId);
-        if (hostIt == elementStepIds.end() || fillIt == elementStepIds.end()) continue;
-        const int opStepId = id++;
-        out << "#" << opStepId << "=IFCOPENINGELEMENT('OPENING_" << EscapeStepString(el.globalId)
-            << "',$,'Opening for " << EscapeStepString(el.name) << "',$,$,$,$,$,.OPENING.);\n";
-        out << "#" << id++ << "=IFCRELVOIDSELEMENT('REL_VOID_" << EscapeStepString(el.globalId)
-            << "',$,$,$,#" << hostIt->second << ",#" << opStepId << ");\n";
-        out << "#" << id++ << "=IFCRELFILLSELEMENT('REL_FILL_" << EscapeStepString(el.globalId)
-            << "',$,$,$,#" << opStepId << ",#" << fillIt->second << ");\n";
-    }
-
-    // Emit IFC4 IfcMaterial + IfcRelAssociatesMaterial grouped by material name
-    std::map<std::string, std::vector<int>> elementsByMat;
-    for (const auto& el : elements_) {
-        if (!el.materialName.empty()) {
-            const auto eIt = elementStepIds.find(el.globalId);
-            if (eIt != elementStepIds.end()) {
-                elementsByMat[el.materialName].push_back(eIt->second);
-            }
-        }
-    }
-    int matIdx = 1;
-    for (const auto& [matName, elIds] : elementsByMat) {
-        const int matId = id++;
-        out << "#" << matId << "=IFCMATERIAL('" << EscapeStepString(matName) << "',$,$);\n";
-        out << "#" << id++ << "=IFCRELASSOCIATESMATERIAL('REL_MAT_" << matIdx++ << "',$,$,$,(";
-        for (std::size_t i = 0; i < elIds.size(); ++i) {
-            if (i > 0) out << ",";
-            out << "#" << elIds[i];
-        }
-        out << "),#" << matId << ");\n";
-    }
-
-    // Emit IFC4 IfcRelDefinesByType grouping instances by FamilyTypeId
-    std::map<std::string, std::vector<int>> elementsByType;
-    for (const auto& el : elements_) {
-        if (!el.familyTypeId.empty()) {
-            const auto eIt = elementStepIds.find(el.globalId);
-            if (eIt != elementStepIds.end()) elementsByType[el.familyTypeId].push_back(eIt->second);
-        }
-    }
-    int dtIdx = 1;
-    for (const auto& [tIdStr, elIds] : elementsByType) {
-        const auto tIt = typeStepIds.find(tIdStr);
-        if (tIt == typeStepIds.end() || elIds.empty()) continue;
-        out << "#" << id++ << "=IFCRELDEFINESBYTYPE('REL_TYPE_" << dtIdx++ << "',$,$,$,(";
-        for (std::size_t i = 0; i < elIds.size(); ++i) {
-            if (i > 0) out << ",";
-            out << "#" << elIds[i];
-        }
-        out << "),#" << tIt->second << ");\n";
-    }
-
-    // Emit IFC4 IfcGrid / IfcGridAxis summary entity when grid lines exist
-    if (!grids_.empty()) {
-        std::vector<int> axisIds;
-        for (const auto& g : grids_) {
-            const int aid = id++;
-            axisIds.push_back(aid);
-            out << "#" << aid << "=IFCGRIDAXIS('" << EscapeStepString(g.label) << "',$,.T.);\n";
-        }
-        out << "#" << id++ << "=IFCGRID('GRID_001',$,'Structural Grid',$,$,$,$,(";
-        for (std::size_t i = 0; i < axisIds.size(); ++i) {
-            if (i > 0) out << ",";
-            out << "#" << axisIds[i];
-        }
-        out << "),(),$);\n";
-    }
-
-    out << "ENDSEC;\n";
-    out << "END-ISO-10303-21;\n";
-    return Result<std::string>::Success(out.str());
+    return Result<std::string>::Success(WriteIfc(*this));
 }
 
 Result<bool> IfcDocument::ExportIfc4(const std::filesystem::path& outputPath) const {
-    const auto text = SerializeIfc4();
-    if (!text.ok) return Result<bool>::Failure(text.error);
-    std::ofstream ofs(outputPath);
-    if (!ofs) {
-        return Result<bool>::Failure("Failed to open IFC output file: " + outputPath.string());
+    std::ofstream file(outputPath, std::ios::binary);
+    file << WriteIfc(*this);
+    file.close();
+    if (!file) {
+        return Result<bool>::Failure("The IFC file could not be written: " + outputPath.string());
     }
-    ofs << text.value;
     return Result<bool>::Success(true);
 }
 
 Result<IfcDocument> IfcDocument::ImportIfc4(const std::filesystem::path& inputPath) {
-    std::ifstream ifs(inputPath);
-    if (!ifs) {
-        return Result<IfcDocument>::Failure("Failed to open IFC input file: " + inputPath.string());
+    std::ifstream file(inputPath, std::ios::binary);
+    if (!file) {
+        return Result<IfcDocument>::Failure("The IFC file could not be opened: " + inputPath.string());
     }
-    std::ostringstream buf;
-    buf << ifs.rdbuf();
-    return ParseIfc4(buf.str());
+    std::ostringstream text;
+    text << file.rdbuf();
+    return ParseIfc4(text.str());
 }
 
 Result<IfcDocument> IfcDocument::ParseIfc4(std::string_view ifcText) {
-    if (ifcText.find("ISO-10303-21;") == std::string_view::npos) {
-        return Result<IfcDocument>::Failure("Invalid IFC4 STEP file: missing ISO-10303-21 header.");
-    }
-
-    IfcDocument doc;
-    std::istringstream iss{std::string(ifcText)};
-    std::string line;
-    while (std::getline(iss, line)) {
-        const auto eq = line.find('=');
-        const auto lp = line.find('(');
-        if (eq == std::string::npos || lp == std::string::npos || lp <= eq) continue;
-
-        const std::string entity = line.substr(eq + 1, lp - eq - 1);
-        const std::string_view args(line.data() + lp, line.size() - lp);
-
-        if (entity == "IFCPROJECT") {
-            const std::string name = ExtractQuotedArg(args, 1);
-            if (!name.empty()) doc.SetProjectName(name);
-        } else if (entity == "IFCBUILDINGSTOREY") {
-            IfcLevel lvl;
-            lvl.globalId = ExtractQuotedArg(args, 0);
-            lvl.name = ExtractQuotedArg(args, 1);
-            const auto comma = args.rfind(',');
-            const auto rp = args.rfind(')');
-            if (comma != std::string_view::npos && rp != std::string_view::npos && rp > comma) {
-                try {
-                    lvl.elevationMeters = std::stod(std::string(args.substr(comma + 1, rp - comma - 1)));
-                } catch (...) {
-                    lvl.elevationMeters = 0.0;
-                }
-            }
-            doc.AddLevel(lvl);
-        } else if (entity == "IFCTYPEPRODUCT") {
-            IfcFamilyType ft;
-            ft.typeId = ExtractQuotedArg(args, 0);
-            const std::string famType = ExtractQuotedArg(args, 1);
-            const auto colon = famType.find(':');
-            if (colon != std::string::npos) {
-                ft.familyName = famType.substr(0, colon);
-                ft.typeName = famType.substr(colon + 1);
-            } else {
-                ft.familyName = famType;
-                ft.typeName = "Standard";
-            }
-            const std::string desc = ExtractQuotedArg(args, 2);
-            ft.category = ParseElementType(ParseTagValue(desc, "CAT:"));
-            ft.materialName = ParseTagValue(desc, "MAT:");
-            ft.fireRating = ParseTagValue(desc, "FIRE:");
-            try {
-                const auto w = ParseTagValue(desc, "W:");
-                if (!w.empty()) ft.defaultWidthOrThicknessM = std::stod(w);
-                const auto h = ParseTagValue(desc, "H:");
-                if (!h.empty()) ft.defaultHeightOrDepthM = std::stod(h);
-                const auto c = ParseTagValue(desc, "COST:");
-                if (!c.empty()) ft.unitCostPerM3 = std::stod(c);
-                const auto rv = ParseTagValue(desc, "RVAL:");
-                if (!rv.empty()) ft.thermalRValue = std::stod(rv);
-            } catch (...) {
-            }
-            doc.AddFamilyType(ft);
-        } else if (entity.starts_with("IFC") && entity != "IFCPROJECT" &&
-                   entity != "IFCUNITASSIGNMENT" && entity != "IFCPOSTALADDRESS" &&
-                   entity != "IFCSITE" && entity != "IFCBUILDING" &&
-                   entity != "IFCBUILDINGSTOREY" && entity != "IFCOPENINGELEMENT" &&
-                   entity != "IFCMATERIAL" && entity != "IFCGRIDAXIS" &&
-                   entity != "IFCGRID" && !entity.starts_with("IFCREL")) {
-            IfcElement el;
-            el.type = ParseElementType(entity);
-            el.globalId = ExtractQuotedArg(args, 0);
-            el.name = ExtractQuotedArg(args, 1);
-            const std::string desc = ExtractQuotedArg(args, 2);
-            el.levelGlobalId = ParseTagValue(desc, "LVL:");
-            el.materialName = ParseTagValue(desc, "MAT:");
-            el.hostGlobalId = ParseTagValue(desc, "HOST:");
-            el.familyTypeId = ParseTagValue(desc, "TYPE:");
-            const std::string phaseStr = ParseTagValue(desc, "PHASE:");
-            if (!phaseStr.empty()) el.phase = ParsePhaseLabel(phaseStr);
-            const std::string discStr = ParseTagValue(desc, "DISC:");
-            if (discStr == "Architecture") el.discipline = IfcDiscipline::Architecture;
-            else if (discStr == "Structure") el.discipline = IfcDiscipline::Structure;
-            else if (discStr == "MEP") el.discipline = IfcDiscipline::MEP;
-            else if (discStr == "Site") el.discipline = IfcDiscipline::Site;
-            else el.discipline = InferDiscipline(el.type);
-            el.bounds = ParseBoundsTag(desc);
-            const std::string propsRaw = ParseTagValue(desc, "PROPS:");
-            if (!propsRaw.empty()) {
-                std::istringstream pss(propsRaw);
-                std::string kv;
-                while (std::getline(pss, kv, '|')) {
-                    const auto eqPos = kv.find('=');
-                    if (eqPos != std::string::npos && eqPos > 0) {
-                        el.properties[kv.substr(0, eqPos)] = kv.substr(eqPos + 1);
-                    }
-                }
-            }
-            doc.AddElement(el);
-        }
-    }
-    return Result<IfcDocument>::Success(std::move(doc));
+    const auto step = StepFile::Read(std::string(ifcText));
+    return step.ok ? ReadIfc(step.value) : Result<IfcDocument>::Failure(step.error);
 }
 
 Result<int> IfcDocument::ValidateIfc4Text(std::string_view ifcText) {
-    if (ifcText.find("ISO-10303-21;") == std::string_view::npos) {
-        return Result<int>::Failure("Missing ISO-10303-21 header.");
+    const auto step = StepFile::Read(std::string(ifcText));
+    if (!step.ok) {
+        return Result<int>::Failure(step.error);
     }
-    if (ifcText.find("END-ISO-10303-21;") == std::string_view::npos) {
-        return Result<int>::Failure("Missing END-ISO-10303-21 footer.");
-    }
-    int entityCount = 0;
-    std::istringstream iss{std::string(ifcText)};
-    std::string line;
-    while (std::getline(iss, line)) {
-        if (line.empty() || line[0] != '#') continue;
-        int depth = 0;
-        for (char c : line) {
-            if (c == '(') ++depth;
-            else if (c == ')') --depth;
-            if (depth < 0) return Result<int>::Failure("Unbalanced parentheses in STEP line: " + line);
+    bool project = false;
+    for (const int id : step.value.Ids()) {
+        project = project || step.value.TypeOf(id) == "IFCPROJECT";
+        for (const auto& value : step.value.ValuesOf(id)) {
+            const int missing = MissingIn(step.value, value);
+            if (missing != 0) {
+                return Result<int>::Failure("Entity #" + std::to_string(id) + " refers to #" + std::to_string(missing) +
+                                            ", which is not in the file.");
+            }
         }
-        if (depth != 0) return Result<int>::Failure("Unclosed parenthesis in STEP line: " + line);
-        ++entityCount;
     }
-    if (entityCount == 0) return Result<int>::Failure("No IFC entities found.");
-    return Result<int>::Success(entityCount);
+    if (!project) {
+        return Result<int>::Failure("The file has no project.");
+    }
+    return Result<int>::Success(static_cast<int>(step.value.Ids().size()));
 }
 
 } // namespace spark3d::bim
