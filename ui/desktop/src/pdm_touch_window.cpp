@@ -1,5 +1,6 @@
 #include "pdm_touch_window.hpp"
 
+#include "finger_lists.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
 #include "theme.hpp"
@@ -10,7 +11,6 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QMenu>
-#include <QScroller>
 #include <QTableWidget>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -43,10 +43,8 @@ void ShowHeadings(QHeaderView& header) {
     }
 }
 
-void UseByFinger(QAbstractItemView& list) {
-    list.setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-    list.setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    QScroller::grabGesture(list.viewport(), QScroller::TouchGesture);
+void FitForFingers(QAbstractItemView& list) {
+    UseByFinger(list);
     if (list.selectionMode() == QAbstractItemView::ExtendedSelection) {
         list.setSelectionMode(QAbstractItemView::MultiSelection); // A finger has no Ctrl key.
     }
@@ -59,7 +57,7 @@ void FitLists(QDialog& dialog) {
     for (auto* table : dialog.findChildren<QTableWidget*>()) {
         ShowHeadings(*table->horizontalHeader());
         if (touch) {
-            UseByFinger(*table);
+            FitForFingers(*table);
             auto* rows = table->verticalHeader();
             rows->setMinimumSectionSize(kRow); // Also for rows that are fitted to their text later
             rows->setDefaultSectionSize(kRow);
@@ -71,7 +69,7 @@ void FitLists(QDialog& dialog) {
     for (auto* tree : dialog.findChildren<QTreeWidget*>()) {
         ShowHeadings(*tree->header());
         if (touch) {
-            UseByFinger(*tree);
+            FitForFingers(*tree);
             tree->setStyleSheet(QStringLiteral("QTreeView::item { min-height: %1px; }").arg(kRow));
         }
     }

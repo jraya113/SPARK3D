@@ -3,6 +3,7 @@
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "file_preview.hpp"
+#include "finger_lists.hpp"
 #include "own_files.hpp"
 #include "pdm_dialogs.hpp"
 #include "pdm_branches.hpp"
@@ -36,7 +37,6 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRandomGenerator>
-#include <QScroller>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -346,21 +346,13 @@ void PdmPage::UseByTouch(int rowHeight) {
         for (int i = 0; i < table->rowCount(); ++i) {
             table->setRowHeight(i, table->verticalHeader()->defaultSectionSize());
         }
-        table->setHorizontalScrollMode(touch ? QAbstractItemView::ScrollPerPixel : QAbstractItemView::ScrollPerItem);
-        table->setVerticalScrollMode(touch ? QAbstractItemView::ScrollPerPixel : QAbstractItemView::ScrollPerItem);
+        UseByFinger(*table, touch);
     }
     table_->viewport()->setMouseTracking(!touch); // A finger does not rest over the list.
     // A finger has no Ctrl key, so each tap adds or takes away one file.
     table_->setSelectionMode(touch ? QAbstractItemView::MultiSelection : QAbstractItemView::ExtendedSelection);
     tree_->setStyleSheet(touch ? QStringLiteral("QTreeView::item { min-height: %1px; }").arg(rowHeight) : QString());
-    for (QAbstractItemView* view : {static_cast<QAbstractItemView*>(tree_), static_cast<QAbstractItemView*>(table_), static_cast<QAbstractItemView*>(versions_),
-                                    static_cast<QAbstractItemView*>(properties_), static_cast<QAbstractItemView*>(history_)}) {
-        if (touch) {
-            QScroller::grabGesture(view->viewport(), QScroller::TouchGesture);
-        } else {
-            QScroller::ungrabGesture(view->viewport());
-        }
-    }
+    UseByFinger(*tree_, touch);
     search_->setMinimumHeight(touch ? rowHeight : 0);
     // Narrower, so that the names, the state and who works on a file fit beside the folders.
     table_->setColumnHidden(kBy, touch);
