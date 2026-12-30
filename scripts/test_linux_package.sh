@@ -12,6 +12,16 @@ echo "[OK] installed, with the packages that it asks for"
 
 # Only for the test: a screen, and the tools that Linux desktops have for menus and file types.
 apt-get install -y -qq --no-install-recommends xvfb xauth desktop-file-utils shared-mime-info libglib2.0-bin > /dev/null
+if [ -e /opt/spark-vault ]; then # The package of Spark Vault, the program of its own
+    desktop-file-validate /usr/share/applications/spark-vault.desktop
+    xvfb-run -a timeout 120 spark-vault --self-test
+    [ -x /opt/spark-vault/bin/spark3d-pdm-server ]
+    echo "[OK] Spark Vault starts"
+    apt-get remove -y -qq spark-vault > /dev/null
+    [ ! -e /opt/spark-vault ] && [ ! -e /usr/bin/spark-vault ]
+    echo "[OK] removed"
+    exit 0
+fi
 desktop-file-validate /usr/share/applications/spark3d.desktop
 has_type() {
     echo test > "/tmp/$1"

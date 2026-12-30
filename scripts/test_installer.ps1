@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Installs SPARK3D with its Windows installer, starts it, updates it and removes it again.
+    Installs SPARK3D or Spark Vault with its Windows installer, starts it, updates it and removes it again.
 .DESCRIPTION
     Installs into the account that runs this script, so use a test computer. Without a graphics card,
     -OpenGLDir names a folder with Mesa's software OpenGL, which is only added for the test.
@@ -9,17 +9,19 @@
 param(
     [Parameter(Mandatory)][string]$Setup,
     [Parameter(Mandatory)][string]$Package,
-    [string]$OpenGLDir = ""
+    [string]$OpenGLDir = "",
+    [ValidateSet("SPARK3D", "Spark Vault")][string]$Product = "SPARK3D"
 )
 
 $ErrorActionPreference = "Stop"
 $Setup = (Resolve-Path $Setup).Path
 $Package = (Resolve-Path $Package).Path
-$App = Join-Path $env:LOCALAPPDATA "Programs\SPARK3D"
-$Exe = Join-Path $App "SPARK3D.exe"
-$Menu = Join-Path ([Environment]::GetFolderPath("Programs")) "SPARK3D.lnk"
-$Desktop = Join-Path ([Environment]::GetFolderPath("Desktop")) "SPARK3D.lnk"
-$Entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SPARK3D"
+$Program = $Product.Replace(" ", "") # Also the name of its process
+$App = Join-Path $env:LOCALAPPDATA "Programs\$Product"
+$Exe = Join-Path $App "$Program.exe"
+$Menu = Join-Path ([Environment]::GetFolderPath("Programs")) "$Product.lnk"
+$Desktop = Join-Path ([Environment]::GetFolderPath("Desktop")) "$Product.lnk"
+$Entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$Product"
 $Classes = "HKCU:\Software\Classes"
 
 function Assert-That {
@@ -46,7 +48,7 @@ function Wait-Until {
     return [bool](& $Condition)
 }
 
-if (Test-Path $Entry) { throw "SPARK3D is already installed here. This test would remove it." }
+if (Test-Path $Entry) { throw "$Product is already installed here. This test would remove it." }
 # The app must find its own files, not the ones of the build.
 Remove-Item Env:QT_PLUGIN_PATH, Env:QML_IMPORT_PATH -ErrorAction SilentlyContinue
 
@@ -69,18 +71,24 @@ if ($OpenGLDir) {
         $openGL += Join-Path $App $name
     }
 }
-$part = Join-Path $App "designs\openframe-5f\Top.step"
-Assert-That ((Invoke-Program $Exe @("--self-test", "`"$part`"") 120) -eq 0) "the installed app starts and opens a file"
+if ($Product -eq "SPARK3D") {
+    $part = Join-Path $App "designs\openframe-5f\Top.step"
+    Assert-That ((Invoke-Program $Exe @("--self-test", "`"$part`"") 120) -eq 0) "the installed app starts and opens a file"
+} else {
+    Assert-That ((Invoke-Program $Exe "--self-test" 120) -eq 0) "the installed app starts"
+    Assert-That (Test-Path (Join-Path $App "spark3d-pdm-server.exe")) "the server for a vault on this computer is there"
+}
 
-Write-Host "==> Open a document with a double-click"
+Write-Host "==> Set up while the app is open"
 $document = Join-Path ([IO.Path]::GetTempPath()) "not really a part.SPARK"
 Set-Content -LiteralPath $document "test"
-Start-Process -FilePath $document
-$isOpen = { @(Get-Process SPARK3D -ErrorAction SilentlyContinue | Where-Object Path -eq $Exe).Count -gt 0 }
-Assert-That (Wait-Until $isOpen 60) "a double-click on a .SPARK file starts SPARK3D"
-Assert-That ((Invoke-Program $Setup "/S") -eq 2) "the setup changes nothing while SPARK3D is open"
-Get-Process SPARK3D | Where-Object Path -eq $Exe | Stop-Process -Force
-Assert-That (Wait-Until { -not (& $isOpen) } 30) "SPARK3D is closed again"
+# A double-click on a document of SPARK3D starts it. Spark Vault has no documents.
+if ($Product -eq "SPARK3D") { Start-Process -FilePath $document } else { Start-Process -FilePath $Exe }
+$isOpen = { @(Get-Process $Program -ErrorAction SilentlyContinue | Where-Object Path -eq $Exe).Count -gt 0 }
+Assert-That (Wait-Until $isOpen 60) "$Product is open"
+Assert-That ((Invoke-Program $Setup "/S") -eq 2) "the setup changes nothing while $Product is open"
+Get-Process $Program | Where-Object Path -eq $Exe | Stop-Process -Force
+Assert-That (Wait-Until { -not (& $isOpen) } 30) "$Product is closed again"
 Remove-Item -LiteralPath $document
 
 $types = [ordered]@{
@@ -89,6 +97,7 @@ $types = [ordered]@{
     ".SPARKS" = "SPARK3D.Assembly"; ".SPARKD" = "SPARK3D.Drawing"; ".SPARKP" = "SPARK3D.Presentation"
     ".spark3d" = "SPARK3D.Document"; ".spark3ddraw" = "SPARK3D.Drawing"; ".spark3dshow" = "SPARK3D.Presentation"
 }
+if ($Product -ne "SPARK3D") { $types.Clear() } # Spark Vault takes no file types.
 foreach ($type in $types.GetEnumerator()) {
     Assert-That ((Get-ItemProperty "$Classes\$($type.Key)")."(default)" -eq $type.Value) "$($type.Key) files open with SPARK3D"
 }
