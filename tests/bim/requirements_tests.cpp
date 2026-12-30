@@ -102,3 +102,11 @@ TEST(Requirements, SaysWhatItCannotCheck) {
         EXPECT_FALSE(CheckRequirements(house, text)) << text;
     }
 }
+
+TEST(Requirements, ACheckCanBeStopped) {
+    const std::atomic<bool> stop{true};
+    const auto results = CheckRequirements(SampleHouse(), "<ids><specifications><specification name=\"S\"><applicability>" + Entity("IFCWALL") +
+                                                              "</applicability></specification></specifications></ids>", &stop);
+    EXPECT_FALSE(results);
+    EXPECT_EQ(results.error, "The check was stopped.");
+}

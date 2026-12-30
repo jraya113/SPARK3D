@@ -305,7 +305,7 @@ void BuildingController::CheckRequirements() {
     bim::Result<std::vector<bim_engines::RequirementResult>> results;
     const auto building = *record_.Building();
     if (!RunInBackground(&workspace_, tr("Requirements"), tr("Checking the building…"), QStringLiteral("buildingProgress"),
-                         [&](const std::atomic<bool>&) { results = bim_engines::CheckRequirementsFile(building, path); })) {
+                         [&](const std::atomic<bool>& stop) { results = bim_engines::CheckRequirementsFile(building, path, &stop); })) {
         return;
     }
     if (!results) {

@@ -1,18 +1,15 @@
 #include "ids_values.hpp"
 
 #include "spark3d/package/xml_reader.hpp"
+#include "xml_pattern.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <memory>
-#include <regex>
 #include <utility>
 
 namespace spark3d::bim_engines {
 
 namespace {
-
-constexpr std::size_t kLongestMatched = 500; // std::regex needs much of the stack for long texts.
 
 /// Letters and not bytes, so that "ü" counts once
 std::size_t LengthOf(const std::string& text) {
@@ -56,11 +53,9 @@ void IdsValue::AddRule(const XmlElement& rule) {
         return;
     }
     if (rule.name == "pattern") {
-        try {
-            const auto pattern = std::make_shared<const std::regex>(text, std::regex::ECMAScript);
-            patterns_.emplace_back([pattern](const std::string& value) { return value.size() <= kLongestMatched && std::regex_match(value, *pattern); },
-                                   "of the form " + text);
-        } catch (const std::regex_error&) {
+        if (auto pattern = XmlPattern::Read(text)) {
+            patterns_.emplace_back([pattern = std::move(*pattern)](const std::string& value) { return pattern.Fits(value); }, "of the form " + text);
+        } else {
             isKnown_ = false;
         }
         return;

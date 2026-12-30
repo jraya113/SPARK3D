@@ -2,6 +2,7 @@
 
 #include "spark3d/bim/ifc_document.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <filesystem>
 #include <string>
@@ -28,7 +29,10 @@ struct RequirementResult {
     [[nodiscard]] bool IsMet() const { return failures.empty() && open.empty(); }
 };
 
-[[nodiscard]] bim::Result<std::vector<RequirementResult>> CheckRequirements(const bim::IfcDocument& building, const std::string& idsText);
-[[nodiscard]] bim::Result<std::vector<RequirementResult>> CheckRequirementsFile(const bim::IfcDocument& building, const std::filesystem::path& file);
+/// Ends early with an error when `stop` becomes true.
+[[nodiscard]] bim::Result<std::vector<RequirementResult>> CheckRequirements(const bim::IfcDocument& building, const std::string& idsText,
+                                                                            const std::atomic<bool>* stop = nullptr);
+[[nodiscard]] bim::Result<std::vector<RequirementResult>> CheckRequirementsFile(const bim::IfcDocument& building, const std::filesystem::path& file,
+                                                                                const std::atomic<bool>* stop = nullptr);
 
 } // namespace spark3d::bim_engines
