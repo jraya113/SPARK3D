@@ -951,6 +951,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_derive_tests.cpp
         desktop_file_contents_tests.cpp
         choice_search_tests.cpp
+        finger_lists_tests.cpp
         desktop_picked_files_tests.cpp
         desktop_in_place_tests.cpp
         desktop_saved_feature_tests.cpp

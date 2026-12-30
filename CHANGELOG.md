@@ -268,6 +268,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Fixed
 - **Blank strip when the screen turns at the start**: On a tablet, foldable or phone that turned while SPARK3D was starting, a strip at the right stayed blank and the bar at the bottom could be missing. SPARK3D now takes the size of the turned screen.
 - **Material list on a tablet**: It appears while you type, also for a word that the keyboard still underlines, and it no longer runs against a slow finger near its border.
+- **Lists of Spark Vault on a tablet**: Dragging a finger over a list only scrolls it. It also marked the files that the finger passed, so that the next command could apply to files you had not chosen, and near its border the list ran against the finger.
 - **Crash on Android when a window opens while someone types**: SPARK3D could end when a dialog, a question or a list opened just as the keyboard closed, for example after OK in Create Part in Place. The part was then in the file, but not in the assembly.
 - **Calculators on a tablet**: the fields are no longer cut off at the right. A field that doesn't fit beside its name goes below it.
 - **OK while typing on a tablet**: OK and the other buttons of a panel wait until the keyboard has closed. A word that the keyboard still underlined was ignored.
