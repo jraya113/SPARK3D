@@ -1,5 +1,7 @@
 #include "spark3d/bim/element_shape.hpp"
 
+#include "spark3d/bim/part_form.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -147,6 +149,7 @@ void SetShape(IfcElement& element, ElementMesh mesh) {
 }
 
 void MirrorShape(IfcElement& element, bool frontToBack) {
+    MirrorForm(element, frontToBack);
     if (!element.shape) {
         return;
     }

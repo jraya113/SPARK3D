@@ -1,5 +1,8 @@
 #include "ifc_file.hpp"
+#include "spark3d/bim/building_text.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_form.hpp"
+#include "wall_tops.hpp"
 
 #include <array>
 #include <charconv>
@@ -7,6 +10,8 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace spark3d::bim {
@@ -67,26 +72,60 @@ bool IsHeld(const IfcElement& element) {
     return element.type == IfcElementType::Door || element.type == IfcElementType::Window;
 }
 
+/// Everything that is written once stays, with its step numbers, until it changes. What refers to many parts comes at the
+/// end of the file and is written each time.
 class Writer {
 public:
-    explicit Writer(const IfcDocument& document) : document_(document) {}
+    std::string Run(const IfcDocument& document) {
+        document_ = &document;
+        ++run_;
+        if (document.ProjectName() != name_ || document.Levels() != storeys_ || project_.empty() || !AreIdsUnique()) {
+            *this = Writer();
+            run_ = 1; // 0 stands for never
+            document_ = &document;
+            name_ = document.ProjectName();
+            storeys_ = document.Levels();
+            WriteProject();
+            project_ = std::exchange(data_, {});
+        }
+        std::size_t size = project_.size();
+        for (const auto& type : document.FamilyTypes()) {
+            size += Keep(typeBlocks_[type.typeId], type, false, [&](TypeBlock& block) { WriteType(type, block); });
+            if (!type.layers.empty()) {
+                layered_[typeBlocks_[type.typeId].step].first = type.layers;
+            }
+        }
+        for (const auto& element : document.Elements()) {
+            const auto type = typeBlocks_.find(element.familyTypeId);
+            const bool hasType = type != typeBlocks_.end() && type->second.run == run_ && type->second.value.category == element.type;
+            auto& block = blocks_[element.globalId];
+            size += Keep(block, element, hasType, [&](ElementBlock& made) { WriteElement(element, made); });
+            Note(element, block, hasType ? &type->second : nullptr);
+        }
+        Forget(typeBlocks_);
+        Forget(blocks_);
 
-    std::string Run() {
-        WriteProject();
-        for (const auto& type : document_.FamilyTypes()) {
-            WriteType(type);
-        }
-        for (const auto& element : document_.Elements()) {
-            WriteElement(element);
-        }
-        for (const auto& element : document_.Elements()) {
+        const int last = last_;
+        inTail_ = true;
+        for (const auto& element : document.Elements()) {
             WriteOpening(element);
         }
         WriteGrid();
         WriteRelations();
-        return "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [notYetAssigned]'),'2;1');\nFILE_NAME('','" + Now() +
-               "',(''),(''),'SPARK3D','SPARK3D','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n" + data_ +
-               "ENDSEC;\nEND-ISO-10303-21;\n";
+        std::string out = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [notYetAssigned]'),'2;1');\nFILE_NAME('','" + Now() +
+                          "',(''),(''),'SPARK3D','SPARK3D','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n";
+        out.reserve(size + data_.size() + 1000);
+        out += project_;
+        for (const auto& type : document.FamilyTypes()) {
+            Append(out, typeBlocks_[type.typeId]);
+        }
+        for (const auto& element : document.Elements()) {
+            Append(out, blocks_[element.globalId]);
+        }
+        out += data_;
+        out += "ENDSEC;\nEND-ISO-10303-21;\n";
+        EndTail(last);
+        return out;
     }
 
 private:
@@ -96,6 +135,109 @@ private:
         double elevation = 0.0;
     };
 
+    /// The text of one part or type, and what it was written from
+    template <typename Value>
+    struct Block {
+        Value value{};
+        bool hasType = false;
+        std::string text;
+        std::vector<std::string> ids;
+        int step = 0;
+        unsigned run = 0;   // That needed it last
+        unsigned added = 0; // Whose file has it already
+    };
+    using TypeBlock = Block<IfcFamilyType>;
+    using ElementBlock = Block<IfcElement>;
+
+    [[nodiscard]] bool AreIdsUnique() const {
+        std::unordered_set<std::string_view> parts;
+        for (const auto& each : document_->Elements()) {
+            if (!parts.insert(each.globalId).second) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Writes the block again when it is not from this value. Gives back its size.
+    template <typename Value, typename Write>
+    std::size_t Keep(Block<Value>& block, const Value& value, bool hasType, const Write& write) {
+        // Two parts with one ID can't share a block. Both are written then, one after the other.
+        const bool isTwice = block.run == run_;
+        if (isTwice || block.text.empty() || block.hasType != hasType || !(block.value == value)) {
+            const std::string before = isTwice ? block.text : std::string();
+            if (!isTwice) {
+                for (const auto& id : block.ids) {
+                    ids_.erase(id);
+                }
+                block.ids.clear();
+            }
+            block.value = value;
+            block.hasType = hasType;
+            const std::size_t first = ownIds_.size();
+            write(block);
+            block.ids.insert(block.ids.end(), ownIds_.begin() + static_cast<std::ptrdiff_t>(first), ownIds_.end());
+            ownIds_.clear();
+            block.text = before + std::exchange(data_, {});
+        }
+        block.run = run_;
+        return block.text.size();
+    }
+
+    template <typename Blocks>
+    void Forget(Blocks& blocks) {
+        for (auto at = blocks.begin(); at != blocks.end();) {
+            if (at->second.run == run_) {
+                ++at;
+                continue;
+            }
+            for (const auto& id : at->second.ids) {
+                ids_.erase(id);
+            }
+            at = blocks.erase(at);
+        }
+    }
+
+    template <typename Value>
+    void Append(std::string& out, Block<Value>& block) const {
+        if (block.added != run_) {
+            out += block.text;
+            block.added = run_;
+        }
+    }
+
+    /// Forgets what is written each time, and gives its step numbers free
+    void EndTail(int last) {
+        last_ = last;
+        inTail_ = false;
+        data_.clear();
+        tailIds_.clear();
+        for (auto* each : {&inside_, &spaces_, &ofType_}) {
+            each->clear();
+        }
+        materials_.clear();
+        layered_.clear();
+        materialSteps_.clear();
+        elements_.clear();
+        document_ = nullptr;
+    }
+
+    /// What the relations at the end need to know about a part
+    void Note(const IfcElement& element, const ElementBlock& block, const TypeBlock* type) {
+        const bool space = element.type == IfcElementType::Space;
+        const int place = PlaceOf(element).step;
+        elements_.emplace(element.globalId, std::pair{block.step, space});
+        (space ? spaces_ : inside_)[place].push_back(block.step);
+        if (type && !type->value.layers.empty() && type->value.materialName == element.materialName) {
+            layered_[type->step].second.push_back(block.step);
+        } else if (!space && !element.materialName.empty()) {
+            materials_[element.materialName].push_back(block.step);
+        }
+        if (type) {
+            ofType_[type->step].push_back(block.step);
+        }
+    }
+
     int Add(const char* type, const std::string& values) {
         data_ += Ref(++last_) + "=" + type + "(" + values + ");\n";
         return last_;
@@ -104,8 +246,12 @@ private:
     /// The first values that every object has. An ID that IFC does not know becomes one that it knows.
     std::string Root(const std::string& kind, const std::string& id, const std::string& name) {
         std::string ifc = IsIfcId(id) ? id : IfcIdFor(kind + ":" + id);
-        for (int i = 2; !ids_.insert(ifc).second; ++i) {
+        for (int i = 2; ids_.contains(ifc) || tailIds_.contains(ifc); ++i) {
             ifc = IfcIdFor(kind + ":" + id + ":" + std::to_string(i));
+        }
+        (inTail_ ? tailIds_ : ids_).insert(ifc);
+        if (!inTail_) {
+            ownIds_.push_back(ifc);
         }
         return "'" + ifc + "',$," + Optional(name) + ",$";
     }
@@ -133,7 +279,7 @@ private:
         body_ = Add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", "'Body','Model',*,*,*,*," + Ref(context_) + ",$,.MODEL_VIEW.,$");
         up_ = Add("IFCDIRECTION", "(0.,0.,1.)");
 
-        const std::string& name = document_.ProjectName();
+        const std::string& name = document_->ProjectName();
         const int project = Add("IFCPROJECT", Root("project", name, name) + ",$,$,$," + Refs({context_}) + "," + Ref(assigned));
         const int sitePlacement = Placement(0, {});
         const int site = Add("IFCSITE", Root("site", name, "Site") + ",$," + Ref(sitePlacement) + ",$,$,.ELEMENT.,$,$,$,$,$");
@@ -143,7 +289,7 @@ private:
         Relation("IFCRELAGGREGATES", site, Ref(site) + "," + Refs({building_.step}));
 
         std::vector<int> storeys;
-        for (const auto& level : document_.Levels()) {
+        for (const auto& level : document_->Levels()) {
             Written written;
             written.elevation = level.elevationMeters;
             written.placement = Placement(building_.placement, {0.0, 0.0, level.elevationMeters});
@@ -182,7 +328,7 @@ private:
         AddProperties(owner, kOwnSet, properties);
     }
 
-    void WriteType(const IfcFamilyType& type) {
+    void WriteType(const IfcFamilyType& type, TypeBlock& block) {
         std::map<std::string, std::string> own{{"Family", type.familyName},
                                                {"Type", type.typeName},
                                                {"Material", type.materialName},
@@ -197,17 +343,41 @@ private:
         const int set = PropertySet(kOwnSet, last_ + 1, own);
         std::string name = type.familyName + (type.typeName.empty() ? "" : ":" + type.typeName);
         name = name.empty() ? type.typeId : name;
-        std::string values = Root("type", type.typeId, name.empty() ? "Type" : name) + ",$," + Refs({set}) + ",$,$,$,.NOTDEFINED.";
+        std::string values = Root("type", type.typeId, name.empty() ? "Type" : name) + ",$," + Refs({set}) + (type.category == IfcElementType::Ceiling ? ",$,$,$,.CEILING." : ",$,$,$,.NOTDEFINED.");
         if (type.category == IfcElementType::Door || type.category == IfcElementType::Window) {
             values += ",.NOTDEFINED.,$,$";
         } else if (type.category == IfcElementType::Space) {
             values = Root("type", type.typeId, name.empty() ? "Type" : name) + ",$," + Refs({set}) + ",$,$,$,.NOTDEFINED.,$";
         }
         const std::string entity = std::string(ToIfcEntityName(type.category)) + "TYPE";
-        types_[type.typeId] = {Add(entity.c_str(), values), type.category};
+        block.step = Add(entity.c_str(), values);
     }
 
-    /// The body as a box that is pushed up, or as triangles. "$" when there is none.
+    int Pushed(int area, double height) { return Add("IFCEXTRUDEDAREASOLID", Ref(area) + ",$," + Ref(up_) + "," + Real(height)); }
+
+    /// An area with any outline, seen from the lowest corner of the box
+    int Profile(const std::vector<std::vector<Vec3>>& loops, const Aabb3& box) {
+        std::vector<int> curves;
+        for (const auto& loop : loops) {
+            std::vector<int> points;
+            for (const auto& p : loop) {
+                points.push_back(Add("IFCCARTESIANPOINT", "(" + Real(p.x - box.min.x) + "," + Real(p.y - box.min.y) + ")"));
+            }
+            points.push_back(points.front());
+            curves.push_back(Add("IFCPOLYLINE", Refs(points)));
+        }
+        if (curves.size() == 1) {
+            return Add("IFCARBITRARYCLOSEDPROFILEDEF", ".AREA.,$," + Ref(curves.front()));
+        }
+        return Add("IFCARBITRARYPROFILEDEFWITHVOIDS", ".AREA.,$," + Ref(curves.front()) + "," + Refs({curves.begin() + 1, curves.end()}));
+    }
+
+    static bool IsPushedUp(const IfcElement& element) {
+        const bool isSpecial = element.type == IfcElementType::CurtainWall || (element.type == IfcElementType::Wall && element.properties.contains(kTopRoof));
+        return !isSpecial && element.form && !element.form->footprint.empty() && !element.form->footprint.front().empty();
+    }
+
+    /// The body as a box or an outline that is pushed up, or as triangles. "$" when there is none.
     std::string Shape(const IfcElement& element, const Aabb3& box, bool plain) {
         if (box.Volume() <= 0.0) {
             return "$";
@@ -217,7 +387,11 @@ private:
             const int middle = Add("IFCCARTESIANPOINT", "(" + Real(box.SizeX() / 2.0) + "," + Real(box.SizeY() / 2.0) + ")");
             const int axes = Add("IFCAXIS2PLACEMENT2D", Ref(middle) + ",$");
             const int area = Add("IFCRECTANGLEPROFILEDEF", ".AREA.,$," + Ref(axes) + "," + Real(box.SizeX()) + "," + Real(box.SizeY()));
-            item = Add("IFCEXTRUDEDAREASOLID", Ref(area) + ",$," + Ref(up_) + "," + Real(box.SizeZ()));
+            item = Pushed(area, box.SizeZ());
+        } else if (IsPushedUp(element)) {
+            // Without the holes of a wall, which are openings
+            item = Pushed(Profile(element.form->footprint, box), box.SizeZ());
+            plain = true;
         } else {
             const ElementMesh mesh = ShapeOf(element);
             std::string points;
@@ -247,7 +421,7 @@ private:
         return {box.min.x, box.min.y, box.min.z - place.elevation};
     }
 
-    void WriteElement(const IfcElement& element) {
+    void WriteElement(const IfcElement& element, ElementBlock& block) {
         const Aabb3& box = element.bounds;
         const Written& place = PlaceOf(element);
         const std::string shape = Shape(element, box, IsPlainBox(element));
@@ -260,25 +434,23 @@ private:
             const double width = std::max(box.SizeX(), box.SizeY());
             values += "," + (box.SizeZ() > 0.0 ? Real(box.SizeZ()) : "$") + "," + (width > 0.0 ? Real(width) : "$") + ",$,$,$";
         } else {
-            values += ",$";
+            values += element.type == IfcElementType::Ceiling ? ",.CEILING." : ",$";
         }
         const int step = Add(ToIfcEntityName(element.type), values);
-        elements_.emplace(element.globalId, std::pair{step, space});
-        (space ? spaces_ : inside_)[place.step].push_back(step);
+        block.step = step;
 
         std::map<std::string, std::string> own{{"Discipline", ToDisciplineLabel(element.discipline)},
                                                {"Phase", ToPhaseLabel(element.phase)}};
         if (levels_.find(element.levelGlobalId) == levels_.end()) {
             own["Level"] = element.levelGlobalId;
         }
+        if (element.form) {
+            own.merge(TextOf(*element.form));
+        }
         if (space) {
             own["Material"] = element.materialName; // IFC gives a space no material
-        } else if (!element.materialName.empty()) {
-            materials_[element.materialName].push_back(step);
         }
-        if (const auto type = types_.find(element.familyTypeId); type != types_.end() && type->second.second == element.type) {
-            ofType_[type->second.first].push_back(step);
-        } else {
+        if (!block.hasType) {
             own["FamilyType"] = element.familyTypeId;
         }
         if (!IsHeld(element)) {
@@ -304,12 +476,18 @@ private:
             return;
         }
         // A little deeper than the wall, so that no skin is left
-        Aabb3 box = element.bounds;
-        const bool thinX = box.SizeX() < box.SizeY();
-        (thinX ? box.min.x : box.min.y) -= 0.01;
-        (thinX ? box.max.x : box.max.y) += 0.01;
+        IfcElement hole = element;
+        if (hole.form && !IsPlainBox(hole)) {
+            hole.form->width += 0.02;
+            SetForm(hole, *hole.form);
+        } else {
+            const bool thinX = hole.bounds.SizeX() < hole.bounds.SizeY();
+            (thinX ? hole.bounds.min.x : hole.bounds.min.y) -= 0.01;
+            (thinX ? hole.bounds.max.x : hole.bounds.max.y) += 0.01;
+        }
+        const Aabb3& box = hole.bounds;
         const Written& place = PlaceOf(element);
-        const std::string shape = Shape(element, box, true);
+        const std::string shape = Shape(hole, box, !hole.form || IsPlainBox(hole));
         const int placement = Placement(place.placement, Within(place, box));
         const int opening = Add("IFCOPENINGELEMENT", Root("opening", element.globalId, "Opening") + ",$," + Ref(placement) + "," + shape +
                                                          ",$,.OPENING.");
@@ -318,7 +496,7 @@ private:
     }
 
     void WriteGrid() {
-        if (document_.GridLines().empty()) {
+        if (document_->GridLines().empty()) {
             return;
         }
         std::vector<int> curves;
@@ -330,11 +508,11 @@ private:
             const bool alongX = std::abs(to.x - from.x) > std::abs(to.y - from.y);
             axes[alongX ? 1 : 0].push_back(Add("IFCGRIDAXIS", Optional(label) + "," + Ref(curves.back()) + ",.T."));
         };
-        for (const auto& line : document_.GridLines()) {
+        for (const auto& line : document_->GridLines()) {
             add(line.label, line.start, line.end);
         }
         // IFC wants both directions. The line that is added for it has no name, and is not read again.
-        const Vec3 at = document_.GridLines().front().start;
+        const Vec3 at = document_->GridLines().front().start;
         if (axes[0].empty()) {
             add("", at, {at.x, at.y + 1.0, at.z});
         } else if (axes[1].empty()) {
@@ -348,6 +526,11 @@ private:
                                                              Refs(axes[0]) + "," + Refs(axes[1]) + ",$,$"));
     }
 
+    int MaterialStep(const std::string& name) {
+        const auto found = materialSteps_.find(name);
+        return found != materialSteps_.end() ? found->second : materialSteps_[name] = Add("IFCMATERIAL", StepText(name) + ",$,$");
+    }
+
     void WriteRelations() {
         for (const auto& [place, steps] : inside_) {
             Relation("IFCRELCONTAINEDINSPATIALSTRUCTURE", place, Refs(steps) + "," + Ref(place));
@@ -358,33 +541,69 @@ private:
         for (const auto& [type, steps] : ofType_) {
             Relation("IFCRELDEFINESBYTYPE", type, Refs(steps) + "," + Ref(type));
         }
+        for (const auto& [type, use] : layered_) {
+            std::vector<int> layers;
+            for (const auto& layer : use.first) {
+                layers.push_back(Add("IFCMATERIALLAYER", Ref(MaterialStep(layer.material)) + "," + Real(layer.thickness) + ",$,$,$,$,$"));
+            }
+            const int set = Add("IFCMATERIALLAYERSET", Refs(layers) + ",$,$");
+            auto steps = use.second;
+            steps.insert(steps.begin(), type);
+            Relation("IFCRELASSOCIATESMATERIAL", set, Refs(steps) + "," + Ref(set));
+        }
         for (const auto& [name, steps] : materials_) {
-            const int material = Add("IFCMATERIAL", StepText(name) + ",$,$");
+            const int material = MaterialStep(name);
             Relation("IFCRELASSOCIATESMATERIAL", material, Refs(steps) + "," + Ref(material));
         }
     }
 
-    const IfcDocument& document_;
-    std::string data_;
+    // --- What stays from one file to the next ---
+    unsigned run_ = 0;
+    std::string name_;
+    std::vector<IfcLevel> storeys_;
+    std::string project_; // Its text, with the storeys
     int last_ = 0;
     int context_ = 0;
     int body_ = 0;
     int up_ = 0;
     Written building_;
-    std::set<std::string> ids_;
     std::map<std::string, Written> levels_;
-    std::map<std::string, std::pair<int, IfcElementType>> types_;
+    std::unordered_map<std::string, TypeBlock> typeBlocks_;
+    std::unordered_map<std::string, ElementBlock> blocks_;
+    std::unordered_set<std::string> ids_;
+
+    // --- Only while a file is written ---
+    const IfcDocument* document_ = nullptr;
+    std::string data_;
+    bool inTail_ = false;
+    std::unordered_set<std::string> tailIds_;
+    std::vector<std::string> ownIds_; // Of the block that is written now
     std::map<std::string, std::pair<int, bool>> elements_; // And whether it is a space
     std::map<int, std::vector<int>> inside_;
     std::map<int, std::vector<int>> spaces_;
     std::map<int, std::vector<int>> ofType_;
     std::map<std::string, std::vector<int>> materials_;
+    std::map<int, std::pair<std::vector<TypeLayer>, std::vector<int>>> layered_; // By the type: its layers and its parts
+    std::map<std::string, int> materialSteps_;
 };
 
 } // namespace
 
+struct BuildingText::Impl {
+    Writer writer;
+};
+
+BuildingText::BuildingText() : impl_(std::make_unique<Impl>()) {}
+BuildingText::~BuildingText() = default;
+BuildingText::BuildingText(BuildingText&&) noexcept = default;
+BuildingText& BuildingText::operator=(BuildingText&&) noexcept = default;
+
+std::string BuildingText::Write(const IfcDocument& building) {
+    return impl_->writer.Run(building);
+}
+
 std::string WriteIfc(const IfcDocument& document) {
-    return Writer(document).Run();
+    return Writer().Run(document);
 }
 
 } // namespace spark3d::bim

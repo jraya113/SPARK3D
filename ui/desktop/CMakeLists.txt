@@ -490,14 +490,31 @@ if(TARGET spark3d::bim_engines)
     set_source_files_properties(src/assistant_files.cpp src/desktop_workspace.cpp src/document_commands.cpp src/ribbon_tabs.cpp
         PROPERTIES COMPILE_DEFINITIONS SPARK3D_HAS_BUILDINGS=1)
     target_sources(spark3d_ui_desktop PRIVATE
+        src/building_change_forms.cpp
+        src/building_clicks.cpp
+        src/building_clicks.hpp
         src/building_controller.cpp
         src/building_controller.hpp
+        src/building_fields.hpp
         src/building_forms.cpp
         src/building_forms.hpp
         src/building_panel.cpp
         src/building_panel.hpp
+        src/building_part_forms.cpp
+        src/building_type_fields.hpp
+        src/building_type_forms.cpp
+        src/building_picture.cpp
+        src/building_placed_part.cpp
+        src/building_picture.hpp
+        src/building_record.cpp
+        src/building_record.hpp
         src/building_results.cpp
+        src/building_shape_fields.hpp
+        src/building_shape_forms.cpp
         src/building_tools.cpp
+        src/building_view.cpp
+        src/building_way_fields.hpp
+        src/building_view.hpp
     )
 endif()
 

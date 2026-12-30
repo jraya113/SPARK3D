@@ -2,6 +2,7 @@
 
 #include "ifc_file.hpp"
 #include "spark3d/bim/part_amounts.hpp"
+#include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/plain_text.hpp"
 
 #include <nlohmann/json.hpp>
@@ -95,6 +96,10 @@ bool IfcDocument::UpdateFamilyType(const IfcFamilyType& updated, bool propagateT
     return false;
 }
 
+bool IfcDocument::RemoveFamilyType(std::string_view typeId) {
+    return std::erase_if(familyTypes_, [&](const IfcFamilyType& each) { return each.typeId == typeId; }) > 0;
+}
+
 std::optional<IfcFamilyType> IfcDocument::FindFamilyType(std::string_view typeId) const {
     for (const auto& ft : familyTypes_) {
         if (ft.typeId == typeId) return ft;
@@ -129,12 +134,14 @@ int IfcDocument::PropagateFamilyType(std::string_view typeId) {
 
 void IfcDocument::AddElement(const IfcElement& element) {
     elements_.push_back(element);
+    FitForm(elements_.back());
 }
 
 bool IfcDocument::UpdateElement(const IfcElement& updated) {
     for (auto& el : elements_) {
         if (el.globalId == updated.globalId) {
             el = updated;
+            FitForm(el);
             return true;
         }
     }

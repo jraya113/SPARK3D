@@ -1,9 +1,12 @@
 #include "spark3d/bim/building_requests.hpp"
 
+#include "request_shapes.hpp"
+#include "request_values.hpp"
 #include "spark3d/bim/authoring.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/code_compliance.hpp"
 #include "spark3d/bim/mcp_server.hpp"
+#include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/project_report.hpp"
 #include "spark3d/bim/scene_model.hpp"
 
@@ -19,89 +22,7 @@ namespace spark3d::bim {
 
 namespace {
 
-using json = nlohmann::json;
-using Made = Result<std::string>;
-
-constexpr double kMm = 1000.0; // In a meter
-
-double Meters(const json& step, const char* key, double otherwise) {
-    return step.value(key, otherwise) / kMm;
-}
-
-/// Throws std::invalid_argument when there is no such point.
-Vec3 PointOf(const json& step, const char* key) {
-    const auto at = step.find(key);
-    if (at == step.end() || !at->is_array() || at->size() < 2 || at->size() > 3) {
-        throw std::invalid_argument(std::string("\"") + key + "\" has to be [x, y] or [x, y, z] in mm");
-    }
-    return {(*at)[0].get<double>() / kMm, (*at)[1].get<double>() / kMm, at->size() == 3 ? (*at)[2].get<double>() / kMm : 0.0};
-}
-
-/// Finds one by its ID or its name. Throws when there is none, or several.
-template <typename List, typename NameOf>
-std::string IdIn(const List& list, const std::string& asked, const char* what, const NameOf& isIt) {
-    std::string found;
-    int count = 0;
-    for (const auto& each : list) {
-        if (each.globalId == asked) {
-            return asked;
-        }
-        if (each.name == asked && isIt(each)) {
-            found = each.globalId;
-            ++count;
-        }
-    }
-    if (count != 1) {
-        throw std::invalid_argument((count == 0 ? "There is no " : "Several have this name, give the ID: ") + std::string(what) + " \"" + asked + "\"");
-    }
-    return found;
-}
-
-std::string LevelOf(const IfcDocument& building, const json& step, const char* key = "level") {
-    if (building.Levels().empty()) {
-        throw std::invalid_argument("The building has no level yet");
-    }
-    if (!step.contains(key)) {
-        return building.Levels().front().globalId;
-    }
-    return IdIn(building.Levels(), step[key].get<std::string>(), "level", [](const auto&) { return true; });
-}
-
-std::string PartOf(const IfcDocument& building, const json& step, const char* key = "part") {
-    if (!step.contains(key)) {
-        throw std::invalid_argument(std::string("\"") + key + "\" is missing");
-    }
-    return IdIn(building.Elements(), step[key].get<std::string>(), key, [](const auto&) { return true; });
-}
-
-/// The level that comes above another one
-std::string LevelAbove(const IfcDocument& building, const json& step, const std::string& base) {
-    if (step.contains("top_level")) {
-        return LevelOf(building, step, "top_level");
-    }
-    const double height = building.FindLevel(base)->elevationMeters;
-    const IfcLevel* next = nullptr;
-    for (const auto& level : building.Levels()) {
-        if (level.elevationMeters > height && (!next || level.elevationMeters < next->elevationMeters)) {
-            next = &level;
-        }
-    }
-    if (!next) {
-        throw std::invalid_argument("There is no level above. Add one first");
-    }
-    return next->globalId;
-}
-
-/// What a step makes: its ID, its name and its material when the step gives none
-struct New {
-    std::string id;
-    std::string name;
-    std::string material;
-};
-
-New NewOf(const IfcDocument& building, const json& step, IfcElementType type, const char* material) {
-    return {NewPartId(building, type), step.value("name", NewPartName(building, type)), step.value("material", std::string(material))};
-}
+using namespace requests;
 
 using Step = Made (*)(IfcDocument& building, const json& step);
 
@@ -133,7 +54,16 @@ Made AddOpening(IfcDocument& building, const json& step) {
 }
 
 Made AddArea(IfcDocument& building, const json& step) {
+    if (step["do"] == "roof" && (step.contains("slope") || step.contains("shape"))) {
+        return AddSlopedRoofStep(building, step);
+    }
     const auto level = LevelOf(building, step);
+    if (step.contains("outline")) {
+        const auto type = step["do"] == "room" ? IfcElementType::Space : step["do"] == "roof" ? IfcElementType::Roof : IfcElementType::Slab;
+        const auto made = NewOf(building, step, type, "Concrete C30");
+        const double height = type == IfcElementType::Space ? Meters(step, "height", 2700) : Meters(step, "thickness", type == IfcElementType::Roof ? 300 : 250);
+        return BimAuthoring::AddOutline(building, made.id, made.name, level, type, OutlineOf(step), height, made.material);
+    }
     const Vec3 a = PointOf(step, "from");
     const Vec3 b = PointOf(step, "to");
     const double minX = std::min(a.x, b.x);
@@ -171,6 +101,9 @@ Made AddBeam(IfcDocument& building, const json& step) {
 }
 
 Made AddStair(IfcDocument& building, const json& step) {
+    if (step.contains("start")) {
+        return AddTurningStair(building, step);
+    }
     const auto level = LevelOf(building, step);
     const Vec3 at = PointOf(step, "at");
     const auto made = NewOf(building, step, IfcElementType::Stair, "Concrete C30");
@@ -205,7 +138,84 @@ Made Copy(IfcDocument& building, const json& step) {
     return CopyPart(building, id, step.contains("by") ? PointOf(step, "by") : Vec3{}, step.contains("level") ? LevelOf(building, step) : std::string());
 }
 
+/// Changes the ends, the outline and the sizes that the step names. `form` is what the part has now.
+PartForm Reshaped(PartForm form, const json& step) {
+    const bool isRun = !form.line.empty();
+    if (!isRun && (step.contains("from") || step.contains("to") || step.contains("width"))) {
+        throw std::invalid_argument("This part has no ends. Give it an \"outline\"");
+    }
+    if (isRun && step.contains("outline")) {
+        throw std::invalid_argument("This part has no outline. Give it \"from\" and \"to\"");
+    }
+    if (form.line.size() > 2 && (step.contains("from") || step.contains("to"))) {
+        throw std::invalid_argument("This part has corners between its ends. Move it, or delete it and add it again");
+    }
+    for (std::size_t end = 0; isRun && end < 2; ++end) {
+        const char* key = end == 0 ? "from" : "to";
+        if (step.contains(key)) {
+            const Vec3 at = PointOf(step, key);
+            form.line[end] = {at.x, at.y, form.line[end].z};
+        }
+    }
+    if (step.contains("outline")) {
+        const double z = form.outline.front().front().z;
+        form.outline = OutlineOf(step);
+        for (auto& loop : form.outline) {
+            for (auto& p : loop) {
+                p.z = z;
+            }
+        }
+    }
+    if (!form.slopes.empty()) {
+        SetSlopes(form, step);
+    }
+    if (isRun) {
+        form.width = Meters(step, "width", Meters(step, "thickness", form.width * kMm) * kMm);
+        form.height = Meters(step, "height", form.height * kMm);
+    } else {
+        form.height = Meters(step, "height", Meters(step, "thickness", form.height * kMm) * kMm);
+    }
+    return form;
+}
+
+/// A door or a window is changed as it lies in its wall.
+Made PlaceAgain(IfcDocument& building, IfcElement opening, const IfcElement& wall, const json& step) {
+    auto place = PlaceIn(wall, opening);
+    if (!place) {
+        return Made::Failure("This opening can't be changed, because its wall is not straight");
+    }
+    place->offset = Meters(step, "offset", place->offset * kMm);
+    place->sill = Meters(step, "sill", place->sill * kMm);
+    place->width = Meters(step, "width", place->width * kMm);
+    place->height = Meters(step, "height", place->height * kMm);
+    if (const auto put = PutInto(wall, opening, *place); !put) {
+        return Made::Failure(put.error);
+    }
+    building.UpdateElement(opening);
+    return Made::Success(opening.globalId);
+}
+
+Made SetShapeOf(IfcDocument& building, const std::string& id, const json& step) {
+    const auto keys = {"from", "to", "outline", "width", "height", "thickness", "offset", "sill", "slope", "shape"};
+    if (std::none_of(keys.begin(), keys.end(), [&](const char* key) { return step.contains(key); })) {
+        return Made::Success(id);
+    }
+    const auto part = *building.FindElement(id);
+    if (const auto wall = building.FindElement(part.hostGlobalId)) {
+        return PlaceAgain(building, part, *wall, step);
+    }
+    auto form = FormOf(part);
+    if (!form) {
+        return Made::Failure("The shape of this part can't be changed");
+    }
+    const auto changed = ChangeForm(building, id, Reshaped(std::move(*form), step));
+    return changed ? Made::Success(id) : Made::Failure(changed.error);
+}
+
 Made Set(IfcDocument& building, const json& step) {
+    if (const auto shaped = SetShapeOf(building, PartOf(building, step), step); !shaped) {
+        return shaped;
+    }
     auto part = *building.FindElement(PartOf(building, step));
     part.name = step.value("name", part.name);
     part.materialName = step.value("material", part.materialName);
@@ -234,6 +244,7 @@ const std::map<std::string, Step>& Steps() {
     static const std::map<std::string, Step> steps{{"level", AddLevel},   {"wall", AddWall},       {"door", AddOpening}, {"window", AddOpening}, {"floor", AddArea},
                                                    {"roof", AddArea},     {"room", AddArea},       {"column", AddColumn}, {"footing", AddColumn}, {"beam", AddBeam},
                                                    {"stair", AddStair},   {"duct", AddRun},        {"pipe", AddRun},     {"move", Move},         {"copy", Copy},
+                                                   {"ramp", AddRampStep},  {"railing", AddRailingStep}, {"ceiling", AddCeilingStep}, {"glass_wall", AddGlassWallStep},
                                                    {"set", Set},          {"delete", Delete},      {"lead_below", LeadBelow}};
     return steps;
 }
@@ -295,6 +306,7 @@ Result<std::string> ChangeBuilding(IfcDocument& building, const std::string& ste
         }
         done.push_back(made.value);
     }
+    UpdateShapes(copy);
     building = std::move(copy);
     return Made::Success(done.dump());
 }
@@ -311,6 +323,27 @@ std::string DescribeBuilding(const IfcDocument& building, const std::string& fin
                   {"material", part.materialName}, {"min", corner(part.bounds.min)}, {"max", corner(part.bounds.max)}};
         if (!part.hostGlobalId.empty()) {
             each["in"] = part.hostGlobalId;
+        }
+        if (part.form && !part.form->line.empty()) {
+            each["from"] = corner(part.form->line.front());
+            each["to"] = corner(part.form->line.back());
+            each["thickness"] = part.form->width * kMm;
+            if (part.form->line.size() > 2) {
+                for (const auto& p : part.form->line) {
+                    each["points"].push_back(corner(p));
+                }
+            }
+        } else if (part.form) {
+            for (const auto& loop : part.form->outline) {
+                json points = json::array();
+                for (const auto& p : loop) {
+                    points.push_back(json::array({p.x * kMm, p.y * kMm}));
+                }
+                (each.contains("outline") ? each["holes"].emplace_back() : each["outline"]) = std::move(points);
+            }
+        }
+        if (part.form && !part.form->slopes.empty()) {
+            each["slopes"] = part.form->slopes;
         }
         parts.push_back(std::move(each));
     }

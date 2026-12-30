@@ -1,20 +1,30 @@
 // The building tools with the real geometry, sketch, drawing and simulation engines.
+#include "spark3d/bim/authoring.hpp"
+#include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/dxf_exporter.hpp"
+#include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/sheet_composer.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
+#include "spark3d/bim_engines/part_shapes.hpp"
 #include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/process/dwg_converter.hpp"
 #include "spark3d/process/temporary_folder.hpp"
 #include "spark3d/simulation/run_study.hpp"
 
+#include <BRepCheck_Analyzer.hxx>
+#include <TopExp_Explorer.hxx>
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -169,6 +179,52 @@ TEST(BimEngines, SavesABuildingInEveryFormat) {
     EXPECT_EQ(read.value.Elements().size(), doc.Elements().size());
     EXPECT_FALSE(engines::SaveBuilding(doc, folder.Path() / "office.docx"));
 }
+
+TEST(BimEngines, AStepFileHasExactSolids) {
+    // A house shaped like an L with a slanted wall, a window in it, and a floor with the same outline
+    auto doc = spark3d::bim::EmptyBuilding("House", 1);
+    const auto level = doc.Levels()[0].globalId;
+    const std::vector<spark3d::bim::Vec3> corners{{0, 0, 0}, {8, 0, 0}, {8, 4, 0}, {5, 7, 0}, {5, 9, 0}, {0, 9, 0}};
+    double walls = 0.0;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        const auto& to = corners[(i + 1) % corners.size()];
+        ASSERT_TRUE(BimAuthoring::AddWallBetween(doc, "W" + std::to_string(i), "Wall", level, corners[i], to, 0.2, 2.8, "Brick").ok);
+        walls += std::hypot(to.x - corners[i].x, to.y - corners[i].y) * 0.2 * 2.8;
+    }
+    ASSERT_TRUE(BimAuthoring::AddHostedOpening(doc, "W2", "O", "Window", IfcElementType::Window, 1.0, 0.9, 1.2, 1.2).ok);
+    ASSERT_TRUE(BimAuthoring::AddOutline(doc, "F", "Floor", level, IfcElementType::Slab, {corners}, 0.25).ok);
+    spark3d::bim::UpdateShapes(doc);
+
+    const spark3d::process::TemporaryFolder folder("spark3d_bim_test_");
+    const auto saved = engines::SaveBuilding(doc, folder.Path() / "house.step");
+    ASSERT_TRUE(saved) << saved.error;
+    const auto read = spark3d::io::IoPipeline::ImportStep(folder.Path() / "house.step");
+    ASSERT_TRUE(read) << read.error;
+    double volume = 0.0;
+    int faces = 0;
+    const std::function<void(const spark3d::io::AssemblyNode&)> look = [&](const auto& node) {
+        if (node.children.empty()) {
+            const auto one = spark3d::kernel::KernelAdapter::ComputeVolume(node.shape);
+            ASSERT_TRUE(one) << node.name;
+            volume += one.value / 1e9;
+            for (TopExp_Explorer at(spark3d::kernel::OcctShape(node.shape), TopAbs_FACE); at.More(); at.Next()) {
+                ++faces;
+            }
+            EXPECT_TRUE(BRepCheck_Analyzer(spark3d::kernel::OcctShape(node.shape)).IsValid()) << node.name;
+        }
+        for (const auto& child : node.children) {
+            look(child);
+        }
+    };
+    for (const auto& root : read.value.roots) {
+        look(root);
+    }
+    // The outline is 8 x 9 m without a corner of 3 x 5 m, but with a triangle of 3 x 3 m in it. The window fills its hole.
+    const double floor = (72.0 - 15.0 + 4.5) * 0.25;
+    EXPECT_NEAR(volume, walls + floor, 1e-6);
+    EXPECT_EQ(faces, 6 * 6 + 4 + 6 + 8) << "6 walls, 4 sides of the hole, the window, and the floor";
+}
+
 TEST(BimEngines, SheetsHaveNoInventedDetails) {
     const auto sheet = SheetComposer::ComposeByNumber(BimViewerSession::BuildDemoOfficeBuilding(), "A101");
     ASSERT_TRUE(sheet) << sheet.error;
@@ -233,6 +289,25 @@ TEST(BimEngines, SaysWhyABuildingCannotBeCalculated) {
         GTEST_SKIP() << "This build has no solver";
     }
     EXPECT_FALSE(bridge->RunStatic3DAnalysis(SmallPlan(), 10.0, 1.0)); // Walls that carry nothing
+}
+
+TEST(BimEnginesTest, APartFromAFileKeepsItsShapeInMeters) {
+    const spark3d::process::TemporaryFolder folder("spark3d_part");
+    const auto file = folder.Path() / "post.step";
+    const auto shape = spark3d::kernel::KernelAdapter::MakeBox(100.0, 200.0, 1000.0);
+    ASSERT_TRUE(shape) << shape.error;
+    spark3d::io::AssemblyDocument parts;
+    parts.roots.emplace_back();
+    parts.roots.back().name = "Post";
+    parts.roots.back().shape = shape.value;
+    ASSERT_TRUE(spark3d::io::IoPipeline::ExportStep(parts, file));
+    const auto read = engines::PartShapeFrom(file);
+    ASSERT_TRUE(read) << read.error;
+    IfcElement part;
+    SetShape(part, read.value);
+    EXPECT_NEAR(SolidVolume(part), 0.02, 1e-6);
+    EXPECT_NEAR(part.bounds.SizeZ(), 1.0, 1e-6);
+    EXPECT_FALSE(engines::PartShapeFrom(folder.Path() / "missing.step"));
 }
 
 } // namespace

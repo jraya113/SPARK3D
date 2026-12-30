@@ -1,8 +1,12 @@
 // The Building tab: a building in the document, its panels, its picture, and its files.
 #include "building_controller.hpp"
+#include "building_picture.hpp"
 #include "parameter_dialog.hpp"
 #include "desktop_test_fixture.hpp"
+#include "sketch_model_fixture.hpp"
+#include "spark3d/bim/authoring.hpp"
 #include "spark3d/bim/building_edit.hpp"
+#include "spark3d/bim/building_requests.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -15,6 +19,10 @@
 #include <vtkRenderWindow.h>
 #include <vtkRenderer.h>
 #include <vtkUnsignedCharArray.h>
+
+#include <chrono>
+#include <functional>
+#include <iostream>
 
 namespace {
 
@@ -75,7 +83,9 @@ TEST_F(DesktopBuildingTest, TheTabComesWithTheFirstBuilding) {
     Start();
     ASSERT_EQ(Building().Levels().size(), 2U) << status;
     EXPECT_NEAR(Building().Levels()[1].elevationMeters, 3.0, 1e-9);
-    EXPECT_EQ(Tree().topLevelItemCount(), 2);
+    ASSERT_EQ(Tree().topLevelItemCount(), 3);
+    EXPECT_FALSE(Tree().topLevelItem(1)->isHidden());
+    EXPECT_TRUE(Tree().topLevelItem(2)->isHidden()) << "for parts without a level";
     ASSERT_TRUE(session.Undo().ok);
     workspace.RefreshFromDocument();
     EXPECT_TRUE(session.Record(spark3d::bim::kBuildingRecord).empty()) << "one step";
@@ -113,12 +123,108 @@ TEST_F(DesktopBuildingTest, EveryKindOfPartIsAdded) {
     EXPECT_NEAR(Building().Levels().back().elevationMeters, 6.0, 1e-9);
 }
 
-TEST_F(DesktopBuildingTest, ADoorNeedsAWallAlongAnAxis) {
+TEST_F(DesktopBuildingTest, ASlantedWallTakesADoorThatStaysWithIt) {
     Start();
+    Click(QStringLiteral("openingButton"));
+    EXPECT_NE(status.find("straight wall first"), std::string::npos) << status;
     ClickAndAccept(QStringLiteral("buildingWallButton"), {{"toX", 4000}, {"toY", 3000}});
     ASSERT_FALSE(spark3d::bim::IsPlainBox(Last(IfcElementType::Wall)));
-    Click(QStringLiteral("openingButton"));
-    EXPECT_NE(status.find("wall along X or Y"), std::string::npos) << status;
+    ClickAndAccept(QStringLiteral("openingButton"), {{"offset", 2000}});
+    ASSERT_EQ(refusal, "");
+    EXPECT_NEAR(Last(IfcElementType::Door).bounds.Center().x, 2.45 * 0.8, 1e-6);
+    EXPECT_NEAR(spark3d::bim::SolidVolume(Last(IfcElementType::Wall)), (5.0 * 2.8 - 0.9 * 2.1) * 0.2, 1e-6);
+
+    Controller().Select(Last(IfcElementType::Wall).globalId);
+    ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"toX", 0}, {"toY", 5000}, {"width", 300}});
+    ASSERT_EQ(refusal, "");
+    EXPECT_NEAR(Last(IfcElementType::Wall).bounds.SizeX(), 0.3, 1e-6);
+    EXPECT_NEAR(Last(IfcElementType::Door).bounds.min.y, 2.0, 1e-6) << "the same distance from the start";
+    Controller().Select(Last(IfcElementType::Door).globalId);
+    ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"offset", 500}, {"width", 1000}});
+    ASSERT_EQ(refusal, "");
+    EXPECT_NEAR(Last(IfcElementType::Door).bounds.min.y, 0.5, 1e-6);
+    EXPECT_NEAR(Last(IfcElementType::Door).bounds.max.y, 1.5, 1e-6);
+    ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"offset", 4500}});
+    EXPECT_NE(refusal, "");
+    Controller().Select(Last(IfcElementType::Wall).globalId);
+    ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"toY", 1200}});
+    EXPECT_NE(refusal, "") << "too short for its door";
+}
+
+/// A house shaped like an L, with one slanted wall
+const char* const kHouse = R"([
+  {"do": "wall", "from": [0, 0], "to": [8000, 0], "name": "South"}, {"do": "wall", "from": [8000, 0], "to": [8000, 4000], "name": "East"},
+  {"do": "wall", "from": [8000, 4000], "to": [5000, 7000], "name": "Slanted"}, {"do": "wall", "from": [5000, 7000], "to": [5000, 9000]},
+  {"do": "wall", "from": [5000, 9000], "to": [0, 9000]}, {"do": "wall", "from": [0, 9000], "to": [0, 0]},
+  {"do": "door", "wall": "South", "offset": 1500}, {"do": "window", "wall": "South", "offset": 4500, "sill": 900, "width": 1800, "height": 1200},
+  {"do": "window", "wall": "Slanted", "offset": 1500, "sill": 900, "width": 1200, "height": 1200},
+  {"do": "floor", "outline": [[0, 0], [8000, 0], [8000, 4000], [5000, 7000], [5000, 9000], [0, 9000]]}])";
+
+TEST_F(DesktopBuildingTest, AHouseWithASlantedWallIsDrawnWhole) {
+    auto building = spark3d::bim::EmptyBuilding("House", 1);
+    ASSERT_TRUE(spark3d::bim::ChangeBuilding(building, kHouse));
+    spark3d::ui::desktop::BuildingPicture picture;
+    const auto parts = picture.Draw(building, {});
+    ASSERT_EQ(parts->size(), 10U);
+    EXPECT_EQ(picture.Draw(building, {})->front(), parts->front()) << "the same object";
+    ASSERT_TRUE(spark3d::bim::ChangeBuilding(building, R"([{"do": "set", "part": "East", "height": 3000}])"));
+    const auto after = picture.Draw(building, {});
+    std::size_t same = 0;
+    for (std::size_t i = 0; i < parts->size(); ++i) {
+        same += (*parts)[i] == (*after)[i] ? 1 : 0;
+    }
+    EXPECT_GE(same, 7U) << "only the wall and its two neighbors are new";
+    EXPECT_LT(same, 10U);
+    if (const auto pictures = qEnvironmentVariable("SPARK3D_SCREENSHOTS"); !pictures.isEmpty()) {
+        Picture({parts, {}}, 1600, 1000).save(pictures + QStringLiteral("/building-slanted.png"));
+    }
+}
+
+TEST_F(DesktopBuildingTest, AFloorTakesTheOutlineOfASketch) {
+    Start();
+    spark3d::document::FeatureNode sketch;
+    sketch.type = spark3d::document::FeatureType::Sketch;
+    sketch.sketch = std::make_shared<const spark3d::document::SketchData>(spark3d::tests::Drawing().Rect({0, 0}, {6000, 4000}).Rect({1000, 1000}, {2000, 2000}).Data());
+    sketch.parameters = {{spark3d::document::param::kPlane, static_cast<double>(spark3d::document::StandardPlane::XY)}, {spark3d::document::param::kOffset, 0.0}};
+    ASSERT_TRUE(session.AddFeature(sketch).ok);
+    workspace.RefreshFromDocument();
+    ClickAndAccept(QStringLiteral("floorButton"), {{"way", 1}});
+    ASSERT_EQ(refusal, "");
+    EXPECT_NEAR(spark3d::bim::SolidVolume(Last(IfcElementType::Slab)), (24.0 - 1.0) * 0.25, 1e-6) << "with a hole";
+}
+
+TEST_F(DesktopBuildingTest, AChangeInALargeBuildingIsQuick) {
+    auto building = spark3d::bim::EmptyBuilding("Large", 20);
+    int number = 0;
+    for (const auto& level : building.Levels()) {
+        for (int i = 0; i < 1000; ++i) {
+            const double x = 10.0 * (i % 25);
+            const double y = 6.0 * (i / 25);
+            ASSERT_TRUE(spark3d::bim::BimAuthoring::AddWallBetween(building, "P" + std::to_string(number++), "Wall", level.globalId, {x, y, 0}, {x + 5.0, y + (i % 2), 0}, 0.2, 2.8, "Brick"));
+        }
+    }
+    ASSERT_TRUE(session.SetRecord(spark3d::bim::kBuildingRecord, building.SerializeIfc4().value).ok);
+    const auto seconds = [](const std::function<void()>& work) {
+        const auto start = std::chrono::steady_clock::now();
+        work();
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    };
+    const double read = seconds([&]() { Controller().Refresh(); });
+    ASSERT_EQ(Tree().topLevelItem(3)->childCount(), 1000) << status;
+    Controller().Select("P5000");
+    ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"height", 2500}}); // The first change writes the whole building.
+    ASSERT_EQ(refusal, "");
+    const double change = seconds([&]() {
+        Click(QStringLiteral("deleteBuildingPartButton"));
+    });
+    EXPECT_EQ(Building().Elements().size(), 19999U);
+    const double undo = seconds([&]() {
+        session.Undo();
+        Controller().Refresh();
+    });
+    EXPECT_EQ(Tree().topLevelItem(5)->childCount(), 1000);
+    std::cout << "[ TIME ] read " << read << " s, change " << change << " s, undo " << undo << " s\n";
+    EXPECT_LT(change, 1.0) << "about 0.1 s on a quiet computer";
 }
 
 TEST_F(DesktopBuildingTest, PartsAreChangedCopiedAndDeleted) {
@@ -127,7 +233,7 @@ TEST_F(DesktopBuildingTest, PartsAreChangedCopiedAndDeleted) {
     ClickAndAccept(QStringLiteral("openingButton"), {});
     const auto wall = Last(IfcElementType::Wall).globalId;
     Controller().Select(wall);
-    ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"atY", 1900}, {"sizeZ", 2500}});
+    ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"fromY", 2000}, {"toY", 2000}, {"height", 2500}});
     ASSERT_EQ(refusal, "");
     EXPECT_NEAR(Last(IfcElementType::Wall).bounds.SizeZ(), 2.5, 1e-6);
     EXPECT_NEAR(Last(IfcElementType::Door).bounds.min.y, 1.9, 1e-6) << "the door goes along";

@@ -111,7 +111,7 @@ When refactoring existing code:
 | `/core/package` | ZIP container of SPARK3D files with one or several documents (`FILE_FORMAT.md`), addresses of documents inside a file (`documents.hpp`), revisions, safe saving, safe whole numbers from JSON (`json_numbers.hpp`) | Headless; zero Qt and OCCT headers |
 | `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/kernel` | Open CASCADE (OCCT) adapter & B-Rep modeling operations | Headless; zero Qt headers |
-| `/core/bim` | Buildings (BIM): the model, IFC2x3/IFC4/IFC4.3 reading and IFC4 writing, editing, collisions, schedules, checks, and sheets | Headless; zero Qt, zero third-party libraries except nlohmann_json |
+| `/core/bim` | Buildings (BIM): the model, the lines and outlines that parts are made from (`part_form.hpp`; `UpdateShapes` after each change), IFC2x3/IFC4/IFC4.3 reading and IFC4 writing, editing, collisions, schedules, checks, and sheets | Headless; zero Qt, zero third-party libraries except nlohmann_json |
 | `/core/bim_engines` | Connects buildings with DXF/DWG plans, PDF sheets, OCCT, libslvs, and CalculiX; the program `spark3d-bim` for the command line | Headless; zero Qt headers |
 | `/core/machining` | Milling and flat cutting: toolpaths, nesting, G-code programs, and the simulator that reads each program back | Headless; zero Qt and OCCT headers |
 | `/core/meshedit` | Mesh booleans, hollowing, smoothing, repair, and sections | Headless; zero Qt and OCCT headers |

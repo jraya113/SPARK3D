@@ -413,6 +413,42 @@ ColorRgba BimViewerSession::DefaultColorFor(
     }
 }
 
+RenderMeshNode NodeOf(const IfcElement& el, const std::vector<Aabb3>& openings, bool hasClash, const Aabb3* section) {
+    RenderMeshNode node;
+    node.globalId = el.globalId;
+    node.name = el.name;
+    node.type = el.type;
+    node.discipline = el.discipline;
+    node.levelGlobalId = el.levelGlobalId;
+    node.clippedBounds = section ? ClipAabb(el.bounds, *section) : el.bounds;
+    node.hasClash = hasClash;
+    node.color = BimViewerSession::DefaultColorFor(el.discipline, el.type, hasClash);
+    // Revit-style Phase Graphics tinting when not clashing
+    if (!hasClash && el.phase == BimPhase::Demolished) {
+        node.color = {0.88f, 0.25f, 0.25f, 0.42f};
+    } else if (!hasClash && el.phase == BimPhase::Existing && el.type != IfcElementType::Window) {
+        node.color = {0.58f, 0.60f, 0.64f, 0.88f};
+    }
+    const bool isBox = IsPlainBox(el);
+    if (el.type == IfcElementType::Roof) {
+        if (isBox) {
+            node.color.a = 0.35f; // A flat roof is see-through, so that the frame below it stays visible
+        } else {
+            node.color = {0.50f, 0.36f, 0.30f, 1.0f};
+        }
+    }
+    if (isBox && el.type == IfcElementType::Wall && !openings.empty()) {
+        AppendMesh(BoxWithOpenings(node.clippedBounds, openings), node);
+    } else if (isBox) {
+        IfcElement clipped = el;
+        clipped.bounds = node.clippedBounds;
+        AppendMesh(ShapeOf(clipped), node);
+    } else {
+        AppendMesh(section ? ClipShape(ShapeOf(el), *section) : ShapeOf(el), node);
+    }
+    return node;
+}
+
 RenderScene BimViewerSession::BuildRenderScene() const {
     RenderScene scene;
     std::set<std::string> clashIds;
@@ -466,37 +502,9 @@ RenderScene BimViewerSession::BuildRenderScene() const {
         const Aabb3 bb = sectionBox_.enabled ? ClipAabb(el.bounds, sectionBox_.bounds) : el.bounds;
         if (bb.Volume() <= 0.0) continue;
 
-        RenderMeshNode node;
-        node.globalId = el.globalId;
-        node.name = el.name;
-        node.type = el.type;
-        node.discipline = el.discipline;
-        node.levelGlobalId = el.levelGlobalId;
-        node.clippedBounds = bb;
-        node.hasClash = highlightClashes_ && clashIds.contains(el.globalId);
-        node.color = DefaultColorFor(el.discipline, el.type, node.hasClash);
-        // Revit-style Phase Graphics tinting when not clashing
-        if (!node.hasClash && el.phase == BimPhase::Demolished) {
-            node.color = {0.88f, 0.25f, 0.25f, 0.42f};
-        } else if (!node.hasClash && el.phase == BimPhase::Existing && el.type != IfcElementType::Window) {
-            node.color = {0.58f, 0.60f, 0.64f, 0.88f};
-        }
-        if (el.type == IfcElementType::Roof) {
-            if (IsPlainBox(el)) {
-                node.color.a = 0.35f; // A flat roof is see-through, so that the frame below it stays visible
-            } else {
-                node.color = {0.50f, 0.36f, 0.30f, 1.0f};
-            }
-        }
-        if (const auto holes = openings.find(el.globalId); holes != openings.end() && el.type == IfcElementType::Wall && IsPlainBox(el)) {
-            AppendMesh(BoxWithOpenings(bb, holes->second), node);
-        } else if (IsPlainBox(el)) {
-            IfcElement clipped = el;
-            clipped.bounds = bb;
-            AppendMesh(ShapeOf(clipped), node);
-        } else {
-            AppendMesh(sectionBox_.enabled ? ClipShape(ShapeOf(el), sectionBox_.bounds) : ShapeOf(el), node);
-        }
+        const auto holes = openings.find(el.globalId);
+        auto node = NodeOf(el, holes != openings.end() ? holes->second : std::vector<Aabb3>{}, highlightClashes_ && clashIds.contains(el.globalId),
+                           sectionBox_.enabled ? &sectionBox_.bounds : nullptr);
         if (node.indices.empty()) continue;
         if (node.hasClash) ++scene.clashHighlightedCount;
         scene.totalVertices += node.vertices.size();

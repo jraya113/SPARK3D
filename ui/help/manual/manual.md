@@ -5484,26 +5484,26 @@ Open it with [Building](#openBuildingTabButton) in the Environments tab. The **B
 The building is drawn beside the bodies of the model but is not made of bodies, so commands such as Fillet or Combine do not work on it.
 
 1. Click **New Building**. Start with empty levels, or with an example.
-2. Add walls, and put doors and windows into them.
+2. Click **Plan View** and draw the walls, then put doors and windows into them.
 3. Add floors, columns, stairs and ducts.
 4. Click **Collisions** and **Check**.
 5. Click **Save Building As** for the drawings as PDF or for IFC.
 
 ### The Building panel {#building-panel}
 
-Click a part in the list or in the 3D view to select it. Clear the check mark of a level to hide it.
+Click a part in the list or in the 3D view to select it. Ctrl+click adds another part or takes it out again. Drag a window in the view to select all parts in it. Clear the check mark of a level to hide it.
 
 #### Edit {#buildingEdit icon=edit-feature}
 
-Changes the selected part or level. A double-click does the same.
+Changes the selected parts or the selected level. A double-click does the same.
 
 #### Copy {#buildingCopy icon=copy-object}
 
-Copies the selected part.
+Copies the selected parts.
 
 #### Delete {#buildingDelete icon=delete}
 
-Deletes the selected part, with the doors and windows in it. A level must be empty first.
+Deletes the selected parts, with the doors and windows in them. A level must be empty first.
 
 ### Start, open and save {#building-files}
 
@@ -5519,7 +5519,7 @@ Save a DWG plan as DXF first, in the program that made it.
 
 #### Save Building As {#saveBuildingButton bim.save icon=save-building}
 
-Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, or a 3D model.
+Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, an exact 3D model as STEP, or a 3D model of triangles.
 
 The document itself is saved with [Save](#saveButton) as always.
 
@@ -5527,19 +5527,45 @@ The document itself is saved with [Save](#saveButton) as always.
 
 Adds a level at a height. Parts stand on their level.
 
+### Draw in the view {#building-drawing}
+
+**By clicking in the view** is the first choice under **Where** in the panels for walls, doors, windows, floors, columns, beams and ducts. The parts appear while you click. OK keeps them all as one step for Undo.
+
+- Clicks land on the level that the panel names. They snap to ends, corners, crossings and middles of what is there, and to lines straight on, at 45 degrees, or in line with another end. Other places are rounded, the finer the closer you zoom in.
+- **Next length** gives the next line an exact length. The click only says the direction.
+- Backspace takes back the last click. Esc ends a line, and pressed again it closes the panel.
+
+To change a part, select it and drag it. The marked ends of a wall, a beam, a duct or a pipe can be dragged too. Walls that were joined stay joined. A door or a window goes along its wall.
+
 ### Parts {#building-parts}
 
 #### Wall {#buildingWallButton bim.wall icon=building-wall}
 
-Adds a wall between two points, or a wall along each line of a sketch. So you can draw the plan as a sketch first.
+Adds walls from click to click, a wall between two typed points, or a wall along each line of a sketch.
+
+**Up to** ends the wall at a level instead of at a height of its own, for example 250 mm below it. When the level moves, the wall follows.
+
+Walls that meet are joined, at any angle. A wall that ends at the side of another one stops there.
 
 #### Door or Window {#openingButton bim.opening icon=building-opening}
 
-Cuts an opening into a wall and puts a door or a window into it. **From the start of the wall** says where. The opening moves with its wall.
+Cuts an opening into a wall and puts a door or a window into it, where you click or at a typed distance **from the start of the wall**. Every straight wall takes doors and windows, also a slanted one. They move with their wall.
 
 #### Floor, Roof or Room {#floorButton bim.floor icon=building-floor}
 
-Adds a rectangular floor, a flat roof or a room between two corners. Rooms are not solid. They are used for the list of rooms and for checks.
+Adds a floor, a flat roof, a ceiling or a room: a rectangle between two corners, an outline with any number of corners, or the outline of a sketch. A closed outline inside another one becomes a hole. Rooms are not solid. They are used for the list of rooms and for checks.
+
+**Room between walls** needs only one click inside the room. It finds the walls around that place and follows them when they move. [Check](#checkBuildingButton) lists rooms whose walls leave a gap.
+
+A **ceiling** hangs at a height above the floor of its level.
+
+#### Sloped Roof {#slopedRoofButton bim.roof icon=building-roof}
+
+Adds a roof over the outer edge of the walls on a level, over the outline of a sketch, or over corners that you click. The outline can have any number of corners.
+
+- **Hip roof** slopes on all sides. **Gable roof** leaves the short ends upright. **Shed roof** rises from its longest side.
+- **Overhang** is how far the roof reaches past the outline.
+- **The walls go up to the roof** lets the walls below end at the underside of the roof, also under a gable. A single wall can be tied to a roof, or freed again, with **Up to** in [Edit Part](#editBuildingPartButton).
 
 #### Columns {#columnButton bim.column icon=building-column}
 
@@ -5551,25 +5577,63 @@ Adds a beam between two points.
 
 #### Stair {#stairButton bim.stair icon=building-stair}
 
-Adds a straight stair from one level to another.
+Adds a stair from one level to another: straight, with a quarter turn, or with a half turn. Stairs that turn have a landing. In the view, the first click is the middle of the first step, and the second one says which way the stair goes. The number of steps follows the height, and you can change it.
+
+**Railings on both sides** adds railings that follow the stair when it changes.
+
+#### Ramp {#rampButton bim.ramp icon=building-ramp}
+
+Adds a ramp along a line, with its width and its rise. [Check](#checkBuildingButton) lists ramps that are too steep.
+
+#### Railing {#railingButton bim.railing icon=building-railing}
+
+Adds a railing along a line, or on both sides of a stair. You choose its height, the distance of the posts, and the distance of the bars.
+
+#### Glass Wall {#glassWallButton bim.glasswall icon=building-glass-wall}
+
+Adds a wall of glass panes in frames. You give the largest size of a pane, and SPARK3D divides the wall evenly. Rooms end at glass walls as at other walls.
 
 #### Duct or Pipe {#ductButton bim.duct icon=building-duct}
 
 Adds a duct or a pipe between two points at a height above the level.
 
+#### Place Part {#placedPartButton bim.part icon=building-place-part}
+
+Puts a part from a SPARK3D file or a STEP file into the building, for example a railing or a special column that you designed. Choose what kind of building part it is, click its places, and turn it by an angle. The building keeps the shape. When you change the file later, place the part again.
+
+#### Types {#buildingTypesButton bim.types icon=building-types}
+
+Adds a type or changes one. All parts of a type change with it, also in the lists. The panels for walls, floors, roofs, doors, windows, columns, beams and ducts offer the types under **Type**.
+
+- Walls, floors and roofs have **layers**, each with a material and a thickness. For a wall, the first layer is on its left, seen from its start. For a floor or a roof, it is on top. The panel shows the thickness and the thermal resistance of all layers together.
+- The material fields find the names of the [materials library](#materialsButton) while you type. The weight and the thermal resistance come from there.
+- Other parts have a width and a height.
+
+Parts added by size get a plain type by themselves, such as "200 mm, Masonry". A part whose size or material you change with **Edit Part** gets the plain type for it, and the other parts of its old type stay as they are.
+
 ### Change parts {#building-change}
 
 #### Edit Part {#editBuildingPartButton bim.edit icon=edit-feature}
 
-Changes the place, the size, the name and the material of the selected part.
+Changes the type, the place, the size, the name and the material of the selected part. For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall.
+
+When several parts are selected, it changes what they have in common: type, material, phase, and the thickness and height of walls.
+
+#### Move or Turn {#moveBuildingPartButton bim.move icon=building-move}
+
+Moves the selected parts by typed distances or by the way between two clicks, or turns them around their middle. **Keep joined walls joined** stretches the walls that end at a moved one.
 
 #### Copy Part {#copyBuildingPartButton bim.copy icon=copy-object}
 
-Copies the selected part to another place or to another level.
+Copies the selected parts to another place or to another level. **Copies** and **Rows** make several at once, each at the same distance from the one before.
 
 #### Delete Part {#deleteBuildingPartButton bim.delete icon=delete}
 
-Deletes the selected part or level.
+Deletes the selected parts or the selected level.
+
+#### Plan View {#buildingPlanButton bim.plan icon=building-plan}
+
+Shows the level of the selected part, or the selected level, straight from above and cut open 1.2 m above its floor. Click it again to go back to the view from before.
 
 #### Show {#showBuildingButton bim.show icon=building-show}
 
@@ -5583,7 +5647,7 @@ Lists ducts and pipes that run through walls, floors, beams and other parts. **L
 
 #### Schedules {#schedulesButton bim.schedules icon=building-schedules}
 
-Lists the material with its volume, the doors and windows, or the rooms with their area.
+Lists the parts by material with their volume, the doors and windows, the rooms with their area, the materials with weight and carbon footprint, or the types. In the list of materials, each layer counts for its own material.
 
 #### Check {#checkBuildingButton bim.check icon=building-check}
 
@@ -5602,7 +5666,7 @@ The loads are their own weight, a load on the floors and a push from the side. A
 - Replace an architect, a structural engineer or a building permit. All checks and calculations are first estimates.
 - Round walls, sloped roofs and turning stairs.
 - Read every shape of an IFC file. Shapes that are turned or swept along a curve are left out, and SPARK3D lists them.
-- Make bodies from the building. Save it as a 3D model and import that instead.
+- Make bodies from the building. Save it as STEP and import that instead.
 
 ## Drawing tab {#drawings}
 

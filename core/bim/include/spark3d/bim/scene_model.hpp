@@ -44,6 +44,9 @@ struct RenderScene {
     std::size_t clashHighlightedCount = 0;
 };
 
+/// The picture of one part. `openings` are the bounds of the doors and windows in it, and `section` cuts it off.
+[[nodiscard]] RenderMeshNode NodeOf(const IfcElement& element, const std::vector<Aabb3>& openings, bool hasClash, const Aabb3* section = nullptr);
+
 struct ElementInspection {
     bool found = false;
     std::string globalId;

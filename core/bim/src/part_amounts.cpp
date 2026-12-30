@@ -1,14 +1,18 @@
 #include "spark3d/bim/part_amounts.hpp"
 
 #include "outline.hpp"
+#include "special_shapes.hpp"
+#include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/plain_text.hpp"
+#include "spark3d/materials/material_library.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <utility>
 
 namespace spark3d::bim {
@@ -88,6 +92,25 @@ double FillingVolume(const IfcElement& element) {
     return SolidVolume(element) * (depth > thickness ? thickness / depth : 1.0);
 }
 
+/// Railings of metal are made of tubes with 2 mm.
+double RailingVolume(const IfcElement& element) {
+    const std::string material = Lower(element.materialName);
+    const bool isMetal = Has(material, "steel") || Has(material, "alum") || Has(material, "brass");
+    const double solid = SolidVolume(element);
+    return isMetal ? std::min(SurfaceOf(ShapeOf(element)) * 0.002, solid) : solid;
+}
+
+/// The frames as profiles with 2 mm, and the panes. Nothing for glass walls from other programs.
+std::optional<std::pair<double, double>> GlassWallVolumes(const IfcElement& element) {
+    if (element.type != IfcElementType::CurtainWall || !element.form) {
+        return std::nullopt;
+    }
+    const GlassWall wall = GlassWallOf(*element.form);
+    IfcElement panes;
+    SetShape(panes, wall.panes);
+    return std::pair{SurfaceOf(wall.frames) * 0.002, SolidVolume(panes)};
+}
+
 double SteelMemberVolume(const IfcElement& element) {
     const bool upright = element.type == IfcElementType::Column;
     const PlanSize plan = PlanSizeOf(element);
@@ -117,6 +140,11 @@ double Overlap(const Aabb3& a, const Aabb3& b) {
 } // namespace
 
 PartAmounts::PartAmounts(const IfcDocument& document) {
+    for (const auto& type : document.FamilyTypes()) {
+        if (!type.layers.empty()) {
+            layers_.emplace(type.typeId, type.layers);
+        }
+    }
     for (const auto& each : document.Elements()) {
         if (!each.hostGlobalId.empty() && (each.type == IfcElementType::Door || each.type == IfcElementType::Window)) {
             openings_[each.hostGlobalId].push_back(each.bounds);
@@ -133,6 +161,13 @@ double PartAmounts::VolumeOf(const IfcElement& element) const {
     case IfcElementType::Window:
     case IfcElementType::Door:
         return FillingVolume(element);
+    case IfcElementType::Railing:
+        return RailingVolume(element);
+    case IfcElementType::CurtainWall:
+        if (const auto parts = GlassWallVolumes(element)) {
+            return parts->first + parts->second;
+        }
+        return FillingVolume(element);
     default:
         break;
     }
@@ -148,8 +183,32 @@ double PartAmounts::VolumeOf(const IfcElement& element) const {
     return std::max(volume, 0.0);
 }
 
+std::vector<PartAmounts::Share> PartAmounts::SharesOf(const IfcElement& element) const {
+    if (const auto parts = GlassWallVolumes(element)) {
+        return {{element.materialName, parts->first}, {"Glass", parts->second}};
+    }
+    const double volume = VolumeOf(element);
+    const auto found = layers_.find(element.familyTypeId);
+    if (found == layers_.end() || !HasLayers(element.type)) {
+        return {{element.materialName, volume}};
+    }
+    const double whole = ThicknessOf(found->second);
+    std::vector<Share> out;
+    for (const auto& layer : found->second) {
+        out.push_back({layer.material, whole > 0.0 ? volume * layer.thickness / whole : 0.0, layer.thickness});
+    }
+    return out;
+}
+
 double PartAmounts::MassOf(const IfcElement& element) const {
-    return element.type == IfcElementType::Space ? 0.0 : VolumeOf(element) * FactorsOf(element.materialName).densityKgM3;
+    if (element.type == IfcElementType::Space) {
+        return 0.0;
+    }
+    double sum = 0.0;
+    for (const auto& share : SharesOf(element)) {
+        sum += share.volume * FactorsOf(share.material).densityKgM3;
+    }
+    return sum;
 }
 
 double FootprintArea(const IfcElement& element) {
@@ -199,7 +258,9 @@ PlanSize PlanSizeOf(const IfcElement& element) {
     return best;
 }
 
-MaterialFactors FactorsOf(std::string_view materialName) {
+namespace {
+
+MaterialFactors FactorsByWord(std::string_view materialName) {
     const std::string name = Lower(materialName);
     if (Has(name, "steel")) return {7850.0, 1.55};
     if (Has(name, "concrete")) return {2400.0, 0.13};
@@ -211,6 +272,16 @@ MaterialFactors FactorsOf(std::string_view materialName) {
     if (Has(name, "wood")) return {600.0, 0.46};
     if (Has(name, "air")) return {0.0, 0.0};
     return {1000.0, 0.50};
+}
+
+} // namespace
+
+MaterialFactors FactorsOf(std::string_view materialName) {
+    MaterialFactors factors = FactorsByWord(materialName);
+    if (const auto* known = materials::Find(materialName); known && known->density > 0.0) {
+        factors.densityKgM3 = known->density;
+    }
+    return factors;
 }
 
 double DuctSheetThickness(double longestSideM) {

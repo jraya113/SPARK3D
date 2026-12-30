@@ -1,6 +1,6 @@
 #include "plan_reader.hpp"
 
-#include "spark3d/bim/advanced_geometry.hpp"
+#include "spark3d/bim/part_form.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -62,23 +62,13 @@ std::string FreeId(const bim::IfcDocument& document, const std::string& start, i
 }
 
 void AddWall(bim::IfcDocument& document, const PlanWall& wall, const bim::IfcLevel& level, const std::string& id) {
-    const bool alongX = std::abs(wall.end.y - wall.start.y) < 1e-6;
-    const bool alongY = std::abs(wall.end.x - wall.start.x) < 1e-6;
-    if (!alongX && !alongY) {
-        (void)bim::AdvancedGeometryBuilder::AddAngledWall(document, id, "Wall from plan", level.globalId, wall.start, wall.end, wall.thickness,
-                                                          kHeight, "");
-        return;
-    }
-    const double half = wall.thickness / 2.0;
     bim::IfcElement element;
     element.globalId = id;
     element.name = "Wall from plan";
     element.type = bim::IfcElementType::Wall;
     element.levelGlobalId = level.globalId;
-    element.bounds = {{std::min(wall.start.x, wall.end.x) - (alongY ? half : 0.0), std::min(wall.start.y, wall.end.y) - (alongX ? half : 0.0),
-                       level.elevationMeters},
-                      {std::max(wall.start.x, wall.end.x) + (alongY ? half : 0.0), std::max(wall.start.y, wall.end.y) + (alongX ? half : 0.0),
-                       level.elevationMeters + kHeight}};
+    const double z = level.elevationMeters;
+    bim::SetForm(element, bim::RunForm({wall.start.x, wall.start.y, z}, {wall.end.x, wall.end.y, z}, wall.thickness, kHeight));
     document.AddElement(element);
 }
 
@@ -156,6 +146,7 @@ std::size_t AddPlan(bim::IfcDocument& document, const std::vector<PlanLine>& lin
         AddWall(document, wall, level, FreeId(document, "PLAN_WALL_", number));
         ++added;
     }
+    bim::UpdateShapes(document);
     return added;
 }
 

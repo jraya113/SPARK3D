@@ -1,4 +1,5 @@
 // Parts with a color of their own that are not bodies, such as the walls of a building. These tests need OpenGL.
+#include "part_window.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 
 #include <gtest/gtest.h>
@@ -41,7 +42,14 @@ protected:
         scene_ = std::make_unique<viewport::ModelScene>(renderer_);
     }
     void Show(std::vector<ColoredPart> parts, std::vector<std::string> selected = {}) {
-        scene_->SetColoredParts({std::make_shared<const std::vector<ColoredPart>>(std::move(parts)), std::move(selected)});
+        viewport::ColoredPartList list;
+        for (auto& part : parts) {
+            list.push_back(std::make_shared<const ColoredPart>(std::move(part)));
+        }
+        Show(std::move(list), std::move(selected));
+    }
+    void Show(viewport::ColoredPartList list, std::vector<std::string> selected) {
+        scene_->SetColoredParts({std::make_shared<const viewport::ColoredPartList>(std::move(list)), std::move(selected)});
         scene_->SetStandardView(viewport::StandardView::Top);
         scene_->FitAll();
     }
@@ -80,8 +88,41 @@ TEST_F(ColoredPartsTest, TheNearestOneIsPickedAndTheSelectedOneChangesItsColor) 
     EXPECT_GT(selected[0], plain[0] + 60) << "orange";
 }
 
+TEST_F(ColoredPartsTest, AListWithMostlyTheSamePartsShowsTheNewOnes) {
+    const auto low = std::make_shared<const ColoredPart>(Square("low", 0, 0, 100, {40, 90, 200}, 1.0));
+    const auto high = std::make_shared<const ColoredPart>(Square("high", 50, 25, 75, {40, 90, 200}, 1.0));
+    Show({low, high}, {});
+    EXPECT_EQ(scene_->ColoredPartAt(100, 100), "high");
+    Show({low, std::make_shared<const ColoredPart>(Square("moved", 50, 80, 95, {200, 90, 40}, 1.0))}, {});
+    EXPECT_EQ(scene_->ColoredPartAt(100, 100), "low");
+    Show({high, low}, {});
+    EXPECT_EQ(scene_->ColoredPartAt(100, 100), "high");
+}
+
 TEST_F(ColoredPartsTest, GlassShowsWhatIsBehindIt) {
     Show({Square("low", 0, 0, 100, {200, 40, 40}, 1.0), Square("glass", 50, 25, 75, {60, 120, 220}, 0.3)});
     const auto through = ColorAt(100, 100);
     EXPECT_GT(through[0], through[2]) << "still red";
+}
+
+TEST_F(ColoredPartsTest, AWindowTakesThePartsInsideOrThoseItTouches) {
+    viewport::ColoredPartList parts;
+    for (const auto& part : {Square("left", 0, 0, 40, {}, 1.0), Square("right", 0, 60, 100, {}, 1.0), Square("above", 50, 0, 100, {}, 1.0)}) {
+        parts.push_back(std::make_shared<const ColoredPart>(part));
+    }
+    // Seen from above, with one pixel for 1 mm and the origin at the bottom left
+    viewport::CameraState camera;
+    camera.position = {100, 100, 500};
+    camera.focalPoint = {100, 100, 0};
+    camera.viewUp = {0, 1, 0};
+    camera.parallelProjection = true;
+    camera.parallelScale = 100;
+    const auto in = [&](viewport::PartWindow window, std::optional<kernel::Plane3> section = std::nullopt) { return viewport::PartsInWindow(parts, camera, 200, 200, window, section); };
+    using Ids = std::vector<std::string>;
+    EXPECT_EQ(in({{-5, 205}, {45, 155}, false}), Ids{"left"});
+    EXPECT_EQ(in({{-5, 205}, {105, 95}, false}), (Ids{"left", "right", "above"}));
+    EXPECT_EQ(in({{45, 155}, {30, 165}, true}), (Ids{"left", "above"}));
+    EXPECT_EQ(in({{52, 148}, {48, 152}, true}), Ids{"above"}) << "inside a triangle, away from its lines";
+    const kernel::Plane3 cut{{0, 0, 20}, {0, 0, 1}, {1, 0, 0}};
+    EXPECT_EQ(in({{45, 155}, {30, 165}, true}, cut), Ids{"left"}) << "the one above is cut away";
 }

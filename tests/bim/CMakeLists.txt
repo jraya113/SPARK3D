@@ -38,6 +38,10 @@ add_executable(spark3d_bim_tests
     building_edit_tests.cpp
     building_requests_tests.cpp
     building_results_tests.cpp
+    building_types_tests.cpp
+    part_form_tests.cpp
+    roofs_and_stairs_tests.cpp
+    plan_snap_tests.cpp
     plain_text_tests.cpp
 )
 
@@ -59,10 +63,16 @@ if(TARGET spark3d::bim_engines)
             spark3d_compile_options
             spark3d::bim_engines
             spark3d::io
+            spark3d::kernel
             spark3d::process
+            TKernel
+            TKTopAlgo
+            TKBRep
             GTest::gtest
             GTest::gtest_main
     )
+    target_include_directories(spark3d_bim_engines_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+    target_link_directories(spark3d_bim_engines_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
     if(TARGET spark3d::simulation_run)
         target_link_libraries(spark3d_bim_engines_tests PRIVATE spark3d::simulation_run)
     else()

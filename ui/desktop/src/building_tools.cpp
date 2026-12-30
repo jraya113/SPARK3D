@@ -34,8 +34,8 @@ const char* const kLookSchema = R"({"type": "object", "required": [], "propertie
 
 const char* const kChangeSchema = R"({"type": "object", "required": ["steps"], "properties": {
   "steps": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["do"], "properties": {
-    "do": {"type": "string", "enum": ["level", "wall", "door", "window", "floor", "roof", "room", "column", "footing", "beam", "stair", "duct", "pipe", "move", "copy", "set", "delete", "lead_below"]},
-    "name": {"type": "string", "description": "Name of the new part or level, or with set the new name. Later steps can use it"},
+    "do": {"type": "string", "enum": ["level", "wall", "door", "window", "floor", "roof", "room", "column", "footing", "beam", "stair", "ramp", "railing", "ceiling", "glass_wall", "duct", "pipe", "move", "copy", "set", "delete", "lead_below"]},
+    "name": {"type": "string", "description": "Name of the new part or level, or with set the new name. Later steps can use it. set also changes from, to, outline, holes, slope, shape, thickness, width, height, offset and sill of the part"},
     "material": {"type": "string"},
     "level": {"type": "string", "description": "ID or name of the level of the part. The first one when left out. With copy the level of the copy, and with delete the level to delete"},
     "top_level": {"type": "string", "description": "Where a column or a stair ends. The next level when left out"},
@@ -44,11 +44,27 @@ const char* const kChangeSchema = R"({"type": "object", "required": ["steps"], "
     "wall": {"type": "string", "description": "ID or name of the wall that a door or a window goes into"},
     "from": {"type": "array", "items": {"type": "number"}, "description": "[x, y] where a wall or a beam starts, or a corner of a floor, a roof or a room. For ducts and pipes [x, y, height above the level]"},
     "to": {"type": "array", "items": {"type": "number"}, "description": "The other end or the opposite corner"},
-    "at": {"type": "array", "items": {"type": "number"}, "description": "[x, y] of the middle of a column or a footing, or of the lower left corner of a stair"},
+    "outline": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}, "description": "Corners [x, y] of a floor, a roof or a room in order, in place of from and to"},
+    "holes": {"type": "array", "items": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}, "description": "Openings in a floor or a roof, each with its corners like outline"},
+    "slope": {"type": "number", "description": "Degrees. Makes a roof a sloped one, over the walls of the level when it has no outline. The walls go up to it"},
+    "shape": {"type": "string", "enum": ["hip", "gable", "shed"], "description": "Of a sloped roof"},
+    "overhang": {"type": "number", "description": "Of a sloped roof past its outline"},
+    "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}, "description": "[x, y] from corner to corner of a railing or a ramp, in place of from and to"},
+    "at": {"type": "array", "items": {"type": "number"}, "description": "[x, y] of the middle of a column or a footing, or of the lower left corner of a straight stair along x"},
+    "start": {"type": "array", "items": {"type": "number"}, "description": "[x, y] of the middle of the first step of a stair, in place of at. Such stairs take plan, direction, turn, tread and railings"},
+    "plan": {"type": "string", "enum": ["straight", "quarter", "half"], "description": "How far a stair turns on its landing"},
+    "direction": {"type": "number", "description": "The way a stair starts in, degrees counterclockwise from x"},
+    "turn": {"type": "string", "enum": ["left", "right"]},
+    "tread": {"type": "number", "description": "Depth of a step"},
+    "railings": {"type": "boolean", "description": "Railings on both sides of the stair"},
+    "stair": {"type": "string", "description": "For railing: ID or name of the stair or ramp that gets one on each side"},
+    "rise": {"type": "number", "description": "How far a ramp goes up"},
+    "pane_width": {"type": "number", "description": "The largest width of a pane of a glass wall"},
+    "pane_height": {"type": "number"},
     "by": {"type": "array", "items": {"type": "number"}, "description": "[x, y] or [x, y, z] for move and copy"},
     "offset": {"type": "number", "description": "From the start of the wall to the door or the window"},
     "sill": {"type": "number", "description": "Height of a window above the floor"},
-    "thickness": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"},
+    "thickness": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number", "description": "Of a ceiling: its lower side above the floor"},
     "size": {"type": "number", "description": "Side of a square column or footing"},
     "length": {"type": "number", "description": "Length of a stair"},
     "steps": {"type": "integer", "description": "Number of steps of a stair"},
@@ -89,15 +105,15 @@ std::vector<BuildingController::Tool> BuildingController::Tools(std::shared_ptr<
             return Failed(busy);
         }
         Read();
-        if (!building_ && !text_.empty()) {
+        if (!record_.Building() && record_.HasText()) {
             return Failed(tr("The building in this document could not be read, so it stays as it is."));
         }
-        auto building = building_ ? *building_ : bim::EmptyBuilding(tr("Building").toStdString());
+        auto building = record_.Building() ? *record_.Building() : bim::EmptyBuilding(tr("Building").toStdString());
         const auto made = bim::ChangeBuilding(building, QJsonDocument(input["steps"].toArray()).toJson(QJsonDocument::Compact).toStdString());
         if (!made) {
             return Failed(QString::fromStdString(made.error));
         }
-        if (!Store(building, tr("An assistant changed the building."))) {
+        if (!Store(std::move(building), tr("An assistant changed the building."))) {
             return Failed(tr("The building could not be kept"));
         }
         return ToolAnswer{true, made.value, {}};
@@ -144,7 +160,7 @@ std::vector<BuildingController::Tool> BuildingController::Tools(std::shared_ptr<
              return building ? ToolAnswer{true, bim::DescribeBuilding(*building, input["find"].toString().toStdString()), {}} : none();
          }},
         {"change_building",
-         "Plans a building: adds, moves, copies and deletes levels, walls, doors, windows, floors, roofs, rooms, columns, footings, beams, stairs, ducts and pipes. All lengths are mm. All steps together are one step for undo, and when one fails, nothing is changed. The answer lists the ID of what each step made. Without a building, this starts one with one level at height 0",
+         "Plans a building: adds, moves, copies and deletes levels, walls, doors, windows, floors, roofs, rooms, columns, footings, beams, stairs, ramps, railings, ceilings, glass walls, ducts and pipes. All lengths are mm. All steps together are one step for undo, and when one fails, nothing is changed. The answer lists the ID of what each step made. Without a building, this starts one with one level at height 0",
          kChangeSchema, true, change},
         {"check_building",
          "Checks the building, or lists what it takes. The rules and loads are first estimates with usual values from the United States, not a proof for a permit: tell the person so", CheckSchema(), false,

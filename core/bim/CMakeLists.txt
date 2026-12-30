@@ -37,7 +37,12 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/spatial_index.hpp
     include/spark3d/bim/structural_detailing.hpp
     include/spark3d/bim/element_shape.hpp
+    include/spark3d/bim/building_text.hpp
     include/spark3d/bim/part_amounts.hpp
+    include/spark3d/bim/part_form.hpp
+    include/spark3d/bim/plan_snap.hpp
+    include/spark3d/bim/roofs.hpp
+    include/spark3d/bim/stairs.hpp
     src/element_shape.cpp
     src/clash_detection.cpp
     src/default_types.cpp
@@ -46,6 +51,12 @@ add_library(spark3d_bim STATIC
     src/outline.cpp
     src/outline.hpp
     src/part_amounts.cpp
+    src/part_form.cpp
+    src/plan_snap.cpp
+    src/part_shape.cpp
+    src/part_shape.hpp
+    src/wall_joints.cpp
+    src/wall_joints.hpp
     src/shape_overlap.cpp
     src/shape_overlap.hpp
     src/ifc_document.cpp
@@ -66,6 +77,9 @@ add_library(spark3d_bim STATIC
     src/authoring.cpp
     src/building_edit.cpp
     src/building_requests.cpp
+    src/request_shapes.cpp
+    src/request_shapes.hpp
+    src/request_values.hpp
     src/auto_classifier.cpp
     src/drawing_2d.cpp
     src/drawing_svg.cpp
@@ -82,12 +96,26 @@ add_library(spark3d_bim STATIC
     src/mcp_server.cpp
     src/bim_constraints.cpp
     src/building_systems.cpp
+    src/building_types.cpp
+    src/railing_shape.cpp
+    src/roof_planes.cpp
+    src/roof_planes.hpp
+    src/roof_shape.cpp
+    src/roofs.cpp
+    src/room_outline.cpp
+    src/special_shapes.cpp
+    src/special_shapes.hpp
+    src/stair_shape.cpp
+    src/stairs.cpp
+    src/wall_tops.cpp
+    src/wall_tops.hpp
     src/code_compliance.cpp
     src/constraint_solver.cpp
     src/content_catalog.cpp
     src/engineering_advanced.cpp
     src/export_formats.cpp
     src/family_editor.cpp
+    src/form_text.cpp
     src/gltf_exporter.cpp
     src/mesh_reports.cpp
     src/mep_routing.cpp
@@ -112,6 +140,7 @@ target_link_libraries(spark3d_bim
         spark3d_compile_options
     PRIVATE
         nlohmann_json::nlohmann_json
+        spark3d::materials
 )
 
 target_compile_features(spark3d_bim PUBLIC cxx_std_20)

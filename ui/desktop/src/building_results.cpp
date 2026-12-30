@@ -2,11 +2,15 @@
 #include "building_controller.hpp"
 
 #include "background_work.hpp"
+#include "building_type_fields.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/bim/authoring.hpp"
+#include "spark3d/bim/bim_constraints.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/code_compliance.hpp"
+#include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/model_audit.hpp"
+#include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
@@ -17,6 +21,7 @@
 #include <QTreeWidget>
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <optional>
 
@@ -56,7 +61,7 @@ void BuildingController::ShowCollisions() {
     std::vector<bim::ClashIssue> found;
     const auto list = [&]() {
         table->clear();
-        found = building_->DetectClashes(true, 0.0);
+        found = record_.Building()->DetectClashes(true, 0.0);
         for (const auto& each : found) {
             auto* row = new QTreeWidgetItem(table, {QString::fromStdString(each.elementAName), QString::fromStdString(each.elementBName),
                                                     tr("%1 mm").arg(each.penetrationDepthMeters * 1000.0, 0, 'f', 0)});
@@ -78,10 +83,10 @@ void BuildingController::ShowCollisions() {
         if (at >= static_cast<int>(found.size())) {
             return;
         }
-        auto building = *building_;
+        auto building = *record_.Building();
         if (!building.AutoFixClash(found[static_cast<std::size_t>(at)].id)) {
             panel.SetMessage(tr("This one has to be solved by hand: no duct or pipe fits below the other part."));
-        } else if (Store(building, tr("Led the part below."))) {
+        } else if (Store(std::move(building), tr("Led the part below."))) {
             Refresh();
             list();
         }
@@ -98,17 +103,17 @@ void BuildingController::ShowChecks() {
         row->setToolTip(1, QString::fromStdString(text));
         row->setData(0, kId, QString::fromStdString(id));
     };
-    for (const auto& issue : bim::BimModelAudit::RunAudit(*building_).issues) {
+    for (const auto& issue : bim::BimModelAudit::RunAudit(*record_.Building()).issues) {
         if (issue.severity != bim::AuditSeverity::Info) {
             add(issue.severity == bim::AuditSeverity::Error ? tr("Fault") : tr("Warning"), issue.message, issue.elementGlobalId);
         }
     }
-    for (const auto& issue : bim::BimCodeCompliance::CheckAdaCompliance(*building_)) {
+    for (const auto& issue : bim::BimCodeCompliance::CheckAdaCompliance(*record_.Building())) {
         if (!issue.pass) {
             add(tr("Access"), issue.message, issue.globalId);
         }
     }
-    for (const auto& issue : bim::BimCodeCompliance::CheckStairCodeIbc(*building_)) {
+    for (const auto& issue : bim::BimCodeCompliance::CheckStairCodeIbc(*record_.Building())) {
         if (!issue.pass) {
             add(tr("Stair"), issue.message, issue.globalId);
         }
@@ -125,44 +130,101 @@ void BuildingController::ShowChecks() {
     static_cast<void>(panel.Run());
 }
 
+namespace {
+
+QString Number(double value, int decimals = 2) {
+    return QString::number(value, 'f', decimals);
+}
+
+QString LevelNameOf(const bim::IfcDocument& building, const bim::IfcElement& part) {
+    const auto level = building.FindLevel(part.levelGlobalId);
+    return level ? QString::fromStdString(level->name) : QString();
+}
+
+/// One list of the building: the names of its columns, and its rows
+struct Schedule {
+    QStringList columns;
+    std::vector<QStringList> rows;
+};
+
+Schedule PartList(const bim::IfcDocument& building) {
+    const auto tr = [](const char* text) { return BuildingForms::Tr(text); };
+    Schedule list{{tr("Part"), tr("Level"), tr("Material"), tr("Number"), tr("Volume")}, {}};
+    for (const auto& row : building.BuildSchedule()) {
+        list.rows.push_back({tr(bim::KindName(row.type)), QString::fromStdString(row.levelName), QString::fromStdString(row.materialName), QString::number(row.count),
+                             tr("%1 m³").arg(Number(row.totalVolumeM3))});
+    }
+    return list;
+}
+
+/// Each layer counts for its own material.
+Schedule MaterialList(const bim::IfcDocument& building) {
+    const auto tr = [](const char* text) { return BuildingForms::Tr(text); };
+    Schedule list{{tr("Material"), tr("Volume"), tr("Weight"), tr("Carbon footprint")}, {}};
+    for (const auto& row : bim::BimConstraints::ComputeMaterialCarbonTakeoff(building)) {
+        list.rows.push_back({QString::fromStdString(row.materialName), tr("%1 m³").arg(Number(row.volumeM3)), tr("%1 kg").arg(Number(row.estimatedMassKg, 0)),
+                             tr("%1 kg CO₂e").arg(Number(row.embodiedCarbonKgCO2e, 0))});
+    }
+    return list;
+}
+
+Schedule TypeList(const bim::IfcDocument& building) {
+    const auto tr = [](const char* text) { return BuildingForms::Tr(text); };
+    Schedule list{{tr("Kind"), tr("Type"), tr("Number"), tr("Volume"), tr("Cost")}, {}};
+    const bim::PartAmounts amounts(building);
+    std::map<std::string, std::pair<int, double>> found;
+    for (const auto& part : building.Elements()) {
+        auto& [count, volume] = found[part.familyTypeId];
+        ++count;
+        volume += amounts.VolumeOf(part);
+    }
+    for (const auto& type : building.FamilyTypes()) {
+        const auto [count, volume] = found[type.typeId];
+        list.rows.push_back({tr(bim::KindName(type.category)), NameOf(type), QString::number(count), tr("%1 m³").arg(Number(volume)),
+                             type.unitCostPerM3 > 0.0 ? Number(volume * type.unitCostPerM3) : QString()});
+    }
+    return list;
+}
+
+Schedule OpeningList(const bim::IfcDocument& building) {
+    const auto tr = [](const char* text) { return BuildingForms::Tr(text); };
+    Schedule list{{tr("Name"), tr("Level"), tr("Kind"), tr("Width"), tr("Height")}, {}};
+    for (const auto& part : building.Elements()) {
+        if (part.type == IfcElementType::Door || part.type == IfcElementType::Window) {
+            list.rows.push_back({QString::fromStdString(part.name), LevelNameOf(building, part), tr(bim::KindName(part.type)),
+                                 tr("%1 m").arg(Number(bim::PlanSizeOf(part).length)), tr("%1 m").arg(Number(part.bounds.SizeZ()))});
+        }
+    }
+    return list;
+}
+
+Schedule RoomList(const bim::IfcDocument& building) {
+    const auto tr = [](const char* text) { return BuildingForms::Tr(text); };
+    Schedule list{{tr("Name"), tr("Level"), tr("Area"), tr("Height"), tr("Volume")}, {}};
+    for (const auto& part : building.Elements()) {
+        if (part.type == IfcElementType::Space) {
+            list.rows.push_back({QString::fromStdString(part.name), LevelNameOf(building, part), tr("%1 m²").arg(Number(bim::FootprintArea(part))),
+                                 tr("%1 m").arg(Number(part.bounds.SizeZ())), tr("%1 m³").arg(Number(bim::SolidVolume(part)))});
+        }
+    }
+    return list;
+}
+
+} // namespace
+
 void BuildingController::ShowSchedules() {
     ParameterDialog panel(tr("Schedules"), ParameterDialog::HostOr(&workspace_));
-    auto* which = panel.AddChoice(QStringLiteral("schedule"), tr("List:"), {tr("Material"), tr("Doors and windows"), tr("Rooms")});
+    auto* which = panel.AddChoice(QStringLiteral("schedule"), tr("List:"),
+                                  {tr("Parts by material"), tr("Doors and windows"), tr("Rooms"), tr("Materials with their layers"), tr("Types")});
     auto* table = AddTable(panel, "schedule", {tr("Part"), tr("Level"), tr("Material"), tr("Number"), tr("Volume")});
-    const auto levelOf = [this](const bim::IfcElement& part) {
-        const auto level = building_->FindLevel(part.levelGlobalId);
-        return level ? QString::fromStdString(level->name) : QString();
-    };
-    const auto number = [](double value) { return QString::number(value, 'f', 2); };
     const auto list = [&]() {
+        constexpr std::array kLists{&PartList, &OpeningList, &RoomList, &MaterialList, &TypeList};
+        const auto shown = kLists.at(static_cast<std::size_t>(std::max(0, which->currentIndex())))(*record_.Building());
         table->clear();
-        switch (which->currentIndex()) {
-        case 0:
-            table->setHeaderLabels({tr("Part"), tr("Level"), tr("Material"), tr("Number"), tr("Volume")});
-            for (const auto& row : building_->BuildSchedule()) {
-                new QTreeWidgetItem(table, {BuildingForms::Tr(bim::KindName(row.type)), QString::fromStdString(row.levelName), QString::fromStdString(row.materialName),
-                                            QString::number(row.count), tr("%1 m³").arg(number(row.totalVolumeM3))});
-            }
-            break;
-        case 1:
-            table->setHeaderLabels({tr("Name"), tr("Level"), tr("Kind"), tr("Width"), tr("Height")});
-            for (const auto& part : building_->Elements()) {
-                if (part.type == IfcElementType::Door || part.type == IfcElementType::Window) {
-                    new QTreeWidgetItem(table, {QString::fromStdString(part.name), levelOf(part), BuildingForms::Tr(bim::KindName(part.type)),
-                                                tr("%1 m").arg(number(std::max(part.bounds.SizeX(), part.bounds.SizeY()))), tr("%1 m").arg(number(part.bounds.SizeZ()))});
-                }
-            }
-            break;
-        default:
-            table->setHeaderLabels({tr("Name"), tr("Level"), tr("Area"), tr("Height"), tr("Volume")});
-            for (const auto& part : building_->Elements()) {
-                if (part.type == IfcElementType::Space) {
-                    const double area = part.bounds.SizeX() * part.bounds.SizeY();
-                    new QTreeWidgetItem(table, {QString::fromStdString(part.name), levelOf(part), tr("%1 m²").arg(number(area)), tr("%1 m").arg(number(part.bounds.SizeZ())),
-                                                tr("%1 m³").arg(number(part.bounds.Volume()))});
-                }
-            }
-            break;
+        table->setColumnCount(static_cast<int>(shown.columns.size()));
+        table->setHeaderLabels(shown.columns);
+        for (const auto& row : shown.rows) {
+            new QTreeWidgetItem(table, row);
         }
         FitColumns(table);
     };
@@ -170,6 +232,14 @@ void BuildingController::ShowSchedules() {
     list();
     panel.OnlyClose();
     static_cast<void>(panel.Run());
+}
+
+void BuildingController::EditTypes() {
+    auto building = *record_.Building();
+    const auto part = building.FindElement(SelectedPart());
+    if (Forms().AskTypes(building, part ? part->familyTypeId : std::string()) && Store(std::move(building), tr("Changed the types."))) {
+        Refresh();
+    }
 }
 
 void BuildingController::CalculateStress() {
@@ -193,7 +263,7 @@ void BuildingController::CalculateStress() {
         side = push->value();
     }
     bim::Result<bim::FeaSolveSummary> result;
-    const auto building = *building_;
+    const auto building = *record_.Building();
     if (!RunInBackground(&workspace_, tr("Stress"), tr("Calculating the structure…"), QStringLiteral("buildingProgress"),
                          [&](const std::atomic<bool>&) { result = solver->RunStatic3DAnalysis(building, side, floor); })) {
         return;

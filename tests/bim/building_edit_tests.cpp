@@ -54,12 +54,12 @@ TEST(BuildingEditTest, ASlantedWallKeepsItsDirection) {
     EXPECT_NEAR(SolidVolume(wall), 5.0 * 0.2 * 3.0, 1e-9);
     EXPECT_NEAR(wall.bounds.SizeX(), 3.0 + 0.2 * 0.8, 1e-9);
     EXPECT_NEAR(wall.bounds.SizeY(), 4.0 + 0.2 * 0.6, 1e-9);
-    EXPECT_FALSE(BimAuthoring::AddHostedOpening(building, "W", "D", "Door", IfcElementType::Door, 1, 0, 0.9, 2.1));
+    ASSERT_TRUE(BimAuthoring::AddHostedOpening(building, "W", "D", "Door", IfcElementType::Door, 1, 0, 0.9, 2.1));
     const auto text = building.SerializeIfc4();
     ASSERT_TRUE(text);
     const auto back = IfcDocument::ParseIfc4(text.value);
     ASSERT_TRUE(back) << back.error;
-    EXPECT_NEAR(SolidVolume(*back.value.FindElement("W")), 3.0, 1e-6);
+    EXPECT_NEAR(SolidVolume(*back.value.FindElement("W")), 3.0 - 0.9 * 2.1 * 0.2, 1e-6) << "without the door";
 }
 
 TEST(BuildingEditTest, OpeningsGoAlongWithTheirWall) {

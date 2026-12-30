@@ -38,6 +38,7 @@ public:
     // --- Families & Types (Revit-style Parametric Type Registry) ---
     void AddFamilyType(const IfcFamilyType& familyType);
     bool UpdateFamilyType(const IfcFamilyType& updated, bool propagateToInstances = true);
+    bool RemoveFamilyType(std::string_view typeId);
     [[nodiscard]] const std::vector<IfcFamilyType>& FamilyTypes() const noexcept { return familyTypes_; }
     [[nodiscard]] std::optional<IfcFamilyType> FindFamilyType(std::string_view typeId) const;
     /// Propagates material and type metadata from a FamilyType to all matching instances.
@@ -45,10 +46,13 @@ public:
     int PropagateFamilyType(std::string_view typeId);
 
     // --- Elements ---
+    /// When the bounds were moved or resized, the lines and outlines of the part go along. The same for UpdateElement.
     void AddElement(const IfcElement& element);
     bool UpdateElement(const IfcElement& updated);
     bool RemoveElement(std::string_view globalId, bool cascadeHosted = true);
     [[nodiscard]] const std::vector<IfcElement>& Elements() const noexcept { return elements_; }
+    /// To change all parts at once. The IDs have to stay.
+    [[nodiscard]] std::vector<IfcElement>& EditElements() noexcept { return elements_; }
     [[nodiscard]] std::optional<IfcElement> FindElement(std::string_view globalId) const;
 
     // --- Filtering & Section Box ---

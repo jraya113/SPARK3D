@@ -1,7 +1,8 @@
 #include "ifc_file.hpp"
 #include "ifc_shapes.hpp"
+#include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/element_shape.hpp"
-
+#include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/plain_text.hpp"
 
 #include <algorithm>
@@ -27,11 +28,12 @@ constexpr int kDeepest = 16; // Parts in parts, or storeys in buildings
 const std::map<std::string_view, IfcElementType>& KnownTypes() {
     using enum IfcElementType;
     static const std::map<std::string_view, IfcElementType> types{
-        {"IFCWALL", Wall},           {"IFCWALLSTANDARDCASE", Wall},     {"IFCWALLELEMENTEDCASE", Wall}, {"IFCCURTAINWALL", Wall},
+        {"IFCWALL", Wall},           {"IFCWALLSTANDARDCASE", Wall},     {"IFCWALLELEMENTEDCASE", Wall}, {"IFCCURTAINWALL", CurtainWall},
         {"IFCSLAB", Slab},           {"IFCSLABSTANDARDCASE", Slab},     {"IFCSLABELEMENTEDCASE", Slab}, {"IFCCOLUMN", Column},
         {"IFCCOLUMNSTANDARDCASE", Column}, {"IFCBEAM", Beam},           {"IFCBEAMSTANDARDCASE", Beam},  {"IFCMEMBER", Beam},
         {"IFCMEMBERSTANDARDCASE", Beam},   {"IFCFOOTING", Footing},     {"IFCPILE", Footing},           {"IFCDOOR", Door},
         {"IFCDOORSTANDARDCASE", Door},     {"IFCWINDOW", Window},       {"IFCWINDOWSTANDARDCASE", Window}, {"IFCROOF", Roof},
+        {"IFCRAILING", Railing},     {"IFCRAMP", Ramp},                 {"IFCRAMPFLIGHT", Ramp},
         {"IFCSTAIR", Stair},         {"IFCSTAIRFLIGHT", Stair},         {"IFCDUCTSEGMENT", Duct},       {"IFCDUCTFITTING", Duct},
         {"IFCPIPESEGMENT", Pipe},    {"IFCPIPEFITTING", Pipe},          {"IFCSPACE", Space},            {"IFCBUILDINGELEMENTPROXY", Generic},
     };
@@ -153,11 +155,36 @@ public:
                 ReadElement(id);
             }
         }
+        MakeForms();
         AddNotes();
         return std::move(document_);
     }
 
 private:
+    /// Makes the shapes from the lines and outlines that SPARK3D wrote. Another program may have moved or changed a part
+    /// since then without knowing them, and then the shape in the file counts.
+    void MakeForms() {
+        const auto& elements = document_.Elements();
+        if (std::none_of(elements.begin(), elements.end(), [](const auto& each) { return each.form.has_value(); })) {
+            return;
+        }
+        const auto read = elements;
+        UpdateShapes(document_);
+        const auto apart = [](const Vec3& a, const Vec3& b) { return std::max({std::abs(a.x - b.x), std::abs(a.y - b.y), std::abs(a.z - b.z)}) > 0.001; };
+        bool isChanged = false;
+        for (std::size_t i = 0; i < read.size(); ++i) {
+            auto& each = document_.EditElements()[i];
+            if (each.form && (apart(each.bounds.min, read[i].bounds.min) || apart(each.bounds.max, read[i].bounds.max))) {
+                each = read[i];
+                each.form.reset();
+                isChanged = true;
+            }
+        }
+        if (isChanged) {
+            UpdateShapes(document_);
+        }
+    }
+
     // --- Project, units and relations ---
 
     void ReadProject() {
@@ -346,6 +373,34 @@ private:
         return out;
     }
 
+    /// The layers of a set, or of the use of one, with their order as SPARK3D keeps it
+    std::vector<TypeLayer> LayersOf(int object) const {
+        int set = Find(materialOf_, object);
+        bool isUpward = false;
+        if (step_.TypeOf(set) == "IFCMATERIALLAYERSETUSAGE") { // Set, Axis, Direction, Offset
+            const auto use = step_.ValuesOf(set);
+            isUpward = use.size() > 2 && use[1].text == "AXIS3" && use[2].text == "POSITIVE";
+            set = IdAt(use, 0);
+        }
+        if (step_.TypeOf(set) != "IFCMATERIALLAYERSET") {
+            return {};
+        }
+        std::vector<TypeLayer> out;
+        const auto values = step_.ValuesOf(set);
+        for (const auto& each : ListAt(values, 0)) {
+            const auto layer = step_.ValuesOf(each.id); // Material, Thickness
+            const auto material = step_.ValuesOf(IdAt(layer, 0));
+            const double thickness = layer.size() > 1 && layer[1].IsNumber() ? layer[1].number * meter_ : 0.0;
+            if (layer.size() > 1 && std::isfinite(thickness) && thickness >= 0.0) {
+                out.push_back({material.empty() || material[0].text.empty() ? "Air" : material[0].text, thickness}); // A layer without a material is a gap.
+            }
+        }
+        if (isUpward) {
+            std::reverse(out.begin(), out.end());
+        }
+        return out;
+    }
+
     // --- Levels, grids and types ---
 
     void ReadLevel(int id) {
@@ -391,8 +446,14 @@ private:
         return {};
     }
 
+    /// Coverings are ceilings, floor finishes and claddings. `at` is where their kind is.
+    bool IsCeiling(int id, std::size_t at) const {
+        const auto values = step_.ValuesOf(id);
+        return values.size() > at && values[at].text == "CEILING";
+    }
+
     bool IsType(int id, std::string_view entity) const {
-        return usedTypes_.contains(id) || KnownTypes().contains(ObjectOf(entity));
+        return usedTypes_.contains(id) || KnownTypes().contains(ObjectOf(entity)) || (entity == "IFCCOVERINGTYPE" && IsCeiling(id, 9));
     }
 
     void ReadType(int id, std::string_view entity) {
@@ -406,17 +467,23 @@ private:
         ReadSets(sets, own, &other);
         IfcFamilyType type;
         type.typeId = NameFor(id, own);
-        type.category = TypeFor(ObjectOf(entity));
+        type.category = entity == "IFCCOVERINGTYPE" && IsCeiling(id, 9) ? IfcElementType::Ceiling : TypeFor(ObjectOf(entity));
         const std::string name = values.size() > 2 ? values[2].text : "";
         const auto colon = name.find(':');
         type.familyName = own.contains("Family") ? own["Family"] : name.substr(0, colon);
         type.typeName = own.contains("Type") ? own["Type"] : colon == std::string::npos ? "" : name.substr(colon + 1);
         type.materialName = own.contains("Material") ? own["Material"] : MaterialOf(id);
         type.fireRating = own.contains("FireRating") ? own["FireRating"] : Take(other, "FireRating");
-        type.defaultWidthOrThicknessM = ToNumber(Take(own, "Width"), type.defaultWidthOrThicknessM);
+        type.defaultWidthOrThicknessM = ToNumber(Take(own, "Width"), 0.0);
         type.defaultHeightOrDepthM = ToNumber(Take(own, "Height"), type.defaultHeightOrDepthM);
+        if (HasLayers(type.category)) {
+            type.layers = LayersOf(id);
+        }
         type.unitCostPerM3 = ToNumber(Take(own, "CostPerM3"), 0.0);
         type.thermalRValue = ToNumber(Take(own, "ThermalRValue"), 0.0);
+        if (type.defaultWidthOrThicknessM <= 0.0) {
+            type.defaultWidthOrThicknessM = type.layers.empty() ? 0.20 : ThicknessOf(type.layers);
+        }
         names_[id] = type.typeId;
         document_.AddFamilyType(type);
     }
@@ -474,6 +541,17 @@ private:
         return TypeFor(ObjectOf(step_.TypeOf(type)));
     }
 
+    /// Many programs name the layers only at the walls and not at their type.
+    void GiveLayers(const IfcElement& element, std::vector<TypeLayer> layers) {
+        if (layers.empty() || !layeredTypes_.insert(element.familyTypeId).second) {
+            return;
+        }
+        if (auto type = document_.FindFamilyType(element.familyTypeId); type && type->layers.empty() && type->category == element.type) {
+            SetLayers(*type, std::move(layers));
+            document_.UpdateFamilyType(*type, false);
+        }
+    }
+
     void ReadElement(int id) {
         const auto entity = step_.TypeOf(id);
         const auto values = step_.ValuesOf(id);
@@ -481,7 +559,7 @@ private:
         const Properties own = OwnOf(id, &element.properties);
         element.globalId = names_[id];
         const int type = Find(typeOf_, id);
-        element.type = KindOf(entity, type);
+        element.type = entity == "IFCCOVERING" && (IsCeiling(id, 8) || (type != 0 && IsCeiling(type, 9))) ? IfcElementType::Ceiling : KindOf(entity, type);
         element.name = values.size() > 2 ? values[2].text : "";
         if (element.type == IfcElementType::Space && values.size() > 7 && !values[7].text.empty()) {
             element.name = values[7].text;
@@ -507,7 +585,14 @@ private:
         if (element.materialName.empty()) {
             element.materialName = own.contains("Material") ? Take(own, "Material") : MaterialOf(type);
         }
+        if (type != 0 && HasLayers(element.type)) {
+            GiveLayers(element, LayersOf(id));
+        }
         PutShape(id, own, IdAt(values, 5), element);
+        element.form = FormFrom(own);
+        if (element.form) {
+            element.form->box = element.bounds;
+        }
         document_.AddElement(element);
     }
 
@@ -567,6 +652,7 @@ private:
     std::unordered_map<int, int> openingOf_;
     std::unordered_map<int, int> typeOf_;
     std::unordered_map<int, int> materialOf_;
+    std::unordered_set<std::string> layeredTypes_; // That were given the layers of a part
     std::unordered_map<int, std::vector<int>> parts_;
     std::unordered_map<int, std::vector<int>> setsOf_;
 };

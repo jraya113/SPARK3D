@@ -80,6 +80,9 @@ std::string ProjectSidecarIO::SerializeJson(const ProjectSidecar& sidecar) {
             {"fireRating", ft.fireRating},
             {"thermalRValue", ft.thermalRValue},
         });
+        for (const auto& layer : ft.layers) {
+            j["familyTypes"].back()["layers"].push_back({{"material", layer.material}, {"thickness", layer.thickness}});
+        }
     }
 
     j["worksets"] = json::array();
@@ -167,6 +170,9 @@ Result<ProjectSidecar> ProjectSidecarIO::ParseJson(const std::string& jsonText) 
                 ft.unitCostPerM3 = ftj.value("unitCostPerM3", 0.0);
                 ft.fireRating = ftj.value("fireRating", "");
                 ft.thermalRValue = ftj.value("thermalRValue", 0.0);
+                for (const auto& layer : ftj.value("layers", json::array())) {
+                    ft.layers.push_back({layer.value("material", ""), layer.value("thickness", 0.0)});
+                }
                 sc.familyTypes.push_back(std::move(ft));
             }
         }

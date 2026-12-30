@@ -55,7 +55,9 @@ public:
     /// See ModelScene::SetColoredParts. Shows the whole of them when there is nothing else in the view.
     void SetColoredParts(const ColoredParts& parts);
     /// Tells with ColoredPartClicked which part is at a point given in widget pixels.
-    void ClickColoredPart(double x, double y);
+    void ClickColoredPart(double x, double y, bool add = false);
+    /// The ID of that part. Empty for none.
+    [[nodiscard]] std::string ColoredPartAt(const QPointF& at);
     /// While this is on, a click sends PlaceClicked and selects nothing.
     void SetPlaceClicks(bool on);
     /// The point of a visible face under a place in the widget.
@@ -311,8 +313,10 @@ signals:
     void BodyLooksChanged(const std::vector<spark3d::viewport::BodyLook>& looks);
     void CenterMarked(const std::optional<spark3d::kernel::Vec3>& at);
     void PlaceClicked(double x, double y);
-    /// A click met no body. The ID is empty when it met no part either.
-    void ColoredPartClicked(const std::string& id);
+    /// A click met no body. The ID is empty when it met no part either. `add` keeps the parts that are selected.
+    void ColoredPartClicked(const std::string& id, bool add);
+    /// The user dragged a window that holds no bodies.
+    void ColoredPartsInWindow(const std::vector<std::string>& ids, bool add);
     void ColoredPartsShown(const spark3d::viewport::ColoredParts& parts);
     /// The user drags an arrow. `pixel` is the size of a pixel there, in the unit of `value`.
     void HandleDragged(const std::string& id, double value, double pixel, bool done);
