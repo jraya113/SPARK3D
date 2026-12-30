@@ -27,11 +27,11 @@ protected:
 
     /// Adds the example with these commands, written as JSON.
     void AddExample(const QString& commands) {
-        const QDir folder(source.path());
+        const QDir files(source.path());
         const QString program = QStringLiteral(SPARK3D_EXAMPLE_ADDON);
         const QString name = QFileInfo(program).fileName();
-        QFile::copy(program, folder.filePath(name));
-        QFile manifest(folder.filePath(QStringLiteral("addon.json")));
+        QFile::copy(program, files.filePath(name));
+        QFile manifest(files.filePath(QStringLiteral("addon.json")));
         ASSERT_TRUE(manifest.open(QIODevice::WriteOnly));
         manifest.write(QStringLiteral(R"({"api": 2, "id": "example", "name": "Example", "version": "1", "author": "Somebody",
             "program": {"%1": "%2"}, "commands": %3})")
@@ -301,10 +301,10 @@ TEST_F(DesktopAddonTest, FunctionsAnswerOrSayWhyNot) {
 }
 
 TEST_F(DesktopAddonTest, TheSampleInCppWorks) {
-    const QDir folder(source.path());
-    ASSERT_TRUE(QFile::copy(QStringLiteral(SPARK3D_ADDON_KIT "/samples/body-table/addon.json"), folder.filePath(QStringLiteral("addon.json"))));
+    const QDir files(source.path());
+    ASSERT_TRUE(QFile::copy(QStringLiteral(SPARK3D_ADDON_KIT "/samples/body-table/addon.json"), files.filePath(QStringLiteral("addon.json"))));
     for (const char* name : {"body_table.exe", "body_table"}) { // One of them is not for this computer.
-        ASSERT_TRUE(QFile::copy(QStringLiteral(SPARK3D_SAMPLE_ADDON), folder.filePath(QString::fromLatin1(name))));
+        ASSERT_TRUE(QFile::copy(QStringLiteral(SPARK3D_SAMPLE_ADDON), files.filePath(QString::fromLatin1(name))));
     }
     UseFolder("body-table");
     Click(QStringLiteral("plugin.body-table.show"));
@@ -334,11 +334,11 @@ TEST_F(DesktopAddonTest, TheSampleInPythonWorks) {
     if (!AddonHost::WhyNotOnThisComputer(python).isEmpty()) {
         GTEST_SKIP() << "This computer has no Python";
     }
-    const QDir folder(source.path());
+    const QDir files(source.path());
     const QString kit = QStringLiteral(SPARK3D_ADDON_KIT);
     for (const char* name : {"/samples/blocks-from-table/addon.json", "/samples/blocks-from-table/blocks_from_table.py", "/python/spark3d_addon.py"}) {
         const QString from = kit + QLatin1String(name);
-        ASSERT_TRUE(QFile::copy(from, folder.filePath(QFileInfo(from).fileName())));
+        ASSERT_TRUE(QFile::copy(from, files.filePath(QFileInfo(from).fileName())));
     }
     UseFolder("blocks-from-table");
     const auto run = [&](const QByteArray& lines) {
