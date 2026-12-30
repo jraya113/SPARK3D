@@ -71,7 +71,7 @@ public:
         const std::string& material = "Steel A992");
 
     /// Routes a connected multi-segment MEP Duct or Pipe run through `waypoints`.
-    /// Returns the list of generated segment GlobalIds.
+    /// Returns the list of generated segment GlobalIds. Without a name, the segments get the next free ones, such as "Duct 2".
     static Result<std::vector<std::string>> AddMepRun(
         IfcDocument& doc,
         const std::string& idPrefix,
@@ -80,7 +80,8 @@ public:
         const std::vector<Vec3>& waypoints,
         double widthOrDiaM = 0.30,
         double heightM = 0.30,
-        const std::string& material = "Galvanized Steel");
+        const std::string& material = "Galvanized Steel",
+        const std::string& name = {});
 
     static Result<std::string> AddRoomSpace(
         IfcDocument& doc,

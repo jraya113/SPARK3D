@@ -189,7 +189,8 @@ Made AddRun(IfcDocument& building, const json& step) {
     from.z += base; // The heights of the points count from the level.
     to.z += base;
     const double width = Meters(step, "width", isDuct ? 400 : 60);
-    const auto run = BimAuthoring::AddMepRun(building, made.id, level, type, {from, to}, width, Meters(step, "height", isDuct ? 250 : width * kMm), made.material);
+    const auto run = BimAuthoring::AddMepRun(building, made.id, level, type, {from, to}, width, Meters(step, "height", isDuct ? 250 : width * kMm), made.material,
+                                             made.name);
     return run && !run.value.empty() ? Made::Success(run.value.front()) : Made::Failure(run.error);
 }
 

@@ -1,11 +1,13 @@
 // The Building tab: a building in the document, its panels, its picture, and its files.
 #include "building_controller.hpp"
+#include "parameter_dialog.hpp"
 #include "desktop_test_fixture.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QDockWidget>
 #include <QImage>
 #include <QTabWidget>
 
@@ -222,6 +224,62 @@ TEST_F(DesktopBuildingTest, ResultsOpenAndTheDuctIsLedBelow) {
         panel.reject();
     });
     EXPECT_EQ(Building().DetectClashes(true, 0.0).size(), 0U) << status;
+}
+
+TEST_F(DesktopBuildingTest, HintsAreNotShownAsErrors) {
+    Start(1);
+    const auto look = [this](const QString& button, const std::function<void(QDialog&, QLabel&)>& check) {
+        ClickAndUse(button, [&](QDialog& panel) {
+            auto* line = panel.findChild<QLabel*>(QStringLiteral("panelMessage"));
+            ASSERT_NE(line, nullptr);
+            check(panel, *line);
+            panel.reject();
+        });
+    };
+    look(QStringLiteral("checkBuildingButton"), [](QDialog&, QLabel& line) {
+        EXPECT_FALSE(line.text().isEmpty());
+        EXPECT_TRUE(line.property("hint").toBool());
+    });
+    look(QStringLiteral("newBuildingButton"), [](QDialog& panel, QLabel& line) {
+        const QString hint = line.text();
+        EXPECT_TRUE(line.property("hint").toBool());
+        auto& dialog = static_cast<spark3d::ui::desktop::ParameterDialog&>(panel);
+        dialog.SetMessage(QStringLiteral("Something is wrong."));
+        EXPECT_FALSE(line.property("hint").toBool());
+        dialog.SetMessage({});
+        EXPECT_EQ(line.text(), hint) << "it comes back";
+        EXPECT_TRUE(line.property("hint").toBool());
+    });
+}
+
+TEST_F(DesktopBuildingTest, AWidePanelStaysInANarrowView) {
+    Start(1);
+    workspace.resize(1420, 760);
+    workspace.setAttribute(Qt::WA_DontShowOnScreen);
+    workspace.show(); // Only a window that is shown lays out its docks.
+    auto* other = new QDockWidget(&workspace);
+    auto* inside = new QWidget(other);
+    inside->setMinimumWidth(420);
+    other->setWidget(inside);
+    workspace.addDockWidget(Qt::RightDockWidgetArea, other);
+    workspace.splitDockWidget(workspace.findChild<QDockWidget*>(QStringLiteral("buildingDock")), other, Qt::Horizontal);
+    other->show();
+    QApplication::processEvents();
+    ClickAndUse(QStringLiteral("checkBuildingButton"), [&](QDialog& panel) {
+        QApplication::processEvents();
+        const auto* view = workspace.findChild<QWidget*>(QStringLiteral("viewArea"));
+        ASSERT_NE(view, nullptr);
+        const auto* line = panel.findChild<QLabel*>(QStringLiteral("panelMessage"));
+        ASSERT_LT(view->width(), 560) << "narrower than the table";
+        ASSERT_GT(view->width(), 340);
+        EXPECT_LE(panel.width(), view->width());
+        if (const auto pictures = qEnvironmentVariable("SPARK3D_SCREENSHOTS"); !pictures.isEmpty()) {
+            workspace.grab().save(pictures + QStringLiteral("/building-narrow.png"));
+        }
+        EXPECT_GE(line->height(), line->heightForWidth(line->width()));
+        EXPECT_LE(line->geometry().right(), panel.width());
+        panel.reject();
+    });
 }
 
 } // namespace

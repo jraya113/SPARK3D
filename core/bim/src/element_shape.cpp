@@ -188,6 +188,87 @@ double SolidVolume(const IfcElement& element) {
     return IsPlainBox(element) ? element.bounds.Volume() : std::abs(VolumeOf(ShapeOf(element)));
 }
 
+ElementMesh BoxWithOpenings(const Aabb3& wall, const std::vector<Aabb3>& openings) {
+    const bool alongX = wall.SizeX() >= wall.SizeY();
+    const int length = alongX ? 0 : 1;
+    const int thickness = alongX ? 1 : 0;
+    // A grid through all sides of the openings, so that neighboring faces share their corners
+    const auto cuts = [&](int axis) {
+        const double low = Along(wall.min, axis);
+        const double high = Along(wall.max, axis);
+        std::vector<double> at{low, high};
+        for (const auto& each : openings) {
+            at.push_back(std::clamp(Along(each.min, axis), low, high));
+            at.push_back(std::clamp(Along(each.max, axis), low, high));
+        }
+        std::sort(at.begin(), at.end());
+        std::vector<double> out;
+        for (const double value : at) {
+            if (out.empty() || value - out.back() > 1e-6) {
+                out.push_back(value);
+            }
+        }
+        return out;
+    };
+    const auto us = cuts(length);
+    const auto zs = cuts(2);
+    const int columns = static_cast<int>(us.size()) - 1;
+    const int rows = static_cast<int>(zs.size()) - 1;
+    const auto isSolid = [&](int column, int row) {
+        if (column < 0 || row < 0 || column >= columns || row >= rows) {
+            return false;
+        }
+        const double u = (us[static_cast<std::size_t>(column)] + us[static_cast<std::size_t>(column) + 1]) * 0.5;
+        const double z = (zs[static_cast<std::size_t>(row)] + zs[static_cast<std::size_t>(row) + 1]) * 0.5;
+        return std::none_of(openings.begin(), openings.end(), [&](const Aabb3& each) {
+            return u > Along(each.min, length) && u < Along(each.max, length) && z > each.min.z && z < each.max.z &&
+                   Along(each.min, thickness) < Along(wall.max, thickness) && Along(each.max, thickness) > Along(wall.min, thickness);
+        });
+    };
+    ElementMesh mesh;
+    // Corners as seen from outside of a wall along X. Along Y the axes trade places, which turns every face around.
+    const auto addFace = [&](std::array<Vec3, 4> corners) {
+        if (!alongX) {
+            for (auto& p : corners) {
+                std::swap(p.x, p.y);
+            }
+            std::swap(corners[1], corners[3]);
+        }
+        const auto first = static_cast<std::uint32_t>(mesh.points.size());
+        mesh.points.insert(mesh.points.end(), corners.begin(), corners.end());
+        mesh.triangles.push_back({first, first + 1, first + 2});
+        mesh.triangles.push_back({first, first + 2, first + 3});
+    };
+    const double v0 = Along(wall.min, thickness);
+    const double v1 = Along(wall.max, thickness);
+    for (int column = 0; column < columns; ++column) {
+        for (int row = 0; row < rows; ++row) {
+            if (!isSolid(column, row)) {
+                continue;
+            }
+            const double u0 = us[static_cast<std::size_t>(column)];
+            const double u1 = us[static_cast<std::size_t>(column) + 1];
+            const double z0 = zs[static_cast<std::size_t>(row)];
+            const double z1 = zs[static_cast<std::size_t>(row) + 1];
+            addFace({{{u0, v0, z0}, {u1, v0, z0}, {u1, v0, z1}, {u0, v0, z1}}});
+            addFace({{{u1, v1, z0}, {u0, v1, z0}, {u0, v1, z1}, {u1, v1, z1}}});
+            if (!isSolid(column - 1, row)) {
+                addFace({{{u0, v1, z0}, {u0, v0, z0}, {u0, v0, z1}, {u0, v1, z1}}});
+            }
+            if (!isSolid(column + 1, row)) {
+                addFace({{{u1, v0, z0}, {u1, v1, z0}, {u1, v1, z1}, {u1, v0, z1}}});
+            }
+            if (!isSolid(column, row - 1)) {
+                addFace({{{u0, v0, z0}, {u0, v1, z0}, {u1, v1, z0}, {u1, v0, z0}}});
+            }
+            if (!isSolid(column, row + 1)) {
+                addFace({{{u0, v0, z1}, {u1, v0, z1}, {u1, v1, z1}, {u0, v1, z1}}});
+            }
+        }
+    }
+    return mesh;
+}
+
 ElementMesh ClipShape(const ElementMesh& mesh, const Aabb3& box) {
     ElementMesh out;
     for (const auto& triangle : mesh.triangles) {

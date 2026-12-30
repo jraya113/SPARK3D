@@ -131,7 +131,7 @@ Result<std::string> GltfExporter::ExportSceneGltfJson(const RenderScene& scene) 
 
     const std::string dataUri = "data:application/octet-stream;base64," + Base64Encode(bin);
     json root = {
-        {"asset", {{"version", "2.0"}, {"generator", "SPARK3D-BIM"}}},
+        {"asset", {{"version", "2.0"}, {"generator", "SPARK3D"}}},
         {"scene", 0},
         {"scenes", json::array({{{"nodes", sceneNodes}}})},
         {"nodes", nodes},

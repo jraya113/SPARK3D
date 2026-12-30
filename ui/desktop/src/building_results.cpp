@@ -63,7 +63,8 @@ void BuildingController::ShowCollisions() {
             row->setData(0, kId, QString::fromStdString(each.disciplineA == bim::IfcDiscipline::MEP ? each.elementAGlobalId : each.elementBGlobalId));
         }
         FitColumns(table);
-        panel.SetMessage(found.empty() ? tr("Nothing collides.") : QString());
+        panel.SetMessage({});
+        panel.SetHint(found.empty() ? tr("Nothing collides.") : QString());
         fix->setEnabled(!found.empty());
     };
     list();
@@ -118,7 +119,7 @@ void BuildingController::ShowChecks() {
             Select(row->data(0, kId).toString().toStdString());
         }
     });
-    panel.SetMessage((table->topLevelItemCount() == 0 ? tr("Nothing found.") + QLatin1Char(' ') : QString()) +
+    panel.SetHint((table->topLevelItemCount() == 0 ? tr("Nothing found.") + QLatin1Char(' ') : QString()) +
                      tr("Access and stairs are compared with a few rules from the United States (ADA and IBC). This does not replace the check of a building permit."));
     panel.OnlyClose();
     static_cast<void>(panel.Run());
@@ -184,7 +185,7 @@ void BuildingController::CalculateStress() {
         panel.SetEvaluator(workspace_.FormulaEvaluator());
         auto* load = panel.AddNumber(QStringLiteral("floorLoad"), tr("Load on the floors:"), QStringLiteral(" kN/m²"), floor, 0.0, 1000.0, 2);
         auto* push = panel.AddNumber(QStringLiteral("sideLoad"), tr("Push from the side, such as wind:"), QStringLiteral(" kN"), side, 0.0, 1.0e6, 1);
-        panel.SetMessage(tr("Floors, columns, beams and footings are calculated as one block with their own weight. The result is a first estimate and no proof for a building permit."));
+        panel.SetHint(tr("Floors, columns, beams and footings are calculated as one block with their own weight. The result is a first estimate and no proof for a building permit."));
         if (!panel.Run()) {
             return;
         }

@@ -132,6 +132,13 @@ std::string BuildingPanel::Current() const {
     return item ? item->data(0, kId).toString().toStdString() : std::string();
 }
 
+void BuildingPanel::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    // A dock does not ask how high a text gets when it wraps, so another panel below it would cut the text off.
+    const auto edges = layout()->contentsMargins();
+    empty_->setMinimumHeight(empty_->heightForWidth(width() - edges.left() - edges.right()));
+}
+
 void BuildingPanel::UpdateButtons() {
     const auto* item = tree_->currentItem();
     const bool has = item && !item->data(0, kId).toString().isEmpty();

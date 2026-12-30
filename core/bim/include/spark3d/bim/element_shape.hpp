@@ -2,6 +2,8 @@
 
 #include "spark3d/bim/bim_types.hpp"
 
+#include <vector>
+
 namespace spark3d::bim {
 
 /// Gives the element this shape, with points in meters, and the bounds around it. A shape that is
@@ -19,6 +21,9 @@ void MirrorShape(IfcElement& element, bool frontToBack);
 
 /// Of what ShapeOf gives, in m3.
 [[nodiscard]] double SolidVolume(const IfcElement& element);
+
+/// A wall with holes through its whole thickness, where the openings are.
+[[nodiscard]] ElementMesh BoxWithOpenings(const Aabb3& wall, const std::vector<Aabb3>& openings);
 
 /// The part of the shape inside the box. Where it was cut, it is open.
 [[nodiscard]] ElementMesh ClipShape(const ElementMesh& mesh, const Aabb3& box);

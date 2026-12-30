@@ -39,7 +39,7 @@ std::string BimExportFormats::ExportCobieSpacesCsv(const IfcDocument& doc) {
         if (el.type != IfcElementType::Space) continue;
         const auto lvl = doc.FindLevel(el.levelGlobalId);
         const auto occIt = el.properties.find("Occupancy");
-        out << el.globalId << ",SPARK3D-BIM,"
+        out << el.globalId << ",SPARK3D,"
             << (lvl ? lvl->name : "Unassigned") << ","
             << el.name << ","
             << (el.bounds.SizeX() * el.bounds.SizeY()) << ","
@@ -112,7 +112,7 @@ std::vector<std::uint8_t> BimExportFormats::ExportSceneBinaryStl(const RenderSce
         triCount += static_cast<std::uint32_t>(n.indices.size() / 3);
     }
     buf.reserve(84u + static_cast<std::size_t>(triCount) * 50u);
-    const char header[80] = "SPARK3D-BIM Binary STL Massing Export";
+    const char header[80] = "SPARK3D Binary STL Massing Export";
     buf.insert(buf.end(), reinterpret_cast<const std::uint8_t*>(header),
                reinterpret_cast<const std::uint8_t*>(header) + 80);
     AppendLeU32(buf, triCount);

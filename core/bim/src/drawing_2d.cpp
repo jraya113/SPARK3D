@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <numeric>
 #include <set>
 #include <sstream>
@@ -57,6 +58,15 @@ void WriteSvgHeader(std::ostringstream& out, const Drawing2DOptions& opt, const 
         out << "<text x=\"36\" y=\"48\" font-family=\"sans-serif\" font-size=\"20\" font-weight=\"bold\" fill=\"#0f172a\">"
             << EscapeXml(title) << "</text>\n";
     }
+}
+
+std::size_t LettersOf(std::string_view text) {
+    return static_cast<std::size_t>(std::count_if(text.begin(), text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; }));
+}
+
+/// The name without the number of the part, as BimAuthoring::AddMepRun gives it
+std::string RunName(const std::string& name) {
+    return name.substr(0, name.find(", part "));
 }
 
 std::string ToLowerAscii(std::string_view s) {
@@ -165,7 +175,7 @@ void WriteTitleBlock(
         << EscapeXml(sheetName) << "</text>\n";
     out << std::fixed << std::setprecision(1)
         << "<text x=\"" << (x + 12) << "\" y=\"" << (y + 66) << "\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#64748b\">Scale: "
-        << scalePxPerMeter << " px/m | SPARK3D-BIM</text>\n";
+        << scalePxPerMeter << " px/m | SPARK3D</text>\n";
     out << "</g>\n";
 }
 
@@ -332,24 +342,44 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
     out << std::fixed << std::setprecision(2);
     WriteSvgHeader(out, opt, "FLOOR PLAN — " + lvl->name);
 
-    // Gridlines with circular bubbles
+    // Gridlines with circular bubbles, which go on top of everything else
+    std::ostringstream bubbles;
+    bubbles << std::fixed << std::setprecision(2);
     if (opt.showGridLines) {
         out << "<g id=\"grid-lines\">\n";
         for (const auto& g : doc.GridLines()) {
-            const double x1 = mapX(g.start.x), y1 = mapY(g.start.y);
-            const double x2 = mapX(g.end.x), y2 = mapY(g.end.y);
+            double x1 = mapX(g.start.x), y1 = mapY(g.start.y);
+            double x2 = mapX(g.end.x), y2 = mapY(g.end.y);
+            // The letter goes above or to the right of the building, whose parts would cover it.
+            constexpr double kOut = 15.0;
+            if (std::abs(x1 - x2) < 1.0) {
+                y2 = std::max(y1, y2);
+                y1 = std::min({y1, mapY(g.end.y), mapY(maxY)}) - kOut;
+            } else if (std::abs(y1 - y2) < 1.0) {
+                x2 = std::min(x1, x2);
+                x1 = std::max({x1, mapX(g.end.x), mapX(maxX)}) + kOut;
+            }
             out << "<line x1=\"" << x1 << "\" y1=\"" << y1 << "\" x2=\"" << x2 << "\" y2=\"" << y2
                 << "\" stroke=\"#94a3b8\" stroke-width=\"1\" stroke-dasharray=\"6,4\"/>\n";
-            out << "<circle cx=\"" << x1 << "\" cy=\"" << (y1 - (std::abs(x1 - x2) < 1.0 ? 18.0 : 0.0))
+            bubbles << "<circle cx=\"" << x1 << "\" cy=\"" << y1
                 << "\" r=\"13\" fill=\"#ffffff\" stroke=\"#334155\" stroke-width=\"1.2\"/>\n";
-            out << "<text x=\"" << x1 << "\" y=\"" << (y1 - (std::abs(x1 - x2) < 1.0 ? 14.0 : -4.0))
+            bubbles << "<text x=\"" << x1 << "\" y=\"" << (y1 + 4.0)
                 << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">"
                 << EscapeXml(g.label) << "</text>\n";
         }
         out << "</g>\n";
     }
 
-    // Room spaces first (subtle background fill + labels)
+    struct Label {
+        std::string text; // Ready for the file
+        std::size_t letters = 0;
+        double x = 0.0;
+        double y = 0.0;
+        const char* color = "";
+    };
+    std::vector<Label> labels;
+
+    // Room spaces first (subtle background fill)
     for (const auto& el : doc.Elements()) {
         if (el.levelGlobalId != levelGlobalId || el.type != IfcElementType::Space) continue;
         const double x = mapX(el.bounds.min.x);
@@ -359,9 +389,25 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
         const double area = el.bounds.SizeX() * el.bounds.SizeY();
         out << "<rect x=\"" << x << "\" y=\"" << y << "\" width=\"" << w << "\" height=\"" << h
             << "\" fill=\"#f1f5f9\" fill-opacity=\"0.65\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n";
-        out << "<text x=\"" << (x + w * 0.5) << "\" y=\"" << (y + h * 0.5)
-            << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"13\" font-weight=\"bold\" fill=\"#334155\">"
-            << EscapeXml(el.name) << " (" << FormatArea(area, opt.units) << ")</text>\n";
+        labels.push_back({EscapeXml(el.name) + " (" + FormatArea(area, opt.units) + ")", LettersOf(el.name) + 11, x + w * 0.5, y + h * 0.5, "#334155"});
+    }
+    const std::size_t rooms = labels.size();
+    // One name for all parts of a duct that was led around something, at its longest part
+    std::map<std::string, const IfcElement*> runs;
+    for (const auto& el : doc.Elements()) {
+        if (el.levelGlobalId == levelGlobalId && (el.type == IfcElementType::Duct || el.type == IfcElementType::Pipe)) {
+            const auto [at, isNew] = runs.try_emplace(RunName(el.name), &el);
+            const auto reach = [](const IfcElement& part) { return std::max(part.bounds.SizeX(), part.bounds.SizeY()); };
+            if (!isNew && reach(el) > reach(*at->second)) {
+                at->second = &el;
+            }
+        }
+    }
+    for (const auto& [name, el] : runs) {
+        const auto airflow = el->properties.find("AirflowCFM");
+        const std::string text = name + " (" + (airflow != el->properties.end() ? airflow->second + " CFM" : el->materialName) + ")";
+        const auto middle = el->bounds.Center();
+        labels.push_back({EscapeXml(text), LettersOf(text), mapX(middle.x), mapY(middle.y), "#0c4a6e"});
     }
 
     std::set<std::string> revisionIds;
@@ -426,14 +472,7 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
             << "\" width=\"" << w << "\" height=\"" << h
             << "\" fill=\"" << fill << "\" stroke=\"" << stroke << "\" stroke-width=\"1.4\"" << dash << "/>\n";
 
-        // MEP Duct/Pipe size & airflow tags on Floor Plans / M101
-        if (el.type == IfcElementType::Duct || el.type == IfcElementType::Pipe) {
-            const auto cfmIt = el.properties.find("AirflowCFM");
-            const std::string cfm = (cfmIt != el.properties.end()) ? (cfmIt->second + " CFM") : el.materialName;
-            out << "<text x=\"" << (x + w * 0.5) << "\" y=\"" << (y + h * 0.5 + 3.0)
-                << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"8.5\" font-weight=\"bold\" fill=\"#0c4a6e\">"
-                << EscapeXml(el.globalId + " (" + cfm + ")") << "</text>\n";
-        } else if (el.discipline == IfcDiscipline::MEP && el.properties.contains("FixtureKind")) {
+        if (el.discipline == IfcDiscipline::MEP && el.properties.contains("FixtureKind")) {
             out << "<circle cx=\"" << (x + w * 0.5) << "\" cy=\"" << (y + h * 0.5)
                 << "\" r=\"5\" fill=\"#0284c7\" stroke=\"#ffffff\" stroke-width=\"1\"/>\n";
         }
@@ -479,12 +518,37 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
         }
     }
 
-    // Run deterministic AABB collision-avoidance pass over Door/Window tags
-    if (!pendingTags.empty()) {
+    // Run deterministic AABB collision-avoidance pass over Door/Window tags and names
+    if (!pendingTags.empty() || !labels.empty()) {
+        constexpr double kLabelFont = 11.0;
+        // Names of rooms go above the line of the section, and those of ducts below it.
+        const double cutLine = mapY((minY + maxY) * 0.5);
+        for (std::size_t i = 0; i < labels.size() && opt.showGridLines; ++i) {
+            if (std::abs(labels[i].y - cutLine) < kLabelFont) {
+                labels[i].y = cutLine + (i < rooms ? -kLabelFont : kLabelFont);
+            }
+        }
         std::vector<TagBox> boxes;
-        boxes.reserve(pendingTags.size());
+        boxes.reserve(pendingTags.size() + labels.size());
         for (const auto& pt : pendingTags) boxes.push_back(pt.box);
-        ResolveTagCollisions(boxes, 24, 4.0);
+        for (const auto& label : labels) {
+            boxes.push_back({label.text, label.x, label.y, 0.6 * kLabelFont * static_cast<double>(label.letters), kLabelFont + 3.0, label.x, label.y});
+        }
+        ResolveTagCollisions(boxes, 60, 4.0);
+        for (std::size_t i = 0; i < labels.size(); ++i) {
+            const auto& b = boxes[pendingTags.size() + i];
+            if (std::hypot(b.x - b.anchorX, b.y - b.anchorY) > b.height) {
+                out << "<line x1=\"" << b.anchorX << "\" y1=\"" << b.anchorY << "\" x2=\"" << b.x << "\" y2=\"" << b.y
+                    << "\" stroke=\"#64748b\" stroke-width=\"0.8\" stroke-dasharray=\"2,2\"/>\n";
+            }
+        }
+        for (std::size_t i = 0; i < labels.size(); ++i) {
+            const auto& b = boxes[pendingTags.size() + i];
+            out << "<rect x=\"" << (b.x - b.width * 0.5) << "\" y=\"" << (b.y - b.height * 0.5) << "\" width=\"" << b.width << "\" height=\"" << b.height
+                << "\" fill=\"#ffffff\" fill-opacity=\"0.85\"/>\n";
+            out << "<text x=\"" << b.x << "\" y=\"" << (b.y + 4.0) << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"" << kLabelFont
+                << "\" font-weight=\"bold\" fill=\"" << labels[i].color << "\">" << labels[i].text << "</text>\n";
+        }
         out << "<g id=\"annotation-tags\">\n";
         for (std::size_t i = 0; i < pendingTags.size(); ++i) {
             const auto& b = boxes[i];
@@ -612,6 +676,8 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
         out << "<text x=\"" << (sx1 + 14.0) << "\" y=\"" << (sy + 4.0)
             << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" font-weight=\"bold\" fill=\"#0f172a\">A</text>\n";
     }
+
+    out << bubbles.str();
 
     // Room Color-Fill Legend swatch when Spaces exist
     bool hasSpaces = false;
@@ -941,7 +1007,7 @@ Result<std::string> Drawing2DGenerator::GenerateElevationSvg(
         }
     }
     if (opt.showDimensions) {
-        const double dimY = gradeY + 26.0;
+        const double dimY = std::max(gradeY, mapZ(minZ)) + 14.0;
         const double xA = std::min(mapH(minH + 1.0), mapH(maxH - 1.0));
         const double xB = std::max(mapH(minH + 1.0), mapH(maxH - 1.0));
         out << "<line x1=\"" << xA << "\" y1=\"" << dimY << "\" x2=\"" << xB << "\" y2=\"" << dimY
@@ -1042,6 +1108,14 @@ Result<std::string> Drawing2DGenerator::GenerateRcpSvg(
                 ++cell;
             }
         }
+    }
+
+    const bool hasRoom = std::any_of(doc.Elements().begin(), doc.Elements().end(), [&](const IfcElement& each) {
+        return each.type == IfcElementType::Space && each.levelGlobalId == levelGlobalId;
+    });
+    if (!hasRoom) {
+        out << "<text x=\"" << (opt.canvasWidthPx * 0.5) << "\" y=\"" << (opt.canvasHeightPx * 0.5)
+            << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">No rooms on this level, so there are no lamps</text>\n";
     }
 
     // Walls & Columns cut outline

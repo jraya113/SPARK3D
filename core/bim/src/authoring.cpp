@@ -1,5 +1,6 @@
 #include "spark3d/bim/authoring.hpp"
 
+#include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/element_shape.hpp"
 
 #include <algorithm>
@@ -224,7 +225,8 @@ Result<std::vector<std::string>> BimAuthoring::AddMepRun(
     const std::vector<Vec3>& waypoints,
     double widthOrDiaM,
     double heightM,
-    const std::string& material) {
+    const std::string& material,
+    const std::string& name) {
     if (type != IfcElementType::Duct && type != IfcElementType::Pipe) {
         return Result<std::vector<std::string>>::Failure("MEP run type must be Duct or Pipe.");
     }
@@ -246,7 +248,10 @@ Result<std::vector<std::string>> BimAuthoring::AddMepRun(
             {std::max(a.x, b.x) + hw, std::max(a.y, b.y) + hw, std::max(a.z, b.z) + hh},
         };
         const std::string segId = idPrefix + "_SEG_" + std::to_string(i + 1);
-        doc.AddElement({segId, idPrefix + " Segment " + std::to_string(i + 1),
+        const std::string segName = name.empty() ? NewPartName(doc, type)
+                                    : waypoints.size() == 2 ? name
+                                                            : name + ", part " + std::to_string(i + 1);
+        doc.AddElement({segId, segName,
                         type, IfcDiscipline::MEP, levelGlobalId, "", material,
                         (type == IfcElementType::Duct ? "DT-SUPPLY" : "PP-CHW"),
                         BimPhase::NewConstruction, bb, {}});
@@ -407,7 +412,7 @@ Result<std::vector<std::string>> BimAuthoring::RouteAroundClash(
             };
         }
         doc.RemoveElement(mep.globalId, false);
-        return AddMepRun(doc, mep.globalId + "_RR", mep.levelGlobalId, mep.type, pts, w, h, mep.materialName);
+        return AddMepRun(doc, mep.globalId + "_RR", mep.levelGlobalId, mep.type, pts, w, h, mep.materialName, mep.name);
     }
     return Result<std::vector<std::string>>::Failure("Clash not found: " + std::string(clashId));
 }

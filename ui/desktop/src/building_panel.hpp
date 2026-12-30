@@ -34,6 +34,9 @@ signals:
     void DeleteWanted();
     void LevelShown(const std::string& id, bool isShown);
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
 private:
     void UpdateButtons();
 
