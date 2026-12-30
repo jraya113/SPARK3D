@@ -62,7 +62,7 @@ The iPad app is described in [ios/README.md](ios/README.md).
 
 ## License
 
-SPARK3D is licensed under the [GNU General Public License, version 3](LICENSE). The libraries and tools it uses keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+SPARK3D is licensed under the [GNU General Public License, version 3](LICENSE). The files for authors of add-ons in `addon-kit` are under the [MIT license](addon-kit/LICENSE) instead. The libraries and tools it uses keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Dependency Policy
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The SPARK3D contributors
+# SPDX-License-Identifier: MIT
+
 """What an add-on for SPARK3D needs in Python. Put a copy beside your own file. It needs nothing but Python 3.8.
 
     from spark3d_addon import Addon

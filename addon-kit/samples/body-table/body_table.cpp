@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 The SPARK3D contributors
+// SPDX-License-Identifier: MIT
 // A sample add-on: a table in a panel, a file, and a feature in the part.
 #include "spark3d/addon/addon.hpp"
 

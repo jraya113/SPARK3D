@@ -157,7 +157,7 @@ When refactoring existing code:
 | `/services/motors` | Rocket motor lookup on ThrustCurve.org | Clean interface boundary |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
 | `/services/pdm` | Spark Vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
-| `/addon-kit` | What people need to write an add-on that is a program of its own: the messages (`README.md`), a C++ and a Python part, and a sample of each. SPARK3D starts the program in `AddonProcess` and answers it in `AddonHost` (`ui/desktop`) | Nothing but the standard libraries of C++ and Python |
+| `/addon-kit` | What people need to write an add-on that is a program of its own: the messages (`README.md`), a C++ and a Python part, and a sample of each. SPARK3D starts the program in `AddonProcess` and answers it in `AddonHost` (`ui/desktop`) | Nothing but the standard libraries of C++ and Python; MIT license, so no code from other parts of SPARK3D |
 | `/designs` | Starter aircraft/drone designs with authors and licenses | Unchanged design files and `design.json` only |
 | `/android`, `/ios` | Mobile platform manifests, icons, and packaging glue | Platform wrappers only; no business logic |
 | `/packaging` | Windows & Linux installers and app icons | Built by `scripts/make_installer.py`; tools pinned |

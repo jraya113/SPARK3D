@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The SPARK3D contributors
+# SPDX-License-Identifier: MIT
+
 # A sample add-on for SPARK3D. Put a copy of addon-kit/python/spark3d_addon.py beside it, and then choose the folder in
 # SPARK3D, Addons > Add-On Manager > Add > From a Folder.
 import csv

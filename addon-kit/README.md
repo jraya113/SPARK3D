@@ -11,6 +11,10 @@ The manual says what belongs into `addon.json` and which functions an add-on can
 
 An add-on runs beside SPARK3D and not inside it. A fault in it stops only the add-on. But it has all rights of the person who uses it, like every program that they start, so SPARK3D asks for trust first.
 
+## License
+
+SPARK3D is under the GNU General Public License, version 3, but this folder is under the [MIT license](LICENSE). So you can copy its files into your add-on, change them, and give away or sell the add-on under a license of your choice. Keep the license text with the files that you copy. If you put other parts of SPARK3D into your add-on, the license of SPARK3D counts for them.
+
 ## Messages, for other languages
 
 SPARK3D starts the program with its first command, in the folder of the add-on. They exchange messages through the standard input and output of the program, as [JSON-RPC 2.0](https://www.jsonrpc.org/specification): one JSON object in each line, in UTF-8, with `\n` at the end and nowhere else. SPARK3D ignores other lines, and what comes on the standard error output, but shows the last line when the program ends with a fault.

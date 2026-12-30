@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 The SPARK3D contributors
+// SPDX-License-Identifier: MIT
 #pragma once
 
 #include "spark3d/addon/json.hpp"

@@ -6435,7 +6435,7 @@ model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
 
 ### Write an add-on with a program {#addon-programs}
 
-SPARK3D starts such an add-on as a program, and the two exchange messages. The folder `addon-kit` beside SPARK3D has all that you need: a small file for Python, two header files for C++, and a sample for each. Its `README.md` describes the messages for other languages.
+SPARK3D starts such an add-on as a program, and the two exchange messages. The folder `addon-kit` beside SPARK3D has all that you need: a small file for Python, two header files for C++, and a sample for each. Its `README.md` describes the messages for other languages. The folder is under the MIT license, so you can use its files in an add-on with any license, also in one that you sell.
 
 This is a whole add-on in Python:
 

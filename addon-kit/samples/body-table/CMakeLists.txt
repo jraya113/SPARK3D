@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The SPARK3D contributors
+# SPDX-License-Identifier: MIT
+
 # An add-on for SPARK3D that is built on its own:
 #
 #   cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
