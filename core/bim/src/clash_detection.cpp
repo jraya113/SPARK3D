@@ -1,10 +1,13 @@
 #include "spark3d/bim/ifc_document.hpp"
 
+#include "shape_distance.hpp"
 #include "shape_overlap.hpp"
+#include "spark3d/bim/coordination.hpp"
 #include "spark3d/bim/spatial_index.hpp"
 
 #include <algorithm>
 #include <iomanip>
+#include <map>
 #include <sstream>
 #include <string_view>
 
@@ -91,6 +94,31 @@ ClashIssue IssueFor(const IfcElement& a, const IfcElement& b, const Aabb3& regio
     return issue;
 }
 
+/// What is torn down is gone before the new parts come.
+bool AreNeverTogether(const IfcElement& a, const IfcElement& b) {
+    return (a.phase == BimPhase::Demolished && b.phase == BimPhase::NewConstruction) || (b.phase == BimPhase::Demolished && a.phase == BimPhase::NewConstruction);
+}
+
+/// The first rule that is about both parts, with the largest clearance of all such rules
+struct Judged {
+    const CollisionRule* rule = nullptr;
+    double clearance = 0.0;
+};
+
+Judged Judge(const std::vector<CollisionRule>& rules, const IfcElement& a, const IfcElement& b) {
+    Judged out;
+    for (const auto& rule : rules) {
+        const bool isAbout = (rule.first.Takes(a) && rule.second.Takes(b)) || (rule.first.Takes(b) && rule.second.Takes(a));
+        if (!rule.isOn || !isAbout || (!rule.sameTradeToo && a.discipline == b.discipline)) {
+            continue;
+        }
+        if (!out.rule || rule.clearance > out.clearance) {
+            out = {&rule, rule.clearance};
+        }
+    }
+    return out;
+}
+
 Aabb3 CommonBounds(const Aabb3& a, const Aabb3& b) {
     return {{std::max(a.min.x, b.min.x), std::max(a.min.y, b.min.y), std::max(a.min.z, b.min.z)},
             {std::min(a.max.x, b.max.x), std::min(a.max.y, b.max.y), std::min(a.max.z, b.max.z)}};
@@ -115,7 +143,8 @@ std::vector<ClashIssue> IfcDocument::DetectClashes(bool crossDisciplineOnly, dou
         std::sort(near.begin(), near.end());
         for (const std::size_t j : near) {
             const auto& b = elements_[j];
-            if (j <= i || b.type == IfcElementType::Space || (crossDisciplineOnly && a.discipline == b.discipline) || AreAlwaysJoined(a, b)) {
+            if (j <= i || b.type == IfcElementType::Space || (crossDisciplineOnly && a.discipline == b.discipline) || AreAlwaysJoined(a, b) ||
+                AreNeverTogether(a, b)) {
                 continue;
             }
             // Parts that are closer than a wanted clearance are judged by their bounds.
@@ -129,6 +158,72 @@ std::vector<ClashIssue> IfcDocument::DetectClashes(bool crossDisciplineOnly, dou
         }
     }
     return clashes;
+}
+
+std::vector<FoundCollision> FindCollisions(const IfcDocument& building, const Coordination& by) {
+    const auto& parts = building.Elements();
+    double widest = 0.0;
+    for (const auto& rule : by.rules) {
+        widest = rule.isOn ? std::max(widest, rule.clearance) : widest;
+    }
+    std::map<std::pair<std::string_view, std::string_view>, const AcceptedCollision*> accepted;
+    for (const auto& each : by.accepted) {
+        accepted[{each.first, each.second}] = &each;
+    }
+    BimSpatialIndex index;
+    index.Build(parts);
+    OverlapFinder overlaps;
+    std::vector<FoundCollision> all;
+    const auto check = [&](const IfcElement& a, const IfcElement& b) {
+        const bool isBetweenLinked = IsLinkedPart(a.globalId) && IsLinkedPart(b.globalId); // Others check these.
+        if (b.type == IfcElementType::Space || isBetweenLinked || AreAlwaysJoined(a, b) || AreNeverTogether(a, b)) {
+            return;
+        }
+        const Judged judged = Judge(by.rules, a, b);
+        if (!judged.rule || !a.bounds.Intersects(b.bounds, judged.clearance)) {
+            return;
+        }
+        FoundCollision found;
+        const auto overlap = overlaps.Find(a, b);
+        if (overlap) {
+            if (IsJoint(a, b, *overlap)) {
+                return;
+            }
+            found.issue = IssueFor(a, b, *overlap);
+            found.depth = found.issue.penetrationDepthMeters;
+        } else {
+            const auto gap = judged.clearance > 0.0 ? GapBetween(a, b, judged.clearance) : std::nullopt;
+            if (!gap || IsJoint(a, b, CommonBounds(a.bounds, b.bounds))) {
+                return;
+            }
+            found.issue = IssueFor(a, b, {gap->at, gap->at});
+            found.depth = -gap->distance;
+        }
+        found.issue.id = "CLASH-" + std::to_string(all.size() + 1);
+        found.rule = judged.rule->name;
+        found.clearance = judged.clearance;
+        const std::pair<std::string_view, std::string_view> pair = std::minmax<std::string_view>(a.globalId, b.globalId);
+        if (const auto known = accepted.find(pair); known != accepted.end()) {
+            constexpr double kSame = 0.01; // Meters
+            found.isAccepted = found.depth <= known->second->depth + kSame;
+            found.note = known->second->note;
+        }
+        all.push_back(std::move(found));
+    };
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        const auto& box = parts[i].bounds;
+        if (parts[i].type == IfcElementType::Space) {
+            continue;
+        }
+        auto near = index.QueryAabb({{box.min.x - widest, box.min.y - widest, box.min.z - widest}, {box.max.x + widest, box.max.y + widest, box.max.z + widest}});
+        std::sort(near.begin(), near.end());
+        for (const std::size_t j : near) {
+            if (j > i) {
+                check(parts[i], parts[j]);
+            }
+        }
+    }
+    return all;
 }
 
 } // namespace spark3d::bim

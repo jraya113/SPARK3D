@@ -51,7 +51,7 @@ public:
     }
 
     [[nodiscard]] bool Shows(const IfcElement& part) const {
-        if (part.type == IfcElementType::Space || part.phase == BimPhase::Demolished) {
+        if (part.type == IfcElementType::Space || !IsWanted(part)) {
             return false;
         }
         if (view_.kind == Kind::Plan) {
@@ -72,11 +72,13 @@ public:
     [[nodiscard]] bool IsAbove(const IfcElement& part) const {
         const bool isKind = part.type == IfcElementType::Beam || part.type == IfcElementType::Roof || part.type == IfcElementType::Window ||
                             part.type == IfcElementType::Stair || part.type == IfcElementType::Ramp;
-        return view_.kind == Kind::Plan && isKind && part.phase != BimPhase::Demolished && part.bounds.max.z > elevation_ + view_.cutHeight &&
+        return view_.kind == Kind::Plan && isKind && IsWanted(part) && part.bounds.max.z > elevation_ + view_.cutHeight &&
                part.bounds.min.z >= elevation_ - kNear && (!next_ || part.bounds.min.z < *next_ + kNear);
     }
 
 private:
+    [[nodiscard]] bool IsWanted(const IfcElement& part) const { return view_.demolished || part.phase != BimPhase::Demolished; }
+
     const ViewOfBuilding& view_;
     double elevation_ = 0.0;
     std::optional<double> next_; // The level above

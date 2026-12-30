@@ -37,6 +37,13 @@ protected:
         EXPECT_TRUE(read) << read.error;
         return read.value;
     }
+    /// The IDs of new parts end with random signs.
+    std::string Id(const char* name) const {
+        const auto building = Building();
+        const auto part = std::find_if(building.Elements().begin(), building.Elements().end(), [name](const auto& each) { return each.name == name; });
+        EXPECT_NE(part, building.Elements().end()) << name;
+        return part == building.Elements().end() ? std::string() : part->globalId;
+    }
     IfcElement Part(const std::string& id) const { return Building().FindElement(id).value_or(IfcElement{}); }
     static void Press(QDialog& panel, const char* name) { panel.findChild<QToolButton*>(QString::fromLatin1(name))->click(); }
     static void Type(QDialog& panel, const char* name, const char* text) { panel.findChild<QLineEdit*>(QString::fromLatin1(name))->setText(QString::fromLatin1(text)); }
@@ -83,19 +90,19 @@ TEST_F(BuildingTypesPanelTest, ATypeWithLayersIsMadeUsedAndChanged) {
     ASSERT_FALSE(type.empty());
     EXPECT_EQ(Building().FindFamilyType(type)->layers.size(), 3U);
 
-    BuildingController::Of(workspace)->Select("WALL_1");
+    BuildingController::Of(workspace)->Select(Id("Wall 1"));
     ClickAndUse(QStringLiteral("editBuildingPartButton"), [&](QDialog& panel) {
         Choose(panel, type);
         Accept(panel);
     });
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(Part("WALL_1").form->width, 0.32, 1e-9);
+    EXPECT_NEAR(Part(Id("Wall 1")).form->width, 0.32, 1e-9);
     ClickAndUse(QStringLiteral("buildingWallButton"), [&](QDialog& panel) {
         Choose(panel, type);
         Accept(panel, {{"fromY", 9000}, {"toX", 5000}, {"toY", 9000}});
     });
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(Part("WALL_5").form->width, 0.32, 1e-9);
+    EXPECT_NEAR(Part(Id("Wall 5")).form->width, 0.32, 1e-9);
 
     const auto before = Building();
     ClickAndUse(QStringLiteral("buildingTypesButton"), [&](QDialog& panel) { // Starts with the type of the selected wall
@@ -104,43 +111,43 @@ TEST_F(BuildingTypesPanelTest, ATypeWithLayersIsMadeUsedAndChanged) {
         Accept(panel, {{"layerThickness", 200}});
     });
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(Part("WALL_1").form->width, 0.4, 1e-9);
-    EXPECT_NEAR(Part("WALL_5").form->width, 0.4, 1e-9);
-    EXPECT_NEAR(Part("WALL_2").form->width, 0.2, 1e-9);
+    EXPECT_NEAR(Part(Id("Wall 1")).form->width, 0.4, 1e-9);
+    EXPECT_NEAR(Part(Id("Wall 5")).form->width, 0.4, 1e-9);
+    EXPECT_NEAR(Part(Id("Wall 2")).form->width, 0.2, 1e-9);
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_EQ(Building().FamilyTypes(), before.FamilyTypes()) << "one step";
 }
 
 TEST_F(BuildingTypesPanelTest, ASizeChangedByHandLeavesTheType) {
     const auto type = AddCavityWall();
-    BuildingController::Of(workspace)->SelectAll({"WALL_1", "WALL_2"});
+    BuildingController::Of(workspace)->SelectAll({Id("Wall 1"), Id("Wall 2")});
     ClickAndUse(QStringLiteral("editBuildingPartButton"), [&](QDialog& panel) {
         Choose(panel, type);
         Accept(panel);
     });
     ASSERT_EQ(spark3d::bim::PartsOfType(Building(), type), 2);
-    BuildingController::Of(workspace)->Select("WALL_1");
+    BuildingController::Of(workspace)->Select(Id("Wall 1"));
     ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"width", 250}});
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(Part("WALL_1").form->width, 0.25, 1e-9);
+    EXPECT_NEAR(Part(Id("Wall 1")).form->width, 0.25, 1e-9);
     EXPECT_EQ(spark3d::bim::PartsOfType(Building(), type), 1);
 }
 
 TEST_F(BuildingTypesPanelTest, ARoomBetweenWallsFollowsThem) {
     ClickAndAccept(QStringLiteral("floorButton"), {{"kind", 3}, {"fromX", 1000}, {"fromY", 1000}});
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(spark3d::bim::FootprintArea(Part("ROOM_1")), 5.8 * 3.8, 1e-6);
-    BuildingController::Of(workspace)->Select("WALL_2");
+    EXPECT_NEAR(spark3d::bim::FootprintArea(Part(Id("Room 1"))), 5.8 * 3.8, 1e-6);
+    BuildingController::Of(workspace)->Select(Id("Wall 2"));
     ClickAndAccept(QStringLiteral("moveBuildingPartButton"), {{"byX", 1000}});
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(spark3d::bim::FootprintArea(Part("ROOM_1")), 6.8 * 3.8, 1e-6);
+    EXPECT_NEAR(spark3d::bim::FootprintArea(Part(Id("Room 1"))), 6.8 * 3.8, 1e-6);
     ClickAndAccept(QStringLiteral("floorButton"), {{"kind", 3}, {"fromX", 50000}, {"fromY", 1000}});
     EXPECT_NE(refusal.find("gap"), std::string::npos) << refusal;
 }
 
 TEST_F(BuildingTypesPanelTest, SchedulesCountTheLayers) {
     const auto type = AddCavityWall();
-    BuildingController::Of(workspace)->Select("WALL_1");
+    BuildingController::Of(workspace)->Select(Id("Wall 1"));
     ClickAndUse(QStringLiteral("editBuildingPartButton"), [&](QDialog& panel) {
         Choose(panel, type);
         Accept(panel);

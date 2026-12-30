@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <random>
 #include <set>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -64,6 +66,19 @@ std::size_t FreeNumber(const IfcDocument& building, const std::string& start, co
     return number;
 }
 
+/// Six letters and digits. Without them, a new part could get the ID of a deleted one, or of one that somebody else has added
+/// to a copy of the building, and versions could not be compared.
+std::string RandomEnd() {
+    static constexpr std::string_view kSigns = "0123456789abcdefghijklmnopqrstuvwxyz";
+    thread_local std::mt19937_64 random{(static_cast<std::uint64_t>(std::random_device{}()) << 32U) ^ std::random_device{}()};
+    std::uniform_int_distribution<std::size_t> pick(0, kSigns.size() - 1);
+    std::string out;
+    for (int i = 0; i < 6; ++i) {
+        out += kSigns[pick(random)];
+    }
+    return out;
+}
+
 std::vector<IfcElement> HostedBy(const IfcDocument& building, std::string_view id) {
     std::vector<IfcElement> out;
     std::copy_if(building.Elements().begin(), building.Elements().end(), std::back_inserter(out),
@@ -83,7 +98,12 @@ IfcDocument EmptyBuilding(const std::string& name, int levels, double storyHeigh
 
 std::string NewPartId(const IfcDocument& building, IfcElementType type) {
     const std::string start = IdPrefix(type);
-    return start + std::to_string(FreeNumber(building, start, [](const auto& each) -> const std::string& { return each.globalId; }));
+    const std::string first = start + std::to_string(FreeNumber(building, start, [](const auto& each) -> const std::string& { return each.globalId; })) + "_";
+    std::string id;
+    do {
+        id = first + RandomEnd();
+    } while (building.FindElement(id));
+    return id;
 }
 
 std::string NewLevelId(const IfcDocument& building) {

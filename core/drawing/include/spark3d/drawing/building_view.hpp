@@ -34,6 +34,12 @@ struct BuildingView {
     bool marks = true;
     bool axes = true;
     bool hatch = true;
+    /// Parts that were there, are torn down or are new
+    enum class Phase { After, // When all is done
+                       Before,
+                       Demolition, // As before, with dashed lines for what is torn down
+                       Everything };
+    Phase phase = Phase::After;
 };
 
 /// A text that belongs to the view and has its size on the paper

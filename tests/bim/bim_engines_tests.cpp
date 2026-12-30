@@ -180,6 +180,17 @@ TEST(BimEngines, SavesABuildingInEveryFormat) {
     EXPECT_FALSE(engines::SaveBuilding(doc, folder.Path() / "office.docx"));
 }
 
+TEST(BimEngines, OpensABuildingWithAnyLettersInItsName) {
+    // Windows can't turn all of these letters into its old character sets.
+    const spark3d::process::TemporaryFolder folder("spark3d_bim_test_");
+    const auto file = folder.Path() / u8"B\u00fcro \u6771\u4eac.ifc";
+    const auto doc = BimViewerSession::BuildDemoOfficeBuilding();
+    ASSERT_TRUE(engines::SaveBuilding(doc, file));
+    const auto read = engines::OpenBuilding(file);
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.Elements().size(), doc.Elements().size());
+}
+
 TEST(BimEngines, AStepFileHasExactSolids) {
     // A house shaped like an L with a slanted wall, a window in it, and a floor with the same outline
     auto doc = spark3d::bim::EmptyBuilding("House", 1);

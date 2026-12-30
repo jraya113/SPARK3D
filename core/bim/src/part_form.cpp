@@ -4,13 +4,16 @@
 #include "part_shape.hpp"
 #include "room_outline.hpp"
 #include "special_shapes.hpp"
-#include "wall_tops.hpp"
+#include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "wall_joints.hpp"
+#include "wall_tops.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <set>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -261,8 +264,10 @@ void MirrorForm(IfcElement& element, bool frontToBack) {
     TurnLoops(form);
 }
 
-void UpdateShapes(IfcDocument& building) {
-    auto& elements = building.EditElements();
+namespace {
+
+/// Makes the shapes of parts that are all there at the same time.
+void UpdateTogether(std::vector<IfcElement>& elements) {
     std::unordered_map<std::string, std::size_t> walls;
     for (std::size_t i = 0; i < elements.size(); ++i) {
         if (elements[i].type == IfcElementType::Wall && elements[i].form) {
@@ -300,6 +305,52 @@ void UpdateShapes(IfcDocument& building) {
         ApplyForm(elements[index], cuts[index]);
     }
     UpdateRooms(elements);
+}
+
+} // namespace
+
+void UpdateShapes(IfcDocument& building) {
+    auto& elements = building.EditElements();
+    const auto options = DesignOptionsOf(building);
+    if (options.empty()) {
+        UpdateTogether(elements);
+        return;
+    }
+    std::vector<std::string> optionOf;
+    optionOf.reserve(elements.size());
+    for (const auto& part : elements) {
+        optionOf.push_back(OptionOf(building, part));
+    }
+    // Each option for itself with the main ones of the other sets, and at last the main ones, so that these count for the parts
+    // that are always there
+    const auto update = [&](const DesignOption* shown) {
+        std::set<std::string_view> all{""};
+        for (const auto& option : options) {
+            if (shown && option.set == shown->set ? option.id == shown->id : option.isMain) {
+                all.insert(option.id);
+            }
+        }
+        std::vector<IfcElement> parts;
+        std::vector<std::size_t> places;
+        for (std::size_t i = 0; i < elements.size(); ++i) {
+            if (all.contains(optionOf[i])) {
+                parts.push_back(elements[i]);
+                places.push_back(i);
+            }
+        }
+        UpdateTogether(parts);
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            if (!shown || optionOf[places[i]] == shown->id) {
+                elements[places[i]] = std::move(parts[i]);
+            }
+        }
+    };
+    for (const auto& option : options) {
+        if (!option.isMain) {
+            update(&option);
+        }
+    }
+    update(nullptr);
 }
 
 Result<bool> ChangeForm(IfcDocument& building, std::string_view id, PartForm form) {

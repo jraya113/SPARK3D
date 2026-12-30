@@ -1,5 +1,6 @@
 #pragma once
 
+#include "building_coordination.hpp"
 #include "building_forms.hpp"
 #include "building_picture.hpp"
 #include "building_record.hpp"
@@ -14,6 +15,7 @@
 #include <QString>
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -119,9 +121,11 @@ private:
     void Copy();
     void Delete();
     void ShowWhat();
+    [[nodiscard]] BuildingCoordination::Host CoordinationHost();
+    /// What the view shows of a building, without colliding parts in red
+    void ShowTrial(const bim::IfcDocument& building, std::optional<std::map<std::string, bim::PartColor>> colors);
     void ShowPlan();
     // These are in building_results.cpp.
-    void ShowCollisions();
     void ShowChecks();
     void EditTypes(); // Starts with the type of the selected part
     void CalculateStress();
@@ -162,6 +166,7 @@ private:
     bool showsTrial_ = false; // The picture is of a building that a panel tries out.
     std::vector<std::string> selected_;
     BuildingDrag* drag_ = nullptr;
+    BuildingCoordination* coordination_ = nullptr;
     BuildingPlan plan_;
     std::set<std::string> hiddenLevels_;
     std::set<bim::IfcDiscipline> hiddenTrades_;

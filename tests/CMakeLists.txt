@@ -990,6 +990,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_shapes_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_types_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_drawing_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_coordination_tests.cpp>
         desktop_machining_tests.cpp
         desktop_press_pull_tests.cpp
         desktop_rocket_tests.cpp

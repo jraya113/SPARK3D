@@ -48,6 +48,9 @@ public:
     explicit BuildingForms(Host host) : host_(std::move(host)) {}
 
     [[nodiscard]] static QString Tr(const char* text);
+    /// Cubic meters, with more decimals for parts that hold only a few liters
+    [[nodiscard]] static QString VolumeText(double cubicMeters);
+    [[nodiscard]] static QString TradeName(bim::IfcDiscipline trade);
     /// True for straight walls
     [[nodiscard]] static bool TakesOpenings(const bim::IfcElement& part);
 

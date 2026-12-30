@@ -247,18 +247,18 @@ std::string AfterGroupName(std::string_view ifcClass) {
     const auto entity = EntityOf(ifcClass);
     const auto kind = KindWord(ifcClass);
     if (entity == "IFCZONE") {
-        return ",$,$";
+        return ",$";
     }
     if (entity == "IFCDISTRIBUTIONSYSTEM" || entity == "IFCDISTRIBUTIONCIRCUIT") {
-        return ",$,$," + (kind.empty() ? "$" : kind);
+        return ",$," + (kind.empty() ? "$" : kind);
     }
     if (entity == "IFCBUILDINGSYSTEM") {
-        return ",$," + (kind.empty() ? "$" : kind) + ",$";
+        return "," + (kind.empty() ? "$" : kind) + ",$";
     }
     if (entity == "IFCELEMENTASSEMBLY") {
-        return ",$,$,$,$,$," + (kind.empty() ? "$" : kind);
+        return ",$,$,$,$," + (kind.empty() ? "$" : kind);
     }
-    return ",$";
+    return "";
 }
 
 std::string_view EntityOf(std::string_view ifcClass) {

@@ -97,6 +97,8 @@ public:
         marks_ = panel.AddCheck(QStringLiteral("viewMarks"), Tr("Marks of doors and windows"), old.marks);
         axes_ = panel.AddCheck(QStringLiteral("viewAxes"), Tr("Axes and levels"), old.axes);
         hatch_ = panel.AddCheck(QStringLiteral("viewHatch"), Tr("Hatching of what is cut"), old.hatch);
+        phase_ = panel.AddChoice(QStringLiteral("viewPhase"), Tr("Phase:"), {Tr("When finished"), Tr("As it was"), Tr("As it was, with what is torn down"), Tr("All parts")});
+        phase_->setCurrentIndex(static_cast<int>(old.phase));
         Show();
     }
 
@@ -128,6 +130,7 @@ public:
         view.marks = marks_->isChecked();
         view.axes = axes_->isChecked();
         view.hatch = hatch_->isChecked();
+        view.phase = static_cast<BuildingView::Phase>(phase_->currentIndex());
         return view;
     }
 
@@ -168,6 +171,7 @@ private:
     QCheckBox* marks_ = nullptr;
     QCheckBox* axes_ = nullptr;
     QCheckBox* hatch_ = nullptr;
+    QComboBox* phase_ = nullptr;
 };
 
 /// Asks for the paper and what the drawing shows. Nothing when the user cancels.

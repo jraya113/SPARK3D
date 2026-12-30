@@ -2,6 +2,7 @@
 
 #include "ifc_file.hpp"
 #include "ifc_quantities.hpp"
+#include "spark3d/bim/coordination.hpp"
 #include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/plain_text.hpp"
@@ -191,21 +192,27 @@ bool IfcDocument::AutoFixClash(std::string_view clashId, double extraClearanceMe
         const auto elB = FindElement(c.elementBGlobalId);
         if (!elA || !elB) return false;
 
-        // Only a duct or a pipe gives way, below the other part.
-        const bool moveB = elB->discipline == IfcDiscipline::MEP;
-        if (!moveB && elA->discipline != IfcDiscipline::MEP) return false;
-        const IfcElement& fixed = moveB ? *elA : *elB;
-        IfcElement moved = moveB ? *elB : *elA;
-        const double drop = (moved.bounds.max.z - fixed.bounds.min.z) + extraClearanceMeters;
-        if (drop <= 0.0) return false;
-        moved.bounds.min.z -= drop;
-        moved.bounds.max.z -= drop;
-        // Below a wall it would lie under the floor.
-        const auto floor = FindLevel(moved.levelGlobalId);
-        if (floor && moved.bounds.min.z < floor->elevationMeters) return false;
-        return UpdateElement(moved);
+        return LeadBelow(*this, *elA, *elB, extraClearanceMeters);
     }
     return false;
+}
+
+bool LeadBelow(IfcDocument& building, const IfcElement& a, const IfcElement& b, double clearance) {
+    const auto canMove = [&](const IfcElement& part) { return part.discipline == IfcDiscipline::MEP && building.FindElement(part.globalId); };
+    if (!canMove(a) && !canMove(b)) {
+        return false;
+    }
+    const IfcElement& fixed = canMove(b) ? a : b;
+    IfcElement moved = canMove(b) ? b : a;
+    const double drop = (moved.bounds.max.z - fixed.bounds.min.z) + clearance;
+    if (drop <= 0.0) {
+        return false;
+    }
+    moved.bounds.min.z -= drop;
+    moved.bounds.max.z -= drop;
+    // Below a wall it would lie under the floor.
+    const auto floor = building.FindLevel(moved.levelGlobalId);
+    return (!floor || moved.bounds.min.z >= floor->elevationMeters) && building.UpdateElement(moved);
 }
 
 std::vector<BcfTopic> IfcDocument::BuildBcfTopicsFromClashes(

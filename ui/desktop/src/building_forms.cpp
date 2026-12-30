@@ -18,6 +18,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -92,8 +93,23 @@ Made TopFields::Apply(IfcDocument& made, const std::string& id) const {
     return Made::Success(id);
 }
 
+QString BuildingForms::VolumeText(double cubicMeters) {
+    const double size = std::abs(cubicMeters);
+    return QString::number(cubicMeters, 'f', size > 0.0 && size < 0.01 ? 5 : 3);
+}
+
 QString BuildingForms::Tr(const char* text) {
     return QCoreApplication::translate("spark3d::ui::desktop::Building", text);
+}
+
+QString BuildingForms::TradeName(bim::IfcDiscipline trade) {
+    switch (trade) {
+    case bim::IfcDiscipline::Architecture: return Tr("Architecture");
+    case bim::IfcDiscipline::Structure: return Tr("Structure");
+    case bim::IfcDiscipline::MEP: return Tr("Ducts and pipes");
+    case bim::IfcDiscipline::Site: return Tr("Site");
+    }
+    return {};
 }
 
 void BuildingForms::Prepare(ParameterDialog& panel) const {

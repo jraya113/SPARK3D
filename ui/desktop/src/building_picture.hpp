@@ -3,10 +3,13 @@
 #include "spark3d/bim/ifc_document.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
+#include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -18,7 +21,9 @@ public:
     struct Filter {
         std::set<std::string> hiddenLevels;
         std::set<bim::IfcDiscipline> hiddenTrades;
-        bool showsCollisions = true;
+        std::vector<std::pair<std::string, std::string>> collisions{}; // The IDs of parts that are red, unless one of them is hidden
+        /// Of a comparison. The other parts are pale then.
+        std::optional<std::map<std::string, bim::PartColor>> colors{};
     };
     [[nodiscard]] std::shared_ptr<const viewport::ColoredPartList> Draw(const bim::IfcDocument& building, const Filter& filter);
     void Clear() { known_.clear(); }
@@ -32,6 +37,9 @@ private:
         bim::IfcDiscipline trade{};
         bim::BimPhase phase{};
         bool collides = false;
+        std::optional<bim::PartColor> own{}; // From another program
+        std::optional<bim::PartColor> compared{};
+        bool isPale = false;
         std::vector<bim::Aabb3> openings;
 
         bool operator==(const Look&) const = default;

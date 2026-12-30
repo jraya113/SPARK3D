@@ -4,6 +4,7 @@
 #include "ifc_text.hpp"
 #include "ifc_values.hpp"
 #include "spark3d/bim/building_text.hpp"
+#include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "wall_tops.hpp"
@@ -666,13 +667,18 @@ private:
     void WriteSystems() {
         for (const auto& system : document_->Systems()) {
             const auto found = systems_.find(system.id);
-            if (found == systems_.end() || found->second.members.empty()) {
+            const bool isEmpty = found == systems_.end() || found->second.members.empty();
+            if (isEmpty && !IsOptionPurpose(system.purpose)) {
+                continue;
+            }
+            const std::string entity(EntityOf(system.kind));
+            const std::string purpose = system.purpose.empty() ? "$" : StepText(system.purpose);
+            const int step = Add(entity.c_str(), Root("system", system.id, system.name) + "," + purpose + AfterGroupName(system.kind));
+            AddOwn(step, system.id, {});
+            if (isEmpty) {
                 continue;
             }
             const auto& [place, members] = found->second;
-            const std::string entity(EntityOf(system.kind));
-            const int step = Add(entity.c_str(), Root("system", system.id, system.name) + AfterGroupName(system.kind));
-            AddOwn(step, system.id, {});
             if (assemblies_.contains(system.id)) {
                 inside_[place].push_back(step);
                 Relation("IFCRELAGGREGATES", step, Ref(step) + "," + Refs(members));

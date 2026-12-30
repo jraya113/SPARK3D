@@ -46,6 +46,9 @@ QString TextOf(const bim::ScheduleColumn& column, const bim::ScheduleCell& cell)
         const bool isWord = column.name == "Kind" || column.name == "Part";
         return isWord ? BuildingForms::Tr(cell.text.c_str()) : QString::fromStdString(cell.text);
     }
+    if (column.unit == "m3") {
+        return BuildingForms::VolumeText(*cell.number);
+    }
     const int decimals = column.unit.starts_with("kg") || (column.unit.empty() && *cell.number == std::floor(*cell.number)) ? 0 : column.unit == "m" ? 3 : 2;
     return QString::number(*cell.number, 'f', decimals);
 }
@@ -103,7 +106,7 @@ void BuildingController::ShowSchedules() {
     const auto kind = [&]() { return kKinds.at(static_cast<std::size_t>(std::max(0, which->currentIndex()))); };
     const auto list = [&]() {
         const QSignalBlocker quiet(table);
-        shown = bim::ScheduleOf(*record_.Building(), kind());
+        shown = bim::ScheduleOf(coordination_->Counted(*record_.Building()), kind());
         table->clear();
         table->setColumnCount(static_cast<int>(shown.columns.size()));
         QStringList headings;

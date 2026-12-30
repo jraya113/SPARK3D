@@ -19,7 +19,7 @@ struct BuildingFormat {
 /// file the plan of the lowest level.
 [[nodiscard]] bim::Result<bool> SaveBuilding(const bim::IfcDocument& building, const std::filesystem::path& file);
 
-/// Opens an IFC file, or makes a new building from the walls of a DXF or DWG plan.
+/// Opens an IFC file or the building in a file of SPARK3D, or makes a new building from the walls of a DXF or DWG plan.
 /// `dwgConverter` is the program spark3d-dwg. Empty looks for it on PATH.
 [[nodiscard]] bim::Result<bim::IfcDocument> OpenBuilding(const std::filesystem::path& file, const std::filesystem::path& dwgConverter = {});
 

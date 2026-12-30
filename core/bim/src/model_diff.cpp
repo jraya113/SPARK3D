@@ -1,9 +1,13 @@
 #include "spark3d/bim/model_diff.hpp"
+
+#include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_amounts.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <map>
+#include <optional>
 #include <sstream>
 
 namespace spark3d::bim {
@@ -17,6 +21,54 @@ bool BoundsEqual(const Aabb3& a, const Aabb3& b, double tol) noexcept {
            std::abs(a.max.x - b.max.x) <= tol &&
            std::abs(a.max.y - b.max.y) <= tol &&
            std::abs(a.max.z - b.max.z) <= tol;
+}
+
+/// How far the shape was moved, or nothing when it is another one
+std::optional<Vec3> MoveBetween(const IfcElement& before, const IfcElement& after, double tolerance) {
+    const Vec3 move{after.bounds.min.x - before.bounds.min.x, after.bounds.min.y - before.bounds.min.y, after.bounds.min.z - before.bounds.min.z};
+    const Aabb3 moved{{before.bounds.min.x + move.x, before.bounds.min.y + move.y, before.bounds.min.z + move.z},
+                      {before.bounds.max.x + move.x, before.bounds.max.y + move.y, before.bounds.max.z + move.z}};
+    if (!BoundsEqual(moved, after.bounds, tolerance)) {
+        return std::nullopt;
+    }
+    if (before.shape != after.shape) {
+        // The bounds of a wall stay when a window moves in it.
+        const ElementMesh one = ShapeOf(before);
+        const ElementMesh other = ShapeOf(after);
+        const bool isSame = one.points.size() == other.points.size() &&
+                            std::equal(one.points.begin(), one.points.end(), other.points.begin(), [&](const Vec3& a, const Vec3& b) {
+                                return std::abs(a.x + move.x - b.x) <= tolerance && std::abs(a.y + move.y - b.y) <= tolerance && std::abs(a.z + move.z - b.z) <= tolerance;
+                            });
+        // Another program can write the same shape with other triangles.
+        if (!isSame && std::abs(SolidVolume(before) - SolidVolume(after)) > 1.0e-6 + 1.0e-6 * SolidVolume(before)) {
+            return std::nullopt;
+        }
+        if (!isSame && one.points.size() == other.points.size()) {
+            return std::nullopt;
+        }
+    }
+    return move;
+}
+
+std::vector<std::string> ChangesBetween(const IfcElement& before, const IfcElement& after, double tolerance) {
+    std::vector<std::string> changes;
+    const auto move = MoveBetween(before, after, tolerance);
+    if (!move) {
+        changes.emplace_back("shape");
+    } else if (std::abs(move->x) > tolerance || std::abs(move->y) > tolerance || std::abs(move->z) > tolerance) {
+        changes.emplace_back("place");
+    }
+    const auto compare = [&](const auto& a, const auto& b, const char* name) {
+        if (a != b) {
+            changes.emplace_back(name);
+        }
+    };
+    compare(before.materialName, after.materialName, "material");
+    compare(before.phase, after.phase, "phase");
+    compare(before.familyTypeId, after.familyTypeId, "type");
+    compare(before.name, after.name, "name");
+    compare(before.levelGlobalId, after.levelGlobalId, "level");
+    return changes;
 }
 
 double TotalCost(const IfcDocument& doc) {
@@ -51,12 +103,7 @@ ModelDiffReport BimModelDiff::Compare(
             continue;
         }
         const IfcElement* baseEl = it->second;
-        std::vector<std::string> changes;
-        if (!BoundsEqual(baseEl->bounds, revEl->bounds, geometryToleranceM)) changes.push_back("geometry");
-        if (baseEl->materialName != revEl->materialName) changes.push_back("material");
-        if (baseEl->phase != revEl->phase) changes.push_back("phase");
-        if (baseEl->familyTypeId != revEl->familyTypeId) changes.push_back("type");
-        if (baseEl->name != revEl->name) changes.push_back("name");
+        const auto changes = ChangesBetween(*baseEl, *revEl, geometryToleranceM);
         if (!changes.empty()) {
             std::ostringstream sum;
             sum << "Modified: ";
@@ -65,7 +112,7 @@ ModelDiffReport BimModelDiff::Compare(
                 sum << changes[i];
             }
             const double dVol = after.VolumeOf(*revEl) - before.VolumeOf(*baseEl);
-            report.entries.push_back({DiffKind::Modified, gid, revEl->name, sum.str(), dVol});
+            report.entries.push_back({DiffKind::Modified, gid, revEl->name, sum.str(), dVol, changes});
             ++report.modifiedCount;
             report.deltaTotalVolumeM3 += dVol;
         }
