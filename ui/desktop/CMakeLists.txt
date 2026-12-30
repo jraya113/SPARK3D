@@ -508,6 +508,7 @@ if(TARGET spark3d::bim_engines)
         src/building_results.cpp
         src/building_tools.cpp
         src/building_view.cpp
+        src/building_way_fields.hpp
         src/building_view.hpp
     )
 endif()
