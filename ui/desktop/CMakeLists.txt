@@ -490,10 +490,12 @@ if(TARGET spark3d::bim_engines)
     target_sources(spark3d_ui_desktop PRIVATE
         src/building_controller.cpp
         src/building_controller.hpp
+        src/building_fields.hpp
         src/building_forms.cpp
         src/building_forms.hpp
         src/building_panel.cpp
         src/building_panel.hpp
+        src/building_part_forms.cpp
         src/building_picture.cpp
         src/building_picture.hpp
         src/building_record.cpp
