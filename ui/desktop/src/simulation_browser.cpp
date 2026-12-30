@@ -1,14 +1,20 @@
 #include "simulation_browser.hpp"
 
 #include "parameter_dialog.hpp"
+#include "result_probes.hpp"
 #include "simulation.hpp"
 #include "study_badge.hpp"
 #include "theme.hpp"
 
+#include <QComboBox>
 #include <QLocale>
 #include <QMenu>
+#include <QSignalBlocker>
+#include <QTabBar>
 #include <QToolButton>
-#include <QTreeWidgetItem>
+#include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <array>
@@ -24,9 +30,13 @@ namespace {
 
 constexpr int kRoleStudy = Qt::UserRole + 20; // The study of a row in the browser
 constexpr int kRoleItem = Qt::UserRole + 21;  // The support, load or local size of the study
+constexpr int kRoleKey = Qt::UserRole + 22;   // Of a study or a group that can be open or closed
 constexpr int kItemContacts = -4;              // Rows that stand for no support or load
 constexpr int kItemSurroundings = -5;
+constexpr int kItemMesh = -6;
+constexpr int kItemNothing = -7;                // A group
 constexpr int kItemFirstPart = -100;           // The material of the second body. The ones after it count down
+constexpr int kItemFirstQuantity = -1000000;   // What the colors can show, counting down
 
 QString Text(const std::string& text) {
     return QString::fromStdString(text);
@@ -58,6 +68,7 @@ void SimulationBrowser::AddTo(QTreeWidgetItem* root, const AddRow& add) {
             warn(item, tr("A face of this no longer exists. Double-click and pick the faces again."));
         }
     };
+    const bool grouped = IsPageOpen();
     for (const auto& study : book.studies) {
         auto* top = row(root, Text(study.name), QStringLiteral("new-study"), study.id, 0);
         top->setToolTip(0, tr("%1 study of %2").arg(tr(simulation::TitleOf(study.kind)),
@@ -66,6 +77,31 @@ void SimulationBrowser::AddTo(QTreeWidgetItem* root, const AddRow& add) {
             QFont font = top->font(0);
             font.setBold(true);
             top->setFont(0, font);
+        }
+        // On its own page, a study is divided into groups. In the model, its rows are in one list.
+        std::map<Group, QTreeWidgetItem*> groups;
+        const auto below = [&](Group group) {
+            if (!grouped) {
+                return top;
+            }
+            auto& own = groups[group];
+            if (!own) {
+                const auto [title, icon] = LookOf(group, study.kind);
+                own = row(top, title, icon, study.id, group == Group::Mesh ? kItemMesh : kItemNothing);
+                own->setData(0, kRoleKey, QStringLiteral("%1/%2").arg(study.id).arg(static_cast<int>(group)));
+            }
+            return own;
+        };
+        if (grouped) { // In the order in which a study is made, also those that are still empty
+            top->setData(0, kRoleKey, QString::number(study.id));
+            below(Group::Materials);
+            if (study.kind != StudyKind::Cooling) {
+                below(Group::Mesh);
+            }
+            if (simulation::Accepts(study.kind, simulation::SupportKind::Fixed)) {
+                below(Group::Supports);
+            }
+            below(Group::Loads);
         }
         const auto around = simulation_.AroundOf(study);
         const auto readiness = simulation::ReadinessOf(study, around);
@@ -76,29 +112,29 @@ void SimulationBrowser::AddTo(QTreeWidgetItem* root, const AddRow& add) {
                                            : tr("A body of this study no longer exists. Right-click and choose Edit Study."));
         }
         if (study.kind == StudyKind::Flow) {
-            row(top, Text(study.fluid.name), QStringLiteral("flow-fluid"), study.id, -1);
+            row(below(Group::Materials), Text(study.fluid.name), QStringLiteral("flow-fluid"), study.id, -1);
         } else {
             const auto bodies = simulation::BodiesOf(study);
             for (std::size_t i = 0; i < bodies.size(); ++i) {
                 const auto& material = simulation::MaterialOf(study, i).name;
                 const QString name = material.empty() ? tr("No material") : Text(material);
-                row(top, bodies.size() == 1 ? name : tr("%1: %2").arg(simulation_.workspace_.NameOfPart(bodies[i]), name), QStringLiteral("study-material"), study.id,
+                row(below(Group::Materials), bodies.size() == 1 ? name : tr("%1: %2").arg(simulation_.workspace_.NameOfPart(bodies[i]), name), QStringLiteral("study-material"), study.id,
                     i == 0 ? -1 : kItemFirstPart + 1 - static_cast<int>(i));
             }
         }
         const auto solved = simulation_.results_.find(study.id);
         const bool isNew = solved != simulation_.results_.end() && !simulation_.IsOutOfDate(study.id);
         if (study.kind == StudyKind::Cooling) {
-            row(top, tr("Air at %1 °C").arg(Text(simulation::NumberText(study.air.celsius))), QStringLiteral("flow-fluid"), study.id, kItemSurroundings);
+            row(below(Group::Materials), tr("Air at %1 °C").arg(Text(simulation::NumberText(study.air.celsius))), QStringLiteral("flow-fluid"), study.id, kItemSurroundings);
         }
         if (!study.others.empty() && study.kind != StudyKind::Cooling) {
             const auto pair = [this](const std::array<std::string, 2>& bodies) {
                 return tr("%1 and %2").arg(simulation_.workspace_.NameOfPart(bodies[0]), simulation_.workspace_.NameOfPart(bodies[1]));
             };
-            auto* usual = row(top, tr("Where parts touch: %1").arg(tr(simulation::TitleOf(study.contact))), QStringLiteral("study-contacts"), study.id, kItemContacts);
+            auto* usual = row(below(Group::Contacts), tr("Where parts touch: %1").arg(tr(simulation::TitleOf(study.contact))), QStringLiteral("study-contacts"), study.id, kItemContacts);
             std::vector<QTreeWidgetItem*> own;
             for (const auto& contact : study.contacts) {
-                own.push_back(row(top, tr("%1: %2").arg(pair(contact.bodyIds), tr(simulation::TitleOf(contact.kind))), QStringLiteral("study-contacts"), study.id, contact.id));
+                own.push_back(row(below(Group::Contacts), tr("%1: %2").arg(pair(contact.bodyIds), tr(simulation::TitleOf(contact.kind))), QStringLiteral("study-contacts"), study.id, contact.id));
                 own.back()->setToolTip(0, Text(simulation::Describe(contact)));
             }
             if (isNew) {
@@ -116,12 +152,12 @@ void SimulationBrowser::AddTo(QTreeWidgetItem* root, const AddRow& add) {
             }
         }
         if (study.printing.on && simulation::UsesPrinting(study.kind)) {
-            row(top, study.printing.IsSolid() ? tr("3D printed, solid") : (study.printing.denser.IsEmpty() ? tr("3D printed, %1 % infill") : tr("3D printed, %1 % infill and more")).arg(Text(simulation::NumberText(100.0 * study.printing.infill))),
+            row(below(Group::Materials), study.printing.IsSolid() ? tr("3D printed, solid") : (study.printing.denser.IsEmpty() ? tr("3D printed, %1 % infill") : tr("3D printed, %1 % infill and more")).arg(Text(simulation::NumberText(100.0 * study.printing.infill))),
                 QStringLiteral("study-printing"), study.id, -3)
                 ->setToolTip(0, Text(simulation::Describe(study.printing)));
         }
         for (const auto& s : study.supports) {
-            auto* item = row(top, Text(s.name), simulation_.IconOf(s.kind), study.id, s.id);
+            auto* item = row(below(Group::Supports), Text(s.name), simulation_.IconOf(s.kind), study.id, s.id);
             item->setToolTip(0, Text(simulation::Describe(s)));
             mark(item, simulation::StatusOf(s, around));
         }
@@ -133,12 +169,12 @@ void SimulationBrowser::AddTo(QTreeWidgetItem* root, const AddRow& add) {
                     name = tr("%1: %2 °C").arg(name, QLocale().toString(spot->celsius, 'f', 1));
                 }
             }
-            auto* item = row(top, name, simulation_.IconOf(l.kind), study.id, l.id);
+            auto* item = row(below(Group::Loads), name, simulation_.IconOf(l.kind), study.id, l.id);
             item->setToolTip(0, Text(simulation::Describe(l)));
             mark(item, simulation::StatusOf(l, around));
         }
         for (const auto& size : study.localSizes) {
-            auto* item = row(top, tr("Elements of %1 mm").arg(Text(simulation::NumberText(size.size))), QStringLiteral("mesh-local"), study.id, size.id);
+            auto* item = row(below(Group::Mesh), tr("Elements of %1 mm").arg(Text(simulation::NumberText(size.size))), QStringLiteral("mesh-local"), study.id, size.id);
             mark(item, simulation::StatusOf(size, around));
         }
         if (simulation_.results_.contains(study.id)) {
@@ -150,9 +186,122 @@ void SimulationBrowser::AddTo(QTreeWidgetItem* root, const AddRow& add) {
             if (old) {
                 warn(item, tr("The study or the body has changed. Press Simulate again."));
             }
+            if (grouped) {
+                AddResults(*item, study, add);
+            }
+        }
+        if (grouped) {
+            if (auto* mesh = groups[Group::Mesh]) {
+                mesh->setToolTip(0, study.elementSize > 0.0 ? tr("Elements of up to %1 mm").arg(Text(simulation::NumberText(study.elementSize)))
+                                                            : tr("SPARK3D chooses the size of the elements"));
+                if (isNew && !solved->second.result.mesh.elements.empty()) {
+                    mesh->setToolTip(0, mesh->toolTip(0) + QLatin1Char('\n') +
+                                            tr("%1 nodes, %2 elements").arg(solved->second.result.mesh.nodes.size()).arg(solved->second.result.mesh.elements.size()));
+                }
+            }
+        }
+        for (const auto& p : study.probes) {
+            const QString value = study.id == book.active && isNew ? simulation_.probes_->ValueOf(p) : QString();
+            row(below(Group::Probes), value.isEmpty() ? Text(p.name) : tr("%1: %2").arg(Text(p.name), value), QStringLiteral("results-probe"), study.id, p.id);
+        }
+    }
+    if (grouped) {
+        OpenGroups(*root);
+    }
+}
+
+void SimulationBrowser::AddResults(QTreeWidgetItem& below, const Study& study, const AddRow& add) const {
+    const auto& result = simulation_.results_.at(study.id).result;
+    if (result.steps.empty() || study.kind == StudyKind::Vibration || study.kind == StudyKind::Buckling) {
+        return;
+    }
+    below.setData(0, kRoleKey, QStringLiteral("%1/results").arg(study.id));
+    for (const auto quantity : simulation::QuantitiesOf(result, 0)) {
+        auto* item = add(&below, tr(simulation::TitleOf(quantity)), QStringLiteral("results-show"));
+        item->setData(0, kRoleStudy, study.id);
+        item->setData(0, kRoleItem, kItemFirstQuantity - static_cast<int>(quantity));
+        const auto values = simulation::ValuesOf(result, 0, quantity);
+        if (!values.empty()) {
+            const auto range = simulation::RangeOf(values);
+            item->setToolTip(0, tr("From %1 to %2 %3").arg(Text(simulation::NumberText(range.low.value)), Text(simulation::NumberText(range.high.value)),
+                                                            QString::fromUtf8(simulation::UnitOf(quantity))).trimmed());
         }
     }
 }
+
+// --- The page of the studies ---
+
+std::pair<QString, QString> SimulationBrowser::LookOf(Group group, StudyKind kind) {
+    switch (group) {
+    case Group::Materials: return {kind == StudyKind::Flow ? tr("Fluid") : tr("Materials"), kind == StudyKind::Flow ? QStringLiteral("flow-fluid") : QStringLiteral("study-material")};
+    case Group::Mesh: return {tr("Mesh"), QStringLiteral("mesh-settings")};
+    case Group::Supports: return {tr("Supports"), QStringLiteral("support-fixed")};
+    case Group::Loads: return {kind == StudyKind::Flow ? tr("Flow Conditions") : tr("Loads"), kind == StudyKind::Flow ? QStringLiteral("flow-wind") : QStringLiteral("load-force")};
+    case Group::Contacts: return {tr("Contacts"), QStringLiteral("study-contacts")};
+    case Group::Probes: return {tr("Probes"), QStringLiteral("results-probe")};
+    }
+    return {};
+}
+
+void SimulationBrowser::OpenGroups(QTreeWidgetItem& root) {
+    const int active = simulation_.editor_.Get().active;
+    root.setExpanded(true);
+    for (QTreeWidgetItemIterator it(root.treeWidget()); *it; ++it) {
+        if (const QString key = (*it)->data(0, kRoleKey).toString(); !key.isEmpty()) {
+            const auto known = open_.find(key);
+            const bool usual = !key.endsWith(QLatin1String("results")) && (key.contains(QLatin1Char('/')) || key.toInt() == active);
+            (*it)->setExpanded(known == open_.end() ? usual : known->second);
+        }
+    }
+}
+
+QTabBar* SimulationBrowser::Pages() {
+    auto* tree = simulation_.BrowserTree();
+    if (pages_ || !tree) {
+        return pages_;
+    }
+    pages_ = new QTabBar(tree->parentWidget());
+    pages_->setObjectName(QStringLiteral("browserPages"));
+    pages_->setDrawBase(false);
+    pages_->setExpanding(false);
+    pages_->addTab(tr("Model"));
+    pages_->addTab(tr("Simulation"));
+    pages_->setTabToolTip(1, tr("The studies, with everything they need in the order in which it is set up"));
+    pages_->hide();
+    auto* column = qobject_cast<QVBoxLayout*>(tree->parentWidget()->layout());
+    column->insertWidget(column->indexOf(tree), pages_);
+    connect(pages_, &QTabBar::currentChanged, this, [this]() { simulation_.RefreshRows(); });
+    const auto remember = [this](const QTreeWidgetItem* item, bool open) {
+        if (const QString key = item->data(0, kRoleKey).toString(); !key.isEmpty()) {
+            open_[key] = open;
+        }
+    };
+    connect(tree, &QTreeWidget::itemExpanded, this, [remember](QTreeWidgetItem* item) { remember(item, true); });
+    connect(tree, &QTreeWidget::itemCollapsed, this, [remember](QTreeWidgetItem* item) { remember(item, false); });
+    return pages_;
+}
+
+bool SimulationBrowser::IsPageOpen() {
+    auto* pages = Pages();
+    if (!pages) {
+        return false;
+    }
+    pages->setVisible(tabOpen_ || !simulation_.editor_.Get().studies.empty());
+    if (pages->isHidden() && pages->currentIndex() != 0) {
+        const QSignalBlocker quiet(pages);
+        pages->setCurrentIndex(0);
+    }
+    return pages->currentIndex() == 1;
+}
+
+void SimulationBrowser::OnTab(bool open) {
+    tabOpen_ = open;
+    if (auto* pages = Pages()) {
+        pages->setCurrentIndex(open ? 1 : 0); // Fills the browser again when it changes.
+        static_cast<void>(IsPageOpen());
+    }
+}
+
 
 bool SimulationBrowser::Open(const QTreeWidgetItem* item) {
     if (!item || !item->data(0, kRoleStudy).isValid()) {
@@ -164,7 +313,16 @@ bool SimulationBrowser::Open(const QTreeWidgetItem* item) {
     QMetaObject::invokeMethod(this, [this, study, part]() {
         simulation_.SelectTab();
         simulation_.SetActive(study);
-        if (part > 0) {
+        if (IsProbe(study, part)) {
+            simulation_.show_->setChecked(true);
+        } else if (part <= kItemFirstQuantity) {
+            simulation_.show_->setChecked(true);
+            const int index = simulation_.quantity_->findData(kItemFirstQuantity - part);
+            simulation_.quantity_->setCurrentIndex(std::max(0, index));
+            emit simulation_.quantity_->activated(index);
+        } else if (part == kItemMesh) {
+            ParameterDialog::RunCommand(&simulation_.workspace_, [this]() { simulation_.OnMeshSettings(); });
+        } else if (part > 0) {
             ParameterDialog::RunCommand(&simulation_.workspace_, [this, study, part]() { simulation_.EditItem(study, part); });
         } else if (part == -1) {
             const auto* opened = simulation_.Find(study);
@@ -197,6 +355,19 @@ bool SimulationBrowser::Delete(const QTreeWidgetItem* item) {
     return true;
 }
 
+bool SimulationBrowser::IsProbe(int studyId, int itemId) const {
+    const auto* study = simulation_.Find(studyId);
+    return study && std::ranges::find(study->probes, itemId, &simulation::Probe::id) != study->probes.end();
+}
+
+bool SimulationBrowser::HasFaces(int studyId, int itemId) const {
+    const auto* study = simulation_.Find(studyId);
+    const auto has = [itemId](const auto& items) {
+        return std::ranges::any_of(items, [itemId](const auto& item) { return item.id == itemId && !item.faceIds.empty(); });
+    };
+    return study && (has(study->supports) || has(study->loads) || has(study->localSizes));
+}
+
 std::optional<bool> SimulationBrowser::IsSuppressed(int studyId, int itemId) const {
     const auto* study = simulation_.Find(studyId);
     if (!study) {
@@ -218,6 +389,9 @@ bool SimulationBrowser::ShowMenu(const QTreeWidgetItem* item, const QPoint& at) 
     const auto run = [this](auto command) {
         return [this, command]() { ParameterDialog::RunCommand(&simulation_.workspace_, command); };
     };
+    if (part == kItemNothing) {
+        return true;
+    }
     QMenu menu(&simulation_.workspace_);
     if (part == 0) {
         const auto* own = simulation_.Find(study);
@@ -250,7 +424,14 @@ bool SimulationBrowser::ShowMenu(const QTreeWidgetItem* item, const QPoint& at) 
         menu.addSeparator();
         menu.addAction(tr("Delete"), this, run([this, study]() { simulation_.OnDeleteStudy(study); }));
     } else {
-        menu.addAction(part == -2 ? tr("Show") : tr("Edit"), this, [this, item]() { Open(item); });
+        menu.addAction(part == -2 || part <= kItemFirstQuantity || IsProbe(study, part) ? tr("Show") : tr("Edit"), this, [this, item]() { Open(item); });
+        if (part == kItemMesh) {
+            menu.addAction(simulation_.mesh_->isChecked() ? tr("Hide Mesh Lines") : tr("Show Mesh Lines"), simulation_.mesh_, &QToolButton::click)
+                ->setEnabled(simulation_.mesh_->isEnabled());
+        }
+        if (HasFaces(study, part)) {
+            menu.addAction(tr("Zoom To Face"), this, [this, study, part]() { simulation_.ZoomToItem(study, part); });
+        }
         if (const auto off = IsSuppressed(study, part)) {
             menu.addAction(*off ? tr("Unsuppress") : tr("Suppress"), this, run([this, study, part, off]() { simulation_.SuppressItem(study, part, !*off); }));
         }

@@ -152,6 +152,33 @@ void AddSymbol(SymbolMesh& mesh, const StudySymbol& symbol, double size) {
     }
 }
 
+vtkSmartPointer<vtkLookupTable> TableOf(ResultSurface::Colors colors, bool reversed) {
+    using Color = std::array<double, 3>;
+    constexpr int kSteps = 256;
+    auto table = vtkSmartPointer<vtkLookupTable>::New();
+    table->SetNumberOfTableValues(kSteps);
+    if (colors == ResultSurface::Colors::Rainbow) {
+        table->SetHueRange(reversed ? 0.0 : 0.667, reversed ? 0.667 : 0.0);
+        table->SetSaturationRange(0.9, 0.9);
+        table->SetValueRange(0.95, 0.95);
+        table->Build();
+        return table;
+    }
+    static const std::vector<Color> kCoolToWarm{{0.230, 0.299, 0.754}, {0.552, 0.690, 0.996}, {0.865, 0.865, 0.865}, {0.957, 0.598, 0.477}, {0.706, 0.016, 0.150}};
+    static const std::vector<Color> kViridis{{0.267, 0.005, 0.329}, {0.283, 0.141, 0.458}, {0.254, 0.265, 0.530}, {0.207, 0.372, 0.553}, {0.164, 0.471, 0.558},
+                                             {0.128, 0.567, 0.551}, {0.135, 0.659, 0.518}, {0.267, 0.749, 0.441}, {0.478, 0.821, 0.318}, {0.741, 0.873, 0.150},
+                                             {0.993, 0.906, 0.144}};
+    const auto& stops = colors == ResultSurface::Colors::CoolToWarm ? kCoolToWarm : kViridis;
+    for (int i = 0; i < kSteps; ++i) {
+        const double at = static_cast<double>(i) / (kSteps - 1) * static_cast<double>(stops.size() - 1);
+        const auto below = std::min(static_cast<std::size_t>(at), stops.size() - 2);
+        const double part = at - static_cast<double>(below);
+        const auto mix = [&](std::size_t k) { return (1.0 - part) * stops[below][k] + part * stops[below + 1][k]; };
+        table->SetTableValue(reversed ? kSteps - 1 - i : i, mix(0), mix(1), mix(2));
+    }
+    return table;
+}
+
 } // namespace
 
 struct StudyScene::Impl {
@@ -381,13 +408,8 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
     // A field with one value everywhere still needs a scale with two ends.
     const double high = surface.high > surface.low ? surface.high
                                                    : surface.low + std::max(1.0e-12, 1.0e-6 * std::abs(surface.low));
-    vtkNew<vtkLookupTable> colors;
-    colors->SetNumberOfTableValues(256);
-    colors->SetHueRange(surface.lowIsBad ? 0.0 : 0.667, surface.lowIsBad ? 0.667 : 0.0);
-    colors->SetSaturationRange(0.9, 0.9);
-    colors->SetValueRange(0.95, 0.95);
+    const auto colors = TableOf(surface.colors, surface.lowIsBad);
     colors->SetTableRange(surface.low, high);
-    colors->Build();
     impl_->mapper->SetLookupTable(colors);
     impl_->mapper->SetScalarRange(surface.low, high);
     impl_->flatMapper->SetLookupTable(colors);

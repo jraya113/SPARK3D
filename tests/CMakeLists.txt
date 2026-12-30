@@ -1102,6 +1102,7 @@ gtest_discover_tests(spark3d_study_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::simulation_run)
     add_executable(spark3d_simulation_tests
+        body_cut_tests.cpp
         flow_tests.cpp
         cooling_tests.cpp
         impact_tests.cpp

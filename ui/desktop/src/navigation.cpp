@@ -5,6 +5,9 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
+#ifdef SPARK3D_HAS_SIMULATION
+#include "simulation.hpp"
+#endif
 #include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/related_parts.hpp"
 #include "command_catalog.hpp"
@@ -214,7 +217,14 @@ void DesktopWorkspace::ShowMarkingMenu(const QPoint& at) {
         context = shell::SelectionContext::SolidBody;
     }
     std::array<MarkingMenuWidget::Entry, 8> entries;
-    const auto own = OwnMenu(context, inSketch_);
+    auto own = OwnMenu(context, inSketch_);
+#ifdef SPARK3D_HAS_SIMULATION
+    if (context == shell::SelectionContext::PlanarFace && !inSketch_) {
+        if (const auto loads = simulation_->FaceMenu()) {
+            own = loads;
+        }
+    }
+#endif
     for (std::size_t i = 0; own && i < entries.size(); ++i) {
         if (const auto* command = catalog_->Find((*own)[i])) {
             entries[i] = {command->id, command->label, command->icon};

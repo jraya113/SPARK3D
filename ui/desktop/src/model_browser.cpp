@@ -514,7 +514,12 @@ void DesktopWorkspace::RefreshBrowser() {
     const auto features = session_.ListFeatures();
     const bool isAssembly = IsAssembly();
     const bool byParts = isAssembly && !presentation_ && browserMode_->currentIndex() == 0;
-    browserMode_->setVisible(isAssembly && !presentation_ && !drawingShown_);
+#ifdef SPARK3D_HAS_SIMULATION
+    const bool studiesOnly = !presentation_ && simulation_->HasBrowserPage();
+#else
+    constexpr bool studiesOnly = false;
+#endif
+    browserMode_->setVisible(isAssembly && !presentation_ && !drawingShown_ && !studiesOnly);
     const auto notes = document::ReadBrowserNotes(session_);
     const auto trait = [](QTreeWidgetItem* item, int more) {
         item->setData(0, kRoleTraits, item->data(0, kRoleTraits).toInt() | more);
@@ -544,6 +549,13 @@ void DesktopWorkspace::RefreshBrowser() {
         UpdateBodyCount(static_cast<int>(session_.ListBodies().size()));
     };
 
+#ifdef SPARK3D_HAS_SIMULATION
+    if (studiesOnly) {
+        simulation_->AddToBrowser(root, add);
+        finish();
+        return;
+    }
+#endif
     if (presentation_) {
         const auto views = PresentedViews();
         auto* group = add(root, tr("Views (%1)").arg(views.views.size()), QStringLiteral("presentation"));

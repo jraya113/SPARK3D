@@ -25,6 +25,13 @@ struct ResultSurface {
         std::vector<double> values; // One for each point
     };
 
+    /// The colors from the low to the high end.
+    enum class Colors {
+        Rainbow,
+        CoolToWarm, // Blue over gray to red
+        Viridis,    // Gets brighter all the way, and can be read without seeing red and green
+    };
+
     std::string bodyId;
     std::vector<kernel::Vec3> points;
     std::vector<std::array<int, 3>> triangles;
@@ -35,7 +42,8 @@ struct ResultSurface {
     double low = 0.0;           // The ends of the color scale
     double high = 1.0;
     std::string title;          // Of the color scale, in UTF-8
-    bool lowIsBad = false;      // Red for the low end
+    bool lowIsBad = false;      // Red for the low end. The other way round for all colors
+    Colors colors = Colors::Rainbow;
     bool showMesh = false;
     bool isCut = false;         // Lies beside or inside the body, and light would only blur its colors
     bool isPlain = false;       // One gray without a color scale, for a shape instead of a result

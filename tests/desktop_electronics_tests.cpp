@@ -378,6 +378,7 @@ TEST_F(DesktopElectronicsTest, PowerOfTheComponentsWarmsTheBoard) {
         });
     };
     addHeat(2); // A fixed number
+    ShowModelPage();
     const auto* study = Row("Board Heat");
     ASSERT_NE(study, nullptr) << Error();
     ASSERT_EQ(study->childCount(), 4); // The material, two resistors and the air

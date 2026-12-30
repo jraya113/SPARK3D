@@ -508,7 +508,12 @@ if(TARGET spark3d::simulation_run)
         src/simulation_browser.hpp
         src/simulation_compare.cpp
         src/simulation_impact.cpp
+        src/result_legend.cpp
+        src/result_legend.hpp
+        src/result_probes.cpp
+        src/result_probes.hpp
         src/simulation_shapes.cpp
+        src/simulation_shown.cpp
         src/simulation_contacts.cpp
         src/simulation_cooling.cpp
         src/simulation_panels.cpp

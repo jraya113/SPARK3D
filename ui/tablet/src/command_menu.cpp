@@ -462,6 +462,8 @@ constexpr Place kPlaces[] = {
     {"localSizeButton", "", nullptr},
     {"solverLogButton", "", nullptr},
     {"saveInputButton", "", nullptr},
+    {"probeButton", "", nullptr},
+    {"legendButton", "", nullptr},
     {"solveButton", "", nullptr},
     {"showResultsButton", "", nullptr},
     {"animateButton", "", nullptr},

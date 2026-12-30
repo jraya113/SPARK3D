@@ -2,13 +2,23 @@
 #include "desktop_test_fixture.hpp"
 
 #include "spark3d/simulation/run_study.hpp"
+#include "spark3d/ui/desktop/marking_menu_widget.hpp"
+#include "spark3d/viewport/camera_math.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+
+#include <algorithm>
 
 #include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QPlainTextEdit>
+#include <QSlider>
+#include <QTabBar>
 #include <QTabWidget>
+#include <QTest>
 #include <QTimer>
 #include <QTreeWidget>
 
@@ -115,8 +125,12 @@ class SolvedStudyTest : public StudyStatusTest {
 protected:
     void SetUp() override {
         ASSERT_TRUE(spark3d::simulation::SolverIsInstalled()) << "CalculiX is not installed. scripts/setup_tools installs it";
+        view = new spark3d::viewport::ViewportWidget;
+        workspace.AttachViewport(view);
         workspace.show();
     }
+
+    spark3d::viewport::ViewportWidget* view = nullptr; // Owned by the workspace
 };
 
 TEST_F(SolvedStudyTest, TheLogOpensOnceAndTheSignsFollow) {
@@ -170,6 +184,133 @@ TEST_F(SolvedStudyTest, SavesTheInputForCalculix) {
     EXPECT_TRUE(input.contains("*NODE"));
     EXPECT_TRUE(input.contains("*ELASTIC"));
     EXPECT_TRUE(input.contains("*STEP"));
+}
+
+TEST_F(SolvedStudyTest, StudiesHaveAPageWithGroups) {
+    auto* pages = workspace.findChild<QTabBar*>(QStringLiteral("browserPages"));
+    ASSERT_NE(pages, nullptr);
+    EXPECT_FALSE(pages->isHidden());
+    EXPECT_EQ(pages->currentIndex(), 1) << "it opens with the Simulate tab";
+    MakeBar();
+    EXPECT_EQ(Row("End of Part"), nullptr) << "only studies";
+    auto* study = Row("Study 1");
+    ASSERT_NE(study, nullptr);
+    QStringList groups;
+    for (int i = 0; i < study->childCount(); ++i) {
+        groups << study->child(i)->text(0);
+    }
+    EXPECT_EQ(groups.join(QLatin1Char('|')).toStdString(), "Materials|Mesh|Supports|Loads");
+    ASSERT_NE(Row("Fixed 1"), nullptr);
+    EXPECT_EQ(Row("Fixed 1")->parent()->text(0), "Supports");
+    EXPECT_EQ(Row("Force 1")->parent()->text(0), "Loads");
+    EXPECT_TRUE(study->isExpanded());
+    EXPECT_TRUE(Row("Loads")->isExpanded());
+
+    // What the user closes stays closed when the rows are made again.
+    Row("Supports")->setExpanded(false);
+    ClickAndAccept(QStringLiteral("gravityLoadButton"));
+    EXPECT_FALSE(Row("Supports")->isExpanded());
+    EXPECT_TRUE(Row("Loads")->isExpanded());
+
+    pages->setCurrentIndex(0);
+    EXPECT_NE(Row("End of Part"), nullptr);
+    EXPECT_EQ(Row("Force 1")->parent()->text(0), "Study 1");
+}
+
+TEST_F(SolvedStudyTest, AProbeIsKeptWithItsValue) {
+    MakeBar();
+    Click(QStringLiteral("solveButton"));
+    ASSERT_TRUE(view->HasResult()) << Error();
+    EXPECT_NE(Row("Displacement"), nullptr) << "what the colors can show";
+    auto* probe = workspace.findChild<QToolButton*>(QStringLiteral("probeButton"));
+    ASSERT_TRUE(probe->isEnabled());
+    probe->click();
+    view->RestoreCameraState({}); // From the front, the right and above
+    const auto state = view->CaptureCameraState();
+    const auto box = session.GetBodyBoundingBox(body).value;
+    const auto at = spark3d::viewport::ProjectToScreen(state, view->width(), view->height(), {0.3 * box.max.x, 5.0, box.max.z});
+    ASSERT_TRUE(at);
+    const QPoint place(static_cast<int>(at->x), static_cast<int>(at->y));
+    QTest::mouseMove(view, place);
+    auto* hint = workspace.findChild<QLabel*>(QStringLiteral("probeHint"));
+    ASSERT_NE(hint, nullptr) << "nothing was hit";
+    EXPECT_TRUE(hint->text().contains("MPa")) << hint->text().toStdString();
+    QTest::mouseClick(view, Qt::LeftButton, {}, place);
+    ASSERT_NE(Row("Probes"), nullptr);
+    ASSERT_EQ(Row("Probes")->childCount(), 1);
+    const QString text = Row("Probes")->child(0)->text(0);
+    EXPECT_TRUE(text.startsWith("Probe 1: ") && text.endsWith("MPa")) << text.toStdString();
+    EXPECT_NE(Row("Results"), nullptr) << "a probe does not make the results old";
+    // M c / I at 30 % of the length: 100 N x 70 mm x 5 mm / 833.3 mm4
+    const double value = text.section(QLatin1Char(' '), 2, 2).toDouble();
+    EXPECT_NEAR(value, 42.0, 3.0);
+    Run("edit.undo");
+    EXPECT_EQ(Row("Probes"), nullptr);
+}
+
+TEST_F(SolvedStudyTest, TheLegendSetsTheColorsAndCutsTheBody) {
+    MakeBar();
+    Click(QStringLiteral("solveButton"));
+    ASSERT_TRUE(view->HasResult()) << Error();
+    auto* legend = workspace.findChild<QWidget*>(QStringLiteral("resultLegend"));
+    ASSERT_NE(legend, nullptr);
+    EXPECT_FALSE(legend->isHidden());
+    auto* high = legend->findChild<QLineEdit*>(QStringLiteral("legendHigh"));
+    const QString most = high->text();
+    high->clear();
+    QTest::keyClicks(high, QStringLiteral("20"));
+    QTest::keyClick(high, Qt::Key_Return);
+    EXPECT_EQ(high->text(), "20");
+    // Below the low end: the colors would have no order, so the old ends come back.
+    high->clear();
+    QTest::keyClicks(high, QStringLiteral("-5"));
+    QTest::keyClick(high, Qt::Key_Return);
+    EXPECT_EQ(high->text(), most);
+    auto* colors = legend->findChild<QComboBox*>(QStringLiteral("legendColors"));
+    colors->setCurrentIndex(2);
+    emit colors->activated(2);
+    auto* cut = legend->findChild<QComboBox*>(QStringLiteral("legendCut"));
+    cut->setCurrentIndex(1);
+    emit cut->activated(1);
+    EXPECT_TRUE(view->HasResult());
+    legend->findChild<QSlider*>(QStringLiteral("legendCutPlace"))->setValue(20);
+    EXPECT_TRUE(view->HasResult());
+    auto* quantity = legend->findChild<QComboBox*>(QStringLiteral("legendQuantity"));
+    const int movement = quantity->findText(QStringLiteral("Displacement"));
+    ASSERT_GE(movement, 0);
+    quantity->setCurrentIndex(movement);
+    emit quantity->activated(movement);
+    EXPECT_EQ(workspace.findChild<QComboBox*>(QStringLiteral("resultChoice"))->currentIndex(), movement);
+    workspace.findChild<QToolButton*>(QStringLiteral("legendButton"))->click();
+    EXPECT_TRUE(legend->isHidden());
+}
+
+TEST_F(SolvedStudyTest, ARightClickOnAFaceOffersLoads) {
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    Select(Face(body, {0, 0, 1}));
+    auto* menu = workspace.findChild<spark3d::ui::desktop::MarkingMenuWidget*>();
+    ASSERT_NE(menu, nullptr);
+    QTest::mousePress(view, Qt::RightButton, {}, view->rect().center());
+    const auto commands = menu->SectorCommandIds();
+    const auto offers = [&commands](const char* id) { return std::find(commands.begin(), commands.end(), id) != commands.end(); };
+    EXPECT_TRUE(offers("forceLoadButton"));
+    EXPECT_TRUE(offers("pressureLoadButton"));
+    EXPECT_TRUE(offers("fixedSupportButton"));
+    EXPECT_FALSE(offers("temperatureLoadButton")) << "a stress study has no use for it";
+    menu->hide();
+}
+
+TEST_F(SolvedStudyTest, TheViewZoomsToAFace) {
+    MakeBar();
+    const auto before = view->CaptureCameraState();
+    Choose("Force 1", QStringLiteral("Zoom To Face"));
+    QTest::qWait(1500);
+    const auto after = view->CaptureCameraState();
+    EXPECT_FALSE(before == after);
+    const auto at = spark3d::viewport::ProjectToScreen(after, view->width(), view->height(), {100.0, 5.0, 5.0});
+    ASSERT_TRUE(at);
+    EXPECT_NEAR(at->x, 0.5 * view->width(), 0.05 * view->width());
+    EXPECT_NEAR(at->y, 0.5 * view->height(), 0.05 * view->height());
 }
 
 } // namespace

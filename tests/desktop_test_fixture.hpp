@@ -27,6 +27,7 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -297,6 +298,13 @@ protected:
         const auto rows = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))
                               ->findItems(QString::fromStdString(text), Qt::MatchExactly | Qt::MatchRecursive);
         return rows.isEmpty() ? nullptr : rows.front();
+    }
+
+    /// Shows the studies below the model, in one list, instead of on their own page.
+    void ShowModelPage() {
+        auto* pages = workspace.findChild<QTabBar*>(QStringLiteral("browserPages"));
+        ASSERT_NE(pages, nullptr);
+        pages->setCurrentIndex(0);
     }
 
     /// Clicks an export button, picks `name` in a temporary folder and returns the file's content.

@@ -277,6 +277,7 @@ TEST_F(DesktopRocketTest, DetailedAirflowBecomesAStudyOfTheWholeRocket) {
     BuildRocket();
     ASSERT_TRUE(airflow->isEnabled()); // Also without a motor
     airflow->click();
+    ShowModelPage();
     auto* study = Row("Air around Nose Cone1");
     ASSERT_NE(study, nullptr);
     EXPECT_EQ(study->toolTip(0).section('\n', 0, 0), "Flow study of the whole rocket") << study->toolTip(0).toStdString();
@@ -299,6 +300,7 @@ TEST_F(DesktopRocketTest, DetailedAirflowShowsTheDrag) {
     ClickAndAccept("meshSettingsButton", {{"automaticSize", 0}, {"elementSize", 9.0}}); // Coarse, to be fast
     Click("solveButton");
     ASSERT_NE(status.find("The drag is "), std::string::npos) << status;
+    ShowModelPage();
     auto* study = Row("Air around Nose Cone1");
     ASSERT_NE(study, nullptr);
     const QString results = study->child(study->childCount() - 1)->text(0);

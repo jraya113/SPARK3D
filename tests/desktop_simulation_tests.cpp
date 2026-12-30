@@ -23,6 +23,7 @@ protected:
         workspace.resize(1400, 900);
         body = AddBox(100, 10, 10);
         OpenTab(QStringLiteral("Simulate"));
+        ShowModelPage();
     }
 
     void OpenTab(const QString& name) {

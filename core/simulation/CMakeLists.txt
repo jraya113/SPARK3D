@@ -36,6 +36,7 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/air_solver.hpp
         src/air_system.cpp
         src/air_system.hpp
+        src/body_cut.cpp
         src/cell_body.cpp
         src/cell_body.hpp
         src/cell_solver.cpp

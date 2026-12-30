@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "result_probes.hpp"
 #include "simulation_browser.hpp"
 #include "solver_log.hpp"
 #include "spark3d/document/rocket_parts.hpp"
@@ -70,7 +71,8 @@ Simulation::Simulation(DesktopWorkspace& workspace)
     : QObject(&workspace),
       workspace_(workspace),
       browser_(new SimulationBrowser(*this)),
-      log_(new SolverLog(workspace)) {
+      log_(new SolverLog(workspace)),
+      probes_(new ResultProbes(*this)) {
     animation_.setInterval(kFrameMs);
     connect(&animation_, &QTimer::timeout, this, &Simulation::NextFrame);
 }
@@ -253,7 +255,12 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
                          [this]() { OnReport(); }),
                  command("compareStudiesButton", tr("Compare"), "study-compare", tr("Shows the results of two studies side by side"),
                          [this]() { OnCompare(); })});
+    auto* display3 = MakeSmallButtons(
+        parent, {{QStringLiteral("probeButton"), tr("Probe"), QStringLiteral("results-probe"), {}, tr("Reads the result where you point, and keeps the places that you click")},
+                 {QStringLiteral("legendButton"), tr("Legend"), QStringLiteral("results-legend"), {}, tr("Shows the panel for the colors, the ends of the scale and a cut through the body")}});
     show_ = toggle(display, "showResultsButton", true);
+    showLegend_ = toggle(display3, "legendButton", true);
+    probe_ = toggle(display3, "probeButton", false);
     animate_ = toggle(display, "animateButton", false);
     extremes_ = toggle(display, "extremesButton", true);
     mesh_ = toggle(display2, "meshLinesButton", false);
@@ -305,7 +312,7 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
             {tr("Flow"), {wind, flows, fan, fluid}},
             {tr("Mesh"), {meshTools, solveTools}},
             {tr("Solve"), {solve, lighter}, true},
-            {tr("Results"), {resultColumn, partColumn_, curve_, display, display2}, true}};
+            {tr("Results"), {resultColumn, partColumn_, curve_, display, display2, display3}, true}};
 }
 
 void Simulation::UpdateRibbon() {
@@ -399,6 +406,11 @@ void Simulation::UpdateRibbon() {
     cut_->setEnabled(flowView_->currentIndex() > 1);
     for (auto* button : {show_, extremes_, mesh_, report_}) {
         button->setEnabled(solved);
+    }
+    showLegend_->setEnabled(moves || (solved && !flows));
+    probe_->setEnabled(showLegend_->isEnabled());
+    if (!probe_->isEnabled()) {
+        probe_->setChecked(false);
     }
     animate_->setEnabled(moves);
     if (!moves) {
@@ -554,6 +566,10 @@ bool Simulation::DeleteBrowserItem(const QTreeWidgetItem* item) {
 
 bool Simulation::ShowBrowserMenu(const QTreeWidgetItem* item, const QPoint& at) {
     return browser_->ShowMenu(item, at);
+}
+
+bool Simulation::HasBrowserPage() {
+    return browser_->IsPageOpen();
 }
 
 // --- What a study is about ---

@@ -479,7 +479,9 @@
         <file>svg/remote-solve.svg</file>
         <file>svg/results-animate.svg</file>
         <file>svg/results-extremes.svg</file>
+        <file>svg/results-legend.svg</file>
         <file>svg/results-mesh.svg</file>
+        <file>svg/results-probe.svg</file>
         <file>svg/results-show.svg</file>
         <file>svg/solver-input.svg</file>
         <file>svg/solver-log.svg</file>

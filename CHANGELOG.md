@@ -6,6 +6,9 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Added
 - **How far a study is**: Signs in the browser show whether a simulation is ready, solved, out of date, failed, or has lost a face. The Simulate button is off until nothing is missing, and says what is.
+- **A page for studies**: While the Simulate tab is open, the browser shows each study divided into materials, mesh, supports, loads, contacts, results and probes. The tabs Model and Simulation at its top switch between the pages.
+- **Probes and a legend for results**: Point at a result to read it, and click to keep the place as a probe, which stays with the study. The legend sets the colors and the ends of their scale, and cuts the body open to look inside.
+- **Loads by right-click**: With the Simulate tab open, a right-click on a face offers loads and supports for it. Zoom To Face in the browser shows where one is.
 - **Suppress loads and supports**: Right-click one to leave it out of the calculation without deleting it. Older versions refuse to open such studies.
 - **Solver Log and Save Input**: The log shows what Gmsh, CalculiX and OpenFOAM write while they calculate. Save Input saves the input file for CalculiX.
 - **The first dimension scales the sketch**: The first size in a new sketch makes the whole sketch that large and keeps its shape. An option on the page Sketch turns this off.

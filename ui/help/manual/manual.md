@@ -5008,6 +5008,10 @@ The signs in the browser show how far each study is:
 - **Red bolt**: the last calculation failed
 - **Red cross**: a face or a body that it uses is gone
 
+While the Simulate tab is open, the browser has a page of its own for the studies. It divides each one into materials, mesh, supports, loads, contacts, results and probes, in the order in which you set it up. The tabs **Model** and **Simulation** at the top of the browser switch between the pages.
+
+Right-click a face of the model to add a load or a support to it. Right-click a support or a load in the browser and choose **Zoom To Face** to see where it is.
+
 Right-click a support or a load and choose **Suppress** to leave it out of the calculation without deleting it. It is crossed out until you choose **Unsuppress**. Versions of SPARK3D that do not know this refuse to open such studies.
 
 #### Solver Log {#solverLogButton icon=solver-log}
@@ -5051,6 +5055,24 @@ At a sharp inner corner or at the edge of a fixed face, the stress keeps rising 
 #### Mesh Lines {#meshLinesButton icon=results-mesh}
 
 Draws the edges of the elements on the result.
+
+#### Probe {#probeButton icon=results-probe}
+
+Reads the result where you point, and keeps the places that you click.
+
+The value follows the pointer. A click keeps the place as a probe: its value stands on the model and in the browser, for whatever the colors show. Probes are saved with the study and read the new values when you simulate again. **Esc** ends pointing. Delete a probe in the browser.
+
+Probes read the surface of a body, not the inside of a cut.
+
+#### Legend {#legendButton icon=results-legend}
+
+Shows the panel for the colors, the ends of the scale and a cut through the body.
+
+- **Colors**: Rainbow, Blue to red, or Viridis, which can also be read without telling red from green.
+- **Ends of the scale**: Type a value, for example the yield strength at the high end. Everything above it has the last color. **Auto** goes back to the lowest and the highest value.
+- **Cut**: Takes one side of the body away across X, Y or Z, and shows the result inside. The slider moves the cut.
+
+Flow and cooling studies have cuts of their own in the lists beside Show Results.
 
 #### Report {#reportButton icon=study-report}
 

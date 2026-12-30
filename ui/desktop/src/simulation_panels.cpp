@@ -1302,6 +1302,7 @@ void Simulation::DeleteItem(int studyId, int itemId) {
     std::erase_if(study.loads, is);
     std::erase_if(study.localSizes, is);
     std::erase_if(study.contacts, is);
+    std::erase_if(study.probes, is);
     Store(std::move(study), 0, tr("Deleted it from the study. Undo brings it back."));
 }
 

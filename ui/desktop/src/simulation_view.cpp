@@ -1,7 +1,10 @@
 #include "picked_file.hpp"
 #include "file_dialogs.hpp"
 #include "page_pdf.hpp"
+#include "result_legend.hpp"
+#include "result_probes.hpp"
 #include "simulation.hpp"
+#include "simulation_browser.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/simulation/report.hpp"
 
@@ -125,6 +128,7 @@ QString Simulation::IconOf(LoadKind kind) {
 void Simulation::ShowTab(bool open) {
     if (open_ != open) {
         open_ = open;
+        browser_->OnTab(open);
         UpdateView();
     }
 }
@@ -141,6 +145,7 @@ void Simulation::UpdateView() {
     }
     const bool results = open_ && fits && show_->isChecked();
     ShowSymbols(open_ && !results ? study : nullptr);
+    probes_->SetOn(results && probe_->isChecked());
     if (results) {
         ShowResult();
     } else {
@@ -539,13 +544,14 @@ void Simulation::ShowResult() {
     const auto quantity = static_cast<Quantity>(quantity_->currentData().toInt());
     shownScale_ = Scale(*solved, step);
     // At scale 0 and 1, so that the animation knows where the points rest and how they move.
-    restPoints_ = Surface(*solved, step, quantity, 0.0).points;
-    auto surface = Surface(*solved, step, quantity, shownScale_);
+    restPoints_ = ShownSurface(*solved, step, quantity, 0.0).points;
+    auto surface = ShownSurface(*solved, step, quantity, shownScale_);
     movement_.resize(restPoints_.size());
     for (std::size_t i = 0; i < restPoints_.size(); ++i) {
         movement_[i] = Plus(surface.points[i], restPoints_[i], -1.0);
     }
     workspace_.viewport_->ShowResult(surface);
+    probes_->SetShown(std::move(surface), restPoints_);
     if (animate_->isChecked() && shownScale_ != 0.0) {
         animation_.start();
     } else {
@@ -556,6 +562,10 @@ void Simulation::ShowResult() {
 
 void Simulation::ClearResult() {
     animation_.stop();
+    probes_->ForgetShown();
+    if (legend_) {
+        legend_->hide();
+    }
     if (workspace_.viewport_) {
         workspace_.viewport_->ClearResult();
     }

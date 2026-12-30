@@ -33,6 +33,8 @@ namespace spark3d::ui::desktop {
 
 struct PickField;
 class ParameterDialog;
+class ResultLegend;
+class ResultProbes;
 class SimulationBrowser;
 class SolverLog;
 struct RibbonGroup;
@@ -94,9 +96,14 @@ public:
     /// Runs what a double-click on a row of the browser does. False for other rows.
     bool OpenBrowserItem(const QTreeWidgetItem* item);
     bool ShowBrowserMenu(const QTreeWidgetItem* item, const QPoint& at);
+    /// True while the browser shows the page of the studies instead of the model.
+    [[nodiscard]] bool HasBrowserPage();
+    /// The commands around the pointer after a right-click on a face, while the tab is open.
+    [[nodiscard]] std::optional<std::array<QString, 8>> FaceMenu() const;
     bool DeleteBrowserItem(const QTreeWidgetItem* item);
 
 private:
+    friend class ResultProbes;
     friend class SimulationBrowser;
     using Study = simulation::Study;
 
@@ -194,6 +201,11 @@ private:
     void ShowSymbols(const Study* study);
     void ShowResult();
     void ClearResult();
+    /// The panel over the view, made when it is first needed.
+    ResultLegend& Legend();
+    /// The bodies of a result as the legend wants them: whole or cut, and with the probes.
+    [[nodiscard]] viewport::ResultSurface ShownSurface(const Solved& solved, std::size_t step, simulation::Quantity quantity, double scale);
+    void ZoomToItem(int studyId, int itemId);
     [[nodiscard]] viewport::ResultSurface Surface(const Solved& solved, std::size_t step, simulation::Quantity quantity,
                                                  double scale) const;
     /// `place` says how far a cut lies from one side of the region to the other, from 0 to 1.
@@ -216,9 +228,17 @@ private:
     /// A PNG picture in base 64.
     [[nodiscard]] std::string CurvePicture(const simulation::ImpactResult& impact) const;
 
+    // For the helpers below, which the workspace does not know
+    [[nodiscard]] viewport::ViewportWidget* View() const { return workspace_.viewport_; }
+    [[nodiscard]] QWidget* ViewHost() const { return workspace_.viewportHost_; }
+    [[nodiscard]] QTreeWidget* BrowserTree() const { return workspace_.modelBrowser_; }
+    void RefreshRows() { workspace_.RefreshBrowser(); }
+
     DesktopWorkspace& workspace_;
     SimulationBrowser* browser_ = nullptr; // A child of this
     SolverLog* log_ = nullptr;             // A child of the workspace
+    ResultProbes* probes_ = nullptr;       // A child of this
+    ResultLegend* legend_ = nullptr;       // Over the 3D view, with the first result
     simulation::StudyEditor editor_;
     simulation::StudyBook saved_;
     std::map<int, Solved> results_; // By study ID
@@ -249,6 +269,8 @@ private:
     QToolButton* fluidButton_ = nullptr;
     QToolButton* localSize_ = nullptr;
     QToolButton* solve_ = nullptr;
+    QToolButton* probe_ = nullptr;
+    QToolButton* showLegend_ = nullptr;
     QString solveTip_; // Without what is missing
     QToolButton* show_ = nullptr;
     QToolButton* animate_ = nullptr;
