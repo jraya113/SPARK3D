@@ -61,7 +61,8 @@ protected:
             Accept(panel);
         });
         EXPECT_EQ(refusal, "");
-        for (const auto& type : Building().FamilyTypes()) {
+        const auto building = Building();
+        for (const auto& type : building.FamilyTypes()) {
             if (type.typeName == "Cavity") {
                 return type.typeId;
             }
