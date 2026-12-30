@@ -204,6 +204,17 @@ Result<std::string> AddSlopedRoof(IfcDocument& building, const std::string& id, 
     return Made::Success(id);
 }
 
+double WallTopOn(const IfcDocument& building, const std::string& level) {
+    const auto base = building.FindLevel(level);
+    double top = 0.0;
+    for (const auto& part : building.Elements()) {
+        if (part.type == IfcElementType::Wall && part.levelGlobalId == level && part.form && !part.form->line.empty()) {
+            top = std::max(top, part.form->line.front().z + part.form->height - (base ? base->elevationMeters : 0.0));
+        }
+    }
+    return top;
+}
+
 Result<int> AttachWalls(IfcDocument& building, const std::string& roof, const std::vector<std::string>& walls) {
     const auto found = building.FindElement(roof);
     if (!found || found->type != IfcElementType::Roof || !found->form || found->form->slopes.empty()) {

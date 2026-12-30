@@ -1,5 +1,6 @@
 #include "spark3d/bim/building_requests.hpp"
 
+#include "request_shapes.hpp"
 #include "request_values.hpp"
 #include "spark3d/bim/authoring.hpp"
 #include "spark3d/bim/building_edit.hpp"
@@ -53,6 +54,9 @@ Made AddOpening(IfcDocument& building, const json& step) {
 }
 
 Made AddArea(IfcDocument& building, const json& step) {
+    if (step["do"] == "roof" && (step.contains("slope") || step.contains("shape"))) {
+        return AddSlopedRoofStep(building, step);
+    }
     const auto level = LevelOf(building, step);
     if (step.contains("outline")) {
         const auto type = step["do"] == "room" ? IfcElementType::Space : step["do"] == "roof" ? IfcElementType::Roof : IfcElementType::Slab;
@@ -97,6 +101,9 @@ Made AddBeam(IfcDocument& building, const json& step) {
 }
 
 Made AddStair(IfcDocument& building, const json& step) {
+    if (step.contains("start")) {
+        return AddTurningStair(building, step);
+    }
     const auto level = LevelOf(building, step);
     const Vec3 at = PointOf(step, "at");
     const auto made = NewOf(building, step, IfcElementType::Stair, "Concrete C30");
@@ -140,6 +147,9 @@ PartForm Reshaped(PartForm form, const json& step) {
     if (isRun && step.contains("outline")) {
         throw std::invalid_argument("This part has no outline. Give it \"from\" and \"to\"");
     }
+    if (form.line.size() > 2 && (step.contains("from") || step.contains("to"))) {
+        throw std::invalid_argument("This part has corners between its ends. Move it, or delete it and add it again");
+    }
     for (std::size_t end = 0; isRun && end < 2; ++end) {
         const char* key = end == 0 ? "from" : "to";
         if (step.contains(key)) {
@@ -155,6 +165,9 @@ PartForm Reshaped(PartForm form, const json& step) {
                 p.z = z;
             }
         }
+    }
+    if (!form.slopes.empty()) {
+        SetSlopes(form, step);
     }
     if (isRun) {
         form.width = Meters(step, "width", Meters(step, "thickness", form.width * kMm) * kMm);
@@ -183,7 +196,7 @@ Made PlaceAgain(IfcDocument& building, IfcElement opening, const IfcElement& wal
 }
 
 Made SetShapeOf(IfcDocument& building, const std::string& id, const json& step) {
-    const auto keys = {"from", "to", "outline", "width", "height", "thickness", "offset", "sill"};
+    const auto keys = {"from", "to", "outline", "width", "height", "thickness", "offset", "sill", "slope", "shape"};
     if (std::none_of(keys.begin(), keys.end(), [&](const char* key) { return step.contains(key); })) {
         return Made::Success(id);
     }
@@ -231,6 +244,7 @@ const std::map<std::string, Step>& Steps() {
     static const std::map<std::string, Step> steps{{"level", AddLevel},   {"wall", AddWall},       {"door", AddOpening}, {"window", AddOpening}, {"floor", AddArea},
                                                    {"roof", AddArea},     {"room", AddArea},       {"column", AddColumn}, {"footing", AddColumn}, {"beam", AddBeam},
                                                    {"stair", AddStair},   {"duct", AddRun},        {"pipe", AddRun},     {"move", Move},         {"copy", Copy},
+                                                   {"ramp", AddRampStep},  {"railing", AddRailingStep}, {"ceiling", AddCeilingStep}, {"glass_wall", AddGlassWallStep},
                                                    {"set", Set},          {"delete", Delete},      {"lead_below", LeadBelow}};
     return steps;
 }
@@ -314,6 +328,11 @@ std::string DescribeBuilding(const IfcDocument& building, const std::string& fin
             each["from"] = corner(part.form->line.front());
             each["to"] = corner(part.form->line.back());
             each["thickness"] = part.form->width * kMm;
+            if (part.form->line.size() > 2) {
+                for (const auto& p : part.form->line) {
+                    each["points"].push_back(corner(p));
+                }
+            }
         } else if (part.form) {
             for (const auto& loop : part.form->outline) {
                 json points = json::array();
@@ -322,6 +341,9 @@ std::string DescribeBuilding(const IfcDocument& building, const std::string& fin
                 }
                 (each.contains("outline") ? each["holes"].emplace_back() : each["outline"]) = std::move(points);
             }
+        }
+        if (part.form && !part.form->slopes.empty()) {
+            each["slopes"] = part.form->slopes;
         }
         parts.push_back(std::move(each));
     }

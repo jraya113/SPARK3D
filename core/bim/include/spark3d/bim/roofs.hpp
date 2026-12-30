@@ -16,6 +16,8 @@ enum class RoofKind { Hip, Gable, Shed };
 
 /// The outer edge of the walls on a level. Empty when they do not close.
 [[nodiscard]] std::vector<Vec3> OuterEdgeOf(const IfcDocument& building, const std::string& level);
+/// The upper edge of the highest wall on a level, above that level. Walls below a roof count with their own height.
+[[nodiscard]] double WallTopOn(const IfcDocument& building, const std::string& level);
 
 struct SlopedRoof {
     std::vector<Vec3> outline;  // Over the outer faces of the walls

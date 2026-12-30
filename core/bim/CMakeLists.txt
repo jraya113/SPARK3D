@@ -77,6 +77,9 @@ add_library(spark3d_bim STATIC
     src/authoring.cpp
     src/building_edit.cpp
     src/building_requests.cpp
+    src/request_shapes.cpp
+    src/request_shapes.hpp
+    src/request_values.hpp
     src/auto_classifier.cpp
     src/drawing_2d.cpp
     src/drawing_svg.cpp

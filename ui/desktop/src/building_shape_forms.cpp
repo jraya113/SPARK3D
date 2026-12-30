@@ -38,18 +38,6 @@ QStringList RoofKinds() {
     return {Tr("Hip roof"), Tr("Gable roof"), Tr("Shed roof")};
 }
 
-/// The upper edge of the walls on a level, above that level
-double WallTop(const IfcDocument& building, const std::string& level) {
-    const auto base = building.FindLevel(level);
-    double top = 0.0;
-    for (const auto& part : building.Elements()) {
-        if (part.type == IfcElementType::Wall && part.levelGlobalId == level && part.form && !part.form->line.empty()) {
-            top = std::max(top, part.form->line.front().z + part.form->height - (base ? base->elevationMeters : 0.0));
-        }
-    }
-    return top;
-}
-
 struct RailingFields {
     explicit RailingFields(ParameterDialog& panel, const bim::RailingSizes& old = {})
         : height(panel.AddLength(QStringLiteral("railingHeight"), Tr("Height of the railing:"), old.height * kMm, 100.0, 10000.0)),
@@ -273,7 +261,7 @@ bool BuildingForms::AskRoof(IfcDocument& building, const std::string& level, std
         roof.slopes = bim::SlopesFor(roof.outline, static_cast<bim::RoofKind>(kind->currentIndex()), slope->value());
         roof.overhang = Meters(overhang);
         roof.thickness = type.Width(Meters(thickness));
-        roof.lift = WallTop(made, on.Id());
+        roof.lift = bim::WallTopOn(made, on.Id());
         const auto done = bim::AddSlopedRoof(made, bim::NewPartId(made, IfcElementType::Roof), bim::NewPartName(made, IfcElementType::Roof), on.Id(), roof, type.Material(TextOf(material)));
         if (done && walls->isChecked()) {
             static_cast<void>(bim::AttachWalls(made, done.value)); // A roof without walls below it is fine too.
