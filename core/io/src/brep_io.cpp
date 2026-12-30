@@ -367,7 +367,7 @@ std::string ForeignServer(const opencascade::handle<XSControl_WorkSession>& sess
             continue;
         }
         STEPControl_Reader reader;
-        if (!HasEndlessEdges(part) && !HasRepeatedAndMissingNumbers(part) && ReadFile(reader, part)) {
+        if (!HasEndlessEdges(part) && !HasRepeatedNumbers(part) && ReadFile(reader, part)) {
             if (auto server = ForeignServer(reader.WS(), part, known); !server.empty()) {
                 return server;
             }
@@ -385,8 +385,8 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
     if (HasEndlessEdges(path)) {
         return kernel::Result<AssemblyDocument>::Failure("The file is damaged. An edge stands for itself");
     }
-    if (HasRepeatedAndMissingNumbers(path)) {
-        return kernel::Result<AssemblyDocument>::Failure("The file is damaged. Some entities have the same number and others are missing");
+    if (HasRepeatedNumbers(path)) {
+        return kernel::Result<AssemblyDocument>::Failure("The file is damaged. Several of its entities have the same number");
     }
     try {
         const ScopedXcafDocument scopedDoc;

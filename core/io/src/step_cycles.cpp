@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <istream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,6 +25,29 @@ std::optional<std::uint64_t> NumberAt(std::string_view text, std::size_t at) {
     std::uint64_t number = 0;
     const auto read = std::from_chars(text.data() + at + 1, text.data() + text.size(), number);
     return read.ec == std::errc() ? std::optional(number) : std::nullopt;
+}
+
+/// Leaves out texts such as 'Bolt #5' and comments. A "#" at the start of a line ends a text, because in a damaged file
+/// a text can have lost its own end.
+std::string WithoutTexts(std::istream& file) {
+    std::string rest;
+    char last = ' ';
+    char end = 0; // Of the text or comment that is being left out
+    for (char c = 0; file.get(c); last = c) {
+        if (end == '\'' && last == '\n' && c == '#') {
+            end = 0;
+        }
+        if (end == '\'' ? c == '\'' : end == '*' && last == '*' && c == '/') {
+            end = 0;
+            c = ' ';
+        } else if (end == 0 && (c == '\'' || (last == '/' && c == '*'))) {
+            end = c;
+            c = ' ';
+        } else if (end == 0) {
+            rest += c;
+        }
+    }
+    return rest;
 }
 
 } // namespace
@@ -55,28 +79,23 @@ bool HasEndlessEdges(const std::filesystem::path& step) {
     return false;
 }
 
-bool HasRepeatedAndMissingNumbers(const std::filesystem::path& step) {
-    // Numbers inside texts count too, because a damaged file can have a text without an end.
-    std::vector<std::uint64_t> given;
-    std::vector<std::uint64_t> used;
+bool HasRepeatedNumbers(const std::filesystem::path& step) {
     std::ifstream file(step, std::ios::binary);
-    for (std::string line; std::getline(file, line, ';');) {
-        for (std::size_t at = line.find('#'); at != std::string::npos; at = line.find('#', at + 1)) {
-            const auto number = NumberAt(line, at);
-            if (!number) {
-                continue;
-            }
-            const std::size_t after = line.find_first_not_of("0123456789", at + 1);
-            const std::size_t next = after == std::string::npos ? after : line.find_first_not_of(" \t\r\n", after);
-            const bool isGiven = next != std::string::npos && line[next] == '=';
-            (isGiven ? given : used).push_back(*number);
+    const std::string text = WithoutTexts(file);
+    if (text.find("&SCOPE") != std::string::npos) {
+        return false; // Files from before 2002 can use a number once in each scope.
+    }
+    std::vector<std::uint64_t> given;
+    for (std::size_t at = text.find('#'); at != std::string::npos; at = text.find('#', at + 1)) {
+        const auto number = NumberAt(text, at);
+        const std::size_t after = text.find_first_not_of("0123456789", at + 1);
+        const std::size_t next = after == std::string::npos ? after : text.find_first_not_of(" \t\r\n", after);
+        if (number && next != std::string::npos && text[next] == '=') {
+            given.push_back(*number);
         }
     }
     std::ranges::sort(given);
-    if (std::ranges::adjacent_find(given) == given.end()) {
-        return false;
-    }
-    return std::ranges::any_of(used, [&](std::uint64_t number) { return !std::ranges::binary_search(given, number); });
+    return std::ranges::adjacent_find(given) != given.end();
 }
 
 } // namespace spark3d::io
