@@ -8,6 +8,7 @@
 #include <QTableWidget>
 #include <QTest>
 
+#include <cstdlib>
 #include <memory>
 
 using spark3d::ui::desktop::UseByFinger;
@@ -94,6 +95,29 @@ TEST_F(FingerListsTest, ALongListFollowsTheFinger) {
     bar->setValue(1000);
     Drag({40, 14}, {0, -2}, 4, 400); // Near the border and too short to scroll, so it counts as a tap.
     EXPECT_EQ(bar->value(), 1000);
+}
+
+// Android reports a moving finger slightly ahead of its place, so it seems to turn back when it is lifted.
+TEST_F(FingerListsTest, AFlickGlidesOnTheWayOfTheFinger) {
+    Show(60);
+    auto* bar = table.verticalScrollBar();
+    for (const int step : {-8, 8}) {
+        bar->setValue(1000);
+        QPoint at(40, step < 0 ? 200 : 40);
+        QTest::touchEvent(&table, screen.get()).press(0, at, table.viewport());
+        for (int i = 0; i < 18; ++i) {
+            QTest::qWait(16);
+            at.ry() += step;
+            QTest::touchEvent(&table, screen.get()).move(0, at, table.viewport());
+        }
+        QTest::qWait(2);
+        const int dragged = bar->value();
+        at.ry() -= step / 4;
+        QTest::touchEvent(&table, screen.get()).release(0, at, table.viewport());
+        QTest::qWait(1500);
+        EXPECT_GT((bar->value() - dragged) * (step < 0 ? 1 : -1), 0) << step << ": from " << dragged << " to " << bar->value();
+        EXPECT_LT(std::abs(bar->value() - dragged), 400) << step;
+    }
 }
 
 TEST_F(FingerListsTest, AListForAMouseSelectsAtThePressAgain) {
