@@ -18,17 +18,6 @@ namespace {
 /// Qt has not come to the last press yet. More of them, made while a window opens slowly, would close too much.
 std::atomic<bool> isWaiting{false};
 
-void PutIntoBackground() {
-    const auto pending = QNativeInterface::QAndroidApplication::runOnAndroidMainThread([]() {
-        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
-        if (activity.isValid() && QNativeInterface::QAndroidApplication::isActivityContext()) {
-            activity.callMethod<jboolean>("moveTaskToBack", "(Z)Z", static_cast<jboolean>(true));
-        }
-        return QVariant();
-    });
-    static_cast<void>(pending);
-}
-
 /// On Android's own thread, which must not wait for Qt here.
 void GoBack(JNIEnv* /*env*/, jclass /*activity*/) {
     auto* app = QCoreApplication::instance();
@@ -44,6 +33,17 @@ void GoBack(JNIEnv* /*env*/, jclass /*activity*/) {
 }
 
 } // namespace
+
+void PutIntoBackground() {
+    const auto pending = QNativeInterface::QAndroidApplication::runOnAndroidMainThread([]() {
+        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        if (activity.isValid() && QNativeInterface::QAndroidApplication::isActivityContext()) {
+            activity.callMethod<jboolean>("moveTaskToBack", "(Z)Z", static_cast<jboolean>(true));
+        }
+        return QVariant();
+    });
+    static_cast<void>(pending);
+}
 
 void ListenToBackButton() {
     QJniEnvironment env;

@@ -1,6 +1,6 @@
 #include "ribbon_builder.hpp"
 
-#include "parameter_dialog.hpp"
+#include "command_runner.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 
 #include <QAction>
@@ -52,7 +52,7 @@ void Connect(QToolButton* button, QWidget* context, const RibbonItem& item) {
             window->close();
         }
         if (run) { // A button that only switches something has none.
-            ParameterDialog::RunCommand(context, [button, run]() {
+            RunCommand(context, [button, run]() {
                 if (TabAllows(button)) {
                     run();
                 }
@@ -141,7 +141,7 @@ DropButton::DropButton(QWidget* parent, const QString& text, const std::vector<R
         if (QWidget* top = window(); top->windowType() == Qt::Popup) {
             top->close(); // A folded panel closes before its command opens anything.
         }
-        ParameterDialog::RunCommand(parent, [this, onClick = item.onClick]() {
+        RunCommand(parent, [this, onClick = item.onClick]() {
             if (TabAllows(this)) {
                 onClick();
             }

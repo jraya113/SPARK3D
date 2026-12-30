@@ -93,6 +93,8 @@ public:
     [[nodiscard]] const std::string& UserName() const { return me_.name; }
     /// Runs the work and waits for it. Returns why it did not work, or nothing. The user is told.
     std::optional<QString> Wait(const QString& title, std::function<void(PdmSession::Access&)> work);
+    /// Gets the selected file and its parts, and hands `use` the copy on this computer.
+    void UseSelected(std::function<void(const QString& file)> use);
     /// Gets the file and its parts, and opens it.
     void OpenFromVault(services::pdm::Id file, const QString& path);
     /// Hands the shapes of all files with these endings to `done`. Files whose shape the vault does not know are

@@ -13,6 +13,7 @@
 #endif
 #ifdef Q_OS_ANDROID
 #include "android_back_button.hpp"
+#include "android_device.hpp"
 #include "android_screen_size.hpp"
 #include "android_surface_guard.hpp"
 #include "spark3d/ui/desktop/touch_dialogs.hpp"
@@ -34,10 +35,6 @@
 #include <QTimer>
 #include <QUrl>
 #include <QtGlobal>
-#ifdef Q_OS_ANDROID
-#include <QCoreApplication>
-#include <QJniObject>
-#endif
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
 #include <QVTKOpenGLNativeWidget.h>
 #endif
@@ -46,38 +43,6 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
-
-namespace {
-
-#if defined(Q_OS_ANDROID) && defined(SPARK3D_HAS_PHONE)
-/// True on phones and on foldables, also while a foldable is open and as wide as a tablet.
-bool IsPhone() {
-    const auto resources = QJniObject::callStaticObjectMethod(
-        "android/content/res/Resources", "getSystem", "()Landroid/content/res/Resources;");
-    const auto screen = resources.callObjectMethod("getConfiguration", "()Landroid/content/res/Configuration;");
-    constexpr int kSmallestTabletDp = 600; // Where Android itself draws the line
-    if (screen.isValid() && screen.getField<jint>("smallestScreenWidthDp") < kSmallestTabletDp) {
-        return true;
-    }
-    const QJniObject context = QNativeInterface::QAndroidApplication::context();
-    const auto packages = context.callObjectMethod("getPackageManager", "()Landroid/content/pm/PackageManager;");
-    const auto hinge = QJniObject::fromString(QStringLiteral("android.hardware.sensor.hinge_angle"));
-    return packages.isValid() && packages.callMethod<jboolean>("hasSystemFeature", "(Ljava/lang/String;)Z", hinge.object<jstring>());
-}
-#endif
-
-#ifdef Q_OS_ANDROID
-/// The tablet's interface is made for a wide screen.
-void KeepWide() {
-    constexpr jint kSensorLandscape = 6; // ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-    QJniObject activity = QNativeInterface::QAndroidApplication::context();
-    if (activity.isValid() && QNativeInterface::QAndroidApplication::isActivityContext()) {
-        activity.callMethod<void>("setRequestedOrientation", "(I)V", kSensorLandscape);
-    }
-}
-#endif
-
-} // namespace
 
 int main(int argc, char* argv[]) {
     // CRITICAL on Windows: QQuickWidget defaults to D3D11, which is incompatible with
@@ -117,14 +82,7 @@ int main(int argc, char* argv[]) {
     spark3d::ui::help::KeepLabelsPlain(app);
     app.setApplicationName(QStringLiteral("SPARK3D"));
 #ifdef Q_OS_ANDROID
-    // Android has no /tmp, and a picked file is opened and saved through a temporary copy. Qt's start in
-    // Java already names this folder, but the program must not depend on that arriving here.
-    if (const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation); !cache.isEmpty() && QDir().mkpath(cache)) {
-        qputenv("TMPDIR", QFile::encodeName(cache));
-    }
-    // Keyboards such as Gboard hold a word back until it is finished, even where a field asks for each letter at once
-    // with ImhNoPredictiveText. Lists that search while someone types would then lag behind. Qt has this way around it.
-    qputenv("QT_ANDROID_ENABLE_WORKAROUND_TO_DISABLE_PREDICTIVE_TEXT", "1");
+    spark3d::ui::shell::PrepareSurroundings();
 #endif
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
@@ -151,7 +109,7 @@ int main(int argc, char* argv[]) {
 #ifdef SPARK3D_HAS_PHONE
     bool phone = false;
 #ifdef Q_OS_ANDROID
-    phone = IsPhone();
+    phone = spark3d::ui::shell::IsPhone();
 #else
     // Shows the phone's interface on a computer, to try it out.
     phone = QCoreApplication::arguments().contains(QStringLiteral("--phone"));
@@ -185,7 +143,7 @@ int main(int argc, char* argv[]) {
 #endif
 
 #ifdef Q_OS_ANDROID
-    KeepWide();
+    spark3d::ui::shell::KeepWide();
 #endif
     spark3d::ui::shell::SparkShellWindow window;
 #ifdef Q_OS_ANDROID

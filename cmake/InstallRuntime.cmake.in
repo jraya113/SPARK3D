@@ -1,5 +1,7 @@
-# Install-time part of InstallApp.cmake: copies the Qt plugins, the QML modules, and every
-# shared library that the app and those plugins need, except the ones the system provides.
+# Install-time part of InstallApp.cmake and InstallVaultApp.cmake: copies the Qt plugins, the QML
+# modules, and every shared library that the programs and those plugins need, except the ones the
+# system provides. Those files set SPARK3D_INSTALL_PROGRAMS, SPARK3D_INSTALL_PLUGINS (the types of
+# plugins), and SPARK3D_INSTALL_QML.
 
 # Windows mixes both kinds of slashes in paths. Compare them in one form.
 if(POLICY CMP0207)
@@ -11,9 +13,7 @@ set(_qt "@SPARK3D_QT_PREFIX@")
 
 # Only the plugin types the app can use. The others drag in databases and developer tools.
 set(_plugins "")
-foreach(_type IN ITEMS platforms platforminputcontexts platformthemes xcbglintegrations
-        egldeviceintegrations imageformats iconengines styles tls networkinformation multimedia
-        printsupport)
+foreach(_type IN ITEMS @SPARK3D_INSTALL_PLUGINS@)
     file(GLOB _found "${_qt}/@SPARK3D_QT_PLUGINS@/${_type}/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
     if(_found)
         file(INSTALL ${_found} DESTINATION "${_prefix}/@SPARK3D_QT_PLUGINS@/${_type}")
@@ -21,21 +21,24 @@ foreach(_type IN ITEMS platforms platforminputcontexts platformthemes xcbglinteg
     endif()
 endforeach()
 
-# Debug files and compiler output hold the folders of the computer that built them.
-file(INSTALL "${_qt}/@SPARK3D_QT_QML@/" DESTINATION "${_prefix}/@SPARK3D_QT_QML@"
-    PATTERN "*.debug" EXCLUDE
-    PATTERN "*.pdb" EXCLUDE
-    PATTERN "objects-*" EXCLUDE)
-file(GLOB_RECURSE _qml "${_qt}/@SPARK3D_QT_QML@/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
+set(_qml "")
+if(@SPARK3D_INSTALL_QML@)
+    # Debug files and compiler output hold the folders of the computer that built them.
+    file(INSTALL "${_qt}/@SPARK3D_QT_QML@/" DESTINATION "${_prefix}/@SPARK3D_QT_QML@"
+        PATTERN "*.debug" EXCLUDE
+        PATTERN "*.pdb" EXCLUDE
+        PATTERN "objects-*" EXCLUDE)
+    file(GLOB_RECURSE _qml "${_qt}/@SPARK3D_QT_QML@/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
+endif()
 
 # Microsoft's Visual C++ runtime must not be in the package. See InstallApp.cmake.
 set(_msvc_runtime "^([Mm][Ss][Vv][Cc][Pp]|[Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee]|[Cc][Oo][Nn][Cc][Rr][Tt]|[Vv][Cc][Oo][Mm][Pp]|[Vv][Cc][Aa][Mm][Pp]|[Mm][Ff][Cc])[0-9]+.*\\.[Dd][Ll][Ll]$")
 
 file(GET_RUNTIME_DEPENDENCIES
-    EXECUTABLES "$<TARGET_FILE:spark3d_app>" @SPARK3D_CIRCUIT_PROGRAM@ @SPARK3D_AERODYNAMICS_PROGRAM@ @SPARK3D_DWG_PROGRAM@ @SPARK3D_BIM_PROGRAM@ @SPARK3D_PDM_SERVER_PROGRAM@
+    EXECUTABLES @SPARK3D_INSTALL_PROGRAMS@
     MODULES ${_plugins} ${_qml} @SPARK3D_DENOISER_PART@
     DIRECTORIES
-        "$<TARGET_FILE_DIR:spark3d_app>"
+        "@SPARK3D_INSTALL_FOLDER@"
         "${_qt}/bin"
         "${_qt}/lib"
         "@SPARK3D_LIBSLVS_DLL_DIR@"

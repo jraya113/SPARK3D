@@ -6,13 +6,25 @@
 | --- | --- | --- | --- |
 | Windows | `SPARK3D-<version>-windows-x64-setup.exe` | NSIS, pinned in `tools-manifest.json` | `%LOCALAPPDATA%\Programs\SPARK3D`, for the current user, without administrator rights |
 | Linux | `SPARK3D-<version>-linux-x64.deb` | `dpkg-deb` | `/opt/spark3d`, for everyone |
+| Windows, Spark Vault | `Spark-Vault-<version>-windows-x64-setup.exe` | as above | `%LOCALAPPDATA%\Programs\Spark Vault` |
+| Linux, Spark Vault | `Spark-Vault-<version>-linux-x64.deb` | as above | `/opt/spark-vault` |
 
-- `windows/setup.nsi` is the Windows installer and `windows/SPARK3D.rc.in` gives the program its icon.
-- `linux` holds the menu entry and the file type for Linux.
+Spark Vault, the program of its own, is a component that a normal install leaves out:
+
+```
+cmake --install <build folder> --prefix package/SparkVault --component SparkVault
+python scripts/make_installer.py windows package/SparkVault Spark-Vault-setup.exe --app spark-vault --tag v1.2.3 --runtime 14.50
+python scripts/make_installer.py linux package/SparkVault Spark-Vault.deb --app spark-vault --tag v1.2.3
+```
+
+Its Android app is the target `spark3d_vault_program_make_apk`. Sign it with the same key as SPARK3D.
+
+- `windows/setup.nsi` is the Windows installer of SPARK3D and `windows/vault-setup.nsi` the one of Spark Vault. `windows/common.nsh` holds what both do. `windows/program.rc.in` gives the programs their icons.
+- `linux` holds the menu entries and the file type for Linux.
 - `release-notes.md` is the text of every GitHub release. The release workflow fills in the version and the commit.
 - `scripts/make_logo.py` draws the logo, the app icons and the side picture as SVG files. Change the script, not the files, and then make the pictures below again.
-- `app-icon.ico` is made from `app-icon-small.svg` in the sizes 16, 20, 24, 32, 40 and 48, and from `app-icon.svg` in 64, 128 and 256. The iPad still has the icon of the first logo. Android's `ic_launcher_foreground.png` (432 pixels) is made from `android-icon.svg`, and `windows/setup-side.bmp` from `windows/setup-side.svg` with 256 colors.
-- `scripts/test_installer.ps1` tests the Windows installer. It installs into the account that runs it, so use a test computer.
+- `app-icon.ico` is made from `app-icon-small.svg` in the sizes 16, 20, 24, 32, 40 and 48, and from `app-icon.svg` in 64, 128 and 256. The iPad still has the icon of the first logo. `vault-icon.ico`, the icon of Spark Vault, is made in the same way from `vault-icon-small.svg` and `vault-icon.svg`. Android's `ic_launcher_foreground.png` (432 pixels) is made from `android-icon.svg`, and `windows/setup-side.bmp` from `windows/setup-side.svg` with 256 colors. The same goes for `vault-android-icon.svg` (`/android/vault`) and `windows/vault-setup-side.svg`.
+- `scripts/test_installer.ps1` tests the Windows installer, and with `-Product "Spark Vault"` the one of Spark Vault. It installs into the account that runs it, so use a test computer.
 
 CalculiX is in the Windows package, in `toolchains/calculix`, with its license texts in `licenses/calculix`. The GPL asks for its source code beside every download that has it, so `scripts/make_calculix_source.py` packs that from the addresses in `tools-manifest.json`. On Linux, the package asks the system for `calculix-ccx`. `scripts/check_solver.py` bends, shakes, buckles and heats a beam with the CalculiX of a finished package. With `--large`, it checks a study of almost a million nodes instead.
 

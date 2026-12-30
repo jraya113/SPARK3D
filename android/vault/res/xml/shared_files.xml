@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where the files are that Spark Vault hands to other apps, one at a time. -->
+<paths>
+    <files-path name="vault" path="." />
+    <cache-path name="copies" path="." />
+</paths>

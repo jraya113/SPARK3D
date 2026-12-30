@@ -825,5 +825,7 @@
         <file>logo.svg</file>
         <file alias="app-icon.svg">../../packaging/app-icon.svg</file>
         <file alias="app-icon-small.svg">../../packaging/app-icon-small.svg</file>
+        <file alias="vault-icon.svg">../../packaging/vault-icon.svg</file>
+        <file alias="vault-icon-small.svg">../../packaging/vault-icon-small.svg</file>
     </qresource>
 </RCC>

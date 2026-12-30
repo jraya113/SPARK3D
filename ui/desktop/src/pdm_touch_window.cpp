@@ -75,7 +75,7 @@ void FitLists(QDialog& dialog) {
     }
 }
 
-PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt::Window), page_(page) {
+PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) : QWidget(over, Qt::Window), page_(page) {
     setObjectName(QStringLiteral("pdmTouchWindow"));
     setWindowTitle(tr("Spark Vault"));
     column_ = new QVBoxLayout(this);
@@ -107,7 +107,9 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt:
     command("pdmTouchCheckIn", tr("Check In"), "pdm-check-in", C::CheckIn);
     command("pdmTouchUndo", tr("Undo Check-Out"), "pdm-undo-check-out", C::UndoCheckOut);
     command("pdmTouchLatest", tr("Get Latest"), "pdm-get-latest", C::GetLatest);
-    command("pdmTouchAdd", tr("Add This"), "pdm-add-document", C::AddDocument);
+    if (hasDocument) {
+        command("pdmTouchAdd", tr("Add This"), "pdm-add-document", C::AddDocument);
+    }
 
     auto* more = make("pdmTouchMore", tr("More"), "pdm-server-info");
     more->setPopupMode(QToolButton::InstantPopup);
@@ -127,7 +129,9 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt:
 #ifndef Q_OS_ANDROID // Its files have no folders that an assembly could find its parts in.
     item("pdmAddFilesButton", tr("Add Files"), C::AddFiles);
 #endif
-    item("pdmPlaceButton", tr("Place in Assembly"), C::Place);
+    if (hasDocument) {
+        item("pdmPlaceButton", tr("Place in Assembly"), C::Place);
+    }
     item("pdmGetVersionButton", tr("Get Version"), C::GetVersion);
     item("pdmRollBackButton", tr("Roll Back"), C::RollBack);
     menu->addSeparator();
@@ -148,7 +152,9 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt:
     item("pdmDeleteButton", tr("Delete"), C::Delete);
     item("pdmRestoreButton", tr("Restore"), C::Restore);
     menu->addSeparator();
-    item("pdmShareViewButton", tr("Share View"), C::ShareView);
+    if (hasDocument) {
+        item("pdmShareViewButton", tr("Share View"), C::ShareView);
+    }
     item("pdmSharedViewsButton", tr("Shared Views"), C::SharedViews);
     item("pdmUsersButton", tr("Users"), C::Users);
     item("pdmServerInfoButton", tr("Server Info"), C::ServerInfo);
@@ -157,8 +163,10 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt:
     more->setMenu(menu);
 
     bar->addStretch(1);
-    auto* close = make("pdmTouchClose", tr("Back to Model"), "home-view");
-    connect(close, &QToolButton::clicked, this, &QWidget::hide);
+    if (hasDocument) {
+        auto* close = make("pdmTouchClose", tr("Back to Model"), "home-view");
+        connect(close, &QToolButton::clicked, this, &QWidget::hide);
+    }
     column_->addLayout(bar);
 
     message_ = new QLabel(this);

@@ -1,0 +1,111 @@
+#include "pdm_commands.hpp"
+
+#include <QCoreApplication>
+#include <QToolButton>
+
+#include <algorithm>
+
+namespace spark3d::ui::desktop {
+
+namespace {
+
+QString Tr(const char* text) {
+    return QCoreApplication::translate("PdmCommands", text);
+}
+
+/// Without those that this program does not have.
+std::vector<QWidget*> Only(std::vector<QWidget*> items) {
+    std::erase(items, nullptr);
+    return items;
+}
+
+QToolButton* FindButton(const std::vector<RibbonGroup>& groups, const QString& name) {
+    for (const auto& group : groups) {
+        for (auto* item : group.items) {
+            auto* button = item->objectName() == name ? qobject_cast<QToolButton*>(item) : item->findChild<QToolButton*>(name);
+            if (button) {
+                return button;
+            }
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& run, bool hasDocument, const std::vector<RibbonItem>& openWith) {
+    using C = PdmCommand;
+    std::vector<std::pair<QString, C>> commands;
+    const auto item = [&](const char* name, const QString& text, const char* icon, C command, const QString& tip) {
+        commands.emplace_back(QString::fromLatin1(name), command);
+        return RibbonItem{QString::fromLatin1(name), text, QString::fromLatin1(icon), [run, command]() { run(command); }, tip};
+    };
+    const auto large = [&](const char* name, const QString& text, const char* icon, C command, const QString& tip) {
+        return MakeLargeButton(parent, item(name, text, icon, command, tip));
+    };
+    auto* connectButton = large("pdmConnectButton", Tr("Connect"), "pdm-connect", C::Connect, Tr("Opens a vault in Google Drive, on this computer or on a server"));
+    auto* server = MakeSmallButtons(parent, {item("pdmUsersButton", Tr("Users"), "pdm-users", C::Users, Tr("Sets who may use the vault, and what they may do")),
+                                           item("pdmServerInfoButton", Tr("Server Info"), "pdm-server-info", C::ServerInfo,
+                                                Tr("Shows the server, and backs up or stops the one on this computer")),
+                                           item("pdmStorageButton", Tr("Storage"), "pdm-storage", C::Storage,
+                                                Tr("Checks the files in the vault for damage, repairs them and deletes unused ones"))});
+    auto* document = !hasDocument ? nullptr
+                                  : large("pdmAddDocumentButton", Tr("Add This\nDocument"), "pdm-add-document", C::AddDocument,
+                                          Tr("Puts the open document and its parts into the vault"));
+    auto* add = MakeSmallButtons(parent, {item("pdmAddFilesButton", Tr("Add Files"), "pdm-add-files", C::AddFiles, Tr("Puts files from this computer into the vault")),
+                                        item("pdmNewFolderButton", Tr("New Folder"), "pdm-new-folder", C::NewFolder, Tr("Makes a folder in the vault"))});
+    auto* checkOut = large("pdmCheckOutButton", Tr("Check\nOut"), "pdm-check-out", C::CheckOut, Tr("Reserves files for you, so that you can change them"));
+    auto* checkIn = large("pdmCheckInButton", Tr("Check\nIn"), "pdm-check-in", C::CheckIn, Tr("Stores your changes as a new version"));
+    auto* work = MakeSmallButtons(parent, {item("pdmUndoCheckOutButton", Tr("Undo Check-Out"), "pdm-undo-check-out", C::UndoCheckOut,
+                                              Tr("Gives files back without a new version")),
+                                         item("pdmGetLatestButton", Tr("Get Latest"), "pdm-get-latest", C::GetLatest,
+                                              Tr("Brings the newest version and all its parts to this computer")),
+                                         item("pdmGetVersionButton", Tr("Get Version"), "pdm-get-version", C::GetVersion,
+                                              Tr("Brings an older version to this computer, with its parts as they were"))});
+    auto* branches = large("pdmBranchesButton", Tr("Branches"), "pdm-branches", C::Branches,
+                           Tr("Tries out a change beside the main version, and then takes it over or drops it"));
+    auto* open = large("pdmOpenButton", Tr("Open"), "pdm-open", C::Open, hasDocument ? Tr("Opens the file in the 3D view") : Tr("Opens the file in the program that it belongs to"));
+    auto* place = !hasDocument ? nullptr
+                               : large("pdmPlaceButton", Tr("Place in\nAssembly"), "pdm-place", C::Place, Tr("Places the part into the open assembly"));
+    auto* release = large("pdmReleaseButton", Tr("Release"), "pdm-release", C::Release, Tr("Approves files for production and locks them"));
+    auto* revision = large("pdmNewRevisionButton", Tr("New\nRevision"), "pdm-new-revision", C::NewRevision,
+                           Tr("Opens released files for changes under the next letter"));
+    auto* orders = large("pdmOrdersButton", Tr("Change\nOrders"), "pdm-orders", C::Orders,
+                         Tr("Reviews, approves and releases several files as one change, and shows which assemblies it affects"));
+    auto* states = MakeSmallButtons(parent, {item("pdmToReviewButton", Tr("Send to Review"), "pdm-to-review", C::ToReview, Tr("Asks for files to be checked and released")),
+                                           item("pdmToWorkButton", Tr("Back to Work"), "pdm-to-work", C::ToInWork, Tr("Lets files be changed again")),
+                                           item("pdmObsoleteButton", Tr("Make Obsolete"), "pdm-obsolete", C::Obsolete, Tr("Marks files that should no longer be used"))});
+    auto* structure = MakeSmallButtons(parent, {item("pdmPartsListButton", Tr("Parts List"), "pdm-parts-list", C::PartsList,
+                                                   Tr("Lists all parts of an assembly at all levels, with how many it needs")),
+                                              item("pdmWhereUsedButton", Tr("Where Used"), "pdm-where-used", C::WhereUsed,
+                                                   Tr("Lists every assembly that a file ends up in, at all levels")),
+                                              item("pdmPartVersionsButton", Tr("Part Versions"), "pdm-part-versions", C::PartVersions,
+                                                   Tr("Sets which version of each part an assembly takes"))});
+    auto* names = MakeSmallButtons(parent, {item("pdmRenameButton", Tr("Rename"), "pdm-rename", C::Rename, Tr("Renames a file or folder of the vault")),
+                                          item("pdmMoveButton", Tr("Move"), "pdm-move", C::Move, Tr("Moves a file to another folder of the vault")),
+                                          item("pdmRefreshButton", Tr("Refresh"), "pdm-refresh", C::Refresh, Tr("Reads the vault again"))});
+    auto* removal = MakeSmallButtons(parent, {item("pdmDeleteButton", Tr("Delete"), "pdm-delete", C::Delete, Tr("Deletes files or an empty folder from the vault")),
+                                            item("pdmRestoreButton", Tr("Restore"), "pdm-restore", C::Restore, Tr("Brings a deleted file back")),
+                                            item("pdmRollBackButton", Tr("Roll Back"), "pdm-roll-back", C::RollBack,
+                                                 Tr("Makes an older version the newest one again"))});
+    auto* share = !hasDocument ? nullptr
+                               : large("pdmShareViewButton", Tr("Share\nView"), "pdm-share-view", C::ShareView,
+                                       Tr("Makes a link that shows the open model in a web browser, where others can write comments"));
+    auto* views = large("pdmSharedViewsButton", Tr("Shared\nViews"), "pdm-shared-views", C::SharedViews,
+                        Tr("Lists the shared views with their links and comments, and ends sharing"));
+    auto* programs = openWith.empty() ? nullptr : MakeSmallButtons(parent, openWith);
+    PdmRibbon ribbon{{{Tr("Vault"), {connectButton, server}, true},
+                      {Tr("Add"), Only({document, add})},
+                      {Tr("Work"), {checkOut, checkIn, work, branches}, true},
+                      {Tr("Use"), Only({open, programs, place, structure})},
+                      {Tr("Release"), {release, revision, states, orders}},
+                      {Tr("Share"), Only({share, views})},
+                      {Tr("Manage"), {names, removal}}},
+                     {}};
+    for (const auto& [name, command] : commands) {
+        ribbon.buttons.emplace_back(FindButton(ribbon.groups, name), command);
+    }
+    return ribbon;
+}
+
+} // namespace spark3d::ui::desktop

@@ -396,6 +396,9 @@ if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND 
     endif()
     add_subdirectory(ui/phone)
     add_subdirectory(ui/shell)
+    if(TARGET spark3d::ui_vault_windows AND NOT IOS)
+        add_subdirectory(ui/vault_app)
+    endif()
 elseif(SPARK3D_BUILD_UI)
     message(STATUS
         "SPARK3D: UI/viewport targets skipped (requires opencascade[vtk] TKIVtk=${_spark3d_has_tkivtk}, VTK=${VTK_FOUND}, Qt6=${Qt6_FOUND}).")

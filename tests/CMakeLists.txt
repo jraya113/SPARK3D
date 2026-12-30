@@ -1095,6 +1095,37 @@ if(TARGET spark3d::ui_desktop)
         PROPERTIES TIMEOUT 900 ${_desktop_environment})
 endif()
 
+if(TARGET spark3d::vault_app AND TARGET spark3d::pdm AND TARGET spark3d::io)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_vault_app_tests vault_app_tests.cpp)
+    target_link_libraries(spark3d_vault_app_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::vault_app
+            spark3d::ui_help
+            spark3d::pdm
+            spark3d::io
+            GTest::gtest
+            Qt6::Test
+    )
+    gtest_discover_tests(spark3d_vault_app_tests DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 300)
+endif()
+
+if(TARGET spark3d::vault_touch AND TARGET spark3d::pdm)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_vault_touch_tests vault_touch_tests.cpp)
+    target_link_libraries(spark3d_vault_touch_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::vault_touch
+            spark3d::document
+            spark3d::pdm
+            GTest::gtest
+            Qt6::Test
+    )
+    gtest_discover_tests(spark3d_vault_touch_tests DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 300)
+endif()
+
 if(TARGET spark3d::ui_tablet)
     add_executable(spark3d_tablet_workspace_tests
         tablet_workspace_tests.cpp

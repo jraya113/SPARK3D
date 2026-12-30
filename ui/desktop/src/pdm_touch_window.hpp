@@ -24,7 +24,8 @@ class PdmTouchWindow final : public QWidget {
     Q_OBJECT
 
 public:
-    PdmTouchWindow(PdmPage& page, QWidget* over);
+    /// Without a document, for the app Spark Vault, it has no commands for one, and nothing to go back to.
+    PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument = true);
 
     /// Opens the window with the page in it.
     void Open();

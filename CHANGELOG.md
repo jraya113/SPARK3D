@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Spark Vault as a program of its own**: It has the commands of the Spark Vault tab, which stays in SPARK3D, and opens files in SPARK3D or in Instructor, the program for work instructions. It runs on Windows, Linux and Android and has downloads of its own. On one computer, both programs can use the same folder with checked-out files at the same time.
 - **A larger Content Center**: Aluminum extrusions with T-slots and V-slots and their hardware, needle, tapered, spherical and insert bearings, pillow blocks, bushings, linear bearings, shafts and rails, keys, O-rings, more pins and retaining rings, and construction lumber, in metric and inch sizes. Find goes to any part by its name or standard.
 - **Materials of standard parts**: Every standard part has a material with its properties, and the panel offers the usual ones for it. Mass and bill of materials follow. Bolts are no longer all of mild steel, so the mass of old assemblies can change a little.
 - **Custom parts**: Add your own parts to the Content Center, sorted by the process that makes them, with part number, supplier, material and notes. The folder can be shared.
