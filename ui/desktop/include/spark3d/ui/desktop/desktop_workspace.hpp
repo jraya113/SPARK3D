@@ -1479,6 +1479,7 @@ private:
     friend class PluginController; // The Addons tab
     friend class AddonHost;        // Add-ons with a program of their own
     friend class MachiningController; // The CAM tab
+    friend class BuildingController; // The Building tab
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

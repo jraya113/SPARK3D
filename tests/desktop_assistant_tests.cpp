@@ -582,6 +582,25 @@ TEST_F(DesktopAssistantFilesTest, AnAssistantExportsTheModel) {
     EXPECT_TRUE(workspace.IsModified()) << "an export does not save the document";
 }
 
+#ifdef SPARK3D_HAS_BUILDINGS
+TEST_F(DesktopAssistantFilesTest, AnAssistantPlansABuilding) {
+    EXPECT_NE(Refusal("look_at_building", {}).find("no building"), std::string::npos);
+    const QJsonArray steps{QJsonObject{{"do", "wall"}, {"name", "South"}, {"from", QJsonArray{0, 0}}, {"to", QJsonArray{6000, 0}}},
+                           QJsonObject{{"do", "door"}, {"wall", "South"}, {"offset", 2000}}};
+    Answer("change_building", {{"steps", steps}});
+    EXPECT_EQ(Answer("look_at_building", {})["parts"].toArray().size(), 2);
+    EXPECT_NE(Refusal("change_building", {{"steps", QJsonArray{QJsonObject{{"do", "delete"}, {"part", "North"}}}}}).find("Step 1"), std::string::npos);
+    EXPECT_EQ(Refusal("check_building", {{"check", "collisions"}}), "");
+    Answer("save_building", {{"file", Path("house.ifc")}});
+    EXPECT_TRUE(Content(Path("house.ifc")).startsWith("ISO-10303-21;"));
+    EXPECT_NE(Refusal("save_building", {{"file", Path("house.exe")}}).find("end in"), std::string::npos);
+    EXPECT_NE(Refusal("save_building", {{"file", QDir::rootPath() + QStringLiteral("house.ifc")}}), "") << "not a folder that is allowed";
+    ASSERT_TRUE(session.Undo().ok);
+    workspace.RefreshFromDocument();
+    EXPECT_NE(Refusal("look_at_building", {}).find("no building"), std::string::npos) << "one step for undo";
+}
+#endif
+
 TEST_F(DesktopAssistantFilesTest, AnAssistantMakesADrawing) {
     Answer("add_feature", kBox);
     EXPECT_NE(Refusal("make_drawing", {}).find("save_document"), std::string::npos);

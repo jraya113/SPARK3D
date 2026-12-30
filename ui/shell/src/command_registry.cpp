@@ -315,6 +315,27 @@ void CommandRegistry::RegisterDefaults() {
         {"cam.simulate", "Simulate Program", "simulate-program", "", false, false, InRibbonOnly},
         {"cam.save", "Save Program", "save-program", "", false, false, InRibbonOnly},
 
+        // Buildings
+        {"bim.new", "New Building", "building", "", false, false, InRibbonOnly},
+        {"bim.open", "Open Building", "open-building", "", false, false, InRibbonOnly},
+        {"bim.save", "Save Building As", "save-building", "", false, false, InRibbonOnly},
+        {"bim.level", "Level", "building-level", "", false, false, InRibbonOnly},
+        {"bim.wall", "Wall", "building-wall", "", false, false, InRibbonOnly},
+        {"bim.opening", "Door or Window", "building-opening", "", false, false, InRibbonOnly},
+        {"bim.floor", "Floor, Roof or Room", "building-floor", "", false, false, InRibbonOnly},
+        {"bim.column", "Columns", "building-column", "", false, false, InRibbonOnly},
+        {"bim.beam", "Beam", "building-beam", "", false, false, InRibbonOnly},
+        {"bim.stair", "Stair", "building-stair", "", false, false, InRibbonOnly},
+        {"bim.duct", "Duct or Pipe", "building-duct", "", false, false, InRibbonOnly},
+        {"bim.edit", "Edit Part of Building", "edit-feature", "", false, false, InRibbonOnly},
+        {"bim.copy", "Copy Part of Building", "copy-object", "", false, false, InRibbonOnly},
+        {"bim.delete", "Delete Part of Building", "delete", "", false, false, InRibbonOnly},
+        {"bim.show", "Show Parts of Building", "building-show", "", false, false, InRibbonOnly},
+        {"bim.collisions", "Collisions", "building-collisions", "", false, false, InRibbonOnly},
+        {"bim.schedules", "Schedules", "building-schedules", "", false, false, InRibbonOnly},
+        {"bim.check", "Check Building", "building-check", "", false, false, InRibbonOnly},
+        {"bim.stress", "Stress in Building", "building-stress", "", false, false, InRibbonOnly},
+
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},
         {"sketch.circle", "Circle", "circle", "C", true, false, InSketchOnly},

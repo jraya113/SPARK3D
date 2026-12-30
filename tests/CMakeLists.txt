@@ -757,6 +757,7 @@ if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
         actor_cut_tests.cpp
         camera_tests.cpp
+        colored_parts_tests.cpp
         many_bodies_tests.cpp
         model_scene_select_tests.cpp
         model_scene_tests.cpp
@@ -970,6 +971,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_library_tests.cpp
         desktop_mold_tests.cpp
         desktop_smart_edit_tests.cpp
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_tests.cpp>
         desktop_machining_tests.cpp
         desktop_press_pull_tests.cpp
         desktop_rocket_tests.cpp
@@ -985,11 +987,13 @@ if(TARGET spark3d::ui_desktop)
         viewport_select_tests.cpp
     )
     target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:SPARK3D_HAS_BUILDINGS=1>
         SPARK3D_ROCKET_DATA="${PROJECT_SOURCE_DIR}/ui/desktop/data"
         $<$<TARGET_EXISTS:spark3d::rocket_flight>:SPARK3D_HAS_ROCKET_FLIGHT=1>)
     target_link_libraries(spark3d_desktop_workspace_tests
         PRIVATE
             spark3d_compile_options
+            $<TARGET_NAME_IF_EXISTS:spark3d::bim>
             spark3d::machining
             spark3d::rocketry
             $<TARGET_NAME_IF_EXISTS:spark3d::rocket_flight>
@@ -1305,4 +1309,8 @@ if(TARGET spark3d::pdm AND TARGET spark3d::ui_vault AND TARGET spark3d::ui_table
     gtest_discover_tests(spark3d_vault_viewer_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ${_spark3d_qml_test_properties}
     )
+endif()
+
+if(TARGET spark3d::bim)
+    add_subdirectory(bim)
 endif()

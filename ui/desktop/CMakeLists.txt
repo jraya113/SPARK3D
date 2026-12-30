@@ -338,6 +338,8 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::electronics
         spark3d::process
     PRIVATE
+        $<TARGET_NAME_IF_EXISTS:spark3d::bim>
+        $<TARGET_NAME_IF_EXISTS:spark3d::bim_engines>
         spark3d::machining
     PUBLIC
         Qt6::Core
@@ -469,6 +471,22 @@ endif()
 if(TARGET spark3d::pdm_vault) # A vault in Google Drive
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_DRIVE_VAULT=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm_vault)
+endif()
+
+# The Building tab
+if(TARGET spark3d::bim_engines)
+    set_source_files_properties(src/assistant_files.cpp src/desktop_workspace.cpp src/document_commands.cpp src/ribbon_tabs.cpp
+        PROPERTIES COMPILE_DEFINITIONS SPARK3D_HAS_BUILDINGS=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/building_controller.cpp
+        src/building_controller.hpp
+        src/building_forms.cpp
+        src/building_forms.hpp
+        src/building_panel.cpp
+        src/building_panel.hpp
+        src/building_results.cpp
+        src/building_tools.cpp
+    )
 endif()
 
 if(TARGET spark3d::io)

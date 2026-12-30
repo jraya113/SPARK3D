@@ -24,6 +24,9 @@
 #include "plugin_controller.hpp"
 #endif
 #endif
+#ifdef SPARK3D_HAS_BUILDINGS
+#include "building_controller.hpp"
+#endif
 
 #include <QApplication>
 #include <QComboBox>
@@ -139,6 +142,9 @@ void DesktopWorkspace::BuildRibbon() {
     BuildPresentationTab();
     BuildEnvironmentsTab();
     new MachiningController(*this);
+#ifdef SPARK3D_HAS_BUILDINGS
+    new BuildingController(*this);
+#endif
 #ifdef SPARK3D_HAS_PLUGINS
     new PluginController(*this);
 #endif

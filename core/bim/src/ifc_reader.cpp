@@ -1,0 +1,574 @@
+#include "ifc_file.hpp"
+#include "ifc_shapes.hpp"
+#include "spark3d/bim/element_shape.hpp"
+
+#include "spark3d/bim/plain_text.hpp"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <map>
+#include <numbers>
+#include <set>
+#include <sstream>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
+namespace spark3d::bim {
+
+namespace {
+
+using Properties = std::map<std::string, std::string>;
+constexpr int kDeepest = 16; // Parts in parts, or storeys in buildings
+
+/// The kinds of object that the model knows. Every other object becomes a generic one.
+const std::map<std::string_view, IfcElementType>& KnownTypes() {
+    using enum IfcElementType;
+    static const std::map<std::string_view, IfcElementType> types{
+        {"IFCWALL", Wall},           {"IFCWALLSTANDARDCASE", Wall},     {"IFCWALLELEMENTEDCASE", Wall}, {"IFCCURTAINWALL", Wall},
+        {"IFCSLAB", Slab},           {"IFCSLABSTANDARDCASE", Slab},     {"IFCSLABELEMENTEDCASE", Slab}, {"IFCCOLUMN", Column},
+        {"IFCCOLUMNSTANDARDCASE", Column}, {"IFCBEAM", Beam},           {"IFCBEAMSTANDARDCASE", Beam},  {"IFCMEMBER", Beam},
+        {"IFCMEMBERSTANDARDCASE", Beam},   {"IFCFOOTING", Footing},     {"IFCPILE", Footing},           {"IFCDOOR", Door},
+        {"IFCDOORSTANDARDCASE", Door},     {"IFCWINDOW", Window},       {"IFCWINDOWSTANDARDCASE", Window}, {"IFCROOF", Roof},
+        {"IFCSTAIR", Stair},         {"IFCSTAIRFLIGHT", Stair},         {"IFCDUCTSEGMENT", Duct},       {"IFCDUCTFITTING", Duct},
+        {"IFCPIPESEGMENT", Pipe},    {"IFCPIPEFITTING", Pipe},          {"IFCSPACE", Space},            {"IFCBUILDINGELEMENTPROXY", Generic},
+    };
+    return types;
+}
+
+IfcElementType TypeFor(std::string_view entity) {
+    const auto found = KnownTypes().find(entity);
+    return found == KnownTypes().end() ? IfcElementType::Generic : found->second;
+}
+
+/// Not an object of the building, although it is in a storey
+bool IsNoElement(std::string_view entity) {
+    static const std::set<std::string_view> others{"", "IFCGRID", "IFCANNOTATION", "IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE",
+                                                   "IFCVIRTUALELEMENT", "IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY"};
+    return others.contains(entity);
+}
+
+IfcDiscipline DisciplineFor(std::string_view entity, IfcElementType type) {
+    switch (type) {
+    case IfcElementType::Column:
+    case IfcElementType::Beam:
+    case IfcElementType::Footing:
+        return IfcDiscipline::Structure;
+    case IfcElementType::Duct:
+    case IfcElementType::Pipe:
+        return IfcDiscipline::MEP;
+    default:
+        break;
+    }
+    for (const std::string_view start : {"IFCFLOW", "IFCDUCT", "IFCPIPE", "IFCCABLE", "IFCPUMP", "IFCFAN", "IFCVALVE", "IFCAIR", "IFCSANITARY",
+                                         "IFCBOILER", "IFCCHILLER", "IFCLIGHTFIXTURE", "IFCOUTLET", "IFCDISTRIBUTION", "IFCENERGY"}) {
+        if (entity.starts_with(start)) {
+            return IfcDiscipline::MEP;
+        }
+    }
+    return IfcDiscipline::Architecture;
+}
+
+std::string TextOf(const StepValue& value) {
+    switch (value.kind) {
+    case StepValue::Kind::Number: {
+        std::array<char, 40> buffer{};
+        const auto [end, error] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value.number);
+        return std::string(buffer.data(), error == std::errc{} ? end : buffer.data());
+    }
+    case StepValue::Kind::Text:
+        return value.text;
+    case StepValue::Kind::Word:
+        return value.text == "T" ? "true" : value.text == "F" ? "false" : value.text;
+    case StepValue::Kind::List: {
+        std::string out;
+        for (const auto& item : value.items) {
+            out += (out.empty() ? "" : ", ") + TextOf(item);
+        }
+        return out;
+    }
+    default:
+        return {};
+    }
+}
+
+double ToNumber(const std::string& text, double instead) {
+    double value = 0.0;
+    return ReadNumber(text.data(), text.data() + text.size(), value) && std::isfinite(value) ? value : instead;
+}
+
+std::string Take(const Properties& from, const std::string& key) {
+    const auto found = from.find(key);
+    return found == from.end() ? std::string{} : found->second;
+}
+
+int IdAt(const std::vector<StepValue>& values, std::size_t index) {
+    return index < values.size() ? values[index].id : 0;
+}
+
+const std::vector<StepValue>& ListAt(const std::vector<StepValue>& values, std::size_t index) {
+    static const std::vector<StepValue> none;
+    return index < values.size() ? values[index].items : none;
+}
+
+/// True when the element would look the same without a shape of its own
+bool LooksTheSame(const IfcElement& element) {
+    IfcElement plain = element;
+    plain.shape = nullptr;
+    const double box = element.bounds.Volume();
+    if (std::abs(SolidVolume(element) - box) <= 1e-6 * box) {
+        return IsPlainBox(plain);
+    }
+    IfcElement drawn = plain;
+    SetShape(drawn, ShapeOf(plain));
+    return drawn.shape->triangles.size() == element.shape->triangles.size() &&
+           std::abs(SolidVolume(drawn) - SolidVolume(element)) <= 1e-6 * box;
+}
+
+class Reader {
+public:
+    explicit Reader(const StepFile& step) : step_(step), shapes_(step) {}
+
+    IfcDocument Run() {
+        ReadProject();
+        ReadRelations();
+        for (const int id : step_.Ids()) {
+            const auto entity = step_.TypeOf(id);
+            if (entity == "IFCBUILDINGSTOREY") {
+                ReadLevel(id);
+            } else if (entity == "IFCGRID") {
+                ReadGrid(id);
+            } else if (IsType(id, entity)) {
+                ReadType(id, entity);
+            } else if (KnownTypes().contains(entity) || (objects_.contains(id) && !IsNoElement(entity))) {
+                found_.push_back(id);
+                names_[id] = NameFor(id, OwnOf(id));
+            }
+        }
+        for (const int id : found_) {
+            if (!IsPartOnly(id)) {
+                ReadElement(id);
+            }
+        }
+        AddNotes();
+        return std::move(document_);
+    }
+
+private:
+    // --- Project, units and relations ---
+
+    void ReadProject() {
+        for (const int id : step_.Ids()) {
+            if (step_.TypeOf(id) != "IFCPROJECT") {
+                continue;
+            }
+            const auto values = step_.ValuesOf(id);
+            if (values.size() > 2 && !values[2].text.empty()) {
+                document_.SetProjectName(values[2].text);
+            }
+            for (const auto& unit : step_.ValueOf(IdAt(values, 8), 0).items) {
+                const std::string kind = step_.ValueOf(unit.id, 1).text;
+                if (kind == "LENGTHUNIT") {
+                    meter_ = UnitSize(unit.id, 0);
+                } else if (kind == "PLANEANGLEUNIT") {
+                    radian_ = UnitSize(unit.id, 0);
+                }
+            }
+            break;
+        }
+        shapes_.SetAngleUnit(radian_);
+    }
+
+    /// In meters or radians
+    double UnitSize(int id, int depth) const {
+        const auto values = step_.ValuesOf(id);
+        if (step_.TypeOf(id) == "IFCSIUNIT" && values.size() > 2) {
+            static const std::map<std::string_view, double> prefixes{
+                {"KILO", 1e3}, {"HECTO", 1e2}, {"DECA", 1e1}, {"DECI", 1e-1}, {"CENTI", 1e-2}, {"MILLI", 1e-3}, {"MICRO", 1e-6}};
+            const auto found = prefixes.find(values[2].text);
+            return found == prefixes.end() ? 1.0 : found->second;
+        }
+        if (step_.TypeOf(id).starts_with("IFCCONVERSIONBASEDUNIT") && depth < kDeepest) {
+            const auto measure = step_.ValuesOf(IdAt(values, 3)); // Value, Unit
+            if (measure.size() > 1 && measure[0].number > 0.0) {
+                return measure[0].number * UnitSize(measure[1].id, depth + 1);
+            }
+        }
+        return 1.0;
+    }
+
+    void ReadRelations() {
+        for (const int id : step_.Ids()) {
+            const auto entity = step_.TypeOf(id);
+            if (!entity.starts_with("IFCREL")) {
+                continue;
+            }
+            const auto values = step_.ValuesOf(id);
+            const int one = IdAt(values, 4);
+            const int other = IdAt(values, 5);
+            if (entity == "IFCRELAGGREGATES" || entity == "IFCRELNESTS") {
+                for (const auto& part : ListAt(values, 5)) {
+                    whole_[part.id] = one;
+                    parts_[one].push_back(part.id);
+                    objects_.insert(part.id);
+                }
+            } else if (entity == "IFCRELVOIDSELEMENT") {
+                hostOf_[other] = one; // Opening to wall
+            } else if (entity == "IFCRELFILLSELEMENT") {
+                openingOf_[other] = one;
+            } else {
+                for (const auto& object : ListAt(values, 4)) {
+                    if (entity == "IFCRELCONTAINEDINSPATIALSTRUCTURE") {
+                        placeOf_[object.id] = other;
+                        objects_.insert(object.id);
+                    } else if (entity == "IFCRELDEFINESBYTYPE") {
+                        typeOf_[object.id] = other;
+                        usedTypes_.insert(other);
+                    } else if (entity == "IFCRELASSOCIATESMATERIAL") {
+                        materialOf_[object.id] = other;
+                    } else if (entity == "IFCRELDEFINESBYPROPERTIES") {
+                        AddSets(object.id, values.size() > 5 ? values[5] : StepValue{});
+                    }
+                }
+            }
+        }
+    }
+
+    /// One set of properties, or a list of them
+    void AddSets(int object, const StepValue& sets) {
+        if (sets.id != 0) {
+            setsOf_[object].push_back(sets.id);
+        }
+        for (const auto& set : sets.items) {
+            setsOf_[object].push_back(set.id);
+        }
+    }
+
+    static int Find(const std::unordered_map<int, int>& from, int id) {
+        const auto found = from.find(id);
+        return found == from.end() ? 0 : found->second;
+    }
+
+    // --- Properties, names and materials ---
+
+    /// Fills `own` with what SPARK3D noted itself, and `other` with all other properties
+    void ReadSets(const std::vector<int>& sets, Properties& own, Properties* other) const {
+        for (const int id : sets) {
+            if (step_.TypeOf(id) != "IFCPROPERTYSET") {
+                continue;
+            }
+            const auto values = step_.ValuesOf(id);
+            const std::string set = values.size() > 2 ? values[2].text : "";
+            const bool ours = set == kOwnSet || set == "SPARK3D_Host";
+            for (const auto& reference : ListAt(values, 4)) {
+                const auto entity = step_.TypeOf(reference.id);
+                if (entity != "IFCPROPERTYSINGLEVALUE" && entity != "IFCPROPERTYENUMERATEDVALUE") {
+                    continue;
+                }
+                const auto property = step_.ValuesOf(reference.id); // Name, Description, Value
+                const std::string value = property.size() > 2 ? TextOf(property[2]) : "";
+                if (value.empty()) {
+                    continue;
+                }
+                if (ours) {
+                    own[property[0].text] = value;
+                } else if (other != nullptr) {
+                    const auto [place, added] = other->emplace(property[0].text, value);
+                    if (!added && place->second != value) {
+                        (*other)[set + "." + property[0].text] = value;
+                    }
+                }
+            }
+        }
+    }
+
+    Properties OwnOf(int object, Properties* other = nullptr) const {
+        Properties own;
+        if (const auto sets = setsOf_.find(object); sets != setsOf_.end()) {
+            ReadSets(sets->second, own, other);
+        }
+        return own;
+    }
+
+    /// The ID for the model. No two objects get the same one.
+    std::string NameFor(int id, const Properties& own) {
+        std::string name = Take(own, "Id");
+        if (name.empty()) {
+            name = step_.ValueOf(id, 0).text;
+        }
+        if (name.empty()) {
+            name = "Object_" + std::to_string(id);
+        }
+        std::string unique = name;
+        for (int i = 2; !taken_.insert(unique).second; ++i) {
+            unique = name + "_" + std::to_string(i);
+        }
+        return unique;
+    }
+
+    std::string NameOf(int id) const {
+        const auto found = names_.find(id);
+        return found == names_.end() ? std::string{} : found->second;
+    }
+
+    /// The names of the materials below this one, each once
+    void AddMaterials(int id, std::vector<std::string>& names, int depth) const {
+        const auto entity = step_.TypeOf(id);
+        if (depth > 5 || !entity.starts_with("IFCMATERIAL")) {
+            return;
+        }
+        const auto values = step_.ValuesOf(id);
+        if (entity == "IFCMATERIAL") {
+            const std::string name = values.empty() ? "" : values[0].text;
+            if (!name.empty() && std::find(names.begin(), names.end(), name) == names.end()) {
+                names.push_back(name);
+            }
+            return;
+        }
+        for (const auto& value : values) {
+            AddMaterials(value.id, names, depth + 1);
+            for (const auto& item : value.items) {
+                AddMaterials(item.id, names, depth + 1);
+            }
+        }
+    }
+
+    std::string MaterialOf(int object) const {
+        std::vector<std::string> names;
+        AddMaterials(Find(materialOf_, object), names, 0);
+        std::string out;
+        for (const auto& name : names) {
+            out += (out.empty() ? "" : " + ") + name;
+        }
+        return out;
+    }
+
+    // --- Levels, grids and types ---
+
+    void ReadLevel(int id) {
+        const auto values = step_.ValuesOf(id);
+        IfcLevel level;
+        level.globalId = NameFor(id, OwnOf(id));
+        level.name = values.size() > 2 ? values[2].text : "";
+        if (values.size() > 9 && values[9].IsNumber()) {
+            level.elevationMeters = values[9].number * meter_;
+        } else {
+            level.elevationMeters = shapes_.PlacementOf(IdAt(values, 5)).origin.z * meter_;
+        }
+        names_[id] = level.globalId;
+        levels_.insert(id);
+        document_.AddLevel(level);
+    }
+
+    void ReadGrid(int id) {
+        const auto values = step_.ValuesOf(id);
+        const Frame frame = shapes_.PlacementOf(IdAt(values, 5));
+        const auto place = [&](const Vec3& p) {
+            const Vec3 moved = frame.Point(p);
+            return Vec3{moved.x * meter_, moved.y * meter_, moved.z * meter_};
+        };
+        for (std::size_t direction = 7; direction <= 9; ++direction) {
+            for (const auto& axis : ListAt(values, direction)) {
+                const auto parts = step_.ValuesOf(axis.id); // Label, Curve
+                const auto curve = shapes_.CurveOf(IdAt(parts, 1));
+                if (curve.size() >= 2 && !parts[0].text.empty()) {
+                    document_.AddGridLine({parts[0].text, place(curve.front()), place(curve.back())});
+                }
+            }
+        }
+    }
+
+    /// The object that the type is for, such as IFCWALL for IFCWALLTYPE
+    static std::string_view ObjectOf(std::string_view type) {
+        for (const std::string_view end : {"TYPE", "STYLE"}) {
+            if (type.ends_with(end)) {
+                return type.substr(0, type.size() - end.size());
+            }
+        }
+        return {};
+    }
+
+    bool IsType(int id, std::string_view entity) const {
+        return usedTypes_.contains(id) || KnownTypes().contains(ObjectOf(entity));
+    }
+
+    void ReadType(int id, std::string_view entity) {
+        const auto values = step_.ValuesOf(id);
+        std::vector<int> sets;
+        for (const auto& set : ListAt(values, 5)) {
+            sets.push_back(set.id);
+        }
+        Properties other;
+        Properties own;
+        ReadSets(sets, own, &other);
+        IfcFamilyType type;
+        type.typeId = NameFor(id, own);
+        type.category = TypeFor(ObjectOf(entity));
+        const std::string name = values.size() > 2 ? values[2].text : "";
+        const auto colon = name.find(':');
+        type.familyName = own.contains("Family") ? own["Family"] : name.substr(0, colon);
+        type.typeName = own.contains("Type") ? own["Type"] : colon == std::string::npos ? "" : name.substr(colon + 1);
+        type.materialName = own.contains("Material") ? own["Material"] : MaterialOf(id);
+        type.fireRating = own.contains("FireRating") ? own["FireRating"] : Take(other, "FireRating");
+        type.defaultWidthOrThicknessM = ToNumber(Take(own, "Width"), type.defaultWidthOrThicknessM);
+        type.defaultHeightOrDepthM = ToNumber(Take(own, "Height"), type.defaultHeightOrDepthM);
+        type.unitCostPerM3 = ToNumber(Take(own, "CostPerM3"), 0.0);
+        type.thermalRValue = ToNumber(Take(own, "ThermalRValue"), 0.0);
+        names_[id] = type.typeId;
+        document_.AddFamilyType(type);
+    }
+
+    // --- Elements ---
+
+    /// True for a part of an object that has no shape itself, such as a flight of a stair. The object takes its shape.
+    bool IsPartOnly(int id) const {
+        const int whole = Find(whole_, id);
+        return names_.contains(whole) && !levels_.contains(whole) && step_.TypeOf(whole) != "IFCSPACE" && step_.ValueOf(whole, 6).id == 0;
+    }
+
+    std::string LevelOf(int id) const {
+        for (int i = 0; i < kDeepest && id != 0; ++i) {
+            if (levels_.contains(id)) {
+                return NameOf(id);
+            }
+            int next = Find(placeOf_, id);
+            next = next != 0 ? next : Find(whole_, id);
+            id = next != 0 ? next : Find(hostOf_, Find(openingOf_, id));
+        }
+        return {};
+    }
+
+    /// Adds the shape of the object and of its parts, in meters
+    void AddShape(int id, ElementMesh& mesh, int depth) {
+        const auto values = step_.ValuesOf(id);
+        if (const int shape = IdAt(values, 6); shape != 0) {
+            const Frame frame = shapes_.PlacementOf(IdAt(values, 5));
+            const ElementMesh read = shapes_.MeshOf(shape);
+            const auto first = static_cast<std::uint32_t>(mesh.points.size());
+            for (const auto& p : read.points) {
+                const Vec3 moved = frame.Point(p);
+                mesh.points.push_back({moved.x * meter_, moved.y * meter_, moved.z * meter_});
+            }
+            for (const auto& t : read.triangles) {
+                mesh.triangles.push_back({first + t[0], first + t[1], first + t[2]});
+            }
+            return;
+        }
+        if (const auto parts = parts_.find(id); parts != parts_.end() && depth < kDeepest) {
+            for (const int part : parts->second) {
+                if (names_.contains(part)) {
+                    AddShape(part, mesh, depth + 1);
+                }
+            }
+        }
+    }
+
+    void ReadElement(int id) {
+        const auto entity = step_.TypeOf(id);
+        const auto values = step_.ValuesOf(id);
+        IfcElement element;
+        const Properties own = OwnOf(id, &element.properties);
+        element.globalId = names_[id];
+        element.type = TypeFor(entity);
+        element.name = values.size() > 2 ? values[2].text : "";
+        if (element.type == IfcElementType::Space && values.size() > 7 && !values[7].text.empty()) {
+            element.name = values[7].text;
+        }
+        const std::string discipline = Take(own, "Discipline");
+        element.discipline = DisciplineFor(entity, element.type);
+        for (const auto known : {IfcDiscipline::Architecture, IfcDiscipline::Structure, IfcDiscipline::MEP, IfcDiscipline::Site}) {
+            if (discipline == ToDisciplineLabel(known)) {
+                element.discipline = known;
+            }
+        }
+        element.phase = ParsePhaseLabel(Take(own, "Phase"));
+        element.levelGlobalId = LevelOf(id);
+        if (element.levelGlobalId.empty()) {
+            element.levelGlobalId = Take(own, "Level");
+        }
+        element.hostGlobalId = NameOf(Find(hostOf_, Find(openingOf_, id)));
+        if (element.hostGlobalId.empty()) {
+            element.hostGlobalId = Take(own, "Host");
+        }
+        const int type = Find(typeOf_, id);
+        element.familyTypeId = type != 0 ? NameOf(type) : Take(own, "FamilyType");
+        element.materialName = MaterialOf(id);
+        if (element.materialName.empty()) {
+            element.materialName = own.contains("Material") ? Take(own, "Material") : MaterialOf(type);
+        }
+        PutShape(id, own, IdAt(values, 5), element);
+        document_.AddElement(element);
+    }
+
+    void PutShape(int id, const Properties& own, int placement, IfcElement& element) {
+        ElementMesh mesh;
+        AddShape(id, mesh, 0);
+        if (!mesh.triangles.empty()) {
+            SetShape(element, std::move(mesh));
+            if (LooksTheSame(element)) {
+                element.shape = nullptr;
+            }
+            return;
+        }
+        std::istringstream bounds(Take(own, "Bounds"));
+        Aabb3 box;
+        if (bounds >> box.min.x >> box.min.y >> box.min.z >> box.max.x >> box.max.y >> box.max.z) {
+            element.bounds = box;
+            return;
+        }
+        ++withoutShape_;
+        const Vec3 at = shapes_.PlacementOf(placement).origin;
+        element.bounds.min = {at.x * meter_, at.y * meter_, at.z * meter_};
+        element.bounds.max = element.bounds.min;
+    }
+
+    void AddNotes() {
+        if (!shapes_.LeftOut().empty()) {
+            std::string kinds;
+            for (const auto& [kind, count] : shapes_.LeftOut()) {
+                kinds += (kinds.empty() ? "" : ", ") + (kind.empty() ? "unknown" : kind) + " (" + std::to_string(count) + ")";
+            }
+            document_.AddImportNote("Some shapes were left out, because SPARK3D can't read their kind yet: " + kinds + ".");
+        }
+        if (shapes_.NotCut() > 0) {
+            document_.AddImportNote("Shapes that are shown without the parts cut off them: " + std::to_string(shapes_.NotCut()) + ".");
+        }
+        if (withoutShape_ > 0) {
+            document_.AddImportNote("Objects without a shape: " + std::to_string(withoutShape_) + ".");
+        }
+    }
+
+    const StepFile& step_;
+    IfcShapes shapes_;
+    IfcDocument document_;
+    double meter_ = 1.0;
+    double radian_ = 1.0;
+    int withoutShape_ = 0;
+    std::vector<int> found_;
+    std::unordered_set<int> objects_;
+    std::unordered_set<int> usedTypes_;
+    std::unordered_set<int> levels_;
+    std::set<std::string> taken_;
+    std::unordered_map<int, std::string> names_;
+    std::unordered_map<int, int> whole_;
+    std::unordered_map<int, int> placeOf_;
+    std::unordered_map<int, int> hostOf_;
+    std::unordered_map<int, int> openingOf_;
+    std::unordered_map<int, int> typeOf_;
+    std::unordered_map<int, int> materialOf_;
+    std::unordered_map<int, std::vector<int>> parts_;
+    std::unordered_map<int, std::vector<int>> setsOf_;
+};
+
+} // namespace
+
+Result<IfcDocument> ReadIfc(const StepFile& step) {
+    if (!step.Schema().starts_with("IFC") && !step.Schema().starts_with("ifc")) {
+        return Result<IfcDocument>::Failure("This STEP file is not an IFC building file.");
+    }
+    return Result<IfcDocument>::Success(Reader(step).Run());
+}
+
+} // namespace spark3d::bim

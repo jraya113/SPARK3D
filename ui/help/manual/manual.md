@@ -2676,6 +2676,10 @@ Opens the [Rocket tab](#rockets) for model rockets.
 
 Opens the [CAM tab](#cam), which makes programs for mills, routers, laser and plasma cutters.
 
+#### Building {#openBuildingTabButton icon=building}
+
+Opens the [Building tab](#building) for walls, floors, stairs and ducts.
+
 #### Finish {#finishEnvironmentButton icon=finish-sketch}
 
 Closes the tab and goes back to the model. Everything in it stays in the document.
@@ -2875,7 +2879,7 @@ print(plate.volume);
 
 #### AI Assistant {#assistantButton icon=assistant}
 
-Lets an AI program on your computer build parts, rebuild imported ones, make drawings, and save and export files.
+Lets an AI program on your computer build parts, rebuild imported ones, plan [buildings](#building), make drawings, and save and export files.
 
 SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude or Google Antigravity. What that program does with your part, and what it costs, is up to its maker.
 
@@ -5440,6 +5444,133 @@ One program becomes one file. For several, choose a folder: each sheet, and each
 - Move more than three axes at once, or turn on a lathe.
 - Measure the part in the machine, or send the program to it. Use the program of your controller for that.
 - Work out feeds and speeds for a material. Ask the maker of the tool.
+
+## Building tab {#building}
+
+The **Building** tab plans a building with levels, walls, doors, windows, floors, roofs, rooms, columns, footings, beams, stairs, ducts and pipes. It exchanges buildings with other programs as IFC.
+
+Open it with [Building](#openBuildingTabButton) in the Environments tab. The **Building** panel lists the levels with their parts. A document holds one building. It is saved with the document, and Undo takes back each change.
+
+The building is drawn beside the bodies of the model but is not made of bodies, so commands such as Fillet or Combine do not work on it.
+
+1. Click **New Building**. Start with empty levels, or with an example.
+2. Add walls, and put doors and windows into them.
+3. Add floors, columns, stairs and ducts.
+4. Click **Collisions** and **Check**.
+5. Click **Save Building As** for the drawings as PDF or for IFC.
+
+### The Building panel {#building-panel}
+
+Click a part in the list or in the 3D view to select it. Clear the check mark of a level to hide it.
+
+#### Edit {#buildingEdit icon=edit-feature}
+
+Changes the selected part or level. A double-click does the same.
+
+#### Copy {#buildingCopy icon=copy-object}
+
+Copies the selected part.
+
+#### Delete {#buildingDelete icon=delete}
+
+Deletes the selected part, with the doors and windows in it. A level must be empty first.
+
+### Start, open and save {#building-files}
+
+#### New Building {#newBuildingButton bim.new icon=building}
+
+Starts a building with as many levels as you want, or with an example. A building that is there already is replaced. Undo brings it back.
+
+#### Open Building {#openBuildingButton bim.open icon=open-building}
+
+Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF or DWG file. SPARK3D says what it could not read.
+
+#### Save Building As {#saveBuildingButton bim.save icon=save-building}
+
+Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, or a 3D model.
+
+The document itself is saved with [Save](#saveButton) as always.
+
+#### Level {#levelButton bim.level icon=building-level}
+
+Adds a level at a height. Parts stand on their level.
+
+### Parts {#building-parts}
+
+#### Wall {#buildingWallButton bim.wall icon=building-wall}
+
+Adds a wall between two points, or a wall along each line of a sketch. So you can draw the plan as a sketch first.
+
+#### Door or Window {#openingButton bim.opening icon=building-opening}
+
+Cuts an opening into a wall and puts a door or a window into it. **From the start of the wall** says where. The opening moves with its wall.
+
+#### Floor, Roof or Room {#floorButton bim.floor icon=building-floor}
+
+Adds a rectangular floor, a flat roof or a room between two corners. Rooms are not solid. They are used for the list of rooms and for checks.
+
+#### Columns {#columnButton bim.column icon=building-column}
+
+Adds one column or a grid of them, or footings.
+
+#### Beam {#buildingBeamButton bim.beam icon=building-beam}
+
+Adds a beam between two points.
+
+#### Stair {#stairButton bim.stair icon=building-stair}
+
+Adds a straight stair from one level to another.
+
+#### Duct or Pipe {#ductButton bim.duct icon=building-duct}
+
+Adds a duct or a pipe between two points at a height above the level.
+
+### Change parts {#building-change}
+
+#### Edit Part {#editBuildingPartButton bim.edit icon=edit-feature}
+
+Changes the place, the size, the name and the material of the selected part.
+
+#### Copy Part {#copyBuildingPartButton bim.copy icon=copy-object}
+
+Copies the selected part to another place or to another level.
+
+#### Delete Part {#deleteBuildingPartButton bim.delete icon=delete}
+
+Deletes the selected part or level.
+
+#### Show {#showBuildingButton bim.show icon=building-show}
+
+Chooses which levels and trades are in the picture, and whether collisions are red.
+
+### Results {#building-results}
+
+#### Collisions {#collisionsButton bim.collisions icon=building-collisions}
+
+Lists ducts and pipes that run through walls, floors, beams and other parts. **Lead It Below** lowers the selected one until it is free.
+
+#### Schedules {#schedulesButton bim.schedules icon=building-schedules}
+
+Lists the material with its volume, the doors and windows, or the rooms with their area.
+
+#### Check {#checkBuildingButton bim.check icon=building-check}
+
+Lists faults in the model, such as doors without a wall, and doors and stairs that are too small.
+
+The sizes are compared with a few rules from the United States (ADA and IBC). Other countries have other rules.
+
+#### Stress {#buildingStressButton bim.stress icon=building-stress}
+
+Calculates stress and bending of the floors, columns, beams and footings with CalculiX.
+
+The loads are their own weight, a load on the floors and a push from the side. All parts count as one block of material. The result is a first estimate.
+
+### What the Building tab cannot do {#building-limits}
+
+- Replace an architect, a structural engineer or a building permit. All checks and calculations are first estimates.
+- Round walls, sloped roofs and turning stairs.
+- Read every shape of an IFC file. Shapes that are turned or swept along a curve are left out, and SPARK3D lists them.
+- Make bodies from the building. Save it as a 3D model and import that instead.
 
 ## Drawing tab {#drawings}
 

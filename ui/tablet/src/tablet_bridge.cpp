@@ -1213,6 +1213,9 @@ void TabletBridge::Picked(const viewport::SelectionInfo& item, double x, double 
     }
     if (item.kind == SelectionKind::None) {
         ClearSelection();
+        if (viewport_ && !twice) {
+            viewport_->ClickColoredPart(x, y);
+        }
         return;
     }
     // The first tap of two may have taken the body out again.

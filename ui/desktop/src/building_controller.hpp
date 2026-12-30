@@ -1,0 +1,110 @@
+#pragma once
+
+#include "building_forms.hpp"
+#include "spark3d/bim/ifc_document.hpp"
+#include "spark3d/services/mcp/mcp_server.hpp"
+#include "spark3d/viewport/viewport_types.hpp"
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+class QDockWidget;
+class QJsonObject;
+
+namespace spark3d::viewport {
+class ViewportWidget;
+}
+
+namespace spark3d::ui::desktop {
+
+class BuildingPanel;
+class DesktopWorkspace;
+class FileLimits;
+
+/// The Building tab. The building is kept in the document, so that each change is one undo step, and it is drawn
+/// beside the bodies. What is hidden belongs to the window and is not saved.
+class BuildingController final : public QObject {
+    Q_OBJECT
+
+public:
+    /// Adds the tab and the panel beside the model. Belongs to the workspace.
+    explicit BuildingController(DesktopWorkspace& workspace);
+    ~BuildingController() override;
+
+    /// Null while the window is still being built.
+    [[nodiscard]] static BuildingController* Of(const DesktopWorkspace& workspace);
+
+    /// Runs a command whose ID begins with "bim."
+    void Run(const std::string& id);
+    [[nodiscard]] int Index() const { return index_; }
+    /// Null when the document has none.
+    [[nodiscard]] const bim::IfcDocument* Building();
+    [[nodiscard]] const std::string& SelectedPart() const { return selected_; }
+    /// A part or a level. Empty selects nothing.
+    void Select(const std::string& id);
+    /// Reads the building of the document again and draws it.
+    void Refresh();
+
+    /// A tool for AI assistants. It runs in the thread of the document.
+    struct Tool {
+        std::string name;
+        std::string description;
+        std::string schema;
+        bool changes = false;
+        std::function<services::mcp::ToolAnswer(const QJsonObject& input)> run;
+    };
+    /// `limits` decides which files they may write.
+    [[nodiscard]] std::vector<Tool> Tools(std::shared_ptr<FileLimits> limits);
+
+private:
+    void BuildTab();
+    void BuildPanel();
+    void ShowPanel();
+    void Read();
+    void Draw();
+    void ShowInView();
+    void ClickedInView(const std::string& id);
+    void BodySelected(const viewport::SelectionInfo& item);
+    bool Store(const bim::IfcDocument& building, const QString& message);
+    [[nodiscard]] BuildingForms Forms();
+    /// The level that new parts go to: the selected one, or that of the selected part
+    [[nodiscard]] std::string LevelInUse() const;
+
+    void New();
+    void Open();
+    void Save();
+    void Add(const std::string& command);
+    void Edit();
+    void Copy();
+    void Delete();
+    void ShowWhat();
+    // These are in building_results.cpp.
+    void ShowCollisions();
+    void ShowChecks();
+    void ShowSchedules();
+    void CalculateStress();
+
+    DesktopWorkspace& workspace_;
+    int index_ = -1;
+    QDockWidget* dock_ = nullptr;
+    BuildingPanel* panel_ = nullptr;
+    QPointer<viewport::ViewportWidget> view_; // That is connected
+    std::string text_;                        // Of the record that building_ was read from
+    bool isShown_ = true;                     // False when the panel and the picture are behind
+    std::optional<bim::IfcDocument> building_;
+    std::shared_ptr<const std::vector<viewport::ColoredPart>> parts_;
+    std::string selected_;
+    std::set<std::string> hiddenLevels_;
+    std::set<bim::IfcDiscipline> hiddenTrades_;
+    bool showsCollisions_ = true;
+};
+
+} // namespace spark3d::ui::desktop
