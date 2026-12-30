@@ -442,6 +442,8 @@ constexpr Place kPlaces[] = {
     {"fluidButton", "", nullptr},
     {"meshSettingsButton", "", nullptr},
     {"localSizeButton", "", nullptr},
+    {"solverLogButton", "", nullptr},
+    {"saveInputButton", "", nullptr},
     {"solveButton", "", nullptr},
     {"showResultsButton", "", nullptr},
     {"animateButton", "", nullptr},
