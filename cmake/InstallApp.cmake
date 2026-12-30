@@ -183,6 +183,7 @@ install(FILES
     "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
     DESTINATION ".")
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/designs" DESTINATION "." PATTERN ".gitattributes" EXCLUDE)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/addon-kit" DESTINATION ".")
 install(FILES "${CMAKE_SOURCE_DIR}/external/libslvs/COPYING.txt"
     DESTINATION "licenses" RENAME "libslvs.txt")
 install(FILES "${CMAKE_SOURCE_DIR}/ui/desktop/data/LICENSE-rocket-parts.txt"

@@ -23,9 +23,11 @@ public:
     };
     /// In the order of their IDs.
     [[nodiscard]] std::vector<Entry> All() const;
-    /// Writes a copy with only the files that the plugin names. One with the same ID is replaced.
+    /// Writes a copy. One with the same ID is replaced. Of a plugin with scripts, only the files that it names are kept.
     [[nodiscard]] kernel::Result<bool> Add(const Plugin& plugin) const;
     [[nodiscard]] kernel::Result<bool> Remove(const std::string& id) const;
+    /// Where the library of this plugin is on this computer.
+    [[nodiscard]] std::filesystem::path LibraryOf(const Plugin& plugin) const;
 
 private:
     std::filesystem::path folder_;

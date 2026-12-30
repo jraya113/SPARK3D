@@ -1,4 +1,4 @@
-// `values` has the answers from the panel, under the names in plugin.json.
+// `values` has the answers from the panel, under the names in addon.json.
 const { face, count, circle, hole, through, depth } = values;
 if (face.kind !== "plane") throw new Error("Select a flat face");
 if (count > 1 && circle * Math.sin(Math.PI / count) <= hole) throw new Error("The holes overlap. Take fewer or smaller ones, or a larger circle");

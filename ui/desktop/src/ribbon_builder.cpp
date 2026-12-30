@@ -291,8 +291,8 @@ void RibbonPage::RemoveLastPanel() {
     panels_.pop_back();
 }
 
-void RibbonPage::SetPanels(const std::vector<RibbonGroup>& groups) {
-    while (!panels_.empty()) {
+void RibbonPage::SetPanels(const std::vector<RibbonGroup>& groups, std::size_t kept) {
+    while (panels_.size() > kept) {
         RemoveLastPanel();
     }
     hasOwnPanel_ = false;

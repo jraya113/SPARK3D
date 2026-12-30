@@ -1,10 +1,10 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
     <qresource prefix="/spark3d/plugins">
-        <file alias="hole-circle/plugin.json">hole-circle/plugin.json</file>
+        <file alias="hole-circle/addon.json">hole-circle/addon.json</file>
         <file alias="hole-circle/holes.js">hole-circle/holes.js</file>
         <file alias="hole-circle/holes.png">hole-circle/holes.png</file>
-        <file alias="divided-tray/plugin.json">divided-tray/plugin.json</file>
+        <file alias="divided-tray/addon.json">divided-tray/addon.json</file>
         <file alias="divided-tray/tray.js">divided-tray/tray.js</file>
         <file alias="divided-tray/tray.png">divided-tray/tray.png</file>
     </qresource>

@@ -8,7 +8,7 @@ namespace spark3d::ui::desktop {
 
 class PluginController;
 
-/// The tools with which assistants use the plugins that the person has switched on. They cannot add one or switch one on.
+/// The tools with which assistants use the add-ons that the person has switched on, except those with a library. They cannot add one or switch one on.
 [[nodiscard]] std::vector<services::mcp::ExtraTool> PluginTools(PluginController& plugins, const AssistantConnection::Host& host);
 
 } // namespace spark3d::ui::desktop

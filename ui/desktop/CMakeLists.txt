@@ -355,6 +355,11 @@ if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_PLUGINS=1)
     target_sources(spark3d_ui_desktop PRIVATE
         plugins/plugin_samples.qrc
+        src/addon_edit.cpp
+        src/addon_edit.hpp
+        src/addon_functions.cpp
+        src/addon_host.cpp
+        src/addon_host.hpp
         src/plugin_controller.cpp
         src/plugin_controller.hpp
         src/plugin_panel.cpp
