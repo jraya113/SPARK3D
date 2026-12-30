@@ -99,6 +99,7 @@ add_library(spark3d_bim STATIC
     src/engineering_advanced.cpp
     src/export_formats.cpp
     src/family_editor.cpp
+    src/form_text.cpp
     src/gltf_exporter.cpp
     src/mesh_reports.cpp
     src/mep_routing.cpp
