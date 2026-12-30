@@ -1,5 +1,6 @@
 #include "spark3d/bim/engineering_checks.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_amounts.hpp"
 
 #include "spark3d/bim/plain_text.hpp"
 
@@ -55,7 +56,7 @@ std::string BimEngineeringTools::ExportDoorWindowScheduleCsv(const IfcDocument& 
     for (const auto& el : doc.Elements()) {
         if (el.type != IfcElementType::Door && el.type != IfcElementType::Window) continue;
         const auto lvl = doc.FindLevel(el.levelGlobalId);
-        const double width = std::max(el.bounds.SizeX(), el.bounds.SizeY());
+        const double width = PlanSizeOf(el).length;
         out << CsvEscape(el.globalId) << ','
             << CsvEscape(ToIfcEntityName(el.type)) << ','
             << CsvEscape(el.name) << ','
@@ -75,7 +76,7 @@ std::string BimEngineeringTools::ExportRoomAreaScheduleCsv(const IfcDocument& do
     for (const auto& el : doc.Elements()) {
         if (el.type != IfcElementType::Space) continue;
         const auto lvl = doc.FindLevel(el.levelGlobalId);
-        const double area = el.bounds.SizeX() * el.bounds.SizeY();
+        const double area = FootprintArea(el);
         const auto occIt = el.properties.find("Occupancy");
         out << CsvEscape(el.globalId) << ','
             << CsvEscape(el.name) << ','
@@ -92,20 +93,21 @@ std::string BimEngineeringTools::ExportStructuralMemberScheduleCsv(const IfcDocu
     std::ostringstream out;
     out << std::fixed << std::setprecision(3);
     out << "GlobalId,Entity,Name,Level,Material,Length_m,Volume_m3\n";
+    const PartAmounts amounts(doc);
     for (const auto& el : doc.Elements()) {
         if (el.type != IfcElementType::Column && el.type != IfcElementType::Beam &&
             el.type != IfcElementType::Footing) {
             continue;
         }
         const auto lvl = doc.FindLevel(el.levelGlobalId);
-        const double length = std::max({el.bounds.SizeX(), el.bounds.SizeY(), el.bounds.SizeZ()});
+        const double length = std::max(PlanSizeOf(el).length, el.bounds.SizeZ());
         out << CsvEscape(el.globalId) << ','
             << CsvEscape(ToIfcEntityName(el.type)) << ','
             << CsvEscape(el.name) << ','
             << CsvEscape(lvl ? lvl->name : "Unassigned") << ','
             << CsvEscape(el.materialName) << ','
             << length << ','
-            << SolidVolume(el) << '\n';
+            << amounts.VolumeOf(el) << '\n';
     }
     return out.str();
 }
@@ -227,7 +229,7 @@ std::vector<ColumnFootingLoadResult> BimEngineeringTools::CheckColumnFootingLoad
         if (el.type == IfcElementType::Column) cols.push_back(&el);
         else if (el.type == IfcElementType::Footing) ftgs.push_back(&el);
         else if (el.type == IfcElementType::Slab) {
-            totalSlabAreaM2 += std::max(0.0, el.bounds.SizeX()) * std::max(0.0, el.bounds.SizeY());
+            totalSlabAreaM2 += FootprintArea(el);
         }
     }
     std::vector<ColumnFootingLoadResult> results;
@@ -270,10 +272,10 @@ EnvelopeMetrics BimEngineeringTools::ComputeEnvelopeMetrics(
     EnvelopeMetrics m;
     for (const auto& el : doc.Elements()) {
         if (el.type == IfcElementType::Wall) {
-            const double len = std::max(el.bounds.SizeX(), el.bounds.SizeY());
+            const double len = PlanSizeOf(el).length;
             m.grossWallAreaM2 += std::max(0.0, len * el.bounds.SizeZ());
         } else if (el.type == IfcElementType::Window) {
-            const double len = std::max(el.bounds.SizeX(), el.bounds.SizeY());
+            const double len = PlanSizeOf(el).length;
             m.grossWindowAreaM2 += std::max(0.0, len * el.bounds.SizeZ());
         } else if (el.type == IfcElementType::Slab) {
             m.slabDeadLoadKN += SolidVolume(el) * concreteUnitWeightKNPerM3;
@@ -287,7 +289,7 @@ EnvelopeMetrics BimEngineeringTools::ComputeEnvelopeMetrics(
     double slabAreaM2 = 0.0;
     for (const auto& el : doc.Elements()) {
         if (el.type == IfcElementType::Slab) {
-            slabAreaM2 += std::max(0.0, el.bounds.SizeX()) * std::max(0.0, el.bounds.SizeY());
+            slabAreaM2 += FootprintArea(el);
         }
     }
     m.estCoolingLoadBtuHr = slabAreaM2 * 300.0 + m.grossWindowAreaM2 * 450.0;
@@ -366,7 +368,7 @@ std::vector<ColumnAxialCheckResult> BimEngineeringTools::CheckColumnAxial(
     for (const auto& el : doc.Elements()) {
         if (el.type == IfcElementType::Column) cols.push_back(&el);
         else if (el.type == IfcElementType::Slab) {
-            totalSlabArea += std::max(0.0, el.bounds.SizeX()) * std::max(0.0, el.bounds.SizeY());
+            totalSlabArea += FootprintArea(el);
         }
     }
     std::vector<ColumnAxialCheckResult> out;
@@ -454,40 +456,6 @@ FacadeWwrBreakdown BimEngineeringTools::ComputeFacadeWwrBreakdown(const IfcDocum
     return b;
 }
 
-std::vector<EgressCheckResult> BimEngineeringTools::CheckEgressDistances(
-    const IfcDocument& doc,
-    double maxAllowedM) {
-    std::vector<const IfcElement*> doors;
-    std::vector<const IfcElement*> spaces;
-    for (const auto& el : doc.Elements()) {
-        if (el.type == IfcElementType::Door) doors.push_back(&el);
-        else if (el.type == IfcElementType::Space) spaces.push_back(&el);
-    }
-    std::vector<EgressCheckResult> out;
-    for (const auto* sp : spaces) {
-        const auto sc = sp->bounds.Center();
-        double bestDist = 1e9;
-        std::string bestDoor = "NONE";
-        for (const auto* dr : doors) {
-            const auto dc = dr->bounds.Center();
-            const double d = std::hypot(dc.x - sc.x, dc.y - sc.y);
-            if (d < bestDist) {
-                bestDist = d;
-                bestDoor = dr->globalId;
-            }
-        }
-        EgressCheckResult r;
-        r.spaceGlobalId = sp->globalId;
-        r.spaceName = sp->name;
-        r.nearestDoorId = bestDoor;
-        r.travelDistanceM = doors.empty() ? 999.0 : bestDist;
-        r.maxAllowedM = maxAllowedM;
-        r.pass = (!doors.empty() && r.travelDistanceM <= maxAllowedM);
-        out.push_back(std::move(r));
-    }
-    return out;
-}
-
 PipeSizingResult BimEngineeringTools::ComputePipeSizing(const IfcDocument& doc) {
     PipeSizingResult p;
     for (const auto& el : doc.Elements()) {
@@ -518,7 +486,7 @@ std::vector<DaylightWfrResult> BimEngineeringTools::CheckDaylightWfr(
         for (const auto& el : doc.Elements()) {
             if (el.levelGlobalId != lvl.globalId) continue;
             if (el.type == IfcElementType::Slab) {
-                floorArea += std::max(0.0, el.bounds.SizeX()) * std::max(0.0, el.bounds.SizeY());
+                floorArea += FootprintArea(el);
             } else if (el.type == IfcElementType::Window) {
                 const double w = std::max(el.bounds.SizeX(), el.bounds.SizeY());
                 glazingArea += std::max(0.0, w * el.bounds.SizeZ());

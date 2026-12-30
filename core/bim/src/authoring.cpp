@@ -1,5 +1,6 @@
 #include "spark3d/bim/authoring.hpp"
 
+#include "default_types.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/element_shape.hpp"
 
@@ -75,7 +76,7 @@ Result<std::string> BimAuthoring::AddWallBetween(
     }
 
     IfcElement wall{globalId, name, IfcElementType::Wall, IfcDiscipline::Architecture,
-                    levelGlobalId, "", material, "WT-CMU200", BimPhase::NewConstruction, bb, {}};
+                    levelGlobalId, "", material, TypeFor(doc, IfcElementType::Wall, material, thicknessM, heightM), BimPhase::NewConstruction, bb, {}};
     SlantAlong(wall, startXY, endXY, thicknessM);
     doc.AddElement(wall);
     return Result<std::string>::Success(globalId);
@@ -129,7 +130,7 @@ Result<std::string> BimAuthoring::AddHostedOpening(
 
     doc.AddElement({globalId, name, type, IfcDiscipline::Architecture,
                     wall->levelGlobalId, hostWallGlobalId, material,
-                    (type == IfcElementType::Door ? "DR-SINGLE" : "WN-GLAZED"),
+                    TypeFor(doc, type, material, widthM, heightM),
                     BimPhase::NewConstruction, bb, {}});
     return Result<std::string>::Success(globalId);
 }
@@ -153,7 +154,7 @@ Result<std::string> BimAuthoring::AddSlab(
     Aabb3 bb{{minX, minY, lvl->elevationMeters - thicknessM},
              {maxX, maxY, lvl->elevationMeters}};
     doc.AddElement({globalId, name, IfcElementType::Slab, IfcDiscipline::Structure,
-                    levelGlobalId, "", material, "SL-C30", BimPhase::NewConstruction, bb, {}});
+                    levelGlobalId, "", material, TypeFor(doc, IfcElementType::Slab, material, thicknessM, thicknessM), BimPhase::NewConstruction, bb, {}});
     return Result<std::string>::Success(globalId);
 }
 
@@ -179,7 +180,7 @@ Result<std::string> BimAuthoring::AddStructuralColumn(
     Aabb3 bb{{x - h, y - h, baseLvl->elevationMeters},
              {x + h, y + h, topLvl->elevationMeters}};
     doc.AddElement({globalId, name, IfcElementType::Column, IfcDiscipline::Structure,
-                    baseLevelGlobalId, "", material, "COL-W10X49", BimPhase::NewConstruction, bb, {}});
+                    baseLevelGlobalId, "", material, TypeFor(doc, IfcElementType::Column, material, sectionSizeM, sectionSizeM), BimPhase::NewConstruction, bb, {}});
     return Result<std::string>::Success(globalId);
 }
 
@@ -211,7 +212,7 @@ Result<std::string> BimAuthoring::AddStructuralBeam(
         bb.max = {xMid + widthM * 0.5, std::max(startXY.y, endXY.y), zTop};
     }
     IfcElement beam{globalId, name, IfcElementType::Beam, IfcDiscipline::Structure,
-                    levelGlobalId, "", material, "BM-W14X22", BimPhase::NewConstruction, bb, {}};
+                    levelGlobalId, "", material, TypeFor(doc, IfcElementType::Beam, material, widthM, depthM), BimPhase::NewConstruction, bb, {}};
     SlantAlong(beam, startXY, endXY, widthM);
     doc.AddElement(beam);
     return Result<std::string>::Success(globalId);
@@ -253,7 +254,7 @@ Result<std::vector<std::string>> BimAuthoring::AddMepRun(
                                                             : name + ", part " + std::to_string(i + 1);
         doc.AddElement({segId, segName,
                         type, IfcDiscipline::MEP, levelGlobalId, "", material,
-                        (type == IfcElementType::Duct ? "DT-SUPPLY" : "PP-CHW"),
+                        TypeFor(doc, type, material, widthOrDiaM, heightM),
                         BimPhase::NewConstruction, bb, {}});
         ids.push_back(segId);
     }
@@ -307,7 +308,7 @@ Result<std::string> BimAuthoring::AddStair(
     Aabb3 bb{{minX, minY, base->elevationMeters},
              {minX + runLengthM, minY + widthM, top->elevationMeters}};
     doc.AddElement({globalId, name, IfcElementType::Stair, IfcDiscipline::Architecture,
-                    baseLevelGlobalId, "", material, "STR-MONOLITHIC", BimPhase::NewConstruction, bb,
+                    baseLevelGlobalId, "", material, TypeFor(doc, IfcElementType::Stair, material, widthM, top->elevationMeters - base->elevationMeters), BimPhase::NewConstruction, bb,
                     {{"StepCount", std::to_string(stepCount)},
                      {"TopLevel", topLevelGlobalId}}});
     return Result<std::string>::Success(globalId);
@@ -332,7 +333,7 @@ Result<std::string> BimAuthoring::AddFooting(
     Aabb3 bb{{centerX - sizeX * 0.5, centerY - sizeY * 0.5, lvl->elevationMeters - 0.25 - thicknessM},
              {centerX + sizeX * 0.5, centerY + sizeY * 0.5, lvl->elevationMeters - 0.25}};
     doc.AddElement({globalId, name, IfcElementType::Footing, IfcDiscipline::Structure,
-                    levelGlobalId, "", material, "FT-PAD", BimPhase::NewConstruction, bb,
+                    levelGlobalId, "", material, TypeFor(doc, IfcElementType::Footing, material, sizeX, sizeY), BimPhase::NewConstruction, bb,
                     {{"BearingPSF", "3000"}}});
     return Result<std::string>::Success(globalId);
 }
@@ -356,7 +357,7 @@ Result<std::string> BimAuthoring::AddRoof(
     Aabb3 bb{{minX, minY, lvl->elevationMeters},
              {maxX, maxY, lvl->elevationMeters + thicknessM}};
     doc.AddElement({globalId, name, IfcElementType::Roof, IfcDiscipline::Architecture,
-                    levelGlobalId, "", material, "RF-FLAT", BimPhase::NewConstruction, bb,
+                    levelGlobalId, "", material, TypeFor(doc, IfcElementType::Roof, material, thicknessM, thicknessM), BimPhase::NewConstruction, bb,
                     {{"RValue", "R-30"}}});
     return Result<std::string>::Success(globalId);
 }

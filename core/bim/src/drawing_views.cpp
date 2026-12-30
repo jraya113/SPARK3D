@@ -1,5 +1,7 @@
 #include "drawing_svg.hpp"
 
+#include "spark3d/bim/element_shape.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -79,6 +81,42 @@ void WriteSectionHatchDefs(std::ostringstream& out) {
         << "    <line x1=\"0\" y1=\"8\" x2=\"8\" y2=\"0\" stroke=\"#334155\" stroke-width=\"0.7\"/>\n"
         << "  </pattern>\n";
     out << "</defs>\n";
+}
+
+struct Look {
+    std::string fill;
+    std::string opacity;
+    std::string line;
+    std::string lineWidth;
+};
+
+template <typename Place>
+void WritePart(std::ostringstream& out, const IfcElement& element, const std::vector<Loop>& loops, const Place& place, const Look& look) {
+    if (loops.empty()) {
+        return;
+    }
+    out << "<path id=\"" << EscapeXml(element.globalId) << "\" d=\"" << PathData(loops, place) << "\" fill=\"" << look.fill
+        << "\" fill-opacity=\"" << look.opacity << "\" stroke=\"" << look.line << "\" stroke-width=\"" << look.lineWidth << "\"/>\n";
+}
+
+/// All parts but rooms, so that nearer ones cover those behind them. Doors and windows come after the wall they are in.
+std::vector<const IfcElement*> BackToFront(const IfcDocument& doc, int axis, bool seenFromAbove) {
+    std::vector<const IfcElement*> parts;
+    for (const auto& el : doc.Elements()) {
+        if (el.type != IfcElementType::Space) {
+            parts.push_back(&el);
+        }
+    }
+    const auto front = [&](const IfcElement* el) {
+        const auto& box = el->bounds;
+        return seenFromAbove ? (axis == 0 ? box.max.x : box.max.y) : -(axis == 0 ? box.min.x : box.min.y);
+    };
+    std::stable_sort(parts.begin(), parts.end(), [&](const IfcElement* a, const IfcElement* b) {
+        const double fa = front(a);
+        const double fb = front(b);
+        return fa != fb ? fa < fb : a->hostGlobalId.empty() && !b->hostGlobalId.empty();
+    });
+    return parts;
 }
 
 } // namespace
@@ -199,28 +237,30 @@ Result<std::string> Drawing2DGenerator::GenerateSectionSvg(
             << EscapeXml(FormatLength(spanZ, opt.units, 1)) << "</text>\n";
     }
 
-    // Elements intersected by cut plane (within generous band so structural frame reads clearly)
-    for (const auto& el : doc.Elements()) {
-        if (el.type == IfcElementType::Space) continue;
-        const double c0 = (axis == 'Y') ? el.bounds.min.y : el.bounds.min.x;
-        const double c1 = (axis == 'Y') ? el.bounds.max.y : el.bounds.max.x;
-        if (cutPositionMeters < c0 - 0.5 || cutPositionMeters > c1 + 0.5) continue;
-
-        const double h0 = (axis == 'Y') ? el.bounds.min.x : el.bounds.min.y;
-        const double h1 = (axis == 'Y') ? el.bounds.max.x : el.bounds.max.y;
-        const double x = mapH(h0);
-        const double y = mapZ(el.bounds.max.z);
-        const double w = std::max(2.0, (h1 - h0) * scale);
-        const double h = std::max(2.0, el.bounds.SizeZ() * scale);
-        const bool isClash = opt.showClashes && clashIds.contains(el.globalId);
-        std::string fill = isClash ? "#fca5a5"
-            : (el.discipline == IfcDiscipline::MEP ? "#7dd3fc"
-               : (opt.showMaterialHatching ? (std::string("url(#") + MaterialHatchPatternId(el.materialName) + ")") : "#475569"));
-        const char* stroke = isClash ? "#b91c1c" : "#0f172a";
-
-        out << "<rect id=\"" << EscapeXml(el.globalId) << "\" x=\"" << x << "\" y=\"" << y
-            << "\" width=\"" << w << "\" height=\"" << h
-            << "\" fill=\"" << fill << "\" stroke=\"" << stroke << "\" stroke-width=\"1.4\"/>\n";
+    // What lies behind the cut, from the back to the front, then what is cut
+    const int across = axis == 'Y' ? 1 : 0;
+    const auto onSheet = [&](const Point2& p) { return Point2{mapH(p.x), mapZ(p.y)}; };
+    for (const auto* el : BackToFront(doc, across, axis == 'X')) {
+        const double low = axis == 'Y' ? el->bounds.min.y : el->bounds.min.x;
+        const double high = axis == 'Y' ? el->bounds.max.y : el->bounds.max.x;
+        if (axis == 'Y' ? low >= cutPositionMeters : high <= cutPositionMeters) {
+            WritePart(out, *el, SeenFrom(ShapeOf(*el), across, axis == 'X'), onSheet, {"#f1f5f9", "1.0", "#94a3b8", "0.7"});
+        }
+    }
+    for (const bool hosted : {false, true}) {
+        for (const auto& el : doc.Elements()) {
+            const auto loops = el.type == IfcElementType::Space || el.hostGlobalId.empty() == hosted
+                                   ? std::vector<Loop>{}
+                                   : SectionOf(ShapeOf(el), across, cutPositionMeters);
+            if (loops.empty()) {
+                continue;
+            }
+            const bool isClash = opt.showClashes && clashIds.contains(el.globalId);
+            const std::string fill = isClash ? "#fca5a5"
+                : el.discipline == IfcDiscipline::MEP ? "#7dd3fc"
+                : opt.showMaterialHatching ? std::string("url(#") + MaterialHatchPatternId(el.materialName) + ")" : "#475569";
+            WritePart(out, el, loops, onSheet, {fill, "1.0", isClash ? "#b91c1c" : "#0f172a", "1.4"});
+        }
     }
 
     WriteTitleBlock(out, opt, doc.ProjectName(), std::string("Section ") + axis, scale);
@@ -298,37 +338,10 @@ Result<std::string> Drawing2DGenerator::GenerateElevationSvg(
         << "\" x2=\"" << mapH(maxH) << "\" y2=\"" << gradeY
         << "\" stroke=\"#0f172a\" stroke-width=\"2.5\"/>\n";
 
-    // Painter's sort back-to-front relative to viewer direction
-    std::vector<const IfcElement*> sorted;
-    for (const auto& el : doc.Elements()) {
-        if (el.type == IfcElementType::Space) continue;
-        sorted.push_back(&el);
-    }
-    auto depthKey = [&](const IfcElement* el) {
-        const auto c = el->bounds.Center();
-        switch (direction) {
-        case ElevationDirection::South: return -c.y; // larger y is further back -> draw first
-        case ElevationDirection::North: return c.y;
-        case ElevationDirection::East:  return -c.x;
-        case ElevationDirection::West:  return c.x;
-        default: return -c.y;
-        }
-    };
-    std::sort(sorted.begin(), sorted.end(), [&](const IfcElement* a, const IfcElement* b) {
-        return depthKey(a) < depthKey(b);
-    });
-
-    for (const auto* el : sorted) {
-        const bool alongX = (direction == ElevationDirection::South || direction == ElevationDirection::North);
-        const double h0 = alongX ? el->bounds.min.x : el->bounds.min.y;
-        const double h1 = alongX ? el->bounds.max.x : el->bounds.max.y;
-        const double x0 = mapH(h0);
-        const double x1 = mapH(h1);
-        const double x = std::min(x0, x1);
-        const double w = std::max(1.5, std::abs(x1 - x0));
-        const double y = mapZ(el->bounds.max.z);
-        const double h = std::max(1.5, el->bounds.SizeZ() * scale);
-
+    const int across = direction == ElevationDirection::South || direction == ElevationDirection::North ? 1 : 0;
+    const bool fromAbove = direction == ElevationDirection::North || direction == ElevationDirection::East;
+    const auto onSheet = [&](const Point2& p) { return Point2{mapH(p.x), mapZ(p.y)}; };
+    for (const auto* el : BackToFront(doc, across, fromAbove)) {
         const char* fill = "#e2e8f0";
         const char* opacity = "1.0";
         switch (el->type) {
@@ -345,10 +358,7 @@ Result<std::string> Drawing2DGenerator::GenerateElevationSvg(
         case IfcElementType::Stair:   fill = "#cbd5e1"; break;
         default: break;
         }
-        out << "<rect id=\"" << EscapeXml(el->globalId) << "\" x=\"" << x << "\" y=\"" << y
-            << "\" width=\"" << w << "\" height=\"" << h
-            << "\" fill=\"" << fill << "\" fill-opacity=\"" << opacity
-            << "\" stroke=\"#0f172a\" stroke-width=\"1.0\"/>\n";
+        WritePart(out, *el, SeenFrom(ShapeOf(*el), across, fromAbove), onSheet, {fill, opacity, "#0f172a", "1.0"});
     }
 
     // Structural grid bubbles & overall dimension strings on Elevation
@@ -487,11 +497,7 @@ Result<std::string> Drawing2DGenerator::GenerateRcpSvg(
     for (const auto& el : doc.Elements()) {
         if (el.levelGlobalId != levelGlobalId) continue;
         if (el.type != IfcElementType::Wall && el.type != IfcElementType::Column) continue;
-        const double x = mapX(el.bounds.min.x);
-        const double y = mapY(el.bounds.max.y);
-        const double w = std::max(2.0, el.bounds.SizeX() * scale);
-        const double h = std::max(2.0, el.bounds.SizeY() * scale);
-        out << "<rect x=\"" << x << "\" y=\"" << y << "\" width=\"" << w << "\" height=\"" << h
+        out << "<path d=\"" << PathData(PlanOutline(el, lvl->elevationMeters + 1.2), [&](const Point2& p) { return Point2{mapX(p.x), mapY(p.y)}; })
             << "\" fill=\"#334155\" stroke=\"#0f172a\" stroke-width=\"1.1\"/>\n";
     }
 

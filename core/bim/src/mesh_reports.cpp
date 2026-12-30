@@ -1,5 +1,6 @@
 #include "spark3d/bim/mesh_reports.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim/project_report.hpp"
 
 #include <nlohmann/json.hpp>
@@ -51,6 +52,7 @@ std::string BimMeshReports::ExportSceneAsciiStl(const RenderScene& scene) {
 
 std::string BimMeshReports::ExportElementsJsonl(const IfcDocument& doc) {
     std::ostringstream out;
+    const PartAmounts amounts(doc);
     for (const auto& el : doc.Elements()) {
         json row = {
             {"globalId", el.globalId},
@@ -60,7 +62,7 @@ std::string BimMeshReports::ExportElementsJsonl(const IfcDocument& doc) {
             {"levelId", el.levelGlobalId},
             {"material", el.materialName},
             {"phase", ToPhaseLabel(el.phase)},
-            {"volumeM3", SolidVolume(el)},
+            {"volumeM3", amounts.VolumeOf(el)},
         };
         out << row.dump() << "\n";
     }

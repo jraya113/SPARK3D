@@ -1,40 +1,14 @@
 #include "spark3d/bim/bim_constraints.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_amounts.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <iomanip>
 #include <map>
 #include <sstream>
 
 namespace spark3d::bim {
-
-namespace {
-
-std::string LowerStr(std::string_view s) {
-    std::string out;
-    out.reserve(s.size());
-    for (unsigned char c : s) out.push_back(static_cast<char>(std::tolower(c)));
-    return out;
-}
-
-std::pair<double, double> DensityAndCarbonFactor(const std::string& matName) {
-    const std::string m = LowerStr(matName);
-    if (m.find("steel") != std::string::npos)    return {7850.0, 1.55};  // kg/m3, kgCO2e/kg
-    if (m.find("concrete") != std::string::npos) return {2400.0, 0.13};
-    if (m.find("cmu") != std::string::npos)      return {1900.0, 0.18};
-    if (m.find("brick") != std::string::npos)    return {1800.0, 0.24};
-    if (m.find("aluminum") != std::string::npos) return {2700.0, 6.67};
-    if (m.find("copper") != std::string::npos)   return {8960.0, 3.81};
-    if (m.find("glass") != std::string::npos || m.find("glazing") != std::string::npos)
-                                                 return {2500.0, 1.44};
-    if (m.find("wood") != std::string::npos)     return {600.0,  0.46};
-    if (m.find("air") != std::string::npos)      return {0.0,    0.0};
-    return {1000.0, 0.50};
-}
-
-} // namespace
 
 Vec3 BimConstraints::SnapPointToGrid(
     const IfcDocument& doc,
@@ -169,13 +143,14 @@ std::string BimConstraints::MirrorElement(
 
 std::vector<MaterialCarbonRow> BimConstraints::ComputeMaterialCarbonTakeoff(const IfcDocument& doc) {
     std::map<std::string, MaterialCarbonRow> agg;
+    const PartAmounts amounts(doc);
     for (const auto& el : doc.Elements()) {
         if (el.type == IfcElementType::Space) continue;
         const std::string mat = el.materialName.empty() ? "Unspecified" : el.materialName;
         auto& row = agg[mat];
         row.materialName = mat;
-        const double vol = SolidVolume(el);
-        const auto [density, ef] = DensityAndCarbonFactor(mat);
+        const double vol = amounts.VolumeOf(el);
+        const auto [density, ef] = FactorsOf(mat);
         row.volumeM3 += vol;
         row.estimatedMassKg += vol * density;
         row.embodiedCarbonKgCO2e += vol * density * ef;

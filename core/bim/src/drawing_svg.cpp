@@ -1,8 +1,11 @@
 #include "drawing_svg.hpp"
 
+#include "spark3d/bim/element_shape.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <limits>
 
 namespace spark3d::bim {
 
@@ -46,6 +49,42 @@ void WriteSvgHeader(std::ostringstream& out, const Drawing2DOptions& opt, const 
         out << "<text x=\"36\" y=\"48\" font-family=\"sans-serif\" font-size=\"20\" font-weight=\"bold\" fill=\"#0f172a\">"
             << EscapeXml(title) << "</text>\n";
     }
+}
+
+std::vector<Loop> PlanOutline(const IfcElement& element, double cutHeight) {
+    const ElementMesh mesh = ShapeOf(element);
+    const bool isCut = element.type != IfcElementType::Stair && element.bounds.min.z < cutHeight && element.bounds.max.z > cutHeight;
+    auto loops = isCut ? SectionOf(mesh, 2, cutHeight) : std::vector<Loop>{};
+    return loops.empty() ? SeenFrom(mesh, 2, true) : loops;
+}
+
+double MiddleCut(const IfcDocument& doc, char axis) {
+    const auto low = [axis](const Aabb3& box) { return axis == 'X' ? box.min.x : box.min.y; };
+    const auto high = [axis](const Aabb3& box) { return axis == 'X' ? box.max.x : box.max.y; };
+    double from = std::numeric_limits<double>::max();
+    double to = std::numeric_limits<double>::lowest();
+    for (const auto& el : doc.Elements()) {
+        from = std::min(from, low(el.bounds));
+        to = std::max(to, high(el.bounds));
+    }
+    if (from > to) {
+        return 0.0;
+    }
+    const double middle = (from + to) * 0.5;
+    const auto isInWall = [&](double at) {
+        return std::any_of(doc.Elements().begin(), doc.Elements().end(), [&](const IfcElement& el) {
+            const bool along = axis == 'X' ? el.bounds.SizeX() < el.bounds.SizeY() : el.bounds.SizeY() < el.bounds.SizeX();
+            return el.type == IfcElementType::Wall && along && IsPlainBox(el) && at > low(el.bounds) - 0.05 && at < high(el.bounds) + 0.05;
+        });
+    };
+    for (double step = 0.0; step < (to - from) * 0.5; step += 0.1) {
+        for (const double at : {middle + step, middle - step}) {
+            if (!isInWall(at)) {
+                return at;
+            }
+        }
+    }
+    return middle;
 }
 
 std::vector<double> DedupeSorted(std::vector<double> values, double eps) {

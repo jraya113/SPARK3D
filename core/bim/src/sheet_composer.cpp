@@ -1,4 +1,5 @@
 #include "spark3d/bim/sheet_composer.hpp"
+#include "drawing_svg.hpp"
 #include "spark3d/bim/building_systems.hpp"
 #include "spark3d/bim/code_compliance.hpp"
 
@@ -69,7 +70,7 @@ DrawingSheet SheetComposer::BuildDefaultA101Sheet(const IfcDocument& doc) {
         SheetViewKind::FloorPlan,
         lvl1,
         'Y',
-        6.0,
+        MiddleCut(doc, 'Y'),
         ElevationDirection::South,
         "Not to scale",
         36.0, 36.0, 620.0, 480.0
@@ -79,17 +80,17 @@ DrawingSheet SheetComposer::BuildDefaultA101Sheet(const IfcDocument& doc) {
         SheetViewKind::Elevation,
         lvl1,
         'Y',
-        6.0,
+        MiddleCut(doc, 'Y'),
         ElevationDirection::South,
         "Not to scale",
         676.0, 36.0, 620.0, 480.0
     });
     sheet.viewports.push_back({
-        "Building Section A-A (Y=6.0 m)",
+        "Building Section A-A",
         SheetViewKind::Section,
         lvl1,
         'Y',
-        6.0,
+        MiddleCut(doc, 'Y'),
         ElevationDirection::South,
         "Not to scale",
         36.0, 560.0, 1260.0, 480.0
@@ -109,7 +110,7 @@ DrawingSheet SheetComposer::BuildDefaultS101Sheet(const IfcDocument& doc) {
         SheetViewKind::FloorPlan,
         lvl1,
         'Y',
-        6.0,
+        MiddleCut(doc, 'Y'),
         ElevationDirection::East,
         "Not to scale",
         36.0, 36.0, 620.0, 480.0
@@ -119,7 +120,7 @@ DrawingSheet SheetComposer::BuildDefaultS101Sheet(const IfcDocument& doc) {
         SheetViewKind::FloorPlan,
         lvl2,
         'Y',
-        6.0,
+        MiddleCut(doc, 'Y'),
         ElevationDirection::East,
         "Not to scale",
         676.0, 36.0, 620.0, 480.0
@@ -129,7 +130,7 @@ DrawingSheet SheetComposer::BuildDefaultS101Sheet(const IfcDocument& doc) {
         SheetViewKind::Elevation,
         lvl1,
         'X',
-        6.0,
+        MiddleCut(doc, 'X'),
         ElevationDirection::East,
         "Not to scale",
         36.0, 560.0, 1260.0, 480.0
@@ -141,6 +142,7 @@ DrawingSheet SheetComposer::BuildDefaultM101Sheet(const IfcDocument& doc) {
     DrawingSheet sheet;
     sheet.sheetNumber = "M101";
     sheet.sheetTitle = "MEP Coordination & Clash Section";
+    sheet.showClashes = true;
 
     const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
     sheet.viewports.push_back({
@@ -148,7 +150,7 @@ DrawingSheet SheetComposer::BuildDefaultM101Sheet(const IfcDocument& doc) {
         SheetViewKind::FloorPlan,
         lvl1,
         'Y',
-        6.0,
+        MiddleCut(doc, 'Y'),
         ElevationDirection::North,
         "Not to scale",
         36.0, 36.0, 620.0, 480.0
@@ -158,17 +160,17 @@ DrawingSheet SheetComposer::BuildDefaultM101Sheet(const IfcDocument& doc) {
         SheetViewKind::Elevation,
         lvl1,
         'Y',
-        6.0,
+        MiddleCut(doc, 'Y'),
         ElevationDirection::North,
         "Not to scale",
         676.0, 36.0, 620.0, 480.0
     });
     sheet.viewports.push_back({
-        "Clash Coordination Section (X=4.0 m)",
+        "Clash Coordination Section",
         SheetViewKind::Section,
         lvl1,
         'X',
-        4.0,
+        MiddleCut(doc, 'X'),
         ElevationDirection::North,
         "Not to scale",
         36.0, 560.0, 1260.0, 480.0
@@ -181,10 +183,10 @@ DrawingSheet SheetComposer::BuildDefaultA201Sheet(const IfcDocument& doc) {
     sheet.sheetNumber = "A201";
     sheet.sheetTitle = "Exterior Elevations (N/S/E/W)";
     const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
-    sheet.viewports.push_back({"South Elevation", SheetViewKind::Elevation, lvl1, 'Y', 6.0, ElevationDirection::South, "Not to scale", 36.0, 36.0, 620.0, 480.0});
-    sheet.viewports.push_back({"North Elevation", SheetViewKind::Elevation, lvl1, 'Y', 6.0, ElevationDirection::North, "Not to scale", 676.0, 36.0, 620.0, 480.0});
-    sheet.viewports.push_back({"East Elevation",  SheetViewKind::Elevation, lvl1, 'X', 6.0, ElevationDirection::East,  "Not to scale", 36.0, 560.0, 620.0, 480.0});
-    sheet.viewports.push_back({"West Elevation",  SheetViewKind::Elevation, lvl1, 'X', 6.0, ElevationDirection::West,  "Not to scale", 676.0, 560.0, 620.0, 480.0});
+    sheet.viewports.push_back({"South Elevation", SheetViewKind::Elevation, lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale", 36.0, 36.0, 620.0, 480.0});
+    sheet.viewports.push_back({"North Elevation", SheetViewKind::Elevation, lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::North, "Not to scale", 676.0, 36.0, 620.0, 480.0});
+    sheet.viewports.push_back({"East Elevation",  SheetViewKind::Elevation, lvl1, 'X', MiddleCut(doc, 'X'), ElevationDirection::East,  "Not to scale", 36.0, 560.0, 620.0, 480.0});
+    sheet.viewports.push_back({"West Elevation",  SheetViewKind::Elevation, lvl1, 'X', MiddleCut(doc, 'X'), ElevationDirection::West,  "Not to scale", 676.0, 560.0, 620.0, 480.0});
     return sheet;
 }
 
@@ -196,19 +198,19 @@ DrawingSheet SheetComposer::BuildDefaultA301Sheet(const IfcDocument& doc) {
     sheet.viewports.push_back({
         "Level 1 Reflected Ceiling Plan (RCP)",
         SheetViewKind::ReflectedCeilingPlan,
-        lvl1, 'Y', 6.0, ElevationDirection::South, "Not to scale",
+        lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale",
         36.0, 36.0, 620.0, 480.0
     });
     sheet.viewports.push_back({
         "Wall Section Detail — West Facade",
         SheetViewKind::Section,
-        lvl1, 'X', 1.0, ElevationDirection::West, "Not to scale",
+        lvl1, 'X', MiddleCut(doc, 'X'), ElevationDirection::West, "Not to scale",
         676.0, 36.0, 620.0, 480.0
     });
     sheet.viewports.push_back({
         "Transverse Structural / Enclosure Section",
         SheetViewKind::Section,
-        lvl1, 'Y', 6.0, ElevationDirection::South, "Not to scale",
+        lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale",
         36.0, 560.0, 1260.0, 480.0
     });
     return sheet;
@@ -219,8 +221,8 @@ DrawingSheet SheetComposer::BuildDefaultS201Sheet(const IfcDocument& doc) {
     sheet.sheetNumber = "S201";
     sheet.sheetTitle = "Foundation Plan & Bearing Schedule";
     const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
-    sheet.viewports.push_back({"Foundation / Column Grid Plan", SheetViewKind::FloorPlan, lvl1, 'Y', 6.0, ElevationDirection::South, "Not to scale", 36.0, 36.0, 1260.0, 480.0});
-    sheet.viewports.push_back({"Foundation Section A-A", SheetViewKind::Section, lvl1, 'Y', 6.0, ElevationDirection::South, "Not to scale", 36.0, 560.0, 1260.0, 480.0});
+    sheet.viewports.push_back({"Foundation / Column Grid Plan", SheetViewKind::FloorPlan, lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale", 36.0, 36.0, 1260.0, 480.0});
+    sheet.viewports.push_back({"Foundation Section A-A", SheetViewKind::Section, lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale", 36.0, 560.0, 1260.0, 480.0});
     return sheet;
 }
 
@@ -247,7 +249,7 @@ DrawingSheet SheetComposer::BuildDefaultE101Sheet(const IfcDocument& doc) {
     const double width = levels.size() == 1 ? 1260.0 : 620.0;
     double left = 36.0;
     for (const auto& level : levels) {
-        sheet.viewports.push_back({level.name + " Lighting", SheetViewKind::ReflectedCeilingPlan, level.globalId, 'Y', 6.0, ElevationDirection::South, "Not to scale", left, 36.0, width, 960.0});
+        sheet.viewports.push_back({level.name + " Lighting", SheetViewKind::ReflectedCeilingPlan, level.globalId, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale", left, 36.0, width, 960.0});
         left += width + 20.0;
     }
     return sheet;
@@ -287,6 +289,7 @@ Result<std::string> SheetComposer::ComposeSheetSvg(
         opt.showHeader = false;
         opt.showTitleBlock = false;
         opt.showOuterBorder = false;
+        opt.showClashes = sheet.showClashes;
 
         Result<std::string> viewSvg;
         switch (vp.kind) {
@@ -387,9 +390,11 @@ Result<std::string> SheetComposer::ComposeSheetSvg(
     out << "<text x=\"" << (tbX + 24) << "\" y=\"" << (legY - 0.5) << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"6.5\" font-weight=\"bold\" fill=\"#0c4a6e\">W1</text>\n";
     out << "<text x=\"" << (tbX + 42) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Window Tag</text>\n";
     legY += 24;
-    out << "<rect x=\"" << (tbX + 16) << "\" y=\"" << (legY - 10) << "\" width=\"16\" height=\"12\" fill=\"#fca5a5\" stroke=\"#b91c1c\" stroke-width=\"1.2\"/>\n";
-    out << "<text x=\"" << (tbX + 42) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Active Clash</text>\n";
-    legY += 24;
+    if (sheet.showClashes) {
+        out << "<rect x=\"" << (tbX + 16) << "\" y=\"" << (legY - 10) << "\" width=\"16\" height=\"12\" fill=\"#fca5a5\" stroke=\"#b91c1c\" stroke-width=\"1.2\"/>\n";
+        out << "<text x=\"" << (tbX + 42) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Active Clash</text>\n";
+        legY += 24;
+    }
     out << "<line x1=\"" << (tbX + 14) << "\" y1=\"" << (legY - 4) << "\" x2=\"" << (tbX + 34) << "\" y2=\"" << (legY - 4) << "\" stroke=\"#0f172a\" stroke-width=\"1.5\" stroke-dasharray=\"6,2,2,2\"/>\n";
     out << "<text x=\"" << (tbX + 42) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Section Cut Line</text>\n";
     if (!sheet.keynotes.empty()) {

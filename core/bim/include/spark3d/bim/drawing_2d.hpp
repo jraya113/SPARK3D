@@ -32,7 +32,7 @@ struct Drawing2DOptions {
     bool showDimensions = true;
     bool showChainDimensions = true;
     bool showMaterialHatching = true;
-    bool showClashes = true;
+    bool showClashes = false; // Colors colliding parts red. Not for sheets that go to a building site.
     bool showHeader = true;
     bool showTitleBlock = true;
     bool showOuterBorder = true;

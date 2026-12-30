@@ -266,6 +266,11 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Buildings, weights and lists**: Ducts and pipes are counted as sheet and tube, windows as panes, doors as leaves, and steel beams and columns as rolled sections, not as solid blocks. Walls are counted without their doors and windows.
+- **Buildings, collisions**: The exact shapes decide, so parts beside a slanted wall no longer collide with it. Places where walls, floors, columns, beams and roofs are joined are no longer reported. The search is about 90 times as fast in a building with 20,000 parts.
+- **Buildings, escape routes**: The way is measured around walls, through doors and down the stairs to a door that leads outside. Before, it was a straight line to the nearest door, also when that was an inner one.
+- **Buildings, sheets**: Slanted and curved parts are drawn in their real outline. Sections show what is cut in bold and what lies behind it in light lines, and go through the middle of the building. Collisions are marked in red only on the sheet for collisions.
+- **Buildings, older IFC files**: Ducts and pipes of IFC2x3 files are ducts and pipes, not parts without a kind. The connection points of ducts no longer appear as thousands of empty parts.
 - **Crash on Android when a window opens while someone types**: SPARK3D could end when a dialog, a question or a list opened just as the keyboard closed, for example after OK in Create Part in Place. The part was then in the file, but not in the assembly.
 - **Calculators on a tablet**: the fields are no longer cut off at the right. A field that doesn't fit beside its name goes below it.
 - **OK while typing on a tablet**: OK and the other buttons of a panel wait until the keyboard has closed. A word that the keyboard still underlined was ignored.

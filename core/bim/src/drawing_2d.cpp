@@ -1,5 +1,8 @@
 #include "drawing_svg.hpp"
 
+#include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_amounts.hpp"
+
 #include "spark3d/bim/plain_text.hpp"
 
 #include <algorithm>
@@ -14,6 +17,8 @@
 namespace spark3d::bim {
 
 namespace {
+
+constexpr double kPlanCutM = 1.2; // Above the floor, as usual for plans of buildings
 
 std::size_t LettersOf(std::string_view text) {
     return static_cast<std::size_t>(std::count_if(text.begin(), text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; }));
@@ -240,8 +245,8 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
         const double y = mapY(el.bounds.max.y);
         const double w = el.bounds.SizeX() * scale;
         const double h = el.bounds.SizeY() * scale;
-        const double area = el.bounds.SizeX() * el.bounds.SizeY();
-        out << "<rect x=\"" << x << "\" y=\"" << y << "\" width=\"" << w << "\" height=\"" << h
+        const double area = FootprintArea(el);
+        out << "<path d=\"" << PathData(PlanOutline(el, lvl->elevationMeters + kPlanCutM), [&](const Point2& p) { return Point2{mapX(p.x), mapY(p.y)}; })
             << "\" fill=\"#f1f5f9\" fill-opacity=\"0.65\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n";
         labels.push_back({EscapeXml(el.name) + " (" + FormatArea(area, opt.units) + ")", LettersOf(el.name) + 11, x + w * 0.5, y + h * 0.5, "#334155"});
     }
@@ -272,6 +277,9 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
             }
         }
     }
+
+    const double cutHeight = lvl->elevationMeters + kPlanCutM;
+    const auto onSheet = [&](const Point2& p) { return Point2{mapX(p.x), mapY(p.y)}; };
 
     // Solid architectural / structural / MEP elements
     struct PendingTag {
@@ -322,9 +330,12 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
             continue;
         }
 
-        out << "<rect id=\"" << EscapeXml(el.globalId) << "\" x=\"" << x << "\" y=\"" << y
-            << "\" width=\"" << w << "\" height=\"" << h
-            << "\" fill=\"" << fill << "\" stroke=\"" << stroke << "\" stroke-width=\"1.4\"" << dash << "/>\n";
+        if (IsPlainBox(el)) {
+            out << "<rect id=\"" << EscapeXml(el.globalId) << "\" x=\"" << x << "\" y=\"" << y << "\" width=\"" << w << "\" height=\"" << h;
+        } else {
+            out << "<path id=\"" << EscapeXml(el.globalId) << "\" d=\"" << PathData(PlanOutline(el, cutHeight), onSheet);
+        }
+        out << "\" fill=\"" << fill << "\" stroke=\"" << stroke << "\" stroke-width=\"1.4\"" << dash << "/>\n";
 
         if (el.discipline == IfcDiscipline::MEP && el.properties.contains("FixtureKind")) {
             out << "<circle cx=\"" << (x + w * 0.5) << "\" cy=\"" << (y + h * 0.5)
@@ -376,7 +387,7 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
     if (!pendingTags.empty() || !labels.empty()) {
         constexpr double kLabelFont = 11.0;
         // Names of rooms go above the line of the section, and those of ducts below it.
-        const double cutLine = mapY((minY + maxY) * 0.5);
+        const double cutLine = mapY(MiddleCut(doc, 'Y'));
         for (std::size_t i = 0; i < labels.size() && opt.showGridLines; ++i) {
             if (std::abs(labels[i].y - cutLine) < kLabelFont) {
                 labels[i].y = cutLine + (i < rooms ? -kLabelFont : kLabelFont);
@@ -510,7 +521,7 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
 
     // Linked Revit-style Section Cut Line & Callout Bubble (A-A -> A101)
     if (opt.showGridLines) {
-        const double sy = mapY((minY + maxY) * 0.5);
+        const double sy = mapY(MiddleCut(doc, 'Y'));
         const double sx0 = mapX(minX) - 28.0;
         const double sx1 = mapX(maxX) + 28.0;
         out << "<line x1=\"" << sx0 << "\" y1=\"" << sy << "\" x2=\"" << sx1 << "\" y2=\"" << sy
