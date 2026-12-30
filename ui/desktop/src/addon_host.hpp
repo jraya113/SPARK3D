@@ -76,6 +76,8 @@ private:
     /// Asks the add-on and waits, while the window still draws itself and the person can stop it. Returns why it did not
     /// work, or an empty text.
     [[nodiscard]] QString WaitFor(const Shared& running, const QString& method, const QJsonObject& what, const QString& title);
+    /// Takes away what the last command has said, such as why it failed.
+    void ClearMessages();
     void Ended(const Shared& running, const QString& problem);
     /// Forgets the add-on and closes its panels.
     void Forget(const Shared& running);

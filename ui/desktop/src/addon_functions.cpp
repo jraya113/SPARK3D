@@ -288,6 +288,7 @@ QDockWidget* AddonHost::NewPanel(Running& from, const QString& id) {
     connect(panel, &AddonPanel::Pressed, this, [this, id, addon = from.addon.id](const QString& button, const QJsonObject& values) {
         if (const auto found = running_.find(addon); found != running_.end()) {
             const auto running = found->second; // It can end meanwhile.
+            ClearMessages();
             Perform(running, QStringLiteral("press"), {{"panel", id}, {"button", button}, {"values", values}}, PlainText(running->addon.name));
         }
     });
