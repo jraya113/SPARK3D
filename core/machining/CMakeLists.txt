@@ -25,6 +25,7 @@ add_library(spark3d_machining STATIC
     src/program_text.cpp
     src/program_words.cpp
     src/raster_operation.cpp
+    src/replay.cpp
     src/router_heights.cpp
     src/swept_tool.cpp
 )
