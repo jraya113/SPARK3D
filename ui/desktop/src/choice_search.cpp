@@ -8,6 +8,8 @@
 #include <QPointer>
 
 #include <algorithm>
+#include <functional>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
@@ -15,15 +17,18 @@ namespace {
 
 constexpr int kMostRows = 8;
 
-/// The entries that hold the typed text, drawn over the panel next to the choice.
+/// The entries that hold the typed text, drawn over the panel next to the input.
 class FoundEntries final : public QObject {
 public:
-    explicit FoundEntries(QComboBox& choice)
-        : QObject(&choice), choice_(choice) {
-        choice.setCompleter(nullptr);
-        choice.lineEdit()->installEventFilter(this);
-        connect(choice.lineEdit(), &QLineEdit::textEdited, this, &FoundEntries::Find);
-        connect(&choice, &QComboBox::currentIndexChanged, this, &FoundEntries::Close);
+    using Entries = std::function<QStringList()>;
+    using Taken = std::function<void(int)>;
+
+    /// The list goes beside `field`, which is the input or the choice around it, and which owns this.
+    FoundEntries(QWidget& field, QLineEdit& input, Entries entries, Taken taken)
+        : QObject(&field), field_(field), entries_(std::move(entries)), taken_(std::move(taken)) {
+        input.setCompleter(nullptr);
+        input.installEventFilter(this);
+        connect(&input, &QLineEdit::textEdited, this, &FoundEntries::Find);
     }
     ~FoundEntries() override { delete list_; }
 
@@ -47,6 +52,12 @@ public:
         return QObject::eventFilter(watched, event);
     }
 
+    void Close() {
+        if (list_) {
+            list_->hide();
+        }
+    }
+
 private:
     static bool IsEnter(int key) { return key == Qt::Key_Return || key == Qt::Key_Enter; }
 
@@ -65,9 +76,11 @@ private:
             MakeList();
         }
         list_->clear();
-        for (int i = 0; !typed.trimmed().isEmpty() && i < choice_.count(); ++i) {
-            if (choice_.itemText(i).contains(typed.trimmed(), Qt::CaseInsensitive)) {
-                auto* item = new QListWidgetItem(choice_.itemText(i), list_);
+        const QString wanted = typed.trimmed();
+        const QStringList all = wanted.isEmpty() ? QStringList() : entries_();
+        for (int i = 0; i < all.size(); ++i) {
+            if (all[i].contains(wanted, Qt::CaseInsensitive)) {
+                auto* item = new QListWidgetItem(all[i], list_);
                 item->setData(Qt::UserRole, i);
             }
         }
@@ -81,8 +94,8 @@ private:
     }
 
     void MakeList() {
-        list_ = new QListWidget(choice_.window());
-        list_->setObjectName(choice_.objectName() + QStringLiteral("Found"));
+        list_ = new QListWidget(field_.window());
+        list_->setObjectName(field_.objectName() + QStringLiteral("Found"));
         list_->setFocusPolicy(Qt::NoFocus); // The user goes on typing.
         list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         list_->setAutoFillBackground(true);
@@ -90,10 +103,10 @@ private:
         connect(list_, &QListWidget::itemClicked, this, &FoundEntries::Take);
     }
 
-    /// Below the choice, or above it when there is more room.
+    /// Below the input, or above it when there is more room.
     void Place() {
         const QWidget& window = *list_->parentWidget();
-        const QRect field(choice_.mapTo(&window, QPoint()), choice_.size());
+        const QRect field(field_.mapTo(&window, QPoint()), field_.size());
         const int below = window.height() - field.bottom() - 1;
         const int wanted = std::min(kMostRows, list_->count()) * std::max(1, list_->sizeHintForRow(0)) + 2 * list_->frameWidth();
         const bool goesBelow = below >= wanted || below >= field.top();
@@ -106,18 +119,12 @@ private:
     void Take(const QListWidgetItem* item) {
         const int index = item->data(Qt::UserRole).toInt();
         Close();
-        choice_.setCurrentIndex(index);
-        choice_.setEditText(choice_.itemText(index)); // It can be the entry from before the typing.
-        emit choice_.activated(index);
+        taken_(index);
     }
 
-    void Close() {
-        if (list_) {
-            list_->hide();
-        }
-    }
-
-    QComboBox& choice_;
+    QWidget& field_;
+    Entries entries_;
+    Taken taken_;
     QPointer<QListWidget> list_; // The window deletes it too.
 };
 
@@ -128,11 +135,52 @@ void SearchWhileTyping(QComboBox& choice, bool inPanel) {
     choice.setInsertPolicy(QComboBox::NoInsert);
     choice.setInputMethodHints(Qt::ImhNoPredictiveText); // A word that Android's keyboard has not finished does not search.
     if (inPanel) {
-        new FoundEntries(choice); // The choice owns it.
+        const auto entries = [&choice]() {
+            QStringList all;
+            for (int i = 0; i < choice.count(); ++i) {
+                all << choice.itemText(i);
+            }
+            return all;
+        };
+        const auto take = [&choice](int index) {
+            choice.setCurrentIndex(index);
+            choice.setEditText(choice.itemText(index)); // It can be the entry from before the typing.
+            emit choice.activated(index);
+        };
+        auto* found = new FoundEntries(choice, *choice.lineEdit(), entries, take);
+        QObject::connect(&choice, &QComboBox::currentIndexChanged, found, &FoundEntries::Close);
         return;
     }
     choice.completer()->setCompletionMode(QCompleter::PopupCompletion);
     choice.completer()->setFilterMode(Qt::MatchContains);
+}
+
+void SearchWhileTyping(QLineEdit& input, const QStringList& entries, const std::function<void(int)>& taken, bool inPanel) {
+    const auto take = [&input, entries, taken](int index) {
+        input.setText(entries[index]);
+        if (taken) {
+            taken(index);
+        }
+    };
+    input.setInputMethodHints(Qt::ImhNoPredictiveText);
+    if (inPanel) {
+        new FoundEntries(input, input, [entries]() { return entries; }, take); // The input owns it.
+        return;
+    }
+    auto* completer = new QCompleter(entries, &input);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchContains);
+    completer->setMaxVisibleItems(12);
+    input.setCompleter(completer);
+    // Once the list has closed
+    QObject::connect(
+        completer, qOverload<const QString&>(&QCompleter::activated), &input,
+        [entries, take](const QString& entry) {
+            if (const auto index = entries.indexOf(entry); index >= 0) {
+                take(static_cast<int>(index));
+            }
+        },
+        Qt::QueuedConnection);
 }
 
 } // namespace spark3d::ui::desktop

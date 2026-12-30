@@ -98,4 +98,34 @@ TEST_F(ChoiceSearchTest, TheListGoesAboveWhereThereIsMoreRoom) {
     EXPECT_TRUE(window.rect().contains(List()->geometry()));
 }
 
+TEST_F(ChoiceSearchTest, AnInputWithoutAChoiceFindsEntriesToo) {
+    QLineEdit input(&window);
+    input.setObjectName(QStringLiteral("find"));
+    input.setGeometry(10, 60, 200, 30);
+    int taken = -1;
+    spark3d::ui::desktop::SearchWhileTyping(
+        input, {QStringLiteral("Hex bolt"), QStringLiteral("Hex nut"), QStringLiteral("Washer")},
+        [&](int index) {
+            taken = index;
+            input.clear(); // As the Content Center does
+        },
+        true);
+    input.show();
+    input.setFocus();
+    const int before = OpenWindows();
+    QInputMethodEvent event;
+    event.setCommitString(QStringLiteral("hex"));
+    QApplication::sendEvent(&input, &event);
+    auto* list = window.findChild<QListWidget*>(QStringLiteral("findFound"));
+    ASSERT_NE(list, nullptr);
+    EXPECT_TRUE(list->isVisible());
+    EXPECT_EQ(list->count(), 2);
+    EXPECT_EQ(OpenWindows(), before);
+    EXPECT_EQ(input.completer(), nullptr);
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, {}, list->visualItemRect(list->item(1)).center());
+    EXPECT_EQ(taken, 1);
+    EXPECT_TRUE(input.text().isEmpty());
+    EXPECT_FALSE(list->isVisible());
+}
+
 } // namespace

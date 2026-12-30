@@ -1,9 +1,9 @@
 #include "custom_part_form.hpp"
 
+#include "choice_search.hpp"
 #include "material_catalog.hpp"
 
 #include <QComboBox>
-#include <QCompleter>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
@@ -31,7 +31,7 @@ CustomPartForm::CustomPartForm(const QString& title, const document::CustomPart&
     form->setRowVisible(name_, hasName);
     process_ = new QComboBox(this);
     process_->setObjectName(QStringLiteral("customProcess"));
-    process_->setEditable(true);
+    SearchWhileTyping(*process_);
     process_->addItems(processes);
     process_->setCurrentText(QString::fromStdString(start.process));
     process_->lineEdit()->setPlaceholderText(tr("How the part is made"));
@@ -49,10 +49,7 @@ CustomPartForm::CustomPartForm(const QString& title, const document::CustomPart&
     for (const auto& each : materials::Library()) {
         materials << QString::fromStdString(each.name);
     }
-    auto* completer = new QCompleter(materials, material_);
-    completer->setCaseSensitivity(Qt::CaseInsensitive);
-    completer->setFilterMode(Qt::MatchContains);
-    material_->setCompleter(completer);
+    SearchWhileTyping(*material_, materials);
     notes_ = new QPlainTextEdit(QString::fromStdString(start.notes), this);
     notes_->setObjectName(QStringLiteral("customNotes"));
     notes_->setTabChangesFocus(true);
