@@ -1,5 +1,6 @@
 #include "step_cycles.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -9,6 +10,7 @@
 #include <string_view>
 #include <system_error>
 #include <unordered_map>
+#include <vector>
 
 namespace spark3d::io {
 
@@ -51,6 +53,30 @@ bool HasEndlessEdges(const std::filesystem::path& step) {
         }
     }
     return false;
+}
+
+bool HasRepeatedAndMissingNumbers(const std::filesystem::path& step) {
+    // Numbers inside texts count too, because a damaged file can have a text without an end.
+    std::vector<std::uint64_t> given;
+    std::vector<std::uint64_t> used;
+    std::ifstream file(step, std::ios::binary);
+    for (std::string line; std::getline(file, line, ';');) {
+        for (std::size_t at = line.find('#'); at != std::string::npos; at = line.find('#', at + 1)) {
+            const auto number = NumberAt(line, at);
+            if (!number) {
+                continue;
+            }
+            const std::size_t after = line.find_first_not_of("0123456789", at + 1);
+            const std::size_t next = after == std::string::npos ? after : line.find_first_not_of(" \t\r\n", after);
+            const bool isGiven = next != std::string::npos && line[next] == '=';
+            (isGiven ? given : used).push_back(*number);
+        }
+    }
+    std::ranges::sort(given);
+    if (std::ranges::adjacent_find(given) == given.end()) {
+        return false;
+    }
+    return std::ranges::any_of(used, [&](std::uint64_t number) { return !std::ranges::binary_search(given, number); });
 }
 
 } // namespace spark3d::io
