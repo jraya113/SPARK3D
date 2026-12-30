@@ -1,6 +1,7 @@
 #include "spark3d/bim/scene_model.hpp"
 
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_amounts.hpp"
 
 #include "spark3d/bim/plain_text.hpp"
 
@@ -542,8 +543,8 @@ ElementInspection BimViewerSession::InspectElement(std::string_view globalId) co
     }
     info.phase = ToPhaseLabel(el->phase);
     info.hostGlobalId = el->hostGlobalId;
-    info.volumeM3 = SolidVolume(*el);
-    info.footprintM2 = std::max(0.0, el->bounds.SizeX()) * std::max(0.0, el->bounds.SizeY());
+    info.volumeM3 = PartAmounts(document_).VolumeOf(*el);
+    info.footprintM2 = FootprintArea(*el);
     info.bounds = el->bounds;
     info.properties = el->properties;
 

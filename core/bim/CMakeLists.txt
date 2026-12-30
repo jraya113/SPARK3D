@@ -37,7 +37,17 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/spatial_index.hpp
     include/spark3d/bim/structural_detailing.hpp
     include/spark3d/bim/element_shape.hpp
+    include/spark3d/bim/part_amounts.hpp
     src/element_shape.cpp
+    src/clash_detection.cpp
+    src/default_types.cpp
+    src/default_types.hpp
+    src/escape_routes.cpp
+    src/outline.cpp
+    src/outline.hpp
+    src/part_amounts.cpp
+    src/shape_overlap.cpp
+    src/shape_overlap.hpp
     src/ifc_document.cpp
     src/ifc_file.hpp
     src/ifc_profiles.cpp
@@ -58,6 +68,9 @@ add_library(spark3d_bim STATIC
     src/building_requests.cpp
     src/auto_classifier.cpp
     src/drawing_2d.cpp
+    src/drawing_svg.cpp
+    src/drawing_svg.hpp
+    src/drawing_views.cpp
     src/dxf_exporter.cpp
     src/sheet_annotations.cpp
     src/sheet_composer.cpp

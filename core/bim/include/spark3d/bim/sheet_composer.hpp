@@ -51,6 +51,7 @@ struct DrawingSheet {
     std::vector<SheetViewport> viewports;
     std::vector<RevisionEntry> revisions;
     std::vector<std::string> keynotes;
+    bool showClashes = false; // Colors colliding parts red
 };
 
 /// Pure headless C++20 Revit-style Sheet Composer (zero Qt).

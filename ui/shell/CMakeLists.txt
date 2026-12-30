@@ -80,6 +80,7 @@ if(ANDROID)
     target_link_options(spark3d_app PRIVATE $<$<CONFIG:Release>:-Wl,--strip-debug,--gc-sections>)
     target_sources(spark3d_app PRIVATE
         src/android_back_button.cpp src/android_back_button.hpp
+        src/android_screen_size.cpp src/android_screen_size.hpp
         src/android_surface_guard.cpp src/android_surface_guard.hpp)
     if(TARGET spark3d::sketch)
         get_target_property(_spark3d_libslvs spark3d_libslvs_imported IMPORTED_LOCATION)

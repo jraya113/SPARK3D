@@ -46,7 +46,8 @@ IfcElementType TypeFor(std::string_view entity) {
 /// Not an object of the building, although it is in a storey
 bool IsNoElement(std::string_view entity) {
     static const std::set<std::string_view> others{"", "IFCGRID", "IFCANNOTATION", "IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE",
-                                                   "IFCVIRTUALELEMENT", "IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY"};
+                                                   "IFCVIRTUALELEMENT", "IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY",
+                                                   "IFCDISTRIBUTIONPORT"};
     return others.contains(entity);
 }
 
@@ -465,13 +466,22 @@ private:
         }
     }
 
+    /// IFC2x3 has only IfcFlowSegment and IfcFlowFitting for all networks. Their type says whether it is a duct or a pipe.
+    IfcElementType KindOf(std::string_view entity, int type) const {
+        if (entity != "IFCFLOWSEGMENT" && entity != "IFCFLOWFITTING") {
+            return TypeFor(entity);
+        }
+        return TypeFor(ObjectOf(step_.TypeOf(type)));
+    }
+
     void ReadElement(int id) {
         const auto entity = step_.TypeOf(id);
         const auto values = step_.ValuesOf(id);
         IfcElement element;
         const Properties own = OwnOf(id, &element.properties);
         element.globalId = names_[id];
-        element.type = TypeFor(entity);
+        const int type = Find(typeOf_, id);
+        element.type = KindOf(entity, type);
         element.name = values.size() > 2 ? values[2].text : "";
         if (element.type == IfcElementType::Space && values.size() > 7 && !values[7].text.empty()) {
             element.name = values[7].text;
@@ -492,7 +502,6 @@ private:
         if (element.hostGlobalId.empty()) {
             element.hostGlobalId = Take(own, "Host");
         }
-        const int type = Find(typeOf_, id);
         element.familyTypeId = type != 0 ? NameOf(type) : Take(own, "FamilyType");
         element.materialName = MaterialOf(id);
         if (element.materialName.empty()) {

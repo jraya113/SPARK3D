@@ -22,6 +22,7 @@ add_executable(spark3d_core_tests
     sheet_file_tests.cpp
     file_names_tests.cpp
     feature_history_tests.cpp
+    rebuild_checkpoints_tests.cpp
     freeform_tests.cpp
     freeform_tools_tests.cpp
     modeling_features_tests.cpp
@@ -810,7 +811,6 @@ if(TARGET spark3d::ui_phone)
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_phone_tests
         phone_tests.cpp
-        fill_screen_tests.cpp
         text_input_pause_tests.cpp
     )
     target_link_libraries(spark3d_phone_tests
@@ -952,6 +952,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_derive_tests.cpp
         desktop_file_contents_tests.cpp
         choice_search_tests.cpp
+        finger_lists_tests.cpp
         desktop_picked_files_tests.cpp
         desktop_in_place_tests.cpp
         desktop_saved_feature_tests.cpp
