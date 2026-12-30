@@ -154,18 +154,18 @@ void ApplyPattern(const Material& m, const Vec3f& point, const Vec3f& flat, Surf
         return;
     }
     case Pattern::CarbonFiber: {
-        const Flat flat = LaidOn(p, Facing(s.normal));
-        const auto column = static_cast<int>(std::floor(flat.u));
-        const auto line = static_cast<int>(std::floor(flat.v));
+        const Flat laid = LaidOn(p, Facing(s.normal));
+        const auto column = static_cast<int>(std::floor(laid.u));
+        const auto line = static_cast<int>(std::floor(laid.v));
         const bool lengthwise = (((column + line) % 4) + 4) % 4 < 2;
-        const float along = lengthwise ? flat.v : flat.u;
-        const float across = (lengthwise ? flat.u : flat.v);
+        const float along = lengthwise ? laid.v : laid.u;
+        const float across = (lengthwise ? laid.u : laid.v);
         const float inTow = 2.0F * (across - std::floor(across)) - 1.0F;
         const int shift = lengthwise ? column : line;
         float place = (along + static_cast<float>(shift)) * 0.5F;
         place = 2.0F * (place - std::floor(place)) - 1.0F;
-        const Vec3f acrossDirection = lengthwise ? flat.right : flat.up;
-        const Vec3f alongDirection = lengthwise ? flat.up : flat.right;
+        const Vec3f acrossDirection = lengthwise ? laid.right : laid.up;
+        const Vec3f alongDirection = lengthwise ? laid.up : laid.right;
         const float thread = Noise({across * 26.0F, along * 0.4F, static_cast<float>(shift)}) - 0.5F;
         s.normal = Normalized(s.normal + acrossDirection * (depth * (0.35F * inTow + 0.9F * thread)) + alongDirection * (depth * 0.22F * place));
         s.color = s.color * (1.0F - 0.75F * SmoothStep(0.82F, 1.0F, std::abs(inTow)));
