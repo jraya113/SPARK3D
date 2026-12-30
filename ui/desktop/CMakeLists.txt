@@ -455,7 +455,12 @@ if(TARGET spark3d::simulation_run)
         src/simulation_cooling.cpp
         src/simulation_panels.cpp
         src/simulation_printing.cpp
+        src/simulation_status.cpp
         src/simulation_view.cpp
+        src/solver_log.cpp
+        src/solver_log.hpp
+        src/study_badge.cpp
+        src/study_badge.hpp
     )
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SIMULATION=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::simulation_run)

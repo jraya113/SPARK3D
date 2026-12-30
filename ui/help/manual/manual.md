@@ -4705,7 +4705,30 @@ Uses smaller elements on some faces, for example on a fillet where the stress is
 
 Calculates the study. It takes from seconds to minutes, and **Cancel** stops it.
 
-If something is missing, such as a support that stops the body from sliding away, a message says what.
+The button is off while something is missing, such as a support that stops the body from sliding away. Rest the pointer on it to see what.
+
+The signs in the browser show how far each study is:
+
+- **Blue question mark**: something is missing
+- **Yellow bolt**: ready to simulate, or changed since the last time
+- **Green bolt**: being calculated
+- **Green check mark**: solved
+- **Red bolt**: the last calculation failed
+- **Red cross**: a face or a body that it uses is gone
+
+Right-click a support or a load and choose **Suppress** to leave it out of the calculation without deleting it. It is crossed out until you choose **Unsuppress**. Versions of SPARK3D that do not know this refuse to open such studies.
+
+#### Solver Log {#solverLogButton icon=solver-log}
+
+Shows or hides what the mesher Gmsh and the solver write while they calculate, and how long it takes.
+
+The log opens with the first calculation. When a study fails, its last lines often say why. The lines of Gmsh come when it is done with a body.
+
+#### Save Input {#saveInputButton icon=solver-input}
+
+Saves the input file for CalculiX (`.inp`), for another program or for a look at it.
+
+Its units are millimeters, newtons, megapascals, tonnes and seconds. Flow, impact, warping and cooling studies have no such file.
 
 #### Show Results {#showResultsButton icon=results-show}
 

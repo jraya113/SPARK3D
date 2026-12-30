@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "simulation.hpp"
+#include "study_badge.hpp"
 #include "theme.hpp"
 
 #include <QLocale>
@@ -49,11 +50,14 @@ void SimulationBrowser::AddTo(QTreeWidgetItem* root, const AddRow& add) {
         item->setForeground(0, CurrentTheme().error);
         item->setToolTip(0, reason);
     };
-    const auto lost = [this](const Study& study, const std::vector<std::string>& faces) {
-        return std::any_of(faces.begin(), faces.end(),
-                           [&](const std::string& id) { return !simulation_.FaceIndex(study, id); });
+    const auto mark = [&warn](QTreeWidgetItem* item, simulation::ItemStatus status) {
+        item->setIcon(0, WithBadge(item->icon(0), BadgeOf(status)));
+        if (status == simulation::ItemStatus::Suppressed) {
+            MarkSuppressed(*item);
+        } else if (status == simulation::ItemStatus::BrokenLink) {
+            warn(item, tr("A face of this no longer exists. Double-click and pick the faces again."));
+        }
     };
-    const QString gone = tr("A face of this no longer exists. Double-click and pick the faces again.");
     for (const auto& study : book.studies) {
         auto* top = row(root, Text(study.name), QStringLiteral("new-study"), study.id, 0);
         top->setToolTip(0, tr("%1 study of %2").arg(tr(simulation::TitleOf(study.kind)),
@@ -63,6 +67,10 @@ void SimulationBrowser::AddTo(QTreeWidgetItem* root, const AddRow& add) {
             font.setBold(true);
             top->setFont(0, font);
         }
+        const auto around = simulation_.AroundOf(study);
+        const auto readiness = simulation::ReadinessOf(study, around);
+        top->setIcon(0, WithBadge(top->icon(0), BadgeOf(readiness.status)));
+        top->setToolTip(0, top->toolTip(0) + QLatin1Char('\n') + TextOf(readiness));
         if (!simulation_.HasShape(study)) {
             warn(top, study.others.empty() ? tr("The body of this study no longer exists. Right-click and choose Edit Study.")
                                            : tr("A body of this study no longer exists. Right-click and choose Edit Study."));
@@ -115,9 +123,7 @@ void SimulationBrowser::AddTo(QTreeWidgetItem* root, const AddRow& add) {
         for (const auto& s : study.supports) {
             auto* item = row(top, Text(s.name), simulation_.IconOf(s.kind), study.id, s.id);
             item->setToolTip(0, Text(simulation::Describe(s)));
-            if (lost(study, s.faceIds)) {
-                warn(item, gone);
-            }
+            mark(item, simulation::StatusOf(s, around));
         }
         for (const auto& l : study.loads) {
             QString name = Text(l.name);
@@ -129,15 +135,11 @@ void SimulationBrowser::AddTo(QTreeWidgetItem* root, const AddRow& add) {
             }
             auto* item = row(top, name, simulation_.IconOf(l.kind), study.id, l.id);
             item->setToolTip(0, Text(simulation::Describe(l)));
-            if (lost(study, l.faceIds)) {
-                warn(item, gone);
-            }
+            mark(item, simulation::StatusOf(l, around));
         }
         for (const auto& size : study.localSizes) {
             auto* item = row(top, tr("Elements of %1 mm").arg(Text(simulation::NumberText(size.size))), QStringLiteral("mesh-local"), study.id, size.id);
-            if (lost(study, size.faceIds)) {
-                warn(item, gone);
-            }
+            mark(item, simulation::StatusOf(size, around));
         }
         if (simulation_.results_.contains(study.id)) {
             const bool old = simulation_.IsOutOfDate(study.id);
@@ -195,6 +197,18 @@ bool SimulationBrowser::Delete(const QTreeWidgetItem* item) {
     return true;
 }
 
+std::optional<bool> SimulationBrowser::IsSuppressed(int studyId, int itemId) const {
+    const auto* study = simulation_.Find(studyId);
+    if (!study) {
+        return std::nullopt;
+    }
+    if (const auto it = std::ranges::find(study->supports, itemId, &simulation::Support::id); it != study->supports.end()) {
+        return it->suppressed;
+    }
+    const auto it = std::ranges::find(study->loads, itemId, &simulation::Load::id);
+    return it == study->loads.end() ? std::nullopt : std::optional(it->suppressed);
+}
+
 bool SimulationBrowser::ShowMenu(const QTreeWidgetItem* item, const QPoint& at) {
     if (!item || !item->data(0, kRoleStudy).isValid()) {
         return false;
@@ -206,6 +220,13 @@ bool SimulationBrowser::ShowMenu(const QTreeWidgetItem* item, const QPoint& at) 
     };
     QMenu menu(&simulation_.workspace_);
     if (part == 0) {
+        const auto* own = simulation_.Find(study);
+        auto* solve = menu.addAction(tr("Simulate"), this, run([this, study]() {
+            simulation_.SetActive(study);
+            simulation_.OnSolve();
+        }));
+        solve->setEnabled(own && simulation_.ReadinessOf(*own).CanSolve());
+        menu.addSeparator();
         menu.addAction(tr("Show Study"), this, [this, item]() { Open(item); });
         menu.addAction(tr("Edit Study"), this, run([this, study]() {
             simulation_.SetActive(study);
@@ -216,9 +237,23 @@ bool SimulationBrowser::ShowMenu(const QTreeWidgetItem* item, const QPoint& at) 
             simulation_.OnCopyStudy();
         }));
         menu.addSeparator();
+        menu.addAction(tr("Save Input"), this, run([this, study]() {
+            simulation_.SetActive(study);
+            simulation_.OnSaveInput();
+        }));
+        const bool solved = simulation_.results_.contains(study);
+        menu.addAction(tr("Report"), this, run([this, study]() {
+            simulation_.SetActive(study);
+            simulation_.OnReport();
+        }))->setEnabled(solved);
+        menu.addAction(tr("Delete Results"), this, run([this, study]() { simulation_.DeleteResults(study); }))->setEnabled(solved);
+        menu.addSeparator();
         menu.addAction(tr("Delete"), this, run([this, study]() { simulation_.OnDeleteStudy(study); }));
     } else {
         menu.addAction(part == -2 ? tr("Show") : tr("Edit"), this, [this, item]() { Open(item); });
+        if (const auto off = IsSuppressed(study, part)) {
+            menu.addAction(*off ? tr("Unsuppress") : tr("Suppress"), this, run([this, study, part, off]() { simulation_.SuppressItem(study, part, !*off); }));
+        }
         if (part > 0) {
             menu.addAction(tr("Delete"), this, run([this, study, part]() { simulation_.DeleteItem(study, part); }));
         }

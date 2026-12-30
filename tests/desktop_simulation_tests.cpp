@@ -351,8 +351,8 @@ TEST_F(DesktopSimulationTest, ContactsNeedASecondBody) {
 
 TEST_F(DesktopSimulationTest, SaysWhatIsMissing) {
     ClickAndAccept(QStringLiteral("newStudyButton"));
-    Click(QStringLiteral("solveButton"));
-    EXPECT_FALSE(Error().empty());
+    EXPECT_FALSE(Button("solveButton").isEnabled());
+    EXPECT_TRUE(Button("solveButton").toolTip().contains("Add a support that holds the part")) << Button("solveButton").toolTip().toStdString();
     EXPECT_FALSE(Button("showResultsButton").isEnabled());
 }
 
@@ -468,8 +468,7 @@ TEST_F(DesktopSimulationTest, FlowStudyHasAFluidAndItsOwnConditions) {
     AddOn(QStringLiteral("flowPressureButton"), Face(body, {-1, 0, 0}), {{"magnitude", 0.0}}); // An open end
     ASSERT_NE(Row("Flow Pressure 1"), nullptr);
     EXPECT_FALSE(Row("Flow Pressure 1")->icon(0).isNull());
-    Click(QStringLiteral("solveButton"));
-    EXPECT_FALSE(Error().empty()); // Nothing moves the fluid.
+    EXPECT_FALSE(Button("solveButton").isEnabled()) << "nothing moves the fluid";
 
     ClickAndAccept(QStringLiteral("newStudyButton"));
     EXPECT_FALSE(Button("fluidButton").isEnabled());

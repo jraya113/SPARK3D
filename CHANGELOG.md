@@ -5,6 +5,9 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **How far a study is**: Signs in the browser show whether a simulation is ready, solved, out of date, failed, or has lost a face. The Simulate button is off until nothing is missing, and says what is.
+- **Suppress loads and supports**: Right-click one to leave it out of the calculation without deleting it. Older versions refuse to open such studies.
+- **Solver Log and Save Input**: The log shows what Gmsh, CalculiX and OpenFOAM write while they calculate. Save Input saves the input file for CalculiX.
 - **Places for command panels**: A command panel can lie over the 3D view, dock at its left or right side, or be a window of its own, also on another monitor. The next panels open in the same place.
 - **Snaps in sketches**: The pointer also snaps to quadrants, crossings and edges of the model, and each kind of place has its own switch. Project Geometry takes a whole face at once.
 - **Sizes that follow each other**: A dimension of a sketch can use another one by its name, such as `d5 / 2 + 3`. Click or tap the other dimension to put its name in.

@@ -469,6 +469,8 @@
         <file>svg/results-extremes.svg</file>
         <file>svg/results-mesh.svg</file>
         <file>svg/results-show.svg</file>
+        <file>svg/solver-input.svg</file>
+        <file>svg/solver-log.svg</file>
         <file>svg/reverse-zoom.svg</file>
         <file>svg/render-background.svg</file>
         <file>svg/render-camera.svg</file>

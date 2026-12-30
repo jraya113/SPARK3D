@@ -189,7 +189,7 @@ void Simulation::ShowSymbols(const Study* study) {
             symbols.push_back({kind, at, along, away, color, scale});
         };
         for (const auto& support : study->supports) {
-            if (!simulation::Accepts(study->kind, support.kind)) {
+            if (support.suppressed || !simulation::Accepts(study->kind, support.kind)) {
                 continue;
             }
             for (const auto& p : placesOn(support.faceIds)) {
@@ -198,7 +198,7 @@ void Simulation::ShowSymbols(const Study* study) {
             }
         }
         for (const auto& load : study->loads) {
-            if (!simulation::Accepts(study->kind, load.kind)) {
+            if (load.suppressed || !simulation::Accepts(study->kind, load.kind)) {
                 continue;
             }
             const auto places = placesOn(load.faceIds);

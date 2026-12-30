@@ -3,6 +3,7 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "simulation_browser.hpp"
+#include "solver_log.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/simulation/run_study.hpp"
@@ -42,7 +43,9 @@ constexpr int kFlowLines = 60;
 constexpr int kCutAcrossY = 3;                // In the list of places where a flow is shown
 
 /// The study without what does not change its results.
-simulation::Study WithoutNames(simulation::Study s) {
+simulation::Study WithoutNames(simulation::Study given) {
+    auto s = simulation::WithoutSuppressed(std::move(given));
+    s.probes.clear();
     s.name.clear();
     s.id = 0;
     for (auto& support : s.supports) {
@@ -66,7 +69,8 @@ QString Text(const std::string& text) {
 Simulation::Simulation(DesktopWorkspace& workspace)
     : QObject(&workspace),
       workspace_(workspace),
-      browser_(new SimulationBrowser(*this)) {
+      browser_(new SimulationBrowser(*this)),
+      log_(new SolverLog(workspace)) {
     animation_.setInterval(kFrameMs);
     connect(&animation_, &QTimer::timeout, this, &Simulation::NextFrame);
 }
@@ -171,6 +175,12 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
                          [this]() { OnLocalSize(); })});
     auto* solve = MakeLargeButton(parent, command("solveButton", tr("Simulate"), "simulate",
                                                   tr("Calculates the results of the study"), [this]() { OnSolve(); }));
+
+    auto* solveTools = MakeSmallButtons(
+        parent, {command("solverLogButton", tr("Solver Log"), "solver-log", tr("Shows or hides what Gmsh and the solver write while they calculate"),
+                         [this]() { log_->Show(!log_->IsShown()); }),
+                 command("saveInputButton", tr("Save Input"), "solver-input", tr("Saves the input file for CalculiX, for another program or for a look at it"),
+                         [this]() { OnSaveInput(); })});
 
     auto* lighter = MakeLargeButton(parent, command("lighterShapesButton", tr("Lighter\nShapes"), "study-lighter",
                                                     tr("Finds shapes that carry the loads with less material"), [this]() { OnLighterShapes(); }));
@@ -283,6 +293,8 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     printTools_ = {find({printTools}, "printDirectionButton"), find({printTools}, "reinforceButton"), find({printTools}, "slicerFileButton")};
     fluidButton_ = find({fluid}, "fluidButton");
     localSize_ = find({meshTools}, "localSizeButton");
+    solve_ = find({solve}, "solveButton");
+    solveTip_ = solve_->toolTip();
     UpdateRibbon();
     return {{tr("Study"), {newStudy, studyColumn, studyEdits}, true},
             {tr("Parts"), {material, contacts}},
@@ -291,7 +303,7 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
             {tr("Loads"), {force, loads1, loads2, impact}, true},
             {tr("Heat"), {heat1, heat2}},
             {tr("Flow"), {wind, flows, fan, fluid}},
-            {tr("Mesh"), {meshTools}},
+            {tr("Mesh"), {meshTools, solveTools}},
             {tr("Solve"), {solve, lighter}, true},
             {tr("Results"), {resultColumn, partColumn_, curve_, display, display2}, true}};
 }
@@ -392,6 +404,7 @@ void Simulation::UpdateRibbon() {
     if (!moves) {
         animate_->setChecked(false);
     }
+    UpdateSolveButton();
     updating_ = false;
 }
 
@@ -401,6 +414,7 @@ void Simulation::Reset() {
     editor_.Reset();
     saved_ = {};
     results_.clear();
+    failures_.clear();
     Changed();
 }
 
@@ -428,6 +442,7 @@ void Simulation::Exchange(Content& with) {
     std::swap(editor_, with.editor);
     std::swap(saved_, with.saved);
     std::swap(results_, with.results);
+    std::swap(failures_, with.failures);
     if (studies_) {
         UpdateRibbon();
     }
@@ -496,6 +511,7 @@ void Simulation::Changed() {
 }
 
 void Simulation::ModelChanged() {
+    UpdateSolveButton();
     UpdateView();
 }
 
@@ -643,7 +659,11 @@ bool Simulation::IsOutOfDate(int studyId) const {
     if (it == results_.end() || !study) {
         return true;
     }
-    return ShapesOf(*study) != it->second.shapes || WithoutNames(*study) != WithoutNames(it->second.result.study);
+    return ShapesOf(*study) != it->second.shapes || !SameCalculation(*study, it->second.result.study);
+}
+
+bool Simulation::SameCalculation(const Study& a, const Study& b) {
+    return WithoutNames(a) == WithoutNames(b);
 }
 
 const Simulation::Solved* Simulation::CurrentResult() const {
@@ -768,6 +788,11 @@ void Simulation::OnSolve() {
     const bool cools = study->kind == StudyKind::Cooling;
     const QStringList stages{cools ? tr("Dividing the parts and the air into cells…") : flows ? tr("Dividing the fluid into cells…") : study->others.empty() ? tr("Dividing the body into elements…") : tr("Dividing the bodies into elements…"),
                              cools ? tr("Following the air and the heat…") : flows ? tr("OpenFOAM is calculating…") : hits ? tr("Following the impact…") : tr("CalculiX is calculating…"), tr("Reading the results…")};
+    request.onLog = [this](const std::string& line) { log_->Append(line); };
+    log_->Start(Text(study->name));
+    solving_ = study->id;
+    failures_.erase(study->id);
+    Changed(); // The browser shows that it is being calculated.
     auto work = std::async(std::launch::async, [&request]() {
         auto found = simulation::RunStudy(request);
         std::vector<simulation::FlowLine> lines;
@@ -795,10 +820,19 @@ void Simulation::OnSolve() {
         },
         hits ? &enough : nullptr);
     auto [result, lines, airLines] = work.get();
+    solving_ = 0;
     if (!result) {
-        workspace_.Refuse(result.error.empty() ? tr("The simulation was cancelled.") : tr("%1.").arg(Text(result.error)));
+        const bool stopped = result.error.empty();
+        if (!stopped) {
+            failures_[study->id] = {*study, ShapesOf(*study), result.error};
+        }
+        const QString outcome = stopped ? tr("The simulation was cancelled.") : tr("%1.").arg(Text(result.error));
+        log_->Finish(outcome);
+        Changed();
+        workspace_.Refuse(outcome);
         return;
     }
+    log_->Finish(tr("Solved in %1 s.").arg(Text(simulation::NumberText(result.value.seconds))));
     results_[study->id] = {std::move(result.value), ShapesOf(*study), std::move(lines), std::move(airLines)};
     {
         const QSignalBlocker quiet(show_);

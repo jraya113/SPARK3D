@@ -279,7 +279,8 @@ TEST_F(DesktopRocketTest, DetailedAirflowBecomesAStudyOfTheWholeRocket) {
     airflow->click();
     auto* study = Row("Air around Nose Cone1");
     ASSERT_NE(study, nullptr);
-    EXPECT_EQ(study->toolTip(0), "Flow study of the whole rocket") << study->toolTip(0).toStdString();
+    EXPECT_EQ(study->toolTip(0).section('\n', 0, 0), "Flow study of the whole rocket") << study->toolTip(0).toStdString();
+    EXPECT_TRUE(study->toolTip(0).contains("Ready to simulate")) << study->toolTip(0).toStdString();
     ASSERT_EQ(study->childCount(), 2);
     EXPECT_EQ(study->child(0)->text(0), "Air at the launch site");
     const QString wind = study->child(1)->text(0);

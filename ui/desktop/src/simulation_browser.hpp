@@ -7,6 +7,7 @@
 #include <QString>
 
 #include <functional>
+#include <optional>
 
 class QTreeWidgetItem;
 
@@ -29,6 +30,9 @@ public:
 
 private:
     using Study = simulation::Study;
+
+    /// Nothing for items that cannot be suppressed.
+    [[nodiscard]] std::optional<bool> IsSuppressed(int studyId, int itemId) const;
 
     Simulation& simulation_;
 };

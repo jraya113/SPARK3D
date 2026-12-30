@@ -3,6 +3,7 @@
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/heat.hpp"
 #include "spark3d/simulation/optimize_shape.hpp"
+#include "spark3d/simulation/readiness.hpp"
 #include "spark3d/simulation/results.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "spark3d/simulation/study.hpp"
@@ -33,6 +34,7 @@ namespace spark3d::ui::desktop {
 struct PickField;
 class ParameterDialog;
 class SimulationBrowser;
+class SolverLog;
 struct RibbonGroup;
 
 /// The Simulate tab: the studies of the document, their loads and supports on the model, solving
@@ -54,11 +56,18 @@ public:
         std::vector<simulation::FlowLine> lines;        // Of a flow study
         std::vector<simulation::AirLine> airLines;      // Of a cooling study
     };
+    /// The last calculation of a study, when it failed.
+    struct Failure {
+        simulation::Study study; // As it was then
+        std::vector<std::shared_ptr<const kernel::ShapeImpl>> shapes;
+        std::string reason;
+    };
     /// All that belongs to one document.
     struct Content {
         simulation::StudyEditor editor;
         simulation::StudyBook saved;
         std::map<int, Solved> results; // By study ID
+        std::map<int, Failure> failures; // The same
     };
     /// Continues with this content, and puts there what was shown before.
     void Exchange(Content& with);
@@ -149,6 +158,16 @@ private:
     void Store(Study study, int nextId, const QString& message);
     void SetActive(int id);
     void SelectTab();
+    /// What the document and the last calculation say about a study.
+    [[nodiscard]] simulation::StudySurroundings AroundOf(const Study& study) const;
+    [[nodiscard]] simulation::Readiness ReadinessOf(const Study& study) const;
+    /// True when both have the same results.
+    [[nodiscard]] static bool SameCalculation(const Study& a, const Study& b);
+    void UpdateSolveButton();
+    void DeleteResults(int studyId);
+    /// Leaves a support or a load out of the calculation, or takes it back in.
+    void SuppressItem(int studyId, int itemId, bool on);
+    void OnSaveInput();
     void EditItem(int studyId, int itemId);
     void DeleteItem(int studyId, int itemId);
     [[nodiscard]] const Study* Find(int id) const;
@@ -199,9 +218,12 @@ private:
 
     DesktopWorkspace& workspace_;
     SimulationBrowser* browser_ = nullptr; // A child of this
+    SolverLog* log_ = nullptr;             // A child of the workspace
     simulation::StudyEditor editor_;
     simulation::StudyBook saved_;
     std::map<int, Solved> results_; // By study ID
+    std::map<int, Failure> failures_; // By study ID
+    int solving_ = 0;               // The study that is being calculated, or 0
     /// The outside of a rocket, for as long as its bodies stay the same.
     struct Outside {
         std::vector<std::shared_ptr<const kernel::ShapeImpl>> bodies;
@@ -226,6 +248,8 @@ private:
     std::vector<QToolButton*> printTools_;
     QToolButton* fluidButton_ = nullptr;
     QToolButton* localSize_ = nullptr;
+    QToolButton* solve_ = nullptr;
+    QString solveTip_; // Without what is missing
     QToolButton* show_ = nullptr;
     QToolButton* animate_ = nullptr;
     QToolButton* extremes_ = nullptr;
