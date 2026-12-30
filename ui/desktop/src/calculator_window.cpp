@@ -7,6 +7,7 @@
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/viewport/measurement.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
+#include "choice_search.hpp"
 #include "material_catalog.hpp"
 #include "theme.hpp"
 #include "value_box.hpp"
@@ -14,7 +15,6 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
-#include <QCompleter>
 #include <QDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -94,11 +94,7 @@ public:
         material_->setObjectName(QStringLiteral("calculatorMaterial"));
         material_->addItem(Tr("Like the document"));
         material_->addItems(host_.materials);
-        material_->setEditable(true);
-        material_->setInsertPolicy(QComboBox::NoInsert);
-        material_->setInputMethodHints(Qt::ImhNoPredictiveText); // A word that Android's keyboard has not finished does not search.
-        material_->completer()->setFilterMode(Qt::MatchContains);
-        material_->completer()->setCompletionMode(QCompleter::PopupCompletion);
+        SearchWhileTyping(*material_);
         material_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         material_->setMinimumContentsLength(20);
         materialLine->addWidget(material_, 1);
