@@ -138,8 +138,8 @@ bool MachiningForms::Ask(machining::FlatSetup& setup, bool isNew) {
     widen();
     QObject::connect(kind, &QComboBox::currentIndexChanged, &panel, widen);
     panel.SetCheck([&]() {
-        const double width = processNow().Width(static_cast<MachineKind>(kind->currentIndex()));
-        return gap->value() < width ? Tr("The gap between the parts must be at least as wide as the cut.") : QString();
+        const double cut = processNow().Width(static_cast<MachineKind>(kind->currentIndex()));
+        return gap->value() < cut ? Tr("The gap between the parts must be at least as wide as the cut.") : QString();
     });
 
     std::vector<std::string> bodies;
