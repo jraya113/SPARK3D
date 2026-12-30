@@ -149,12 +149,13 @@ When refactoring existing code:
 | `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface; zero Qt headers |
 | `/services/automation` | Design rules and parametric trade-study sweeps (`ICommandSession`) | Clean interface; zero Qt headers |
 | `/services/scripting` | JavaScript part-modeling runner backed by `ModelApi` | Qt QJSEngine adapter; no `/core` leakage |
-| `/services/plugins` | Reads, checks and keeps plugins: commands with questions as data and a script | Clean interface; zero Qt headers |
+| `/services/plugins` | Reads, checks and keeps add-ons (called plugins in the code): commands with questions as data, and scripts or a program of their own | Clean interface; zero Qt headers |
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface; zero Qt headers |
 | `/services/motors` | Rocket motor lookup on ThrustCurve.org | Clean interface boundary |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
 | `/services/pdm` | Spark Vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
+| `/addon-kit` | What people need to write an add-on that is a program of its own: the messages (`README.md`), a C++ and a Python part, and a sample of each. SPARK3D starts the program in `AddonProcess` and answers it in `AddonHost` (`ui/desktop`) | Nothing but the standard libraries of C++ and Python |
 | `/designs` | Starter aircraft/drone designs with authors and licenses | Unchanged design files and `design.json` only |
 | `/android`, `/ios` | Mobile platform manifests, icons, and packaging glue | Platform wrappers only; no business logic |
 | `/packaging` | Windows & Linux installers and app icons | Built by `scripts/make_installer.py`; tools pinned |

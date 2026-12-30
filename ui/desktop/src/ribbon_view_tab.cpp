@@ -1,9 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "material_catalog.hpp"
-#ifdef SPARK3D_HAS_PLUGINS
-#include "plugin_controller.hpp"
-#endif
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
@@ -58,11 +55,6 @@ void DesktopWorkspace::BuildManageTab() {
 #ifdef SPARK3D_HAS_SCRIPTING
                MakeLargeButton(this, {QStringLiteral("scriptsButton"), tr("Scripts"), QStringLiteral("script"),
                                       [this]() { OnShowScripts(); }, tr("Build and change the part with your own scripts")}),
-#endif
-#ifdef SPARK3D_HAS_PLUGINS
-               MakeLargeButton(this, {QStringLiteral("pluginsButton"), tr("Plugins"), QStringLiteral("plugins"),
-                                      [this]() { findChild<PluginController*>(QStringLiteral("pluginController"))->ShowWindow(); },
-                                      tr("Adds commands that other people made")}),
 #endif
 #ifdef SPARK3D_HAS_ASSISTANT
                MakeLargeButton(this, {QStringLiteral("assistantButton"), tr("AI\nAssistant"), QStringLiteral("assistant"),

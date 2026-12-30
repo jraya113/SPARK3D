@@ -710,21 +710,21 @@ TEST_F(DesktopAssistantFilesTest, PluginsThatAreOnCanBeUsed) {
     for (const auto& sample : spark3d::ui::desktop::PluginSamples()) {
         ASSERT_TRUE(plugins.Add(sample));
     }
-    const QJsonObject tray{{"plugin", "divided-tray"}, {"command", "make"}, {"values", QJsonObject{{"rows", 1}}}};
-    EXPECT_TRUE(Answer("list_plugins", {})["plugins"].toArray().isEmpty()) << "none is on";
-    EXPECT_NE(Refusal("run_plugin", tray).find("switch them on"), std::string::npos);
+    const QJsonObject tray{{"addon", "divided-tray"}, {"command", "make"}, {"values", QJsonObject{{"rows", 1}}}};
+    EXPECT_TRUE(Answer("list_addons", {})["addons"].toArray().isEmpty()) << "none is on";
+    EXPECT_NE(Refusal("run_addon", tray).find("switch them on"), std::string::npos);
     plugins.SetOn("divided-tray", true);
-    const auto listed = Answer("list_plugins", {})["plugins"].toArray();
+    const auto listed = Answer("list_addons", {})["addons"].toArray();
     ASSERT_EQ(listed.size(), 1);
     EXPECT_EQ(listed[0].toObject()["commands"].toArray()[0].toObject()["fields"].toArray().size(), 6);
 
-    EXPECT_NE(Refusal("run_plugin", {{"plugin", "divided-tray"}, {"command", "make"}, {"values", QJsonObject{{"rows", 0}}}}).find("rows"), std::string::npos);
+    EXPECT_NE(Refusal("run_addon", {{"addon", "divided-tray"}, {"command", "make"}, {"values", QJsonObject{{"rows", 0}}}}).find("rows"), std::string::npos);
     EXPECT_TRUE(session.ListBodies().empty());
-    EXPECT_EQ(Refusal("run_plugin", tray), "");
+    EXPECT_EQ(Refusal("run_addon", tray), "");
     EXPECT_EQ(session.ListBodies().size(), 1u);
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_TRUE(session.ListBodies().empty());
     used->SetReadOnly(true);
-    EXPECT_NE(Refusal("run_plugin", tray), "");
+    EXPECT_NE(Refusal("run_addon", tray), "");
 }
 #endif

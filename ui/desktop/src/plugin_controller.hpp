@@ -12,16 +12,18 @@
 
 namespace spark3d::ui::desktop {
 
+class AddonHost;
 class DesktopWorkspace;
 class PluginRun;
 class RibbonPage;
 
-/// Keeps the plugins, and puts the commands of those that are on into the Plugins tab of the ribbon.
+/// Keeps the plugins, which people see as add-ons, and puts the commands of those that are on into the Addons tab of
+/// the ribbon. Those with a program of their own run in AddonHost.
 class PluginController final : public QObject {
     Q_OBJECT
 
 public:
-    /// Adds the tab, which stays hidden while it is empty. Belongs to the workspace.
+    /// Adds the tab. Belongs to the workspace.
     explicit PluginController(DesktopWorkspace& workspace);
 
     /// That one run of a command may add
@@ -33,7 +35,9 @@ public:
     [[nodiscard]] const services::plugins::Plugin* Find(const std::string& id) const;
     /// A command of a plugin that is on
     [[nodiscard]] std::optional<services::plugins::Command> CommandOf(const std::string& plugin, const std::string& command) const;
-    /// Why plugins cannot work on the open document, or an empty text.
+    /// The same, unless the plugin has a program. AI programs reach only what works on nothing but the open part.
+    [[nodiscard]] std::optional<services::plugins::Command> ScriptOf(const std::string& plugin, const std::string& command) const;
+    /// Why plugins with scripts cannot work on the open document, or an empty text.
     [[nodiscard]] QString WhyNotHere() const;
     [[nodiscard]] bool IsOn(const std::string& id) const;
     void SetOn(const std::string& id, bool on);
@@ -58,6 +62,8 @@ signals:
 private:
     /// Waits until the script has run with these answers. Returns why it did not work, or nothing.
     [[nodiscard]] QString WaitFor(PluginRun& run, const QString& answers, const QString& title);
+    /// A button for the command in the ribbon, which the command search and the keys find too.
+    [[nodiscard]] QWidget* ButtonFor(const services::plugins::Plugin& plugin, const services::plugins::Command& command);
     void Ask(const services::plugins::Command& command);
     void TakeOver(const PluginRun& run, const QString& title);
     void ShowCommands();
@@ -65,6 +71,7 @@ private:
     DesktopWorkspace& workspace_;
     std::vector<Entry> all_;
     RibbonPage* page_ = nullptr;
+    AddonHost* host_ = nullptr;
     QStringList shown_; // The commands in the ribbon
 };
 

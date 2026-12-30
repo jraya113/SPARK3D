@@ -1,5 +1,6 @@
 #include "plugin_window.hpp"
 
+#include "addon_host.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "picked_file.hpp"
@@ -51,11 +52,12 @@ PluginWindow::PluginWindow(PluginController& plugins, QWidget* parent)
     : QDialog(parent),
       plugins_(plugins) {
     setObjectName(QStringLiteral("pluginWindow"));
-    setWindowTitle(tr("Plugins"));
+    setWindowTitle(tr("Add-On Manager"));
     resize(640, 420);
     auto* layout = new QVBoxLayout(this);
-    auto* intro = new QLabel(tr("Plugins add commands to the Plugins tab. A plugin works only while its box is checked. It can change the "
-                                "open part, and it cannot reach files, the internet or other programs."),
+    auto* intro = new QLabel(tr("Add-ons add commands to the Addons tab. An add-on works only while its box is checked. Those with scripts can "
+                                "change nothing but the open part. Those with a program of their own can do everything that you can do on this "
+                                "computer, so SPARK3D asks before you use one."),
                              this);
     intro->setWordWrap(true);
     layout->addWidget(intro);
@@ -80,11 +82,41 @@ PluginWindow::PluginWindow(PluginController& plugins, QWidget* parent)
     AddButtons();
 
     connect(list_, &QListWidget::currentRowChanged, this, &PluginWindow::ShowDetails);
-    connect(list_, &QListWidget::itemChanged, this, [this](const QListWidgetItem* item) {
-        plugins_.SetOn(item->data(Qt::UserRole).toString().toStdString(), item->checkState() == Qt::Checked);
-        message_->setText(item->checkState() == Qt::Checked ? tr("Its commands are in the Plugins tab.") : QString());
-    });
+    connect(list_, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) { Switch(*item); });
     Show();
+}
+
+void PluginWindow::Switch(QListWidgetItem& item) {
+    const auto id = item.data(Qt::UserRole).toString().toStdString();
+    const bool on = item.checkState() == Qt::Checked;
+    const Plugin* plugin = plugins_.Find(id);
+    QString problem;
+    if (on && plugin && plugin->HasProgram()) {
+        problem = AddonHost::WhyNotOnThisComputer(*plugin);
+        if (!problem.isEmpty() || !AskForTrust(*plugin)) {
+            const QSignalBlocker quiet(list_);
+            item.setCheckState(Qt::Unchecked);
+            message_->setText(problem);
+            return;
+        }
+    }
+    plugins_.SetOn(id, on);
+    message_->setText(on ? tr("Its commands are in the Addons tab.") : QString());
+}
+
+bool PluginWindow::AskForTrust(const Plugin& plugin) {
+    QMessageBox question(QMessageBox::Warning, windowTitle(), tr("Do you trust the author of %1?").arg(PlainText(plugin.name)),
+                         QMessageBox::NoButton, this);
+    question.setObjectName(QStringLiteral("trustAddon"));
+    question.setInformativeText(
+        tr("%1\n\nThis add-on is a program of its own. It can read, change and delete your files and use the internet, like every program "
+           "that you start. SPARK3D has not checked it.")
+            .arg(plugin.author.empty() ? tr("It does not say who made it.") : tr("It says that it was made by %1.").arg(PlainText(plugin.author))));
+    auto* use = question.addButton(tr("Use It"), QMessageBox::AcceptRole);
+    use->setObjectName(QStringLiteral("useAddon"));
+    question.setDefaultButton(question.addButton(QMessageBox::Cancel));
+    question.exec();
+    return question.clickedButton() == use;
 }
 
 void PluginWindow::AddButtons() {
@@ -105,11 +137,11 @@ void PluginWindow::AddButtons() {
 
     auto* menu = new QMenu(add);
     connect(menu->addAction(tr("From a ZIP File...")), &QAction::triggered, this, [this]() {
-        AddFrom(files::OpenFileName(this, tr("Add Plugin"), {}, tr("Plugins (*.zip)")));
+        AddFrom(files::OpenFileName(this, tr("Add an Add-On"), {}, tr("Add-ons (*.zip)")));
     });
     if (kCoreCanOpenPickedFiles) {
         connect(menu->addAction(tr("From a Folder...")), &QAction::triggered, this, [this]() {
-            AddFrom(files::ExistingDirectory(this, tr("Add Plugin")));
+            AddFrom(files::ExistingDirectory(this, tr("Add an Add-On")));
         });
     }
     menu->addSeparator();
@@ -160,7 +192,7 @@ void PluginWindow::ShowDetails() {
             continue;
         }
         if (!entry.plugin) {
-            lines << tr("This plugin is damaged. Remove it, or add it again.") << QString::fromStdString(entry.plugin.error);
+            lines << tr("This add-on is damaged. Remove it, or add it again.") << QString::fromStdString(entry.plugin.error);
             break;
         }
         const Plugin& plugin = entry.plugin.value;
@@ -168,12 +200,13 @@ void PluginWindow::ShowDetails() {
         if (!plugin.author.empty()) {
             lines << tr("By %1").arg(QString::fromStdString(plugin.author)); // Nobody has checked it.
         }
+        lines << (plugin.HasProgram() ? tr("Runs a program of its own, which can do everything that you can do.") : tr("Changes nothing but the open part."));
         lines << QString() << QString::fromStdString(plugin.description) << QString() << tr("Commands:");
         for (const auto& command : plugin.commands) {
             lines << QStringLiteral("• ") + QString::fromStdString(command.title);
         }
     }
-    details_->setText(lines.isEmpty() ? tr("There are no plugins yet. Add has two samples.") : lines.join(QLatin1Char('\n')));
+    details_->setText(lines.isEmpty() ? tr("There are no add-ons yet. Add has two samples.") : lines.join(QLatin1Char('\n')));
 }
 
 void PluginWindow::AddFrom(const QString& place) {
@@ -187,7 +220,7 @@ void PluginWindow::AddFrom(const QString& place) {
     }
     const auto plugin = services::plugins::OpenPlugin(ToPath(picked.ReadablePath()));
     if (!plugin) {
-        message_->setText(tr("This plugin was not added. %1").arg(QString::fromStdString(plugin.error)));
+        message_->setText(tr("This add-on was not added. %1").arg(QString::fromStdString(plugin.error)));
         return;
     }
     Add(plugin.value);
