@@ -19,7 +19,7 @@ namespace spark3d::ui::tablet {
 /// the lock. It is not enough to take the focus from the field: the window around it takes its place.
 ///
 /// A window needs a surface too when it opens for the first time, and the keyboard asks just then, because the focus
-/// moves. The keyboard stays open meanwhile. What is typed in this short time is lost.
+/// moves. Its last questions from before that are answered first. The keyboard stays open meanwhile. What is typed in this short time is lost.
 class TextInputPause : public QObject {
 public:
     explicit TextInputPause(QGuiApplication& app);
@@ -33,7 +33,8 @@ private:
     bool away_ = false; ///< The app is in the background
     bool paused_ = false;
     QTimer drawn_;
-    QSet<const QObject*> withSurface_; ///< Windows that were shown since the app was last in front
+    QTimer exposed_;                   ///< A window was opened and is not drawn yet
+    QSet<const QObject*> withSurface_; ///< Windows that were drawn since the app was last in front
 };
 
 /// Runs `action` once the keyboard is closed, and never inside this call. An action that opens a window would

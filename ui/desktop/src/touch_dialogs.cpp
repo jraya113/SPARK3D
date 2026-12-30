@@ -14,6 +14,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScreen>
 #include <QTextEdit>
 #include <QTimer>
@@ -81,6 +82,15 @@ void HideCursorMark(const QWidget* touched) {
     auto* method = QGuiApplication::inputMethod();
     method->reset();                         // Forgets the mark
     method->update(Qt::ImCursorRectangle); // Draws what is left of it
+}
+
+/// Whether a press can close a dialog or open another one. A button with a menu opens that at the press.
+bool IsButtonOfDialog(const QPushButton& button) {
+    const QWidget* above = &button;
+    while (above && !qobject_cast<const QDialog*>(above)) {
+        above = above->parentWidget();
+    }
+    return above && !button.menu();
 }
 
 /// Opens the list of a choice after this touch has ended for everyone. A list of its own is a window, and Android's
@@ -151,7 +161,11 @@ bool PressBack() {
     return release.isAccepted();
 }
 
-TouchDialogs::TouchDialogs(QApplication& app, std::function<bool()> goBack) : QObject(&app), goBack_(std::move(goBack)) {
+TouchDialogs::TouchDialogs(QApplication& app, std::function<bool()> goBack, std::function<bool()> isTyping)
+    : QObject(&app), goBack_(std::move(goBack)), isTyping_(std::move(isTyping)) {
+    if (!isTyping_) {
+        isTyping_ = []() { return QGuiApplication::inputMethod()->isVisible(); };
+    }
     app.installEventFilter(this);
     connect(QGuiApplication::inputMethod(), &QInputMethod::keyboardRectangleChanged, this, [this]() {
         if (auto* window = QApplication::activeWindow(); IsDialog(window)) {
@@ -190,6 +204,35 @@ bool TouchDialogs::GoBack(QWidget* receiver, QKeyEvent& event) {
     return true;
 }
 
+bool TouchDialogs::WaitsForKeyboard(QPushButton& button, const QEvent& event) {
+    const auto& mouse = static_cast<const QMouseEvent&>(event);
+    if (mouse.button() != Qt::LeftButton) {
+        return false;
+    }
+    if (event.type() != QEvent::MouseButtonRelease) {
+        if (!isTyping_() || !IsButtonOfDialog(button)) {
+            return false;
+        }
+        pressed_ = &button;
+        button.setDown(button.isEnabled());
+        return true;
+    }
+    if (pressed_ != &button) {
+        return false;
+    }
+    pressed_ = nullptr;
+    button.setDown(false);
+    if (button.isEnabled() && button.rect().contains(mouse.position().toPoint())) {
+        QGuiApplication::inputMethod()->hide();
+        QTimer::singleShot(kUntilClosed, &button, [&button]() {
+            if (button.isVisible()) {
+                button.click();
+            }
+        });
+    }
+    return true;
+}
+
 bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
     switch (event->type()) {
     case QEvent::MouseButtonPress:
@@ -197,6 +240,9 @@ bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
         HideCursorMark(qobject_cast<QWidget*>(watched));
         if (auto* list = qobject_cast<QComboBox*>(watched); list && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
             pressed_ = list;
+            return true;
+        }
+        if (auto* button = qobject_cast<QPushButton*>(watched); button && WaitsForKeyboard(*button, *event)) {
             return true;
         }
         break;
@@ -207,6 +253,9 @@ bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
                 list->setFocus(Qt::MouseFocusReason);
                 OpenSoon(*list);
             }
+            return true;
+        }
+        if (auto* button = qobject_cast<QPushButton*>(watched); button && WaitsForKeyboard(*button, *event)) {
             return true;
         }
         break;

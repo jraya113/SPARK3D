@@ -6,6 +6,7 @@
 #include <QLineEdit>
 #include <QTest>
 #include <QVBoxLayout>
+#include <QWindow>
 
 using spark3d::ui::tablet::TextInputPause;
 
@@ -88,6 +89,20 @@ TEST_F(TextInputPauseTest, ANewWindowIsDrawnBeforeTheKeyboardGetsItsField) {
     ASSERT_TRUE(QTest::qWaitFor([this]() { return told == &second; }, 5000));
     script.show();
     EXPECT_EQ(told, &second);
+}
+
+TEST_F(TextInputPauseTest, AWindowThatIsDrawnLateStillKeepsTheKeyboardAway) {
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&window));
+    const TextInputPause pause(*qApp);
+    second.setFocus();
+    QWindow late;
+    late.setFlag(Qt::WindowDoesNotAcceptFocus);
+    QEvent opened(QEvent::Show);
+    QApplication::sendEvent(&late, &opened);
+    QTest::qWait(1000);
+    EXPECT_EQ(told, nullptr) << "opened, but not drawn yet";
+    late.show();
+    EXPECT_TRUE(QTest::qWaitFor([this]() { return told == &second; }, 1500));
 }
 
 TEST_F(TextInputPauseTest, AListInterruptsTypingOnlyForAMoment) {

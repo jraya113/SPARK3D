@@ -16,6 +16,7 @@
 #include "android_surface_guard.hpp"
 #include "spark3d/ui/desktop/touch_dialogs.hpp"
 #include "spark3d/ui/tablet/context_release.hpp"
+#include "spark3d/ui/tablet/fill_screen.hpp"
 #include "spark3d/ui/tablet/text_input_pause.hpp"
 #endif
 
@@ -66,7 +67,8 @@ bool IsPhone() {
 #endif
 
 #ifdef Q_OS_ANDROID
-/// The tablet's interface is made for a wide screen.
+/// The tablet's interface is made for a wide screen. Called before the window is made, which takes seconds, so that Android
+/// has turned the screen before the window opens.
 void KeepWide() {
     constexpr jint kSensorLandscape = 6; // ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     QJniObject activity = QNativeInterface::QAndroidApplication::context();
@@ -177,14 +179,19 @@ int main(int argc, char* argv[]) {
         // A file that another app opens with this one arrives as such an address.
         QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
         window.show();
+#ifdef Q_OS_ANDROID
+        const spark3d::ui::tablet::FillScreen fillScreen(window);
+#endif
         return app.exec();
     }
 #endif
 
+#ifdef Q_OS_ANDROID
+    KeepWide();
+#endif
     spark3d::ui::shell::SparkShellWindow window;
 #ifdef Q_OS_ANDROID
     const spark3d::ui::desktop::TouchDialogs touchDialogs(app, [&window]() { return window.GoBack(); });
-    KeepWide();
     QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
 #endif
 #ifdef Q_OS_IOS
@@ -202,6 +209,9 @@ int main(int argc, char* argv[]) {
     }
 #else
     window.show();
+#endif
+#ifdef Q_OS_ANDROID
+    const spark3d::ui::tablet::FillScreen fillScreen(window);
 #endif
 
     if (!selfTest) {

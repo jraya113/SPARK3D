@@ -3,6 +3,7 @@ find_package(VTK COMPONENTS GUISupportQtQuick RenderingCore QUIET)
 
 add_library(spark3d_ui_tablet STATIC
     include/spark3d/ui/tablet/context_release.hpp
+    include/spark3d/ui/tablet/fill_screen.hpp
     include/spark3d/ui/tablet/icon_provider.hpp
     include/spark3d/ui/tablet/tablet_workspace.hpp
     include/spark3d/ui/tablet/live_edit.hpp
@@ -13,7 +14,10 @@ add_library(spark3d_ui_tablet STATIC
     src/command_menu.cpp
     src/command_menu.hpp
     src/context_release.cpp
+    src/fill_screen.cpp
     src/icon_provider.cpp
+    src/keyboard_calls.cpp
+    src/keyboard_calls.hpp
     src/live_edit.cpp
     src/page_view.cpp
     src/tablet_bridge.cpp
@@ -49,6 +53,12 @@ target_link_libraries(spark3d_ui_tablet
         Qt6::QuickControls2
         Qt6::QuickWidgets
 )
+
+if(ANDROID)
+    # keyboard_calls.cpp asks for the lock that Qt shares with Android's keyboard.
+    find_package(Qt6 COMPONENTS CorePrivate GuiPrivate REQUIRED)
+    target_link_libraries(spark3d_ui_tablet PRIVATE Qt6::CorePrivate Qt6::GuiPrivate)
+endif()
 
 if(VTK_GUISupportQtQuick_FOUND)
     target_sources(spark3d_ui_tablet PRIVATE
