@@ -128,7 +128,9 @@ std::map<std::string, Known> LookInto(const fs::path& file, const KnownFile& now
     std::map<std::string, Known> documents;
     const auto whole = Reader::OpenFile(file);
     if (!whole) { // A file of another kind, or an old document: when it was saved is all there is to know.
-        documents[""].stamp = Mix(Mix(1, std::to_string(now.size)), std::to_string(now.changed.time_since_epoch().count()));
+        // Android counts file times in 128 bits, which std::to_string does not take.
+        const auto changed = static_cast<std::int64_t>(now.changed.time_since_epoch().count());
+        documents[""].stamp = Mix(Mix(1, std::to_string(now.size)), std::to_string(changed));
         return documents;
     }
     for (const auto& name : whole->Names()) {

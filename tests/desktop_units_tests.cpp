@@ -1,5 +1,6 @@
 #include "desktop_test_fixture.hpp"
 #include "drawing_canvas.hpp"
+#include "formula_reader.hpp"
 
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/drawing/dimensions.hpp"
@@ -119,6 +120,22 @@ TEST_F(DesktopUnitsTest, AFormulaIsShownInTheUnitOfTheDocument) {
     Run("edit.undo");
     ClickAndAccept(QStringLiteral("unitsButton"), {{"unit", 0}});
     open([](QDialog&, QDoubleSpinBox& diameter) { EXPECT_NEAR(diameter.value(), 6.54, 1e-9) << diameter.text().toStdString(); });
+}
+
+TEST(FormulaReaderTest, AFormulaIsNeverShownAsAnotherSize) {
+    spark3d::document::DocumentSession session;
+    ASSERT_TRUE(session.SetGlobalParameters({{"width", "40"}, {"height", "30"}}).ok);
+    const spark3d::ui::desktop::FormulaReader reader([&](const QString& formula) {
+        const auto value = session.EvaluateFormula(formula.toStdString());
+        return value ? std::optional(value.value) : std::nullopt;
+    });
+    for (const char* formula : {"sqrt(height * 2 / max(100, width))", "width + 5", "if(width > 2, 3, 4)", "width * height", "width * height + 5", "width / (height + 5) + 1"}) {
+        const auto shown = reader.Shown(QString::fromLatin1(formula), LengthUnit::Inch);
+        ASSERT_TRUE(shown) << formula;
+        const auto typed = spark3d::document::ParseLength(shown->toStdString(), LengthUnit::Inch, reader.KindOf());
+        ASSERT_TRUE(typed) << formula;
+        EXPECT_NEAR(*reader(QString::fromStdString(typed->formula)), *reader(QString::fromLatin1(formula)), 1e-9) << formula << " shown as " << shown->toStdString();
+    }
 }
 
 TEST_F(DesktopUnitsTest, MillimeterPanelsTakeInches) {

@@ -71,18 +71,21 @@ private:
         return row.parts.size() == 1 ? std::optional(std::move(row.parts.front())) : std::optional(std::move(row));
     }
 
-    std::optional<Node> Sum() {
+    std::optional<Node> Sum() { return Row(Node::Op::Sum, "+-", &Reader::Product); }
+
+    std::optional<Node> Product() { return Row(Node::Op::Product, "*/", &Reader::Signed); }
+
+    /// Every bracket and every exponent comes through here again, so this is where the depth is limited.
+    std::optional<Node> Signed() {
         if (++deep_ > kDeepest) {
             return std::nullopt;
         }
-        auto out = Row(Node::Op::Sum, "+-", &Reader::Product);
+        auto out = SignedValue();
         --deep_;
         return out;
     }
 
-    std::optional<Node> Product() { return Row(Node::Op::Product, "*/", &Reader::Signed); }
-
-    std::optional<Node> Signed() {
+    std::optional<Node> SignedValue() {
         const std::size_t first = at_;
         while (Is("-") || Is("+")) {
             ++at_;
@@ -281,10 +284,10 @@ private:
 
 } // namespace
 
-Findings FindBareLengths(const std::vector<Token>& tokens, const KindOfName& kindOf) {
+Findings FindBareLengths(const std::vector<Token>& tokens, const KindOfName& kindOf, ValueKind wanted) {
     Findings out;
     const auto formula = Reader(tokens).Read();
-    out.isKnown = formula && Units(tokens, kindOf).Fit(*formula, 1.0, out);
+    out.isKnown = formula && Units(tokens, kindOf).Fit(*formula, wanted == ValueKind::Length ? 1.0 : 0.0, out);
     if (!out.isKnown) {
         out.bare.clear();
         out.withUnit.clear();

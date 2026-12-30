@@ -28,7 +28,7 @@ const std::string kGood = R"({"api": 1, "id": "shop-tools", "name": "Shop Tools"
     {"name": "on", "label": "Faces", "kind": "pick", "of": ["face", "edge"], "many": true}]}]})";
 
 std::map<std::string, std::string> Files(const std::string& manifest) {
-    return {{"plugin.json", manifest}, {"plate.js", "model.box(1, 1, 1);"}, {"plate.png", kIcon}};
+    return {{"addon.json", manifest}, {"plate.js", "model.box(1, 1, 1);"}, {"plate.png", kIcon}};
 }
 
 spark3d::kernel::Result<Plugin> Read(const std::map<std::string, std::string>& files) {
@@ -88,14 +88,14 @@ TEST(PluginTest, ReadsEveryKindOfField) {
 
 TEST(PluginTest, RefusesWhatIsWrong) {
     const std::map<std::string, std::pair<std::string, std::string>> wrong{
-        {"newer version", {R"("api": 1)", R"("api": 2)"}},
+        {"newer version", {R"("api": 1)", R"("api": 3)"}},
         {"has to be 1", {R"("api": 1)", R"("api": "1")"}},
         {"small letters", {R"("id": "shop-tools")", R"("id": "../shop")"}},
         {"no \"version\"", {R"("version": "1.2", )", ""}},
         {"one line", {R"("name": "Shop Tools")", R"("name": "Shop\nTools")"}},
         {"at most 80", {R"("name": "Shop Tools")", R"("name": ")" + std::string(81, 'x') + '"'}},
         {"has to be a text", {R"("tip": "A plate")", R"("tip": 5)"}},
-        {"beside plugin.json", {R"("script": "plate.js")", R"("script": "../plate.js")"}},
+        {"beside addon.json", {R"("script": "plate.js")", R"("script": "../plate.js")"}},
         {"ending .js", {R"("script": "plate.js")", R"("script": "plate.exe")"}},
         {"is missing", {R"("script": "plate.js")", R"("script": "other.js")"}},
         {"between", {R"("value": 60)", R"("value": 6)"}},
@@ -160,7 +160,7 @@ TEST_F(PluginFolderTest, AddsReplacesAndRemoves) {
     ASSERT_TRUE(opened) << opened.error;
     const PluginFolder folder(root / "kept");
     EXPECT_TRUE(folder.All().empty());
-    Write(root / "source" / "other.exe", "not named in plugin.json");
+    Write(root / "source" / "other.exe", "not named in addon.json");
     ASSERT_TRUE(folder.Add(opened.value));
     EXPECT_FALSE(fs::exists(root / "kept" / "shop-tools" / "other.exe"));
     auto newer = opened.value;
@@ -174,7 +174,7 @@ TEST_F(PluginFolderTest, AddsReplacesAndRemoves) {
     ASSERT_EQ(all.size(), 3u);
     EXPECT_EQ(all[0].id, "damaged");
     EXPECT_FALSE(all[0].plugin);
-    EXPECT_FALSE(all[1].plugin) << "another plugin must not take its place";
+    EXPECT_FALSE(all[1].plugin) << "another add-on must not take its place";
     ASSERT_TRUE(all[2].plugin) << all[2].plugin.error;
     EXPECT_EQ(all[2].plugin.value.commands[0].script, "print(2);");
 
@@ -183,7 +183,7 @@ TEST_F(PluginFolderTest, AddsReplacesAndRemoves) {
     EXPECT_FALSE(folder.Remove("shop-tools"));
     EXPECT_FALSE(folder.Remove(".."));
     EXPECT_FALSE(folder.Remove(""));
-    EXPECT_TRUE(fs::exists(root / "source" / "plugin.json"));
+    EXPECT_TRUE(fs::exists(root / "source" / "addon.json"));
 }
 
 TEST_F(PluginFolderTest, OpensZipFiles) {

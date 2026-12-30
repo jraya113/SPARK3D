@@ -940,6 +940,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::plugins>>:desktop_plugin_tests.cpp>
+        $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::plugins>>:desktop_addon_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_browser_tests.cpp
@@ -1211,7 +1212,24 @@ if(TARGET spark3d::voice)
 endif()
 
 if(TARGET spark3d::plugins)
+    if(TARGET spark3d_desktop_workspace_tests)
+        # Add-ons that the tests start: one for them, and the samples of the add-on kit, so that these always fit the program.
+        add_executable(spark3d_example_addon addon_example.cpp)
+        add_executable(spark3d_body_table ${PROJECT_SOURCE_DIR}/addon-kit/samples/body-table/body_table.cpp)
+        foreach(addon IN ITEMS spark3d_example_addon spark3d_body_table)
+            target_include_directories(${addon} PRIVATE ${PROJECT_SOURCE_DIR}/addon-kit/cpp/include)
+            target_link_libraries(${addon} PRIVATE spark3d_compile_options)
+            target_compile_features(${addon} PRIVATE cxx_std_20)
+        endforeach()
+        # Only for the file that needs them, so that the others are not compiled again.
+        set_property(SOURCE desktop_addon_tests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+            "SPARK3D_EXAMPLE_ADDON=\"$<TARGET_FILE:spark3d_example_addon>\""
+            "SPARK3D_SAMPLE_ADDON=\"$<TARGET_FILE:spark3d_body_table>\""
+            "SPARK3D_ADDON_KIT=\"${PROJECT_SOURCE_DIR}/addon-kit\"")
+        add_dependencies(spark3d_desktop_workspace_tests spark3d_example_addon spark3d_body_table)
+    endif()
     add_executable(spark3d_plugin_tests
+        addon_tests.cpp
         plugin_tests.cpp
     )
     target_link_libraries(spark3d_plugin_tests
@@ -1222,6 +1240,7 @@ if(TARGET spark3d::plugins)
             GTest::gtest
             GTest::gtest_main
     )
+    target_include_directories(spark3d_plugin_tests PRIVATE ${PROJECT_SOURCE_DIR}/addon-kit/cpp/include)
     gtest_discover_tests(spark3d_plugin_tests DISCOVERY_TIMEOUT 60)
 endif()
 

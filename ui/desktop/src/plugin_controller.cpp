@@ -1,5 +1,6 @@
 #include "plugin_controller.hpp"
 
+#include "addon_host.hpp"
 #include "command_catalog.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
@@ -26,9 +27,10 @@ namespace spark3d::ui::desktop {
 namespace {
 
 using services::plugins::Command;
+using services::plugins::Place;
 using services::plugins::Plugin;
 
-const QString kOnSetting = QStringLiteral("pluginsOn");
+const QString kOnSetting = QStringLiteral("addonsOn");
 constexpr int kLargestIcon = 512; // Pixels
 
 services::plugins::PluginFolder Copies() {
@@ -37,6 +39,12 @@ services::plugins::PluginFolder Copies() {
 
 QStringList PluginsOn() {
     return Settings().value(kOnSetting).toStringList();
+}
+
+/// How the setting names a plugin that is on. The kind belongs to it, because a yes to scripts is no yes to a program
+/// that somebody put into the same folder later.
+QString OnEntry(const std::string& id, bool hasProgram) {
+    return QString::fromStdString(id) + (hasProgram ? QStringLiteral("*") : QString());
 }
 
 QString CommandId(const Plugin& plugin, const Command& command) {
@@ -62,13 +70,17 @@ void UseOwnIcon(QToolButton* button, const std::string& png) {
 PluginController::PluginController(DesktopWorkspace& workspace)
     : QObject(&workspace),
       workspace_(workspace),
-      page_(new RibbonPage(workspace.ribbon_, {})) {
+      page_(new RibbonPage(workspace.ribbon_,
+                           {{DesktopWorkspace::tr("Manage"),
+                             {MakeLargeButton(&workspace, {QStringLiteral("addonsButton"), DesktopWorkspace::tr("Add-On\nManager"), QStringLiteral("plugins"),
+                                                           [this]() { ShowWindow(); }, DesktopWorkspace::tr("Adds add-ons, and switches them on and off")})}}})),
+      host_(new AddonHost(workspace, this)) {
     setObjectName(QStringLiteral("pluginController"));
-    workspace_.ribbon_->addTab(page_, DesktopWorkspace::tr("Plugins"));
+    workspace_.ribbon_->addTab(page_, DesktopWorkspace::tr("Addons"));
 }
 
 QString PluginController::Folder() {
-    return QFileInfo(Settings().fileName()).absolutePath() + QStringLiteral("/Plugins");
+    return QFileInfo(Settings().fileName()).absolutePath() + QStringLiteral("/Addons");
 }
 
 const Plugin* PluginController::Find(const std::string& id) const {
@@ -77,14 +89,18 @@ const Plugin* PluginController::Find(const std::string& id) const {
 }
 
 bool PluginController::IsOn(const std::string& id) const {
-    return Find(id) && PluginsOn().contains(QString::fromStdString(id));
+    const Plugin* plugin = Find(id);
+    return plugin && PluginsOn().contains(OnEntry(id, plugin->HasProgram()));
 }
 
 void PluginController::SetOn(const std::string& id, bool on) {
     QStringList all = PluginsOn();
-    all.removeAll(QString::fromStdString(id));
-    if (on) {
-        all << QString::fromStdString(id);
+    all.removeAll(OnEntry(id, false));
+    all.removeAll(OnEntry(id, true));
+    if (const Plugin* plugin = Find(id); on && plugin) {
+        all << OnEntry(id, plugin->HasProgram());
+    } else {
+        host_->Stop(id);
     }
     Settings().setValue(kOnSetting, all);
     ShowCommands();
@@ -111,6 +127,19 @@ void PluginController::Refresh() {
     emit Changed();
 }
 
+QWidget* PluginController::ButtonFor(const Plugin& plugin, const Command& command) {
+    const QString id = CommandId(plugin, command);
+    auto* button = MakeLargeButton(&workspace_, {id, ButtonText(command.title), QStringLiteral("plugins"),
+                                                 [this, plugin = plugin.id, command = command.id]() { Run(plugin, command); },
+                                                 PlainText(command.tip)});
+    UseOwnIcon(button, command.icon);
+    workspace_.catalog_->Add({id, PlainText(command.title), DesktopWorkspace::tr("Addons"), QStringLiteral("plugins"),
+                              command.place == Place::Anywhere ? CommandPlace::Everywhere : CommandPlace::Model, {}});
+    workspace_.commandControls_[id] = {button};
+    shown_ << id;
+    return button;
+}
+
 void PluginController::ShowCommands() {
     for (const auto& id : shown_) {
         workspace_.catalog_->Remove(id);
@@ -126,21 +155,17 @@ void PluginController::ShowCommands() {
             continue;
         }
         const Plugin& plugin = entry.plugin.value;
-        RibbonGroup group{ButtonText(plugin.name), {}};
+        const auto first = static_cast<std::ptrdiff_t>(groups.size());
         for (const auto& command : plugin.commands) {
-            const QString id = CommandId(plugin, command);
-            auto* button = MakeLargeButton(&workspace_, {id, ButtonText(command.title), QStringLiteral("plugins"),
-                                                         [this, plugin = plugin.id, command = command.id]() { Run(plugin, command); },
-                                                         PlainText(command.tip)});
-            UseOwnIcon(button, command.icon);
-            group.items.push_back(button);
-            workspace_.catalog_->Add({id, PlainText(command.title), DesktopWorkspace::tr("Plugins"), QStringLiteral("plugins"), CommandPlace::Model, {}});
-            workspace_.commandControls_[id] = {button};
-            shown_ << id;
+            const QString caption = ButtonText(command.group.empty() ? plugin.name : command.group);
+            auto group = std::find_if(groups.begin() + first, groups.end(), [&](const auto& each) { return each.caption == caption; });
+            if (group == groups.end()) {
+                group = groups.insert(group, RibbonGroup{caption, {}});
+            }
+            group->items.push_back(ButtonFor(plugin, command));
         }
-        groups.push_back(std::move(group));
     }
-    page_->SetPanels(groups);
+    page_->SetPanels(groups, 1); // The one of the manager stays.
     workspace_.ApplyCustomization();
     workspace_.ShowUsableTabs();
 }
@@ -159,14 +184,25 @@ std::optional<Command> PluginController::CommandOf(const std::string& plugin, co
     return wanted == all.end() ? std::nullopt : std::optional(*wanted);
 }
 
+std::optional<Command> PluginController::ScriptOf(const std::string& plugin, const std::string& command) const {
+    const Plugin* found = Find(plugin);
+    return found && !found->HasProgram() ? CommandOf(plugin, command) : std::nullopt;
+}
+
 QString PluginController::WhyNotHere() const {
-    return workspace_.IsAssembly() || workspace_.presentation_ || workspace_.drawingFile_ ? tr("Plugins work on parts. Open the part first.") : QString();
+    return workspace_.IsAssembly() || workspace_.presentation_ || workspace_.drawingFile_ ? tr("This add-on works on parts. Open the part first.") : QString();
 }
 
 void PluginController::Run(const std::string& plugin, const std::string& command) {
-    if (const QString reason = WhyNotHere(); !reason.isEmpty()) {
+    const auto wanted = CommandOf(plugin, command);
+    if (!wanted || (workspace_.inSketch_ && !workspace_.OnFinishSketch())) {
+        return;
+    }
+    if (const Plugin addon = *Find(plugin); addon.HasProgram()) { // A copy, because the add-on can lead to a new list
+        host_->Run(addon, *wanted, Copies().ProgramOf(addon));
+    } else if (const QString reason = workspace_.atHome_ ? tr("Open a part first.") : WhyNotHere(); !reason.isEmpty()) {
         workspace_.Refuse(reason);
-    } else if (const auto wanted = CommandOf(plugin, command)) {
+    } else {
         Ask(*wanted);
     }
 }

@@ -120,7 +120,9 @@ TEST(LengthUnitTest, AFormulaIsShownInTheUnitAndMeansTheSame) {
     }
     for (const char* formula : {"width + 5", "width - 25.4 * 2", "(width + 3) * 2", "width / 2 + (1/8*25.4)", "count * 10", "(count - 1) * 10", "((count - 1)*25.4)",
                                 "sqrt(width^2 + height^2) - 1/3", "min(width, 5, height)", "width / height", "sqrt(width * height + 100)", "-(width + 1)", "width + 1e-3",
-                                "if(width > 2, 3, 4)", "width - (5 + 2) * 25.4"}) {
+                                "if(width > 2, 3, 4)", "width - (5 + 2) * 25.4",
+                                "sqrt(height * 2 / max(100, width))", "sqrt(height * 2 / max(25.4, width)) * 25.4", "(width + 5) / (height - 1/8)", "count * min(width + 3, 100) / width",
+                                "sqrt((width + 5) * count / height) + 7", "max(sqrt(width / (height + 1)), 3)", "sqrt(width * height + width / (height + 10))"}) {
         std::string stored = formula;
         for (int round = 0; round < 3; ++round) { // Opening a panel and closing it must never change anything.
             const auto unit = round == 1 ? LengthUnit::Millimeter : LengthUnit::Inch;
@@ -160,6 +162,52 @@ TEST(LengthUnitTest, SizesTellWhatAParameterIs) {
                                                                             {"rest", ValueKind::Length},
                                                                             {"slope", ValueKind::Angle},
                                                                             {"width", ValueKind::Length}}));
+}
+
+TEST(LengthUnitTest, EndlessFormulasAreLeftAlone) {
+    // As in a damaged file. Nothing may run out of memory for calls.
+    std::string powers = "width";
+    std::string signs = "width";
+    for (int i = 0; i < 200'000; ++i) {
+        powers += "^2";
+        signs += "^-2";
+    }
+    const std::string brackets = std::string(200'000, '(') + "width" + std::string(200'000, ')');
+    for (const auto& formula : {powers, signs, brackets}) {
+        EXPECT_EQ(ShownFormula(formula, LengthUnit::Inch, KindOf), formula);
+        const auto typed = ParseLength(formula, LengthUnit::Inch, KindOf);
+        ASSERT_TRUE(typed);
+        EXPECT_EQ(typed->formula, formula);
+    }
+}
+
+TEST(LengthUnitTest, UnitsTellWhichParametersAreCounts) {
+    const auto kinds = [](const char* formula, const std::map<std::string, std::string>& parameters) {
+        DocumentSession session;
+        for (const auto& [name, expression] : parameters) {
+            EXPECT_TRUE(session.SetGlobalParameter(name, expression).ok) << name;
+        }
+        FeatureNode box;
+        box.type = FeatureType::Box;
+        box.parameters = {{param::kDx, 20.0}, {param::kDy, 10.0}, {param::kDz, 5.0}};
+        box.formulas = {{param::kDx, formula}};
+        const auto added = session.AddFeature(box);
+        EXPECT_TRUE(added.ok) << added.error;
+        std::string counts;
+        for (const auto& [name, kind] : KindsOfParameters(session)) {
+            counts += kind == ValueKind::Number ? name + " " : "";
+        }
+        return counts;
+    };
+    EXPECT_EQ(kinds("width / count", {{"width", "40"}, {"count", "4"}}), "count ");
+    EXPECT_EQ(kinds("Width / Count + 5", {{"width", "40"}, {"count", "4"}}), "count ");
+    EXPECT_EQ(kinds("width / count", {{"width", "40"}, {"copies", "2"}, {"count", "copies * 2"}}), "copies count ") << "goes on to what the count is made of";
+    EXPECT_EQ(kinds("width / windows", {{"pitch", "10"}, {"width", "40"}, {"windows", "width / pitch"}}), "windows ");
+    EXPECT_EQ(kinds("width * sqrt(count)", {{"width", "40"}, {"count", "4"}}), "count ");
+    EXPECT_EQ(kinds("width + gap", {{"width", "40"}, {"gap", "4"}}), "");
+    EXPECT_EQ(kinds("width * 2 + 5", {{"width", "40"}}), "");
+    EXPECT_EQ(kinds("first * second", {{"first", "4"}, {"second", "4"}}), "") << "it could be either";
+    EXPECT_EQ(kinds("width * height / depth", {{"width", "4"}, {"height", "4"}, {"depth", "4"}}), "");
 }
 
 TEST(LengthUnitTest, SixtyFourthsAreShownExactly) {

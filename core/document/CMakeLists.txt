@@ -120,6 +120,8 @@ add_library(spark3d_document STATIC
     src/presentation_file.cpp
     src/sheet_file.cpp
     src/input_form.cpp
+    src/parameter_counts.cpp
+    src/parameter_counts.hpp
     src/parameter_notes.cpp
     src/project_properties.cpp
 )

@@ -1476,7 +1476,8 @@ private:
     friend class Aircraft;    // The Aircraft tab
     friend class VoiceControl; // Spoken commands
     friend class SpokenQuestions;
-    friend class PluginController; // The Plugins tab
+    friend class PluginController; // The Addons tab
+    friend class AddonHost;        // Add-ons with a program of their own
     friend class MachiningController; // The CAM tab
     friend class CustomPartsWindow;   // The user's parts in the Content Center
 

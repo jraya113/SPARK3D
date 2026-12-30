@@ -4,7 +4,7 @@
     "name": "Hole Circle",
     "version": "1.0",
     "author": "SPARK3D",
-    "description": "Drills holes that lie evenly on a circle around the middle of a flat face, such as those of a flange. A sample that shows how a plugin works on a selected face.",
+    "description": "Drills holes that lie evenly on a circle around the middle of a flat face, such as those of a flange. A sample that shows how an add-on works on a selected face.",
     "commands": [
         {
             "id": "drill",

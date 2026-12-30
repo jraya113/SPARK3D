@@ -187,6 +187,48 @@ std::string PowerWithUnit(const Tokens& tokens, int power) {
     return out;
 }
 
+/// Writes a formula with a unit at each plain number that is a length, also at those inside another one.
+class FormulaWriter {
+public:
+    FormulaWriter(const Tokens& tokens, const std::vector<BareLength>& bare, LengthUnit unit)
+        : tokens_(tokens),
+          bare_(bare),
+          unit_(unit) {}
+
+    [[nodiscard]] Tokens Write() { return Range(0, tokens_.size()); }
+    [[nodiscard]] bool IsChanged() const { return isChanged_; }
+
+private:
+    /// The tokens from `first` up to `end`, with the numbers from `next_` on that lie in there.
+    Tokens Range(std::size_t first, std::size_t end) {
+        Tokens out;
+        const auto copy = [&](std::size_t to) {
+            out.insert(out.end(), tokens_.begin() + static_cast<std::ptrdiff_t>(first), tokens_.begin() + static_cast<std::ptrdiff_t>(to));
+        };
+        while (next_ < bare_.size() && bare_[next_].first < end) {
+            const auto number = bare_[next_++];
+            copy(number.first);
+            const Tokens part = Range(number.first, number.last + 1);
+            first = number.last + 1;
+            if (number.power > 1 && unit_ == LengthUnit::Millimeter) {
+                out.insert(out.end(), part.begin(), part.end()); // Right as it is
+                continue;
+            }
+            // Not a number any more, because a unit behind a second one means something else.
+            out.push_back({Token::Kind::Other, number.power > 1 ? PowerWithUnit(part, number.power) : WithUnit(part, unit_)});
+            isChanged_ = isChanged_ || out.back().text != Joined(part, part.size());
+        }
+        copy(end);
+        return out;
+    }
+
+    const Tokens& tokens_;
+    const std::vector<BareLength>& bare_;
+    LengthUnit unit_;
+    std::size_t next_ = 0;
+    bool isChanged_ = false;
+};
+
 } // namespace
 
 double MillimetersIn(LengthUnit unit) {
@@ -275,24 +317,9 @@ std::optional<std::string> ShownFormula(std::string_view formula, LengthUnit uni
     if (found.bare.empty()) {
         return std::string(formula); // It means the same in every unit.
     }
-    Tokens out;
-    std::size_t done = 0;
-    bool isChanged = false;
-    for (const auto& number : found.bare) {
-        const bool isArea = number.power > 1;
-        if (number.first < done || (isArea && unit == LengthUnit::Millimeter)) {
-            continue; // Inside another one, or right as it is
-        }
-        const auto at = [&](std::size_t index) { return tokens.begin() + static_cast<std::ptrdiff_t>(index); };
-        const Tokens part(at(number.first), at(number.last + 1));
-        out.insert(out.end(), at(done), at(number.first));
-        const std::string before = Joined(part, part.size());
-        out.push_back({Token::Kind::Number, isArea ? PowerWithUnit(part, number.power) : WithUnit(part, unit)});
-        isChanged = isChanged || out.back().text != before;
-        done = number.last + 1;
-    }
-    out.insert(out.end(), tokens.begin() + static_cast<std::ptrdiff_t>(done), tokens.end());
-    return isChanged ? Joined(out, out.size()) : std::string(formula);
+    FormulaWriter writer(tokens, found.bare, unit);
+    const Tokens out = writer.Write();
+    return writer.IsChanged() ? Joined(out, out.size()) : std::string(formula);
 }
 
 } // namespace spark3d::document

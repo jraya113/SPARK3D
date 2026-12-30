@@ -32,7 +32,7 @@ public:
     [[nodiscard]] const document::KindOfName& KindOf() const { return kindOf_; }
 
     /// What to show for a formula that gives millimeters: "width + 1 in" for "width + 25.4". Nothing when the
-    /// formula names no parameter, because then it is just a number.
+    /// formula names no parameter, because then it is just a number, or when no text would keep the value.
     [[nodiscard]] std::optional<QString> Shown(const QString& formula, document::LengthUnit unit) const;
 
 private:

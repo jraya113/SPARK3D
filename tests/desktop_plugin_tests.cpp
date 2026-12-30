@@ -47,7 +47,7 @@ protected:
     static Plugin Own(const std::string& script, const std::string& fields = "[]") {
         const std::string manifest = R"({"api":1,"id":"test","name":"Test","version":"1","commands":[{"id":"do","title":"Do It","script":"do.js","fields":)" + fields + "}]}";
         const auto plugin = spark3d::services::plugins::ReadPlugin([&](const std::string& name, std::size_t) -> std::optional<std::string> {
-            return name == "plugin.json" ? manifest : script;
+            return name == "addon.json" ? manifest : script;
         });
         EXPECT_TRUE(plugin) << plugin.error;
         return plugin.value;
@@ -55,11 +55,16 @@ protected:
     bool TabShown() const {
         const auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
         for (int i = 0; i < ribbon->count(); ++i) {
-            if (ribbon->tabText(i) == QStringLiteral("Plugins")) {
+            if (ribbon->tabText(i) == QStringLiteral("Addons")) {
                 return ribbon->isTabVisible(i);
             }
         }
         return false;
+    }
+    /// Removed buttons are deleted a little later, and are hidden until then.
+    bool HasCommand(const char* id) const {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        return workspace.findChild<QToolButton*>(QString::fromLatin1(id)) != nullptr;
     }
     static std::string Message(QDialog& panel) { return panel.findChild<QLabel*>(QStringLiteral("panelMessage"))->text().toStdString(); }
 
@@ -77,16 +82,18 @@ TEST_F(DesktopPluginTest, TheSamplesAreWhole) {
     }
 }
 
-TEST_F(DesktopPluginTest, TheTabHasTheCommandsOfThoseThatAreOn) {
-    EXPECT_FALSE(TabShown());
-    Use(Sample("divided-tray"));
+TEST_F(DesktopPluginTest, TheTabIsThereAlwaysAndHasTheCommandsOfThoseThatAreOn) {
     EXPECT_TRUE(TabShown());
-    ASSERT_NE(workspace.findChild<QToolButton*>(QStringLiteral("plugin.divided-tray.make")), nullptr);
+    ASSERT_NE(workspace.findChild<QToolButton*>(QStringLiteral("addonsButton")), nullptr);
+    EXPECT_FALSE(HasCommand("plugin.divided-tray.make"));
+    Use(Sample("divided-tray"));
+    EXPECT_TRUE(HasCommand("plugin.divided-tray.make"));
     Plugins().SetOn("divided-tray", false);
-    EXPECT_FALSE(TabShown());
+    EXPECT_FALSE(HasCommand("plugin.divided-tray.make"));
     Plugins().SetOn("divided-tray", true);
     ASSERT_TRUE(Plugins().Remove("divided-tray"));
-    EXPECT_FALSE(TabShown());
+    EXPECT_FALSE(HasCommand("plugin.divided-tray.make"));
+    EXPECT_TRUE(TabShown());
     EXPECT_TRUE(Plugins().All().empty());
 }
 
@@ -192,9 +199,9 @@ TEST_F(DesktopPluginTest, TheWindowAddsSwitchesAndRemoves) {
         EXPECT_EQ(list->count(), 0);
         window->findChild<QPushButton*>(QStringLiteral("closePlugins"))->click();
     });
-    Click(QStringLiteral("pluginsButton"));
+    Click(QStringLiteral("addonsButton"));
     EXPECT_FALSE(Plugins().IsOn("hole-circle"));
-    EXPECT_FALSE(TabShown());
+    EXPECT_FALSE(HasCommand("plugin.hole-circle.drill"));
 }
 
 TEST(CommandCatalogRemoveTest, TheOthersKeepTheirPlace) {

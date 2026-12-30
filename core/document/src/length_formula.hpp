@@ -22,7 +22,7 @@ struct Findings {
     std::vector<BareLength> withUnit; // Numbers with a unit behind them, which is the last token
 };
 
-/// The formula has to give a length.
-[[nodiscard]] Findings FindBareLengths(const std::vector<Token>& tokens, const KindOfName& kindOf);
+/// `wanted` is what the formula has to give. The outer ones come before those inside them.
+[[nodiscard]] Findings FindBareLengths(const std::vector<Token>& tokens, const KindOfName& kindOf, ValueKind wanted = ValueKind::Length);
 
 } // namespace spark3d::document::length
