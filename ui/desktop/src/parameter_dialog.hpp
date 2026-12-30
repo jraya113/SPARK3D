@@ -159,8 +159,10 @@ public:
     void FoldRareInputs(const QStringList& names) { more_.Fold(*this, names); }
     /// Changes the text beside an input.
     void SetLabel(QWidget* input, const QString& label);
-    /// Shows a line of text above the buttons, or nothing.
+    /// Says above the buttons what is wrong, or nothing.
     void SetMessage(const QString& message);
+    /// Says something there that is good to know, in the color of all texts. It gives way to a message and comes back after it.
+    void SetHint(const QString& hint);
     /// Makes room for texts that have changed.
     void FitSoon();
     [[nodiscard]] QString Message() const;
@@ -276,6 +278,7 @@ private:
     std::function<bool()> unsaved_;
     QPointer<DesktopWorkspace> workspace_; // That opened the panel, or null
     QLabel* message_ = nullptr;
+    QString hint_;
     QString numberMessage_; // About a wrong number, while it is shown
     QPushButton* ok_ = nullptr;
     QPushButton* cancel_ = nullptr;

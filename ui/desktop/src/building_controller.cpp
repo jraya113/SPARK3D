@@ -46,8 +46,16 @@ std::vector<viewport::ColoredPart> PartsOf(const bim::RenderScene& scene) {
         part.color = {shade(node.color.r), shade(node.color.g), shade(node.color.b)};
         part.opacity = node.color.a;
         part.points.reserve(node.vertices.size());
+        // The sides of a door or a window would lie in the sides of its opening. A gap keeps them from flickering.
+        const bool fillsOpening = node.type == bim::IfcElementType::Door || node.type == bim::IfcElementType::Window;
+        const auto inside = [fillsOpening](double at, double low, double high) {
+            constexpr double kGap = 0.001;
+            return fillsOpening && high - low > 4.0 * kGap ? std::clamp(at, low + kGap, high - kGap) : at;
+        };
+        const auto& box = node.clippedBounds;
         for (const auto& vertex : node.vertices) {
-            const auto& p = vertex.position;
+            const bim::Vec3 p{inside(vertex.position.x, box.min.x, box.max.x), inside(vertex.position.y, box.min.y, box.max.y),
+                              inside(vertex.position.z, box.min.z, box.max.z)};
             part.points.push_back({static_cast<float>(p.x) * kMm, static_cast<float>(p.y) * kMm, static_cast<float>(p.z) * kMm});
         }
         for (std::size_t i = 0; i + 2 < node.indices.size(); i += 3) {

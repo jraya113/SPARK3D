@@ -121,7 +121,7 @@ bool BuildingForms::AskNew(IfcDocument& building, bool replaces) {
     QObject::connect(start, &QComboBox::currentIndexChanged, &panel, show);
     show();
     if (replaces) {
-        panel.SetMessage(Tr("This takes the place of the building in this document. Undo brings it back."));
+        panel.SetHint(Tr("This takes the place of the building in this document. Undo brings it back."));
     }
     std::string none;
     return Run(panel, building, none, [&](IfcDocument& made) {
@@ -408,7 +408,7 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     auto* sizeX = panel.AddLength(QStringLiteral("sizeX"), Tr("Size along X:"), box.SizeX() * kMm, 1.0, kFar);
     auto* sizeY = panel.AddLength(QStringLiteral("sizeY"), Tr("Size along Y:"), box.SizeY() * kMm, 1.0, kFar);
     auto* sizeZ = panel.AddLength(QStringLiteral("sizeZ"), Tr("Height:"), box.SizeZ() * kMm, 1.0, kFar);
-    panel.SetMessage(Tr("%1, %2 m³").arg(Tr(bim::KindName(old->type))).arg(bim::SolidVolume(*old), 0, 'f', 3));
+    panel.SetHint(Tr("%1, %2 m³").arg(Tr(bim::KindName(old->type))).arg(bim::SolidVolume(*old), 0, 'f', 3));
     std::string same;
     return Run(panel, building, same, [&](IfcDocument& made) {
         if (TextOf(name).empty()) {

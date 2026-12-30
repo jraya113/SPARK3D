@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <set>
 
 namespace spark3d::bim {
@@ -432,6 +433,15 @@ RenderScene BimViewerSession::BuildRenderScene() const {
     double maxY = maxX, maxZ = maxX;
     bool any = false;
 
+    // A wall is open where its doors and windows are, or their faces and its own would lie in the same place.
+    std::map<std::string, std::vector<Aabb3>> openings;
+    for (const auto& el : document_.Elements()) {
+        if ((el.type == IfcElementType::Door || el.type == IfcElementType::Window) && !el.hostGlobalId.empty() &&
+            PassesPhaseFilter(el.phase, phaseFilter_)) {
+            openings[el.hostGlobalId].push_back(el.bounds);
+        }
+    }
+
     for (const auto& el : document_.Elements()) {
         if (!IsLevelVisible(el.levelGlobalId)) continue;
         if (!IsDisciplineVisible(el.discipline)) continue;
@@ -477,7 +487,9 @@ RenderScene BimViewerSession::BuildRenderScene() const {
                 node.color = {0.50f, 0.36f, 0.30f, 1.0f};
             }
         }
-        if (IsPlainBox(el)) {
+        if (const auto holes = openings.find(el.globalId); holes != openings.end() && el.type == IfcElementType::Wall && IsPlainBox(el)) {
+            AppendMesh(BoxWithOpenings(bb, holes->second), node);
+        } else if (IsPlainBox(el)) {
             IfcElement clipped = el;
             clipped.bounds = bb;
             AppendMesh(ShapeOf(clipped), node);
@@ -551,7 +563,7 @@ Result<bool> BimViewerSession::ExportSceneObj(
         return Result<bool>::Failure("Failed to open OBJ output file: " + PathText(outputPath));
     }
     ofs << std::fixed << std::setprecision(4);
-    ofs << "# SPARK3D-BIM Stage A Export\n";
+    ofs << "# SPARK3D Stage A Export\n";
     std::size_t vOffset = 1;
     for (const auto& node : scene.nodes) {
         ofs << "o " << node.globalId << "\n";
