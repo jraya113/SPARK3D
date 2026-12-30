@@ -42,7 +42,8 @@ public:
     ~FoundEntries() override { delete list_; }
 
     bool eventFilter(QObject* watched, QEvent* event) override {
-        if (watched == &input_ && event->type() == QEvent::InputMethod) {
+        // A choice has the focus for its input and passes the letters on in a way that no filter of the input sees.
+        if ((watched == &input_ || watched == &field_) && event->type() == QEvent::InputMethod) {
             unfinished_ = static_cast<const QInputMethodEvent*>(event)->preeditString();
             QMetaObject::invokeMethod(this, &FoundEntries::Search, Qt::QueuedConnection); // Once the input has it
         }
@@ -120,6 +121,7 @@ private:
             Take(list_->currentItem());
         } else {
             list_->setCurrentRow(std::clamp(list_->currentRow() + (key == Qt::Key_Down ? 1 : -1), 0, list_->count() - 1));
+            list_->scrollToItem(list_->currentItem());
         }
     }
 
@@ -168,6 +170,7 @@ private:
         list_->hide();
         list_->parentWidget()->installEventFilter(this);
         list_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        list_->setAutoScroll(false); // Near its border, it would run against the finger.
         QScroller::grabGesture(list_->viewport(), QScroller::LeftMouseButtonGesture);
         connect(list_, &QListWidget::itemClicked, this, &FoundEntries::Take);
     }
