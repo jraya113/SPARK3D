@@ -385,6 +385,10 @@ struct FeatureNode {
     std::shared_ptr<const Layup> layup{};
     /// Of a Decal. Shared, so that undo steps do not copy it.
     std::shared_ptr<const PictureFile> picture{};
+
+    /// Shared contents count as equal only when they are the same in memory. Compares every field, because a rebuild
+    /// goes by it, see rebuild_checkpoints.hpp.
+    friend bool operator==(const FeatureNode&, const FeatureNode&) = default;
 };
 
 /// True for a feature that takes its contents from another file and follows it.
