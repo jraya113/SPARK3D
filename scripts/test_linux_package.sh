@@ -31,7 +31,7 @@ xvfb-run -a timeout 120 spark3d --self-test /opt/spark3d/designs/openframe-5f/To
 echo "[OK] the installed app starts and opens a file"
 
 /opt/spark3d/bin/spark3d-bim example /tmp/office.ifc
-/opt/spark3d/bin/spark3d-bim info /tmp/office.ifc | grep -q "^Parts: [1-9]"
+/opt/spark3d/bin/spark3d-bim info /tmp/office.ifc | grep "^Parts: [1-9]" > /dev/null
 echo "[OK] the program for buildings starts from the package"
 
 # Only for the test: Python runs the check.
