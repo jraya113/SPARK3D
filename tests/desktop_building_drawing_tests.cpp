@@ -99,7 +99,7 @@ TEST_F(BuildingDrawingPanelTest, TheButtonMakesADrawingFileThatFollowsTheBuildin
     EXPECT_FALSE(TheSheet().dimensions.empty());
     TakePicture(workspace, "building-drawing");
     const double before = WidthOf(0);
-    SaveAs("sheets.SPARKD");
+    SaveAs("sheets.SPARK");
 
     ShowOther("house");
     ASSERT_FALSE(session.Record(spark3d::bim::kBuildingRecord).empty());
