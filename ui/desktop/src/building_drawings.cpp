@@ -235,7 +235,7 @@ void BuildingController::MakeDrawing() {
     }
     bim_engines::BuildingSheets wish;
     if (imperial) {
-        const auto* sheet = std::find_if(drawing::kSheetSizes.begin(), drawing::kSheetSizes.end(), [](const auto& size) { return std::string_view(size.name) == "ANSI D"; });
+        const auto sheet = std::find_if(drawing::kSheetSizes.begin(), drawing::kSheetSizes.end(), [](const auto& size) { return std::string_view(size.name) == "ANSI D"; });
         wish.width = sheet == drawing::kSheetSizes.end() ? wish.width : sheet->width;
         wish.height = sheet == drawing::kSheetSizes.end() ? wish.height : sheet->height;
     }
