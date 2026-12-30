@@ -10,7 +10,7 @@
 /// Shapes that are more than a line or an outline that is pushed up: sloped roofs, stairs, ramps, railings, glass walls.
 namespace spark3d::bim {
 
-/// Nothing for parts that are pushed up
+/// Nothing for parts that are pushed up. Empty when the values make no sense.
 [[nodiscard]] std::optional<ElementMesh> SpecialShape(IfcElementType type, const PartForm& form);
 
 /// What is wrong with the values that only these shapes have, or nothing
@@ -25,6 +25,9 @@ namespace spark3d::bim {
 [[nodiscard]] ElementMesh RampShape(const PartForm& form);
 [[nodiscard]] ElementMesh RailingShape(const PartForm& form);
 [[nodiscard]] ElementMesh CurtainWallShape(const PartForm& form);
+/// How many posts and bars, or frames and panes, these would have
+[[nodiscard]] double RailingPieces(const PartForm& form);
+[[nodiscard]] double GlassWallPieces(const PartForm& form);
 
 struct GlassWall {
     ElementMesh frames;

@@ -345,6 +345,24 @@ Result<bool> ChangeForm(IfcDocument& building, std::string_view id, PartForm for
     return Answer::Success(true);
 }
 
+std::string ProblemOfForm(IfcElementType type, const PartForm& form) {
+    if (form.line.empty() == form.outline.empty()) {
+        return "A part has a line or an outline, and not both.";
+    }
+    if (const std::string problem = ProblemOfSpecial(type, form); !problem.empty()) {
+        return problem;
+    }
+    const bool hasLine = !form.line.empty();
+    if (hasLine ? IsArea(type) : IsRun(type)) {
+        return hasLine ? "This kind of part needs an outline." : "This kind of part needs a line.";
+    }
+    const bool canTurn = type == IfcElementType::Stair || type == IfcElementType::Ramp || type == IfcElementType::Railing;
+    if (hasLine && !canTurn && form.line.size() != 2) {
+        return "The line of this part goes from one point to another.";
+    }
+    return hasLine ? std::string() : ProblemOf(form.outline);
+}
+
 std::optional<OpeningPlace> PlaceIn(const IfcElement& wall, const IfcElement& opening) {
     const auto host = FormOf(wall);
     const auto form = FormOf(opening);

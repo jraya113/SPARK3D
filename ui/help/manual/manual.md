@@ -5615,7 +5615,7 @@ Parts added by size get a plain type by themselves, such as "200 mm, Masonry". A
 
 #### Edit Part {#editBuildingPartButton bim.edit icon=edit-feature}
 
-Changes the type, the place, the size, the name and the material of the selected part. For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall.
+Changes the type, the place, the size, the name and the material of the selected part. For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall. A door also has the side of its hinges and the side that it opens to, as plans show it. Start, end, left and right are seen along the wall from its start.
 
 When several parts are selected, it changes what they have in common: type, material, phase, and the thickness and height of walls.
 
@@ -5649,6 +5649,18 @@ Lists ducts and pipes that run through walls, floors, beams and other parts. **L
 
 Lists the parts by material with their volume, the doors and windows, the rooms with their area, the materials with weight and carbon footprint, or the types. In the list of materials, each layer counts for its own material.
 
+Double-click a name, a mark, a material, a size or a cost to change it. The change goes into the building, and Undo takes it back. Click a row to select its parts. **Save for Excel** writes the list as an Excel or a CSV file.
+
+#### Building Drawing {#buildingDrawingButton bim.drawing icon=building-drawing}
+
+Makes a [drawing](#drawings) of the building: a plan of each level with its dimensions, the four sides and two sections. Ceiling plans are a choice too. Pick the paper and the scale, or leave the scale to SPARK3D.
+
+The drawing is a file of its own, so save the building first. Its views and dimensions follow the building. On a tablet, the drawing stays in the document of the building.
+
+- Double-click a view to change its level, its cut, its scale and what it shows.
+- [Building](#buildingViewButton) in the Drawing tab adds more views.
+- Add dimensions, texts, tables and symbols as in any other drawing, and double-click the title block to fill it in.
+
 #### Check {#checkBuildingButton bim.check icon=building-check}
 
 Lists faults in the model, such as doors without a wall, and doors and stairs that are too small.
@@ -5664,7 +5676,7 @@ The loads are their own weight, a load on the floors and a push from the side. A
 ### What the Building tab cannot do {#building-limits}
 
 - Replace an architect, a structural engineer or a building permit. All checks and calculations are first estimates.
-- Round walls, sloped roofs and turning stairs.
+- Round walls, round stairs and dormers.
 - Read every shape of an IFC file. Shapes that are turned or swept along a curve are left out, and SPARK3D lists them.
 - Make bodies from the building. Save it as STEP and import that instead.
 
@@ -5814,6 +5826,16 @@ Use the command again to add more positions to the same view. The model itself s
 Makes an empty view with its own scale, for something that has no model, such as a clip or a wiring sketch.
 
 Choose the scale, then draw inside the dashed frame with [Line](#sheetLineButton), [Rectangle](#sheetRectangleButton), [Circle](#sheetCircleButton) or [Arc](#sheetArcButton). What you draw there moves with the view, and dimensions measure it at the scale of the view.
+
+#### Building {#buildingViewButton icon=building-view}
+
+Adds a view of a building: a plan or a ceiling plan of a level, a section or an elevation. A plan can get its dimensions at once.
+
+- **Cut above the floor** says at which height a plan is cut open.
+- **Looks** says to which side a section or an elevation looks, or at which angle.
+- Names of rooms, marks of doors and windows, axes with levels, and hatching can be turned off.
+
+[Building Drawing](#buildingDrawingButton) in the Building tab makes a whole set of sheets.
 
 #### Break {#breakViewButton icon=break-view}
 

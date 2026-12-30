@@ -17,6 +17,7 @@ Item {
                 { id: "detailViewButton", label: qsTr("Detail"), icon: "detail-view" },
                 { id: "overlayViewButton", label: qsTr("Overlay"), icon: "overlay-view" },
                 { id: "draftViewButton", label: qsTr("Draft"), icon: "draft-view" },
+                { id: "buildingViewButton", label: qsTr("Building"), icon: "building-view" },
                 { id: "breakViewButton", label: qsTr("Break"), icon: "break-view" },
                 { id: "breakOutButton", label: qsTr("Break Out"), icon: "break-out-view" },
                 { id: "sliceViewButton", label: qsTr("Slice"), icon: "slice-view" },

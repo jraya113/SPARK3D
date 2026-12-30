@@ -590,6 +590,9 @@ private:
         }
         PutShape(id, own, IdAt(values, 5), element);
         element.form = FormFrom(own);
+        if (element.form && !ProblemOfForm(element.type, *element.form).empty()) {
+            element.form.reset(); // The shape in the file stays.
+        }
         if (element.form) {
             element.form->box = element.bounds;
         }

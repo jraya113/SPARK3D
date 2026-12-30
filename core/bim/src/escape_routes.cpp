@@ -314,8 +314,14 @@ std::vector<Storey> StoreysOf(const IfcDocument& building) {
     }
     std::sort(floors.begin(), floors.end());
     floors.erase(std::unique(floors.begin(), floors.end(), [](double a, double b) { return b - a < 0.3; }), floors.end());
-    // Squares of 10 cm, or larger ones for a very large building
-    const double cell = std::max(0.1, std::sqrt((bounds->SizeX() + 2.0) * (bounds->SizeY() + 2.0) / 1.0e6));
+    // Squares of 10 cm, or larger ones for a very large building, so that all storeys together stay small in memory
+    constexpr double kMostOfStorey = 1.0e6;
+    constexpr double kMostOfAll = 1.0e7;
+    constexpr double kMostInRow = 2.0e4;
+    const double wide = bounds->SizeX() + 2.0;
+    const double deep = bounds->SizeY() + 2.0;
+    const double most = std::min(kMostOfStorey, kMostOfAll / static_cast<double>(std::max<std::size_t>(1, floors.size())));
+    const double cell = std::max({0.1, std::sqrt(wide * deep / most), std::max(wide, deep) / kMostInRow});
     for (const double floor : floors) {
         storeys.emplace_back(building, floor, *bounds, cell);
     }

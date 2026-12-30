@@ -1,5 +1,6 @@
 // Drawings in files of their own. They show parts, assemblies and presentations that stay in theirs, so
 // the session is empty while one is open.
+#include "spark3d/bim/building_edit.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "document_address.hpp"
@@ -209,6 +210,7 @@ void DesktopWorkspace::TakeDrawnModel(int id, DrawnModel& into, double unit) {
     into.shown = presentation_ ? presentation_->shown : 0;
     into.kind = presentation_ ? DrawnModel::Kind::Presentation : IsAssembly() ? DrawnModel::Kind::Assembly : DrawnModel::Kind::Part;
     into.bodies = BodiesToDraw(id);
+    into.building = session_.Record(bim::kBuildingRecord);
     into.files.clear();
     const auto add = [&](const QString& file) { into.files.emplace_back(file, QFileInfo(PresentFile(file)).lastModified()); };
     add(into.file);

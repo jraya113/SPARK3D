@@ -3,13 +3,13 @@
 
 #include "building_fields.hpp"
 #include "building_type_fields.hpp"
+#include "choice_search.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/building_types.hpp"
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
 #include <QCheckBox>
-#include <QCompleter>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QSignalBlocker>
@@ -41,10 +41,7 @@ QLineEdit* AddMaterial(ParameterDialog& panel, const QString& name, const QStrin
         names.sort(Qt::CaseInsensitive);
         return names;
     }();
-    auto* finder = new QCompleter(kNames, box);
-    finder->setCaseSensitivity(Qt::CaseInsensitive);
-    finder->setFilterMode(Qt::MatchContains);
-    box->setCompleter(finder);
+    SearchWhileTyping(*box, kNames);
     return box;
 }
 

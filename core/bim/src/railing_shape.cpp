@@ -90,7 +90,27 @@ void AddBox(ElementMesh& mesh, const PlanLine& line, double from, double to, dou
     });
 }
 
+/// The same without a limit
+double PartsWanted(double length, double most) {
+    return most > 0.0 ? std::max(1.0, std::ceil(length / most)) : 1.0;
+}
+
 } // namespace
+
+double RailingPieces(const PartForm& form) {
+    double pieces = 0.0;
+    for (std::size_t i = 0; i + 1 < form.line.size(); ++i) {
+        const double length = std::hypot(form.line[i + 1].x - form.line[i].x, form.line[i + 1].y - form.line[i].y);
+        const double fields = PartsWanted(length, form.across);
+        pieces += fields * PartsWanted(length / fields, form.up);
+    }
+    return pieces;
+}
+
+double GlassWallPieces(const PartForm& form) {
+    const auto line = PlanLineOf(form);
+    return line ? 2.0 * PartsWanted(line->length, form.across) * PartsWanted(form.height, form.up) : 0.0;
+}
 
 ElementMesh RailingShape(const PartForm& form) {
     ElementMesh mesh;

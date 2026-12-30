@@ -37,6 +37,7 @@ struct DesktopWorkspace::DrawnModel {
     int shown = 0;                                     // The arrangement to start with
     std::vector<OverlayChoice> overlays;
     std::vector<DrawnBody> bodies;
+    std::string building; // As the document keeps it. Empty without one
     // What it was made from: the content of an open document, or these files.
     QString stamp;
     std::vector<std::pair<QString, QDateTime>> files;

@@ -27,16 +27,12 @@ std::string ProblemOfTurns(const PartForm& form) {
     return {};
 }
 
-} // namespace
+bool GoesAlongLine(IfcElementType type) {
+    return type == IfcElementType::Stair || type == IfcElementType::Ramp || type == IfcElementType::Railing || type == IfcElementType::CurtainWall;
+}
 
-std::string ProblemOfSpecial(IfcElementType type, const PartForm& form) {
-    if (type == IfcElementType::Roof && !form.slopes.empty()) {
-        return ProblemOfRoof(form);
-    }
-    const bool isPath = type == IfcElementType::Stair || type == IfcElementType::Ramp || type == IfcElementType::Railing;
-    if (!isPath && type != IfcElementType::CurtainWall) {
-        return {};
-    }
+/// What can be seen from the values alone. No shape is made from a form with such a problem.
+std::string ProblemOfValues(IfcElementType type, const PartForm& form) {
     if (form.line.size() < 2 || form.line.size() > 200 || form.height <= 0.0 || form.frame <= 0.0) {
         return "The part needs a line, a height and a thickness.";
     }
@@ -51,7 +47,9 @@ std::string ProblemOfSpecial(IfcElementType type, const PartForm& form) {
         if (form.across < kLeast || (form.up != 0.0 && form.up < kLeast) || form.frame > 1.0) {
             return "The distances between posts, bars and frames have to be more than 20 mm.";
         }
-        return {};
+        constexpr double kMostPieces = 50'000.0;
+        const double pieces = type == IfcElementType::Railing ? RailingPieces(form) : GlassWallPieces(form);
+        return pieces <= kMostPieces ? std::string() : "The part would have too many posts, bars or panes. Make the distances between them larger.";
     }
     if (form.width < 0.1) {
         return "The stair or ramp has to be wider than 100 mm.";
@@ -59,12 +57,33 @@ std::string ProblemOfSpecial(IfcElementType type, const PartForm& form) {
     if (type == IfcElementType::Stair && (form.steps < 2 || form.steps > 200)) {
         return "A stair needs 2 to 200 steps.";
     }
+    return {};
+}
+
+} // namespace
+
+std::string ProblemOfSpecial(IfcElementType type, const PartForm& form) {
+    if (type == IfcElementType::Roof && !form.slopes.empty()) {
+        return ProblemOfRoof(form);
+    }
+    if (!GoesAlongLine(type)) {
+        return {};
+    }
+    if (std::string problem = ProblemOfValues(type, form); !problem.empty()) {
+        return problem;
+    }
+    if (type == IfcElementType::Railing || type == IfcElementType::CurtainWall) {
+        return {};
+    }
     return (type == IfcElementType::Stair ? StairShape(form) : RampShape(form)).triangles.empty()
                ? "The line is too short for the width and the landings. Make it longer between its corners."
                : std::string();
 }
 
 std::optional<ElementMesh> SpecialShape(IfcElementType type, const PartForm& form) {
+    if (GoesAlongLine(type) && !ProblemOfValues(type, form).empty()) {
+        return ElementMesh{};
+    }
     switch (type) {
     case IfcElementType::Roof:
         return form.slopes.empty() ? std::nullopt : std::optional(RoofShape(form));

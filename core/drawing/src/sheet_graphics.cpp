@@ -129,17 +129,18 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
         }
     }
     // The strongest lines come last, so that they cover the others.
-    for (const auto line : {LineClass::Trail, LineClass::BreakOut, LineClass::Hidden, LineClass::Bend, LineClass::Tangent, LineClass::Visible, LineClass::Overlay}) {
+    for (const auto line : {LineClass::Trail, LineClass::BreakOut, LineClass::Hidden, LineClass::Bend, LineClass::Tangent, LineClass::Above, LineClass::Behind, LineClass::Axis,
+                            LineClass::Fine, LineClass::Visible, LineClass::Overlay}) {
         if ((line == LineClass::Hidden && !view.hiddenLines) || (line == LineClass::Tangent && !view.tangentEdges)) {
             continue;
         }
         for (const auto& drawn : geometry.curves) {
             if (drawn.line == line) {
-                const Pen pen = line == LineClass::Hidden    ? Pen::Hidden
-                                : line == LineClass::Bend    ? Pen::Center
+                const Pen pen = line == LineClass::Hidden || line == LineClass::Above ? Pen::Hidden
+                                : line == LineClass::Bend || line == LineClass::Axis ? Pen::Center
                                 : line == LineClass::Tangent ? Pen::Tangent
                                 : line == LineClass::Overlay ? Pen::Phantom
-                                : line == LineClass::Trail || line == LineClass::BreakOut ? Pen::Thin
+                                : line == LineClass::Trail || line == LineClass::BreakOut || line == LineClass::Behind || line == LineClass::Fine ? Pen::Thin
                                                              : Pen::Outline;
                 for (const auto& piece : WithoutBreaks(view, drawn.curve)) {
                     paint.Draw(pen, OnSheet(view, piece));
@@ -152,6 +153,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
     }
     DrawCenters(view, geometry, out);
     DrawBreakLines(paint, view, geometry);
+    DrawLabels(view, geometry, out);
     if (view.kind == ViewKind::Detail) {
         DrawFence(paint, view, view);
     }

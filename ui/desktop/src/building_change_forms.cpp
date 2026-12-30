@@ -6,6 +6,7 @@
 #include "building_shape_fields.hpp"
 #include "building_type_fields.hpp"
 #include "spark3d/bim/building_types.hpp"
+#include "spark3d/bim/part_marks.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
@@ -120,6 +121,27 @@ Change SizeFields(ParameterDialog& panel, const IfcDocument& building, const bim
     return form && form->line.size() == 2 ? RunFields(panel, part, *form) : BoxFields(panel, part);
 }
 
+/// Which way a door opens, as plans show it
+struct SwingFields {
+    SwingFields(ParameterDialog& panel, const bim::IfcElement& door)
+        : hinge(panel.AddChoice(QStringLiteral("hinge"), BuildingForms::Tr("Hinges:"), {BuildingForms::Tr("At the start of the wall"), BuildingForms::Tr("At the end of the wall")})),
+          opens(panel.AddChoice(QStringLiteral("opens"), BuildingForms::Tr("Opens:"), {BuildingForms::Tr("To the left of the wall"), BuildingForms::Tr("To the right of the wall")})) {
+        const auto is = [&](const char* key, const char* value) {
+            const auto found = door.properties.find(key);
+            return found != door.properties.end() && found->second == value ? 1 : 0;
+        };
+        hinge->setCurrentIndex(is(bim::kHinge, "end"));
+        opens->setCurrentIndex(is(bim::kOpens, "right"));
+    }
+    void Apply(bim::IfcElement& door) const {
+        door.properties[bim::kHinge] = hinge->currentIndex() == 1 ? "end" : "start";
+        door.properties[bim::kOpens] = opens->currentIndex() == 1 ? "right" : "left";
+    }
+
+    QComboBox* hinge;
+    QComboBox* opens;
+};
+
 /// By how much parts move, typed or as the way between two clicks
 struct WayFields {
     WayFields(ParameterDialog& panel, viewport::ViewportWidget* view)
@@ -190,6 +212,10 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     auto* phase = panel.AddChoice(QStringLiteral("phase"), Tr("Phase:"), {Tr("Existing"), Tr("New"), Tr("Demolished")});
     phase->setCurrentIndex(static_cast<int>(old->phase));
     const auto change = SizeFields(panel, building, *old);
+    std::optional<SwingFields> swing;
+    if (old->type == IfcElementType::Door) {
+        swing.emplace(panel, *old);
+    }
     std::optional<TopFields> top;
     if (TakesOpenings(*old)) {
         top.emplace(panel, building, *old);
@@ -218,6 +244,9 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
         part.name = TextOf(name);
         part.materialName = TextOf(material);
         part.phase = static_cast<bim::BimPhase>(phase->currentIndex());
+        if (swing) {
+            swing->Apply(part);
+        }
         made.UpdateElement(part);
         const auto done = top ? top->Apply(made, id) : Made::Success(id);
         if (!done || (type.IsChosen() && type.Id() != oldType)) {

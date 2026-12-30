@@ -1,28 +1,21 @@
-// The Building tab: collisions, checks, schedules and stress.
+// The Building tab: collisions, checks and stress. The schedules are in building_schedules.cpp.
 #include "building_controller.hpp"
 
 #include "background_work.hpp"
-#include "building_type_fields.hpp"
+#include "building_table.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/bim/authoring.hpp"
-#include "spark3d/bim/bim_constraints.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/code_compliance.hpp"
-#include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/model_audit.hpp"
-#include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include <QComboBox>
-#include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
 #include <QTreeWidget>
 
 #include <algorithm>
-#include <array>
-#include <map>
 #include <optional>
 
 namespace spark3d::ui::desktop {
@@ -32,24 +25,6 @@ using bim::IfcElementType;
 namespace {
 
 constexpr int kId = Qt::UserRole;
-
-/// A table that fills a panel
-QTreeWidget* AddTable(ParameterDialog& panel, const char* name, const QStringList& columns) {
-    auto* table = new QTreeWidget(&panel);
-    table->setObjectName(QString::fromLatin1(name));
-    table->setHeaderLabels(columns);
-    table->setRootIsDecorated(false);
-    table->setMinimumSize(columns.size() > 2 ? 560 : 420, 260);
-    panel.AddWidget(table);
-    panel.FitWidth();
-    return table;
-}
-
-void FitColumns(QTreeWidget* table) {
-    for (int i = 0; i + 1 < table->columnCount(); ++i) {
-        table->resizeColumnToContents(i);
-    }
-}
 
 } // namespace
 
@@ -126,110 +101,6 @@ void BuildingController::ShowChecks() {
     });
     panel.SetHint((table->topLevelItemCount() == 0 ? tr("Nothing found.") + QLatin1Char(' ') : QString()) +
                      tr("Access and stairs are compared with a few rules from the United States (ADA and IBC). This does not replace the check of a building permit."));
-    panel.OnlyClose();
-    static_cast<void>(panel.Run());
-}
-
-namespace {
-
-QString Number(double value, int decimals = 2) {
-    return QString::number(value, 'f', decimals);
-}
-
-QString LevelNameOf(const bim::IfcDocument& building, const bim::IfcElement& part) {
-    const auto level = building.FindLevel(part.levelGlobalId);
-    return level ? QString::fromStdString(level->name) : QString();
-}
-
-/// One list of the building: the names of its columns, and its rows
-struct Schedule {
-    QStringList columns;
-    std::vector<QStringList> rows;
-};
-
-Schedule PartList(const bim::IfcDocument& building) {
-    const auto tr = [](const char* text) { return BuildingForms::Tr(text); };
-    Schedule list{{tr("Part"), tr("Level"), tr("Material"), tr("Number"), tr("Volume")}, {}};
-    for (const auto& row : building.BuildSchedule()) {
-        list.rows.push_back({tr(bim::KindName(row.type)), QString::fromStdString(row.levelName), QString::fromStdString(row.materialName), QString::number(row.count),
-                             tr("%1 m³").arg(Number(row.totalVolumeM3))});
-    }
-    return list;
-}
-
-/// Each layer counts for its own material.
-Schedule MaterialList(const bim::IfcDocument& building) {
-    const auto tr = [](const char* text) { return BuildingForms::Tr(text); };
-    Schedule list{{tr("Material"), tr("Volume"), tr("Weight"), tr("Carbon footprint")}, {}};
-    for (const auto& row : bim::BimConstraints::ComputeMaterialCarbonTakeoff(building)) {
-        list.rows.push_back({QString::fromStdString(row.materialName), tr("%1 m³").arg(Number(row.volumeM3)), tr("%1 kg").arg(Number(row.estimatedMassKg, 0)),
-                             tr("%1 kg CO₂e").arg(Number(row.embodiedCarbonKgCO2e, 0))});
-    }
-    return list;
-}
-
-Schedule TypeList(const bim::IfcDocument& building) {
-    const auto tr = [](const char* text) { return BuildingForms::Tr(text); };
-    Schedule list{{tr("Kind"), tr("Type"), tr("Number"), tr("Volume"), tr("Cost")}, {}};
-    const bim::PartAmounts amounts(building);
-    std::map<std::string, std::pair<int, double>> found;
-    for (const auto& part : building.Elements()) {
-        auto& [count, volume] = found[part.familyTypeId];
-        ++count;
-        volume += amounts.VolumeOf(part);
-    }
-    for (const auto& type : building.FamilyTypes()) {
-        const auto [count, volume] = found[type.typeId];
-        list.rows.push_back({tr(bim::KindName(type.category)), NameOf(type), QString::number(count), tr("%1 m³").arg(Number(volume)),
-                             type.unitCostPerM3 > 0.0 ? Number(volume * type.unitCostPerM3) : QString()});
-    }
-    return list;
-}
-
-Schedule OpeningList(const bim::IfcDocument& building) {
-    const auto tr = [](const char* text) { return BuildingForms::Tr(text); };
-    Schedule list{{tr("Name"), tr("Level"), tr("Kind"), tr("Width"), tr("Height")}, {}};
-    for (const auto& part : building.Elements()) {
-        if (part.type == IfcElementType::Door || part.type == IfcElementType::Window) {
-            list.rows.push_back({QString::fromStdString(part.name), LevelNameOf(building, part), tr(bim::KindName(part.type)),
-                                 tr("%1 m").arg(Number(bim::PlanSizeOf(part).length)), tr("%1 m").arg(Number(part.bounds.SizeZ()))});
-        }
-    }
-    return list;
-}
-
-Schedule RoomList(const bim::IfcDocument& building) {
-    const auto tr = [](const char* text) { return BuildingForms::Tr(text); };
-    Schedule list{{tr("Name"), tr("Level"), tr("Area"), tr("Height"), tr("Volume")}, {}};
-    for (const auto& part : building.Elements()) {
-        if (part.type == IfcElementType::Space) {
-            list.rows.push_back({QString::fromStdString(part.name), LevelNameOf(building, part), tr("%1 m²").arg(Number(bim::FootprintArea(part))),
-                                 tr("%1 m").arg(Number(part.bounds.SizeZ())), tr("%1 m³").arg(Number(bim::SolidVolume(part)))});
-        }
-    }
-    return list;
-}
-
-} // namespace
-
-void BuildingController::ShowSchedules() {
-    ParameterDialog panel(tr("Schedules"), ParameterDialog::HostOr(&workspace_));
-    auto* which = panel.AddChoice(QStringLiteral("schedule"), tr("List:"),
-                                  {tr("Parts by material"), tr("Doors and windows"), tr("Rooms"), tr("Materials with their layers"), tr("Types")});
-    auto* table = AddTable(panel, "schedule", {tr("Part"), tr("Level"), tr("Material"), tr("Number"), tr("Volume")});
-    const auto list = [&]() {
-        constexpr std::array kLists{&PartList, &OpeningList, &RoomList, &MaterialList, &TypeList};
-        const auto shown = kLists.at(static_cast<std::size_t>(std::max(0, which->currentIndex())))(*record_.Building());
-        table->clear();
-        table->setColumnCount(static_cast<int>(shown.columns.size()));
-        table->setHeaderLabels(shown.columns);
-        for (const auto& row : shown.rows) {
-            new QTreeWidgetItem(table, row);
-        }
-        FitColumns(table);
-    };
-    connect(which, &QComboBox::currentIndexChanged, &panel, list);
-    list();
     panel.OnlyClose();
     static_cast<void>(panel.Run());
 }

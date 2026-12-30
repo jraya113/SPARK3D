@@ -509,7 +509,9 @@
         <file>svg/building-stair.svg</file>
         <file>svg/building-duct.svg</file>
         <file>svg/building-move.svg</file>
+        <file>svg/building-drawing.svg</file>
         <file>svg/building-plan.svg</file>
+        <file>svg/building-view.svg</file>
         <file>svg/building-types.svg</file>
         <file>svg/building-roof.svg</file>
         <file>svg/building-ramp.svg</file>

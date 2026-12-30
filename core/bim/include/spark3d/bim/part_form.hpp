@@ -56,6 +56,9 @@ struct FlatLine {
 /// The closed outlines that lines make when they are put together at their ends, the largest one first.
 [[nodiscard]] std::vector<std::vector<Vec3>> OutlinesFrom(const std::vector<FlatLine>& lines);
 
+/// Why no part of this kind can be made from the form, or nothing. For forms from files.
+[[nodiscard]] std::string ProblemOfForm(IfcElementType type, const PartForm& form);
+
 /// The form as short texts for a file, and back. Nothing when the texts make no sense.
 [[nodiscard]] std::map<std::string, std::string> TextOf(const PartForm& form);
 [[nodiscard]] std::optional<PartForm> FormFrom(const std::map<std::string, std::string>& texts);

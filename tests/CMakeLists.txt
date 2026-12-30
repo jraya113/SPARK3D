@@ -67,6 +67,7 @@ add_executable(spark3d_core_tests
     configuration_tests.cpp
     design_rules_tests.cpp
     parameter_sheet_tests.cpp
+    table_file_tests.cpp
     length_unit_tests.cpp
     body_materials_tests.cpp
     browser_notes_tests.cpp
@@ -613,6 +614,7 @@ endif()
 
 if(TARGET spark3d::io AND TARGET spark3d::recognition AND TARGET spark3d::electronics)
     add_library(spark3d_file_readers STATIC
+        damaged_files/building_samples.cpp
         damaged_files/document_samples.cpp
         damaged_files/file_readers.cpp
         damaged_files/file_readers.hpp
@@ -635,6 +637,7 @@ if(TARGET spark3d::io AND TARGET spark3d::recognition AND TARGET spark3d::electr
             spark3d::recognition
             spark3d::rocketry
             spark3d::aircraft
+            spark3d::bim
             nlohmann_json::nlohmann_json
     )
 
@@ -984,6 +987,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_view_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_shapes_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_types_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_drawing_tests.cpp>
         desktop_machining_tests.cpp
         desktop_press_pull_tests.cpp
         desktop_rocket_tests.cpp

@@ -112,6 +112,9 @@ IfcElement ElementFromJson(const json& j) {
     }
     if (j.contains("form")) {
         el.form = FormFrom(j["form"].get<std::map<std::string, std::string>>());
+        if (el.form && !ProblemOfForm(el.type, *el.form).empty()) {
+            el.form.reset();
+        }
         if (el.form) {
             el.form->box = el.bounds;
         }

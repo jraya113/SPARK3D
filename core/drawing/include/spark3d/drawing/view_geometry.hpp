@@ -29,7 +29,12 @@ enum class LineClass { Visible,
                        Bend,    // Of a flat pattern
                        Trail,   // From where a part belongs to where it is drawn
                        BreakOut, // Around a place where the view shows the inside
-                       Overlay }; // A moving part in another position
+                       Overlay, // A moving part in another position
+                       // Of a building. What is cut is Visible.
+                       Behind, // Behind the cut
+                       Above,  // Over the cut of a plan
+                       Axis,
+                       Fine }; // Symbols and layers
 
 struct DrawnCurve {
     Curve curve;
@@ -219,6 +224,7 @@ struct ViewGeometry {
     std::vector<FlatBend> bends; // Of a flat pattern
     std::vector<FlatPunch> punches;
     std::vector<ViewSize> sizes; // Of the model, which can become dimensions
+    std::vector<BuildingLabel> labels;
     Vec2 low{};
     Vec2 high{};
     std::vector<Region> clips;          // Only what lies in all of these is shown
@@ -287,6 +293,8 @@ public:
     void SetPoser(Poser poser);
     /// The sizes that it is made with. Call it before the first view is asked for.
     void SetDimensions(std::vector<ModelDimension> dimensions);
+    /// For the views of a building. Call it before the first view is asked for.
+    void SetBuilding(BuildingPainter painter);
 
     [[nodiscard]] bool Empty() const;
     /// `source` does not matter in a drawing with one model only.
