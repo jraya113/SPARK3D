@@ -89,6 +89,8 @@ public:
     /// was saved, even when the vault did not take it.
     bool SaveNew(QWidget* parent);
     [[nodiscard]] QString VaultName() const { return QString::fromStdString(vault_.name); }
+    /// Gets the selected file and its parts, and hands `use` the copy on this computer.
+    void UseSelected(std::function<void(const QString& file)> use);
     /// Gets the file and its parts, and opens it.
     void OpenFromVault(services::pdm::Id file, const QString& path);
     /// Hands the shapes of all files with these endings to `done`. Files whose shape the vault does not know are
