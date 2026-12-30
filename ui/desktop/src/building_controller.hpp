@@ -33,6 +33,7 @@ class ViewportWidget;
 namespace spark3d::bim {
 struct BuildingIssue;
 struct Schedule;
+struct StructureLoads;
 }
 
 namespace spark3d::bim_engines {
@@ -133,6 +134,11 @@ private:
     void ShowChecks();
     void EditTypes(); // Starts with the type of the selected part
     void CalculateStress();
+    // These are in building_structure.cpp.
+    [[nodiscard]] bool AskFrameLoads(bim::StructureLoads& loads);
+    void CheckFrame();
+    void EditReinforcement();
+    void EditJoint();
     // These are in building_issue_panels.cpp.
     enum class IssueStep { Close, New, Edit };
     void ShowIssues();

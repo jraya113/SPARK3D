@@ -7,6 +7,7 @@
 #include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/steel_sections.hpp"
 #include "wall_tops.hpp"
 
 #include <algorithm>
@@ -413,6 +414,7 @@ private:
         if (!IsIfcId(type.typeId)) {
             own["Id"] = type.typeId;
         }
+        own.merge(TextOf(type.section));
         const auto known = type.ifcClass.empty() || TypeFor(EntityOf(type.ifcClass)) != type.category ? std::nullopt : bim::AfterTypeName(type.ifcClass);
         if (!type.ifcClass.empty() && !known) {
             own["Class"] = type.ifcClass;
@@ -450,7 +452,7 @@ private:
     int Pushed(int area, double height) { return Add("IFCEXTRUDEDAREASOLID", Ref(area) + ",$," + Ref(up_) + "," + StepReal(height)); }
 
     /// An area with any outline, seen from the lowest corner of the box
-    int Profile(const std::vector<std::vector<Vec3>>& loops, const Aabb3& box) {
+    int Profile(const std::vector<std::vector<Vec3>>& loops, const Aabb3& box, const std::string& name = {}) {
         std::vector<int> curves;
         for (const auto& loop : loops) {
             std::vector<int> points;
@@ -461,9 +463,19 @@ private:
             curves.push_back(Add("IFCPOLYLINE", Refs(points)));
         }
         if (curves.size() == 1) {
-            return Add("IFCARBITRARYCLOSEDPROFILEDEF", ".AREA.,$," + Ref(curves.front()));
+            return Add("IFCARBITRARYCLOSEDPROFILEDEF", ".AREA.," + OptionalText(name) + "," + Ref(curves.front()));
         }
-        return Add("IFCARBITRARYPROFILEDEFWITHVOIDS", ".AREA.,$," + Ref(curves.front()) + "," + Refs({curves.begin() + 1, curves.end()}));
+        return Add("IFCARBITRARYPROFILEDEFWITHVOIDS", ".AREA.," + OptionalText(name) + "," + Ref(curves.front()) + "," + Refs({curves.begin() + 1, curves.end()}));
+    }
+
+    /// The section of a beam that is pushed along its line
+    int AlongLine(const PartForm& form, const Aabb3& box) {
+        const auto at = FrameOf(form);
+        const auto way = [&](const Vec3& p) { return Add("IFCDIRECTION", "(" + StepReal(p.x) + "," + StepReal(p.y) + "," + StepReal(p.z) + ")"); };
+        const int start = Point({at.start.x - box.min.x, at.start.y - box.min.y, at.start.z - box.min.z});
+        const int along = way(at.along);
+        const int place = Add("IFCAXIS2PLACEMENT3D", Ref(start) + "," + Ref(along) + "," + Ref(way(at.side)));
+        return Add("IFCEXTRUDEDAREASOLID", Ref(Profile(form.section.edges, {}, form.section.name)) + "," + Ref(place) + "," + Ref(up_) + "," + StepReal(at.length));
     }
 
     static bool IsPushedUp(const IfcElement& element) {
@@ -536,7 +548,9 @@ private:
             items.push_back(Pushed(area, box.SizeZ()));
         } else if (IsPushedUp(element)) {
             // Without the holes of a wall, which are openings
-            items.push_back(Pushed(Profile(element.form->footprint, box), box.SizeZ()));
+            items.push_back(Pushed(Profile(element.form->footprint, box, element.form->section.name), box.SizeZ()));
+        } else if (element.type == IfcElementType::Beam && element.form && !element.form->section.IsEmpty()) {
+            items.push_back(AlongLine(*element.form, box));
         } else {
             items = Triangles(ShapeOf(element), box);
             kind = "Tessellation";

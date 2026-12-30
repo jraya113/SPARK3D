@@ -6,6 +6,7 @@
 #include "special_shapes.hpp"
 #include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "wall_joints.hpp"
 #include "wall_tops.hpp"
 
@@ -262,6 +263,11 @@ void MirrorForm(IfcElement& element, bool frontToBack) {
         }
     });
     TurnLoops(form);
+    for (auto& loop : form.section.edges) {
+        std::for_each(loop.begin(), loop.end(), [](Vec3& p) { p.x = -p.x; });
+        std::reverse(loop.begin(), loop.end());
+    }
+    form.turn = -form.turn;
 }
 
 namespace {
@@ -314,6 +320,7 @@ void UpdateShapes(IfcDocument& building) {
     const auto options = DesignOptionsOf(building);
     if (options.empty()) {
         UpdateTogether(elements);
+        UpdateDetails(building);
         return;
     }
     std::vector<std::string> optionOf;
@@ -351,6 +358,7 @@ void UpdateShapes(IfcDocument& building) {
         }
     }
     update(nullptr);
+    UpdateDetails(building);
 }
 
 Result<bool> ChangeForm(IfcDocument& building, std::string_view id, PartForm form) {

@@ -526,6 +526,10 @@ if(TARGET spark3d::bim_engines)
         src/building_shape_fields.hpp
         src/building_shape_forms.cpp
         src/building_site_forms.cpp
+        src/building_section_fields.cpp
+        src/building_section_fields.hpp
+        src/building_structure.cpp
+        src/building_structure_forms.cpp
         src/building_tools.cpp
         src/building_view.cpp
         src/building_way_fields.hpp

@@ -10,6 +10,7 @@
 #include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/steel_sections.hpp"
 #include "spark3d/bim/plain_text.hpp"
 
 #include <algorithm>
@@ -447,6 +448,7 @@ private:
         if (type.defaultWidthOrThicknessM <= 0.0) {
             type.defaultWidthOrThicknessM = type.layers.empty() ? 0.20 : ThicknessOf(type.layers);
         }
+        type.section = SectionFrom(own);
         names_[id] = type.typeId;
         document_.AddFamilyType(type);
     }

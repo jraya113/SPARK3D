@@ -1,5 +1,7 @@
 #include "spark3d/bim/schedules.hpp"
 
+#include "structure_lists.hpp"
+
 #include "spark3d/bim/bim_constraints.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/building_types.hpp"
@@ -234,6 +236,10 @@ Schedule ScheduleOf(const IfcDocument& building, ScheduleKind kind) {
         return MaterialList(building);
     case ScheduleKind::Types:
         return TypeList(building);
+    case ScheduleKind::Steel:
+        return StructureList(building, false);
+    case ScheduleKind::Bars:
+        return StructureList(building, true);
     default:
         return PartList(building);
     }

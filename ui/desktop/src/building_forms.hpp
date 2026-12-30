@@ -76,6 +76,9 @@ public:
     bool AskTypes(bim::IfcDocument& building, const std::string& typeId);
     /// Where the building stands. In building_site_forms.cpp.
     bool AskLocation(bim::IfcDocument& building);
+    // These are in building_structure_forms.cpp.
+    bool AskReinforcement(bim::IfcDocument& building, const std::vector<std::string>& ids);
+    bool AskJoint(bim::IfcDocument& building, const std::string& id);
     // These are in building_change_forms.cpp.
     bool AskEdit(bim::IfcDocument& building, const std::string& id);
     /// What several parts can have in common

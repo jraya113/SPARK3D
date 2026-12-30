@@ -384,6 +384,9 @@ Result<bool> TurnParts(IfcDocument& building, const std::vector<std::string>& id
             for (auto& edge : form->outline) {
                 std::for_each(edge.begin(), edge.end(), turn);
             }
+            if (!form->section.IsEmpty() && form->line.empty()) {
+                form->turn = std::remainder(form->turn + degrees, 360.0);
+            }
             if (auto changed = ChangeForm(turned, id, std::move(*form)); !changed) {
                 return changed;
             }

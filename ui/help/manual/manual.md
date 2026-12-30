@@ -5659,6 +5659,34 @@ Chooses which levels, trades and phase are in the picture, and whether collision
 
 **Phase** shows a conversion as it was, with what is torn down, or when it is finished. [Edit Part](#editBuildingPartButton) says for each part whether it is there already, new, or torn down. Walls close where a door or a window is not there in that phase. The views of a [drawing](#buildingDrawingButton) have the same choice, and lines of parts that are torn down are dashed.
 
+### Structure {#building-structure}
+
+[Columns](#columnButton) and [Beam](#buildingBeamButton) offer the rolled steel sections of the Content Center, such as IPE 200, HEB 300 or W12x26. Choose **Section** and **Size**, and turn the section with **Turned by**. [Edit Part](#editBuildingPartButton) changes it later.
+
+#### Frame Check {#frameCheckButton bim.frame icon=building-frame}
+
+Calculates the forces, the bending and the use of all beams and columns as one frame.
+
+Type the load on the floors and the wind, and say whether the feet of the columns and the ends of the beams can turn. SPARK3D adds the weight of the beams, the columns and the floors, and gives each floor to the beams below it.
+
+- **Use** compares each part of steel or wood with what it can carry, with buckling. More than 100 % is red. For concrete, it says about how much steel the bending needs.
+- **Sag** is how far a beam bends down, beside a usual limit. For a column, it is how far its top moves to the side.
+- The second table has the forces on the foundations.
+
+Click a line to select its part. The result is a first estimate and does not replace a structural engineer.
+
+#### Reinforcement {#reinforcementButton bim.reinforcement icon=building-reinforcement}
+
+Puts steel bars into the selected beams, columns, floors and footings.
+
+Beams and columns get bars along them with stirrups around, floors and footings get a mat of bars. Beams and columns need a rectangular section. The bars follow the part when it moves or changes, and the [list](#schedulesButton) of reinforcement counts them.
+
+#### Steel Joint {#steelJointButton bim.joint icon=building-joint}
+
+Adds a plate with bolts to the ends of the selected beam, or to the foot of the selected column.
+
+The beam is cut so that its plate lies on the column, the beam or the wall that it runs into. The panel says what the bolts carry. The plate, its weld and the other part are not checked.
+
 ### Site {#building-site}
 
 #### Location {#locationButton bim.location icon=building-location}
@@ -5728,6 +5756,8 @@ Click a requirement to select the parts that do not fit, or open it to see why. 
 Lists the parts by material, the doors and windows, the rooms, the materials or the types, with volumes, areas and weights.
 
 The list of materials also has the carbon footprint. In the list of materials, each layer counts for its own material.
+
+**Steel parts** and **Reinforcement** list equal parts together, with their length and weight. The **Cutting plan** says how to saw them from bars of the length that you can buy, with little left over.
 
 Double-click a name, a mark, a material, a size or a cost to change it. The change goes into the building, and Undo takes it back. Click a row to select its parts. **Save for Excel** writes the list as an Excel or a CSV file.
 

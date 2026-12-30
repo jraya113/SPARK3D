@@ -1,0 +1,131 @@
+// Steel sections, the frame check, reinforcement and joints in the Building tab
+#include "building_controller.hpp"
+#include "desktop_test_fixture.hpp"
+#include "spark3d/bim/building_edit.hpp"
+#include "spark3d/bim/part_details.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QTimer>
+#include <QTreeWidget>
+
+#include <algorithm>
+#include <map>
+
+namespace {
+
+using spark3d::bim::IfcDocument;
+using spark3d::bim::IfcElement;
+using spark3d::bim::IfcElementType;
+using spark3d::bim::JointPlace;
+using spark3d::ui::desktop::BuildingController;
+
+class BuildingStructurePanelTest : public DesktopWorkspaceTest {
+protected:
+    BuildingStructurePanelTest() {
+        ClickAndAccept(QStringLiteral("newBuildingButton"), {{"start", 0}, {"levels", 2}});
+        Section("columnButton", "HEB 200", {{"countX", 2}, {"spacingX", 6000}});
+        Section("buildingBeamButton", "IPE 300", {{"toX", 6000}, {"below", 0}});
+    }
+    void Section(const char* button, const char* size, const std::map<QString, double>& values) {
+        ClickAndUse(QString::fromLatin1(button), [&](QDialog& panel) {
+            auto* family = panel.findChild<QComboBox*>(QStringLiteral("section"));
+            family->setCurrentIndex(family->findText(QString::fromLatin1(size).section(QLatin1Char(' '), 0, 0)));
+            auto* sizes = panel.findChild<QComboBox*>(QStringLiteral("sectionSize"));
+            sizes->setCurrentIndex(sizes->findText(QString::fromLatin1(size)));
+            Accept(panel, values);
+        });
+        EXPECT_EQ(refusal, "") << button;
+    }
+    IfcDocument Building() const {
+        const auto read = IfcDocument::ParseIfc4(session.Record(spark3d::bim::kBuildingRecord));
+        EXPECT_TRUE(read) << read.error;
+        return read.value;
+    }
+    std::vector<IfcElement> All(IfcElementType type) const {
+        const auto building = Building();
+        std::vector<IfcElement> out;
+        std::copy_if(building.Elements().begin(), building.Elements().end(), std::back_inserter(out), [&](const auto& part) { return part.type == type; });
+        return out;
+    }
+    void Select(const IfcElement& part) { BuildingController::Of(workspace)->Select(part.globalId); }
+};
+
+TEST_F(BuildingStructurePanelTest, SteelSectionsStayWhenAPartIsEdited) {
+    ASSERT_EQ(All(IfcElementType::Column).size(), 2U);
+    ASSERT_EQ(All(IfcElementType::Beam).size(), 1U);
+    const auto beam = All(IfcElementType::Beam).front();
+    EXPECT_EQ(beam.form->section.name, "IPE 300");
+    EXPECT_EQ(beam.materialName, "Steel S235");
+    EXPECT_NEAR(beam.bounds.SizeZ(), 0.3, 1e-6);
+    Select(beam);
+    ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"toX", 5000}});
+    const auto longer = All(IfcElementType::Beam).front();
+    EXPECT_EQ(longer.form->section.name, "IPE 300");
+    EXPECT_NEAR(longer.bounds.max.x, 5.0, 1e-6);
+    Select(longer);
+    Section("editBuildingPartButton", "IPE 400", {});
+    EXPECT_NEAR(All(IfcElementType::Beam).front().bounds.SizeZ(), 0.4, 1e-6);
+}
+
+TEST_F(BuildingStructurePanelTest, TheFrameIsCalculated) {
+    std::vector<QString> uses;
+    QString notes;
+    QTimer results; // They open when the calculation has ended.
+    QObject::connect(&results, &QTimer::timeout, &workspace, [&]() {
+        auto* panel = OpenPanel();
+        const auto* table = panel ? panel->findChild<QTreeWidget*>(QStringLiteral("members")) : nullptr;
+        if (!table) {
+            return;
+        }
+        results.stop();
+        for (int i = 0; i < table->topLevelItemCount(); ++i) {
+            uses.push_back(table->topLevelItem(i)->text(2));
+        }
+        EXPECT_EQ(panel->findChild<QTreeWidget*>(QStringLiteral("supports"))->topLevelItemCount(), 2);
+        notes = panel->findChild<QLabel*>(QStringLiteral("frameNotes"))->text();
+        if (const auto pictures = qEnvironmentVariable("SPARK3D_SCREENSHOTS"); !pictures.isEmpty()) {
+            panel->grab().save(pictures + QStringLiteral("/building-frame-check.png"));
+        }
+        panel->reject();
+    });
+    results.start(50);
+    ClickAndAccept(QStringLiteral("frameCheckButton"), {{"wind", 20}});
+    ASSERT_EQ(uses.size(), 3U) << refusal;
+    EXPECT_TRUE(uses.front().endsWith(QLatin1Char('%')));
+    EXPECT_FALSE(notes.isEmpty());
+}
+
+TEST_F(BuildingStructurePanelTest, JointsAndReinforcement) {
+    Select(All(IfcElementType::Beam).front());
+    ClickAndAccept(QStringLiteral("steelJointButton"), {{"rows", 3}});
+    ASSERT_EQ(refusal, "");
+    const auto beam = All(IfcElementType::Beam).front();
+    EXPECT_NEAR(beam.bounds.min.x, 0.1 + 0.015, 1e-6);
+    EXPECT_EQ(JointOf(beam, JointPlace::End)->rows, 3);
+    EXPECT_EQ(All(IfcElementType::Generic).size(), 4U);
+
+    ClickAndAccept(QStringLiteral("reinforcementButton"), {});
+    EXPECT_NE(refusal, "") << "A steel section takes no bars.";
+    refusal.clear();
+    ClickAndAccept(QStringLiteral("floorButton"), {{"toX", 4000}, {"toY", 3000}});
+    const auto floors = All(IfcElementType::Slab);
+    ASSERT_EQ(floors.size(), 1U) << refusal;
+    Select(floors.front());
+    ClickAndAccept(QStringLiteral("reinforcementButton"), {{"spacing", 200}});
+    EXPECT_EQ(refusal, "");
+    EXPECT_GT(All(IfcElementType::Rebar).size(), 60U);
+    int lines = 0;
+    ClickAndUse(QStringLiteral("schedulesButton"), [&](QDialog& panel) {
+        auto* which = panel.findChild<QComboBox*>(QStringLiteral("schedule"));
+        for (const int list : {5, 6, 7}) {
+            which->setCurrentIndex(list);
+            lines = panel.findChild<QTreeWidget*>()->topLevelItemCount();
+            EXPECT_GT(lines, 0) << list;
+        }
+        panel.reject();
+    });
+}
+
+} // namespace

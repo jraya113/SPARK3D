@@ -99,6 +99,16 @@ struct TypeLayer {
     bool operator==(const TypeLayer&) const = default;
 };
 
+/// The section of a steel beam or column, such as IPE 200. Its edges are in meters around its middle, x across and y up,
+/// the outer edge first and after it the holes. See steel_sections.hpp.
+struct SteelSection {
+    std::string name;
+    std::vector<std::vector<Vec3>> edges;
+
+    [[nodiscard]] bool IsEmpty() const noexcept { return edges.empty(); }
+    bool operator==(const SteelSection&) const = default;
+};
+
 struct IfcFamilyType {
     std::string typeId;
     std::string familyName;
@@ -115,6 +125,7 @@ struct IfcFamilyType {
     std::vector<TypeLayer> layers{};
     std::string ifcClass{}; // The kind of its parts in IFC when another program made it, see IfcElement
     std::map<std::string, std::string> properties{};
+    SteelSection section{}; // Beams and columns that are no plain rectangles
 
     bool operator==(const IfcFamilyType&) const = default;
 };
@@ -155,6 +166,8 @@ struct PartForm {
     double frame = 0.0;  // Stairs and ramps: thickness of the slab. Railings and glass walls: width of posts and frames
     double across = 0.0; // Railings: from post to post at most. Glass walls: width of a pane at most
     double up = 0.0;     // Railings: from bar to bar at most, 0 without bars. Glass walls: height of a pane at most
+    SteelSection section{}; // Beams and columns: not turned. Goes away when the part gets other sizes by hand.
+    double turn = 0.0;      // Of the section around the line, in degrees counterclockwise
     /// Made from the rest: what the part covers seen from above, with its joints to other walls. Empty when it does not
     /// stand upright, such as a duct that rises.
     std::vector<std::vector<Vec3>> footprint{};

@@ -34,17 +34,17 @@ std::string Millimeters(double meters) {
 
 } // namespace
 
-std::string TypeFor(IfcDocument& building, IfcElementType part, const std::string& material, double widthM, double heightM) {
+std::string TypeFor(IfcDocument& building, IfcElementType part, const std::string& material, double widthM, double heightM, const SteelSection& section) {
     // Layers of these have one size, all others two.
     const bool layer = HasLayers(part);
-    const std::string size = layer ? Millimeters(widthM) + " mm" : Millimeters(widthM) + " x " + Millimeters(heightM) + " mm";
+    const std::string size = !section.name.empty() ? section.name : layer ? Millimeters(widthM) + " mm" : Millimeters(widthM) + " x " + Millimeters(heightM) + " mm";
     const std::string family(NameOf(part));
     const std::string name = size + (material.empty() ? "" : ", " + material);
     std::string id = family + " " + name;
     // The user may have changed the type that was made for these sizes. Then the part gets another one.
     const auto fits = [&](const IfcFamilyType& type) {
         const bool sameSize = std::abs(type.defaultWidthOrThicknessM - widthM) < 5e-4 && (layer || std::abs(type.defaultHeightOrDepthM - heightM) < 5e-4);
-        return type.layers.empty() && type.materialName == material && sameSize;
+        return type.layers.empty() && type.materialName == material && sameSize && type.section == section;
     };
     const std::string first = id;
     auto known = building.FindFamilyType(id);
@@ -61,6 +61,7 @@ std::string TypeFor(IfcDocument& building, IfcElementType part, const std::strin
         type.materialName = material;
         type.defaultWidthOrThicknessM = widthM;
         type.defaultHeightOrDepthM = heightM;
+        type.section = section;
         building.AddFamilyType(type);
     }
     return id;

@@ -13,7 +13,9 @@ enum class ScheduleKind { Parts, // By kind, level and material
                           Openings,
                           Rooms,
                           Materials,
-                          Types };
+                          Types,
+                          Steel, // Beams, columns, plates and bolts
+                          Bars }; // Reinforcement
 
 struct ScheduleColumn {
     enum class Field { None, // Cannot be changed
@@ -48,5 +50,14 @@ struct Schedule {
 
 /// Gives the parts of a line the value that the user typed. Sizes are in meters. When it does not fit, nothing changes.
 Result<bool> ChangeSchedule(IfcDocument& building, ScheduleKind kind, const std::vector<std::string>& ids, ScheduleColumn::Field field, const std::string& value);
+
+/// Beams and columns of steel and bars of reinforcement with the same section, material and length
+struct PieceToCut {
+    std::string section;
+    std::string material;
+    double lengthM = 0.0; // To the millimeter
+    std::vector<std::string> ids{};
+};
+[[nodiscard]] std::vector<PieceToCut> PiecesToCut(const IfcDocument& building);
 
 } // namespace spark3d::bim

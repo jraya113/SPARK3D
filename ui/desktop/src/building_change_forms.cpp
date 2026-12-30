@@ -3,6 +3,7 @@
 
 #include "building_clicks.hpp"
 #include "building_fields.hpp"
+#include "building_section_fields.hpp"
 #include "building_shape_fields.hpp"
 #include "building_type_fields.hpp"
 #include "spark3d/bim/building_types.hpp"
@@ -75,8 +76,10 @@ Change RunFields(ParameterDialog& panel, const bim::IfcElement& part, const bim:
     auto* height = panel.AddLength(QStringLiteral("height"), tr("Height:"), old.height * kMm, 5.0, kFar);
     return [=, id = part.globalId](IfcDocument& made) {
         const double z = Kept(fromZ, a.z);
-        auto form = bim::RunForm({Kept(from.x, a.x), Kept(from.y, a.y), z}, {Kept(to.x, b.x), Kept(to.y, b.y), isWall ? z : Kept(toZ, b.z)}, Kept(width, old.width),
-                                 Kept(height, old.height));
+        auto form = old;
+        form.line = {{Kept(from.x, a.x), Kept(from.y, a.y), z}, {Kept(to.x, b.x), Kept(to.y, b.y), isWall ? z : Kept(toZ, b.z)}};
+        form.width = Kept(width, old.width);
+        form.height = Kept(height, old.height);
         return bim::ChangeForm(made, id, std::move(form));
     };
 }
@@ -220,17 +223,32 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     if (TakesOpenings(*old)) {
         top.emplace(panel, building, *old);
     }
-    const auto show = [&]() { // Another type brings its own sizes.
+    std::optional<SectionFields> section;
+    const auto oldForm = old->type == IfcElementType::Beam || old->type == IfcElementType::Column ? bim::FormOf(*old) : std::nullopt;
+    if (oldForm) {
+        section.emplace(panel);
+        section->Select(oldForm->section, oldForm->turn);
+    }
+    const auto show = [&]() { // Another type brings its own sizes, and so does a section.
         const bool isOther = type.IsChosen() && type.Id() != oldType;
         const bool isLayered = bim::HasLayers(old->type);
         panel.SetShown(material, !isOther);
+        std::vector<QWidget*> sizes;
         for (const char* field : {"width", isLayered ? "sizeZ" : "height", isLayered ? "sizeZ" : "sizeX", isLayered ? "sizeZ" : "sizeY"}) {
             if (auto* box = panel.findChild<ValueBox*>(QString::fromLatin1(field))) {
                 panel.SetShown(box, !isOther);
+                sizes.push_back(box);
             }
+        }
+        if (section) {
+            section->ShowFor(!isOther, sizes);
         }
     };
     QObject::connect(type.Box(), &QComboBox::currentIndexChanged, &panel, show);
+    if (section) {
+        QObject::connect(section->Box(), &QComboBox::currentIndexChanged, &panel, show);
+        show();
+    }
     panel.SetHint(Tr("%1, %2 m³").arg(Tr(bim::KindName(old->type))).arg(VolumeText(bim::PartAmounts(building).VolumeOf(*old))));
     std::string same;
     return Run(panel, building, same, [&](IfcDocument& made) {
@@ -248,7 +266,10 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
             swing->Apply(part);
         }
         made.UpdateElement(part);
-        const auto done = top ? top->Apply(made, id) : Made::Success(id);
+        auto done = top ? top->Apply(made, id) : Made::Success(id);
+        if (section && section->IsChanged(*oldForm)) {
+            done = section->Apply(made, {id}, done);
+        }
         if (!done || (type.IsChosen() && type.Id() != oldType)) {
             return type.Apply(made, {id}, done);
         }

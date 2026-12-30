@@ -113,6 +113,9 @@ std::optional<std::pair<double, double>> GlassWallVolumes(const IfcElement& elem
 }
 
 double SteelMemberVolume(const IfcElement& element) {
+    if (element.form && !element.form->section.IsEmpty()) {
+        return SolidVolume(element);
+    }
     const bool upright = element.type == IfcElementType::Column;
     const PlanSize plan = PlanSizeOf(element);
     const double width = plan.width;

@@ -27,6 +27,11 @@ void SetLayers(IfcFamilyType& type, std::vector<TypeLayer> layers);
 /// What is wrong with the type, or nothing
 [[nodiscard]] std::string ProblemOf(const IfcFamilyType& type);
 
+/// Gives beams or columns this steel section, turned around their line by `turn` degrees, and the plain type for it, such as
+/// "Beam IPE 200, Steel S235". Beams keep their upper side and columns their middle. An empty section makes them rectangles
+/// again. Fails for other parts, and then nothing has changed.
+Result<bool> GiveSection(IfcDocument& building, const std::vector<std::string>& ids, const SteelSection& section, double turn);
+
 [[nodiscard]] std::string NewTypeId(const IfcDocument& building);
 [[nodiscard]] int PartsOfType(const IfcDocument& building, std::string_view typeId);
 

@@ -524,6 +524,9 @@
         <file>svg/building-issues.svg</file>
         <file>svg/building-links.svg</file>
         <file>svg/building-location.svg</file>
+        <file>svg/building-frame.svg</file>
+        <file>svg/building-joint.svg</file>
+        <file>svg/building-reinforcement.svg</file>
         <file>svg/building-options.svg</file>
         <file>svg/building-requirements.svg</file>
         <file>svg/building-schedules.svg</file>

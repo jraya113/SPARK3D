@@ -2,6 +2,7 @@
 
 #include "special_shapes.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/steel_sections.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -377,6 +378,10 @@ void ApplyForm(IfcElement& element, const WallCuts& cuts) {
         return;
     }
     PartForm& form = *element.form;
+    if (!form.section.IsEmpty() && !HasItsSection(form)) {
+        form.section = {};
+        form.turn = 0.0;
+    }
     if (auto mesh = SpecialShape(element.type, form)) {
         form.footprint.clear();
         if (element.type == IfcElementType::CurtainWall) {

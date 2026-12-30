@@ -2,6 +2,7 @@
 
 #include "default_types.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/steel_sections.hpp"
 #include "spark3d/materials/material_library.hpp"
 
 #include <algorithm>
@@ -55,12 +56,8 @@ PartForm Resized(PartForm form, const IfcFamilyType& type) {
     case IfcElementType::Ceiling:
         form.height = width;
         break;
-    case IfcElementType::Beam:
-        for (auto& p : form.line) {
-            p.z += (form.height - type.defaultHeightOrDepthM) * 0.5; // Its upper side stays too.
-        }
-        form.width = width;
-        form.height = type.defaultHeightOrDepthM;
+    case IfcElementType::Beam: // Its upper side stays too.
+        SetSection(form, type.section, form.section.IsEmpty() ? 0.0 : form.turn, width, type.defaultHeightOrDepthM);
         break;
     case IfcElementType::Duct:
     case IfcElementType::Pipe:
@@ -68,7 +65,11 @@ PartForm Resized(PartForm form, const IfcFamilyType& type) {
         form.height = type.defaultHeightOrDepthM;
         break;
     default:
-        ResizeOutline(form.outline, width, type.defaultHeightOrDepthM);
+        if (!type.section.IsEmpty() || !form.section.IsEmpty()) {
+            SetSection(form, type.section, form.section.IsEmpty() ? 0.0 : form.turn, width, type.defaultHeightOrDepthM);
+        } else {
+            ResizeOutline(form.outline, width, type.defaultHeightOrDepthM);
+        }
         break;
     }
     return form;
@@ -233,7 +234,11 @@ Result<bool> ApplyType(IfcDocument& building, const std::vector<std::string>& id
     return done;
 }
 
-Result<bool> StoreType(IfcDocument& building, const IfcFamilyType& type) {
+Result<bool> StoreType(IfcDocument& building, const IfcFamilyType& wanted) {
+    IfcFamilyType type = wanted;
+    if (const auto size = SizeOf(type.section); std::abs(size[0] - type.defaultWidthOrThicknessM) > 1e-6 || std::abs(size[1] - type.defaultHeightOrDepthM) > 1e-6) {
+        type.section = {}; // Other sizes make a plain rectangle of it.
+    }
     if (const std::string problem = ProblemOf(type); !problem.empty()) {
         return Result<bool>::Failure(problem);
     }
@@ -252,7 +257,7 @@ Result<bool> StoreType(IfcDocument& building, const IfcFamilyType& type) {
         }
     }
     // A part whose sizes were changed by hand keeps them while those of the type stay as they are.
-    const bool resizes = old->defaultWidthOrThicknessM != type.defaultWidthOrThicknessM || (!HasLayers(type.category) && old->defaultHeightOrDepthM != type.defaultHeightOrDepthM);
+    const bool resizes = old->defaultWidthOrThicknessM != type.defaultWidthOrThicknessM || (!HasLayers(type.category) && old->defaultHeightOrDepthM != type.defaultHeightOrDepthM) || old->section != type.section;
     IfcDocument trial = building;
     trial.UpdateFamilyType(type, false);
     auto done = GiveType(trial, ids, type, resizes);
@@ -273,6 +278,10 @@ std::optional<std::pair<double, double>> SizesOf(const IfcElement& part) {
     if (HasLayers(part.type) && part.type != IfcElementType::Wall) {
         return std::pair{form->height, form->height};
     }
+    if (!form->section.IsEmpty()) {
+        const auto size = SizeOf(form->section);
+        return std::pair{size[0], size[1]};
+    }
     if (!form->line.empty()) {
         const bool isOpening = part.type == IfcElementType::Door || part.type == IfcElementType::Window;
         const double length = std::hypot(form->line.back().x - form->line.front().x, form->line.back().y - form->line.front().y);
@@ -292,17 +301,44 @@ void FitTypes(IfcDocument& building, const std::vector<std::string>& ids) {
         if (!sizes) {
             continue;
         }
-        const bool fits = std::abs(sizes->first - type->defaultWidthOrThicknessM) < kNear &&
+        const SteelSection section = part->form ? part->form->section : SteelSection{};
+        const bool fits = section == type->section && std::abs(sizes->first - type->defaultWidthOrThicknessM) < kNear &&
                           (HasLayers(part->type) || std::abs(sizes->second - type->defaultHeightOrDepthM) < kNear) && part->materialName == type->materialName;
         if (fits) {
             continue;
         }
-        part->familyTypeId = TypeFor(building, part->type, part->materialName, sizes->first, sizes->second);
+        part->familyTypeId = TypeFor(building, part->type, part->materialName, sizes->first, sizes->second, section);
         const auto own = *building.FindFamilyType(part->familyTypeId);
         part->properties["Family"] = own.familyName;
         part->properties["TypeName"] = own.typeName;
         building.UpdateElement(*part);
     }
+}
+
+Result<bool> GiveSection(IfcDocument& building, const std::vector<std::string>& ids, const SteelSection& section, double turn) {
+    using Answer = Result<bool>;
+    if (!section.IsEmpty() && !ProblemOf(section).empty()) {
+        return Answer::Failure(ProblemOf(section));
+    }
+    IfcDocument trial = building;
+    for (const auto& id : ids) {
+        const auto part = trial.FindElement(id);
+        auto form = part && (part->type == IfcElementType::Beam || part->type == IfcElementType::Column) ? FormOf(*part) : std::nullopt;
+        if (!form) {
+            return Answer::Failure((part ? part->name : id) + " is no beam or column that can have a section.");
+        }
+        const auto size = section.IsEmpty() ? SizeOf(form->section) : SizeOf(section);
+        if (section.IsEmpty() && form->section.IsEmpty()) {
+            continue;
+        }
+        SetSection(*form, section, turn, size[0], size[1]);
+        if (const auto done = ChangeForm(trial, id, std::move(*form)); !done) {
+            return done;
+        }
+    }
+    FitTypes(trial, ids);
+    building = std::move(trial);
+    return Answer::Success(true);
 }
 
 Result<bool> RemoveType(IfcDocument& building, const std::string& typeId) {

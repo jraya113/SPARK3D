@@ -3,6 +3,7 @@
 
 #include "building_clicks.hpp"
 #include "building_fields.hpp"
+#include "building_section_fields.hpp"
 #include "building_type_fields.hpp"
 #include "building_way_fields.hpp"
 #include "spark3d/bim/authoring.hpp"
@@ -270,7 +271,9 @@ bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, s
     auto* size = panel.AddLength(QStringLiteral("size"), Tr("Side:"), 300.0, 20.0, 20000.0);
     auto* thickness = panel.AddLength(QStringLiteral("thickness"), Tr("Thickness:"), 500.0, 20.0, 20000.0);
     auto* material = AddMaterial(panel, QStringLiteral("material"), Tr("Material:"), Tr("Concrete"));
+    SectionFields section(panel);
     HideWithType(panel, types, IfcElementType::Column, {size, material});
+    section.Follow(types, {size}, material);
     auto* countX = panel.AddCount(QStringLiteral("countX"), Tr("Number along X:"), 1, 1, 100);
     auto* countY = panel.AddCount(QStringLiteral("countY"), Tr("Number along Y:"), 1, 1, 100);
     auto* spacingX = panel.AddLength(QStringLiteral("spacingX"), Tr("Distance along X:"), 6000.0, 10.0, kFar);
@@ -279,6 +282,7 @@ bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, s
         const bool isColumn = kind->currentIndex() == 0;
         panel.SetShown(up.Box(), isColumn);
         panel.SetShown(thickness, !isColumn);
+        section.Show(types, {size}, isColumn);
         panel.SetShown(spacingX, countX->value() > 1);
         panel.SetShown(spacingY, countY->value() > 1);
     };
@@ -287,6 +291,7 @@ bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, s
         types.SetKind(index == 0 ? IfcElementType::Column : IfcElementType::Footing);
         show();
     });
+    QObject::connect(types.Box(), &QComboBox::currentIndexChanged, &panel, show);
     QObject::connect(countX, &QSpinBox::valueChanged, &panel, show);
     QObject::connect(countY, &QSpinBox::valueChanged, &panel, show);
     way.OnChoice(panel, [&]() {
@@ -314,7 +319,7 @@ bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, s
                 ids.push_back(last.value);
             }
         }
-        return types.Apply(made, ids, last);
+        return section.Apply(made, ids, types.Apply(made, ids, last));
     };
     return Run(panel, building, id, make, &clicks, [&]() { return on.Id(); });
 }
@@ -341,7 +346,9 @@ bool BuildingForms::AskBeam(IfcDocument& building, const std::string& level, std
         from.SetShown(panel, way.IsTyped());
         to.SetShown(panel, way.IsTyped());
     });
+    SectionFields section(panel);
     HideWithType(panel, type, IfcElementType::Beam, {width, depth, material});
+    section.Follow(type, {width, depth}, material);
     // Beams are drawn in the plan of the level they stand on, where the columns and walls below them are.
     const auto plan = [&]() {
         const int above = on.Box()->currentIndex();
@@ -361,7 +368,7 @@ bool BuildingForms::AskBeam(IfcDocument& building, const std::string& level, std
             }
             ids.push_back(last.value);
         }
-        return type.Apply(made, ids, last);
+        return section.Apply(made, ids, type.Apply(made, ids, last));
     };
     return Run(panel, building, id, make, &clicks, plan);
 }

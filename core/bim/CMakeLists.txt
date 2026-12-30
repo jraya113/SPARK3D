@@ -26,6 +26,10 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/part_pieces.hpp
     include/spark3d/bim/picture_places.hpp
     include/spark3d/bim/sun_position.hpp
+    include/spark3d/bim/steel_sections.hpp
+    include/spark3d/bim/part_details.hpp
+    include/spark3d/bim/frame_solver.hpp
+    include/spark3d/bim/structure_check.hpp
     include/spark3d/bim/engineering_advanced.hpp
     include/spark3d/bim/export_formats.hpp
     include/spark3d/bim/family_editor.hpp
@@ -84,6 +88,18 @@ add_library(spark3d_bim STATIC
     src/part_pieces.cpp
     src/picture_places.cpp
     src/sun_position.cpp
+    src/steel_sections.cpp
+    src/steel_joints.cpp
+    src/reinforcement.cpp
+    src/part_details.cpp
+    src/structure_lists.cpp
+    src/structure_lists.hpp
+    src/detail_parts.hpp
+    src/frame_solver.cpp
+    src/structure_check.cpp
+    src/structure_floors.cpp
+    src/structure_model.cpp
+    src/structure_model.hpp
     src/shape_distance.cpp
     src/shape_distance.hpp
     src/shape_overlap.cpp
