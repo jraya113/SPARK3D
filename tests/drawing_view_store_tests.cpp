@@ -48,7 +48,9 @@ std::vector<double> Numbers(const CutFace& face) {
 class ViewStoreTest : public ::testing::Test {
 protected:
     void SetUp() override {
-        folder_ = std::filesystem::path(::testing::TempDir()) / "spark3d_view_store";
+        // A folder of its own, because the tests also run at the same time.
+        folder_ = std::filesystem::path(::testing::TempDir()) /
+                  (std::string("spark3d_view_store_") + ::testing::UnitTest::GetInstance()->current_test_info()->name());
         std::filesystem::remove_all(folder_);
         KeepViewsIn(folder_);
         for (const std::string body : {"plate", "pin"}) {

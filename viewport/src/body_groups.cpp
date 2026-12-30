@@ -276,7 +276,7 @@ struct BodyGroups::Impl {
         const bool hasThreads = first.mesh->GetPointData()->HasArray(kThreadPlaces) != 0;
         vtkNew<vtkFloatArray> threads;
         threads->SetName(kThreadPlaces);
-        threads->SetNumberOfComponents(4);
+        threads->SetNumberOfComponents(3);
         threads->SetNumberOfTuples(hasThreads ? counts[0] : 0);
         vtkNew<vtkCellArray> polygons;
         polygons->Use32BitStorage();
@@ -351,7 +351,7 @@ struct BodyGroups::Impl {
             mesh->GetPointData()->AddArray(colors);
         }
         if (hasThreads) {
-            mesh->GetPointData()->AddArray(threads);
+            mesh->GetPointData()->SetTCoords(threads);
         }
         return mesh;
     }
@@ -371,7 +371,6 @@ struct BodyGroups::Impl {
         auto* from = vtkPolyDataMapper::SafeDownCast(first->GetMapper());
         vtkNew<vtkPolyDataMapper> mapper;
         mapper->SetInputData(MeshOf(group));
-        ConnectThreads(mapper);
         mapper->SetResolveCoincidentTopologyToPolygonOffset();
         std::array<double, 2> offset{};
         from->GetRelativeCoincidentTopologyPolygonOffsetParameters(offset[0], offset[1]);

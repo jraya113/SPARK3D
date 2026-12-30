@@ -57,6 +57,8 @@ UTF-8 JSON. A file without it is from an older version, and is read as before.
 
 An entry with another checksum is damaged. SPARK3D refuses to open a damaged document, but builds finished bodies again when only those are damaged. A program that changes an entry has to write its new checksum.
 
+SPARK3D saves one document into a file with others only when it can read where all of them are. Otherwise it says so and leaves the file as it is.
+
 ## Older documents
 
 SPARK3D documents first were the text of `document.json` alone, without a ZIP file around it. SPARK3D still opens those, also when another program made them. The next save writes a ZIP file. Versions of SPARK3D from before this change cannot open the ZIP file, but they open the unpacked `document.json`.
