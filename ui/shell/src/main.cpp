@@ -119,6 +119,9 @@ int main(int argc, char* argv[]) {
     if (const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation); !cache.isEmpty() && QDir().mkpath(cache)) {
         qputenv("TMPDIR", QFile::encodeName(cache));
     }
+    // Keyboards such as Gboard hold a word back until it is finished, even where a field asks for each letter at once
+    // with ImhNoPredictiveText. Lists that search while someone types would then lag behind. Qt has this way around it.
+    qputenv("QT_ANDROID_ENABLE_WORKAROUND_TO_DISABLE_PREDICTIVE_TEXT", "1");
 #endif
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
