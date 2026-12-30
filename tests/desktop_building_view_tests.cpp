@@ -10,6 +10,7 @@
 #include <vtkRenderWindow.h>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 
 namespace {
@@ -31,6 +32,7 @@ protected:
         view->resize(800, 600);
         QObject::connect(view, &ViewportWidget::ColoredPartsShown, view, [this](const auto& parts) { shown = parts; });
         ClickAndAccept(QStringLiteral("newBuildingButton"), {{"start", 0}, {"levels", 2}});
+        Click(QStringLiteral("orthographicButton")); // With perspective a top is not over its foot.
         LookDown();
     }
     ~BuildingViewTest() override {
@@ -186,14 +188,20 @@ TEST_F(BuildingViewTest, WallsAreDraggedAndStayJoined) {
     EXPECT_NEAR(Building().FindElement(top)->bounds.Center().y, 8.0, 1e-9) << status;
     EXPECT_NEAR(All(IfcElementType::Wall).at(1).form->line[1].y, 8.0, 1e-9);
     Drag(Pixel(9.0, 8.0), Pixel(8.03, 9.02));
-    EXPECT_NEAR(All(IfcElementType::Wall).at(2).form->line[0].x, 8.0, 1e-9) << status;
-    EXPECT_NEAR(All(IfcElementType::Wall).at(1).form->line[1].y, 9.0, 1e-9) << "the end of the other wall went along";
+    const auto slanted = All(IfcElementType::Wall).at(2).form->line;
+    EXPECT_NEAR(slanted[0].x, 8.03, 0.03) << status;
+    EXPECT_NEAR(slanted[0].y, 9.02, 0.03);
+    const double length = std::hypot(slanted[0].x - slanted[1].x, slanted[0].y - slanted[1].y);
+    EXPECT_NEAR(length * 20.0, std::round(length * 20.0), 1e-6) << "a round length";
+    const auto joined = All(IfcElementType::Wall).at(1).form->line[1];
+    EXPECT_NEAR(joined.x, slanted[0].x, 1e-9) << "the end of the other wall went along";
+    EXPECT_NEAR(joined.y, slanted[0].y, 1e-9);
 
     Mouse(QEvent::MouseButtonPress, Pixel(8.0, 9.0));
     Mouse(QEvent::MouseMove, Pixel(6.0, 9.0));
     Press(Qt::Key_Escape);
     Mouse(QEvent::MouseButtonRelease, Pixel(6.0, 9.0));
-    EXPECT_NEAR(All(IfcElementType::Wall).at(2).form->line[0].x, 8.0, 1e-9);
+    EXPECT_NEAR(All(IfcElementType::Wall).at(2).form->line[0].x, slanted[0].x, 1e-9);
 }
 
 TEST_F(BuildingViewTest, SeveralPartsAreSelectedChangedAndCopied) {

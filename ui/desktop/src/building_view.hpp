@@ -69,9 +69,9 @@ class BuildingPlan {
 public:
     /// Shows the plan, or the view from before when it shows this plan already. True when the plan is shown now.
     bool Toggle(viewport::ViewportWidget& view, double height);
+    [[nodiscard]] bool IsShown(const viewport::ViewportWidget& view) const;
 
 private:
-    [[nodiscard]] bool IsShown(const viewport::ViewportWidget& view) const;
 
     std::optional<double> height_; // Of the cut in mm
     viewport::CameraState camera_; // From before

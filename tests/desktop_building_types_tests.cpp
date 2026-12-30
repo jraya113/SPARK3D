@@ -44,6 +44,7 @@ protected:
     std::string AddCavityWall() {
         refusal.clear();
         ClickAndUse(QStringLiteral("buildingTypesButton"), [&](QDialog& panel) {
+            panel.findChild<QComboBox*>(QStringLiteral("type"))->setCurrentIndex(0); // A new one, not that of the last wall
             auto* table = panel.findChild<QTableWidget*>(QStringLiteral("layers"));
             Type(panel, "typeName", "Cavity");
             while (table->rowCount() > 1) {
@@ -128,11 +129,11 @@ TEST_F(BuildingTypesPanelTest, ASizeChangedByHandLeavesTheType) {
 TEST_F(BuildingTypesPanelTest, ARoomBetweenWallsFollowsThem) {
     ClickAndAccept(QStringLiteral("floorButton"), {{"kind", 3}, {"fromX", 1000}, {"fromY", 1000}});
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(spark3d::bim::FootprintArea(Part("SPACE_1")), 5.8 * 3.8, 1e-6);
+    EXPECT_NEAR(spark3d::bim::FootprintArea(Part("ROOM_1")), 5.8 * 3.8, 1e-6);
     BuildingController::Of(workspace)->Select("WALL_2");
     ClickAndAccept(QStringLiteral("moveBuildingPartButton"), {{"byX", 1000}});
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(spark3d::bim::FootprintArea(Part("SPACE_1")), 6.8 * 3.8, 1e-6);
+    EXPECT_NEAR(spark3d::bim::FootprintArea(Part("ROOM_1")), 6.8 * 3.8, 1e-6);
     ClickAndAccept(QStringLiteral("floorButton"), {{"kind", 3}, {"fromX", 50000}, {"fromY", 1000}});
     EXPECT_NE(refusal.find("gap"), std::string::npos) << refusal;
 }

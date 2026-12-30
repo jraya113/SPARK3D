@@ -100,7 +100,9 @@ FormChange ClimbFields(ParameterDialog& panel, IfcElementType type, const PartFo
     auto* rise = panel.AddLength(QStringLiteral("height"), hasSteps ? Tr("From floor to floor:") : Tr("Rise:"), old.height * kMm, 10.0, 100000.0);
     auto* slab = panel.AddLength(QStringLiteral("slab"), Tr("Thickness of the slab:"), old.frame * kMm, 10.0, 5000.0);
     return [=](PartForm& form) {
-        Take(form.width, width);
+        double wide = form.width;
+        Take(wide, width);
+        bim::SetClimbWidth(form, wide);
         Take(form.height, rise);
         Take(form.frame, slab);
         form.steps = steps ? steps->value() : 0;

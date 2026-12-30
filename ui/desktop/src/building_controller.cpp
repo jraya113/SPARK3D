@@ -65,6 +65,10 @@ BuildingController* BuildingController::Of(const DesktopWorkspace& workspace) {
     return workspace.findChild<BuildingController*>(QStringLiteral("buildingController"), Qt::FindDirectChildrenOnly);
 }
 
+bool BuildingController::IsPlanShown() const {
+    return workspace_.viewport_ && plan_.IsShown(*workspace_.viewport_);
+}
+
 void BuildingController::BuildTab() {
     const auto large = [this](const char* name, const QString& text, const char* command, const QString& tip) -> QWidget* {
         return MakeLargeButton(&workspace_, workspace_.CommandItem(name, text, command, tip));

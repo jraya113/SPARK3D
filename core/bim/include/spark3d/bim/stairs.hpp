@@ -24,6 +24,8 @@ struct StairWish {
 };
 /// The form of such a stair. `height` is from floor to floor.
 [[nodiscard]] PartForm StairForm(const StairWish& wish, double height);
+/// Makes a stair or a ramp wider or narrower. Its landings and flights move apart, so that the steps keep their depth.
+void SetClimbWidth(PartForm& form, double width);
 /// The least number of steps that are no higher than this
 [[nodiscard]] int StepsFor(double height, double highest = 0.178);
 

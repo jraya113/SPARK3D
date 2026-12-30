@@ -285,6 +285,26 @@ TEST(Stairs, TheCheckOfStairsMeasuresTheFlights) {
     EXPECT_EQ(StepsFor(3.0), 17);
 }
 
+TEST(Stairs, WiderOnesKeepTheDepthOfTheirSteps) {
+    for (const auto plan : {StairPlan::Straight, StairPlan::Quarter, StairPlan::Half}) {
+        for (const double width : {0.9, 1.6}) {
+            StairWish wish;
+            wish.plan = plan;
+            wish.degrees = 30.0;
+            auto form = StairForm(wish, 3.0);
+            SetClimbWidth(form, width);
+            wish.width = width;
+            const auto wanted = StairForm(wish, 3.0);
+            EXPECT_DOUBLE_EQ(form.width, width);
+            ASSERT_EQ(form.line.size(), wanted.line.size());
+            for (std::size_t i = 0; i < form.line.size(); ++i) {
+                EXPECT_NEAR(form.line[i].x, wanted.line[i].x, 1e-9);
+                EXPECT_NEAR(form.line[i].y, wanted.line[i].y, 1e-9);
+            }
+        }
+    }
+}
+
 TEST(Stairs, RailingsFollowTheirStair) {
     auto building = TwoLevels();
     ASSERT_TRUE(AddStairs(building, "STAIR_1", "Stair", "LVL_1", "LVL_2", {}, "Concrete C30"));

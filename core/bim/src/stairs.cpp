@@ -72,6 +72,28 @@ PartForm StairForm(const StairWish& wish, double height) {
     return form;
 }
 
+void SetClimbWidth(PartForm& form, double width) {
+    const double more = width - form.width;
+    form.width = width;
+    const auto old = form.line;
+    if (old.size() < 3) {
+        return; // Without a landing only the width changes.
+    }
+    Vec3 moved{};
+    for (std::size_t i = 1; i < old.size(); ++i) {
+        const double dx = old[i].x - old[i - 1].x;
+        const double dy = old[i].y - old[i - 1].y;
+        const double length = std::hypot(dx, dy);
+        if (length > 1e-9) { // Half a landing at an end of the line, one at each end between two landings
+            const double by = (i == 1 || i + 1 == old.size() ? 0.5 : 1.0) * more / length;
+            moved.x += dx * by;
+            moved.y += dy * by;
+        }
+        form.line[i].x += moved.x;
+        form.line[i].y += moved.y;
+    }
+}
+
 int StepsFor(double height, double highest) {
     return std::max(2, static_cast<int>(std::ceil(height / highest - 1e-6)));
 }

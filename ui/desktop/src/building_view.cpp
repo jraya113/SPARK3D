@@ -246,8 +246,8 @@ bool BuildingPlan::Toggle(ViewportWidget& view, double height) {
     }
     height_ = cut;
     const auto now = view.CaptureCameraState();
+    view.SetSection(kernel::Plane3{{0.0, 0.0, cut}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}); // First, so that the window keeps the plan without perspective
     view.RestoreCameraState(viewport::WithPerspective(viewport::FacingCamera(now, {now.focalPoint[0], now.focalPoint[1], now.focalPoint[2]}, {0.0, 0.0, 1.0}, {0.0, 1.0, 0.0}), false));
-    view.SetSection(kernel::Plane3{{0.0, 0.0, cut}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}});
     if (!wasShown) {
         view.FitAll();
     }

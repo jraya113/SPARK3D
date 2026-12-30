@@ -64,7 +64,8 @@ TEST_F(BuildingShapesPanelTest, TheWallsGoUpToAGableRoof) {
     EXPECT_NEAR(highest, 2.8 + 3.1, 0.02) << "half of 6.2 m at 45 degrees";
 
     Edit(roof.globalId, {{"roofKind", 1}, {"slope", 30}});
-    EXPECT_EQ(std::count(Only(IfcElementType::Roof).form->slopes.begin(), Only(IfcElementType::Roof).form->slopes.end(), 90.0), 0);
+    const auto changed = Only(IfcElementType::Roof);
+    EXPECT_EQ(std::count(changed.form->slopes.begin(), changed.form->slopes.end(), 90.0), 0);
     const auto wall = All(IfcElementType::Wall)[1];
     EXPECT_EQ(spark3d::bim::RoofOver(wall), roof.globalId);
     Edit(wall.globalId, {{"upTo", 0}});

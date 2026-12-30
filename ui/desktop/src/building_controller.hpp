@@ -44,6 +44,9 @@ public:
     /// Null while the window is still being built.
     [[nodiscard]] static BuildingController* Of(const DesktopWorkspace& workspace);
 
+    /// True while the view shows a floor plan, which has no perspective
+    [[nodiscard]] bool IsPlanShown() const;
+
     /// Runs a command whose ID begins with "bim."
     void Run(const std::string& id);
     [[nodiscard]] int Index() const { return index_; }
