@@ -5347,9 +5347,25 @@ The **CAM** tab makes programs for machines that cut: 3-axis mills and routers, 
 
 Open it with [CAM](#openCamButton) in the Environments tab. The **CAM** panel lists the setups of the document. A setup is one job: a body or some flat parts, a machine, tools, and how to cut. Setups are saved with the document, and Undo takes back each change.
 
-Double-click a line of the list to change it. The buttons above the list copy or delete a setup and change the order of its operations. Clear the check mark of an operation to leave it out.
-
 **Before the first cut:** SPARK3D checks every program, but it knows only the block, the tools and the machine that you entered. It cannot see clamps, a wrong zero point, or a tool that differs from the tool table. Run a new program above the material first, stay at the machine, and keep a hand near its emergency stop.
+
+### The CAM panel {#cam-panel}
+
+#### Edit {#camEdit icon=edit-feature}
+
+Changes the selected line of the list: a setup, its machine, its tools or an operation. A double-click does the same.
+
+Clear the check mark of an operation to leave it out.
+
+#### Copy this setup {#camCopy icon=copy-object}
+
+Adds a second setup with the same values, for example to try another tool.
+
+The arrows beside it move an operation up or down. The machine runs them from top to bottom.
+
+#### Delete {#camDelete icon=delete}
+
+Deletes the selected operation or the whole setup. Undo brings it back.
 
 ### Mill a part {#cam-mill}
 
@@ -5444,9 +5460,9 @@ Sets how the laser, the torch or the router cuts the sheets of the selected setu
 
 Reads the finished program back, cuts a virtual block with it, and lists the faults that it finds.
 
-The simulation doesn't use the planned paths. It reads the lines of the program, as the machine does. Play it, or move the slider to any moment. **Show the way of the tool** draws the path: cuts and rapid moves have different colors.
+The simulation doesn't use the planned paths. It reads the lines of the program, as the machine does. Play it, or move the slider to any moment. **Show the way of the tool** draws where it cuts, with thick lines for what is done. For a milling program, only the way close to the tool is drawn, so that you still see the block.
 
-The check looks for cuts into the part, rapid moves through material, a holder that touches the block, levels deeper than the cutting edges, and moves beyond the travel of the machine. Click a fault to see where it happens. A program with a fault that would do damage can't be saved.
+The check looks for cuts into the part, rapid moves through material, a holder that touches the block, levels deeper than the cutting edges, and moves beyond the travel of the machine. Click a fault to see where it happens. A program with a fault that would do damage can't be saved. A tool that sticks out too little stays higher, so that its holder doesn't touch the block. A note then says that some material stays.
 
 The time is an estimate. It leaves out tool changes, and how the machine speeds up and slows down.
 

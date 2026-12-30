@@ -112,12 +112,29 @@ TEST(MachiningJob, SaysWhatIsWrong) {
     EXPECT_NE(RunMill(plan, 0, MeshOfBlock).problem, "");
 }
 
-TEST(MachiningJob, ToolsThatAreTooShortAreFound) {
-    auto plan = PlanFor(PartSide::Top);
-    plan.mill[0].operations.resize(1);
-    plan.mill[0].tools[0].cutLength = 4.0;
-    plan.mill[0].tools[0].reach = 5.0;
-    EXPECT_TRUE(RunMill(plan, 0, MeshOfBlock).review.IsBlocked());
+TEST(MachiningJob, ShortToolsKeepTheirHolderOutOfTheBlock) {
+    for (const double reach : {5.0, 9.0, 14.0}) {
+        auto plan = PlanFor(PartSide::Top);
+        plan.mill[0].tools[0].cutLength = plan.mill[0].tools[1].cutLength = 4.0;
+        plan.mill[0].tools[0].reach = plan.mill[0].tools[1].reach = reach;
+        const auto result = RunMill(plan, 0, MeshOfBlock);
+        ExpectClean(result);
+        EXPECT_TRUE(std::any_of(result.notes.begin(), result.notes.end(), [](const auto& note) { return note.find("stick out") != std::string::npos; }));
+        EXPECT_GT(result.review.mostLeft, 0.5) << "and says what stays";
+    }
+}
+
+TEST(MachiningJob, StartingValuesMillAnOrdinaryPart) {
+    const auto hole = KernelAdapter::MakeCylinder(17, 12, {40, 30, 13}).value;
+    const auto body = KernelAdapter::Boolean(KernelAdapter::MakeBox(80, 60, 25).value, hole, kernel::BooleanOp::Cut).value;
+    MachiningPlan plan;
+    plan.mill = {StarterSetup("body")};
+    const auto result = RunMill(plan, 0, [&](const std::string&) { return kernel::MeshFromShape(body, 0.01).value; });
+    ExpectClean(result);
+    EXPECT_LT(result.review.mostLeft, 1.5) << "only what a ball end mill leaves where the wall meets the ground";
+    for (const auto& note : result.notes) {
+        EXPECT_EQ(note.find("narrow"), std::string::npos) << note;
+    }
 }
 
 TEST(MachiningJob, CutsBodiesOutOfSheets) {

@@ -304,10 +304,27 @@ void MillSimulation::AdvanceTo(const Program& program, std::size_t motion, const
 }
 
 double MillSimulation::MostLeft() const noexcept {
+    if (job_.part.empty()) {
+        return 0.0;
+    }
+    const auto& grid = job_.stock.grid;
+    // Close to a wall, a hundredth of a mm beside it would count as its whole height. So the highest place around counts.
+    const auto partAt = [&](int column, int row) {
+        float high = kNoHeight;
+        for (int r = std::max(row - 1, 0); r <= std::min(row + 1, grid.rows - 1); ++r) {
+            for (int c = std::max(column - 1, 0); c <= std::min(column + 1, grid.columns - 1); ++c) {
+                high = std::max(high, job_.part[grid.At(c, r)]);
+            }
+        }
+        return high;
+    };
     double most = 0.0;
-    for (std::size_t i = 0; i < job_.part.size(); ++i) {
-        if (job_.part[i] != kNoHeight && job_.stock.top[i] > job_.stock.bottom[i]) {
-            most = std::max(most, static_cast<double>(job_.stock.top[i]) - static_cast<double>(job_.part[i]));
+    for (int row = 0; row < grid.rows; ++row) {
+        for (int column = 0; column < grid.columns; ++column) {
+            const auto at = grid.At(column, row);
+            if (job_.part[at] != kNoHeight && job_.stock.top[at] > job_.stock.bottom[at] && job_.stock.top[at] - job_.part[at] > most) {
+                most = std::max(most, static_cast<double>(job_.stock.top[at] - partAt(column, row)));
+            }
         }
     }
     return most;

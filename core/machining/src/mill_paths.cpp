@@ -156,6 +156,10 @@ MillPaths MakeMillPaths(const MillTask& task, const std::atomic<bool>* cancel) {
             break;
         }
         auto motions = maker.End();
+        if (maker.IsTooShort()) {
+            plan.notes.insert("Tool " + std::to_string(tool.number) +
+                              " does not stick out far enough of its holder to go everywhere, so some material stays.");
+        }
         if (motions.empty()) {
             plan.notes.insert("Operation " + std::to_string(i + 1) + " has nothing to cut.");
         } else {

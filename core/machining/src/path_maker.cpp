@@ -84,6 +84,8 @@ void PathMaker::Begin(const Operation& operation, const Tool& tool) {
     Update();
     operation_ = operation;
     tool_ = tool;
+    room_ = HolderRoom(simulation_.Block(), tool_);
+    isTooShort_ = false;
     first_ = moves_.motions.size();
     isPlaced_ = false;
 }
@@ -95,6 +97,9 @@ std::vector<Motion> PathMaker::End() {
 
 void PathMaker::Update() {
     simulation_.AdvanceTo(moves_, moves_.motions.size(), cancel_);
+    if (isPlaced_) {
+        room_ = HolderRoom(simulation_.Block(), tool_);
+    }
 }
 
 double PathMaker::MaterialAt(double x, double y, double around) const {
@@ -132,6 +137,30 @@ void PathMaker::Fast(const kernel::Vec3& to) {
 }
 
 void PathMaker::Cut(const kernel::Vec3& to) {
+    if (room_.IsFreeAt(std::min(here_.z, to.z))) {
+        CutStraight(to);
+        return;
+    }
+    const auto from = here_;
+    const int count = std::max(static_cast<int>(std::ceil(2.0 * Flat(from, to) / room_.Step())), 1);
+    Points way{from};
+    for (int i = 1; i <= count; ++i) {
+        const double part = static_cast<double>(i) / count;
+        kernel::Vec3 p{from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part, from.z + (to.z - from.z) * part};
+        const double tip = room_.TipAt(p.x, p.y);
+        if (tip > p.z + 0.001) {
+            p.z = tip;
+            isTooShort_ = true;
+        }
+        way.push_back(p);
+    }
+    way = Simplified(way, 0.0005);
+    for (std::size_t i = 1; i < way.size(); ++i) {
+        CutStraight(way[i]);
+    }
+}
+
+void PathMaker::CutStraight(const kernel::Vec3& to) {
     const double flat = Flat(here_, to);
     const double down = here_.z - to.z;
     if (flat < 1.0e-6 && std::abs(down) < 1.0e-6) {
@@ -198,7 +227,7 @@ bool PathMaker::Follow(std::span<const kernel::Vec3> points) {
     // A sliver between two places of the grid stays unseen, but it is no higher than what is close to it
     const auto& grid = simulation_.Block().grid;
     const double higher = MaterialAt(first.x, first.y, 0.5 + 2.0 * std::max(grid.stepX, grid.stepY));
-    const double near = std::min(std::max(higher, first.z) + kAbove, safe_);
+    const double near = std::min(std::max({higher, first.z, room_.TipAt(first.x, first.y)}) + kAbove, safe_);
     Fast({first.x, first.y, near});
     isUp_ = false;
     if (isBuried && LengthOf(points) > 0.5) {

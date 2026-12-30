@@ -53,6 +53,7 @@ private:
 
     std::vector<WatchedPrograms> programs_;
     std::size_t current_ = 0;
+    std::vector<std::size_t> rows_; // The issue that each row of the list stands for
     MachiningView* view_;
     QToolButton* play_ = nullptr;
     QSlider* slider_ = nullptr;

@@ -23,6 +23,8 @@ namespace {
 constexpr int kSliderSteps = 2000;
 constexpr double kPlaySeconds = 20.0; // For a whole program
 constexpr int kPauseMs = 15;          // Between pictures, for the rest of the window
+constexpr double kLeastWay = 15.0;     // Seconds of a milling program to draw before and after the tool
+constexpr double kPartOfWay = 0.01;   // Or this part of it
 constexpr double kWallFrom = 0.4;     // Higher steps of the block get a wall
 
 /// "1 h 05 min", "3 min 20 s"
@@ -114,14 +116,27 @@ void ProgramPlayer::Choose(int index) {
 void ProgramPlayer::ShowIssues() {
     const QSignalBlocker quiet(issues_);
     issues_->clear();
-    for (const auto& issue : Now().issues) {
-        const QString text = QString::fromStdString(issue.message);
-        auto* item = new QListWidgetItem(issue.line > 0 ? tr("Line %1: %2").arg(issue.line).arg(text) : text, issues_);
-        if (issue.blocks) {
+    rows_.clear();
+    const auto fileOf = [this](std::size_t at) { return Now().fileOfIssue.empty() ? 0 : Now().fileOfIssue[at]; };
+    const auto& all = Now().issues;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const auto isSame = [&](std::size_t other) { return all[other].message == all[i].message && fileOf(other) == fileOf(i); };
+        if (std::any_of(rows_.begin(), rows_.end(), isSame)) {
+            continue; // One fault often comes in many lines. The first one is enough to find it.
+        }
+        rows_.push_back(i);
+        bool isAlone = true;
+        for (std::size_t other = i + 1; other < all.size() && isAlone; ++other) {
+            isAlone = !isSame(other);
+        }
+        const QString text = QString::fromStdString(all[i].message);
+        const QString line = isAlone ? tr("Line %1: %2") : tr("Line %1 and others: %2");
+        auto* item = new QListWidgetItem(all[i].line > 0 ? line.arg(all[i].line).arg(text) : text, issues_);
+        if (all[i].blocks) {
             item->setForeground(CurrentTheme().error);
         }
         QFont font = item->font();
-        font.setBold(issue.blocks);
+        font.setBold(all[i].blocks);
         item->setFont(font);
     }
     issues_->setVisible(!Now().issues.empty());
@@ -132,7 +147,7 @@ void ProgramPlayer::GoToIssue(int row) {
         return;
     }
     play_->setChecked(false);
-    const auto at = static_cast<std::size_t>(row);
+    const auto at = rows_[static_cast<std::size_t>(row)];
     const auto& issue = Now().issues[at];
     const auto file = Now().fileOfIssue.empty() ? 0 : Now().fileOfIssue[at];
     if (view_) {
@@ -182,7 +197,9 @@ void ProgramPlayer::ShowAt(double seconds) {
     const bool showsTool = now.block && tool != now.tools.end() && seconds < all;
     view_->Show(machining::MeshOf(now.block ? now.block->At(seconds) : now.before, kWallFrom), showsTool ? std::optional(*tool) : std::nullopt, place.tip);
     if (paths_->isChecked()) {
-        view_->ShowPaths(now.times->Cuts(0.0, seconds), now.times->Cuts(seconds, all));
+        // The whole way of a milling program would hide the block
+        const double around = now.block ? std::max(kLeastWay, all * kPartOfWay) : all;
+        view_->ShowPaths(now.times->Cuts(std::max(seconds - around, 0.0), seconds), now.times->Cuts(seconds, std::min(seconds + around, all)));
     } else {
         view_->ShowPaths({}, {});
     }

@@ -88,8 +88,7 @@ void ClearRows(std::vector<Row>& rows, const FreeRegion& region, const Tool& too
             }
             start.isDone = true;
             if (!plan.maker.Follow(start.way)) {
-                plan.notes.insert(kTooNarrow);
-                continue;
+                continue; // The way around the part comes here afterwards
             }
             for (std::size_t row = first + 1; row < rows.size(); ++row) {
                 auto* next = NextIn(rows[row], region, plan.maker, 2.0 * tool.diameter);

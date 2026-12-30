@@ -11,6 +11,7 @@ add_library(spark3d_machining STATIC
     src/flat_program.cpp
     src/flat_job.cpp
     src/free_region.cpp
+    src/holder_room.cpp
     src/job_json.cpp
     src/level_operations.cpp
     src/machine.cpp
