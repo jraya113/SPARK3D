@@ -2,6 +2,7 @@
 
 #include "spark3d/services/pdm/vault_client.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -34,6 +35,8 @@ struct ModelFacts {
 
 /// The folder on this computer with the copies of a vault. It has the same folders as the vault, so
 /// assemblies find their parts. Files that are not checked out are read-only.
+/// Several programs can use one folder at the same time, for example SPARK3D and Spark Vault. Only one of them changes
+/// files at a time, and each of them reads the list of files again when another one wrote it.
 class Workspace {
 public:
     using Progress = std::function<void(const std::string& file, int number, int count)>;
@@ -120,11 +123,19 @@ private:
         std::string marked{};
     };
 
+    /// Keeps other programs from changing the files here for as long as it exists. One may hold it within another.
+    class Hold;
+
     void Load();
-    void Save() const;
+    /// Loads again if another program has written the list since, unless this one is in the middle of its own work.
+    void Refresh();
+    /// Only while it is held
+    void Save();
     /// Empty when the file is not there.
     [[nodiscard]] std::string ContentOf(const std::filesystem::path& file, Entry* entry);
     [[nodiscard]] bool IsMine(const FileInfo& file) const;
+    /// Someone may have given the file back for this user, or the list here is older.
+    void LearnCheckOut(const FileInfo& file);
     /// Get, right after the server gave the `reserved` files to this user.
     Fetched Take(const std::vector<Id>& files, int version, bool replace, const std::set<Id>& reserved);
     void Fetch(const FetchItem& item, bool replace, Fetched& result);
@@ -142,6 +153,8 @@ private:
     std::map<Id, Entry> entries_;
     Progress progress_;
     std::set<std::filesystem::path> protected_;
+    std::pair<std::int64_t, std::int64_t> read_{}; // Time and size of the list when it was last read or written
+    int held_ = 0;
 };
 
 } // namespace spark3d::services::pdm
