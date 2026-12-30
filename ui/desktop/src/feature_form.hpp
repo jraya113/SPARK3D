@@ -34,6 +34,9 @@ public:
     FeatureForm(DesktopWorkspace& workspace, ParameterDialog& panel, document::FeatureNode start);
     ~FeatureForm() override;
 
+    /// The command Press Pull: pulls a face, rounds an edge.
+    static void RunPressPull(DesktopWorkspace& workspace);
+
     /// Adds the inputs that the type of the feature needs. False when it has none.
     bool Build();
     /// True when the user accepted. The feature worked in the last preview then.
@@ -195,9 +198,25 @@ private:
     void SnapFit();
     void Lip();
     void Rest();
+    /// The features for 3D-printed parts. False for any other type.
+    bool PrintInputs();
+    /// Which axis of the model stands upright in the printer.
+    QComboBox* UprightAxis();
+    void Teardrop();
+    void Knurl();
+    void Lightening();
+    void BoltPocket();
+    void TwistLock();
+    void EdgeJoint();
+    void BodyJoint();
+    void PrintHinge();
+    void SplitForBed();
+    void FitCoupon();
     void MoldedPart();
     void MoldedElement();
     void EditFaces();
+    /// EditFaces for one distance, which goes to the feature that made the face when it can.
+    void PressPullInputs();
     void SpaceSketchInputs();
     void HelixInputs();
     void ProjectedInputs();
@@ -447,6 +466,9 @@ private:
     bool copying_ = false;   // From one box to the other
     std::map<std::string, std::vector<document::SketchArea>> areas_; // By sketch
     bool updating_ = false;
+    std::function<kernel::Result<document::FeaturePreview>(const document::FeatureNode&)> previewWith_; // In place of the usual one
+    struct Pull;
+    std::shared_ptr<Pull> pull_; // Only of Press Pull
     class SpaceDrawing;
     std::shared_ptr<SpaceDrawing> drawing_; // While the user draws a 3D sketch
     class PointNetEditing;

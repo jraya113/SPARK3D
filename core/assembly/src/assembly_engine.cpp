@@ -1,11 +1,11 @@
 #include "spark3d/assembly/assembly_engine.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
-#include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <Standard_Failure.hxx>
 #include <TCollection_ExtendedString.hxx>
 #include <TDataStd_Name.hxx>
@@ -30,7 +30,6 @@
 #include <cmath>
 #include <limits>
 #include <map>
-#include <sstream>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -41,28 +40,6 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kDegToRad = kPi / 180.0;
-
-TopoDS_Shape ToOcct(const kernel::Shape& shape) {
-    const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
-    if (!brep) {
-        return TopoDS_Shape();
-    }
-    std::istringstream iss(brep.value);
-    TopoDS_Shape out;
-    BRep_Builder builder;
-    BRepTools::Read(out, iss, builder);
-    return out;
-}
-
-kernel::Shape FromOcct(const TopoDS_Shape& shape) {
-    if (shape.IsNull()) {
-        return {};
-    }
-    std::ostringstream oss;
-    BRepTools::Write(shape, oss);
-    auto res = kernel::KernelAdapter::DeserializeBrep(oss.str());
-    return res ? res.value : kernel::Shape{};
-}
 
 gp_Trsf ToGpTrsf(const Transform3D& tf) {
     gp_Trsf rx;
@@ -325,7 +302,8 @@ kernel::Result<bool> AssemblyEngine::RegisterPrototype(
     if (partNumber.empty() || shape.IsNull()) {
         return kernel::Result<bool>::Failure("RegisterPrototype: invalid part number or null shape");
     }
-    const TopoDS_Shape occt = ToOcct(shape);
+    // A copy, because the document tool would take two parts with the same shape for one.
+    const TopoDS_Shape occt = BRepBuilderAPI_Copy(kernel::OcctShape(shape), true, true).Shape();
     if (occt.IsNull()) {
         return kernel::Result<bool>::Failure("RegisterPrototype: failed to materialize OCCT shape");
     }
@@ -412,7 +390,7 @@ kernel::Result<kernel::Shape> AssemblyEngine::GetTransformedInstanceShape(
     if (moved.IsNull()) {
         return kernel::Result<kernel::Shape>::Failure("GetTransformedInstanceShape: null shape");
     }
-    return kernel::Result<kernel::Shape>::Success(FromOcct(moved));
+    return kernel::Result<kernel::Shape>::Success(kernel::FromOcctShape(moved));
 }
 
 std::vector<ComponentInstance> AssemblyEngine::ListInstances() const {
@@ -685,7 +663,7 @@ kernel::Result<InterferenceReport> MeasureClearance(
     r.requiredClearanceMm = requiredClearanceMm;
     bool overlaps = false;
     if (r.minDistanceMm <= kLinearTol) {
-        const auto shared = kernel::KernelAdapter::SolidsOverlap(FromOcct(a), FromOcct(b));
+        const auto shared = kernel::KernelAdapter::SolidsOverlap(kernel::FromOcctShape(a), kernel::FromOcctShape(b));
         overlaps = !shared || shared.value; // if in doubt, warn
         r.isContact = !overlaps;
     }

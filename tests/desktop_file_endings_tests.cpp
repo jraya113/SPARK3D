@@ -160,3 +160,11 @@ TEST_F(DesktopFileEndingsTest, NoEndingIsAddedToTheAddressOfAFile) {
     dialog.SetEnding(QStringLiteral("SPARK"), false);
     EXPECT_EQ(dialog.defaultSuffix(), QStringLiteral("SPARK"));
 }
+
+// Android has no type for .dxf and would gray such files out.
+TEST_F(DesktopFileEndingsTest, AndroidOffersAllFilesToOpen) {
+    using spark3d::ui::desktop::files::FilterToOpen;
+    const QString filter = QStringLiteral("2D drawings (*.dxf *.svg *.pdf)");
+    EXPECT_TRUE(FilterToOpen(filter, true).isEmpty());
+    EXPECT_EQ(FilterToOpen(filter, false), filter);
+}

@@ -514,9 +514,9 @@ TEST_F(DriveVaultTest, TwoDevicesCannotCloseALoop) {
 
 TEST_F(DriveVaultTest, WhatNeedsAServerIsRefused) {
     const auto office = Client("Office");
-    EXPECT_REFUSED(office->SharedViews(), "needs a PDM server");
-    EXPECT_REFUSED(office->Users(), "needs a PDM server");
-    EXPECT_REFUSED(office->SetPassword("Ada", {}, "long password"), "needs a PDM server");
+    EXPECT_REFUSED(office->SharedViews(), "needs a Spark Vault server");
+    EXPECT_REFUSED(office->Users(), "needs a Spark Vault server");
+    EXPECT_REFUSED(office->SetPassword("Ada", {}, "long password"), "needs a Spark Vault server");
     EXPECT_REFUSED(office->SignIn("  ", {}), "Give your name");
     office->StoreShapes({}); // Stays on this device.
     EXPECT_EQ(google.Count("spark3d", "entry"), 1);

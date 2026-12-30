@@ -153,6 +153,21 @@ TEST(RelatedItemsTest, BodiesAreComparedWhereverTheyLie) {
     EXPECT_FALSE(IsSameVolume(cube, body));
 }
 
+TEST(RelatedItemsTest, AnEdgeGrowsToItsChainAndThenToItsLoops) {
+    const auto cube = KernelAdapter::MakeBox(20, 20, 20).value;
+    const auto steps = EdgeChains(cube, 3);
+    ASSERT_EQ(steps.size(), 3U); // The edge alone, and the borders of its two faces
+    EXPECT_EQ(steps[0], std::vector<int>{3});
+    EXPECT_EQ(steps[1].size(), 4U);
+    EXPECT_EQ(steps[2].size(), 4U);
+    const auto drum = KernelAdapter::MakeCylinder(5.0, 10.0, {{0, 0, 0}, {0, 0, 1}}).value;
+    const int rim = EdgeWhere(drum, [](const EdgeInfo& e) { return Is(e.radius, 5); });
+    const auto round = EdgeChains(drum, rim);
+    ASSERT_FALSE(round.empty());
+    EXPECT_EQ(round[0], std::vector<int>{rim}); // The loop of the flat face is the same, so it does not come again
+    EXPECT_EQ(std::count(round.begin(), round.end(), round[0]), 1);
+}
+
 TEST(RelatedItemsTest, ItemsThatDoNotExistHaveNoRelatives) {
     const auto cube = KernelAdapter::MakeBox(20, 20, 20).value;
     EXPECT_TRUE(TangentEdges(cube, 12).empty());

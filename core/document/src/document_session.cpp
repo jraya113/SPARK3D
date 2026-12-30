@@ -22,8 +22,6 @@
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
-#include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <TCollection_ExtendedString.hxx>
 #include <TDataStd_Integer.hxx>
@@ -35,7 +33,6 @@
 #include <TNaming_Builder.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
-#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS_Shape.hxx>
 
@@ -75,18 +72,6 @@ bool MovesItsBody(FeatureType type) {
 
 double VecDot(const kernel::Vec3& a, const kernel::Vec3& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
-TopoDS_Shape ShapeToOcctViaBrep(const kernel::Shape& shape) {
-    const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
-    if (!brep) {
-        return TopoDS_Shape();
-    }
-    std::istringstream iss(brep.value);
-    TopoDS_Shape out;
-    BRep_Builder builder;
-    BRepTools::Read(out, iss, builder);
-    return out;
 }
 
 /// Different for all contents of all documents in this program.
@@ -400,15 +385,6 @@ struct DocumentSession::Impl : DocumentSnapshot {
     SpaceSolveFunction solveSpace;
     int ocafRevision = 0;
 
-    /// OCCT form of each body's current shape, reused while the shape is unchanged so that
-    /// OCAF's undo history shares geometry too.
-    struct OcafShape {
-        std::shared_ptr<const kernel::ShapeImpl> source;
-        TopoDS_Shape shape;
-    };
-    std::unordered_map<std::string, OcafShape> ocafShapes;
-    std::unordered_map<const kernel::ShapeImpl*, OcafShape> ocafOriginals; // Of the bodies that are copies
-
     /// What features did to their bodies, for the patterns that repeat them. Filled when asked for
     /// and emptied whenever the model is built again.
     mutable std::map<std::string, std::vector<ToolStep>> steps;
@@ -475,36 +451,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         steps.clear();
     }
 
-    const TopoDS_Shape& OcafShapeOf(const BodyRecord& body) {
-        OcafShape& cached = ocafShapes[body.id];
-        if (cached.source != body.shape.Impl()) {
-            cached.source = body.shape.Impl();
-            if (const auto* origin = kernel::OriginOf(body.shape)) {
-                // The copies of a part share their geometry here as well.
-                OcafShape& original = ocafOriginals[origin->original.Impl().get()];
-                if (!original.source) {
-                    original = {origin->original.Impl(), ShapeToOcctViaBrep(origin->original)};
-                }
-                cached.shape = original.shape.IsNull() ? original.shape : original.shape.Moved(TopLoc_Location(origin->place));
-            } else {
-                cached.shape = ShapeToOcctViaBrep(body.shape);
-            }
-        }
-        return cached.shape;
-    }
-
     void SyncToOcaf() {
-        std::unordered_set<std::string_view> present;
-        std::unordered_set<const kernel::ShapeImpl*> originals;
-        for (const auto& body : bodies) {
-            present.insert(body.id);
-            if (const auto* origin = kernel::OriginOf(body.shape)) {
-                originals.insert(origin->original.Impl().get());
-            }
-        }
-        std::erase_if(ocafShapes, [&](const auto& entry) { return !present.contains(entry.first); });
-        std::erase_if(ocafOriginals, [&](const auto& entry) { return !originals.contains(entry.first); });
-
         const TDF_Label root = doc->Main();
         // OCAF records no undo step for a command that leaves its labels alone, such as a
         // global parameter edit. The revision keeps its undo list in step with ours.
@@ -540,7 +487,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 bodiesLabel.FindChild(static_cast<int>(i + 1), true);
             TDataStd_Name::Set(bLabel, TCollection_ExtendedString(b.id.c_str()));
 
-            const TopoDS_Shape& occtShape = OcafShapeOf(b);
+            const TopoDS_Shape& occtShape = kernel::OcctShape(b.shape);
             if (!occtShape.IsNull()) {
                 TNaming_Builder nb(bLabel);
                 nb.Generated(occtShape);

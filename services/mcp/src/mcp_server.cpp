@@ -389,7 +389,8 @@ constexpr const char* kInstructions =
     "ExtrudeSketch of it, a Hole in a face, a Fillet of edges and so on. list_feature_types says what each kind takes. "
     "Use parameters of the part (set_parameters) and formulas for sizes that belong together, so that the person can "
     "change them later. IDs of faces and edges can change after a change to the part, so list them again. Each change "
-    "is one step that undo takes back. When a change fails, the part stays as it was and the error says why. When there "
+    "is one step that undo takes back. For a task with several changes, call begin_job first and end_job last if there are "
+    "such tools, so that one undo takes back all of it. When a change fails, the part stays as it was and the error says why. When there "
     "are tools for files and drawings: save the part before make_drawing, look at every sheet before export_drawing, and "
     "use show_document to go back to the part, because a drawing is a document of its own. Never replace a file unless "
     "the person said so.";
@@ -413,6 +414,17 @@ constexpr const char* kRemodelSteps =
     "no better match is possible.\n"
     "6. Tell the person the final match, what still differs and where, and which parameters they can change. Say it "
     "plainly when some shape could not be rebuilt.";
+
+/// The name that a program gives itself, for the person to read. Empty when it gives none.
+std::string ClientName(const json& initializeParams) {
+    const json info = initializeParams.is_object() ? initializeParams.value("clientInfo", json()) : json();
+    for (const char* key : {"title", "name"}) {
+        if (info.is_object() && info.contains(key) && info[key].is_string() && !info[key].get_ref<const std::string&>().empty()) {
+            return info[key].get<std::string>();
+        }
+    }
+    return {};
+}
 
 /// Checks a value against the schema keywords that the tools use.
 /// Returns an empty string when it fits, otherwise the reason.
@@ -487,6 +499,14 @@ void McpServer::SetChangeGate(std::function<std::string()> gate) {
     changeGate_ = std::move(gate);
 }
 
+void McpServer::SetClientLog(std::function<void(const std::string&)> log) {
+    clientLog_ = std::move(log);
+}
+
+void McpServer::SetCallStart(std::function<void(const std::string&)> start) {
+    callStart_ = std::move(start);
+}
+
 void McpServer::SetCallLog(std::function<void(const std::string&, bool, const std::string&)> log) {
     callLog_ = std::move(log);
 }
@@ -524,46 +544,57 @@ std::string McpServer::HandleToolCall(
         return MakeError(id, -32602, "Invalid tool arguments: " + error);
     }
 
+    if (callStart_) {
+        callStart_(name);
+    }
     const bool changes = tool != builtIn.end() ? tool->changes : extra->changes;
     const auto refused = [&]() { return changes && changeGate_ ? changeGate_() : std::string(); };
     ToolAnswer answer;
-    if (tool == builtIn.end()) {
-        std::string reason;
-        const auto ask = [&]() { reason = refused(); };
-        if (!documentThread_) {
-            ask();
-        } else if (changes && !documentThread_(ask)) {
-            reason = "SPARK3D has stopped the connection";
+    std::string failure;
+    // An exception must not pass through the event loop of another thread, and the log has to hear of it.
+    const auto guarded = [&failure](const auto& work) {
+        try {
+            work();
+        } catch (const std::exception& ex) {
+            failure = ex.what();
+        } catch (...) {
+            failure = "Internal error"; // OCCT can throw types that do not derive from std::exception.
         }
-        answer = reason.empty() ? extra->run(argsJson) : ToolAnswer{false, reason, {}};
+    };
+    if (tool == builtIn.end()) {
+        guarded([&]() {
+            std::string reason;
+            const auto ask = [&]() { reason = refused(); };
+            if (!documentThread_) {
+                ask();
+            } else if (changes && !documentThread_(ask)) {
+                reason = "SPARK3D has stopped the connection";
+            }
+            answer = reason.empty() ? extra->run(argsJson) : ToolAnswer{false, reason, {}};
+        });
     } else {
         bool changed = false;
-        std::string failure;
         const auto action = [&]() {
-            // An exception must not pass through the event loop of another thread.
-            try {
+            guarded([&]() {
                 const std::string reason = refused();
                 answer = reason.empty() ? UseDocument(name, argsJson, changed) : ToolAnswer{false, reason, {}};
                 if (changed && onMutated_) {
                     onMutated_();
                 }
-            } catch (const std::exception& ex) {
-                failure = ex.what();
-            } catch (...) {
-                failure = "Internal error"; // OCCT can throw types that do not derive from std::exception.
-            }
+            });
         };
         if (!documentThread_) {
             action();
         } else if (!documentThread_(action)) {
             answer = {false, "SPARK3D has stopped the connection", {}};
         }
-        if (!failure.empty()) {
-            return MakeError(id, -32603, "Internal error: " + failure);
-        }
     }
     if (callLog_) {
-        callLog_(name, answer.ok, answer.ok ? std::string() : answer.text);
+        const bool ok = answer.ok && failure.empty();
+        callLog_(name, ok, ok ? std::string() : failure.empty() ? answer.text : failure);
+    }
+    if (!failure.empty()) {
+        return MakeError(id, -32603, "Internal error: " + failure);
     }
     json content = json::array();
     if (!answer.pngBase64.empty()) {
@@ -701,6 +732,9 @@ std::string McpServer::DispatchRequest(
     if (method == "initialize") {
         const json params = paramsJson.empty() ? json::object() : json::parse(paramsJson);
         const json wanted = params.is_object() ? params.value("protocolVersion", json()) : json();
+        if (const std::string name = ClientName(params); clientLog_ && !name.empty()) {
+            clientLog_(name);
+        }
         const bool known = std::any_of(kProtocolVersions.begin(), kProtocolVersions.end(), [&](const char* v) { return wanted == v; });
         return MakeResult(id, {
             {"protocolVersion", known ? wanted : json(kProtocolVersions.front())},
@@ -833,6 +867,9 @@ McpServer::HttpReply McpServer::HandleHttpRequest(const std::string& rawRequest)
 }
 
 bool McpServer::RunHttpServer(int port, std::atomic<bool>& stopFlag, const std::function<void(int port)>& onListening) {
+    if (port < 0 || port > 65535) {
+        return false; // Otherwise it would listen on another port than the one asked for.
+    }
 #ifdef _WIN32
     WSADATA wsa{};
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {

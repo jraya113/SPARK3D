@@ -27,7 +27,7 @@ struct ServerAddress {
 [[nodiscard]] std::optional<ServerAddress> ParseAddress(const QString& text);
 [[nodiscard]] QString ToText(const ServerAddress& address);
 
-/// Another way to a vault than a PDM server, such as a cloud storage. Takes the commands of the server. Throws VaultError.
+/// Another way to a vault than a Spark Vault server, such as a cloud storage. Takes the commands of the server. Throws VaultError.
 class VaultChannel {
 public:
     using Progress = std::function<void(std::int64_t done, std::int64_t all)>;
@@ -42,7 +42,7 @@ public:
     virtual void SetCancelled(bool cancelled) noexcept = 0;
 };
 
-/// The connection to a vault, through a PDM server or a channel. Every call waits for the answer, so it belongs on a thread of its
+/// The connection to a vault, through a Spark Vault server or a channel. Every call waits for the answer, so it belongs on a thread of its
 /// own, and must always be used from the same one. Throws VaultError.
 class VaultClient {
 public:

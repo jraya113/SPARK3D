@@ -1,11 +1,42 @@
 #include "spark3d/services/automation/rule_engine.hpp"
 
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/parameter_table.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace spark3d::services::automation {
+
+namespace {
+
+/// Gives a feature these values in one step, so that the model is computed only once.
+document::CommandResult SetValues(document::ICommandSession& session, const std::string& featureId,
+                                  const std::vector<document::GlobalParameter>& values) {
+    auto feature = session.GetFeature(featureId);
+    // The thickness of a sheet changes other values of the feature, which only SetParameter does.
+    const bool oneByOne = !feature || std::any_of(values.begin(), values.end(), [](const auto& value) {
+        return value.name == document::param::kThickness;
+    });
+    if (oneByOne) {
+        for (const auto& value : values) {
+            if (auto done = session.SetParameter(featureId, value.name, value.value); !done.ok) {
+                return done;
+            }
+        }
+        return document::CommandResult::Success("SetValues");
+    }
+    for (const auto& value : values) {
+        feature->parameters[value.name] = value.value;
+        feature->formulas.erase(value.name);
+    }
+    return session.UpdateFeature(*feature);
+}
+
+} // namespace
 
 void RuleEngine::AddRule(const DesignRule& rule) {
     for (auto& r : rules_) {
@@ -47,24 +78,17 @@ std::vector<SweepPointResult> RuleEngine::RunDesignTableSweep(
             continue;
         }
 
-        bool anyFailed = false;
-        std::string lastErr;
-        for (const auto& p : table.List()) {
-            const auto setRes = session.SetParameter(featureId, p.name, p.value);
-            if (!setRes.ok) {
-                anyFailed = true;
-                lastErr = setRes.error;
-                break;
-            }
-            if (p.name == primaryParam) {
-                pt.drivenValue = p.value;
-            }
-        }
-        if (anyFailed) {
+        const auto values = table.List();
+        if (const auto done = SetValues(session, featureId, values); !done.ok) {
             pt.ok = false;
-            pt.error = lastErr;
+            pt.error = done.error;
             results.push_back(std::move(pt));
             continue;
+        }
+        for (const auto& value : values) {
+            if (value.name == primaryParam) {
+                pt.drivenValue = value.value;
+            }
         }
 
         // Read updated geometry metrics from ICommandSession.

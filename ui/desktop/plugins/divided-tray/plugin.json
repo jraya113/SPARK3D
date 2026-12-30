@@ -1,0 +1,25 @@
+{
+    "api": 1,
+    "id": "divided-tray",
+    "name": "Divided Tray",
+    "version": "1.0",
+    "author": "SPARK3D",
+    "description": "Makes an open tray with compartments, for drawers and 3D printing. A sample that shows how a plugin builds a new body whose sizes stay editable.",
+    "commands": [
+        {
+            "id": "make",
+            "title": "Divided Tray",
+            "tip": "Makes an open tray with compartments of the same size",
+            "script": "tray.js",
+            "icon": "tray.png",
+            "fields": [
+                { "name": "length", "label": "Length", "kind": "length", "value": 120, "min": 5, "max": 2000 },
+                { "name": "width", "label": "Width", "kind": "length", "value": 80, "min": 5, "max": 2000 },
+                { "name": "height", "label": "Height", "kind": "length", "value": 30, "min": 2, "max": 1000 },
+                { "name": "wall", "label": "Wall", "kind": "length", "value": 2, "min": 0.4, "max": 50 },
+                { "name": "columns", "label": "Columns", "kind": "count", "value": 3, "min": 1, "max": 20 },
+                { "name": "rows", "label": "Rows", "kind": "count", "value": 2, "min": 1, "max": 20 }
+            ]
+        }
+    ]
+}

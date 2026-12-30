@@ -21,7 +21,7 @@ An entry is a small JSON file with the label `spark3d` = `entry`. Its name is it
 | `nonce` | A random text, so that a device recognizes its own entry when the answer of Google was lost |
 | `time` | Seconds since 1970, from the device that made the entry |
 | `user`, `computer` | Who made it, and on which device |
-| `command`, `request` | What was done, in the words of the PDM server (`src/commands.cpp`). The first entry has the command `create` with the `name` and the `id` of the vault |
+| `command`, `request` | What was done, in the words of the Spark Vault server (`src/commands.cpp`). The first entry has the command `create` with the `name` and the `id` of the vault |
 | `contents` | For each content that is new to the vault: its SHA-256, with the `id` and the `size` of its file |
 | `last` | The number of the newest line in the history of the vault afterwards. Every copy must arrive at the same one |
 

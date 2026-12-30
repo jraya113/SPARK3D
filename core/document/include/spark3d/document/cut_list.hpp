@@ -15,6 +15,7 @@ struct CutListRow {
     double startAngle = 0.0; // How far the ends are off a square cut, the smaller one first
     double endAngle = 0.0;
     bool bent = false; // Then `length` is measured along the middle of the section
+    bool fromBar = false; // Sawn from a bar or pipe that comes in a fixed length, so not a plate, a fitting, a hose or a wire
     std::string bends;   // Of a tube: straight length, turn of the tube and angle, for each bend
     double volume = 0.0; // Of one of them. 0 for wires, whose weight is not known
     int quantity = 1;

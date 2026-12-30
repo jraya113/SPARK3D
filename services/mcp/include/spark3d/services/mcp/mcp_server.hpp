@@ -62,6 +62,10 @@ public:
     void SetDocumentThread(std::function<bool(const std::function<void()>& action)> run);
     /// Asked before each change. Text in the answer refuses the change and tells the assistant why.
     void SetChangeGate(std::function<std::string()> gate);
+    /// Told the name that a program gives itself when it connects. Any program can use any name.
+    void SetClientLog(std::function<void(const std::string& name)> log);
+    /// Told about every tool call before it is carried out or refused.
+    void SetCallStart(std::function<void(const std::string& tool)> start);
     /// Told about every tool call that was carried out or refused.
     void SetCallLog(std::function<void(const std::string& tool, bool ok, const std::string& error)> log);
 
@@ -114,6 +118,8 @@ private:
     std::vector<ExtraTool> extraTools_;
     std::function<bool(const std::function<void()>&)> documentThread_;
     std::function<std::string()> changeGate_;
+    std::function<void(const std::string&)> clientLog_;
+    std::function<void(const std::string&)> callStart_;
     std::function<void(const std::string&, bool, const std::string&)> callLog_;
     mutable std::mutex mutex_;
     std::map<std::string, BoundaryAssignment> boundaries_;

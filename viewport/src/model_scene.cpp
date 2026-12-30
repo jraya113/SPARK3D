@@ -14,6 +14,7 @@
 #include "near_plane.hpp"
 #include "section_handle.hpp"
 #include "shadow_maps.hpp"
+#include "thread_look.hpp"
 #include "view_styles.hpp"
 #include "handle_layer.hpp"
 #include "screen_select.hpp"
@@ -345,6 +346,7 @@ struct BodyRenderEntry {
     std::shared_ptr<const PickShapes> shapes; // Made when they are first needed
     std::vector<document::FaceRef> faceRefs;
     std::vector<document::EdgeRef> edgeRefs;
+    std::vector<document::NotedThread> threads;
     bool hasOverlay = false;
     bool isMesh = false; // Triangles without surfaces
     bool isSurface = false; // Without a volume
@@ -1393,6 +1395,20 @@ struct ModelScene::Impl {
         return made;
     }
 
+    void DrawThreads(BodyRenderEntry& entry) const {
+        if (entry.threads.empty()) {
+            return;
+        }
+        entry.shadedMapper->Update();
+        vtkPolyData* mesh = entry.shadedMapper->GetInput();
+        const auto faceOf = [&](int face) { return face >= 0 && face < entry.faceMap.Extent() ? TopoDS::Face(entry.faceMap.FindKey(face + 1)) : TopoDS_Face(); };
+        const auto threaded = WithThreads(mesh, entry.threads, faceOf, [&](const TopoDS_Face& face) { return entry.ivtkShape->GetSubShapeId(face); });
+        if (threaded != mesh) {
+            entry.shadedMapper->SetInputData(threaded);
+            ShadeThreads(entry.shadedActor);
+        }
+    }
+
     BodyRenderEntry BuildEntry(const BodyGeometry& body, const TopoDS_Shape& occt, const std::shared_ptr<const SharedLook>& shared = nullptr) {
         BodyRenderEntry entry;
         entry.shared = shared;
@@ -1410,6 +1426,7 @@ struct ModelScene::Impl {
         }
         entry.faceRefs = body.faces;
         entry.edgeRefs = body.edges;
+        entry.threads = body.threads;
 
         entry.dataSource = vtkSmartPointer<IVtkTools_ShapeDataSource>::New();
         entry.dataSource->SetShape(entry.ivtkShape);
@@ -1428,6 +1445,7 @@ struct ModelScene::Impl {
 
         entry.shadedActor = vtkSmartPointer<FaceActor>::New();
         entry.shadedActor->SetMapper(entry.shadedMapper);
+        DrawThreads(entry);
         ApplyCurrentAppearance(body.id, entry);
         IVtkTools_ShapeObject::SetShapeSource(entry.dataSource, entry.shadedActor);
 
@@ -2660,12 +2678,16 @@ struct ModelScene::Impl {
 
 std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session) {
     std::vector<BodyGeometry> out;
+    auto threads = document::NotedThreads(session);
     for (const auto& summary : session.ListBodies()) {
         const auto shape = session.GetBodyShape(summary.id);
         if (!shape || shape.value.IsNull()) {
             continue;
         }
-        out.push_back({summary.id, shape.value, session.ListFaces(summary.id), session.ListEdges(summary.id), {}});
+        out.push_back({summary.id, shape.value, session.ListFaces(summary.id), session.ListEdges(summary.id), {}, {}});
+        if (const auto own = threads.find(summary.id); own != threads.end()) {
+            out.back().threads = std::move(own->second);
+        }
     }
     return out;
 }
@@ -2828,7 +2850,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     std::unordered_set<std::string> rebuilt;
     for (const auto& body : bodies) {
         const auto it = impl_->bodies.find(body.id);
-        if (it != impl_->bodies.end() && it->second.source.Impl() == body.shape.Impl()) {
+        if (it != impl_->bodies.end() && it->second.source.Impl() == body.shape.Impl() && it->second.threads == body.threads) {
             it->second.faceRefs = body.faces;
             it->second.edgeRefs = body.edges;
             ++result.unchanged;

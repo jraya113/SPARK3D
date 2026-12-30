@@ -382,6 +382,18 @@ std::vector<std::vector<int>> EdgeLoops(const Shape& body, int edge) {
     });
 }
 
+std::vector<std::vector<int>> EdgeChains(const Shape& body, int edge) {
+    auto chains = EdgeLoops(body, edge);
+    chains.insert(chains.begin(), TangentEdges(body, edge));
+    std::vector<std::vector<int>> out;
+    for (auto& chain : chains) {
+        if (!chain.empty() && std::find(out.begin(), out.end(), chain) == out.end()) {
+            out.push_back(std::move(chain));
+        }
+    }
+    return out;
+}
+
 std::vector<int> SameSizeEdges(const Shape& body, int edge) {
     return Apply([&]() -> std::vector<int> {
         const Topology all(body);

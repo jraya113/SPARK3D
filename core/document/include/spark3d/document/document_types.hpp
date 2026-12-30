@@ -203,6 +203,17 @@ enum class FeatureType {
     /// A smooth surface over the triangles of the mesh `toolBodyId` that `text` names. It runs into the surfaces `toolBodyIds`.
     /// The kind is a scan::Meeting.
     FreeSurface,
+    // For parts that come out of a 3D printer, see print_features.hpp of the kernel
+    Teardrop,    // Gives holes that lie flat in the printer a roof. Without `targetFaceIds`, all of them
+    Knurl,       // A grip around the round face `targetFaceId`
+    Lightening,  // Windows in the flat face `targetFaceId`. The kind is a kernel::WindowShape
+    BoltPocket,  // At the points of a sketch, room for bolts whose heads slide in from the side
+    TwistLock,   // Posts with lugs at the points of a sketch, and their sockets in toolBodyId
+    EdgeJoint,   // Along the lines of a sketch, and its other half in toolBodyId. The kind is a kernel::JointShape
+    BodyJoint,   // Where the target body and toolBodyId meet. The kind is a kernel::BodyJointKind
+    PrintHinge,  // Two new bodies that print in one go
+    SplitForBed, // Cuts the target body into pieces that fit a printer
+    FitCoupon,   // A new plate with holes or pegs in steps around a size
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -214,6 +225,10 @@ enum class StandardPlane {
     Free, // Sketches only: FeatureNode::plane says where it lies
 };
 enum class StandardAxis { X, Y, Z };
+enum class TeardropKind { Point, Flat };
+enum class KnurlKind { Diamond, Straight };
+enum class TwistLockKind { Post, Socket }; // Of a TwistLock without a tool body
+enum class CouponKind { Holes, Pegs };
 /// How a work plane is placed. Offset, Angle, Midway and Tangent start from a face or a plane.
 enum class WorkPlaneKind { Offset, Angle, Midway, ThreePoints, TwoEdges, Tangent, AlongPath };
 enum class WorkAxisKind { Standard, Edge, TwoPoints, TwoPlanes };

@@ -1,4 +1,4 @@
-// Storage of the PDM tab: checks, repairs and cleans up the files of the vault.
+// Storage of the Spark Vault tab: checks, repairs and cleans up the files of the vault.
 #include "pdm_storage.hpp"
 
 #include "file_dialogs.hpp"

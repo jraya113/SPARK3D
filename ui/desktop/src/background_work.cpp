@@ -1,6 +1,7 @@
 #include "background_work.hpp"
 
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 
 #include <QCoreApplication>
 #include <QEventLoop>
@@ -8,7 +9,9 @@
 #include <QPushButton>
 #include <QThread>
 
+#include <exception>
 #include <memory>
+#include <string>
 
 namespace spark3d::ui::desktop {
 
@@ -25,6 +28,36 @@ public:
 
 QString Tr(const char* text) {
     return QCoreApplication::translate("spark3d::ui::desktop::DesktopWorkspace", text);
+}
+
+std::unique_ptr<QThread> ThreadFor(const std::function<void()>& work) {
+    std::unique_ptr<QThread> thread(QThread::create(work));
+    thread->setStackSize(kStackSize);
+    return thread;
+}
+
+/// Runs `work` to its end while the window still draws itself.
+void RunToTheEnd(QWidget* parent, const QString& title, const QString& text, const std::function<void()>& work) {
+    const auto thread = ThreadFor(work);
+    thread->start();
+    constexpr unsigned long kMoment = 250; // Milliseconds
+    if (thread->wait(kMoment)) {
+        return;
+    }
+    QProgressDialog progress(text, QString(), 0, 0, ParameterDialog::HostOr(parent));
+    progress.setObjectName(QStringLiteral("writeProgress"));
+    progress.setWindowTitle(title);
+    progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
+    progress.setCancelButton(nullptr);
+    // The Escape key and the X of the window would hide it.
+    QObject::connect(&progress, &QProgressDialog::canceled, &progress, &QWidget::show, Qt::QueuedConnection);
+    QEventLoop loop;
+    QObject::connect(thread.get(), &QThread::finished, &loop, &QEventLoop::quit);
+    progress.show();
+    if (!thread->isFinished()) {
+        loop.exec();
+    }
+    thread->wait();
 }
 
 } // namespace
@@ -51,8 +84,7 @@ bool RunInBackground(QWidget* parent, const QString& title, const QString& text,
         progress.show();
     });
     QEventLoop loop;
-    const std::unique_ptr<QThread> thread(QThread::create([&]() { work(canceled); }));
-    thread->setStackSize(kStackSize);
+    const auto thread = ThreadFor([&]() { work(canceled); });
     QObject::connect(thread.get(), &QThread::finished, &loop, &QEventLoop::quit);
     progress.show();
     thread->start();
@@ -60,6 +92,21 @@ bool RunInBackground(QWidget* parent, const QString& title, const QString& text,
     thread->wait();
     progress.hide();
     return !canceled;
+}
+
+kernel::Result<bool> WriteInBackground(QWidget* parent, const QString& title, const QString& file,
+                                       const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write) {
+    return WritePickedFile(file, [&](const std::filesystem::path& path) {
+        auto written = kernel::Result<bool>::Failure("The file could not be written");
+        RunToTheEnd(parent, title, Tr("Writing the file…"), [&]() {
+            try {
+                written = write(path);
+            } catch (const std::exception& ex) { // Nothing else would catch it on this thread.
+                written = kernel::Result<bool>::Failure(std::string("The file could not be written: ") + ex.what());
+            }
+        });
+        return written;
+    });
 }
 
 } // namespace spark3d::ui::desktop

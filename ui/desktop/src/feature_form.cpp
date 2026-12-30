@@ -167,6 +167,9 @@ FeatureForm::~FeatureForm() {
 }
 
 bool FeatureForm::Run() {
+    if (IsNew() && MoreOptions::IsFolding()) { // An existing feature shows all that it uses.
+        panel_.FoldRareInputs(RareInputsOf(start_.type));
+    }
     changed_ = false;
     timer_.start(0);
     return panel_.Run();
@@ -227,7 +230,7 @@ void FeatureForm::ShowPreview() {
     if (isSlow) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     }
-    auto preview = problem_.isEmpty() ? workspace_.session_.PreviewFeature(feature)
+    auto preview = problem_.isEmpty() ? (previewWith_ ? previewWith_(feature) : workspace_.session_.PreviewFeature(feature))
                                       : kernel::Result<document::FeaturePreview>::Failure(problem_.toStdString());
     for (std::size_t i = 0; preview && i < alsoFor_.size(); ++i) {
         feature.targetBodyId = alsoFor_[i];
