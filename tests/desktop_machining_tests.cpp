@@ -262,11 +262,11 @@ TEST_F(DesktopMachiningTest, CutsSheets) {
 }
 
 TEST_F(DesktopMachiningTest, TwoOperationsAreSwitchedOffAtOnce) {
-    AddMilledBox();
-    auto plan = Plan();
-    plan.mill[0].operations = StarterSetup("body").operations;
+    MachiningPlan plan;
+    plan.mill = {StarterSetup(AddBox(30, 20, 8))};
     Store(plan);
     auto* top = Tree().topLevelItem(0);
+    ASSERT_EQ(top->childCount(), 5) << "machine, tools and three operations";
     // The first change fills the list again, so the row of the second one is gone when its turn comes.
     top->child(2)->setCheckState(0, Qt::Unchecked);
     top->child(3)->setCheckState(0, Qt::Unchecked);
