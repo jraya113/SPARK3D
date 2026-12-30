@@ -1,7 +1,9 @@
 #include "choice_search.hpp"
+#include "spark3d/ui/desktop/touch_dialogs.hpp"
 
 #include <gtest/gtest.h>
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
 #include <QCompleter>
@@ -129,25 +131,21 @@ TEST_F(ChoiceSearchTest, TheArrowOpensAllEntriesInTheWindow) {
     EXPECT_EQ(OpenWindows(), before);
 }
 
-TEST_F(ChoiceSearchTest, TheEndOfATapDoesNotOpenAWindow) {
-    // On Android a choice opens its own list when the finger leaves the screen, not when it touches.
-    class Choice : public QComboBox {
-    public:
-        using QComboBox::QComboBox;
-        int releases = 0;
-
-    protected:
-        void mouseReleaseEvent(QMouseEvent* event) override {
-            ++releases;
-            QComboBox::mouseReleaseEvent(event);
-        }
-    } tapped(&window);
-    tapped.addItems({QStringLiteral("Steel"), QStringLiteral("Wood")});
-    tapped.setGeometry(10, 60, 200, 30);
-    spark3d::ui::desktop::SearchWhileTyping(tapped, true);
-    tapped.show();
-    QTest::mouseClick(&tapped, Qt::LeftButton, {}, QPoint(194, 15));
-    EXPECT_EQ(tapped.releases, 0);
+// On a tablet these see each touch before the choice does.
+TEST_F(ChoiceSearchTest, ATapOnATabletOpensTheListInTheWindow) {
+    const spark3d::ui::desktop::TouchDialogs touch(*qApp);
+    const int before = OpenWindows();
+    const QPoint arrow(choice->width() - 6, choice->height() / 2);
+    Type("ste");
+    QTest::mouseClick(choice, Qt::LeftButton, {}, arrow);
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return List()->count() == 4; }));
+    QTest::qWait(50);
+    EXPECT_TRUE(List()->isVisible());
+    EXPECT_FALSE(choice->view()->isVisible());
+    EXPECT_EQ(OpenWindows(), before) << "Android ends the program when a window opens now";
+    QTest::mouseClick(choice, Qt::LeftButton, {}, arrow);
+    EXPECT_TRUE(QTest::qWaitFor([this]() { return !List()->isVisible(); })) << "a second tap closes it";
+    EXPECT_EQ(OpenWindows(), before);
 }
 
 TEST_F(ChoiceSearchTest, AnInputWithoutAChoiceFindsEntriesToo) {

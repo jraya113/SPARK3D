@@ -2,6 +2,8 @@
 
 #include <QComboBox>
 #include <QCompleter>
+#include <QGuiApplication>
+#include <QInputMethod>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
@@ -18,6 +20,7 @@ namespace spark3d::ui::desktop {
 namespace {
 
 constexpr int kMostRows = 8;
+constexpr const char* kFoundEntries = "foundEntries";
 
 /// The entries that hold the typed text, drawn over the panel next to the input.
 class FoundEntries final : public QObject {
@@ -28,6 +31,7 @@ public:
     /// The list goes beside `field`, which is the input or the choice around it, and which owns this.
     FoundEntries(QWidget& field, QLineEdit& input, Entries entries, Taken taken)
         : QObject(&field), field_(field), entries_(std::move(entries)), taken_(std::move(taken)) {
+        setObjectName(QLatin1String(kFoundEntries));
         input.setCompleter(nullptr);
         input.installEventFilter(this);
         connect(&input, &QLineEdit::textEdited, this, &FoundEntries::Find);
@@ -41,9 +45,6 @@ public:
         if (watched == &field_ && OpensAll(*event)) {
             ToggleAll();
             return true; // The choice would open its own list, which is a window.
-        }
-        if (watched == &field_ && event->type() == QEvent::MouseButtonRelease && qobject_cast<QComboBox*>(watched)) {
-            return true; // On Android it does that when the finger leaves the screen.
         }
         if (!list_ || list_->isHidden()) {
             return QObject::eventFilter(watched, event);
@@ -71,6 +72,21 @@ public:
     void Close() {
         if (list_) {
             list_->hide();
+        }
+    }
+
+    void ToggleAll() {
+        if (showsAll_ && list_ && list_->isVisible()) {
+            Close();
+            return;
+        }
+        QGuiApplication::inputMethod()->commit(); // A word that comes later would search, and close the full list.
+        showsAll_ = true;
+        Fill(entries_(), {});
+        const int now = static_cast<const QComboBox&>(field_).currentIndex();
+        if (now >= 0 && now < list_->count()) {
+            list_->setCurrentRow(now);
+            list_->scrollToItem(list_->currentItem(), QAbstractItemView::PositionAtCenter);
         }
     }
 
@@ -107,20 +123,6 @@ private:
         const QString wanted = typed.trimmed();
         showsAll_ = false;
         Fill(wanted.isEmpty() ? QStringList() : entries_(), wanted);
-    }
-
-    void ToggleAll() {
-        if (showsAll_ && list_ && list_->isVisible()) {
-            Close();
-            return;
-        }
-        showsAll_ = true;
-        Fill(entries_(), {});
-        const int now = static_cast<const QComboBox&>(field_).currentIndex();
-        if (now >= 0 && now < list_->count()) {
-            list_->setCurrentRow(now);
-            list_->scrollToItem(list_->currentItem(), QAbstractItemView::PositionAtCenter);
-        }
     }
 
     /// Shows those of the entries that hold the wanted text.
@@ -208,6 +210,15 @@ void SearchWhileTyping(QComboBox& choice, bool inPanel) {
     }
     choice.completer()->setCompletionMode(QCompleter::PopupCompletion);
     choice.completer()->setFilterMode(Qt::MatchContains);
+}
+
+bool OpenInPanel(const QComboBox& choice) {
+    auto* found = choice.findChild<QObject*>(QLatin1String(kFoundEntries), Qt::FindDirectChildrenOnly);
+    if (!found) {
+        return false;
+    }
+    static_cast<FoundEntries*>(found)->ToggleAll();
+    return true;
 }
 
 void SearchWhileTyping(QLineEdit& input, const QStringList& entries, const std::function<void(int)>& taken, bool inPanel) {
