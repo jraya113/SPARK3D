@@ -71,13 +71,15 @@ MachiningPanel::MachiningPanel(QWidget* parent) : QWidget(parent) {
     connect(remove_, &QToolButton::clicked, this, [this]() { emit DeleteWanted(Current()); });
     connect(tree_, &QTreeWidget::itemDoubleClicked, this, [this](const QTreeWidgetItem* item) { emit EditWanted(RowOf(item)); });
     connect(tree_, &QTreeWidget::currentItemChanged, this, &MachiningPanel::UpdateButtons);
-    // The model changes, which fills the tree again, so it comes after the click.
     connect(tree_, &QTreeWidget::itemChanged, this, [this](const QTreeWidgetItem* item) {
         const auto row = RowOf(item);
-        if (row.kind == Kind::Operation) {
-            emit ActiveChanged(row, item->checkState(0) == Qt::Checked);
+        if (row.kind != Kind::Operation) {
+            return;
         }
-    }, Qt::QueuedConnection);
+        // The model changes, which fills the tree again, so it comes after the click. The item may be gone by then.
+        const bool isActive = item->checkState(0) == Qt::Checked;
+        QMetaObject::invokeMethod(this, [this, row, isActive]() { emit ActiveChanged(row, isActive); }, Qt::QueuedConnection);
+    });
     auto* key = new QShortcut(QKeySequence::Delete, tree_, nullptr, nullptr, Qt::WidgetShortcut);
     connect(key, &QShortcut::activated, this, [this]() {
         if (remove_->isEnabled()) {
@@ -125,7 +127,7 @@ void MachiningPanel::AddMill(const machining::MillSetup& setup, int index, docum
 
 void MachiningPanel::AddFlat(const machining::FlatSetup& setup, int index, document::LengthUnit unit) {
     const QString name = setup.name.empty() ? tr("Sheets %1").arg(index + 1) : QString::fromStdString(setup.name);
-    int count = 0;
+    qint64 count = 0; // A damaged file can have any numbers
     for (const auto& item : setup.items) {
         count += item.quantity;
     }
