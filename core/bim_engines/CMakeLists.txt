@@ -5,7 +5,9 @@ add_library(spark3d_bim_engines STATIC
     include/spark3d/bim_engines/bim_engines.hpp
     include/spark3d/bim_engines/building_drawing.hpp
     include/spark3d/bim_engines/building_files.hpp
+    include/spark3d/bim_engines/issue_files.hpp
     include/spark3d/bim_engines/part_shapes.hpp
+    include/spark3d/bim_engines/requirements.hpp
     src/brep_bridge.cpp
     src/building_files.cpp
     src/building_painter.cpp
@@ -13,11 +15,17 @@ add_library(spark3d_bim_engines STATIC
     src/cad_bridge.cpp
     src/exact_shapes.cpp
     src/exact_shapes.hpp
+    src/ids_values.cpp
+    src/ids_values.hpp
+    src/issue_files.cpp
     src/part_shapes.cpp
     src/plan_reader.cpp
     src/plan_reader.hpp
+    src/requirements.cpp
     src/svg_pdf.cpp
     src/svg_pdf.hpp
+    src/xml_tree.cpp
+    src/xml_tree.hpp
 )
 add_library(spark3d::bim_engines ALIAS spark3d_bim_engines)
 
@@ -35,6 +43,7 @@ target_link_libraries(spark3d_bim_engines
     PRIVATE
         spark3d::document
         spark3d::io
+        spark3d::package
         spark3d::process
         spark3d::sketch
         unofficial::libharu::hpdf

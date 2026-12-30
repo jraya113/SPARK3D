@@ -17,6 +17,7 @@ struct StepValue {
     int id = 0;                   // Of a reference
     std::string text;             // UTF-8. A word is without its points, as in .METRE. Of a list: its type, if it has one
     std::vector<StepValue> items; // Of a list. A value with a type, as in IFCLABEL('a'), is only its value
+    std::string measure;          // That type, such as IFCLABEL
 
     [[nodiscard]] bool IsNumber() const noexcept { return kind == Kind::Number; }
 };
@@ -37,6 +38,8 @@ public:
     [[nodiscard]] StepValue ValueOf(int id, std::size_t index) const;
     /// Such as IFC4
     [[nodiscard]] const std::string& Schema() const noexcept { return schema_; }
+    /// That wrote the file, as it calls itself
+    [[nodiscard]] const std::string& Program() const noexcept { return program_; }
 
 private:
     struct Place {
@@ -46,6 +49,7 @@ private:
     };
     std::string text_;
     std::string schema_;
+    std::string program_;
     std::vector<int> ids_;
     std::unordered_map<int, Place> places_;
 };

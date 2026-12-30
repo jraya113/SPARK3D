@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/bim/exchange_types.hpp"
+
 #include <array>
 #include <cstdint>
 #include <map>
@@ -68,6 +70,7 @@ enum class IfcElementType {
     Ramp,
     Ceiling,
     CurtainWall,
+    Rebar,
 };
 
 enum class BimPhase {
@@ -110,6 +113,8 @@ struct IfcFamilyType {
     /// Of walls from their left side to their right one, seen along their line, and of floors and roofs from the top down.
     /// Their sum is the thickness. Empty for parts of one material. See building_types.hpp.
     std::vector<TypeLayer> layers{};
+    std::string ifcClass{}; // The kind of its parts in IFC when another program made it, see IfcElement
+    std::map<std::string, std::string> properties{};
 
     bool operator==(const IfcFamilyType&) const = default;
 };
@@ -131,13 +136,14 @@ struct IfcGridLine {
 struct ElementMesh {
     std::vector<Vec3> points;
     std::vector<std::array<std::uint32_t, 3>> triangles; // Counterclockwise from outside
+    std::vector<ColorRun> colors{};                      // Empty when all triangles have the color of the part
 };
 
 /// What a part was drawn from, in meters. Its shape and its bounds are made from it, see part_form.hpp.
 struct PartForm {
     /// Walls, beams, ducts, doors and windows: where the middle starts and ends. For walls, doors and windows this is
     /// at the bottom, for beams, ducts and pipes in the middle of their height. Stairs, ramps and railings have a corner
-    /// wherever they turn.
+    /// wherever they turn. Reinforcement bars have their middle.
     std::vector<Vec3> line;
     /// Floors, roofs, ceilings, rooms, columns and footings: the outer edge at the bottom, and after it the edges of holes.
     std::vector<std::vector<Vec3>> outline;
@@ -174,6 +180,10 @@ struct IfcElement {
     std::shared_ptr<const ElementMesh> shape{};
     /// Missing for parts from other programs, which have only their shape
     std::optional<PartForm> form{};
+
+    std::optional<PartColor> color{};   // From another program. Without it, the kind of the part gives the color.
+    std::string ifcClass{};             // Its kind in IFC when `type` does not say it all, such as "IFCVALVE.ISOLATING"
+    std::vector<std::string> systems{}; // The IDs of the systems that it belongs to
 
     /// Shapes are the same only when they are the same object.
     bool operator==(const IfcElement&) const = default;
@@ -257,6 +267,7 @@ struct Result {
     case IfcElementType::Ramp:    return "IFCRAMP";
     case IfcElementType::Ceiling: return "IFCCOVERING";
     case IfcElementType::CurtainWall: return "IFCCURTAINWALL";
+    case IfcElementType::Rebar:   return "IFCREINFORCINGBAR";
     case IfcElementType::Generic:
     default:                      return "IFCBUILDINGELEMENTPROXY";
     }

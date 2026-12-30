@@ -15,8 +15,6 @@ add_library(spark3d_rocketry STATIC
     src/staging.cpp
     src/tubes.cpp
     src/vertical_flight.cpp
-    src/xml_reader.cpp
-    src/xml_reader.hpp
 )
 add_library(spark3d::rocketry ALIAS spark3d_rocketry)
 
@@ -28,6 +26,8 @@ target_include_directories(spark3d_rocketry
 target_link_libraries(spark3d_rocketry
     PUBLIC
         spark3d_compile_options
+    PRIVATE
+        spark3d::package
 )
 
 target_compile_features(spark3d_rocketry PUBLIC cxx_std_20)

@@ -99,7 +99,7 @@ target_link_libraries(spark3d_drawing
 
 target_compile_features(spark3d_drawing PUBLIC cxx_std_20)
 
-# The program that writes DWG files. It is separate from the app: see dwg_program.cpp.
+# The program that writes and reads DWG files. It is separate from the app: see dwg_program.cpp.
 if(NOT SPARK3D_MOBILE)
     find_package(unofficial-libredwg CONFIG QUIET)
     # The name of the target depends on the compiler.
@@ -110,7 +110,7 @@ if(NOT SPARK3D_MOBILE)
         endif()
     endforeach()
     if(_spark3d_libredwg)
-        add_executable(spark3d_dwg_program program/dwg_program.cpp)
+        add_executable(spark3d_dwg_program program/dwg_program.cpp program/dwg_reading.cpp program/dwg_reading.hpp)
         # The app looks for it in its own folder.
         set_target_properties(spark3d_dwg_program PROPERTIES
             OUTPUT_NAME "spark3d-dwg"

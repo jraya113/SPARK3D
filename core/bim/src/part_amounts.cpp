@@ -1,5 +1,6 @@
 #include "spark3d/bim/part_amounts.hpp"
 
+#include "ifc_quantities.hpp"
 #include "outline.hpp"
 #include "special_shapes.hpp"
 #include "spark3d/bim/building_types.hpp"
@@ -158,6 +159,11 @@ double PartAmounts::VolumeOf(const IfcElement& element) const {
         return DuctVolume(element);
     case IfcElementType::Pipe:
         return PipeVolume(element);
+    case IfcElementType::Rebar:
+        if (const auto bar = BarOf(element)) {
+            return bar->area * bar->length;
+        }
+        break;
     case IfcElementType::Window:
     case IfcElementType::Door:
         return FillingVolume(element);

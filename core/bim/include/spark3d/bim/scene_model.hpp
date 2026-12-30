@@ -147,6 +147,8 @@ public:
         const RenderScene& scene,
         const std::filesystem::path& outputPath);
 
+    /// The color from another program, or else that of its kind
+    [[nodiscard]] static ColorRgba ColorOf(const IfcElement& element) noexcept;
     [[nodiscard]] static ColorRgba DefaultColorFor(
         IfcDiscipline discipline,
         IfcElementType type,

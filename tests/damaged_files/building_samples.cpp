@@ -6,6 +6,7 @@
 #include "spark3d/bim/stairs.hpp"
 
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace spark3d::tests::samples {
@@ -55,7 +56,16 @@ Files Building(const Folder&) {
     roof.slopes = {0.5, 0.5, 0.5, 0.5};
     building.AddElement(Part("ROOF_1", Roof, roof));
     bim::UpdateShapes(building);
-    return {bim::BuildingText().Write(building)};
+    auto own = bim::BuildingText().Write(building);
+    // Openings are cut only into the walls of other programs.
+    auto others = own;
+    const std::string name = "'SPARK3D','SPARK3D'";
+    const auto at = others.find(name);
+    if (at == std::string::npos) {
+        throw std::logic_error("The file doesn't name its program.");
+    }
+    others.replace(at, name.size(), "'Other','Other'");
+    return {std::move(own), std::move(others)};
 }
 
 } // namespace spark3d::tests::samples

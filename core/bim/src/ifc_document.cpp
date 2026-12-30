@@ -1,6 +1,7 @@
 #include "spark3d/bim/ifc_document.hpp"
 
 #include "ifc_file.hpp"
+#include "ifc_quantities.hpp"
 #include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/plain_text.hpp"
@@ -13,6 +14,7 @@
 #include <iomanip>
 #include <map>
 #include <sstream>
+#include <utility>
 
 namespace spark3d::bim {
 
@@ -114,6 +116,9 @@ int IfcDocument::PropagateFamilyType(std::string_view typeId) {
     for (auto& el : elements_) {
         if (el.familyTypeId == typeId) {
             if (!ft->materialName.empty()) {
+                if (el.materialName != ft->materialName) {
+                    ForgetColors(el);
+                }
                 el.materialName = ft->materialName;
             }
             if (!ft->fireRating.empty()) {
@@ -140,8 +145,9 @@ void IfcDocument::AddElement(const IfcElement& element) {
 bool IfcDocument::UpdateElement(const IfcElement& updated) {
     for (auto& el : elements_) {
         if (el.globalId == updated.globalId) {
-            el = updated;
+            const IfcElement before = std::exchange(el, updated);
             FitForm(el);
+            DropOutdated(before, el, homes_);
             return true;
         }
     }

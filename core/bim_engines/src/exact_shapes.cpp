@@ -29,7 +29,7 @@ Openings OpeningsOf(const bim::IfcDocument& building) {
 }
 
 io::AssemblyNode NodeOf(const bim::IfcElement& part, kernel::Shape shape) {
-    const auto color = bim::BimViewerSession::DefaultColorFor(part.discipline, part.type, false);
+    const auto color = bim::BimViewerSession::ColorOf(part);
     io::AssemblyNode node;
     node.name = part.name;
     node.shape = std::move(shape);

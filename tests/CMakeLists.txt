@@ -618,6 +618,7 @@ if(TARGET spark3d::io AND TARGET spark3d::recognition AND TARGET spark3d::electr
         damaged_files/document_samples.cpp
         damaged_files/file_readers.cpp
         damaged_files/file_readers.hpp
+        damaged_files/issue_samples.cpp
         damaged_files/model_samples.cpp
         damaged_files/sample_files.hpp
     )
@@ -638,6 +639,7 @@ if(TARGET spark3d::io AND TARGET spark3d::recognition AND TARGET spark3d::electr
             spark3d::rocketry
             spark3d::aircraft
             spark3d::bim
+            spark3d::bim_engines
             nlohmann_json::nlohmann_json
     )
 

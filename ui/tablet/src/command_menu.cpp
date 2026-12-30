@@ -291,6 +291,8 @@ constexpr Place kPlaces[] = {
     {"buildingDrawingButton", "building-drawing", "More", QT_TRANSLATE_NOOP("TabletMenu", "Building Drawing")},
     {"showBuildingButton", "building-show", "More", QT_TRANSLATE_NOOP("TabletMenu", "Show Building")},
     {"collisionsButton", "building-collisions", "More", QT_TRANSLATE_NOOP("TabletMenu", "Collisions")},
+    {"buildingIssuesButton", "building-issues", "More", QT_TRANSLATE_NOOP("TabletMenu", "Issues of Building")},
+    {"requirementsButton", "building-requirements", "More", QT_TRANSLATE_NOOP("TabletMenu", "Requirements of Building")},
     {"schedulesButton", "building-schedules", "More", QT_TRANSLATE_NOOP("TabletMenu", "Schedules")},
     {"checkBuildingButton", "building-check", "More", QT_TRANSLATE_NOOP("TabletMenu", "Check Building")},
     {"buildingStressButton", "building-stress", "More", QT_TRANSLATE_NOOP("TabletMenu", "Stress in Building")},

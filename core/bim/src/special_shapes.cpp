@@ -66,6 +66,10 @@ std::string ProblemOfSpecial(IfcElementType type, const PartForm& form) {
     if (type == IfcElementType::Roof && !form.slopes.empty()) {
         return ProblemOfRoof(form);
     }
+    if (type == IfcElementType::Rebar) {
+        const bool isGood = form.width > 0.001 && form.width < 0.2 && !form.line.empty() && !RodShape(form.line, form.width * 0.5, 0.0, kBarSides).triangles.empty();
+        return isGood ? std::string() : "A reinforcement bar needs a line and a diameter between 1 and 200 mm.";
+    }
     if (!GoesAlongLine(type)) {
         return {};
     }
@@ -95,6 +99,8 @@ std::optional<ElementMesh> SpecialShape(IfcElementType type, const PartForm& for
         return RailingShape(form);
     case IfcElementType::CurtainWall:
         return CurtainWallShape(form);
+    case IfcElementType::Rebar:
+        return RodShape(form.line, form.width * 0.5, 0.0, kBarSides);
     default:
         return std::nullopt;
     }

@@ -134,6 +134,7 @@ Frame IfcShapes::PlacementOf(int id, int depth) const {
 
 ElementMesh IfcShapes::MeshOf(int id) {
     ElementMesh mesh;
+    rods_.clear();
     const auto representations = step_.ValueOf(id, 2).items;
     for (int rank = 3; rank > 0 && mesh.triangles.empty(); --rank) {
         for (const auto& representation : representations) {
@@ -155,6 +156,17 @@ void IfcShapes::AddItem(int id, const Frame& frame, ElementMesh& mesh, int depth
     if (depth > kDeepest || --itemsLeft_ < 0) {
         return;
     }
+    const auto around = color_;
+    if (const auto own = styles_.OfShape(id)) {
+        color_ = own;
+    }
+    Paint(mesh, color_);
+    AddShape(id, frame, mesh, depth);
+    color_ = around;
+    Paint(mesh, color_);
+}
+
+void IfcShapes::AddShape(int id, const Frame& frame, ElementMesh& mesh, int depth) {
     const auto type = step_.TypeOf(id);
     if (type == "IFCEXTRUDEDAREASOLID") {
         AddExtrusion(id, frame, mesh);
@@ -186,6 +198,10 @@ void IfcShapes::AddItem(int id, const Frame& frame, ElementMesh& mesh, int depth
         }
     } else if (type == "IFCBOUNDINGBOX") {
         AddBoundingBox(id, frame, mesh);
+    } else if (type == "IFCSWEPTDISKSOLID") {
+        AddSweptDisk(id, frame, mesh);
+    } else if (type == "IFCREVOLVEDAREASOLID") {
+        AddRevolution(id, frame, mesh);
     } else {
         LeaveOut(id);
     }
@@ -257,6 +273,8 @@ void IfcShapes::AddFaces(int shell, const Frame& frame, ElementMesh& mesh) const
 
 void IfcShapes::AddFaceSet(int id, const Frame& frame, ElementMesh& mesh) const {
     const auto values = step_.ValuesOf(id);
+    const auto* faces = styles_.OfFaces(id);
+    std::size_t number = 0; // Of the face
     std::vector<Vec3> points;
     for (const auto& p : step_.ValueOf(IdAt(values, 0), 0).items) {
         points.push_back(frame.Point({NumberAt(p.items, 0), NumberAt(p.items, 1), NumberAt(p.items, 2)}));
@@ -266,32 +284,51 @@ void IfcShapes::AddFaceSet(int id, const Frame& frame, ElementMesh& mesh) const 
     const auto numbers = values.size() > 4 && triangles    ? values[4].items
                          : values.size() > 3 && !triangles ? values[3].items
                                                            : std::vector<StepValue>{};
-    const auto loopOf = [&](const StepValue& indices) {
-        std::vector<Vec3> loop;
+    const auto numbersOf = [&](const StepValue& indices) {
+        std::vector<std::size_t> loop;
         for (const auto& value : indices.items) {
             double at = value.number;
             if (!numbers.empty()) {
                 at = at >= 1.0 && at <= static_cast<double>(numbers.size()) ? numbers[static_cast<std::size_t>(at) - 1].number : 0.0;
             }
             if (at >= 1.0 && at <= static_cast<double>(points.size())) {
-                loop.push_back(points[static_cast<std::size_t>(at) - 1]);
+                loop.push_back(static_cast<std::size_t>(at) - 1);
             }
         }
         return loop;
     };
     if (triangles) {
+        constexpr std::uint32_t kNew = 0xffffffff;
+        std::vector<std::uint32_t> places(points.size(), kNew); // In the mesh
         for (const auto& triangle : values.size() > 3 ? values[3].items : std::vector<StepValue>{}) {
-            const auto loop = loopOf(triangle);
+            const auto loop = numbersOf(triangle);
+            if (faces) {
+                Paint(mesh, faces->Of(number++));
+            }
             if (loop.size() == 3) {
-                const auto first = static_cast<std::uint32_t>(mesh.points.size());
-                mesh.points.insert(mesh.points.end(), loop.begin(), loop.end());
-                mesh.triangles.push_back({first, first + 1, first + 2});
+                for (const auto at : loop) {
+                    if (places[at] == kNew) {
+                        places[at] = static_cast<std::uint32_t>(mesh.points.size());
+                        mesh.points.push_back(points[at]);
+                    }
+                }
+                mesh.triangles.push_back({places[loop[0]], places[loop[1]], places[loop[2]]});
             }
         }
         return;
     }
+    const auto loopOf = [&](const StepValue& indices) {
+        std::vector<Vec3> loop;
+        for (const auto at : numbersOf(indices)) {
+            loop.push_back(points[at]);
+        }
+        return loop;
+    };
     for (const auto& face : values.size() > 2 ? values[2].items : std::vector<StepValue>{}) {
         const auto parts = step_.ValuesOf(face.id); // CoordIndex, InnerCoordIndices
+        if (faces) {
+            Paint(mesh, faces->Of(number++));
+        }
         if (parts.empty()) {
             continue;
         }

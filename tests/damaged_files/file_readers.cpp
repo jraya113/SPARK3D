@@ -4,6 +4,9 @@
 
 #include "spark3d/aircraft/airfoil.hpp"
 #include "spark3d/bim/ifc_document.hpp"
+#include "spark3d/bim/scene_model.hpp"
+#include "spark3d/bim_engines/issue_files.hpp"
+#include "spark3d/bim_engines/requirements.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -99,6 +102,7 @@ bool ReadTable(const fs::path& file) {
 }
 
 std::vector<FileReader> MakeReaders() {
+    const auto house = bim::BimViewerSession::BuildGableHouseTemplate();
     const auto mesh = FromFile([](const fs::path& f) { return io::ReadMeshFile(f); });
     const auto exact = FromFile([](const fs::path& f) { return io::ReadExactFile(f); });
     const auto points = FromFile([](const fs::path& f) { return io::ReadPointCloud(f); });
@@ -148,6 +152,8 @@ std::vector<FileReader> MakeReaders() {
         {"motors_rse", ".rse", samples::RockSimMotors, FromText([](const std::string& t) { return !rocketry::ReadRockSimMotors(t).motors.empty(); })},
         {"airfoil", ".dat", samples::Airfoil, FromText([](const std::string& t) { return aircraft::ReadAirfoil(t); })},
         {"building", ".ifc", samples::Building, FromText([](const std::string& t) { return bim::IfcDocument::ParseIfc4(t); })},
+        {"requirements", ".ids", samples::Requirements, FromText([house](const std::string& t) { return bim_engines::CheckRequirements(house, t); })},
+        {"issues", ".bcf", samples::Issues, FromFile([house](const fs::path& f) { return bim_engines::OpenIssues(f, house); })},
     };
     if (document::CanUseExcelFiles()) {
         readers.push_back({"excel_table", ".xlsx", samples::ExcelTable, FromFile(ReadTable)});

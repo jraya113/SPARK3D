@@ -108,7 +108,7 @@ When refactoring existing code:
 | Path | Purpose | Boundary Rule |
 | --- | --- | --- |
 | `/core/process` | Out-of-process tool launcher & path helpers (CalculiX, OpenFOAM, ffmpeg, dwg2dxf, cadmpeg) | Headless; zero Qt, zero third-party deps |
-| `/core/package` | ZIP container of SPARK3D files with one or several documents (`FILE_FORMAT.md`), addresses of documents inside a file (`documents.hpp`), revisions, safe saving, safe whole numbers from JSON (`json_numbers.hpp`) | Headless; zero Qt and OCCT headers |
+| `/core/package` | ZIP container of SPARK3D files with one or several documents (`FILE_FORMAT.md`), addresses of documents inside a file (`documents.hpp`), revisions, safe saving, safe whole numbers from JSON (`json_numbers.hpp`), elements of XML texts (`xml_reader.hpp`) | Headless; zero Qt and OCCT headers |
 | `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/kernel` | Open CASCADE (OCCT) adapter & B-Rep modeling operations | Headless; zero Qt headers |
 | `/core/bim` | Buildings (BIM): the model, the lines and outlines that parts are made from (`part_form.hpp`; `UpdateShapes` after each change), IFC2x3/IFC4/IFC4.3 reading and IFC4 writing, editing, collisions, schedules, checks, and sheets | Headless; zero Qt, zero third-party libraries except nlohmann_json |

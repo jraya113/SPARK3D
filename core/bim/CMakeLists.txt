@@ -39,6 +39,8 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/element_shape.hpp
     include/spark3d/bim/building_text.hpp
     include/spark3d/bim/part_amounts.hpp
+    include/spark3d/bim/building_issues.hpp
+    include/spark3d/bim/part_facts.hpp
     include/spark3d/bim/part_form.hpp
     include/spark3d/bim/plan_snap.hpp
     include/spark3d/bim/point2.hpp
@@ -62,6 +64,8 @@ add_library(spark3d_bim STATIC
     src/outline.cpp
     src/outline.hpp
     src/part_amounts.cpp
+    src/building_issues.cpp
+    src/part_facts.cpp
     src/part_form.cpp
     src/plan_snap.cpp
     src/part_shape.cpp
@@ -73,9 +77,18 @@ add_library(spark3d_bim STATIC
     src/ifc_document.cpp
     src/ifc_file.hpp
     src/ifc_profiles.cpp
+    src/ifc_classes.cpp
+    src/ifc_quantities.cpp
     src/ifc_reader.cpp
+    src/ifc_styles.cpp
+    src/ifc_sweeps.cpp
+    src/ifc_text.cpp
+    src/ifc_values.cpp
+    src/rod_shape.cpp
     src/ifc_shapes.cpp
+    src/mesh_cut.cpp
     src/ifc_shapes.hpp
+    src/mesh_cut.hpp
     src/ifc_writer.cpp
     include/spark3d/bim/plain_text.hpp
     src/plain_text.cpp

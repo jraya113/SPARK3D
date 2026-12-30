@@ -30,6 +30,7 @@ bool IsFine(IfcElementType type, bool isPlan) {
     case IfcElementType::Window:
     case IfcElementType::CurtainWall:
     case IfcElementType::Railing:
+    case IfcElementType::Rebar:
     case IfcElementType::Duct:
     case IfcElementType::Pipe:
         return true;

@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace spark3d::rocketry {
+namespace spark3d::package {
 
 struct Tag {
     std::string name;
@@ -22,4 +22,4 @@ struct Tag {
 /// The next element of an XML text, or nothing at the end. Skips comments and the header.
 [[nodiscard]] std::optional<Tag> NextTag(std::string_view text, std::size_t& at);
 
-} // namespace spark3d::rocketry
+} // namespace spark3d::package

@@ -139,6 +139,7 @@ bool HasTypeSizes(IfcElementType type) noexcept {
     case IfcElementType::Railing:
     case IfcElementType::Ramp:
     case IfcElementType::CurtainWall:
+    case IfcElementType::Rebar:
         return false;
     default:
         return true;

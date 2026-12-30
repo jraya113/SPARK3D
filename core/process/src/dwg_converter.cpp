@@ -16,6 +16,7 @@ namespace {
 std::string Convert(const std::string& name,
                     const fs::path& program,
                     const fs::path& input,
+                    const fs::path& source,
                     const fs::path& result,
                     const std::vector<std::string>& options,
                     const fs::path& output,
@@ -28,8 +29,6 @@ std::string Convert(const std::string& name,
     if (folder.Path().empty()) {
         return "no temporary folder could be created";
     }
-    // dwg2dxf tells DWG and DXF apart by the extension.
-    const fs::path source = fs::path("input").replace_extension(input.extension());
     fs::copy_file(input, folder.Path() / source, ec);
     if (ec) {
         return "the input file could not be read: " + ec.message();
@@ -61,14 +60,22 @@ std::string RunDwg2Dxf(const fs::path& program,
                        const fs::path& input,
                        const fs::path& output,
                        std::chrono::milliseconds timeLimit) {
-    return Convert("dwg2dxf", program, input, "output.dxf", {"-y"}, output, timeLimit);
+    // It tells DWG and DXF apart by the extension.
+    return Convert("dwg2dxf", program, input, fs::path("input").replace_extension(input.extension()), "output.dxf", {"-y"}, output, timeLimit);
+}
+
+std::string RunReadDwg(const fs::path& program,
+                       const fs::path& input,
+                       const fs::path& output,
+                       std::chrono::milliseconds timeLimit) {
+    return Convert("spark3d-dwg", program, input, "input.dwg", "output.dxf", {}, output, timeLimit);
 }
 
 std::string RunDxf2Dwg(const fs::path& program,
                        const fs::path& input,
                        const fs::path& output,
                        std::chrono::milliseconds timeLimit) {
-    return Convert("spark3d-dwg", program, input, "output.dwg", {}, output, timeLimit);
+    return Convert("spark3d-dwg", program, input, "input.dxf", "output.dwg", {}, output, timeLimit);
 }
 
 } // namespace spark3d::process
