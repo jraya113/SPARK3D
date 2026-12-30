@@ -1,13 +1,12 @@
 #include "library_picker.hpp"
 
+#include "choice_search.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/materials/material_library.hpp"
 
-#include <QAbstractItemModel>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QCompleter>
 #include <QDoubleSpinBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -129,23 +128,11 @@ void LibraryPicker::AddFind() {
     for (const auto& part : custom_.parts) {
         all << tr("%1 (custom, %2)").arg(Q(part.name), Q(part.process));
     }
-    auto* completer = new QCompleter(all, find_);
-    completer->setCaseSensitivity(Qt::CaseInsensitive);
-    completer->setFilterMode(Qt::MatchContains);
-    completer->setMaxVisibleItems(12);
-    find_->setCompleter(completer);
-    // Once the list has closed
-    connect(completer, qOverload<const QString&>(&QCompleter::activated), this, &LibraryPicker::Find, Qt::QueuedConnection);
+    SearchWhileTyping(*find_, all, [this](int entry) { Find(static_cast<std::size_t>(entry)); });
 }
 
-void LibraryPicker::Find(const QString& entry) {
-    const auto place = find_->completer()->model();
-    int row = 0;
-    while (row < place->rowCount() && place->index(row, 0).data().toString() != entry) {
-        ++row;
-    }
+void LibraryPicker::Find(std::size_t at) {
     const auto& families = generators::LibraryFamilies();
-    const auto at = static_cast<std::size_t>(row);
     if (at < families.size()) {
         units_->setCurrentIndex(families[at].inch ? 1 : 0);
         Choose(group_, static_cast<int>(families[at].group));

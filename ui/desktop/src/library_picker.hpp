@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QString>
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <string>
@@ -58,7 +59,8 @@ private:
     [[nodiscard]] bool IsCustom() const;
     [[nodiscard]] const generators::LibraryFamily* Family() const;
     void AddFind();
-    void Find(const QString& entry);
+    /// Chooses an entry of the search: first the kinds of the library, then the custom parts.
+    void Find(std::size_t at);
     void FillGroups();
     void FillFamilies();
     void FillSizes(const generators::LibraryFamily& now);
