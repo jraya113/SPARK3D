@@ -85,8 +85,31 @@ private:
     HANDLE handle_;
 };
 
+/// Whether another program may have caused the problem by looking into the file, as virus scanners and the search do with
+/// new files. Waiting does not help with a folder or a file that is write-protected.
+bool MayPass(DWORD problem, const fs::path& to) {
+    if (problem != ERROR_ACCESS_DENIED && problem != ERROR_SHARING_VIOLATION) {
+        return false;
+    }
+    const DWORD there = GetFileAttributesW(to.c_str());
+    return there == INVALID_FILE_ATTRIBUTES || (there & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_DIRECTORY)) == 0;
+}
+
+/// Tries for about a second.
 bool Replace(const fs::path& from, const fs::path& to) {
-    return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    constexpr int kTries = 20;
+    constexpr DWORD kPause = 50; // Milliseconds
+    for (int i = 1;; ++i) {
+        if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) {
+            return true;
+        }
+        const DWORD problem = GetLastError();
+        if (i == kTries || !MayPass(problem, to)) {
+            SetLastError(problem); // For the message
+            return false;
+        }
+        Sleep(kPause);
+    }
 }
 
 unsigned long ProcessNumber() {
