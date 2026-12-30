@@ -266,7 +266,6 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
-- **Blank strip on a tablet held upright at the start**: SPARK3D turns the screen sideways, but could keep drawing at the width from before. A strip at the right stayed blank, and the bar with Fit and Home was missing.
 - **Crash on Android when a window opens while someone types**: SPARK3D could end when a dialog, a question or a list opened just as the keyboard closed, for example after OK in Create Part in Place. The part was then in the file, but not in the assembly.
 - **Calculators on a tablet**: the fields are no longer cut off at the right. A field that doesn't fit beside its name goes below it.
 - **OK while typing on a tablet**: OK and the other buttons of a panel wait until the keyboard has closed. A word that the keyboard still underlined was ignored.
