@@ -120,6 +120,36 @@ TEST_F(FingerListsTest, AFlickGlidesOnTheWayOfTheFinger) {
     }
 }
 
+TEST_F(FingerListsTest, AListPulledPastItsEndSpringsBackToThatEnd) {
+    Show(8);
+    auto* bar = table.verticalScrollBar();
+    const QPoint place = table.viewport()->pos();
+    for (const bool atEnd : {true, false}) {
+        const int end = atEnd ? bar->maximum() : 0;
+        const int step = atEnd ? -8 : 8;
+        for (const int steps : {4, 18}) {
+            for (const int back : {0, 1, 2, 4}) {
+                for (const int wait : {2, 30}) {
+                    bar->setValue(end);
+                    QPoint at(40, atEnd ? 200 : 40);
+                    QTest::touchEvent(&table, screen.get()).press(0, at, &table);
+                    for (int i = 0; i < steps; ++i) {
+                        QTest::qWait(16);
+                        at.ry() += step;
+                        QTest::touchEvent(&table, screen.get()).move(0, at, &table);
+                    }
+                    QTest::qWait(wait);
+                    at.ry() += atEnd ? back : -back;
+                    QTest::touchEvent(&table, screen.get()).release(0, at, &table);
+                    QTest::qWait(1300);
+                    EXPECT_EQ(bar->value(), end) << steps << " steps, then " << back << " back after " << wait << " ms";
+                    EXPECT_EQ(table.viewport()->pos(), place) << steps << " steps, then " << back << " back after " << wait << " ms";
+                }
+            }
+        }
+    }
+}
+
 TEST_F(FingerListsTest, AListForAMouseSelectsAtThePressAgain) {
     Show(4);
     UseByFinger(table, false);
