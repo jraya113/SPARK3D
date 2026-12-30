@@ -82,6 +82,10 @@ public:
     /// Hides the panels and buttons that `shows` turns down. It is asked for each panel by its caption,
     /// then for the buttons by their object names. The panel that the user has filled always stays.
     void Withhold(const std::function<bool(const QString& panel, const QString& command)>& shows);
+
+    /// Puts a control of this page in its final place at once, so that a list can open beside it. When its panel is
+    /// folded, this opens the panel and returns the window of it, which the caller hides again.
+    QWidget* Uncover(const QWidget& control);
     [[nodiscard]] bool MayRun() const { return !mayRun_ || mayRun_(); }
 
 protected:
