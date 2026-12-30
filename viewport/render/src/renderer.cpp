@@ -254,7 +254,7 @@ public:
                     }
                 } else if (!faded) {
                     const Vec3f up{0.0F, 0.0F, 1.0F};
-                    const Surface surface = SurfaceAt(s_.scene.groundMaterial, point, up, random.Next());
+                    const Surface surface = SurfaceAt(s_.scene.groundMaterial, point, up, up, random.Next());
                     seen = true;
                     if (direct) {
                         sight.opacity = 1.0F;
@@ -289,7 +289,7 @@ public:
             }
             const Vec3f out = -ray.direction;
             normal = TowardViewer(normal, flat, out);
-            Surface surface = SurfaceAt(material, place.point, normal, random.Next());
+            Surface surface = SurfaceAt(material, place.point, normal, flat, random.Next());
             if (!s_.scene.objects[place.mesh].decals.empty()) {
                 Print(s_.InkOn(place), surface);
             }
@@ -560,6 +560,19 @@ Vec3f WithTone(Vec3f c, const ToneSettings& settings) {
     return Mix(c, Vec3f{softened, softened, softened}, toWhite);
 }
 
+/// How many stops make the picture as bright as the eye would see it. For each pixel, it gets the brightness and how much of
+/// it is not background. The average is one of the logarithms, so that a bright window does not count for more than its size.
+float ExposureFor(const std::vector<std::pair<float, float>>& pixels) {
+    constexpr float kMiddle = 0.24F; // Of the finished picture, between gray and white walls
+    double sum = 0.0;
+    double weight = 0.0;
+    for (const auto& [brightness, share] : pixels) {
+        sum += static_cast<double>(share * std::log2(std::max(1.0e-5F, brightness)));
+        weight += static_cast<double>(share);
+    }
+    return weight > 0.0 ? std::clamp(std::log2(kMiddle) - static_cast<float>(sum / weight), -4.0F, 10.0F) : 0.0F;
+}
+
 struct Pixel {
     Vec3f light;
     Vec3f backdrop;
@@ -770,10 +783,17 @@ Picture Renderer::Snapshot(const ToneSettings& tone) const {
             }
         }
     }
+    ToneSettings used = tone;
+    if (tone.automatic) {
+        std::vector<std::pair<float, float>> seen(sums.size());
+        std::transform(sums.begin(), sums.end(), facts.begin(), seen.begin(),
+                       [scale](const Pixel& sum, const PixelFacts& fact) { return std::pair{Luminance(fact.light), sum.opacity * scale}; });
+        used.exposure += ExposureFor(seen);
+    }
     Picture picture{r.size.width, r.size.height, {}};
     picture.rgba.resize(4 * sums.size());
     for (std::size_t i = 0; i < sums.size(); ++i) {
-        Vec3f c = WithTone(facts[i].light, tone) + sums[i].backdrop * scale;
+        Vec3f c = WithTone(facts[i].light, used) + sums[i].backdrop * scale;
         const float opacity = transparent ? std::clamp(sums[i].opacity * scale, 0.0F, 1.0F) : 1.0F;
         if (transparent) {
             c = opacity > 0.0F ? c / opacity : Vec3f{};

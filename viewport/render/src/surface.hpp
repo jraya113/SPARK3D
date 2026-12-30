@@ -21,9 +21,9 @@ struct Surface {
     Vec3f coatNormal;
 };
 
-/// `normal` is the smooth normal on the side of the viewer. `u` chooses between the three
+/// `normal` is the smooth normal on the side of the viewer, and `flat` that of the triangle. `u` chooses between the three
 /// directions from which pictures are laid onto the part.
-[[nodiscard]] Surface SurfaceAt(const Material& material, const Vec3f& point, const Vec3f& normal, float u);
+[[nodiscard]] Surface SurfaceAt(const Material& material, const Vec3f& point, const Vec3f& normal, const Vec3f& flat, float u);
 
 /// Directions point away from the surface.
 struct Bounce {

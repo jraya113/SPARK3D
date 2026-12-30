@@ -22,6 +22,12 @@ enum class Pattern {
     Granite,
     CarbonFiber, // A twill weave
     Leather,
+    // Of buildings, in their real sizes. Their rows run level on walls and roofs.
+    Brick,       // Rows with joints of `patternColor`, each shifted by half a brick
+    RoofTiles,   // Each row lies on the one below
+    Tiles,       // Straight rows with joints of `patternColor`
+    Planks,      // Boards of wood with ends at different places
+    Grass,
 };
 
 /// Pictures of a real surface. Any of them may be missing.
@@ -48,6 +54,7 @@ struct Material {
     Vec3f glow{};              // Light that the surface gives off
     Pattern pattern = Pattern::None;
     float patternSize = 1.0F;
+    float patternHeight = 0.0F; // Of a row of bricks, tiles or planks
     float patternDepth = 0.5F; // How strongly the pattern shows, 0 to 1
     Vec3f patternColor{};      // The second color of Wood, Marble and the like
     MaterialImages images;

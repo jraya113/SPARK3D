@@ -5,6 +5,9 @@
 #include "render_page.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
+#ifdef SPARK3D_HAS_BUILDINGS
+#include "building_controller.hpp"
+#endif
 
 #include <QFrame>
 #include <QTabWidget>
@@ -102,7 +105,7 @@ void DesktopWorkspace::ShowRender(bool show) {
             viewport_->show();
             viewportHost_->setFocusProxy(viewport_);
         }
-        if (viewport_ && !session_.ListBodies().empty()) {
+        if (viewport_ && (renderPage_->HasBuilding() || !session_.ListBodies().empty())) {
             viewport_->RestoreCameraState(renderPage_->Canvas().Camera());
         }
     }
@@ -112,6 +115,17 @@ void DesktopWorkspace::ShowRender(bool show) {
 
 void DesktopWorkspace::RefreshRender() {
     if (renderShown_) {
+#ifdef SPARK3D_HAS_BUILDINGS
+        if (auto* building = BuildingController::Of(*this)) {
+            renderPage_->ShowBuilding(building->ForPictures());
+        }
+#endif
+        if (renderPage_->HasBuilding() && *render_ == RenderSettings{} && renderPage_->Settings() == RenderSettings{}) {
+            renderPage_->Reset(BuildingRenderSettings()); // The studio for small parts does not suit a house.
+            if (viewport_ && viewport_->HasFramedCamera()) {
+                renderPage_->TakeCamera(viewport_->CaptureCameraState());
+            }
+        }
         renderPage_->SyncDocument(activeAppearanceId_.toStdString());
     }
 }

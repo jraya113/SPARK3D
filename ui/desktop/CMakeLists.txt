@@ -226,6 +226,10 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_inspect_tab.cpp
     src/render_canvas.cpp
     src/render_canvas.hpp
+    src/render_building.cpp
+    src/render_building.hpp
+    src/render_building_inputs.cpp
+    src/render_building_inputs.hpp
     src/render_page.cpp
     src/render_page.hpp
     src/render_parts.cpp
@@ -487,7 +491,7 @@ endif()
 
 # The Building tab
 if(TARGET spark3d::bim_engines)
-    set_source_files_properties(src/assistant_files.cpp src/desktop_workspace.cpp src/document_commands.cpp src/ribbon_tabs.cpp
+    set_source_files_properties(src/assistant_files.cpp src/desktop_workspace.cpp src/document_commands.cpp src/ribbon_render_tab.cpp src/ribbon_tabs.cpp
         PROPERTIES COMPILE_DEFINITIONS SPARK3D_HAS_BUILDINGS=1)
     target_sources(spark3d_ui_desktop PRIVATE
         src/building_change_forms.cpp
@@ -521,6 +525,7 @@ if(TARGET spark3d::bim_engines)
         src/building_table.hpp
         src/building_shape_fields.hpp
         src/building_shape_forms.cpp
+        src/building_site_forms.cpp
         src/building_tools.cpp
         src/building_view.cpp
         src/building_way_fields.hpp

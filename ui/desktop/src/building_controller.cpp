@@ -7,6 +7,7 @@
 #include "formula_reader.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
+#include "render_building.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/part_form.hpp"
@@ -98,6 +99,7 @@ void BuildingController::BuildTab() {
                                               item("deleteBuildingPartButton", tr("Delete Part"), "bim.delete", tr("Deletes the selected parts or the selected level of the building"))}),
                large("buildingPlanButton", tr("Plan\nView"), "bim.plan", tr("Shows the selected level from above, cut open, or the view from before")),
                large("showBuildingButton", tr("Show"), "bim.show", tr("Which levels and trades of the building are in the picture"))}},
+             {tr("Site"), {MakeSmallButtons(&workspace_, {item("locationButton", tr("Location"), "bim.location", tr("Where the building stands on the earth, for the sun and the climate"))})}},
              {tr("Results"),
               {large("buildingDrawingButton", tr("Building\nDrawing"), "bim.drawing", tr("Makes a drawing with dimensioned plans, elevations and sections of the building")),
                MakeSmallButtons(&workspace_, {item("schedulesButton", tr("Schedules"), "bim.schedules", tr("Lists of parts, doors, rooms, materials and types, to change them or save them for Excel")),
@@ -200,6 +202,17 @@ void BuildingController::Draw() {
         picture_.Clear();
     }
     ShowInView();
+}
+
+std::shared_ptr<const RenderBuilding> BuildingController::ForPictures() {
+    Refresh();
+    if (!record_.Building()) {
+        forPictures_.reset();
+    } else if (!forPictures_ || picturedParts_ != parts_) { // The parts are drawn again after each change.
+        forPictures_ = MakeRenderBuilding(coordination_->Shown(*record_.Building()), {hiddenLevels_, hiddenTrades_});
+        picturedParts_ = parts_;
+    }
+    return forPictures_;
 }
 
 void BuildingController::ShowTrial(const IfcDocument& building, std::optional<std::map<std::string, bim::PartColor>> colors) {
@@ -364,7 +377,7 @@ void BuildingController::Run(const std::string& id) {
         {"bim.save", &BuildingController::Save},           {"bim.edit", &BuildingController::Edit},
         {"bim.copy", &BuildingController::Copy},           {"bim.delete", &BuildingController::Delete},
         {"bim.move", &BuildingController::Move},           {"bim.plan", &BuildingController::ShowPlan},
-        {"bim.show", &BuildingController::ShowWhat},
+        {"bim.show", &BuildingController::ShowWhat},       {"bim.location", &BuildingController::EditLocation},
         {"bim.check", &BuildingController::ShowChecks},    {"bim.schedules", &BuildingController::ShowSchedules},
         {"bim.stress", &BuildingController::CalculateStress}, {"bim.types", &BuildingController::EditTypes},
         {"bim.drawing", &BuildingController::MakeDrawing},
@@ -493,6 +506,13 @@ std::vector<std::string> BuildingController::PartsToChange() {
         return {};
     }
     return selected_;
+}
+
+void BuildingController::EditLocation() {
+    auto building = *record_.Building();
+    if (Forms().AskLocation(building)) {
+        Store(std::move(building), tr("Changed the location."));
+    }
 }
 
 void BuildingController::Edit() {

@@ -45,6 +45,7 @@ class BuildingPanel;
 class DesktopWorkspace;
 class FileLimits;
 class ParameterDialog;
+struct RenderBuilding;
 
 /// The Building tab. The building is kept in the document, so that each change is one undo step, and it is drawn
 /// beside the bodies. What is hidden belongs to the window and is not saved.
@@ -76,6 +77,8 @@ public:
     void SelectAll(std::vector<std::string> ids);
     /// Reads the building of the document again and draws it.
     void Refresh();
+    /// For photorealistic pictures, with what the view shows of the building. Null without one.
+    [[nodiscard]] std::shared_ptr<const RenderBuilding> ForPictures();
 
     // --- Drawings, in building_drawings.cpp ---
     /// Puts a plan, a section or an elevation on the open sheet.
@@ -125,6 +128,7 @@ private:
     /// What the view shows of a building, without colliding parts in red
     void ShowTrial(const bim::IfcDocument& building, std::optional<std::map<std::string, bim::PartColor>> colors);
     void ShowPlan();
+    void EditLocation();
     // These are in building_results.cpp.
     void ShowChecks();
     void EditTypes(); // Starts with the type of the selected part
@@ -163,6 +167,8 @@ private:
     bool isShown_ = true; // False when the panel and the picture are behind
     BuildingPicture picture_;
     std::shared_ptr<const viewport::ColoredPartList> parts_;
+    std::shared_ptr<const RenderBuilding> forPictures_;
+    std::shared_ptr<const viewport::ColoredPartList> picturedParts_; // Those that belong to forPictures_
     bool showsTrial_ = false; // The picture is of a building that a panel tries out.
     std::vector<std::string> selected_;
     BuildingDrag* drag_ = nullptr;

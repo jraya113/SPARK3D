@@ -339,6 +339,7 @@ void CommandRegistry::RegisterDefaults() {
         {"bim.move", "Move or Turn Part of Building", "building-move", "", false, false, InRibbonOnly},
         {"bim.plan", "Plan View of Building", "building-plan", "", false, false, InRibbonOnly},
         {"bim.show", "Show Parts of Building", "building-show", "", false, false, InRibbonOnly},
+        {"bim.location", "Location of Building", "building-location", "", false, false, InRibbonOnly},
         {"bim.drawing", "Building Drawing", "building-drawing", "", false, false, InRibbonOnly},
         {"bim.collisions", "Collisions", "building-collisions", "", false, false, InRibbonOnly},
         {"bim.links", "Linked Buildings", "building-links", "", false, false, InRibbonOnly},

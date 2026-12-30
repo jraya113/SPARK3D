@@ -5659,6 +5659,14 @@ Chooses which levels, trades and phase are in the picture, and whether collision
 
 **Phase** shows a conversion as it was, with what is torn down, or when it is finished. [Edit Part](#editBuildingPartButton) says for each part whether it is there already, new, or torn down. Walls close where a door or a window is not there in that phase. The views of a [drawing](#buildingDrawingButton) have the same choice, and lines of parts that are torn down are dashed.
 
+### Site {#building-site}
+
+#### Location {#locationButton bim.location icon=building-location}
+
+Says where the building stands on the earth, so that the sun shines from the right side.
+
+Take **Latitude** and **Longitude** from a map. South and west are negative. **True north** is the angle from the top of the plan clockwise to north. IFC files keep the location. The [Render tab](#building-pictures) shows the building in the light of any day and hour there.
+
 ### Results {#building-results}
 
 #### Collisions {#collisionsButton bim.collisions icon=building-collisions}
@@ -6373,6 +6381,18 @@ On the tablet, tap **Render** at the top right. See [Make a photorealistic pictu
 
 A quick start: choose a material for each part, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
 
+### Pictures of buildings {#building-pictures}
+
+A building from the [Building tab](#building) appears with brick, roof tiles, wood, glass and other looks that fit its materials.
+
+It stands on grass under the sky at first, with a few trees. Hidden levels and trades stay hidden. The list of parts has the levels and the parts on them, and you can give each one another material, for example from the group **Buildings**.
+
+- **Lighting**: **Sun by place and time** puts the sun where it stands on a day at an hour. [Location](#locationButton) tells where the building is. **Hours from UTC** are those of the clocks there, with summer time.
+- **Background**: the floor lies a little below the entrance. **Trees** sets how many there are.
+- **Camera**: **Look from** goes to the front, the sides or a room, at the height of the eyes. **Automatic brightness** makes rooms as light as you would see them.
+
+Rooms need more passes than the outside until they are clear. Choose **High** or **Best** for them.
+
 #### Materials {#renderMaterialsButton icon=render-materials}
 
 Gives parts, bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
@@ -6432,6 +6452,7 @@ Sets the view angle, the depth blur, the brightness and the colors of the pictur
 - **View angle**: a small one looks like a telephoto lens, a large one makes the model look big and close.
 - **Depth blur**: a small f-number blurs what is in front of and behind the center of the view.
 - **Exposure**: makes the whole picture lighter or darker.
+- **Automatic brightness**: finds the brightness that suits the picture. **Exposure** is added to it.
 - **Colors**: **Natural colors** keeps the colors of the materials, and **Film** adds contrast.
 - **Round edges**: lets sharp edges catch the light, as real ones do. The model stays sharp.
 

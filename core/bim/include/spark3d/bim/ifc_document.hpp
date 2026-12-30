@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/bim/bim_types.hpp"
+#include "spark3d/bim/sun_position.hpp"
 
 #include <filesystem>
 #include <map>
@@ -24,6 +25,10 @@ public:
 
     [[nodiscard]] const std::string& ProjectName() const noexcept { return projectName_; }
     void SetProjectName(std::string name) { projectName_ = std::move(name); }
+
+    /// Where the building stands. Nothing when nobody has said it.
+    [[nodiscard]] const std::optional<SitePlace>& Site() const noexcept { return site_; }
+    void SetSite(std::optional<SitePlace> site) { site_ = site; }
 
     // --- Levels & Grids ---
     void AddLevel(const IfcLevel& level);
@@ -114,6 +119,7 @@ public:
 
 private:
     std::string projectName_;
+    std::optional<SitePlace> site_;
     std::vector<IfcLevel> levels_;
     std::vector<IfcGridLine> grids_;
     std::vector<IfcFamilyType> familyTypes_;

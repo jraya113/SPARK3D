@@ -20,6 +20,7 @@ constexpr const char* kPaint = "Paint";
 constexpr const char* kWood = "Wood";
 constexpr const char* kMineral = "Stone and ceramic";
 constexpr const char* kGlass = "Glass and liquid";
+constexpr const char* kBuilding = "Buildings";
 constexpr const char* kSoft = "Leather, foam and paper";
 constexpr const char* kLight = "Light";
 
@@ -40,6 +41,11 @@ public:
         m_.patternDepth = depth;
         m_.patternColor = second;
         return *this;
+    }
+    /// One of the patterns of buildings: how long a brick, a tile or a plank is, and how high its row
+    Make& Laid(Pattern pattern, float length, float height, float depth, const Vec3f& second) {
+        m_.patternHeight = height;
+        return With(pattern, length, depth, second);
     }
     Make& Coated(float amount = 1.0F, float roughness = 0.03F) {
         m_.coat = amount;
@@ -130,6 +136,24 @@ std::vector<Material> BuildLibrary() {
         Make(kMineral, "ceramic_white", "Ceramic, white", {0.80F, 0.79F, 0.76F}, 0.0F, 0.35F).Coated(1.0F, 0.02F),
         Make(kMineral, "brick", "Brick clay", {0.36F, 0.115F, 0.060F}, 0.0F, 0.85F).With(Pattern::Concrete, 8.0F, 0.8F, {0.21F, 0.062F, 0.035F}),
         Make(kMineral, "plaster", "Plaster", {0.77F, 0.76F, 0.73F}, 0.0F, 0.90F).With(Pattern::Cast, 2.5F, 0.15F),
+
+        // Lengths and heights are those from one joint to the next.
+        Make(kBuilding, "brick_wall", "Brick wall, red", {0.33F, 0.115F, 0.068F}, 0.0F, 0.85F).Laid(Pattern::Brick, 250.0F, 75.0F, 0.8F, {0.46F, 0.44F, 0.40F}),
+        Make(kBuilding, "brick_wall_yellow", "Brick wall, yellow", {0.52F, 0.36F, 0.19F}, 0.0F, 0.85F).Laid(Pattern::Brick, 250.0F, 75.0F, 0.7F, {0.50F, 0.48F, 0.44F}),
+        Make(kBuilding, "brick_wall_white", "Brick wall, white", {0.70F, 0.69F, 0.66F}, 0.0F, 0.75F).Laid(Pattern::Brick, 250.0F, 75.0F, 0.3F, {0.62F, 0.61F, 0.58F}),
+        Make(kBuilding, "block_wall", "Concrete blocks", {0.39F, 0.385F, 0.37F}, 0.0F, 0.88F).Laid(Pattern::Brick, 400.0F, 200.0F, 0.45F, {0.30F, 0.295F, 0.285F}),
+        Make(kBuilding, "stone_wall", "Stone blocks", {0.45F, 0.40F, 0.31F}, 0.0F, 0.85F).Laid(Pattern::Brick, 600.0F, 300.0F, 0.7F, {0.33F, 0.31F, 0.27F}),
+        Make(kBuilding, "roof_tiles_red", "Roof tiles, red", {0.36F, 0.105F, 0.052F}, 0.0F, 0.70F).Laid(Pattern::RoofTiles, 230.0F, 340.0F, 0.7F, {0.20F, 0.055F, 0.03F}),
+        Make(kBuilding, "roof_tiles_dark", "Roof tiles, dark", {0.060F, 0.060F, 0.066F}, 0.0F, 0.55F).Laid(Pattern::RoofTiles, 230.0F, 340.0F, 0.6F, {0.03F, 0.03F, 0.033F}),
+        Make(kBuilding, "slate_roof", "Slate roof", {0.095F, 0.10F, 0.115F}, 0.0F, 0.50F).Laid(Pattern::RoofTiles, 300.0F, 200.0F, 0.25F, {0.055F, 0.06F, 0.07F}),
+        Make(kBuilding, "floor_tiles", "Floor tiles", {0.58F, 0.565F, 0.54F}, 0.0F, 0.30F).Laid(Pattern::Tiles, 600.0F, 600.0F, 0.35F, {0.30F, 0.29F, 0.28F}),
+        Make(kBuilding, "wall_tiles", "Wall tiles, white", {0.78F, 0.78F, 0.76F}, 0.0F, 0.12F).Laid(Pattern::Tiles, 200.0F, 200.0F, 0.2F, {0.55F, 0.55F, 0.54F}),
+        Make(kBuilding, "paving", "Paving stones", {0.36F, 0.35F, 0.335F}, 0.0F, 0.88F).Laid(Pattern::Tiles, 400.0F, 400.0F, 0.5F, {0.19F, 0.18F, 0.165F}),
+        Make(kBuilding, "wood_floor", "Wood floor", {0.46F, 0.29F, 0.155F}, 0.0F, 0.38F).Laid(Pattern::Planks, 1800.0F, 140.0F, 0.6F, {0.25F, 0.135F, 0.06F}),
+        Make(kBuilding, "wood_cladding", "Wood cladding", {0.40F, 0.235F, 0.115F}, 0.0F, 0.65F).Laid(Pattern::Planks, 3000.0F, 160.0F, 0.8F, {0.20F, 0.10F, 0.045F}),
+        Make(kBuilding, "grass", "Grass", {0.085F, 0.155F, 0.032F}, 0.0F, 0.90F).With(Pattern::Grass, 60.0F, 0.8F, {0.16F, 0.19F, 0.055F}),
+        Make(kBuilding, "leaves", "Leaves", {0.075F, 0.165F, 0.030F}, 0.0F, 0.65F).With(Pattern::Grass, 700.0F, 0.5F, {0.15F, 0.21F, 0.045F}),
+        Make(kBuilding, "bark", "Bark", {0.13F, 0.095F, 0.070F}, 0.0F, 0.90F).With(Pattern::Cast, 40.0F, 0.9F),
 
         Make(kGlass, "glass", "Glass, clear", {0.93F, 0.97F, 0.95F}, 0.0F, 0.0F).Clear(1.52F, 60.0F),
         Make(kGlass, "glass_green", "Glass, green", {0.18F, 0.62F, 0.27F}, 0.0F, 0.0F).Clear(1.52F, 8.0F),

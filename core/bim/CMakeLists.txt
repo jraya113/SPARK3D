@@ -23,6 +23,9 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/coordination.hpp
     include/spark3d/bim/design_options.hpp
     include/spark3d/bim/phases.hpp
+    include/spark3d/bim/part_pieces.hpp
+    include/spark3d/bim/picture_places.hpp
+    include/spark3d/bim/sun_position.hpp
     include/spark3d/bim/engineering_advanced.hpp
     include/spark3d/bim/export_formats.hpp
     include/spark3d/bim/family_editor.hpp
@@ -78,6 +81,9 @@ add_library(spark3d_bim STATIC
     src/coordination.cpp
     src/design_options.cpp
     src/phases.cpp
+    src/part_pieces.cpp
+    src/picture_places.cpp
+    src/sun_position.cpp
     src/shape_distance.cpp
     src/shape_distance.hpp
     src/shape_overlap.cpp

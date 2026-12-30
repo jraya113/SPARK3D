@@ -2,6 +2,7 @@
 #include "render_settings.hpp"
 
 #include "picked_file.hpp"
+#include "spark3d/render/trees.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #include <QDir>
@@ -174,6 +175,17 @@ std::string ToText(const RenderSettings& s, const QString& document, QStringList
     if (!lamps.isEmpty()) {
         out[QLatin1String("lamps")] = lamps;
     }
+    if (s.sun != RenderSun{}) {
+        QJsonObject sun{{QStringLiteral("byPlace"), s.sun.isByPlace}, {QStringLiteral("month"), s.sun.month},
+                        {QStringLiteral("day"), s.sun.day}, {QStringLiteral("hour"), s.sun.hour}};
+        if (s.sun.zone) {
+            sun[QLatin1String("zone")] = *s.sun.zone;
+        }
+        out[QLatin1String("sun")] = sun;
+    }
+    if (s.trees > 0) {
+        out[QLatin1String("trees")] = s.trees;
+    }
     out[QLatin1String("ground")] = static_cast<int>(s.ground);
     out[QLatin1String("groundMaterial")] = QString::fromStdString(s.groundMaterial);
     out[QLatin1String("backdrop")] = static_cast<int>(s.backdrop);
@@ -184,6 +196,7 @@ std::string ToText(const RenderSettings& s, const QString& document, QStringList
     out[QLatin1String("tone")] = static_cast<int>(s.tone.tone);
     out[QLatin1String("exposure")] = static_cast<double>(s.tone.exposure);
     out[QLatin1String("smooth")] = s.tone.smooth;
+    out[QLatin1String("automatic")] = s.tone.automatic;
     out[QLatin1String("width")] = s.width;
     out[QLatin1String("height")] = s.height;
     out[QLatin1String("passes")] = s.passes;
@@ -256,6 +269,16 @@ std::optional<RenderSettings> FromText(const std::string& text, const QString& d
         lamp.on = entry.value(QLatin1String("on")).toBool(true);
         s.lamps.push_back(lamp);
     }
+    if (const QJsonObject sun = in.value(QLatin1String("sun")).toObject(); !sun.isEmpty()) {
+        s.sun.isByPlace = sun.value(QLatin1String("byPlace")).toBool(false);
+        s.sun.month = static_cast<int>(NumberIn(sun, "month", s.sun.month, 1.0, 12.0));
+        s.sun.day = static_cast<int>(NumberIn(sun, "day", s.sun.day, 1.0, 31.0));
+        s.sun.hour = NumberIn(sun, "hour", s.sun.hour, 0.0, 24.0);
+        if (sun.contains(QLatin1String("zone"))) {
+            s.sun.zone = NumberIn(sun, "zone", 0.0, -12.0, 14.0);
+        }
+    }
+    s.trees = static_cast<int>(NumberIn(in, "trees", 0.0, 0.0, render::kMostTrees));
     s.ground = ChoiceIn(in, "ground", usual.ground, render::Ground::Surface);
     if (const auto id = in.value(QLatin1String("groundMaterial")).toString().toStdString(); render::FindMaterial(id)) {
         s.groundMaterial = id;
@@ -268,6 +291,7 @@ std::optional<RenderSettings> FromText(const std::string& text, const QString& d
     s.tone.tone = ChoiceIn(in, "tone", usual.tone.tone, render::Tone::Straight);
     s.tone.exposure = static_cast<float>(NumberIn(in, "exposure", 0.0, -5.0, 5.0));
     s.tone.smooth = in.value(QLatin1String("smooth")).toBool(true);
+    s.tone.automatic = in.value(QLatin1String("automatic")).toBool(false);
     s.width = static_cast<int>(NumberIn(in, "width", usual.width, 16.0, 16384.0));
     s.height = static_cast<int>(NumberIn(in, "height", usual.height, 16.0, 16384.0));
     s.passes = static_cast<int>(NumberIn(in, "passes", usual.passes, 1.0, 100000.0));

@@ -1,46 +1,13 @@
 #include "surface.hpp"
 
+#include "building_patterns.hpp"
+#include "noise.hpp"
+
 #include <cstdint>
 
 namespace spark3d::render {
 
 namespace {
-
-float Smooth(float from, float to, float x) {
-    const float t = std::clamp((x - from) / (to - from), 0.0F, 1.0F);
-    return t * t * (3.0F - 2.0F * t);
-}
-
-std::uint32_t CellHash(int x, int y, int z) {
-    return HashOf(HashOf(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y)), static_cast<std::uint32_t>(z));
-}
-float Unit(std::uint32_t hash) { return static_cast<float>(hash >> 8U) * 0x1p-24F; }
-
-/// Smooth random values from 0 to 1, about one hill per unit of length.
-float Noise(const Vec3f& p) {
-    const Vec3f low{std::floor(p.x), std::floor(p.y), std::floor(p.z)};
-    const auto x = static_cast<int>(low.x);
-    const auto y = static_cast<int>(low.y);
-    const auto z = static_cast<int>(low.z);
-    const auto fade = [](float t) { return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F); };
-    const Vec3f f{fade(p.x - low.x), fade(p.y - low.y), fade(p.z - low.z)};
-    const auto line = [&](int dy, int dz) { return Mix(Unit(CellHash(x, y + dy, z + dz)), Unit(CellHash(x + 1, y + dy, z + dz)), f.x); };
-    return Mix(Mix(line(0, 0), line(1, 0), f.y), Mix(line(0, 1), line(1, 1), f.y), f.z);
-}
-
-/// Noise with ever finer detail.
-float Rough(Vec3f p, int layers) {
-    float sum = 0.0F;
-    float weight = 0.5F;
-    float total = 0.0F;
-    for (int i = 0; i < layers; ++i) {
-        sum += weight * Noise(p);
-        total += weight;
-        weight *= 0.5F;
-        p = p * 2.03F + Vec3f{17.1F, 5.3F, 9.7F};
-    }
-    return sum / total;
-}
 
 struct Grain {
     float distance = 0.0F; // To the nearest center
@@ -73,17 +40,6 @@ Grain GrainAt(const Vec3f& p) {
     grain.distance = nearest;
     grain.border = second - nearest;
     return grain;
-}
-
-/// Tilts the normal as if the surface had these heights. `height` takes a point, and `step` is
-/// the size of its finest detail.
-template <typename Height>
-Vec3f Bumped(const Vec3f& normal, const Vec3f& p, float step, float strength, const Height& height) {
-    const float here = height(p);
-    const Vec3f slope{height(p + Vec3f{step, 0.0F, 0.0F}) - here, height(p + Vec3f{0.0F, step, 0.0F}) - here,
-                      height(p + Vec3f{0.0F, 0.0F, step}) - here};
-    const Vec3f along = slope - normal * Dot(slope, normal);
-    return Normalized(normal - along * (strength / step));
 }
 
 /// The axis that the surface faces most: 0, 1 or 2.
@@ -120,7 +76,7 @@ Vec3f InPicture(const Image& image, float u, float v) {
     return Mix(Mix(image.At(x0, y0), image.At(x1, y0), x - left), Mix(image.At(x0, y1), image.At(x1, y1), x - left), y - top);
 }
 
-void ApplyPattern(const Material& m, const Vec3f& point, Surface& s) {
+void ApplyPattern(const Material& m, const Vec3f& point, const Vec3f& flat, Surface& s) {
     const float size = std::max(1.0e-3F, m.patternSize);
     const float depth = m.patternDepth;
     const Vec3f p = point / size;
@@ -160,9 +116,9 @@ void ApplyPattern(const Material& m, const Vec3f& point, Surface& s) {
         const Vec3f bent = p + Vec3f{0.0F, Rough({p.x * 0.05F, p.y * 0.3F, p.z * 0.3F}, 3), Rough({p.x * 0.05F + 9.0F, p.y * 0.3F, p.z * 0.3F}, 3)} * 2.2F;
         const float ring = std::sqrt((bent.y - 3.7F) * (bent.y - 3.7F) + (bent.z + 11.0F) * (bent.z + 11.0F));
         const float inRing = ring - std::floor(ring);
-        const float late = Smooth(0.35F, 0.95F, inRing) * (1.0F - Smooth(0.95F, 1.0F, inRing));
+        const float late = SmoothStep(0.35F, 0.95F, inRing) * (1.0F - SmoothStep(0.95F, 1.0F, inRing));
         const float fiber = Noise({p.x * 0.6F, p.y * 14.0F, p.z * 14.0F});
-        const float pore = Smooth(0.72F, 0.9F, Noise({p.x * 1.1F, p.y * 24.0F, p.z * 24.0F}));
+        const float pore = SmoothStep(0.72F, 0.9F, Noise({p.x * 1.1F, p.y * 24.0F, p.z * 24.0F}));
         s.color = Mix(s.color, m.patternColor, std::clamp(depth * (0.75F * late + 0.35F * (fiber - 0.5F) + 0.35F * pore), 0.0F, 1.0F));
         s.color = s.color * (0.88F + 0.24F * Rough(p * 0.15F, 2));
         s.normal = Bumped(s.normal, p, 0.03F, 0.012F * depth, [](const Vec3f& q) { return Noise({q.x * 0.6F, q.y * 14.0F, q.z * 14.0F}); });
@@ -185,7 +141,7 @@ void ApplyPattern(const Material& m, const Vec3f& point, Surface& s) {
         const Vec3f q = p + Vec3f{Rough(p * 0.7F, 4), Rough(p * 0.7F + Vec3f{5.0F, 1.0F, 8.0F}, 4), Rough(p * 0.7F + Vec3f{2.0F, 9.0F, 3.0F}, 4)} * 3.2F;
         const float wide = 1.0F - std::abs(2.0F * Noise(q * 0.45F) - 1.0F);
         const float fine = 1.0F - std::abs(2.0F * Noise(q * 1.3F + Vec3f{3.0F, 3.0F, 3.0F}) - 1.0F);
-        const float vein = 0.8F * Smooth(0.86F, 1.0F, wide) + 0.35F * Smooth(0.92F, 1.0F, fine) + 0.15F * Rough(p * 0.3F, 3);
+        const float vein = 0.8F * SmoothStep(0.86F, 1.0F, wide) + 0.35F * SmoothStep(0.92F, 1.0F, fine) + 0.15F * Rough(p * 0.3F, 3);
         s.color = Mix(s.color, m.patternColor, std::clamp(depth * vein, 0.0F, 1.0F));
         return;
     }
@@ -212,13 +168,20 @@ void ApplyPattern(const Material& m, const Vec3f& point, Surface& s) {
         const Vec3f alongDirection = lengthwise ? flat.up : flat.right;
         const float thread = Noise({across * 26.0F, along * 0.4F, static_cast<float>(shift)}) - 0.5F;
         s.normal = Normalized(s.normal + acrossDirection * (depth * (0.35F * inTow + 0.9F * thread)) + alongDirection * (depth * 0.22F * place));
-        s.color = s.color * (1.0F - 0.75F * Smooth(0.82F, 1.0F, std::abs(inTow)));
+        s.color = s.color * (1.0F - 0.75F * SmoothStep(0.82F, 1.0F, std::abs(inTow)));
         return;
     }
+    case Pattern::Brick:
+    case Pattern::RoofTiles:
+    case Pattern::Tiles:
+    case Pattern::Planks:
+    case Pattern::Grass:
+        ApplyBuildingPattern(m, point, flat, s);
+        return;
     case Pattern::Leather: {
         const Grain grain = GrainAt(p);
-        const float fold = Smooth(0.0F, 0.22F, grain.border);
-        s.normal = Bumped(s.normal, p, 0.05F, 0.10F * depth, [](const Vec3f& q) { return Smooth(0.0F, 0.25F, GrainAt(q).border) + 0.3F * Noise(q * 5.0F); });
+        const float fold = SmoothStep(0.0F, 0.22F, grain.border);
+        s.normal = Bumped(s.normal, p, 0.05F, 0.10F * depth, [](const Vec3f& q) { return SmoothStep(0.0F, 0.25F, GrainAt(q).border) + 0.3F * Noise(q * 5.0F); });
         s.color = s.color * (0.55F + 0.45F * fold) * (0.85F + 0.3F * Rough(p * 0.08F, 3));
         s.roughness = std::clamp(s.roughness + 0.2F * (1.0F - fold), 0.05F, 1.0F);
         return;
@@ -253,7 +216,7 @@ void ApplyImages(const Material& m, const Vec3f& point, float u, Surface& s) {
 
 } // namespace
 
-Surface SurfaceAt(const Material& material, const Vec3f& point, const Vec3f& normal, float u) {
+Surface SurfaceAt(const Material& material, const Vec3f& point, const Vec3f& normal, const Vec3f& flat, float u) {
     Surface s;
     s.color = material.color;
     s.metallic = material.metallic;
@@ -266,7 +229,7 @@ Surface SurfaceAt(const Material& material, const Vec3f& point, const Vec3f& nor
     s.normal = normal;
     s.coatNormal = normal;
     ApplyImages(material, point, u, s);
-    ApplyPattern(material, point, s);
+    ApplyPattern(material, point, flat, s);
     return s;
 }
 

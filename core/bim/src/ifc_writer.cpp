@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -277,17 +278,34 @@ private:
         return units;
     }
 
+    /// Degrees, minutes, seconds and millionths of a second, all with the same sign
+    static std::string Angle(double degrees) {
+        long long rest = std::llround(degrees * 3600.0 * 1e6);
+        std::string out;
+        for (const long long unit : {3600000000LL, 60000000LL, 1000000LL, 1LL}) {
+            out += (out.empty() ? "(" : ",") + std::to_string(rest / unit);
+            rest %= unit;
+        }
+        return out + ")";
+    }
+
     void WriteProject() {
         const int assigned = Add("IFCUNITASSIGNMENT", Refs(WriteUnits()));
         const int axes = Add("IFCAXIS2PLACEMENT3D", Ref(Point({})) + ",$,$");
-        context_ = Add("IFCGEOMETRICREPRESENTATIONCONTEXT", "$,'Model',3,1.E-05," + Ref(axes) + ",$");
+        const auto& place = document_->Site();
+        std::string north = "$";
+        if (place && place->north != 0.0) {
+            const double turn = place->north * std::numbers::pi / 180.0;
+            north = Ref(Add("IFCDIRECTION", "(" + StepReal(std::sin(turn)) + "," + StepReal(std::cos(turn)) + ")"));
+        }
+        context_ = Add("IFCGEOMETRICREPRESENTATIONCONTEXT", "$,'Model',3,1.E-05," + Ref(axes) + "," + north);
         body_ = Add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", "'Body','Model',*,*,*,*," + Ref(context_) + ",$,.MODEL_VIEW.,$");
         up_ = Add("IFCDIRECTION", "(0.,0.,1.)");
 
         const std::string& name = document_->ProjectName();
         const int project = Add("IFCPROJECT", Root("project", name, name) + ",$,$,$," + Refs({context_}) + "," + Ref(assigned));
         const int sitePlacement = Placement(0, {});
-        const int site = Add("IFCSITE", Root("site", name, "Site") + ",$," + Ref(sitePlacement) + ",$,$,.ELEMENT.,$,$,$,$,$");
+        const int site = Add("IFCSITE", Root("site", name, "Site") + ",$," + Ref(sitePlacement) + ",$,$,.ELEMENT.," + (place ? Angle(place->latitude) + "," + Angle(place->longitude) : "$,$") + ",$,$,$");
         building_.placement = Placement(sitePlacement, {});
         building_.step = Add("IFCBUILDING", Root("building", name, name) + ",$," + Ref(building_.placement) + ",$,$,.ELEMENT.,$,$,$");
         Relation("IFCRELAGGREGATES", project, Ref(project) + "," + Refs({site}));

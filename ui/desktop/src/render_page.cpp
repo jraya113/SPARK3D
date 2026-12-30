@@ -186,6 +186,8 @@ RenderPage::RenderPage(const document::ICommandSession& session, QWidget* parent
     panelTitle_->setFont(bold);
     column->addWidget(panelTitle_);
     panels_ = new QStackedWidget(side);
+    buildingInputs_ = new RenderBuildingInputs({[this](const QString& kind, const auto& edit) { Set(kind, edit); },
+                                                [this](const viewport::CameraState& camera) { TakeCamera(camera); }}, this);
     for (auto* panel : {BuildMaterials(), BuildLighting(), BuildBackground(), BuildCamera(), BuildPicture()}) {
         // A panel that is higher than the window can be scrolled.
         auto* scroll = new QScrollArea(panels_);
@@ -395,6 +397,7 @@ QWidget* RenderPage::BuildLighting() {
     form->addRow(tr("Brightness:"), brightness_);
     sunHeight_ = MakeSlider(page, "renderSunHeight", 2, 90);
     form->addRow(tr("Sun height:"), sunHeight_);
+    buildingInputs_->AddSun(*form);
     follow_ = new QCheckBox(tr("Lights follow the camera"), page);
     follow_->setObjectName(QStringLiteral("renderLightsFollow"));
     form->addRow(follow_);
@@ -553,6 +556,7 @@ QWidget* RenderPage::BuildBackground() {
         }
     }
     form->addRow(tr("Floor material:"), groundMaterial_);
+    buildingInputs_->AddTrees(*form);
     backdrop_ = new QComboBox(page);
     backdrop_->setObjectName(QStringLiteral("renderBackdrop"));
     backdrop_->addItem(tr("Colors"), static_cast<int>(render::Backdrop::Color));
@@ -584,7 +588,9 @@ QWidget* RenderPage::BuildBackground() {
     connect(backdrop_, &QComboBox::currentIndexChanged, this, [this]() {
         Set(QStringLiteral("backdrop"), [this](RenderSettings& s) {
             s.backdrop = static_cast<render::Backdrop>(backdrop_->currentData().toInt());
-            if (s.backdrop != render::Backdrop::Color && s.ground == render::Ground::Surface) {
+            // A building stands on the ground, with the surroundings behind it.
+            const bool isGround = building_ && s.backdrop == render::Backdrop::Surroundings;
+            if (s.backdrop != render::Backdrop::Color && s.ground == render::Ground::Surface && !isGround) {
                 s.ground = render::Ground::Shadow; // A floor would hide most of it.
             }
         });
@@ -595,6 +601,7 @@ QWidget* RenderPage::BuildBackground() {
 QWidget* RenderPage::BuildCamera() {
     auto* page = new QWidget(this);
     auto* form = MakeForm(page);
+    buildingInputs_->AddPlaces(*form);
     viewAngle_ = new QDoubleSpinBox(page);
     viewAngle_->setObjectName(QStringLiteral("renderViewAngle"));
     viewAngle_->setRange(5.0, 100.0);
@@ -612,6 +619,12 @@ QWidget* RenderPage::BuildCamera() {
     form->addRow(tr("Depth blur:"), aperture_);
     exposure_ = MakeSlider(page, "renderExposure", -30, 30);
     form->addRow(tr("Exposure:"), exposure_);
+    automatic_ = new QCheckBox(tr("Automatic brightness"), page);
+    automatic_->setObjectName(QStringLiteral("renderAutomatic"));
+    automatic_->setToolTip(tr("Makes dark rooms and bright places as light as the eye sees them. Exposure is added to it"));
+    form->addRow(automatic_);
+    connect(automatic_, &QCheckBox::toggled, this,
+            [this](bool on) { Set(QStringLiteral("automatic"), [on](RenderSettings& s) { s.tone.automatic = on; }); });
     tone_ = new QComboBox(page);
     tone_->setObjectName(QStringLiteral("renderTone"));
     tone_->addItem(tr("Natural colors"), static_cast<int>(render::Tone::Natural));
@@ -801,11 +814,13 @@ void RenderPage::ShowSettings() {
     turn_->setValue(static_cast<int>(std::lround(s.lightTurn)));
     brightness_->setValue(static_cast<int>(std::lround(10.0 * s.brightness)));
     sunHeight_->setValue(static_cast<int>(std::lround(s.sunHeight)));
-    sunHeight_->setEnabled(s.lighting == render::Lighting::SunAndSky);
+    const bool sunIsPlaced = s.sun.isByPlace && building_ && building_->site && s.lighting == render::Lighting::SunAndSky;
+    sunHeight_->setEnabled(s.lighting == render::Lighting::SunAndSky && !sunIsPlaced);
+    buildingInputs_->ShowSettings(s);
     follow_->setChecked(s.lightsFollowCamera);
     const bool dark = s.lighting == render::Lighting::Dark;
     for (QWidget* input : {static_cast<QWidget*>(turn_), static_cast<QWidget*>(brightness_), static_cast<QWidget*>(follow_)}) {
-        input->setEnabled(!dark);
+        input->setEnabled(!dark && (!sunIsPlaced || input == brightness_));
     }
     lamp_ = std::min(lamp_, static_cast<int>(s.lamps.size()) - 1);
     lamps_->clear();
@@ -853,6 +868,7 @@ void RenderPage::ShowSettings() {
     parallel_->setChecked(canvas_->Camera().parallelProjection);
     Choose(aperture_, s.aperture);
     exposure_->setValue(static_cast<int>(std::lround(10.0F * s.tone.exposure)));
+    automatic_->setChecked(s.tone.automatic);
     Choose(tone_, static_cast<int>(s.tone.tone));
     edges_->setValue(s.edgeRadius < 0.0 ? edges_->minimum() : s.edgeRadius);
     const auto known = std::find_if(kSizes.begin(), kSizes.end(), [&s](const PictureSize& size) { return size.width == s.width && size.height == s.height; });
@@ -1125,7 +1141,7 @@ void RenderPage::SyncDocument(const std::string& appearanceId) {
         if (!shape) {
             continue;
         }
-        Body body{summary.id, nameOf_ ? nameOf_(summary.id) : QString::fromStdString(summary.name), shape.value, summary.bounds, nullptr, {}, {}, {}};
+        Body body{summary.id, nameOf_ ? nameOf_(summary.id) : QString::fromStdString(summary.name), shape.value, summary.bounds, nullptr, {}, {}, {}, nullptr};
         for (const auto& face : session_.ListFaces(summary.id)) {
             if (face.currentIndex >= 0) {
                 const auto index = static_cast<std::size_t>(face.currentIndex);
@@ -1154,6 +1170,14 @@ void RenderPage::SyncDocument(const std::string& appearanceId) {
             body.mesh = std::move(mesh.value);
         }
         bodies.push_back(std::move(body));
+    }
+    if (building_) {
+        const auto old = FindBody(kBuildingBody);
+        changed = changed || !old || old->building != building_;
+        bodies.push_back({kBuildingBody, tr("Building"), {}, building_->bounds, building_->mesh, building_->faces, building_->parts, {}, building_});
+    }
+    if (building_.get() != buildingInputs_->Building()) {
+        buildingInputs_->SetBuilding(building_);
     }
     QGuiApplication::restoreOverrideCursor();
     changed = SyncDecals() || changed || bodies.size() != bodies_.size();
@@ -1257,6 +1281,8 @@ std::shared_ptr<const render::PreparedScene> RenderPage::Prepare() {
     for (const auto& body : bodies_) {
         const auto own = s.bodyMaterials.find(body.id);
         render::Object object{body.mesh, materialOf(own == s.bodyMaterials.end() ? s.material : own->second), {}};
+        const std::string& around = own == s.bodyMaterials.end() ? s.material : own->second;
+        const bool isAsInModel = around.empty() || around == kModelMaterial;
         std::vector<const std::string*> ofFace(body.faces.size(), nullptr);
         for (const auto& part : body.parts) { // The inner ones come later and win.
             if (const auto material = s.partMaterials.find({body.id, part.path}); material != s.partMaterials.end()) {
@@ -1267,7 +1293,9 @@ std::shared_ptr<const render::PreparedScene> RenderPage::Prepare() {
             if (const auto face = s.faceMaterials.find({body.id, body.faces[i]}); face != s.faceMaterials.end()) {
                 ofFace[i] = &face->second;
             }
-            if (ofFace[i]) {
+            if (body.building && (ofFace[i] ? *ofFace[i] == kModelMaterial : isAsInModel)) {
+                object.faceMaterials.emplace_back(static_cast<int>(i), body.building->looks[static_cast<std::size_t>(body.building->lookOf[i])]);
+            } else if (ofFace[i]) {
                 object.faceMaterials.emplace_back(static_cast<int>(i), materialOf(*ofFace[i]));
             }
         }
@@ -1312,6 +1340,9 @@ std::shared_ptr<const render::PreparedScene> RenderPage::Prepare() {
     scene.backdropBottom = ToLinear(s.backdropBottom);
     const double size = std::hypot(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
     scene.edgeRadius = static_cast<float>(s.edgeRadius >= 0.0 ? s.edgeRadius : std::clamp(0.003 * size, 0.02, 1.0));
+    if (building_) {
+        PlaceSurroundings(*building_, s, scene);
+    }
     return prepared_ ? std::make_shared<render::PreparedScene>(std::move(scene), *prepared_)
                      : std::make_shared<render::PreparedScene>(std::move(scene));
 }
