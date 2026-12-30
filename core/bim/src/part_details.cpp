@@ -1,4 +1,5 @@
 #include "detail_parts.hpp"
+#include "run_joints.hpp"
 
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
@@ -128,12 +129,13 @@ bool IsDetail(const IfcElement& part) {
 
 void UpdateDetails(IfcDocument& building) {
     auto& parts = building.EditElements();
+    auto fittings = FittingsOf(parts, true).parts;
     std::unordered_map<std::string, std::vector<std::size_t>> there; // By the part that they belong to
     std::vector<std::size_t> hosts;
     for (std::size_t i = 0; i < parts.size(); ++i) {
         if (IsDetail(parts[i])) {
             there[parts[i].hostGlobalId].push_back(i);
-        } else if (HasRecipe(parts[i])) {
+        } else if (HasRecipe(parts[i]) || fittings.contains(parts[i].globalId)) {
             hosts.push_back(i);
         }
     }
@@ -149,6 +151,9 @@ void UpdateDetails(IfcDocument& building) {
     };
     for (const std::size_t host : hosts) {
         auto wanted = WantedFor(parts[host]);
+        if (const auto own = fittings.find(parts[host].globalId); own != fittings.end()) {
+            std::move(own->second.begin(), own->second.end(), std::back_inserter(wanted));
+        }
         const auto old = there.extract(parts[host].globalId);
         const auto places = old.empty() ? std::vector<std::size_t>{} : old.mapped();
         const bool isSame = std::equal(places.begin(), places.end(), wanted.begin(), wanted.end(), [&](std::size_t i, const IfcElement& each) { return IsSame(parts[i], each); });

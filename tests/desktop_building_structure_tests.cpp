@@ -25,7 +25,7 @@ class BuildingStructurePanelTest : public DesktopWorkspaceTest {
 protected:
     BuildingStructurePanelTest() {
         ClickAndAccept(QStringLiteral("newBuildingButton"), {{"start", 0}, {"levels", 2}});
-        Section("columnButton", "HEB 200", {{"countX", 2}, {"spacingX", 6000}});
+        Section("columnButton", "HEB 200", {{"countX", 2}, {"spacingX", 6000}, {"sectionTurn", 90}}); // Flanges toward the beam
         Section("buildingBeamButton", "IPE 300", {{"toX", 6000}, {"below", 0}});
     }
     void Section(const char* button, const char* size, const std::map<QString, double>& values) {
@@ -92,7 +92,7 @@ TEST_F(BuildingStructurePanelTest, TheFrameIsCalculated) {
     });
     results.start(50);
     ClickAndAccept(QStringLiteral("frameCheckButton"), {{"wind", 20}});
-    ASSERT_EQ(uses.size(), 3U) << refusal;
+    ASSERT_EQ(uses.size(), 3U) << status;
     EXPECT_TRUE(uses.front().endsWith(QLatin1Char('%')));
     EXPECT_FALSE(notes.isEmpty());
 }
@@ -106,9 +106,8 @@ TEST_F(BuildingStructurePanelTest, JointsAndReinforcement) {
     EXPECT_EQ(JointOf(beam, JointPlace::End)->rows, 3);
     EXPECT_EQ(All(IfcElementType::Generic).size(), 4U);
 
-    ClickAndAccept(QStringLiteral("reinforcementButton"), {});
-    EXPECT_NE(refusal, "") << "A steel section takes no bars.";
-    refusal.clear();
+    Click(QStringLiteral("reinforcementButton"));
+    EXPECT_EQ(OpenDialog(), nullptr) << "A steel section takes no bars.";
     ClickAndAccept(QStringLiteral("floorButton"), {{"toX", 4000}, {"toY", 3000}});
     const auto floors = All(IfcElementType::Slab);
     ASSERT_EQ(floors.size(), 1U) << refusal;

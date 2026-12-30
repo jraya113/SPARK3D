@@ -92,10 +92,22 @@ add_library(spark3d_bim STATIC
     src/steel_joints.cpp
     src/reinforcement.cpp
     src/part_details.cpp
+    src/run_fittings.cpp
+    src/run_joints.cpp
+    src/run_joints.hpp
     src/structure_lists.cpp
     src/structure_lists.hpp
     src/detail_parts.hpp
+    src/circuits.cpp
+    src/equipment.cpp
     src/frame_solver.cpp
+    src/run_network.cpp
+    src/run_network.hpp
+    src/service_lists.cpp
+    src/service_lists.hpp
+    src/service_moves.cpp
+    src/service_moves.hpp
+    src/service_sizes.cpp
     src/structure_check.cpp
     src/structure_floors.cpp
     src/structure_model.cpp

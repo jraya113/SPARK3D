@@ -89,7 +89,7 @@ PlanSnap::PlanSnap(const IfcDocument& building, std::string_view level, const st
         }
         auto edges = form->footprint.empty() ? std::vector<Vec3>{} : form->footprint.front();
         if (edges.empty() && form->line.size() == 2) {
-            edges = StraightFootprint(part.type, *form);
+            edges = StraightFootprint(*form);
         } else if (edges.empty() && !form->outline.empty()) {
             edges = form->outline.front();
         }

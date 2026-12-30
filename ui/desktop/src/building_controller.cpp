@@ -103,6 +103,10 @@ void BuildingController::BuildTab() {
               {large("frameCheckButton", tr("Frame\nCheck"), "bim.frame", tr("Calculates the forces, the bending and the use of all beams and columns")),
                MakeSmallButtons(&workspace_, {item("reinforcementButton", tr("Reinforcement"), "bim.reinforcement", tr("Puts steel bars into the selected beams, columns, floors and footings")),
                                               item("steelJointButton", tr("Steel Joint"), "bim.joint", tr("Adds a plate with bolts to the ends of a beam or the foot of a column"))})}},
+             {tr("Services"),
+              {large("equipmentButton", tr("Equipment"), "bim.equipment", tr("Adds air outlets, radiators, washbasins, sockets, lights and what feeds them")),
+               MakeSmallButtons(&workspace_, {item("runSizesButton", tr("Sizes"), "bim.sizes", tr("Finds the sizes of ducts and pipes from what flows through them")),
+                                              item("circuitsButton", tr("Circuits"), "bim.circuits", tr("Puts sockets, lights and machines on circuits with breakers and cables"))})}},
              {tr("Site"), {MakeSmallButtons(&workspace_, {item("locationButton", tr("Location"), "bim.location", tr("Where the building stands on the earth, for the sun and the climate"))})}},
              {tr("Results"),
               {large("buildingDrawingButton", tr("Building\nDrawing"), "bim.drawing", tr("Makes a drawing with dimensioned plans, elevations and sections of the building")),
@@ -386,6 +390,7 @@ void BuildingController::Run(const std::string& id) {
         {"bim.stress", &BuildingController::CalculateStress}, {"bim.types", &BuildingController::EditTypes},
         {"bim.drawing", &BuildingController::MakeDrawing}, {"bim.frame", &BuildingController::CheckFrame},
         {"bim.reinforcement", &BuildingController::EditReinforcement}, {"bim.joint", &BuildingController::EditJoint},
+        {"bim.sizes", &BuildingController::SizeRuns},      {"bim.circuits", &BuildingController::MakeCircuits},
         {"bim.issues", &BuildingController::ShowIssues},   {"bim.requirements", &BuildingController::CheckRequirements}};
     static const std::map<std::string, void (BuildingCoordination::*)()> kTogether{{"bim.collisions", &BuildingCoordination::ShowCollisions},
                                                                                    {"bim.links", &BuildingCoordination::ShowLinks},
@@ -477,7 +482,7 @@ void BuildingController::Add(const std::string& command) {
                                                    {"bim.stair", &BuildingForms::AskStair}, {"bim.duct", &BuildingForms::AskDuct},
                                                    {"bim.roof", &BuildingForms::AskRoof},   {"bim.ramp", &BuildingForms::AskRamp},
                                                    {"bim.railing", &BuildingForms::AskRailing}, {"bim.glasswall", &BuildingForms::AskGlassWall},
-                                                   {"bim.part", &BuildingForms::AskPlacedPart}};
+                                                   {"bim.part", &BuildingForms::AskPlacedPart}, {"bim.equipment", &BuildingForms::AskEquipment}};
     auto building = *record_.Building();
     auto forms = Forms();
     std::string id;

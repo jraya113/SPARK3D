@@ -37,7 +37,8 @@ Result<bool> MoveParts(IfcDocument& building, const std::vector<std::string>& id
 /// the same place go along. The height of the end stays.
 Result<bool> MoveEnd(IfcDocument& building, std::string_view id, std::size_t end, const Vec3& to);
 
-/// Like MoveParts, and walls, beams, ducts and pipes that end at a moved one of their kind stay joined to it.
+/// Like MoveParts, and walls, beams, ducts and pipes that end at a moved one of their kind stay joined to it. Ducts and
+/// pipes keep their directions, and the devices at them go along.
 Result<bool> MoveJoined(IfcDocument& building, const std::vector<std::string>& ids, const Vec3& by);
 
 /// Turns parts around an upright axis through `middle`, counterclockwise seen from above. Doors and windows go along with their walls.

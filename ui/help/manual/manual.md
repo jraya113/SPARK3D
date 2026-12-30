@@ -5605,6 +5605,10 @@ Adds a wall of glass panes in frames. You give the largest size of a pane, and S
 
 Adds a duct or a pipe between two points at a height above the level.
 
+Click several points for a run with corners. **Falls by** lowers it on its way, for example by 1 % for a waste pipe. Ducts can be **Round**, and pipes always are.
+
+Where ducts or pipes meet, SPARK3D adds the bends, the branches and the reducers, and lists them with their weight. When you drag one of them, the ones that are joined to it get longer or shorter and keep their direction, and the devices at them go along.
+
 #### Place Part {#placedPartButton bim.part icon=building-place-part}
 
 Puts a part from a SPARK3D file or a STEP file into the building, for example a railing or a special column that you designed.
@@ -5687,6 +5691,32 @@ Adds a plate with bolts to the ends of the selected beam, or to the foot of the 
 
 The beam is cut so that its plate lies on the column, the beam or the wall that it runs into. The panel says what the bolts carry. The plate, its weld and the other part are not checked.
 
+### Services {#building-services}
+
+#### Equipment {#equipmentButton bim.equipment icon=building-equipment}
+
+Adds air outlets, radiators, washbasins, sockets, lights and other devices, and what feeds them.
+
+Choose the kind and click the places. Each kind has a usual height, flow and power, which you can change here or with [Edit Part](#editBuildingPartButton). **Connect to the nearest duct or pipe** leads a new run from the device straight up or down and then square to it.
+
+Air needs an air handling unit or a fan, heating needs a boiler or a heat pump, water needs a water meter or a water heater, and electricity needs a distribution board. The end of a duct or a pipe is connected when it touches the device.
+
+#### Sizes {#runSizesButton bim.sizes icon=building-sizes}
+
+Finds the sizes of ducts and pipes from what flows through them to the devices.
+
+SPARK3D adds up the devices behind each duct and pipe and takes the next standard size that keeps the speed and the friction below your limits. For drinking water, it counts how much flows at a time in a home, after DIN 1988-300. Rectangular ducts keep their height and get wider. The note says how much pressure is lost on the way to the least favorable device.
+
+**OK** gives the ducts and pipes the new sizes. Runs that form a ring and waste pipes cannot be calculated.
+
+#### Circuits {#circuitsButton bim.circuits icon=building-circuits}
+
+Puts sockets, lights and machines on circuits, with the breaker and the cable for each one.
+
+Every device goes to the nearest distribution board of its level. Machines from 2,000 W get a circuit of their own. The cable is chosen for its breaker and so that the voltage does not drop too much on the way. Click a line to select the devices of a circuit.
+
+The result is a first plan for mains with 230 and 400 V or with 120 and 240 V. An electrician has to check it.
+
 ### Site {#building-site}
 
 #### Location {#locationButton bim.location icon=building-location}
@@ -5757,7 +5787,7 @@ Lists the parts by material, the doors and windows, the rooms, the materials or 
 
 The list of materials also has the carbon footprint. In the list of materials, each layer counts for its own material.
 
-**Steel parts** and **Reinforcement** list equal parts together, with their length and weight. The **Cutting plan** says how to saw them from bars of the length that you can buy, with little left over.
+**Steel parts** and **Reinforcement** list equal parts together, with their length and weight. The **Cutting plan** says how to saw them from bars of the length that you can buy, with little left over. **Ducts and pipes**, **Equipment** and **Circuits** list the services.
 
 Double-click a name, a mark, a material, a size or a cost to change it. The change goes into the building, and Undo takes it back. Click a row to select its parts. **Save for Excel** writes the list as an Excel or a CSV file.
 

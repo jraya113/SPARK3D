@@ -115,6 +115,9 @@ std::map<std::string, std::string> TextOf(const PartForm& form) {
             out["Turn"] = NumberText(form.turn);
         }
     }
+    if (form.isRound) {
+        out["Round"] = "1";
+    }
     if (!form.line.empty()) {
         out["Line"] = PointsText(form.line);
         out["Width"] = NumberText(form.width);
@@ -142,6 +145,7 @@ std::optional<PartForm> FormFrom(const std::map<std::string, std::string>& texts
     form.up = std::max(0.0, number("Up"));
     form.section = SectionFrom(texts);
     form.turn = form.section.IsEmpty() ? 0.0 : number("Turn");
+    form.isRound = number("Round") != 0.0;
     form.steps = static_cast<int>(std::clamp(number("Steps"), 0.0, 200.0));
     if (form.height <= 0.0) {
         return std::nullopt;

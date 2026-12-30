@@ -33,6 +33,7 @@ class ViewportWidget;
 namespace spark3d::bim {
 struct BuildingIssue;
 struct Schedule;
+struct SizePlan;
 struct StructureLoads;
 }
 
@@ -139,6 +140,10 @@ private:
     void CheckFrame();
     void EditReinforcement();
     void EditJoint();
+    // These are in building_services.cpp.
+    void SizeRuns();
+    void ListSizes(QTreeWidget* table, const bim::SizePlan& plan);
+    void MakeCircuits();
     // These are in building_issue_panels.cpp.
     enum class IssueStep { Close, New, Edit };
     void ShowIssues();

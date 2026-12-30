@@ -74,6 +74,8 @@ public:
     bool AskPlacedPart(bim::IfcDocument& building, const std::string& level, std::string& id);
     /// Adds a type or changes one, with all its parts. An empty `typeId` starts with a new one. In building_type_forms.cpp.
     bool AskTypes(bim::IfcDocument& building, const std::string& typeId);
+    /// Radiators, sockets and other devices. In building_service_forms.cpp.
+    bool AskEquipment(bim::IfcDocument& building, const std::string& level, std::string& id);
     /// Where the building stands. In building_site_forms.cpp.
     bool AskLocation(bim::IfcDocument& building);
     // These are in building_structure_forms.cpp.

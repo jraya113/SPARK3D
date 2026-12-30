@@ -1,5 +1,6 @@
 #include "part_shape.hpp"
 
+#include "run_joints.hpp"
 #include "special_shapes.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/steel_sections.hpp"
@@ -267,7 +268,7 @@ private:
 };
 
 /// A box around a line that rises or falls
-ElementMesh SlopedBox(const PartForm& form, double past) {
+ElementMesh SlopedBox(const PartForm& form) {
     const Vec3& a = form.line.front();
     const Vec3& b = form.line.back();
     const double length = std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
@@ -276,7 +277,7 @@ ElementMesh SlopedBox(const PartForm& form, double past) {
     const Vec3 side = flat > 1e-6 ? Vec3{-way.y / flat, way.x / flat, 0.0} : Vec3{0.0, 1.0, 0.0};
     const Vec3 up{way.y * side.z - way.z * side.y, way.z * side.x - way.x * side.z, way.x * side.y - way.y * side.x};
     ElementMesh mesh;
-    for (const double end : {-past, length + past}) {
+    for (const double end : {0.0, length}) {
         for (const auto& [s, u] : {std::pair{-0.5, -0.5}, std::pair{0.5, -0.5}, std::pair{0.5, 0.5}, std::pair{-0.5, 0.5}}) {
             const double w = s * form.width;
             const double h = u * form.height;
@@ -347,19 +348,14 @@ bool StandsOnLine(IfcElementType type) noexcept {
     return type != IfcElementType::Beam && type != IfcElementType::Duct && type != IfcElementType::Pipe;
 }
 
-double EndOf(IfcElementType type, const PartForm& form) noexcept {
-    return type == IfcElementType::Duct || type == IfcElementType::Pipe ? form.width * 0.5 : 0.0;
-}
-
-std::vector<Vec3> StraightFootprint(IfcElementType type, const PartForm& form) {
+std::vector<Vec3> StraightFootprint(const PartForm& form) {
     const auto line = PlanLineOf(form);
     if (!line) {
         return {};
     }
     const double half = form.width * 0.5;
-    const double past = EndOf(type, form);
     std::vector<Vec3> out;
-    for (const auto& [along, beside] : {std::pair{-past, -half}, std::pair{line->length + past, -half}, std::pair{line->length + past, half}, std::pair{-past, half}}) {
+    for (const auto& [along, beside] : {std::pair{0.0, -half}, std::pair{line->length, -half}, std::pair{line->length, half}, std::pair{0.0, half}}) {
         const Point2 p = line->At(along, beside);
         out.push_back({p.x, p.y, 0.0});
     }
@@ -373,6 +369,38 @@ double BottomOf(IfcElementType type, const PartForm& form) {
     return StandsOnLine(type) ? form.line.front().z : form.line.front().z - form.height * 0.5;
 }
 
+namespace {
+
+/// The part of a duct or a pipe between its fittings. Its line goes on to the middle of the joints.
+void ApplyRun(IfcElement& element, const std::array<double, 2>& trims) {
+    PartForm& form = *element.form;
+    PartForm seen = form;
+    const auto axes = AxesOf(form);
+    const double scale = std::min(1.0, 0.95 * axes.length / std::max(trims[0] + trims[1], 1e-9)); // Something stays to click on.
+    for (const std::size_t end : {0U, 1U}) {
+        const double by = trims[end] * scale * (end == 0 ? 1.0 : -1.0);
+        auto& p = seen.line[end];
+        p = {p.x + axes.along.x * by, p.y + axes.along.y * by, p.z + axes.along.z * by};
+    }
+    form.footprint.clear();
+    if (IsLevel(seen)) {
+        form.footprint = {StraightFootprint(seen)};
+    }
+    if (IsRound(element.type, form)) {
+        PutMesh(element, RodShape(seen.line, form.width * 0.5, 0.0, kPipeSides));
+    } else if (IsLevel(seen) && BoxOf(LoopsOf(form.footprint), 0.0, 1.0)) {
+        const double bottom = BottomOf(element.type, seen);
+        PutBox(element, *BoxOf(LoopsOf(form.footprint), bottom, bottom + form.height));
+    } else if (IsLevel(seen)) {
+        PutMesh(element, PrismOf(LoopsOf(form.footprint), BottomOf(element.type, seen), BottomOf(element.type, seen) + form.height));
+    } else {
+        PutMesh(element, SlopedBox(seen));
+    }
+    form.box = element.bounds;
+}
+
+} // namespace
+
 void ApplyForm(IfcElement& element, const WallCuts& cuts) {
     if (!element.form) {
         return;
@@ -382,10 +410,14 @@ void ApplyForm(IfcElement& element, const WallCuts& cuts) {
         form.section = {};
         form.turn = 0.0;
     }
+    if (IsServiceRun(element)) {
+        ApplyRun(element, cuts.trims);
+        return;
+    }
     if (auto mesh = SpecialShape(element.type, form)) {
         form.footprint.clear();
         if (element.type == IfcElementType::CurtainWall) {
-            form.footprint = {StraightFootprint(element.type, form)}; // Rooms end at it.
+            form.footprint = {StraightFootprint(form)}; // Rooms end at it.
         }
         PutMesh(element, std::move(*mesh));
         form.box = element.bounds;
@@ -397,11 +429,9 @@ void ApplyForm(IfcElement& element, const WallCuts& cuts) {
         const Vec3& a = form.line.front();
         const Vec3& b = form.line.back();
         if (!PlanLineOf(form)) {
-            const double past = EndOf(element.type, form);
-            PutBox(element, {{a.x - form.height * 0.5, a.y - form.width * 0.5, std::min(a.z, b.z) - past},
-                             {a.x + form.height * 0.5, a.y + form.width * 0.5, std::max(a.z, b.z) + past}});
+            PutBox(element, {{a.x - form.height * 0.5, a.y - form.width * 0.5, std::min(a.z, b.z)}, {a.x + form.height * 0.5, a.y + form.width * 0.5, std::max(a.z, b.z)}});
         } else {
-            PutMesh(element, SlopedBox(form, EndOf(element.type, form)));
+            PutMesh(element, SlopedBox(form));
         }
         form.box = element.bounds;
         return;

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-/// Reinforcement and bolted joints. The part that they belong to keeps what was asked for as a property, and the bars, plates
+/// Reinforcement, bolted joints, and the bends and branches of ducts and pipes. The part that they belong to keeps what was asked for as a property, and the bars, plates
 /// and bolts are made again whenever that part changes. See UpdateShapes in part_form.hpp.
 namespace spark3d::bim {
 
@@ -56,7 +56,7 @@ struct BoltStrength {
 };
 [[nodiscard]] BoltStrength StrengthOf(const SteelJoint& joint);
 
-/// True for a bar, a plate or a bolt that is made this way
+/// True for a bar, a plate, a bolt or a bend that is made this way
 [[nodiscard]] bool IsDetail(const IfcElement& part);
 
 /// Makes the bars, plates and bolts that go with their parts now.

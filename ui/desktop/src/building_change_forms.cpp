@@ -2,6 +2,7 @@
 #include "building_forms.hpp"
 
 #include "building_clicks.hpp"
+#include "building_device_fields.hpp"
 #include "building_fields.hpp"
 #include "building_section_fields.hpp"
 #include "building_shape_fields.hpp"
@@ -74,12 +75,15 @@ Change RunFields(ParameterDialog& panel, const bim::IfcElement& part, const bim:
     panel.SetShown(toZ, !isWall);
     auto* width = panel.AddLength(QStringLiteral("width"), isWall ? tr("Thickness:") : tr("Width:"), old.width * kMm, 5.0, kFar);
     auto* height = panel.AddLength(QStringLiteral("height"), tr("Height:"), old.height * kMm, 5.0, kFar);
+    auto* round = panel.AddCheck(QStringLiteral("round"), tr("Round"), old.isRound);
+    panel.SetShown(round, part.type == IfcElementType::Duct);
     return [=, id = part.globalId](IfcDocument& made) {
         const double z = Kept(fromZ, a.z);
         auto form = old;
+        form.isRound = round->isChecked();
         form.line = {{Kept(from.x, a.x), Kept(from.y, a.y), z}, {Kept(to.x, b.x), Kept(to.y, b.y), isWall ? z : Kept(toZ, b.z)}};
         form.width = Kept(width, old.width);
-        form.height = Kept(height, old.height);
+        form.height = form.isRound ? form.width : Kept(height, old.height);
         return bim::ChangeForm(made, id, std::move(form));
     };
 }
@@ -215,6 +219,11 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     auto* phase = panel.AddChoice(QStringLiteral("phase"), Tr("Phase:"), {Tr("Existing"), Tr("New"), Tr("Demolished")});
     phase->setCurrentIndex(static_cast<int>(old->phase));
     const auto change = SizeFields(panel, building, *old);
+    std::optional<DeviceFields> device;
+    if (const auto* kind = bim::EquipmentKindOf(*old)) {
+        device.emplace(panel, *kind);
+        device->Fill(*old);
+    }
     std::optional<SwingFields> swing;
     if (old->type == IfcElementType::Door) {
         swing.emplace(panel, *old);
@@ -264,6 +273,9 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
         part.phase = static_cast<bim::BimPhase>(phase->currentIndex());
         if (swing) {
             swing->Apply(part);
+        }
+        if (device) {
+            device->Apply(part);
         }
         made.UpdateElement(part);
         auto done = top ? top->Apply(made, id) : Made::Success(id);
@@ -345,7 +357,7 @@ bool BuildingForms::AskMove(IfcDocument& building, const std::vector<std::string
     Prepare(panel);
     auto* way = panel.AddChoice(QStringLiteral("way"), Tr("What:"), {Tr("Move"), Tr("Turn")});
     WayFields by(panel, host_.view);
-    auto* joined = panel.AddCheck(QStringLiteral("joined"), Tr("Keep joined walls joined"), true);
+    auto* joined = panel.AddCheck(QStringLiteral("joined"), Tr("Keep joined parts joined"), true);
     auto* angle = panel.AddAngle(QStringLiteral("angle"), Tr("Angle, counterclockwise:"), 90.0, -360.0, 360.0);
     const auto show = [&]() {
         const bool turns = way->currentIndex() == 1;

@@ -1,6 +1,9 @@
 #include "spark3d/bim/building_edit.hpp"
 
+#include "run_joints.hpp"
+#include "service_moves.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/part_form.hpp"
 
 #include <algorithm>
@@ -246,7 +249,7 @@ bool HasEnds(const IfcElement& part) {
 
 /// The two ends of a part that has them
 std::optional<PartForm> RunOf(const IfcElement& part) {
-    auto form = HasEnds(part) ? FormOf(part) : std::nullopt;
+    auto form = HasEnds(part) && !IsDetail(part) ? FormOf(part) : std::nullopt;
     return form && form->line.size() == 2 ? form : std::nullopt;
 }
 
@@ -290,7 +293,8 @@ Result<bool> MoveEnd(IfcDocument& building, std::string_view id, std::size_t end
     const Vec3 from = form->line[end];
     IfcDocument moved = building;
     for (const auto& each : building.Elements()) {
-        auto own = each.type == part->type && each.levelGlobalId == part->levelGlobalId ? RunOf(each) : std::nullopt;
+        const bool isJoined = each.type == part->type && (each.levelGlobalId == part->levelGlobalId || IsServiceRun(each));
+        auto own = isJoined ? RunOf(each) : std::nullopt;
         if (!own) {
             continue;
         }
@@ -325,7 +329,7 @@ Result<bool> MoveJoined(IfcDocument& building, const std::vector<std::string>& i
     std::vector<Line> lines;
     for (const auto& id : ids) {
         const auto part = building.FindElement(id);
-        if (auto form = part ? RunOf(*part) : std::nullopt) {
+        if (auto form = part && !IsServiceRun(*part) ? RunOf(*part) : std::nullopt) {
             lines.push_back({part->type, part->levelGlobalId, std::move(form->line)});
         }
     }
@@ -352,6 +356,9 @@ Result<bool> MoveJoined(IfcDocument& building, const std::vector<std::string>& i
                 return done;
             }
         }
+    }
+    if (auto done = FollowServices(building, moved, ids, by); !done) {
+        return done;
     }
     building = std::move(moved);
     return Result<bool>::Success(true);

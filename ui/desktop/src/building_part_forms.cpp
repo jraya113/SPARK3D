@@ -12,6 +12,7 @@
 #include "spark3d/bim/roofs.hpp"
 #include "spark3d/bim/rooms.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QSpinBox>
@@ -384,6 +385,8 @@ bool BuildingForms::AskDuct(IfcDocument& building, const std::string& level, std
     const PlaceFields from(panel, QStringLiteral("from"), Tr("From X:"), Tr("From Y:"), {});
     const PlaceFields to(panel, QStringLiteral("to"), Tr("To X:"), Tr("To Y:"), {5.0, 0.0, 0.0});
     auto* above = panel.AddLength(QStringLiteral("above"), Tr("Middle above the floor:"), 2500.0, -kFar, kFar);
+    auto* slope = panel.AddNumber(QStringLiteral("slope"), Tr("Falls by:"), QStringLiteral(" %"), 0.0, -100.0, 100.0, 2);
+    auto* round = panel.AddCheck(QStringLiteral("round"), Tr("Round"), false);
     TypeFields types(panel, building, Tr("By size and material"));
     auto* width = panel.AddLength(QStringLiteral("width"), Tr("Width:"), 400.0, 5.0, 10000.0);
     auto* height = panel.AddLength(QStringLiteral("height"), Tr("Height:"), 250.0, 5.0, 10000.0);
@@ -395,6 +398,15 @@ bool BuildingForms::AskDuct(IfcDocument& building, const std::string& level, std
         types.SetKind(index == 0 ? IfcElementType::Duct : IfcElementType::Pipe);
     });
     HideWithType(panel, types, IfcElementType::Duct, {width, height, material});
+    const auto show = [&]() { // Pipes are always round.
+        const bool isRound = round->isChecked() || kind->currentIndex() == 1;
+        panel.SetShown(round, kind->currentIndex() == 0);
+        panel.SetShown(height, !isRound && !types.IsChosen());
+        panel.SetLabel(width, isRound ? Tr("Diameter:") : Tr("Width:"));
+    };
+    QObject::connect(kind, &QComboBox::currentIndexChanged, &panel, show);
+    QObject::connect(types.Box(), &QComboBox::currentIndexChanged, &panel, show);
+    QObject::connect(round, &QCheckBox::toggled, &panel, show);
     way.OnChoice(panel, [&]() {
         panel.SetShown(next, way.IsClicked());
         from.SetShown(panel, way.IsTyped());
@@ -407,10 +419,14 @@ bool BuildingForms::AskDuct(IfcDocument& building, const std::string& level, std
         auto last = NothingClicked();
         std::vector<std::string> ids;
         for (auto line : way.IsClicked() ? clicks.Lines() : std::vector<std::vector<Vec3>>{{from.At(), to.At()}}) {
-            for (auto& point : line) {
-                point.z = z;
+            double way = 0.0;
+            for (std::size_t i = 0; i < line.size(); ++i) {
+                way += i == 0 ? 0.0 : std::hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y);
+                line[i].z = z - way * slope->value() / 100.0;
             }
-            const auto run = BimAuthoring::AddMepRun(made, bim::NewPartId(made, type), on.Id(), type, line, types.Width(Meters(width)), types.Height(Meters(height)), types.Material(TextOf(material)));
+            const bool isRound = type == IfcElementType::Pipe || round->isChecked();
+            const double across = types.Width(Meters(width));
+            const auto run = BimAuthoring::AddMepRun(made, bim::NewPartId(made, type), on.Id(), type, line, across, isRound ? across : types.Height(Meters(height)), types.Material(TextOf(material)), {}, isRound);
             if (!run || run.value.empty()) {
                 return Made::Failure(run.error);
             }

@@ -3,6 +3,7 @@
 #include "ifc_quantities.hpp"
 #include "ifc_text.hpp"
 #include "ifc_values.hpp"
+#include "run_joints.hpp"
 #include "spark3d/bim/building_text.hpp"
 #include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
@@ -533,9 +534,10 @@ private:
         }
         const char* kind = "SweptSolid";
         std::vector<int> items;
-        if (element.type == IfcElementType::Rebar && element.form) {
+        const bool isPipe = IsServiceRun(element) && IsRound(element.type, *element.form);
+        if ((element.type == IfcElementType::Rebar && element.form) || isPipe) {
             std::vector<int> points;
-            for (const auto& p : element.form->line) {
+            for (const auto& p : isPipe ? DrawnLine(element) : element.form->line) {
                 points.push_back(Point({p.x - box.min.x, p.y - box.min.y, p.z - box.min.z}));
             }
             const int line = Add("IFCPOLYLINE", Refs(points));

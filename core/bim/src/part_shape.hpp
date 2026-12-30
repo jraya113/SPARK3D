@@ -3,6 +3,7 @@
 #include "polygon.hpp"
 #include "spark3d/bim/bim_types.hpp"
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -30,11 +31,8 @@ struct PlanLine {
 /// Walls, doors and windows stand on their line. Beams, ducts and pipes have it in their middle.
 [[nodiscard]] bool StandsOnLine(IfcElementType type) noexcept;
 
-/// How far a run goes on past the ends of its line: ducts and pipes do by half their width, to fill their corners.
-[[nodiscard]] double EndOf(IfcElementType type, const PartForm& form) noexcept;
-
 /// The area under a level run without joints
-[[nodiscard]] std::vector<Vec3> StraightFootprint(IfcElementType type, const PartForm& form);
+[[nodiscard]] std::vector<Vec3> StraightFootprint(const PartForm& form);
 
 /// The bottom of an upright part
 [[nodiscard]] double BottomOf(IfcElementType type, const PartForm& form);
@@ -47,11 +45,13 @@ struct WallHole {
     double top = 0.0;
 };
 
-/// What a wall has that its form does not say
+/// What a part has that its form does not say
 struct WallCuts {
     std::vector<WallHole> holes;
     /// Its upper edge under a roof: how far along its line (x), and the height there (y). Empty when it goes straight up.
     std::vector<Point2> top;
+    /// Ducts and pipes: how much shorter they are at their start and their end, where a bend or a branch begins
+    std::array<double, 2> trims{};
 };
 
 /// Gives the element the bounds and the shape that go with its form and its footprint. A box gets no shape of its own.

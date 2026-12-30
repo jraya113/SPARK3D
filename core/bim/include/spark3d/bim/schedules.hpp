@@ -15,7 +15,10 @@ enum class ScheduleKind { Parts, // By kind, level and material
                           Materials,
                           Types,
                           Steel, // Beams, columns, plates and bolts
-                          Bars }; // Reinforcement
+                          Bars,  // Reinforcement
+                          Runs,  // Ducts and pipes with their bends and branches
+                          Equipment,
+                          Circuits };
 
 struct ScheduleColumn {
     enum class Field { None, // Cannot be changed
@@ -27,7 +30,7 @@ struct ScheduleColumn {
                        Sill,
                        Cost };
     std::string name; // In English
-    std::string unit; // "m3", "m2", "m", "kg" or nothing
+    std::string unit; // Such as "m3", "kg" or nothing
     Field field = Field::None;
 };
 

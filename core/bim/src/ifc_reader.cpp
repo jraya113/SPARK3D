@@ -4,11 +4,13 @@
 #include "ifc_text.hpp"
 #include "ifc_values.hpp"
 #include "mesh_cut.hpp"
+#include "run_joints.hpp"
 #include "special_shapes.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/steel_sections.hpp"
 #include "spark3d/bim/plain_text.hpp"
@@ -144,11 +146,18 @@ private:
         }
         const auto read = elements;
         UpdateShapes(document_);
-        const auto apart = [](const Vec3& a, const Vec3& b) { return std::max({std::abs(a.x - b.x), std::abs(a.y - b.y), std::abs(a.z - b.z)}) > 0.001; };
+        const auto apart = [](const Vec3& a, const Vec3& b, double most) { return std::max({std::abs(a.x - b.x), std::abs(a.y - b.y), std::abs(a.z - b.z)}) > most; };
         bool isChanged = false;
-        for (std::size_t i = 0; i < read.size(); ++i) {
-            auto& each = document_.EditElements()[i];
-            if (each.form && (apart(each.bounds.min, read[i].bounds.min) || apart(each.bounds.max, read[i].bounds.max))) {
+        for (std::size_t i = 0, next = 0; i < read.size(); ++i) {
+            if (IsDetail(read[i])) { // Made anew
+                continue;
+            }
+            while (IsDetail(document_.Elements()[next])) {
+                ++next;
+            }
+            auto& each = document_.EditElements()[next++];
+            const double most = IsServiceRun(each) ? 0.001 + each.form->width * 0.02 : 0.001; // Round ones have more or fewer corners.
+            if (each.form && (apart(each.bounds.min, read[i].bounds.min, most) || apart(each.bounds.max, read[i].bounds.max, most))) {
                 each = read[i];
                 each.form.reset();
                 isChanged = true;

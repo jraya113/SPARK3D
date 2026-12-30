@@ -93,7 +93,8 @@ public:
         double widthOrDiaM = 0.30,
         double heightM = 0.30,
         const std::string& material = "Galvanized Steel",
-        const std::string& name = {});
+        const std::string& name = {},
+        bool isRound = false); // Pipes always are.
 
     static Result<std::string> AddRoomSpace(
         IfcDocument& doc,

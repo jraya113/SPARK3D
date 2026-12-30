@@ -208,7 +208,8 @@ Result<std::vector<std::string>> BimAuthoring::AddMepRun(
     double widthOrDiaM,
     double heightM,
     const std::string& material,
-    const std::string& name) {
+    const std::string& name,
+    bool isRound) {
     if (type != IfcElementType::Duct && type != IfcElementType::Pipe) {
         return Result<std::vector<std::string>>::Failure("MEP run type must be Duct or Pipe.");
     }
@@ -234,7 +235,9 @@ Result<std::vector<std::string>> BimAuthoring::AddMepRun(
                            type, IfcDiscipline::MEP, levelGlobalId, "", material,
                            TypeFor(doc, type, material, widthOrDiaM, heightM),
                            BimPhase::NewConstruction, {}, {}};
-        SetForm(segment, RunForm(a, b, widthOrDiaM, heightM));
+        auto form = RunForm(a, b, widthOrDiaM, heightM);
+        form.isRound = isRound && type == IfcElementType::Duct;
+        SetForm(segment, std::move(form));
         doc.AddElement(segment);
         ids.push_back(segId);
     }

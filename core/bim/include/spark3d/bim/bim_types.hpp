@@ -167,6 +167,7 @@ struct PartForm {
     double across = 0.0; // Railings: from post to post at most. Glass walls: width of a pane at most
     double up = 0.0;     // Railings: from bar to bar at most, 0 without bars. Glass walls: height of a pane at most
     SteelSection section{}; // Beams and columns: not turned. Goes away when the part gets other sizes by hand.
+    bool isRound = false;   // Ducts. Pipes are round without it.
     double turn = 0.0;      // Of the section around the line, in degrees counterclockwise
     /// Made from the rest: what the part covers seen from above, with its joints to other walls. Empty when it does not
     /// stand upright, such as a duct that rises.

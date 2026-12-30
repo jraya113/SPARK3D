@@ -28,7 +28,7 @@ namespace spark3d::ui::desktop {
 namespace {
 
 constexpr std::array kKinds{bim::ScheduleKind::Parts, bim::ScheduleKind::Openings, bim::ScheduleKind::Rooms, bim::ScheduleKind::Materials, bim::ScheduleKind::Types,
-                             bim::ScheduleKind::Steel, bim::ScheduleKind::Bars};
+                             bim::ScheduleKind::Steel, bim::ScheduleKind::Bars,     bim::ScheduleKind::Runs,  bim::ScheduleKind::Equipment, bim::ScheduleKind::Circuits};
 
 constexpr double kBlade = 3.0; // Millimeters that each cut takes away
 
@@ -101,7 +101,7 @@ void BuildingController::ShowSchedules() {
     ParameterDialog panel(tr("Schedules"), ParameterDialog::HostOr(&workspace_));
     auto* which = panel.AddChoice(QStringLiteral("schedule"), tr("List:"),
                                   {tr("Parts by material"), tr("Doors and windows"), tr("Rooms"), tr("Materials with their layers"), tr("Types"),
-                                   tr("Steel parts"), tr("Reinforcement"), tr("Cutting plan for steel and bars")});
+                                   tr("Steel parts"), tr("Reinforcement"), tr("Ducts and pipes"), tr("Equipment"), tr("Circuits"), tr("Cutting plan for steel and bars")});
     auto* stock = panel.AddLength(QStringLiteral("stockLength"), tr("Length of the bars to buy:"), 12000.0, 100.0, 100000.0);
     auto* table = AddTable(panel, "schedule", {tr("Part"), tr("Level"), tr("Material"), tr("Number"), tr("Volume"), tr("Weight")});
     auto* delegate = new ColumnDelegate(table);
