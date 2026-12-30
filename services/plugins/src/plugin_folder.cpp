@@ -57,12 +57,12 @@ kernel::Result<Plugin> OpenFolder(const fs::path& folder) {
     return ReadPlugin([&folder](const std::string& name, std::size_t most) { return ReadWhole(folder / name, most); });
 }
 
-/// Checks that the programs that the plugin names are among its files.
+/// Checks that the program for this system is among the files. That for another one can be missing, because a build on
+/// one system makes only its own.
 kernel::Result<Plugin> WithFiles(Plugin plugin) {
-    for (const auto& program : {plugin.windowsProgram, plugin.linuxProgram}) {
-        if (!program.empty() && std::none_of(plugin.files.begin(), plugin.files.end(), [&](const auto& file) { return file.name == program; })) {
-            return kernel::Result<Plugin>::Failure(program + " is missing");
-        }
+    const std::string& program = plugin.Program();
+    if (!program.empty() && std::none_of(plugin.files.begin(), plugin.files.end(), [&](const auto& file) { return file.name == program; })) {
+        return kernel::Result<Plugin>::Failure(program + " is missing, the program for this system");
     }
     return kernel::Result<Plugin>::Success(std::move(plugin));
 }

@@ -6470,7 +6470,7 @@ SPARK3D_ADDON(Plates)
 
 | Entry | Meaning |
 | --- | --- |
-| `"program": { "windows": "plates.exe", "linux": "plates" }` | The program for each system. One is enough, and `"program": "plates.py"` is the same file for both |
+| `"program": { "windows": "plates.exe", "linux": "plates" }` | The program for each system. One is enough, and SPARK3D asks only for the file of the system it runs on. `"program": "plates.py"` is the same file for both |
 | `"runs_with": "python"` | What starts the file, when it cannot start by itself. Everybody who uses the add-on needs it installed |
 | `"where": "part"` | In each command: `part`, `assembly` or `anywhere` |
 

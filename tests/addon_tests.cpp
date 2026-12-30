@@ -123,9 +123,16 @@ TEST_F(AddonFolderTest, AllFilesAreCopied) {
     ASSERT_EQ(folder.All().size(), 1u);
     EXPECT_TRUE(folder.Remove("shop"));
     EXPECT_TRUE(fs::is_empty(root / "kept"));
+}
 
-    fs::remove(root / "source" / "linux" / "shop");
-    EXPECT_NE(OpenPlugin(root / "source").error.find("linux/shop is missing"), std::string::npos);
+TEST_F(AddonFolderTest, OnlyTheProgramForThisSystemIsNeeded) {
+    const std::string own = OpenPlugin(root / "source").value.Program();
+    ASSERT_FALSE(own.empty());
+    fs::remove(root / "source" / (own == "linux/shop" ? "win/shop.exe" : "linux/shop"));
+    const auto built = OpenPlugin(root / "source");
+    EXPECT_TRUE(built) << built.error;
+    fs::remove(root / "source" / own);
+    EXPECT_NE(OpenPlugin(root / "source").error.find(own + " is missing"), std::string::npos);
 }
 
 TEST_F(AddonFolderTest, ZipFilesCanHaveFolders) {
