@@ -16,3 +16,5 @@ metku,"metku, heat values of EN 1993-1-2",MIT,https://github.com/kuisidu/metku
 agentcad,"AgentCAD materials library, values from data sheets and standards",Apache-2.0,https://github.com/n3r/AgentCAD
 solidcraft,"solidcraft material cards, values from data sheets",MIT or Apache-2.0,https://github.com/tangency-labs/solidcraft
 mendeleev,"mendeleev, table of the elements",MIT,https://github.com/lmmentel/mendeleev
+boltgrades,"Strength classes of ISO 898-1, ISO 3506-1, SAE J429 and ASTM F3125, as makers of bolts publish them",Facts from the standards,https://www.portlandbolt.com/technical/strength-requirements-by-grade
+nds,"National Design Specification for Wood Construction, design values of the American Wood Council",Facts from the standard,https://awc.org

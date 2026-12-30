@@ -39,8 +39,14 @@ enum class ProfileFamily {
     FlatBarUs,
     RoundBarUs,
     SquareBarUs,
+    TSlot, // Aluminum extrusions
+    VSlot,
+    TSlotUs,
 };
-inline constexpr int kProfileFamilies = 30;
+inline constexpr int kProfileFamilies = 33;
+[[nodiscard]] constexpr bool IsExtrusion(ProfileFamily family) {
+    return family == ProfileFamily::TSlot || family == ProfileFamily::VSlot || family == ProfileFamily::TSlotUs;
+}
 
 /// Sizes in mm. What a family has no use for is 0.
 struct ProfileSize {
@@ -51,6 +57,7 @@ struct ProfileSize {
     double flange = 0.0; // Thickness of the flanges
     double root = 0.0;   // Radius between web and flange, or the outer corner of a tube
     double toe = 0.0;    // Radius at the tips of sloped flanges
+    int layout = 0;      // How the slots of an extrusion lie. Only slot_profiles.cpp reads it
 };
 
 [[nodiscard]] std::string ProfileFamilyName(ProfileFamily family);
@@ -63,7 +70,7 @@ struct ProfileSize {
 /// The edges of the section, with u across and v up, around the middle of its width and height.
 struct ProfileOutline {
     std::vector<kernel::ProfileCurve> outer;
-    std::vector<kernel::ProfileCurve> inner; // The hollow of a tube, or empty
+    std::vector<std::vector<kernel::ProfileCurve>> inner; // Each hollow is a loop of its own
 };
 [[nodiscard]] ProfileOutline OutlineOf(ProfileFamily family, const ProfileSize& size);
 

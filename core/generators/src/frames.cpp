@@ -305,7 +305,9 @@ Members MakeFrame(const std::vector<FrameLine>& input, const FrameSpec& spec) {
 
     const auto outline = OutlineOf(spec.family, spec.size);
     std::vector<kernel::ProfileCurve> curves = outline.outer;
-    curves.insert(curves.end(), outline.inner.begin(), outline.inner.end());
+    for (const auto& hollow : outline.inner) {
+        curves.insert(curves.end(), hollow.begin(), hollow.end());
+    }
     for (auto& curve : curves) {
         for (auto& p : curve.points) {
             p = {p.u + shift.u, p.v + shift.v};

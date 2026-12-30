@@ -1,6 +1,7 @@
 #include "spark3d/generators/profiles.hpp"
 
 #include "profile_tables.hpp"
+#include "slot_profiles.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -225,11 +226,9 @@ const Sizes kFlatBarUs = tables::FlatBarUs();
 const Sizes kRoundBarUs = tables::RoundBarUs();
 const Sizes kSquareBarUs = tables::SquareBarUs();
 
+using slots::Corner;
+
 /// Draws an outline from corners, each with its own radius.
-struct Corner {
-    Vec2 at{};
-    double radius = 0.0;
-};
 std::vector<ProfileCurve> Rounded(const std::vector<Corner>& corners) {
     const auto toward = [](const Vec2& from, const Vec2& to, double distance) {
         const double length = std::hypot(to.u - from.u, to.v - from.v);
@@ -302,6 +301,9 @@ std::vector<ProfileCurve> Sloped(const ProfileSize& s, double slope, double from
 
 /// The area inside an outline that runs counter-clockwise.
 double AreaInside(const std::vector<ProfileCurve>& outline) {
+    if (outline.size() == 1) { // A circle
+        return std::numbers::pi * outline.front().radius * outline.front().radius;
+    }
     double twice = 0.0;
     const auto cross = [](const Vec2& a, const Vec2& b) { return a.u * b.v - a.v * b.u; };
     for (std::size_t i = 0; i < outline.size(); ++i) {
@@ -329,6 +331,18 @@ bool IsTube(ProfileFamily family) {
 }
 bool IsRound(ProfileFamily family) {
     return IsTube(family) || family == ProfileFamily::RoundBar || family == ProfileFamily::RoundBarUs;
+}
+
+ProfileOutline Slotted(const ProfileSize& s) {
+    const auto section = slots::SectionOf(s);
+    ProfileOutline out{Rounded(section.outer), {}};
+    for (const auto& hollow : section.hollows) {
+        out.inner.push_back(Rounded(hollow));
+    }
+    for (const auto& bore : section.bores) {
+        out.inner.push_back({{SketchCurveKind::Circle, {bore}, section.boreRadius}});
+    }
+    return out;
 }
 
 } // namespace
@@ -365,6 +379,9 @@ std::string ProfileFamilyName(ProfileFamily family) {
     case ProfileFamily::FlatBarUs: return "Flat bar (US)";
     case ProfileFamily::RoundBarUs: return "Round bar (US)";
     case ProfileFamily::SquareBarUs: return "Square bar (US)";
+    case ProfileFamily::TSlot: return "T-slot extrusion";
+    case ProfileFamily::VSlot: return "V-slot extrusion";
+    case ProfileFamily::TSlotUs: return "T-slot extrusion (US)";
     }
     return {};
 }
@@ -401,6 +418,9 @@ const std::vector<ProfileSize>& ProfileSizes(ProfileFamily family) {
     case ProfileFamily::FlatBarUs: return kFlatBarUs;
     case ProfileFamily::RoundBarUs: return kRoundBarUs;
     case ProfileFamily::SquareBarUs: return kSquareBarUs;
+    case ProfileFamily::TSlot: return slots::TSlotSizes();
+    case ProfileFamily::VSlot: return slots::VSlotSizes();
+    case ProfileFamily::TSlotUs: return slots::TSlotUsSizes();
     }
     static const Sizes none;
     return none;
@@ -469,12 +489,15 @@ ProfileOutline OutlineOf(ProfileFamily family, const ProfileSize& s) {
     case ProfileFamily::RectangularTube:
     case ProfileFamily::RectangularTubeUs:
     case ProfileFamily::SquareTubeUs:
-        return {Box(s.width, s.height, r), Box(s.width - 2.0 * t, s.height - 2.0 * t, r - t)};
+        return {Box(s.width, s.height, r), {Box(s.width - 2.0 * t, s.height - 2.0 * t, r - t)}};
     case ProfileFamily::RoundTube:
     case ProfileFamily::PipeUs:
-        return {{{SketchCurveKind::Circle, {{0, 0}}, w}}, {{SketchCurveKind::Circle, {{0, 0}}, w - t}}};
+        return {{{SketchCurveKind::Circle, {{0, 0}}, w}}, {{{SketchCurveKind::Circle, {{0, 0}}, w - t}}}};
     case ProfileFamily::RoundBarUs:
     case ProfileFamily::RoundBar: return {{{SketchCurveKind::Circle, {{0, 0}}, w}}, {}};
+    case ProfileFamily::TSlot:
+    case ProfileFamily::VSlot:
+    case ProfileFamily::TSlotUs: return Slotted(s);
     case ProfileFamily::FlatBar:
     case ProfileFamily::FlatBarUs:
     case ProfileFamily::SquareBarUs:
@@ -493,7 +516,11 @@ double SectionArea(ProfileFamily family, const ProfileSize& s) {
     }
     if (family > ProfileFamily::AngleUs) {
         const auto outline = OutlineOf(family, s);
-        return AreaInside(outline.outer) - (outline.inner.empty() ? 0.0 : AreaInside(outline.inner));
+        double area = AreaInside(outline.outer);
+        for (const auto& hollow : outline.inner) {
+            area -= AreaInside(hollow);
+        }
+        return area;
     }
     switch (family) {
     case ProfileFamily::Ipe:
