@@ -3711,9 +3711,9 @@ A left hand made from a right hand is another part to make. The model of the par
 
 #### Content Center {#fastenerButton icon=fastener}
 
-Adds a standard part from the library, metric or in inches: fasteners, pins, keys, retaining rings, O-rings, bearings, linear motion, structural steel, aluminum extrusions with their hardware, and lumber. [Custom parts](#customPartsButton) that you added are there too.
+Adds a standard part from the library, metric or in inches, such as a screw, pin, bearing, O-ring, extrusion or board.
 
-The library has 285 kinds of parts in about 7,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
+[Custom parts](#customPartsButton) that you added are there too. The library has 285 kinds of parts in about 7,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
 
 1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1. Or type a few letters of a name or a standard under **Find** and choose from the list.
 2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
