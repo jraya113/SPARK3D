@@ -5532,7 +5532,9 @@ Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DX
 
 #### Save Building As {#saveBuildingButton bim.save icon=save-building}
 
-Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, or a 3D model. The document itself is saved with [Save](#saveButton) as always.
+Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, or a 3D model.
+
+The document itself is saved with [Save](#saveButton) as always.
 
 #### Level {#levelButton bim.level icon=building-level}
 
@@ -5598,11 +5600,15 @@ Lists the material with its volume, the doors and windows, or the rooms with the
 
 #### Check {#checkBuildingButton bim.check icon=building-check}
 
-Lists faults in the model, such as doors without a wall, and doors and stairs that are too small. The sizes are compared with a few rules from the United States (ADA and IBC). Other countries have other rules.
+Lists faults in the model, such as doors without a wall, and doors and stairs that are too small.
+
+The sizes are compared with a few rules from the United States (ADA and IBC). Other countries have other rules.
 
 #### Stress {#buildingStressButton bim.stress icon=building-stress}
 
-Calculates stress and bending of the floors, columns, beams and footings with CalculiX, under their own weight, a load on the floors and a push from the side. All parts count as one block of material. The result is a first estimate.
+Calculates stress and bending of the floors, columns, beams and footings with CalculiX.
+
+The loads are their own weight, a load on the floors and a push from the side. All parts count as one block of material. The result is a first estimate.
 
 ### What the Building tab cannot do {#building-limits}
 
