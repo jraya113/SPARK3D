@@ -33,6 +33,7 @@ class BoundaryTest(unittest.TestCase):
                 ("core/io/src/a.cpp", '"qglobal.h"'), ("core/io/src/a.cpp", '"spark3d/ui/shell/a.hpp"'),
                 ("core/process/src/a.cpp", "<TopoDS_Shape.hxx>"),
                 ("core/package/src/a.cpp", "<Standard_Failure.hxx>"),
+                ("core/machining/src/a.cpp", "<gp_Pnt.hxx>"),
                 ("core/meshedit/src/a.cpp", "<Poly_Triangulation.hxx>"),
                 ("core/scan/include/a.hpp", "<Geom_Plane.hxx>"),
                 ("viewport/src/a.cpp", '"spark3d/ui/desktop/a.hpp"'),

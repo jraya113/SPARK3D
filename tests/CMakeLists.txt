@@ -495,6 +495,19 @@ if(TARGET spark3d::io)
     )
     gtest_discover_tests(spark3d_mesh_edit_tests DISCOVERY_TIMEOUT 60)
 
+    add_executable(spark3d_machining_tests
+        machining_reader_tests.cpp
+        machining_simulation_tests.cpp
+    )
+    target_link_libraries(spark3d_machining_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::machining
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_machining_tests DISCOVERY_TIMEOUT 60)
+
     add_executable(spark3d_scan_tests
         exact_scan_tests.cpp
         free_surface_tests.cpp
