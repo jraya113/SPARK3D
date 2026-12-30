@@ -328,13 +328,13 @@ Switches between the desktop layout and the touch layout. Your model and the vie
 
 See [Tablet mode](#tablet).
 
-#### Manual {#helpButton help.manual icon=help}
+#### Manual {#helpButton help.manual vaultManualButton icon=help}
 
 Opens this manual in its own window. It is part of the program and needs no internet connection.
 
 When the description of an icon is showing, the shortcut opens the manual at that command.
 
-#### About SPARK3D {#aboutButton help.about icon=about}
+#### About SPARK3D {#aboutButton help.about vaultAboutButton icon=about}
 
 Shows the version and date of SPARK3D, its license, and the open source software in it.
 
@@ -6639,7 +6639,7 @@ SPARK3D draws the items of a panel, one below the other:
 
 ## Spark Vault tab {#pdm}
 
-Spark Vault is the product data management (PDM) of SPARK3D. Earlier versions called this tab **PDM**, and vaults and servers from then keep working. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
+Spark Vault is the product data management (PDM) of SPARK3D. Earlier versions called this tab **PDM**, and vaults and servers from then keep working. It is also a [program of its own](#spark-vault-app). A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
 
 ![A vault in the Spark Vault tab. The folders of the vault are at the left and the files in the middle. The properties and a preview of the selected file are below them.](images/pdm-tab.png)
 
@@ -7215,6 +7215,55 @@ Opens the other commands of the vault in Tablet mode, such as Release, Get Versi
 #### Back to Model {#pdmTouchClose icon=home-view}
 
 Closes the vault in Tablet mode and shows the model again. You stay connected.
+
+### Spark Vault as a program of its own {#spark-vault-app}
+
+Spark Vault is also a program of its own, for people who work with files from a vault without SPARK3D open. It opens each file in SPARK3D or in Instructor, the program for work instructions.
+
+It has the same commands and works with the same vaults as the **Spark Vault** tab, which stays in SPARK3D. On one computer both use the same connection and the same folder with copies. A file that you check out in one of them is checked out in the other too.
+
+**Install it:** it has a download of its own.
+
+- **Windows:** open the file that starts with `Spark-Vault` and ends in `-setup.exe`. It needs no administrator rights.
+- **Linux:** open the `.deb` file that starts with `Spark-Vault`, then start Spark Vault from the menu.
+- **Android:** open the `.apk` file that starts with `Spark-Vault`. SPARK3D has to be on the device too, because it shows the files.
+
+**Open a file:**
+
+1. Click [Connect](#pdmConnectButton). Next time, Spark Vault connects by itself.
+2. To change a file, select it and click [Check Out](#pdmCheckOutButton).
+3. Double-click the file, or click [Open](#pdmOpenButton). Work instructions (`.winst`) open in Instructor and all others in SPARK3D. If only one of the two programs is installed, models open in that one.
+4. Save the file there and close it. Then click [Check In](#pdmCheckInButton) in Spark Vault.
+
+**Save and close first:** Spark Vault cannot see changes that are not saved yet in the window of another program. A file that you opened without checking it out is read-only, so save changes to it under another name.
+
+**If a program is not found:** Spark Vault asks where it is and remembers the answer. The **View** tab changes it later.
+
+**On a tablet:** a part that you checked out can be changed in SPARK3D and saved, and then checked in here. An assembly goes to SPARK3D as a copy with all its parts, to look at. To change it, use the vault [inside SPARK3D](#pdm-tablet). **On a phone,** you can find and look at files, but not change them. There is no Android app of Instructor yet.
+
+#### Open in SPARK3D {#openInSpark3dButton icon=part}
+
+Gets the selected file with its parts from the vault and opens it in SPARK3D.
+
+SPARK3D opens parts, assemblies, drawings, presentations and models of other programs, such as STEP. Each file opens in a new window.
+
+#### Open in Instructor {#openInInstructorButton icon=presentation}
+
+Gets the selected file with its parts from the vault and opens it in Instructor.
+
+Instructor makes work instructions. It opens its own files (`.winst`), and parts, assemblies, presentations, STEP, IGES and BREP files. It does not open drawings.
+
+#### Where SPARK3D is {#chooseSpark3dButton icon=part}
+
+Sets which SPARK3D on this computer opens the files of the vault.
+
+You need this only when Spark Vault does not find it, or to use another version.
+
+#### Where Instructor is {#chooseInstructorButton icon=presentation}
+
+Sets which Instructor on this computer opens the files of the vault.
+
+You need this only when Spark Vault does not find it, for example because Instructor was unpacked into a folder and not installed.
 
 ## Files {#files}
 

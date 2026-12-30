@@ -51,7 +51,7 @@ class BoundaryTest(unittest.TestCase):
                 ("core/io/CMakeLists.txt", "Qt6::Core"), ("core/CMakeLists.txt", "find_package(Qt6 REQUIRED)"),
                 ("core/scan/CMakeLists.txt", "TKernel"), ("ui/desktop/CMakeLists.txt", "TKBRep"),
                 ("viewport/CMakeLists.txt", "spark3d::ui_icons"), ("viewport/render/CMakeLists.txt", "VTK::CommonCore"),
-                ("ui/phone/CMakeLists.txt", "spark3d::ui_desktop"), ("services/mcp/CMakeLists.txt", "Qt6::Network")):
+                ("ui/phone/CMakeLists.txt", "spark3d::ui_desktop"), ("ui/tablet/CMakeLists.txt", "spark3d::ui_widgets"), ("services/mcp/CMakeLists.txt", "Qt6::Network")):
             with self.subTest(name=name, line=line):
                 self.assertEqual(len(self.problems(name, line + "\n")), 1)
 

@@ -1,0 +1,296 @@
+// The program Spark Vault together with a real server on this computer.
+#include "programs.hpp"
+#include "settings.hpp"
+#include "spark3d/io/file_formats.hpp"
+#include "spark3d/services/pdm/vault.hpp"
+#include "spark3d/services/pdm/vault_server.hpp"
+#include "spark3d/ui/help/manual.hpp"
+#include "vault_window.hpp"
+
+#include <gtest/gtest.h>
+
+#include <QApplication>
+#include <QCryptographicHash>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSettings>
+#include <QStatusBar>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTextBrowser>
+#include <QTimer>
+#include <QToolButton>
+
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <utility>
+#include <vector>
+
+namespace {
+
+namespace pdm = spark3d::services::pdm;
+namespace fs = std::filesystem;
+using namespace spark3d::ui::vault_app;
+using Programs = std::vector<Program>;
+
+void Write(const QString& path, const QByteArray& text, bool program = false) {
+    QDir().mkpath(QFileInfo(path).path());
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly)) << path.toStdString();
+    file.write(text);
+    file.close();
+    if (program) {
+        file.setPermissions(file.permissions() | QFileDevice::ExeOwner | QFileDevice::ExeUser);
+    }
+}
+
+TEST(VaultProgramsTest, EachFileOpensInTheProgramThatItBelongsTo) {
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.winst")), Programs{Program::Instructor});
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.WINST")), Programs{Program::Instructor});
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.SPARK")), (Programs{Program::Spark3d, Program::Instructor}));
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.SPARKP")), (Programs{Program::Spark3d, Program::Instructor}));
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.SPARKD")), Programs{Program::Spark3d}); // Instructor refuses drawings.
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.step")), (Programs{Program::Spark3d, Program::Instructor}));
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.stl")), Programs{Program::Spark3d});
+    for (const auto* other : {"setup.exe", "run.bat", "notes.pdf", "README", "Pump.SPARK.exe"}) {
+        EXPECT_TRUE(ProgramsFor(QString::fromLatin1(other)).empty()) << other;
+    }
+    for (const auto& format : spark3d::io::FileFormats()) {
+        for (const auto ending : format.endings) {
+            const auto programs = ProgramsFor(QStringLiteral("Part.") + QString::fromUtf8(ending.data(), static_cast<qsizetype>(ending.size())));
+            ASSERT_FALSE(programs.empty()) << ending;
+            EXPECT_EQ(programs.front(), Program::Spark3d) << ending;
+        }
+    }
+}
+
+TEST(VaultProgramsTest, ReadsTheCommandOfAFileType) {
+    EXPECT_EQ(ProgramInCommand(QStringLiteral(R"("C:\My Programs\SPARK3D.exe" "%1")")), QStringLiteral(R"(C:\My Programs\SPARK3D.exe)"));
+    EXPECT_EQ(ProgramInCommand(QStringLiteral(R"(C:\SPARK3D.exe %1)")), QStringLiteral(R"(C:\SPARK3D.exe)"));
+    EXPECT_TRUE(ProgramInCommand({}).isEmpty());
+    EXPECT_TRUE(ProgramInCommand(QStringLiteral("\"broken")).isEmpty());
+}
+
+/// The file manager, which must open no real window here.
+class Folders final : public QTextBrowser {
+public:
+    Folders() { QDesktopServices::setUrlHandler(QStringLiteral("file"), this, "setSource"); }
+    ~Folders() override { QDesktopServices::unsetUrlHandler(QStringLiteral("file")); }
+    QUrl shown;
+
+protected:
+    void doSetSource(const QUrl& place, QTextDocument::ResourceType) override { shown = place; }
+};
+
+class VaultAppTest : public testing::Test {
+protected:
+    VaultAppTest() {
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, In("settings"));
+        spark3d::ui::desktop::Settings().clear();
+        const fs::path place(In("server vault").toStdU16String());
+        pdm::Vault::Create(place, "Workshop", "ada", "correct horse");
+        server = std::make_unique<pdm::VaultServer>(place);
+        server->Listen(0, false);
+        window = std::make_unique<VaultWindow>([this](const QString& program, const QString& file) {
+            started.emplace_back(program, file);
+            return starts;
+        });
+        window->show();
+    }
+
+    QString In(const char* name) const { return folder.filePath(QString::fromLatin1(name)); }
+    QToolButton* Button(const char* name) { return window->findChild<QToolButton*>(QString::fromLatin1(name)); }
+    QString Error() {
+        const auto* label = window->findChild<QLabel*>(QStringLiteral("errorLabel"));
+        return label->isHidden() ? QString() : label->text();
+    }
+    void Settle() { ASSERT_TRUE(QTest::qWaitFor([this]() { return window->Page().IsIdle(); }, 20000)) << Error().toStdString(); }
+
+    /// Hands the dialog with this name to `use` once it is open.
+    void Next(const char* name, std::function<void(QDialog&)> use, int tries = 1000) {
+        QTimer::singleShot(10, window.get(), [this, name, use = std::move(use), tries]() {
+            auto* open = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if (open && open->objectName() == QLatin1String(name)) {
+                use(*open);
+            } else if (tries > 0) {
+                Next(name, use, tries - 1);
+            } else {
+                ADD_FAILURE() << name << " did not open. " << Error().toStdString();
+            }
+        });
+    }
+
+    void Connect() {
+        Next("pdmConnectDialog", [this](QDialog& dialog) {
+            const auto type = [&dialog](const char* field, const QString& text) { dialog.findChild<QLineEdit*>(QLatin1String(field))->setText(text); };
+            type("pdmServer", QStringLiteral("127.0.0.1:%1").arg(server->Port()));
+            type("pdmUser", QStringLiteral("ada"));
+            type("pdmPassword", QStringLiteral("correct horse"));
+            type("pdmFolder", In("copies"));
+            Next("pdmFingerprint", [](QDialog& box) { dynamic_cast<QMessageBox&>(box).button(QMessageBox::Yes)->click(); });
+            dialog.accept();
+        });
+        Button("pdmConnectButton")->click();
+        ASSERT_TRUE(QTest::qWaitFor([this]() { return window->Page().IsConnected() && window->Page().IsIdle(); }, 20000)) << Error().toStdString();
+    }
+
+    /// Puts files into the vault, as someone on another computer does.
+    void Fill(const std::vector<QString>& names) {
+        pdm::Commit commit;
+        for (const auto& name : names) {
+            const QByteArray text = "contents of " + name.toUtf8();
+            pdm::CommitItem item;
+            item.path = name.toStdString();
+            item.content = QCryptographicHash::hash(text, QCryptographicHash::Sha256).toHex().toStdString();
+            const fs::path upload = server->Files().IncomingFolder() / "upload";
+            Write(QString::fromStdU16String(upload.u16string()), text);
+            server->Files().AcceptContent(upload, item.content);
+            commit.items.push_back(std::move(item));
+        }
+        static_cast<void>(server->Files().CommitFiles({"ada", pdm::Role::Administrator}, commit));
+    }
+
+    void Select(const char* name) {
+        auto* table = window->findChild<QTableWidget*>(QStringLiteral("pdmTable"));
+        const auto found = table->findItems(QString::fromLatin1(name), Qt::MatchExactly);
+        ASSERT_FALSE(found.isEmpty()) << name;
+        table->selectRow(found.front()->row());
+        Settle();
+    }
+    /// Makes a program that is only a file, and lets the window find it.
+    QString Install(Program program) {
+        const QString path = In("programs/") + FileNamesOf(program).front();
+        Write(path, "a program", true);
+        RememberProgram(program, path);
+        return path;
+    }
+
+    QTemporaryDir folder;
+    std::unique_ptr<pdm::VaultServer> server;
+    std::vector<std::pair<QString, QString>> started;
+    bool starts = true;
+    std::unique_ptr<VaultWindow> window;
+};
+
+TEST_F(VaultAppTest, HasOnlyCommandsThatNeedNoOpenDocument) {
+    for (const auto* name : {"pdmAddDocumentButton", "pdmPlaceButton", "pdmShareViewButton"}) {
+        EXPECT_EQ(Button(name), nullptr) << name;
+    }
+    ASSERT_NE(Button("pdmCheckOutButton"), nullptr);
+    EXPECT_TRUE(Button("pdmConnectButton")->isEnabled());
+    EXPECT_FALSE(Button("pdmOpenButton")->isEnabled());
+    EXPECT_FALSE(Button("openInInstructorButton")->isEnabled());
+}
+
+TEST_F(VaultAppTest, EveryButtonIsDescribed) {
+    int buttons = 0;
+    for (const auto* button : window->findChildren<QToolButton*>()) {
+        if (!button->icon().isNull() && !button->objectName().isEmpty() && button->metaObject() == &QToolButton::staticMetaObject) { // Folded panels have no name.
+            EXPECT_NE(spark3d::ui::help::Manual::Instance().Find(button->objectName()), nullptr)
+                << button->objectName().toStdString() << " / " << button->text().toStdString();
+            ++buttons;
+        }
+    }
+    EXPECT_GT(buttons, 30);
+    EXPECT_NE(spark3d::ui::help::Manual::Instance().Find(QStringLiteral("spark-vault-app")), nullptr);
+}
+
+TEST_F(VaultAppTest, OpensFilesInBothPrograms) {
+    Fill({QStringLiteral("Pump.SPARK"), QStringLiteral("Pump.winst"), QStringLiteral("Pump.stl")});
+    Connect();
+    const QString spark3d = Install(Program::Spark3d);
+    const QString instructor = Install(Program::Instructor);
+    const auto copy = [this](const char* name) { return In("copies/Workshop/") + QString::fromLatin1(name); };
+    const auto run = [this](const char* button) {
+        started.clear();
+        Button(button)->click();
+        Settle();
+    };
+    Select("Pump.SPARK");
+    run("pdmOpenButton");
+    EXPECT_EQ(started, (decltype(started){{spark3d, copy("Pump.SPARK")}})) << Error().toStdString();
+    EXPECT_TRUE(QFile::exists(copy("Pump.SPARK")));
+    run("openInInstructorButton");
+    EXPECT_EQ(started, (decltype(started){{instructor, copy("Pump.SPARK")}}));
+
+    Select("Pump.winst");
+    run("pdmOpenButton");
+    EXPECT_EQ(started, (decltype(started){{instructor, copy("Pump.winst")}}));
+    run("openInSpark3dButton");
+    EXPECT_TRUE(started.empty());
+    EXPECT_EQ(Error(), QStringLiteral("SPARK3D cannot open Pump.winst."));
+
+    Select("Pump.stl");
+    run("openInInstructorButton");
+    EXPECT_TRUE(started.empty());
+    starts = false;
+    run("pdmOpenButton");
+    EXPECT_TRUE(Error().startsWith(QStringLiteral("SPARK3D did not start"))) << Error().toStdString();
+}
+
+TEST_F(VaultAppTest, NeverStartsAnUnknownFile) {
+    Folders folders;
+    Fill({QStringLiteral("setup.exe")});
+    Connect();
+    Install(Program::Spark3d);
+    Select("setup.exe");
+    Button("pdmOpenButton")->click();
+    Settle();
+    EXPECT_TRUE(started.empty());
+    EXPECT_EQ(QFileInfo(folders.shown.toLocalFile()), QFileInfo(In("copies/Workshop")));
+    EXPECT_TRUE(window->statusBar()->currentMessage().contains(QStringLiteral("setup.exe")));
+}
+
+TEST_F(VaultAppTest, AsksWhereAMissingProgramIs) {
+    if (!FindProgram(Program::Instructor).isEmpty()) {
+        GTEST_SKIP() << "Instructor is installed here";
+    }
+    Fill({QStringLiteral("Pump.winst")});
+    Connect();
+    Select("Pump.winst");
+    Next("programMissing", [](QDialog& box) {
+        EXPECT_NE(box.findChild<QPushButton*>(QStringLiteral("findProgram")), nullptr);
+        EXPECT_TRUE(dynamic_cast<QMessageBox&>(box).text().startsWith(QStringLiteral("Instructor")));
+        box.reject();
+    });
+    Button("pdmOpenButton")->click();
+    Settle();
+    EXPECT_TRUE(started.empty());
+    const QString path = Install(Program::Instructor);
+    EXPECT_EQ(FindProgram(Program::Instructor), path);
+    QFile::remove(path); // It was uninstalled.
+    EXPECT_TRUE(FindProgram(Program::Instructor).isEmpty());
+}
+
+TEST_F(VaultAppTest, KeepsTheThemeOfSpark3d) {
+    Button("darkThemeButton")->click();
+    EXPECT_TRUE(spark3d::ui::desktop::Settings().value(QStringLiteral("darkTheme")).toBool());
+    Button("lightThemeButton")->click();
+    EXPECT_FALSE(spark3d::ui::desktop::Settings().value(QStringLiteral("darkTheme")).toBool());
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    testing::InitGoogleTest(&argc, argv);
+    if (GTEST_FLAG_GET(list_tests)) {
+        return RUN_ALL_TESTS();
+    }
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+#if defined(Q_OS_WIN)
+    // Without this folder the offscreen platform has no fonts there.
+    if (!qEnvironmentVariableIsSet("QT_QPA_FONTDIR")) {
+        qputenv("QT_QPA_FONTDIR", qgetenv("WINDIR") + "/Fonts");
+    }
+#endif
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    QApplication app(argc, argv);
+    return RUN_ALL_TESTS();
+}

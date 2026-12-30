@@ -216,9 +216,9 @@ PdmConnectDialog::PdmConnectDialog(const PdmSession::Login& last, const QString&
     otherVault_ = new QCheckBox(tr("Choose another vault, or make a new one"), this);
     otherVault_->setObjectName(QStringLiteral("pdmOtherVault"));
     form_->addRow(otherVault_);
-    driveNote_ = AddNote(*form_, tr("No server is needed. You sign in at Google in your web browser, and SPARK3D sees only the files in your Google Drive "
+    driveNote_ = AddNote(*form_, tr("No server is needed. You sign in at Google in your web browser, and this program sees only the files in your Google Drive "
                                     "that it made itself. Use the same Google account on all your devices. The user manual says how to get the client file."));
-    serverNote_ = AddNote(*form_, tr("No server yet? SPARK3D can keep a vault on this computer, for you alone or for others in your network too."));
+    serverNote_ = AddNote(*form_, tr("No server yet? This program can keep a vault on this computer, for you alone or for others in your network too."));
     setUp_ = new QPushButton(tr("Set Up a Server on This Computer..."), this);
     setUp_->setObjectName(QStringLiteral("pdmSetUp"));
     setUp_->setAutoDefault(false);
@@ -303,8 +303,8 @@ PdmSession::Login PdmConnectDialog::Entered() const {
 
 PdmCodeDialog::PdmCodeDialog(const QUrl& page, const QString& code, QWidget* parent)
     : PdmDialog("pdmCodeDialog", tr("Sign In at Google"), tr("Open Google's Page"), parent), page_(page), code_(code) {
-    AddNote(*form_, tr("1. Open Google's page here, or type %1 into the browser of any device.\n2. Give this code there, and allow SPARK3D its files. "
-                       "The code is on the clipboard too.\n3. Come back. SPARK3D goes on by itself.").arg(page.toDisplayString(QUrl::RemoveScheme).remove(QStringLiteral("//"))));
+    AddNote(*form_, tr("1. Open Google's page here, or type %1 into the browser of any device.\n2. Give this code there, and allow the program its files. "
+                       "The code is on the clipboard too.\n3. Come back. The program goes on by itself.").arg(page.toDisplayString(QUrl::RemoveScheme).remove(QStringLiteral("//"))));
     auto* shown = new QLabel(code, this);
     shown->setObjectName(QStringLiteral("pdmGoogleCode"));
     shown->setTextFormat(Qt::PlainText);
