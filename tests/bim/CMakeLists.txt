@@ -1,0 +1,47 @@
+add_executable(spark3d_bim_tests
+    bim_core_tests.cpp
+    bim_viewer_tests.cpp
+    bim_analysis_tests.cpp
+    bim_authoring_tests.cpp
+    bim_tablet_contract_tests.cpp
+    bim_bridge_tests.cpp
+    bim_drawing_tests.cpp
+    bim_engineering_tests.cpp
+    bim_revit_parity_tests.cpp
+    bim_audit_tests.cpp
+    bim_report_tests.cpp
+    bim_diff_tests.cpp
+    bim_mcp_tests.cpp
+    bim_constraints_tests.cpp
+    bim_worksets_tests.cpp
+    bim_final10_tests.cpp
+    bim_top20_tests.cpp
+    bim_next20_tests.cpp
+    bim_final20_tests.cpp
+    bim_top50_tests.cpp
+    bim_top100_tests.cpp
+    bim_batch2_100_tests.cpp
+    bim_batch3_tests.cpp
+    bim_phase1_tests.cpp
+    bim_phase2_tests.cpp
+    bim_phase3_tests.cpp
+    bim_phase4_tests.cpp
+    bim_phase5_tests.cpp
+    bim_phase7_tests.cpp
+    bim_phase8_tests.cpp
+    bim_phase9_tests.cpp
+    bim_phase13_tests.cpp
+    bim_priorities_tests.cpp
+    bim_detailing_tests.cpp
+)
+
+target_link_libraries(spark3d_bim_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::bim
+        GTest::gtest
+        GTest::gtest_main
+)
+
+include(GoogleTest)
+gtest_discover_tests(spark3d_bim_tests DISCOVERY_TIMEOUT 60)

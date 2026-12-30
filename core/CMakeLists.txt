@@ -61,3 +61,8 @@ endif()
 if(nlohmann_json_FOUND)
     add_subdirectory(electronics)
 endif()
+
+# Buildings. Needs no Open CASCADE.
+if(nlohmann_json_FOUND)
+    add_subdirectory(bim)
+endif()

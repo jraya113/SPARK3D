@@ -1265,3 +1265,7 @@ if(TARGET spark3d::pdm AND TARGET spark3d::ui_vault AND TARGET spark3d::ui_table
         PROPERTIES ${_spark3d_qml_test_properties}
     )
 endif()
+
+if(TARGET spark3d::bim)
+    add_subdirectory(bim)
+endif()
