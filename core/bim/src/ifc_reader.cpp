@@ -2,6 +2,7 @@
 #include "ifc_shapes.hpp"
 #include "spark3d/bim/element_shape.hpp"
 
+#include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/plain_text.hpp"
 
 #include <algorithm>
@@ -153,11 +154,36 @@ public:
                 ReadElement(id);
             }
         }
+        MakeForms();
         AddNotes();
         return std::move(document_);
     }
 
 private:
+    /// Makes the shapes from the lines and outlines that SPARK3D wrote. Another program may have moved or changed a part
+    /// since then without knowing them, and then the shape in the file counts.
+    void MakeForms() {
+        const auto& elements = document_.Elements();
+        if (std::none_of(elements.begin(), elements.end(), [](const auto& each) { return each.form.has_value(); })) {
+            return;
+        }
+        const auto read = elements;
+        UpdateShapes(document_);
+        const auto apart = [](const Vec3& a, const Vec3& b) { return std::max({std::abs(a.x - b.x), std::abs(a.y - b.y), std::abs(a.z - b.z)}) > 0.001; };
+        bool isChanged = false;
+        for (std::size_t i = 0; i < read.size(); ++i) {
+            auto& each = document_.EditElements()[i];
+            if (each.form && (apart(each.bounds.min, read[i].bounds.min) || apart(each.bounds.max, read[i].bounds.max))) {
+                each = read[i];
+                each.form.reset();
+                isChanged = true;
+            }
+        }
+        if (isChanged) {
+            UpdateShapes(document_);
+        }
+    }
+
     // --- Project, units and relations ---
 
     void ReadProject() {
@@ -508,6 +534,10 @@ private:
             element.materialName = own.contains("Material") ? Take(own, "Material") : MaterialOf(type);
         }
         PutShape(id, own, IdAt(values, 5), element);
+        element.form = FormFrom(own);
+        if (element.form) {
+            element.form->box = element.bounds;
+        }
         document_.AddElement(element);
     }
 

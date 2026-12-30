@@ -2,7 +2,7 @@
 
 #include "default_types.hpp"
 #include "spark3d/bim/building_edit.hpp"
-#include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_form.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,31 +12,17 @@ namespace spark3d::bim {
 
 namespace {
 
-/// Gives a wall or a beam that is not along X or Y the shape of a box around its line. Its bounds had only
-/// the longer of the two directions before.
-void SlantAlong(IfcElement& element, const Vec3& start, const Vec3& end, double width) {
-    const double dx = end.x - start.x;
-    const double dy = end.y - start.y;
-    if (std::min(std::abs(dx), std::abs(dy)) < 1e-6) {
-        return;
-    }
-    const double half = width * 0.5 / std::hypot(dx, dy);
-    const double low = element.bounds.min.z;
-    const double high = element.bounds.max.z;
-    ElementMesh mesh;
-    for (const double z : {low, high}) {
-        mesh.points.push_back({start.x + dy * half, start.y - dx * half, z});
-        mesh.points.push_back({end.x + dy * half, end.y - dx * half, z});
-        mesh.points.push_back({end.x - dy * half, end.y + dx * half, z});
-        mesh.points.push_back({start.x - dy * half, start.y + dx * half, z});
-    }
-    mesh.triangles = {{0, 2, 1}, {0, 3, 2}, {4, 5, 6}, {4, 6, 7}};
-    for (std::uint32_t i = 0; i < 4; ++i) {
-        const std::uint32_t next = (i + 1) % 4;
-        mesh.triangles.push_back({i, next, next + 4});
-        mesh.triangles.push_back({i, next + 4, i + 4});
-    }
-    SetShape(element, std::move(mesh));
+/// One meter along the line of a wall
+Vec3 WayOf(const PartForm& form) {
+    const double dx = form.line[1].x - form.line[0].x;
+    const double dy = form.line[1].y - form.line[0].y;
+    const double length = std::max(std::hypot(dx, dy), 1e-9);
+    return {dx / length, dy / length, 0.0};
+}
+
+bool IsAlongAxis(const PartForm& form) {
+    const Vec3 way = WayOf(form);
+    return std::min(std::abs(way.x), std::abs(way.y)) < 1e-6;
 }
 
 } // namespace
@@ -58,26 +44,13 @@ Result<std::string> BimAuthoring::AddWallBetween(
     if (thicknessM <= 0.01 || heightM <= 0.1) {
         return Result<std::string>::Failure("Wall thickness and height must be positive.");
     }
-    const double dx = std::abs(endXY.x - startXY.x);
-    const double dy = std::abs(endXY.y - startXY.y);
-    if (dx < 0.05 && dy < 0.05) {
+    if (std::hypot(endXY.x - startXY.x, endXY.y - startXY.y) < 0.05) {
         return Result<std::string>::Failure("Wall length must be at least 0.05 m.");
     }
-
-    Aabb3 bb;
-    if (dx >= dy) {
-        const double yMid = (startXY.y + endXY.y) * 0.5;
-        bb.min = {std::min(startXY.x, endXY.x), yMid - thicknessM * 0.5, lvl->elevationMeters};
-        bb.max = {std::max(startXY.x, endXY.x), yMid + thicknessM * 0.5, lvl->elevationMeters + heightM};
-    } else {
-        const double xMid = (startXY.x + endXY.x) * 0.5;
-        bb.min = {xMid - thicknessM * 0.5, std::min(startXY.y, endXY.y), lvl->elevationMeters};
-        bb.max = {xMid + thicknessM * 0.5, std::max(startXY.y, endXY.y), lvl->elevationMeters + heightM};
-    }
-
     IfcElement wall{globalId, name, IfcElementType::Wall, IfcDiscipline::Architecture,
-                    levelGlobalId, "", material, TypeFor(doc, IfcElementType::Wall, material, thicknessM, heightM), BimPhase::NewConstruction, bb, {}};
-    SlantAlong(wall, startXY, endXY, thicknessM);
+                    levelGlobalId, "", material, TypeFor(doc, IfcElementType::Wall, material, thicknessM, heightM), BimPhase::NewConstruction, {}, {}};
+    const double z = lvl->elevationMeters;
+    SetForm(wall, RunForm({startXY.x, startXY.y, z}, {endXY.x, endXY.y, z}, thicknessM, heightM));
     doc.AddElement(wall);
     return Result<std::string>::Success(globalId);
 }
@@ -100,38 +73,54 @@ Result<std::string> BimAuthoring::AddHostedOpening(
     if (!wall || wall->type != IfcElementType::Wall) {
         return Result<std::string>::Failure("Host wall not found: " + hostWallGlobalId);
     }
-    if (!IsPlainBox(*wall)) {
-        return Result<std::string>::Failure("Doors and windows need a straight wall along X or Y.");
+    IfcElement opening{globalId, name, type, IfcDiscipline::Architecture,
+                       wall->levelGlobalId, hostWallGlobalId, material,
+                       TypeFor(doc, type, material, widthM, heightM),
+                       BimPhase::NewConstruction, {}, {}};
+    if (const auto put = PutInto(*wall, opening, {offsetAlongWallM, sillHeightM, widthM, heightM}); !put) {
+        return Result<std::string>::Failure(put.error);
     }
-    if (widthM <= 0.05 || heightM <= 0.05 || offsetAlongWallM < 0.0 || sillHeightM < 0.0) {
-        return Result<std::string>::Failure("Invalid opening dimensions or offset.");
-    }
+    doc.AddElement(opening);
+    return Result<std::string>::Success(globalId);
+}
 
-    const bool alongX = wall->bounds.SizeX() >= wall->bounds.SizeY();
-    const double wallLen = alongX ? wall->bounds.SizeX() : wall->bounds.SizeY();
-    const double wallH = wall->bounds.SizeZ();
-    if (offsetAlongWallM + widthM > wallLen + 1e-6) {
-        return Result<std::string>::Failure("Opening exceeds host wall length.");
+Result<std::string> BimAuthoring::AddOutline(
+    IfcDocument& doc,
+    const std::string& globalId,
+    const std::string& name,
+    const std::string& levelGlobalId,
+    IfcElementType type,
+    std::vector<std::vector<Vec3>> outline,
+    double heightM,
+    const std::string& material) {
+    const auto lvl = doc.FindLevel(levelGlobalId);
+    if (!lvl) return Result<std::string>::Failure("Level not found: " + levelGlobalId);
+    if (type != IfcElementType::Slab && type != IfcElementType::Roof && type != IfcElementType::Space) {
+        return Result<std::string>::Failure("Only floors, roofs and rooms have an outline.");
     }
-    if (sillHeightM + heightM > wallH + 1e-6) {
-        return Result<std::string>::Failure("Opening exceeds host wall height.");
+    if (heightM <= 0.01) {
+        return Result<std::string>::Failure("The height has to be more than 10 mm.");
     }
-
-    Aabb3 bb = wall->bounds;
-    bb.min.z = wall->bounds.min.z + sillHeightM;
-    bb.max.z = bb.min.z + heightM;
-    if (alongX) {
-        bb.min.x = wall->bounds.min.x + offsetAlongWallM;
-        bb.max.x = bb.min.x + widthM;
-    } else {
-        bb.min.y = wall->bounds.min.y + offsetAlongWallM;
-        bb.max.y = bb.min.y + widthM;
+    if (const std::string problem = ProblemOf(outline); !problem.empty()) {
+        return Result<std::string>::Failure(problem);
     }
-
-    doc.AddElement({globalId, name, type, IfcDiscipline::Architecture,
-                    wall->levelGlobalId, hostWallGlobalId, material,
-                    TypeFor(doc, type, material, widthM, heightM),
-                    BimPhase::NewConstruction, bb, {}});
+    const double z = lvl->elevationMeters - (type == IfcElementType::Slab ? heightM : 0.0);
+    for (auto& loop : outline) {
+        for (auto& p : loop) {
+            p.z = z;
+        }
+    }
+    const bool isRoom = type == IfcElementType::Space;
+    IfcElement part{globalId, name, type, type == IfcElementType::Slab ? IfcDiscipline::Structure : IfcDiscipline::Architecture,
+                    levelGlobalId, "", isRoom ? "Interior Air" : material, isRoom ? "" : TypeFor(doc, type, material, heightM, heightM),
+                    BimPhase::NewConstruction, {}, {}};
+    if (isRoom) {
+        part.properties["Occupancy"] = "10";
+    } else if (type == IfcElementType::Roof) {
+        part.properties["RValue"] = "R-30";
+    }
+    SetForm(part, AreaForm(std::move(outline), heightM));
+    doc.AddElement(part);
     return Result<std::string>::Success(globalId);
 }
 
@@ -198,22 +187,13 @@ Result<std::string> BimAuthoring::AddStructuralBeam(
     const auto lvl = doc.FindLevel(levelGlobalId);
     if (!lvl) return Result<std::string>::Failure("Level not found: " + levelGlobalId);
     const double zTop = lvl->elevationMeters - topOffsetBelowLevelM;
-    const double zBot = zTop - depthM;
-    const double dx = std::abs(endXY.x - startXY.x);
-    const double dy = std::abs(endXY.y - startXY.y);
-    Aabb3 bb;
-    if (dx >= dy) {
-        const double yMid = (startXY.y + endXY.y) * 0.5;
-        bb.min = {std::min(startXY.x, endXY.x), yMid - widthM * 0.5, zBot};
-        bb.max = {std::max(startXY.x, endXY.x), yMid + widthM * 0.5, zTop};
-    } else {
-        const double xMid = (startXY.x + endXY.x) * 0.5;
-        bb.min = {xMid - widthM * 0.5, std::min(startXY.y, endXY.y), zBot};
-        bb.max = {xMid + widthM * 0.5, std::max(startXY.y, endXY.y), zTop};
+    if (std::hypot(endXY.x - startXY.x, endXY.y - startXY.y) < 0.05 || widthM <= 0.0 || depthM <= 0.0) {
+        return Result<std::string>::Failure("A beam needs a length, a width and a height.");
     }
     IfcElement beam{globalId, name, IfcElementType::Beam, IfcDiscipline::Structure,
-                    levelGlobalId, "", material, TypeFor(doc, IfcElementType::Beam, material, widthM, depthM), BimPhase::NewConstruction, bb, {}};
-    SlantAlong(beam, startXY, endXY, widthM);
+                    levelGlobalId, "", material, TypeFor(doc, IfcElementType::Beam, material, widthM, depthM), BimPhase::NewConstruction, {}, {}};
+    const double z = zTop - depthM * 0.5;
+    SetForm(beam, RunForm({startXY.x, startXY.y, z}, {endXY.x, endXY.y, z}, widthM, depthM));
     doc.AddElement(beam);
     return Result<std::string>::Success(globalId);
 }
@@ -238,24 +218,23 @@ Result<std::vector<std::string>> BimAuthoring::AddMepRun(
         return Result<std::vector<std::string>>::Failure("Level not found: " + levelGlobalId);
     }
 
-    const double hw = widthOrDiaM * 0.5;
-    const double hh = heightM * 0.5;
     std::vector<std::string> ids;
     for (std::size_t i = 0; i + 1 < waypoints.size(); ++i) {
         const auto& a = waypoints[i];
         const auto& b = waypoints[i + 1];
-        Aabb3 bb{
-            {std::min(a.x, b.x) - hw, std::min(a.y, b.y) - hw, std::min(a.z, b.z) - hh},
-            {std::max(a.x, b.x) + hw, std::max(a.y, b.y) + hw, std::max(a.z, b.z) + hh},
-        };
+        if (std::hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 1e-6) {
+            continue;
+        }
         const std::string segId = idPrefix + "_SEG_" + std::to_string(i + 1);
         const std::string segName = name.empty() ? NewPartName(doc, type)
                                     : waypoints.size() == 2 ? name
                                                             : name + ", part " + std::to_string(i + 1);
-        doc.AddElement({segId, segName,
-                        type, IfcDiscipline::MEP, levelGlobalId, "", material,
-                        TypeFor(doc, type, material, widthOrDiaM, heightM),
-                        BimPhase::NewConstruction, bb, {}});
+        IfcElement segment{segId, segName,
+                           type, IfcDiscipline::MEP, levelGlobalId, "", material,
+                           TypeFor(doc, type, material, widthOrDiaM, heightM),
+                           BimPhase::NewConstruction, {}, {}};
+        SetForm(segment, RunForm(a, b, widthOrDiaM, heightM));
+        doc.AddElement(segment);
         ids.push_back(segId);
     }
     return Result<std::vector<std::string>>::Success(std::move(ids));
@@ -480,7 +459,14 @@ Result<std::string> BimAuthoring::OffsetWall(
     IfcElement copy = *src;
     copy.globalId = newWallId;
     copy.name = src->name + " (Offset)";
-    if (src->bounds.SizeX() >= src->bounds.SizeY()) {
+    if (const auto form = FormOf(*src); form && !IsAlongAxis(*form)) {
+        const Vec3 way = WayOf(*form);
+        PartForm moved = *form;
+        for (auto& p : moved.line) {
+            p = {p.x - way.y * offsetM, p.y + way.x * offsetM, p.z};
+        }
+        SetForm(copy, std::move(moved));
+    } else if (src->bounds.SizeX() >= src->bounds.SizeY()) {
         copy.bounds.min.y += offsetM;
         copy.bounds.max.y += offsetM;
     } else {
@@ -498,25 +484,28 @@ Result<std::pair<std::string, std::string>> BimAuthoring::SplitWallMidpoint(
     if (!src || src->type != IfcElementType::Wall) {
         return Result<std::pair<std::string, std::string>>::Failure("Wall not found: " + std::string(wallGlobalId));
     }
-    const bool alongX = src->bounds.SizeX() >= src->bounds.SizeY();
-    const double mid = alongX ? src->bounds.Center().x : src->bounds.Center().y;
+    const auto form = FormOf(*src);
+    if (!form || form->line.size() != 2) {
+        return Result<std::pair<std::string, std::string>>::Failure("Only a straight wall can be split.");
+    }
+    const Vec3 mid{(form->line[0].x + form->line[1].x) * 0.5, (form->line[0].y + form->line[1].y) * 0.5, form->line[0].z};
     const std::string idA = std::string(wallGlobalId) + "_A";
     const std::string idB = std::string(wallGlobalId) + "_B";
     IfcElement a = *src; a.globalId = idA; a.name = src->name + " A";
     IfcElement b = *src; b.globalId = idB; b.name = src->name + " B";
-    if (alongX) { a.bounds.max.x = mid; b.bounds.min.x = mid; }
-    else        { a.bounds.max.y = mid; b.bounds.min.y = mid; }
+    SetForm(a, RunForm(form->line[0], mid, form->width, form->height));
+    SetForm(b, RunForm(mid, form->line[1], form->width, form->height));
 
     doc.RemoveElement(wallGlobalId, false);
     doc.AddElement(a);
     doc.AddElement(b);
 
     // Reassign any hosted doors/windows to the half containing their center
-    for (auto el : doc.Elements()) {
+    const Vec3 way = WayOf(*form);
+    for (auto& el : doc.EditElements()) {
         if (el.hostGlobalId != wallGlobalId) continue;
-        const double c = alongX ? el.bounds.Center().x : el.bounds.Center().y;
-        el.hostGlobalId = (c <= mid) ? idA : idB;
-        doc.UpdateElement(el);
+        const Vec3 c = el.bounds.Center();
+        el.hostGlobalId = (c.x - mid.x) * way.x + (c.y - mid.y) * way.y <= 0.0 ? idA : idB;
     }
     return Result<std::pair<std::string, std::string>>::Success({idA, idB});
 }

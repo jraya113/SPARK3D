@@ -1,6 +1,10 @@
 #include "spark3d/bim/building_edit.hpp"
 
+#include "spark3d/bim/part_form.hpp"
+
 #include <algorithm>
+#include <cmath>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -36,6 +40,23 @@ const char* IdPrefix(IfcElementType type) noexcept {
     return "PART_";
 }
 
+/// The lowest number that no part has yet behind `start`
+template <typename TextOf>
+std::size_t FreeNumber(const IfcDocument& building, const std::string& start, const TextOf& textOf) {
+    std::set<std::string_view> taken;
+    for (const auto& each : building.Elements()) {
+        const std::string_view text = textOf(each);
+        if (text.starts_with(start)) {
+            taken.insert(text.substr(start.size()));
+        }
+    }
+    std::size_t number = 1;
+    while (taken.contains(std::to_string(number))) {
+        ++number;
+    }
+    return number;
+}
+
 std::vector<IfcElement> HostedBy(const IfcDocument& building, std::string_view id) {
     std::vector<IfcElement> out;
     std::copy_if(building.Elements().begin(), building.Elements().end(), std::back_inserter(out),
@@ -54,12 +75,8 @@ IfcDocument EmptyBuilding(const std::string& name, int levels, double storyHeigh
 }
 
 std::string NewPartId(const IfcDocument& building, IfcElementType type) {
-    for (std::size_t i = 1;; ++i) {
-        std::string id = IdPrefix(type) + std::to_string(i);
-        if (!building.FindElement(id)) {
-            return id;
-        }
-    }
+    const std::string start = IdPrefix(type);
+    return start + std::to_string(FreeNumber(building, start, [](const auto& each) -> const std::string& { return each.globalId; }));
 }
 
 std::string NewLevelId(const IfcDocument& building) {
@@ -91,13 +108,8 @@ const char* KindName(IfcElementType type) noexcept {
 }
 
 std::string NewPartName(const IfcDocument& building, IfcElementType type) {
-    const auto& parts = building.Elements();
-    for (std::size_t i = 1;; ++i) {
-        std::string name = std::string(KindName(type)) + " " + std::to_string(i);
-        if (std::none_of(parts.begin(), parts.end(), [&](const auto& each) { return each.name == name; })) {
-            return name;
-        }
-    }
+    const std::string start = std::string(KindName(type)) + " ";
+    return start + std::to_string(FreeNumber(building, start, [](const auto& each) -> const std::string& { return each.name; }));
 }
 
 Result<bool> MovePart(IfcDocument& building, std::string_view id, const Vec3& by) {
@@ -105,22 +117,26 @@ Result<bool> MovePart(IfcDocument& building, std::string_view id, const Vec3& by
     if (!part) {
         return Result<bool>::Failure("This part is no longer in the building.");
     }
-    if (!part->hostGlobalId.empty()) {
-        // An opening stays in its wall.
-        if (const auto host = building.FindElement(part->hostGlobalId)) {
-            const auto to = Moved(part->bounds, by);
-            constexpr double kGap = 1e-6;
-            if (to.min.x < host->bounds.min.x - kGap || to.max.x > host->bounds.max.x + kGap || to.min.y < host->bounds.min.y - kGap ||
-                to.max.y > host->bounds.max.y + kGap || to.min.z < host->bounds.min.z - kGap || to.max.z > host->bounds.max.z + kGap) {
-                return Result<bool>::Failure("The opening would leave its wall.");
-            }
+    const auto host = part->hostGlobalId.empty() ? std::nullopt : building.FindElement(part->hostGlobalId);
+    auto place = host ? PlaceIn(*host, *part) : std::nullopt;
+    if (place) {
+        // An opening stays in its wall and goes along it.
+        const auto line = FormOf(*host)->line;
+        const double length = std::hypot(line[1].x - line[0].x, line[1].y - line[0].y);
+        const Vec3 way{(line[1].x - line[0].x) / length, (line[1].y - line[0].y) / length, 0.0};
+        const bool isAlongAxis = std::min(std::abs(way.x), std::abs(way.y)) < 1e-6;
+        place->offset += by.x * way.x + by.y * way.y;
+        place->sill += by.z;
+        if ((isAlongAxis && std::abs(by.y * way.x - by.x * way.y) > 1e-6) || !PutInto(*host, *part, *place)) {
+            return Result<bool>::Failure("The opening would leave its wall.");
         }
+    } else {
+        part->bounds = Moved(part->bounds, by);
     }
     for (auto& each : HostedBy(building, id)) {
         each.bounds = Moved(each.bounds, by);
         building.UpdateElement(each);
     }
-    part->bounds = Moved(part->bounds, by);
     building.UpdateElement(*part);
     return Result<bool>::Success(true);
 }

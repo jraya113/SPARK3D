@@ -47,6 +47,18 @@ public:
         double thicknessM = 0.25,
         const std::string& material = "Concrete C30");
 
+    /// A floor, a flat roof or a room with any outline: the outer edge, and after it the edges of holes. `heightM` is
+    /// the thickness, or the height of the room.
+    static Result<std::string> AddOutline(
+        IfcDocument& doc,
+        const std::string& globalId,
+        const std::string& name,
+        const std::string& levelGlobalId,
+        IfcElementType type, // Slab, Roof or Space
+        std::vector<std::vector<Vec3>> outline,
+        double heightM,
+        const std::string& material = "Concrete C30");
+
     static Result<std::string> AddStructuralColumn(
         IfcDocument& doc,
         const std::string& globalId,

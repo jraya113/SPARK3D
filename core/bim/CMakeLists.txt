@@ -37,7 +37,9 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/spatial_index.hpp
     include/spark3d/bim/structural_detailing.hpp
     include/spark3d/bim/element_shape.hpp
+    include/spark3d/bim/building_text.hpp
     include/spark3d/bim/part_amounts.hpp
+    include/spark3d/bim/part_form.hpp
     src/element_shape.cpp
     src/clash_detection.cpp
     src/default_types.cpp
@@ -46,6 +48,11 @@ add_library(spark3d_bim STATIC
     src/outline.cpp
     src/outline.hpp
     src/part_amounts.cpp
+    src/part_form.cpp
+    src/part_shape.cpp
+    src/part_shape.hpp
+    src/wall_joints.cpp
+    src/wall_joints.hpp
     src/shape_overlap.cpp
     src/shape_overlap.hpp
     src/ifc_document.cpp

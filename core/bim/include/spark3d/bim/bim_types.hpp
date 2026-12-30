@@ -14,11 +14,15 @@ struct Vec3 {
     double x = 0.0;
     double y = 0.0;
     double z = 0.0;
+
+    bool operator==(const Vec3&) const = default;
 };
 
 struct Aabb3 {
     Vec3 min{};
     Vec3 max{};
+
+    bool operator==(const Aabb3&) const = default;
 
     [[nodiscard]] double SizeX() const noexcept { return max.x - min.x; }
     [[nodiscard]] double SizeY() const noexcept { return max.y - min.y; }
@@ -90,12 +94,16 @@ struct IfcFamilyType {
     double unitCostPerM3 = 0.0;
     std::string fireRating;
     double thermalRValue = 0.0;
+
+    bool operator==(const IfcFamilyType&) const = default;
 };
 
 struct IfcLevel {
     std::string globalId;
     std::string name;
     double elevationMeters = 0.0;
+
+    bool operator==(const IfcLevel&) const = default;
 };
 
 struct IfcGridLine {
@@ -107,6 +115,23 @@ struct IfcGridLine {
 struct ElementMesh {
     std::vector<Vec3> points;
     std::vector<std::array<std::uint32_t, 3>> triangles; // Counterclockwise from outside
+};
+
+/// What a part was drawn from, in meters. Its shape and its bounds are made from it, see part_form.hpp.
+struct PartForm {
+    /// Walls, beams, ducts, doors and windows: where the middle starts and ends. For walls, doors and windows this is
+    /// at the bottom, for beams, ducts and pipes in the middle of their height.
+    std::vector<Vec3> line;
+    /// Floors, roofs, rooms, columns and footings: the outer edge at the bottom, and after it the edges of holes.
+    std::vector<std::vector<Vec3>> outline;
+    double width = 0.0; // Across the line
+    double height = 0.0;
+    /// Made from the rest: what the part covers seen from above, with its joints to other walls. Empty when it does not
+    /// stand upright, such as a duct that rises.
+    std::vector<std::vector<Vec3>> footprint{};
+    Aabb3 box{}; // The bounds that go with the values above
+
+    bool operator==(const PartForm&) const = default;
 };
 
 struct IfcElement {
@@ -124,6 +149,11 @@ struct IfcElement {
     /// Its points go from 0 to 1 within the bounds, so the shape follows when these move or change.
     /// Empty for a plain box. See element_shape.hpp.
     std::shared_ptr<const ElementMesh> shape{};
+    /// Missing for parts from other programs, which have only their shape
+    std::optional<PartForm> form{};
+
+    /// Shapes are the same only when they are the same object.
+    bool operator==(const IfcElement&) const = default;
 };
 
 struct SectionBox3D {
