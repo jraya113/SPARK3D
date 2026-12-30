@@ -2,6 +2,7 @@
 #include "machining_forms.hpp"
 
 #include "parameter_dialog.hpp"
+#include "spark3d/machining/known_machines.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QCheckBox>
@@ -156,9 +157,27 @@ bool MachiningForms::Ask(machining::MillSetup& setup, const machining::MillSetup
     return true;
 }
 
+QComboBox* MachiningForms::AddKnownMachines(ParameterDialog& panel, const machining::Machine& machine) const {
+    auto* list = panel.AddChoice(QStringLiteral("knownMachine"), Tr("Popular machine:"), {});
+    list->addItem(Tr("Not in this list"), -1);
+    const auto& all = machining::KnownMachines();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (all[i].kind == machine.kind) {
+            list->addItem(QString::fromStdString(all[i].name), static_cast<int>(i));
+            if (all[i].name == machine.name) {
+                list->setCurrentIndex(list->count() - 1);
+            }
+        }
+    }
+    list->setToolTip(Tr("Fills in what the maker publishes. Compare it with your own machine"));
+    panel.SetShown(list, list->count() > 1);
+    return list;
+}
+
 bool MachiningForms::Ask(machining::Machine& machine) {
     ParameterDialog panel(Tr("Machine"), &host_.workspace);
     Prepare(panel);
+    auto* known = AddKnownMachines(panel, machine);
     auto* name = panel.AddText(QStringLiteral("machineName"), Tr("Name:"), QString::fromStdString(machine.name));
     QStringList controllers;
     for (int i = 0; i <= static_cast<int>(Controller::Other); ++i) {
@@ -185,6 +204,27 @@ bool MachiningForms::Ask(machining::Machine& machine) {
     panel.SetShown(power, isLaser);
     QObject::connect(controller, &QComboBox::currentIndexChanged, &panel, [&](int index) {
         changes->setChecked(machining::UsualMachine(machine.kind, static_cast<Controller>(index)).changesTools);
+    });
+    // The feeds are shown in the unit of the document.
+    const auto fill = [&](const machining::Machine& chosen) {
+        const double unit = document::MillimetersIn(panel.Unit());
+        name->setText(QString::fromStdString(chosen.name));
+        controller->setCurrentIndex(static_cast<int>(chosen.controller));
+        x->setValue(chosen.travel.x);
+        y->setValue(chosen.travel.y);
+        z->setValue(chosen.travel.z);
+        panel.findChild<ValueBox*>(QStringLiteral("fastest"))->setValue(chosen.fastest / unit);
+        panel.findChild<ValueBox*>(QStringLiteral("rapid"))->setValue(chosen.rapid / unit);
+        slowest->setValue(chosen.slowestSpindle);
+        spindle->setValue(chosen.fastestSpindle);
+        changes->setChecked(chosen.changesTools);
+        power->setValue(chosen.fullPower);
+        pause->setChecked(chosen.pauseInMilliseconds);
+    };
+    QObject::connect(known, &QComboBox::currentIndexChanged, &panel, [&](int index) {
+        if (const int at = known->itemData(index).toInt(); at >= 0) {
+            fill(machining::KnownMachines()[static_cast<std::size_t>(at)]);
+        }
     });
     panel.SetCheck([&]() {
         return isMill && spindle->value() > 0.0 && spindle->value() < slowest->value() ? Tr("The fastest spindle speed is below the slowest one.") : QString();

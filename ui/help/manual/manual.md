@@ -5411,10 +5411,15 @@ Each part must be flat, with the same thickness everywhere. Clear **May turn** f
 
 Sets the controller, the travel and the speeds of the machine for the selected setup.
 
+- **Popular machine** fills in what the makers of popular hobby routers, small mills and lasers publish: controller, travel and speeds. A speed of 0 is one that the maker doesn't state. Compare the values with your own machine, because makers change them.
 - **Controller** is what reads the program. For **Other**, SPARK3D writes only the commands that nearly all controllers know.
 - **Travel** is how far each axis can move. With it, the check finds programs that are too large for the machine.
 - **Changes tools within a program** is for machines with M6. Without it, each tool gets a file of its own, and you change the tool between them.
 - **Number after S for full power** is for lasers. In GRBL it is the setting `$30`, usually 1000.
+
+When the machine can't reach the speeds of the setup, SPARK3D lowers them. A slower spindle also gets a slower feed. Small machines bend easily, so start with a small **Down for each level**.
+
+These machines are not in the list, because their controllers need other commands or have not been checked: Onefinity, xTool, Tormach and Langmuir. For a plasma table with its own software, choose **Save Sheets as DXF** in the simulation and open that file there.
 
 The next setup starts with the machine that you used last.
 

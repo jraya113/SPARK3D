@@ -157,6 +157,39 @@ TEST_F(DesktopMachiningTest, MachineAndItsToolChanger) {
     EXPECT_EQ(Plan().mill[1].machine.controller, Controller::LinuxCnc);
 }
 
+TEST_F(DesktopMachiningTest, PopularMachineFillsInTheRest) {
+    AddMilledBox();
+    const auto choose = [this](const QString& button, const QString& machine) {
+        ClickAndUse(button, [&](QDialog& panel) {
+            auto* known = panel.findChild<QComboBox*>(QStringLiteral("knownMachine"));
+            EXPECT_EQ(known->findText(QStringLiteral("Sculpfun S9")), -1) << "no laser for milling";
+            known->setCurrentText(machine);
+            EXPECT_EQ(known->currentText(), machine);
+            panel.accept();
+        });
+    };
+    choose(QStringLiteral("camMachineButton"), QStringLiteral("Genmitsu 3018-PROVer"));
+    auto setup = Plan().mill[0];
+    EXPECT_EQ(setup.machine.name, "Genmitsu 3018-PROVer");
+    EXPECT_EQ(setup.machine.controller, Controller::Grbl);
+    EXPECT_NEAR(setup.machine.travel.y, 155.0, 1e-9);
+    EXPECT_NEAR(setup.operations[0].spindle, 10000.0, 1e-9);
+    EXPECT_NE(status.find("lowered"), std::string::npos) << status;
+
+    choose(QStringLiteral("camMachineButton"), QStringLiteral("Makera Carvera"));
+    setup = Plan().mill[0];
+    EXPECT_EQ(setup.machine.controller, Controller::Other);
+    EXPECT_TRUE(setup.machine.changesTools);
+    EXPECT_NEAR(setup.machine.fastest, 6000.0, 1e-6);
+    // The panel shows the machine again, and a value of its own stays.
+    ClickAndUse(QStringLiteral("camMachineButton"), [](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("knownMachine"))->currentText(), QStringLiteral("Makera Carvera"));
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("travelZ"))->setValue(100.0);
+        panel.accept();
+    });
+    EXPECT_NEAR(Plan().mill[0].machine.travel.z, 100.0, 1e-9);
+}
+
 TEST_F(DesktopMachiningTest, ToolTableIsCheckedAndRemembered) {
     AddMilledBox();
     ClickAndUse(QStringLiteral("toolTableButton"), [](QDialog& dialog) {
