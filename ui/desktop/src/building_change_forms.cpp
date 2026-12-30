@@ -8,7 +8,7 @@
 #include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/part_marks.hpp"
 #include "spark3d/bim/building_edit.hpp"
-#include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim/part_form.hpp"
 
 #include <QCheckBox>
@@ -231,7 +231,7 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
         }
     };
     QObject::connect(type.Box(), &QComboBox::currentIndexChanged, &panel, show);
-    panel.SetHint(Tr("%1, %2 m³").arg(Tr(bim::KindName(old->type))).arg(bim::SolidVolume(*old), 0, 'f', 3));
+    panel.SetHint(Tr("%1, %2 m³").arg(Tr(bim::KindName(old->type))).arg(VolumeText(bim::PartAmounts(building).VolumeOf(*old))));
     std::string same;
     return Run(panel, building, same, [&](IfcDocument& made) {
         if (TextOf(name).empty()) {

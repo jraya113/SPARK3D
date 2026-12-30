@@ -18,6 +18,7 @@
 #include <QCheckBox>
 #include <QDockWidget>
 #include <QListWidget>
+#include <QComboBox>
 #include <QMessageBox>
 #include <QTabWidget>
 
@@ -35,16 +36,6 @@ namespace {
 
 constexpr IfcDiscipline kTrades[] = {IfcDiscipline::Architecture, IfcDiscipline::Structure, IfcDiscipline::MEP, IfcDiscipline::Site};
 
-QString NameOf(IfcDiscipline trade) {
-    switch (trade) {
-    case IfcDiscipline::Architecture: return BuildingForms::Tr("Architecture");
-    case IfcDiscipline::Structure: return BuildingForms::Tr("Structure");
-    case IfcDiscipline::MEP: return BuildingForms::Tr("Ducts and pipes");
-    case IfcDiscipline::Site: return BuildingForms::Tr("Site");
-    }
-    return {};
-}
-
 } // namespace
 
 BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&workspace), workspace_(workspace) {
@@ -55,6 +46,7 @@ BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&w
                               [this]() { return workspace_.Unit(); }, [this](IfcDocument building, const QString& message) { Store(std::move(building), message); },
                               [this](const QString& text) { emit workspace_.StatusMessage(text); }},
                              this);
+    coordination_ = new BuildingCoordination(CoordinationHost(), this);
     connect(workspace_.ribbon_, &QTabWidget::currentChanged, this, &BuildingController::ShowPanel);
     connect(&workspace_, &DesktopWorkspace::DocumentMutated, this, &BuildingController::Refresh);
 }
@@ -107,10 +99,14 @@ void BuildingController::BuildTab() {
                large("showBuildingButton", tr("Show"), "bim.show", tr("Which levels and trades of the building are in the picture"))}},
              {tr("Results"),
               {large("buildingDrawingButton", tr("Building\nDrawing"), "bim.drawing", tr("Makes a drawing with dimensioned plans, elevations and sections of the building")),
-               large("collisionsButton", tr("Collisions"), "bim.collisions", tr("Finds ducts and pipes that run through walls, floors and beams")),
                MakeSmallButtons(&workspace_, {item("schedulesButton", tr("Schedules"), "bim.schedules", tr("Lists of parts, doors, rooms, materials and types, to change them or save them for Excel")),
                                               item("checkBuildingButton", tr("Check"), "bim.check", tr("Lists faults in the model, and doors and stairs that are too small")),
-                                              item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))}),
+                                              item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))})}},
+             {tr("Coordination"),
+              {large("collisionsButton", tr("Collisions"), "bim.collisions", tr("Finds parts of different trades that run into each other or are too close")),
+               MakeSmallButtons(&workspace_, {item("linkedBuildingsButton", tr("Linked Buildings"), "bim.links", tr("Shows the buildings of other files beside this one, such as the plan of the structural engineer")),
+                                              item("designOptionsButton", tr("Design Options"), "bim.options", tr("Different solutions for one place, such as two plans of a kitchen")),
+                                              item("compareBuildingButton", tr("Compare"), "bim.compare", tr("Shows what was added, changed and removed since an older version"))}),
                MakeSmallButtons(&workspace_, {item("buildingIssuesButton", tr("Issues"), "bim.issues", tr("Notes about parts that have to be changed or decided, also as BCF files for other programs")),
                                               item("requirementsButton", tr("Requirements"), "bim.requirements", tr("Checks the building with an IDS file, which says what a customer wants to know about its parts"))})},
               true}}),
@@ -171,7 +167,7 @@ void BuildingController::Refresh() {
     if (isNewView) {
         ConnectView();
     }
-    if (!isShown_ || showsTrial_ || (isNewView && record_.Building())) {
+    if (!isShown_ || showsTrial_ || (record_.Building() && coordination_->IsNew()) || (isNewView && record_.Building())) {
         isShown_ = true;
         panel_->Show(record_.Building() ? &*record_.Building() : nullptr, hiddenLevels_);
         panel_->Select(selected_);
@@ -192,12 +188,50 @@ void BuildingController::ConnectView() {
 void BuildingController::Draw() {
     showsTrial_ = false;
     if (const auto& building = record_.Building()) {
-        parts_ = picture_.Draw(*building, {hiddenLevels_, hiddenTrades_, showsCollisions_});
+        const auto shown = coordination_->Shown(*building);
+        BuildingPicture::Filter filter{hiddenLevels_, hiddenTrades_};
+        if (showsCollisions_) {
+            filter.collisions = coordination_->OpenCollisions(shown);
+        }
+        parts_ = picture_.Draw(shown, filter);
     } else {
         parts_.reset();
         picture_.Clear();
     }
     ShowInView();
+}
+
+void BuildingController::ShowTrial(const IfcDocument& building, std::optional<std::map<std::string, bim::PartColor>> colors) {
+    if (workspace_.viewport_) {
+        parts_ = picture_.Draw(building, {hiddenLevels_, hiddenTrades_, {}, std::move(colors)}); // To look for collisions takes too long here.
+        showsTrial_ = true;
+        workspace_.viewport_->SetColoredParts({parts_, selected_});
+    }
+}
+
+BuildingCoordination::Host BuildingController::CoordinationHost() {
+    BuildingCoordination::Host host;
+    host.window = &workspace_;
+    host.building = [this]() { return Building(); };
+    host.store = [this](IfcDocument building, const QString& message) {
+        const bool isStored = Store(std::move(building), message);
+        Refresh();
+        return isStored;
+    };
+    host.record = [this]() { return workspace_.session_.Record(bim::kCoordinationRecord); };
+    host.setRecord = [this](std::string text, const QString& message) {
+        return workspace_.Report(workspace_.session_.SetRecord(bim::kCoordinationRecord, std::move(text)), message);
+    };
+    host.selected = [this]() { return selected_; };
+    host.select = [this](std::vector<std::string> ids) { SelectAll(std::move(ids)); };
+    host.redraw = [this]() { Draw(); };
+    host.showCompared = [this](const IfcDocument& building, std::map<std::string, bim::PartColor> colors) { ShowTrial(building, std::move(colors)); };
+    host.addIssue = [this](const QString& title, const QString& text, std::vector<std::string> parts) { return AddIssue(title, "Clash", text, std::move(parts)); };
+    host.document = [this]() { return workspace_.documentPath_; };
+    host.dwgProgram = [this]() { return workspace_.DwgProgram(); };
+    host.evaluator = [this]() { return workspace_.FormulaEvaluator(); };
+    host.refuse = [this](const QString& reason) { workspace_.Refuse(reason); };
+    return host;
 }
 
 void BuildingController::ShowInView() {
@@ -220,6 +254,10 @@ void BuildingController::SelectAll(std::vector<std::string> ids) {
 }
 
 void BuildingController::ClickedInView(const std::string& id, bool add) {
+    if (bim::IsLinkedPart(id)) {
+        emit workspace_.StatusMessage(tr("This part is in the linked building %1. Open that file to change it.").arg(coordination_->FileOf(id)));
+        return;
+    }
     auto ids = add ? selected_ : std::vector<std::string>{};
     if (!id.empty() && std::erase(ids, id) == 0) {
         ids.push_back(id);
@@ -235,7 +273,7 @@ void BuildingController::ClickedInView(const std::string& id, bool add) {
 void BuildingController::DraggedWindow(const std::vector<std::string>& ids, bool add) {
     auto all = add ? selected_ : std::vector<std::string>{};
     const std::set<std::string> known(all.begin(), all.end());
-    std::copy_if(ids.begin(), ids.end(), std::back_inserter(all), [&](const auto& id) { return !known.contains(id); });
+    std::copy_if(ids.begin(), ids.end(), std::back_inserter(all), [&](const auto& id) { return !known.contains(id) && !bim::IsLinkedPart(id); });
     SelectAll(std::move(all));
     if (!selected_.empty()) {
         emit workspace_.StatusMessage(tr("%1 parts are selected.").arg(selected_.size()));
@@ -263,13 +301,11 @@ BuildingForms BuildingController::Forms() {
     if (workspace_.viewport_) {
         host.view = workspace_.viewport_;
         host.show = [this](const IfcDocument* trial) {
-            if (!trial) {
+            if (trial) {
+                ShowTrial(coordination_->Shown(*trial), {});
+            } else {
                 Draw();
-                return;
             }
-            parts_ = picture_.Draw(*trial, {hiddenLevels_, hiddenTrades_, false}); // To look for collisions takes too long here.
-            showsTrial_ = true;
-            workspace_.viewport_->SetColoredParts({parts_, selected_});
         };
     }
     const auto features = workspace_.session_.ListFeatures();
@@ -327,12 +363,18 @@ void BuildingController::Run(const std::string& id) {
         {"bim.save", &BuildingController::Save},           {"bim.edit", &BuildingController::Edit},
         {"bim.copy", &BuildingController::Copy},           {"bim.delete", &BuildingController::Delete},
         {"bim.move", &BuildingController::Move},           {"bim.plan", &BuildingController::ShowPlan},
-        {"bim.show", &BuildingController::ShowWhat},       {"bim.collisions", &BuildingController::ShowCollisions},
+        {"bim.show", &BuildingController::ShowWhat},
         {"bim.check", &BuildingController::ShowChecks},    {"bim.schedules", &BuildingController::ShowSchedules},
         {"bim.stress", &BuildingController::CalculateStress}, {"bim.types", &BuildingController::EditTypes},
         {"bim.drawing", &BuildingController::MakeDrawing},
         {"bim.issues", &BuildingController::ShowIssues},   {"bim.requirements", &BuildingController::CheckRequirements}};
-    if (const auto command = kCommands.find(id); command != kCommands.end()) {
+    static const std::map<std::string, void (BuildingCoordination::*)()> kTogether{{"bim.collisions", &BuildingCoordination::ShowCollisions},
+                                                                                   {"bim.links", &BuildingCoordination::ShowLinks},
+                                                                                   {"bim.options", &BuildingCoordination::ShowOptions},
+                                                                                   {"bim.compare", &BuildingCoordination::Compare}};
+    if (const auto together = kTogether.find(id); together != kTogether.end()) {
+        (coordination_->*together->second)();
+    } else if (const auto command = kCommands.find(id); command != kCommands.end()) {
         (this->*command->second)();
     } else {
         Add(id);
@@ -397,8 +439,9 @@ void BuildingController::Save() {
     if (file.isEmpty()) {
         return;
     }
-    const auto written = WritePickedFile(file, [this](const std::filesystem::path& path) {
-        const auto saved = bim_engines::SaveBuilding(*record_.Building(), path);
+    const auto building = coordination_->Counted(*record_.Building());
+    const auto written = WritePickedFile(file, [&building](const std::filesystem::path& path) {
+        const auto saved = bim_engines::SaveBuilding(building, path);
         return saved ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(saved.error);
     });
     if (!written) {
@@ -520,9 +563,11 @@ void BuildingController::ShowWhat() {
     }
     auto* trades = panel.AddList(QStringLiteral("trades"), tr("Trades:"), false);
     for (const auto trade : kTrades) {
-        auto* item = new QListWidgetItem(NameOf(trade), trades);
+        auto* item = new QListWidgetItem(BuildingForms::TradeName(trade), trades);
         item->setCheckState(hiddenTrades_.contains(trade) ? Qt::Unchecked : Qt::Checked);
     }
+    auto* phase = panel.AddChoice(QStringLiteral("phase"), tr("Phase:"), {tr("All parts"), tr("As it was"), tr("As it was, with what is torn down"), tr("When finished")});
+    phase->setCurrentIndex(static_cast<int>(coordination_->Phase()));
     auto* collisions = panel.AddCheck(QStringLiteral("collisions"), tr("Collisions in red"), showsCollisions_);
     if (!panel.Run()) {
         return;
@@ -539,6 +584,7 @@ void BuildingController::ShowWhat() {
             hiddenTrades_.insert(kTrades[static_cast<std::size_t>(i)]);
         }
     }
+    coordination_->SetPhase(static_cast<bim::PhaseView>(phase->currentIndex()));
     showsCollisions_ = collisions->isChecked();
     panel_->Show(&*record_.Building(), hiddenLevels_);
     Draw();

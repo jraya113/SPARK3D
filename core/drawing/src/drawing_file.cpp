@@ -46,6 +46,9 @@ constexpr std::array kOverlayKinds{
 constexpr std::array kBuildingViews{
     NamedValue<BuildingView::Kind>{BuildingView::Kind::Plan, "plan"}, NamedValue<BuildingView::Kind>{BuildingView::Kind::Ceiling, "ceiling"},
     NamedValue<BuildingView::Kind>{BuildingView::Kind::Section, "section"}, NamedValue<BuildingView::Kind>{BuildingView::Kind::Elevation, "elevation"}};
+constexpr std::array kBuildingPhases{
+    NamedValue<BuildingView::Phase>{BuildingView::Phase::After, "after"}, NamedValue<BuildingView::Phase>{BuildingView::Phase::Before, "before"},
+    NamedValue<BuildingView::Phase>{BuildingView::Phase::Demolition, "demolition"}, NamedValue<BuildingView::Phase>{BuildingView::Phase::Everything, "everything"}};
 constexpr std::array kBalloonShapes{
     NamedValue<BalloonShape>{BalloonShape::Circle, "circle"}, NamedValue<BalloonShape>{BalloonShape::Split, "split"},
     NamedValue<BalloonShape>{BalloonShape::Hexagon, "hexagon"}, NamedValue<BalloonShape>{BalloonShape::Square, "square"},
@@ -259,7 +262,7 @@ OwnTitleBlock BlockFrom(const json& j) {
 }
 
 json BuildingJson(const BuildingView& b) {
-    return {{"kind", NameOf(kBuildingViews, b.kind)}, {"level", b.level}, {"cutHeight", b.cutHeight}, {"at", ToJson(b.at)}, {"direction", b.direction}, {"depth", b.depth}, {"rooms", b.rooms}, {"marks", b.marks}, {"axes", b.axes}, {"hatch", b.hatch}};
+    return {{"kind", NameOf(kBuildingViews, b.kind)}, {"level", b.level}, {"cutHeight", b.cutHeight}, {"at", ToJson(b.at)}, {"direction", b.direction}, {"depth", b.depth}, {"rooms", b.rooms}, {"marks", b.marks}, {"axes", b.axes}, {"hatch", b.hatch}, {"phase", NameOf(kBuildingPhases, b.phase)}};
 }
 
 BuildingView BuildingFrom(const json& j) {
@@ -274,6 +277,9 @@ BuildingView BuildingFrom(const json& j) {
     b.marks = Switch(j, "marks");
     b.axes = Switch(j, "axes");
     b.hatch = Switch(j, "hatch");
+    if (const auto phase = j.find("phase"); phase != j.end()) { // The first drawings of buildings had none.
+        b.phase = ValueOf(kBuildingPhases, *phase);
+    }
     return b;
 }
 

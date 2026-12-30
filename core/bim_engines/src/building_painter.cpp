@@ -2,6 +2,8 @@
 #include "spark3d/bim_engines/building_drawing.hpp"
 
 #include "spark3d/bim/building_view.hpp"
+#include "spark3d/bim/design_options.hpp"
+#include "spark3d/bim/phases.hpp"
 
 #include <algorithm>
 #include <map>
@@ -9,6 +11,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <string_view>
 #include <utility>
 
 namespace spark3d::bim_engines {
@@ -75,6 +78,7 @@ bim::ViewOfBuilding ViewFor(const drawing::BuildingView& view, double scale, boo
     out.grids = view.axes;
     out.hatch = view.hatch;
     out.imperial = imperial;
+    out.demolished = true; // The phase decides about them.
     return out;
 }
 
@@ -93,6 +97,22 @@ drawing::LineClass ClassOf(bim::ViewLine::Style style, bool isElevation) {
     default:
         return isElevation ? LineClass::Visible : LineClass::Behind;
     }
+}
+
+/// Lines of parts that are torn down are dashed.
+void DashTornDown(const bim::IfcDocument& building, bim::BuildingPicture& picture) {
+    std::set<std::string_view> gone;
+    for (const auto& part : building.Elements()) {
+        if (part.phase == bim::BimPhase::Demolished) {
+            gone.insert(part.globalId);
+        }
+    }
+    for (auto& line : picture.lines) {
+        if (gone.contains(line.part)) {
+            line.style = bim::ViewLine::Style::Above;
+        }
+    }
+    std::erase_if(picture.areas, [&](const auto& area) { return gone.contains(area.part); });
 }
 
 class Translator {
@@ -188,7 +208,13 @@ drawing::BuildingPainter PainterFor(std::string buildingText, int source, bool i
             lost.error = building.error;
             return lost;
         }
-        const auto picture = bim::PictureOf(building.value, ViewFor(view, scale, imperial));
+        static constexpr bim::PhaseView kPhases[] = {bim::PhaseView::After, bim::PhaseView::Before, bim::PhaseView::Demolition, bim::PhaseView::Everything};
+        const auto phase = kPhases[static_cast<std::size_t>(view.phase)];
+        const auto shown = bim::InPhase(bim::WithOptions(building.value), phase);
+        auto picture = bim::PictureOf(shown, ViewFor(view, scale, imperial));
+        if (phase == bim::PhaseView::Everything || phase == bim::PhaseView::Demolition) {
+            DashTornDown(shown, picture);
+        }
         auto geometry = Translator(picture, prefix).Make(view.kind == drawing::BuildingView::Kind::Elevation);
         if (view.kind == drawing::BuildingView::Kind::Plan) {
             constexpr double kSizes = 20.0; // The name of the view stands above the dimensions.

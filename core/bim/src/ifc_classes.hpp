@@ -25,7 +25,7 @@ struct StepValue;
 
 /// The kind of a group: IFCSYSTEM, IFCZONE and others that IFC4 knows
 [[nodiscard]] std::string GroupClassOf(std::string_view entity, const std::vector<StepValue>& values);
-/// What comes behind the name and description of such a group, with a comma in front
+/// What comes behind the ObjectType of such a group, with a comma in front
 [[nodiscard]] std::string AfterGroupName(std::string_view ifcClass);
 
 /// Without the part behind the point

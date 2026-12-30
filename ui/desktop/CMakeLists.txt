@@ -493,6 +493,10 @@ if(TARGET spark3d::bim_engines)
         src/building_change_forms.cpp
         src/building_clicks.cpp
         src/building_clicks.hpp
+        src/building_collision_panels.cpp
+        src/building_compare.cpp
+        src/building_coordination.cpp
+        src/building_coordination.hpp
         src/building_controller.cpp
         src/building_controller.hpp
         src/building_fields.hpp
@@ -510,6 +514,8 @@ if(TARGET spark3d::bim_engines)
         src/building_record.hpp
         src/building_drawings.cpp
         src/building_results.cpp
+        src/linked_buildings.cpp
+        src/linked_buildings.hpp
         src/building_issue_panels.cpp
         src/building_schedules.cpp
         src/building_table.hpp

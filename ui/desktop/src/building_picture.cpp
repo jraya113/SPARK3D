@@ -70,10 +70,10 @@ std::shared_ptr<const viewport::ColoredPartList> BuildingPicture::Draw(const bim
         }
     }
     std::unordered_set<std::string> colliding;
-    for (const auto& each : filter.showsCollisions ? building.DetectClashes(true, 0.0) : std::vector<bim::ClashIssue>{}) {
-        if (!hidden.contains(each.elementAGlobalId) && !hidden.contains(each.elementBGlobalId)) {
-            colliding.insert(each.elementAGlobalId);
-            colliding.insert(each.elementBGlobalId);
+    for (const auto& [first, second] : filter.collisions) {
+        if (!hidden.contains(first) && !hidden.contains(second)) {
+            colliding.insert(first);
+            colliding.insert(second);
         }
     }
 
@@ -85,7 +85,12 @@ std::shared_ptr<const viewport::ColoredPartList> BuildingPicture::Draw(const bim
         if (hidden.contains(part.globalId) || part.bounds.Volume() <= 0.0) {
             continue;
         }
-        Look look{part.bounds, part.shape, part.type, part.discipline, part.phase, colliding.contains(part.globalId), {}};
+        Look look{part.bounds, part.shape, part.type, part.discipline, part.phase, colliding.contains(part.globalId), part.color, {}, false, {}};
+        if (filter.colors) {
+            const auto color = filter.colors->find(part.globalId);
+            look.isPale = color == filter.colors->end();
+            look.compared = look.isPale ? std::nullopt : std::optional(color->second);
+        }
         if (const auto own = openings.find(part.globalId); own != openings.end()) {
             look.openings = own->second;
         }
@@ -93,6 +98,12 @@ std::shared_ptr<const viewport::ColoredPartList> BuildingPicture::Draw(const bim
             out.push_back(before->second.part);
         } else {
             auto node = bim::NodeOf(part, look.openings, look.collides);
+            if (look.isPale) {
+                node.color = {0.75F, 0.77F, 0.80F, 0.25F};
+            } else if (look.compared) {
+                const auto share = [](std::uint8_t value) { return static_cast<float>(value) / 255.0F; };
+                node.color = {share(look.compared->red), share(look.compared->green), share(look.compared->blue), share(look.compared->opacity)};
+            }
             if (FillsOpening(part.type)) {
                 MakeSmaller(node, bim::IsPlainBox(part));
             }

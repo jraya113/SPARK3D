@@ -15,7 +15,7 @@ inline constexpr const char* kBuildingRecord = "building";
 /// Starts with one level at height 0 and `levels - 1` more above it, each `storyHeight` meters higher.
 [[nodiscard]] IfcDocument EmptyBuilding(const std::string& name, int levels = 1, double storyHeight = 3.0);
 
-/// An ID that no part and no level has yet, such as "WALL_3".
+/// An ID that no part has yet or had before, such as "WALL_3_k7q2x9".
 [[nodiscard]] std::string NewPartId(const IfcDocument& building, IfcElementType type);
 [[nodiscard]] std::string NewLevelId(const IfcDocument& building);
 /// A name for people, such as "Wall 3".

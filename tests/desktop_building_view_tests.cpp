@@ -76,6 +76,13 @@ protected:
         EXPECT_TRUE(read) << read.error;
         return read.value;
     }
+    /// The IDs of new parts end with random signs.
+    std::string Id(const char* name) const {
+        const auto building = Building();
+        const auto part = std::find_if(building.Elements().begin(), building.Elements().end(), [name](const auto& each) { return each.name == name; });
+        EXPECT_NE(part, building.Elements().end()) << name;
+        return part == building.Elements().end() ? std::string() : part->globalId;
+    }
     std::vector<IfcElement> All(IfcElementType type) const {
         const auto building = Building();
         std::vector<IfcElement> found;
@@ -206,31 +213,31 @@ TEST_F(BuildingViewTest, WallsAreDraggedAndStayJoined) {
 
 TEST_F(BuildingViewTest, SeveralPartsAreSelectedChangedAndCopied) {
     DrawRoom();
-    emit view->ColoredPartClicked("WALL_1", false);
-    emit view->ColoredPartClicked("WALL_3", true);
-    EXPECT_EQ(Controller().SelectedParts(), (std::vector<std::string>{"WALL_1", "WALL_3"}));
+    emit view->ColoredPartClicked(Id("Wall 1"), false);
+    emit view->ColoredPartClicked(Id("Wall 3"), true);
+    EXPECT_EQ(Controller().SelectedParts(), (std::vector<std::string>{Id("Wall 1"), Id("Wall 3")}));
     EXPECT_EQ(shown.selected.size(), 2U);
     EXPECT_EQ(workspace.findChild<QTreeWidget*>(QStringLiteral("buildingTree"))->selectedItems().size(), 2);
-    emit view->ColoredPartClicked("WALL_1", true);
-    EXPECT_EQ(Controller().SelectedParts(), std::vector<std::string>{"WALL_3"});
+    emit view->ColoredPartClicked(Id("Wall 1"), true);
+    EXPECT_EQ(Controller().SelectedParts(), std::vector<std::string>{Id("Wall 3")});
     Controller().Select({});
     Drag(Pixel(0.0, 0.2), Pixel(9.8, 1.6));
-    EXPECT_EQ(Controller().SelectedParts(), std::vector<std::string>{"WALL_1"}) << "wholly inside";
+    EXPECT_EQ(Controller().SelectedParts(), std::vector<std::string>{Id("Wall 1")}) << "wholly inside";
     Drag(Pixel(9.8, 1.6), Pixel(0.0, 0.2), Qt::ControlModifier);
     EXPECT_EQ(Controller().SelectedParts().size(), 3U) << "to the left it also takes those that it touches";
 
-    Controller().SelectAll({"WALL_1", "WALL_3"});
+    Controller().SelectAll({Id("Wall 1"), Id("Wall 3")});
     ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"width", 300}, {"phase", 3}});
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(Building().FindElement("WALL_3")->form->width, 0.3, 1e-9);
-    EXPECT_EQ(Building().FindElement("WALL_1")->phase, spark3d::bim::BimPhase::Demolished);
+    EXPECT_NEAR(Building().FindElement(Id("Wall 3"))->form->width, 0.3, 1e-9);
+    EXPECT_EQ(Building().FindElement(Id("Wall 1"))->phase, spark3d::bim::BimPhase::Demolished);
     ClickAndAccept(QStringLiteral("moveBuildingPartButton"), {{"byX", 500}, {"joined", 0}});
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(Building().FindElement("WALL_1")->form->line[0].x, 1.5, 1e-9);
-    EXPECT_NEAR(Building().FindElement("WALL_2")->form->line[0].x, 9.0, 1e-9);
+    EXPECT_NEAR(Building().FindElement(Id("Wall 1"))->form->line[0].x, 1.5, 1e-9);
+    EXPECT_NEAR(Building().FindElement(Id("Wall 2"))->form->line[0].x, 9.0, 1e-9);
     ClickAndAccept(QStringLiteral("moveBuildingPartButton"), {{"way", 1}, {"angle", 90}});
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(Building().FindElement("WALL_1")->bounds.SizeY(), 8.0, 0.4);
+    EXPECT_NEAR(Building().FindElement(Id("Wall 1"))->bounds.SizeY(), 8.0, 0.4);
     ClickAndAccept(QStringLiteral("copyBuildingPartButton"), {{"byX", 12000}, {"copies", 2}, {"rows", 2}, {"rowY", 10000}});
     ASSERT_EQ(refusal, "");
     EXPECT_EQ(Building().Elements().size(), 4U + 5U * 2U);
@@ -246,7 +253,7 @@ TEST_F(BuildingViewTest, AWallReachesUpToALevel) {
     Controller().Select(Building().Levels()[1].globalId);
     ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"elevation", 3500}});
     EXPECT_NEAR(All(IfcElementType::Wall).at(0).bounds.max.z, 3.3, 1e-9) << "it follows";
-    Controller().Select("WALL_1");
+    Controller().Select(Id("Wall 1"));
     ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"upTo", 0}, {"height", 2500}});
     ASSERT_EQ(refusal, "");
     EXPECT_EQ(spark3d::bim::TopLevelOf(All(IfcElementType::Wall).at(0)), "");

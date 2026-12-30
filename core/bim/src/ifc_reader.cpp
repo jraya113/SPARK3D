@@ -7,6 +7,7 @@
 #include "special_shapes.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/building_types.hpp"
+#include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/plain_text.hpp"
@@ -108,7 +109,7 @@ public:
                 ReadGrid(id);
             } else if (IsType(id, entity)) {
                 ReadType(id, entity);
-            } else if (IsAssembly(id, entity)) {
+            } else if (IsAssembly(id, entity) || (entity == "IFCGROUP" && !parts_.contains(id))) {
                 groups_.push_back(id);
             } else if (entity == "IFCMATERIAL") {
                 const auto values = step_.ValuesOf(id); // Name, Description, Category
@@ -644,11 +645,12 @@ private:
                     members.push_back(place->second);
                 }
             }
-            if (members.empty()) {
+            const auto values = step_.ValuesOf(id);
+            const std::string purpose = values.size() > 4 ? values[4].text : "";
+            if (members.empty() && !IsOptionPurpose(purpose)) {
                 continue;
             }
-            const auto values = step_.ValuesOf(id);
-            BuildingSystem system{NameFor(id, OwnOf(id)), values.size() > 2 ? values[2].text : "", GroupClassOf(step_.TypeOf(id), values)};
+            BuildingSystem system{NameFor(id, OwnOf(id)), values.size() > 2 ? values[2].text : "", GroupClassOf(step_.TypeOf(id), values), purpose};
             for (const auto place : members) {
                 auto& systems = document_.EditElements()[place].systems;
                 if (std::find(systems.begin(), systems.end(), system.id) == systems.end()) {

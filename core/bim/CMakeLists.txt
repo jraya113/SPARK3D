@@ -20,6 +20,9 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/code_compliance.hpp
     include/spark3d/bim/constraint_solver.hpp
     include/spark3d/bim/content_catalog.hpp
+    include/spark3d/bim/coordination.hpp
+    include/spark3d/bim/design_options.hpp
+    include/spark3d/bim/phases.hpp
     include/spark3d/bim/engineering_advanced.hpp
     include/spark3d/bim/export_formats.hpp
     include/spark3d/bim/family_editor.hpp
@@ -72,6 +75,11 @@ add_library(spark3d_bim STATIC
     src/part_shape.hpp
     src/wall_joints.cpp
     src/wall_joints.hpp
+    src/coordination.cpp
+    src/design_options.cpp
+    src/phases.cpp
+    src/shape_distance.cpp
+    src/shape_distance.hpp
     src/shape_overlap.cpp
     src/shape_overlap.hpp
     src/ifc_document.cpp

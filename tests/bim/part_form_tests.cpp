@@ -281,6 +281,15 @@ TEST(PartFormTest, FormsAreReadFromSimpleShapes) {
     EXPECT_FALSE(FormOf(wall));
 }
 
+/// The IDs of new parts end with random signs.
+static const IfcElement& PartNamed(const IfcDocument& building, const char* name) {
+    const auto& parts = building.Elements();
+    const auto found = std::find_if(parts.begin(), parts.end(), [name](const auto& each) { return each.name == name; });
+    static const IfcElement none;
+    EXPECT_NE(found, parts.end()) << name;
+    return found == parts.end() ? none : *found;
+}
+
 TEST(PartFormTest, AssistantsUseOutlinesAndChangeParts) {
     IfcDocument doc = EmptyBuilding("House");
     const auto made = ChangeBuilding(doc, R"([
@@ -291,10 +300,10 @@ TEST(PartFormTest, AssistantsUseOutlinesAndChangeParts) {
         {"do": "set", "part": "B", "to": [5000, 6000], "thickness": 300},
         {"do": "set", "part": "D", "offset": 3000, "width": 1200}])");
     ASSERT_TRUE(made.ok) << made.error;
-    EXPECT_NEAR(SolidVolume(*doc.FindElement("SLAB_1")), (26.0 - 0.5) * 0.25, 1e-9);
-    EXPECT_NEAR(doc.FindElement("DOOR_1")->bounds.min.y, 3.0, 1e-9);
-    EXPECT_NEAR(doc.FindElement("DOOR_1")->bounds.SizeY(), 1.2, 1e-9);
-    EXPECT_NEAR(doc.FindElement("WALL_1")->bounds.max.x, 5.15, 1e-9) << "joined";
+    EXPECT_NEAR(SolidVolume(PartNamed(doc, "F")), (26.0 - 0.5) * 0.25, 1e-9);
+    EXPECT_NEAR(PartNamed(doc, "D").bounds.min.y, 3.0, 1e-9);
+    EXPECT_NEAR(PartNamed(doc, "D").bounds.SizeY(), 1.2, 1e-9);
+    EXPECT_NEAR(PartNamed(doc, "A").bounds.max.x, 5.15, 1e-9) << "joined";
     EXPECT_NE(DescribeBuilding(doc).find("\"holes\""), std::string::npos);
     EXPECT_FALSE(ChangeBuilding(doc, R"([{"do": "set", "part": "F", "from": [0, 0]}])").ok);
     EXPECT_FALSE(ChangeBuilding(doc, R"([{"do": "set", "part": "A", "outline": [[0, 0]]}])").ok);

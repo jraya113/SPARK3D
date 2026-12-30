@@ -19,6 +19,8 @@ struct ElementDiffEntry {
     std::string name;
     std::string summary;
     double deltaVolumeM3 = 0.0;
+    /// What is different in a modified part: place, shape, material, phase, type, name or level
+    std::vector<std::string> changes{};
 };
 
 struct ModelDiffReport {

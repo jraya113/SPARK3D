@@ -8,6 +8,7 @@
 #include "spark3d/bim/part_form.hpp"
 
 #include <QElapsedTimer>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTreeWidget>
@@ -44,6 +45,13 @@ protected:
         const auto read = IfcDocument::ParseIfc4(session.Record(spark3d::bim::kBuildingRecord));
         EXPECT_TRUE(read) << read.error;
         return read.value;
+    }
+    /// The IDs of new parts end with random signs.
+    std::string Id(const char* name) const {
+        const auto building = Building();
+        const auto part = std::find_if(building.Elements().begin(), building.Elements().end(), [name](const auto& each) { return each.name == name; });
+        EXPECT_NE(part, building.Elements().end()) << name;
+        return part == building.Elements().end() ? std::string() : part->globalId;
     }
     IfcElement Part(const std::string& id) const { return Building().FindElement(id).value_or(IfcElement{}); }
     QString Place(const char* name) const { return folder.filePath(QString::fromLatin1(name)); }
@@ -103,7 +111,7 @@ TEST_F(BuildingDrawingPanelTest, TheButtonMakesADrawingFileThatFollowsTheBuildin
 
     ShowOther("house");
     ASSERT_FALSE(session.Record(spark3d::bim::kBuildingRecord).empty());
-    BuildingController::Of(workspace)->Select("WALL_2");
+    BuildingController::Of(workspace)->Select(Id("Wall 2"));
     ClickAndAccept(QStringLiteral("moveBuildingPartButton"), {{"byX", 2000}});
     ASSERT_EQ(refusal, "");
     Run("file.save");
@@ -137,7 +145,7 @@ TEST_F(BuildingDrawingPanelTest, AViewIsAddedToASheetAndChanged) {
 }
 
 TEST_F(BuildingDrawingPanelTest, ListsAreChangedAndSaved) {
-    const auto type = Part("WALL_1").familyTypeId;
+    const auto type = Part(Id("Wall 1")).familyTypeId;
     ClickAndUse(QStringLiteral("schedulesButton"), [&](QDialog& panel) {
         auto* table = panel.findChild<QTreeWidget*>(QStringLiteral("schedule"));
         ASSERT_NE(table, nullptr);
@@ -164,6 +172,33 @@ TEST_F(BuildingDrawingPanelTest, ListsAreChangedAndSaved) {
     EXPECT_TRUE(saved.readAll().contains("Outer wall"));
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_NE(Building().FindFamilyType(type)->typeName, "Outer wall");
+}
+
+/// The sheet of a duct, and not the space inside it
+TEST_F(BuildingDrawingPanelTest, TheVolumeOfASmallDuctIsTheSameInBothPlaces) {
+    ClickAndAccept(QStringLiteral("ductButton"), {{"fromX", 0}, {"fromY", 0}, {"toX", 2000}, {"toY", 0}, {"width", 100}, {"height", 100}});
+    ASSERT_EQ(refusal, "");
+    BuildingController::Of(workspace)->Select(Id("Duct 1"));
+    QString hint;
+    ClickAndUse(QStringLiteral("editBuildingPartButton"), [&](QDialog& panel) {
+        hint = panel.findChild<QLabel*>(QStringLiteral("panelMessage"))->text();
+        panel.reject();
+    });
+    QString listed;
+    ClickAndUse(QStringLiteral("schedulesButton"), [&](QDialog& panel) {
+        auto* table = panel.findChild<QTreeWidget*>(QStringLiteral("schedule"));
+        for (int row = 0; row < table->topLevelItemCount(); ++row) {
+            for (int column = 0; column < table->columnCount(); ++column) {
+                if (table->topLevelItem(row)->text(0) == QStringLiteral("Duct") && table->headerItem()->text(column).startsWith(QStringLiteral("Volume"))) {
+                    listed = table->topLevelItem(row)->text(column);
+                }
+            }
+        }
+        panel.reject();
+    });
+    EXPECT_GT(listed.toDouble(), 0.0) << listed.toStdString();
+    EXPECT_LT(listed.toDouble(), 0.01);
+    EXPECT_TRUE(hint.contains(listed + QStringLiteral(" m³"))) << hint.toStdString() << " and " << listed.toStdString();
 }
 
 } // namespace

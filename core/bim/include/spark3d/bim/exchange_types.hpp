@@ -30,6 +30,7 @@ struct BuildingSystem {
     std::string id;
     std::string name;
     std::string kind; // Such as IFCSYSTEM, IFCZONE or IFCDISTRIBUTIONSYSTEM.VENTILATION
+    std::string purpose{}; // Its ObjectType in IFC. Design options have one of their own, see design_options.hpp.
 
     bool operator==(const BuildingSystem&) const = default;
 };

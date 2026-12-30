@@ -27,6 +27,7 @@ struct ViewOfBuilding {
     bool grids = true;       // Axes, and levels in sections and elevations
     bool hatch = true;       // Fills what is cut
     bool imperial = false;
+    bool demolished = false; // Shows parts that are torn down
 };
 
 struct ViewLine {

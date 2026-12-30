@@ -5655,15 +5655,46 @@ Click it again to go back to the view from before.
 
 #### Show {#showBuildingButton bim.show icon=building-show}
 
-Chooses which levels and trades are in the picture, and whether collisions are red.
+Chooses which levels, trades and phase are in the picture, and whether collisions are red.
+
+**Phase** shows a conversion as it was, with what is torn down, or when it is finished. [Edit Part](#editBuildingPartButton) says for each part whether it is there already, new, or torn down. Walls close where a door or a window is not there in that phase. The views of a [drawing](#buildingDrawingButton) have the same choice, and lines of parts that are torn down are dashed.
 
 ### Results {#building-results}
 
 #### Collisions {#collisionsButton bim.collisions icon=building-collisions}
 
-Lists ducts and pipes that run through walls, floors, beams and other parts. **Lead It Below** lowers the selected one until it is free.
+Lists parts that run into each other or are closer than your rules allow, also those of [linked buildings](#linkedBuildingsButton).
 
-**Make Issue** turns the selected one into an [issue](#buildingIssuesButton).
+- **Lead It Below** lowers the selected duct or pipe until it is free.
+- **Accept** takes a collision off the list that is all right, with a note that says why. It comes back when it gets worse.
+- **Make Issue** turns the selected one into an [issue](#buildingIssuesButton).
+- **Rules** says which parts must not meet, and how much room must be between them. A rule is about two trades, two kinds of parts, or every part. At first there is one rule: parts of different trades must not run into each other.
+
+#### Linked Buildings {#linkedBuildingsButton bim.links icon=building-links}
+
+Shows the buildings of other files beside yours, such as the plan of the structural engineer.
+
+**Add File** takes IFC files, SPARK3D files with a building, and DXF or DWG plans. Move and turn a linked building until it fits. It appears in the 3D view and in the list of collisions, but not in drawings and lists. Only its own file can change it.
+
+SPARK3D reads the files when you open the document. **Read Again** takes over newer versions. Keep the files in the folder of the document or below it, so that they are found when you move the folder.
+
+#### Design Options {#designOptionsButton bim.options icon=building-options}
+
+Keeps different solutions for one place in the building, such as two plans of a kitchen.
+
+1. Type the place and a name, and choose **Add Option**. Do this for each solution.
+2. Select parts in the view and choose **Put Selected Parts In**. Doors and windows go with their walls.
+3. **Show** switches to the selected option.
+
+Parts that are in no option are always there. Lists, checks and saved files count the options that are shown. Drawings use the main ones.
+
+#### Compare {#compareBuildingButton bim.compare icon=building-compare}
+
+Compares the building with an older version in an IFC or SPARK3D file, and shows what is different.
+
+Added parts are green, changed ones orange, and removed ones red. The list says what changed, such as the place, the shape or the material. Click a row to select its part.
+
+Only parts that come from the same building can be compared, because SPARK3D finds them by their IDs.
 
 #### Issues {#buildingIssuesButton bim.issues icon=building-issues}
 
