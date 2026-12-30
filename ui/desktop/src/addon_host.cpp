@@ -166,9 +166,15 @@ void AddonHost::Run(const Plugin& addon, const Command& command, const std::file
         }
         values = QJsonDocument::fromJson(answers->toUtf8()).object();
     }
+    ClearMessages(); // Before the start, in which the add-on can show a message of its own
     if (const auto running = Started(addon, program)) {
         Perform(running, QStringLiteral("run"), {{"command", QString::fromStdString(command.id)}, {"values", values}}, PlainText(command.title));
     }
+}
+
+void AddonHost::ClearMessages() {
+    workspace_.ClearError();
+    emit workspace_.StatusMessage({});
 }
 
 void AddonHost::Perform(const Shared& running, const QString& method, const QJsonObject& what, const QString& title) {
@@ -176,7 +182,6 @@ void AddonHost::Perform(const Shared& running, const QString& method, const QJso
         workspace_.Refuse(tr("Another add-on is still working."));
         return;
     }
-    workspace_.ClearError();
     if (WhyNoModel().isEmpty() && WhyBusy().isEmpty()) {
         running->edit.Begin(title.toStdString());
     }

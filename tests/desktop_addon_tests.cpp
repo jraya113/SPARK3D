@@ -126,6 +126,23 @@ TEST_F(DesktopAddonTest, AFaultInItStopsOnlyTheAddon) {
     EXPECT_NE(Error().find("before it was done"), std::string::npos) << Error();
 }
 
+TEST_F(DesktopAddonTest, TheMessageOfAFaultGoesWhenItRunsAgain) {
+    UseExample(kPlain);
+    Click(Id("crash"));
+    ASSERT_NE(status.find("It went wrong"), std::string::npos) << status;
+    Click(Id("panel")); // Changes nothing, so SPARK3D has nothing to say about it.
+    EXPECT_TRUE(Host().IsRunning("example")) << Error();
+    EXPECT_EQ(status.find("It went wrong"), std::string::npos) << status;
+    EXPECT_TRUE(Error().empty()) << Error();
+
+    auto* tell = workspace.findChild<QPushButton*>(QStringLiteral("panel_tell"));
+    ASSERT_NE(tell, nullptr);
+    tell->click();
+    ASSERT_NE(status.find("main tell"), std::string::npos) << status;
+    workspace.findChild<QPushButton*>(QStringLiteral("panel_quiet"))->click();
+    EXPECT_EQ(status.find("main tell"), std::string::npos) << status;
+}
+
 TEST_F(DesktopAddonTest, ThePersonCanStopOneThatHangs) {
     UseExample(kPlain);
     QTimer stopping;

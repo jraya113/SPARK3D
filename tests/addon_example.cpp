@@ -60,7 +60,7 @@ public:
             ShowPanel(values["count"].Number() + 1);
             AddBox();
             AddBox();
-        } else {
+        } else if (button != "quiet") {
             throw Error(panel + " " + button + " " + values.Write());
         }
     }
@@ -76,6 +76,7 @@ private:
             Json{{"kind", "count"}, {"name", "count"}, {"label", "Count"}, {"value", count}},
             Json{{"kind", "table"}, {"name", "list"}, {"columns", Json::List{"Name", "Size"}}, {"rows", Json::List{Json::List{"a", count}, Json::List{"b", 2.5}}}},
             Json{{"kind", "button"}, {"name", "more"}, {"label", "More"}},
+            Json{{"kind", "button"}, {"name", "quiet"}, {"label", "Quiet"}},
             Json{{"kind", "button"}, {"name", "tell"}, {"label", "Tell"}}}}});
     }
 
