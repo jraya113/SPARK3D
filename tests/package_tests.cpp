@@ -277,7 +277,21 @@ TEST_F(PackageFileTest, TheBackupIsTheFileBeforeTheLastSave) {
 }
 
 TEST_F(PackageFileTest, AVeryLongNameCanBeSaved) {
-    const auto file = folder / (std::string(240, 'n') + ".SPARK");
-    EXPECT_EQ(WriteSafely(file, "x"), "");
-    EXPECT_EQ(Content(file), "x");
+    std::size_t length = 240;
+#ifdef _WIN32
+    length = 259 - (folder / ".SPARK").native().size(); // The longest path that Windows allows
+#endif
+    const auto file = folder / (std::string(length, 'n') + ".SPARK");
+    EXPECT_EQ(WriteSafely(file, "one"), "");
+    EXPECT_EQ(WriteSafely(file, "two"), "");
+    EXPECT_EQ(Content(file), "two");
+    EXPECT_EQ(FileCount(), 1);
 }
+
+#ifdef _WIN32
+TEST_F(PackageFileTest, APathThatIsTooLongIsRefusedWithAReason) {
+    const auto file = folder / (std::string(240, 'n') + ".SPARK");
+    EXPECT_NE(WriteSafely(file, "x").find("too long"), std::string::npos);
+    EXPECT_EQ(FileCount(), 0) << "An unfinished file is left";
+}
+#endif
