@@ -6,6 +6,7 @@
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
+#include "spark3d/machining/known_machines.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "tool_table_dialog.hpp"
 
@@ -293,6 +294,11 @@ void MachiningController::AddOperation(OperationKind kind) {
         }
     }
     operation.active = true;
+    machining::MillSetup fitted;
+    fitted.machine = setup.machine;
+    fitted.operations = {operation};
+    machining::SlowDownToMachine(fitted);
+    operation = fitted.operations.front();
     if (Forms().Ask(operation, setup.tools)) {
         setup.operations.push_back(operation);
         Remember(&setup, nullptr);
@@ -325,8 +331,10 @@ void MachiningController::EditMachine() {
     auto plan = Plan();
     const auto at = static_cast<std::size_t>(row.setup);
     if (Forms().Ask(row.isFlat ? plan.flat[at].machine : plan.mill[at].machine)) {
+        const int slower = row.isFlat ? machining::SlowDownToMachine(plan.flat[at]) : machining::SlowDownToMachine(plan.mill[at]);
         Remember(row.isFlat ? nullptr : &plan.mill[at], row.isFlat ? &plan.flat[at] : nullptr);
-        Store(plan, tr("Changed the machine of the setup."));
+        Store(plan, slower > 0 ? tr("Changed the machine of the setup, and lowered the speeds that it cannot reach.")
+                               : tr("Changed the machine of the setup."));
     }
 }
 

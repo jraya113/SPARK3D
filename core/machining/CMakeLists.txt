@@ -13,6 +13,7 @@ add_library(spark3d_machining STATIC
     src/free_region.cpp
     src/holder_room.cpp
     src/job_json.cpp
+    src/known_machines.cpp
     src/level_operations.cpp
     src/machine.cpp
     src/mill_check.cpp

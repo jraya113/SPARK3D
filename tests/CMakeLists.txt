@@ -499,6 +499,7 @@ if(TARGET spark3d::io)
     add_executable(spark3d_machining_tests
         machining_flat_tests.cpp
         machining_job_tests.cpp
+        machining_machines_tests.cpp
         machining_mill_tests.cpp
         machining_reader_tests.cpp
         machining_replay_tests.cpp

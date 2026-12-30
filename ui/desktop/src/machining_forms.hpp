@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+class QComboBox;
+
 namespace spark3d::ui::desktop {
 
 class DesktopWorkspace;
@@ -50,6 +52,8 @@ private:
     void Prepare(ParameterDialog& panel) const;
     /// A speed. It is kept in mm/min, and shown in the unit of the document.
     [[nodiscard]] std::function<double()> AddFeed(ParameterDialog& panel, const char* name, const QString& label, double value, double least = 1.0) const;
+    /// The known machines of this kind. The data of each entry is its place in the list, or -1.
+    [[nodiscard]] QComboBox* AddKnownMachines(ParameterDialog& panel, const machining::Machine& machine) const;
     void AddRouter(ParameterDialog& panel, machining::FlatProcess& process, std::vector<std::function<void()>>& take) const;
     void AddBeam(ParameterDialog& panel, machining::FlatSetup& setup, std::vector<std::function<void()>>& take) const;
 
