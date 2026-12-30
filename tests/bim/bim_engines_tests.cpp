@@ -120,6 +120,10 @@ TEST(BimEngines, SaysWhatIsWrongWithAPlan) {
     const spark3d::process::TemporaryFolder folder("spark3d_bim_test_");
     IfcDocument doc;
     EXPECT_FALSE(engines::MakeCadBridge()->ImportDwgOrDxf(doc, folder.Path() / "missing.dxf"));
+    std::ofstream(folder.Path() / "plan.dwg") << "AC1015";
+    const auto dwg = engines::MakeCadBridge("no-such-program")->ImportDwgOrDxf(doc, folder.Path() / "plan.dwg");
+    EXPECT_FALSE(dwg);
+    EXPECT_NE(dwg.error.find("as DXF"), std::string::npos) << dwg.error;
     const auto file = folder.Path() / "empty.dxf";
     std::ofstream(file) << "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n5\n21\n0\n0\nENDSEC\n0\nEOF\n";
     const auto added = engines::MakeCadBridge()->ImportDwgOrDxf(doc, file);

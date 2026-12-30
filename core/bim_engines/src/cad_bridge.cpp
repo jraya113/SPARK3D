@@ -56,8 +56,8 @@ public:
             const process::TemporaryFolder folder("spark3d_plan_");
             const auto dxf = folder.Path() / "plan.dxf";
             const auto converted = io::IoPipeline::ConvertDwgToDxfOutOfProcess(file, dxf, converter_);
-            if (!converted) {
-                return Answer::Failure(converted.error);
+            if (!converted) { // Mostly because dwg2dxf is not here: it does not come with SPARK3D.
+                return Answer::Failure("This DWG file could not be read. Save the plan as DXF in the program that made it, and open that file.");
             }
             data = io::IoPipeline::ImportDxf(dxf);
         } else {

@@ -98,7 +98,7 @@ void BuildingController::BuildTab() {
             workspace_.ribbon_,
             {{tr("Building"),
               {large("newBuildingButton", tr("New\nBuilding"), "bim.new", tr("Starts a building with empty levels or with an example")),
-               MakeSmallButtons(&workspace_, {item("openBuildingButton", tr("Open Building"), "bim.open", tr("Reads an IFC file, or the walls of a DXF or DWG plan")),
+               MakeSmallButtons(&workspace_, {item("openBuildingButton", tr("Open Building"), "bim.open", tr("Reads an IFC file, or the walls of a DXF plan")),
                                               item("saveBuildingButton", tr("Save Building As"), "bim.save", tr("Saves IFC for other programs, all sheets as PDF, a plan as DXF, or a 3D model")),
                                               item("levelButton", tr("Level"), "bim.level", tr("Adds a level"))})}},
              {tr("Parts"),
@@ -321,7 +321,7 @@ void BuildingController::New() {
 }
 
 void BuildingController::Open() {
-    const QString file = files::OpenFileName(ParameterDialog::HostOr(&workspace_), tr("Open Building"), {}, tr("Buildings and plans (*.ifc *.dxf *.dwg)"));
+    const QString file = files::OpenFileName(ParameterDialog::HostOr(&workspace_), tr("Open Building"), {}, tr("Buildings and plans (*.ifc *.dxf)"));
     if (file.isEmpty()) {
         return;
     }

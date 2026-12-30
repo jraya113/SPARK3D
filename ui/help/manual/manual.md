@@ -1819,7 +1819,7 @@ On a flat face, a **Taper** makes the shape smaller away from the face.
 
 #### From Drawing {#partFromDrawingButton model.from_drawing icon=part-from-drawing}
 
-Makes a part from its views in a flat drawing. Draw the views in one sketch, or insert a DXF, DWG, SVG or PDF file into it, and leave a gap between them.
+Makes a part from its views in a flat drawing. Draw the views in one sketch, or insert a DXF, SVG or PDF file into it, and leave a gap between them.
 
 1. Click **From Drawing** and choose the sketch. The picture in the panel numbers the views.
 2. Choose the **Projection** and check which side each view shows.
@@ -5509,7 +5509,9 @@ Starts a building with as many levels as you want, or with an example. A buildin
 
 #### Open Building {#openBuildingButton bim.open icon=open-building}
 
-Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF or DWG file. SPARK3D says what it could not read.
+Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF file. SPARK3D says what it could not read.
+
+Save a DWG plan as DXF first, in the program that made it.
 
 #### Save Building As {#saveBuildingButton bim.save icon=save-building}
 
@@ -7656,6 +7658,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 - Turn the free curves of a mesh into exact faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Save a drawing as a DWG file on Android. Save it as DXF there.
+- Open a DWG file. Save it as DXF in the program that made it.
 - Keep the pictures and shaded faces of a drawing in a DXF or DWG file.
 - Model the threads of bolts and screws.
 - Simulate how a material breaks, or flows and warping with several bodies.
