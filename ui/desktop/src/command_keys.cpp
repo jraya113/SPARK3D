@@ -5,6 +5,7 @@
 #include "customize_window.hpp"
 #include "last_command.hpp"
 #include "parameter_dialog.hpp"
+#include "popup_replay.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 
@@ -15,6 +16,7 @@
 #include <QAction>
 #include <QCursor>
 #include <QMenu>
+#include <QPointer>
 #include <QTabWidget>
 #include <QToolButton>
 
@@ -342,6 +344,7 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
     });
     connect(found, &CommandSearch::Refused, this, &DesktopWorkspace::Refuse);
     connect(found, &CommandSearch::Left, this, [this]() { viewportHost_->setFocus(); });
+    new PopupReplay(this);
 }
 
 void DesktopWorkspace::RunDelete() {
@@ -392,12 +395,19 @@ void DesktopWorkspace::PressInRibbon(QObject* control, const QString& name) {
         action->trigger();
         return;
     }
-    button->click();
-    if (button->menu() && button->popupMode() == QToolButton::InstantPopup) { // Only a press with the mouse opens it.
-        if (tab >= 0 && !button->isVisible()) {
-            ribbon_->setCurrentIndex(tab);
-        }
-        button->showMenu();
+    if (!button->menu() || button->popupMode() != QToolButton::InstantPopup) {
+        button->click();
+        return;
+    }
+    // The list opens beside its button, which needs its place first. Not with click(), which can open it too early.
+    if (tab >= 0 && !button->isVisible()) {
+        ribbon_->setCurrentIndex(tab);
+    }
+    auto* page = tab >= 0 ? dynamic_cast<RibbonPage*>(ribbon_->widget(tab)) : nullptr;
+    const QPointer<QWidget> opened = page ? page->Uncover(*button) : nullptr;
+    button->showMenu(); // Until the list is closed
+    if (opened) {
+        opened->hide();
     }
 }
 

@@ -398,6 +398,28 @@ void RibbonPage::OpenPopup(Panel& panel) {
     panel.popup->show();
 }
 
+QWidget* RibbonPage::Uncover(const QWidget& control) {
+    const auto place = [this, &control]() {
+        // A page that was never shown gets its layout only with the next events. From the outside to the inside.
+        std::vector<QLayout*> layouts;
+        for (const QWidget* above = control.parentWidget(); above; above = above == this ? nullptr : above->parentWidget()) {
+            if (above->layout()) {
+                layouts.push_back(above->layout());
+            }
+        }
+        std::for_each(layouts.rbegin(), layouts.rend(), [](QLayout* layout) { layout->activate(); });
+    };
+    place();
+    for (auto& panel : panels_) {
+        if (panel.isFolded && panel.content->isAncestorOf(&control)) {
+            OpenPopup(panel);
+            place();
+            return panel.popup;
+        }
+    }
+    return nullptr;
+}
+
 void RibbonPage::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     Fit();
