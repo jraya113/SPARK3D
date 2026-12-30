@@ -111,6 +111,14 @@ TEST_F(DesktopBuildingTest, EveryKindOfPartIsAdded) {
     EXPECT_NEAR(Building().Levels().back().elevationMeters, 6.0, 1e-9);
 }
 
+TEST_F(DesktopBuildingTest, ADoorNeedsAWallAlongAnAxis) {
+    Start();
+    ClickAndAccept(QStringLiteral("buildingWallButton"), {{"toX", 4000}, {"toY", 3000}});
+    ASSERT_FALSE(spark3d::bim::IsPlainBox(Last(IfcElementType::Wall)));
+    Click(QStringLiteral("openingButton"));
+    EXPECT_NE(status.find("wall along X or Y"), std::string::npos) << status;
+}
+
 TEST_F(DesktopBuildingTest, PartsAreChangedCopiedAndDeleted) {
     Start();
     ClickAndAccept(QStringLiteral("buildingWallButton"), {});

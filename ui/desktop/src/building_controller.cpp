@@ -9,6 +9,7 @@
 #include "picked_file.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/bim/building_edit.hpp"
+#include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -392,8 +393,8 @@ void BuildingController::Add(const std::string& command) {
     } else if (building.Levels().empty()) {
         workspace_.Refuse(tr("Add a level first."));
     } else if (command == "bim.opening") {
-        if (std::none_of(building.Elements().begin(), building.Elements().end(), [](const auto& each) { return each.type == bim::IfcElementType::Wall; })) {
-            workspace_.Refuse(tr("Add a wall first."));
+        if (std::none_of(building.Elements().begin(), building.Elements().end(), [](const auto& each) { return each.type == bim::IfcElementType::Wall && bim::IsPlainBox(each); })) {
+            workspace_.Refuse(tr("Add a wall along X or Y first. Other walls can't take a door or a window yet."));
             return;
         }
         id = selected_;

@@ -26,6 +26,9 @@ bool IsNameLetter(char c) {
 }
 
 void AddUtf8(std::string& out, std::uint32_t code) {
+    if (code >= 0xD800 && code < 0xE000) {
+        code = 0xFFFD; // Half a letter without its other half
+    }
     if (code < 0x80) {
         out += static_cast<char>(code);
     } else if (code < 0x800) {
@@ -53,7 +56,25 @@ std::optional<std::uint32_t> Hex(std::string_view text, std::size_t at, std::siz
     return error == std::errc{} && stop == end ? std::optional(value) : std::nullopt;
 }
 
-/// Takes the codes for letters out of a text. What is no code stays as it is.
+/// How many bytes the UTF-8 letter at the start of the text has, or 0 when they are none.
+std::size_t LetterLength(std::string_view text) {
+    const auto at = [text](std::size_t i) { return i < text.size() ? static_cast<unsigned char>(text[i]) : 0U; };
+    const std::uint32_t lead = at(0);
+    if (lead < 0x80) {
+        return 1;
+    }
+    const std::size_t length = lead >= 0xC2 && lead < 0xE0 ? 2 : lead >= 0xE0 && lead < 0xF0 ? 3 : lead >= 0xF0 && lead < 0xF5 ? 4 : 0;
+    for (std::size_t i = 1; i < length; ++i) {
+        if ((at(i) & 0xC0) != 0x80) {
+            return 0;
+        }
+    }
+    const bool isTooLong = (lead == 0xE0 && at(1) < 0xA0) || (lead == 0xF0 && at(1) < 0x90);
+    const bool isNoLetter = (lead == 0xED && at(1) >= 0xA0) || (lead == 0xF4 && at(1) >= 0x90);
+    return isTooLong || isNoLetter ? 0 : length;
+}
+
+/// Takes the codes for letters out of a text. What is no code stays as it is. The answer is always UTF-8.
 std::string Decode(std::string_view raw) {
     std::string out;
     for (std::size_t i = 0; i < raw.size();) {
@@ -87,9 +108,15 @@ std::string Decode(std::string_view raw) {
         } else if (rest.starts_with("\\S\\") && rest.size() > 3) {
             AddUtf8(out, static_cast<unsigned char>(rest[3]) + 128U);
             i += 4;
-        } else {
-            i += rest.starts_with("\\\\") ? 2 : 1;
-            out += rest.front();
+        } else if (rest.starts_with("\\\\")) {
+            out += '\\';
+            i += 2;
+        } else if (const std::size_t length = LetterLength(rest)) {
+            out += rest.substr(0, length);
+            i += length;
+        } else { // Older programs write their letters as Latin-1.
+            AddUtf8(out, static_cast<unsigned char>(rest.front()));
+            ++i;
         }
     }
     return out;

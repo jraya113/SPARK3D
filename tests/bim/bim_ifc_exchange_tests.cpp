@@ -203,6 +203,21 @@ TEST(BimIfcExchangeTest, DamagedFilesFailWithoutHarm) {
     }
 }
 
+TEST(BimIfcExchangeTest, NamesAreAlwaysUtf8) {
+    const auto nameOf = [](const std::string& written) {
+        auto file = FileWith(kBoxShape);
+        const std::string name = "Wall; \\X2\\00FC\\X0\\ (A)";
+        const auto read = IfcDocument::ParseIfc4(file.replace(file.find(name), name.size(), written));
+        return read.ok && read.value.Elements().size() == 1 ? read.value.Elements()[0].name : "not read: " + read.error;
+    };
+    EXPECT_EQ(nameOf("T\xFCr"), "T\xC3\xBCr") << "Latin-1, as older programs write it";
+    EXPECT_EQ(nameOf("T\xC3\xBCr"), "T\xC3\xBCr");
+    EXPECT_EQ(nameOf("\xE5\xAE\xB6 \xF0\x9F\x8F\xA0"), "\xE5\xAE\xB6 \xF0\x9F\x8F\xA0");
+    EXPECT_EQ(nameOf("a\xE5\xAE"), "a\xC3\xA5\xC2\xAE") << "a letter that is cut off";
+    EXPECT_EQ(nameOf("\\X2\\DC00\\X0\\"), "\xEF\xBF\xBD") << "half a letter";
+    EXPECT_EQ(nameOf("a\\\\b"), "a\\b");
+}
+
 TEST(BimIfcExchangeTest, TheValidatorFindsAMissingEntity) {
     const auto result = IfcDocument::ValidateIfc4Text(FileWith("#30= IFCEXTRUDEDAREASOLID(#99,$,#11,1.);\n"));
     EXPECT_FALSE(result.ok);
