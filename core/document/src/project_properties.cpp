@@ -2,11 +2,13 @@
 
 #include "parameter_sheet_text.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/parameter_notes.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <functional>
 #include <set>
@@ -35,18 +37,33 @@ std::string ShortNumber(double value) {
     return out == "-0" ? "0" : out;
 }
 
+std::string InInches(double mm) {
+    return ShortNumber(mm / MillimetersIn(LengthUnit::Inch));
+}
+
+/// Whether `text` goes on with this unit, as the text behind "<Width>" in "<Width> mm" does.
+bool StartsWithUnit(std::string_view text, std::string_view unit) {
+    text.remove_prefix(std::min(text.find_first_not_of(' '), text.size()));
+    return text.starts_with(unit) && (text.size() == unit.size() || std::isalnum(static_cast<unsigned char>(text[unit.size()])) == 0);
+}
+
 /// Puts the texts of others into one that asks for them.
 class Writer {
 public:
-    Writer(const ProjectProperties& properties, const std::map<std::string, double>& parameters) {
+    Writer(const ProjectProperties& properties, const std::map<std::string, double>& parameters, const std::set<std::string>& inInches) {
         for (const auto& [name, value] : parameters) {
             texts_[ToLower(name)] = ShortNumber(value);
+            if (inInches.contains(name)) {
+                lengths_[ToLower(name)] = value;
+            }
         }
         for (const auto& own : properties.own) {
             texts_[ToLower(own.name)] = own.value;
+            lengths_.erase(ToLower(own.name));
         }
         for (const auto& field : kPropertyFields) {
             texts_[ToLower(field.name)] = properties.*field.text;
+            lengths_.erase(ToLower(field.name));
         }
     }
 
@@ -71,7 +88,14 @@ public:
             if (it == texts_.end()) {
                 continue;
             }
-            out += typed.substr(done, from - done) + Write(wanted, it->second);
+            out += typed.substr(done, from - done);
+            const auto length = lengths_.find(it->first);
+            const std::string_view after = std::string_view(typed).substr(end + 1);
+            if (length == lengths_.end() || StartsWithUnit(after, "mm")) {
+                out += Write(wanted, it->second);
+            } else {
+                out += InInches(length->second) + (StartsWithUnit(after, "in") || after.starts_with('"') ? "" : " in");
+            }
             done = end + 1;
             from = end;
         }
@@ -81,12 +105,19 @@ public:
 
 private:
     std::map<std::string, std::string> texts_; // As typed, by the name in lower case
+    std::map<std::string, double> lengths_;    // In mm, of parameters that are written in inches
     std::set<std::string> open_;               // What is being put together now
 };
 
-std::vector<std::string> ExportedIn(const std::map<std::string, std::string>& records) {
-    const auto record = records.find(std::string(kParameterNotesRecord));
-    return record == records.end() ? std::vector<std::string>{} : ExportedNames(ParseParameterNotes(record->second));
+/// The parameters that their notes call lengths, when the document is in inches.
+std::set<std::string> LengthsInInches(LengthUnit unit, const ParameterNotes& notes) {
+    std::set<std::string> out;
+    for (const auto& [name, note] : notes) {
+        if (unit == LengthUnit::Inch && note.kind == ValueKind::Length) {
+            out.insert(name);
+        }
+    }
+    return out;
 }
 
 } // namespace
@@ -153,8 +184,8 @@ std::string CheckProperties(const ProjectProperties& properties) {
 }
 
 PropertyTexts Resolved(const ProjectProperties& properties, const std::map<std::string, double>& parameters,
-                       const std::vector<std::string>& exported) {
-    Writer writer(properties, parameters);
+                       const std::vector<std::string>& exported, const std::set<std::string>& inInches) {
+    Writer writer(properties, parameters, inInches);
     PropertyTexts out;
     const auto add = [&](const std::string& name, const std::string& typed) {
         if (auto text = writer.Write(name, typed); !text.empty() && TextOf(out, name).empty()) {
@@ -169,7 +200,7 @@ PropertyTexts Resolved(const ProjectProperties& properties, const std::map<std::
     }
     for (const auto& name : exported) {
         if (const auto it = parameters.find(name); it != parameters.end()) {
-            add(name, ShortNumber(it->second));
+            add(name, inInches.contains(name) ? InInches(it->second) + " in" : ShortNumber(it->second));
         }
     }
     return out;
@@ -205,14 +236,19 @@ PropertyTexts PropertiesOf(const ICommandSession& session) {
             values[p.name] = p.value;
         }
     }
-    return Resolved(OfVersion(ParseProjectProperties(session.Record(kProjectRecord)), session.Configurations()), values,
-                    ExportedNames(ParseParameterNotes(session.Record(kParameterNotesRecord))));
+    const auto notes = ParseParameterNotes(session.Record(kParameterNotesRecord));
+    return Resolved(OfVersion(ParseProjectProperties(session.Record(kProjectRecord)), session.Configurations()), values, ExportedNames(notes),
+                    LengthsInInches(UnitOf(session), notes));
 }
 
 PropertyTexts PropertiesOf(const ComponentPart& part) {
-    const auto record = part.records.find(std::string(kProjectRecord));
-    return Resolved(record == part.records.end() ? ProjectProperties{} : ParseProjectProperties(record->second), part.parameters,
-                    ExportedIn(part.records));
+    const auto textOf = [&](std::string_view name) {
+        const auto record = part.records.find(std::string(name));
+        return record == part.records.end() ? std::string() : record->second;
+    };
+    const auto notes = ParseParameterNotes(textOf(kParameterNotesRecord));
+    return Resolved(ParseProjectProperties(textOf(kProjectRecord)), part.parameters, ExportedNames(notes),
+                    LengthsInInches(UnitOf(part.records), notes));
 }
 
 std::string TextOf(const PropertyTexts& properties, std::string_view name) {

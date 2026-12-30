@@ -80,6 +80,47 @@ TEST_F(DesktopUnitsTest, FormulasInInchesUseTheParametersInMillimeters) {
     EXPECT_NEAR(Volume(body), 25.4 * 50.8 * 12.7 - kPi * 0.25 * 5.175 * 5.175 * 12.7, 1e-3) << Error();
 }
 
+TEST_F(DesktopUnitsTest, AFormulaIsShownInTheUnitOfTheDocument) {
+    const auto body = AddBox(25.4, 50.8, 12.7);
+    ASSERT_TRUE(session.SetGlobalParameter("width", "4").ok);
+    Select(Face(body, up));
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        Type(panel, "diameter", "width + 2.54");
+        Accept(panel, {{"extent", 1}});
+    });
+    const double before = Volume(body);
+    UseInches();
+    const auto open = [&](const std::function<void(QDialog&, QDoubleSpinBox&)>& act) {
+        const auto feature = session.ListFeatures().back();
+        bool sawPanel = false;
+        QTimer::singleShot(0, [&]() {
+            auto* panel = OpenDialog();
+            ASSERT_NE(panel, nullptr);
+            sawPanel = true;
+            act(*panel, *panel->findChild<QDoubleSpinBox*>(QStringLiteral("diameter")));
+            Accept(*panel);
+        });
+        emit workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))->itemDoubleClicked(Row(feature.name.empty() ? feature.id : feature.name), 0);
+        QApplication::processEvents();
+        EXPECT_TRUE(sawPanel) << status;
+    };
+    for (int i = 0; i < 2; ++i) {
+        open([](QDialog&, QDoubleSpinBox& diameter) {
+            EXPECT_EQ(diameter.text(), QStringLiteral("width + 0.1 in = 0.2575 in"));
+            diameter.setFocus();
+            diameter.interpretText();
+        });
+        EXPECT_NEAR(Volume(body), before, 1e-6) << "opening the panel changes nothing";
+    }
+    open([](QDialog& panel, QDoubleSpinBox& diameter) {
+        Type(panel, "diameter", "width + 0.2");
+        EXPECT_NEAR(diameter.value(), 9.08, 1e-9) << "the number is a length, so it is in inches";
+    });
+    Run("edit.undo");
+    ClickAndAccept(QStringLiteral("unitsButton"), {{"unit", 0}});
+    open([](QDialog&, QDoubleSpinBox& diameter) { EXPECT_NEAR(diameter.value(), 6.54, 1e-9) << diameter.text().toStdString(); });
+}
+
 TEST_F(DesktopUnitsTest, MillimeterPanelsTakeInches) {
     Select(Face(AddBox(100, 100, 10), up));
     ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {

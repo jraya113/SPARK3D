@@ -12,6 +12,7 @@
 
 #if defined(SPARK3D_HAS_ANIMATION)
 #include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/viewport/measurement.hpp"
 #endif
 
 #include <QCheckBox>
@@ -237,7 +238,7 @@ bool DesktopWorkspace::InsertDrawing(const QString& path) {
         const auto now = chosen();
         const auto [low, high] = CornersOf(now);
         note->setText(now.empty() ? QString()
-                                  : tr("%1 by %2 mm").arg(high.u - low.u, 0, 'f', 2).arg(high.v - low.v, 0, 'f', 2));
+                                  : tr("%1 by %2").arg(viewport::LengthText(high.u - low.u, DesktopWorkspace::Unit(), 2), viewport::LengthText(high.v - low.v, DesktopWorkspace::Unit(), 2)));
     };
     describe();
     connect(units, &QComboBox::currentIndexChanged, &dlg, describe);

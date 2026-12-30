@@ -1056,7 +1056,7 @@ TEST_F(DesktopBoardUpdateTest, ChangesFromKicadComeInAndCanBeUndone) {
     ASSERT_TRUE(workspace.OpenFile(file)) << Error();
     EXPECT_EQ(Update(false).size(), 4u);
     EXPECT_FALSE(workspace.IsModified());
-    EXPECT_EQ(Update(), (std::vector<std::string>{"J1: Removed", "R1: Value: 22k instead of 10k", "R1: Moved by 3.00 mm",
+    EXPECT_EQ(Update(), (std::vector<std::string>{"J1: Removed", "R1: Value: 22k instead of 10k", "R1: Moved by 3 mm",
                                                  "R2: New, Power \"in\""}));
     EXPECT_EQ(Error(), "");
     EXPECT_EQ(Names(), (std::vector<std::string>{"Board", "R1 (22k)", "R2 (Power \"in\")"}));

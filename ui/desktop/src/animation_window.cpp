@@ -2,6 +2,7 @@
 
 #include "animation_player.hpp"
 #include "file_dialogs.hpp"
+#include "parameter_units.hpp"
 #include "picked_file.hpp"
 #include "theme.hpp"
 #include "value_box.hpp"
@@ -49,12 +50,13 @@ constexpr int kPreviewHeight = 360;
 
 /// Something that an action can change.
 struct Target {
-    AnimationAction::Kind kind;
+    AnimationAction::Kind kind{};
     std::string id;
     QString text;
-    double now;  // Its value in the document
-    double then; // A first proposal for the end
+    double now = 0.0;  // Its value in the document
+    double then = 0.0; // A first proposal for the end
     QString unit;
+    bool isLength = false;
 };
 
 std::array<double, 3> Rgb(const QColor& color) {
@@ -71,6 +73,9 @@ void DesktopWorkspace::OnShowAnimation() {
     }
 
     using Kind = AnimationAction::Kind;
+    const auto showUnit = [unit = Unit()](ValueBox& box, const Target& target) {
+        target.isLength ? box.ShowAsLength(unit) : box.ShowAsNumber(target.unit);
+    };
     std::vector<Target> targets{{Kind::TurnView, {}, tr("Turn the model"), 0.0, 360.0, tr("°")},
                                 {Kind::ZoomView, {}, tr("Zoom"), 1.0, 2.0, tr("×")}};
     if (session_.ListBodies().size() > 1) {
@@ -79,13 +84,16 @@ void DesktopWorkspace::OnShowAnimation() {
     for (const auto& body : session_.ListBodies()) {
         const QString name = NameOfPart(body.id);
         const double size = std::max({body.bounds.SizeX(), body.bounds.SizeY(), body.bounds.SizeZ()});
-        targets.push_back({Kind::MovePart, body.id, tr("Move %1").arg(name), 0.0, std::max(1.0, std::round(size)), tr(" mm")});
+        targets.push_back({Kind::MovePart, body.id, tr("Move %1").arg(name), 0.0, std::max(1.0, std::round(size)), {}, true});
         targets.push_back({Kind::TurnPart, body.id, tr("Turn %1").arg(name), 0.0, 90.0, tr("°")});
         targets.push_back({Kind::ShowPart, body.id, tr("Show or hide %1").arg(name), 100.0, 0.0, tr(" %")});
     }
+    const ParameterUnits units(session_);
     for (const auto& p : session_.ListGlobalParameters()) {
+        const auto kind = units.KindOf(p.name);
         targets.push_back({Kind::Parameter, p.name, tr("Parameter %1").arg(QString::fromStdString(p.name)), p.value,
-                           p.value == 0.0 ? 10.0 : p.value * 1.5, {}});
+                           p.value == 0.0 ? 10.0 : p.value * 1.5, kind == document::ValueKind::Angle ? units.Symbol(kind) : QString(),
+                           kind == document::ValueKind::Length});
     }
 #ifdef SPARK3D_HAS_ASSEMBLY
     const auto joints = session_.GetAssemblyState().joints;
@@ -103,7 +111,7 @@ void DesktopWorkspace::OnShowAnimation() {
         }
         if (assembly::CanSlide(joint)) {
             const double now = position->second.slide;
-            targets.push_back({Kind::SlideJoint, feature.id, tr("Slide %1").arg(name), now, now + 20.0, tr(" mm")});
+            targets.push_back({Kind::SlideJoint, feature.id, tr("Slide %1").arg(name), now, now + 20.0, {}, true});
         }
     }
 #endif
@@ -270,12 +278,12 @@ void DesktopWorkspace::OnShowAnimation() {
                 }
             }
             table->setCellWidget(row, What, what);
-            const QString unit = targets[static_cast<std::size_t>(what->currentIndex())].unit;
-            const auto number = [&](Column column, double AnimationAction::*value, const QString& suffix, double least) {
+            const auto& now = targets[static_cast<std::size_t>(what->currentIndex())];
+            const auto number = [&](Column column, double AnimationAction::*value, const Target& target, double least) {
                 auto* box = new ValueBox({}, table);
                 box->setRange(least, 1e6);
                 box->setDecimals(3);
-                box->setSuffix(suffix);
+                showUnit(*box, target);
                 box->setKeyboardTracking(false);
                 box->setValue(action.*value);
                 table->setCellWidget(row, column, box);
@@ -285,10 +293,12 @@ void DesktopWorkspace::OnShowAnimation() {
                 });
                 return box;
             };
-            auto* from = number(From, &AnimationAction::from, unit, -1e6);
-            auto* to = number(To, &AnimationAction::to, unit, -1e6);
-            number(Start, &AnimationAction::start, tr(" s"), 0.0);
-            number(End, &AnimationAction::end, tr(" s"), 0.0);
+            auto* from = number(From, &AnimationAction::from, now, -1e6);
+            auto* to = number(To, &AnimationAction::to, now, -1e6);
+            Target seconds;
+            seconds.unit = tr(" s");
+            number(Start, &AnimationAction::start, seconds, 0.0);
+            number(End, &AnimationAction::end, seconds, 0.0);
             auto* gentle = new QCheckBox(table);
             gentle->setChecked(action.smooth);
             table->setCellWidget(row, Gentle, gentle);
@@ -315,7 +325,7 @@ void DesktopWorkspace::OnShowAnimation() {
                 changed.to = target.then;
                 for (const auto& [box, value] : {std::pair{from, target.now}, std::pair{to, target.then}}) {
                     const QSignalBlocker quiet(box);
-                    box->setSuffix(target.unit);
+                    showUnit(*box, target);
                     box->setValue(value);
                 }
                 update();

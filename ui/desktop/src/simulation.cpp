@@ -5,6 +5,7 @@
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/simulation/run_study.hpp"
+#include "spark3d/viewport/measurement.hpp"
 #include "theme.hpp"
 
 #include <QApplication>
@@ -623,7 +624,7 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
             }
         }
         for (const auto& size : study.localSizes) {
-            auto* item = row(top, tr("Elements of %1 mm").arg(Text(simulation::NumberText(size.size))), QStringLiteral("mesh-local"), study.id, size.id);
+            auto* item = row(top, tr("Elements of %1").arg(viewport::LengthText(size.size, workspace_.Unit())), QStringLiteral("mesh-local"), study.id, size.id);
             if (lost(study, size.faceIds)) {
                 warn(item, gone);
             }
@@ -995,7 +996,7 @@ void Simulation::OnSolve() {
     workspace_.ClearError();
     Changed();
     const auto& solved = results_[study->id].result;
-    const QString lift = solved.cooling ? CoolingMessage(*solved.cooling) : solved.warp ? tr("After the print, the bottom of the part is %1 mm from flat.").arg(QLocale().toString(solved.warp->lift, 'f', 2)) : QString();
+    const QString lift = solved.cooling ? CoolingMessage(*solved.cooling) : solved.warp ? tr("After the print, the bottom of the part is %1 from flat.").arg(viewport::LengthText(solved.warp->lift, workspace_.Unit(), 2)) : QString();
     if (!solved.warnings.empty()) {
         workspace_.Refuse(tr("%1.").arg(Text(solved.warnings.front())) + (lift.isEmpty() ? QString() : QLatin1Char(' ') + lift));
         return;

@@ -6,6 +6,7 @@
 #include "ribbon_builder.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QFileDialog>
 #include <QTabWidget>
@@ -93,10 +94,8 @@ void DesktopWorkspace::SaveFlatPattern(const sheetmetal::FlatPattern& pattern) {
     ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
                    return sheetmetal::SheetMetalEngine::ExportFlatPatternDxf(pattern, path);
                }),
-               tr("Exported the %1 × %2 mm flat pattern: %3")
-                   .arg(pattern.lengthMm, 0, 'f', 2)
-                   .arg(pattern.widthMm, 0, 'f', 2)
-                   .arg(ShownFile(file)));
+               tr("Exported the %1 × %2 flat pattern: %3")
+                   .arg(viewport::LengthText(pattern.lengthMm, Unit(), 2), viewport::LengthText(pattern.widthMm, Unit(), 2), ShownFile(file)));
 }
 
 } // namespace spark3d::ui::desktop

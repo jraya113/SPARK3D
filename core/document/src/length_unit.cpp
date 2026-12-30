@@ -1,139 +1,188 @@
 #include "spark3d/document/length_unit.hpp"
 
+#include "length_formula.hpp"
+#include "length_tokens.hpp"
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/document/document_state.hpp"
 
-#include <array>
-#include <cctype>
+#include <algorithm>
 #include <cmath>
-#include <vector>
+#include <cstdio>
+#include <cstdlib>
+#include <utility>
 
 namespace spark3d::document {
 
 namespace {
 
+using namespace length;
+
 constexpr const char* kInchName = "in";
+constexpr const char* kInchFactor = "25.4";
 
-struct Symbol {
-    std::string_view text;
-    const char* factor;
-};
+using Tokens = std::vector<Token>;
 
-// Longer names first, so that "inches" is not read as "in".
-constexpr std::array kSymbols{
-    Symbol{"inches", "25.4"}, Symbol{"inch", "25.4"}, Symbol{"in", "25.4"}, Symbol{"\"", "25.4"},
-    Symbol{"feet", "304.8"},  Symbol{"ft", "304.8"},  Symbol{"mm", "1"},    Symbol{"cm", "10"},
-};
-
-bool IsDigit(char c) {
-    return std::isdigit(static_cast<unsigned char>(c)) != 0;
-}
-
-bool IsNameStart(char c) {
-    return std::isalpha(static_cast<unsigned char>(c)) != 0 || c == '_';
-}
-
-bool IsNamePart(char c) {
-    return IsNameStart(c) || IsDigit(c);
-}
-
-struct Token {
-    enum class Kind { Number,
-                      Unit,
-                      Name,     // A parameter
-                      Function, // Or a constant
-                      Other };
-    Kind kind = Kind::Other;
-    std::string text;
-    const char* factor = nullptr; // Of a unit
-};
-
-std::vector<Token> Split(std::string_view text) {
-    std::vector<Token> out;
-    std::size_t i = 0;
-    while (i < text.size()) {
-        const char c = text[i];
-        std::size_t end = i + 1;
-        if (std::isspace(static_cast<unsigned char>(c)) != 0) {
-            i = end;
+/// Turns the units into factors without knowing more about the formula.
+void ReplaceUnits(Tokens& tokens) {
+    for (std::size_t i = 1; i < tokens.size(); ++i) {
+        if (tokens[i].kind != Token::Kind::Unit) {
             continue;
         }
-        if (IsDigit(c) || (c == '.' && end < text.size() && IsDigit(text[end]))) {
-            while (end < text.size() && (IsDigit(text[end]) || text[end] == '.')) {
-                ++end;
-            }
-            // "1e3" and "1e-3", but not the unit in "1 in"
-            if (end < text.size() && (text[end] == 'e' || text[end] == 'E')) {
-                std::size_t digits = end + 1;
-                if (digits < text.size() && (text[digits] == '+' || text[digits] == '-')) {
-                    ++digits;
-                }
-                if (digits < text.size() && IsDigit(text[digits])) {
-                    end = digits;
-                    while (end < text.size() && IsDigit(text[end])) {
-                        ++end;
-                    }
-                }
-            }
-            out.push_back({Token::Kind::Number, std::string(text.substr(i, end - i))});
-            i = end;
+        // "1/2 in" is half an inch, but "width / 2 in" is a width divided by 2 inches.
+        std::size_t from = i - 1;
+        if (tokens[from].kind != Token::Kind::Number) {
+            tokens[i].text = std::string("*") + tokens[i].factor; // After a parenthesis
             continue;
         }
-        // A unit only follows a number or a closing parenthesis. Anywhere else, "in" is a parameter.
-        if (!out.empty() && (out.back().kind == Token::Kind::Number || out.back().text == ")")) {
-            const auto found = [&]() -> const Symbol* {
-                for (const auto& symbol : kSymbols) {
-                    const std::size_t after = i + symbol.text.size();
-                    if (text.substr(i, symbol.text.size()) == symbol.text &&
-                        (symbol.text == "\"" || after == text.size() || !IsNamePart(text[after]))) {
-                        return &symbol;
-                    }
-                }
-                return nullptr;
-            }();
-            if (found) {
-                out.push_back({Token::Kind::Unit, std::string(found->text), found->factor});
-                i += found->text.size();
-                continue;
-            }
+        if (from >= 2 && tokens[from - 1].text == "/" && tokens[from - 2].kind == Token::Kind::Number) {
+            from -= 2;
         }
-        if (IsNameStart(c)) {
-            while (end < text.size() && IsNamePart(text[end])) {
-                ++end;
-            }
-            std::string name(text.substr(i, end - i));
-            std::size_t next = end;
-            while (next < text.size() && text[next] == ' ') {
-                ++next;
-            }
-            const bool isFunction = (next < text.size() && text[next] == '(') || name == "pi";
-            out.push_back({isFunction ? Token::Kind::Function : Token::Kind::Name, std::move(name)});
-            i = end;
-            continue;
+        tokens[from].text.insert(0, "(");
+        tokens[i].text = std::string("*") + tokens[i].factor + ")";
+    }
+}
+
+/// Turns the units into factors, and gives numbers without one the unit of the document. False when the formula
+/// has something in it that this does not know.
+bool FitUnits(Tokens& tokens, LengthUnit unit, const KindOfName& kindOf) {
+    const auto found = FindBareLengths(tokens, kindOf);
+    if (!found.isKnown) {
+        return false;
+    }
+    for (const auto& number : found.withUnit) {
+        auto& symbol = tokens[number.last];
+        const bool isMillimeter = std::string_view(symbol.factor) == "1";
+        const bool needsBrackets = !isMillimeter || (number.first + 1 != number.last && tokens[number.first].text != "(");
+        if (needsBrackets) {
+            tokens[number.first].text.insert(0, "(");
+            symbol.text = (isMillimeter ? std::string() : std::string("*") + symbol.factor) + ")";
+        } else {
+            symbol.text.clear();
         }
-        out.push_back({Token::Kind::Other, std::string(1, c)});
-        i = end;
+    }
+    if (unit == LengthUnit::Inch) {
+        for (auto number = found.bare.rbegin(); number != found.bare.rend(); ++number) { // From the inside out
+            tokens[number->first].text.insert(0, "(");
+            for (int i = 0; i < number->power; ++i) {
+                tokens[number->last].text += std::string("*") + kInchFactor;
+            }
+            tokens[number->last].text += ")";
+        }
+    }
+    return true;
+}
+
+bool HasName(const Tokens& tokens) {
+    return std::any_of(tokens.begin(), tokens.end(), [](const Token& token) { return token.kind == Token::Kind::Name; });
+}
+
+/// Whether this is a number, or a fraction such as 3/8.
+bool IsShort(const Tokens& tokens) {
+    return (tokens.size() == 1 || (tokens.size() == 3 && tokens[1].text == "/")) && tokens.front().kind == Token::Kind::Number &&
+           tokens.back().kind == Token::Kind::Number;
+}
+
+/// Whether the first bracket closes at the very end.
+bool IsBracketed(const Tokens& tokens) {
+    int open = 0;
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        open += tokens[i].text == "(" ? 1 : tokens[i].text == ")" ? -1 : 0;
+        if (open == 0) {
+            return i > 0 && i + 1 == tokens.size();
+        }
+    }
+    return false;
+}
+
+/// Without the brackets around everything.
+Tokens Bare(Tokens tokens) {
+    while (IsBracketed(tokens)) {
+        tokens = Tokens(tokens.begin() + 1, tokens.end() - 1);
+    }
+    return tokens;
+}
+
+/// Without "* factor" at the end, or nothing when that is not all that is done to a single value.
+std::optional<Tokens> WithoutFactor(Tokens tokens, std::string_view factor) {
+    tokens = Bare(std::move(tokens));
+    if (tokens.size() < 3 || tokens.back().text != factor || tokens[tokens.size() - 2].text != "*") {
+        return std::nullopt;
+    }
+    tokens.resize(tokens.size() - 2);
+    const bool isLong = tokens.size() > 2 && tokens[tokens.size() - 2].text == "*" && tokens.back().text == factor;
+    return IsShort(tokens) || IsBracketed(tokens) || isLong ? std::optional(std::move(tokens)) : std::nullopt;
+}
+
+/// "1/8" and not "1 / 8", so that it reads as one number.
+std::string ShortText(const Tokens& tokens) {
+    if (!IsShort(tokens)) {
+        return Joined(tokens, tokens.size());
+    }
+    std::string out;
+    for (const auto& token : tokens) {
+        out += token.text;
     }
     return out;
 }
 
-/// "1 1/2" as (1+1/2)
-void JoinMixedNumbers(std::vector<Token>& tokens) {
-    using Kind = Token::Kind;
-    for (std::size_t i = 0; i + 3 < tokens.size(); ++i) {
-        if (tokens[i].kind == Kind::Number && tokens[i + 1].kind == Kind::Number && tokens[i + 2].text == "/" &&
-            tokens[i + 3].kind == Kind::Number) {
-            tokens[i].text = "(" + tokens[i].text + "+" + tokens[i + 1].text + "/" + tokens[i + 3].text + ")";
-            tokens.erase(tokens.begin() + static_cast<std::ptrdiff_t>(i) + 1, tokens.begin() + static_cast<std::ptrdiff_t>(i) + 4);
-        }
-    }
+/// The inches in "(1/8 * 25.4)" or "(1 + 2) * 25.4", as ParseLength writes them.
+std::optional<std::string> InchesIn(const Tokens& tokens) {
+    const auto inches = WithoutFactor(tokens, kInchFactor);
+    return inches && (IsShort(*inches) || IsBracketed(*inches)) ? std::optional(ShortText(*inches)) : std::nullopt;
 }
 
-std::string Joined(const std::vector<Token>& tokens, std::size_t count) {
-    std::string out;
-    for (std::size_t i = 0; i < count; ++i) {
-        const bool spaced = !out.empty() && tokens[i].text.size() == 1 && std::string_view("+-*/").find(tokens[i].text.front()) != std::string_view::npos;
-        out += spaced ? " " + tokens[i].text + " " : tokens[i].text;
+/// "1" for 25.4, when that takes few digits.
+std::optional<std::string> ShortInches(const Tokens& tokens) {
+    if (tokens.size() != 1 || tokens.front().kind != Token::Kind::Number) {
+        return std::nullopt;
+    }
+    const double inches = std::strtod(tokens.front().text.c_str(), nullptr) / 25.4;
+    const double rounded = std::round(inches * 1.0e6) / 1.0e6;
+    if (std::abs(rounded - inches) > 1.0e-12 * std::max(1.0, std::abs(inches))) {
+        return std::nullopt;
+    }
+    char text[64];
+    std::snprintf(text, sizeof text, "%.12g", rounded);
+    std::string out = text;
+    std::replace(out.begin(), out.end(), ',', '.');
+    return out;
+}
+
+/// The text of a length in a formula, with its unit.
+std::string WithUnit(const Tokens& tokens, LengthUnit unit) {
+    if (const auto inches = InchesIn(tokens)) {
+        return *inches + " in";
+    }
+    if (unit == LengthUnit::Millimeter) {
+        return Joined(tokens, tokens.size());
+    }
+    if (const auto inches = ShortInches(tokens)) {
+        return *inches + " in";
+    }
+    const Tokens bare = Bare(tokens);
+    return (IsShort(bare) ? ShortText(bare) : "(" + Joined(bare, bare.size()) + ")") + " mm";
+}
+
+/// The text of an area, or of a higher power of a length, for a document in inches.
+std::string PowerWithUnit(const Tokens& tokens, int power) {
+    std::optional<Tokens> inches = tokens;
+    for (int i = 0; i < power && inches; ++i) {
+        inches = WithoutFactor(*inches, kInchFactor);
+    }
+    if (inches) {
+        return ShortText(*inches); // Without a unit, it is read as inches again.
+    }
+    Tokens rest = tokens;
+    for (int i = 1; i < power; ++i) {
+        rest = WithoutFactor(rest, "1").value_or(rest);
+    }
+    std::string out = WithUnit(rest, LengthUnit::Inch);
+    if (out.ends_with(" in")) { // Only the first of the lengths would be in inches.
+        rest = Bare(rest);
+        out = (IsShort(rest) ? ShortText(rest) : "(" + Joined(rest, rest.size()) + ")") + " mm";
+    }
+    for (int i = 1; i < power; ++i) {
+        out += " * 1 mm";
     }
     return out;
 }
@@ -150,6 +199,11 @@ const char* SymbolOf(LengthUnit unit) {
 
 LengthUnit UnitOf(const ICommandSession& session) {
     return session.Record(kLengthUnitRecord) == kInchName ? LengthUnit::Inch : LengthUnit::Millimeter;
+}
+
+LengthUnit UnitOf(const std::map<std::string, std::string>& records) {
+    const auto record = records.find(std::string(kLengthUnitRecord));
+    return record != records.end() && record->second == kInchName ? LengthUnit::Inch : LengthUnit::Millimeter;
 }
 
 CommandResult SetUnit(ICommandSession& session, LengthUnit unit) {
@@ -172,7 +226,7 @@ int DecimalsFor(double mm, LengthUnit unit, int decimalsInMm) {
     return std::abs(parts - std::round(parts)) < 1.0e-6 ? 6 : decimalsInMm + 1;
 }
 
-std::optional<TypedLength> ParseLength(std::string_view typed, LengthUnit unit) {
+std::optional<TypedLength> ParseLength(std::string_view typed, LengthUnit unit, const KindOfName& kindOf) {
     auto tokens = Split(typed);
     if (tokens.empty()) {
         return std::nullopt;
@@ -190,35 +244,55 @@ std::optional<TypedLength> ParseLength(std::string_view typed, LengthUnit unit) 
         out.isLinked = out.isLinked || token.kind == Token::Kind::Name;
     }
     out.hasUnits = units > 0;
-    if (units == 0 && tokens.size() == typedTokens && (out.isLinked || unit == LengthUnit::Millimeter)) {
+    if (units == 0 && tokens.size() == typedTokens && unit == LengthUnit::Millimeter) {
         out.formula = std::string(typed);
         return out;
     }
     if (!out.isLinked && (units == 0 || (units == 1 && tokens.back().kind == Token::Kind::Unit))) {
         // One unit for everything, as in "1/2 in" or "3 + 1/4 in"
         const std::string all = Joined(tokens, tokens.size() - static_cast<std::size_t>(units));
-        const std::string factor = units == 1 ? tokens.back().factor : unit == LengthUnit::Inch ? "25.4" : "1";
+        const std::string factor = units == 1 ? tokens.back().factor : unit == LengthUnit::Inch ? kInchFactor : "1";
         out.formula = factor == "1" ? all : "(" + all + ") * " + factor;
         return out;
     }
-    for (std::size_t i = 0; i < tokens.size(); ++i) {
-        if (tokens[i].kind != Token::Kind::Unit) {
-            continue;
+    if (!FitUnits(tokens, unit, kindOf)) {
+        if (units == 0 && tokens.size() == typedTokens) {
+            out.formula = std::string(typed);
+            return out;
         }
-        // "1/2 in" is half an inch, but "width / 2 in" is a width divided by 2 inches.
-        std::size_t from = i - 1;
-        if (tokens[from].kind != Token::Kind::Number) {
-            tokens[i].text = std::string("*") + tokens[i].factor; // After a parenthesis
-            continue;
-        }
-        if (from >= 2 && tokens[from - 1].text == "/" && tokens[from - 2].kind == Token::Kind::Number) {
-            from -= 2;
-        }
-        tokens[from].text.insert(0, "(");
-        tokens[i].text = std::string("*") + tokens[i].factor + ")";
+        ReplaceUnits(tokens);
     }
     out.formula = Joined(tokens, tokens.size());
     return out;
+}
+
+std::optional<std::string> ShownFormula(std::string_view formula, LengthUnit unit, const KindOfName& kindOf) {
+    auto tokens = Split(formula);
+    if (!HasName(tokens)) {
+        return std::nullopt;
+    }
+    const auto found = FindBareLengths(tokens, kindOf);
+    if (found.bare.empty()) {
+        return std::string(formula); // It means the same in every unit.
+    }
+    Tokens out;
+    std::size_t done = 0;
+    bool isChanged = false;
+    for (const auto& number : found.bare) {
+        const bool isArea = number.power > 1;
+        if (number.first < done || (isArea && unit == LengthUnit::Millimeter)) {
+            continue; // Inside another one, or right as it is
+        }
+        const auto at = [&](std::size_t index) { return tokens.begin() + static_cast<std::ptrdiff_t>(index); };
+        const Tokens part(at(number.first), at(number.last + 1));
+        out.insert(out.end(), at(done), at(number.first));
+        const std::string before = Joined(part, part.size());
+        out.push_back({Token::Kind::Number, isArea ? PowerWithUnit(part, number.power) : WithUnit(part, unit)});
+        isChanged = isChanged || out.back().text != before;
+        done = number.last + 1;
+    }
+    out.insert(out.end(), tokens.begin() + static_cast<std::ptrdiff_t>(done), tokens.end());
+    return isChanged ? Joined(out, out.size()) : std::string(formula);
 }
 
 } // namespace spark3d::document

@@ -1,4 +1,6 @@
 #include "desktop_test_fixture.hpp"
+
+#include "spark3d/document/length_unit.hpp"
 #include "sketch_canvas.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/viewport/camera_math.hpp"
@@ -970,6 +972,30 @@ TEST_F(DesktopSketchTest, DimensionsTakeFormulasAndFollowParameters) {
     const auto widened = session.SetGlobalParameter("width", "60");
     ASSERT_TRUE(widened.ok) << widened.error;
     EXPECT_NEAR(Volume(LastBody()), 30.0 * 10.0 * 5.0, 1.0e-3);
+}
+
+TEST_F(DesktopSketchTest, FormulasOfDimensionsAreInInches) {
+    session.SetSketchSolver(spark3d::sketch::SolveConstraints);
+    ASSERT_TRUE(session.SetGlobalParameter("width", "10").ok);
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Inch).ok);
+    StartOn("XY Plane");
+    DrawRect(-20, -10, 20, 10);
+    ClickAt(0, -10);
+    ClickAndUse(QStringLiteral("sketch.dimension"), [&](QDialog& panel) {
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("value"))->findChild<QLineEdit*>()->setText(QStringLiteral("width + 1"));
+        Accept(panel);
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_NEAR(Drawn().constraints.back().value, 35.4, 1.0e-6);
+    const auto before = Drawn().constraints.back().formula;
+    for (int i = 0; i < 2; ++i) {
+        Canvas()->EditSize(Drawn().constraints.back().id);
+        ASSERT_NE(SizeBox(), nullptr);
+        EXPECT_EQ(SizeBox()->text(), QStringLiteral("width + 1 in"));
+        QTest::keyClick(SizeBox(), Qt::Key_Return);
+        EXPECT_EQ(Drawn().constraints.back().formula, i == 0 ? before : Drawn().constraints.back().formula);
+        EXPECT_NEAR(Drawn().constraints.back().value, 35.4, 1.0e-6) << status;
+    }
 }
 
 TEST_F(DesktopSketchTest, TheLineToolDragsArcs) {

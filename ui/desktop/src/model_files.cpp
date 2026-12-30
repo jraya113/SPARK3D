@@ -64,11 +64,11 @@ QString Tr(const char* text) {
 }
 
 /// A sentence that goes after another one, or nothing.
-QString DescribeGaps(const kernel::ClosedGaps& gaps) {
+QString DescribeGaps(const kernel::ClosedGaps& gaps, document::LengthUnit unit) {
     return gaps.count == 0 ? QString()
-                           : QLatin1Char(' ') + Tr("Gaps closed: %1. The largest was %2 mm wide.")
+                           : QLatin1Char(' ') + Tr("Gaps closed: %1. The largest was %2 wide.")
                                                     .arg(gaps.count)
-                                                    .arg(QLocale().toString(gaps.largest, 'f', 1));
+                                                    .arg(viewport::LengthText(gaps.largest, unit, 1));
 }
 
 /// The inputs that make a mesh simpler. Both are null when the mesh is too small for that.
@@ -495,7 +495,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
             return Out::Failure(std::move(error));
         }
     }
-    out.repairs = (target > 0 ? DescribeSimplified(summary.triangles, trianglesAfter) : QString()) + DescribeGaps(gaps);
+    out.repairs = (target > 0 ? DescribeSimplified(summary.triangles, trianglesAfter) : QString()) + DescribeGaps(gaps, Unit());
     if (kept > 0) {
         const QString why = QString::fromStdString(reason);
         out.note = read.value.size() == 1
@@ -709,7 +709,7 @@ void DesktopWorkspace::OnMeshToSolid() {
     emit StatusMessage(tr("Converted %1 to a solid with %2 faces.")
                            .arg(QString::fromStdString(*body))
                            .arg(session_.ListFaces(*body).size()) +
-                       (target > 0 ? DescribeSimplified(before, mesh.corners.size()) : QString()) + DescribeGaps(gaps));
+                       (target > 0 ? DescribeSimplified(before, mesh.corners.size()) : QString()) + DescribeGaps(gaps, Unit()));
 }
 
 void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending, const std::vector<std::string>& bodies) {

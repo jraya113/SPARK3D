@@ -4,6 +4,7 @@
 #include "simulation.hpp"
 #include "spark3d/io/slicer_project.hpp"
 #include "spark3d/simulation/optimize_print.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -86,7 +87,7 @@ void Simulation::OnPrintDirection() {
     }
     QStringList names;
     for (const auto& d : directions) {
-        names << tr("%1 up: %2 % between layers, %3 mm high").arg(NameOf(d.up), Percent(d.layerUse), QLocale().toString(d.height, 'f', 0));
+        names << tr("%1 up: %2 % between layers, %3 high").arg(NameOf(d.up), Percent(d.layerUse), viewport::LengthText(d.height, workspace_.Unit(), 0));
     }
     ParameterDialog panel(tr("Best Direction"), &workspace_);
     auto* choice = panel.AddChoice(QStringLiteral("printDirection"), tr("Direction:"), names);
@@ -163,7 +164,7 @@ void Simulation::OnReinforce() {
     const QString weights = tr("It weighs %1 g instead of %2 g.").arg(number(1000.0 * better.result.massKg), number(1000.0 * better.massBefore));
     QStringList changes;
     if (study->printing.wall > wallBefore) {
-        changes << tr("walls of %1 mm").arg(Text(simulation::NumberText(study->printing.wall)));
+        changes << tr("walls of %1").arg(viewport::LengthText(study->printing.wall, workspace_.Unit()));
     }
     if (!study->printing.denser.IsEmpty()) {
         changes << tr("denser infill where it helps most");

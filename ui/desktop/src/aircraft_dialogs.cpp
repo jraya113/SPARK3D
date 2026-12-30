@@ -1,7 +1,9 @@
 #include "aircraft_dialogs.hpp"
 
+#include "value_box.hpp"
 #include "file_path.hpp"
 #include "spark3d/aircraft/performance.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -118,8 +120,8 @@ void DesignsDialog::ShowDetails() {
     details_->setHtml(design ? Describe(*design) : QString());
 }
 
-AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, QWidget* parent)
-    : QDialog(parent), data_(design.data), change_(aircraft::ValuesOf(design)) {
+AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, document::LengthUnit unit, QWidget* parent)
+    : QDialog(parent), data_(design.data), change_(aircraft::ValuesOf(design)), unit_(unit) {
     setObjectName(QStringLiteral("aircraftDataDialog"));
     setWindowTitle(tr("Aircraft Data"));
     resize(860, 560);
@@ -130,7 +132,8 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, QWidget* paren
     auto* weights = new QGroupBox(tr("Weights"), this);
     masses_ = new QTableWidget(0, 5, weights);
     masses_->setObjectName(QStringLiteral("aircraftMasses"));
-    masses_->setHorizontalHeaderLabels({tr("Part"), tr("Grams"), tr("Forward, mm"), tr("Left, mm"), tr("Up, mm")});
+    const QString symbol = QLatin1String(document::SymbolOf(unit_));
+    masses_->setHorizontalHeaderLabels({tr("Part"), tr("Grams"), tr("Forward, %1").arg(symbol), tr("Left, %1").arg(symbol), tr("Up, %1").arg(symbol)});
     masses_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     masses_->verticalHeader()->hide();
     masses_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -188,7 +191,8 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, QWidget* paren
     noLoad_ = AddNumber(form, "motorNoLoad", tr("Current without load:"), tr(" A"), motor.noLoadCurrentA, 0.0, 50.0, 2);
     mostCurrent_ = AddNumber(form, "motorMostCurrent", tr("Highest current:"), tr(" A"), motor.maxCurrentA, 0.1, 1000.0, 1);
     form = group(tr("Propeller"));
-    propeller_ = AddNumber(form, "propellerDiameter", tr("Diameter:"), tr(" mm"), change_.drive.propeller.diameterMm, 10.0, 5000.0, 1);
+    propeller_ = AddNumber(form, "propellerDiameter", tr("Diameter:"), {}, change_.drive.propeller.diameterMm, 10.0, 5000.0, 1);
+    propeller_->ShowAsLength(unit_);
     if (design.airplane) {
         form = group(tr("Flight"));
         cruise_ = AddNumber(form, "cruiseSpeed", tr("Usual speed:"), tr(" m/s"), change_.cruiseMs, 1.0, 80.0, 1);
@@ -212,9 +216,9 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, QWidget* paren
     ShowSum();
 }
 
-QDoubleSpinBox* AircraftDataDialog::AddNumber(QFormLayout* form, const char* name, const QString& label, const QString& unit, double value,
+ValueBox* AircraftDataDialog::AddNumber(QFormLayout* form, const char* name, const QString& label, const QString& unit, double value,
                                               double least, double most, int decimals) {
-    auto* box = new QDoubleSpinBox(this);
+    auto* box = new ValueBox({}, this);
     box->setObjectName(QString::fromLatin1(name));
     box->setDecimals(decimals);
     box->setRange(least, most);
@@ -230,9 +234,13 @@ void AircraftDataDialog::AddMass(const MassItem& item) {
     masses_->setItem(row, 0, new QTableWidgetItem(Text(item.name)));
     int column = 1;
     for (const double value : {1000.0 * item.massKg, item.at.x, item.at.y, item.at.z}) {
-        auto* box = new QDoubleSpinBox(masses_);
+        auto* box = new ValueBox({}, masses_);
         box->setDecimals(1);
         box->setRange(column == 1 ? 0.0 : -1.0e4, column == 1 ? 1.0e5 : 1.0e4);
+        if (column > 1) {
+            box->ShowAsLength(unit_);
+            box->setSuffix({}); // It is in the heading.
+        }
         box->setValue(value);
         box->setButtonSymbols(QAbstractSpinBox::NoButtons);
         box->setFrame(false);
@@ -256,9 +264,9 @@ void AircraftDataDialog::ShowSum() {
         return; // A row is being added.
     }
     const auto sum = aircraft::AddMasses(Masses());
-    const auto mm = [](double value) { return QLocale().toString(value, 'f', 1); };
-    sum_->setText(sum ? tr("%1, center of gravity at %2, %3, %4 mm")
-                            .arg(Mass(sum.value.massKg), mm(sum.value.centerOfGravity.x), mm(sum.value.centerOfGravity.y), mm(sum.value.centerOfGravity.z))
+    const auto length = [this](double mm) { return viewport::LengthText(mm, unit_, 1); };
+    sum_->setText(sum ? tr("%1, center of gravity at %2, %3, %4")
+                            .arg(Mass(sum.value.massKg), length(sum.value.centerOfGravity.x), length(sum.value.centerOfGravity.y), length(sum.value.centerOfGravity.z))
                       : Text(sum.error));
 }
 

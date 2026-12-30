@@ -389,7 +389,7 @@ void Aircraft::OnData() {
     if (!design) {
         return;
     }
-    AircraftDataDialog dialog(*design, &workspace_);
+    AircraftDataDialog dialog(*design, workspace_.Unit(), &workspace_);
     if (dialog.exec() == QDialog::Accepted) {
         StopFlight();
         workspace_.aircraftData_ = dialog.Data();
