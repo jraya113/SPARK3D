@@ -1,11 +1,15 @@
 #include "spark3d/rocketry/openrocket_file.hpp"
 
 #include "inflate.hpp"
-#include "xml_reader.hpp"
+#include "spark3d/package/xml_reader.hpp"
 
 #include <algorithm>
 
 namespace spark3d::rocketry {
+
+using package::NextTag;
+using package::ToNumber;
+using package::Unescape;
 
 namespace {
 

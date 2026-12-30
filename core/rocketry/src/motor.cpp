@@ -1,6 +1,6 @@
 #include "spark3d/rocketry/motor.hpp"
 
-#include "xml_reader.hpp"
+#include "spark3d/package/xml_reader.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +11,10 @@
 #include <utility>
 
 namespace spark3d::rocketry {
+
+using package::NextTag;
+using package::Tag;
+using package::ToNumber;
 
 namespace {
 

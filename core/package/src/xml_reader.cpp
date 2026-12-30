@@ -1,4 +1,4 @@
-#include "xml_reader.hpp"
+#include "spark3d/package/xml_reader.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -7,7 +7,7 @@
 #include <sstream>
 #include <utility>
 
-namespace spark3d::rocketry {
+namespace spark3d::package {
 
 namespace {
 
@@ -141,4 +141,4 @@ std::optional<Tag> NextTag(std::string_view text, std::size_t& at) {
     }
 }
 
-} // namespace spark3d::rocketry
+} // namespace spark3d::package

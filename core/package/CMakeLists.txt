@@ -14,6 +14,7 @@ add_library(spark3d_package STATIC
     src/revisions.cpp
     src/safe_file.cpp
     src/sha256.cpp
+    src/xml_reader.cpp
     src/zip_directory.cpp
     src/zip_directory.hpp
     src/zip_numbers.hpp
