@@ -1,6 +1,7 @@
 # Programs for milling machines, routers, laser and plasma cutters, and the simulator that checks them.
 # Zero Qt and zero Open CASCADE: a part comes as triangles or outlines.
 find_package(Threads REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(spark3d_machining STATIC
     src/cut_grid.cpp
@@ -8,10 +9,13 @@ add_library(spark3d_machining STATIC
     src/flat_check.cpp
     src/flat_paths.cpp
     src/flat_program.cpp
+    src/flat_job.cpp
     src/free_region.cpp
+    src/job_json.cpp
     src/level_operations.cpp
     src/machine.cpp
     src/mill_check.cpp
+    src/mill_job.cpp
     src/mill_paths.cpp
     src/mill_programs.cpp
     src/nesting.cpp
@@ -36,6 +40,8 @@ target_link_libraries(spark3d_machining
         spark3d_compile_options
         spark3d::kernel
     PRIVATE
+        nlohmann_json::nlohmann_json
+        spark3d::package
         Threads::Threads
 )
 
