@@ -5,7 +5,9 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMouseEvent>
 #include <QPointer>
+#include <QScroller>
 
 #include <algorithm>
 #include <functional>
@@ -29,14 +31,25 @@ public:
         input.setCompleter(nullptr);
         input.installEventFilter(this);
         connect(&input, &QLineEdit::textEdited, this, &FoundEntries::Find);
+        if (&field != &input) {
+            field.installEventFilter(this); // A choice gets the focus and the keys for its input.
+        }
     }
     ~FoundEntries() override { delete list_; }
 
     bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == &field_ && OpensAll(*event)) {
+            ToggleAll();
+            return true; // The choice would open its own list, which is a window.
+        }
         if (!list_ || list_->isHidden()) {
             return QObject::eventFilter(watched, event);
         }
-        if (event->type() == QEvent::FocusOut || event->type() == QEvent::Hide) {
+        if (watched == list_->parentWidget()) {
+            if (event->type() == QEvent::MouseButtonPress) { // Beside the list and everything else that uses it
+                Close();
+            }
+        } else if (event->type() == QEvent::FocusOut || event->type() == QEvent::Hide) {
             Close();
         } else if (event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride) {
             const int key = static_cast<QKeyEvent*>(event)->key();
@@ -59,6 +72,22 @@ public:
     }
 
 private:
+    /// Whether a choice opens its list for this: a click on its arrow, F4, or Alt and Down
+    [[nodiscard]] bool OpensAll(const QEvent& event) const {
+        if (!qobject_cast<QComboBox*>(&field_) || !field_.isEnabled()) {
+            return false;
+        }
+        if (event.type() == QEvent::MouseButtonPress || event.type() == QEvent::MouseButtonDblClick) {
+            return static_cast<const QMouseEvent&>(event).button() == Qt::LeftButton;
+        }
+        if (event.type() != QEvent::KeyPress) {
+            return false;
+        }
+        const auto& key = static_cast<const QKeyEvent&>(event);
+        const bool hasAlt = key.modifiers().testFlag(Qt::AltModifier);
+        return key.key() == Qt::Key_F4 ? !hasAlt : key.key() == Qt::Key_Down && hasAlt;
+    }
+
     static bool IsEnter(int key) { return key == Qt::Key_Return || key == Qt::Key_Enter; }
 
     void Use(int key) {
@@ -72,12 +101,31 @@ private:
     }
 
     void Find(const QString& typed) {
+        const QString wanted = typed.trimmed();
+        showsAll_ = false;
+        Fill(wanted.isEmpty() ? QStringList() : entries_(), wanted);
+    }
+
+    void ToggleAll() {
+        if (showsAll_ && list_ && list_->isVisible()) {
+            Close();
+            return;
+        }
+        showsAll_ = true;
+        Fill(entries_(), {});
+        const int now = static_cast<const QComboBox&>(field_).currentIndex();
+        if (now >= 0 && now < list_->count()) {
+            list_->setCurrentRow(now);
+            list_->scrollToItem(list_->currentItem(), QAbstractItemView::PositionAtCenter);
+        }
+    }
+
+    /// Shows those of the entries that hold the wanted text.
+    void Fill(const QStringList& all, const QString& wanted) {
         if (!list_) {
             MakeList();
         }
         list_->clear();
-        const QString wanted = typed.trimmed();
-        const QStringList all = wanted.isEmpty() ? QStringList() : entries_();
         for (int i = 0; i < all.size(); ++i) {
             if (all[i].contains(wanted, Qt::CaseInsensitive)) {
                 auto* item = new QListWidgetItem(all[i], list_);
@@ -100,6 +148,9 @@ private:
         list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         list_->setAutoFillBackground(true);
         list_->hide();
+        list_->parentWidget()->installEventFilter(this);
+        list_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        QScroller::grabGesture(list_->viewport(), QScroller::TouchGesture);
         connect(list_, &QListWidget::itemClicked, this, &FoundEntries::Take);
     }
 
@@ -125,6 +176,7 @@ private:
     QWidget& field_;
     Entries entries_;
     Taken taken_;
+    bool showsAll_ = false;
     QPointer<QListWidget> list_; // The window deletes it too.
 };
 

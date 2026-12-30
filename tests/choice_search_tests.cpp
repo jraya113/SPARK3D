@@ -98,6 +98,37 @@ TEST_F(ChoiceSearchTest, TheListGoesAboveWhereThereIsMoreRoom) {
     EXPECT_TRUE(window.rect().contains(List()->geometry()));
 }
 
+TEST_F(ChoiceSearchTest, TheArrowOpensAllEntriesInTheWindow) {
+    const int before = OpenWindows();
+    choice->setCurrentIndex(1);
+    const QPoint arrow(choice->width() - 6, choice->height() / 2);
+    Type("st"); // The tap on the arrow makes Android's keyboard hand over its word first.
+    QTest::mouseClick(choice, Qt::LeftButton, {}, arrow);
+    ASSERT_NE(List(), nullptr);
+    EXPECT_TRUE(List()->isVisible());
+    EXPECT_EQ(List()->count(), 4);
+    EXPECT_EQ(List()->currentRow(), 1);
+    EXPECT_EQ(OpenWindows(), before) << "Android ends the program when a window opens now";
+    QTest::mouseClick(List()->viewport(), Qt::LeftButton, {}, List()->visualItemRect(List()->item(2)).center());
+    EXPECT_EQ(choice->currentText(), QStringLiteral("Aluminum"));
+    EXPECT_FALSE(List()->isVisible());
+
+    QTest::mouseClick(choice, Qt::LeftButton, {}, arrow);
+    EXPECT_TRUE(List()->isVisible());
+    QTest::mouseClick(choice, Qt::LeftButton, {}, arrow);
+    EXPECT_FALSE(List()->isVisible()) << "a second click closes it";
+    QTest::keyClick(choice, Qt::Key_F4);
+    EXPECT_TRUE(List()->isVisible());
+    QTest::keyClick(choice, Qt::Key_Escape); // The choice gets the keys, not its input.
+    EXPECT_FALSE(List()->isVisible());
+    EXPECT_TRUE(window.isVisible());
+    QTest::keyClick(choice, Qt::Key_Down, Qt::AltModifier);
+    EXPECT_TRUE(List()->isVisible());
+    QTest::mouseClick(&window, Qt::LeftButton, {}, QPoint(5, window.height() - 5));
+    EXPECT_FALSE(List()->isVisible());
+    EXPECT_EQ(OpenWindows(), before);
+}
+
 TEST_F(ChoiceSearchTest, AnInputWithoutAChoiceFindsEntriesToo) {
     QLineEdit input(&window);
     input.setObjectName(QStringLiteral("find"));
