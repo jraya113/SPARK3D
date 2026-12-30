@@ -297,3 +297,17 @@ END-ISO-10303-21;
 }
 
 } // namespace
+
+TEST(BuildingResultsTest, EscapeRoutesOfAnOddFileStaySmall) {
+    auto doc = House();
+    for (int i = 0; i < 300; ++i) { // With a million squares for each, these would take many gigabytes.
+        doc.AddLevel({"EXTRA_" + std::to_string(i), "Extra", 100.0 + i});
+    }
+    IfcElement far;
+    far.globalId = "FAR";
+    far.type = IfcElementType::Column;
+    far.bounds = {{1.0e7, 0.0, 0.0}, {1.0e7 + 1.0, 1.0, 3.0}};
+    doc.AddElement(far);
+    const auto rooms = std::count_if(doc.Elements().begin(), doc.Elements().end(), [](const IfcElement& each) { return each.type == IfcElementType::Space; });
+    EXPECT_EQ(static_cast<long>(BimEngineeringTools::CheckEgressDistances(doc).size()), static_cast<long>(rooms));
+}
