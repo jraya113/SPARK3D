@@ -9,6 +9,7 @@
 #include <QCheckBox>
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 
 namespace {
