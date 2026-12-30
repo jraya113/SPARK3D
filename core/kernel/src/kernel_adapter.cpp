@@ -2336,7 +2336,7 @@ Result<Shape> KernelAdapter::DeleteFaceAndHeal(
         defeat.SetRunParallel(true);
         defeat.Build();
         if (!defeat.IsDone() || defeat.HasErrors()) {
-            return Result<Shape>::Failure("DeleteFaceAndHeal: BRepAlgoAPI_Defeaturing failed to heal solid");
+            return Result<Shape>::Failure("The body cannot close where these faces were");
         }
         TopologyTracker tracker(UnwrapShape(solid), history);
         tracker.Apply(*defeat.History());

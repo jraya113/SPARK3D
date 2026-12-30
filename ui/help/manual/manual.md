@@ -1985,6 +1985,8 @@ Select faces, start the command, and choose the change. Drag an arrow or type th
 
 Removes the selected faces and closes the gap. Use it to take away a hole or a fillet.
 
+The faces around the gap have to meet when they are lengthened. That is why a pocket or a boss needs all of its faces selected, and why the side of a plain box cannot be deleted. SPARK3D then says so and leaves the body as it is.
+
 #### Split Face {#splitFaceButton model.split_face icon=split-face}
 
 Divides faces at a plane, a flat face or the lines of a sketch. The body keeps its shape.

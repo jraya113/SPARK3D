@@ -5,6 +5,7 @@
 #include "assembly_model.hpp"
 #include "body_record.hpp"
 #include "edge_rounds.hpp"
+#include "face_edit_operations.hpp"
 #include "molded_features.hpp"
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
@@ -1399,6 +1400,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
         }
         auto evaluated = EvaluateFeature(feature, bodies);
         if (evaluated.ok) {
+            if (auto error = WhyFacesStay(feature, bodies); !error.empty()) {
+                return CommandResult::Failure("AddFeature", std::move(error));
+            }
             features.insert(EndOfPart(), feature);
         }
         return evaluated;
@@ -2261,6 +2265,7 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
         if (auto error = impl_->TakeSource(updated, &parametersChanged); !error.empty()) {
             return CommandResult::Failure("UpdateFeature", std::move(error));
         }
+        const bool otherFaces = updated.targetFaceIds != f->targetFaceIds;
         impl_->Claim(updated.outputBodyId);
         if (updated.name != f->name && !f->name.empty()) {
             for (auto& rule : impl_->rules) {
@@ -2279,6 +2284,9 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
         auto result = impl_->RebuildAllBodies(later);
         if (result.ok && !f->error.empty()) {
             return impl_->Failed({f->id});
+        }
+        if (auto error = WhyFacesStay(*f, impl_->bodies); result.ok && otherFaces && !error.empty()) {
+            return CommandResult::Failure("UpdateFeature", std::move(error));
         }
         return result;
     });
@@ -2818,6 +2826,9 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
         const auto result = impl_->EvaluateFeature(probe, bodies, &steps);
         if (!result.ok) {
             return Out::Failure(result.error);
+        }
+        if (auto error = WhyFacesStay(probe, bodies); !error.empty()) {
+            return Out::Failure(std::move(error));
         }
         FeaturePreview preview;
         for (auto& step : steps) {

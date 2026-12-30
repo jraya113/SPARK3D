@@ -55,6 +55,7 @@ add_executable(spark3d_core_tests
     compare_tests.cpp
     measure_tests.cpp
     related_items_tests.cpp
+    delete_faces_tests.cpp
     edit_faces_tests.cpp
     press_pull_tests.cpp
     goal_seek_tests.cpp
