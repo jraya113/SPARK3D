@@ -3,6 +3,7 @@
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/generators/mold_base.hpp"
 #include "spark3d/kernel/ejector_pins.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -159,7 +160,7 @@ void FeatureForm::EjectorPins() {
     auto* size = panel_.AddChoice(QStringLiteral("size"), Tr("Diameter:"), {});
     const double diameter = Value(param::kDiameter, 4.0);
     for (const auto& each : kernel::kEjectorSizes) {
-        size->addItem(Tr("%1 mm").arg(each.diameter), each.diameter);
+        size->addItem(viewport::LengthText(each.diameter, panel_.Unit()), each.diameter);
         if (std::abs(each.diameter - diameter) < 1.0e-6) {
             size->setCurrentIndex(size->count() - 1);
         }
@@ -210,7 +211,8 @@ void FeatureForm::MoldBase() {
     const double before = Value(param::kWidth, 0.0);
     size->setCurrentIndex(before > 0.0 ? 1 : 0);
     for (const auto& each : generators::MoldBaseSizes()) {
-        size->addItem(Tr("%1 x %2 mm").arg(each.width).arg(each.length), QPointF(each.width, each.length));
+        size->addItem(Tr("%1 x %2").arg(viewport::NumberText(each.width / document::MillimetersIn(panel_.Unit())), viewport::LengthText(each.length, panel_.Unit())),
+                      QPointF(each.width, each.length));
         if (each.width == before && each.length == Value(param::kLength, 0.0)) {
             size->setCurrentIndex(size->count() - 1);
         }

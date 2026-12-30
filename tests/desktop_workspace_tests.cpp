@@ -208,7 +208,7 @@ TEST_F(DesktopWorkspaceTest, FlatPatternFollowsTheSelectedSheet) {
     AddSheet(70, 90);
     Select(LastBody());
     const QByteArray plain = Export(QStringLiteral("flatPatternDxfButton"), QStringLiteral("a.dxf"));
-    EXPECT_NE(status.find("90.00 × 70.00"), std::string::npos) << status;
+    EXPECT_NE(status.find("90 mm × 70 mm"), std::string::npos) << status;
 
     Select(EdgeAt(LastBody(), {90, 35, 2}));
     ClickAndAccept(QStringLiteral("sheetFlangeButton"), {{"length", 30}});
@@ -216,7 +216,7 @@ TEST_F(DesktopWorkspaceTest, FlatPatternFollowsTheSelectedSheet) {
     const QByteArray bent = Export(QStringLiteral("flatPatternDxfButton"), QStringLiteral("b.dxf"));
     // The flat 90 mm, the bend allowance pi / 2 * (R + K * T) = 4.52, and the rest of the flange,
     // 30 - (R + T) = 26, with R = T = 2.
-    EXPECT_NE(status.find("120.52 × 70.00"), std::string::npos) << status;
+    EXPECT_NE(status.find("120.52 mm × 70 mm"), std::string::npos) << status;
     EXPECT_GT(bent.size(), plain.size());
 }
 

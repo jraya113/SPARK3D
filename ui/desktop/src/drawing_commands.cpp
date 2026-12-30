@@ -991,11 +991,15 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
             size.problem = problem;
         }
         if (size.problem.isEmpty()) {
-            panel.SetEvaluator([this, source](const QString& formula) {
+            panel.SetEvaluator({[this, source](const QString& formula) {
                 std::optional<double> value;
                 static_cast<void>(WithDrawnDocument(source, [&]() { value = FormulaEvaluator()(formula); }));
                 return value;
-            });
+            }, [this, source](std::string_view name) {
+                auto kind = document::ValueKind::Length;
+                static_cast<void>(WithDrawnDocument(source, [&]() { kind = FormulaEvaluator().KindOf()(name); }));
+                return kind;
+            }});
             const QString label = tr("Size in %1:").arg(size.feature);
             constexpr double kMost = 1.0e5;
             inPart = old.kind == drawing::DimensionKind::Angle ? panel.AddAngle(QStringLiteral("inPart"), label, size.value, 0.01, 179.99)

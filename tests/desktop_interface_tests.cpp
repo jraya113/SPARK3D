@@ -255,7 +255,7 @@ TEST_F(DesktopInterfaceTest, HomePageListsRecentFiles) {
     auto* home = workspace.findChild<QWidget*>(QStringLiteral("homePage"));
     auto* recent = workspace.findChild<QListWidget*>(QStringLiteral("recentFiles"));
     EXPECT_TRUE(home->isVisible());
-    EXPECT_FALSE(home->findChild<QLabel*>(QStringLiteral("homeLogo"))->pixmap().isNull());
+    EXPECT_EQ(home->findChild<QLabel*>(QStringLiteral("homeLogo")), nullptr);
     ASSERT_GE(recent->count(), 1);
     EXPECT_TRUE(recent->item(0)->text().startsWith(QStringLiteral("bracket.SPARK")));
 

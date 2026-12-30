@@ -93,6 +93,23 @@ TEST_F(PropertiesReuseTest, AnExportedParameterIsAProperty) {
     EXPECT_EQ(TextOf(PropertiesOf(session), "Width"), "40");
 }
 
+TEST_F(PropertiesReuseTest, LengthsAreWrittenInInchesInADocumentInInches) {
+    ASSERT_TRUE(session.SetGlobalParameter("long", "50.8").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("slope", "30").ok);
+    ASSERT_TRUE(StoreParameterNotes(session, {{"long", {.isExported = true, .kind = ValueKind::Length}},
+                                              {"slope", {.isExported = true, .kind = ValueKind::Angle}},
+                                              {"width", {.isExported = true}}}).ok);
+    ProjectProperties p;
+    p.title = "=<Long> long, <Long> mm, <long> in, <Long>\", <Slope> deg, <Width>, <Long> middle";
+    ASSERT_TRUE(StoreProjectProperties(session, p).ok);
+    EXPECT_EQ(TextOf(PropertiesOf(session), "Title"), "50.8 long, 50.8 mm, 50.8 in, 50.8\", 30 deg, 40, 50.8 middle");
+    ASSERT_TRUE(SetUnit(session, LengthUnit::Inch).ok);
+    EXPECT_EQ(TextOf(PropertiesOf(session), "Title"), "2 in long, 50.8 mm, 2 in, 2\", 30 deg, 40, 2 in middle");
+    EXPECT_EQ(TextOf(PropertiesOf(session), "long"), "2 in");
+    EXPECT_EQ(TextOf(PropertiesOf(session), "slope"), "30");
+    EXPECT_EQ(TextOf(PropertiesOf(session), "width"), "40") << "nobody has said that it is a length";
+}
+
 TEST_F(PropertiesReuseTest, NotesFollowTheirParameter) {
     const ParameterNote note{"Outside", true, false, {"40", "width_2 * 2"}};
     ASSERT_TRUE(StoreParameterNotes(session, {{"width", note}, {"gone", note}}).ok);

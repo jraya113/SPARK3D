@@ -494,6 +494,16 @@
         <file>svg/rocket-fins.svg</file>
         <file>svg/side-boosters.svg</file>
         <file>svg/rocket-flight.svg</file>
+        <file>svg/mill-setup.svg</file>
+        <file>svg/cut-sheets.svg</file>
+        <file>svg/cam-machine.svg</file>
+        <file>svg/tool-table.svg</file>
+        <file>svg/mill-roughing.svg</file>
+        <file>svg/mill-waterline.svg</file>
+        <file>svg/mill-raster.svg</file>
+        <file>svg/cutting-values.svg</file>
+        <file>svg/simulate-program.svg</file>
+        <file>svg/save-program.svg</file>
         <file>svg/rocket-transition.svg</file>
         <file>svg/rotate.svg</file>
         <file>svg/forms.svg</file>

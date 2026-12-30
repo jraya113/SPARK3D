@@ -4,6 +4,7 @@
 #include "ribbon_builder.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -274,10 +275,8 @@ void DesktopWorkspace::OnLoft() {
         {document::param::kRadiusTop, top->value()},
         {document::param::kHeight, height->value()},
     };
-    Commit(f, tr("Created Loft feature (R%1 -> R%2, H%3 mm).")
-                  .arg(bottom->value(), 0, 'f', 1)
-                  .arg(top->value(), 0, 'f', 1)
-                  .arg(height->value(), 0, 'f', 1));
+    Commit(f, tr("Created Loft feature (R %1 -> R %2, H %3).")
+                  .arg(viewport::LengthText(bottom->value(), Unit()), viewport::LengthText(top->value(), Unit()), viewport::LengthText(height->value(), Unit())));
 }
 
 void DesktopWorkspace::OnAddBox() {

@@ -31,7 +31,7 @@ double Rounded(double mm) {
     return std::round(10.0 * mm) / 10.0;
 }
 
-void SetCorners(QTableWidget* table, const std::vector<kernel::Vec2>& corners) {
+void SetCorners(QTableWidget* table, const std::vector<kernel::Vec2>& corners, double unit) {
     const QSignalBlocker quiet(table);
     const int count = static_cast<int>(corners.size());
     table->setRowCount(count);
@@ -39,7 +39,7 @@ void SetCorners(QTableWidget* table, const std::vector<kernel::Vec2>& corners) {
         const auto& corner = corners[static_cast<std::size_t>(row)];
         for (const int column : {0, 1}) {
             auto* cell = new QTableWidgetItem;
-            cell->setData(Qt::EditRole, column == 0 ? corner.u : corner.v);
+            cell->setData(Qt::EditRole, (column == 0 ? corner.u : corner.v) / unit);
             // The outline starts and ends on the tube.
             if (row == 0 || (column == 1 && row + 1 == count)) {
                 cell->setFlags(Qt::ItemIsSelectable);
@@ -49,10 +49,10 @@ void SetCorners(QTableWidget* table, const std::vector<kernel::Vec2>& corners) {
     }
 }
 
-std::vector<kernel::Vec2> CornersOf(const QTableWidget* table) {
+std::vector<kernel::Vec2> CornersOf(const QTableWidget* table, double unit) {
     std::vector<kernel::Vec2> corners;
     for (int row = 0; row < table->rowCount(); ++row) {
-        corners.push_back({table->item(row, 0)->data(Qt::EditRole).toDouble(), table->item(row, 1)->data(Qt::EditRole).toDouble()});
+        corners.push_back({unit * table->item(row, 0)->data(Qt::EditRole).toDouble(), unit * table->item(row, 1)->data(Qt::EditRole).toDouble()});
     }
     return corners;
 }
@@ -260,12 +260,12 @@ QWidget* FeatureForm::FinCorners(const std::vector<kernel::Vec2>& corners) {
     auto* box = new QWidget(&panel_);
     auto* table = new QTableWidget(0, 2, box);
     table->setObjectName(QStringLiteral("finCorners"));
-    table->setHorizontalHeaderLabels({Tr("Back (mm)"), Tr("Out (mm)")});
+    table->setHorizontalHeaderLabels({Tr("Back (%1)").arg(QLatin1String(document::SymbolOf(panel_.Unit()))), Tr("Out (%1)").arg(QLatin1String(document::SymbolOf(panel_.Unit())))});
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     table->setToolTip(Tr("The corners in order, from the front of the root around to its back. "
                          "Back counts from the front of the root to the tail, Out from the tube"));
     table->setMinimumHeight(190);
-    SetCorners(table, corners);
+    SetCorners(table, corners, document::MillimetersIn(panel_.Unit()));
     auto* add = new QPushButton(Tr("Add Corner"), box);
     add->setObjectName(QStringLiteral("addCorner"));
     add->setToolTip(Tr("Adds a corner in the middle of the edge behind the selected one"));
@@ -282,12 +282,12 @@ QWidget* FeatureForm::FinCorners(const std::vector<kernel::Vec2>& corners) {
     }
     connect(table, &QTableWidget::itemChanged, &panel_, [this]() { emit panel_.ValueChanged(); });
     connect(add, &QPushButton::clicked, &panel_, [this, table]() {
-        auto points = CornersOf(table);
+        auto points = CornersOf(table, document::MillimetersIn(panel_.Unit()));
         const int row = std::clamp(table->currentRow(), 0, table->rowCount() - 2);
         const auto& a = points[static_cast<std::size_t>(row)];
         const auto& b = points[static_cast<std::size_t>(row) + 1];
         points.insert(points.begin() + row + 1, {(a.u + b.u) / 2.0, (a.v + b.v) / 2.0});
-        SetCorners(table, points);
+        SetCorners(table, points, document::MillimetersIn(panel_.Unit()));
         table->setCurrentCell(row + 1, 0);
         emit panel_.ValueChanged();
     });
@@ -297,10 +297,10 @@ QWidget* FeatureForm::FinCorners(const std::vector<kernel::Vec2>& corners) {
     };
     connect(table, &QTableWidget::currentCellChanged, remove, update);
     connect(remove, &QPushButton::clicked, &panel_, [this, table, update]() {
-        auto points = CornersOf(table);
+        auto points = CornersOf(table, document::MillimetersIn(panel_.Unit()));
         const int row = table->currentRow();
         points.erase(points.begin() + row);
-        SetCorners(table, points);
+        SetCorners(table, points, document::MillimetersIn(panel_.Unit()));
         update();
         emit panel_.ValueChanged();
     });
@@ -330,10 +330,10 @@ void FeatureForm::RocketFins() {
         ->setToolTip(Tr("Counts for the drag and the weight. The solid keeps square edges"));
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kBalsa);
     RocketWeight(true);
-    OnRead([kind, table](FeatureNode& f) {
+    OnRead([this, kind, table](FeatureNode& f) {
         f.polygon.clear();
         if (kind->currentIndex() == static_cast<int>(document::FinOutline::Free)) {
-            f.polygon = CornersOf(table);
+            f.polygon = CornersOf(table, document::MillimetersIn(panel_.Unit()));
         }
     });
     OnChange([=, this]() {
@@ -343,7 +343,8 @@ void FeatureForm::RocketFins() {
             SetCorners(table, {{0.0, 0.0},
                                {sweep->value(), span->value()},
                                {sweep->value() + std::max(1.0, tip->value()), span->value()},
-                               {root->value(), 0.0}});
+                               {root->value(), 0.0}},
+                       document::MillimetersIn(panel_.Unit()));
         }
         panel_.SetShown(corners, isFree);
         panel_.SetShown(root, !isFree);

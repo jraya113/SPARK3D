@@ -8,6 +8,7 @@
 #include "settings.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/template.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -228,9 +229,8 @@ void DesktopWorkspace::OnTitleBlock() {
         }
         for (const auto& sheet : drawing_.Get().sheets) {
             if (!drawing::Fits(read.value.block, sheet)) {
-                Refuse(tr("The title block is %1 x %2 mm. That is too large for %3.")
-                           .arg(read.value.block.width, 0, 'f', 0)
-                           .arg(read.value.block.height, 0, 'f', 0)
+                Refuse(tr("The title block is %1 x %2. That is too large for %3.")
+                           .arg(viewport::LengthText(read.value.block.width, Unit(), 0), viewport::LengthText(read.value.block.height, Unit(), 0))
                            .arg(QString::fromStdString(sheet.name)));
                 return;
             }

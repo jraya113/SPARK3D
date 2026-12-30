@@ -7,6 +7,7 @@
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/electronics/circuit.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QDir>
 #include <QDialog>
@@ -148,7 +149,7 @@ Plan MakePlan(const document::ICommandSession& session, const std::map<std::stri
     return plan;
 }
 
-QString Describe(const BoardChange& change) {
+QString Describe(const BoardChange& change, document::LengthUnit unit) {
     using Kind = BoardChange::Kind;
     const QString before = change.before.empty() ? QStringLiteral("-") : Text(change.before);
     const QString after = change.after.empty() ? QStringLiteral("-") : Text(change.after);
@@ -159,7 +160,7 @@ QString Describe(const BoardChange& change) {
         if (change.distance <= 0.0) {
             return Tr("Turned");
         }
-        return (change.turned ? Tr("Moved by %1 mm and turned") : Tr("Moved by %1 mm")).arg(QLocale().toString(change.distance, 'f', 2));
+        return (change.turned ? Tr("Moved by %1 and turned") : Tr("Moved by %1")).arg(viewport::LengthText(change.distance, unit, 2));
     case Kind::Value: return Tr("Value: %1 instead of %2").arg(after, before);
     case Kind::Package: return Tr("Package: %1 instead of %2").arg(after, before);
     case Kind::Connections: return Tr("Connections: %1 instead of %2").arg(after, before);
@@ -313,7 +314,7 @@ void DesktopWorkspace::OnUpdateBoard() {
     std::set<std::string> named;
     std::set<std::string> moved;
     for (const auto& change : electronics::CompareBoards(*device_, now)) {
-        rows.emplace_back(change.reference.empty() ? tr("Board") : Text(change.reference), Describe(change));
+        rows.emplace_back(change.reference.empty() ? tr("Board") : Text(change.reference), Describe(change, Unit()));
         named.insert(change.reference.empty() ? std::string(kBoardName) : change.reference);
         if (change.kind == BoardChange::Kind::Moved || change.kind == BoardChange::Kind::Package) {
             moved.insert(change.reference);

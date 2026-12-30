@@ -21,6 +21,7 @@
 #include "spark3d/rocketry/staging.hpp"
 #include "spark3d/rocketry/vertical_flight.hpp"
 #include "spark3d/ui/files/picked_address.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QApplication>
 #include <QComboBox>
@@ -729,8 +730,8 @@ QString RocketPanel::MotorProblem(const rocketry::RocketDesign& design) const {
         } else if (room <= 0.0) {
             problem = tr("Add a body tube for the motor to see the flight.");
         } else if (motor->diameter > room + kMotorPlay) {
-            problem = tr("The motor is too thick for its tube: %1 mm, and the tube takes %2 mm.")
-                          .arg(Fixed(1000.0 * motor->diameter, 1), Fixed(1000.0 * room, 1));
+            problem = tr("The motor is too thick for its tube: %1, and the tube takes %2.")
+                          .arg(LengthOf(motor->diameter, 1), LengthOf(room, 1));
         }
         if (!problem.isEmpty()) {
             const QString name = isSide ? SideName(i - stages) : stages > 1 ? StageName(i) : tr("Rocket");
@@ -812,13 +813,17 @@ void RocketPanel::Refresh() {
     ShowRocket(rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())]);
 }
 
+QString RocketPanel::LengthOf(double meters, int decimals) const {
+    return viewport::LengthText(1000.0 * meters, document::UnitOf(session_), decimals);
+}
+
 void RocketPanel::ShowRocket(const document::Rocket& rocket) {
     for (const auto& [name, label] : values_) {
         label->setText(QStringLiteral("-"));
     }
     const auto& design = rocket.design;
-    SetValue("rocketLength", tr("%1 mm").arg(Fixed(1000.0 * design.BodyLength(), 0)));
-    SetValue("rocketDiameter", tr("%1 mm").arg(Fixed(2000.0 * design.MaxRadius(), 1)));
+    SetValue("rocketLength", LengthOf(design.BodyLength(), 0));
+    SetValue("rocketDiameter", LengthOf(2.0 * design.MaxRadius(), 1));
     if (const auto problems = design.Problems(); !problems.empty()) {
         QStringList lines;
         for (const auto& problem : problems) {
@@ -848,8 +853,8 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
     const rocketry::RocketAerodynamics air(design);
     const double margin = rocketry::StabilityMargin(air, balance);
     SetValue("rocketMass", tr("%1 g").arg(Fixed(1000.0 * weight, 1)));
-    SetValue("rocketBalance", tr("%1 mm").arg(Fixed(1000.0 * balance, 0)));
-    SetValue("rocketPressure", tr("%1 mm").arg(Fixed(1000.0 * air.Normal(0.3).centerOfPressure, 0)));
+    SetValue("rocketBalance", LengthOf(balance, 0));
+    SetValue("rocketPressure", LengthOf(air.Normal(0.3).centerOfPressure, 0));
     SetValue("rocketStability", tr("%1 diameters").arg(Fixed(margin, 2)));
     if (margin < 0.0) {
         notes << tr("The rocket is unstable and would tumble. Use larger fins, move them back, or add weight to the nose.");

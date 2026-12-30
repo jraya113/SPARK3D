@@ -18,6 +18,7 @@
 #include "spark3d/electronics/circuit.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/machining/job.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/stack_up.hpp"
 #include "spark3d/package/revisions.hpp"
@@ -242,6 +243,13 @@ Files CircuitSetup(const Folder&) {
     setup.ground = "GND";
     setup.supplies = {{"+12V", 12.0}};
     return {electronics::Serialize(setup)};
+}
+
+Files Machining(const Folder&) {
+    machining::MachiningPlan plan;
+    plan.mill = {machining::StarterSetup("body-1")};
+    plan.flat.emplace_back().items = {{"body-2", 3, true}};
+    return {machining::ToJson(plan)};
 }
 
 Files ChipProgram(const Folder&) {

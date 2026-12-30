@@ -28,7 +28,7 @@ This document defines mandatory rules for all human and AI contributors working 
 Enforce a strictly unidirectional dependency architecture:
 
 - **`/core` MUST compile with zero Qt headers.** Any `#include <Q...>` (other than OCCT `Quantity_*`), `Qt6::*` linkage, or UI/rendering dependency inside `/core` is strictly prohibited.
-- **Zero-OCCT core modules**: `/core/process`, `/core/package`, `/core/meshedit`, and `/core/scan` MUST NOT include any OCCT headers (`TopoDS*`, `BRep*`, `gp_*`, `Geom*`, `Standard_*`, `TopExp*`, `TopAbs*`, `Poly_*`).
+- **Zero-OCCT core modules**: `/core/process`, `/core/package`, `/core/machining`, `/core/meshedit`, and `/core/scan` MUST NOT include any OCCT headers (`TopoDS*`, `BRep*`, `gp_*`, `Geom*`, `Standard_*`, `TopExp*`, `TopAbs*`, `Poly_*`).
 - **Headless path tracer**: `/viewport/render` depends on `/core` only — zero VTK, Qt, or `/ui` headers.
 - **Viewport isolation**: `/viewport` depends on `/core`, VTK, OCCT IVtk, and Qt for its own widgets — NEVER on `/ui/*`.
 - **UI isolation from OCCT**: `/ui/*` MUST NOT include direct OCCT headers (`TopoDS*`, `BRep*`, `gp_*`, `Geom*`, `AIS_*`, `V3d_*`). All geometry and document operations go through `/core` interfaces (e.g., `ICommandSession`, `KernelAdapter`, domain engines) and `/viewport`.
@@ -111,6 +111,7 @@ When refactoring existing code:
 | `/core/package` | ZIP container of SPARK3D files with one or several documents (`FILE_FORMAT.md`), addresses of documents inside a file (`documents.hpp`), revisions, safe saving, safe whole numbers from JSON (`json_numbers.hpp`) | Headless; zero Qt and OCCT headers |
 | `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/kernel` | Open CASCADE (OCCT) adapter & B-Rep modeling operations | Headless; zero Qt headers |
+| `/core/machining` | Milling and flat cutting: toolpaths, nesting, G-code programs, and the simulator that reads each program back | Headless; zero Qt and OCCT headers |
 | `/core/meshedit` | Mesh booleans, hollowing, smoothing, repair, and sections | Headless; zero Qt and OCCT headers |
 | `/core/freeform` | Subdivision / cage editing and freeform sections | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D sketch editor & SolveSpace (`libslvs`) constraint solver adapter | Headless; zero Qt headers |
@@ -167,7 +168,7 @@ When refactoring existing code:
 1. **No vendored or build artifacts**: Confirm zero upstream sources, binaries, archives, `build/`, `vcpkg_installed/`, or `toolchains/` are staged (`git status` / `git diff --staged`).
 2. **Boundary checks pass**: Run `python3 scripts/check_boundaries.py` (and `python3 tests/boundary_tests.py` when editing boundary rules) to confirm:
    - Zero Qt headers or `Qt6::*` linkage under `/core`.
-   - Zero OCCT headers in `/core/process`, `/core/package`, `/core/meshedit`, `/core/scan`, or `/ui`.
+   - Zero OCCT headers in `/core/process`, `/core/package`, `/core/machining`, `/core/meshedit`, `/core/scan`, or `/ui`.
    - Zero Qt or VTK headers in `/viewport/render`; zero `/ui` includes in `/viewport`; zero `/ui/desktop` includes in `/ui/tablet` or `/ui/phone`.
    - Zero Qt headers in `/services/mcp`, `/services/automation`, `/services/plugins`, or `/services/voice`.
 3. **Manifest hygiene**: Any dependency change is recorded strictly in `vcpkg.json` (with `builtin-baseline`), `tools-manifest.json`, or as an unaltered Git submodule in `/external`.

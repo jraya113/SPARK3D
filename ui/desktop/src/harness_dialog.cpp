@@ -4,6 +4,7 @@
 #include "picked_file.hpp"
 
 #include "spark3d/document/wire_list.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -44,8 +45,8 @@ QString AreaText(double area) {
 
 } // namespace
 
-HarnessDialog::HarnessDialog(generators::HarnessPlan plan, QStringList ends, LengthsOf lengthsOf, bool isNew, QWidget* parent)
-    : QDialog(parent), plan_(std::move(plan)), ends_(std::move(ends)), lengthsOf_(std::move(lengthsOf)), isNew_(isNew) {
+HarnessDialog::HarnessDialog(generators::HarnessPlan plan, QStringList ends, LengthsOf lengthsOf, document::LengthUnit unit, bool isNew, QWidget* parent)
+    : QDialog(parent), plan_(std::move(plan)), ends_(std::move(ends)), lengthsOf_(std::move(lengthsOf)), unit_(unit), isNew_(isNew) {
     setObjectName(QStringLiteral("harnessDialog"));
     setWindowTitle(tr("Wires and Pins"));
     resize(980, 620);
@@ -438,7 +439,7 @@ void HarnessDialog::Check() {
         const QScopedValueRollback guard(filling_, true);
         for (int row = 0; row < wires_->rowCount(); ++row) {
             const auto index = static_cast<std::size_t>(row);
-            wires_->item(row, kLength)->setText(index < lengths_.size() ? tr("%1 mm").arg(QLocale().toString(lengths_[index], 'f', 1)) : QString());
+            wires_->item(row, kLength)->setText(index < lengths_.size() ? viewport::LengthText(lengths_[index], unit_, 1) : QString());
         }
     }
     ok_->setEnabled(!problem);

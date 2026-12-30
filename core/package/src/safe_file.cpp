@@ -37,6 +37,23 @@ std::string LastProblem() {
     return std::system_category().message(static_cast<int>(GetLastError()));
 }
 
+/// Windows takes a path of 260 characters or more only in this form. The unfinished file has a longer name than the file
+/// itself, so it can need it when the file does not.
+fs::path Reachable(const fs::path& path) {
+    std::error_code failed;
+    const std::wstring whole = fs::absolute(path, failed).make_preferred().native();
+    if (failed || whole.size() < MAX_PATH || whole.starts_with(LR"(\\?\)") || whole.starts_with(LR"(\\.\)")) {
+        return path;
+    }
+    return whole.starts_with(LR"(\\)") ? LR"(\\?\UNC)" + whole.substr(1) : LR"(\\?\)" + whole;
+}
+
+/// Other parts of the program could not open such a file, so it gets no other form here.
+bool IsTooLong(const fs::path& path) {
+    std::error_code failed;
+    return fs::absolute(path, failed).native().size() >= MAX_PATH && !failed;
+}
+
 /// A new file that is open for writing
 class NewFile {
 public:
@@ -68,8 +85,31 @@ private:
     HANDLE handle_;
 };
 
+/// Whether another program may have caused the problem by looking into the file, as virus scanners and the search do with
+/// new files. Waiting does not help with a folder or a file that is write-protected.
+bool MayPass(DWORD problem, const fs::path& to) {
+    if (problem != ERROR_ACCESS_DENIED && problem != ERROR_SHARING_VIOLATION) {
+        return false;
+    }
+    const DWORD there = GetFileAttributesW(to.c_str());
+    return there == INVALID_FILE_ATTRIBUTES || (there & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_DIRECTORY)) == 0;
+}
+
+/// Tries for about a second.
 bool Replace(const fs::path& from, const fs::path& to) {
-    return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    constexpr int kTries = 20;
+    constexpr DWORD kPause = 50; // Milliseconds
+    for (int i = 1;; ++i) {
+        if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) {
+            return true;
+        }
+        const DWORD problem = GetLastError();
+        if (i == kTries || !MayPass(problem, to)) {
+            SetLastError(problem); // For the message
+            return false;
+        }
+        Sleep(kPause);
+    }
 }
 
 unsigned long ProcessNumber() {
@@ -77,6 +117,10 @@ unsigned long ProcessNumber() {
 }
 
 #else
+
+fs::path Reachable(const fs::path& path) { return path; }
+
+bool IsTooLong(const fs::path& /*path*/) { return false; } // The system says so itself.
 
 std::string LastProblem() {
     return std::generic_category().message(errno);
@@ -151,7 +195,7 @@ fs::path UnfinishedName(const fs::path& file) {
     }
     fs::path name = file.filename().native().size() > kLongestName ? fs::path("spark3d") : file.filename();
     name += std::string(kUnfinishedMark) + std::to_string(ProcessNumber()) + "." + digits;
-    return file.parent_path() / name;
+    return Reachable(file.parent_path() / name);
 }
 
 /// Deletes the unfinished file unless it got its name.
@@ -200,7 +244,12 @@ std::string WriteSafely(const fs::path& file, std::string_view bytes, Backup bac
     if (backup == Backup::Keep) {
         KeepBackup(file);
     }
-    return Replace(unfinished.path, file) ? std::string() : "Cannot replace the file: " + LastProblem();
+    if (Replace(unfinished.path, file)) {
+        return {};
+    }
+    const std::string problem = LastProblem();
+    return IsTooLong(file) ? "The name of the file is too long together with its folders. Choose a shorter name, or a folder with a shorter path"
+                           : "Cannot replace the file: " + problem;
 }
 
 } // namespace spark3d::package

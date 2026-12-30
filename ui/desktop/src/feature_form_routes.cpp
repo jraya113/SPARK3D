@@ -6,6 +6,7 @@
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/routes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -57,8 +58,11 @@ bool IsSkeleton(const kernel::Shape& curves) {
     });
 }
 
-QString Tenths(double value) {
-    return QString::number(value, 'f', 1);
+/// The three coordinates of a point, in the unit of the document
+QString PlaceText(const kernel::Vec3& at, document::LengthUnit unit) {
+    const double inUnit = document::MillimetersIn(unit);
+    const int digits = unit == document::LengthUnit::Inch ? 2 : 1;
+    return QStringLiteral("%1, %2, %3").arg(at.x / inUnit, 0, 'f', digits).arg(at.y / inUnit, 0, 'f', digits).arg(at.z / inUnit, 0, 'f', digits);
 }
 
 } // namespace
@@ -251,6 +255,7 @@ void FeatureForm::Pipe() {
             note->clear(); // The preview says why.
             return;
         }
+        const auto text = [this](double mm) { return viewport::LengthText(mm, panel_.Unit(), 1); };
         double total = 0.0;
         std::size_t bends = 0;
         for (const auto& run : facts.value.runs) {
@@ -258,19 +263,17 @@ void FeatureForm::Pipe() {
             bends += run.bends.size();
         }
         if (hose) {
-            note->setText(Tr("Hose to cut: %1 mm. Its tightest bend has a radius of %2 mm.")
-                              .arg(Tenths(total), facts.value.tightest > 1.0e6 ? Tr("more than 1000") : Tenths(facts.value.tightest)));
+            note->setText(Tr("Hose to cut: %1. Its tightest bend has a radius of %2.")
+                              .arg(text(total), facts.value.tightest > 1.0e6 ? Tr("more than %1").arg(text(1000.0)) : text(facts.value.tightest)));
         } else if (!welded) {
-            note->setText(Tr("Tube to cut: %1 mm. Pieces: %2, bends: %3. The Cut List describes the bends.")
-                              .arg(Tenths(total))
+            note->setText(Tr("Tube to cut: %1. Pieces: %2, bends: %3. The Cut List describes the bends.")
+                              .arg(text(total))
                               .arg(facts.value.runs.size())
                               .arg(bends));
         } else {
-            note->setText(Tr("Pipe %1 x %2 mm, %3 mm along the middle. Elbows: %4. Flanges follow EN 1092-1, PN 16, the other "
+            note->setText(Tr("Pipe %1 x %2, %3 along the middle. Elbows: %4. Flanges follow EN 1092-1, PN 16, the other "
                              "fittings ASME B16.9.")
-                              .arg(choice.value.spec.outer)
-                              .arg(choice.value.spec.wall)
-                              .arg(Tenths(total))
+                              .arg(viewport::LengthText(choice.value.spec.outer, panel_.Unit()), viewport::LengthText(choice.value.spec.wall, panel_.Unit()), text(total))
                               .arg(bends));
         }
     });
@@ -334,7 +337,7 @@ void FeatureForm::Harness() {
         auto now = Read();
         QStringList ends;
         for (const auto& at : generators::HarnessEnds(lines.value)) {
-            ends << Tr("End %1 (%2, %3, %4)").arg(ends.size() + 1).arg(Tenths(at.x), Tenths(at.y), Tenths(at.z));
+            ends << Tr("End %1 (%2)").arg(ends.size() + 1).arg(PlaceText(at, panel_.Unit()));
         }
         const auto lengthsOf = [&](const generators::HarnessPlan& wanted) {
             using Out = kernel::Result<std::vector<double>>;
@@ -343,7 +346,7 @@ void FeatureForm::Harness() {
             return harness ? Out::Success(harness.value.wireLengths) : Out::Failure(harness.error);
         };
         HarnessDialog dialog(*plan ? **plan : generators::PlanFor(document::HarnessOf(now), static_cast<int>(ends.size())), ends, lengthsOf,
-                             !*plan, &panel_);
+                             panel_.Unit(), !*plan, &panel_);
         if (dialog.exec() == QDialog::Accepted) {
             *plan = std::make_shared<const generators::HarnessPlan>(dialog.Plan());
             Changed();
@@ -381,7 +384,7 @@ void FeatureForm::Harness() {
         if (lines) {
             int number = 0;
             for (const auto& at : generators::HarnessEnds(lines.value)) {
-                ends << Tr("End %1 (%2, %3, %4)").arg(++number).arg(Tenths(at.x), Tenths(at.y), Tenths(at.z));
+                ends << Tr("End %1 (%2)").arg(++number).arg(PlaceText(at, panel_.Unit()));
             }
         }
         const int places = std::min(static_cast<int>(ends.size()), param::kMostConnectors);
@@ -434,10 +437,10 @@ void FeatureForm::Harness() {
         const auto harness = lines ? generators::DescribeHarness(lines.value, document::HarnessOf(Read()))
                                    : kernel::Result<generators::Harness>{};
         if (harness && *plan) {
-            note->setText(Tr("%1 wires and %2 connectors. The bundle is up to %3 mm thick.")
+            note->setText(Tr("%1 wires and %2 connectors. The bundle is up to %3 thick.")
                               .arg((*plan)->wires.size())
                               .arg((*plan)->connectors.size())
-                              .arg(Tenths(harness.value.thickest)));
+                              .arg(viewport::LengthText(harness.value.thickest, panel_.Unit(), 1)));
             return;
         }
         const auto wire = static_cast<std::size_t>(std::max(0, shown->currentIndex()));
@@ -445,9 +448,9 @@ void FeatureForm::Harness() {
             note->clear(); // The preview says why.
             return;
         }
-        note->setText(Tr("Wire %1 is %2 mm long. The bundle is up to %3 mm thick.")
+        note->setText(Tr("Wire %1 is %2 long. The bundle is up to %3 thick.")
                           .arg(wire + 1)
-                          .arg(Tenths(harness.value.wireLengths[wire]), Tenths(harness.value.thickest)));
+                          .arg(viewport::LengthText(harness.value.wireLengths[wire], panel_.Unit(), 1), viewport::LengthText(harness.value.thickest, panel_.Unit(), 1)));
     });
 }
 

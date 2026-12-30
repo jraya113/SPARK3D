@@ -72,6 +72,21 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form.cpp
     src/feature_form.hpp
     src/cut_list_dialog.cpp
+    src/machining_controller.cpp
+    src/machining_controller.hpp
+    src/machining_forms.cpp
+    src/machining_forms.hpp
+    src/machining_outcome.hpp
+    src/machining_panel.cpp
+    src/machining_panel.hpp
+    src/machining_programs.cpp
+    src/machining_sheet_forms.cpp
+    src/machining_view.cpp
+    src/machining_view.hpp
+    src/program_player.cpp
+    src/program_player.hpp
+    src/tool_table_dialog.cpp
+    src/tool_table_dialog.hpp
     src/stock_bars_dialog.cpp
     src/stock_bars_dialog.hpp
     src/feature_form_frames.cpp
@@ -165,7 +180,11 @@ add_library(spark3d_ui_desktop STATIC
     src/panel_place.hpp
     src/parameter_dialog.cpp
     src/parameter_sheet_commands.cpp
+    src/formula_reader.cpp
+    src/formula_reader.hpp
     src/parameter_table.cpp
+    src/parameter_units.cpp
+    src/parameter_units.hpp
     src/unit_commands.cpp
     src/parameter_dialog.hpp
     include/spark3d/ui/desktop/touch_dialogs.hpp
@@ -314,6 +333,9 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::scan
         spark3d::electronics
         spark3d::process
+    PRIVATE
+        spark3d::machining
+    PUBLIC
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets

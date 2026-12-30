@@ -2671,6 +2671,10 @@ Opens the [Aircraft tab](#aircraft) for wings, drones and their flight.
 
 Opens the [Rocket tab](#rockets) for model rockets.
 
+#### CAM {#openCamButton icon=mill-setup}
+
+Opens the [CAM tab](#cam), which makes programs for mills, routers, laser and plasma cutters.
+
 #### Finish {#finishEnvironmentButton icon=finish-sketch}
 
 Closes the tab and goes back to the model. Everything in it stays in the document.
@@ -2691,8 +2695,10 @@ Shows and takes lengths in millimeters or inches. The model keeps its size.
 The unit is saved with the document. Panels, sketch dimensions, drawings, sizes on the model and **Measure** all follow it.
 
 - A number without a unit is in the unit of the document. You can always type another one: `10 mm`, `1/2 in`, `1 1/2 in`, `2 ft` or `3 cm`.
-- In a formula with a [parameter](#parametersButton), type the unit with each length that is not in millimeters, such as `width + 1/4 in`. Parameters are always in millimeters.
-- Wire sizes, paper sizes, picture sizes, spreadsheets, scripts, and the Simulate, Rocket and Aircraft tabs keep their own units.
+- This is also true in formulas. With inches, `width + 1/4` adds a quarter of an inch. Formulas are shown again in the new unit after a change, and the model keeps its size.
+- [Parameters](#parametersButton) follow the unit as well. When a parameter is an angle or a plain number, such as a count, choose that in its **Unit** column.
+- Some sizes keep their own units: metric screws, wire sizes, line widths, motor catalogs, model rules, scripts, and results such as stresses.
+- In a spreadsheet, each row has its own unit. A row without one is in millimeters.
 
 #### Parameters {#parametersButton propertiesAction icon=parameters}
 
@@ -5337,6 +5343,149 @@ The propellers do not turn in the picture. The winged drone Peregrine only hover
 
 ![An airplane flies a circle in the 3D view. Its path is colored by speed, and the graph in the Flight panel below shows its height.](images/airplane-flight.png)
 
+## CAM tab {#cam}
+
+The **CAM** tab makes programs for machines that cut: 3-axis mills and routers, laser cutters and plasma tables. The programs are G-code for GRBL, LinuxCNC and Mach3.
+
+Open it with [CAM](#openCamButton) in the Environments tab. The **CAM** panel lists the setups of the document. A setup is one job: a body or some flat parts, a machine, tools, and how to cut. Setups are saved with the document, and Undo takes back each change.
+
+**Before the first cut:** SPARK3D checks every program, but it knows only the block, the tools and the machine that you entered. It cannot see clamps, a wrong zero point, or a tool that differs from the tool table. Run a new program above the material first, stay at the machine, and keep a hand near its emergency stop.
+
+### The CAM panel {#cam-panel}
+
+#### Edit {#camEdit icon=edit-feature}
+
+Changes the selected line of the list: a setup, its machine, its tools or an operation. A double-click does the same.
+
+Clear the check mark of an operation to leave it out.
+
+#### Copy this setup {#camCopy icon=copy-object}
+
+Adds a second setup with the same values, for example to try another tool.
+
+The arrows beside it move an operation up or down. The machine runs them from top to bottom.
+
+#### Delete {#camDelete icon=delete}
+
+Deletes the selected operation or the whole setup. Undo brings it back.
+
+### Mill a part {#cam-mill}
+
+1. Select the body and click **Milling Setup**. Choose the side that the tool comes from, the size of the block and the zero point.
+2. Click **Machine** and enter its controller, travel and speeds.
+3. Click **Tool Table** and enter the end mills that you have.
+4. A new setup starts with some operations. Double-click each one and set the tool, the feed and the spindle speed for your material. Add more with **Roughing**, **Waterline** and **Raster**.
+5. Click **Simulate** and look at the result.
+6. Click **Save Program**.
+
+To mill the other side, add a setup for the opposite side and turn on **Go on with the block of the setup before**. Turn the block over around the X axis in the machine. The simulation then starts with what the first setup left.
+
+### Cut flat parts from sheets {#cam-sheets}
+
+1. Select the flat bodies and click **Cut Sheets**. Enter the quantity of each part and the size of the sheet.
+2. Click **Machine** and enter its controller and travel.
+3. Click **Cutting Values** and enter the width of the cut, the feed and the power for your material.
+4. Click **Simulate** to see how the parts lie on the sheets.
+5. Click **Save Program**, or **Save Sheets as DXF** in the simulation for another program.
+
+SPARK3D turns the parts and lays them close together. Holes are cut before the outline around them, and the path is moved to the side by half the width of the cut, so that the parts keep their size.
+
+### Setup
+
+#### Milling Setup {#millSetupButton cam.mill icon=mill-setup}
+
+Mills a body from one side with a router or a 3-axis mill.
+
+- **The tool comes from** is the side of the body that faces up in the machine.
+- **Block** is how much larger the raw material is than the part. The simulation starts with this block, so measure yours.
+- **Depth** stops the tool at that depth below the top of the part. 0 mills the whole part.
+- **Zero point** is the corner or middle of the block where X, Y and Z are 0. Set the machine to the same point. **Zero point in the machine** is its number, G54 to G59.
+
+#### Cut Sheets {#cutSheetsButton cam.sheets icon=cut-sheets}
+
+Lays flat parts on sheets and cuts them with a laser, a plasma torch or a router.
+
+Each part must be flat, with the same thickness everywhere. Clear **May turn** for material with a grain, such as plywood. **Between the parts** has to be wider than the cut.
+
+### Machine and tools
+
+#### Machine {#camMachineButton cam.machine icon=cam-machine}
+
+Sets the controller, the travel and the speeds of the machine for the selected setup.
+
+- **Popular machine** fills in what the makers of popular hobby routers, small mills and lasers publish: controller, travel and speeds. A speed of 0 is one that the maker doesn't state. Compare the values with your own machine, because makers change them.
+- **Controller** is what reads the program. For **Other**, SPARK3D writes only the commands that nearly all controllers know.
+- **Travel** is how far each axis can move. With it, the check finds programs that are too large for the machine.
+- **Changes tools within a program** is for machines with M6. Without it, each tool gets a file of its own, and you change the tool between them.
+- **Number after S for full power** is for lasers. In GRBL it is the setting `$30`, usually 1000.
+
+When the machine can't reach the speeds of the setup, SPARK3D lowers them. A slower spindle also gets a slower feed. Small machines bend easily, so start with a small **Down for each level**.
+
+These machines are not in the list, because their controllers need other commands or have not been checked: Onefinity, xTool, Tormach and Langmuir. For a plasma table with its own software, choose **Save Sheets as DXF** in the simulation and open that file there.
+
+The next setup starts with the machine that you used last.
+
+#### Tool Table {#toolTableButton cam.tools icon=tool-table}
+
+Lists the end mills of the selected milling setup: flat, ball and bull nose.
+
+**Out of the holder** is how far the tool sticks out, and **Holder diameter** how thick the holder is. The check uses both to find a holder that would touch the part.
+
+**Remember** keeps the tools on this computer, and **From My Tools** takes them into another setup. A setup keeps its own copy, so later changes don't reach it.
+
+### Operations
+
+#### Roughing {#roughingButton cam.roughing icon=mill-roughing}
+
+Removes most of the material, level by level, with a flat end mill.
+
+**Material to leave on the part** stays for the operations after it. A smaller **Down for each level** is gentler to the tool and takes longer.
+
+#### Waterline {#waterlineButton cam.waterline icon=mill-waterline}
+
+Goes around the part at each height. This gives steep walls a clean surface.
+
+**Only walls steeper than** leaves flatter faces to **Raster**.
+
+#### Raster {#rasterButton cam.raster icon=mill-raster}
+
+Goes over the part in lines side by side, for flat and slightly curved faces.
+
+A ball end mill and a small distance between the lines give a smooth surface.
+
+#### Cutting Values {#cuttingButton cam.cutting icon=cutting-values}
+
+Sets how the laser, the torch or the router cuts the sheets of the selected setup.
+
+- **Width of the cut** (kerf) is the material that the beam removes. Cut a small square, measure it, and enter the difference between the drawn and the measured size.
+- **Lead-in** starts the cut beside the part, so that the first hole of the beam doesn't mark the edge.
+- **Tabs** are for routers: small bridges hold each part until you cut them by hand.
+
+### Program
+
+#### Simulate {#camSimulateButton cam.simulate icon=simulate-program}
+
+Reads the finished program back, cuts a virtual block with it, and lists the faults that it finds.
+
+The simulation doesn't use the planned paths. It reads the lines of the program, as the machine does. Play it, or move the slider to any moment. **Show the way of the tool** draws where it cuts, with thick lines for what is done. For a milling program, only the way close to the tool is drawn, so that you still see the block.
+
+The check looks for cuts into the part, rapid moves through material, a holder that touches the block, levels deeper than the cutting edges, and moves beyond the travel of the machine. Click a fault to see where it happens. A program with a fault that would do damage can't be saved. A tool that sticks out too little stays higher, so that its holder doesn't touch the block. A note then says that some material stays.
+
+The time is an estimate. It leaves out tool changes, and how the machine speeds up and slows down.
+
+#### Save Program {#saveProgramButton cam.save icon=save-program}
+
+Checks the program and saves it as G-code for the machine.
+
+One program becomes one file. For several, choose a folder: each sheet, and each tool when the machine doesn't change tools itself, gets a file of its own.
+
+### What CAM cannot do {#cam-limits}
+
+- Drill with drilling cycles, or cut threads.
+- Move more than three axes at once, or turn on a lathe.
+- Measure the part in the machine, or send the program to it. Use the program of your controller for that.
+- Work out feeds and speeds for a material. Ask the maker of the tool.
+
 ## Drawing tab {#drawings}
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
@@ -6951,6 +7100,7 @@ Otherwise the tools work as in Desktop mode.
 ### What is only in Desktop mode {#tablet-differences}
 
 - The [Simulate tab](#simulate).
+- The [CAM tab](#cam). The setups stay in the document when you change it in Tablet mode.
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes, edge smoothness, curvature, curvature combs and reflections.
 - Drawings with a [file of their own](#drawingBrowser), and documents [side by side](#sideBySideButton).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
