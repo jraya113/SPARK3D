@@ -340,11 +340,11 @@ TEST_F(DesktopBuildingTest, ACollisionBecomesAnIssueForOtherPrograms) {
         panel.reject();
     });
     const QString file = folder.filePath(QStringLiteral("issues.bcf"));
-    QString title;
+    QString shown;
     ClickAndUse(QStringLiteral("buildingIssuesButton"), [&](QDialog& panel) {
         auto* table = panel.findChild<QTreeWidget*>(QStringLiteral("issues"));
         ASSERT_EQ(table->topLevelItemCount(), 1);
-        title = table->topLevelItem(0)->text(0);
+        shown = table->topLevelItem(0)->text(0);
         table->setCurrentItem(table->topLevelItem(0));
         PickFile(file);
         panel.findChild<QPushButton*>(QStringLiteral("saveIssues"))->click();
@@ -355,11 +355,11 @@ TEST_F(DesktopBuildingTest, ACollisionBecomesAnIssueForOtherPrograms) {
         EXPECT_EQ(table->topLevelItemCount(), 1);
         panel.reject();
     });
-    EXPECT_TRUE(title.contains(QStringLiteral("runs through"))) << title.toStdString();
+    EXPECT_TRUE(shown.contains(QStringLiteral("runs through"))) << shown.toStdString();
     EXPECT_EQ(Controller().SelectedParts().size(), 2U);
     const auto issues = spark3d::bim::ReadIssues(session.Record(spark3d::bim::kIssuesRecord));
     ASSERT_EQ(issues.size(), 1U);
-    EXPECT_EQ(issues[0].title, title.toStdString());
+    EXPECT_EQ(issues[0].title, shown.toStdString());
     EXPECT_EQ(issues[0].kind, "Clash");
     EXPECT_EQ(issues[0].author, "SPARK3D"); // Nobody typed a name, and the file needs one.
 }
