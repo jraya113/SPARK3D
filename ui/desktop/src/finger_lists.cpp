@@ -29,7 +29,8 @@ constexpr double kGlideFactor = 2;  // How far the area glides on, against its w
 ///
 /// QScroller takes the speed of the very last movement when it turns back, however short it was. Android reports a
 /// moving finger slightly ahead of its place, so the report of the lifted finger often lies a pixel behind the one
-/// before. That pixel, a moment later, counts as a fast flick the other way.
+/// before. That pixel, a moment later, counts as a fast flick the other way. An area that was pulled past its end
+/// then runs to its other end, or stays where it is when the flick is too slow.
 class GlideWithFinger final : public QObject {
 public:
     explicit GlideWithFinger(QAbstractScrollArea& area)
@@ -43,10 +44,12 @@ public:
     }
 
     bool eventFilter(QObject* /*watched*/, QEvent* event) override {
-        if (event->type() == QEvent::Scroll && state_ == QScroller::Dragging) {
+        if (event->type() == QEvent::Scroll) {
             const auto& scroll = static_cast<const QScrollEvent&>(*event);
-            way_.push_back({clock_.elapsed(), scroll.contentPos()});
             isPastEnd_ = !scroll.overshootDistance().isNull();
+            if (state_ == QScroller::Dragging) {
+                way_.push_back({clock_.elapsed(), scroll.contentPos() + scroll.overshootDistance()});
+            }
         }
         return false;
     }
@@ -61,9 +64,10 @@ private:
         const auto before = std::exchange(state_, state);
         if (state == QScroller::Dragging) {
             way_.assign({{clock_.elapsed(), QPointF(area_.horizontalScrollBar()->value(), area_.verticalScrollBar()->value())}});
-            isPastEnd_ = false;
-        } else if (state == QScroller::Scrolling && before == QScroller::Dragging && way_.size() > 1 && !isPastEnd_) {
+        } else if (state == QScroller::Scrolling && before == QScroller::Dragging && way_.size() > 1) {
             Correct();
+        } else if (state == QScroller::Inactive && isPastEnd_) {
+            PutBackToEnd();
         }
     }
 
@@ -80,8 +84,19 @@ private:
         if (!isAgainst(glide.x(), moved.x()) && !isAgainst(glide.y(), moved.y())) {
             return;
         }
+        if (isPastEnd_) {
+            scroller_.scrollTo(now, kGlideTime); // It goes no further than the end.
+            return;
+        }
         scroller_.stop();
         scroller_.scrollTo(now + kGlideFactor * moved, kGlideTime);
+    }
+
+    /// QScroller has come to rest and takes the area for being at its end already, so it cannot move it there.
+    void PutBackToEnd() {
+        const QPointF end(area_.horizontalScrollBar()->value(), area_.verticalScrollBar()->value());
+        QScrollEvent atEnd(end, QPointF(), QScrollEvent::ScrollFinished);
+        QCoreApplication::sendEvent(area_.viewport(), &atEnd);
     }
 
     QAbstractScrollArea& area_;
