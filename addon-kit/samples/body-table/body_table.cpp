@@ -53,8 +53,8 @@ private:
         Json::List rows;
         for (const auto& body : Bodies()) {
             const auto& size = body["box"]["size"];
-            rows.push_back(Json::List{body["name"], Rounded(body["volume"].Number() / 1000.0, 2), Rounded(size[0].Number(), 1),
-                                      Rounded(size[1].Number(), 1), Rounded(size[2].Number(), 1)});
+            rows.emplace_back(Json::List{body["name"], Rounded(body["volume"].Number() / 1000.0, 2), Rounded(size[0].Number(), 1),
+                                         Rounded(size[1].Number(), 1), Rounded(size[2].Number(), 1)});
         }
         return rows;
     }
