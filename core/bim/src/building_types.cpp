@@ -6,6 +6,7 @@
 #include "spark3d/materials/material_library.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <optional>
 #include <set>
@@ -174,17 +175,40 @@ void SetLayers(IfcFamilyType& type, std::vector<TypeLayer> layers) {
     }
 }
 
+std::optional<double> ConductivityOf(const std::string& material) {
+    if (const auto* known = materials::Find(material); known && known->conductivity.value_or(0.0) > 0.0) {
+        return known->conductivity;
+    }
+    std::string words(material);
+    std::transform(words.begin(), words.end(), words.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    // Also words of files from other countries. The first one that fits counts.
+    using Usual = std::pair<const char*, const char*>;
+    for (const auto& [word, usual] :
+         {Usual{"insulat", "Mineral Wool"}, Usual{"isolat", "Mineral Wool"}, Usual{"wool", "Mineral Wool"}, Usual{"glaswol", "Glass Wool"}, Usual{"steinwol", "Mineral Wool"},
+          Usual{"steenwol", "Mineral Wool"}, Usual{"mineralwol", "Mineral Wool"}, Usual{"gypsum", "Gypsum Board"}, Usual{"gips", "Gypsum Board"}, Usual{"plaster", "Gypsum Plaster"},
+          Usual{"putz", "Gypsum Plaster"}, Usual{"brick", "Brick, Fired Clay"}, Usual{"baksteen", "Brick, Fired Clay"}, Usual{"ziegel", "Brick, Fired Clay"},
+          Usual{"masonry", "Brick, Fired Clay"}, Usual{"mauerwerk", "Brick, Fired Clay"}, Usual{"metselwerk", "Brick, Fired Clay"}, Usual{"concrete", "Concrete C25/30"},
+          Usual{"beton", "Concrete C25/30"}, Usual{"screed", "Concrete, Medium Density"}, Usual{"estrich", "Concrete, Medium Density"}, Usual{"dekvloer", "Concrete, Medium Density"},
+          Usual{"wood", "Pine, Red"}, Usual{"timber", "Pine, Red"}, Usual{"holz", "Pine, Red"}, Usual{"hout", "Pine, Red"}, Usual{"tile", "Concrete Tile"},
+          Usual{"steel", "Steel S235"}, Usual{"glass", "Glass, Soda Lime"}}) {
+        if (const auto* known = words.find(word) == std::string::npos ? nullptr : materials::Find(usual); known && known->conductivity.value_or(0.0) > 0.0) {
+            return known->conductivity;
+        }
+    }
+    return std::nullopt;
+}
+
 double HeatResistanceOf(const std::vector<TypeLayer>& layers) {
     double sum = 0.0;
     for (const auto& layer : layers) {
-        const auto* material = materials::Find(layer.material);
+        const auto conductivity = ConductivityOf(layer.material);
         if (layer.thickness <= 0.0) {
             continue;
         }
-        if (!material || material->conductivity.value_or(0.0) <= 0.0) {
+        if (!conductivity) {
             return 0.0;
         }
-        sum += layer.thickness / *material->conductivity;
+        sum += layer.thickness / *conductivity;
     }
     return sum;
 }

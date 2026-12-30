@@ -11,6 +11,7 @@
 #include "spark3d/bim/part_marks.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/part_amounts.hpp"
+#include "spark3d/bim/heat_loss.hpp"
 #include "spark3d/bim/part_form.hpp"
 
 #include <QCheckBox>
@@ -224,6 +225,11 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
         device.emplace(panel, *kind);
         device->Fill(*old);
     }
+    QDoubleSpinBox* warm = nullptr; // Rooms
+    if (old->type == IfcElementType::Space) {
+        constexpr double kUsual = 20.0;
+        warm = panel.AddNumber(QStringLiteral("roomTemperature"), Tr("Temperature in winter:"), QStringLiteral(" °C"), bim::RoomTemperatureOf(*old, kUsual), 0.0, 40.0, 1);
+    }
     std::optional<SwingFields> swing;
     if (old->type == IfcElementType::Door) {
         swing.emplace(panel, *old);
@@ -276,6 +282,9 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
         }
         if (device) {
             device->Apply(part);
+        }
+        if (warm && std::abs(warm->value() - bim::RoomTemperatureOf(*old, 20.0)) > 1e-6) {
+            part.properties[bim::kRoomTemperature] = QString::number(warm->value(), 'g', 6).toStdString();
         }
         made.UpdateElement(part);
         auto done = top ? top->Apply(made, id) : Made::Success(id);

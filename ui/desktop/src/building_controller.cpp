@@ -112,7 +112,8 @@ void BuildingController::BuildTab() {
               {large("buildingDrawingButton", tr("Building\nDrawing"), "bim.drawing", tr("Makes a drawing with dimensioned plans, elevations and sections of the building")),
                MakeSmallButtons(&workspace_, {item("schedulesButton", tr("Schedules"), "bim.schedules", tr("Lists of parts, doors, rooms, materials and types, to change them or save them for Excel")),
                                               item("checkBuildingButton", tr("Check"), "bim.check", tr("Lists faults in the model, and doors and stairs that are too small")),
-                                              item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))})}},
+                                              item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))}),
+               large("energyButton", tr("Energy"), "bim.energy", tr("Heat that each room needs, its daylight and the heat of the sun"))}},
              {tr("Coordination"),
               {large("collisionsButton", tr("Collisions"), "bim.collisions", tr("Finds parts of different trades that run into each other or are too close")),
                MakeSmallButtons(&workspace_, {item("linkedBuildingsButton", tr("Linked Buildings"), "bim.links", tr("Shows the buildings of other files beside this one, such as the plan of the structural engineer")),
@@ -391,6 +392,7 @@ void BuildingController::Run(const std::string& id) {
         {"bim.drawing", &BuildingController::MakeDrawing}, {"bim.frame", &BuildingController::CheckFrame},
         {"bim.reinforcement", &BuildingController::EditReinforcement}, {"bim.joint", &BuildingController::EditJoint},
         {"bim.sizes", &BuildingController::SizeRuns},      {"bim.circuits", &BuildingController::MakeCircuits},
+        {"bim.energy", &BuildingController::ShowEnergy},
         {"bim.issues", &BuildingController::ShowIssues},   {"bim.requirements", &BuildingController::CheckRequirements}};
     static const std::map<std::string, void (BuildingCoordination::*)()> kTogether{{"bim.collisions", &BuildingCoordination::ShowCollisions},
                                                                                    {"bim.links", &BuildingCoordination::ShowLinks},

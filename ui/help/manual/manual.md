@@ -5521,6 +5521,8 @@ DWG plans can be read on Windows and Linux. On Android, save the plan as DXF fir
 
 Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, an exact 3D model as STEP, or a 3D model of triangles.
 
+**Rooms for energy programs (gbXML)** saves the rooms with their walls, windows and U-values. Programs such as OpenStudio calculate the energy of a whole year with it.
+
 The document itself is saved with [Save](#saveButton) as always.
 
 #### Level {#levelButton bim.level icon=building-level}
@@ -5624,6 +5626,7 @@ The panels for walls, floors, roofs, doors, windows, columns, beams and ducts of
 - Walls, floors and roofs have **layers**, each with a material and a thickness. For a wall, the first layer is on its left, seen from its start. For a floor or a roof, it is on top. The panel shows the thickness and the thermal resistance of all layers together.
 - The material fields find the names of the [materials library](#materialsButton) while you type. The weight and the thermal resistance come from there.
 - Other parts have a width and a height.
+- Windows, doors and glass walls also have a **U-value**, and glass says how much heat and light of the sun comes through. [Energy](#energyButton) uses these values.
 
 Parts added by size get a plain type by themselves, such as "200 mm, Masonry". A part whose size or material you change with **Edit Part** gets the plain type for it, and the other parts of its old type stay as they are.
 
@@ -5633,7 +5636,7 @@ Parts added by size get a plain type by themselves, such as "200 mm, Masonry". A
 
 Changes the type, the place, the size, the name and the material of the selected part.
 
-For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall. A door also has the side of its hinges and the side that it opens to, as plans show it. Start, end, left and right are seen along the wall from its start.
+For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall. A room has its temperature in winter. A door also has the side of its hinges and the side that it opens to, as plans show it. Start, end, left and right are seen along the wall from its start.
 
 When several parts are selected, it changes what they have in common: type, material, phase, and the thickness and height of walls.
 
@@ -5814,6 +5817,16 @@ The sizes are compared with a few rules from the United States (ADA and IBC). Ot
 Calculates stress and bending of the floors, columns, beams and footings with CalculiX.
 
 The loads are their own weight, a load on the floors and a push from the side. All parts count as one block of material. The result is a first estimate.
+
+#### Energy {#energyButton bim.energy icon=building-energy}
+
+Shows how much heat each room needs, how much daylight it gets, and how much the sun heats it. The building needs rooms.
+
+- **Heat loss** says how many watts keep a room warm on the coldest day, and through which parts they get lost. Rooms can have a temperature of their own in [Edit Part](#editBuildingPartButton). Radiators that are too small for their room are red.
+- **Daylight** says how much of the light outside arrives in the room under a cloudy sky.
+- **Heat of the sun** shows the hottest hour of a clear day. It needs the [Location](#locationButton).
+
+The materials and layers come from [Types](#buildingTypesButton). The note under the table lists every value that SPARK3D had to assume. The results are first estimates and no proof for an energy certificate.
 
 ### What the Building tab cannot do {#building-limits}
 

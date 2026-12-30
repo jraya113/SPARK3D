@@ -345,6 +345,7 @@ void CommandRegistry::RegisterDefaults() {
         {"bim.equipment", "Equipment of Building", "building-equipment", "", false, false, InRibbonOnly},
         {"bim.sizes", "Duct and Pipe Sizes", "building-sizes", "", false, false, InRibbonOnly},
         {"bim.circuits", "Circuits of Building", "building-circuits", "", false, false, InRibbonOnly},
+        {"bim.energy", "Energy of Building", "building-energy", "", false, false, InRibbonOnly},
         {"bim.location", "Location of Building", "building-location", "", false, false, InRibbonOnly},
         {"bim.drawing", "Building Drawing", "building-drawing", "", false, false, InRibbonOnly},
         {"bim.collisions", "Collisions", "building-collisions", "", false, false, InRibbonOnly},

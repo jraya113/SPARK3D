@@ -78,6 +78,8 @@ add_library(spark3d_bim STATIC
     src/part_facts.cpp
     src/part_form.cpp
     src/plan_snap.cpp
+    src/part_rays.cpp
+    src/part_rays.hpp
     src/part_shape.cpp
     src/part_shape.hpp
     src/wall_joints.cpp
@@ -119,6 +121,8 @@ add_library(spark3d_bim STATIC
     src/ifc_document.cpp
     src/ifc_file.hpp
     src/ifc_profiles.cpp
+    src/gbxml_writer.cpp
+    src/heat_loss.cpp
     src/ifc_classes.cpp
     src/ifc_quantities.cpp
     src/ifc_reader.cpp
@@ -141,6 +145,8 @@ add_library(spark3d_bim STATIC
     src/scene_model.cpp
     src/analysis_adapters.cpp
     src/authoring.cpp
+    src/box_tree.cpp
+    src/box_tree.hpp
     src/building_edit.cpp
     src/building_requests.cpp
     src/request_shapes.cpp
@@ -169,6 +175,8 @@ add_library(spark3d_bim STATIC
     src/roof_shape.cpp
     src/roofs.cpp
     src/schedules.cpp
+    src/room_envelope.cpp
+    src/room_light.cpp
     src/room_outline.cpp
     src/special_shapes.cpp
     src/special_shapes.hpp

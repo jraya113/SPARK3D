@@ -2,6 +2,7 @@
 
 #include "spark3d/bim/ifc_document.hpp"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,6 +24,8 @@ void SetLayers(IfcFamilyType& type, std::vector<TypeLayer> layers);
 /// How well the layers keep the heat, in m2 K/W, without the air on both sides. 0 when a material is not in the library of
 /// materials or has no value there.
 [[nodiscard]] double HeatResistanceOf(const std::vector<TypeLayer>& layers);
+/// W/(m K) from the library of materials. Plain words such as "Masonry" or "Insulation" count as a usual material of that kind.
+[[nodiscard]] std::optional<double> ConductivityOf(const std::string& material);
 
 /// What is wrong with the type, or nothing
 [[nodiscard]] std::string ProblemOf(const IfcFamilyType& type);

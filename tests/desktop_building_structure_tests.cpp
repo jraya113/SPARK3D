@@ -31,9 +31,12 @@ protected:
     void Section(const char* button, const char* size, const std::map<QString, double>& values) {
         ClickAndUse(QString::fromLatin1(button), [&](QDialog& panel) {
             auto* family = panel.findChild<QComboBox*>(QStringLiteral("section"));
-            family->setCurrentIndex(family->findText(QString::fromLatin1(size).section(QLatin1Char(' '), 0, 0)));
             auto* sizes = panel.findChild<QComboBox*>(QStringLiteral("sectionSize"));
+            for (int i = 1; i < family->count() && sizes->findText(QString::fromLatin1(size)) < 0; ++i) {
+                family->setCurrentIndex(i);
+            }
             sizes->setCurrentIndex(sizes->findText(QString::fromLatin1(size)));
+            ASSERT_EQ(sizes->currentText(), QString::fromLatin1(size));
             Accept(panel, values);
         });
         EXPECT_EQ(refusal, "") << button;

@@ -12,6 +12,7 @@ add_executable(spark3d_bim_tests
     frame_solver_tests.cpp
     structure_check_tests.cpp
     part_detail_tests.cpp
+    energy_tests.cpp
     service_tests.cpp
     bim_engineering_tests.cpp
     bim_revit_parity_tests.cpp

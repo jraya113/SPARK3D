@@ -144,6 +144,7 @@ private:
     void SizeRuns();
     void ListSizes(QTreeWidget* table, const bim::SizePlan& plan);
     void MakeCircuits();
+    void ShowEnergy(); // In building_energy.cpp
     // These are in building_issue_panels.cpp.
     enum class IssueStep { Close, New, Edit };
     void ShowIssues();
