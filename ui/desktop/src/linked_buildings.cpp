@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QMetaObject>
 
+#include <exception>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -61,9 +62,14 @@ void LinkedBuildings::Read(const std::string& file) {
     }
     entry.isReading = true;
     worker_.start([this, file, path = ToPath(found), program = dwgProgram_(), round = round_]() {
-        auto read = std::make_shared<bim::Result<bim::IfcDocument>>(bim_engines::OpenBuilding(path, program));
-        if (*read) {
-            read->value = bim::WithOptions(read->value);
+        auto read = std::make_shared<bim::Result<bim::IfcDocument>>();
+        try {
+            *read = bim_engines::OpenBuilding(path, program);
+            if (*read) {
+                read->value = bim::WithOptions(read->value);
+            }
+        } catch (const std::exception& ex) { // Nothing else would catch it on this thread.
+            *read = bim::Result<bim::IfcDocument>::Failure(ex.what());
         }
         // The destructor waits for this thread, so the object is still there. Qt drops the call if it goes afterwards.
         QMetaObject::invokeMethod(this, [this, file, read, round]() {

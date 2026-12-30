@@ -103,7 +103,7 @@ Result<bim::IfcDocument> OpenBuilding(const Path& file, const Path& dwgConverter
         const auto added = MakeCadBridge(dwgConverter)->ImportDwgOrDxf(building, file);
         return added ? Answer::Success(std::move(building)) : Answer::Failure(added.error);
     }
-    if (package::IsModel(package::OwnFileOf(file.filename().string()))) {
+    if (package::IsModel(package::OwnFileOf(bim::PathText(file.filename())))) {
         document::ComponentLibrary library;
         const auto state = document::LoadDocumentWithoutParts(file, library);
         if (!state) {
