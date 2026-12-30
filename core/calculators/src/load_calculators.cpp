@@ -264,7 +264,7 @@ std::vector<Calculator> LoadCalculators() {
                     "  Even load q L: M = q L^2 / 8, / 2 or / 12, f = 5 q L^4 / (384 E I), q L^4 / (8 E I) or q L^4 / (384 E I)",
                     {}, Beam};
     beam.inputs = {Choice("ends", "Supports", {"Rests on both ends", "Held at one end", "Held at both ends"}),
-                   Choice("load", "Load", {"One force, in the middle or at the free end", "Spread evenly"}),
+                   Choice("load", "Load", {"One force (middle or free end)", "Spread evenly"}),
                    When(Number("force", "Force", "N", 1000.0, 1.0e-6), "load", {0}),
                    When(Number("line", "Load per length", "N/mm", 1.0, 1.0e-9), "load", {1}),
                    Number("length", "Length", "mm", 1000.0, kLeastLength)};
