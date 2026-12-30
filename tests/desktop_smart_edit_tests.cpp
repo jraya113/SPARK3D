@@ -1,5 +1,7 @@
 // Direct, and Find Sizes.
 #include "desktop_test_fixture.hpp"
+
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/face_edits.hpp"
 #include "spark3d/mbd/annotations.hpp"
@@ -90,6 +92,52 @@ TEST_F(DesktopSmartEditTest, DirectAlignsWithAnotherFaceAndOpensAgain) {
     });
     ExpectAdded(FeatureType::EditFaces, 4);
     EXPECT_TRUE(session.ListFeatures().back().toolBodyId.empty());
+}
+
+TEST_F(DesktopSmartEditTest, RatesOfTheCostAreInInchesAndKeptInMetric) {
+    AddBox(25.4, 25.4, 25.4);
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Inch).ok);
+    double before = 0.0;
+    ClickAndUse(QStringLiteral("costButton"), [&](QDialog& panel) {
+        auto* removal = panel.findChild<QDoubleSpinBox*>(QStringLiteral("removal"));
+        before = removal->value();
+        removal->setValue(2.0);
+        Accept(panel);
+    });
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Millimeter).ok);
+    ClickAndUse(QStringLiteral("costButton"), [&](QDialog& panel) {
+        auto* removal = panel.findChild<QDoubleSpinBox*>(QStringLiteral("removal"));
+        EXPECT_NEAR(removal->value(), 2.0 * 16.387064, 0.01);
+        removal->setValue(before * 16.387064);
+        Accept(panel);
+    });
+}
+
+TEST_F(DesktopSmartEditTest, SizesAreFoundInInches) {
+    const auto body = AddBox(25.4, 25.4, 25.4);
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Inch).ok);
+    bool isDone = false;
+    ClickAndUse(QStringLiteral("parametersButton"), [&](QDialog& parameters) {
+        QTimer::singleShot(0, &parameters, [&]() {
+            auto* window = workspace.findChild<QDialog*>(QStringLiteral("goalDialog"));
+            ASSERT_NE(window, nullptr);
+            auto* sizes = window->findChild<QTableWidget*>(QStringLiteral("goalSizes"));
+            EXPECT_EQ(sizes->item(2, 1)->text(), QStringLiteral("1"));
+            sizes->item(2, 0)->setCheckState(Qt::Checked);
+            window->findChild<QComboBox*>(QStringLiteral("goalMeasure0"))->setCurrentIndex(1);
+            auto* value = window->findChild<QDoubleSpinBox*>(QStringLiteral("goalValue0"));
+            EXPECT_NEAR(value->value(), 1.0, 1e-6);
+            value->setValue(1.5);
+            window->findChild<QPushButton*>(QStringLiteral("findSizes"))->click();
+            EXPECT_NEAR(sizes->item(2, 4)->text().toDouble(), 1.5, 0.001);
+            window->findChild<QPushButton*>(QStringLiteral("useSizes"))->click();
+            isDone = true;
+        });
+        parameters.findChild<QPushButton*>(QStringLiteral("findSizesButton"))->click();
+        parameters.accept();
+    });
+    EXPECT_TRUE(isDone);
+    EXPECT_NEAR(Volume(body), 1.5 * 25.4 * 25.4 * 25.4, 20);
 }
 
 TEST_F(DesktopSmartEditTest, SizesAreFoundForAVolume) {

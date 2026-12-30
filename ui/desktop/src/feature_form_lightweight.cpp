@@ -4,6 +4,7 @@
 #include "spark3d/document/lightweight.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -111,13 +112,12 @@ void FeatureForm::Lattice() {
         }
         QString text;
         if (const auto lattice = document::LatticeOf(Read())) {
-            const QLocale locale;
             const auto thick = [&](double part) {
-                return locale.toString(meshedit::ThicknessOf(lattice.value, part), 'f', 2);
+                return viewport::LengthText(meshedit::ThicknessOf(lattice.value, part), panel_.Unit(), 2);
             };
             text = change == Spread::Even
-                       ? Tr("The walls or rods are about %1 mm thick.").arg(thick(lattice.value.solidity))
-                       : Tr("The walls or rods are about %1 to %2 mm thick.").arg(thick(lattice.value.solidity), thick(lattice.value.endSolidity));
+                       ? Tr("The walls or rods are about %1 thick.").arg(thick(lattice.value.solidity))
+                       : Tr("The walls or rods are about %1 to %2 thick.").arg(thick(lattice.value.solidity), thick(lattice.value.endSolidity));
             if (lattice.value.skin > 0.0 && (isMesh || open->items.empty())) {
                 text += QLatin1Char(' ') + Tr("The skin is closed, so powder or resin of a 3D printer stays inside. Open a face, or add holes first.");
             }

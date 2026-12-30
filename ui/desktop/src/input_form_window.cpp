@@ -2,6 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "spark3d/document/input_form.hpp"
+#include "parameter_units.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/parameter_notes.hpp"
 #include "spark3d/document/project_properties.hpp"
@@ -30,6 +31,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -83,6 +85,7 @@ public:
         rows->setContentsMargins(0, 0, 0, 0);
         notes_ = document::ReadParameterNotes(session_);
         parameters_ = session_.ListGlobalParameters();
+        units_.emplace(session_);
         for (std::size_t i = 0; i < form->items.size(); ++i) {
             Add(*rows, form->items[i], QStringLiteral("field%1").arg(i));
         }
@@ -171,33 +174,32 @@ private:
     }
 
     QWidget* MakeValue(const document::GlobalParameter& parameter) {
+        const auto kind = units_->KindOf(parameter.name);
         const auto note = notes_.find(parameter.name);
         if (note != notes_.end() && !note->second.choices.empty()) {
             auto* list = new QComboBox(body_);
             for (const auto& choice : note->second.choices) {
-                list->addItem(QString::fromStdString(choice));
+                list->addItem(units_->Shown(choice, kind), QString::fromStdString(choice));
             }
-            list->setPlaceholderText(QString::fromStdString(parameter.expression));
-            list->setCurrentIndex(list->findText(QString::fromStdString(parameter.expression)));
-            connect(list, &QComboBox::activated, this, [this, list, name = parameter.name](int) { SetParameter(name, list->currentText().toStdString()); });
+            list->setPlaceholderText(units_->Shown(parameter.expression, kind));
+            list->setCurrentIndex(list->findData(QString::fromStdString(parameter.expression)));
+            connect(list, &QComboBox::activated, this, [this, list, name = parameter.name](int) { SetParameter(name, list->currentData().toString().toStdString()); });
             return list;
         }
-        auto* line = new QLineEdit(QString::fromStdString(parameter.expression), body_);
-        if (const QString value = QString::number(parameter.value, 'g', 8); value != line->text()) {
-            line->setToolTip(QStringLiteral("= ") + value);
+        auto* line = new QLineEdit(units_->Shown(parameter.expression, kind), body_);
+        if (const QString value = units_->Number(parameter.value, kind); value != line->text() && units_->ValueText(parameter.value, kind) != line->text()) {
+            line->setToolTip(QStringLiteral("= ") + units_->ValueText(parameter.value, kind));
         }
-        connect(line, &QLineEdit::editingFinished, this, [this, line, name = parameter.name, before = parameter.expression]() {
-            const std::string typed = line->text().trimmed().toStdString();
-            const auto length = document::ParseLength(typed, document::LengthUnit::Millimeter);
-            const std::string formula = length && length->hasUnits ? length->formula : typed;
-            if (formula != before) {
-                SetParameter(name, formula);
+        connect(line, &QLineEdit::editingFinished, this, [this, line, name = parameter.name, kind, before = line->text()]() {
+            if (line->text() != before) { // The text may be rounded, so an untouched field changes nothing.
+                SetParameter(name, units_->FormulaFor(line->text(), kind));
             }
         });
         return line;
     }
 
     QWidget* MakeSlider(const FormItem& item, double value, const QString& object) {
+        const auto kind = units_->KindOf(item.target);
         const double step = item.step > 0.0 ? item.step : 1.0;
         const int last = static_cast<int>(std::clamp(std::round((item.high - item.low) / step), 1.0, static_cast<double>(kMostSteps)));
         auto* both = new QWidget(body_);
@@ -209,14 +211,16 @@ private:
         slider->setRange(0, last);
         slider->setMinimumWidth(140);
         slider->setValue(static_cast<int>(std::clamp(std::round((value - item.low) / step), 0.0, static_cast<double>(last))));
-        auto* number = new QLabel(QString::number(value, 'g', 8), both);
+        auto* number = new QLabel(units_->ValueText(value, kind), both);
         number->setMinimumWidth(48);
         row->addWidget(slider, 1);
         row->addWidget(number);
-        const auto text = [low = item.low, step](int at) { return QString::number(low + at * step, 'g', 10); };
-        const auto send = [this, slider, text, name = item.target]() { SetParameter(name, text(slider->value()).toStdString()); };
-        connect(slider, &QSlider::valueChanged, this, [slider, number, text, send](int at) {
-            number->setText(text(at));
+        const auto at = [low = item.low, step](int place) { return low + place * step; };
+        const auto send = [this, slider, at, name = item.target]() {
+            SetParameter(name, QString::number(at(slider->value()), 'g', 10).toStdString());
+        };
+        connect(slider, &QSlider::valueChanged, this, [this, slider, number, at, kind, send](int place) {
+            number->setText(units_->ValueText(at(place), kind));
             if (!slider->isSliderDown()) {
                 send();
             }
@@ -263,6 +267,7 @@ private:
     QLabel* message_ = nullptr;
     document::ParameterNotes notes_;
     std::vector<document::GlobalParameter> parameters_;
+    std::optional<ParameterUnits> units_; // As the document was when the fields were made
 };
 
 enum ItemColumn { kKind, kTarget, kLabel };
@@ -394,6 +399,7 @@ void DesktopWorkspace::OnShowForms() {
     auto* close = addButton(buttons, "closeForms", tr("Close"));
     layout->addLayout(buttons);
 
+    const ParameterUnits units(session_); // The document stays as it is while this window is open.
     auto forms = document::ReadForms(session_);
     const auto current = [&]() -> InputForm* {
         const int row = list->currentRow();
@@ -413,10 +419,11 @@ void DesktopWorkspace::OnShowForms() {
             const QSignalBlocker quietHigh(high);
             const QSignalBlocker quietStep(step);
             const QSignalBlocker quietSettings(settings);
-            low->setValue(item->low);
-            high->setValue(item->high);
-            step->setValue(item->step);
-            settings->setText(QString::fromStdString(document::SettingsText(item->set)));
+            const double factor = units.Factor(units.KindOf(item->target));
+            low->setValue(item->low / factor);
+            high->setValue(item->high / factor);
+            step->setValue(item->step / factor);
+            settings->setText(QString::fromStdString(document::SettingsText(units.Shown(item->set))));
         }
         for (auto* button : {removeField, up, down}) {
             button->setEnabled(item != nullptr);
@@ -505,7 +512,7 @@ void DesktopWorkspace::OnShowForms() {
     for (auto [box, value] : {std::pair(low, &FormItem::low), std::pair(high, &FormItem::high), std::pair(step, &FormItem::step)}) {
         connect(box, &QDoubleSpinBox::valueChanged, &dialog, [&, member = value](double typed) {
             if (auto* item = currentItem()) {
-                item->*member = typed;
+                item->*member = typed * units.Factor(units.KindOf(item->target));
                 update();
             }
         });
@@ -515,7 +522,7 @@ void DesktopWorkspace::OnShowForms() {
         const auto read = document::ParseSettings(typed.toStdString());
         message->setText(read ? QString() : tr("Write what the button sets as name = value, with a semicolon between them."));
         if (item && read) {
-            item->set = *read;
+            item->set = units.FormulasFor(*read, item->set);
             update();
         }
     });

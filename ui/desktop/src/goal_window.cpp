@@ -1,4 +1,5 @@
 // Find Sizes, which looks for the sizes that meet goals such as a weight.
+#include "parameter_units.hpp"
 #include "spark3d/document/goal_seek.hpp"
 #include "spark3d/document/parameter_notes.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -43,6 +44,17 @@ QString Number(double value) {
     return QString::number(value, 'g', 6);
 }
 
+/// How many lengths are multiplied in what a goal measures: 3 for a volume.
+int LengthsIn(Measure measure) {
+    switch (measure) {
+    case Measure::Mass:
+    case Measure::Parameter: return 0;
+    case Measure::Volume: return 3;
+    case Measure::Area: return 2;
+    default: return 1;
+    }
+}
+
 QTableWidget* MakeTable(QWidget* parent, const char* name, const QStringList& headings) {
     auto* table = new QTableWidget(0, static_cast<int>(headings.size()), parent);
     table->setObjectName(QString::fromLatin1(name));
@@ -76,22 +88,27 @@ void DesktopWorkspace::OnFindSizes() {
     say("sizesHint", tr("Check the sizes that may change, and say how far:"));
     std::vector<document::FreeSize> sizes;
     std::vector<QString> names;
+    std::vector<double> factors; // From the numbers of the window to those of the model
+    const ParameterUnits units(session_);
+    const double unit = document::MillimetersIn(units.Unit());
     const auto parameters = session_.ListGlobalParameters();
     for (const auto& p : parameters) {
         sizes.push_back({{}, p.name, p.value, 0.0, 0.0});
         names.push_back(QString::fromStdString(p.name));
+        factors.push_back(units.Factor(units.KindOf(p.name)));
     }
     for (const auto& value : document::ModelValues(session_)) {
         if (value.formula.empty() && value.kind != document::ValueKind::Number) {
             sizes.push_back({value.featureId, value.parameter, value.value, 0.0, 0.0});
             names.push_back(QStringLiteral("%1: %2").arg(QString::fromStdString(value.featureName), tr(value.label.c_str())));
+            factors.push_back(units.Factor(value.kind));
         }
     }
     auto* table = MakeTable(&dialog, "goalSizes", {tr("Size"), tr("Now"), tr("Smallest"), tr("Largest"), tr("Found")});
     table->setRowCount(static_cast<int>(sizes.size()));
     for (int row = 0; row < table->rowCount(); ++row) {
         const auto index = static_cast<std::size_t>(row);
-        const double now = sizes[index].value;
+        const double now = sizes[index].value / factors[index];
         auto* use = ReadOnly(names[index]);
         use->setFlags(use->flags() | Qt::ItemIsUserCheckable);
         use->setCheckState(Qt::Unchecked);
@@ -103,7 +120,7 @@ void DesktopWorkspace::OnFindSizes() {
     }
     layout->addWidget(table, 3);
 
-    say("goalsHint", tr("What to reach. Lengths are in mm, areas in mm\u00b2, volumes in mm\u00b3 and masses in g:"));
+    say("goalsHint", tr("What to reach. Lengths are in %1, areas in %1\u00b2, volumes in %1\u00b3 and masses in g:").arg(QLatin1String(document::SymbolOf(units.Unit()))));
     auto* goals = MakeTable(&dialog, "goalList", {tr("Goal"), tr("Should be"), tr("Value"), tr("Now"), tr("Found")});
     goals->setSelectionMode(QAbstractItemView::SingleSelection);
     layout->addWidget(goals, 2);
@@ -146,6 +163,11 @@ void DesktopWorkspace::OnFindSizes() {
     }
     std::vector<int> chosen; // Rows of the sizes that the search may change
     std::optional<document::GoalResult> found;
+    const auto factorOf = [&](const QComboBox* what) {
+        const auto measure = static_cast<Measure>(what->currentData().toInt());
+        return measure == Measure::Parameter ? units.Factor(units.KindOf(what->currentText().toStdString())) : std::pow(unit, LengthsIn(measure));
+    };
+    const auto factorOfGoal = [&](int at) { return factorOf(qobject_cast<QComboBox*>(goals->cellWidget(at, kMeasured))); };
     const auto read = [&]() {
         document::GoalSearch out;
         chosen.clear();
@@ -159,6 +181,8 @@ void DesktopWorkspace::OnFindSizes() {
                 if (!isLeast || !isMost) {
                     size.least = std::nan(""); // Refused with a reason
                 }
+                size.least *= factors[static_cast<std::size_t>(i)];
+                size.most *= factors[static_cast<std::size_t>(i)];
                 out.sizes.push_back(size);
                 chosen.push_back(i);
             }
@@ -171,7 +195,7 @@ void DesktopWorkspace::OnFindSizes() {
                 goal.parameter = what->currentText().toStdString();
             }
             goal.kind = static_cast<GoalKind>(qobject_cast<QComboBox*>(goals->cellWidget(i, kHow))->currentIndex());
-            goal.value = qobject_cast<QDoubleSpinBox*>(goals->cellWidget(i, kValue))->value();
+            goal.value = qobject_cast<QDoubleSpinBox*>(goals->cellWidget(i, kValue))->value() * factorOf(what);
             out.goals.push_back(std::move(goal));
         }
         out.bodyId = body->currentData().toString().toStdString();
@@ -192,7 +216,7 @@ void DesktopWorkspace::OnFindSizes() {
         for (int i = 0; i < goals->rowCount(); ++i) {
             const int kind = qobject_cast<QComboBox*>(goals->cellWidget(i, kHow))->currentIndex();
             goals->cellWidget(i, kValue)->setEnabled(kind < static_cast<int>(GoalKind::Smallest));
-            goals->setItem(i, kNowMeasured, ReadOnly(measured ? Number(measured.value[static_cast<std::size_t>(i)]) : QString()));
+            goals->setItem(i, kNowMeasured, ReadOnly(measured ? Number(measured.value[static_cast<std::size_t>(i)] / factorOfGoal(i)) : QString()));
             goals->setItem(i, kReached, ReadOnly({}));
         }
         if (!measured && goals->rowCount() > 0) {
@@ -220,7 +244,7 @@ void DesktopWorkspace::OnFindSizes() {
         auto* value = new QDoubleSpinBox(goals);
         value->setObjectName(QStringLiteral("goalValue%1").arg(at));
         value->setRange(-1.0e12, 1.0e12);
-        value->setDecimals(3);
+        value->setDecimals(units.Unit() == document::LengthUnit::Inch ? 5 : 3);
         value->setButtonSymbols(QAbstractSpinBox::NoButtons);
         value->setMinimumWidth(110);
         goals->setCellWidget(at, kMeasured, what);
@@ -234,7 +258,7 @@ void DesktopWorkspace::OnFindSizes() {
             goal.parameter = goal.measure == Measure::Parameter ? what->currentText().toStdString() : std::string();
             one.goals = {goal};
             if (const auto now = document::MeasureGoals(session_, one)) {
-                value->setValue(now.value.front());
+                value->setValue(now.value.front() / factorOf(what));
             }
             refresh();
         };
@@ -294,11 +318,11 @@ void DesktopWorkspace::OnFindSizes() {
             return;
         }
         for (std::size_t i = 0; i < chosen.size(); ++i) {
-            table->item(chosen[i], kFound)->setText(Number(result.value.sizes[i]));
+            table->item(chosen[i], kFound)->setText(Number(result.value.sizes[i] / factors[static_cast<std::size_t>(chosen[i])]));
         }
         for (int i = 0; i < goals->rowCount(); ++i) {
             const auto at = static_cast<std::size_t>(i);
-            goals->item(i, kReached)->setText(Number(result.value.measured[at]) + (result.value.met[at] ? QString() : tr(", missed")));
+            goals->item(i, kReached)->setText(Number(result.value.measured[at] / factorOfGoal(i)) + (result.value.met[at] ? QString() : tr(", missed")));
         }
         note->setText(result.value.AllMet() ? tr("Found after %1 tries.").arg(result.value.tries)
                                             : tr("Not every goal can be met within these limits. These sizes come closest."));

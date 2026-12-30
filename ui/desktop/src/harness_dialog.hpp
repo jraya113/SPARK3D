@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 
 #include <QDialog>
@@ -25,7 +26,7 @@ public:
 
     /// `ends` says where each end of the route is. `isNew` for a plan that nobody has worked on yet, whose
     /// connectors a wire list may replace.
-    HarnessDialog(generators::HarnessPlan plan, QStringList ends, LengthsOf lengthsOf, bool isNew, QWidget* parent);
+    HarnessDialog(generators::HarnessPlan plan, QStringList ends, LengthsOf lengthsOf, document::LengthUnit unit, bool isNew, QWidget* parent);
 
     [[nodiscard]] const generators::HarnessPlan& Plan() const { return plan_; }
 
@@ -49,6 +50,7 @@ private:
     generators::HarnessPlan plan_;
     QStringList ends_;
     LengthsOf lengthsOf_;
+    document::LengthUnit unit_;
     std::vector<double> lengths_; // Empty while the plan does not work
     QStringList notes_;           // From the last list
     QTableWidget* connectors_;

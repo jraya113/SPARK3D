@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/kernel/compare.hpp"
 
 #include <string>
@@ -40,6 +41,7 @@ struct VersionChanges {
 };
 
 /// Compares two versions where they are. Bodies belong together by their ID, their name or their place.
-[[nodiscard]] VersionChanges CompareVersions(const ICommandSession& older, const ICommandSession& newer);
+/// `unit` is the one that the lengths in `values` are written in.
+[[nodiscard]] VersionChanges CompareVersions(const ICommandSession& older, const ICommandSession& newer, LengthUnit unit = LengthUnit::Millimeter);
 
 } // namespace spark3d::document

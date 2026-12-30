@@ -2696,8 +2696,10 @@ Shows and takes lengths in millimeters or inches. The model keeps its size.
 The unit is saved with the document. Panels, sketch dimensions, drawings, sizes on the model and **Measure** all follow it.
 
 - A number without a unit is in the unit of the document. You can always type another one: `10 mm`, `1/2 in`, `1 1/2 in`, `2 ft` or `3 cm`.
-- In a formula with a [parameter](#parametersButton), type the unit with each length that is not in millimeters, such as `width + 1/4 in`. Parameters are always in millimeters.
-- Wire sizes, paper sizes, picture sizes, spreadsheets, scripts, and the Simulate, Rocket and Aircraft tabs keep their own units.
+- This is also true in formulas. With inches, `width + 1/4` adds a quarter of an inch. Formulas are shown again in the new unit after a change, and the model keeps its size.
+- [Parameters](#parametersButton) follow the unit as well. When a parameter is an angle or a plain number, such as a count, choose that in its **Unit** column.
+- Some sizes keep their own units: metric screws, wire sizes, line widths, motor catalogs, model rules, scripts, and results such as stresses.
+- In a spreadsheet, each row has its own unit. A row without one is in millimeters.
 
 #### Parameters {#parametersButton propertiesAction icon=parameters}
 

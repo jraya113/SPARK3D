@@ -4,6 +4,7 @@
 #include "picked_file.hpp"
 #include "picture_file.hpp"
 #include "render_canvas.hpp"
+#include "value_box.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/decals.hpp"
 #include "spark3d/render/shape_mesh.hpp"
@@ -37,6 +38,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <tuple>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -325,11 +327,9 @@ QWidget* RenderPage::BuildMaterials() {
     folder->setHidden(!kCoreCanOpenPickedFiles); // Tablets only let a program read single files.
     column->addWidget(folder);
     auto* form = new QFormLayout;
-    pictureWidth_ = new QDoubleSpinBox(page);
+    pictureWidth_ = new ValueBox({}, page);
     pictureWidth_->setObjectName(QStringLiteral("renderPictureWidth"));
     pictureWidth_->setRange(1.0, 100000.0);
-    pictureWidth_->setDecimals(1);
-    pictureWidth_->setSuffix(tr(" mm"));
     form->addRow(tr("Picture width:"), pictureWidth_);
     column->addLayout(form);
     column->addWidget(MakeNote(page, tr("Free material folders: <a href=\"https://ambientcg.com\">ambientCG</a>, "
@@ -435,7 +435,10 @@ QWidget* RenderPage::BuildLighting() {
         box->setKeyboardTracking(false);
         return box;
     };
-    lampSize_ = number("renderLampSize", 0.1, 10000.0, tr(" mm"));
+    lampSize_ = new ValueBox({}, page);
+    lampSize_->setObjectName(QStringLiteral("renderLampSize"));
+    lampSize_->setRange(0.1, 10000.0);
+    lampSize_->setKeyboardTracking(false);
     lampSize_->setToolTip(tr("Large lamps make soft shadows"));
     form->addRow(tr("Lamp diameter:"), lampSize_);
     lampBeam_ = number("renderLampBeam", 0.0, 170.0, tr("°"));
@@ -615,12 +618,9 @@ QWidget* RenderPage::BuildCamera() {
     tone_->addItem(tr("Film, more contrast"), static_cast<int>(render::Tone::Film));
     tone_->addItem(tr("Unchanged"), static_cast<int>(render::Tone::Straight));
     form->addRow(tr("Colors:"), tone_);
-    edges_ = new QDoubleSpinBox(page);
+    edges_ = new ValueBox({}, page);
     edges_->setObjectName(QStringLiteral("renderEdgeRadius"));
     edges_->setRange(-0.05, 100.0);
-    edges_->setDecimals(2);
-    edges_->setSingleStep(0.05);
-    edges_->setSuffix(tr(" mm"));
     edges_->setSpecialValueText(tr("Automatic"));
     form->addRow(tr("Round edges:"), edges_);
     form->addRow(MakeNote(page, tr("The camera focuses on the point that it turns around. Real edges are never perfectly sharp, "
@@ -1103,7 +1103,18 @@ render::Material RenderPage::MaterialOf(const std::string& id) {
 
 // --- The model ---
 
+void RenderPage::ShowUnit() {
+    const auto unit = document::UnitOf(session_);
+    for (auto [box, decimals, step] : {std::tuple{pictureWidth_, 1, 1.0}, {lampSize_, 1, 1.0}, {edges_, 2, 0.05}}) {
+        const QSignalBlocker quiet(box); // Fewer digits must not change the picture.
+        box->setDecimals(decimals);
+        box->setSingleStep(step);
+        box->ShowAsLength(unit);
+    }
+}
+
 void RenderPage::SyncDocument(const std::string& appearanceId) {
+    ShowUnit();
     std::vector<Body> bodies;
     bool changed = appearanceId != appearance_;
     appearance_ = appearanceId;

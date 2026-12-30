@@ -14,6 +14,7 @@
 
 #if defined(SPARK3D_HAS_ANIMATION)
 #include "spark3d/io/point_cloud.hpp"
+#include "spark3d/viewport/measurement.hpp"
 #endif
 
 #include <QComboBox>
@@ -199,13 +200,12 @@ void DesktopWorkspace::EditPointCloud(PointCloudLink link, bool isNew) {
         read();
         const QLocale locale;
         const auto& [low, high] = points->bounds;
-        const auto length = [&](double units_) { return locale.toString(units_ * link.unit, 'f', 0); };
         const auto count = static_cast<qulonglong>(points->points.size());
         const QString all = points->pointsInFile > count
                                 ? tr("Shows %1 of %2 points.").arg(locale.toString(count), locale.toString(static_cast<qulonglong>(points->pointsInFile)))
                                 : tr("%1 points.").arg(locale.toString(count));
         const bool wasMoved = link.zero.x != 0.0 || link.zero.y != 0.0 || link.zero.z != 0.0;
-        note->setText(all + QLatin1Char('\n') + tr("%1 by %2 by %3 mm").arg(length(high.x - low.x), length(high.y - low.y), length(high.z - low.z)) +
+        note->setText(all + QLatin1Char('\n') + viewport::SizeText({(high.x - low.x) * link.unit, (high.y - low.y) * link.unit, (high.z - low.z) * link.unit}, Unit(), 0) +
                       (wasMoved ? QLatin1Char('\n') + tr("The file counts from far away, so its middle is put on the center point.") : QString()));
         ShowPointClouds(&link);
     };

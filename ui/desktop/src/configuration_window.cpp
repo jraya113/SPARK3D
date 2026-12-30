@@ -3,6 +3,7 @@
 #include "document_address.hpp"
 #include "file_dialogs.hpp"
 #include "own_files.hpp"
+#include "parameter_units.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -93,6 +94,12 @@ QString Summary(const document::ICommandSession& session) {
         return DesktopWorkspace::tr("No bodies");
     }
     const auto number = [](double value) { return QString::number(value, 'g', 6); };
+    if (document::UnitOf(session) == document::LengthUnit::Inch) {
+        const double inch = document::MillimetersIn(document::LengthUnit::Inch);
+        return DesktopWorkspace::tr("%1 × %2 × %3 in, %4 in³")
+            .arg(number((all.max.x - all.min.x) / inch), number((all.max.y - all.min.y) / inch), number((all.max.z - all.min.z) / inch),
+                 number(volume / (inch * inch * inch)));
+    }
     return DesktopWorkspace::tr("%1 × %2 × %3 mm, %4 cm³")
         .arg(number(all.max.x - all.min.x), number(all.max.y - all.min.y), number(all.max.z - all.min.z),
              number(volume / 1000.0));
@@ -222,6 +229,7 @@ void DesktopWorkspace::OnShowConfigurations() {
         const QSignalBlocker quiet(table);
         const int current = table->currentRow();
         const auto now = session_.Configurations();
+        const ParameterUnits units(session_);
         QStringList headings{tr("Configuration")};
         for (const auto& name : now.parameters) {
             headings << QString::fromStdString(name);
@@ -259,7 +267,7 @@ void DesktopWorkspace::OnShowConfigurations() {
             }
             table->setItem(r, c++, name);
             for (const auto& parameter : now.parameters) {
-                table->setItem(r, c++, new QTableWidgetItem(QString::fromStdString(row.parameters.at(parameter))));
+                table->setItem(r, c++, new QTableWidgetItem(units.Shown(row.parameters.at(parameter), units.KindOf(parameter))));
             }
             for (const auto& id : now.features) {
                 auto* cell = new QTableWidgetItem;
@@ -430,7 +438,9 @@ void DesktopWorkspace::OnShowConfigurations() {
                 }
                 row->name = text;
             } else if (index < next.parameters.size()) {
-                row->parameters[next.parameters[index]] = text;
+                const ParameterUnits units(session_);
+                auto& formula = row->parameters[next.parameters[index]];
+                formula = units.FormulaFor(QString::fromStdString(text), units.KindOf(next.parameters[index]), {formula});
             } else if (index - next.parameters.size() < next.features.size()) {
                 row->suppressed[next.features[index - next.parameters.size()]] = !included;
             } else if (const auto at = index - next.parameters.size() - next.features.size(); at < next.properties.size()) {

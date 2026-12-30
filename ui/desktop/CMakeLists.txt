@@ -182,7 +182,11 @@ add_library(spark3d_ui_desktop STATIC
     src/panel_place.hpp
     src/parameter_dialog.cpp
     src/parameter_sheet_commands.cpp
+    src/formula_reader.cpp
+    src/formula_reader.hpp
     src/parameter_table.cpp
+    src/parameter_units.cpp
+    src/parameter_units.hpp
     src/unit_commands.cpp
     src/parameter_dialog.hpp
     include/spark3d/ui/desktop/touch_dialogs.hpp

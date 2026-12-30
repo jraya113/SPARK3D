@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "parameter_units.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/parameter_notes.hpp"
 
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,7 +28,9 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-enum Column { kName, kFormula, kValue, kKey, kExport, kComment };
+using document::ValueKind;
+
+enum Column { kName, kFormula, kValue, kKey, kExport, kComment, kUnit };
 enum ModelColumn { kSize, kModelName, kModelFormula, kModelValue };
 enum Filter { kAll, kOnlyKey, kUsed, kUnused, kExported };
 
@@ -54,11 +58,15 @@ QTableWidgetItem* CheckItem(bool on) {
     return item;
 }
 
-/// The formula for what was typed: a length with units, such as "1/2 in", in millimeters.
-std::string FormulaFor(const QString& typed) {
-    const std::string text = typed.trimmed().toStdString();
-    const auto length = document::ParseLength(text, document::LengthUnit::Millimeter);
-    return length && length->hasUnits ? length->formula : text;
+/// Lets the user say what a parameter is. Nothing in the model changes with it, only how the parameter is shown.
+QComboBox* KindBox(QWidget* parent, const ParameterUnits& units, const std::string& parameter) {
+    auto* box = new QComboBox(parent);
+    box->setObjectName(QStringLiteral("unit.") + QString::fromStdString(parameter));
+    box->addItem(units.Symbol(ValueKind::Length), static_cast<int>(ValueKind::Length));
+    box->addItem(DesktopWorkspace::tr("deg"), static_cast<int>(ValueKind::Angle));
+    box->addItem(DesktopWorkspace::tr("None"), static_cast<int>(ValueKind::Number));
+    box->setCurrentIndex(box->findData(static_cast<int>(units.KindOf(parameter))));
+    return box;
 }
 
 } // namespace
@@ -88,12 +96,14 @@ void DesktopWorkspace::OnShowParameterTable() {
 
     auto* pages = new QTabWidget(&dialog);
     pages->setObjectName(QStringLiteral("parameterPages"));
-    auto* table = MakeTable(pages, "parameterTable", {tr("Name"), tr("Formula"), tr("Value"), tr("Key"), tr("Export"), tr("Comment")});
-    for (const int column : {kValue, kKey, kExport}) {
+    auto* table = MakeTable(pages, "parameterTable", {tr("Name"), tr("Formula"), tr("Value"), tr("Key"), tr("Export"), tr("Comment"), tr("Unit")});
+    for (const int column : {kValue, kKey, kExport, kUnit}) {
         table->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
     table->horizontalHeaderItem(kKey)->setToolTip(tr("Marks the ones that matter, for the filter"));
     table->horizontalHeaderItem(kExport)->setToolTip(tr("Makes it a property too, for title blocks and lists"));
+    table->horizontalHeaderItem(kUnit)->setToolTip(tr("Tells whether the parameter is a length, an angle or a plain number. Its size stays the same"));
+    table->horizontalHeader()->moveSection(kUnit, kKey); // Beside the value
     pages->addTab(table, tr("User Parameters"));
     auto* model = MakeTable(pages, "modelTable", {tr("Size"), tr("Name"), tr("Formula"), tr("Value")});
     model->horizontalHeader()->setSectionResizeMode(kModelValue, QHeaderView::ResizeToContents);
@@ -150,6 +160,7 @@ void DesktopWorkspace::OnShowParameterTable() {
 
     std::vector<document::ModelValue> values;
     document::ParameterNotes notes;
+    std::optional<ParameterUnits> units; // As the document is now
     const auto sift = [&]() {
         const QString wanted = search->text().trimmed();
         for (int row = 0; row < table->rowCount(); ++row) {
@@ -180,6 +191,7 @@ void DesktopWorkspace::OnShowParameterTable() {
         const QSignalBlocker quietToo(model);
         notes = document::ReadParameterNotes(session_);
         values = document::ModelValues(session_);
+        units.emplace(session_);
         const bool isLinked = !sheetPath_.isEmpty();
         sheetName->setText(isLinked ? tr("From %1").arg(QFileInfo(sheetPath_).fileName()) : tr("No spreadsheet is linked."));
         update->setVisible(isLinked);
@@ -204,7 +216,8 @@ void DesktopWorkspace::OnShowParameterTable() {
                 uses << QString::fromStdString(use);
             }
             name->setToolTip(uses.isEmpty() ? tr("Not used yet") : tr("Used by") + QLatin1Char('\n') + uses.join(QLatin1Char('\n')));
-            auto* formula = new QTableWidgetItem(QString::fromStdString(p.expression));
+            const auto kind = units->KindOf(p.name);
+            auto* formula = new QTableWidgetItem(units->Shown(p.expression, kind));
             if (sheetNames_.contains(name->text().toLower().toStdString())) {
                 for (auto* item : {name, formula}) {
                     item->setFlags(item->flags() & ~Qt::ItemIsEditable);
@@ -219,21 +232,30 @@ void DesktopWorkspace::OnShowParameterTable() {
             }
             table->setItem(row, kName, name);
             table->setItem(row, kFormula, formula);
-            table->setItem(row, kValue, Fixed(QString::number(p.value, 'g', 8)));
+            table->setItem(row, kValue, Fixed(units->Number(p.value, kind)));
             table->setItem(row, kKey, CheckItem(note.isKey));
             table->setItem(row, kExport, CheckItem(note.isExported));
             table->setItem(row, kComment, new QTableWidgetItem(QString::fromStdString(note.comment)));
+            auto* unit = KindBox(table, *units, p.name);
+            connect(unit, &QComboBox::activated, &dialog, [&, unit, id = p.name](int) {
+                later([this, id, chosen = static_cast<ValueKind>(unit->currentData().toInt())]() {
+                    auto all = document::ReadParameterNotes(session_);
+                    all[id].kind = chosen;
+                    return document::StoreParameterNotes(session_, all);
+                });
+            });
+            table->setCellWidget(row, kUnit, unit);
             table->removeCellWidget(row, kFormula);
             if (!note.choices.empty() && formula->flags().testFlag(Qt::ItemIsEditable)) {
                 auto* list = new QComboBox(table);
                 list->setObjectName(QStringLiteral("choices.") + name->text());
                 for (const auto& choice : note.choices) {
-                    list->addItem(QString::fromStdString(choice));
+                    list->addItem(units->Shown(choice, kind), QString::fromStdString(choice));
                 }
-                list->setCurrentIndex(list->findText(formula->text()));
+                list->setCurrentIndex(list->findData(QString::fromStdString(p.expression)));
                 list->setPlaceholderText(formula->text());
                 connect(list, &QComboBox::activated, &dialog, [&, list, id = p.name](int) {
-                    later([this, id, text = list->currentText().toStdString()]() { return session_.SetGlobalParameter(id, text); });
+                    later([this, id, text = list->currentData().toString().toStdString()]() { return session_.SetGlobalParameter(id, text); });
                 });
                 table->setCellWidget(row, kFormula, list);
             }
@@ -242,13 +264,10 @@ void DesktopWorkspace::OnShowParameterTable() {
         for (int row = 0; row < model->rowCount(); ++row) {
             const auto& value = values[static_cast<std::size_t>(row)];
             const bool isName = std::any_of(parameters.begin(), parameters.end(), [&](const auto& p) { return p.name == value.formula; });
-            const QString unit = value.kind == document::ValueKind::Length ? QStringLiteral(" mm") : value.kind == document::ValueKind::Angle ? QStringLiteral("°")
-                                                                                                                                             : QString();
-            const QString number = QString::number(value.value, 'g', 8);
             model->setItem(row, kSize, Fixed(QStringLiteral("%1: %2").arg(QString::fromStdString(value.featureName), tr(value.label.c_str()))));
             model->setItem(row, kModelName, isName ? Fixed(QString::fromStdString(value.formula)) : new QTableWidgetItem);
-            model->setItem(row, kModelFormula, new QTableWidgetItem(value.formula.empty() ? number : QString::fromStdString(value.formula)));
-            model->setItem(row, kModelValue, Fixed(number + unit));
+            model->setItem(row, kModelFormula, new QTableWidgetItem(value.formula.empty() ? units->Number(value.value, value.kind) : units->Shown(value.formula, value.kind)));
+            model->setItem(row, kModelValue, Fixed(units->ValueText(value.value, value.kind)));
         }
         sift();
     };
@@ -279,7 +298,8 @@ void DesktopWorkspace::OnShowParameterTable() {
     connect(table, &QTableWidget::itemChanged, &dialog, [&](QTableWidgetItem* item) {
         const std::string name = table->item(item->row(), kName)->data(Qt::UserRole).toString().toStdString();
         const std::string typed = item->text().trimmed().toStdString();
-        later([this, name, typed, column = item->column(), isOn = item->checkState() == Qt::Checked, formula = FormulaFor(item->text())]() {
+        later([this, name, typed, column = item->column(), isOn = item->checkState() == Qt::Checked, kind = units->KindOf(name),
+               formula = units->FormulaFor(item->text(), units->KindOf(name))]() {
             if (column == kName) {
                 return session_.RenameGlobalParameter(name, typed);
             }
@@ -290,7 +310,10 @@ void DesktopWorkspace::OnShowParameterTable() {
             auto& note = all[name];
             switch (column) {
             case kKey: note.isKey = isOn; break;
-            case kExport: note.isExported = isOn; break;
+            case kExport:
+                note.isExported = isOn;
+                note.kind = note.kind.value_or(kind); // A property has to know its unit.
+                break;
             default: note.comment = typed; break;
             }
             return document::StoreParameterNotes(session_, all);
@@ -301,7 +324,7 @@ void DesktopWorkspace::OnShowParameterTable() {
         if (item->column() == kModelName) {
             later([this, value, name = item->text().trimmed().toStdString()]() { return document::NameModelValue(session_, value, name); });
         } else {
-            later([this, value, formula = FormulaFor(item->text())]() {
+            later([this, value, formula = units->FormulaFor(item->text(), value.kind)]() {
                 return session_.ChangeParameters({{}, {}, {{value.featureId, value.parameter, formula}}});
             });
         }
@@ -314,8 +337,9 @@ void DesktopWorkspace::OnShowParameterTable() {
         }
         const std::string name = table->item(row, kName)->text().toStdString();
         QStringList lines;
+        const auto kind = units->KindOf(name);
         for (const auto& choice : notes[name].choices) {
-            lines << QString::fromStdString(choice);
+            lines << units->Shown(choice, kind);
         }
         bool isAccepted = false;
         const QString typed = QInputDialog::getMultiLineText(&dialog, tr("List of Values"), tr("One value or formula on each line. An empty list allows any value."),
@@ -326,7 +350,7 @@ void DesktopWorkspace::OnShowParameterTable() {
         auto all = notes;
         all[name].choices.clear();
         for (const auto& line : typed.split(QLatin1Char('\n'))) {
-            if (const auto formula = FormulaFor(line); !formula.empty()) {
+            if (const auto formula = units->FormulaFor(line, kind, notes[name].choices); !formula.empty()) {
                 if (const auto value = session_.EvaluateFormula(formula); !value) {
                     problem->setText(QString::fromStdString(value.error));
                     return;
@@ -348,7 +372,7 @@ void DesktopWorkspace::OnShowParameterTable() {
         pages->setCurrentWidget(table);
         filter->setCurrentIndex(kAll);
         search->clear();
-        changed(session_.SetGlobalParameter(name, "10"));
+        changed(session_.SetGlobalParameter(name, units->Unit() == document::LengthUnit::Inch ? "25.4" : "10"));
         for (int row = 0; row < table->rowCount(); ++row) {
             if (table->item(row, kName)->text().toStdString() == name) {
                 table->setCurrentCell(row, kName);

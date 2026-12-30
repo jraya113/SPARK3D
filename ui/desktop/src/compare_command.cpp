@@ -96,7 +96,7 @@ void DesktopWorkspace::OnCompareVersions() {
     const auto compare = [&]() {
         const bool isOlder = which->currentIndex() == 0;
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        changes = isOlder ? document::CompareVersions(*other, session_) : document::CompareVersions(session_, *other);
+        changes = isOlder ? document::CompareVersions(*other, session_, Unit()) : document::CompareVersions(session_, *other, Unit());
         QGuiApplication::restoreOverrideCursor();
         const QSignalBlocker quiet(bodies);
         bodies->clear();
