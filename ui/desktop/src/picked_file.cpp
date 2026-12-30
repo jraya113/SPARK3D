@@ -161,6 +161,31 @@ PickedFile::PickedFile(const QString& file, bool direct) {
     }
 }
 
+kernel::Result<QString> FileToLink(const QString& file, bool direct) {
+    using Out = kernel::Result<QString>;
+    if (direct) {
+        return Out::Success(file);
+    }
+    const PickedFile picked(file, false);
+    if (!picked.Error().isEmpty()) {
+        return Out::Failure(picked.Error().toStdString());
+    }
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/linked/") +
+                           QString::fromStdString(package::Sha256(file.toStdString()));
+    const QString path = folder + QLatin1Char('/') + QFileInfo(picked.ReadablePath()).fileName();
+    QFile from(picked.ReadablePath());
+    QFile fresh(path + QStringLiteral(".new"));
+    const bool copied = QDir().mkpath(folder) && CopyContents(from, fresh);
+    fresh.close();
+    // The old copy stays whole until the new one is, because an open assembly may use it.
+    if (!copied || (QFile::exists(path) && !QFile::remove(path)) || !fresh.rename(path)) {
+        const QString reason = fresh.errorString();
+        fresh.remove();
+        return Out::Failure(QCoreApplication::translate("PickedFile", "%1 could not be copied for this document. %2").arg(picked::NameOf(file), reason).toStdString());
+    }
+    return Out::Success(path);
+}
+
 kernel::Result<bool> WritePickedFile(
     const QString& file,
     const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write,

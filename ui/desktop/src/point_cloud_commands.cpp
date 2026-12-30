@@ -136,11 +136,17 @@ void DesktopWorkspace::OnAttachPointCloud() {
     for (const auto& ending : io::PointCloudEndings()) {
         endings << QStringLiteral("*") + QString::fromStdString(ending);
     }
-    const QString file = files::OpenFileName(this, tr("Attach Point Cloud"), FolderWith(documentPath_),
+    const QString picked = files::OpenFileName(this, tr("Attach Point Cloud"), FolderWith(documentPath_),
                                              tr("Point clouds (%1)").arg(endings.join(QLatin1Char(' '))));
-    if (file.isEmpty()) {
+    if (picked.isEmpty()) {
         return;
     }
+    const auto linked = FileToLink(picked);
+    if (!linked) {
+        Refuse(QString::fromStdString(linked.error));
+        return;
+    }
+    const QString& file = linked.value;
     PointCloudLink link;
     link.file = document::ComponentFileName(ToPath(file));
     link.name = QFileInfo(file).completeBaseName().toStdString();

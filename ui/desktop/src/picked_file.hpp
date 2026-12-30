@@ -57,6 +57,13 @@ private:
     QString error_;
 };
 
+/// The path at which a document can go on using a picked file, such as a part that it places. On tablets the core cannot
+/// open the picked one, so this is a copy in the app's own folder. Picking the same file again brings the copy up to date.
+[[nodiscard]] kernel::Result<QString> FileToLink(const QString& file, bool direct);
+[[nodiscard]] inline kernel::Result<QString> FileToLink(const QString& file) {
+    return FileToLink(file, CoreCanOpen(file));
+}
+
 /// Lets `write` create the file that the user picked to save. `write` gets the path to use, and
 /// `file` stays as it was when `write` fails.
 [[nodiscard]] kernel::Result<bool> WritePickedFile(

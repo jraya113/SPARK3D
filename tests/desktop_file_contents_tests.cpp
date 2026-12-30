@@ -9,6 +9,7 @@
 #include <QInputDialog>
 #include <QListWidget>
 #include <QPushButton>
+#include <QStandardPaths>
 
 namespace {
 
@@ -280,6 +281,27 @@ TEST_F(DesktopFileContentsTest, ATabletKeepsThePartsInAPickedFile) {
     EXPECT_TRUE(contents.value.front().links.empty()) << contents.value.front().links.front();
     EXPECT_EQ(contents.value.back().usedBy.size(), 1U) << "the assembly still uses the part in its file";
     EXPECT_NEAR(SavedVolume(file), 5000.0, 1e-6);
+}
+
+TEST_F(DesktopFileContentsTest, APartPickedOnATabletStaysInTheAssembly) {
+    using namespace spark3d;
+    QStandardPaths::setTestModeEnabled(true);
+    SavePart("shaft.SPARK", 20);
+    const auto linked = ui::desktop::FileToLink(At("shaft.SPARK"), false);
+    ASSERT_TRUE(linked) << linked.error;
+    PlaceParts(kAsk);
+    Run("file.new");
+    Place(linked.value, QStringLiteral("placeLink"));
+    ASSERT_EQ(session.ListBodies().size(), 1U) << Error();
+
+    const QString file = At("pump.SPARK");
+    const auto saved = ui::desktop::WritePickedFile(
+        file, [&](const std::filesystem::path& path) { return document::SaveDocument(session.ExportState(), path, document::LinkedCopies::Keep); }, false);
+    ASSERT_TRUE(saved) << saved.error;
+    // The same as on another device
+    ASSERT_TRUE(QDir(QFileInfo(linked.value).path()).removeRecursively());
+    EXPECT_NEAR(SavedVolume(file), 2000.0, 1e-6);
+    QStandardPaths::setTestModeEnabled(false);
 }
 
 TEST_F(DesktopFileContentsTest, SavingTheAssemblySavesItsChangedParts) {

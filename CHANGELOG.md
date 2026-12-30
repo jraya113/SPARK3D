@@ -260,6 +260,8 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Placing parts on Android**: Place Component, Replace, Derive and Attach Point Cloud could not read the file that was picked in Android's window. SPARK3D now keeps a copy of it for the document.
+- **Commands with a list in the command search**: Shadows, Visual Style and Object Visibility now open their list when they are chosen in the search. The search of Tablet mode no longer offers them, nor Ground Plane and Reflections, because they only change the 3D view of Desktop mode.
 - **Files that could not be chosen on Android**: Android's window for files grayed out DXF files and others whose type Android does not know. It now offers all files, and SPARK3D says so when it cannot read the chosen one.
 - **Searching for a material on a tablet**: The list of matches could stay behind what was typed, because the keyboard held the word back. The field now asks the keyboard for each letter at once.
 - **Undocked command panels**: A docked panel that is dragged away near the bottom of the screen lands high enough to be whole in sight, with its buttons.

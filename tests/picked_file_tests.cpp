@@ -5,9 +5,11 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QProgressDialog>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -67,6 +69,34 @@ private:
     QByteArray before_;
 };
 #endif
+
+TEST_F(PickedFileTest, ADocumentLinksToACopyThatStays) {
+    using spark3d::ui::desktop::FileToLink;
+    QStandardPaths::setTestModeEnabled(true);
+    const QString original = Path(QStringLiteral("bolt.SPARK"));
+    Put(original, "first, and longer");
+    const auto direct = FileToLink(original, true);
+    ASSERT_TRUE(direct) << direct.error;
+    EXPECT_EQ(direct.value, original);
+
+    const auto linked = FileToLink(original, kThroughACopy);
+    ASSERT_TRUE(linked) << linked.error;
+    EXPECT_NE(linked.value, original);
+    EXPECT_EQ(QFileInfo(linked.value).fileName(), QStringLiteral("bolt.SPARK"));
+    EXPECT_EQ(Get(linked.value), "first, and longer");
+
+    Put(original, "second");
+    const auto again = FileToLink(original, kThroughACopy);
+    ASSERT_TRUE(again) << again.error;
+    EXPECT_EQ(again.value, linked.value) << "assemblies name it by this place";
+    EXPECT_EQ(Get(linked.value), "second");
+
+    ASSERT_TRUE(QFile::remove(original));
+    EXPECT_FALSE(FileToLink(original, kThroughACopy));
+    EXPECT_EQ(Get(linked.value), "second") << "the old copy stays";
+    QDir(QFileInfo(linked.value).path()).removeRecursively();
+    QStandardPaths::setTestModeEnabled(false);
+}
 
 TEST_F(PickedFileTest, ReadsACopyWithTheSameNameAndRemovesItAfterwards) {
     // More than one block, and a name that needs Unicode.

@@ -120,10 +120,16 @@ QString DesktopWorkspace::FileContents::AskForModel(const QString& title, const 
             }
         }
     }
-    const QString file = files::OpenFileName(&workspace_, title, beside.isEmpty() ? QString() : FolderWith(beside), ModelFilter());
-    if (file.isEmpty() || !CoreCanOpen(file)) {
-        return file;
+    const QString picked = files::OpenFileName(&workspace_, title, beside.isEmpty() ? QString() : FolderWith(beside), ModelFilter());
+    if (picked.isEmpty()) {
+        return {};
     }
+    const auto linked = FileToLink(picked);
+    if (!linked) {
+        workspace_.Refuse(QString::fromStdString(linked.error));
+        return {};
+    }
+    const QString& file = linked.value;
     const auto models = ModelsIn(file);
     return models.size() > 1 ? ChooseIn(title, models, false).value_or(QString()) : file;
 }
