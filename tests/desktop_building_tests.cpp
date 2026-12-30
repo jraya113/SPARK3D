@@ -58,7 +58,7 @@ QImage Picture(const spark3d::viewport::ColoredParts& parts, int width, int heig
     window->Render();
     vtkNew<vtkUnsignedCharArray> pixels;
     window->GetPixelData(0, 0, width - 1, height - 1, 0, pixels);
-    return QImage(pixels->GetPointer(0), width, height, 3 * width, QImage::Format_RGB888).mirrored(false, true);
+    return QImage(pixels->GetPointer(0), width, height, 3 * width, QImage::Format_RGB888).flipped(Qt::Vertical);
 }
 
 TEST_F(DesktopBuildingTest, TheTabComesWithTheFirstBuilding) {
@@ -136,11 +136,17 @@ TEST_F(DesktopBuildingTest, PartsAreChangedCopiedAndDeleted) {
 }
 
 TEST_F(DesktopBuildingTest, TheViewShowsAndPicksParts) {
+    const auto pictures = qEnvironmentVariable("SPARK3D_SCREENSHOTS");
     auto* view = new ViewportWidget; // It never draws, so that this needs no graphics driver.
     workspace.AttachViewport(view);
     view->hide();
     view->renderWindow()->SetSize(800, 500);
     view->resize(800, 500);
+    if (!pictures.isEmpty()) { // Only a window that is shown lays out its tabs.
+        workspace.resize(1600, 900);
+        workspace.setAttribute(Qt::WA_DontShowOnScreen);
+        workspace.show();
+    }
     spark3d::viewport::ColoredParts shown;
     QObject::connect(view, &ViewportWidget::ColoredPartsShown, view, [&](const auto& parts) { shown = parts; });
     Start(1);
@@ -163,10 +169,10 @@ TEST_F(DesktopBuildingTest, TheViewShowsAndPicksParts) {
     ASSERT_TRUE(part) << status;
     EXPECT_EQ(shown.selected, std::vector{part->globalId});
     EXPECT_EQ(Tree().currentItem()->text(0).toStdString(), part->name);
-    if (const auto to = qEnvironmentVariable("SPARK3D_SCREENSHOTS"); !to.isEmpty()) {
-        workspace.resize(1600, 900);
-        workspace.grab().save(to + QStringLiteral("/building-tab.png"));
-        Picture(shown, 1600, 1000).save(to + QStringLiteral("/building-view.png"));
+    if (!pictures.isEmpty()) {
+        QCoreApplication::processEvents();
+        workspace.grab().save(pictures + QStringLiteral("/building-tab.png"));
+        Picture(shown, 1600, 1000).save(pictures + QStringLiteral("/building-view.png"));
     }
     view->PickAtPixel(2, 2);
     EXPECT_EQ(Controller().SelectedPart(), "");
