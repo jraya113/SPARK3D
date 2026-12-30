@@ -11,8 +11,10 @@ TEST(BimViewerTest, DemoBuildingSceneGeneratesTrianglesAndHighlightsClashes) {
     BimViewerSession session;
     const auto scene = session.BuildRenderScene();
     EXPECT_GT(scene.nodes.size(), 10u);
-    EXPECT_EQ(scene.totalTriangles, (scene.nodes.size() - 1u) * 12u + 288u); // 12-riser stair + 2x6 stringer segments
-    EXPECT_EQ(scene.totalVertices, (scene.nodes.size() - 1u) * 24u + 576u);
+    // The stair has 12 steps and 2 x 6 pieces of its side beams. The walls around the door and the window have 22 and 32 faces.
+    const std::size_t faces = (scene.nodes.size() - 3u) * 6u + 144u + 22u + 32u;
+    EXPECT_EQ(scene.totalTriangles, faces * 2u);
+    EXPECT_EQ(scene.totalVertices, faces * 4u);
     EXPECT_EQ(scene.clashHighlightedCount, 2u); // BEAM_1 and DUCT_1
 
     const auto insp = session.InspectElement("DUCT_1");

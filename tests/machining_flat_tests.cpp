@@ -94,6 +94,16 @@ void ExpectClean(const FlatReview& review) {
 const std::vector<FlatPart> kParts{{"Plate", Plate(), 5}, {"Angle", Angle(), 7}, {"Ring", Ring(), 1}};
 const Sheet kSheet{400.0, 300.0, 3.0, 10.0, 8.0, 5};
 
+TEST(MachiningFlat, GapIsWidenedOnlyWhenTheCutDoesNotFit) {
+    FlatProcess process;
+    process.tool.diameter = 6.0;
+    process.kerf = 1.5;
+    EXPECT_DOUBLE_EQ(GapFor(5.0, process, MachineKind::Mill), 7.0);
+    EXPECT_DOUBLE_EQ(GapFor(6.0, process, MachineKind::Mill), 6.0);
+    EXPECT_DOUBLE_EQ(GapFor(5.0, process, MachineKind::Plasma), 5.0);
+    EXPECT_DOUBLE_EQ(GapFor(0.0, process, MachineKind::Laser), 2.5);
+}
+
 TEST(MachiningNest, KeepsMarginAndGapOnEachSheet) {
     const auto nest = NestParts(kParts, kSheet);
     EXPECT_EQ(nest.problem, "");

@@ -2,6 +2,8 @@
 #include "spark3d/bim/building_systems.hpp"
 #include "spark3d/bim/code_compliance.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
@@ -38,6 +40,20 @@ std::string ExtractInnerSvg(const std::string& fullSvg) {
         return {};
     }
     return fullSvg.substr(svgBodyStart + 1, svgEnd - svgBodyStart - 1);
+}
+
+/// The size that lets a text fit into this width, for bold letters of average width
+double FontFor(std::string_view text, double wanted, double width) {
+    const auto letters = std::count_if(text.begin(), text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
+    return std::clamp(width / (0.62 * static_cast<double>(std::max<std::ptrdiff_t>(1, letters))), 6.0, wanted);
+}
+
+/// The dark field with the name of the project at the top of a title block
+void WriteProjectName(std::ostringstream& out, const std::string& project, int left, int width) {
+    out << "<rect x=\"" << left << "\" y=\"18\" width=\"" << width << "\" height=\"76\" fill=\"#0f172a\"/>\n";
+    out << "<text x=\"" << (left + 16) << "\" y=\"52\" font-family=\"sans-serif\" font-size=\"" << FontFor(project, 20.0, width - 32.0)
+        << "\" font-weight=\"bold\" fill=\"#ffffff\">" << EscapeXmlSheet(project) << "</text>\n";
+    out << "<text x=\"" << (left + 16) << "\" y=\"76\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#cbd5e1\">Made with SPARK3D</text>\n";
 }
 
 } // namespace
@@ -212,10 +228,28 @@ DrawingSheet SheetComposer::BuildDefaultE101Sheet(const IfcDocument& doc) {
     DrawingSheet sheet;
     sheet.sheetNumber = "E101";
     sheet.sheetTitle = "Lighting & Power Plan";
-    const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
-    const std::string lvl2 = doc.Levels().size() > 1 ? doc.Levels()[1].globalId : lvl1;
-    sheet.viewports.push_back({"Level 1 Lighting / RCP", SheetViewKind::ReflectedCeilingPlan, lvl1, 'Y', 6.0, ElevationDirection::South, "Not to scale", 36.0, 36.0, 620.0, 960.0});
-    sheet.viewports.push_back({"Level 2 Lighting / RCP", SheetViewKind::ReflectedCeilingPlan, lvl2, 'Y', 6.0, ElevationDirection::South, "Not to scale", 676.0, 36.0, 620.0, 960.0});
+    // The lamps are placed in rooms, so a level without any has nothing to show.
+    std::vector<IfcLevel> levels;
+    for (const auto& level : doc.Levels()) {
+        const bool hasRoom = std::any_of(doc.Elements().begin(), doc.Elements().end(), [&](const IfcElement& each) {
+            return each.type == IfcElementType::Space && each.levelGlobalId == level.globalId;
+        });
+        if (hasRoom && levels.size() < 2) {
+            levels.push_back(level);
+        }
+    }
+    if (levels.empty() && !doc.Levels().empty()) {
+        levels.push_back(doc.Levels().front());
+    }
+    if (levels.empty()) {
+        levels.push_back({"LVL_1", "Level 1", 0.0});
+    }
+    const double width = levels.size() == 1 ? 1260.0 : 620.0;
+    double left = 36.0;
+    for (const auto& level : levels) {
+        sheet.viewports.push_back({level.name + " Lighting", SheetViewKind::ReflectedCeilingPlan, level.globalId, 'Y', 6.0, ElevationDirection::South, "Not to scale", left, 36.0, width, 960.0});
+        left += width + 20.0;
+    }
     return sheet;
 }
 
@@ -245,8 +279,10 @@ Result<std::string> SheetComposer::ComposeSheetSvg(
     int vpIdx = 1;
     for (const auto& vp : sheet.viewports) {
         Drawing2DOptions opt;
-        opt.canvasWidthPx = 1200;
-        opt.canvasHeightPx = 900;
+        // As wide as its place, and not much larger, or the names in it would be too small to read
+        constexpr double kShrink = 1.5;
+        opt.canvasWidthPx = static_cast<int>((vp.width - 12.0) * kShrink);
+        opt.canvasHeightPx = static_cast<int>((vp.height - 42.0) * kShrink);
         opt.marginPx = 70.0;
         opt.showHeader = false;
         opt.showTitleBlock = false;
@@ -307,10 +343,7 @@ Result<std::string> SheetComposer::ComposeSheetSvg(
         << "\" fill=\"#f8fafc\" stroke=\"#0f172a\" stroke-width=\"2\"/>\n";
 
     // Project / Branding header
-    out << "<rect x=\"" << tbX << "\" y=\"18\" width=\"" << tbWidth << "\" height=\"76\" fill=\"#0f172a\"/>\n";
-    out << "<text x=\"" << (tbX + 16) << "\" y=\"50\" font-family=\"sans-serif\" font-size=\"20\" font-weight=\"bold\" fill=\"#ffffff\">SPARK3D-BIM</text>\n";
-    out << "<text x=\"" << (tbX + 16) << "\" y=\"74\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#cbd5e1\">"
-        << EscapeXmlSheet(doc.ProjectName()) << "</text>\n";
+    WriteProjectName(out, doc.ProjectName(), tbX, tbWidth);
 
     // North Arrow
     const int naX = tbX + tbWidth / 2;
@@ -338,7 +371,7 @@ Result<std::string> SheetComposer::ComposeSheetSvg(
     }
 
     // Bottom Sheet Metadata & Giant Sheet Number
-    const int metaY = H - 210;
+    const int metaY = H - 222;
     // Compact Keynote / Symbol Legend in Title Block
     int legY = 320;
     out << "<text x=\"" << (tbX + 12) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">SYMBOL LEGEND</text>\n";
@@ -382,7 +415,7 @@ Result<std::string> SheetComposer::ComposeSheetSvg(
     out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (metaY + 56)
         << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#64748b\">SHEET TITLE</text>\n";
     out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (metaY + 74)
-        << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">"
+        << "\" font-family=\"sans-serif\" font-size=\"" << FontFor(sheet.sheetTitle, 11.0, tbWidth - 24.0) << "\" font-weight=\"bold\" fill=\"#0f172a\">"
         << EscapeXmlSheet(sheet.sheetTitle) << "</text>\n";
     out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (metaY + 94)
         << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#475569\">Drawn: "
@@ -708,9 +741,7 @@ Result<std::string> SheetComposer::ComposeScheduleSheetSvg(const IfcDocument& do
     // Right-hand title block
     out << "<rect x=\"" << tbX << "\" y=\"18\" width=\"" << tbW << "\" height=\"" << (H - 36)
         << "\" fill=\"#f8fafc\" stroke=\"#0f172a\" stroke-width=\"2\"/>\n";
-    out << "<rect x=\"" << tbX << "\" y=\"18\" width=\"" << tbW << "\" height=\"76\" fill=\"#0f172a\"/>\n";
-    out << "<text x=\"" << (tbX + 16) << "\" y=\"50\" font-family=\"sans-serif\" font-size=\"20\" font-weight=\"bold\" fill=\"#ffffff\">SPARK3D-BIM</text>\n";
-    out << "<text x=\"" << (tbX + 16) << "\" y=\"74\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#cbd5e1\">" << EscapeXmlSheet(doc.ProjectName()) << "</text>\n";
+    WriteProjectName(out, doc.ProjectName(), tbX, tbW);
     out << "<rect x=\"" << tbX << "\" y=\"" << (H - 86) << "\" width=\"" << tbW << "\" height=\"68\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
     out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (H - 66) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#475569\">SHEET NO.</text>\n";
     out << "<text x=\"" << (tbX + tbW / 2) << "\" y=\"" << (H - 30) << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"32\" font-weight=\"bold\" fill=\"#0f172a\">P101</text>\n";

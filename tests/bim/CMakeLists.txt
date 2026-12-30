@@ -1,5 +1,6 @@
 add_executable(spark3d_bim_tests
     bim_core_tests.cpp
+    bim_corrections_tests.cpp
     bim_viewer_tests.cpp
     bim_analysis_tests.cpp
     bim_authoring_tests.cpp

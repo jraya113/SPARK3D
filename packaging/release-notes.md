@@ -3,8 +3,10 @@
 ## Before you update
 
 - **Update all your computers, tablets and phones together.** Older versions of SPARK3D can't open any file that this version saves.
+- **If you use a vault (now called Spark Vault, before PDM)**: once this version has changed something in a vault in Google Drive, older versions refuse that vault, and this can't be undone. If you have your own vault server, make a backup of its vault, then update the server too.
 - **All files now end in `.SPARK`**: parts, assemblies, drawings and presentations. Your old files still open. SPARK3D gives them the new ending when it can, and assemblies and drawings that use them still find them. If two files would get the same name, the kind is added, such as `Bracket Drawing.SPARK`. Files in a Spark Vault and read-only files keep their names.
 - **Keep a copy of your old files** if you may want to go back to an older version.
+- On Windows, a stored password whose name has letters outside English, such as ä, must be typed once more.
 
 ## Install
 
@@ -18,24 +20,35 @@
   - Remove an older SPARK3D app first, because Android does not install this one over it. **That deletes the models that are only inside the app**, so save them to another place first: export them or check them in to your vault.
   - On phones, SPARK3D only shows models and drawings.
 
-## New since v0.8.0-review.11
+## New since v0.8.0-review.12
 
-- **One file for a whole project**: an assembly, its parts, drawings and presentations can be in one `.SPARK` file. Every part in it stays editable and has its own revision.
-- **Assemblies stay as you saved them**: they keep copies of the parts that they link, and take over changes when you click Update Parts.
-- **Sketches**: more places to snap to, each with its own switch. A size can follow another one, lines show by their color whether they can still move, and Project Geometry takes a whole face.
-- **Command panels** can lie over the 3D view, dock at its side or be a window of their own, also on another monitor.
-- **Drawings** can show only some bodies of a model, so that each piece of a frame gets its own sheet.
-- **AI programs** such as Google Antigravity can save, export and make drawings, not only model.
-- **Spark Vault**: Save puts new documents straight into the vault, and the Spark Vault tab shows where files are on the computer.
-- **Tablets**: sizes can be linked by tapping, panels no longer disappear, the first number after a double-tap counts, and the Spark Vault buttons explain themselves.
-- **Logo**: finer sparks, and a new small icon.
+- **One file for a whole project**: an assembly, its parts, drawings and presentations can be in one `.SPARK` file. Every part in it stays editable and has its own revision. Assemblies keep copies of the parts that they link, and take over changes when you click Update Parts.
+- **CAM**: a new tab makes G-code for mills, routers, laser cutters and plasma tables, and simulates it.
+- **Building**: a new tab plans buildings, reads and writes IFC files, reads the walls of DXF plans, and makes sheets, schedules and checks.
+- **Addons**: a new tab for add-ons, made of scripts or programs of their own. The download of the source code has a kit with samples in C++ and Python.
+- **Content Center**: extrusions, many more bearings and pins, seals and lumber, a material for every standard part, and your own parts.
+- **Modeling**: Press Pull, ten commands for 3D-printed parts, threads shown in the 3D view, and double-click for whole edge loops.
+- **Sketches**: the first size scales the sketch, Fix Conflict and Check Profile find what is wrong, and Undo works edit by edit after Finish Sketch.
+- **Units**: when you change between millimeters and inches, the numbers change everywhere and the model keeps its size.
+- **Finding commands**: a ribbon that fits your work, and a search that knows other words for a command.
+- **Frames and assemblies**: a saw plan for the bars that you buy, and an assembly manual as PDF with a picture for each step.
+- **Spark Vault**: parts lists, Where Used, part versions, change orders, branches, and a check that repairs damaged files.
+- **AI programs**: you see and stop what they do, one Undo takes back a whole job, and they can only write into folders that you allow.
+- **Android**: saving into Downloads works, DXF files can be inserted, long lists scroll with a finger, and several crashes are corrected.
+- **Damaged files**: many damaged files that ended SPARK3D or filled the memory now only give a message.
 
 ## Good to know
 
 - The manual and the About window are in the app.
 - The videos of the examples in the manual are not on the internet yet. On Windows and Linux, a click on one asks for a folder with the videos. On Android, it only shows a message.
-- The new places of the command panels and the new windows for saving into a vault passed the automatic tests, but nobody has tried them by hand on Windows yet, nor with a second monitor.
-- On some phones, the logo may be missing on the start screen.
+- **Check every G-code program before you cut with it**, first without material. The CAM tab was tested with its own simulator only, not on a real machine.
+- The Building tab's stress and rule checks are first estimates and no proof for a building permit. It can't open DWG plans, so save them as DXF.
+- New kinds of steps, such as those for 3D printing, and standard parts with cut threads or a chosen material can't be read by older versions.
+- The new vault commands were tried with test vaults only. Make a backup or keep copies of your files before you use them with a vault that matters.
+- The Android app was tried on simulated devices only. CAM isn't offered there, and studies can't be made there.
+- If an Android tablet, foldable or phone is held upright or turned while SPARK3D starts, a strip at the right can stay blank, and the bar with Fit and Home can be missing. This is not corrected yet. Hold a tablet sideways when you start SPARK3D.
+- Some pictures in the manual still show the old name PDM, the old ribbon and the old Home page.
+- Some damaged IGES files can still keep SPARK3D busy without an end.
 - [CHANGELOG.md](https://github.com/jraya113/SPARK3D/blob/{COMMIT}/CHANGELOG.md) lists what changed.
 - Most simulations use CalculiX. It is in the Windows download, and the `.deb` file installs it on Ubuntu. With the `.tar.gz` file, install the package `calculix-ccx` or the program `ccx` yourself. `SPARK3D-{TAG}-calculix-source.tar` holds the source code of the CalculiX for Windows. You don't need it to use SPARK3D.
 - Air and water flow needs OpenFOAM, which is not in the download.

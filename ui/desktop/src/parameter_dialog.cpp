@@ -32,6 +32,7 @@
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QTimer>
+#include <QStyle>
 #include <QStyleOptionToolButton>
 #include <QStylePainter>
 #include <QToolButton>
@@ -806,7 +807,21 @@ void ParameterDialog::SetOnlyButton(const QString& text, std::function<void()> a
     repeat_->hide();
 }
 
-void ParameterDialog::SetMessage(const QString& message) {
+void ParameterDialog::SetHint(const QString& hint) {
+    const bool isWrong = !message_->text().isEmpty() && !message_->property("hint").toBool();
+    hint_ = hint;
+    if (!isWrong) {
+        SetMessage({});
+    }
+}
+
+void ParameterDialog::SetMessage(const QString& problem) {
+    const QString& message = problem.isEmpty() ? hint_ : problem;
+    if (const bool isHint = problem.isEmpty(); message_->property("hint").toBool() != isHint) {
+        message_->setProperty("hint", isHint);
+        message_->style()->unpolish(message_);
+        message_->style()->polish(message_);
+    }
     if (message_->text() == message) {
         return;
     }
@@ -982,9 +997,17 @@ void ParameterDialog::PlaceInHost() {
     if (fitsWidth_) {
         ensurePolished();
         width_ = std::max(width_, scroll_->widget()->minimumSizeHint().width() + scroll_->verticalScrollBar()->sizeHint().width() + 2);
-        setFixedWidth(width_);
     }
     int across = width_;
+    if (fitsWidth_ && !column) {
+        if (!isWindow()) {
+            // Beside other panels the view can be narrower than the inputs, which then move sideways.
+            across = std::clamp(area.width() - 2 * kMargin, std::min(kWidth, width_), width_);
+        }
+        setFixedWidth(across);
+    }
+    const bool isNarrow = across < width_;
+    scroll_->setHorizontalScrollBarPolicy(isNarrow ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
     if (column) {
         if (column->minimumWidth() < width_) {
             column->setMinimumWidth(width_); // Its new size brings the panel here again.
@@ -1001,7 +1024,8 @@ void ParameterDialog::PlaceInHost() {
             slots_[i]->updateGeometry();
         }
     }
-    const auto [around, inputs] = HeightsAt(*layout(), *scroll_, across);
+    const auto [around, rows] = HeightsAt(*layout(), *scroll_, across);
+    const int inputs = rows + (isNarrow ? scroll_->horizontalScrollBar()->sizeHint().height() : 0);
     const int room = std::max(kLeastInputs, area.height() - (column ? 0 : 2 * kMargin) - around);
     // Without the room that a bar takes, a long label may need one line more, and that would bring the bar.
     scroll_->setVerticalScrollBarPolicy(inputs > room ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);

@@ -266,6 +266,9 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Crash on Android when a window opens while someone types**: SPARK3D could end when a dialog, a question or a list opened just as the keyboard closed, for example after OK in Create Part in Place. The part was then in the file, but not in the assembly.
+- **Calculators on a tablet**: the fields are no longer cut off at the right. A field that doesn't fit beside its name goes below it.
+- **OK while typing on a tablet**: OK and the other buttons of a panel wait until the keyboard has closed. A word that the keyboard still underlined was ignored.
 - **Delete Face without an effect**: When the body could not close without the selected face, such as the side of a box, SPARK3D said "Deleted the face." and added a step that did nothing. It now says why the face has to stay, and adds no step.
 - **Placing parts on Android**: Place Component, Replace, Derive and Attach Point Cloud could not read the file that was picked in Android's window. SPARK3D now keeps a copy of it for the document.
 - **Commands with a list in the command search**: Shadows, Visual Style and Object Visibility now open their list when they are chosen in the search. The search of Tablet mode no longer offers them, nor Ground Plane and Reflections, because they only change the 3D view of Desktop mode.

@@ -1,0 +1,6 @@
+# What the preset linux-clang-asan does not check. Only for faults of other libraries that do no harm.
+
+# Open CASCADE's allocator for many small pieces (NCollection_IncAllocator) gives addresses that are multiples of 4,
+# also for the nodes of its lists and maps, which hold a pointer. PCs and tablets read and write them correctly.
+[alignment]
+src:*/opencascade/NCollection_*

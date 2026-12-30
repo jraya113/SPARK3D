@@ -128,7 +128,7 @@ std::string BimProjectReport::GenerateHtmlReport(const IfcDocument& doc) {
         << "</style></head><body>\n";
 
     out << "<h1>" << EscapeHtml(doc.ProjectName()) << "</h1>\n"
-        << "<div>SPARK3D-BIM Standalone Coordination &amp; Clash Report</div>\n";
+        << "<div>SPARK3D Coordination &amp; Clash Report</div>\n";
 
     out << "<div class=\"kpis\">\n"
         << "<div class=\"card\"><div class=\"lbl\">Elements</div><div class=\"val\">" << sum.elementCount << "</div></div>\n"

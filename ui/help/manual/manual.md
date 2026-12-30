@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.12. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.13. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -87,17 +87,21 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.12, after v0.8.0-review.11:
+These came with v0.8.0-review.13, after v0.8.0-review.12:
 
-- **Sketches:** more places to snap to, each with [its own switch](#sketch.snaps). A size can [follow another one](#sketch.dimension), and lines show by their color whether they can still move.
-- **Command panels:** they can lie over the 3D view, dock at its side or be [a window of their own](#panel), also on another monitor.
-- **Drawings of single bodies:** [Base View](#baseViewsButton) and [Automatic](#autoDrawingButton) can show only the bodies that you check. Older versions refuse such drawings, so update all your devices together.
-- **AI programs:** a program that is connected through [AI Assistant](#assistantButton) can also save, export and make drawings.
-- **Spark Vault:** Save puts a new document [straight into the vault](#pdmAddDocumentButton), and the [Spark Vault tab](#pdm) shows where files are on the computer.
-- **Tablets:** sizes can be linked by tapping, panels no longer disappear, and the [Spark Vault buttons](#pdm-tablet) explain themselves when you press and hold them.
-- **Logo:** finer sparks, and a new small icon.
+- **Update all devices together:** older versions can't open files that this version saves. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs this version too.
+- **One file:** an assembly, its parts, drawings and presentations can be [in one file](#fileContentsAction), and every part has [its own revision](#file-revisions).
+- **New tabs:** [CAM](#cam) makes programs for mills, routers, lasers and plasma tables. [Building](#building) plans buildings. [Addons](#addons) adds commands from other people.
+- **Modeling:** [Press Pull](#pressPullButton), [parts for 3D printing](#printing-features), threads in the 3D view, and a larger [Content Center](#fastenerButton) with materials and your own parts.
+- **Sketches:** [Fix Conflict](#sketch.fix_conflict) and [Check Profile](#sketch.check_profile) find what is wrong, and the first size scales the sketch.
+- **Units:** when you change the [document's unit](#unitsButton), the numbers change everywhere and the model keeps its size.
+- **Finding commands:** the [Workspace](#workspaceButton) button fits the ribbon to your work, and the [command search](#commandSearch) knows other words for a command.
+- **Assemblies:** [Local Update](#localUpdateButton) shows which parts changed, and [Assembly Manual](#assemblyManualButton) makes a PDF with a picture for each step.
+- **Spark Vault, before called PDM:** [Parts List](#pdmPartsListButton), [Where Used](#pdmWhereUsedButton), [Part Versions](#pdmPartVersionsButton), [Change Orders](#pdmOrdersButton), [Branches](#pdmBranchesButton) and [Storage](#pdmStorageButton).
+- **AI programs:** you see and stop what a program does through [AI Assistant](#assistantButton), and choose the folders that it may write into.
+- **Android:** saving into the Downloads folder works, and several crashes are corrected.
 
-New in the version before: files end in `.SPARK`, `.SPARKS`, `.SPARKD` or `.SPARKP`, and old files [get the new ending](#files) when you open them.
+New in the version before: sketch sizes that [follow another one](#sketch.dimension), and command panels as [a window of their own](#panel).
 
 ## The window {#window}
 
@@ -5390,7 +5394,7 @@ Mills a body from one side with a router or a 3-axis mill.
 
 Lays flat parts on sheets and cuts them with a laser, a plasma torch or a router.
 
-Each part must be flat, with the same thickness everywhere. Clear **May turn** for material with a grain, such as plywood. **Between the parts** has to be wider than the cut.
+Each part must be flat, with the same thickness everywhere. Clear **May turn** for material with a grain, such as plywood. **Between the parts** has to be at least as wide as the cut. SPARK3D widens it when you choose a cutter that does not fit.
 
 ### Machine and tools
 

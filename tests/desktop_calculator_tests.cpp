@@ -4,7 +4,9 @@
 #include <QClipboard>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QScrollArea>
 #include <QTableWidget>
+#include <QTest>
 
 namespace {
 
@@ -82,6 +84,21 @@ TEST_F(DesktopCalculatorTest, SaysWhatIsWrongAndShowsOnlyWhatCounts) {
     window->findChild<QComboBox*>("kind")->setCurrentIndex(1);
     EXPECT_TRUE(spline->isVisibleTo(window));
     EXPECT_EQ(workspace.findChildren<QDialog*>("calculatorWindow").size(), 1);
+}
+
+TEST_F(DesktopCalculatorTest, FieldsStayInsideWithATabletsLargeText) {
+    auto* window = Open("Beam");
+    auto* list = window->findChild<QListWidget*>("calculatorList");
+    auto* area = window->findChild<QScrollArea*>("calculatorFields");
+    ASSERT_NE(area, nullptr);
+    window->setStyleSheet("* { font-size: 20px; }");
+    window->resize(980, 680);
+    window->show();
+    for (int row = 0; row < list->count(); ++row) {
+        list->setCurrentRow(row);
+        QTest::qWait(20);
+        EXPECT_LE(area->widget()->width(), area->viewport()->width()) << list->item(row)->text().toStdString();
+    }
 }
 
 } // namespace

@@ -810,6 +810,7 @@ if(TARGET spark3d::ui_phone)
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_phone_tests
         phone_tests.cpp
+        fill_screen_tests.cpp
         text_input_pause_tests.cpp
     )
     target_link_libraries(spark3d_phone_tests

@@ -16,7 +16,7 @@ Result<std::string> BuildingAnalysisAdapters::GenerateOpenSeesTcl(
     double inertiaM4) {
     std::ostringstream out;
     out << std::fixed << std::setprecision(4);
-    out << "# SPARK3D-BIM -> OpenSees 3D Frame Model\n";
+    out << "# SPARK3D -> OpenSees 3D Frame Model\n";
     out << "# Project: " << doc.ProjectName() << "\n";
     out << "model BasicBuilder -ndm 3 -ndf 6\n";
     out << "geomTransf Linear 1 0 1 0\n\n";
@@ -74,7 +74,7 @@ Result<std::string> BuildingAnalysisAdapters::GenerateEnergyPlusIdf(
     double coolingSetpointC) {
     std::ostringstream out;
     out << std::fixed << std::setprecision(3);
-    out << "! SPARK3D-BIM -> EnergyPlus IDF Starter Model\n";
+    out << "! SPARK3D -> EnergyPlus IDF Starter Model\n";
     out << "! Project: " << doc.ProjectName() << "\n\n";
     out << "Version,24.2;\n\n";
     out << "Building,\n  " << doc.ProjectName() << ", 0.0, City, 0.04, 0.4, FullExterior, 25, 6;\n\n";
@@ -106,7 +106,7 @@ Result<std::string> BuildingAnalysisAdapters::GenerateEnergyPlusIdf(
 Result<std::string> BuildingAnalysisAdapters::GenerateRadianceRad(const IfcDocument& doc) {
     std::ostringstream out;
     out << std::fixed << std::setprecision(4);
-    out << "# SPARK3D-BIM -> Radiance Daylighting Scene\n";
+    out << "# SPARK3D -> Radiance Daylighting Scene\n";
     out << "# Project: " << doc.ProjectName() << "\n\n";
     out << "void plastic mat_wall 0 0 5 0.72 0.70 0.66 0.02 0.1\n";
     out << "void plastic mat_struct 0 0 5 0.45 0.48 0.52 0.10 0.15\n";

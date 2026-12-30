@@ -284,6 +284,7 @@ QString PanelStyle(const Theme& theme) {
         QToolButton[choiceIcon="true"]:checked { background: @pressed; border-color: @accent; }
         QWidget#presetRow { background: transparent; }
         QLabel#panelMessage { color: @error; padding: 6px 10px 0 10px; }
+        QLabel#panelMessage[hint="true"] { color: @text; }
         QCheckBox { color: @text; font-size: 12px; spacing: 6px; }
         QListWidget { color: @text; background: @field; border: 1px solid @border; border-radius: 2px; font-size: 12px; }
         QListWidget::item:selected { background: @hover; color: @text; }
