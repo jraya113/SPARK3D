@@ -6,6 +6,7 @@
 #include "file_path.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "settings.hpp"
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -190,7 +191,7 @@ void DesktopWorkspace::OnSaveFeature() {
         Refuse(tr("That is the file of this part. Choose another name for the feature."));
         return;
     }
-    if (const auto written = document::SaveDocument(file.value, ToPath(path)); !written) {
+    if (const auto written = WritePickedFile(path, [&](const auto& place) { return document::SaveDocument(file.value, place); }); !written) {
         Refuse(QString::fromStdString(written.error));
         return;
     }

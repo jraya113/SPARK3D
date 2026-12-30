@@ -93,7 +93,7 @@ void DesktopWorkspace::SaveForRecovery() {
         return;
     }
     const QPointer<DesktopWorkspace> self(this);
-    recovery_->Write(recoveryKey_, StateForRecovery(), documentName_, documentPath_, [self](const QString& error) {
+    recovery_->Write(recoveryKey_, StateForRecovery(), documentName_, LastingPlaceOf(documentPath_), [self](const QString& error) {
         QMetaObject::invokeMethod(
             qApp,
             [self, error]() {
@@ -139,7 +139,7 @@ void DesktopWorkspace::OfferRecovery() {
         const auto& each = left[row];
         table->setItem(row, 0, new QTableWidgetItem(each.name));
         table->setItem(row, 1, new QTableWidgetItem(QLocale().toString(each.time, QLocale::ShortFormat)));
-        table->setItem(row, 2, new QTableWidgetItem(each.original.isEmpty() ? tr("Never saved") : each.original));
+        table->setItem(row, 2, new QTableWidgetItem(each.original.file.isEmpty() ? tr("Never saved") : ShownFile(each.original.file)));
     }
     table->resizeColumnsToContents();
     table->selectRow(0);
@@ -184,7 +184,7 @@ bool DesktopWorkspace::OpenRecovered(const RecoveredDocument& left) {
         return false;
     }
     // The old copy goes only when there is a new one.
-    recovery_->Write(recoveryKey_, StateForRecovery(), documentName_, documentPath_, {}, left);
+    recovery_->Write(recoveryKey_, StateForRecovery(), documentName_, LastingPlaceOf(documentPath_), {}, left);
     return true;
 }
 

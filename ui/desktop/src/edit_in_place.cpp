@@ -66,7 +66,7 @@ QString ProblemOfName(const QString& name, const QString& document) {
         return DesktopWorkspace::tr("A part cannot be named %1.").arg(name);
     }
     if (QFileInfo(NewPlaceIn(document, package::Kind::Part, name)).completeBaseName() != name) {
-        return DesktopWorkspace::tr("%1 already has a part %2.").arg(QFileInfo(FileWith(document)).fileName(), name);
+        return DesktopWorkspace::tr("%1 already has a part %2.").arg(QFileInfo(CorePath(FileWith(document))).fileName(), name);
     }
     return {};
 }
@@ -137,7 +137,7 @@ void DesktopWorkspace::OnCreateComponent() {
     const QString file = NewPlaceIn(documentPath_, package::Kind::Part, QString::fromStdString(f.name));
     document::DocumentState state;
     document::SetUnit(state, Unit());
-    if (const auto saved = document::SaveDocument(state, ToPath(file)); !saved) {
+    if (const auto saved = WritePickedFile(file, [&](const auto& path) { return document::SaveDocument(state, path); }); !saved) {
         Refuse(QString::fromStdString(saved.error));
         return;
     }
@@ -145,7 +145,7 @@ void DesktopWorkspace::OnCreateComponent() {
     f.component = components_.Load(f);
     f.name += ":";
     if (!Commit(f, {})) {
-        static_cast<void>(document::RemoveFromFile(f.componentFile)); // Nothing else has seen it yet.
+        static_cast<void>(FileContents(*this).Remove(file)); // Nothing else has seen it yet.
         return;
     }
     EditInPlace(session_.ListFeatures().back());
@@ -303,7 +303,7 @@ void DesktopWorkspace::OnMakePart() {
     if (material.name == activeMaterial_.name) {
         properties[document::kAppearanceColumn] = activeAppearanceId_.toStdString();
     }
-    if (const auto saved = document::SaveDocument(made.value.part, ToPath(file)); !saved) {
+    if (const auto saved = WritePickedFile(file, [&](const auto& path) { return document::SaveDocument(made.value.part, path); }); !saved) {
         Refuse(QString::fromStdString(saved.error));
         return;
     }
@@ -318,7 +318,7 @@ void DesktopWorkspace::OnMakePart() {
                                      .arg(QString::fromStdString(f.component->name));
     Select({});
     if (!Report(session_.PutComponentForBody(body, made.value.movedFeatureIds, f), done)) {
-        static_cast<void>(document::RemoveFromFile(f.componentFile));
+        static_cast<void>(FileContents(*this).Remove(file));
     }
 }
 

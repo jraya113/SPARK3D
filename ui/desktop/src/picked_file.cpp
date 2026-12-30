@@ -1,4 +1,5 @@
 #include "picked_file.hpp"
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/sha256.hpp"
 #include "spark3d/ui/files/picked_address.hpp"
@@ -11,6 +12,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
+#include <algorithm>
 #include <map>
 #include <set>
 
@@ -34,22 +36,43 @@ QString PathFor(const QTemporaryDir& folder, const QString& file) {
     return folder.isValid() ? folder.filePath(shown) : QDir::tempPath() + QStringLiteral("/no folder/") + shown;
 }
 
-/// The place for the copy of a file of SPARK3D, always the same one while the program runs. An assembly names the parts
-/// inside its own file by that place, so saving has to use the same one as opening. Empty for all other files.
+/// The picked file for each copy that the core works on.
+std::map<QString, QString>& PickedFiles() {
+    static std::map<QString, QString> files;
+    return files;
+}
+
+/// Copies of files that are removed again when the program closes.
+struct KeptFolders {
+    std::set<QString> all;
+    ~KeptFolders() {
+        for (const QString& each : all) {
+            QDir(each).removeRecursively();
+        }
+    }
+};
+
+/// The place for the copy of a file of SPARK3D, always the same one. An assembly names the parts inside its own file by
+/// that place, so saving has to use the same one as opening, and so has the next start after a crash. Empty for all other files.
 QString KeptPathFor(const QString& file) {
     const QString name = NameWithEnding(file);
     if (package::OwnFileOf(name.toStdString()) == package::OwnFile::None) {
         return {};
     }
-    static std::map<QString, QTemporaryDir> places; // One in all, but tests move the place for temporary files.
-    const QString place = TemporaryPlace();
-    const auto all = places.try_emplace(place, place).first;
-    if (!all->second.isValid()) {
-        places.erase(all); // It may work the next time.
+    static KeptFolders folders;
+    const QString folder = QDir::tempPath() + QStringLiteral("/spark3d-open/") + QString::fromStdString(package::Sha256(file.toStdString()));
+    if (!QDir().mkpath(folder)) {
         return {};
     }
-    const QString folder = all->second.filePath(QString::fromStdString(package::Sha256(file.toStdString())));
-    return QDir().mkpath(folder) ? folder + QLatin1Char('/') + name : QString();
+    folders.all.insert(folder);
+    const QString path = folder + QLatin1Char('/') + name;
+    PickedFiles()[path] = file;
+    return path;
+}
+
+/// Brings a copy back that the tablet cleared away. Gives why that is not possible, or nothing.
+QString Restore(const QString& kept) {
+    return QFileInfo::exists(kept) ? QString() : PickedFile(PickedOf(kept), false).Error();
 }
 
 QString NoFolder(const QString& file, const QTemporaryDir& folder) {
@@ -86,11 +109,15 @@ std::set<QString>& HalfWritten() {
 }
 
 /// Saving one document of a file keeps the others, so they have to be in the copy. Gives why they cannot be read, or nothing.
-QString BringOthers(const QString& file, const QString& path) {
+/// With `staysOpen`, the copy holds an open document, so it is not replaced by an empty file.
+QString BringOthers(const QString& file, const QString& path, bool staysOpen) {
     if (HalfWritten().contains(file) && QFileInfo::exists(path)) {
         return {};
     }
     if (!IsFileAddress(file) && !QFileInfo::exists(file)) {
+        if (staysOpen) {
+            return Restore(path);
+        }
         QFile::remove(path);
         return {};
     }
@@ -104,23 +131,87 @@ QString BringOthers(const QString& file, const QString& path) {
             .arg(picked::NameOf(file), reason);
     }
     fresh.close();
-    QFile::remove(path);
     if (fresh.size() == 0) { // Android makes an empty file for a new name.
         fresh.remove();
+        if (!staysOpen) {
+            QFile::remove(path);
+        }
         return {};
     }
+    QFile::remove(path);
     return fresh.rename(path) ? QString() : fresh.errorString();
+}
+
+/// Brings the copy back to the picked file after it changed.
+kernel::Result<bool> BringBack(const QString& path, const QString& file) {
+    QFile copy(path);
+    picked::File target(file);
+    if (!CopyContents(copy, target)) {
+        HalfWritten().insert(file);
+        const QString reason = QCoreApplication::translate("PickedFile", "%1 could not be written completely. %2")
+                                   .arg(picked::NameOf(file), target.errorString());
+        return kernel::Result<bool>::Failure(reason.toStdString());
+    }
+    HalfWritten().erase(file);
+    return kernel::Result<bool>::Success(true);
+}
+
+bool& IsLikeOnATablet() {
+    static bool is = !kCoreCanOpenPickedFiles;
+    return is;
 }
 
 } // namespace
 
-bool CoreCanOpen([[maybe_unused]] const QString& file) {
-#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
+void HandleFilesAsOnATablet(bool on) {
+    IsLikeOnATablet() = on;
+}
+
+bool CoreCanOpen(const QString& file) {
+    if (!IsLikeOnATablet()) {
+        return true;
+    }
     const QString own = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     return !own.isEmpty() && QDir::cleanPath(file).startsWith(QDir::cleanPath(own) + QLatin1Char('/'));
-#else
-    return true;
-#endif
+}
+
+QString PickedOf(const QString& document) {
+    if (IsFileAddress(document) || CoreCanOpen(document)) {
+        return {};
+    }
+    const auto found = PickedFiles().find(QString::fromStdU16String(package::FileOf(ToPath(document)).generic_u16string()));
+    return found == PickedFiles().end() ? QString() : found->second;
+}
+
+QString CorePath(const QString& document) {
+    if (document.isEmpty() || CoreCanOpen(document)) {
+        return document;
+    }
+    const auto& files = PickedFiles();
+    const auto found = std::find_if(files.begin(), files.end(), [&](const auto& each) { return each.second == document; });
+    if (found == files.end()) {
+        return document;
+    }
+    const QString kept = found->first;
+    static_cast<void>(Restore(kept)); // Without it, the same message comes when the document is saved.
+    return kept;
+}
+
+LastingPlace LastingPlaceOf(const QString& document) {
+    const QString picked = PickedOf(document);
+    return picked.isEmpty() ? LastingPlace{document, {}} : LastingPlace{picked, QString::fromStdString(package::PlaceOf(ToPath(document)).inside)};
+}
+
+QString PlaceNow(const LastingPlace& place) {
+    if (place.file.isEmpty() || CoreCanOpen(place.file)) {
+        return place.file;
+    }
+    const PickedFile picked(place.file, false); // Its links lead to the copy too.
+    if (place.inside.isEmpty()) {
+        return place.file;
+    }
+    return picked.Error().isEmpty() ? QString::fromStdU16String(package::AddressOf({ToPath(picked.ReadablePath()), place.inside.toStdString()}).generic_u16string())
+                                    : QString();
 }
 
 bool IsFileAddress(const QString& file) {
@@ -128,6 +219,9 @@ bool IsFileAddress(const QString& file) {
 }
 
 QString ShownFile(const QString& file) {
+    if (!PickedOf(file).isEmpty()) {
+        return QFileInfo(file).fileName(); // Nobody knows the place of the copy.
+    }
     // Android looks the name up, because the address does not always hold it.
     const QString name = IsFileAddress(file) ? picked::NameOf(file) : QString();
     return name.isEmpty() ? file : name;
@@ -140,6 +234,11 @@ QString NameWithEnding(const QString& file) {
 PickedFile::PickedFile(const QString& file, bool direct) {
     if (direct) {
         path_ = file;
+        return;
+    }
+    if (!PickedOf(file).isEmpty()) { // A document in a file that is open
+        path_ = file;
+        error_ = Restore(QString::fromStdU16String(package::FileOf(ToPath(file)).generic_u16string()));
         return;
     }
     path_ = KeptPathFor(file);
@@ -163,7 +262,7 @@ PickedFile::PickedFile(const QString& file, bool direct) {
 
 kernel::Result<QString> FileToLink(const QString& file, bool direct) {
     using Out = kernel::Result<QString>;
-    if (direct) {
+    if (direct || !PickedOf(file).isEmpty()) {
         return Out::Success(file);
     }
     const PickedFile picked(file, false);
@@ -193,6 +292,14 @@ kernel::Result<bool> WritePickedFile(
     if (direct) {
         return write(ToPath(file));
     }
+    if (const QString picked = PickedOf(file); !picked.isEmpty()) {
+        const QString kept = QString::fromStdU16String(package::FileOf(ToPath(file)).generic_u16string());
+        if (const QString problem = BringOthers(picked, kept, true); !problem.isEmpty()) {
+            return kernel::Result<bool>::Failure(problem.toStdString());
+        }
+        const auto written = write(ToPath(file));
+        return written ? BringBack(kept, picked) : written;
+    }
     const QTemporaryDir folder(TemporaryPlace());
     if (!folder.isValid()) {
         return kernel::Result<bool>::Failure(NoFolder(file, folder).toStdString());
@@ -200,24 +307,12 @@ kernel::Result<bool> WritePickedFile(
     const QString kept = KeptPathFor(file);
     const QString path = kept.isEmpty() ? PathFor(folder, file) : kept;
     if (package::OwnFileOf(path.toStdString()) == package::OwnFile::Any) {
-        if (const QString problem = BringOthers(file, path); !problem.isEmpty()) {
+        if (const QString problem = BringOthers(file, path, false); !problem.isEmpty()) {
             return kernel::Result<bool>::Failure(problem.toStdString());
         }
     }
-    auto written = write(ToPath(path));
-    if (!written) {
-        return written;
-    }
-    QFile copy(path);
-    picked::File target(file);
-    if (!CopyContents(copy, target)) {
-        HalfWritten().insert(file);
-        const QString reason = QCoreApplication::translate("PickedFile", "%1 could not be written completely. %2")
-                                   .arg(picked::NameOf(file), target.errorString());
-        return kernel::Result<bool>::Failure(reason.toStdString());
-    }
-    HalfWritten().erase(file);
-    return written;
+    const auto written = write(ToPath(path));
+    return written ? BringBack(path, file) : written;
 }
 
 kernel::Result<bool> WritePickedFile(

@@ -12,10 +12,10 @@ namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::FileContents::TakeRevision() const {
     auto& w = workspace_;
-    if (w.documentPath_.isEmpty() || IsFileAddress(w.documentPath_) || w.drawingFile_ || w.presentation_) {
+    if (w.documentPath_.isEmpty() || IsFileAddress(CorePath(w.documentPath_)) || w.drawingFile_ || w.presentation_) {
         return;
     }
-    const auto revision = package::RevisionOfReleased(ToPath(w.documentPath_));
+    const auto revision = package::RevisionOfReleased(ToPath(CorePath(w.documentPath_)));
     auto properties = document::ParseProjectProperties(w.session_.Record(document::kProjectRecord));
     if (revision.empty() || properties.revision == revision) {
         return;
@@ -46,8 +46,12 @@ QString DesktopWorkspace::FileContents::Release(QWidget* parent, const document:
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes) {
         return {};
     }
-    if (const auto problem = package::Release(ToPath(file)); !problem.empty()) {
-        return QString::fromStdString(problem);
+    const auto released = WritePickedFile(file, [](const std::filesystem::path& path) {
+        const auto problem = package::Release(path);
+        return problem.empty() ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(problem);
+    });
+    if (!released) {
+        return QString::fromStdString(released.error);
     }
     for (const auto& path : OpenIn(file, false)) {
         workspace_.WithDocument(workspace_.DocumentAt(path), [this]() {

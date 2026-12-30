@@ -1,5 +1,8 @@
 #pragma once
 
+#include "file_path.hpp"
+#include "picked_file.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/file_contents.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -7,7 +10,11 @@
 #include <QString>
 #include <QStringList>
 
+#include <filesystem>
+#include <functional>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -48,6 +55,19 @@ public:
     [[nodiscard]] bool UpdateOwn() const;
     /// Gives the shown document the revision that its file worked out when it was saved, see file_revisions.cpp.
     void TakeRevision() const;
+
+    /// Lets a function of the core change a file, or a document inside a file. Also works for a file that only Qt can open.
+    template <typename T>
+    [[nodiscard]] static kernel::Result<T> Change(const QString& file, const std::function<kernel::Result<T>(const std::string& path)>& change) {
+        kernel::Result<T> done;
+        const auto written = WritePickedFile(file, [&](const std::filesystem::path& path) {
+            done = change(document::ComponentFileName(path));
+            return done ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(done.error);
+        });
+        return written ? std::move(done) : kernel::Result<T>::Failure(written.error);
+    }
+    /// Takes a document out of its file.
+    static kernel::Result<bool> Remove(const QString& document) { return Change<bool>(document, &document::RemoveFromFile); }
 
 private:
     /// The addresses of the open documents of this file, also of the shown one

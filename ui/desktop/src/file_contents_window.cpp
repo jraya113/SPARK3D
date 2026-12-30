@@ -142,11 +142,7 @@ void DesktopWorkspace::FileContents::Show() {
         w.Refuse(tr("Save the document first. Its file can then hold parts, assemblies, drawings and presentations."));
         return;
     }
-    if (IsFileAddress(w.documentPath_)) {
-        w.Refuse(tr("Android opened only this document of the file. Save it in SPARK3D's own folder to see the others."));
-        return;
-    }
-    const QString file = FileWith(w.documentPath_);
+    const QString file = CorePath(FileWith(w.documentPath_)); // The addresses in the list are in the copy too.
     QDialog dialog(&w);
     dialog.setObjectName(QStringLiteral("fileContentsWindow"));
     dialog.setWindowTitle(tr("Contents of %1").arg(QFileInfo(file).fileName()));
@@ -238,7 +234,7 @@ QString DesktopWorkspace::FileContents::Rename(QWidget* parent, const ContainedD
     if (const QString problem = Prepare(parent, Q(chosen.file)); !problem.isEmpty()) {
         return problem;
     }
-    const auto renamed = document::RenameInFile(chosen.file, name->toStdString());
+    const auto renamed = Change<std::string>(Q(chosen.file), [&](const std::string& path) { return document::RenameInFile(path, name->toStdString()); });
     if (!renamed) {
         return Q(renamed.error);
     }
@@ -261,7 +257,7 @@ QString DesktopWorkspace::FileContents::Delete(QWidget* parent, const ContainedD
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return {};
     }
-    const auto removed = document::RemoveFromFile(chosen.file);
+    const auto removed = Remove(Q(chosen.file));
     return removed ? QString() : Q(removed.error) + QLatin1Char('.');
 }
 
@@ -277,7 +273,7 @@ QString DesktopWorkspace::FileContents::SaveOwn(QWidget* parent, const Contained
                       : chosen.kind == package::Kind::Presentation ? OwnFile::Presentation
                       : chosen.kind == package::Kind::Assembly     ? OwnFile::Assembly
                                                                    : OwnFile::Part;
-    const QString file = AskWhereToSave(parent, tr("Own File"), FolderWith(Q(chosen.file)) + QLatin1Char('/') + Q(chosen.name) + EndingOfNew(), kind);
+    const QString file = AskWhereToSave(parent, tr("Own File"), FolderToSuggest(Q(chosen.file)) + Q(chosen.name) + EndingOfNew(), kind);
     if (file.isEmpty()) {
         return {};
     }
@@ -288,7 +284,7 @@ QString DesktopWorkspace::FileContents::SaveOwn(QWidget* parent, const Contained
         return {};
     }
     bool moves = false;
-    if (!chosen.usedBy.empty()) {
+    if (!chosen.usedBy.empty() && CoreCanOpen(file)) { // On a tablet, the others could not read it where it is.
         QMessageBox box(QMessageBox::Question, tr("Own File"), tr("Should this file use %1 from now on?").arg(QFileInfo(file).fileName()),
                         QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, parent);
         box.setObjectName(QStringLiteral("useOwnFile"));
@@ -300,21 +296,22 @@ QString DesktopWorkspace::FileContents::SaveOwn(QWidget* parent, const Contained
         }
         moves = answer == QMessageBox::Yes;
     }
-    const auto done = moves ? document::MoveOut(chosen.file, FileName(file)) : document::CopyOut(chosen.file, FileName(file));
+    const auto done = moves ? Change<document::CopiedDocuments>(Q(chosen.file), [&](const std::string& path) { return document::MoveOut(path, FileName(file)); })
+                            : Change<document::CopiedDocuments>(file, [&](const std::string& path) { return document::CopyOut(chosen.file, path); });
     if (!done) {
         return Q(done.error);
     }
     if (moves) {
         workspace_.MoveOpenFile(Q(chosen.file), Q(FileName(file)));
     }
-    return tr("Saved %1.").arg(QFileInfo(file).fileName());
+    return tr("Saved %1.").arg(NameWithEnding(file));
 }
 
 QString DesktopWorkspace::FileContents::TakeIn(const QString& file) const {
     if (const QString problem = Prepare(&workspace_, file); !problem.isEmpty()) {
         return problem;
     }
-    const auto packed = document::PackLinks(FileName(file));
+    const auto packed = Change<document::CopiedDocuments>(file, [](const std::string& path) { return document::PackLinks(path); });
     if (!packed) {
         return Q(packed.error);
     }

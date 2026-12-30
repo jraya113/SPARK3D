@@ -758,9 +758,10 @@ void DesktopWorkspace::MoveOpenFile(const QString& from, const QString& to) {
     const QString old = QDir::cleanPath(from);
     const auto all = documents_;
     for (const auto& document : all) {
-        const QString path = QDir::cleanPath(document == shown_ ? documentPath_ : document->path);
+        const bool isShown = document == shown_;
+        const QString path = QDir::cleanPath(isShown ? documentPath_ : document->path);
         const bool isMoved = path == old || path.startsWith(old + QLatin1Char('/'));
-        if (!isMoved && FileWith(path) != FileWith(old)) {
+        if (!isMoved && !IsSameFile(isShown ? documentPath_ : document->path, from)) {
             continue; // Only documents of the same file can have links that nobody has changed yet.
         }
         WithDocument(document, [&]() {
@@ -775,7 +776,8 @@ void DesktopWorkspace::MoveOpenFile(const QString& from, const QString& to) {
     }
 }
 
-bool DesktopWorkspace::OpenInTab(const QString& file) {
+bool DesktopWorkspace::OpenInTab(const QString& address) {
+    const QString file = IsInsideFile(address) ? address : LastingPlaceOf(address).file;
     if (const auto open = byTouch_ ? nullptr : DocumentAt(file)) {
         const bool shown = ShowDocument(open);
         if (shown) {

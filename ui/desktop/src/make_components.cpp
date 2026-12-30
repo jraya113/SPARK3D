@@ -6,6 +6,7 @@
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "part_files.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -53,7 +54,7 @@ void DesktopWorkspace::OnMakeComponents() {
     if ((documentPath_.isEmpty() || IsModified()) && !OnSave()) {
         return;
     }
-    const auto source = components_.Load(document::ComponentFileName(ToPath(documentPath_)));
+    const auto source = components_.Load(CoreName(documentPath_));
     if (!document::IsUsable(*source)) {
         Refuse(QString::fromStdString(source->error));
         return;
@@ -136,7 +137,7 @@ void DesktopWorkspace::OnMakeComponents() {
             return state.error;
         }
         const QString file = NewPlaceIn(documentPath_, document::KindOf(state.value), name);
-        if (const auto saved = document::SaveDocument(state.value, ToPath(file)); !saved) {
+        if (const auto saved = WritePickedFile(file, [&](const auto& path) { return document::SaveDocument(state.value, path); }); !saved) {
             return saved.error;
         }
         written << file;
@@ -171,7 +172,7 @@ void DesktopWorkspace::OnMakeComponents() {
     QGuiApplication::restoreOverrideCursor();
     if (!error.empty()) {
         while (!written.isEmpty()) { // None of them was there before. The assembly goes first, because it uses the others.
-            static_cast<void>(document::RemoveFromFile(document::ComponentFileName(ToPath(written.takeLast()))));
+            static_cast<void>(FileContents(*this).Remove(written.takeLast()));
         }
         Refuse(QString::fromStdString(error));
         return;

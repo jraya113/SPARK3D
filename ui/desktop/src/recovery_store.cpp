@@ -61,7 +61,7 @@ QString RecoveryStore::UsualFolder() {
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/recovery");
 }
 
-void RecoveryStore::Write(const QString& key, document::DocumentState state, const QString& name, const QString& original,
+void RecoveryStore::Write(const QString& key, document::DocumentState state, const QString& name, const LastingPlace& original,
                           std::function<void(const QString&)> done, const RecoveredDocument& replaced) {
     if (!lock_) {
         const QString own = folder_ + QLatin1Char('/') + QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -77,7 +77,8 @@ void RecoveryStore::Write(const QString& key, document::DocumentState state, con
         lock_ = std::move(lock);
     }
     const QJsonObject note{{QStringLiteral("name"), name},
-                           {QStringLiteral("original"), original},
+                           {QStringLiteral("original"), original.file},
+                           {QStringLiteral("inside"), original.inside},
                            {QStringLiteral("time"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
     const QString file = own_ + QLatin1Char('/') + key + QLatin1String(kDocument);
     auto shared = std::make_shared<const document::DocumentState>(std::move(state));
@@ -133,7 +134,7 @@ QList<RecoveredDocument> RecoveryStore::Left() {
             const auto note = QJsonDocument::fromJson(file.readAll()).object();
             const QString name = note.value(QStringLiteral("name")).toString();
             out.push_back({copy.absoluteFilePath(), name.isEmpty() ? copy.completeBaseName() : name,
-                           note.value(QStringLiteral("original")).toString(),
+                           {note.value(QStringLiteral("original")).toString(), note.value(QStringLiteral("inside")).toString()},
                            QDateTime::fromString(note.value(QStringLiteral("time")).toString(), Qt::ISODate).toLocalTime()});
             isEmpty = false;
         }
