@@ -224,8 +224,8 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
         const bool isOther = type.IsChosen() && type.Id() != oldType;
         const bool isLayered = bim::HasLayers(old->type);
         panel.SetShown(material, !isOther);
-        for (const char* name : {"width", isLayered ? "sizeZ" : "height", isLayered ? "sizeZ" : "sizeX", isLayered ? "sizeZ" : "sizeY"}) {
-            if (auto* box = panel.findChild<ValueBox*>(QString::fromLatin1(name))) {
+        for (const char* field : {"width", isLayered ? "sizeZ" : "height", isLayered ? "sizeZ" : "sizeX", isLayered ? "sizeZ" : "sizeY"}) {
+            if (auto* box = panel.findChild<ValueBox*>(QString::fromLatin1(field))) {
                 panel.SetShown(box, !isOther);
             }
         }
