@@ -157,6 +157,21 @@ TEST(BuildingTypesTest, NewPartsDoNotGetATypeThatWasChanged) {
     EXPECT_NEAR(building.FindFamilyType(made.familyTypeId)->defaultWidthOrThicknessM, 0.2, 1e-12);
 }
 
+TEST(BuildingTypesTest, PartsChangedByHandGetAPlainType) {
+    auto building = Box();
+    const auto type = Cavity();
+    ASSERT_TRUE(StoreType(building, type));
+    ASSERT_TRUE(ApplyType(building, {"WALL_1", "WALL_2"}, type.typeId));
+    auto form = *building.FindElement("WALL_1")->form;
+    form.width = 0.25;
+    ASSERT_TRUE(ChangeForm(building, "WALL_1", form));
+    FitTypes(building, {"WALL_1", "WALL_2"});
+    const auto now = *building.FindFamilyType(building.FindElement("WALL_1")->familyTypeId);
+    EXPECT_TRUE(now.layers.empty());
+    EXPECT_NEAR(now.defaultWidthOrThicknessM, 0.25, 1e-12);
+    EXPECT_EQ(building.FindElement("WALL_2")->familyTypeId, type.typeId);
+}
+
 TEST(BuildingTypesTest, LayersComeBackFromAFile) {
     auto building = Box();
     const auto type = Cavity();

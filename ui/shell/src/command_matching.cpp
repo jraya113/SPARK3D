@@ -107,6 +107,7 @@ constexpr OtherWords kOtherWords[] = {
     {"Beam", "bim building girder joist"},
     {"Stair", "bim building steps stairs"},
     {"Duct or Pipe", "bim building hvac ventilation plumbing mep"},
+    {"Types of Building Parts", "bim building layers wall type family material"},
     {"Edit Part of Building", "bim building change wall"},
     {"Copy Part of Building", "bim building duplicate wall level"},
     {"Delete Part of Building", "bim building remove wall"},

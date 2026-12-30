@@ -37,6 +37,10 @@ Result<bool> ApplyType(IfcDocument& building, const std::vector<std::string>& id
 /// Adds the type, or changes it and all its parts. When a part cannot follow, nothing changes.
 Result<bool> StoreType(IfcDocument& building, const IfcFamilyType& type);
 
+/// After the material or a size of parts was changed by hand: gives each one that no longer fits its type the plain type
+/// for what it is now, such as "Wall 200 mm, Brick".
+void FitTypes(IfcDocument& building, const std::vector<std::string>& ids);
+
 /// Fails while parts have this type.
 Result<bool> RemoveType(IfcDocument& building, const std::string& typeId);
 

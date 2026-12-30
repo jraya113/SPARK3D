@@ -5555,6 +5555,8 @@ Cuts an opening into a wall and puts a door or a window into it, where you click
 
 Adds a floor, a flat roof or a room: a rectangle between two corners, an outline with any number of corners, or the outline of a sketch. A closed outline inside another one becomes a hole. Rooms are not solid. They are used for the list of rooms and for checks.
 
+**Room between walls** needs only one click inside the room. It finds the walls around that place and follows them when they move. [Check](#checkBuildingButton) lists rooms whose walls leave a gap.
+
 #### Columns {#columnButton bim.column icon=building-column}
 
 Adds one column or a grid of them, or footings.
@@ -5571,13 +5573,23 @@ Adds a straight stair from one level to another.
 
 Adds a duct or a pipe between two points at a height above the level.
 
+#### Types {#buildingTypesButton bim.types icon=building-types}
+
+Adds a type or changes one. All parts of a type change with it, also in the lists. The panels for walls, floors, roofs, doors, windows, columns, beams and ducts offer the types under **Type**.
+
+- Walls, floors and roofs have **layers**, each with a material and a thickness. For a wall, the first layer is on its left, seen from its start. For a floor or a roof, it is on top. The panel shows the thickness and the thermal resistance of all layers together.
+- The material fields find the names of the [materials library](#materialsButton) while you type. The weight and the thermal resistance come from there.
+- Other parts have a width and a height.
+
+Parts added by size get a plain type by themselves, such as "200 mm, Masonry". A part whose size or material you change with **Edit Part** gets the plain type for it, and the other parts of its old type stay as they are.
+
 ### Change parts {#building-change}
 
 #### Edit Part {#editBuildingPartButton bim.edit icon=edit-feature}
 
-Changes the place, the size, the name and the material of the selected part. For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall.
+Changes the type, the place, the size, the name and the material of the selected part. For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall.
 
-When several parts are selected, it changes what they have in common: material, phase, and the thickness and height of walls.
+When several parts are selected, it changes what they have in common: type, material, phase, and the thickness and height of walls.
 
 #### Move or Turn {#moveBuildingPartButton bim.move icon=building-move}
 
@@ -5607,7 +5619,7 @@ Lists ducts and pipes that run through walls, floors, beams and other parts. **L
 
 #### Schedules {#schedulesButton bim.schedules icon=building-schedules}
 
-Lists the material with its volume, the doors and windows, or the rooms with their area.
+Lists the parts by material with their volume, the doors and windows, the rooms with their area, the materials with weight and carbon footprint, or the types. In the list of materials, each layer counts for its own material.
 
 #### Check {#checkBuildingButton bim.check icon=building-check}
 

@@ -510,6 +510,7 @@
         <file>svg/building-duct.svg</file>
         <file>svg/building-move.svg</file>
         <file>svg/building-plan.svg</file>
+        <file>svg/building-types.svg</file>
         <file>svg/building-show.svg</file>
         <file>svg/building-collisions.svg</file>
         <file>svg/building-schedules.svg</file>

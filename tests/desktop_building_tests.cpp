@@ -83,7 +83,9 @@ TEST_F(DesktopBuildingTest, TheTabComesWithTheFirstBuilding) {
     Start();
     ASSERT_EQ(Building().Levels().size(), 2U) << status;
     EXPECT_NEAR(Building().Levels()[1].elevationMeters, 3.0, 1e-9);
-    EXPECT_EQ(Tree().topLevelItemCount(), 2);
+    ASSERT_EQ(Tree().topLevelItemCount(), 3);
+    EXPECT_FALSE(Tree().topLevelItem(1)->isHidden());
+    EXPECT_TRUE(Tree().topLevelItem(2)->isHidden()) << "for parts without a level";
     ASSERT_TRUE(session.Undo().ok);
     workspace.RefreshFromDocument();
     EXPECT_TRUE(session.Record(spark3d::bim::kBuildingRecord).empty()) << "one step";
@@ -207,7 +209,7 @@ TEST_F(DesktopBuildingTest, AChangeInALargeBuildingIsQuick) {
         work();
         return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     };
-    const double read = seconds([&]() { workspace.RefreshFromDocument(); });
+    const double read = seconds([&]() { Controller().Refresh(); });
     ASSERT_EQ(Tree().topLevelItem(3)->childCount(), 1000) << status;
     Controller().Select("P5000");
     ClickAndAccept(QStringLiteral("editBuildingPartButton"), {{"height", 2500}}); // The first change writes the whole building.
@@ -218,7 +220,7 @@ TEST_F(DesktopBuildingTest, AChangeInALargeBuildingIsQuick) {
     EXPECT_EQ(Building().Elements().size(), 19999U);
     const double undo = seconds([&]() {
         session.Undo();
-        workspace.RefreshFromDocument();
+        Controller().Refresh();
     });
     EXPECT_EQ(Tree().topLevelItem(5)->childCount(), 1000);
     std::cout << "[ TIME ] read " << read << " s, change " << change << " s, undo " << undo << " s\n";

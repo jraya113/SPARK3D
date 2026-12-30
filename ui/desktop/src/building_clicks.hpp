@@ -54,6 +54,8 @@ public:
 
     [[nodiscard]] bool HasView() const { return view_ != nullptr; }
     void SetOn(bool on);
+    /// Starts again with another kind of click.
+    void SetKind(Kind kind);
     [[nodiscard]] bool IsOn() const { return isOn_; }
     /// What the clicks can meet. The lines so far go to the height of the level.
     void SetBuilding(const bim::IfcDocument& building, const std::string& level);

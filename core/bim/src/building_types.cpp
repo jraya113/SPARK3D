@@ -1,5 +1,6 @@
 #include "spark3d/bim/building_types.hpp"
 
+#include "default_types.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/materials/material_library.hpp"
 
@@ -247,6 +248,49 @@ Result<bool> StoreType(IfcDocument& building, const IfcFamilyType& type) {
         building = std::move(trial);
     }
     return done;
+}
+
+namespace {
+
+/// Its width or thickness, and its height or depth, as types name them. Nothing when it has no such sizes.
+std::optional<std::pair<double, double>> SizesOf(const IfcElement& part) {
+    const auto form = HasTypeSizes(part.type) ? FormOf(part) : std::nullopt;
+    if (!form) {
+        return std::nullopt;
+    }
+    if (part.type == IfcElementType::Slab || part.type == IfcElementType::Roof) {
+        return std::pair{form->height, form->height};
+    }
+    if (!form->line.empty()) {
+        const bool isOpening = part.type == IfcElementType::Door || part.type == IfcElementType::Window;
+        const double length = std::hypot(form->line.back().x - form->line.front().x, form->line.back().y - form->line.front().y);
+        return std::pair{isOpening ? length : form->width, form->height};
+    }
+    return std::pair{part.bounds.SizeX(), part.bounds.SizeY()};
+}
+
+} // namespace
+
+void FitTypes(IfcDocument& building, const std::vector<std::string>& ids) {
+    constexpr double kNear = 5e-4;
+    for (const auto& id : ids) {
+        auto part = building.FindElement(id);
+        const auto type = part ? building.FindFamilyType(part->familyTypeId) : std::nullopt;
+        const auto sizes = type ? SizesOf(*part) : std::nullopt;
+        if (!sizes) {
+            continue;
+        }
+        const bool fits = std::abs(sizes->first - type->defaultWidthOrThicknessM) < kNear &&
+                          (HasLayers(part->type) || std::abs(sizes->second - type->defaultHeightOrDepthM) < kNear) && part->materialName == type->materialName;
+        if (fits) {
+            continue;
+        }
+        part->familyTypeId = TypeFor(building, part->type, part->materialName, sizes->first, sizes->second);
+        const auto own = *building.FindFamilyType(part->familyTypeId);
+        part->properties["Family"] = own.familyName;
+        part->properties["TypeName"] = own.typeName;
+        building.UpdateElement(*part);
+    }
 }
 
 Result<bool> RemoveType(IfcDocument& building, const std::string& typeId) {

@@ -80,6 +80,19 @@ void BuildingClicks::SetOn(bool on) {
     }
 }
 
+void BuildingClicks::SetKind(Kind kind) {
+    if (kind != kind_) {
+        kind_ = kind;
+        lines_.clear();
+        walls_.clear();
+        isOpen_ = false;
+        if (isOn_) {
+            Show(std::nullopt);
+        }
+        emit Changed();
+    }
+}
+
 void BuildingClicks::SetBuilding(const bim::IfcDocument& building, const std::string& level) {
     building_ = building;
     level_ = level;

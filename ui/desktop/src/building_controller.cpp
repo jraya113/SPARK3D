@@ -87,7 +87,8 @@ void BuildingController::BuildTab() {
                MakeSmallButtons(&workspace_, {item("columnButton", tr("Columns"), "bim.column", tr("Adds columns or footings, one or a grid of them")),
                                               item("buildingBeamButton", tr("Beam"), "bim.beam", tr("Adds a beam between two points")),
                                               item("stairButton", tr("Stair"), "bim.stair", tr("Adds a straight stair between two levels"))}),
-               large("ductButton", tr("Duct or\nPipe"), "bim.duct", tr("Adds a duct or a pipe between two points"))}},
+               large("ductButton", tr("Duct or\nPipe"), "bim.duct", tr("Adds a duct or a pipe between two points")),
+               large("buildingTypesButton", tr("Types"), "bim.types", tr("Layers and sizes that many walls, floors, doors or other parts have in common"))}},
              {tr("Change"),
               {large("moveBuildingPartButton", tr("Move or\nTurn"), "bim.move", tr("Moves or turns the selected parts. They can also be dragged in the view")),
                MakeSmallButtons(&workspace_, {item("editBuildingPartButton", tr("Edit Part"), "bim.edit", tr("Changes the selected parts or the selected level of the building")),
@@ -315,7 +316,7 @@ void BuildingController::Run(const std::string& id) {
         {"bim.move", &BuildingController::Move},           {"bim.plan", &BuildingController::ShowPlan},
         {"bim.show", &BuildingController::ShowWhat},       {"bim.collisions", &BuildingController::ShowCollisions},
         {"bim.check", &BuildingController::ShowChecks},    {"bim.schedules", &BuildingController::ShowSchedules},
-        {"bim.stress", &BuildingController::CalculateStress}};
+        {"bim.stress", &BuildingController::CalculateStress}, {"bim.types", &BuildingController::EditTypes}};
     if (const auto command = kCommands.find(id); command != kCommands.end()) {
         (this->*command->second)();
     } else {

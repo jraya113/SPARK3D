@@ -499,6 +499,8 @@ if(TARGET spark3d::bim_engines)
         src/building_panel.cpp
         src/building_panel.hpp
         src/building_part_forms.cpp
+        src/building_type_fields.hpp
+        src/building_type_forms.cpp
         src/building_picture.cpp
         src/building_picture.hpp
         src/building_record.cpp

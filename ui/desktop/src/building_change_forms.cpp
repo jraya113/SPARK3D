@@ -3,6 +3,8 @@
 
 #include "building_clicks.hpp"
 #include "building_fields.hpp"
+#include "building_type_fields.hpp"
+#include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
@@ -176,7 +178,11 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     ParameterDialog panel(QString::fromStdString(old->name), host_.window);
     Prepare(panel);
     auto* name = panel.AddText(QStringLiteral("partName"), Tr("Name:"), QString::fromStdString(old->name));
-    auto* material = panel.AddText(QStringLiteral("material"), Tr("Material:"), QString::fromStdString(old->materialName));
+    TypeFields type(panel, building, Tr("By size and material"));
+    type.SetKind(old->type);
+    type.Select(old->familyTypeId);
+    const std::string oldType = type.Id();
+    auto* material = AddMaterial(panel, QStringLiteral("material"), Tr("Material:"), QString::fromStdString(old->materialName));
     auto* phase = panel.AddChoice(QStringLiteral("phase"), Tr("Phase:"), {Tr("Existing"), Tr("New"), Tr("Demolished")});
     phase->setCurrentIndex(static_cast<int>(old->phase));
     const auto change = SizeFields(panel, building, *old);
@@ -184,6 +190,17 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     if (TakesOpenings(*old)) {
         top.emplace(panel, building, *old);
     }
+    const auto show = [&]() { // Another type brings its own sizes.
+        const bool isOther = type.IsChosen() && type.Id() != oldType;
+        const bool isLayered = bim::HasLayers(old->type);
+        panel.SetShown(material, !isOther);
+        for (const char* name : {"width", isLayered ? "sizeZ" : "height", isLayered ? "sizeZ" : "sizeX", isLayered ? "sizeZ" : "sizeY"}) {
+            if (auto* box = panel.findChild<ValueBox*>(QString::fromLatin1(name))) {
+                panel.SetShown(box, !isOther);
+            }
+        }
+    };
+    QObject::connect(type.Box(), &QComboBox::currentIndexChanged, &panel, show);
     panel.SetHint(Tr("%1, %2 m³").arg(Tr(bim::KindName(old->type))).arg(bim::SolidVolume(*old), 0, 'f', 3));
     std::string same;
     return Run(panel, building, same, [&](IfcDocument& made) {
@@ -198,14 +215,29 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
         part.materialName = TextOf(material);
         part.phase = static_cast<bim::BimPhase>(phase->currentIndex());
         made.UpdateElement(part);
-        return top ? top->Apply(made, id) : Made::Success(id);
+        const auto done = top ? top->Apply(made, id) : Made::Success(id);
+        if (!done || (type.IsChosen() && type.Id() != oldType)) {
+            return type.Apply(made, {id}, done);
+        }
+        const auto now = *made.FindElement(id);
+        if (now.materialName != old->materialName || now.form != old->form || now.bounds != old->bounds) {
+            bim::FitTypes(made, {id});
+        }
+        return done;
     });
 }
 
 bool BuildingForms::AskEditAll(IfcDocument& building, const std::vector<std::string>& ids) {
     ParameterDialog panel(TitleOf("Edit %1", building, ids), host_.window);
     Prepare(panel);
-    auto* material = panel.AddText(QStringLiteral("material"), Tr("Material:"), {});
+    TypeFields type(panel, building, Tr("As before"));
+    const auto first = building.FindElement(ids.front());
+    const bool sameKind = first && std::all_of(ids.begin(), ids.end(), [&](const auto& id) {
+        const auto part = building.FindElement(id);
+        return part && part->type == first->type;
+    });
+    type.SetKind(sameKind ? first->type : IfcElementType::Generic);
+    auto* material = AddMaterial(panel, QStringLiteral("material"), Tr("Material:"), {});
     material->setPlaceholderText(Tr("As before"));
     auto* phase = panel.AddChoice(QStringLiteral("phase"), Tr("Phase:"), {Tr("As before"), Tr("Existing"), Tr("New"), Tr("Demolished")});
     const bool allWalls = std::all_of(ids.begin(), ids.end(), [&](const auto& id) {
@@ -214,7 +246,12 @@ bool BuildingForms::AskEditAll(IfcDocument& building, const std::vector<std::str
     });
     auto* thickness = panel.AddLength(QStringLiteral("width"), Tr("Thickness (0 leaves it):"), 0.0, 0.0, kFar);
     auto* height = panel.AddLength(QStringLiteral("height"), Tr("Height (0 leaves it):"), 0.0, 0.0, kFar);
-    panel.SetShown(thickness, allWalls);
+    const auto show = [&]() {
+        panel.SetShown(material, !type.IsChosen());
+        panel.SetShown(thickness, allWalls && !type.IsChosen());
+    };
+    QObject::connect(type.Box(), &QComboBox::currentIndexChanged, &panel, show);
+    show();
     panel.SetShown(height, allWalls);
     std::string none;
     return Run(panel, building, none, [&](IfcDocument& made) {
@@ -238,6 +275,12 @@ bool BuildingForms::AskEditAll(IfcDocument& building, const std::vector<std::str
                 part->phase = static_cast<bim::BimPhase>(phase->currentIndex() - 1);
             }
             made.UpdateElement(*part);
+        }
+        if (type.IsChosen()) {
+            return type.Apply(made, ids, Made::Success({}));
+        }
+        if (!TextOf(material).empty() || thickness->value() > 0.0) {
+            bim::FitTypes(made, ids);
         }
         return Made::Success({});
     });

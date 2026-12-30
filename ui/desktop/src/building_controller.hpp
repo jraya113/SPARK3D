@@ -103,6 +103,7 @@ private:
     void ShowCollisions();
     void ShowChecks();
     void ShowSchedules();
+    void EditTypes(); // Starts with the type of the selected part
     void CalculateStress();
 
     DesktopWorkspace& workspace_;

@@ -327,6 +327,7 @@ void CommandRegistry::RegisterDefaults() {
         {"bim.beam", "Beam", "building-beam", "", false, false, InRibbonOnly},
         {"bim.stair", "Stair", "building-stair", "", false, false, InRibbonOnly},
         {"bim.duct", "Duct or Pipe", "building-duct", "", false, false, InRibbonOnly},
+        {"bim.types", "Types of Building Parts", "building-types", "", false, false, InRibbonOnly},
         {"bim.edit", "Edit Part of Building", "building-edit", "", false, false, InRibbonOnly},
         {"bim.copy", "Copy Part of Building", "building-copy", "", false, false, InRibbonOnly},
         {"bim.delete", "Delete Part of Building", "delete", "", false, false, InRibbonOnly},
