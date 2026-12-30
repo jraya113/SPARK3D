@@ -5,18 +5,23 @@ find_package(Threads REQUIRED)
 add_library(spark3d_machining STATIC
     src/cut_grid.cpp
     src/drop_cutter.cpp
+    src/flat_check.cpp
+    src/flat_paths.cpp
+    src/flat_program.cpp
     src/free_region.cpp
     src/level_operations.cpp
     src/machine.cpp
     src/mill_check.cpp
     src/mill_paths.cpp
     src/mill_programs.cpp
+    src/nesting.cpp
     src/path_maker.cpp
     src/polyline.cpp
     src/program_reader.cpp
     src/program_text.cpp
     src/program_words.cpp
     src/raster_operation.cpp
+    src/router_heights.cpp
     src/swept_tool.cpp
 )
 add_library(spark3d::machining ALIAS spark3d_machining)

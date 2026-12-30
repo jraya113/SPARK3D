@@ -73,7 +73,7 @@ struct Program {
 };
 
 /// Follows the program from its first line. All lengths come out in mm, from the zero point of the program.
-/// The tool is above that point until the program says where it goes.
+/// A laser stays at the same height, also when the program never names it.
 [[nodiscard]] Program Read(std::string_view text, const Machine& machine);
 
 } // namespace spark3d::machining

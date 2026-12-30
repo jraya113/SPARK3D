@@ -41,6 +41,7 @@ add_executable(spark3d_core_tests
     surface_history_tests.cpp
     body_features_tests.cpp
     plastic_features_tests.cpp
+    flat_outline_tests.cpp
     print_features_tests.cpp
     part_from_views_tests.cpp
     composite_tests.cpp
@@ -496,6 +497,7 @@ if(TARGET spark3d::io)
     gtest_discover_tests(spark3d_mesh_edit_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_machining_tests
+        machining_flat_tests.cpp
         machining_mill_tests.cpp
         machining_reader_tests.cpp
         machining_simulation_tests.cpp

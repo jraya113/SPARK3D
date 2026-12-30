@@ -29,6 +29,8 @@ public:
     void FastHeight(double z);
     void Fast(double x, double y);
     void Go(const Motion& motion);
+    /// For machines that stay at one height
+    void LeaveOutHeights() noexcept { hasHeights_ = false; }
     /// The next moves name everything again
     void Forget();
 
@@ -41,6 +43,7 @@ private:
 
     const Machine& machine_;
     std::string text_;
+    bool hasHeights_ = true;
     int way_ = -1;
     std::optional<double> x_;
     std::optional<double> y_;

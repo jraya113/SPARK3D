@@ -81,7 +81,7 @@ void ProgramText::Forget() {
 
 void ProgramText::Put(char letter, double value, std::optional<double>& last, std::string& line) const {
     const double rounded = Rounded(value);
-    if (last && *last == rounded) {
+    if ((last && *last == rounded) || (letter == 'Z' && !hasHeights_)) {
         return;
     }
     last = rounded;

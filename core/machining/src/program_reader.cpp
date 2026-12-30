@@ -39,7 +39,9 @@ std::string NameOf(char letter, int code) {
 
 class Reader {
 public:
-    Reader(const Machine& machine, Program& program) : machine_(machine), program_(program) {}
+    Reader(const Machine& machine, Program& program) : machine_(machine), program_(program) {
+        known_[2] = machine.kind == MachineKind::Laser;
+    }
 
     void Follow(const Line& line);
     void Finish();
@@ -352,6 +354,9 @@ void Reader::Add(Motion motion) {
         (speed_ < machine_.slowestSpindle || !(speed_ > 0.0) ||
          (machine_.fastestSpindle > 0.0 && speed_ > machine_.fastestSpindle))) {
         Tell(IssueKind::SpindleSpeed, "The spindle of the machine cannot turn this fast or this slowly.");
+    }
+    if (motion.on && machine_.kind == MachineKind::Laser && machine_.fullPower > 0.0 && speed_ > machine_.fullPower * 1.0001) {
+        Tell(IssueKind::SpindleSpeed, "The power is higher than the full power of the laser.");
     }
     if (motion.feed > 0.0) {
         program_.seconds += motion.Length() / motion.feed * 60.0;
