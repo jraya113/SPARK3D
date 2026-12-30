@@ -58,6 +58,9 @@ add_library(spark3d_bim STATIC
     src/building_requests.cpp
     src/auto_classifier.cpp
     src/drawing_2d.cpp
+    src/drawing_svg.cpp
+    src/drawing_svg.hpp
+    src/drawing_views.cpp
     src/dxf_exporter.cpp
     src/sheet_annotations.cpp
     src/sheet_composer.cpp
