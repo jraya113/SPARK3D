@@ -74,7 +74,7 @@ kernel::Vec3 MiddleOf(const bim::IfcDocument& building) {
 /// What a view of a building shows
 class ViewFields {
 public:
-    ViewFields(ParameterDialog& panel, const bim::IfcDocument& building, const BuildingView& old) : panel_(panel), building_(building), old_(old) {
+    ViewFields(ParameterDialog& panel, const bim::IfcDocument& building, const BuildingView& old) : panel_(panel), old_(old) {
         kind_ = panel.AddChoice(QStringLiteral("viewKind"), Tr("Shows:"), {Tr("Plan"), Tr("Ceiling plan"), Tr("Section"), Tr("Elevation")});
         kind_->setCurrentIndex(static_cast<int>(old.kind));
         level_ = panel.AddChoice(QStringLiteral("viewLevel"), Tr("Level:"), {});
@@ -157,7 +157,6 @@ private:
     }
 
     ParameterDialog& panel_;
-    const bim::IfcDocument& building_;
     BuildingView old_;
     QComboBox* kind_ = nullptr;
     QComboBox* level_ = nullptr;
