@@ -40,6 +40,7 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/building_text.hpp
     include/spark3d/bim/part_amounts.hpp
     include/spark3d/bim/part_form.hpp
+    include/spark3d/bim/plan_snap.hpp
     src/element_shape.cpp
     src/clash_detection.cpp
     src/default_types.cpp
@@ -49,6 +50,7 @@ add_library(spark3d_bim STATIC
     src/outline.hpp
     src/part_amounts.cpp
     src/part_form.cpp
+    src/plan_snap.cpp
     src/part_shape.cpp
     src/part_shape.hpp
     src/wall_joints.cpp

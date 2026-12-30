@@ -46,8 +46,10 @@ int BimConstraints::AdjustLevelElevation(
     const std::vector<IfcElement> snapshot = doc.Elements();
     for (auto el : snapshot) {
         if (el.levelGlobalId == levelGlobalId) {
+            const auto top = el.properties.find("TopLevel");
+            const bool isTied = top != el.properties.end() && top->second != levelGlobalId && doc.FindLevel(top->second);
             el.bounds.min.z += delta;
-            el.bounds.max.z += delta;
+            el.bounds.max.z += isTied ? 0.0 : delta; // The top stays at its own level.
             doc.UpdateElement(el);
             ++count;
         } else if (auto it = el.properties.find("TopLevel");

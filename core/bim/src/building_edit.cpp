@@ -1,9 +1,11 @@
 #include "spark3d/bim/building_edit.hpp"
 
+#include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <set>
 #include <utility>
 #include <vector>
@@ -172,6 +174,112 @@ Result<std::string> CopyPart(IfcDocument& building, std::string_view id, const V
         add(each, copy);
     }
     return Result<std::string>::Success(copy);
+}
+
+namespace {
+
+constexpr const char* kTopLevel = "TopLevel"; // The property that BimConstraints::AdjustLevelElevation looks at
+
+/// Without those that go along with their wall
+std::vector<std::string> WithoutHosted(const IfcDocument& building, const std::vector<std::string>& ids) {
+    const std::set<std::string_view> all(ids.begin(), ids.end());
+    std::set<std::string_view> along;
+    for (const auto& part : building.Elements()) {
+        if (!part.hostGlobalId.empty() && all.contains(part.hostGlobalId) && all.contains(part.globalId)) {
+            along.insert(part.globalId);
+        }
+    }
+    std::vector<std::string> out;
+    std::copy_if(ids.begin(), ids.end(), std::back_inserter(out), [&](const auto& id) { return !along.contains(id); });
+    return out;
+}
+
+} // namespace
+
+Result<bool> MoveParts(IfcDocument& building, const std::vector<std::string>& ids, const Vec3& by) {
+    IfcDocument moved = building;
+    for (const auto& id : WithoutHosted(building, ids)) {
+        if (auto done = MovePart(moved, id, by); !done) {
+            return done;
+        }
+    }
+    building = std::move(moved);
+    return Result<bool>::Success(true);
+}
+
+Result<bool> TurnParts(IfcDocument& building, const std::vector<std::string>& ids, const Vec3& middle, double degrees) {
+    const double angle = std::remainder(degrees, 360.0) * std::numbers::pi / 180.0;
+    // Exact for quarter turns, so that walls along the axes stay plain boxes
+    const double quarters = std::remainder(degrees, 360.0) / 90.0;
+    const bool isExact = std::abs(quarters - std::round(quarters)) < 1e-9;
+    const double c = isExact ? std::round(std::cos(angle)) : std::cos(angle);
+    const double s = isExact ? std::round(std::sin(angle)) : std::sin(angle);
+    const auto turn = [&](Vec3& p) {
+        const double x = p.x - middle.x;
+        const double y = p.y - middle.y;
+        p.x = middle.x + c * x - s * y;
+        p.y = middle.y + s * x + c * y;
+    };
+    IfcDocument turned = building;
+    for (const auto& id : WithoutHosted(building, ids)) {
+        auto part = turned.FindElement(id);
+        if (!part) {
+            return Result<bool>::Failure("This part is no longer in the building.");
+        }
+        if (!part->hostGlobalId.empty()) {
+            return Result<bool>::Failure(part->name + " is in a wall. Turn the wall.");
+        }
+        if (auto form = FormOf(*part)) {
+            std::for_each(form->line.begin(), form->line.end(), turn);
+            for (auto& edge : form->outline) {
+                std::for_each(edge.begin(), edge.end(), turn);
+            }
+            if (auto changed = ChangeForm(turned, id, std::move(*form)); !changed) {
+                return changed;
+            }
+        } else {
+            auto shape = ShapeOf(*part);
+            std::for_each(shape.points.begin(), shape.points.end(), turn);
+            SetShape(*part, std::move(shape));
+            turned.UpdateElement(*part);
+        }
+    }
+    building = std::move(turned);
+    return Result<bool>::Success(true);
+}
+
+Result<std::vector<std::string>> CopyParts(IfcDocument& building, const std::vector<std::string>& ids, const Rows& rows, std::string_view level) {
+    using Answer = Result<std::vector<std::string>>;
+    IfcDocument with = building;
+    std::vector<std::string> made;
+    const auto parts = WithoutHosted(building, ids);
+    for (int row = 0; row < rows.rows; ++row) {
+        for (int i = row == 0 ? 1 : 0; i <= rows.copies; ++i) {
+            const Vec3 by{i * rows.step.x + row * rows.rowStep.x, i * rows.step.y + row * rows.rowStep.y, i * rows.step.z + row * rows.rowStep.z};
+            for (const auto& id : parts) {
+                const auto copy = CopyPart(with, id, by, level);
+                if (!copy) {
+                    return Answer::Failure(copy.error);
+                }
+                made.push_back(copy.value);
+            }
+        }
+    }
+    building = std::move(with);
+    return Answer::Success(std::move(made));
+}
+
+void TieTop(IfcElement& part, const std::string& level) {
+    if (level.empty()) {
+        part.properties.erase(kTopLevel);
+    } else {
+        part.properties[kTopLevel] = level;
+    }
+}
+
+std::string TopLevelOf(const IfcElement& part) {
+    const auto known = part.properties.find(kTopLevel);
+    return known == part.properties.end() ? std::string() : known->second;
 }
 
 } // namespace spark3d::bim
