@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "building_controller.hpp"
 #include "drawing_body_choice.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
@@ -709,6 +710,10 @@ void DesktopWorkspace::OnEditDrawingItem(int id) {
 
 void DesktopWorkspace::EditDrawingView(int id) {
     const View old = *drawing::FindView(drawingCanvas_->CurrentSheet(), id);
+    if (auto* building = old.building ? BuildingController::Of(*this) : nullptr) {
+        building->EditDrawnView(id);
+        return;
+    }
     const auto& model = drawingCanvas_->CurrentModel();
     const bool isDraft = old.kind == ViewKind::Draft;
     const bool hasParent = old.kind != ViewKind::Base && !isDraft;

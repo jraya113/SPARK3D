@@ -5,6 +5,7 @@
 #include "building_record.hpp"
 #include "building_view.hpp"
 #include "spark3d/bim/ifc_document.hpp"
+#include "spark3d/drawing/drawing.hpp"
 #include "spark3d/services/mcp/mcp_server.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
@@ -14,8 +15,10 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 class QDockWidget;
@@ -25,11 +28,16 @@ namespace spark3d::viewport {
 class ViewportWidget;
 }
 
+namespace spark3d::bim {
+struct Schedule;
+}
+
 namespace spark3d::ui::desktop {
 
 class BuildingPanel;
 class DesktopWorkspace;
 class FileLimits;
+class ParameterDialog;
 
 /// The Building tab. The building is kept in the document, so that each change is one undo step, and it is drawn
 /// beside the bodies. What is hidden belongs to the window and is not saved.
@@ -61,6 +69,11 @@ public:
     void SelectAll(std::vector<std::string> ids);
     /// Reads the building of the document again and draws it.
     void Refresh();
+
+    // --- Drawings, in building_drawings.cpp ---
+    /// Puts a plan, a section or an elevation on the open sheet.
+    void AddDrawnView();
+    void EditDrawnView(int id);
 
     /// A tool for AI assistants. It runs in the thread of the document.
     struct Tool {
@@ -105,9 +118,16 @@ private:
     // These are in building_results.cpp.
     void ShowCollisions();
     void ShowChecks();
-    void ShowSchedules();
     void EditTypes(); // Starts with the type of the selected part
     void CalculateStress();
+    // These are in building_schedules.cpp.
+    void ShowSchedules();
+    void SaveSchedule(const bim::Schedule& list, const QString& name, ParameterDialog& panel);
+    // These are in building_drawings.cpp.
+    void MakeDrawing();
+    void ShowDrawing(drawing::Drawing made);
+    /// The building that a view shows, or the first one of the drawing, with the ID of its file there. Tells the user when there is none.
+    std::optional<std::pair<int, bim::IfcDocument>> DrawnBuilding(std::optional<int> source);
 
     DesktopWorkspace& workspace_;
     int index_ = -1;

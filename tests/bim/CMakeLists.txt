@@ -41,6 +41,7 @@ add_executable(spark3d_bim_tests
     building_results_tests.cpp
     building_types_tests.cpp
     building_view_tests.cpp
+    schedules_tests.cpp
     part_form_tests.cpp
     roofs_and_stairs_tests.cpp
     plan_snap_tests.cpp

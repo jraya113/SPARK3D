@@ -106,8 +106,9 @@ void BuildingController::BuildTab() {
                large("buildingPlanButton", tr("Plan\nView"), "bim.plan", tr("Shows the selected level from above, cut open, or the view from before")),
                large("showBuildingButton", tr("Show"), "bim.show", tr("Which levels and trades of the building are in the picture"))}},
              {tr("Results"),
-              {large("collisionsButton", tr("Collisions"), "bim.collisions", tr("Finds ducts and pipes that run through walls, floors and beams")),
-               MakeSmallButtons(&workspace_, {item("schedulesButton", tr("Schedules"), "bim.schedules", tr("Lists what the building is made of, with volumes")),
+              {large("buildingDrawingButton", tr("Building\nDrawing"), "bim.drawing", tr("Makes a drawing with dimensioned plans, elevations and sections of the building")),
+               large("collisionsButton", tr("Collisions"), "bim.collisions", tr("Finds ducts and pipes that run through walls, floors and beams")),
+               MakeSmallButtons(&workspace_, {item("schedulesButton", tr("Schedules"), "bim.schedules", tr("Lists of parts, doors, rooms, materials and types, to change them or save them for Excel")),
                                               item("checkBuildingButton", tr("Check"), "bim.check", tr("Lists faults in the model, and doors and stairs that are too small")),
                                               item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))})},
               true}}),
@@ -326,7 +327,8 @@ void BuildingController::Run(const std::string& id) {
         {"bim.move", &BuildingController::Move},           {"bim.plan", &BuildingController::ShowPlan},
         {"bim.show", &BuildingController::ShowWhat},       {"bim.collisions", &BuildingController::ShowCollisions},
         {"bim.check", &BuildingController::ShowChecks},    {"bim.schedules", &BuildingController::ShowSchedules},
-        {"bim.stress", &BuildingController::CalculateStress}, {"bim.types", &BuildingController::EditTypes}};
+        {"bim.stress", &BuildingController::CalculateStress}, {"bim.types", &BuildingController::EditTypes},
+        {"bim.drawing", &BuildingController::MakeDrawing}};
     if (const auto command = kCommands.find(id); command != kCommands.end()) {
         (this->*command->second)();
     } else {

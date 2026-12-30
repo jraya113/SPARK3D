@@ -45,6 +45,7 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/building_view.hpp
     include/spark3d/bim/part_marks.hpp
     include/spark3d/bim/roofs.hpp
+    include/spark3d/bim/schedules.hpp
     include/spark3d/bim/stairs.hpp
     src/element_shape.cpp
     src/clash_detection.cpp
@@ -112,6 +113,7 @@ add_library(spark3d_bim STATIC
     src/roof_planes.hpp
     src/roof_shape.cpp
     src/roofs.cpp
+    src/schedules.cpp
     src/room_outline.cpp
     src/special_shapes.cpp
     src/special_shapes.hpp
