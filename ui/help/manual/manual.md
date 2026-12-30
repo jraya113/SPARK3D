@@ -5390,7 +5390,7 @@ Mills a body from one side with a router or a 3-axis mill.
 
 Lays flat parts on sheets and cuts them with a laser, a plasma torch or a router.
 
-Each part must be flat, with the same thickness everywhere. Clear **May turn** for material with a grain, such as plywood. **Between the parts** has to be wider than the cut.
+Each part must be flat, with the same thickness everywhere. Clear **May turn** for material with a grain, such as plywood. **Between the parts** has to be at least as wide as the cut. SPARK3D widens it when you choose a cutter that does not fit.
 
 ### Machine and tools
 
