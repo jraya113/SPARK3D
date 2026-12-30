@@ -105,7 +105,7 @@ void DesktopWorkspace::StartDrawingFile(const Drawing& start, const QString& mod
         drawingCanvas_->FitAll();
     }
     if (!model.isEmpty()) {
-        drawingFile_->latest = QString::fromStdString(document::ComponentFileName(ToPath(model)));
+        drawingFile_->latest = QString::fromStdString(CoreName(model));
     }
     MarkSaved();
     GoToTab(drawingTabIndex_);
@@ -130,7 +130,7 @@ void DesktopWorkspace::OnSaveDrawingAsFile() {
         return;
     }
     Drawing copy = drawing_.Get();
-    const std::string model = document::ComponentFileName(ToPath(documentPath_));
+    const std::string model = CoreName(documentPath_);
     copy.sources = {{0, model}};
     const auto unit = Unit();
     if (!StartNewDocument(documentName_ + QLatin1Char(' ') + tr("Drawing%1"))) {
@@ -350,14 +350,14 @@ std::vector<QString> DesktopWorkspace::FilesToDraw() const {
         add(PresentFile(QString::fromStdString(source.file)));
     }
     for (const auto& file : OpenFiles(false)) {
-        add(QString::fromStdString(document::ComponentFileName(ToPath(file))));
+        add(QString::fromStdString(CoreName(file)));
     }
     return files;
 }
 
 QString DesktopWorkspace::AskWhatToDraw() {
     const QString file = FileContents(*this).AskForModel(tr("Choose What to Draw"), drawingFile_ ? drawingFile_->latest : QString());
-    return file.isEmpty() ? QString() : QString::fromStdString(document::ComponentFileName(ToPath(file)));
+    return file.isEmpty() ? QString() : QString::fromStdString(CoreName(file));
 }
 
 std::optional<int> DesktopWorkspace::DrawnIdOf(const QString& file) {

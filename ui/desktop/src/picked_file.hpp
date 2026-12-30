@@ -26,6 +26,25 @@ inline constexpr bool kCoreCanOpenPickedFiles = true;
 /// folder, like the copies of a vault do.
 [[nodiscard]] bool CoreCanOpen(const QString& file);
 
+/// Lets a test have files that only Qt can open, as all outside the app's own folder are on a tablet.
+void HandleFilesAsOnATablet(bool on);
+
+/// The core works on a copy of a file that it cannot open. An open document inside such a file has its address in the copy.
+/// Gives the picked file that this copy, or the document in it, belongs to. Empty for all others.
+[[nodiscard]] QString PickedOf(const QString& document);
+
+/// Where the core finds a document that is open. Differs from its address for a file that the core cannot open.
+[[nodiscard]] QString CorePath(const QString& document);
+
+/// A document by the file that the user picked, for what is read again after the program was closed.
+struct LastingPlace {
+    QString file;
+    QString inside; // Only for a document inside a file that the core cannot open
+};
+[[nodiscard]] LastingPlace LastingPlaceOf(const QString& document);
+/// The address of the document now. Empty when it is in a file that cannot be read any more.
+[[nodiscard]] QString PlaceNow(const LastingPlace& place);
+
 /// Whether this is an address that a tablet's file picker returned, not a path. An address must stay as it is: it
 /// often ends in a number, and with an ending added it leads nowhere.
 [[nodiscard]] bool IsFileAddress(const QString& file);
@@ -65,7 +84,8 @@ private:
 }
 
 /// Lets `write` create the file that the user picked to save. `write` gets the path to use, and
-/// `file` stays as it was when `write` fails.
+/// `file` stays as it was when `write` fails. For a document inside a picked file, or the core's path of that file, `write`
+/// changes the copy, and the picked file then gets all of it.
 [[nodiscard]] kernel::Result<bool> WritePickedFile(
     const QString& file,
     const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write,

@@ -51,7 +51,7 @@ bool DesktopWorkspace::FileContents::UpdateOwn() const {
         if (!f.component || f.notLoaded || !w.components_.HasChanged(*f.component)) {
             continue;
         }
-        if (FileWith(QString::fromStdString(f.componentFile)) != FileWith(w.documentPath_)) {
+        if (!IsSameFile(QString::fromStdString(f.componentFile), w.documentPath_)) {
             others = true;
         } else if (f.type == document::FeatureType::Component) {
             own[{f.componentFile, f.componentConfiguration}].push_back(f.id);

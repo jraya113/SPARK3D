@@ -194,6 +194,8 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/touch_dialogs.hpp
     src/page_pdf.cpp
     src/page_pdf.hpp
+    src/choice_search.cpp
+    src/choice_search.hpp
     src/picked_file.cpp
     src/picked_file.hpp
     src/touch_dialogs.cpp

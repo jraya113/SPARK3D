@@ -1,3 +1,4 @@
+#include "choice_search.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 #include "simulation.hpp"
@@ -437,12 +438,10 @@ void Simulation::OnMaterial(int part) {
     };
     auto* choice = panel.AddChoice(QStringLiteral("studyMaterial"), tr("Material:"), names);
     choice->setCurrentIndex(placeOf(m));
-    choice->setEditable(true); // To search in the list
-    choice->setInsertPolicy(QComboBox::NoInsert);
-    choice->setInputMethodHints(Qt::ImhNoPredictiveText); // A word that Android's keyboard has not finished does not search.
-    choice->completer()->setCompletionMode(QCompleter::PopupCompletion);
-    choice->completer()->setFilterMode(Qt::MatchContains);
-    choice->completer()->popup()->setMinimumWidth(320); // The names are longer than the field
+    SearchWhileTyping(*choice);
+    if (auto* completer = choice->completer()) {
+        completer->popup()->setMinimumWidth(320); // The names are longer than the field
+    }
     auto* name = panel.AddText(QStringLiteral("materialName"), tr("Name:"), Text(m.name));
     auto* young = panel.AddNumber(QStringLiteral("youngModulus"), tr("Stiffness (Young):"), tr(" MPa"), m.youngMPa, 0.0, 1.0e8, 2);
     auto* poisson = panel.AddNumber(QStringLiteral("poissonRatio"), tr("Poisson's ratio:"), {}, m.poisson, 0.0, 0.499, 3);

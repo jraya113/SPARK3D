@@ -1,5 +1,6 @@
 #pragma once
 
+#include "picked_file.hpp"
 #include "spark3d/document/document_state.hpp"
 
 #include <QDateTime>
@@ -19,7 +20,7 @@ namespace spark3d::ui::desktop {
 struct RecoveredDocument {
     QString file;     // The copy in the recovery folder
     QString name;
-    QString original; // Where the document was saved before. Empty when it never was
+    LastingPlace original; // Where the document was saved before. Empty when it never was
     QDateTime time;   // Of the copy
 };
 
@@ -35,7 +36,7 @@ public:
 
     /// Writes the copy of an open document on another thread. `done` runs there with an error, or with
     /// an empty text. `key` tells the open documents apart. The new copy takes the place of `replaced`.
-    void Write(const QString& key, document::DocumentState state, const QString& name, const QString& original,
+    void Write(const QString& key, document::DocumentState state, const QString& name, const LastingPlace& original,
                std::function<void(const QString& error)> done = {}, const RecoveredDocument& replaced = {});
     /// The document was saved or given up. Also takes back a copy that is still being written.
     void Forget(const QString& key);

@@ -6,6 +6,7 @@
 #include "material_catalog.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/simplify.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -75,7 +76,7 @@ void DesktopWorkspace::OnSimplify() {
         Refuse(QString::fromStdString(made.error));
         return;
     }
-    const QString folder = documentPath_.isEmpty() ? QDir::homePath() : FolderWith(documentPath_);
+    const QString folder = documentPath_.isEmpty() ? QDir::homePath() : FolderToSuggest(documentPath_);
     const QString suggestion = QDir(folder).filePath(tr("%1 simplified").arg(documentName_) + EndingOfNew());
     const QString file = AskWhereToSave(this, tr("Simplify"), suggestion, package::OwnFile::Part);
     if (file.isEmpty()) {
@@ -89,7 +90,7 @@ void DesktopWorkspace::OnSimplify() {
     light.part.properties[kMaterialKey] = activeMaterial_.name;
     light.part.properties[kMaterialDataKey] = materials::WriteCsv(std::vector<materials::Material>{activeMaterial_});
     light.part.properties[document::kAppearanceColumn] = activeAppearanceId_.toStdString();
-    if (const auto saved = document::SaveDocument(light.part, ToPath(file)); !saved) {
+    if (const auto saved = WritePickedFile(file, [&](const auto& path) { return document::SaveDocument(light.part, path); }); !saved) {
         Refuse(QString::fromStdString(saved.error));
         return;
     }

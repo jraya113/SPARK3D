@@ -239,7 +239,7 @@ bool DesktopWorkspace::OnSaveAs() {
     const QString title = presentation_ ? tr("Save Presentation") : drawingFile_ ? tr("Save Drawing") : tr("Save Document");
     // As in Autodesk Inventor, a new drawing gets the folder of its model.
     const QString beside = IsInsideFile(documentPath_) ? documentPath_ : drawingFile_ ? drawingFile_->latest : QString();
-    const QString folder = beside.isEmpty() ? QString() : FolderWith(beside) + QLatin1Char('/');
+    const QString folder = FolderToSuggest(beside);
     const bool isOnDisk = !documentPath_.isEmpty() && !IsInsideFile(documentPath_);
     const QString file = AskWhereToSave(this, title, isOnDisk ? documentPath_ : folder + documentName_ + EndingOfNew(), KindOfFile());
     return !file.isEmpty() && FileContents(*this).SaveAsOther(file);
@@ -338,7 +338,7 @@ QString DesktopWorkspace::WriteDocument(const QString& file) {
     }
     documentPath_ = file;
     documentName_ = QFileInfo(NameWithEnding(file)).completeBaseName();
-    AddRecentFile(FileWith(file));
+    AddRecentFile(FileWith(LastingPlaceOf(file).file));
     if (!IsInsideFile(file)) {
         KeepPicture(file);
     }
@@ -405,7 +405,7 @@ QString DesktopWorkspace::WithNewEnding(const QString& file, package::OwnFile ki
 
 bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument* recovered) {
     // A copy names its pictures and its spreadsheet from the place of the document.
-    QString place = recovered ? PresentFile(recovered->original) : file;
+    QString place = recovered ? PresentFile(PlaceNow(recovered->original)) : file;
     const QFileInfo info(place);
     const PickedFile picked(file);
     if (!picked.Error().isEmpty()) {
@@ -570,7 +570,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         }
     }
     if (!recovered) {
-        AddRecentFile(FileWith(place));
+        AddRecentFile(FileWith(LastingPlaceOf(place).file));
     }
     ShowHome(false);
     ClearError();

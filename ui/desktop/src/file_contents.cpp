@@ -108,11 +108,11 @@ std::optional<QString> DesktopWorkspace::FileContents::ChooseIn(const QString& t
 }
 
 QString DesktopWorkspace::FileContents::AskForModel(const QString& title, const QString& beside) const {
-    if (!beside.isEmpty() && !IsFileAddress(beside)) {
-        auto models = ModelsIn(beside);
-        const auto own = document::ComponentFileName(ToPath(workspace_.documentPath_));
+    if (const QString file = CorePath(beside); !file.isEmpty() && !IsFileAddress(file)) {
+        auto models = ModelsIn(file);
+        const auto own = CoreName(workspace_.documentPath_);
         std::erase_if(models, [&](const auto& each) { return each.file == own; });
-        const bool isOnlyThat = models.size() == 1 && models.front().file == document::ComponentFileName(ToPath(beside));
+        const bool isOnlyThat = models.size() == 1 && models.front().file == CoreName(beside);
         if (!models.empty() && !isOnlyThat) {
             const auto chosen = ChooseIn(title, models, true);
             if (!chosen || !chosen->isEmpty()) {
@@ -120,11 +120,13 @@ QString DesktopWorkspace::FileContents::AskForModel(const QString& title, const 
             }
         }
     }
-    const QString picked = files::OpenFileName(&workspace_, title, beside.isEmpty() ? QString() : FolderWith(beside), ModelFilter());
+    const QString picked = files::OpenFileName(&workspace_, title, FolderToSuggest(beside), ModelFilter());
     if (picked.isEmpty()) {
         return {};
     }
-    const auto linked = FileToLink(picked);
+    const QString& own = workspace_.documentPath_;
+    const bool isHere = !own.isEmpty() && picked == LastingPlaceOf(FileWith(own)).file;
+    const auto linked = isHere ? kernel::Result<QString>::Success(CorePath(FileWith(own))) : FileToLink(picked);
     if (!linked) {
         workspace_.Refuse(QString::fromStdString(linked.error));
         return {};
@@ -139,7 +141,7 @@ QString DesktopWorkspace::FileContents::AskForModel(const QString& title, const 
 std::optional<QString> DesktopWorkspace::FileContents::PlaceToUse(const QString& chosen) const {
     const QString& own = workspace_.documentPath_;
     const bool isHere = !own.isEmpty() && WholeAddress(FileWith(chosen)) == WholeAddress(FileWith(own));
-    if (isHere || workspace_.byTouch_ || IsFileAddress(chosen) || IsFileAddress(own)) {
+    if (isHere || workspace_.byTouch_) {
         return chosen;
     }
     if (IsInVault(chosen)) {
@@ -180,13 +182,15 @@ QString DesktopWorkspace::FileContents::CopyHere(const QString& chosen) const {
     if (workspace_.documentPath_.isEmpty() && !workspace_.OnSave()) {
         return {}; // There is no file yet that could take it.
     }
-    const QString file = FileWith(workspace_.documentPath_);
+    const QString file = CorePath(FileWith(workspace_.documentPath_));
     if (file.isEmpty() || !MayChange(file)) {
         return {};
     }
     const auto from = document::ComponentFileName(ToPath(chosen));
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto copied = document::CopyInto(document::ComponentFileName(ToPath(file)), {from}, [](const std::string& linked) { return !IsInVault(QString::fromStdString(linked)); });
+    const auto copied = Change<document::CopiedDocuments>(file, [&](const std::string& path) {
+        return document::CopyInto(path, {from}, [](const std::string& linked) { return !IsInVault(QString::fromStdString(linked)); });
+    });
     QGuiApplication::restoreOverrideCursor();
     if (!copied) {
         workspace_.Refuse(QString::fromStdString(copied.error));
@@ -200,7 +204,7 @@ QString DesktopWorkspace::FileContents::CopyHere(const QString& chosen) const {
 QString DesktopWorkspace::FileContents::PlaceOfDrawing() const {
     const auto& sources = workspace_.drawing_.Get().sources;
     const QString model = PresentFile(sources.empty() ? workspace_.drawingFile_->latest : QString::fromStdString(sources.front().file));
-    if (model.isEmpty() || !CoreCanOpen(FileWith(model)) || !IsThere(model)) {
+    if (model.isEmpty() || (!CoreCanOpen(FileWith(model)) && PickedOf(model).isEmpty()) || !IsThere(model)) {
         return {};
     }
     return NewPlaceIn(model, package::Kind::Drawing, QFileInfo(model).completeBaseName());
@@ -218,27 +222,32 @@ bool DesktopWorkspace::FileContents::SaveOthers() const {
 
 bool DesktopWorkspace::FileContents::SaveAsOther(const QString& file) const {
     const QString before = workspace_.documentPath_;
-    const QString own = FileWith(before);
-    const auto count = [](const QString& each) { return IsFileAddress(each) ? 0U : package::DocumentsIn(ToPath(each)).size(); };
+    const QString own = CorePath(FileWith(before));
     const bool isSame = !own.isEmpty() && WholeAddress(own) == WholeAddress(file);
     if (isSame && !IsInsideFile(before)) {
         return workspace_.SaveTo(before);
     }
-    if (isSame || (count(file) > 0 && !OpenIn(file, false).isEmpty())) {
-        workspace_.Refuse(tr("%1 is open in another tab. Close its documents first, or choose another name.").arg(QFileInfo(file).fileName()));
+    if (isSame || (IsThere(CorePath(file)) && !OpenIn(file, false).isEmpty())) {
+        workspace_.Refuse(tr("%1 is open in another tab. Close its documents first, or choose another name.").arg(NameWithEnding(file)));
         return false;
     }
-    if (count(own) < 2 && count(file) < 2) {
+    const PickedFile target(file); // What is in it now. A new file is empty or not there.
+    const bool isThere = QFileInfo(target.ReadablePath()).size() > 0;
+    const auto count = [](const QString& each) { return IsFileAddress(each) ? 0U : package::DocumentsIn(ToPath(each)).size(); };
+    const auto old = count(target.ReadablePath());
+    if (count(own) < 2 && old < 2) {
         return workspace_.SaveTo(file);
     }
     if (!MayChange(file)) {
         return false;
     }
     const auto from = document::ComponentFileName(ToPath(own));
-    const auto to = document::ComponentFileName(ToPath(file));
     const bool withOthers = count(own) > 1 && !IsInsideFile(before);
     // The other documents come first, so that the shown one finds them. It is written last, as it is now.
-    if (const auto ready = withOthers ? document::CopyFile(from, to) : document::KeepOnlyMain(to); !ready && IsThere(file)) {
+    const auto ready = !withOthers && !isThere ? kernel::Result<bool>::Success(true) : Change<bool>(file, [&](const std::string& to) {
+        return withOthers ? document::CopyFile(from, to) : document::KeepOnlyMain(to);
+    });
+    if (!ready) {
         workspace_.Refuse(QString::fromStdString(ready.error));
         return false;
     }
@@ -248,7 +257,9 @@ bool DesktopWorkspace::FileContents::SaveAsOther(const QString& file) const {
     if (!withOthers && (workspace_.drawingFile_ || workspace_.presentation_)) {
         return true; // They show the model where it is.
     }
-    const auto packed = document::PackLinks(to, [&](const std::string& linked) { return package::FileOf(ToPath(QString::fromStdString(linked))) == ToPath(own); });
+    const auto packed = Change<document::CopiedDocuments>(CorePath(file), [&](const std::string& to) {
+        return document::PackLinks(to, [&](const std::string& linked) { return package::FileOf(ToPath(QString::fromStdString(linked))) == ToPath(own); });
+    });
     if (!packed) {
         workspace_.Refuse(QString::fromStdString(packed.error));
         return false;
