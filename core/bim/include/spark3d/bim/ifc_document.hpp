@@ -38,6 +38,7 @@ public:
     // --- Families & Types (Revit-style Parametric Type Registry) ---
     void AddFamilyType(const IfcFamilyType& familyType);
     bool UpdateFamilyType(const IfcFamilyType& updated, bool propagateToInstances = true);
+    bool RemoveFamilyType(std::string_view typeId);
     [[nodiscard]] const std::vector<IfcFamilyType>& FamilyTypes() const noexcept { return familyTypes_; }
     [[nodiscard]] std::optional<IfcFamilyType> FindFamilyType(std::string_view typeId) const;
     /// Propagates material and type metadata from a FamilyType to all matching instances.

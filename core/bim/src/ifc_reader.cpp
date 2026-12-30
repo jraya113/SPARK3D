@@ -1,7 +1,7 @@
 #include "ifc_file.hpp"
 #include "ifc_shapes.hpp"
+#include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/element_shape.hpp"
-
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/plain_text.hpp"
 
@@ -372,6 +372,34 @@ private:
         return out;
     }
 
+    /// The layers of a set, or of the use of one, with their order as SPARK3D keeps it
+    std::vector<TypeLayer> LayersOf(int object) const {
+        int set = Find(materialOf_, object);
+        bool isUpward = false;
+        if (step_.TypeOf(set) == "IFCMATERIALLAYERSETUSAGE") { // Set, Axis, Direction, Offset
+            const auto use = step_.ValuesOf(set);
+            isUpward = use.size() > 2 && use[1].text == "AXIS3" && use[2].text == "POSITIVE";
+            set = IdAt(use, 0);
+        }
+        if (step_.TypeOf(set) != "IFCMATERIALLAYERSET") {
+            return {};
+        }
+        std::vector<TypeLayer> out;
+        const auto values = step_.ValuesOf(set);
+        for (const auto& each : ListAt(values, 0)) {
+            const auto layer = step_.ValuesOf(each.id); // Material, Thickness
+            const auto material = step_.ValuesOf(IdAt(layer, 0));
+            const double thickness = layer.size() > 1 && layer[1].IsNumber() ? layer[1].number * meter_ : 0.0;
+            if (layer.size() > 1 && std::isfinite(thickness) && thickness >= 0.0) {
+                out.push_back({material.empty() || material[0].text.empty() ? "Air" : material[0].text, thickness}); // A layer without a material is a gap.
+            }
+        }
+        if (isUpward) {
+            std::reverse(out.begin(), out.end());
+        }
+        return out;
+    }
+
     // --- Levels, grids and types ---
 
     void ReadLevel(int id) {
@@ -439,10 +467,16 @@ private:
         type.typeName = own.contains("Type") ? own["Type"] : colon == std::string::npos ? "" : name.substr(colon + 1);
         type.materialName = own.contains("Material") ? own["Material"] : MaterialOf(id);
         type.fireRating = own.contains("FireRating") ? own["FireRating"] : Take(other, "FireRating");
-        type.defaultWidthOrThicknessM = ToNumber(Take(own, "Width"), type.defaultWidthOrThicknessM);
+        type.defaultWidthOrThicknessM = ToNumber(Take(own, "Width"), 0.0);
         type.defaultHeightOrDepthM = ToNumber(Take(own, "Height"), type.defaultHeightOrDepthM);
+        if (HasLayers(type.category)) {
+            type.layers = LayersOf(id);
+        }
         type.unitCostPerM3 = ToNumber(Take(own, "CostPerM3"), 0.0);
         type.thermalRValue = ToNumber(Take(own, "ThermalRValue"), 0.0);
+        if (type.defaultWidthOrThicknessM <= 0.0) {
+            type.defaultWidthOrThicknessM = type.layers.empty() ? 0.20 : ThicknessOf(type.layers);
+        }
         names_[id] = type.typeId;
         document_.AddFamilyType(type);
     }
@@ -500,6 +534,17 @@ private:
         return TypeFor(ObjectOf(step_.TypeOf(type)));
     }
 
+    /// Many programs name the layers only at the walls and not at their type.
+    void GiveLayers(const IfcElement& element, std::vector<TypeLayer> layers) {
+        if (layers.empty() || !layeredTypes_.insert(element.familyTypeId).second) {
+            return;
+        }
+        if (auto type = document_.FindFamilyType(element.familyTypeId); type && type->layers.empty() && type->category == element.type) {
+            SetLayers(*type, std::move(layers));
+            document_.UpdateFamilyType(*type, false);
+        }
+    }
+
     void ReadElement(int id) {
         const auto entity = step_.TypeOf(id);
         const auto values = step_.ValuesOf(id);
@@ -532,6 +577,9 @@ private:
         element.materialName = MaterialOf(id);
         if (element.materialName.empty()) {
             element.materialName = own.contains("Material") ? Take(own, "Material") : MaterialOf(type);
+        }
+        if (type != 0 && HasLayers(element.type)) {
+            GiveLayers(element, LayersOf(id));
         }
         PutShape(id, own, IdAt(values, 5), element);
         element.form = FormFrom(own);
@@ -597,6 +645,7 @@ private:
     std::unordered_map<int, int> openingOf_;
     std::unordered_map<int, int> typeOf_;
     std::unordered_map<int, int> materialOf_;
+    std::unordered_set<std::string> layeredTypes_; // That were given the layers of a part
     std::unordered_map<int, std::vector<int>> parts_;
     std::unordered_map<int, std::vector<int>> setsOf_;
 };

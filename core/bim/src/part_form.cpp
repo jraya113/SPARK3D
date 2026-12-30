@@ -2,6 +2,7 @@
 
 #include "outline.hpp"
 #include "part_shape.hpp"
+#include "room_outline.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/plain_text.hpp"
 #include "wall_joints.hpp"
@@ -328,6 +329,7 @@ void UpdateShapes(IfcDocument& building) {
         }
         ApplyForm(each, holes[i]);
     }
+    UpdateRooms(elements);
 }
 
 Result<bool> ChangeForm(IfcDocument& building, std::string_view id, PartForm form) {

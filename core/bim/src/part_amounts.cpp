@@ -1,8 +1,10 @@
 #include "spark3d/bim/part_amounts.hpp"
 
 #include "outline.hpp"
+#include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/plain_text.hpp"
+#include "spark3d/materials/material_library.hpp"
 
 #include <algorithm>
 #include <array>
@@ -117,6 +119,11 @@ double Overlap(const Aabb3& a, const Aabb3& b) {
 } // namespace
 
 PartAmounts::PartAmounts(const IfcDocument& document) {
+    for (const auto& type : document.FamilyTypes()) {
+        if (!type.layers.empty()) {
+            layers_.emplace(type.typeId, type.layers);
+        }
+    }
     for (const auto& each : document.Elements()) {
         if (!each.hostGlobalId.empty() && (each.type == IfcElementType::Door || each.type == IfcElementType::Window)) {
             openings_[each.hostGlobalId].push_back(each.bounds);
@@ -148,8 +155,29 @@ double PartAmounts::VolumeOf(const IfcElement& element) const {
     return std::max(volume, 0.0);
 }
 
+std::vector<PartAmounts::Share> PartAmounts::SharesOf(const IfcElement& element) const {
+    const double volume = VolumeOf(element);
+    const auto found = layers_.find(element.familyTypeId);
+    if (found == layers_.end() || !HasLayers(element.type)) {
+        return {{element.materialName, volume}};
+    }
+    const double whole = ThicknessOf(found->second);
+    std::vector<Share> out;
+    for (const auto& layer : found->second) {
+        out.push_back({layer.material, whole > 0.0 ? volume * layer.thickness / whole : 0.0, layer.thickness});
+    }
+    return out;
+}
+
 double PartAmounts::MassOf(const IfcElement& element) const {
-    return element.type == IfcElementType::Space ? 0.0 : VolumeOf(element) * FactorsOf(element.materialName).densityKgM3;
+    if (element.type == IfcElementType::Space) {
+        return 0.0;
+    }
+    double sum = 0.0;
+    for (const auto& share : SharesOf(element)) {
+        sum += share.volume * FactorsOf(share.material).densityKgM3;
+    }
+    return sum;
 }
 
 double FootprintArea(const IfcElement& element) {
@@ -199,7 +227,9 @@ PlanSize PlanSizeOf(const IfcElement& element) {
     return best;
 }
 
-MaterialFactors FactorsOf(std::string_view materialName) {
+namespace {
+
+MaterialFactors FactorsByWord(std::string_view materialName) {
     const std::string name = Lower(materialName);
     if (Has(name, "steel")) return {7850.0, 1.55};
     if (Has(name, "concrete")) return {2400.0, 0.13};
@@ -211,6 +241,16 @@ MaterialFactors FactorsOf(std::string_view materialName) {
     if (Has(name, "wood")) return {600.0, 0.46};
     if (Has(name, "air")) return {0.0, 0.0};
     return {1000.0, 0.50};
+}
+
+} // namespace
+
+MaterialFactors FactorsOf(std::string_view materialName) {
+    MaterialFactors factors = FactorsByWord(materialName);
+    if (const auto* known = materials::Find(materialName); known && known->density > 0.0) {
+        factors.densityKgM3 = known->density;
+    }
+    return factors;
 }
 
 double DuctSheetThickness(double longestSideM) {

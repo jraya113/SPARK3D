@@ -96,6 +96,10 @@ bool IfcDocument::UpdateFamilyType(const IfcFamilyType& updated, bool propagateT
     return false;
 }
 
+bool IfcDocument::RemoveFamilyType(std::string_view typeId) {
+    return std::erase_if(familyTypes_, [&](const IfcFamilyType& each) { return each.typeId == typeId; }) > 0;
+}
+
 std::optional<IfcFamilyType> IfcDocument::FindFamilyType(std::string_view typeId) const {
     for (const auto& ft : familyTypes_) {
         if (ft.typeId == typeId) return ft;

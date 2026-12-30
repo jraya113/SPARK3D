@@ -18,11 +18,20 @@ public:
     /// In m3. Walls are counted without their doors and windows. Rooms hold no material, their volume is the air.
     [[nodiscard]] double VolumeOf(const IfcElement& element) const;
 
+    /// How much of each material is in the part: of each layer when its type has layers, or else all of it in one
+    struct Share {
+        std::string material;
+        double volume = 0.0; // m3
+        double thickness = 0.0; // Of the layer, or 0
+    };
+    [[nodiscard]] std::vector<Share> SharesOf(const IfcElement& element) const;
+
     /// In kg, 0 for rooms.
     [[nodiscard]] double MassOf(const IfcElement& element) const;
 
 private:
     std::unordered_map<std::string, std::vector<Aabb3>> openings_; // By the wall that hosts them
+    std::unordered_map<std::string, std::vector<TypeLayer>> layers_; // By type
 };
 
 /// The area that the part covers, seen from above, in m2.
@@ -39,7 +48,7 @@ struct MaterialFactors {
     double densityKgM3 = 0.0;
     double carbonPerKg = 0.0; // kg CO2e for each kg
 };
-/// By words in the name of the material.
+/// The density comes from the library of materials when the name is in it, and all else from words in the name.
 [[nodiscard]] MaterialFactors FactorsOf(std::string_view materialName);
 
 /// The thickness of the sheet of a duct with this longest side, in meters.

@@ -37,8 +37,19 @@ std::string TypeFor(IfcDocument& building, IfcElementType part, const std::strin
     const std::string size = layer ? Millimeters(widthM) + " mm" : Millimeters(widthM) + " x " + Millimeters(heightM) + " mm";
     const std::string family(NameOf(part));
     const std::string name = size + (material.empty() ? "" : ", " + material);
-    const std::string id = family + " " + name;
-    if (!building.FindFamilyType(id)) {
+    std::string id = family + " " + name;
+    // The user may have changed the type that was made for these sizes. Then the part gets another one.
+    const auto fits = [&](const IfcFamilyType& type) {
+        const bool sameSize = std::abs(type.defaultWidthOrThicknessM - widthM) < 5e-4 && (layer || std::abs(type.defaultHeightOrDepthM - heightM) < 5e-4);
+        return type.layers.empty() && type.materialName == material && sameSize;
+    };
+    const std::string first = id;
+    auto known = building.FindFamilyType(id);
+    for (int i = 2; known && !fits(*known); ++i) {
+        id = first + " (" + std::to_string(i) + ")";
+        known = building.FindFamilyType(id);
+    }
+    if (!known) {
         IfcFamilyType type;
         type.typeId = id;
         type.familyName = family;

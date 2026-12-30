@@ -148,14 +148,15 @@ std::vector<MaterialCarbonRow> BimConstraints::ComputeMaterialCarbonTakeoff(cons
     const PartAmounts amounts(doc);
     for (const auto& el : doc.Elements()) {
         if (el.type == IfcElementType::Space) continue;
-        const std::string mat = el.materialName.empty() ? "Unspecified" : el.materialName;
-        auto& row = agg[mat];
-        row.materialName = mat;
-        const double vol = amounts.VolumeOf(el);
-        const auto [density, ef] = FactorsOf(mat);
-        row.volumeM3 += vol;
-        row.estimatedMassKg += vol * density;
-        row.embodiedCarbonKgCO2e += vol * density * ef;
+        for (const auto& share : amounts.SharesOf(el)) {
+            const std::string mat = share.material.empty() ? "Unspecified" : share.material;
+            auto& row = agg[mat];
+            row.materialName = mat;
+            const auto [density, ef] = FactorsOf(mat);
+            row.volumeM3 += share.volume;
+            row.estimatedMassKg += share.volume * density;
+            row.embodiedCarbonKgCO2e += share.volume * density * ef;
+        }
     }
     std::vector<MaterialCarbonRow> out;
     out.reserve(agg.size());

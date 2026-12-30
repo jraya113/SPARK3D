@@ -1,0 +1,43 @@
+#pragma once
+
+#include "spark3d/bim/ifc_document.hpp"
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+/// Types of walls, floors, roofs, doors and other parts, with their layers. A change of a type changes all its parts.
+namespace spark3d::bim {
+
+/// True for walls, floors and roofs, which are made of layers and have only a thickness
+[[nodiscard]] bool HasLayers(IfcElementType type) noexcept;
+/// True when the parts of this kind get sizes from their type
+[[nodiscard]] bool HasTypeSizes(IfcElementType type) noexcept;
+
+/// The materials of the layers as one text, such as "Brick + Mineral Wool", each one only once
+[[nodiscard]] std::string MaterialOf(const std::vector<TypeLayer>& layers);
+[[nodiscard]] double ThicknessOf(const std::vector<TypeLayer>& layers);
+/// Gives the type these layers, and the thickness and the material that follow from them. Without layers it keeps its own.
+void SetLayers(IfcFamilyType& type, std::vector<TypeLayer> layers);
+
+/// How well the layers keep the heat, in m2 K/W, without the air on both sides. 0 when a material is not in the library of
+/// materials or has no value there.
+[[nodiscard]] double HeatResistanceOf(const std::vector<TypeLayer>& layers);
+
+/// What is wrong with the type, or nothing
+[[nodiscard]] std::string ProblemOf(const IfcFamilyType& type);
+
+[[nodiscard]] std::string NewTypeId(const IfcDocument& building);
+[[nodiscard]] int PartsOfType(const IfcDocument& building, std::string_view typeId);
+
+/// Makes the parts ones of this type, with its material and sizes. A floor keeps its upper side, a roof its lower side, and
+/// all other parts their middle. Fails when a part is of another kind, or when a door no longer fits, and then nothing has changed.
+Result<bool> ApplyType(IfcDocument& building, const std::vector<std::string>& ids, const std::string& typeId);
+
+/// Adds the type, or changes it and all its parts. When a part cannot follow, nothing changes.
+Result<bool> StoreType(IfcDocument& building, const IfcFamilyType& type);
+
+/// Fails while parts have this type.
+Result<bool> RemoveType(IfcDocument& building, const std::string& typeId);
+
+} // namespace spark3d::bim

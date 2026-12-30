@@ -83,6 +83,14 @@ enum class UnitSystem {
     Imperial,
 };
 
+/// One layer of a wall, a floor or a roof
+struct TypeLayer {
+    std::string material;
+    double thickness = 0.0; // In meters. 0 for a membrane
+
+    bool operator==(const TypeLayer&) const = default;
+};
+
 struct IfcFamilyType {
     std::string typeId;
     std::string familyName;
@@ -94,6 +102,9 @@ struct IfcFamilyType {
     double unitCostPerM3 = 0.0;
     std::string fireRating;
     double thermalRValue = 0.0;
+    /// Of walls from their left side to their right one, seen along their line, and of floors and roofs from the top down.
+    /// Their sum is the thickness. Empty for parts of one material. See building_types.hpp.
+    std::vector<TypeLayer> layers{};
 
     bool operator==(const IfcFamilyType&) const = default;
 };

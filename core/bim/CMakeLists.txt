@@ -91,6 +91,8 @@ add_library(spark3d_bim STATIC
     src/mcp_server.cpp
     src/bim_constraints.cpp
     src/building_systems.cpp
+    src/building_types.cpp
+    src/room_outline.cpp
     src/code_compliance.cpp
     src/constraint_solver.cpp
     src/content_catalog.cpp
@@ -121,6 +123,7 @@ target_link_libraries(spark3d_bim
         spark3d_compile_options
     PRIVATE
         nlohmann_json::nlohmann_json
+        spark3d::materials
 )
 
 target_compile_features(spark3d_bim PUBLIC cxx_std_20)

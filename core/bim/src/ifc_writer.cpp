@@ -90,13 +90,16 @@ public:
         std::size_t size = project_.size();
         for (const auto& type : document.FamilyTypes()) {
             size += Keep(typeBlocks_[type.typeId], type, false, [&](TypeBlock& block) { WriteType(type, block); });
+            if (!type.layers.empty()) {
+                layered_[typeBlocks_[type.typeId].step].first = type.layers;
+            }
         }
         for (const auto& element : document.Elements()) {
             const auto type = typeBlocks_.find(element.familyTypeId);
             const bool hasType = type != typeBlocks_.end() && type->second.run == run_ && type->second.value.category == element.type;
             auto& block = blocks_[element.globalId];
             size += Keep(block, element, hasType, [&](ElementBlock& made) { WriteElement(element, made); });
-            Note(element, block, hasType ? type->second.step : 0);
+            Note(element, block, hasType ? &type->second : nullptr);
         }
         Forget(typeBlocks_);
         Forget(blocks_);
@@ -212,21 +215,25 @@ private:
             each->clear();
         }
         materials_.clear();
+        layered_.clear();
+        materialSteps_.clear();
         elements_.clear();
         document_ = nullptr;
     }
 
     /// What the relations at the end need to know about a part
-    void Note(const IfcElement& element, const ElementBlock& block, int type) {
+    void Note(const IfcElement& element, const ElementBlock& block, const TypeBlock* type) {
         const bool space = element.type == IfcElementType::Space;
         const int place = PlaceOf(element).step;
         elements_.emplace(element.globalId, std::pair{block.step, space});
         (space ? spaces_ : inside_)[place].push_back(block.step);
-        if (!space && !element.materialName.empty()) {
+        if (type && !type->value.layers.empty() && type->value.materialName == element.materialName) {
+            layered_[type->step].second.push_back(block.step);
+        } else if (!space && !element.materialName.empty()) {
             materials_[element.materialName].push_back(block.step);
         }
-        if (type != 0) {
-            ofType_[type].push_back(block.step);
+        if (type) {
+            ofType_[type->step].push_back(block.step);
         }
     }
 
@@ -515,6 +522,11 @@ private:
                                                              Refs(axes[0]) + "," + Refs(axes[1]) + ",$,$"));
     }
 
+    int MaterialStep(const std::string& name) {
+        const auto found = materialSteps_.find(name);
+        return found != materialSteps_.end() ? found->second : materialSteps_[name] = Add("IFCMATERIAL", StepText(name) + ",$,$");
+    }
+
     void WriteRelations() {
         for (const auto& [place, steps] : inside_) {
             Relation("IFCRELCONTAINEDINSPATIALSTRUCTURE", place, Refs(steps) + "," + Ref(place));
@@ -525,8 +537,18 @@ private:
         for (const auto& [type, steps] : ofType_) {
             Relation("IFCRELDEFINESBYTYPE", type, Refs(steps) + "," + Ref(type));
         }
+        for (const auto& [type, use] : layered_) {
+            std::vector<int> layers;
+            for (const auto& layer : use.first) {
+                layers.push_back(Add("IFCMATERIALLAYER", Ref(MaterialStep(layer.material)) + "," + Real(layer.thickness) + ",$,$,$,$,$"));
+            }
+            const int set = Add("IFCMATERIALLAYERSET", Refs(layers) + ",$,$");
+            auto steps = use.second;
+            steps.insert(steps.begin(), type);
+            Relation("IFCRELASSOCIATESMATERIAL", set, Refs(steps) + "," + Ref(set));
+        }
         for (const auto& [name, steps] : materials_) {
-            const int material = Add("IFCMATERIAL", StepText(name) + ",$,$");
+            const int material = MaterialStep(name);
             Relation("IFCRELASSOCIATESMATERIAL", material, Refs(steps) + "," + Ref(material));
         }
     }
@@ -557,6 +579,8 @@ private:
     std::map<int, std::vector<int>> spaces_;
     std::map<int, std::vector<int>> ofType_;
     std::map<std::string, std::vector<int>> materials_;
+    std::map<int, std::pair<std::vector<TypeLayer>, std::vector<int>>> layered_; // By the type: its layers and its parts
+    std::map<std::string, int> materialSteps_;
 };
 
 } // namespace
