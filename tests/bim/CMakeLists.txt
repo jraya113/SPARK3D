@@ -72,6 +72,14 @@ if(TARGET spark3d::bim_engines)
             SPARK3D_DWG_PROGRAM="$<TARGET_FILE:spark3d_dwg_program>"
             SPARK3D_DWG2DXF_EXECUTABLE="${SPARK3D_DWG2DXF_EXECUTABLE}")
     endif()
+    # vcpkg copies its own DLLs, but doesn't know this one. The copy in tests/ is out of reach from here.
+    if(WIN32 AND SPARK3D_LIBSLVS_DLL)
+        add_custom_command(TARGET spark3d_bim_engines_tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${SPARK3D_LIBSLVS_DLL}"
+                $<TARGET_FILE_DIR:spark3d_bim_engines_tests>
+        )
+    endif()
     gtest_discover_tests(spark3d_bim_engines_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
 endif()
