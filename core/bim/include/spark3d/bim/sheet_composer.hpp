@@ -23,7 +23,7 @@ struct SheetViewport {
     char cutAxis = 'Y';                    // For Section
     double cutPositionMeters = 6.0;        // For Section
     ElevationDirection elevationDir = ElevationDirection::South; // For Elevation
-    std::string scaleLabel = "1:100";
+    std::string scaleLabel = "Not to scale"; // Views are made to fit their place
     // Placement box in sheet pixel coordinates
     double x = 40.0;
     double y = 40.0;
@@ -37,14 +37,15 @@ struct RevisionEntry {
     std::string date;         // e.g. "2026-12-29"
 };
 
+/// The fields of the title block stay empty until the user fills them in.
 struct DrawingSheet {
     std::string sheetNumber = "A101";
     std::string sheetTitle = "Ground Floor Plan & Elevations";
-    std::string clientName = "SPARK3D Owner";
-    std::string projectAddress = "100 Main Street";
-    std::string drawnBy = "SPARK3D-BIM";
-    std::string checkedBy = "Lead Architect";
-    std::string issueDate = "2026-12-29";
+    std::string clientName;
+    std::string projectAddress;
+    std::string drawnBy;
+    std::string checkedBy;
+    std::string issueDate;
     int sheetWidthPx = 1600;
     int sheetHeightPx = 1100;
     std::vector<SheetViewport> viewports;
@@ -104,6 +105,14 @@ public:
 
     /// Generates a vector P101 Schedule Sheet SVG (Door/Window, Rooms, QTO & Cost).
     [[nodiscard]] static Result<std::string> ComposeScheduleSheetSvg(const IfcDocument& doc);
+
+    struct SheetName {
+        std::string number;
+        std::string title;
+    };
+    /// Every sheet that ComposeByNumber can make, in the order of a set of plans.
+    [[nodiscard]] static const std::vector<SheetName>& AllSheets();
+    [[nodiscard]] static Result<std::string> ComposeByNumber(const IfcDocument& doc, const std::string& number);
 
     [[nodiscard]] static Result<bool> WriteSheetSvg(
         const std::string& svgContent,

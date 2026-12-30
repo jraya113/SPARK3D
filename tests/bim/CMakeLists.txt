@@ -46,3 +46,29 @@ target_link_libraries(spark3d_bim_tests
 
 include(GoogleTest)
 gtest_discover_tests(spark3d_bim_tests DISCOVERY_TIMEOUT 60)
+
+if(TARGET spark3d::bim_engines)
+    add_executable(spark3d_bim_engines_tests bim_engines_tests.cpp)
+    target_link_libraries(spark3d_bim_engines_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::bim_engines
+            spark3d::io
+            spark3d::process
+            GTest::gtest
+            GTest::gtest_main
+    )
+    if(TARGET spark3d::simulation_run)
+        target_link_libraries(spark3d_bim_engines_tests PRIVATE spark3d::simulation_run)
+    else()
+        target_link_libraries(spark3d_bim_engines_tests PRIVATE spark3d::simulation)
+    endif()
+    if(TARGET spark3d_dwg_program AND SPARK3D_DWG2DXF_EXECUTABLE)
+        add_dependencies(spark3d_bim_engines_tests spark3d_dwg_program)
+        target_compile_definitions(spark3d_bim_engines_tests PRIVATE
+            SPARK3D_DWG_PROGRAM="$<TARGET_FILE:spark3d_dwg_program>"
+            SPARK3D_DWG2DXF_EXECUTABLE="${SPARK3D_DWG2DXF_EXECUTABLE}")
+    endif()
+    gtest_discover_tests(spark3d_bim_engines_tests DISCOVERY_TIMEOUT 60
+        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
+endif()

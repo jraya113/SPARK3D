@@ -2,7 +2,6 @@
 
 #include "spark3d/bim/auto_classifier.hpp"
 #include "spark3d/bim/content_catalog.hpp"
-#include "spark3d/bim/lan_sync_protocol.hpp"
 #include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/spark3d_engine_bridges.hpp"
 
@@ -62,32 +61,6 @@ TEST(PrioritiesTests, BuiltInFamilyCatalogExpandedTo50Items) {
     EXPECT_GE(BuiltInFamilyCatalog::ByCategory(IfcElementType::Column).size(), 7u);
     EXPECT_GE(BuiltInFamilyCatalog::ByCategory(IfcElementType::Beam).size(), 6u);
     EXPECT_TRUE(BuiltInFamilyCatalog::FindById("FFE_RACK_SERVER").has_value());
-}
-
-TEST(PrioritiesTests, LanSyncBrokerPushPullAndEnvelopeRoundTrip) {
-    LanSyncBroker broker;
-    IfcElement el;
-    el.globalId = "WALL_LAN_1";
-    el.name = "Shared Wall";
-    el.type = IfcElementType::Wall;
-    el.bounds = {{0.0, 0.0, 0.0}, {4.0, 0.2, 3.0}};
-
-    const auto head = broker.PushOps("client-a", {
-        {0, "2026-12-29T19:00:00Z", "alice", "WS_ARCH", WorksharingOpKind::AddElement, "WALL_LAN_1", "Add wall", el},
-    });
-    EXPECT_EQ(head, 1u);
-
-    const auto pull = broker.PullSince("client-b", 0);
-    EXPECT_EQ(pull.serverSeq, 1u);
-    ASSERT_EQ(pull.ops.size(), 1u);
-    EXPECT_EQ(pull.ops[0].elementId, "WALL_LAN_1");
-
-    const std::string wire = pull.ToJson();
-    const auto decoded = SyncEnvelope::FromJson(wire);
-    ASSERT_TRUE(decoded.ok) << decoded.error;
-    EXPECT_EQ(decoded.value.ops.size(), 1u);
-    EXPECT_EQ(decoded.value.serverSeq, 1u);
-    EXPECT_TRUE(broker.PullSince("client-b", 1).ops.empty());
 }
 
 #include "spark3d/bim/mcp_server.hpp"

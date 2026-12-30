@@ -1,7 +1,6 @@
 add_library(spark3d_bim STATIC
     include/spark3d/bim/bim_types.hpp
     include/spark3d/bim/ifc_document.hpp
-    include/spark3d/bim/lan_sync_protocol.hpp
     include/spark3d/bim/spark3d_engine_bridges.hpp
     include/spark3d/bim/scene_model.hpp
     include/spark3d/bim/analysis_adapters.hpp
@@ -32,7 +31,6 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/worksets.hpp
     include/spark3d/bim/worksharing_sync.hpp
     include/spark3d/bim/engineering_checks.hpp
-    include/spark3d/bim/ifcopenshell_bridge.hpp
     include/spark3d/bim/addon_interface.hpp
     include/spark3d/bim/advanced_geometry.hpp
     include/spark3d/bim/spark3d_addon_adapter.hpp
@@ -55,11 +53,11 @@ add_library(spark3d_bim STATIC
     src/analysis_adapters.cpp
     src/authoring.cpp
     src/auto_classifier.cpp
-    src/lan_sync_protocol.cpp
     src/drawing_2d.cpp
     src/dxf_exporter.cpp
     src/sheet_annotations.cpp
     src/sheet_composer.cpp
+    src/sheet_list.cpp
     src/model_audit.cpp
     src/project_report.cpp
     src/project_sidecar.cpp
@@ -81,7 +79,6 @@ add_library(spark3d_bim STATIC
     src/worksets.cpp
     src/worksharing_sync.cpp
     src/engineering_checks.cpp
-    src/ifcopenshell_bridge.cpp
     src/advanced_geometry.cpp
     src/spatial_index.cpp
     src/structural_detailing.cpp

@@ -24,10 +24,10 @@ struct SheetRevisionRecord {
 
 struct ProjectMetadata {
     std::string projectName = "SPARK3D BIM Project";
-    std::string clientName = "Client Owner";
-    std::string address = "100 Main Street";
-    std::string drawnBy = "SPARK3D-BIM";
-    std::string checkedBy = "Lead Architect";
+    std::string clientName;
+    std::string address;
+    std::string drawnBy;
+    std::string checkedBy;
     std::vector<SheetRevisionRecord> revisions;
 };
 
