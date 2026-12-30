@@ -280,7 +280,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
-- **Flicking a list on a tablet**: After a quick flick, a list glides on the way that your finger went. Sometimes it jumped to its other end.
+- **Flicking a list on a tablet**: After a quick flick, a list glides on the way that your finger went. It could jump to its other end, and a long vault list still does so sometimes when a drag ends past the end of the list.
 - **Names of the calculators**: The list in Calculators is wide enough for its longest name, also with a tablet's large text.
 - **spark3d-bim in the downloads**: The program that opens, checks and converts buildings from the command line was missing in the packages for Windows and Linux.
 - **Blank strip when the screen turns at the start**: On a tablet, foldable or phone that turned while SPARK3D was starting, a strip at the right stayed blank and the bar at the bottom could be missing. SPARK3D now takes the size of the turned screen.
