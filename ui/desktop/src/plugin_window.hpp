@@ -32,7 +32,7 @@ private:
     void AddFrom(const QString& place);
     void Add(const services::plugins::Plugin& plugin);
     void Remove();
-    /// Before a plugin with a library works for the first time. True when the person trusts it.
+    /// Before a plugin with a program works for the first time. True when the person trusts it.
     [[nodiscard]] bool AskForTrust(const services::plugins::Plugin& plugin);
     void Switch(QListWidgetItem& item);
     [[nodiscard]] std::string Chosen() const;

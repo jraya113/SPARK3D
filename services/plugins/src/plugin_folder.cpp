@@ -57,11 +57,11 @@ kernel::Result<Plugin> OpenFolder(const fs::path& folder) {
     return ReadPlugin([&folder](const std::string& name, std::size_t most) { return ReadWhole(folder / name, most); });
 }
 
-/// Checks that the libraries that the plugin names are among its files.
+/// Checks that the programs that the plugin names are among its files.
 kernel::Result<Plugin> WithFiles(Plugin plugin) {
-    for (const auto& library : {plugin.windowsLibrary, plugin.linuxLibrary}) {
-        if (!library.empty() && std::none_of(plugin.files.begin(), plugin.files.end(), [&](const auto& file) { return file.name == library; })) {
-            return kernel::Result<Plugin>::Failure(library + " is missing");
+    for (const auto& program : {plugin.windowsProgram, plugin.linuxProgram}) {
+        if (!program.empty() && std::none_of(plugin.files.begin(), plugin.files.end(), [&](const auto& file) { return file.name == program; })) {
+            return kernel::Result<Plugin>::Failure(program + " is missing");
         }
     }
     return kernel::Result<Plugin>::Success(std::move(plugin));
@@ -129,17 +129,21 @@ kernel::Result<Plugin> OpenZip(const fs::path& file) {
         auto content = zip->Read(name);
         return content && content->size() <= most ? std::move(content) : std::nullopt;
     });
-    return plugin && plugin.value.HasLibrary() ? TakeZip(std::move(plugin.value), *zip) : plugin;
+    return plugin && plugin.value.HasProgram() ? TakeZip(std::move(plugin.value), *zip) : plugin;
 }
 
 /// Writes all that belongs to the plugin into an empty folder.
 bool WriteFiles(const Plugin& plugin, const fs::path& folder) {
-    if (plugin.HasLibrary()) {
-        return !plugin.files.empty() && std::all_of(plugin.files.begin(), plugin.files.end(), [&folder](const PackedFile& file) {
+    if (plugin.HasProgram()) {
+        return !plugin.files.empty() && std::all_of(plugin.files.begin(), plugin.files.end(), [&](const PackedFile& file) {
             const fs::path place = folder / FromUtf8(file.name);
             std::error_code error;
             fs::create_directories(place.parent_path(), error);
-            return IsInnerFile(file.name) && !error && WriteWhole(place, file.content);
+            const bool isWritten = IsInnerFile(file.name) && !error && WriteWhole(place, file.content);
+            if (isWritten && file.name == plugin.Program()) { // A ZIP file does not say what can be started.
+                fs::permissions(place, fs::perms::owner_exec, fs::perm_options::add, error);
+            }
+            return isWritten;
         });
     }
     return WriteWhole(folder / kManifestFile, plugin.manifest) &&
@@ -149,7 +153,7 @@ bool WriteFiles(const Plugin& plugin, const fs::path& folder) {
            });
 }
 
-/// Moves the folder away before it is deleted. Windows refuses that while a library in it is in use, and then all
+/// Moves the folder away before it is deleted. Windows refuses that while a program in it is running, and then all
 /// of it stays, where deleting file by file would leave half of it.
 bool TakeAway(const fs::path& place, const fs::path& old) {
     std::error_code error;
@@ -166,7 +170,7 @@ kernel::Result<Plugin> OpenPlugin(const fs::path& place) {
         return OpenZip(place);
     }
     auto plugin = OpenFolder(place);
-    return plugin && plugin.value.HasLibrary() ? TakeFolder(std::move(plugin.value), place) : plugin;
+    return plugin && plugin.value.HasProgram() ? TakeFolder(std::move(plugin.value), place) : plugin;
 }
 
 std::vector<PluginFolder::Entry> PluginFolder::All() const {
@@ -228,8 +232,8 @@ Done PluginFolder::Remove(const std::string& id) const {
     return Done::Success(true);
 }
 
-fs::path PluginFolder::LibraryOf(const Plugin& plugin) const {
-    return folder_ / plugin.id / FromUtf8(plugin.Library());
+fs::path PluginFolder::ProgramOf(const Plugin& plugin) const {
+    return folder_ / plugin.id / FromUtf8(plugin.Program());
 }
 
 } // namespace spark3d::services::plugins

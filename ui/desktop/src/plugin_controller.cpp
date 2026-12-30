@@ -41,10 +41,10 @@ QStringList PluginsOn() {
     return Settings().value(kOnSetting).toStringList();
 }
 
-/// How the setting names a plugin that is on. The kind belongs to it, because a yes to scripts is no yes to a library
+/// How the setting names a plugin that is on. The kind belongs to it, because a yes to scripts is no yes to a program
 /// that somebody put into the same folder later.
-QString OnEntry(const std::string& id, bool hasLibrary) {
-    return QString::fromStdString(id) + (hasLibrary ? QStringLiteral("*") : QString());
+QString OnEntry(const std::string& id, bool hasProgram) {
+    return QString::fromStdString(id) + (hasProgram ? QStringLiteral("*") : QString());
 }
 
 QString CommandId(const Plugin& plugin, const Command& command) {
@@ -90,7 +90,7 @@ const Plugin* PluginController::Find(const std::string& id) const {
 
 bool PluginController::IsOn(const std::string& id) const {
     const Plugin* plugin = Find(id);
-    return plugin && PluginsOn().contains(OnEntry(id, plugin->HasLibrary()));
+    return plugin && PluginsOn().contains(OnEntry(id, plugin->HasProgram()));
 }
 
 void PluginController::SetOn(const std::string& id, bool on) {
@@ -98,7 +98,7 @@ void PluginController::SetOn(const std::string& id, bool on) {
     all.removeAll(OnEntry(id, false));
     all.removeAll(OnEntry(id, true));
     if (const Plugin* plugin = Find(id); on && plugin) {
-        all << OnEntry(id, plugin->HasLibrary());
+        all << OnEntry(id, plugin->HasProgram());
     } else {
         host_->Stop(id);
     }
@@ -186,7 +186,7 @@ std::optional<Command> PluginController::CommandOf(const std::string& plugin, co
 
 std::optional<Command> PluginController::ScriptOf(const std::string& plugin, const std::string& command) const {
     const Plugin* found = Find(plugin);
-    return found && !found->HasLibrary() ? CommandOf(plugin, command) : std::nullopt;
+    return found && !found->HasProgram() ? CommandOf(plugin, command) : std::nullopt;
 }
 
 QString PluginController::WhyNotHere() const {
@@ -198,8 +198,8 @@ void PluginController::Run(const std::string& plugin, const std::string& command
     if (!wanted || (workspace_.inSketch_ && !workspace_.OnFinishSketch())) {
         return;
     }
-    if (const Plugin addon = *Find(plugin); addon.HasLibrary()) { // A copy, because the add-on can lead to a new list
-        host_->Run(addon, *wanted, Copies().LibraryOf(addon));
+    if (const Plugin addon = *Find(plugin); addon.HasProgram()) { // A copy, because the add-on can lead to a new list
+        host_->Run(addon, *wanted, Copies().ProgramOf(addon));
     } else if (const QString reason = workspace_.atHome_ ? tr("Open a part first.") : WhyNotHere(); !reason.isEmpty()) {
         workspace_.Refuse(reason);
     } else {

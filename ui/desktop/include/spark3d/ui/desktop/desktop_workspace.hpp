@@ -1477,7 +1477,7 @@ private:
     friend class VoiceControl; // Spoken commands
     friend class SpokenQuestions;
     friend class PluginController; // The Addons tab
-    friend class AddonHost;        // Add-ons with a library of their own
+    friend class AddonHost;        // Add-ons with a program of their own
     friend class MachiningController; // The CAM tab
 
     document::ICommandSession& session_;

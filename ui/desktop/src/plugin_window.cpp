@@ -91,8 +91,8 @@ void PluginWindow::Switch(QListWidgetItem& item) {
     const bool on = item.checkState() == Qt::Checked;
     const Plugin* plugin = plugins_.Find(id);
     QString problem;
-    if (on && plugin && plugin->HasLibrary()) {
-        problem = plugin->Library().empty() ? tr("This add-on has no version for this computer.") : AddonHost::WhyNotWithQt(plugin->qt);
+    if (on && plugin && plugin->HasProgram()) {
+        problem = AddonHost::WhyNotOnThisComputer(*plugin);
         if (!problem.isEmpty() || !AskForTrust(*plugin)) {
             const QSignalBlocker quiet(list_);
             item.setCheckState(Qt::Unchecked);
@@ -109,8 +109,8 @@ bool PluginWindow::AskForTrust(const Plugin& plugin) {
                          QMessageBox::NoButton, this);
     question.setObjectName(QStringLiteral("trustAddon"));
     question.setInformativeText(
-        tr("%1\n\nThis add-on is a program that runs inside SPARK3D. It can read, change and delete your files and use the internet, and a "
-           "fault in it can close SPARK3D without saving. SPARK3D has not checked it.")
+        tr("%1\n\nThis add-on is a program of its own. It can read, change and delete your files and use the internet, like every program "
+           "that you start. SPARK3D has not checked it.")
             .arg(plugin.author.empty() ? tr("It does not say who made it.") : tr("It says that it was made by %1.").arg(PlainText(plugin.author))));
     auto* use = question.addButton(tr("Use It"), QMessageBox::AcceptRole);
     use->setObjectName(QStringLiteral("useAddon"));
@@ -200,7 +200,7 @@ void PluginWindow::ShowDetails() {
         if (!plugin.author.empty()) {
             lines << tr("By %1").arg(QString::fromStdString(plugin.author)); // Nobody has checked it.
         }
-        lines << (plugin.HasLibrary() ? tr("Runs a program of its own, which can do everything that you can do.") : tr("Changes nothing but the open part."));
+        lines << (plugin.HasProgram() ? tr("Runs a program of its own, which can do everything that you can do.") : tr("Changes nothing but the open part."));
         lines << QString() << QString::fromStdString(plugin.description) << QString() << tr("Commands:");
         for (const auto& command : plugin.commands) {
             lines << QStringLiteral("• ") + QString::fromStdString(command.title);

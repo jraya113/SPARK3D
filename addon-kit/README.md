@@ -2,10 +2,34 @@
 
 Everything that is needed to write an add-on for SPARK3D that is a program of its own.
 
-- `include/spark3d/addon/addon.h` is the whole interface, in plain C. SPARK3D and add-ons share it, so members of its structs are only added at the end.
-- `include/spark3d/addon/addon.hpp` makes it a C++ class. It needs nothing but the standard library.
-- `samples/body-table` lists the bodies in a panel, saves them as a table and adds a block. Its `CMakeLists.txt` says how to build it and use it.
+- `cpp/include` has two header files for C++. They need nothing but the standard library.
+- `python/spark3d_addon.py` is the same for Python. Put a copy into the folder of your add-on.
+- `samples/body-table`, in C++, lists the bodies in a panel, saves them as a table and adds a block. Its `CMakeLists.txt` says how to build it and use it.
+- `samples/blocks-from-table`, in Python, reads a table and builds from it.
 
-The manual has the functions that an add-on can call, under "Addons tab". Small add-ons need none of this: scripts in JavaScript are enough for commands that only build features.
+The manual says what belongs into `addon.json` and which functions an add-on can call, under "Addons tab". Small add-ons need none of this: scripts in JavaScript are enough for commands that only build features.
 
-An add-on runs inside SPARK3D and with all rights of the person who uses it. A crash in it ends SPARK3D. SPARK3D is under the GNU General Public License, version 3. Find out what that means for the license of your add-on before you give it to others.
+An add-on runs beside SPARK3D and not inside it. A fault in it stops only the add-on. But it has all rights of the person who uses it, like every program that they start, so SPARK3D asks for trust first.
+
+## Messages, for other languages
+
+SPARK3D starts the program with its first command, in the folder of the add-on. They exchange messages through the standard input and output of the program, as [JSON-RPC 2.0](https://www.jsonrpc.org/specification): one JSON object in each line, in UTF-8, with `\n` at the end and nowhere else. SPARK3D ignores other lines, and what comes on the standard error output, but shows the last line when the program ends with a fault.
+
+SPARK3D sends these:
+
+| `method` | `params` | Answer |
+| --- | --- | --- |
+| `start` | `api`, `version` of SPARK3D | Needed. Comes first and once |
+| `run` | `command`, `values` with the answers to its fields | Needed when the command is done |
+| `press` | `panel`, `button`, `values` of the panel | Needed when it is done |
+| `changed` | `what`: `document` or `selection` | None, because it has no `id` |
+
+The answer has the same `id`, and either a `result`, whose content does not matter, or an `error` with a `message` for the person. After an error the document stays as it was. While SPARK3D waits for an answer, the person can do nothing but stop the add-on. So open windows of your own only after the answer.
+
+The program calls functions of SPARK3D in the same way, at any time, with the name of the function as `method` and its arguments as `params`:
+
+```
+{"jsonrpc": "2.0", "id": 1, "method": "model.add_feature", "params": {"type": "Box", "dx": 60, "dy": 40, "dz": 4}}
+```
+
+Other messages can come before the answer, such as `changed`. When the input ends, the add-on was switched off or SPARK3D closes, and the program has to end within two seconds.

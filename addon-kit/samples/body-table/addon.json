@@ -4,9 +4,8 @@
     "name": "Body Table",
     "version": "1.0",
     "author": "SPARK3D",
-    "description": "Lists the bodies of the open part or assembly with their volume and size beside the 3D view, and saves the list as a table for a spreadsheet. A sample that shows how an add-on with a library of its own works.",
-    "qt": "@Qt6_VERSION@",
-    "library": { "windows": "body_table.dll", "linux": "body_table.so" },
+    "description": "Lists the bodies of the open part or assembly with their volume and size beside the 3D view, and saves the list as a table for a spreadsheet. A sample that shows how an add-on with a program of its own works, written in C++.",
+    "program": { "windows": "body_table.exe", "linux": "body_table" },
     "commands": [
         { "id": "show", "title": "Body Table", "tip": "Lists the bodies with their volume and size", "group": "Lists", "where": "anywhere" },
         {

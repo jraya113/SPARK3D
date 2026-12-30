@@ -12,12 +12,13 @@
 /// Plugins add commands to SPARK3D. People see them as "add-ons". A plugin has a file addon.json that says which
 /// questions each command asks, and is one of two kinds:
 /// - Scripts that get the answers and build features. They reach nothing but the open part.
-/// - A shared library that SPARK3D loads (addon_library.hpp). It can do whatever the person can do.
+/// - A program that SPARK3D starts and exchanges messages with (AddonHost in ui/desktop). It can do whatever the person
+///   can do.
 /// Plugins can come from strangers, so everything in addon.json is checked here, and nothing in a plugin runs before
 /// the person switches it on.
 namespace spark3d::services::plugins {
 
-/// The version of addon.json that this program reads. Those with a library need 2 at least.
+/// The version of addon.json that this program reads. Those with a program need 2 at least.
 inline constexpr int kApi = 2;
 inline constexpr const char* kManifestFile = "addon.json";
 
@@ -60,14 +61,14 @@ struct Command {
     std::string tip;
     std::string group;  // The panel of the ribbon. Empty for the one with the name of the plugin
     Place place = Place::Part;
-    std::string script; // The JavaScript itself. Empty when the plugin has a library
+    std::string script; // The JavaScript itself. Empty when the plugin has a program
     std::string icon;   // The PNG file itself, or empty
     std::string scriptFile;
     std::string iconFile;
     std::vector<Field> fields;
 };
 
-/// A file of a plugin with a library. The name can have folders, with "/" between them.
+/// A file of a plugin with a program. The name can have folders, with "/" between them.
 struct PackedFile {
     std::string name;
     std::string content;
@@ -81,15 +82,15 @@ struct Plugin {
     std::string description;
     std::string manifest; // addon.json as it was read
     std::vector<Command> commands;
-    std::string windowsLibrary; // Names of files, or empty
-    std::string linuxLibrary;
-    std::string qt; // The version of Qt that the library was built with, such as "6.8", or empty when it uses none
-    std::vector<PackedFile> files; // All files of a plugin with a library. Only OpenPlugin fills them in.
+    std::string windowsProgram; // Names of files, or empty
+    std::string linuxProgram;
+    std::string runsWith; // What starts the file, such as "python", or empty when the file starts by itself
+    std::vector<PackedFile> files; // All files of a plugin with a program. Only OpenPlugin fills them in.
 
     /// Whether it is code that can do whatever the person can do
-    [[nodiscard]] bool HasLibrary() const { return !windowsLibrary.empty() || !linuxLibrary.empty(); }
+    [[nodiscard]] bool HasProgram() const { return !windowsProgram.empty() || !linuxProgram.empty(); }
     /// The one for this computer, or empty
-    [[nodiscard]] const std::string& Library() const;
+    [[nodiscard]] const std::string& Program() const;
 };
 
 /// Gives the content of a file of the plugin, which is never larger than `most` bytes. Empty when there is no such file.

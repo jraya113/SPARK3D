@@ -6216,9 +6216,9 @@ There are two kinds:
 | | With scripts | With a program of its own |
 | --- | --- | --- |
 | Can reach | The open part, and nothing else | Everything that you can reach on this computer |
-| Can show | A panel that asks for values, with a preview | Any window, and panels beside the 3D view |
-| When it has a fault | It is stopped, and the part stays as it was | It can close SPARK3D without saving |
-| Is made with | JavaScript | C++, or another language that makes shared libraries |
+| Can show | A panel that asks for values, with a preview | Panels beside the 3D view, and windows of its own |
+| When it has a fault | It is stopped, and the part stays as it was | The same, because it runs beside SPARK3D and not inside it |
+| Is made with | JavaScript | C++, Python or any other language |
 | Is safe from people you don't know | Yes | No |
 
 ### Use add-ons {#addon-use}
@@ -6235,8 +6235,9 @@ Adds add-ons that you or other people made, switches them on and off, and remove
 - An add-on is off until you check its box, also when it replaces an older version of itself.
 - What an add-on makes are ordinary features. They stay in the document and can be edited when the add-on is gone, also by people who never had it.
 - Add-ons with scripts work on parts, not on assemblies or drawings, and one run ends after two minutes or when you click **Stop**. The others say where each command works.
-- An add-on with a program starts with its first command, and not together with SPARK3D. Uncheck its box if it makes trouble.
-- If SPARK3D says that an add-on is in use, close SPARK3D, start it again, and replace or remove the add-on before you use it.
+- An add-on with a program starts with its first command, and ends when you uncheck its box or close SPARK3D.
+- When such an add-on works for long, a window with **Stop** appears. Stopping it changes nothing in the document.
+- An add-on that is written in Python needs Python on your computer. SPARK3D tells you when it is missing.
 - An [AI program](#assistantButton) can use the add-ons with scripts that are on. It cannot use those with a program, add one or switch one on.
 - Add-ons with a program work on Windows and Linux, not on tablets and phones.
 
@@ -6277,7 +6278,21 @@ model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
 
 ### Write an add-on with a program {#addon-programs}
 
-Such an add-on is a shared library that SPARK3D loads into itself. The folder `addon-kit` beside the program has all that you need: two header files, and the sample **Body Table** with a panel, a file and a feature. Its `CMakeLists.txt` says how to build it.
+SPARK3D starts such an add-on as a program, and the two exchange messages. The folder `addon-kit` beside SPARK3D has all that you need: a small file for Python, two header files for C++, and a sample for each. Its `README.md` describes the messages for other languages.
+
+This is a whole add-on in Python:
+
+```
+from spark3d_addon import Addon
+
+class Plates(Addon):
+    def run(self, command, values):
+        self.call("model.add_feature", type="Box", dx=60, dy=40, dz=values["thick"])
+
+Plates().main()
+```
+
+And the same in C++:
 
 ```
 #include "spark3d/addon/addon.hpp"
@@ -6285,8 +6300,8 @@ Such an add-on is a shared library that SPARK3D loads into itself. The folder `a
 class Plates final : public spark3d::addon::Addon {
 public:
     using Addon::Addon;
-    void Run(std::string_view command, const std::string& values) override {
-        host.Call("model.add_feature", R"({"type": "Box", "dx": 60, "dy": 40, "dz": 4})");
+    void Run(const std::string& command, const Json& values) override {
+        spark3d.Call("model.add_feature", {{"type", "Box"}, {"dx", 60}, {"dy", 40}, {"dz", values["thick"]}});
     }
 };
 SPARK3D_ADDON(Plates)
@@ -6296,11 +6311,11 @@ SPARK3D_ADDON(Plates)
 
 | Entry | Meaning |
 | --- | --- |
-| `"library": { "windows": "plates.dll", "linux": "plates.so" }` | The library for each system. One is enough |
-| `"qt": "6.8"` | The version of Qt that you built with. Needed for panels, and left out when the add-on has no windows made with Qt. It has to be version 6, and not newer than that of SPARK3D |
+| `"program": { "windows": "plates.exe", "linux": "plates" }` | The program for each system. One is enough, and `"program": "plates.py"` is the same file for both |
+| `"runs_with": "python"` | What starts the file, when it cannot start by itself. Everybody who uses the add-on needs it installed |
 | `"where": "part"` | In each command: `part`, `assembly` or `anywhere` |
 
-`host.Call` takes the name of a function and its arguments as JSON, and gives back JSON:
+The add-on calls these functions of SPARK3D:
 
 | Function | What it does |
 | --- | --- |
@@ -6309,16 +6324,26 @@ SPARK3D_ADDON(Plates)
 | `document.selection` | What is selected, with IDs |
 | `document.export` | Writes the `file`, such as a STEP file, with all bodies or with those in `bodies` |
 | `document.import` | Adds the shapes of a `file` |
-| `edit.begin`, `edit.end`, `edit.cancel` | Makes one undo step of several changes, when a button of a panel makes them. A command is one step already |
+| `edit.begin`, `edit.end`, `edit.cancel` | Makes one undo step of several changes that come from a window of the add-on. A command is one step already, and so is a button of a panel |
+| `panel.show` | Shows a panel beside the 3D view with an `id`, a `title` and `items`. Without `items` it brings back one that was closed, and `"quietly": true` leaves it closed |
+| `panel.close` | Closes the panel with this `id` |
 | `ui.status`, `ui.message` | Shows a `text`. The `kind` of a message is `info`, `warning` or `question` |
 | `ui.ask` | Asks for `fields` as in `addon.json`, and gives back `answers`, or `null` after Cancel |
 | `ui.choose_file` | Asks for a file. The `kind` is `open`, `save` or `folder` |
 
-- An exception that leaves `Run` shows its text, and the document stays as it was.
-- `host.ShowPanel` puts a widget of Qt beside the 3D view. `Changed` tells the add-on that the document or the selection is another one.
-- Call SPARK3D only from the thread on which it calls you. Long work belongs into a thread of its own, or SPARK3D stands still meanwhile.
-- The interface is plain C, so the add-on may come from another compiler and keeps working with later versions of SPARK3D. An add-on with windows made with Qt needs the same kind of compiler as SPARK3D: Visual C++ on Windows, and its release build.
-- SPARK3D is under the GNU General Public License, version 3, and your library becomes part of the running program. Find out what that means for your license before you give the add-on to others.
+SPARK3D draws the items of a panel, one below the other:
+
+| Item | What it is |
+| --- | --- |
+| `{ "kind": "note", "text": "..." }` | A text |
+| `{ "kind": "length", "name": "size", "label": "Size", "value": 5 }` | A field, as in `addon.json`, of each kind but `pick` |
+| `{ "kind": "table", "name": "list", "columns": ["Body"], "rows": [["Solid1"]] }` | A table. Its value is the number of the chosen row, from 0 |
+| `{ "kind": "button", "name": "save", "label": "Save" }` | A button. SPARK3D calls `pressed` with its name and the values of the panel |
+
+- An error that leaves `run` or `pressed` shows its text, and the document stays as it was.
+- `changed` tells the add-on that the document or the selection is another one.
+- To show new values, call `panel.show` again. Items that are the same as before keep what the user entered.
+- While a command runs, the user can only stop it. Open windows of your own after it has ended.
 
 ## Spark Vault tab {#pdm}
 

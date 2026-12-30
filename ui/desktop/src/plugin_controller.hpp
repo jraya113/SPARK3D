@@ -18,7 +18,7 @@ class PluginRun;
 class RibbonPage;
 
 /// Keeps the plugins, which people see as add-ons, and puts the commands of those that are on into the Addons tab of
-/// the ribbon. Those with a library of their own run in AddonHost.
+/// the ribbon. Those with a program of their own run in AddonHost.
 class PluginController final : public QObject {
     Q_OBJECT
 
@@ -35,7 +35,7 @@ public:
     [[nodiscard]] const services::plugins::Plugin* Find(const std::string& id) const;
     /// A command of a plugin that is on
     [[nodiscard]] std::optional<services::plugins::Command> CommandOf(const std::string& plugin, const std::string& command) const;
-    /// The same, unless the plugin has a library. AI programs reach only what works on nothing but the open part.
+    /// The same, unless the plugin has a program. AI programs reach only what works on nothing but the open part.
     [[nodiscard]] std::optional<services::plugins::Command> ScriptOf(const std::string& plugin, const std::string& command) const;
     /// Why plugins with scripts cannot work on the open document, or an empty text.
     [[nodiscard]] QString WhyNotHere() const;

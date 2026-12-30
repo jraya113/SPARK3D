@@ -41,7 +41,7 @@ ToolAnswer List(PluginController& plugins, const AssistantConnection::Runner& ru
     QJsonArray all;
     const bool ran = run([&]() {
         for (const auto& entry : plugins.All()) {
-            if (plugins.IsOn(entry.id) && !entry.plugin.value.HasLibrary()) {
+            if (plugins.IsOn(entry.id) && !entry.plugin.value.HasProgram()) {
                 all.append(QJsonObject{{"id", QString::fromStdString(entry.id)},
                                        {"name", QString::fromStdString(entry.plugin.value.name)},
                                        {"commands", CommandsOf(entry.plugin.value)}});

@@ -364,6 +364,10 @@ if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
         src/addon_functions.cpp
         src/addon_host.cpp
         src/addon_host.hpp
+        src/addon_panel.cpp
+        src/addon_panel.hpp
+        src/addon_process.cpp
+        src/addon_process.hpp
         src/plugin_controller.cpp
         src/plugin_controller.hpp
         src/plugin_panel.cpp

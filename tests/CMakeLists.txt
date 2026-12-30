@@ -1208,21 +1208,15 @@ if(TARGET spark3d::voice)
 endif()
 
 if(TARGET spark3d::plugins)
-    # An add-on that the tests load. Without "lib" before its name, as add-ons are on both systems.
-    add_library(spark3d_example_addon MODULE addon_example.cpp)
-    target_include_directories(spark3d_example_addon PRIVATE ${PROJECT_SOURCE_DIR}/addon-kit/include)
-    target_link_libraries(spark3d_example_addon PRIVATE spark3d_compile_options)
-    target_compile_features(spark3d_example_addon PRIVATE cxx_std_20)
-    set_target_properties(spark3d_example_addon PROPERTIES PREFIX "")
     if(TARGET spark3d_desktop_workspace_tests)
-        target_compile_definitions(spark3d_example_addon PRIVATE SPARK3D_EXAMPLE_HAS_QT=1)
-        target_link_libraries(spark3d_example_addon PRIVATE Qt6::Widgets)
-        # The sample of the add-on kit, so that it always fits the program.
-        add_library(spark3d_body_table MODULE ${PROJECT_SOURCE_DIR}/addon-kit/samples/body-table/body_table.cpp)
-        target_include_directories(spark3d_body_table PRIVATE ${PROJECT_SOURCE_DIR}/addon-kit/include)
-        target_link_libraries(spark3d_body_table PRIVATE spark3d_compile_options Qt6::Widgets)
-        target_compile_features(spark3d_body_table PRIVATE cxx_std_20)
-        set_target_properties(spark3d_body_table PROPERTIES PREFIX "" OUTPUT_NAME body_table)
+        # Add-ons that the tests start: one for them, and the samples of the add-on kit, so that these always fit the program.
+        add_executable(spark3d_example_addon addon_example.cpp)
+        add_executable(spark3d_body_table ${PROJECT_SOURCE_DIR}/addon-kit/samples/body-table/body_table.cpp)
+        foreach(addon IN ITEMS spark3d_example_addon spark3d_body_table)
+            target_include_directories(${addon} PRIVATE ${PROJECT_SOURCE_DIR}/addon-kit/cpp/include)
+            target_link_libraries(${addon} PRIVATE spark3d_compile_options)
+            target_compile_features(${addon} PRIVATE cxx_std_20)
+        endforeach()
         # Only for the file that needs them, so that the others are not compiled again.
         set_property(SOURCE desktop_addon_tests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
             "SPARK3D_EXAMPLE_ADDON=\"$<TARGET_FILE:spark3d_example_addon>\""
@@ -1242,8 +1236,7 @@ if(TARGET spark3d::plugins)
             GTest::gtest
             GTest::gtest_main
     )
-    target_compile_definitions(spark3d_plugin_tests PRIVATE SPARK3D_EXAMPLE_ADDON="$<TARGET_FILE:spark3d_example_addon>")
-    add_dependencies(spark3d_plugin_tests spark3d_example_addon)
+    target_include_directories(spark3d_plugin_tests PRIVATE ${PROJECT_SOURCE_DIR}/addon-kit/cpp/include)
     gtest_discover_tests(spark3d_plugin_tests DISCOVERY_TIMEOUT 60)
 endif()
 

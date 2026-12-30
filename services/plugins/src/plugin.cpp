@@ -233,35 +233,47 @@ Place ReadPlace(const json& entry, const std::string& where) {
     return known->second;
 }
 
-/// The library for one system, or nothing.
-std::string LibraryName(const json& all, const char* system, std::string_view ending) {
-    auto name = Line(all, system, kLongestText, false, "\"library\"");
+/// The program for one system, or nothing.
+std::string ProgramName(const json& all, const char* system, std::string_view ending) {
+    auto name = Line(all, system, kLongestText, false, "\"program\"");
     if (!name.empty() && (!IsInnerFile(name) || !name.ends_with(ending) || name.size() == ending.size())) {
-        throw PluginError(std::string("\"library\": \"") + system + "\" has to be a file in the folder of the add-on with the ending " + std::string(ending));
+        throw PluginError(std::string("\"program\": \"") + system + "\" has to be a file in the folder of the add-on" +
+                          (ending.empty() ? "" : " with the ending " + std::string(ending)));
     }
     return name;
 }
 
-void ReadLibrary(Plugin& plugin, const json& root, const std::string& where) {
-    const auto found = root.find("library");
+/// The name of a program that is installed on the computer. It is no path, so that it works on every computer.
+std::string RunsWith(const json& root, const std::string& where) {
+    auto name = Line(root, "runs_with", kLongestName, false, where);
+    if (!std::all_of(name.begin(), name.end(), [](char c) { return IsLetter(c) || IsDigit(c) || c == '-' || c == '_' || c == '.' || c == '+'; }) ||
+        name.starts_with('.')) {
+        throw PluginError(where + ": \"runs_with\" has to be the name of a program, such as python");
+    }
+    return name;
+}
+
+void ReadProgram(Plugin& plugin, const json& root, const std::string& where) {
+    const auto found = root.find("program");
     if (found == root.end()) {
         return;
     }
-    if (!found->is_object()) {
-        throw PluginError(where + ": \"library\" has to be an object");
+    plugin.runsWith = RunsWith(root, where);
+    const json both = found->is_string() ? json{{"windows", *found}, {"linux", *found}} : *found;
+    if (!both.is_object()) {
+        throw PluginError(where + ": \"program\" has to be the name of a file, or an object with one for \"windows\" and \"linux\"");
     }
-    plugin.windowsLibrary = LibraryName(*found, "windows", ".dll");
-    plugin.linuxLibrary = LibraryName(*found, "linux", ".so");
-    plugin.qt = Line(root, "qt", kLongestName, false, where);
-    if (!plugin.HasLibrary()) {
-        throw PluginError(where + ": \"library\" has to name a file for \"windows\" or \"linux\"");
+    plugin.windowsProgram = ProgramName(both, "windows", plugin.runsWith.empty() ? ".exe" : "");
+    plugin.linuxProgram = ProgramName(both, "linux", "");
+    if (!plugin.HasProgram()) {
+        throw PluginError(where + ": \"program\" has to name a file for \"windows\" or \"linux\"");
     }
     if (root["api"] < 2) {
-        throw PluginError(where + ": an add-on with a \"library\" needs \"api\" 2");
+        throw PluginError(where + ": an add-on with a \"program\" needs \"api\" 2");
     }
 }
 
-Command ReadCommand(const json& entry, const FileSource& files, bool hasLibrary) {
+Command ReadCommand(const json& entry, const FileSource& files, bool hasProgram) {
     if (!entry.is_object()) {
         throw PluginError("Each command has to be an object");
     }
@@ -271,14 +283,14 @@ Command ReadCommand(const json& entry, const FileSource& files, bool hasLibrary)
     command.title = Line(entry, "title", kLongestLabel, true, where);
     command.tip = Line(entry, "tip", kLongestText, false, where);
     command.group = Line(entry, "group", kLongestLabel, false, where);
-    if (hasLibrary) {
+    if (hasProgram) {
         command.place = ReadPlace(entry, where);
         if (entry.contains("script")) {
-            throw PluginError(where + ": an add-on has either a \"library\" or scripts");
+            throw PluginError(where + ": an add-on has either a \"program\" or scripts");
         }
     } else {
         if (entry.contains("where")) {
-            throw PluginError(where + ": scripts work on parts, so \"where\" is only for add-ons with a \"library\"");
+            throw PluginError(where + ": scripts work on parts, so \"where\" is only for add-ons with a \"program\"");
         }
         command.scriptFile = FileName(entry, "script", ".js", true, where);
     }
@@ -286,7 +298,7 @@ Command ReadCommand(const json& entry, const FileSource& files, bool hasLibrary)
     if (entry.contains("fields")) {
         command.fields = Fields(entry, where);
     }
-    if (!hasLibrary) {
+    if (!hasProgram) {
         command.script = Content(files, command.scriptFile, kLargestScript);
     }
     if (!command.iconFile.empty()) {
@@ -319,10 +331,10 @@ Plugin Read(const FileSource& files) {
     plugin.version = Line(root, "version", kLongestName, true, where);
     plugin.author = Line(root, "author", kLongestLabel, false, where);
     plugin.description = Line(root, "description", kLongestText, false, where);
-    ReadLibrary(plugin, root, where);
+    ReadProgram(plugin, root, where);
     std::set<std::string> ids;
     for (const auto& each : List(root, "commands", 1, kMostCommands, where)) {
-        plugin.commands.push_back(ReadCommand(each, files, plugin.HasLibrary()));
+        plugin.commands.push_back(ReadCommand(each, files, plugin.HasProgram()));
         if (!ids.insert(plugin.commands.back().id).second) {
             throw PluginError("There are two commands called " + plugin.commands.back().id);
         }
@@ -368,11 +380,11 @@ bool IsInnerFile(std::string_view name) {
     return true;
 }
 
-const std::string& Plugin::Library() const {
+const std::string& Plugin::Program() const {
 #if defined(_WIN32)
-    return windowsLibrary;
+    return windowsProgram;
 #elif defined(__linux__) && !defined(__ANDROID__)
-    return linuxLibrary;
+    return linuxProgram;
 #else
     static const std::string none;
     return none;

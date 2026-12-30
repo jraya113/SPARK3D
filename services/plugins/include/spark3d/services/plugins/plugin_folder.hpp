@@ -26,8 +26,8 @@ public:
     /// Writes a copy. One with the same ID is replaced. Of a plugin with scripts, only the files that it names are kept.
     [[nodiscard]] kernel::Result<bool> Add(const Plugin& plugin) const;
     [[nodiscard]] kernel::Result<bool> Remove(const std::string& id) const;
-    /// Where the library of this plugin is on this computer.
-    [[nodiscard]] std::filesystem::path LibraryOf(const Plugin& plugin) const;
+    /// Where the program of this plugin is on this computer.
+    [[nodiscard]] std::filesystem::path ProgramOf(const Plugin& plugin) const;
 
 private:
     std::filesystem::path folder_;

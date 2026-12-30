@@ -1,32 +1,60 @@
 // Starting, running and stopping add-ons. The functions that they can call are in addon_functions.cpp.
 #include "addon_host.hpp"
 
+#include "addon_panel.hpp"
 #include "parameter_dialog.hpp"
 #include "plugin_panel.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QApplication>
 #include <QDockWidget>
-#include <QThread>
-#include <QVersionNumber>
+#include <QEventLoop>
+#include <QFileInfo>
+#include <QProgressDialog>
+#include <QStandardPaths>
 
-#include <exception>
 #include <utility>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
-using services::plugins::AddonLibrary;
 using services::plugins::Command;
 using services::plugins::Place;
 using services::plugins::Plugin;
 
+namespace {
+
+constexpr int kMoment = 400; // Milliseconds, before a window says that an add-on is working
+
+/// Where the program is that runs the file of an add-on, or an empty text when this computer has none.
+QString Installed(const std::string& name) {
+    QStringList names{QString::fromStdString(name)};
+    if (name == "python") {
+#ifdef Q_OS_WIN
+        names = {QStringLiteral("py"), QStringLiteral("python"), QStringLiteral("python3")};
+#else
+        names = {QStringLiteral("python3"), QStringLiteral("python")};
+#endif
+    }
+    for (const auto& each : names) {
+        if (const QString found = QStandardPaths::findExecutable(each); !found.isEmpty()) {
+            return found;
+        }
+    }
+    return {};
+}
+
+} // namespace
+
 AddonHost::AddonHost(DesktopWorkspace& workspace, QObject* parent)
     : QObject(parent),
-      workspace_(workspace),
-      edit_(workspace.session_) {
-    telling_.setSingleShot(true);
-    telling_.setInterval(0); // Several changes in a row are told once.
+      workspace_(workspace) {
+    for (auto* timer : {&telling_, &answering_}) {
+        timer->setSingleShot(true);
+        timer->setInterval(0); // Several changes in a row are told once.
+    }
     connect(&telling_, &QTimer::timeout, this, &AddonHost::TellChanges);
+    connect(&answering_, &QTimer::timeout, this, &AddonHost::AnswerCalls);
     connect(&workspace_, &DesktopWorkspace::DocumentMutated, this, [this]() {
         documentChanged_ = true;
         telling_.start();
@@ -47,19 +75,19 @@ AddonHost::AddonHost(DesktopWorkspace& workspace, QObject* parent)
 }
 
 AddonHost::~AddonHost() {
-    ending_ = true;
-    while (!running_.empty()) {
-        Stop(running_.begin()->first);
+    for (const auto& [id, running] : running_) { // The window is being closed, so its panels must not be used any more.
+        running->isGone = true;
+        running->process->End();
     }
 }
 
-QString AddonHost::WhyNotWithQt(const std::string& version) {
-    const auto built = QVersionNumber::fromString(QString::fromStdString(version));
-    const auto here = QVersionNumber::fromString(QString::fromLatin1(qVersion()));
-    // Qt keeps working for libraries that were built with an earlier version of the same generation.
-    return version.empty() || (built.majorVersion() == here.majorVersion() && built.minorVersion() <= here.minorVersion())
+QString AddonHost::WhyNotOnThisComputer(const Plugin& addon) {
+    if (addon.Program().empty()) {
+        return tr("It has no version for this computer.");
+    }
+    return addon.runsWith.empty() || !Installed(addon.runsWith).isEmpty()
                ? QString()
-               : tr("It was built with Qt %1, and this SPARK3D has Qt %2. Its author has to build it again.").arg(PlainText(version), here.toString());
+               : tr("It needs the program %1, which is not installed on this computer.").arg(PlainText(addon.runsWith));
 }
 
 QString AddonHost::WhyNoModel() const {
@@ -73,7 +101,7 @@ QString AddonHost::WhyBusy() const {
 }
 
 QString AddonHost::WhyNotHere(const Command& command) const {
-    if (runs_) {
+    if (performing_) {
         return tr("Another add-on is still working.");
     }
     if (command.place == Place::Anywhere) {
@@ -88,84 +116,119 @@ QString AddonHost::WhyNotHere(const Command& command) const {
     return command.place == Place::Assembly && !workspace_.IsAssembly() ? tr("This command works on assemblies. Open an assembly first.") : QString();
 }
 
-AddonHost::Running* AddonHost::Started(const Plugin& addon, const std::filesystem::path& library) {
+AddonHost::Shared AddonHost::Started(const Plugin& addon, const std::filesystem::path& program) {
     if (const auto found = running_.find(addon.id); found != running_.end()) {
-        return found->second.get();
+        return found->second;
     }
-    const auto refuse = [&](const QString& reason) -> Running* {
+    const auto refuse = [&](const QString& reason) {
         workspace_.Refuse(tr("%1 could not start. %2").arg(PlainText(addon.name), reason));
-        return nullptr;
+        return Shared();
     };
-    if (addon.Library().empty()) {
-        return refuse(tr("It has no version for this computer."));
-    }
-    if (const QString reason = WhyNotWithQt(addon.qt); !reason.isEmpty()) {
+    if (const QString reason = WhyNotOnThisComputer(addon); !reason.isEmpty()) {
         return refuse(reason);
     }
-    auto made = std::make_unique<Running>();
-    made->host = this;
-    made->addon = addon;
-    made->functions = {sizeof(Spark3dHost), SPARK3D_ADDON_API, made.get(),
-                       [](void* context, const char* function, const char* arguments, Spark3dTake take, void* to) {
-                           const auto& from = *static_cast<const Running*>(context);
-                           const auto answer = from.host->Call(from, function ? function : "", arguments ? arguments : "{}");
-                           const std::string& text = answer ? answer.value : answer.error;
-                           if (take) {
-                               take(to, text.data(), text.size());
-                           }
-                           return answer ? 1 : 0;
-                       },
-                       [](void* context, const char* id, const char* title, void* widget) {
-                           auto& from = *static_cast<Running*>(context);
-                           return from.host->ShowPanel(from, QString::fromUtf8(id), QString::fromUtf8(title), static_cast<QWidget*>(widget)) ? 1 : 0;
-                       },
-                       static_cast<QWidget*>(&workspace_)};
-    auto loaded = AddonLibrary::Load(library, made->functions);
-    if (!loaded) {
-        for (const auto& [id, panel] : made->panels) {
-            delete panel;
+    const auto made = std::make_shared<Running>(addon, workspace_.session_);
+    made->process = new AddonProcess(this);
+    const std::weak_ptr<Running> from = made;
+    connect(made->process, &AddonProcess::Called, this, [this, from](const QJsonValue& id, const QString& function, const QJsonObject& arguments) {
+        if (const auto running = from.lock()) {
+            running->calls.push_back({id, function, arguments});
+            answering_.start(); // Not here, because an answer can take a window that the person has to close first.
         }
-        return refuse(PlainText(loaded.error));
+    });
+    connect(made->process, &AddonProcess::Ended, this, [this, from](const QString& problem) {
+        if (const auto running = from.lock()) {
+            Ended(running, problem);
+        }
+    });
+    running_[addon.id] = made;
+    const QString file = QString::fromStdU16String(program.u16string());
+    const QString folder = QFileInfo(file).absolutePath();
+    made->process->Start(addon.runsWith.empty() ? file : Installed(addon.runsWith), addon.runsWith.empty() ? QStringList() : QStringList{file}, folder);
+    const QJsonObject about{{"api", services::plugins::kApi}, {"version", QCoreApplication::applicationVersion()}};
+    if (const QString problem = WaitFor(made, QStringLiteral("start"), about, PlainText(addon.name)); !problem.isEmpty()) {
+        Stop(addon.id);
+        return refuse(problem);
     }
-    made->library = std::move(loaded.value);
-    return (running_[addon.id] = std::move(made)).get();
+    return made;
 }
 
-void AddonHost::Run(const Plugin& addon, const Command& command, const std::filesystem::path& library) {
+void AddonHost::Run(const Plugin& addon, const Command& command, const std::filesystem::path& program) {
     if (const QString reason = WhyNotHere(command); !reason.isEmpty()) {
         workspace_.Refuse(reason);
         return;
     }
-    std::string values = "{}";
+    QJsonObject values;
     if (!command.fields.empty()) {
         const auto answers = Ask(command);
         if (!answers) {
             return;
         }
-        values = answers->toStdString();
+        values = QJsonDocument::fromJson(answers->toUtf8()).object();
     }
-    Running* const running = Started(addon, library);
-    if (!running) {
+    if (const auto running = Started(addon, program)) {
+        Perform(running, QStringLiteral("run"), {{"command", QString::fromStdString(command.id)}, {"values", values}}, PlainText(command.title));
+    }
+}
+
+void AddonHost::Perform(const Shared& running, const QString& method, const QJsonObject& what, const QString& title) {
+    if (performing_) {
+        workspace_.Refuse(tr("Another add-on is still working."));
         return;
     }
-    const QString title = PlainText(command.title);
     workspace_.ClearError();
-    if (WhyNoModel().isEmpty()) {
-        edit_.Begin(command.title);
+    if (WhyNoModel().isEmpty() && WhyBusy().isEmpty()) {
+        running->edit.Begin(title.toStdString());
     }
-    runs_ = true;
-    const auto problem = running->library->Run(command.id, values);
-    runs_ = false;
-    if (documentChanged_ || selectionChanged_) {
-        telling_.start();
-    }
-    if (!problem.empty()) {
-        edit_.Cancel();
-        workspace_.Refuse(PlainText(problem));
+    const QString problem = WaitFor(running, method, what, title);
+    if (!problem.isEmpty()) {
+        running->edit.Cancel();
+        workspace_.Refuse(problem);
         return;
     }
-    const bool changed = edit_.HasChanges();
-    ShowDone(edit_.End(), changed, title);
+    const bool changed = running->edit.HasChanges();
+    ShowDone(running->edit.End(), changed, title);
+}
+
+QString AddonHost::WaitFor(const Shared& running, const QString& method, const QJsonObject& what, const QString& title) {
+    if (running->isGone) {
+        return tr("It could not be started.");
+    }
+    std::optional<QString> problem;
+    bool isStopped = false;
+    QEventLoop loop;
+    performing_ = running;
+    tellEnd_ = [&](const QString& reason) {
+        problem = reason;
+        loop.quit();
+    };
+    running->process->Ask(method, what, [this](const Answer& answer) {
+        if (tellEnd_) {
+            tellEnd_(answer ? QString() : PlainText(answer.error));
+        }
+    });
+    QTimer::singleShot(kMoment, &loop, &QEventLoop::quit);
+    if (!problem) {
+        loop.exec(QEventLoop::ExcludeUserInputEvents); // The document stays unchanged meanwhile.
+    }
+    if (!problem) {
+        QProgressDialog waiting(tr("%1 is working...").arg(title), tr("Stop"), 0, 0, &workspace_);
+        waiting.setObjectName(QStringLiteral("addonWaiting"));
+        waiting.setWindowModality(Qt::ApplicationModal);
+        connect(&waiting, &QProgressDialog::canceled, running->process, [&isStopped, process = running->process]() {
+            isStopped = true;
+            process->Kill();
+        });
+        waiting_ = &waiting;
+        waiting.show();
+        loop.exec();
+        disconnect(&waiting, nullptr, running->process, nullptr); // Closing the window cancels it too.
+    }
+    tellEnd_ = nullptr;
+    performing_.reset();
+    telling_.start(); // The changes that came meanwhile
+    answering_.start(); // And the calls of the others
+    return isStopped ? tr("Stopped. The document has not changed.") : problem.value_or(tr("It was stopped before it was done.")); // Nothing when SPARK3D ends
 }
 
 void AddonHost::ShowDone(const document::CommandResult& result, bool changed, const QString& title) {
@@ -174,66 +237,89 @@ void AddonHost::ShowDone(const document::CommandResult& result, bool changed, co
     }
 }
 
+void AddonHost::Ended(const Shared& running, const QString& problem) {
+    if (running->isGone) {
+        return;
+    }
+    Forget(running);
+    running->process->deleteLater();
+    const QString text = problem.isEmpty()
+                             ? QString()
+                             : tr("%1 does not work any more. %2 Your document is as it was.").arg(PlainText(running->addon.name), PlainText(problem.toStdString()));
+    if (performing_ == running && tellEnd_) {
+        tellEnd_(text.isEmpty() ? tr("%1 has ended before it was done.").arg(PlainText(running->addon.name)) : text);
+    } else if (!text.isEmpty()) {
+        workspace_.Refuse(text);
+    }
+}
+
+void AddonHost::Forget(const Shared& running) {
+    running->isGone = true;
+    running->calls.clear();
+    running->edit.Cancel(); // One that the add-on began and never ended
+    for (const auto& [name, panel] : running->panels) {
+        if (panel) {
+            panel->hide();
+            panel->deleteLater(); // A button in it may be what led here.
+        }
+    }
+    running->panels.clear();
+    running_.erase(running->addon.id);
+}
+
 void AddonHost::Stop(const std::string& id) {
     const auto found = running_.find(id);
     if (found == running_.end()) {
         return;
     }
-    const auto running = std::move(found->second);
-    running_.erase(found);
-    for (const auto& [name, panel] : running->panels) {
-        delete panel; // Before the add-on, whose code its content needs
-    }
-    if (!runs_) {
-        edit_.Cancel(); // One that the add-on began and never ended
+    const auto running = found->second;
+    Forget(running);
+    running->process->End();
+    running->process->deleteLater();
+    if (performing_ == running && tellEnd_) {
+        tellEnd_(tr("It was stopped before it was done."));
     }
 }
 
 void AddonHost::TellChanges() {
-    if (runs_) {
-        return; // Run tells them when it is done.
+    if (performing_) {
+        return; // They are told when it is done.
     }
     const bool document = std::exchange(documentChanged_, false);
     const bool selection = std::exchange(selectionChanged_, false);
-    std::vector<std::shared_ptr<AddonLibrary>> all; // What they do can stop one.
     for (const auto& [id, running] : running_) {
-        all.push_back(running->library);
-    }
-    for (const auto& library : all) {
         if (document) {
-            library->Changed("document");
+            running->process->Tell(QStringLiteral("changed"), {{"what", "document"}});
+            for (const auto& [name, dock] : running->panels) {
+                if (auto* panel = dock ? qobject_cast<AddonPanel*>(dock->widget()) : nullptr) {
+                    panel->SetUnit(document::UnitOf(workspace_.session_));
+                }
+            }
         }
         if (selection) {
-            library->Changed("selection");
+            running->process->Tell(QStringLiteral("changed"), {{"what", "selection"}});
         }
     }
 }
 
-bool AddonHost::ShowPanel(Running& from, const QString& id, const QString& title, QWidget* widget) {
-    if (ending_ || QThread::currentThread() != thread() || from.addon.qt.empty()) {
-        return false;
+void AddonHost::AnswerCalls() {
+    std::vector<Shared> all;
+    for (const auto& [id, running] : running_) {
+        all.push_back(running);
     }
-    auto& dock = from.panels[id];
-    if (!dock) {
-        if (!widget) {
-            return false;
+    for (const auto& running : all) {
+        // While one works for the person, the others wait, so that they do not change the document under it.
+        while (!running->calls.empty() && !running->isAnswering && (!performing_ || performing_ == running)) {
+            const Call call = std::move(running->calls.front());
+            running->calls.pop_front();
+            running->isAnswering = true;
+            const auto answer = Do(*running, call);
+            running->isAnswering = false;
+            if (!running->isGone) {
+                running->process->Reply(call.id, answer);
+            }
         }
-        dock = new QDockWidget(&workspace_);
-        dock->setObjectName(QStringLiteral("addon.%1.%2").arg(QString::fromStdString(from.addon.id), id));
-        dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
-        workspace_.addDockWidget(Qt::RightDockWidgetArea, dock);
     }
-    if (widget && widget != dock->widget()) {
-        if (auto* old = dock->widget()) {
-            old->hide();
-            old->deleteLater(); // A button in it may be what led here.
-        }
-        dock->setWidget(widget);
-    }
-    dock->setWindowTitle(title);
-    dock->show();
-    dock->raise();
-    return true;
 }
 
 } // namespace spark3d::ui::desktop

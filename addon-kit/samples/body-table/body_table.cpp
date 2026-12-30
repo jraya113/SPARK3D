@@ -1,139 +1,121 @@
 // A sample add-on: a table in a panel, a file, and a feature in the part.
 #include "spark3d/addon/addon.hpp"
 
-#include <QFile>
-#include <QHeaderView>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QPointer>
-#include <QPushButton>
-#include <QTableWidget>
-#include <QVBoxLayout>
-
 #include <algorithm>
 #include <array>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
 
 namespace {
 
 using spark3d::addon::Error;
 
-const QStringList kColumns{"Body", "Volume in cm³", "X in mm", "Y in mm", "Z in mm"};
+const std::array<const char*, 5> kColumns{"Body", "Volume in cm³", "X in mm", "Y in mm", "Z in mm"};
+
+std::string Rounded(double number, int digits) {
+    std::array<char, 400> text{};
+    std::snprintf(text.data(), text.size(), "%.*f", digits, number);
+    return text.data();
+}
 
 class BodyTable final : public spark3d::addon::Addon {
 public:
     using Addon::Addon;
 
-    void Run(std::string_view command, const std::string& values) override {
+    void Run(const std::string& command, const Json& values) override {
         if (command == "show") {
-            ShowTable();
+            isShown_ = true;
+            ShowTable(false);
         } else if (command == "block") {
-            AddBlock(QJsonDocument::fromJson(QByteArray::fromStdString(values))["room"].toDouble());
+            AddBlock(values["room"].Number());
         }
     }
-
-    void Changed(std::string_view what) override {
-        if (what == "document" && table_) {
-            Fill();
+    void Pressed(const std::string&, const std::string& button, const Json&) override {
+        if (button == "save") {
+            Save();
+        }
+    }
+    void Changed(const std::string& what) override {
+        if (what == "document" && isShown_) {
+            ShowTable(true);
         }
     }
 
 private:
-    /// Calls a function of SPARK3D with Qt's types for JSON.
-    QJsonDocument Ask(const std::string& function, const QJsonObject& arguments = {}) const {
-        const auto answer = host.Call(function, QJsonDocument(arguments).toJson().toStdString());
-        return QJsonDocument::fromJson(QByteArray::fromStdString(answer));
+    Json::List Bodies() {
+        const auto kind = spark3d.Call("document.info")["kind"].Text();
+        return kind == "part" || kind == "assembly" ? spark3d.Call("model.list_bodies").Items() : Json::List();
     }
-    QJsonArray Bodies() const {
-        const auto kind = Ask("document.info")["kind"].toString();
-        return kind == "part" || kind == "assembly" ? Ask("model.list_bodies").array() : QJsonArray();
-    }
-
-    void ShowTable() {
-        if (!table_) {
-            auto* panel = new QWidget;
-            auto* layout = new QVBoxLayout(panel);
-            table_ = new QTableWidget(0, static_cast<int>(kColumns.size()), panel);
-            table_->setHorizontalHeaderLabels(kColumns);
-            table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-            table_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-            auto* save = new QPushButton("Save as Table...", panel);
-            QObject::connect(save, &QPushButton::clicked, panel, [this]() { Save(); });
-            layout->addWidget(table_);
-            layout->addWidget(save);
-            Fill();
-            host.ShowPanel("table", "Body Table", panel); // SPARK3D deletes it.
-        } else {
-            host.ShowPanel("table", "Body Table", nullptr); // Brings it back when it was closed.
+    Json::List Rows() {
+        Json::List rows;
+        for (const auto& body : Bodies()) {
+            const auto& size = body["box"]["size"];
+            rows.push_back(Json::List{body["name"], Rounded(body["volume"].Number() / 1000.0, 2), Rounded(size[0].Number(), 1),
+                                      Rounded(size[1].Number(), 1), Rounded(size[2].Number(), 1)});
         }
+        return rows;
     }
 
-    void Fill() {
-        const auto bodies = Bodies();
-        table_->setRowCount(static_cast<int>(bodies.size()));
-        for (int row = 0; row < bodies.size(); ++row) {
-            const auto body = bodies[row].toObject();
-            const auto size = body["box"]["size"].toArray();
-            const std::array<QString, 5> cells{body["name"].toString(), QString::number(body["volume"].toDouble() / 1000.0, 'f', 2),
-                                               QString::number(size[0].toDouble(), 'f', 1), QString::number(size[1].toDouble(), 'f', 1),
-                                               QString::number(size[2].toDouble(), 'f', 1)};
-            for (int column = 0; column < static_cast<int>(cells.size()); ++column) {
-                table_->setItem(row, column, new QTableWidgetItem(cells[static_cast<std::size_t>(column)]));
-            }
-        }
+    /// `quietly` leaves a panel closed that the person has closed.
+    void ShowTable(bool quietly) {
+        const Json table{{"kind", "table"}, {"name", "bodies"}, {"columns", Json::List(kColumns.begin(), kColumns.end())}, {"rows", Rows()}};
+        const Json save{{"kind", "button"}, {"name", "save"}, {"label", "Save as Table..."}};
+        spark3d.Call("panel.show", {{"id", "table"}, {"title", "Body Table"}, {"quietly", quietly}, {"items", Json::List{table, save}}});
     }
 
-    // Runs from a button of the panel, where nobody shows the text of an exception.
     void Save() {
-        try {
-            const auto file = Ask("ui.choose_file", {{"kind", "save"}, {"title", "Save as Table"}, {"name", "bodies.csv"}, {"filter", "Tables (*.csv)"}})["file"].toString();
-            if (file.isEmpty()) {
-                return;
-            }
-            QFile out(file);
-            if (!out.open(QIODevice::WriteOnly) || out.write(AsText().toUtf8()) < 0 || !out.flush()) {
-                throw Error("The table was not saved. " + out.errorString().toStdString());
-            }
-            Ask("ui.status", {{"text", "Saved " + file}});
-        } catch (const Error& problem) {
-            Ask("ui.message", {{"kind", "warning"}, {"title", "Body Table"}, {"text", problem.what()}});
+        const auto file = spark3d.Call("ui.choose_file", {{"kind", "save"}, {"title", "Save as Table"}, {"name", "bodies.csv"}, {"filter", "Tables (*.csv)"}})["file"].Text();
+        if (file.empty()) {
+            return;
         }
-    }
-    QString AsText() const {
-        QString text = kColumns.join(';') + '\n';
-        for (int row = 0; row < table_->rowCount(); ++row) {
-            QStringList cells;
-            for (int column = 0; column < table_->columnCount(); ++column) {
-                cells << '"' + table_->item(row, column)->text().replace('"', "\"\"") + '"';
+        std::ofstream out(std::filesystem::path(std::u8string(file.begin(), file.end())), std::ios::binary);
+        const auto write = [&out](const auto& cells) {
+            std::string line;
+            for (const auto& cell : cells) {
+                line += line.empty() ? "\"" : ";\"";
+                for (const char c : Json(cell).Text()) {
+                    line += c == '"' ? "\"\"" : std::string(1, c);
+                }
+                line += '"';
             }
-            text += cells.join(';') + '\n';
+            out << line << '\n';
+        };
+        write(kColumns);
+        for (const auto& row : Rows()) {
+            write(row.Items());
         }
-        return text;
+        out.close();
+        if (!out) {
+            throw Error("The table was not saved.");
+        }
+        spark3d.Call("ui.status", {{"text", "Saved " + file}});
     }
 
     void AddBlock(double room) {
-        std::array<double, 3> low{};
-        std::array<double, 3> high{};
         const auto bodies = Bodies();
-        if (bodies.isEmpty()) {
+        if (bodies.empty()) {
             throw Error("There is no body yet.");
         }
-        for (int i = 0; i < bodies.size(); ++i) {
-            const auto box = bodies[i].toObject()["box"].toObject();
-            for (int axis = 0; axis < 3; ++axis) {
-                const auto at = static_cast<std::size_t>(axis);
-                const double from = box["min"][axis].toDouble();
-                const double to = box["max"][axis].toDouble();
-                low[at] = i == 0 ? from : std::min(low[at], from);
-                high[at] = i == 0 ? to : std::max(high[at], to);
+        std::array<double, 3> low{};
+        std::array<double, 3> high{};
+        for (int axis = 0; axis < 3; ++axis) {
+            const auto at = static_cast<std::size_t>(axis);
+            low[at] = bodies.front()["box"]["min"][axis].Number();
+            high[at] = bodies.front()["box"]["max"][axis].Number();
+            for (const auto& body : bodies) {
+                low[at] = std::min(low[at], body["box"]["min"][axis].Number());
+                high[at] = std::max(high[at], body["box"]["max"][axis].Number());
             }
         }
-        Ask("model.add_feature", {{"type", "Box"}, {"name", "Block"},
-                                  {"dx", high[0] - low[0] + 2 * room}, {"dy", high[1] - low[1] + 2 * room}, {"dz", high[2] - low[2] + 2 * room},
-                                  {"origin", QJsonArray{low[0] - room, low[1] - room, low[2] - room}}});
+        spark3d.Call("model.add_feature", {{"type", "Box"}, {"name", "Block"},
+                                           {"dx", high[0] - low[0] + 2 * room}, {"dy", high[1] - low[1] + 2 * room}, {"dz", high[2] - low[2] + 2 * room},
+                                           {"origin", Json::List{low[0] - room, low[1] - room, low[2] - room}}});
     }
 
-    QPointer<QTableWidget> table_; // Becomes null when SPARK3D deletes the panel.
+    bool isShown_ = false;
 };
 
 } // namespace

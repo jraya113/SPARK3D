@@ -1,6 +1,6 @@
-// Add-ons with a library of their own: their addon.json, their files, and loading them.
+// Add-ons with a program of their own: their addon.json, their files, and the JSON of the add-on kit.
+#include "spark3d/addon/json.hpp"
 #include "spark3d/package/package.hpp"
-#include "spark3d/services/plugins/addon_library.hpp"
 #include "spark3d/services/plugins/plugin_folder.hpp"
 
 #include <gtest/gtest.h>
@@ -10,6 +10,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -18,8 +19,8 @@ namespace {
 namespace fs = std::filesystem;
 using namespace spark3d::services::plugins;
 
-const std::string kAddon = R"({"api": 2, "id": "shop", "name": "Shop", "version": "1", "qt": "6.8",
-  "library": {"windows": "win/shop.dll", "linux": "linux/shop.so"}, "commands": [
+const std::string kAddon = R"({"api": 2, "id": "shop", "name": "Shop", "version": "1",
+  "program": {"windows": "win/shop.exe", "linux": "linux/shop"}, "commands": [
   {"id": "list", "title": "List", "group": "Reports", "where": "anywhere"}, {"id": "do", "title": "Do It"}]})";
 
 std::string With(const std::string& from, const std::string& to) {
@@ -32,21 +33,6 @@ std::string With(const std::string& from, const std::string& to) {
 spark3d::kernel::Result<Plugin> Read(const std::string& manifest) {
     return ReadPlugin([&](const std::string& name, std::size_t) { return name == "addon.json" ? std::optional(manifest) : std::nullopt; });
 }
-
-/// SPARK3D as the add-on sees it, which writes down what the add-on calls.
-struct Listener {
-    std::vector<std::string> calls;
-    bool refuses = false;
-    Spark3dHost host{sizeof(Spark3dHost), SPARK3D_ADDON_API, this,
-                     [](void* self, const char* function, const char* arguments, Spark3dTake take, void* to) {
-                         auto& me = *static_cast<Listener*>(self);
-                         me.calls.push_back(std::string(function) + arguments);
-                         const std::string answer = me.refuses ? "No" : "{}";
-                         take(to, answer.data(), answer.size());
-                         return me.refuses ? 0 : 1;
-                     },
-                     [](void*, const char*, const char*, void*) { return 0; }, nullptr};
-};
 
 class AddonFolderTest : public ::testing::Test {
 protected:
@@ -68,20 +54,20 @@ protected:
     }
 
     const std::map<std::string, std::string> files{
-        {"addon.json", kAddon}, {"win/shop.dll", "MZ"}, {"linux/shop.so", "ELF"}, {"data/sizes.csv", "1;2"}};
+        {"addon.json", kAddon}, {"win/shop.exe", "MZ"}, {"linux/shop", "ELF"}, {"data/sizes.csv", "1;2"}};
     fs::path root;
 };
 
 } // namespace
 
-TEST(AddonTest, ReadsWhatAnAddonWithALibraryHas) {
+TEST(AddonTest, ReadsWhatAnAddonWithAProgramHas) {
     const auto read = Read(kAddon);
     ASSERT_TRUE(read) << read.error;
     const auto& addon = read.value;
-    EXPECT_TRUE(addon.HasLibrary());
-    EXPECT_EQ(addon.windowsLibrary, "win/shop.dll");
-    EXPECT_EQ(addon.linuxLibrary, "linux/shop.so");
-    EXPECT_EQ(addon.qt, "6.8");
+    EXPECT_TRUE(addon.HasProgram());
+    EXPECT_EQ(addon.windowsProgram, "win/shop.exe");
+    EXPECT_EQ(addon.linuxProgram, "linux/shop");
+    EXPECT_TRUE(addon.runsWith.empty());
     ASSERT_EQ(addon.commands.size(), 2u);
     EXPECT_EQ(addon.commands[0].group, "Reports");
     EXPECT_EQ(addon.commands[0].place, Place::Anywhere);
@@ -92,11 +78,12 @@ TEST(AddonTest, ReadsWhatAnAddonWithALibraryHas) {
 TEST(AddonTest, RefusesWhatIsWrong) {
     const std::map<std::string, std::pair<std::string, std::string>> wrong{
         {"needs \"api\" 2", {R"("api": 2)", R"("api": 1)"}},
-        {"ending .dll", {"win/shop.dll", "win/shop.exe"}},
-        {"in the folder of the add-on", {"win/shop.dll", "../shop.dll"}},
-        {"ending .so", {"linux/shop.so", "/usr/lib/shop.so.1"}},
-        {"name a file", {R"("windows": "win/shop.dll", "linux": "linux/shop.so")", ""}},
-        {"an object", {R"({"windows": "win/shop.dll", "linux": "linux/shop.so"})", R"("shop.dll")"}},
+        {"ending .exe", {"win/shop.exe", "win/shop.bat"}},
+        {"in the folder of the add-on", {"win/shop.exe", "../shop.exe"}},
+        {"\"linux\" has to be a file", {"linux/shop", "/usr/bin/shop"}},
+        {"name of a program", {"\"program\"", "\"runs_with\": \"../python\", \"program\""}},
+        {"name a file", {R"("windows": "win/shop.exe", "linux": "linux/shop")", ""}},
+        {"an object", {R"({"windows": "win/shop.exe", "linux": "linux/shop"})", "5"}},
         {"either", {R"("title": "List")", R"("title": "List", "script": "a.js")"}},
         {"\"where\" takes", {"anywhere", "drawing"}},
     };
@@ -137,8 +124,8 @@ TEST_F(AddonFolderTest, AllFilesAreCopied) {
     EXPECT_TRUE(folder.Remove("shop"));
     EXPECT_TRUE(fs::is_empty(root / "kept"));
 
-    fs::remove(root / "source" / "linux" / "shop.so");
-    EXPECT_NE(OpenPlugin(root / "source").error.find("linux/shop.so is missing"), std::string::npos);
+    fs::remove(root / "source" / "linux" / "shop");
+    EXPECT_NE(OpenPlugin(root / "source").error.find("linux/shop is missing"), std::string::npos);
 }
 
 TEST_F(AddonFolderTest, ZipFilesCanHaveFolders) {
@@ -156,28 +143,44 @@ TEST_F(AddonFolderTest, ZipFilesCanHaveFolders) {
     EXPECT_FALSE(OpenPlugin(root / "b.zip"));
 }
 
-TEST(AddonLibraryTest, StartsRunsAndStops) {
-    Listener listener;
-    {
-        const auto loaded = AddonLibrary::Load(fs::path(SPARK3D_EXAMPLE_ADDON), listener.host);
-        ASSERT_TRUE(loaded) << loaded.error;
-        auto& addon = *loaded.value;
-        EXPECT_EQ(addon.Run("boxes", "{}"), "");
-        EXPECT_EQ(addon.Run("echo", R"({"size":5})"), R"({"size":5})");
-        EXPECT_EQ(addon.Run("half", "{}"), "Stopped <b>half way</b>");
-        EXPECT_NE(addon.Run("other", "{}").find("unknown reason"), std::string::npos);
-        addon.Changed("selection");
-    }
-    ASSERT_EQ(listener.calls.size(), 6u);
-    EXPECT_EQ(listener.calls.front(), R"(ui.status{"text": "Example started"})");
-    EXPECT_TRUE(listener.calls[1].starts_with("model.add_feature{"));
-    EXPECT_EQ(listener.calls[4], R"(ui.status{"text": "Example changed selection"})");
-    EXPECT_EQ(listener.calls.back(), R"(ui.status{"text": "Example stopped"})");
+TEST(AddonTest, OneFileCanServeAllSystems) {
+    const auto read = Read(With(R"({"windows": "win/shop.exe", "linux": "linux/shop"})", R"("shop.py", "runs_with": "python")"));
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.windowsProgram, "shop.py");
+    EXPECT_EQ(read.value.linuxProgram, "shop.py");
+    EXPECT_EQ(read.value.runsWith, "python");
 }
 
-TEST(AddonLibraryTest, SaysWhyItCannotStart) {
-    Listener listener;
-    listener.refuses = true;
-    EXPECT_EQ(AddonLibrary::Load(fs::path(SPARK3D_EXAMPLE_ADDON), listener.host).error, "No");
-    EXPECT_NE(AddonLibrary::Load(fs::path("/nowhere/shop.so"), listener.host).error.find("cannot be loaded"), std::string::npos);
+#ifndef _WIN32
+TEST_F(AddonFolderTest, TheProgramCanBeStarted) {
+    const auto opened = OpenPlugin(root / "source");
+    ASSERT_TRUE(opened) << opened.error;
+    const PluginFolder folder(root / "kept");
+    ASSERT_TRUE(folder.Add(opened.value));
+    const auto mayRun = [](const fs::path& file) { return (fs::status(file).permissions() & fs::perms::owner_exec) != fs::perms::none; };
+    EXPECT_TRUE(mayRun(folder.ProgramOf(opened.value)));
+    EXPECT_FALSE(mayRun(root / "kept" / "shop" / "data" / "sizes.csv"));
+}
+#endif
+
+TEST(AddonKitJsonTest, WritesWhatItReads) {
+    using spark3d::addon::Json;
+    for (const char* text : {R"({"a":[1,-2.5,1e+30,true,false,null],"b":{"c":"x"}})", "[]", "{}", R"("a\"b\\c")", "\"\xc3\xa9\"", "0.1"}) {
+        EXPECT_EQ(Json::Parse(text).Write(), text);
+    }
+    EXPECT_EQ(Json::Parse(R"( { "a" : [ 1 , 2 ] } )").Write(), R"({"a":[1,2]})");
+    EXPECT_EQ(Json::Parse(R"("\u00e9\n\ud83d\ude00")").Text(), "\xc3\xa9\n\xf0\x9f\x98\x80");
+    EXPECT_EQ(Json("a\nb").Write(), R"("a\u000ab")") << "a message has to stay in one line";
+    const Json body{{"size", Json::List{1, 2}}, {"name", "x"}};
+    EXPECT_EQ(body["size"][1].Number(), 2.0);
+    EXPECT_TRUE(body["none"]["deeper"][7].IsNull());
+    EXPECT_EQ(body["name"].Number(), 0.0);
+    EXPECT_EQ(body.Write(), R"({"name":"x","size":[1,2]})");
+}
+
+TEST(AddonKitJsonTest, RefusesWhatIsNoJson) {
+    using spark3d::addon::Json;
+    for (const std::string& text : std::vector<std::string>{"", "{", "[1,]", "{\"a\"}", "[1 2]", "\"a", "\"\\x\"", "\"\\u12\"", "nul", "1 2", "1e999", std::string(100000, '[')}) {
+        EXPECT_THROW(static_cast<void>(Json::Parse(text)), std::runtime_error) << text.substr(0, 20);
+    }
 }
