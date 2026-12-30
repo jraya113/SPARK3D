@@ -72,6 +72,8 @@ add_library(spark3d_document STATIC
     src/generated_features.cpp
     src/hole_place.cpp
     src/imported_body.cpp
+    src/length_tokens.cpp
+    src/length_tokens.hpp
     src/length_unit.cpp
     src/linked_file.cpp
     src/wire_list.cpp
