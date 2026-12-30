@@ -26,7 +26,11 @@
 #include <QThread>
 
 #include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <future>
 #include <memory>
+#include <thread>
 
 using namespace spark3d::services::pdm;
 namespace fs = std::filesystem;
@@ -1064,6 +1068,24 @@ TEST_F(ServerTest, TwoProgramsShareOneFolder) {
     EXPECT_EQ(two.State("first.txt"), LocalState::Current);
     two.files->UndoCheckOut({file});
     EXPECT_EQ(Contents(copy), "changed");
+}
+
+/// Windows replaces no file that is open elsewhere, as by a virus scanner that looks at the list for a moment.
+TEST_F(ServerTest, AListThatIsOpenElsewhereForAMomentCanBeSaved) {
+    auto ed = Join("Ed");
+    const fs::path source = ToPath(folder.filePath(QStringLiteral("part.txt")));
+    Write(source, "one");
+    ed.files->Add(ed.files->PlanAdd({source}, {}), {}, false);
+    const Id file = ed.At("part.txt").id;
+    std::ifstream open(Root("Ed") / ".spark3d-pdm.json");
+    ASSERT_TRUE(open.is_open());
+    auto closes = std::async(std::launch::async, [&open]() {
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        open.close();
+    });
+    ed.files->CheckOut({file});
+    closes.get();
+    EXPECT_TRUE(Workspace::Find(Root("Ed") / "part.txt")->checkedOut);
 }
 
 TEST_F(ServerTest, OnlyOneProgramAtATimeChangesTheFiles) {

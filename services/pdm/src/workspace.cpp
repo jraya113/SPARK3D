@@ -8,12 +8,12 @@
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/linked_file.hpp"
 #include "spark3d/package/revisions.hpp"
+#include "spark3d/package/safe_file.hpp"
 
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QLockFile>
-#include <QSaveFile>
 
 #include <nlohmann/json.hpp>
 
@@ -223,10 +223,9 @@ void Workspace::Save() {
         }
     }
     const std::string text = json{{"vault", vault_.id}, {"name", vault_.name}, {"files", files}}.dump(1);
-    QSaveFile file(Name(root_ / kIndexFile));
-    if (!file.open(QIODevice::WriteOnly) || file.write(text.data(), static_cast<qint64>(text.size())) != static_cast<qint64>(text.size()) ||
-        !file.commit()) {
-        throw VaultError("The list of files in " + Utf8(root_) + " cannot be written. " + file.errorString().toStdString());
+    // Waits a moment for programs that have the list open, such as SPARK3D beside Spark Vault or a virus scanner.
+    if (const std::string problem = package::WriteSafely(root_ / kIndexFile, text); !problem.empty()) {
+        throw VaultError("The list of files in " + Utf8(root_) + " cannot be written. " + problem);
     }
     read_ = StampOf(root_ / kIndexFile);
 }
