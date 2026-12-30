@@ -1,16 +1,12 @@
 #pragma once
 
+#include "spark3d/bim/point2.hpp"
+
 #include <array>
 #include <cstdint>
 #include <vector>
 
 namespace spark3d::bim {
-
-struct Point2 {
-    double x = 0.0;
-    double y = 0.0;
-};
-using Loop = std::vector<Point2>;
 
 /// Positive when the loop is counterclockwise.
 [[nodiscard]] double AreaOf(const Loop& loop);
