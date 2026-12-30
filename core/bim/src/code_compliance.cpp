@@ -2,6 +2,8 @@
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/bim_constraints.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -17,8 +19,7 @@ std::vector<AdaIssue> BimCodeCompliance::CheckAdaCompliance(const IfcDocument& d
             out.push_back({el.globalId, "DoorWidth", w, 0.813, pass,
                            pass ? "OK" : "Door narrower than 0.813 m (32 in) ADA minimum"});
         } else if (el.properties.contains("RampSlopePct")) {
-            double slope = 0.0;
-            try { slope = std::stod(el.properties.at("RampSlopePct")); } catch (...) { slope = 0.0; }
+            const double slope = NumberOr(el.properties.at("RampSlopePct"), 0.0);
             const bool pass = slope <= 8.34; // 1:12 = 8.33%
             out.push_back({el.globalId, "RampSlope", slope, 8.33, pass,
                            pass ? "OK" : "Ramp exceeds 1:12 (8.33%) ADA max slope"});

@@ -4,6 +4,8 @@
 #include "spark3d/bim/engineering_checks.hpp"
 #include "spark3d/bim/model_audit.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -184,7 +186,7 @@ Result<bool> BimProjectReport::WriteHtmlFile(
     const std::filesystem::path& outputPath) {
     std::ofstream ofs(outputPath);
     if (!ofs) {
-        return Result<bool>::Failure("Failed to open HTML output file: " + outputPath.string());
+        return Result<bool>::Failure("Failed to open HTML output file: " + PathText(outputPath));
     }
     ofs << htmlContent;
     return Result<bool>::Success(true);

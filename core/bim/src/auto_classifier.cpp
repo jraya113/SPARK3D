@@ -1,5 +1,7 @@
 #include "spark3d/bim/auto_classifier.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -154,7 +156,7 @@ BimifyReport BimAutoClassifier::ClassifyDocument(IfcDocument& doc, bool onlyGene
             if (!res.assignedLevelId.empty()) {
                 el->levelGlobalId = res.assignedLevelId;
             }
-            el->properties["BimifyConfidence"] = std::to_string(res.confidence);
+            el->properties["BimifyConfidence"] = NumberText(res.confidence);
             el->properties["BimifyRationale"] = res.rationale;
             (void)doc.UpdateElement(*el);
             ++report.classifiedCount;

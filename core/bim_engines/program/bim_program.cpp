@@ -1,11 +1,11 @@
 // spark3d-bim: works with buildings without a window.
 #include "spark3d/bim/model_diff.hpp"
+#include "spark3d/bim/plain_text.hpp"
 #include "spark3d/bim/project_report.hpp"
 #include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
 
-#include <charconv>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -47,8 +47,9 @@ int Stress(const bim::IfcDocument& building, const std::string& side, const std:
     double loads[2]{};
     const std::string* texts[]{&side, &floors};
     for (int i = 0; i < 2; ++i) {
-        const auto [end, error] = std::from_chars(texts[i]->data(), texts[i]->data() + texts[i]->size(), loads[i]);
-        if (error != std::errc{} || end != texts[i]->data() + texts[i]->size() || !(loads[i] >= 0.0)) {
+        const char* const last = texts[i]->data() + texts[i]->size();
+        const char* const end = bim::ReadNumber(texts[i]->data(), last, loads[i]);
+        if (end != last || !(loads[i] >= 0.0)) {
             return Fail("\"" + *texts[i] + "\" is no load.");
         }
     }
@@ -64,11 +65,15 @@ int Stress(const bim::IfcDocument& building, const std::string& side, const std:
     return 0;
 }
 
+std::filesystem::path File(const std::string& utf8) {
+    return std::u8string(utf8.begin(), utf8.end());
+}
+
 int Run(const std::vector<std::string>& words) {
     const std::string command = words.empty() ? "" : words[0];
     const std::size_t count = words.size();
     if (command == "example" && count == 2) {
-        const auto saved = bim_engines::SaveBuilding(bim::BimViewerSession::BuildDemoOfficeBuilding(), words[1]);
+        const auto saved = bim_engines::SaveBuilding(bim::BimViewerSession::BuildDemoOfficeBuilding(), File(words[1]));
         return saved ? 0 : Fail(saved.error);
     }
     const bool known = (command == "info" && count == 2) || (command == "convert" && count == 3) || (command == "sheets" && count > 3) ||
@@ -77,7 +82,7 @@ int Run(const std::vector<std::string>& words) {
         std::cerr << kUsage;
         return 2;
     }
-    const auto building = bim_engines::OpenBuilding(words[1]);
+    const auto building = bim_engines::OpenBuilding(File(words[1]));
     if (!building) {
         return Fail(building.error);
     }
@@ -88,7 +93,7 @@ int Run(const std::vector<std::string>& words) {
         return Stress(building.value, words[2], words[3]);
     }
     if (command == "compare") {
-        const auto other = bim_engines::OpenBuilding(words[2]);
+        const auto other = bim_engines::OpenBuilding(File(words[2]));
         if (!other) {
             return Fail(other.error);
         }
@@ -96,16 +101,24 @@ int Run(const std::vector<std::string>& words) {
         return 0;
     }
     const auto saved = command == "convert"
-                           ? bim_engines::SaveBuilding(building.value, words[2])
-                           : bim_engines::MakeCadBridge()->ExportRichPdf(building.value, {words.begin() + 3, words.end()}, words[2]);
+                           ? bim_engines::SaveBuilding(building.value, File(words[2]))
+                           : bim_engines::MakeCadBridge()->ExportRichPdf(building.value, {words.begin() + 3, words.end()}, File(words[2]));
     return saved ? 0 : Fail(saved.error);
 }
 
 } // namespace
 
+#ifdef _WIN32
+int wmain(int count, wchar_t** arguments) { // main() loses letters that the code page lacks
+#else
 int main(int count, char** arguments) {
+#endif
     try {
-        return Run({arguments + 1, arguments + count});
+        std::vector<std::string> words;
+        for (int i = 1; i < count; ++i) {
+            words.push_back(bim::PathText(arguments[i]));
+        }
+        return Run(words);
     } catch (const std::exception& error) {
         return Fail(error.what());
     }

@@ -2,6 +2,8 @@
 
 #include "spark3d/bim/element_shape.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -546,7 +548,7 @@ Result<bool> BimViewerSession::ExportSceneObj(
     const std::filesystem::path& outputPath) {
     std::ofstream ofs(outputPath);
     if (!ofs) {
-        return Result<bool>::Failure("Failed to open OBJ output file: " + outputPath.string());
+        return Result<bool>::Failure("Failed to open OBJ output file: " + PathText(outputPath));
     }
     ofs << std::fixed << std::setprecision(4);
     ofs << "# SPARK3D-BIM Stage A Export\n";

@@ -1,3 +1,4 @@
+#include "spark3d/bim/plain_text.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
 
 #include "spark3d/bim/dxf_exporter.hpp"
@@ -19,7 +20,7 @@ using bim::Result;
 using Path = std::filesystem::path;
 
 std::string ExtensionOf(const Path& file) {
-    std::string out = file.extension().string();
+    std::string out = bim::PathText(file.extension());
     std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return out;
 }

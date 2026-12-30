@@ -1,6 +1,8 @@
 #include "spark3d/bim/engineering_checks.hpp"
 #include "spark3d/bim/element_shape.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -26,12 +28,7 @@ std::string CsvEscape(std::string_view s) {
 
 double ParseDoubleOr(const std::map<std::string, std::string>& props, const std::string& key, double fallback) {
     const auto it = props.find(key);
-    if (it == props.end()) return fallback;
-    try {
-        return std::stod(it->second);
-    } catch (...) {
-        return fallback;
-    }
+    return it == props.end() ? fallback : NumberOr(it->second, fallback);
 }
 
 } // namespace
@@ -546,7 +543,7 @@ Result<bool> BimEngineeringTools::WriteCsvFile(
     const std::filesystem::path& outputPath) {
     std::ofstream ofs(outputPath);
     if (!ofs) {
-        return Result<bool>::Failure("Failed to open CSV output file: " + outputPath.string());
+        return Result<bool>::Failure("Failed to open CSV output file: " + PathText(outputPath));
     }
     ofs << csvContent;
     return Result<bool>::Success(true);

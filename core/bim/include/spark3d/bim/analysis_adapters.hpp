@@ -9,7 +9,7 @@ namespace spark3d::bim {
 
 /// Out-of-process building analysis deck generators (Stage B).
 /// Zero copyleft linking: OpenSees, EnergyPlus, and Radiance run strictly
-/// as external CLI binaries or inside Docker worker containers.
+/// as external programs.
 class BuildingAnalysisAdapters {
 public:
     /// Generates an OpenSees (.tcl) 3D elastic frame & modal analysis script

@@ -1,6 +1,8 @@
 #include "spark3d/bim/analysis_adapters.hpp"
 #include "spark3d/bim/element_shape.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <fstream>
 #include <iomanip>
 #include <sstream>
@@ -135,7 +137,7 @@ Result<bool> BuildingAnalysisAdapters::WriteTextFile(
     const std::filesystem::path& outputPath) {
     std::ofstream ofs(outputPath);
     if (!ofs) {
-        return Result<bool>::Failure("Failed to open output file: " + outputPath.string());
+        return Result<bool>::Failure("Failed to open output file: " + PathText(outputPath));
     }
     ofs << content;
     return Result<bool>::Success(true);

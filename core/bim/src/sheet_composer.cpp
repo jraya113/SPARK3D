@@ -85,11 +85,6 @@ DrawingSheet SheetComposer::BuildDefaultS101Sheet(const IfcDocument& doc) {
     DrawingSheet sheet;
     sheet.sheetNumber = "S101";
     sheet.sheetTitle = "Structural Framing Plans & East Elevation";
-    sheet.keynotes = {
-        "S1: Cast-in-place concrete C30 footings",
-        "S2: Wide-flange steel A992 framing",
-        "S3: Verify bearing pressure >= 144 kPa",
-    };
 
     const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
     const std::string lvl2 = doc.Levels().size() > 1 ? doc.Levels()[1].globalId : lvl1;
@@ -130,11 +125,6 @@ DrawingSheet SheetComposer::BuildDefaultM101Sheet(const IfcDocument& doc) {
     DrawingSheet sheet;
     sheet.sheetNumber = "M101";
     sheet.sheetTitle = "MEP Coordination & Clash Section";
-    sheet.keynotes = {
-        "M1: Galvanized steel trunk duct, max 1500 FPM",
-        "M2: Maintain >= 80 mm clearance below beams",
-        "M3: Coordinate riser chases w/ structure",
-    };
 
     const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
     sheet.viewports.push_back({
@@ -174,11 +164,6 @@ DrawingSheet SheetComposer::BuildDefaultA201Sheet(const IfcDocument& doc) {
     DrawingSheet sheet;
     sheet.sheetNumber = "A201";
     sheet.sheetTitle = "Exterior Elevations (N/S/E/W)";
-    sheet.keynotes = {
-        "A1: Double-glazed aluminum curtain wall",
-        "A2: CMU / insulated exterior wall assembly",
-        "A3: Verify finish floor datums on site",
-    };
     const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
     sheet.viewports.push_back({"South Elevation", SheetViewKind::Elevation, lvl1, 'Y', 6.0, ElevationDirection::South, "Not to scale", 36.0, 36.0, 620.0, 480.0});
     sheet.viewports.push_back({"North Elevation", SheetViewKind::Elevation, lvl1, 'Y', 6.0, ElevationDirection::North, "Not to scale", 676.0, 36.0, 620.0, 480.0});
@@ -191,12 +176,6 @@ DrawingSheet SheetComposer::BuildDefaultA301Sheet(const IfcDocument& doc) {
     DrawingSheet sheet;
     sheet.sheetNumber = "A301";
     sheet.sheetTitle = "Reflected Ceiling Plan & Wall Section Details";
-    sheet.keynotes = {
-        "D1: 600x1200 mm ACT grid @ 2.7m AFF",
-        "D2: 2x4 LED troffers w/ 0-10V dimming",
-        "D3: Continuous slab-edge insulation",
-        "D4: Roof membrane parapet flashing",
-    };
     const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
     sheet.viewports.push_back({
         "Level 1 Reflected Ceiling Plan (RCP)",
@@ -223,11 +202,6 @@ DrawingSheet SheetComposer::BuildDefaultS201Sheet(const IfcDocument& doc) {
     DrawingSheet sheet;
     sheet.sheetNumber = "S201";
     sheet.sheetTitle = "Foundation Plan & Bearing Schedule";
-    sheet.keynotes = {
-        "F1: Pad footing min 3000 PSF soil bearing",
-        "F2: Verify rebar cover >= 75 mm earth side",
-        "F3: Frost depth per local code",
-    };
     const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
     sheet.viewports.push_back({"Foundation / Column Grid Plan", SheetViewKind::FloorPlan, lvl1, 'Y', 6.0, ElevationDirection::South, "Not to scale", 36.0, 36.0, 1260.0, 480.0});
     sheet.viewports.push_back({"Foundation Section A-A", SheetViewKind::Section, lvl1, 'Y', 6.0, ElevationDirection::South, "Not to scale", 36.0, 560.0, 1260.0, 480.0});
@@ -238,11 +212,6 @@ DrawingSheet SheetComposer::BuildDefaultE101Sheet(const IfcDocument& doc) {
     DrawingSheet sheet;
     sheet.sheetNumber = "E101";
     sheet.sheetTitle = "Lighting & Power Plan";
-    sheet.keynotes = {
-        "E1: 2x4 LED troffer, 277V/0-10V dimming",
-        "E2: Emergency egress fixture on battery",
-        "E3: Provide duplex outlet @ 3.6m OC",
-    };
     const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
     const std::string lvl2 = doc.Levels().size() > 1 ? doc.Levels()[1].globalId : lvl1;
     sheet.viewports.push_back({"Level 1 Lighting / RCP", SheetViewKind::ReflectedCeilingPlan, lvl1, 'Y', 6.0, ElevationDirection::South, "Not to scale", 36.0, 36.0, 620.0, 960.0});
@@ -494,7 +463,7 @@ Result<std::string> SheetComposer::ComposeCoverSheetSvg(const IfcDocument& doc) 
     out << "<text x=\"1090\" y=\"408\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">Family Types: " << doc.FamilyTypes().size() << "</text>\n";
     out << "<text x=\"1090\" y=\"440\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">Elements: " << doc.Elements().size() << "</text>\n";
     out << "<text x=\"1090\" y=\"472\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">Active Clashes: " << doc.DetectClashes(true, 0.0).size() << "</text>\n";
-    out << "<text x=\"1090\" y=\"520\" font-family=\"sans-serif\" font-size=\"13\" fill=\"#64748b\">Issued by SPARK3D-BIM</text>\n";
+    out << "<text x=\"1090\" y=\"520\" font-family=\"sans-serif\" font-size=\"13\" fill=\"#64748b\">Made with SPARK3D</text>\n";
     out << "<text x=\"1090\" y=\"544\" font-family=\"sans-serif\" font-size=\"13\" fill=\"#64748b\">ISO-10303-21 IFC4 Native Model</text>\n";
 
     out << "<text x=\"1480\" y=\"1035\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"48\" font-weight=\"bold\" fill=\"#0f172a\">G001</text>\n";
@@ -657,7 +626,7 @@ Result<std::string> SheetComposer::ComposeScheduleSheetSvg(const IfcDocument& do
 
     // QTO & Cost Schedule Table
     int y = 96;
-    out << "<text x=\"40\" y=\"" << y << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">QUANTITY TAKE-OFF &amp; COST SCHEDULE</text>\n";
+    out << "<text x=\"40\" y=\"" << y << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">QUANTITY TAKE-OFF</text>\n";
     y += 12;
     out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"26\" fill=\"#0f172a\"/>\n";
     out << "<text x=\"50\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ENTITY</text>\n";
@@ -665,10 +634,8 @@ Result<std::string> SheetComposer::ComposeScheduleSheetSvg(const IfcDocument& do
     out << "<text x=\"470\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">MATERIAL</text>\n";
     out << "<text x=\"780\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">COUNT</text>\n";
     out << "<text x=\"880\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">VOLUME (m3)</text>\n";
-    out << "<text x=\"1060\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">EST. COST ($)</text>\n";
     y += 26;
 
-    double totalCost = 0.0;
     int rowIdx = 0;
     for (const auto& r : doc.BuildSchedule()) {
         if (y > 680) break;
@@ -679,11 +646,8 @@ Result<std::string> SheetComposer::ComposeScheduleSheetSvg(const IfcDocument& do
         out << "<text x=\"470\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(r.materialName) << "</text>\n";
         out << "<text x=\"780\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << r.count << "</text>\n";
         out << "<text x=\"880\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << std::setprecision(2) << r.totalVolumeM3 << "</text>\n";
-        out << "<text x=\"1060\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">$" << std::setprecision(0) << r.estimatedCost << "</text>\n";
-        totalCost += r.estimatedCost;
         y += 22;
     }
-    out << "<text x=\"880\" y=\"" << (y + 20) << "\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#0f172a\">TOTAL EST. COST: $" << std::setprecision(0) << totalCost << "</text>\n";
 
     // Door & Window Schedule
     y += 52;

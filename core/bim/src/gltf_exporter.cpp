@@ -1,5 +1,7 @@
 #include "spark3d/bim/gltf_exporter.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
@@ -151,12 +153,12 @@ Result<bool> GltfExporter::WriteGltfFile(
     }
     std::ofstream f(outputPath, std::ios::binary | std::ios::trunc);
     if (!f.is_open()) {
-        return Result<bool>::Failure("Failed to open glTF output path: " + outputPath.string());
+        return Result<bool>::Failure("Failed to open glTF output path: " + PathText(outputPath));
     }
     f << gltfJson;
     return f.good()
         ? Result<bool>::Success(true)
-        : Result<bool>::Failure("Failed to write glTF output path: " + outputPath.string());
+        : Result<bool>::Failure("Failed to write glTF output path: " + PathText(outputPath));
 }
 
 } // namespace spark3d::bim

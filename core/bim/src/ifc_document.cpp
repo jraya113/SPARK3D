@@ -3,6 +3,8 @@
 #include "ifc_file.hpp"
 #include "spark3d/bim/element_shape.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -222,15 +224,18 @@ bool IfcDocument::AutoFixClash(std::string_view clashId, double extraClearanceMe
         const auto elB = FindElement(c.elementBGlobalId);
         if (!elA || !elB) return false;
 
-        // Prefer moving the MEP element downward below the obstructing structure
-        const bool moveB = (elB->discipline == IfcDiscipline::MEP) ||
-                           (elA->discipline != IfcDiscipline::MEP);
+        // Only a duct or a pipe gives way, below the other part.
+        const bool moveB = elB->discipline == IfcDiscipline::MEP;
+        if (!moveB && elA->discipline != IfcDiscipline::MEP) return false;
         const IfcElement& fixed = moveB ? *elA : *elB;
         IfcElement moved = moveB ? *elB : *elA;
         const double drop = (moved.bounds.max.z - fixed.bounds.min.z) + extraClearanceMeters;
         if (drop <= 0.0) return false;
         moved.bounds.min.z -= drop;
         moved.bounds.max.z -= drop;
+        // Below a wall it would lie under the floor.
+        const auto floor = FindLevel(moved.levelGlobalId);
+        if (floor && moved.bounds.min.z < floor->elevationMeters) return false;
         return UpdateElement(moved);
     }
     return false;
@@ -270,7 +275,7 @@ Result<bool> IfcDocument::ExportBcfJson(
     nlohmann::json root = {{"schema", "BCF-JSON/1.0"}, {"topics", arr}};
     std::ofstream ofs(outputPath);
     if (!ofs) {
-        return Result<bool>::Failure("Failed to open BCF output path: " + outputPath.string());
+        return Result<bool>::Failure("Failed to open BCF output path: " + PathText(outputPath));
     }
     ofs << root.dump(2);
     return Result<bool>::Success(true);
@@ -313,7 +318,7 @@ Result<bool> IfcDocument::ExportBcf21Xml(
     if (!xml.ok) return Result<bool>::Failure(xml.error);
     std::ofstream ofs(outputPath);
     if (!ofs) {
-        return Result<bool>::Failure("Failed to open BCF 2.1 XML output path: " + outputPath.string());
+        return Result<bool>::Failure("Failed to open BCF 2.1 XML output path: " + PathText(outputPath));
     }
     ofs << xml.value;
     return Result<bool>::Success(true);
@@ -396,7 +401,7 @@ Result<bool> IfcDocument::ExportIfc4(const std::filesystem::path& outputPath) co
     file << WriteIfc(*this);
     file.close();
     if (!file) {
-        return Result<bool>::Failure("The IFC file could not be written: " + outputPath.string());
+        return Result<bool>::Failure("The IFC file could not be written: " + PathText(outputPath));
     }
     return Result<bool>::Success(true);
 }
@@ -404,7 +409,7 @@ Result<bool> IfcDocument::ExportIfc4(const std::filesystem::path& outputPath) co
 Result<IfcDocument> IfcDocument::ImportIfc4(const std::filesystem::path& inputPath) {
     std::ifstream file(inputPath, std::ios::binary);
     if (!file) {
-        return Result<IfcDocument>::Failure("The IFC file could not be opened: " + inputPath.string());
+        return Result<IfcDocument>::Failure("The IFC file could not be opened: " + PathText(inputPath));
     }
     std::ostringstream text;
     text << file.rdbuf();

@@ -1,5 +1,7 @@
 #include "spark3d/bim/dxf_exporter.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -169,7 +171,7 @@ Result<std::string> DxfExporter::ExportSectionDxf(
     }
 
     WriteText(out, "A-ANNO", minU, -1.5, 0.45,
-              std::string("SECTION ") + axis + " = " + std::to_string(cutPositionMeters));
+              std::string("SECTION ") + axis + " = " + NumberText(cutPositionMeters));
     EndDxf(out);
     return Result<std::string>::Success(out.str());
 }
@@ -228,11 +230,11 @@ Result<bool> DxfExporter::WriteDxfFile(
     }
     std::ofstream f(outputPath, std::ios::binary | std::ios::trunc);
     if (!f.is_open()) {
-        return Result<bool>::Failure("Failed to open DXF output file: " + outputPath.string());
+        return Result<bool>::Failure("Failed to open DXF output file: " + PathText(outputPath));
     }
     f << dxfContent;
     if (!f.good()) {
-        return Result<bool>::Failure("Failed to write DXF output file: " + outputPath.string());
+        return Result<bool>::Failure("Failed to write DXF output file: " + PathText(outputPath));
     }
     return Result<bool>::Success(true);
 }

@@ -2,6 +2,8 @@
 #include "ifc_shapes.hpp"
 #include "spark3d/bim/element_shape.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -94,8 +96,7 @@ std::string TextOf(const StepValue& value) {
 
 double ToNumber(const std::string& text, double instead) {
     double value = 0.0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    return error == std::errc{} && std::isfinite(value) ? value : instead;
+    return ReadNumber(text.data(), text.data() + text.size(), value) && std::isfinite(value) ? value : instead;
 }
 
 std::string Take(const Properties& from, const std::string& key) {

@@ -1,5 +1,7 @@
 #include "spark3d/bim/drawing_2d.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -1064,7 +1066,7 @@ Result<bool> Drawing2DGenerator::WriteSvgFile(
     const std::filesystem::path& outputPath) {
     std::ofstream ofs(outputPath);
     if (!ofs) {
-        return Result<bool>::Failure("Failed to open SVG output file: " + outputPath.string());
+        return Result<bool>::Failure("Failed to open SVG output file: " + PathText(outputPath));
     }
     ofs << svgContent;
     return Result<bool>::Success(true);

@@ -1,5 +1,7 @@
 #include "spark3d/bim/sheet_annotations.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -185,7 +187,7 @@ Result<SheetAnnotationStore> SheetAnnotationStore::FromJson(const std::string& j
 Result<bool> SheetAnnotationStore::SaveFile(const std::filesystem::path& path) const {
     std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
     if (!ofs) {
-        return Result<bool>::Failure("Failed to save annotations: " + path.string());
+        return Result<bool>::Failure("Failed to save annotations: " + PathText(path));
     }
     ofs << ToJson();
     return Result<bool>::Success(true);
@@ -194,7 +196,7 @@ Result<bool> SheetAnnotationStore::SaveFile(const std::filesystem::path& path) c
 Result<SheetAnnotationStore> SheetAnnotationStore::LoadFile(const std::filesystem::path& path) {
     std::ifstream ifs(path, std::ios::binary);
     if (!ifs) {
-        return Result<SheetAnnotationStore>::Failure("Failed to read annotations: " + path.string());
+        return Result<SheetAnnotationStore>::Failure("Failed to read annotations: " + PathText(path));
     }
     std::ostringstream ss;
     ss << ifs.rdbuf();

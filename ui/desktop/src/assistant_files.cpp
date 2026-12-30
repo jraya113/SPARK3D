@@ -15,6 +15,9 @@
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "spark3d/io/file_formats.hpp"
 #endif
+#ifdef SPARK3D_HAS_BUILDINGS
+#include "building_controller.hpp"
+#endif
 
 #include <QBuffer>
 #include <QDir>
@@ -756,7 +759,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             return Repeat(host, [&]() { return std::optional(use(Parse(arguments))); });
         };
     };
-    return {
+    std::vector<ExtraTool> tools{
         {"list_documents",
          "The open documents: parts, assemblies, drawings and presentations. All other tools work on the one that is shown", kNothing,
          false, once([list](const QJsonObject&) { return Done({{"documents", list()}}); })},
@@ -782,6 +785,14 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         {"export_drawing", "Writes the drawing that is shown to a PDF, DXF or DWG file", kDrawingFileSchema, true,
          [exportDrawing](const std::string& arguments) { return exportDrawing(Parse(arguments)); }},
     };
+#ifdef SPARK3D_HAS_BUILDINGS
+    if (auto* building = BuildingController::Of(workspace)) {
+        for (auto& tool : building->Tools(limits)) {
+            tools.push_back({std::move(tool.name), std::move(tool.description), std::move(tool.schema), tool.changes, once(std::move(tool.run))});
+        }
+    }
+#endif
+    return tools;
 }
 
 } // namespace spark3d::ui::desktop

@@ -2,6 +2,8 @@
 
 #include "spark3d/io/detail/pdf_file.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -48,8 +50,8 @@ std::vector<double> Numbers(std::string_view text) {
     const char* end = at + text.size();
     while (at < end) {
         double value = 0.0;
-        const auto [stop, error] = std::from_chars(at, end, value);
-        if (error == std::errc{} && std::isfinite(value)) {
+        const char* stop = bim::ReadNumber(at, end, value);
+        if (stop && std::isfinite(value)) {
             out.push_back(value);
             at = stop;
         } else {

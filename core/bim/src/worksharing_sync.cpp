@@ -1,5 +1,7 @@
 #include "spark3d/bim/worksharing_sync.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -226,7 +228,7 @@ Result<WorksharingOpLog> WorksharingOpLog::FromJsonl(const std::string& jsonl) {
 Result<bool> WorksharingOpLog::SaveJsonl(const std::filesystem::path& path) const {
     std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
     if (!ofs) {
-        return Result<bool>::Failure("Failed to open op-log for write: " + path.string());
+        return Result<bool>::Failure("Failed to open op-log for write: " + PathText(path));
     }
     ofs << ToJsonl();
     return Result<bool>::Success(true);
@@ -235,7 +237,7 @@ Result<bool> WorksharingOpLog::SaveJsonl(const std::filesystem::path& path) cons
 Result<WorksharingOpLog> WorksharingOpLog::LoadJsonl(const std::filesystem::path& path) {
     std::ifstream ifs(path, std::ios::binary);
     if (!ifs) {
-        return Result<WorksharingOpLog>::Failure("Failed to open op-log for read: " + path.string());
+        return Result<WorksharingOpLog>::Failure("Failed to open op-log for read: " + PathText(path));
     }
     std::ostringstream ss;
     ss << ifs.rdbuf();

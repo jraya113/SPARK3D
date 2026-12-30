@@ -1,5 +1,7 @@
 #include "step_file.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -228,8 +230,7 @@ private:
     void Number(StepValue& out) {
         const std::size_t from = at_ < text_.size() && text_[at_] == '+' ? at_ + 1 : at_;
         double value = 0.0;
-        const auto [stop, error] = std::from_chars(text_.data() + from, text_.data() + text_.size(), value);
-        if (error == std::errc{}) {
+        if (const char* stop = ReadNumber(text_.data() + from, text_.data() + text_.size(), value)) {
             out.kind = StepValue::Kind::Number;
             out.number = std::isfinite(value) ? value : 0.0;
             at_ = static_cast<std::size_t>(stop - text_.data());

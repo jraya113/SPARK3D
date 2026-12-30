@@ -1,5 +1,7 @@
 #include "spark3d/bim/family_editor.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -121,11 +123,10 @@ private:
         if (std::isdigit(static_cast<unsigned char>(s_[pos_])) || s_[pos_] == '.') {
             const std::size_t start = pos_;
             while (pos_ < s_.size() && (std::isdigit(static_cast<unsigned char>(s_[pos_])) || s_[pos_] == '.')) ++pos_;
-            try {
-                return Result<double>::Success(std::stod(s_.substr(start, pos_ - start)));
-            } catch (...) {
-                return Result<double>::Failure("Invalid numeric literal in formula.");
-            }
+            double value = 0.0;
+            return ReadNumber(s_.data() + start, s_.data() + pos_, value) == s_.data() + pos_
+                       ? Result<double>::Success(value)
+                       : Result<double>::Failure("Invalid numeric literal in formula.");
         }
         if (std::isalpha(static_cast<unsigned char>(s_[pos_])) || s_[pos_] == '_') {
             const std::size_t start = pos_;
@@ -271,7 +272,7 @@ Result<bool> BimFamilyEditor::SaveFamilyFile(
     const FamilyDefinition& def,
     const std::filesystem::path& path) {
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f.is_open()) return Result<bool>::Failure("Failed to open family file: " + path.string());
+    if (!f.is_open()) return Result<bool>::Failure("Failed to open family file: " + PathText(path));
     f << SerializeFamilyJson(def);
     return f.good() ? Result<bool>::Success(true) : Result<bool>::Failure("Write failed.");
 }
@@ -279,7 +280,7 @@ Result<bool> BimFamilyEditor::SaveFamilyFile(
 Result<FamilyDefinition> BimFamilyEditor::LoadFamilyFile(
     const std::filesystem::path& path) {
     std::ifstream f(path, std::ios::binary);
-    if (!f.is_open()) return Result<FamilyDefinition>::Failure("Failed to open family file: " + path.string());
+    if (!f.is_open()) return Result<FamilyDefinition>::Failure("Failed to open family file: " + PathText(path));
     std::ostringstream ss;
     ss << f.rdbuf();
     return ParseFamilyJson(ss.str());

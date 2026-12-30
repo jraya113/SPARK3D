@@ -1,4 +1,5 @@
 #include "plan_reader.hpp"
+#include "spark3d/bim/plain_text.hpp"
 #include "spark3d/bim/sheet_composer.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
 #include "spark3d/io/io_pipeline.hpp"
@@ -48,7 +49,7 @@ public:
 
     Result<std::size_t> ImportDwgOrDxf(bim::IfcDocument& document, const std::filesystem::path& file) override {
         using Answer = Result<std::size_t>;
-        std::string extension = file.extension().string();
+        std::string extension = bim::PathText(file.extension());
         std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         kernel::Result<io::Sketch2DData> data;
         if (extension == ".dwg") {

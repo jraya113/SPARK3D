@@ -1,10 +1,43 @@
 #include "spark3d/bim/authoring.hpp"
 
+#include "spark3d/bim/element_shape.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <sstream>
 
 namespace spark3d::bim {
+
+namespace {
+
+/// Gives a wall or a beam that is not along X or Y the shape of a box around its line. Its bounds had only
+/// the longer of the two directions before.
+void SlantAlong(IfcElement& element, const Vec3& start, const Vec3& end, double width) {
+    const double dx = end.x - start.x;
+    const double dy = end.y - start.y;
+    if (std::min(std::abs(dx), std::abs(dy)) < 1e-6) {
+        return;
+    }
+    const double half = width * 0.5 / std::hypot(dx, dy);
+    const double low = element.bounds.min.z;
+    const double high = element.bounds.max.z;
+    ElementMesh mesh;
+    for (const double z : {low, high}) {
+        mesh.points.push_back({start.x + dy * half, start.y - dx * half, z});
+        mesh.points.push_back({end.x + dy * half, end.y - dx * half, z});
+        mesh.points.push_back({end.x - dy * half, end.y + dx * half, z});
+        mesh.points.push_back({start.x - dy * half, start.y + dx * half, z});
+    }
+    mesh.triangles = {{0, 2, 1}, {0, 3, 2}, {4, 5, 6}, {4, 6, 7}};
+    for (std::uint32_t i = 0; i < 4; ++i) {
+        const std::uint32_t next = (i + 1) % 4;
+        mesh.triangles.push_back({i, next, next + 4});
+        mesh.triangles.push_back({i, next + 4, i + 4});
+    }
+    SetShape(element, std::move(mesh));
+}
+
+} // namespace
 
 Result<std::string> BimAuthoring::AddWallBetween(
     IfcDocument& doc,
@@ -40,8 +73,10 @@ Result<std::string> BimAuthoring::AddWallBetween(
         bb.max = {xMid + thicknessM * 0.5, std::max(startXY.y, endXY.y), lvl->elevationMeters + heightM};
     }
 
-    doc.AddElement({globalId, name, IfcElementType::Wall, IfcDiscipline::Architecture,
-                    levelGlobalId, "", material, "WT-CMU200", BimPhase::NewConstruction, bb, {}});
+    IfcElement wall{globalId, name, IfcElementType::Wall, IfcDiscipline::Architecture,
+                    levelGlobalId, "", material, "WT-CMU200", BimPhase::NewConstruction, bb, {}};
+    SlantAlong(wall, startXY, endXY, thicknessM);
+    doc.AddElement(wall);
     return Result<std::string>::Success(globalId);
 }
 
@@ -62,6 +97,9 @@ Result<std::string> BimAuthoring::AddHostedOpening(
     const auto wall = doc.FindElement(hostWallGlobalId);
     if (!wall || wall->type != IfcElementType::Wall) {
         return Result<std::string>::Failure("Host wall not found: " + hostWallGlobalId);
+    }
+    if (!IsPlainBox(*wall)) {
+        return Result<std::string>::Failure("Doors and windows need a straight wall along X or Y.");
     }
     if (widthM <= 0.05 || heightM <= 0.05 || offsetAlongWallM < 0.0 || sillHeightM < 0.0) {
         return Result<std::string>::Failure("Invalid opening dimensions or offset.");
@@ -171,8 +209,10 @@ Result<std::string> BimAuthoring::AddStructuralBeam(
         bb.min = {xMid - widthM * 0.5, std::min(startXY.y, endXY.y), zBot};
         bb.max = {xMid + widthM * 0.5, std::max(startXY.y, endXY.y), zTop};
     }
-    doc.AddElement({globalId, name, IfcElementType::Beam, IfcDiscipline::Structure,
-                    levelGlobalId, "", material, "BM-W14X22", BimPhase::NewConstruction, bb, {}});
+    IfcElement beam{globalId, name, IfcElementType::Beam, IfcDiscipline::Structure,
+                    levelGlobalId, "", material, "BM-W14X22", BimPhase::NewConstruction, bb, {}};
+    SlantAlong(beam, startXY, endXY, widthM);
+    doc.AddElement(beam);
     return Result<std::string>::Success(globalId);
 }
 

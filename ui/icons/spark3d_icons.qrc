@@ -496,6 +496,22 @@
         <file>svg/rocket-flight.svg</file>
         <file>svg/mill-setup.svg</file>
         <file>svg/cut-sheets.svg</file>
+        <file>svg/building.svg</file>
+        <file>svg/open-building.svg</file>
+        <file>svg/save-building.svg</file>
+        <file>svg/building-level.svg</file>
+        <file>svg/building-wall.svg</file>
+        <file>svg/building-opening.svg</file>
+        <file>svg/building-floor.svg</file>
+        <file>svg/building-column.svg</file>
+        <file>svg/building-beam.svg</file>
+        <file>svg/building-stair.svg</file>
+        <file>svg/building-duct.svg</file>
+        <file>svg/building-show.svg</file>
+        <file>svg/building-collisions.svg</file>
+        <file>svg/building-schedules.svg</file>
+        <file>svg/building-check.svg</file>
+        <file>svg/building-stress.svg</file>
         <file>svg/cam-machine.svg</file>
         <file>svg/tool-table.svg</file>
         <file>svg/mill-roughing.svg</file>

@@ -33,6 +33,21 @@ struct PointCloudGeometry {
     double pointSize = 2.0; // Pixels
 };
 
+/// Something in a color of its own that is not a body, such as a wall of a building. Lengths in mm.
+struct ColoredPart {
+    std::string id;
+    std::vector<std::array<float, 3>> points;
+    std::vector<std::array<std::uint32_t, 3>> triangles;
+    std::array<std::uint8_t, 3> color{};
+    double opacity = 1.0;
+};
+
+/// They are not copied. Another selection of the same parts is quick to show.
+struct ColoredParts {
+    std::shared_ptr<const std::vector<ColoredPart>> parts;
+    std::vector<std::string> selected; // Their IDs
+};
+
 enum class StandardView {
     Front,
     Back,

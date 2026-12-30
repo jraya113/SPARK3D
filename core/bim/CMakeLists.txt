@@ -45,6 +45,8 @@ add_library(spark3d_bim STATIC
     src/ifc_shapes.cpp
     src/ifc_shapes.hpp
     src/ifc_writer.cpp
+    include/spark3d/bim/plain_text.hpp
+    src/plain_text.cpp
     src/polygon.cpp
     src/polygon.hpp
     src/step_file.cpp
@@ -52,6 +54,8 @@ add_library(spark3d_bim STATIC
     src/scene_model.cpp
     src/analysis_adapters.cpp
     src/authoring.cpp
+    src/building_edit.cpp
+    src/building_requests.cpp
     src/auto_classifier.cpp
     src/drawing_2d.cpp
     src/dxf_exporter.cpp

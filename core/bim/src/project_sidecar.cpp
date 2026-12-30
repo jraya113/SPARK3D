@@ -1,5 +1,7 @@
 #include "spark3d/bim/project_sidecar.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <fstream>
@@ -209,19 +211,19 @@ Result<bool> ProjectSidecarIO::SaveToFile(
     }
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
     if (!f.is_open()) {
-        return Result<bool>::Failure("Failed to open sidecar file: " + path.string());
+        return Result<bool>::Failure("Failed to open sidecar file: " + PathText(path));
     }
     f << SerializeJson(sidecar);
     return f.good()
         ? Result<bool>::Success(true)
-        : Result<bool>::Failure("Failed to write sidecar file: " + path.string());
+        : Result<bool>::Failure("Failed to write sidecar file: " + PathText(path));
 }
 
 Result<ProjectSidecar> ProjectSidecarIO::LoadFromFile(
     const std::filesystem::path& path) {
     std::ifstream f(path, std::ios::binary);
     if (!f.is_open()) {
-        return Result<ProjectSidecar>::Failure("Failed to open sidecar file: " + path.string());
+        return Result<ProjectSidecar>::Failure("Failed to open sidecar file: " + PathText(path));
     }
     std::ostringstream ss;
     ss << f.rdbuf();

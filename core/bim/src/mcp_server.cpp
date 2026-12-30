@@ -23,6 +23,8 @@
 #include "spark3d/bim/visualization.hpp"
 #include "spark3d/bim/worksets.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <istream>
@@ -473,7 +475,7 @@ std::string BimMcpServer::HandleJsonLine(const std::string& jsonLine) {
             el->bounds.min.y += dy; el->bounds.max.y += dy;
             el->bounds.min.z += dz; el->bounds.max.z += dz;
             (void)session_.Document().UpdateElement(*el);
-            return MakeToolResult(id, "Moved " + eid + " by (" + std::to_string(dx) + ", " + std::to_string(dy) + ", " + std::to_string(dz) + ") m.").dump();
+            return MakeToolResult(id, "Moved " + eid + " by (" + NumberText(dx) + ", " + NumberText(dy) + ", " + NumberText(dz) + ") m.").dump();
         }
         if (tool == "bim_add_mep_fixture") {
             session_.PushUndoSnapshot();
@@ -650,7 +652,7 @@ std::string BimMcpServer::HandleJsonLine(const std::string& jsonLine) {
             const std::filesystem::path dir(args.value("output_dir", "."));
             (void)BimEngineeringTools::WriteCsvFile(BimExportFormats::ExportCobieSpacesCsv(doc), dir / "cobie_spaces.csv");
             (void)BimEngineeringTools::WriteCsvFile(BimExportFormats::ExportCobieComponentsCsv(doc), dir / "cobie_components.csv");
-            return MakeToolResult(id, "Exported COBie CSVs to " + dir.string()).dump();
+            return MakeToolResult(id, "Exported COBie CSVs to " + PathText(dir)).dump();
         }
         if (tool == "bim_export_stl") {
             const std::string p = args.value("output_path", "model.stl");

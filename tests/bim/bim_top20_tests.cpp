@@ -70,6 +70,8 @@ TEST(Top20Tests, RcpSvgAndA301SheetWithKeynotesAndMetadata) {
     EXPECT_NE(rcp.value.find("Reflected Ceiling Plan"), std::string::npos);
 
     auto a301 = SheetComposer::BuildDefaultA301Sheet(doc);
+    EXPECT_TRUE(a301.keynotes.empty()) << "nothing is made up";
+    a301.keynotes = {"D1: Gypsum ceiling"};
     a301.clientName = "Vertex Holdings";
     a301.projectAddress = "777 Skyline Ave";
     const auto svg = SheetComposer::ComposeSheetSvg(doc, a301);

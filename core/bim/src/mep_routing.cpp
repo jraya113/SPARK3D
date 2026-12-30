@@ -1,6 +1,8 @@
 #include "spark3d/bim/mep_routing.hpp"
 #include "spark3d/bim/spatial_index.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -146,7 +148,7 @@ Result<MepRouteResult> MepRouter::RouteOrthogonal(
             {std::max(a.x, b.x) + half, std::max(a.y, b.y) + half, std::max(a.z, b.z) + half},
         };
         seg.properties["RoutePrefix"] = routePrefix;
-        seg.properties["PortSizeM"] = std::to_string(sizeM);
+        seg.properties["PortSizeM"] = NumberText(sizeM);
         doc.AddElement(seg);
         res.segmentIds.push_back(seg.globalId);
         prevSegId = seg.globalId;
@@ -200,8 +202,8 @@ Result<std::string> MepRouter::AddTeeFitting(
     el.materialName = (kind == IfcElementType::Duct) ? "Galvanized Steel" : "Copper Pipe";
     el.bounds = {{center.x - h, center.y - h, center.z - h}, {center.x + h, center.y + h, center.z + h}};
     el.properties["FittingKind"] = "Tee";
-    el.properties["MainSizeM"] = std::to_string(mainSizeM);
-    el.properties["BranchSizeM"] = std::to_string(branchSizeM);
+    el.properties["MainSizeM"] = NumberText(mainSizeM);
+    el.properties["BranchSizeM"] = NumberText(branchSizeM);
     doc.AddElement(el);
     return Result<std::string>::Success(globalId);
 }
@@ -229,8 +231,8 @@ Result<std::string> MepRouter::AddReducerFitting(
     el.materialName = (kind == IfcElementType::Duct) ? "Galvanized Steel" : "Copper Pipe";
     el.bounds = {{center.x - hx, center.y - h, center.z - h}, {center.x + hx, center.y + h, center.z + h}};
     el.properties["FittingKind"] = "Reducer";
-    el.properties["SizeAM"] = std::to_string(sizeAM);
-    el.properties["SizeBM"] = std::to_string(sizeBM);
+    el.properties["SizeAM"] = NumberText(sizeAM);
+    el.properties["SizeBM"] = NumberText(sizeBM);
     doc.AddElement(el);
     return Result<std::string>::Success(globalId);
 }

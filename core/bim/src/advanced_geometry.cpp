@@ -2,6 +2,8 @@
 
 #include "spark3d/bim/element_shape.hpp"
 
+#include "spark3d/bim/plain_text.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -171,14 +173,14 @@ Result<std::string> AdvancedGeometryBuilder::AddAngledWall(
         {std::min(startXY.x, endXY.x) - halfT, std::min(startXY.y, endXY.y) - halfT, lvl->elevationMeters},
         {std::max(startXY.x, endXY.x) + halfT, std::max(startXY.y, endXY.y) + halfT, lvl->elevationMeters + heightM},
     };
-    el.properties["AngleDeg"] = std::to_string(angleDeg);
-    el.properties["LengthM"] = std::to_string(len);
-    el.properties["ThicknessM"] = std::to_string(thicknessM);
-    el.properties["HeightM"] = std::to_string(heightM);
-    el.properties["StartX"] = std::to_string(startXY.x);
-    el.properties["StartY"] = std::to_string(startXY.y);
-    el.properties["EndX"] = std::to_string(endXY.x);
-    el.properties["EndY"] = std::to_string(endXY.y);
+    el.properties["AngleDeg"] = NumberText(angleDeg);
+    el.properties["LengthM"] = NumberText(len);
+    el.properties["ThicknessM"] = NumberText(thicknessM);
+    el.properties["HeightM"] = NumberText(heightM);
+    el.properties["StartX"] = NumberText(startXY.x);
+    el.properties["StartY"] = NumberText(startXY.y);
+    el.properties["EndX"] = NumberText(endXY.x);
+    el.properties["EndY"] = NumberText(endXY.y);
     const RenderMeshNode wall = BuildAngledWallMesh(globalId, name, startXY, endXY, thicknessM, heightM, lvl->elevationMeters);
     ElementMesh mesh;
     for (const auto& vertex : wall.vertices) {
