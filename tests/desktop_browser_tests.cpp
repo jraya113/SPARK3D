@@ -204,7 +204,7 @@ TEST_F(DesktopBrowserTest, TheHomePageStartsEveryKindOfDocument) {
     Click(QStringLiteral("homeTab"));
     QStringList tabs = Tabs();
     tabs.removeAll(QStringLiteral("Spark Vault")); // Only where the program has a vault
-    EXPECT_EQ(tabs, QStringList{QStringLiteral("Tools")});
+    EXPECT_EQ(tabs, (QStringList{QStringLiteral("Tools"), QStringLiteral("Addons")}));
     const auto start = [&](const char* name) {
         WithWindow("newDocumentDialog", [&]() { workspace.findChild<QToolButton*>(QString::fromLatin1(name))->click(); },
                    [](QDialog& ask) { ask.accept(); });

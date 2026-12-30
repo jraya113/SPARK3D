@@ -73,10 +73,8 @@ public:
     [[nodiscard]] int FoldedPanels() const;
     /// The panel after all others that the user has filled. One without buttons takes it away.
     void SetOwnPanel(const RibbonGroup& group);
-    /// Replaces all panels, also the one that the user has filled.
-    void SetPanels(const std::vector<RibbonGroup>& groups);
-    /// Nothing but what the user has put here
-    [[nodiscard]] bool IsEmpty() const { return panels_.size() == (hasOwnPanel_ ? 1U : 0U); }
+    /// Replaces the panels after the first `kept` ones, also the one that the user has filled.
+    void SetPanels(const std::vector<RibbonGroup>& groups, std::size_t kept = 0);
     /// Before SetOwnPanel is called for the first time.
     void AddLastPanel(const RibbonGroup& group) { AddPanel(group); }
     /// Asked before a button of this tab runs its command. False stops it.

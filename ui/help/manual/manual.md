@@ -156,6 +156,7 @@ The ribbon only has the tabs that fit what is open:
 | [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists. While a sheet is shown, it is called **Place Views** |
 | [Render](#render) | Make photorealistic pictures |
 | [Presentation](#presentation) | Make exploded views, assembly instructions and videos |
+| [Addons](#addons) | Use commands that you or other people added to SPARK3D |
 | [Spark Vault](#pdm) | Keep every version of your models in a vault, alone or with a team |
 
 The **File** button opens, saves, imports and exports. See [Files](#files).
@@ -2875,52 +2876,6 @@ print(plate.volume);
 - Lengths are in millimeters and angles in degrees. A point is `[x, y]` in a sketch and `[x, y, z]` in space.
 - A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
 - The window keeps the last script. Use **Save As** to keep more than one.
-
-#### Plugins {#pluginsButton icon=plugins}
-
-Adds commands that you or other people made. Each one has a button in the **Plugins** tab and asks for its values in a panel, like any other command.
-
-1. Click **Plugins** and then **Add**. Choose a ZIP file, a folder, or one of the two samples.
-2. Read on the right what the plugin says about itself, and check its box. The **Plugins** tab appears.
-3. Open a part, click a command in that tab and fill in the panel. The part shows what will come out. Click **OK**, and one **Undo** takes all of it back.
-
-- A plugin can only change the open part. It cannot reach files, the internet or other programs, so plugins from other people are safe to try.
-- What a plugin makes are ordinary features. They stay in the part and can be edited when the plugin is gone, also by people who never had it.
-- A new plugin is off until you check its box, also when it replaces an older version of itself.
-- Plugins work on parts, not on assemblies or drawings. One run ends after two minutes, or when you click **Stop**.
-- An [AI program](#assistantButton) can use the plugins that are on. It cannot add one or switch one on.
-
-**Write a plugin.** Add a sample and click **Show Files** to see how it is made. A plugin is a folder with a file `plugin.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
-
-```
-{
-    "api": 1, "id": "round-plate", "name": "Round Plate", "version": "1.0",
-    "commands": [{
-        "id": "make", "title": "Round Plate", "script": "plate.js",
-        "fields": [
-            { "name": "size", "label": "Diameter", "kind": "length", "value": 50 },
-            { "name": "thick", "label": "Thickness", "kind": "length", "value": 4 }
-        ]
-    }]
-}
-```
-
-The script `plate.js` finds the answers in `values`, and builds with the same commands as in the Scripts window:
-
-```
-model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
-```
-
-| Kind of field | The script gets |
-| --- | --- |
-| `length`, `angle`, `number`, `count` | A number, in millimeters or degrees. `min` and `max` limit it |
-| `yes_no` | `true` or `false` |
-| `choice` | One of the texts in `choices` |
-| `text` | A text |
-| `pick` | A face, edge or body that the user selects. `"of": ["face", "edge"]` says which, `"many": true` gives a list, and `"optional": true` lets it stay empty |
-
-- `throw new Error("...")` shows its text in the panel and changes nothing. `print()` writes a line below the fields.
-- After a change to the files, add the folder again and check the box again.
 
 #### AI Assistant {#assistantButton icon=assistant}
 
@@ -6382,6 +6337,144 @@ Saves the assembly instructions as a web page.
 #### Export Instructions as PDF {#exportPdfButton icon=export-pdf}
 
 Saves the assembly instructions as a PDF file.
+
+## Addons tab {#addons}
+
+Add-ons bring new commands, panels and windows into SPARK3D without a new version of it. The **Addons** tab is always there, and has the commands of the add-ons that you switched on.
+
+There are two kinds:
+
+| | With scripts | With a program of its own |
+| --- | --- | --- |
+| Can reach | The open part, and nothing else | Everything that you can reach on this computer |
+| Can show | A panel that asks for values, with a preview | Panels beside the 3D view, and windows of its own |
+| When it has a fault | It is stopped, and the part stays as it was | The same, because it runs beside SPARK3D and not inside it |
+| Is made with | JavaScript | C++, Python or any other language |
+| Is safe from people you don't know | Yes | No |
+
+### Use add-ons {#addon-use}
+
+#### Add-On Manager {#addonsButton icon=plugins}
+
+Adds add-ons that you or other people made, switches them on and off, and removes them.
+
+1. Click **Add-On Manager** and then **Add**. Choose a ZIP file, a folder, or one of the two samples.
+2. Read on the right what the add-on says about itself, and whether it runs a program of its own.
+3. Check its box. SPARK3D asks whether you trust the author when the add-on is a program. Its commands are now in the **Addons** tab.
+4. Click a command and fill in its panel, if it has one. One **Undo** takes back all that a command did.
+
+- An add-on is off until you check its box, also when it replaces an older version of itself.
+- What an add-on makes are ordinary features. They stay in the document and can be edited when the add-on is gone, also by people who never had it.
+- Add-ons with scripts work on parts, not on assemblies or drawings, and one run ends after two minutes or when you click **Stop**. The others say where each command works.
+- An add-on with a program starts with its first command, and ends when you uncheck its box or close SPARK3D.
+- When such an add-on works for long, a window with **Stop** appears. Stopping it changes nothing in the document.
+- An add-on that is written in Python needs Python on your computer. SPARK3D tells you when it is missing.
+- An [AI program](#assistantButton) can use the add-ons with scripts that are on. It cannot use those with a program, add one or switch one on.
+- Add-ons with a program work on Windows and Linux, not on tablets and phones.
+
+### Write an add-on with scripts {#addon-scripts}
+
+Add a sample and click **Show Files** to see how it is made. An add-on is a folder with a file `addon.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
+
+```
+{
+    "api": 1, "id": "round-plate", "name": "Round Plate", "version": "1.0",
+    "commands": [{
+        "id": "make", "title": "Round Plate", "script": "plate.js",
+        "fields": [
+            { "name": "size", "label": "Diameter", "kind": "length", "value": 50 },
+            { "name": "thick", "label": "Thickness", "kind": "length", "value": 4 }
+        ]
+    }]
+}
+```
+
+The script `plate.js` finds the answers in `values`, and builds with the same commands as in the Scripts window:
+
+```
+model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
+```
+
+| Kind of field | The script gets |
+| --- | --- |
+| `length`, `angle`, `number`, `count` | A number, in millimeters or degrees. `min` and `max` limit it |
+| `yes_no` | `true` or `false` |
+| `choice` | One of the texts in `choices` |
+| `text` | A text |
+| `pick` | A face, edge or body that the user selects. `"of": ["face", "edge"]` says which, `"many": true` gives a list, and `"optional": true` lets it stay empty |
+
+- `throw new Error("...")` shows its text in the panel and changes nothing. `print()` writes a line below the fields.
+- `"group"` puts a command into a panel of the ribbon with that name.
+- After a change to the files, add the folder again and check the box again.
+
+### Write an add-on with a program {#addon-programs}
+
+SPARK3D starts such an add-on as a program, and the two exchange messages. The folder `addon-kit` beside SPARK3D has all that you need: a small file for Python, two header files for C++, and a sample for each. Its `README.md` describes the messages for other languages.
+
+This is a whole add-on in Python:
+
+```
+from spark3d_addon import Addon
+
+class Plates(Addon):
+    def run(self, command, values):
+        self.call("model.add_feature", type="Box", dx=60, dy=40, dz=values["thick"])
+
+Plates().main()
+```
+
+And the same in C++:
+
+```
+#include "spark3d/addon/addon.hpp"
+
+class Plates final : public spark3d::addon::Addon {
+public:
+    using Addon::Addon;
+    void Run(const std::string& command, const Json& values) override {
+        spark3d.Call("model.add_feature", {{"type", "Box"}, {"dx", 60}, {"dy", 40}, {"dz", values["thick"]}});
+    }
+};
+SPARK3D_ADDON(Plates)
+```
+
+`addon.json` is the same as above, with `"api": 2`, without `script`, and with these entries:
+
+| Entry | Meaning |
+| --- | --- |
+| `"program": { "windows": "plates.exe", "linux": "plates" }` | The program for each system. One is enough, and `"program": "plates.py"` is the same file for both |
+| `"runs_with": "python"` | What starts the file, when it cannot start by itself. Everybody who uses the add-on needs it installed |
+| `"where": "part"` | In each command: `part`, `assembly` or `anywhere` |
+
+The add-on calls these functions of SPARK3D:
+
+| Function | What it does |
+| --- | --- |
+| `model.add_feature`, `model.list_bodies` and others | The commands that scripts and AI programs have too. `model.list_feature_types` says what a feature can be |
+| `document.info` | The `kind`, `name`, `file` and `unit` of the document. `content` is another text after each change |
+| `document.selection` | What is selected, with IDs |
+| `document.export` | Writes the `file`, such as a STEP file, with all bodies or with those in `bodies` |
+| `document.import` | Adds the shapes of a `file` |
+| `edit.begin`, `edit.end`, `edit.cancel` | Makes one undo step of several changes that come from a window of the add-on. A command is one step already, and so is a button of a panel |
+| `panel.show` | Shows a panel beside the 3D view with an `id`, a `title` and `items`. Without `items` it brings back one that was closed, and `"quietly": true` leaves it closed |
+| `panel.close` | Closes the panel with this `id` |
+| `ui.status`, `ui.message` | Shows a `text`. The `kind` of a message is `info`, `warning` or `question` |
+| `ui.ask` | Asks for `fields` as in `addon.json`, and gives back `answers`, or `null` after Cancel |
+| `ui.choose_file` | Asks for a file. The `kind` is `open`, `save` or `folder` |
+
+SPARK3D draws the items of a panel, one below the other:
+
+| Item | What it is |
+| --- | --- |
+| `{ "kind": "note", "text": "..." }` | A text |
+| `{ "kind": "length", "name": "size", "label": "Size", "value": 5 }` | A field, as in `addon.json`, of each kind but `pick` |
+| `{ "kind": "table", "name": "list", "columns": ["Body"], "rows": [["Solid1"]] }` | A table. Its value is the number of the chosen row, from 0 |
+| `{ "kind": "button", "name": "save", "label": "Save" }` | A button. SPARK3D calls `pressed` with its name and the values of the panel |
+
+- An error that leaves `run` or `pressed` shows its text, and the document stays as it was.
+- `changed` tells the add-on that the document or the selection is another one.
+- To show new values, call `panel.show` again. Items that are the same as before keep what the user entered.
+- While a command runs, the user can only stop it. Open windows of your own after it has ended.
 
 ## Spark Vault tab {#pdm}
 

@@ -79,7 +79,7 @@ void DesktopWorkspace::BuildCatalog() {
         const QString tab = ribbon_->tabText(i);
         const auto place = i == sketchTabIndex_                                    ? CommandPlace::Sketch
                            : i == drawingTabIndex_ || i == sheetAnnotateTabIndex_  ? CommandPlace::Drawing
-                           : i == renderTabIndex_ || i == pdmTabIndex_ || tab == tr("View") || tab == tr("Manage") || tab == tr("Tools") ||
+                           : i == renderTabIndex_ || i == pdmTabIndex_ || tab == tr("View") || tab == tr("Manage") || tab == tr("Tools") || tab == tr("Addons") ||
                                    tab == tr("Flat Pattern")
                                ? CommandPlace::Everywhere
                                : CommandPlace::Model;

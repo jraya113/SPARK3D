@@ -130,7 +130,7 @@ TEST_F(DesktopQuickTest, EveryCommandWithOtherWordsExists) {
 
 TEST_F(DesktopQuickTest, SearchFollowsCommandsThatComeAndGo) {
     using namespace spark3d::ui::desktop;
-    const CatalogCommand drill{"plugin.holes.drill", "Bolt Circle", "Plugins", "hole", CommandPlace::Model, {}};
+    const CatalogCommand drill{"plugin.holes.drill", "Bolt Circle", "Addons", "hole", CommandPlace::Model, {}};
     CommandCatalog catalog;
     QWidget window;
     QLineEdit field(&window);

@@ -1,5 +1,6 @@
 #include "spark3d/document/parameter_notes.hpp"
 
+#include "parameter_counts.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/document/space_sketch.hpp"
@@ -291,10 +292,18 @@ std::map<std::string, ValueKind> KindsOfParameters(const ICommandSession& sessio
             known.emplace_back(value.formula, value.kind);
         }
     }
+    const auto sizes = known;
+    std::set<std::string> settled; // What the user says, and what is a size itself
+    std::map<std::string, std::string> expressions;
     std::map<std::string, ValueKind> out;
     for (const auto& p : parameters) {
+        expressions[p.name] = p.expression;
+        if (std::any_of(sizes.begin(), sizes.end(), [&](const auto& size) { return size.first == p.name; })) {
+            settled.insert(p.name);
+        }
         if (const auto note = notes.find(p.name); note != notes.end() && note->second.kind) {
             out[p.name] = *note->second.kind;
+            settled.insert(p.name);
             known.emplace_back(p.expression, *note->second.kind);
         }
     }
@@ -327,6 +336,7 @@ std::map<std::string, ValueKind> KindsOfParameters(const ICommandSession& sessio
     for (const auto& p : parameters) {
         out.emplace(p.name, ValueKind::Length);
     }
+    FindCounts(out, sizes, expressions, settled);
     return out;
 }
 

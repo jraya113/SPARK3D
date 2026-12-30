@@ -69,6 +69,8 @@ add_library(spark3d_ui_desktop STATIC
     src/fastener_stack_window.cpp
     src/feature_commands.cpp
     src/selecting.cpp
+    src/selection_json.cpp
+    src/selection_json.hpp
     src/feature_form.cpp
     src/feature_form.hpp
     src/cut_list_dialog.cpp
@@ -359,6 +361,15 @@ if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_PLUGINS=1)
     target_sources(spark3d_ui_desktop PRIVATE
         plugins/plugin_samples.qrc
+        src/addon_edit.cpp
+        src/addon_edit.hpp
+        src/addon_functions.cpp
+        src/addon_host.cpp
+        src/addon_host.hpp
+        src/addon_panel.cpp
+        src/addon_panel.hpp
+        src/addon_process.cpp
+        src/addon_process.hpp
         src/plugin_controller.cpp
         src/plugin_controller.hpp
         src/plugin_panel.cpp

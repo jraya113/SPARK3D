@@ -4,7 +4,7 @@
     "name": "Divided Tray",
     "version": "1.0",
     "author": "SPARK3D",
-    "description": "Makes an open tray with compartments, for drawers and 3D printing. A sample that shows how a plugin builds a new body whose sizes stay editable.",
+    "description": "Makes an open tray with compartments, for drawers and 3D printing. A sample that shows how an add-on builds a new body whose sizes stay editable.",
     "commands": [
         {
             "id": "make",
