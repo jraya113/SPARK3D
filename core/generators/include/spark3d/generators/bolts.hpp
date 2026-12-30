@@ -55,10 +55,10 @@ struct BoltSize {
 }
 
 /// The head stands on Z = 0 and the shank points down. A countersunk head ends at Z = 0. The thread
-/// is not modeled.
-[[nodiscard]] kernel::Result<kernel::Shape> MakeBolt(const BoltSize& size, BoltHead head, double length);
+/// is cut only with `modeledThread`.
+[[nodiscard]] kernel::Result<kernel::Shape> MakeBolt(const BoltSize& size, BoltHead head, double length, bool modeledThread = false);
 /// Both stand on Z = 0.
-[[nodiscard]] kernel::Result<kernel::Shape> MakeNut(const BoltSize& size);
+[[nodiscard]] kernel::Result<kernel::Shape> MakeNut(const BoltSize& size, bool modeledThread = false);
 [[nodiscard]] kernel::Result<kernel::Shape> MakeWasher(const BoltSize& size);
 
 /// How much of a screw with this length has a thread, from its tip: ISO 888 and ISO 4762, or ASME B18.2.1 and

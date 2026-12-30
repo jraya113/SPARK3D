@@ -7,6 +7,7 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QListWidget>
 #include <QTabWidget>
 
 namespace {
@@ -39,6 +40,21 @@ protected:
 
     PresentationViews Views() const {
         return ParseViews(session.Record(spark3d::document::kPresentationRecord)).value;
+    }
+
+    /// Waits until the steps have been found.
+    void UseManual(const std::function<void(QDialog&)>& use) {
+        QTimer wait;
+        QObject::connect(&wait, &QTimer::timeout, &wait, [&]() {
+            auto* open = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if (open && open->objectName() == QStringLiteral("assemblyManualDialog")) {
+                wait.stop();
+                use(*open);
+            }
+        });
+        wait.start(5);
+        Click(QStringLiteral("assemblyManualButton"));
+        EXPECT_FALSE(wait.isActive()) << "The steps were never shown. " << status;
     }
 
     void ShowTab(int index) {
@@ -332,4 +348,49 @@ TEST_F(DesktopPresentationTest, SpacingLinesAndCameraBelongToTheView) {
     }
     workspace.AttachViewport(nullptr);
     delete view;
+}
+
+TEST_F(DesktopPresentationTest, TheManualOfAViewKeepsItsSteps) {
+    if (!workspace.findChild<QToolButton*>(QStringLiteral("assemblyManualButton"))) {
+        GTEST_SKIP() << "This build has no presentation module";
+    }
+    MakePresentation(3);
+    const QString pdf = folder.filePath(QStringLiteral("manual.pdf"));
+    UseManual([&](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("assemblyManualDialog"));
+        auto* steps = dialog.findChild<QListWidget*>(QStringLiteral("manualSteps"));
+        ASSERT_GE(steps->count(), 2);
+        const int before = steps->count();
+        steps->setCurrentRow(1);
+        dialog.findChild<QPushButton*>(QStringLiteral("stepUp"))->click();
+        EXPECT_EQ(steps->currentRow(), 0);
+        auto* name = dialog.findChild<QLineEdit*>(QStringLiteral("stepTitle"));
+        name->clear();
+        QTest::keyClicks(name, QStringLiteral("Start here"));
+        EXPECT_TRUE(steps->item(0)->text().startsWith(QStringLiteral("1. Start here"))) << steps->item(0)->text().toStdString();
+        steps->setCurrentRow(1);
+        dialog.findChild<QPushButton*>(QStringLiteral("joinSteps"))->click();
+        EXPECT_EQ(steps->count(), before - 1);
+        PickFile(pdf);
+        dialog.accept();
+    });
+    QFile file(pdf);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << status << Error();
+    EXPECT_TRUE(file.read(4) == "%PDF");
+    const auto views = Views();
+    ASSERT_NE(views.Find(2), nullptr);
+    const auto kept = views.Find(2)->steps;
+    ASSERT_FALSE(kept.empty());
+    EXPECT_EQ(kept.front().title, "Start here");
+    EXPECT_TRUE(workspace.IsModified());
+
+    UseManual([&](QDialog& dialog) {
+        const auto* steps = dialog.findChild<QListWidget*>(QStringLiteral("manualSteps"));
+        EXPECT_EQ(steps->count(), static_cast<int>(kept.size()));
+        EXPECT_TRUE(steps->item(0)->text().contains(QStringLiteral("Start here")));
+        dialog.findChild<QPushButton*>(QStringLiteral("suggestSteps"))->click();
+        EXPECT_FALSE(steps->item(0)->text().contains(QStringLiteral("Start here")));
+        dialog.reject();
+    });
+    EXPECT_EQ(Views().Find(2)->steps, kept) << "Cancel changes nothing";
 }

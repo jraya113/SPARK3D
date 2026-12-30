@@ -112,6 +112,19 @@ void CommandCatalog::Add(const CatalogCommand& command) {
     }
 }
 
+void CommandCatalog::Remove(const QString& id) {
+    const auto it = byId_.find(id);
+    if (it == byId_.end()) {
+        return;
+    }
+    const std::size_t place = it->second;
+    commands_.erase(commands_.begin() + static_cast<std::ptrdiff_t>(place));
+    byId_.erase(it);
+    for (auto& [name, index] : byId_) {
+        index -= index > place ? 1 : 0;
+    }
+}
+
 const CatalogCommand* CommandCatalog::Find(const QString& id) const {
     const auto it = byId_.find(id);
     return it == byId_.end() ? nullptr : &commands_[it->second];

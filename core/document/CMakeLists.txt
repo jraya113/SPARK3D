@@ -41,6 +41,7 @@ add_library(spark3d_document STATIC
     src/noted_threads.cpp
     src/component_copy.cpp
     src/curve_equation.cpp
+    src/document_changes.cpp
     src/document_file.cpp
     src/configuration_table.cpp
     src/design_rules.cpp
@@ -54,6 +55,7 @@ add_library(spark3d_document STATIC
     src/decals.cpp
     src/edge_rounds.cpp
     src/part_commands.cpp
+    src/bar_cuts.cpp
     src/cut_list.cpp
     src/datums.cpp
     src/form_from_mesh.cpp
@@ -65,12 +67,16 @@ add_library(spark3d_document STATIC
     src/linked_file.cpp
     src/wire_list.cpp
     src/lightweight_features.cpp
+    src/mating_bodies.cpp
     src/mesh_operations.cpp
     src/mold_features.cpp
     src/plastic_features.cpp
+    src/print_features.cpp
+    src/print_feature_params.cpp
     src/molded_features.cpp
     src/layup.cpp
     src/face_edits.cpp
+    src/press_pull.cpp
     src/fastener_fill.cpp
     src/glue_joints.cpp
     src/goal_seek.cpp
@@ -88,6 +94,7 @@ add_library(spark3d_document STATIC
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp
     src/stored_bodies.cpp
+    src/thread_holes.cpp
     src/surface_operations.cpp
     src/work_features.cpp
     src/sketch_data.cpp

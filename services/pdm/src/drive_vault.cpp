@@ -424,7 +424,7 @@ json DriveVault::Call(const std::string& command, const json& request) {
             return std::move(*answer);
         }
     }
-    throw VaultError("A vault in Google Drive cannot do this. It needs a PDM server.");
+    throw VaultError("A vault in Google Drive cannot do this. It needs a Spark Vault server.");
 }
 
 json DriveVault::CleanUp() {

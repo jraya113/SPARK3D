@@ -216,10 +216,21 @@ std::string FormatFailure(const char* op, const Standard_Failure& ex) {
     return oss.str();
 }
 
+/// Several processors only pay off for large shapes. For small ones, starting them takes longer than the work.
+bool HasFaces(const TopoDS_Shape& shape, int least) {
+    for (TopExp_Explorer face(shape, TopAbs_FACE); face.More(); face.Next()) {
+        if (--least <= 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// Open CASCADE calls every face without a surface invalid, but a mesh has nothing else.
-bool IsValidTopology(const TopoDS_Shape& shape) {
+/// GuardLibrary only catches faults on its own thread, so a shape that may be damaged must stay on that one.
+bool IsValidTopology(const TopoDS_Shape& shape, bool parallel = true) {
     if (!IsMesh(WrapShape(shape))) {
-        return BRepCheck_Analyzer(shape, true).IsValid();
+        return BRepCheck_Analyzer(shape, true, parallel && HasFaces(shape, 30)).IsValid();
     }
     if (shape.ShapeType() == TopAbs_FACE) {
         TopLoc_Location place;
@@ -227,18 +238,18 @@ bool IsValidTopology(const TopoDS_Shape& shape) {
         return !triangles.IsNull() && triangles->NbTriangles() > 0;
     }
     for (TopoDS_Iterator part(shape); part.More(); part.Next()) {
-        if (!IsValidTopology(part.Value())) {
+        if (!IsValidTopology(part.Value(), parallel)) {
             return false;
         }
     }
     return true;
 }
 
-Result<Shape> CheckResult(const char* op, const TopoDS_Shape& shape) {
+Result<Shape> CheckResult(const char* op, const TopoDS_Shape& shape, bool parallel = true) {
     if (shape.IsNull()) {
         return Result<Shape>::Failure(std::string(op) + " produced a null shape");
     }
-    if (!IsValidTopology(shape)) {
+    if (!IsValidTopology(shape, parallel)) {
         return Result<Shape>::Failure(std::string(op) + " produced an invalid B-Rep shape");
     }
     return Result<Shape>::Success(WrapShape(shape));
@@ -482,6 +493,8 @@ TopoDS_Shape RunBoolean(
     BooleanAlgo algo;
     algo.SetArguments(objects);
     algo.SetTools(tools);
+    // The order of the faces and edges stays the same, see KernelTest.CutsGiveTheSameResultEveryTime.
+    algo.SetRunParallel(HasFaces(object, 250) || HasFaces(tool, 250));
     algo.Build();
     if (!algo.IsDone()) {
         return TopoDS_Shape();
@@ -502,7 +515,7 @@ TopoDS_Shape UnifyFaces(const TopoDS_Shape& shape, TopologyTracker& tracker) {
         unify.KeepShapes(tracker.Dividers());
         unify.Build();
         const TopoDS_Shape unified = unify.Shape();
-        if (!unified.IsNull() && BRepCheck_Analyzer(unified, true).IsValid()) {
+        if (!unified.IsNull() && BRepCheck_Analyzer(unified, true, HasFaces(unified, 30)).IsValid()) {
             tracker.Apply(*unify.History());
             return unified;
         }
@@ -2564,7 +2577,7 @@ Result<Shape> KernelAdapter::DeserializeBrep(std::string_view brepText) {
     try {
         Result<Shape> result;
         GuardLibrary([&] { // Even the check of a damaged shape can use a curve that is not there.
-            result = CheckResult("DeserializeBrep", ReadCheckedBrep(brepText));
+            result = CheckResult("DeserializeBrep", ReadCheckedBrep(brepText), false);
         });
         return result;
     } catch (const Standard_Failure& ex) {

@@ -160,3 +160,15 @@ TEST(MeasureTest, SplineOutlinesHaveTheirTrueVolume) {
 }
 
 } // namespace
+
+TEST(MeasureTest, CopiesMeasureTheSame) {
+    const auto plate = Plate();
+    const auto hole = Face(plate, [](const FaceInfo& face) { return face.surfaceType == FaceSurfaceType::Cylinder; });
+    const auto copy = CopyForMeasuring(hole);
+    ASSERT_TRUE(copy) << copy.error;
+    EXPECT_EQ(copy.value.kind, Kind::Face);
+    EXPECT_NEAR(*MeasureSize(copy.value).value.area, *MeasureSize(hole).value.area, 1.0e-6);
+    EXPECT_NEAR(*MeasureSize(copy.value).value.radius, *MeasureSize(hole).value.radius, 1.0e-9);
+    EXPECT_FALSE(CopyForMeasuring({plate, Kind::Edge, 9999}));
+    EXPECT_FALSE(CopyForMeasuring({}));
+}

@@ -1,7 +1,9 @@
 add_library(spark3d_sketch STATIC
     src/sketch_solver.cpp
     src/parametric_sketch.cpp
+    src/profile_check.cpp
     src/sketch_auto_dimension.cpp
+    src/sketch_conflict.cpp
     src/sketch_editor.cpp
     src/sketch_geometry.cpp
     src/sketch_edit_shapes.cpp
@@ -10,8 +12,10 @@ add_library(spark3d_sketch STATIC
     src/sketch_shapes.cpp
     src/sketch_geometry.hpp
     src/sketch_solve.cpp
+    src/sketch_first_size.cpp
     src/sketch_freedom.cpp
     src/sketch_solve.hpp
+    src/sketch_steps.cpp
     src/space_editor.cpp
     src/space_solver.cpp
 )

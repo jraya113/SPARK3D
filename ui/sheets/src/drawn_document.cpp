@@ -52,6 +52,9 @@ void AddThreads(const document::ICommandSession& session, std::vector<drawing::M
             continue;
         }
         for (const auto& thread : found->second) {
+            if (thread.onlyShown) {
+                continue;
+            }
             body.threads.push_back({thread.face, thread.pitch, thread.length, thread.unified, thread.leftHanded, thread.tolerance, thread.fromFarEnd, thread.depth, thread.isCut});
         }
     }

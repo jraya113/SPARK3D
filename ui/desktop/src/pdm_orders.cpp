@@ -1,4 +1,4 @@
-// Change Orders of the PDM tab: files that are reviewed, approved and released together.
+// Change Orders of the Spark Vault tab: files that are reviewed, approved and released together.
 #include "pdm_orders.hpp"
 
 #include "spark3d/services/pdm/vault.hpp"
@@ -124,7 +124,9 @@ PdmOrdersDialog::PdmOrdersDialog(PdmSession& session, Role role, std::vector<Fil
     for (auto* table : {files_, impact_}) {
         table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     }
-    record_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
+    for (const int column : {3, 4}) { // Reasons and lists of files can be long, so they share the room and go over several lines.
+        record_->horizontalHeader()->setSectionResizeMode(column, QHeaderView::Stretch);
+    }
     // The column gets its width only when the tab is on show.
     connect(record_->horizontalHeader(), &QHeaderView::sectionResized, record_, &QTableWidget::resizeRowsToContents, Qt::QueuedConnection);
     tabs_->setMinimumHeight(220);

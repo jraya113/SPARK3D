@@ -65,6 +65,41 @@ TEST_F(DesktopFrameTest, FrameAlongASketchGetsACutList) {
     });
 }
 
+TEST_F(DesktopFrameTest, CutListPlansTheStockBars) {
+    AddSketch(Drawing().Rect({0, 0}, {600, 400}));
+    ClickAndUse("frameButton", [&](QDialog& panel) { Accept(panel, {}); });
+    ASSERT_EQ(Bodies(), 4U);
+    const QString csv = folder.filePath("bars.csv");
+    ClickAndUse("cutListButton", [&](QDialog& list) {
+        QTimer::singleShot(0, [&]() {
+            auto* plan = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(plan, nullptr);
+            ASSERT_EQ(plan->objectName(), "stockBarsDialog");
+            const auto* buy = plan->findChild<QTableWidget*>("barsToBuy");
+            const auto* cuts = plan->findChild<QTableWidget*>("barCuts");
+            ASSERT_EQ(buy->rowCount(), 1);
+            plan->findChild<QDoubleSpinBox*>("barLength")->setValue(6000);
+            EXPECT_EQ(buy->item(0, 2)->text(), "1") << "Two meters fit on one bar";
+            EXPECT_EQ(cuts->rowCount(), 1);
+            plan->findChild<QDoubleSpinBox*>("barLength")->setValue(1300);
+            EXPECT_EQ(plan->findChild<QDoubleSpinBox*>("barLength1")->value(), 1300) << "The section has no length of its own";
+            EXPECT_EQ(buy->item(0, 2)->text(), "2");
+            plan->findChild<QDoubleSpinBox*>("barLength1")->setValue(500);
+            EXPECT_TRUE(plan->findChild<QLabel*>("barNote")->text().contains("Longer than a bar"));
+            plan->findChild<QDoubleSpinBox*>("barLength1")->setValue(1300);
+            PickFile(csv);
+            plan->findChild<QPushButton*>("saveBarCuts")->click();
+            plan->findChild<QDoubleSpinBox*>("barLength")->setValue(6000);
+            plan->reject();
+        });
+        list.findChild<QPushButton*>("stockBars")->click();
+        list.reject();
+    });
+    QFile file(csv);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << status;
+    EXPECT_TRUE(file.readAll().contains("SHS 40x40x3"));
+}
+
 TEST_F(DesktopFrameTest, A3DSketchAloneIsEnough) {
     using namespace spark3d::document;
     SpaceSketch post;

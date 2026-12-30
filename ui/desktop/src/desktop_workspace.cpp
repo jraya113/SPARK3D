@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "assemble_tool.hpp"
+#include "live_readout.hpp"
 #include "move_tool.hpp"
 #include "numbered_name.hpp"
 #include "parameter_dialog.hpp"
@@ -18,6 +19,9 @@
 #include "theme.hpp"
 #ifdef SPARK3D_HAS_PDM
 #include "pdm_page.hpp"
+#ifdef SPARK3D_HAS_PLUGINS
+#include "plugin_controller.hpp"
+#endif
 #endif
 
 #include <QApplication>
@@ -90,6 +94,9 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildRocketPanel();
     BuildHomePage();
     BuildShortcuts();
+#ifdef SPARK3D_HAS_PLUGINS
+    findChild<PluginController*>(QStringLiteral("pluginController"))->Refresh(); // Its commands join the catalog.
+#endif
     UseOptions();
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
     BuildRecovery();
@@ -130,6 +137,9 @@ void DesktopWorkspace::BuildRibbon() {
     BuildRenderTab();
     BuildPresentationTab();
     BuildEnvironmentsTab();
+#ifdef SPARK3D_HAS_PLUGINS
+    new PluginController(*this);
+#endif
 #ifdef SPARK3D_HAS_PDM
     BuildPdmTab();
 #endif
@@ -187,6 +197,19 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     dofStatusLabel_->setObjectName(QStringLiteral("dofStatus"));
     bodyCountLabel_ = new QLabel(this);
     bodyCountLabel_->setObjectName(QStringLiteral("bodyCount"));
+    auto* readout = new LiveReadout(
+        session_,
+        [this]() {
+            const bool isFree = !ParameterDialog::Current() && !inSketch_ && !atHome_ && !drawingShown_ && !renderShown_ && !pdmShown_ && !IsToolRunning();
+            return isFree ? selectedItems_ : std::vector<viewport::SelectionInfo>{};
+        },
+        statusBar());
+    for (const auto change : {&DesktopWorkspace::SelectionShown, &DesktopWorkspace::PanelStateChanged, &DesktopWorkspace::SketchStateChanged,
+                              &DesktopWorkspace::SheetStateChanged, &DesktopWorkspace::DocumentMutated}) {
+        connect(this, change, readout, &LiveReadout::Update);
+    }
+    connect(readout, &LiveReadout::Copied, this, &DesktopWorkspace::StatusMessage);
+    statusBar()->addPermanentWidget(readout);
     statusBar()->addPermanentWidget(dofStatusLabel_);
     unitButton_ = new QToolButton(this);
     unitButton_->setObjectName(QStringLiteral("unitStatus"));

@@ -98,10 +98,79 @@ TEST(LibraryTest, KeysStayTheSame) {
     EXPECT_EQ(LibraryKey({"iso-4017", "M8", 30.0}), "library:iso-4017?size=M8&length=30");
     EXPECT_EQ(LibraryKey({"asme-b18.2.1-hex", "1/4-20 UNC", 1.25}), "library:asme-b18.2.1-hex?size=1/4-20 UNC&length=1.25");
     EXPECT_EQ(LibraryKey({"iso-4032", "M8", 0.0}), "library:iso-4032?size=M8");
+    // The same parts with a cut thread
+    LibraryItem screw{"iso-4017", "M8", 30.0};
+    screw.modeledThread = true;
+    LibraryItem nut{"iso-4032", "M8", 0.0};
+    nut.modeledThread = true;
+    EXPECT_EQ(LibraryKey(screw), "library:iso-4017?size=M8&length=30&thread=modeled");
+    EXPECT_EQ(LibraryKey(nut), "library:iso-4032?size=M8&thread=modeled");
+    for (const auto& item : {screw, nut}) {
+        const auto read = ReadLibraryKey(LibraryKey(item));
+        ASSERT_TRUE(read);
+        EXPECT_TRUE(read->modeledThread);
+        EXPECT_EQ(read->size, "M8");
+        EXPECT_EQ(read->length, item.length);
+        EXPECT_EQ(OrderKey(LibraryKey(item)), LibraryKey({item.family, item.size, item.length}));
+    }
+    EXPECT_FALSE(ReadLibraryKey("library:iso-4017?size=M8&length=30")->modeledThread);
+    EXPECT_EQ(OrderKey("C:/parts/bracket&thread=modeled"), "C:/parts/bracket&thread=modeled") << "Not a part of the library";
     EXPECT_FALSE(ReadLibraryKey("C:/parts/library.spark3d"));
     EXPECT_FALSE(ReadLibraryKey("library:iso-4017"));
     EXPECT_FALSE(ReadLibraryKey("library:iso-4017?size=M8&length=long"));
     EXPECT_FALSE(ReadLibraryKey("library:iso-4017?size=M8&length=nan"));
+}
+
+/// One size of each kind of fastener with a thread, with the thread cut.
+class CutThreadFamilyTest : public ::testing::TestWithParam<std::string> {};
+
+std::vector<std::string> ThreadedIds() {
+    std::vector<std::string> ids;
+    for (const auto& family : LibraryFamilies()) {
+        if (CanCutThread({family.id, family.sizes.front().name, 1.0})) {
+            ids.push_back(family.id);
+        }
+    }
+    return ids;
+}
+
+TEST_P(CutThreadFamilyTest, IsOneSolidWithAGroove) {
+    const auto& family = *FindLibraryFamily(GetParam());
+    const auto& size = family.sizes[family.sizes.size() / 2];
+    LibraryItem item{family.id, size.name, size.lengths.empty() ? 0.0 : size.lengths[size.lengths.size() / 4]};
+    const auto plain = MakeLibraryPart(item);
+    ASSERT_TRUE(plain) << plain.error;
+    item.modeledThread = true;
+    spark3d::kernel::TopologyHistory cut;
+    const auto part = MakeLibraryPart(item, &cut);
+    ASSERT_TRUE(part) << part.error;
+    EXPECT_FALSE(cut.faces.empty());
+    EXPECT_TRUE(KernelAdapter::Validate(part.value).isValid);
+    EXPECT_EQ(spark3d::kernel::CountConnectedParts(part.value), 1);
+    const double before = KernelAdapter::ComputeVolume(plain.value).value;
+    const double after = KernelAdapter::ComputeVolume(part.value).value;
+    if (const auto screw = ThreadOfPart(item)) {
+        EXPECT_LT(after, before);
+        const auto box = KernelAdapter::ComputeBoundingBox(part.value).value;
+        EXPECT_NEAR(box.min.z, KernelAdapter::ComputeBoundingBox(plain.value).value.min.z, 0.02);
+    } else {
+        EXPECT_GT(after, before) << "The ridges reach into the hole of a nut";
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(All, CutThreadFamilyTest, ::testing::ValuesIn(ThreadedIds()), [](const auto& info) {
+    std::string name = info.param;
+    for (char& c : name) {
+        c = std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_';
+    }
+    return name;
+});
+
+TEST(LibraryTest, LagScrewsAndWashersHaveNoThreadToCut) {
+    EXPECT_FALSE(CanCutThread({"din-571", "8", 60.0}));
+    EXPECT_FALSE(CanCutThread({"iso-7089", "M8", 0.0}));
+    EXPECT_TRUE(CanCutThread({"iso-4032", "M8", 0.0}));
+    EXPECT_TRUE(CanCutThread({"iso-7379", FindLibraryFamily("iso-7379")->sizes.front().name, 30.0})) << "Below its shoulder";
 }
 
 TEST(LibraryTest, PartsHaveReadableNames) {

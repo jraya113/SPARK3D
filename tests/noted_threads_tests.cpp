@@ -12,6 +12,7 @@
 #include <cmath>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -178,7 +179,11 @@ TEST_F(NotedThreadsTest, PlacedPartsAndStandardScrewsKeepTheirs) {
     EXPECT_EQ(threads.at(full)[0].length, 0.0);
     ASSERT_TRUE(threads.contains(partly));
     EXPECT_NEAR(threads.at(partly)[0].length, 22.0 - 0.6 * 1.25, 1.0e-6) << "ISO 888: twice the diameter and 6";
-    EXPECT_FALSE(threads.contains(nut)) << "Its hole has the size of the screw";
+    ASSERT_TRUE(threads.contains(nut));
+    EXPECT_NEAR(wallOf(nut).value.radius, 4.0, 1.0e-6);
+    EXPECT_TRUE(threads.at(nut)[0].onlyShown) << "Its hole has the size of the screw, so a drawing leaves the lines out";
+    EXPECT_FALSE(threads.at(placed)[0].onlyShown);
+    EXPECT_FALSE(threads.at(full)[0].onlyShown);
     std::filesystem::remove(file);
 }
 
@@ -203,6 +208,73 @@ TEST_F(NotedThreadsTest, BoltedJointHasItsThreads) {
     const auto wall = spark3d::kernel::DescribeCylinderFace(session.GetBodyShape(bolt).value, onBolt[0].face);
     const double other = wall.value.axis.origin.z + (onBolt[0].fromFarEnd ? 0.0 : wall.value.length * wall.value.axis.direction.z);
     EXPECT_LT(StartOf(bolt, onBolt[0]), other) << "It begins at the tip";
+}
+
+TEST_F(NotedThreadsTest, ABoltedJointCanHaveCutThreads) {
+    const auto lower = Box(60, 40, 10);
+    const auto upper = Box(60, 40, 12, {0, 0, 10});
+    FeatureNode f;
+    f.type = FeatureType::BoltedJoint;
+    f.targetBodyId = upper;
+    f.targetFaceId = Top(upper);
+    f.toolBodyIds = {lower};
+    f.parameters = {{param::kDiameter, 8.0}};
+    ASSERT_TRUE(session.AddFeature(f).ok);
+    auto joint = session.ListFeatures().back();
+    const auto nut = joint.outputBodyId + ".nut1";
+    ASSERT_EQ(On(nut).size(), 1U);
+    EXPECT_FALSE(On(nut)[0].isCut);
+    const auto volume = [&](const std::string& body) { return spark3d::kernel::KernelAdapter::ComputeVolume(session.GetBodyShape(body).value).value; };
+    const double plain = volume(joint.outputBodyId);
+    joint.parameters[param::kModeled] = 1.0;
+    const auto changed = session.UpdateFeature(joint);
+    ASSERT_TRUE(changed.ok) << changed.error;
+    EXPECT_LT(volume(joint.outputBodyId), plain);
+    for (const auto& id : {nut, joint.outputBodyId}) {
+        ASSERT_EQ(On(id).size(), 1U) << id;
+        EXPECT_TRUE(On(id)[0].isCut) << id;
+    }
+    // In a threaded hole
+    joint.parameters[param::kEnd] = static_cast<double>(BoltEnd::ThreadedHole);
+    joint.parameters[param::kEngagement] = 8.0;
+    const auto held = session.UpdateFeature(joint);
+    ASSERT_TRUE(held.ok) << held.error;
+    ASSERT_FALSE(On(lower).empty());
+    EXPECT_TRUE(On(lower)[0].isCut);
+}
+
+TEST_F(NotedThreadsTest, PipeThreadsAndLagScrewsAreOnlyShown) {
+    const auto block = Box(40, 40, 30);
+    Add(Tapped(block, {{"diameter", 13.157}, {"pitch", 1.337}, {"taperThread", 1.0}, {"depth", 20.0}, {"threadDepth", 12.0}}));
+    const auto threads = On(block);
+    ASSERT_EQ(threads.size(), 1U);
+    EXPECT_TRUE(threads[0].onlyShown);
+    EXPECT_NEAR(threads[0].pitch, 1.337, 1.0e-9);
+    ComponentLibrary library;
+    const auto& lag = library.Load("library:din-571?size=8&length=60")->threads;
+    ASSERT_EQ(lag.size(), 2U) << "On its shank and its point";
+    EXPECT_TRUE(lag[0].onlyShown && lag[1].onlyShown);
+}
+
+TEST_F(NotedThreadsTest, ACutThreadKeepsTheNamesOfTheFaces) {
+    // Constraints and dimensions hold on to them when the user changes how the thread is made.
+    ComponentLibrary library;
+    for (const std::string key : {"library:iso-4017?size=M8&length=30", "library:iso-4032?size=M8"}) {
+        const auto plain = library.Load(key);
+        const auto cut = library.Load(key + "&thread=modeled");
+        ASSERT_TRUE(cut->error.empty()) << cut->error;
+        ASSERT_EQ(cut->threads.size(), 1U) << key;
+        EXPECT_TRUE(cut->threads[0].isCut);
+        const auto before = spark3d::kernel::KernelAdapter::EnumerateFaces(plain->shape);
+        const auto after = spark3d::kernel::KernelAdapter::EnumerateFaces(cut->shape);
+        ASSERT_EQ(cut->faceIds.size(), after.size());
+        EXPECT_EQ(std::set<std::string>(cut->faceIds.begin(), cut->faceIds.end()).size(), after.size()) << "Each name is there once";
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            const auto found = std::find(cut->faceIds.begin(), cut->faceIds.end(), plain->faceIds[i]);
+            ASSERT_NE(found, cut->faceIds.end()) << plain->faceIds[i];
+            EXPECT_EQ(after[static_cast<std::size_t>(found - cut->faceIds.begin())].surfaceType, before[i].surfaceType) << plain->faceIds[i];
+        }
+    }
 }
 
 } // namespace

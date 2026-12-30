@@ -438,6 +438,7 @@ void Simulation::OnMaterial(int part) {
     choice->setCurrentIndex(placeOf(m));
     choice->setEditable(true); // To search in the list
     choice->setInsertPolicy(QComboBox::NoInsert);
+    choice->setInputMethodHints(Qt::ImhNoPredictiveText); // A word that Android's keyboard has not finished does not search.
     choice->completer()->setCompletionMode(QCompleter::PopupCompletion);
     choice->completer()->setFilterMode(Qt::MatchContains);
     choice->completer()->popup()->setMinimumWidth(320); // The names are longer than the field

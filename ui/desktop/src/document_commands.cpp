@@ -1,7 +1,11 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "command_catalog.hpp"
+#include "command_search.hpp"
 #include "drawing_canvas.hpp"
+#include "feature_form.hpp"
 #include "file_dialogs.hpp"
+#include "last_command.hpp"
 #include "model_files.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
@@ -10,6 +14,7 @@
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
 #include "title_label.hpp"
+#include "undo_names.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
@@ -24,7 +29,6 @@
 #include <QAction>
 #include <QAbstractItemView>
 #include <QComboBox>
-#include <QCompleter>
 #include <QDialog>
 #include <QFileDialog>
 #include <QKeySequence>
@@ -126,6 +130,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     qat->addSeparator();
     addCommand("undoButton", "undo", "edit.undo");
     addCommand("redoButton", "redo", "edit.redo");
+    addCommand("localUpdateButton", "local-update", "doc.local_update");
     qat->addSeparator();
     addCommand("homeViewButton", "home-view", "view.iso");
 
@@ -180,44 +185,6 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     addToolBarBreak(Qt::TopToolBarArea);
 }
 
-void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
-    std::map<QString, QToolButton*> found;
-    for (int i = 0; i < ribbon_->count(); ++i) {
-        for (auto* button : ribbon_->widget(i)->findChildren<QToolButton*>()) {
-            if (!button->objectName().isEmpty()) {
-                QString text = button->text();
-                text.replace(QLatin1Char('\n'), QLatin1Char(' '));
-                found.emplace(tr("%1 (%2)").arg(text, ribbon_->tabText(i)), button);
-            }
-        }
-    }
-    QStringList names;
-    for (const auto& [name, button] : found) {
-        names << name;
-    }
-    auto* completer = new QCompleter(names, search);
-    completer->setCaseSensitivity(Qt::CaseInsensitive);
-    completer->setFilterMode(Qt::MatchContains);
-    search->setCompleter(completer);
-    const auto run = [this, search, found](const QString& name) {
-        const auto match = found.find(name);
-        if (match == found.end()) {
-            return;
-        }
-        // The completer writes the name into the field after this.
-        QTimer::singleShot(0, search, &QLineEdit::clear);
-        PressInRibbon(match->second, name);
-    };
-    connect(completer, qOverload<const QString&>(&QCompleter::activated), this, run);
-    connect(search, &QLineEdit::returnPressed, this, [completer, search, run]() {
-        // Enter takes the first match, unless the list already ran one.
-        completer->setCompletionPrefix(search->text());
-        if (!search->text().isEmpty() && completer->completionCount() > 0) {
-            run(completer->currentCompletion());
-        }
-    });
-}
-
 QString DesktopWorkspace::CommandLabel(const QString& commandId) {
     const auto* command = shell::CommandRegistry::Instance().FindById(commandId.toStdString());
     return command ? QString::fromStdString(command->label) : commandId;
@@ -234,6 +201,10 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     }
     if (id == "select.other" || id == "select.more") {
         RunSelectCommand(id); // Leaves an open command panel alone.
+        return;
+    }
+    if (id == "edit.find_command") {
+        findChild<CommandSearch*>()->Begin(); // Leaves an open command panel alone.
         return;
     }
     if (id == "help.about") {
@@ -351,9 +322,22 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         emit ModeSwitchRequested();
         return;
     }
+    if (id == "model.press_pull") {
+        FeatureForm::RunPressPull(*this);
+        return;
+    }
+    if (id == "doc.local_update") {
+        if (findChild<QToolButton*>(QStringLiteral("localUpdateButton"))->isEnabled()) {
+            UpdateParts();
+        } else {
+            emit StatusMessage(tr("All parts are up to date."));
+        }
+        return;
+    }
     if (id == "edit.repeat") {
-        if (!lastCommand_.isEmpty()) {
-            RunRegistryCommand(lastCommand_.toStdString());
+        if (const auto* last = catalog_->Find(lastCommand_)) {
+            emit StatusMessage(tr("Repeat %1").arg(last->label)); // Until the command says what it needs
+            RunCatalogCommand(last->id);
         }
         return;
     }
@@ -439,6 +423,8 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     }
     if (id.starts_with("model.") || id.starts_with("asm.") || id == "sketch.on_face") {
         ShowHome(false);
+    }
+    if (IsWorthRepeating(id)) {
         lastCommand_ = QString::fromStdString(id);
     }
     if (RunFeatureCommand(id)) {
@@ -516,11 +502,17 @@ void DesktopWorkspace::OnNewPresentation() {
 }
 
 void DesktopWorkspace::OnUndo() {
-    Report(session_.Undo(), tr("Undid last operation."));
+    const auto before = session_.ListFeatures();
+    const auto done = session_.Undo();
+    const QString step = SketchStepText(before, session_.ListFeatures(), false);
+    Report(done, step.isEmpty() ? tr("Undid last operation.") : step);
 }
 
 void DesktopWorkspace::OnRedo() {
-    Report(session_.Redo(), tr("Redid operation."));
+    const auto before = session_.ListFeatures();
+    const auto done = session_.Redo();
+    const QString step = SketchStepText(before, session_.ListFeatures(), true);
+    Report(done, step.isEmpty() ? tr("Redid operation.") : step);
 }
 
 bool DesktopWorkspace::RequireBodies() {

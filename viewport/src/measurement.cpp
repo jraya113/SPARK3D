@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QLocale>
+#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,57 @@ QString Tr(const char* text) {
 QString Angle(double degrees) {
     return Tr("%1°").arg(NumberText(degrees, 2));
 }
+
+/// "Length 40 mm"
+QString Named(const char* label, const QString& value) {
+    return QStringLiteral("%1 %2").arg(Tr(label), value);
+}
+
+QStringList SizesOf(const kernel::ItemSize& size, document::LengthUnit unit) {
+    QStringList out;
+    if (size.length) out << Named("Length", LengthText(*size.length, unit));
+    if (size.area) out << Named("Area", AreaText(*size.area, unit));
+    if (size.radius) {
+        out << Named("Radius", LengthText(*size.radius, unit)) << Named("Diameter", LengthText(2.0 * *size.radius, unit));
+    }
+    if (size.position) {
+        out << Named("X, Y, Z", SizeText({size.position->x, size.position->y, size.position->z}, unit).replace(QStringLiteral(" ×"), QStringLiteral(",")));
+    }
+    return out;
+}
+
+QStringList SizesBetween(const kernel::Separation& between, document::LengthUnit unit) {
+    QStringList out{Named("Distance", LengthText(between.distance, unit))};
+    if (between.centerDistance && std::abs(*between.centerDistance - between.distance) > 1.0e-6) {
+        out << Named("Between centers", LengthText(*between.centerDistance, unit));
+    }
+    if (between.angleDegrees) {
+        out << Named("Angle", Angle(*between.angleDegrees));
+    }
+    return out;
+}
+
+/// The total length of edges or the total area of faces.
+QString TotalOf(const std::vector<kernel::MeasuredItem>& items, document::LengthUnit unit) {
+    const auto kind = items.front().kind;
+    const bool faces = kind == kernel::MeasuredItem::Kind::Face;
+    if (!faces && kind != kernel::MeasuredItem::Kind::Edge) {
+        return {};
+    }
+    double total = 0.0;
+    for (const auto& item : items) {
+        const auto size = item.kind == kind ? kernel::MeasureSize(item) : kernel::Result<kernel::ItemSize>{};
+        const auto value = !size ? std::nullopt : faces ? size.value.area : size.value.length;
+        if (!value) {
+            return {};
+        }
+        total += *value;
+    }
+    return faces ? Tr("%1 faces, total area %2").arg(items.size()).arg(AreaText(total, unit))
+                 : Tr("%1 edges, total length %2").arg(items.size()).arg(LengthText(total, unit));
+}
+
+} // namespace
 
 std::optional<kernel::MeasuredItem> ItemOf(const document::ICommandSession& session, const SelectionInfo& item) {
     using Kind = kernel::MeasuredItem::Kind;
@@ -38,8 +90,6 @@ std::optional<kernel::MeasuredItem> ItemOf(const document::ICommandSession& sess
     }
     return kernel::MeasuredItem{shape.value, face ? Kind::Face : Kind::Edge, *index};
 }
-
-} // namespace
 
 QString NumberText(double value, int decimals) {
     const double scale = std::pow(10.0, decimals);
@@ -175,6 +225,22 @@ Measurement Measure(const document::ICommandSession& session, const std::vector<
         out.separation = between.value;
     }
     return out;
+}
+
+QString SummaryText(const std::vector<kernel::MeasuredItem>& items, document::LengthUnit unit) {
+    QStringList sizes;
+    if (items.size() == 1) {
+        if (const auto size = kernel::MeasureSize(items.front())) {
+            sizes = SizesOf(size.value, unit);
+        }
+    } else if (items.size() == 2) {
+        if (const auto between = kernel::MeasureSeparation(items.front(), items.back())) {
+            sizes = SizesBetween(between.value, unit);
+        }
+    } else if (!items.empty()) {
+        return TotalOf(items, unit);
+    }
+    return sizes.join(QStringLiteral("  ·  "));
 }
 
 QString ShortSize(const document::ICommandSession& session, const SelectionInfo& item) {

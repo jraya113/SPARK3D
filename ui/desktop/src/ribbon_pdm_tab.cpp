@@ -94,7 +94,7 @@ void DesktopWorkspace::BuildPdmTab() {
                                         {tr("Release"), {release, revision, states, orders}},
                                         {tr("Share"), {share, views}},
                                         {tr("Manage"), {names, removal}}});
-    pdmTabIndex_ = ribbon_->addTab(tab, tr("PDM"));
+    pdmTabIndex_ = ribbon_->addTab(tab, tr("Spark Vault"));
     for (const auto& [name, command] : commands) {
         pdmButtons_.emplace_back(tab->findChild<QToolButton*>(name), static_cast<int>(command));
     }
@@ -279,7 +279,7 @@ std::optional<bool> DesktopWorkspace::SaveNewIntoVault() {
         if (!PdmPage::KnowsVault()) {
             return std::nullopt;
         }
-        MakePdmPage(); // The PDM tab was not opened yet.
+        MakePdmPage(); // The Spark Vault tab was not opened yet.
     }
     const auto place = pdmPage_->PlaceForNew();
     if (place == PdmPage::NewFile::NoVault || place == PdmPage::NewFile::MayNotAdd) {
@@ -342,7 +342,7 @@ bool DesktopWorkspace::MayWriteTo(const QString& file) {
                     QMessageBox::Cancel, this);
     box.setObjectName(QStringLiteral("pdmSaveGuard"));
     box.setInformativeText(connected ? tr("Check it out to save your changes, or save them under another name.")
-                                     : tr("Connect to the vault in the PDM tab and check it out, or save your changes under another name."));
+                                     : tr("Connect to the vault in the Spark Vault tab and check it out, or save your changes under another name."));
     auto* checkOut = connected ? box.addButton(tr("Check Out and Save"), QMessageBox::AcceptRole) : nullptr;
     if (checkOut) {
         checkOut->setObjectName(QStringLiteral("pdmCheckOutAndSave"));

@@ -5,7 +5,9 @@
 #include "ribbon_builder.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
+#include "assembly_manual_command.hpp"
 #include "document_exports.hpp"
+#include "background_work.hpp"
 #include "spark3d/presentation/presentation_engine.hpp"
 #endif
 
@@ -43,6 +45,33 @@ void DesktopWorkspace::BuildPresentationTab() {
     connect(btnMbom, &QToolButton::clicked, this, &DesktopWorkspace::OnShowMbomBop);
     connect(btnPubHtml, &QToolButton::clicked, this, &DesktopWorkspace::OnPublishHtml);
     connect(btnPubPdf, &QToolButton::clicked, this, &DesktopWorkspace::OnPublishPdf);
+#ifdef SPARK3D_HAS_PRESENTATION
+    const auto makeManual = [this]() {
+        if (!RequireBodies()) {
+            return;
+        }
+        ManualSource source{session_, documentName_, PartLines(), {exploded_.spacing, exploded_.moved}, hiddenBodies_, {}, {}, {}};
+        for (const auto& look : PartColors()) {
+            if (look.color) {
+                source.colors[look.bodyId] = *look.color;
+            }
+        }
+        auto views = presentation_ ? PresentedViews() : document::PresentationViews{};
+        auto* view = presentation_ ? views.Find(presentation_->shown) : nullptr;
+        if (view) {
+            source.camera = view->camera;
+            source.steps = view->steps;
+        }
+        const auto made = MakeAssemblyManual(this, source);
+        if (view && made.isAccepted) {
+            view->steps = made.steps;
+            StoreViews(views, tr("This view keeps the steps of the manual."));
+        }
+        if (made.written) {
+            ReportFile(*made.written, tr("Saved the assembly manual: %1").arg(ShownFile(made.file)));
+        }
+    };
+#endif
     ribbon_->addTab(
         MakeRibbonTab(ribbon_, {
             {tr("Presentation"),
@@ -65,7 +94,14 @@ void DesktopWorkspace::BuildPresentationTab() {
              {MakeLargeButton(this, {QStringLiteral("animationButton"), tr("Animation"), QStringLiteral("animation"),
                                      [this]() { OnShowAnimation(); }, tr("Move the model and save it as a video")})}},
 #endif
+#ifdef SPARK3D_HAS_PRESENTATION
+            {tr("Publish"),
+             {MakeLargeButton(this, {QStringLiteral("assemblyManualButton"), tr("Assembly\nManual"), QStringLiteral("assembly-manual"), makeManual,
+                                     tr("Makes a PDF file with pictures that show how the parts go together, step by step")}),
+              btnPubHtml, btnPubPdf}},
+#else
             {tr("Publish"), {btnPubHtml, btnPubPdf}},
+#endif
         }),
         tr("Presentation"));
 }
@@ -164,10 +200,10 @@ void DesktopWorkspace::OnPublishHtml() {
         return;
     }
     const auto title = QFileInfo(NameWithEnding(file)).completeBaseName().toStdString();
-    ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
-                   return presentation::PresentationEngine::ExportInteractiveHtml(
-                       WorkInstructions(session_, title, activeMaterialName_.toStdString()),
-                       AssemblyOf(session_, title), path);
+    const auto instructions = WorkInstructions(session_, title, activeMaterialName_.toStdString());
+    const auto model = AssemblyOf(session_, title);
+    ReportFile(WriteInBackground(this, tr("Export HTML Manual"), file, [&](const std::filesystem::path& path) {
+                   return presentation::PresentationEngine::ExportInteractiveHtml(instructions, model, path);
                }),
                tr("Exported HTML manual: %1").arg(ShownFile(file)));
 #else
@@ -186,9 +222,9 @@ void DesktopWorkspace::OnPublishPdf() {
         return;
     }
     const auto title = QFileInfo(NameWithEnding(file)).completeBaseName().toStdString();
-    ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
-                   return presentation::PresentationEngine::ExportWorkInstructionPdf(
-                       WorkInstructions(session_, title, activeMaterialName_.toStdString()), path);
+    const auto instructions = WorkInstructions(session_, title, activeMaterialName_.toStdString());
+    ReportFile(WriteInBackground(this, tr("Export Work Instruction PDF"), file, [&](const std::filesystem::path& path) {
+                   return presentation::PresentationEngine::ExportWorkInstructionPdf(instructions, path);
                }),
                tr("Exported PDF work instructions: %1").arg(ShownFile(file)));
 #else

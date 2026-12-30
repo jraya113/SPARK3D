@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "assemble_tool.hpp"
+#include "last_command.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
@@ -51,6 +52,7 @@ void DesktopWorkspace::BuildNavigationBar() {
         {"view.zoom", "zoom", tr("Zoom: drag up or down with the left button (hold F3)"), NavigationTool::Zoom},
         {"view.zoom_window", "zoom-window", tr("Zoom Window: drag a box around what to see (Shift+F3)"), NavigationTool::ZoomWindow},
         {"view.orbit", "orbit", tr("Free Orbit: drag with the left button (hold F4)"), NavigationTool::Orbit},
+        {"view.constrained_orbit", "constrained-orbit", tr("Constrained Orbit: turn around the model and keep it upright"), NavigationTool::ConstrainedOrbit},
         {"view.look_at", "look-at", tr("Look At: turn the selected flat face, or the open sketch, to the front (Page Up)"), NavigationTool::None},
         {"view.fit_all", "fit", tr("Zoom All (Home)"), NavigationTool::None},
     };
@@ -87,6 +89,7 @@ void DesktopWorkspace::BuildMiniToolbar() {
     const Entry entries[] = {
         {SelectionKind::Face, "sketch.on_face", "sketch", tr("Create Sketch")},
         {SelectionKind::Face, "model.extrude", "extrude", tr("Extrude")},
+        {SelectionKind::Face, "model.press_pull", "push-pull", tr("Press Pull")},
         {SelectionKind::Face, "model.offset_face", "offset-face", tr("Move this face")},
         {SelectionKind::Face, "model.hole", "hole", tr("Hole")},
         {SelectionKind::Edge, "model.fillet", "fillet", tr("Fillet")},
@@ -144,6 +147,7 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
     static const std::map<std::string, NavigationTool> kTools{{"view.pan", NavigationTool::Pan},
                                                               {"view.zoom", NavigationTool::Zoom},
                                                               {"view.orbit", NavigationTool::Orbit},
+                                                              {"view.constrained_orbit", NavigationTool::ConstrainedOrbit},
                                                               {"view.zoom_window", NavigationTool::ZoomWindow}};
     if (!id.starts_with("view.")) {
         return false;
@@ -216,11 +220,10 @@ void DesktopWorkspace::ShowMarkingMenu(const QPoint& at) {
             entries[i] = {command->id, command->label, command->icon};
         }
     }
+    const auto* last = catalog_->Find(lastCommand_);
     markingMenu_->ShowAt(at, context,
                          inSketch_ ? shell::WorkbenchContext::ActiveSketch : shell::WorkbenchContext::Part,
-                         shell::CommandRegistry::Instance().FindById(lastCommand_.toStdString())
-                             ? tr("Repeat %1").arg(CommandLabel(lastCommand_))
-                             : QString(),
+                         last ? tr("Repeat %1").arg(last->label) : QString(),
                          own ? &entries : nullptr);
 }
 
@@ -267,6 +270,11 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
         return true;
     }
     if (pressed && !inSketch_ && panel && typeValue_ && typeValue_(*event)) {
+        return true;
+    }
+    if (pressed && !inSketch_ && !panel && !choosingPlane_ && viewport_->CurrentNavigationTool() == NavigationTool::None && RepeatsWith(*event, lastCommand_)) {
+        // After this key, because the command can open a panel that waits for the next one.
+        QTimer::singleShot(0, this, [this]() { ExecuteRegistryCommand(QStringLiteral("edit.repeat")); });
         return true;
     }
     if (event->modifiers() != Qt::NoModifier) {
@@ -407,6 +415,7 @@ void DesktopWorkspace::OnSelectionChanged(const viewport::SelectionInfo& selecti
 
 void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     selection_ = selection;
+    emit SelectionShown();
     selectedDatum_.clear();
     selectedFeature_.clear();
     if (choosingPlane_ && selection.kind == SelectionKind::Face) {

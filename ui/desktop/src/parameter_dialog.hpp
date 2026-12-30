@@ -1,5 +1,6 @@
 #pragma once
 
+#include "more_options.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 #include "panel_place.hpp"
 #include "value_box.hpp"
@@ -152,6 +153,10 @@ public:
 
     /// Shows or hides the line of an input. A hidden pick field may stay empty.
     void SetShown(QWidget* input, bool shown);
+    /// Whether the line of an input is shown, or nothing when it has no line.
+    [[nodiscard]] std::optional<bool> IsRowShown(QWidget* input) const;
+    /// Puts seldom used inputs behind a button, when the user wants it so.
+    void FoldRareInputs(const QStringList& names) { more_.Fold(*this, names); }
     /// Changes the text beside an input.
     void SetLabel(QWidget* input, const QString& label);
     /// Shows a line of text above the buttons, or nothing.
@@ -236,6 +241,8 @@ private:
     /// Where the panel goes when the user lets go of its header here.
     [[nodiscard]] PanelPlace PlaceUnder(const QPoint& cursor) const;
     void Drag(const QPoint& cursor);
+    /// Where the panel lands on the screen, when the cursor holds it `grabbed` away from its corner.
+    [[nodiscard]] QRect LandingAt(PanelPlace next, const QPoint& cursor, const QPoint& grabbed) const;
     void EndDrag(const QPoint& cursor);
     /// The first click into a number selects all of it, so that typing replaces it. The next click sets the cursor.
     void SelectWholeNumber(QObject* watched, QEvent* event);
@@ -258,6 +265,7 @@ private:
     std::vector<Pick> picks_;
     std::vector<std::unique_ptr<PickField>> fields_;
     std::vector<IconRow> iconRows_;
+    MoreOptions more_;
     PickField* active_ = nullptr;
     std::unique_ptr<PickField> borrowed_;
     std::function<void(const std::vector<viewport::SelectionInfo>&)> taken_; // With what it holds

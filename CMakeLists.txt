@@ -368,11 +368,15 @@ endif()
 
 if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND AND Qt6_FOUND)
     add_library(spark3d_ui_registry STATIC
+        ui/shell/include/spark3d/ui/shell/command_matching.hpp
         ui/shell/include/spark3d/ui/shell/command_registry.hpp
+        ui/shell/include/spark3d/ui/shell/ribbon_presets.hpp
         ui/shell/include/spark3d/ui/shell/stalled_thread.hpp
         ui/shell/include/spark3d/ui/shell/startup_options.hpp
         ui/shell/include/spark3d/ui/shell/workspace_host.hpp
+        ui/shell/src/command_matching.cpp
         ui/shell/src/command_registry.cpp
+        ui/shell/src/ribbon_presets.cpp
     )
     add_library(spark3d::ui_registry ALIAS spark3d_ui_registry)
     target_include_directories(spark3d_ui_registry PUBLIC ${CMAKE_SOURCE_DIR}/ui/shell/include)
@@ -410,7 +414,7 @@ if(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_MOBILE)
     set(_spark3d_expected
         kernel rocketry document sketch mbd io mbd_step meshing solvers simulation assembly sheetmetal aircraft flight presentation
         aircraft_flight rocket_flight
-        postproc automation mcp voice
+        postproc automation mcp voice plugins
     )
     if(SPARK3D_BUILD_UI)
         list(APPEND _spark3d_expected scripting ai cloud pdm motors viewport ui_registry ui_desktop ui_tablet)

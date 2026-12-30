@@ -15,6 +15,9 @@ namespace spark3d::kernel {
 [[nodiscard]] std::vector<int> TangentEdges(const Shape& body, int edge);
 /// The edges of each boundary that this edge is part of: usually one on either side of it.
 [[nodiscard]] std::vector<std::vector<int>> EdgeLoops(const Shape& body, int edge);
+/// What an edge can be extended to, step by step: itself with the edges that go on without a corner, then each
+/// of its loops. Leaves out what a step before already was.
+[[nodiscard]] std::vector<std::vector<int>> EdgeChains(const Shape& body, int edge);
 /// The round edges with the same radius, or the other edges with the same length.
 [[nodiscard]] std::vector<int> SameSizeEdges(const Shape& body, int edge);
 

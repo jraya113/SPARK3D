@@ -35,13 +35,13 @@ void RunProgram(const LocalPdmServer& server, const QStringList& arguments, cons
     process.setStandardOutputFile(QProcess::nullDevice());
     process.start(Text(server.program), QStringList{QStringLiteral("--vault"), Text(server.vault)} + arguments);
     if (!process.waitForStarted()) {
-        throw VaultError("The PDM server is missing. Install SPARK3D again. " + process.errorString().toStdString());
+        throw VaultError("The Spark Vault server is missing. Install SPARK3D again. " + process.errorString().toStdString());
     }
     process.write(QByteArray::fromStdString(input));
     process.closeWriteChannel();
     if (!process.waitForFinished(-1) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
         const QString reason = QString::fromUtf8(process.readAllStandardError()).trimmed().section(QLatin1Char('\n'), -1);
-        throw VaultError(reason.isEmpty() ? "The PDM server stopped with an error." : reason.toStdString());
+        throw VaultError(reason.isEmpty() ? "The Spark Vault server stopped with an error." : reason.toStdString());
     }
 }
 
@@ -65,7 +65,7 @@ void LocalPdmServer::Start() const {
         try {
             const QString shown = VaultClient::AskFingerprint(Address());
             if (shown != FingerprintOf(vault)) {
-                throw VaultError("Another PDM server uses the port " + std::to_string(port) + " of this computer. Stop it, or connect to it.");
+                throw VaultError("Another Spark Vault server uses the port " + std::to_string(port) + " of this computer. Stop it, or connect to it.");
             }
             return true;
         } catch (const VaultError& error) {
@@ -100,7 +100,7 @@ void LocalPdmServer::Start() const {
     });
 #endif
     if (!process.startDetached()) {
-        throw VaultError("The PDM server could not be started. Install SPARK3D again.");
+        throw VaultError("The Spark Vault server could not be started. Install SPARK3D again.");
     }
     for (int i = 0; i < 100; ++i) {
         if (answers()) {
@@ -108,7 +108,7 @@ void LocalPdmServer::Start() const {
         }
         QThread::msleep(100);
     }
-    throw VaultError("The PDM server of this computer does not answer. Another program may use its port, " + std::to_string(port) + ".");
+    throw VaultError("The Spark Vault server of this computer does not answer. Another program may use its port, " + std::to_string(port) + ".");
 }
 
 #else

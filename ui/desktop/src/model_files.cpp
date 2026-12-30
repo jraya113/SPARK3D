@@ -778,8 +778,9 @@ kernel::Result<std::vector<std::string>> DesktopWorkspace::WriteBodies([[maybe_u
 #ifdef SPARK3D_HAS_PRESENTATION
     const WaitCursor wait;
     std::vector<std::string> leftOut;
-    const auto written = WritePickedFile(file, [&](const std::filesystem::path& path) {
-        auto result = io::WriteModelFile(AnnotatedAssemblyOf(session_, documentName_.toStdString(), bodies, [this](const std::string& body) { return MaterialOfBody(body); }), path);
+    const auto model = AnnotatedAssemblyOf(session_, documentName_.toStdString(), bodies, [this](const std::string& body) { return MaterialOfBody(body); });
+    const auto written = WriteInBackground(this, tr("Export"), file, [&](const std::filesystem::path& path) {
+        auto result = io::WriteModelFile(model, path);
         leftOut = std::move(result.value);
         return result.ok ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(result.error);
     });

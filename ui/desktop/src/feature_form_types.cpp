@@ -42,6 +42,10 @@ void Drop(FeatureNode& f, std::initializer_list<const char*> names) {
 
 bool FeatureForm::AddInputs() {
     using Type = FeatureType;
+    if (pull_) {
+        PressPullInputs();
+        return true;
+    }
     switch (start_.type) {
     case Type::ExtrudeSketch: Extrude(); return true;
     case Type::RevolveSketch: Revolve(); return true;
@@ -171,6 +175,16 @@ bool FeatureForm::AddInputs() {
     case Type::SnapFit: SnapFit(); return true;
     case Type::Lip: Lip(); return true;
     case Type::Rest: Rest(); return true;
+    case Type::Teardrop:
+    case Type::Knurl:
+    case Type::Lightening:
+    case Type::BoltPocket:
+    case Type::TwistLock:
+    case Type::EdgeJoint:
+    case Type::BodyJoint:
+    case Type::PrintHinge:
+    case Type::SplitForBed:
+    case Type::FitCoupon: return PrintInputs();
     case Type::MoldedPart: MoldedPart(); return true;
     case Type::EditFaces: EditFaces(); return true;
     case Type::MoldedElement: MoldedElement(); return true;

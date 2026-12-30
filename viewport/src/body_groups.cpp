@@ -1,5 +1,7 @@
 #include "body_groups.hpp"
 
+#include "thread_look.hpp"
+
 #include <vtkAbstractMapper.h>
 #include <vtkActor.h>
 #include <vtkCellArray.h>
@@ -128,7 +130,7 @@ Seen See(FaceActor* actor) {
                          look->GetCoatRoughness(), look->GetNormalScale(), look->GetOcclusionStrength(), static_cast<double>(look->GetInterpolation()),
                          static_cast<double>(look->GetLineWidth()), look->GetLighting() ? 1.0 : 0.0, look->GetBackfaceCulling() ? 1.0 : 0.0,
                          look->GetFrontfaceCulling() ? 1.0 : 0.0, hasColors ? 1.0 : 0.0, normals ? 1.0 : 0.0,
-                         mesh->GetNumberOfPolys() > 0 ? 1.0 : 0.0, mesh->GetNumberOfLines() > 0 ? 1.0 : 0.0});
+                         mesh->GetNumberOfPolys() > 0 ? 1.0 : 0.0, mesh->GetNumberOfLines() > 0 ? 1.0 : 0.0, HasThreads(mapper) ? 1.0 : 0.0});
     add(look->GetCoatColor());
     if (auto* planes = mapper->GetClippingPlanes()) {
         for (int i = 0; i < planes->GetNumberOfItems(); ++i) {
@@ -271,6 +273,11 @@ struct BodyGroups::Impl {
         colors->SetName("FaceColors");
         colors->SetNumberOfComponents(3);
         colors->SetNumberOfTuples(hasColors ? counts[0] : 0);
+        const bool hasThreads = first.mesh->GetPointData()->HasArray(kThreadPlaces) != 0;
+        vtkNew<vtkFloatArray> threads;
+        threads->SetName(kThreadPlaces);
+        threads->SetNumberOfComponents(3);
+        threads->SetNumberOfTuples(hasThreads ? counts[0] : 0);
         vtkNew<vtkCellArray> polygons;
         polygons->Use32BitStorage();
         polygons->AllocateExact(counts[1], counts[2]);
@@ -309,6 +316,9 @@ struct BodyGroups::Impl {
             if (hasColors) {
                 std::copy_n(PointColors(member.actor->GetMapper(), mesh)->GetPointer(0), 3 * count, colors->GetPointer(3 * start));
             }
+            if (hasThreads) {
+                threads->InsertTuples(start, count, 0, mesh->GetPointData()->GetArray(kThreadPlaces));
+            }
             for (const auto& [from, to] : {std::pair{mesh->GetPolys(), polygons.Get()}, std::pair{mesh->GetLines(), lines.Get()}}) {
                 const vtkIdType cells = from->GetNumberOfCells();
                 for (vtkIdType cell = 0; cell < cells; ++cell) {
@@ -339,6 +349,9 @@ struct BodyGroups::Impl {
         }
         if (hasColors) {
             mesh->GetPointData()->AddArray(colors);
+        }
+        if (hasThreads) {
+            mesh->GetPointData()->SetTCoords(threads);
         }
         return mesh;
     }

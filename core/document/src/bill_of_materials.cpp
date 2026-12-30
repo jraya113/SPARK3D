@@ -29,7 +29,7 @@ void Add(std::vector<BomLine>& lines, BomLine line) {
 BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fallback, const DensityOf& density) {
     BomLine line;
     line.name = part.shownConfiguration.empty() ? part.name : part.name + " (" + part.shownConfiguration + ")";
-    line.file = part.file;
+    line.file = generators::OrderKey(part.file); // The thread in the model makes no other part.
     line.properties = PropertiesOf(part);
     line.partNumber = TextOf(line.properties, "Part Number");
     line.description = TextOf(line.properties, "Description");

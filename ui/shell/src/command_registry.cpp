@@ -22,6 +22,10 @@ bool OnEdge(SelectionContext s, WorkbenchContext) {
     return s == SelectionContext::Edge;
 }
 
+bool OnFaceOrEdge(SelectionContext s, WorkbenchContext w) {
+    return OnAnyFace(s, w) || OnEdge(s, w);
+}
+
 bool OnExtrudable(SelectionContext s, WorkbenchContext) {
     return s == SelectionContext::PlanarFace || s == SelectionContext::SketchProfile;
 }
@@ -119,6 +123,7 @@ void CommandRegistry::RegisterDefaults() {
         {"file.save", "Save", "save", "Ctrl+S", false, false, AlwaysTrue},
         {"edit.undo", "Undo", "undo", "Ctrl+Z", false, false, AlwaysTrue},
         {"edit.redo", "Redo", "redo", "Ctrl+Y", false, false, AlwaysTrue},
+        {"edit.find_command", "Search Commands", "search", "Ctrl+F", false, false, InRibbonOnly},
         {"ui.toggle_mode", "Desktop / Tablet", "desktop-tablet", "Ctrl+Shift+T", false, false, AlwaysTrue},
         {"help.manual", "Manual", "help", "F1", false, false, InRibbonOnly},
         {"help.about", "About SPARK3D", "about", "", false, false, InRibbonOnly},
@@ -140,11 +145,13 @@ void CommandRegistry::RegisterDefaults() {
         {"view.pan", "Pan", "pan", "", false, false, InRibbonOnly},
         {"view.zoom", "Zoom", "zoom", "", false, false, InRibbonOnly},
         {"view.orbit", "Orbit", "orbit", "", false, false, InRibbonOnly},
+        {"view.constrained_orbit", "Constrained Orbit", "constrained-orbit", "", false, false, InRibbonOnly},
 
         // Context-sensitive modeling actions (queried by both Marking Menu & Shapr3D floating menu)
         {"model.extrude", "Extrude", "extrude", "E", false, false, OnExtrudable},
         {"model.revolve", "Revolve", "revolve", "R", false, false, OnSketchProfile},
         {"model.offset_face", "Offset Face", "offset-face", "O", false, false, OnAnyFace},
+        {"model.press_pull", "Press Pull", "push-pull", "Q", false, false, OnFaceOrEdge},
         {"model.shell", "Shell", "shell", "SH", false, false, OnPlanarFace},
         {"sketch.on_face", "Sketch on Face", "sketch", "S", false, false, OnPlanarFace},
         {"model.fillet", "Fillet", "fillet", "F", false, false, OnEdge},
@@ -171,6 +178,16 @@ void CommandRegistry::RegisterDefaults() {
         {"model.snap_fit", "Snap Fit", "snap-fit", "", false, false, InRibbonOnly},
         {"model.lip", "Lip", "lip", "", false, false, InRibbonOnly},
         {"model.rest", "Rest", "rest", "", false, false, InRibbonOnly},
+        {"model.teardrop", "Teardrop Holes", "teardrop", "", false, false, InRibbonOnly},
+        {"model.lightening", "Lightening", "lightening", "", false, false, InRibbonOnly},
+        {"model.knurl", "Knurl", "knurl", "", false, false, InRibbonOnly},
+        {"model.edge_joint", "Edge Joint", "edge-joint", "", false, false, InRibbonOnly},
+        {"model.body_joint", "Body Joint", "body-joint", "", false, false, InRibbonOnly},
+        {"model.twist_lock", "Twist Lock", "twist-lock", "", false, false, InRibbonOnly},
+        {"model.bolt_pocket", "Bolt Pocket", "bolt-pocket", "", false, false, InRibbonOnly},
+        {"model.print_hinge", "Print Hinge", "print-hinge", "", false, false, InRibbonOnly},
+        {"model.split_for_bed", "Split for Bed", "split-for-bed", "", false, false, InRibbonOnly},
+        {"model.fit_coupon", "Fit Coupon", "fit-coupon", "", false, false, InRibbonOnly},
         {"model.molded_part", "Molded Part", "molded-part", "", false, false, InRibbonOnly},
         {"model.molded_element", "Molded Element", "molded-element", "", false, false, InRibbonOnly},
         {"model.composite", "Composite Layup", "composite-layup", "", false, false, InRibbonOnly},
@@ -309,6 +326,8 @@ void CommandRegistry::RegisterDefaults() {
         {"sketch.keep_relations", "Keep Relations", "keep-relations", "", true, false, InRibbonOnly},
         {"sketch.snaps", "Snaps", "sketch-snaps", "", true, false, InRibbonOnly},
         {"sketch.open_ends", "Show Open Ends", "open-ends", "", true, false, InRibbonOnly},
+        {"sketch.check_profile", "Check Profile", "check-profile", "", true, false, InRibbonOnly},
+        {"sketch.fix_conflict", "Fix Conflict", "fix-conflict", "", true, false, InRibbonOnly},
         {"sketch.arc3", "Three Point Arc", "arc-3-point", "A3", true, false, InRibbonOnly},
         {"sketch.arc_tangent", "Tangent Arc", "arc-tangent", "", true, false, InRibbonOnly},
         {"sketch.rect_three_point", "Three Point Rectangle", "rectangle-three-point", "REC3", true, false, InRibbonOnly},
@@ -351,6 +370,7 @@ void CommandRegistry::RegisterDefaults() {
         {"asm.connect_imates", "Connect iMates", "imate-connect", "", false, false, InRibbonOnly},
         {"asm.adapt_size", "Adapt Size", "adapt-size", "", false, false, InRibbonOnly},
         {"asm.cut_parts", "Cut Parts", "cut-parts", "", false, false, InRibbonOnly},
+        {"doc.local_update", "Local Update", "local-update", "Ctrl+U", false, false, InRibbonOnly},
         {"asm.update", "Update Parts", "update-parts", "", false, false, InRibbonOnly},
         {"asm.replace", "Replace Part", "replace-component", "Ctrl+H", false, false, InRibbonOnly},
         {"asm.open_part", "Open Part", "open-part", "", false, false, InRibbonOnly},
@@ -444,7 +464,7 @@ std::array<std::string, 8> CommandRegistry::GetMarkingMenuSectors(
     if (selection == SelectionContext::PlanarFace || selection == SelectionContext::CylindricalFace) {
         return {
             "model.extrude",     // N
-            "model.offset_face", // NE
+            "model.press_pull",  // NE
             "sketch.on_face",    // E
             "model.shell",       // SE
             "model.hole",        // S

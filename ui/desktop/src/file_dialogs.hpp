@@ -43,13 +43,25 @@ inline QString RememberFolderOf(const QString& file) {
     return file;
 }
 
+/// Android's window for files knows types and no endings. Qt makes a type of each ending, but Android has none for
+/// .dxf and many others, and then grays those files out. So it offers all files there, and the reader refuses others.
+#ifdef Q_OS_ANDROID
+inline constexpr bool kFilterHidesGoodFiles = true;
+#else
+inline constexpr bool kFilterHidesGoodFiles = false;
+#endif
+
+[[nodiscard]] inline QString FilterToOpen(const QString& filter, bool hidesGoodFiles = kFilterHidesGoodFiles) {
+    return hidesGoodFiles ? QString() : filter;
+}
+
 [[nodiscard]] inline QString OpenFileName(QWidget* parent, const QString& title, const QString& start = {}, const QString& filter = {},
                                           QString* chosen = nullptr) {
-    return RememberFolderOf(QFileDialog::getOpenFileName(parent, title, StartAt(start), filter, chosen));
+    return RememberFolderOf(QFileDialog::getOpenFileName(parent, title, StartAt(start), FilterToOpen(filter), chosen));
 }
 
 [[nodiscard]] inline QStringList OpenFileNames(QWidget* parent, const QString& title, const QString& start = {}, const QString& filter = {}) {
-    const QStringList picked = QFileDialog::getOpenFileNames(parent, title, StartAt(start), filter);
+    const QStringList picked = QFileDialog::getOpenFileNames(parent, title, StartAt(start), FilterToOpen(filter));
     if (!picked.isEmpty()) {
         RememberFolderOf(picked.front());
     }

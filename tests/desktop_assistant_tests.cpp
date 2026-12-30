@@ -1,7 +1,12 @@
 // AI assistants that work on the open document.
 #include "desktop_test_fixture.hpp"
+#ifdef SPARK3D_HAS_PLUGINS
+#include "plugin_controller.hpp"
+#include "plugin_window.hpp"
+#endif
 
 #include "assistant_connection.hpp"
+#include "assistant_paths.hpp"
 #include "spark3d/services/mcp/bridge.hpp"
 
 #include <QEventLoop>
@@ -9,7 +14,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QListWidget>
 #include <QPlainTextEdit>
+#include <QSettings>
 #include <QTcpServer>
 #include <QTcpSocket>
 
@@ -17,6 +24,9 @@
 #include <future>
 
 using spark3d::ui::desktop::AssistantConnection;
+#ifdef SPARK3D_HAS_PLUGINS
+using spark3d::ui::desktop::PluginController;
+#endif
 
 namespace {
 
@@ -55,6 +65,8 @@ const QJsonObject kBox{{"type", "Box"}, {"dx", 30}, {"dy", 20}, {"dz", 10}};
 class DesktopAssistantFilesTest : public DesktopAssistantTest {
 protected:
     void SetUp() override {
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+        Allow({folder.path()});
         Click(QStringLiteral("assistantButton"));
         auto* window = workspace.findChild<QDialog*>(QStringLiteral("assistantDialog"));
         ASSERT_NE(window, nullptr);
@@ -63,6 +75,8 @@ protected:
         ASSERT_NE(used, nullptr);
         ASSERT_TRUE(used->Start(0));
     }
+    QTemporaryDir settings;
+    static void Allow(const QStringList& folders, bool mayReplace = false) { spark3d::ui::desktop::FileRules{folders, mayReplace}.Save(); }
     QString Path(const char* name) const { return folder.filePath(QString::fromLatin1(name)); }
     QJsonObject Answer(const char* tool, const QJsonObject& arguments) {
         const auto result = Use(QString::fromLatin1(tool), arguments);
@@ -181,6 +195,103 @@ TEST_F(DesktopAssistantTest, StoppingEndsAScriptThatNeverEnds) {
     EXPECT_TRUE(connection.Start(port)) << "the port is free again";
 }
 
+TEST_F(DesktopAssistantTest, StopEndsAScriptAndRefusesChangesUntilContinue) {
+    ASSERT_TRUE(connection.Start(0));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("add_feature"), kBox)));
+    // Continue comes at once, and the script ends all the same.
+    QTimer::singleShot(500, [&]() {
+        connection.Pause();
+        connection.Continue();
+    });
+    const auto endless = Use(QStringLiteral("run_script"), {{"script", "model.box(5, 5, 5); for (;;) {}"}});
+    EXPECT_FALSE(Worked(endless));
+    EXPECT_NE(Text(endless).find("pressed Stop"), std::string::npos) << Text(endless);
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+
+    connection.Pause();
+    EXPECT_NE(Text(Use(QStringLiteral("add_feature"), kBox)).find("pressed Stop"), std::string::npos);
+    EXPECT_NE(Text(Use(QStringLiteral("run_script"), {{"script", "model.box(1, 1, 1);"}})).find("pressed Stop"), std::string::npos);
+    EXPECT_TRUE(Worked(Use(QStringLiteral("list_bodies"), {}))) << "it can still look";
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+    connection.Continue();
+    EXPECT_TRUE(Worked(Use(QStringLiteral("add_feature"), kBox)));
+
+    connection.Pause();
+    ASSERT_TRUE(connection.Start(0));
+    EXPECT_FALSE(connection.IsPaused()) << "a new start begins afresh";
+}
+
+TEST_F(DesktopAssistantTest, AJobIsOneStepForUndo) {
+    ASSERT_TRUE(connection.Start(0));
+    const auto end = [this]() { return Text(Use(QStringLiteral("end_job"), {})); };
+    const auto begin = [this]() { return Worked(Use(QStringLiteral("begin_job"), {{"name", "Plate"}})); };
+    const auto addBox = [this]() { return Worked(Use(QStringLiteral("add_feature"), kBox)); };
+    EXPECT_NE(end().find("No job"), std::string::npos);
+    ASSERT_TRUE(session.SetGlobalParameter("mine", "1").ok);
+
+    ASSERT_TRUE(begin());
+    ASSERT_TRUE(addBox());
+    ASSERT_TRUE(Worked(Use(QStringLiteral("run_script"), {{"script", "model.box(5, 5, 5);"}})));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("set_parameters"), {{"values", QJsonObject{{"a", 5}}}})));
+    EXPECT_EQ(session.ListFeatures().size(), 2u) << "each change shows at once";
+    EXPECT_NE(end().find("one step"), std::string::npos);
+    EXPECT_EQ(session.ListFeatures().size(), 2u);
+    const double volume = Volume("body_1");
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.ListFeatures().empty());
+    EXPECT_EQ(session.ListGlobalParameters().size(), 1u) << "the work of the person before it stays";
+    ASSERT_TRUE(session.Redo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), 2u);
+    EXPECT_EQ(session.ListGlobalParameters().size(), 2u);
+    EXPECT_DOUBLE_EQ(Volume("body_1"), volume);
+    EXPECT_FALSE(session.CanRedo());
+
+    ASSERT_TRUE(begin());
+    EXPECT_NE(end().find("Nothing has changed"), std::string::npos);
+}
+
+TEST_F(DesktopAssistantTest, ChangesOfThePersonKeepTheStepsOfAJobApart) {
+    ASSERT_TRUE(connection.Start(0));
+    const auto addBox = [this]() { return Worked(Use(QStringLiteral("add_feature"), kBox)); };
+    for (const bool isLast : {false, true}) {
+        const auto count = session.ListFeatures().size();
+        ASSERT_TRUE(Worked(Use(QStringLiteral("begin_job"), {{"name", "Plate"}})));
+        ASSERT_TRUE(addBox());
+        if (!isLast) {
+            ASSERT_TRUE(session.SetGlobalParameter("mine", "1").ok);
+        }
+        ASSERT_TRUE(addBox());
+        if (isLast) {
+            ASSERT_TRUE(session.SetGlobalParameter("mine", "2").ok);
+        }
+        EXPECT_NE(Text(Use(QStringLiteral("end_job"), {})).find("separate"), std::string::npos);
+        EXPECT_EQ(session.ListFeatures().size(), count + 2);
+        ASSERT_TRUE(session.Undo().ok);
+        EXPECT_EQ(session.ListFeatures().size(), count + (isLast ? 2 : 1));
+        ASSERT_TRUE(session.Redo().ok);
+    }
+    // More than undo keeps
+    ASSERT_TRUE(Worked(Use(QStringLiteral("begin_job"), {{"name", "Long"}})));
+    for (int i = 0; i < 105; ++i) {
+        ASSERT_TRUE(Worked(Use(QStringLiteral("set_parameters"), {{"values", QJsonObject{{"a", i}}}})));
+    }
+    const auto content = session.ContentId();
+    EXPECT_NE(Text(Use(QStringLiteral("end_job"), {})).find("separate"), std::string::npos);
+    EXPECT_EQ(session.ContentId(), content);
+    EXPECT_FALSE(session.CanRedo());
+}
+
+TEST_F(DesktopAssistantTest, StopMakesOneStepOfTheJobSoFar) {
+    ASSERT_TRUE(connection.Start(0));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("begin_job"), {{"name", "Boxes"}})));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("add_feature"), kBox)));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("add_feature"), kBox)));
+    connection.Pause();
+    EXPECT_EQ(session.ListFeatures().size(), 2u);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.ListFeatures().empty());
+}
+
 TEST_F(DesktopAssistantTest, TheWindowTurnsTheConnectionOnAndOff) {
     QTcpServer other;
     ASSERT_TRUE(other.listen(QHostAddress::LocalHost, 0));
@@ -231,6 +342,76 @@ TEST_F(DesktopAssistantTest, TheBridgeReachesTheRunningProgram) {
     EXPECT_NE(Text(refused).find("open SPARK3D"), std::string::npos) << Text(refused);
 }
 
+TEST_F(DesktopAssistantFilesTest, TheStatusBarShowsWhoIsWorking) {
+    auto* badge = workspace.findChild<QWidget*>(QStringLiteral("assistantBadge"));
+    ASSERT_NE(badge, nullptr);
+    auto* text = badge->findChild<QLabel*>(QStringLiteral("assistantBadgeText"));
+    auto* button = badge->findChild<QToolButton*>(QStringLiteral("assistantStop"));
+    EXPECT_FALSE(badge->isHidden());
+    EXPECT_EQ(text->text(), QStringLiteral("AI program: ready"));
+
+    Ask(QStringLiteral("initialize"), {{"clientInfo", QJsonObject{{"name", "<b>Helper</b>\n with a name that is far too long for the bar"}}}});
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return text->text().startsWith(QStringLiteral("<b>Helper</b> with")); })) << text->text().toStdString();
+    EXPECT_EQ(text->textFormat(), Qt::PlainText);
+    EXPECT_LT(text->text().size(), 45);
+    Ask(QStringLiteral("initialize"), {{"clientInfo", QJsonObject{{"name", "helper"}, {"title", "Helper"}}}});
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return text->text() == QStringLiteral("Helper: ready"); })) << text->text().toStdString();
+
+    Answer("add_feature", kBox);
+    EXPECT_EQ(text->text(), QStringLiteral("Helper is working"));
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return text->text() == QStringLiteral("Helper: ready"); }, 10000));
+
+    button->click();
+    EXPECT_EQ(text->text(), QStringLiteral("Helper: stopped"));
+    EXPECT_NE(Refusal("make_drawing", {}).find("pressed Stop"), std::string::npos);
+    EXPECT_EQ(Answer("list_documents", {})["documents"].toArray().size(), 1);
+    button->click();
+    Answer("add_feature", kBox);
+
+    used->Stop();
+    EXPECT_TRUE(badge->isHidden());
+}
+
+TEST_F(DesktopAssistantFilesTest, ASavedJobStaysSaved) {
+    Answer("add_feature", kBox);
+    ASSERT_TRUE(Worked(Use(QStringLiteral("begin_job"), {{"name", "Plate"}})));
+    Answer("add_feature", kBox);
+    Answer("add_feature", kBox);
+    Answer("save_document", {{"file", Path("Plate")}});
+    ASSERT_FALSE(workspace.IsModified());
+    EXPECT_NE(Text(Use(QStringLiteral("end_job"), {})).find("one step"), std::string::npos);
+    EXPECT_FALSE(workspace.IsModified());
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+    EXPECT_TRUE(workspace.IsModified());
+}
+
+TEST_F(DesktopAssistantFilesTest, StopEndsWorkOnDrawings) {
+    SavePlate();
+    // Pressed while the call is on its way, in the thread of the server.
+    auto stop = QObject::connect(used, &AssistantConnection::ToolStarted, used, [this]() { used->Pause(); }, Qt::DirectConnection);
+    EXPECT_NE(Refusal("make_drawing", {}).find("pressed Stop"), std::string::npos);
+    QObject::disconnect(stop);
+    EXPECT_EQ(Answer("list_documents", {})["documents"].toArray().size(), 1) << "no empty drawing is left";
+    used->Continue();
+    Answer("make_drawing", {});
+
+    stop = QObject::connect(used, &AssistantConnection::ToolStarted, used, [this]() { used->Pause(); }, Qt::DirectConnection);
+    EXPECT_NE(Refusal("look_at_drawing", {}).find("pressed Stop"), std::string::npos) << "it waits for the views";
+    QObject::disconnect(stop);
+    EXPECT_EQ(Refusal("look_at_drawing", {}), std::string()) << "looking is allowed after Stop";
+}
+
+TEST_F(DesktopAssistantFilesTest, AnAssistantSeesWhatIsSelected) {
+    Answer("add_feature", kBox);
+    EXPECT_TRUE(Answer("list_selection", {})["selected"].toArray().isEmpty());
+    const auto face = session.ListFaces("body_1").front().id;
+    Select(face);
+    const auto selected = Answer("list_selection", {})["selected"].toArray();
+    ASSERT_EQ(selected.size(), 1);
+    EXPECT_EQ(selected[0].toObject(), (QJsonObject{{"kind", "face"}, {"id", QString::fromStdString(face)}, {"body", "body_1"}}));
+}
+
 TEST_F(DesktopAssistantFilesTest, AnAssistantSavesTheDocument) {
     EXPECT_NE(Refusal("save_document", {}).find("no file yet"), std::string::npos);
     Answer("add_feature", kBox);
@@ -273,6 +454,88 @@ TEST_F(DesktopAssistantFilesTest, OnlySensiblePlacesAreWritten) {
     EXPECT_FALSE(QDir(folder.path()).exists(QStringLiteral("missing")));
 }
 
+TEST_F(DesktopAssistantFilesTest, OnlyAllowedFoldersAreWritten) {
+    const QTemporaryDir other;
+    const auto elsewhere = [&](const char* name) { return other.filePath(QString::fromLatin1(name)); };
+    ASSERT_TRUE(QDir(folder.path()).mkpath(QStringLiteral("inner")) && QDir(other.path()).mkpath(QStringLiteral("inner")));
+    SavePlate();
+    Allow({});
+    EXPECT_NE(Refusal("export_model", {{"file", elsewhere("a.step")}}).find("does not allow writing"), std::string::npos);
+    EXPECT_NE(Refusal("save_document", {{"file", elsewhere("a")}}).find("does not allow writing"), std::string::npos);
+    EXPECT_NE(Refusal("save_document", {{"file", folder.path() + QStringLiteral("/../a")}}).find("does not allow writing"), std::string::npos);
+    EXPECT_TRUE(QDir(other.path()).entryList(QDir::Files).isEmpty());
+    // The folder of the document counts, with the folders inside.
+    Answer("export_model", {{"file", Path("a.step")}});
+    Answer("export_model", {{"file", Path("inner/a.step")}});
+    // A folder whose name only begins the same does not.
+    Allow({elsewhere("inn")});
+    EXPECT_FALSE(Refusal("export_model", {{"file", elsewhere("inner/a.step")}}).empty());
+    Allow({other.path()});
+    Answer("export_model", {{"file", elsewhere("inner/a.step")}});
+
+    // Links do not lead out.
+    Allow({});
+    const QTemporaryDir secret;
+    if (QFile::link(secret.path(), Path("way")) && QFileInfo(Path("way")).isDir()) {
+        EXPECT_NE(Refusal("export_model", {{"file", Path("way/a.step")}}).find("does not allow writing"), std::string::npos);
+        ASSERT_TRUE(QFile::link(secret.filePath(QStringLiteral("b.step")), Path("b.step")));
+        EXPECT_NE(Refusal("export_model", {{"file", Path("b.step")}, {"replace", true}}).find("is a link"), std::string::npos);
+        EXPECT_TRUE(QDir(secret.path()).entryList(QDir::Files).isEmpty());
+    }
+}
+
+TEST_F(DesktopAssistantFilesTest, OnlyItsOwnFilesAreReplaced) {
+    SavePlate();
+    const auto write = [this](const char* name) {
+        QFile file(Path(name));
+        EXPECT_TRUE(file.open(QIODevice::WriteOnly) && file.write("of the person") > 0);
+    };
+    const QJsonObject again{{"file", Path("a.step")}, {"replace", true}};
+    write("a.step");
+    EXPECT_NE(Refusal("export_model", again).find("did not make"), std::string::npos);
+    EXPECT_EQ(Content(Path("a.step")), "of the person");
+    Allow({}, true);
+    Answer("export_model", again);
+    Allow({});
+    Answer("export_model", again); // Its own by now
+    write("a.step");
+    EXPECT_NE(Refusal("export_model", again).find("did not make"), std::string::npos) << "the person changed it since";
+    Answer("save_document", {}); // The file of the document itself
+
+    Answer("export_model", {{"file", Path("b.step")}});
+    ASSERT_TRUE(used->Start(0));
+    EXPECT_FALSE(Refusal("export_model", {{"file", Path("b.step")}, {"replace", true}}).empty()) << "a new start forgets";
+}
+
+TEST_F(DesktopAssistantFilesTest, ThePersonChoosesTheFolders) {
+    using spark3d::ui::desktop::FileRules;
+    Allow({});
+    auto* window = workspace.findChild<QDialog*>(QStringLiteral("assistantDialog"));
+    auto* list = window->findChild<QListWidget*>(QStringLiteral("assistantFolders"));
+    auto* remove = window->findChild<QPushButton*>(QStringLiteral("assistantRemoveFolder"));
+    list->clear();
+    const auto add = [&]() {
+        QTimer::singleShot(200, window, [&]() {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(dialog, nullptr);
+            NameFile(*dialog, folder.path());
+            static_cast<QDialog*>(dialog)->accept(); // Not public in QFileDialog
+        });
+        window->findChild<QPushButton*>(QStringLiteral("assistantAddFolder"))->click();
+    };
+    add();
+    add(); // Twice is once.
+    EXPECT_EQ(FileRules::Saved().folders, QStringList{folder.path()});
+    window->findChild<QCheckBox*>(QStringLiteral("assistantReplace"))->setChecked(true);
+    EXPECT_TRUE(FileRules::Saved().mayReplace);
+    EXPECT_EQ(FileRules::Saved().folders.size(), 1);
+    list->setCurrentRow(0);
+    EXPECT_TRUE(remove->isEnabled());
+    remove->click();
+    EXPECT_TRUE(FileRules::Saved().folders.isEmpty());
+    EXPECT_FALSE(remove->isEnabled());
+}
+
 TEST_F(DesktopAssistantFilesTest, FilesOfAVaultHaveToBeCheckedOut) {
     if (!workspace.findChild<QToolButton*>(QStringLiteral("pdmConnectButton"))) {
         GTEST_SKIP() << "built without PDM";
@@ -284,6 +547,7 @@ TEST_F(DesktopAssistantFilesTest, FilesOfAVaultHaveToBeCheckedOut) {
     };
     write("a.step", "from the vault");
     write("a.SPARK", "from the vault");
+    Allow({folder.path()}, true);
     write(".spark3d-pdm.json", R"({"name": "Shop", "files": {"1": {"path": "a.step"}, "2": {"path": "a.SPARK"}}})");
     EXPECT_NE(Refusal("export_model", {{"file", Path("a.step")}, {"replace", true}}).find("vault"), std::string::npos);
     EXPECT_NE(Refusal("save_document", {{"file", Path("a.SPARK")}, {"replace", true}}).find("vault"), std::string::npos);
@@ -439,3 +703,28 @@ TEST_F(DesktopAssistantFilesTest, OneDrawingShowsSeveralModels) {
     EXPECT_EQ(Answer("make_drawing", {{"model", "Two bodies"}})["sheet"].toInt(), 3);
     EXPECT_EQ(Answer("export_drawing", {{"file", "All.pdf"}})["sheets"].toInt(), 3);
 }
+
+#ifdef SPARK3D_HAS_PLUGINS
+TEST_F(DesktopAssistantFilesTest, PluginsThatAreOnCanBeUsed) {
+    auto& plugins = *workspace.findChild<PluginController*>(QStringLiteral("pluginController"));
+    for (const auto& sample : spark3d::ui::desktop::PluginSamples()) {
+        ASSERT_TRUE(plugins.Add(sample));
+    }
+    const QJsonObject tray{{"plugin", "divided-tray"}, {"command", "make"}, {"values", QJsonObject{{"rows", 1}}}};
+    EXPECT_TRUE(Answer("list_plugins", {})["plugins"].toArray().isEmpty()) << "none is on";
+    EXPECT_NE(Refusal("run_plugin", tray).find("switch them on"), std::string::npos);
+    plugins.SetOn("divided-tray", true);
+    const auto listed = Answer("list_plugins", {})["plugins"].toArray();
+    ASSERT_EQ(listed.size(), 1);
+    EXPECT_EQ(listed[0].toObject()["commands"].toArray()[0].toObject()["fields"].toArray().size(), 6);
+
+    EXPECT_NE(Refusal("run_plugin", {{"plugin", "divided-tray"}, {"command", "make"}, {"values", QJsonObject{{"rows", 0}}}}).find("rows"), std::string::npos);
+    EXPECT_TRUE(session.ListBodies().empty());
+    EXPECT_EQ(Refusal("run_plugin", tray), "");
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.ListBodies().empty());
+    used->SetReadOnly(true);
+    EXPECT_NE(Refusal("run_plugin", tray), "");
+}
+#endif

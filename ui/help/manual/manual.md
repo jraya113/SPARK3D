@@ -93,8 +93,8 @@ These came with v0.8.0-review.12, after v0.8.0-review.11:
 - **Command panels:** they can lie over the 3D view, dock at its side or be [a window of their own](#panel), also on another monitor.
 - **Drawings of single bodies:** [Base View](#baseViewsButton) and [Automatic](#autoDrawingButton) can show only the bodies that you check. Older versions refuse such drawings, so update all your devices together.
 - **AI programs:** a program that is connected through [AI Assistant](#assistantButton) can also save, export and make drawings.
-- **PDM vault:** Save puts a new document [straight into the vault](#pdmAddDocumentButton), and the [PDM tab](#pdm) shows where files are on the computer.
-- **Tablets:** sizes can be linked by tapping, panels no longer disappear, and the [PDM buttons](#pdm-tablet) explain themselves when you press and hold them.
+- **Spark Vault:** Save puts a new document [straight into the vault](#pdmAddDocumentButton), and the [Spark Vault tab](#pdm) shows where files are on the computer.
+- **Tablets:** sizes can be linked by tapping, panels no longer disappear, and the [Spark Vault buttons](#pdm-tablet) explain themselves when you press and hold them.
 - **Logo:** finer sparks, and a new small icon.
 
 New in the version before: files end in `.SPARK`, `.SPARKS`, `.SPARKD` or `.SPARKP`, and old files [get the new ending](#files) when you open them.
@@ -156,7 +156,7 @@ The ribbon only has the tabs that fit what is open:
 | [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists. While a sheet is shown, it is called **Place Views** |
 | [Render](#render) | Make photorealistic pictures |
 | [Presentation](#presentation) | Make exploded views, assembly instructions and videos |
-| [PDM](#pdm) | Keep every version of your models in a vault, alone or with a team |
+| [Spark Vault](#pdm) | Keep every version of your models in a vault, alone or with a team |
 
 The **File** button opens, saves, imports and exports. See [Files](#files).
 
@@ -188,6 +188,8 @@ The buttons under the view cube do the same with the left mouse button. Press **
 - **Nothing:** press **Esc**, or click an empty part of the 3D view.
 
 A small toolbar with fitting commands appears next to the selection. Double-click a face to edit the feature that made it, or a sketch to edit the sketch. In an assembly, double-click a part to open it.
+
+Double-click an edge of a part to select all edges that go on from it without a corner. Double-click it again to select the whole border of the face, and once more for the border of the face on the other side. **Shift** with the double-click selects the border at once.
 
 #### Selection filter {#selectionFilter icon=select}
 
@@ -275,17 +277,45 @@ Takes back the last change to the model.
 
 SPARK3D keeps the last 100 steps of each document until you close it. While a sketch is open, it takes back the last change to the sketch.
 
+After **Finish Sketch**, Undo goes on edit by edit: it takes back the last dimension, line or other change of the sketch, and the solid follows. The status bar says what was taken back. Up to 50 edits of a sketch are kept like this. In a large model that takes long to rebuild there are fewer, and earlier edits go back in one step.
+
 #### Redo {#redoButton edit.redo icon=redo}
 
 Brings back the change that Undo took away.
 
 It works until you make a new change.
 
-#### Search commands {#commandSearch tablet.search icon=search}
+#### Local Update {#localUpdateButton doc.local_update icon=local-update}
 
-Finds a command by its name and runs it.
+Takes over parts that were saved after this document read them.
 
-Type part of the name and press **Enter** to run the first match, or click a match in the list. In Tablet mode, tap **Search**.
+The lightning bolt lights up when a file that the document uses has changed, no matter if you saved it in another tab or someone else did with another program. Point at the bolt to see which parts changed. Nothing changes in your document until you click it or press **Ctrl+U**.
+
+The tabs of other open documents turn amber when their parts have changed. Click the tab, then the bolt.
+
+#### Search commands {#commandSearch edit.find_command tablet.search icon=search}
+
+Finds a command and runs it.
+
+Press **Ctrl+F** or click the field, and type what you are looking for. Part of the name is enough, and small slips such as "filet" are fine. Other common words work too: "round" finds Fillet, "bevel" finds Chamfer and "hollow" finds Shell.
+
+The list shows the tab and the keys of each command. **Enter** runs the marked one, the up and down arrow keys mark another, and **Esc** ends the search. Commands that cannot be used right now are gray and say why. In Tablet mode, tap **Search**.
+
+#### Sizes of the selection {#liveReadout icon=measure}
+
+Shows the sizes of what is selected, in the status bar at the bottom. A click copies them.
+
+No command is needed. The sizes are in the units of the document:
+
+| Selected | Shown |
+| --- | --- |
+| An edge | Length, and radius and diameter of a circle or an arc |
+| A face | Area, and radius and diameter of a cylinder or a ball |
+| A corner | X, Y and Z |
+| Two of them | Shortest distance, the angle between flat faces or straight edges, and the distance between two centers |
+| Three or more edges, or faces | Total length or total area |
+
+It is hidden while a command or a sketch is open. [Measure](#measureButton) shows more, and also measures whole bodies.
 
 #### Desktop and Tablet {#tabletModeButton ui.toggle_mode icon=desktop-tablet}
 
@@ -1020,6 +1050,14 @@ Turns the view around the model while you drag with the left mouse button.
 
 You can also hold **F4**, or hold **Shift** and drag with the middle mouse button. Press **Esc** to put the tool away.
 
+The view can tilt while it turns. **Constrained Orbit** keeps the model upright, and **Home View** sets it upright again.
+
+#### Constrained Orbit {#nav.view.constrained_orbit view.constrained_orbit icon=constrained-orbit}
+
+Turns the view around the model like **Orbit**, but keeps the model upright.
+
+Drag sideways to go around the model, and up or down to look at it from higher or lower. It stops when you look straight down or straight up. Press **Esc** to put the tool away.
+
 #### Zoom All {#fitButton nav.view.fit_all view.fit_all icon=fit}
 
 Zooms so that the whole model fits in the view.
@@ -1121,7 +1159,7 @@ Shows all open documents beside each other, for example a part and its drawing. 
 
 ![A part at the left and the drawing that shows it at the right. The blue line above the drawing says that it is the one to work on.](images/side-by-side.png)
 
-The [Home page](#home) and the **PDM** tab use the whole window.
+The [Home page](#home) and the **Spark Vault** tab use the whole window.
 
 #### Stacked {#stackWindowsButton icon=windows-stacked}
 
@@ -1142,6 +1180,26 @@ SPARK3D remembers the choice.
 Shows the desktop layout in dark colors.
 
 SPARK3D remembers the choice.
+
+#### Workspace {#workspaceButton icon=workspace-preset}
+
+Chooses which tabs and commands the ribbon shows.
+
+**Workspace** fits the ribbon to your kind of work. It hides tabs and panels that this work seldom needs:
+
+- **General** shows everything. SPARK3D starts with it.
+- **Mechanical** is for machined parts, assemblies and machine elements.
+- **Sheet Metal** is for bent and cut sheets, frames and pipes. A part begins with the **Sheet Metal** tab.
+- **3D Printing** is for printed parts, plastic parts and meshes.
+- **Aerospace** is for surfaces, light structures, aircraft and rockets.
+
+**Commands Shown** sets how much there is in it:
+
+- **Simple** shows only what most models need. A command panel for a new feature also keeps inputs that are seldom needed behind **More Options**.
+- **Advanced** leaves out only what specialists use.
+- **Expert** shows every command. SPARK3D starts with it.
+
+Nothing is taken away. The command search (**Ctrl+F**) finds and runs every command, the keys work as before, and documents open and change the same way. SPARK3D remembers your choice.
 
 #### Reverse Zoom {#reverseZoomButton icon=reverse-zoom}
 
@@ -1495,6 +1553,16 @@ Puts a red ring around every place where the outline is not closed. Click it aga
 
 An outline must be closed before it can become a solid. A ring goes away as soon as the end meets another curve.
 
+#### Check Profile {#sketch.check_profile icon=check-profile}
+
+Finds what may keep a sketch from becoming a solid, and closes small gaps.
+
+The panel lists gaps, open ends, curves that lie on each other, and curves that cross. Click a line of the list to see the place in the sketch. **Largest gap** says how far apart two ends may be to count as a gap. Construction lines are left out.
+
+**Close Gaps** joins the ends with a constraint. The panel says before how many gaps it closes and how far the points move. It never moves a point further than the largest gap. When three ends lie close together, join them yourself with [Coincident](#sketch.coincident).
+
+Crossings can be intended, because Extrude lets you choose the areas between the curves.
+
 ### Sizes and constraints {#sketch-constrain}
 
 Constraints keep a relation true while you change the sketch. In Desktop mode, click the constraint and then the items, or select the items first. After the first way, the constraint stays on for the next items until you press **Esc**. In Tablet mode, select the items first.
@@ -1517,6 +1585,8 @@ You can dimension a line, a circle, an arc, two points, two lines, or a point an
 
 **Make a size follow another one:** while the box for the size is open, click another dimension. Its name, such as `d5`, goes into the box, and every dimension shows its name. Leave it at that for an equal size, or type a formula such as `d5 / 2 + 3`. When the first size changes, the other one follows. Rest the pointer on a dimension to read its name and formula. Formulas can also use your [parameters](#parametersButton).
 
+**The first dimension sets the scale:** when you give a sketch its first dimension, the whole sketch grows or shrinks with it and keeps its shape. This happens only in a part without solids, for a length and not for an angle. Projected and fixed geometry stays as it is. You can turn it off in the [Application Options](#optionsButton), on the page **Sketch**.
+
 Two sizes cannot follow each other in a circle. When you delete a dimension that others use, they keep their present size.
 
 #### Auto Dimension {#sketch.auto_dimension icon=sketch-auto-dimension}
@@ -1530,6 +1600,12 @@ Select curves first to do only those. In the panel, choose whether to add dimens
 Makes the selected dimensions only show a size, in brackets, or adds new ones that way. They follow the sketch and do not hold it.
 
 A dimension becomes driven by itself when the other constraints already set its size.
+
+#### Fix Conflict {#sketch.fix_conflict icon=fix-conflict}
+
+Shows which constraints contradict each other, and lets you choose what gives way.
+
+When a new size or constraint does not fit, the sketch stays as it was and a red **Conflict — Fix** button appears in the status bar. Click it. The constraints that cannot all hold are marked in red, with your last change chosen. Delete one of them, or make a dimension [driven](#sketch.driven), so that it only shows the size. **Cancel** changes nothing.
 
 #### Show Constraints {#sketch.show_constraints icon=constraints-show}
 
@@ -1828,8 +1904,8 @@ The kinds of holes are:
 
 - **Simple:** any diameter.
 - **Clearance for a screw:** choose the fastener, its size and a close, normal or loose fit. The diameter follows ISO 273 or ASME B18.2.8. The seat gets the size that the head needs.
-- **Tapped:** choose the standard, the size and the class. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
-- **Tapped for a pipe:** NPT or Rc threads. The hole gets narrower by 1 in 16. The thread itself is not cut.
+- **Tapped:** choose the standard, the size and the class. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The 3D view draws the thread on the wall of the hole, and the solid stays smooth. Check **Cut the thread into the solid** to model it. Cut threads make the model slower, so keep them for parts that you 3D print.
+- **Tapped for a pipe:** NPT or Rc threads. The hole gets narrower by 1 in 16. The 3D view shows the thread, but it can't be cut into the solid.
 
 The seat is a counterbore, a countersink or a spotface. The depth of a hole with a spotface counts from the bottom of the spotface.
 
@@ -1883,7 +1959,20 @@ Notes a standard thread on a round face.
 
 Choose the standard, the size and the class. SPARK3D starts with the size that fits the face: M8 for a hole of 6.8 mm. The thread covers the full length, or a length from one end. **Own values** takes any pitch. Drawings write the size and the class, such as `M8x1.25-6H`.
 
-Turn on **Cut the thread into the solid** to model it.
+The 3D view draws the thread on the face, and the solid stays smooth. Turn on **Cut the thread into the solid** to model it.
+
+#### Press Pull {#pressPullButton model.press_pull mini.model.press_pull icon=push-pull}
+
+Pulls a face, and changes the size that it comes from.
+
+1. Select a face and start Press Pull, or press `Q`.
+2. Drag the arrow, or type the distance or the new size.
+
+SPARK3D finds what holds the face: the distance of an extrusion, the diameter of a hole, the radius of a fillet, or a dimension in the sketch. The panel says what changes, and from which size to which. The history gets no new step. A size with a formula keeps it, and the pull is added to it.
+
+A face that no single size holds, such as one of an imported part, is moved in a new step, as with **Direct**. Set **Change** to **Only the face** to do so for any face. Several faces also move this way.
+
+On an edge, Press Pull opens **Fillet**.
 
 #### Direct {#directEditButton model.offset_face mini.model.offset_face edit.offset icon=offset-face}
 
@@ -2123,6 +2212,122 @@ Choose a plastic to fill in the usual range of walls and the hole for a screw. T
 New bosses, snap fits, lips, rests, shells and drafts take their sizes from the rule and follow it when you change it. Features that you made before keep their own values. The rule is stored as [parameters](#parametersButton) whose names start with *Plastic*, and formulas can use them.
 
 [Wall Thickness](#wallThicknessButton) and [Draft Analysis](#draftAnalysisButton) start with the limits of the rule, so they show where the part breaks it. The ranges are common guidelines. Ask your molder for the limits of your material.
+
+### Parts for 3D printing {#printing-features}
+
+These commands are in the group **3D Printing** of the 3D Model tab. They add shapes that a printer makes well without supports, and joints for parts that are put together after printing. Every size can be changed later, like that of any other feature.
+
+Printers differ. Print a [Fit Coupon](#fitCouponButton) first, and use the **Clearance** that works on yours.
+
+#### Teardrop Holes {#teardropButton model.teardrop icon=teardrop}
+
+Gives holes that lie flat in the printer a roof of 45 degrees, so that they print without supports. The round part of the hole stays as it is.
+
+1. Click **Teardrop**. Leave **All that lie flat in the printer**, or choose the walls of single holes.
+2. Set which axis is **Up in the printer**.
+3. Choose a **Pointed** roof, or one that is **Cut off level with the hole**. The second one takes less material away, and its short flat top still prints well.
+
+Upright holes and holes below the **Smallest diameter** don't change.
+
+#### Lightening {#lighteningButton model.lightening icon=lightening}
+
+Cuts windows into a flat face, with webs between them, to save material and weight.
+
+1. Click **Lightening** and select a flat face.
+2. Choose squares, triangles or hexagons, and set their size and the material between them.
+3. Set how much **Material along the border and holes** stays.
+
+Windows at the border are cut off there, and very small ones are left out. With a **Depth** of 0 they go through the body. Lightening does not check the strength. Use a [study](#newStudyButton) for that.
+
+#### Knurl {#knurlButton model.knurl icon=knurl}
+
+Cuts a grip into the outside of a knob, a cap or a handle.
+
+1. Click **Knurl** and select the round face.
+2. Choose **Diamonds** or **Straight grooves**.
+3. Set the distance **From groove to groove** and the **Depth**.
+
+The diameter stays the same at the tips. A fine grip on a large part has thousands of small faces and takes some seconds. SPARK3D refuses a grip with more than 4,000 tips. Add the knurl last, because later changes to the part cut it again.
+
+#### Edge Joint {#edgeJointButton model.edge_joint icon=edge-joint}
+
+Joins two bodies along the straight lines of a sketch. The first body gets the tabs, and the other one the room for them, larger by the **Clearance**.
+
+1. Draw a sketch on the face where the bodies meet, with a line along the middle of the joint.
+2. Click **Edge Joint**. Select the body with the tabs, and the body that they go into.
+3. Choose the type:
+   - **Tab and slot**: single tabs, spread evenly along each line.
+   - **Dovetail**: a rail that is wider at its end. The parts slide together along the line, and can't be pulled apart.
+   - **Finger joint**: fingers and gaps in turn along the whole line.
+
+With one body only, choose whether it gets the tabs or the slots.
+
+#### Body Joint {#bodyJointButton model.body_joint icon=body-joint}
+
+Joins two bodies where they meet, without a sketch. It suits boxes made of plates, and legs that stand on a plate.
+
+1. Place the bodies so that they overlap at a corner, or so that one stands on a flat face of the other.
+2. Click **Body Joint** and select the two bodies. The second one goes into the first one.
+3. Choose **Fingers**, **Tabs**, **Dovetails** or a **Twist lock**, and how many there are.
+
+The joint goes through the first body unless you set a **Depth**.
+
+#### Twist Lock {#twistLockButton model.twist_lock icon=twist-lock}
+
+Adds a post with lugs to one body and its socket to the other one. The post goes in straight and holds after a turn, like a camera lens.
+
+1. Draw a sketch in the plane where the bodies meet, with a point for each lock.
+2. Click **Twist Lock**. Select the body with the post, and the body with the socket.
+3. Set the diameter, the number of lugs and the angle of the turn.
+
+The socket is a pocket inside the body, so the body must be deeper than the post. With two or more locks between the same bodies, the parts can't turn. Use one.
+
+#### Bolt Pocket {#boltPocketButton model.bolt_pocket icon=bolt-pocket}
+
+Cuts a bolt hole and a pocket under it, for a T-bolt or a nut. The head slides in from the side.
+
+The walls of the pocket keep the head from turning.
+
+1. Draw a sketch on the face, with a point for each bolt.
+2. Click **Bolt Pocket** and select the body.
+3. Set the size of the bolt and of its head, and the **Material over the head**.
+4. Set how far the **Pocket goes on to the side**, so that it reaches the outside of the part. **Turn the opening** changes the side.
+
+#### Print Hinge {#printHingeButton model.print_hinge icon=print-hinge}
+
+Adds a hinge that a 3D printer makes in one go, with the pin already inside.
+
+Its halves are two bodies. Join each one to your part with [Combine](#combineButton).
+
+1. Click **Print Hinge**. Place it freely or on a face.
+2. Set the length, the number of knuckles and the sizes of the leaves and the pin.
+3. Set the **Gap between the moving parts**. If the gap is too small, the printer fuses the halves.
+
+Print it lying flat, as it is drawn, and bend it a few times to free it.
+
+#### Split for Bed {#splitForBedButton model.split_for_bed icon=split-for-bed}
+
+Cuts a body that is too large for the printer into even pieces, with holes for pins that line them up.
+
+The pins are bodies of their own, to be printed too.
+
+1. Click **Split for Bed** and select the body.
+2. Set the room of your printer, and which axis of the body is **Up in the printer**. The panel shows the size of the body.
+3. Set the diameter of the pins, or 0 for none.
+
+Where the body is too thin for pins, the cut stays without them. Export the pieces one by one, or lay them out in your slicer. To cut at a place of your choice, use [Split Body](#splitBodyButton).
+
+#### Fit Coupon {#fitCouponButton model.fit_coupon icon=fit-coupon}
+
+Makes a small test plate with a row of holes or pegs, each a little larger than the one before.
+
+The number beside each one is its difference from the **Diameter**.
+
+1. Click **Fit Coupon** and choose **Holes** or **Pegs**.
+2. Set the diameter that you want to test, the first difference and the step.
+3. Print the plate and try it with the real bolt, pin or bearing.
+
+If the hole marked +0.2 fits best, make such holes 0.2 mm larger on this printer, or use a clearance of 0.1 mm on every side.
 
 ### Work planes, axes and points {#work-features}
 
@@ -2651,6 +2856,7 @@ print(plate.volume);
 | `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` lists all of them |
 | `model.feature("Hole1").set({ diameter: 8 })` | Change a feature. `suppress()` and `remove()` work too |
 | `body.faces()`, `body.edges()`, `body.face("top")`, `body.volume`, `body.size` | Look at a body. Faces and edges have `kind`, `center`, `normal`, `radius`, `area` or `length` |
+| `face.inSketch(face.center)` | Get the place `[x, y]` of a point in a sketch on that flat face |
 | `model.compare(original, rebuilt)` | See where two bodies differ: `match` from 0 to 1, `missing` and `extra` |
 | `model.crossSection(body, { plane: "XY", offset: 5 })` | Get the `area` and the outlines, `edges`, of a cut |
 | `model.parameter("width")`, `model.setParameter("width", 80)` | Read and set parameters. A text is a formula |
@@ -2659,6 +2865,52 @@ print(plate.volume);
 - Lengths are in millimeters and angles in degrees. A point is `[x, y]` in a sketch and `[x, y, z]` in space.
 - A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
 - The window keeps the last script. Use **Save As** to keep more than one.
+
+#### Plugins {#pluginsButton icon=plugins}
+
+Adds commands that you or other people made. Each one has a button in the **Plugins** tab and asks for its values in a panel, like any other command.
+
+1. Click **Plugins** and then **Add**. Choose a ZIP file, a folder, or one of the two samples.
+2. Read on the right what the plugin says about itself, and check its box. The **Plugins** tab appears.
+3. Open a part, click a command in that tab and fill in the panel. The part shows what will come out. Click **OK**, and one **Undo** takes all of it back.
+
+- A plugin can only change the open part. It cannot reach files, the internet or other programs, so plugins from other people are safe to try.
+- What a plugin makes are ordinary features. They stay in the part and can be edited when the plugin is gone, also by people who never had it.
+- A new plugin is off until you check its box, also when it replaces an older version of itself.
+- Plugins work on parts, not on assemblies or drawings. One run ends after two minutes, or when you click **Stop**.
+- An [AI program](#assistantButton) can use the plugins that are on. It cannot add one or switch one on.
+
+**Write a plugin.** Add a sample and click **Show Files** to see how it is made. A plugin is a folder with a file `plugin.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
+
+```
+{
+    "api": 1, "id": "round-plate", "name": "Round Plate", "version": "1.0",
+    "commands": [{
+        "id": "make", "title": "Round Plate", "script": "plate.js",
+        "fields": [
+            { "name": "size", "label": "Diameter", "kind": "length", "value": 50 },
+            { "name": "thick", "label": "Thickness", "kind": "length", "value": 4 }
+        ]
+    }]
+}
+```
+
+The script `plate.js` finds the answers in `values`, and builds with the same commands as in the Scripts window:
+
+```
+model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
+```
+
+| Kind of field | The script gets |
+| --- | --- |
+| `length`, `angle`, `number`, `count` | A number, in millimeters or degrees. `min` and `max` limit it |
+| `yes_no` | `true` or `false` |
+| `choice` | One of the texts in `choices` |
+| `text` | A text |
+| `pick` | A face, edge or body that the user selects. `"of": ["face", "edge"]` says which, `"many": true` gives a list, and `"optional": true` lets it stay empty |
+
+- `throw new Error("...")` shows its text in the panel and changes nothing. `print()` writes a line below the fields.
+- After a change to the files, add the folder again and check the box again.
 
 #### AI Assistant {#assistantButton icon=assistant}
 
@@ -2687,10 +2939,13 @@ The assistant can also finish the job, for example "Save the plate, make an A3 d
 
 - A drawing shows the file of a model, so the model has to be saved first. The assistant makes it as [Automatic](#autoDrawingButton) does. Check the sizes before you use it, and change the drawing like any other.
 - One drawing can have several sheets, for example one for an assembly and one for each of its parts. A sheet can also show some of the bodies of one part, such as "one sheet for the left leg only". They are tabs below the drawing, and a PDF file has all of them.
-- Files go beside the open document, or into your Documents folder when it has no file yet, unless you name another folder. Ask for it when an existing file should be replaced, because the assistant is refused otherwise. It never writes to other computers on its own.
-- A file from a [PDM](#pdm) vault is only saved when it is checked out.
-- Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
+- Files go beside the open document, or into your Documents folder when it has no file yet. To let the assistant use another folder, click **Add...** in the AI Assistant window. The folders inside count too.
+- The assistant can save the open document into its own file, and replace files that it made since you turned the connection on. Other files stay as they are, unless you check **May replace files that they did not make**. It never writes to other computers on its own.
+- A file from a [vault](#pdm) is only saved when it is checked out.
+- When the assistant has finished a job, one **Undo** takes back all of it. The same is true after **Stop**. Its changes stay separate steps when you changed the document yourself in between, or when the AI program does not say where a job begins. The list in the window shows everything that the assistant did.
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it, and it cannot write files.
+- While the connection is on, the status bar at the bottom shows the name of the AI program and whether it is working. **Stop** ends what it is doing, such as a script that runs too long. After that it can look at the part but change nothing, until you click **Continue**. What was finished before stays, and **Undo** takes it back.
+- Select a face, an edge or a body and say "this face" or "the edges that I selected". The assistant can ask SPARK3D what you mean.
 - The assistant has to wait while you have a sketch, a command or a window open.
 - Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when SPARK3D starts, unless **Turn on when SPARK3D starts** is set.
 - If another program uses the port, choose another number.
@@ -3311,7 +3566,7 @@ Opens a window with what you prefer in every document. **Apply** shows a change 
 - **Save:** whether and how often SPARK3D keeps [copies of unsaved changes](#automaticSavingAction).
 - **Colors:** light or dark.
 - **Display:** the visual style, the projection, smooth turns, the view cube and the direction of the mouse wheel.
-- **Sketch:** whether the view turns to a sketch when it opens, and whether the signs of constraints show.
+- **Sketch:** whether the view turns to a sketch when it opens, whether the signs of constraints show, and whether the first dimension scales a new sketch.
 - **Assembly:** whether the first part is placed at the origin and grounded.
 - **New Documents:** millimeters or inches, and which axis points up.
 
@@ -3424,7 +3679,7 @@ When another body needs the same features, they stay in the assembly, and the pa
 
 Reads the part files again and takes over what has changed since the assembly was opened.
 
-Opening an assembly always reads the newest parts. When you come back to the tab of an assembly and a part was saved in the meantime, a message names it. The assembly shows the old part until you choose **Update Parts**.
+Opening an assembly always reads the newest parts. When you come back to the tab of an assembly and a part was saved in the meantime, a message names it. The assembly shows the old part until you choose **Update Parts** or [Local Update](#localUpdateButton).
 
 When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
 
@@ -3517,7 +3772,7 @@ The categories are:
 - **Structural steel**: beams, channels, angles, tees, tubes, pipe and bars in any length.
 - **Bearings**: ball, roller and thrust bearings.
 
-Inch screws come with coarse (UNC) and fine (UNF) threads. Threads are not modeled: a thread is a plain cylinder as wide as its outer diameter. Check the dimensions against the standard or the maker's data before you order or build something critical.
+Inch screws come with coarse (UNC) and fine (UNF) threads. The 3D view draws the threads of screws, rods and nuts, and the solid stays a plain cylinder as wide as the outside of the thread. That keeps large assemblies fast. Check **Cut the thread into the solid** to model the thread of one part, for example to 3D print it. The thread of a lag screw is only drawn. A bill of materials counts parts with and without a cut thread as the same part. Check the dimensions against the standard or the maker's data before you order or build something critical.
 
 To put a washer under a bolt, place the washer on the hole first, then place the bolt on the edge of the hole in the washer. A part stays where it was placed when the body under it changes later.
 
@@ -3874,6 +4129,8 @@ A pattern or a mirror that is missing in the list comes from a file that was sav
 
 With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.
 
+If you would rather select with a window that starts on a part, clear **Move parts by dragging them, without a command** in the [Application Options](#optionsButton), on the page **Assembly**. [Free Move](#freeMoveButton) still moves parts then.
+
 ## Design tab {#design}
 
 Commands in the **Design** tab make standard machine parts from a few numbers. Each part is one step in the history: double-click it there to change it. The panel also shows what follows from your numbers, such as a center distance or a spring rate.
@@ -3891,7 +4148,7 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 
-The bolt length follows the thickness of the bodies and takes the next standard length. On a beam or a channel, the bolt ends at the first flange. Through a tube it goes through both walls, because a nut inside could not be reached. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. Threads are not modeled: a threaded hole has the diameter of its drill.
+The bolt length follows the thickness of the bodies and takes the next standard length. On a beam or a channel, the bolt ends at the first flange. Through a tube it goes through both walls, because a nut inside could not be reached. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. The 3D view draws the threads. The solids stay smooth, and a threaded hole has the diameter of its drill. Check **Cut the threads into the solids** to model the threads of the bolts, the nuts and the threaded holes.
 
 #### Fill Holes {#fillHolesButton design.fill_holes icon=fill-holes}
 
@@ -3956,6 +4213,15 @@ Lists the members of frames, pipes, bent tubes and wires with their length, the 
 Members that are the same share a line, and copies made with Mirror or a pattern count one by one. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Plates, elbows and flanges are counted. Save the list as a CSV file to open it in a spreadsheet.
 
 A bent tube also shows its **Bends**, in the order in which a bending machine takes them. Each has the straight length before it, how far to turn the tube, and the angle. The last number is the straight length that is left.
+
+**Stock Bars** plans how to saw the members from the bars that you can buy:
+
+1. Click **Stock Bars** in the cut list.
+2. Type the length of the bars, the width of the saw blade, and what has to be cut off when the end of a new bar is not clean. A section that comes in another length gets its own in the first table.
+3. The first table says how many bars of each section to buy. The second one shows which pieces come from each bar, and what is left over. The numbers in the drawings are the items of the cut list.
+4. **Save as CSV** writes the plan for the workshop.
+
+A piece with slanted ends takes its full length on the bar. Pieces that are longer than a bar are named below the tables, because they need a longer bar or a joint. SPARK3D remembers the lengths for the next time. The plan is a good one, but with many different lengths there can be one that saves a bar more.
 
 See it done step by step: [Cut List - lengths, angles and mass](#example-024).
 
@@ -4394,6 +4660,7 @@ The part opens step by step, then the view turns to look at the flat sheet from 
 - The lines in the middle of the bends have one color for bends that go up and another for bends that go down. Select a row of the table, or click a line in the drawing, to see that bend stronger, with its K-factor, bend allowance and bend deduction.
 - **Export DXF…** saves the flat sheet for a cutting machine.
 - **Fold Back** folds the part again and closes the panel. **Esc** does the same at once.
+- While the sheet lies flat, the ribbon shows the **Flat Pattern** tab with the commands below.
 
 The part itself does not change. Other bodies are hidden until you fold it back.
 
@@ -4404,6 +4671,31 @@ It works on every body that is a sheet of one thickness with plain bends, also a
 Saves the flat pattern at full size as a DXF file for a cutting machine.
 
 The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wide ends of countersinks and the borders of raised shapes.
+
+#### Save Bend Table {#flatBendTableButton icon=bend-table}
+
+Saves the bends of the flat sheet as a table that a spreadsheet can open.
+
+The button is on the **Flat Pattern** tab, which is there while a sheet lies flat. Every bend has a row with its direction, angle, radius, K-factor, bend allowance and bend deduction, in the unit of the document.
+
+#### Check Sheet {#flatCheckButton icon=annotation-check}
+
+Looks for bends that are too tight, and for holes that a bend would pull out of shape.
+
+- A bend is tight when its inner radius is smaller than the thickness of the sheet. The sheet can then crack. Hems are left out, because they are tight on purpose.
+- A hole should end at least twice the thickness away from where the bend begins.
+
+These are general rules. Your material and your machine can allow more or less. The panel shows what was found, and nothing changes.
+
+#### Save DXF {#flatDxfButton icon=export-dxf}
+
+Saves the sheet that lies flat at full size as a DXF file for a cutting machine.
+
+It writes the same file as **Export DXF**.
+
+#### Go to Folded Part {#flatFoldBackButton icon=sheet-refold}
+
+Folds the part again, and closes the flat pattern and its tab.
 
 #### Sheet Metal Defaults {#sheetDefaultsButton icon=sheet-defaults}
 
@@ -5789,6 +6081,19 @@ Moves the model over time, and saves that as a video.
 - The part itself does not change. Parameters and joints get their own values back afterwards.
 - The video is an AVI file (Motion JPEG) with 30 pictures for each second, without sound. Such files are large. A video program can turn them into MP4.
 
+#### Assembly Manual {#assemblyManualButton icon=assembly-manual}
+
+Makes a PDF file with pictures that show how the parts go together, step by step.
+
+1. Click **Assembly Manual**. SPARK3D finds an order in which no part is in the way of the next one, and in which screws come after the parts that they hold.
+2. Change the steps when you know a better way: **Earlier** and **Later** move a step, **Join with Previous** makes one of two, and **Split** gives each kind of part a step of its own. **Suggest Again** goes back to the first proposal.
+3. Give a step a title when the picture alone does not say enough, such as "Tighten to 10 Nm".
+4. Choose the paper, how many steps go on a page, and whether the pictures are shaded, then click **Save PDF**.
+
+The first page lists all parts with their names and how many there are. Screws are drawn at their true size there when they have room, so that you can hold one against the paper. In each step, the new parts are blue, arrows show where they go, and the frame beside the number counts what you need.
+
+The parts come from the side on which [Exploded View](#explodeButton) puts them. When an arrow points the wrong way, move that part there by hand and make the manual again. In a presentation, the pictures look from where the camera of the view is, hidden parts are left out, and the view keeps the steps. A part or an assembly that is not a presentation proposes new steps every time. Parts that are meshes appear in no picture.
+
 #### Export HTML {#exportHtmlButton icon=export-html}
 
 Saves the assembly instructions as a web page.
@@ -5797,13 +6102,13 @@ Saves the assembly instructions as a web page.
 
 Saves the assembly instructions as a PDF file.
 
-## PDM tab {#pdm}
+## Spark Vault tab {#pdm}
 
-PDM stands for product data management. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
+Spark Vault is the product data management (PDM) of SPARK3D. Earlier versions called this tab **PDM**, and vaults and servers from then keep working. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
 
-![A vault in the PDM tab. The folders of the vault are at the left and the files in the middle. The properties and a preview of the selected file are below them.](images/pdm-tab.png)
+![A vault in the Spark Vault tab. The folders of the vault are at the left and the files in the middle. The properties and a preview of the selected file are below them.](images/pdm-tab.png)
 
-The vault is in your **Google Drive**, or on a **PDM server**: this computer, or another one in your network. You choose it when you connect. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
+The vault is in your **Google Drive**, or on a **Spark Vault server**: this computer, or another one in your network. You choose it when you connect. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
 
 **A new model** goes straight into the vault: save it, choose **In the Vault** and type a name. [Add This Document](#pdmAddDocumentButton) does the same.
 
@@ -5825,7 +6130,7 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 First choose where the vault is. The rest works the same way in both, and you can use one vault of each kind.
 
-| | In Google Drive | On a PDM server |
+| | In Google Drive | On a Spark Vault server |
 | --- | --- | --- |
 | Made for | One person with several devices | A team, or one person |
 | A computer that stays on | Not needed | Needed as soon as others connect |
@@ -5837,7 +6142,7 @@ First choose where the vault is. The rest works the same way in both, and you ca
 
 **In Google Drive:** go on with [Set up a vault in Google Drive](#pdm-drive).
 
-**On a PDM server:** you set up the vault once, on one computer with Windows or Linux. Everyone else only connects to it.
+**On a Spark Vault server:** you set up the vault once, on one computer with Windows or Linux. Everyone else only connects to it.
 
 ![The computer with the vault in the middle. Other computers, tablets and phones connect to it. A copy of the vault goes into the folder of a cloud service.](images/pdm-overview.png)
 
@@ -5865,7 +6170,7 @@ The names of the files start with `client_secret`. They work like a key, so do n
 
 **Make the vault** on your first computer:
 
-1. Open the **PDM** tab and click [Connect](#pdmConnectButton).
+1. Open the **Spark Vault** tab and click [Connect](#pdmConnectButton).
 2. At **The vault is**, choose **In Google Drive**.
 3. **Google client file:** choose the file for computers. SPARK3D remembers it.
 4. **Your name** is shown beside your changes. Use the same one on all your devices.
@@ -5888,7 +6193,7 @@ Copy the client file for Android to the device first, for example with a USB cab
 
 **On a tablet:**
 
-1. In Tablet mode, tap the name of the document at the top left, then **PDM Vault**, then **Connect**.
+1. In Tablet mode, tap the name of the document at the top left, then **Spark Vault**, then **Connect**.
 2. Choose **In Google Drive** and the client file for Android. Type your name and tap **Connect**.
 3. SPARK3D shows a code. Tap **Open Google's Page**, sign in with the same Google account as on the computer, and give the code there. You can also open `www.google.com/device` on another device.
 4. Go back to SPARK3D. Choose the vault and tap **Open**.
@@ -5899,7 +6204,7 @@ Then [work on the files](#pdm-tablet) as with a server.
 
 **On a phone:**
 
-1. On the start screen of SPARK3D, tap **Open from PDM**, then **Google Drive**.
+1. On the start screen of SPARK3D, tap **Open from Spark Vault**, then **Google Drive**.
 2. Tap **Choose the Google Client File** and choose the file for Android. Then tap **Connect**.
 3. Tap **Open Google's Page**, sign in with the same Google account, and give the code that SPARK3D shows.
 4. Go back to SPARK3D. If you have several vaults, choose one. Tap a model or a drawing to look at it.
@@ -5919,7 +6224,7 @@ If a part was changed on two devices, only the one that had it checked out can c
 
 ### Set up the computer with the vault {#pdm-set-up-desktop}
 
-1. Open the **PDM** tab, at the right end of the ribbon. The [Home page](#home) has it too.
+1. Open the **Spark Vault** tab, at the right end of the ribbon. The [Home page](#home) has it too.
 2. Click [Connect](#pdmConnectButton).
 3. Click **Set Up a Server on This Computer**.
 4. Give the vault a name, such as `Workshop`. It cannot be changed later.
@@ -5956,7 +6261,7 @@ Tablets and phones often cannot find a computer by its name. They need its numbe
 
 ### Connect another computer {#pdm-connect-desktop}
 
-1. Install SPARK3D and start it. Then open the **PDM** tab and click [Connect](#pdmConnectButton).
+1. Install SPARK3D and start it. Then open the **Spark Vault** tab and click [Connect](#pdmConnectButton).
 2. **Server:** type the address from **Server Info**, such as `workshop-pc` or `192.168.1.20`.
 3. Type your user name and password.
 4. Choose a folder for the copies on this computer. It must not be a folder that a cloud service or another computer shares.
@@ -5978,15 +6283,15 @@ Then work as described [above](#pdm): check out, change, check in.
 A Windows tablet has the whole program. It can connect to a vault or keep one itself, as on a [desktop computer](#pdm-set-up-desktop). An Android tablet connects to a vault on a computer. It cannot keep one.
 
 1. Put the tablet into the same network as the computer with the vault, for example the same Wi-Fi.
-2. In Tablet mode, tap the name of the document at the top left, then **PDM Vault**.
+2. In Tablet mode, tap the name of the document at the top left, then **Spark Vault**.
 3. Tap **Connect**. Type the number of the computer with the vault, such as `192.168.1.20`, then your user name and password. [Add the people who may use it](#pdm-add-people) says where to find the number.
 4. The first time, compare the fingerprint with the one under **Server Info** on the computer with the vault, and tap **Trust This Server**.
 
-![The menu of the document in Tablet mode with the entry PDM Vault.](images/pdm-tablet-menu.png)
+![The menu of the document in Tablet mode with the entry Spark Vault.](images/pdm-tablet-menu.png)
 
 ![The vault in Tablet mode, with large buttons for Connect, Open, Check Out and Check In above the files.](images/pdm-tablet.png)
 
-**To work on a file:** tap it, then **Check Out**, then **Open**. Change the model and save it. Tap **PDM Vault** again, then the file and **Check In**. **Back to Model** closes the vault without leaving it.
+**To work on a file:** tap it, then **Check Out**, then **Open**. Change the model and save it. Tap **Spark Vault** again, then the file and **Check In**. **Back to Model** closes the vault without leaving it.
 
 **Add This** puts the open model into the vault. **More** has the other commands, such as **Release**, **Get Version** and **Server Info**.
 
@@ -6001,12 +6306,12 @@ On Android, the copies are inside the app. Removing the app deletes them, so che
 A phone shows models and drawings from the vault. It cannot check files out or change them. An administrator can give the user the role **View and get files** under [Users](#pdmUsersButton).
 
 1. Put the phone into the same Wi-Fi as the computer with the vault, or connect it through your VPN.
-2. On the start screen of SPARK3D, tap **Open from PDM**.
+2. On the start screen of SPARK3D, tap **Open from Spark Vault**.
 3. Type the number of the computer with the vault, such as `192.168.1.20`, then your user name and password, and tap **Connect**.
 4. The first time, compare the fingerprint and tap **Trust This Server**.
 5. Tap a folder to open it, or type a name into the search field. Tap a model or a drawing to look at it. The parts of an assembly come with it.
 
-![Three screens of a phone: the start screen with Open from PDM, signing in, and comparing the fingerprint.](images/pdm-phone.png)
+![Three screens of a phone: the start screen with Open from Spark Vault, signing in, and comparing the fingerprint.](images/pdm-phone.png)
 
 ![Three screens of a phone: the files of the vault, an assembly and a drawing.](images/pdm-phone-open.png)
 
@@ -6141,7 +6446,7 @@ See [Set up a vault](#pdm-set-up). SPARK3D remembers the place and your name. It
 
 Adds people to the vault, and sets what each of them may do.
 
-Only administrators can use it, and only with a PDM server. Turn off **Can sign in** for someone who has left: their name stays in the history.
+Only administrators can use it, and only with a Spark Vault server. Turn off **Can sign in** for someone who has left: their name stays in the history.
 
 #### Server Info {#pdmServerInfoButton icon=pdm-server-info}
 
@@ -6153,9 +6458,9 @@ You can disconnect here, sign out of Google, or change your password on a server
 
 Checks whether the files in the vault are all there and undamaged, and deletes uploads that nothing uses.
 
-- **Check Now** compares every stored file with its checksum. A PDM server also does this by itself while it runs, for each file once a month. With Google Drive, the list is checked each time you open it.
+- **Check Now** compares every stored file with its checksum. A Spark Vault server also does this by itself while it runs, for each file once a month. With Google Drive, the list is checked each time you open it.
 - **Repair from This Computer** sends a file again when your copy still has the right contents.
-- **Repair from Backup** does the same with the folder of a [backup](#pdmServerInfoButton). It is only there with a PDM server.
+- **Repair from Backup** does the same with the folder of a [backup](#pdmServerInfoButton). It is only there with a Spark Vault server.
 - **Clean Up** deletes uploads that no version uses, for example after a check-in that was interrupted. They must be 7 days old. All versions stay, and so do the files under **Deleted Files**.
 
 Only administrators can use it. In a Google Drive vault, everyone can.
@@ -6164,7 +6469,7 @@ Only administrators can use it. In a Google Drive vault, everyone can.
 
 Makes a link that shows the open model in a web browser, as the 3D view shows it now.
 
-Others can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The link works for everyone who reaches your PDM server.
+Others can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The link works for everyone who reaches your Spark Vault server.
 
 #### Shared Views {#pdmSharedViewsButton icon=pdm-shared-views}
 
@@ -6437,7 +6742,7 @@ Opens a SPARK3D document, drawing or presentation, or a file from another progra
 
 Parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`.
 
-Files from older versions end in `.spark3d`, `.spark3ddraw` or `.spark3dshow`. SPARK3D opens them and gives them the new ending: `bracket.spark3d` becomes `bracket.SPARK`. Assemblies, drawings and presentations that use the file still find it. A file keeps its old ending when it cannot be renamed, when there is a file with the new name already, when it is in a PDM vault, and on tablets when it is outside the app. Older versions of SPARK3D do not open the new endings.
+Files from older versions end in `.spark3d`, `.spark3ddraw` or `.spark3dshow`. SPARK3D opens them and gives them the new ending: `bracket.spark3d` becomes `bracket.SPARK`. Assemblies, drawings and presentations that use the file still find it. A file keeps its old ending when it cannot be renamed, when there is a file with the new name already, when it is in a Spark Vault, and on tablets when it is outside the app. Older versions of SPARK3D do not open the new endings.
 
 A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.SPARK` file and leaves the original alone.
 
@@ -6764,7 +7069,7 @@ On an Android phone or a foldable, SPARK3D is a viewer. It opens models, assembl
 
 You can also choose the assembly and its part files together in **Open a file**.
 
-**Open from PDM** opens models and drawings from a [vault in Google Drive](#pdm-drive-android) or [on a PDM server](#pdm-phone).
+**Open from Spark Vault** opens models and drawings from a [vault in Google Drive](#pdm-drive-android) or [on a Spark Vault server](#pdm-phone).
 
 The start screen lists the last 12 models. They are copies on the phone, so they also open without a connection. Android can clear them away when space runs out.
 
@@ -6808,6 +7113,9 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | Ctrl+W | Close the document |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next document, previous document. Ctrl+Page Down and Ctrl+Page Up do the same |
 | Ctrl+Z, Ctrl+Y | Undo, Redo |
+| Ctrl+F | Search commands |
+| Ctrl+U | Local Update |
+| Enter | Run the last command again, while no command is open. It does not repeat commands that delete something |
 | Ctrl+Shift+T | Switch between Desktop and Tablet mode |
 | Home | Zoom All |
 | F6, F5 | Home View, Previous View |
@@ -6893,7 +7201,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |
 | A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts** |
 | An imported mesh cannot be drilled or cut | Use [Convert to Solid](#meshToSolidButton) first |
-| SPARK3D does not reach the PDM server | See [When it does not connect](#pdm-problems) |
+| SPARK3D does not reach the Spark Vault server | See [When it does not connect](#pdm-problems) |
 | “No microphone was found” | Connect one, or type the command or question into the field of the window |
 | “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
 
@@ -6910,5 +7218,5 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 - Run on a Mac, an iPhone or an iPad.
 - Change a model on a phone.
 - Undo a change after you close the document.
-- Keep a PDM vault on an Android device, or check files out and in on a phone.
+- Keep a Spark Vault on an Android device, or check files out and in on a phone.
 - Rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.

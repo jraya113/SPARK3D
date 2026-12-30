@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 #include <QToolButton>
 #include <QWidget>
 
@@ -50,6 +51,8 @@ public:
 
     /// Makes this command the one that the picture runs. False when the list does not have it.
     bool Show(const QString& name);
+    /// The object names of all commands in the list.
+    [[nodiscard]] QStringList Names() const;
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;
@@ -70,10 +73,17 @@ public:
     [[nodiscard]] int FoldedPanels() const;
     /// The panel after all others that the user has filled. One without buttons takes it away.
     void SetOwnPanel(const RibbonGroup& group);
+    /// Replaces all panels, also the one that the user has filled.
+    void SetPanels(const std::vector<RibbonGroup>& groups);
+    /// Nothing but what the user has put here
+    [[nodiscard]] bool IsEmpty() const { return panels_.size() == (hasOwnPanel_ ? 1U : 0U); }
     /// Before SetOwnPanel is called for the first time.
     void AddLastPanel(const RibbonGroup& group) { AddPanel(group); }
     /// Asked before a button of this tab runs its command. False stops it.
     void SetGuard(std::function<bool()> mayRun) { mayRun_ = std::move(mayRun); }
+    /// Hides the panels and buttons that `shows` turns down. It is asked for each panel by its caption,
+    /// then for the buttons by their object names. The panel that the user has filled always stays.
+    void Withhold(const std::function<bool(const QString& panel, const QString& command)>& shows);
     [[nodiscard]] bool MayRun() const { return !mayRun_ || mayRun_(); }
 
 protected:
@@ -88,8 +98,11 @@ private:
         QWidget* popup = nullptr;
         bool isFolded = false;
         bool foldsLast = false;
+        QString caption;
+        bool isWithheld = false;
     };
     void AddPanel(const RibbonGroup& group);
+    void RemoveLastPanel();
     void Fit();
     void Fold(Panel& panel, bool fold);
     void OpenPopup(Panel& panel);

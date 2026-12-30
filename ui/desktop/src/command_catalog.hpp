@@ -55,6 +55,8 @@ class CommandCatalog {
 public:
     /// The first one with an ID counts.
     void Add(const CatalogCommand& command);
+    /// For a command that is gone, such as that of a plugin. The keys that the user gave it stay for when it returns.
+    void Remove(const QString& id);
     [[nodiscard]] const std::vector<CatalogCommand>& All() const noexcept { return commands_; }
     [[nodiscard]] const CatalogCommand* Find(const QString& id) const;
 

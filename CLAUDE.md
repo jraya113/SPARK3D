@@ -33,7 +33,7 @@ Enforce a strictly unidirectional dependency architecture:
 - **Viewport isolation**: `/viewport` depends on `/core`, VTK, OCCT IVtk, and Qt for its own widgets — NEVER on `/ui/*`.
 - **UI isolation from OCCT**: `/ui/*` MUST NOT include direct OCCT headers (`TopoDS*`, `BRep*`, `gp_*`, `Geom*`, `AIS_*`, `V3d_*`). All geometry and document operations go through `/core` interfaces (e.g., `ICommandSession`, `KernelAdapter`, domain engines) and `/viewport`.
 - **Mobile UI boundary**: `/ui/tablet` and `/ui/phone` NEVER depend on `/ui/desktop`. `/ui/phone` reuses `/ui/tablet` and `/ui/sheets` without pulling desktop widgets.
-- **Services boundary**: `/services/mcp`, `/services/automation`, and `/services/voice` stay Qt-free. Services that use Qt networking/QML (`ai`, `cloud`, `motors`, `pdm`, `scripting`) must never leak Qt types into `/core` headers.
+- **Services boundary**: `/services/mcp`, `/services/automation`, `/services/plugins`, and `/services/voice` stay Qt-free. Services that use Qt networking/QML (`ai`, `cloud`, `motors`, `pdm`, `scripting`) must never leak Qt types into `/core` headers.
 
 ## 5. C++20, Formatting, Zero Warnings, and Unit Tests
 
@@ -133,26 +133,27 @@ When refactoring existing code:
 | `/core/aircraft` | Airfoils, wings, flow5 aerodynamics, drone frames, electric propulsion, flight | Headless; zero Qt headers |
 | `/core/rocketry` | Model rockets: mass/CG, stability, drag, motor files, altitude & flight | Headless; zero Qt headers |
 | `/core/flight` | JSBSim 6-DOF flight dynamics and flight recording | Headless; zero Qt headers |
-| `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP | Headless; zero Qt headers |
+| `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP, assembly manual with pictures | Headless; zero Qt headers |
 | `/viewport` | Unified VTK + OCCT IVtk rendering, overlays, picking, & ParaView filters | Depends on `/core`; zero `/ui` deps |
 | `/viewport/render` | Photorealistic path tracer, Embree/OIDN, material library, lighting | Depends on `/core`; zero VTK, Qt, or `/ui` |
 | `/ui/files` | Opens and names files by the addresses that Android's file window returns | Qt 6 Core only; shared by desktop and phone |
 | `/ui/sheets` | Reads drawing files and paints sheets | Qt 6 Gui only; shared by desktop, tablet, phone |
 | `/ui/icons` | Original SVG command icons and light/dark themes | Qt 6 Gui/Svg only; shared by desktop and tablet |
 | `/ui/help` | User manual, icon help pop-ups, and About window | Qt 6 UI library; shared by desktop and tablet |
-| `/ui/vault` | PDM vault browser QML/C++ UI | Qt 6 UI library; depends on `services/pdm` |
+| `/ui/vault` | Spark Vault browser QML/C++ UI | Qt 6 UI library; depends on `services/pdm` |
 | `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks | Qt 6 desktop UI layer; zero direct OCCT headers |
 | `/ui/tablet` | Shapr3D-style minimalist touch/stylus QML interface | Qt 6 tablet UI layer; never depends on `/ui/desktop` |
 | `/ui/phone` | Viewer for models, assemblies, and drawings on phones/foldables | Reuses `/ui/tablet` & `/ui/sheets`; never `/ui/desktop` |
-| `/ui/shell` | Shared Qt 6 host with live Desktop <-> Tablet switch & command registry | Qt 6 host shell |
+| `/ui/shell` | Shared Qt 6 host with live Desktop <-> Tablet switch & command registry; command search words (`command_matching.cpp`) and what each workspace and level shows (`ribbon_presets.cpp`) | Qt 6 host shell; those two files stay Qt-free |
 | `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface; zero Qt headers |
 | `/services/automation` | Design rules and parametric trade-study sweeps (`ICommandSession`) | Clean interface; zero Qt headers |
 | `/services/scripting` | JavaScript part-modeling runner backed by `ModelApi` | Qt QJSEngine adapter; no `/core` leakage |
+| `/services/plugins` | Reads, checks and keeps plugins: commands with questions as data and a script | Clean interface; zero Qt headers |
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface; zero Qt headers |
 | `/services/motors` | Rocket motor lookup on ThrustCurve.org | Clean interface boundary |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
-| `/services/pdm` | PDM vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
+| `/services/pdm` | Spark Vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
 | `/designs` | Starter aircraft/drone designs with authors and licenses | Unchanged design files and `design.json` only |
 | `/android`, `/ios` | Mobile platform manifests, icons, and packaging glue | Platform wrappers only; no business logic |
 | `/packaging` | Windows & Linux installers and app icons | Built by `scripts/make_installer.py`; tools pinned |
@@ -168,7 +169,7 @@ When refactoring existing code:
    - Zero Qt headers or `Qt6::*` linkage under `/core`.
    - Zero OCCT headers in `/core/process`, `/core/package`, `/core/meshedit`, `/core/scan`, or `/ui`.
    - Zero Qt or VTK headers in `/viewport/render`; zero `/ui` includes in `/viewport`; zero `/ui/desktop` includes in `/ui/tablet` or `/ui/phone`.
-   - Zero Qt headers in `/services/mcp`, `/services/automation`, or `/services/voice`.
+   - Zero Qt headers in `/services/mcp`, `/services/automation`, `/services/plugins`, or `/services/voice`.
 3. **Manifest hygiene**: Any dependency change is recorded strictly in `vcpkg.json` (with `builtin-baseline`), `tools-manifest.json`, or as an unaltered Git submodule in `/external`.
 4. **Code quality & size**: Modified C++20 files are formatted as section 5 says, compile with zero warnings, and did not grow frozen hotspot classes (`DesktopWorkspace`, `TabletBridge`, `ModelScene`, `DocumentSession`, `KernelAdapter`).
 5. **Tests pass**: Relevant GoogleTest suites in `/tests` (and `ctest --preset <preset>`) pass; new or refactored code has test coverage. A change to a file reader also passes `spark3d_damaged_files_tests`, best with the memory checks of the preset `linux-clang-asan` (`tests/README.md`).

@@ -82,6 +82,8 @@ Item {
             { id: "sketch.slice", label: qsTr("Slice"), icon: "sketch-slice" },
             { id: "sketch.snaps", label: qsTr("Snaps"), icon: "sketch-snaps" },
             { id: "sketch.open_ends", label: qsTr("Open ends"), icon: "open-ends" },
+            { id: "sketch.check_profile", label: qsTr("Check profile"), icon: "check-profile" },
+            { id: "sketch.fix_conflict", label: qsTr("Fix conflict"), icon: "fix-conflict" },
             { id: "sketch.keep_relations", label: qsTr("Relations"), icon: "keep-relations" },
             { id: "sketch.show_constraints", label: qsTr("Show signs"), icon: "constraints-show" },
             { id: "sketch.hide_constraints", label: qsTr("Hide signs"), icon: "constraints-hide" }
