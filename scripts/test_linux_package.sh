@@ -30,6 +30,10 @@ echo "[OK] a double-click on a .SPARK file starts SPARK3D"
 xvfb-run -a timeout 120 spark3d --self-test /opt/spark3d/designs/openframe-5f/Top.step
 echo "[OK] the installed app starts and opens a file"
 
+/opt/spark3d/bin/spark3d-bim example /tmp/office.ifc
+/opt/spark3d/bin/spark3d-bim info /tmp/office.ifc | grep -q "^Parts: [1-9]"
+echo "[OK] the program for buildings starts from the package"
+
 # Only for the test: Python runs the check.
 apt-get install -y -qq --no-install-recommends python3 > /dev/null
 python3 "$(dirname "$0")/check_solver.py"
