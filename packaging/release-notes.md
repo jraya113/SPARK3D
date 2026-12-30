@@ -46,7 +46,6 @@
 - New kinds of steps, such as those for 3D printing, and standard parts with cut threads or a chosen material can't be read by older versions.
 - The new vault commands were tried with test vaults only. Make a backup or keep copies of your files before you use them with a vault that matters.
 - The Android app was tried on simulated devices only. CAM isn't offered there, and studies can't be made there.
-- If an Android tablet, foldable or phone is held upright or turned while SPARK3D starts, a strip at the right can stay blank, and the bar with Fit and Home can be missing. This is not corrected yet. Hold a tablet sideways when you start SPARK3D.
 - Some pictures in the manual still show the old name PDM, the old ribbon and the old Home page.
 - Some damaged IGES files can still keep SPARK3D busy without an end.
 - [CHANGELOG.md](https://github.com/jraya113/SPARK3D/blob/{COMMIT}/CHANGELOG.md) lists what changed.
