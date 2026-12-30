@@ -38,7 +38,9 @@ target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${PROJECT_VERSIO
 
 if(WIN32)
     set(SPARK3D_ICON "${CMAKE_SOURCE_DIR}/packaging/app-icon.ico")
-    configure_file("${CMAKE_SOURCE_DIR}/packaging/windows/SPARK3D.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" @ONLY)
+    set(SPARK3D_PROGRAM_NAME "SPARK3D")
+    set(SPARK3D_PROGRAM_FILE "SPARK3D.exe")
+    configure_file("${CMAKE_SOURCE_DIR}/packaging/windows/program.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" @ONLY)
     target_sources(spark3d_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc")
     # Without this, a build in an existing folder keeps the old icon in the program.
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" PROPERTIES OBJECT_DEPENDS "${SPARK3D_ICON}")
@@ -54,47 +56,21 @@ if(TARGET spark3d::ui_phone)
 endif()
 
 if(ANDROID)
-    # Android only installs an update with a higher version code. The last two digits count the
-    # review builds of a version, and the final release has 99: 0.8.0-review.2 is 80002, 0.8.0 is 80099.
-    set(SPARK3D_REVIEW_NUMBER "" CACHE STRING "Number of this review build (1-98), or empty for a release")
-    set(_spark3d_version_name "${PROJECT_VERSION}")
-    set(_spark3d_build 99)
-    if(SPARK3D_REVIEW_NUMBER)
-        string(APPEND _spark3d_version_name "-review.${SPARK3D_REVIEW_NUMBER}")
-        set(_spark3d_build "${SPARK3D_REVIEW_NUMBER}")
-    endif()
-    math(EXPR _spark3d_version_code
-        "(${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}) * 100 + ${_spark3d_build}")
-    set_target_properties(spark3d_app PROPERTIES
-        QT_ANDROID_VERSION_NAME "${_spark3d_version_name}"
-        QT_ANDROID_VERSION_CODE "${_spark3d_version_code}"
-        QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_SOURCE_DIR}/android"
-        QT_ANDROID_ABIS "arm64-v8a"
-        QT_ANDROID_MIN_SDK_VERSION 28
-        QT_ANDROID_TARGET_SDK_VERSION 36
-        # The QML files belong to the tablet library, but Qt only looks in this folder for imports. The
-        # phone's files import nothing else.
-        QT_QML_ROOT_PATH "${CMAKE_SOURCE_DIR}/ui/tablet/qml"
-    )
-    # The Android tools always add debug data, which would make the app a gigabyte.
-    target_link_options(spark3d_app PRIVATE $<$<CONFIG:Release>:-Wl,--strip-debug,--gc-sections>)
-    target_sources(spark3d_app PRIVATE
+    # What the app Spark Vault (ui/vault_app) needs from Android as well
+    add_library(spark3d_ui_android STATIC
         src/android_back_button.cpp src/android_back_button.hpp
+        src/android_device.cpp src/android_device.hpp
         src/android_screen_size.cpp src/android_screen_size.hpp
-        src/android_surface_guard.cpp src/android_surface_guard.hpp)
-    if(TARGET spark3d::sketch)
-        get_target_property(_spark3d_libslvs spark3d_libslvs_imported IMPORTED_LOCATION)
-        set_property(TARGET spark3d_app APPEND PROPERTY QT_ANDROID_EXTRA_LIBS "${_spark3d_libslvs}")
-    endif()
-    # Android has no OpenSSL that apps may use, and Qt opens these two by their names.
-    file(GLOB _spark3d_openssl "${CMAKE_SOURCE_DIR}/toolchains/android-openssl/3.1.8/*/ssl_3/arm64-v8a/lib*_3.so")
-    if(_spark3d_openssl)
-        set_property(TARGET spark3d_app APPEND PROPERTY QT_ANDROID_EXTRA_LIBS ${_spark3d_openssl})
-    elseif(SPARK3D_REQUIRE_DEPS)
-        message(FATAL_ERROR "Run scripts/setup_tools.sh --tools android-openssl first.")
-    else()
-        message(WARNING "Without scripts/setup_tools.sh --tools android-openssl, the app cannot connect to a PDM server.")
-    endif()
+        src/android_surface_guard.cpp src/android_surface_guard.hpp
+    )
+    add_library(spark3d::ui_android ALIAS spark3d_ui_android)
+    target_include_directories(spark3d_ui_android PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(spark3d_ui_android PUBLIC spark3d_compile_options spark3d::ui_widgets Qt6::Core Qt6::Gui Qt6::Widgets)
+    target_compile_features(spark3d_ui_android PUBLIC cxx_std_20)
+    target_link_libraries(spark3d_app PRIVATE spark3d::ui_android)
+
+    include(${CMAKE_SOURCE_DIR}/cmake/AndroidApp.cmake)
+    spark3d_android_app(spark3d_app "${CMAKE_SOURCE_DIR}/android")
 endif()
 
 if(IOS)
