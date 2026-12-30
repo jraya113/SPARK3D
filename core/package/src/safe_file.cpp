@@ -85,9 +85,9 @@ private:
     HANDLE handle_;
 };
 
-/// Whether another program may have caused the problem by looking into the file, as virus scanners and the search do with
-/// new files. Waiting does not help with a folder or a file that is write-protected.
-bool MayPass(DWORD problem, const fs::path& to) {
+/// Whether another program probably has the file open, as virus scanners and the search do with new files for a moment.
+/// Waiting does not help with a folder or a file that is write-protected.
+bool IsInUse(DWORD problem, const fs::path& to) {
     if (problem != ERROR_ACCESS_DENIED && problem != ERROR_SHARING_VIOLATION) {
         return false;
     }
@@ -104,12 +104,20 @@ bool Replace(const fs::path& from, const fs::path& to) {
             return true;
         }
         const DWORD problem = GetLastError();
-        if (i == kTries || !MayPass(problem, to)) {
+        if (i == kTries || !IsInUse(problem, to)) {
             SetLastError(problem); // For the message
             return false;
         }
         Sleep(kPause);
     }
+}
+
+/// Right after Replace. The problem stays the last one, for the message.
+bool IsInUse(const fs::path& file) {
+    const DWORD problem = GetLastError();
+    const bool isInUse = IsInUse(problem, file);
+    SetLastError(problem);
+    return isInUse;
 }
 
 unsigned long ProcessNumber() {
@@ -176,6 +184,8 @@ bool Replace(const fs::path& from, const fs::path& to) {
     }
     return true;
 }
+
+bool IsInUse(const fs::path& /*file*/) { return false; } // Other systems replace a file that is open.
 
 long ProcessNumber() {
     return static_cast<long>(::getpid());
@@ -247,7 +257,11 @@ std::string WriteSafely(const fs::path& file, std::string_view bytes, Backup bac
     if (Replace(unfinished.path, file)) {
         return {};
     }
+    const bool isInUse = IsInUse(file);
     const std::string problem = LastProblem();
+    if (isInUse) {
+        return "Another program is probably using the file. Close it there and save again. The system says: " + problem;
+    }
     return IsTooLong(file) ? "The name of the file is too long together with its folders. Choose a shorter name, or a folder with a shorter path"
                            : "Cannot replace the file: " + problem;
 }

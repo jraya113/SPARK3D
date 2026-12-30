@@ -6,6 +6,7 @@
 #include "spark3d/document/linked_parts.hpp"
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/document/sheet_file.hpp"
+#include "spark3d/package/revisions.hpp"
 
 #include <gtest/gtest.h>
 
@@ -248,9 +249,39 @@ TEST_F(FileContentsTest, ARenamedPartIsStillFound) {
     EXPECT_EQ(bolt.value, At("one.SPARK/parts/bolt.SPARK"));
     EXPECT_EQ(Insides(file), (Names{"", "parts/bolt", "parts/plate"}));
     EXPECT_NEAR(Volume(file), 3000.0, 1e-6);
+    const auto names = [&]() {
+        Names out;
+        for (const auto& f : LoadDocument(ComponentPath(file)).value.features) {
+            out.push_back(f.name);
+        }
+        return out;
+    };
+    EXPECT_EQ(names(), (Names{"bolt:1", "plate:1"}));
     EXPECT_FALSE(RenameInFile(bolt.value, "Plate"));
     EXPECT_TRUE(RenameInFile(bolt.value, "Bolt")) << "only a capital letter";
     EXPECT_FALSE(RenameInFile(file, "x")) << "the main document has the name of the file";
+}
+
+TEST_F(FileContentsTest, ANameThatTheUserGaveStaysWhenItsPartIsRenamed) {
+    const auto file = Assembly("one.SPARK", {Part("pin.SPARK", 10)});
+    ASSERT_TRUE(PackLinks(file));
+    auto state = LoadDocument(ComponentPath(file));
+    ASSERT_TRUE(state) << state.error;
+    state.value.features.at(0).name = "pin of the door";
+    ASSERT_TRUE(SaveDocument(state.value, file));
+    ASSERT_TRUE(RenameInFile(At("one.SPARK/parts/pin.SPARK"), "bolt"));
+    EXPECT_EQ(LoadDocument(ComponentPath(file)).value.features.at(0).name, "pin of the door");
+}
+
+TEST_F(FileContentsTest, AnotherNameForAPartRaisesNoRevision) {
+    const auto file = Assembly("one.SPARK", {Part("pin.SPARK", 10)});
+    ASSERT_TRUE(PackLinks(file));
+    ASSERT_TRUE(spark3d::package::Release(file).empty());
+    ASSERT_TRUE(RenameInFile(At("one.SPARK/parts/pin.SPARK"), "bolt"));
+    for (const auto& [inside, revision] : spark3d::package::RevisionsIn(file)) {
+        EXPECT_FALSE(revision.isChanged) << inside;
+        EXPECT_EQ(revision.now, "A") << inside;
+    }
 }
 
 TEST_F(FileContentsTest, OnlyWhatNobodyUsesCanBeRemoved) {

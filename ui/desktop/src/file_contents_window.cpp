@@ -253,6 +253,9 @@ QString DesktopWorkspace::FileContents::Delete(QWidget* parent, const ContainedD
     if (const QString problem = Prepare(parent, Q(chosen.file)); !problem.isEmpty()) {
         return problem;
     }
+    if (const auto can = document::CanRemoveFromFile(chosen.file); !can) {
+        return Q(can.error) + QLatin1Char('.');
+    }
     if (QMessageBox::question(parent, tr("Delete"), tr("Delete %1 from the file? This cannot be undone.").arg(Q(chosen.name)),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return {};

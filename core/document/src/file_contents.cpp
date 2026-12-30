@@ -208,6 +208,27 @@ void ChangeAllLinks(Container& container, const std::string& from, const std::fi
     }
 }
 
+/// Placed parts are called after their part, such as "Shaft:1". A name that the user gave stays, as in ReplaceComponents.
+void RenamePlaced(Container& container, const std::string& link, const std::string& from, const std::string& to) {
+    for (const auto& document : container.Documents()) {
+        json content = json::parse(container.Read(document.inside, package::kDocumentEntry).value_or(std::string()), nullptr, false);
+        if (!content.is_object() || !content.contains("features") || !content["features"].is_array()) {
+            continue;
+        }
+        bool changed = false;
+        for (auto& feature : content["features"]) {
+            const auto name = feature.is_object() && feature.value("component", json()) == link ? feature.value("name", json()) : json();
+            if (name.is_string() && name.get_ref<const std::string&>().starts_with(from + ":")) {
+                feature["name"] = to + name.get<std::string>().substr(from.size());
+                changed = true;
+            }
+        }
+        if (changed) {
+            NeedMemory(container.SetEntry(document.inside, {std::string(package::kDocumentEntry), content.dump(1), package::WholeNumber(content, "version", 1)}));
+        }
+    }
+}
+
 /// Puts copies of what the documents link beside them, where there are none yet.
 void AddCopies(Container& container, const std::filesystem::path& file) {
     for (const auto& document : container.Documents()) {
@@ -406,13 +427,14 @@ kernel::Result<std::string> RenameInFile(const std::string& document, std::strin
             throw std::runtime_error("The file has something with the name " + fit + " already");
         }
         ChangeAllLinks(container, file, place.file, [&](const std::string&, const std::string& link) { return link == "#" + place.inside ? "#" + wanted : link; });
+        RenamePlaced(container, "#" + wanted, StemOf(document), fit);
         container.Move(place.inside, wanted);
         Save(container, place.file, package::Backup::Keep);
         return ComponentFileName(package::AddressOf({place.file, wanted}));
     });
 }
 
-kernel::Result<bool> RemoveFromFile(const std::string& document) {
+kernel::Result<bool> CanRemoveFromFile(const std::string& document) {
     return Try<bool>([&]() {
         const auto place = package::PlaceOf(ComponentPath(document));
         const auto contents = ListContents(document);
@@ -426,6 +448,16 @@ kernel::Result<bool> RemoveFromFile(const std::string& document) {
         if (!found->usedBy.empty()) {
             throw std::runtime_error(found->name + " is used by " + StemOf(found->usedBy.front()) + ", so it stays in the file");
         }
+        return true;
+    });
+}
+
+kernel::Result<bool> RemoveFromFile(const std::string& document) {
+    if (auto can = CanRemoveFromFile(document); !can) {
+        return can;
+    }
+    return Try<bool>([&]() {
+        const auto place = package::PlaceOf(ComponentPath(document));
         auto container = Load(ComponentFileName(place.file));
         container.Remove(place.inside);
         Save(container, place.file, package::Backup::Keep);
