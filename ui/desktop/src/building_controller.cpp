@@ -110,7 +110,9 @@ void BuildingController::BuildTab() {
                large("collisionsButton", tr("Collisions"), "bim.collisions", tr("Finds ducts and pipes that run through walls, floors and beams")),
                MakeSmallButtons(&workspace_, {item("schedulesButton", tr("Schedules"), "bim.schedules", tr("Lists of parts, doors, rooms, materials and types, to change them or save them for Excel")),
                                               item("checkBuildingButton", tr("Check"), "bim.check", tr("Lists faults in the model, and doors and stairs that are too small")),
-                                              item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))})},
+                                              item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))}),
+               MakeSmallButtons(&workspace_, {item("buildingIssuesButton", tr("Issues"), "bim.issues", tr("Notes about parts that have to be changed or decided, also as BCF files for other programs")),
+                                              item("requirementsButton", tr("Requirements"), "bim.requirements", tr("Checks the building with an IDS file, which says what a customer wants to know about its parts"))})},
               true}}),
         DesktopWorkspace::tr("Building"));
 }
@@ -328,7 +330,8 @@ void BuildingController::Run(const std::string& id) {
         {"bim.show", &BuildingController::ShowWhat},       {"bim.collisions", &BuildingController::ShowCollisions},
         {"bim.check", &BuildingController::ShowChecks},    {"bim.schedules", &BuildingController::ShowSchedules},
         {"bim.stress", &BuildingController::CalculateStress}, {"bim.types", &BuildingController::EditTypes},
-        {"bim.drawing", &BuildingController::MakeDrawing}};
+        {"bim.drawing", &BuildingController::MakeDrawing},
+        {"bim.issues", &BuildingController::ShowIssues},   {"bim.requirements", &BuildingController::CheckRequirements}};
     if (const auto command = kCommands.find(id); command != kCommands.end()) {
         (this->*command->second)();
     } else {
@@ -345,7 +348,9 @@ void BuildingController::New() {
 }
 
 void BuildingController::Open() {
-    const QString file = files::OpenFileName(ParameterDialog::HostOr(&workspace_), tr("Open Building"), {}, tr("Buildings and plans (*.ifc *.dxf)"));
+    const auto program = workspace_.DwgProgram();
+    const QString kinds = program.empty() ? tr("Buildings and plans (*.ifc *.dxf)") : tr("Buildings and plans (*.ifc *.dxf *.dwg)");
+    const QString file = files::OpenFileName(ParameterDialog::HostOr(&workspace_), tr("Open Building"), {}, kinds);
     if (file.isEmpty()) {
         return;
     }
@@ -361,7 +366,7 @@ void BuildingController::Open() {
     const std::filesystem::path path(picked.ReadablePath().toStdU16String());
     bim::Result<IfcDocument> read;
     if (!RunInBackground(&workspace_, tr("Open Building"), tr("Reading %1…").arg(ShownFile(file)), QStringLiteral("buildingProgress"),
-                         [&](const std::atomic<bool>&) { read = bim_engines::OpenBuilding(path); })) {
+                         [&](const std::atomic<bool>&) { read = bim_engines::OpenBuilding(path, program); })) {
         return;
     }
     if (!read) {

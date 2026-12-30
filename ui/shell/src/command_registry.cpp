@@ -341,6 +341,8 @@ void CommandRegistry::RegisterDefaults() {
         {"bim.show", "Show Parts of Building", "building-show", "", false, false, InRibbonOnly},
         {"bim.drawing", "Building Drawing", "building-drawing", "", false, false, InRibbonOnly},
         {"bim.collisions", "Collisions", "building-collisions", "", false, false, InRibbonOnly},
+        {"bim.issues", "Issues of Building", "building-issues", "", false, false, InRibbonOnly},
+        {"bim.requirements", "Requirements of Building", "building-requirements", "", false, false, InRibbonOnly},
         {"bim.schedules", "Schedules", "building-schedules", "", false, false, InRibbonOnly},
         {"bim.check", "Check Building", "building-check", "", false, false, InRibbonOnly},
         {"bim.stress", "Stress in Building", "building-stress", "", false, false, InRibbonOnly},

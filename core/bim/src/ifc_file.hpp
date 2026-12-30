@@ -16,5 +16,6 @@ namespace spark3d::bim {
 // What IFC has no place for. The writer puts it into property sets with these names.
 inline constexpr const char* kOwnSet = "SPARK3D_Element";
 inline constexpr const char* kPropertiesSet = "SPARK3D_Properties";
+inline constexpr const char* kOwnMethod = "SPARK3D"; // Of measuring. Such quantities are for other programs only.
 
 } // namespace spark3d::bim

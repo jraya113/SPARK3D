@@ -3,11 +3,13 @@
 #include "spark3d/bim/sheet_composer.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
 #include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/process/dwg_converter.hpp"
 #include "spark3d/process/temporary_folder.hpp"
 #include "svg_pdf.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 
 namespace spark3d::bim_engines {
@@ -55,8 +57,7 @@ public:
         if (extension == ".dwg") {
             const process::TemporaryFolder folder("spark3d_plan_");
             const auto dxf = folder.Path() / "plan.dxf";
-            const auto converted = io::IoPipeline::ConvertDwgToDxfOutOfProcess(file, dxf, converter_);
-            if (!converted) { // Mostly because dwg2dxf is not here: it does not come with SPARK3D.
+            if (const auto problem = process::RunReadDwg(converter_, file, dxf, std::chrono::minutes(2)); !problem.empty()) {
                 return Answer::Failure("This DWG file could not be read. Save the plan as DXF in the program that made it, and open that file.");
             }
             data = io::IoPipeline::ImportDxf(dxf);

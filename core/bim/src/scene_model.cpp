@@ -413,6 +413,15 @@ ColorRgba BimViewerSession::DefaultColorFor(
     }
 }
 
+ColorRgba BimViewerSession::ColorOf(const IfcElement& element) noexcept {
+    if (!element.color) {
+        return DefaultColorFor(element.discipline, element.type, false);
+    }
+    const auto part = [](int value) { return static_cast<float>(value) / 255.0f; };
+    const auto& color = *element.color;
+    return {part(color.red), part(color.green), part(color.blue), part(color.opacity)};
+}
+
 RenderMeshNode NodeOf(const IfcElement& el, const std::vector<Aabb3>& openings, bool hasClash, const Aabb3* section) {
     RenderMeshNode node;
     node.globalId = el.globalId;
@@ -422,7 +431,7 @@ RenderMeshNode NodeOf(const IfcElement& el, const std::vector<Aabb3>& openings, 
     node.levelGlobalId = el.levelGlobalId;
     node.clippedBounds = section ? ClipAabb(el.bounds, *section) : el.bounds;
     node.hasClash = hasClash;
-    node.color = BimViewerSession::DefaultColorFor(el.discipline, el.type, hasClash);
+    node.color = hasClash ? BimViewerSession::DefaultColorFor(el.discipline, el.type, true) : BimViewerSession::ColorOf(el);
     // Revit-style Phase Graphics tinting when not clashing
     if (!hasClash && el.phase == BimPhase::Demolished) {
         node.color = {0.88f, 0.25f, 0.25f, 0.42f};
@@ -430,7 +439,7 @@ RenderMeshNode NodeOf(const IfcElement& el, const std::vector<Aabb3>& openings, 
         node.color = {0.58f, 0.60f, 0.64f, 0.88f};
     }
     const bool isBox = IsPlainBox(el);
-    if (el.type == IfcElementType::Roof) {
+    if (el.type == IfcElementType::Roof && !el.color) {
         if (isBox) {
             node.color.a = 0.35f; // A flat roof is see-through, so that the frame below it stays visible
         } else {

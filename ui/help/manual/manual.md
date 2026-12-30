@@ -5513,9 +5513,9 @@ Starts a building with as many levels as you want, or with an example. A buildin
 
 #### Open Building {#openBuildingButton bim.open icon=open-building}
 
-Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF file. SPARK3D says what it could not read.
+Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF or DWG file. SPARK3D says what it could not read.
 
-Save a DWG plan as DXF first, in the program that made it.
+DWG plans can be read on Windows and Linux. On Android, save the plan as DXF first, in the program that made it.
 
 #### Save Building As {#saveBuildingButton bim.save icon=save-building}
 
@@ -5662,6 +5662,27 @@ Chooses which levels and trades are in the picture, and whether collisions are r
 #### Collisions {#collisionsButton bim.collisions icon=building-collisions}
 
 Lists ducts and pipes that run through walls, floors, beams and other parts. **Lead It Below** lowers the selected one until it is free.
+
+**Make Issue** turns the selected one into an [issue](#buildingIssuesButton).
+
+#### Issues {#buildingIssuesButton bim.issues icon=building-issues}
+
+Lists what has to be changed or decided in the building, and exchanges it with other programs as BCF files.
+
+**New for Selected Parts** writes an issue about the selected parts and keeps the view and a picture of it. Click an issue to select its parts and to see them as its author did.
+
+- **Edit or Comment** changes the title, the status or who is responsible, and adds a comment.
+- **Save BCF** writes all issues for other programs such as Revit, Archicad and Solibri. **Open BCF** takes over the issues and comments of others.
+
+The issues are saved in the document. Your name only stands in them when you type it.
+
+#### Requirements {#requirementsButton bim.requirements icon=building-requirements}
+
+Checks the building with an IDS file and lists the parts that do not fit.
+
+Customers and authorities use such files to say what they want to know about the parts, such as the fire rating of each wall.
+
+Click a requirement to select the parts that do not fit, or open it to see why. **Make Issue** keeps them as an [issue](#buildingIssuesButton). SPARK3D says so when it cannot check a requirement, for example one about classifications.
 
 #### Schedules {#schedulesButton bim.schedules icon=building-schedules}
 
@@ -7770,7 +7791,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 - Turn the free curves of a mesh into exact faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Save a drawing as a DWG file on Android. Save it as DXF there.
-- Open a DWG file. Save it as DXF in the program that made it.
+- Open a DWG file, except as a floor plan in the **Building** tab. Save it as DXF in the program that made it.
 - Keep the pictures and shaded faces of a drawing in a DXF or DWG file.
 - Model the threads of bolts and screws.
 - Simulate how a material breaks, or flows and warping with several bodies.

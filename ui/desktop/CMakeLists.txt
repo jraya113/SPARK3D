@@ -510,6 +510,7 @@ if(TARGET spark3d::bim_engines)
         src/building_record.hpp
         src/building_drawings.cpp
         src/building_results.cpp
+        src/building_issue_panels.cpp
         src/building_schedules.cpp
         src/building_table.hpp
         src/building_shape_fields.hpp

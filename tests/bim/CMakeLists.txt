@@ -60,13 +60,14 @@ include(GoogleTest)
 gtest_discover_tests(spark3d_bim_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::bim_engines)
-    add_executable(spark3d_bim_engines_tests bim_engines_tests.cpp building_drawing_tests.cpp)
+    add_executable(spark3d_bim_engines_tests bim_engines_tests.cpp building_drawing_tests.cpp issue_files_tests.cpp requirements_tests.cpp)
     target_link_libraries(spark3d_bim_engines_tests
         PRIVATE
             spark3d_compile_options
             spark3d::bim_engines
             spark3d::io
             spark3d::kernel
+            spark3d::package
             spark3d::process
             TKernel
             TKTopAlgo
@@ -81,11 +82,9 @@ if(TARGET spark3d::bim_engines)
     else()
         target_link_libraries(spark3d_bim_engines_tests PRIVATE spark3d::simulation)
     endif()
-    if(TARGET spark3d_dwg_program AND SPARK3D_DWG2DXF_EXECUTABLE)
+    if(TARGET spark3d_dwg_program)
         add_dependencies(spark3d_bim_engines_tests spark3d_dwg_program)
-        target_compile_definitions(spark3d_bim_engines_tests PRIVATE
-            SPARK3D_DWG_PROGRAM="$<TARGET_FILE:spark3d_dwg_program>"
-            SPARK3D_DWG2DXF_EXECUTABLE="${SPARK3D_DWG2DXF_EXECUTABLE}")
+        target_compile_definitions(spark3d_bim_engines_tests PRIVATE SPARK3D_DWG_PROGRAM="$<TARGET_FILE:spark3d_dwg_program>")
     endif()
     # vcpkg copies its own DLLs, but doesn't know this one. The copy in tests/ is out of reach from here.
     if(WIN32 AND SPARK3D_LIBSLVS_DLL)

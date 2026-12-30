@@ -356,7 +356,7 @@ std::string ProblemOfForm(IfcElementType type, const PartForm& form) {
     if (hasLine ? IsArea(type) : IsRun(type)) {
         return hasLine ? "This kind of part needs an outline." : "This kind of part needs a line.";
     }
-    const bool canTurn = type == IfcElementType::Stair || type == IfcElementType::Ramp || type == IfcElementType::Railing;
+    const bool canTurn = type == IfcElementType::Stair || type == IfcElementType::Ramp || type == IfcElementType::Railing || type == IfcElementType::Rebar;
     if (hasLine && !canTurn && form.line.size() != 2) {
         return "The line of this part goes from one point to another.";
     }

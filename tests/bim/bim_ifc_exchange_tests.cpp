@@ -189,6 +189,50 @@ TEST(BimIfcExchangeTest, ReadsPropertiesMaterialsAndParts) {
     EXPECT_NEAR(SolidVolume(stair), 2.0, 1e-9);
 }
 
+TEST(BimIfcExchangeTest, KeepsWhatOtherProgramsKnowAboutTheirParts) {
+    const auto read = IfcDocument::ParseIfc4(FileWith(
+        kBoxShape,
+        // The wall is red and has a length in millimeters and a quantity.
+        "#40= IFCSTYLEDITEM(#30,(#41),$);\n#41= IFCSURFACESTYLE('Red',.BOTH.,(#42));\n#42= IFCSURFACESTYLESHADING(#43,0.);\n#43= IFCCOLOURRGB($,1.,0.,0.);\n"
+        "#50= IFCPROPERTYSET('3YvctVUKr0kugbFTf53O9L',$,'Maker',$,(#51,#52));\n#51= IFCPROPERTYSINGLEVALUE('Joint',$,IFCLENGTHMEASURE(12.5),$);\n"
+        "#52= IFCPROPERTYLISTVALUE('Colors',$,(IFCLABEL('Red'),IFCLABEL('Blue')),$);\n"
+        "#53= IFCRELDEFINESBYPROPERTIES('0ZvctVUKr0kugbFTf53O9L',$,$,$,(#20),#50);\n"
+        "#54= IFCELEMENTQUANTITY('1ZvctVUKr0kugbFTf53O9L',$,'Qto_WallBaseQuantities',$,'Counted',(#55));\n#55= IFCQUANTITYLENGTH('Perimeter',$,$,8400.,$);\n"
+        "#56= IFCRELDEFINESBYPROPERTIES('2ZvctVUKr0kugbFTf53O9L',$,$,$,(#20),#54);\n"
+        // A valve in a system
+        "#60= IFCVALVE('3ZvctVUKr0kugbFTf53O9L',$,'Valve',$,$,#14,#16,$,.ISOLATING.);\n#61= IFCRELCONTAINEDINSPATIALSTRUCTURE('0avctVUKr0kugbFTf53O9L',$,$,$,(#60,#70),#7);\n"
+        "#62= IFCDISTRIBUTIONSYSTEM('1avctVUKr0kugbFTf53O9L',$,'Heating',$,$,$,.HEATING.);\n#63= IFCRELASSIGNSTOGROUP('2avctVUKr0kugbFTf53O9L',$,$,$,(#60),$,#62);\n"
+        // A bar of steel, 1 m long and 16 mm thick
+        "#70= IFCREINFORCINGBAR('3avctVUKr0kugbFTf53O9L',$,'Bar',$,$,#14,#71,$,$,16.,$,$,$,$);\n#71= IFCPRODUCTDEFINITIONSHAPE($,$,(#72));\n"
+        "#72= IFCSHAPEREPRESENTATION(#9,'Body','AdvancedSweptSolid',(#73));\n#73= IFCSWEPTDISKSOLID(#74,8.,$,$,$);\n#74= IFCPOLYLINE((#75,#76));\n"
+        "#75= IFCCARTESIANPOINT((0.,0.,0.));\n#76= IFCCARTESIANPOINT((1000.,0.,0.));\n"));
+    ASSERT_TRUE(read.ok) << read.error;
+    const auto text = read.value.SerializeIfc4();
+    ASSERT_TRUE(text.ok);
+    const auto again = IfcDocument::ParseIfc4(text.value);
+    ASSERT_TRUE(again.ok) << again.error;
+    for (const auto* building : {&read.value, &again.value}) {
+        ASSERT_EQ(building->Elements().size(), 3U);
+        const auto wall = building->Elements()[0];
+        EXPECT_EQ(wall.color, (PartColor{255, 0, 0}));
+        EXPECT_EQ(wall.properties.at("Joint"), "0.0125"); // In meters
+        EXPECT_EQ(wall.properties.at("Colors"), "Red, Blue");
+        EXPECT_EQ(wall.properties.at("Perimeter"), "8.4");
+        const auto& homes = building->Homes().at("IFCWALL");
+        EXPECT_EQ(homes.at("Joint"), (PropertyHome{"Maker", "Joint", "IFCLENGTHMEASURE"}));
+        EXPECT_EQ(homes.at("Perimeter"), (PropertyHome{"Qto_WallBaseQuantities", "Perimeter", "IFCQUANTITYLENGTH"}));
+        const auto valve = building->Elements()[1];
+        EXPECT_EQ(valve.ifcClass, "IFCVALVE.ISOLATING");
+        ASSERT_EQ(building->Systems().size(), 1U);
+        EXPECT_EQ(building->Systems()[0].name, "Heating");
+        EXPECT_EQ(building->Systems()[0].kind, "IFCDISTRIBUTIONSYSTEM.HEATING");
+        EXPECT_EQ(valve.systems, std::vector{building->Systems()[0].id});
+        const auto bar = building->Elements()[2];
+        EXPECT_EQ(bar.type, IfcElementType::Rebar);
+        EXPECT_NEAR(SolidVolume(bar), std::numbers::pi * 0.008 * 0.008, 5e-6);
+    }
+}
+
 TEST(BimIfcExchangeTest, DamagedFilesFailWithoutHarm) {
     const std::string good = FileWith(kBoxShape);
     for (std::size_t length = 0; length < good.rfind("ENDSEC;"); length += 7) {
@@ -263,4 +307,29 @@ TEST(BimElementShapeTest, ASectionBoxCutsTheShape) {
             EXPECT_LE(vertex.position.z, 4.0 + 1e-9) << node.globalId;
         }
     }
+}
+
+TEST(BimIfcExchangeTests, CutsTheOpeningsOfOtherProgramsIntoTheirWall) {
+    // The wall is 4 m by 0.2 m by 2.5 m. The window's opening is as thick as the wall, the round one goes deeper.
+    const std::string openings = "#40= IFCOPENINGELEMENT('3YvctVUKr0kugbFTf53O9A',$,$,$,$,#41,#44,$,.OPENING.);\n"
+                                 "#41= IFCLOCALPLACEMENT(#14,#42);\n#42= IFCAXIS2PLACEMENT3D(#43,$,$);\n#43= IFCCARTESIANPOINT((-1000.,0.,900.));\n"
+                                 "#44= IFCPRODUCTDEFINITIONSHAPE($,$,(#45));\n#45= IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#46));\n"
+                                 "#46= IFCEXTRUDEDAREASOLID(#47,$,#11,1200.);\n#47= IFCRECTANGLEPROFILEDEF(.AREA.,$,$,1000.,200.);\n"
+                                 "#48= IFCRELVOIDSELEMENT('4YvctVUKr0kugbFTf53O9A',$,$,$,#20,#40);\n"
+                                 "#50= IFCOPENINGELEMENT('5YvctVUKr0kugbFTf53O9A',$,$,$,$,#51,#54,$,.OPENING.);\n"
+                                 "#51= IFCLOCALPLACEMENT(#14,#52);\n#52= IFCAXIS2PLACEMENT3D(#53,#59,$);\n#53= IFCCARTESIANPOINT((1000.,300.,1500.));\n"
+                                 "#54= IFCPRODUCTDEFINITIONSHAPE($,$,(#55));\n#55= IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#56));\n"
+                                 "#56= IFCEXTRUDEDAREASOLID(#57,$,#11,600.);\n#57= IFCCIRCLEPROFILEDEF(.AREA.,$,$,300.);\n"
+                                 "#58= IFCRELVOIDSELEMENT('6YvctVUKr0kugbFTf53O9A',$,$,$,#20,#50);\n#59= IFCDIRECTION((0.,-1.,0.));\n";
+    const auto whole = OnlyElement(FileWith(kBoxShape));
+    const auto cut = OnlyElement(FileWith(kBoxShape, openings));
+    ExpectSame(cut.bounds, whole.bounds, "the outside stays");
+    const double window = 1.0 * 1.2 * 0.2;
+    const double round = std::numbers::pi * 0.09 * 0.2;
+    EXPECT_NEAR(SolidVolume(cut), 4.0 * 0.2 * 2.5 - window - round, 0.02 * round);
+    // Saved and opened again it is still the same wall.
+    const auto read = IfcDocument::ParseIfc4(FileWith(kBoxShape, openings));
+    const auto saved = read.value.SerializeIfc4();
+    ASSERT_TRUE(saved.ok) << saved.error;
+    EXPECT_NEAR(SolidVolume(OnlyElement(saved.value)), SolidVolume(cut), 1e-6);
 }

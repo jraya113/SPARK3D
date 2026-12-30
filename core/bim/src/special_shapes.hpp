@@ -28,6 +28,9 @@ namespace spark3d::bim {
 /// How many posts and bars, or frames and panes, these would have
 [[nodiscard]] double RailingPieces(const PartForm& form);
 [[nodiscard]] double GlassWallPieces(const PartForm& form);
+/// A round rod or tube along a line in space, with mitered corners. Empty for a line without a length.
+[[nodiscard]] ElementMesh RodShape(const std::vector<Vec3>& line, double radius, double innerRadius, int sides);
+inline constexpr int kBarSides = 6; // Of a reinforcement bar. There can be thousands of them.
 
 struct GlassWall {
     ElementMesh frames;

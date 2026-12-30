@@ -33,6 +33,7 @@ void BuildingController::ShowCollisions() {
     auto* table = AddTable(panel, "collisions", {tr("Part"), tr("Runs through"), tr("Depth")});
     auto* fix = panel.AddButton(QStringLiteral("goAround"), tr("Lead It Below"));
     fix->setToolTip(tr("Lowers the duct or the pipe until it is free"));
+    auto* issue = panel.AddButton(QStringLiteral("collisionIssue"), tr("Make Issue"));
     std::vector<bim::ClashIssue> found;
     const auto list = [&]() {
         table->clear();
@@ -46,6 +47,7 @@ void BuildingController::ShowCollisions() {
         panel.SetMessage({});
         panel.SetHint(found.empty() ? tr("Nothing collides.") : QString());
         fix->setEnabled(!found.empty());
+        issue->setEnabled(!found.empty());
     };
     list();
     connect(table, &QTreeWidget::currentItemChanged, this, [this](const QTreeWidgetItem* row) {
@@ -64,6 +66,17 @@ void BuildingController::ShowCollisions() {
         } else if (Store(std::move(building), tr("Led the part below."))) {
             Refresh();
             list();
+        }
+    });
+    connect(issue, &QPushButton::clicked, &panel, [&]() {
+        const int at = std::max(0, table->indexOfTopLevelItem(table->currentItem()));
+        if (at >= static_cast<int>(found.size())) {
+            return;
+        }
+        const auto& clash = found[static_cast<std::size_t>(at)];
+        const QString title = tr("%1 runs through %2").arg(QString::fromStdString(clash.elementAName), QString::fromStdString(clash.elementBName));
+        if (AddIssue(title, "Clash", tr("%1 mm deep").arg(clash.penetrationDepthMeters * 1000.0, 0, 'f', 0), {clash.elementAGlobalId, clash.elementBGlobalId})) {
+            panel.SetHint(tr("Made an issue. Issues shows them all."));
         }
     });
     panel.OnlyClose();

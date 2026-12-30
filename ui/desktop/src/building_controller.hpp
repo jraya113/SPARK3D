@@ -29,7 +29,12 @@ class ViewportWidget;
 }
 
 namespace spark3d::bim {
+struct BuildingIssue;
 struct Schedule;
+}
+
+namespace spark3d::bim_engines {
+struct RequirementResult;
 }
 
 namespace spark3d::ui::desktop {
@@ -120,6 +125,22 @@ private:
     void ShowChecks();
     void EditTypes(); // Starts with the type of the selected part
     void CalculateStress();
+    // These are in building_issue_panels.cpp.
+    enum class IssueStep { Close, New, Edit };
+    void ShowIssues();
+    /// Shows the list. `current` is the ID of the issue that is chosen in it.
+    [[nodiscard]] IssueStep ListIssues(std::string& current);
+    [[nodiscard]] bool AskIssue(bim::BuildingIssue& issue);
+    void GoToIssue(const bim::BuildingIssue& issue);
+    void OpenIssueFile(ParameterDialog& panel);
+    void SaveIssueFile(ParameterDialog& panel);
+    [[nodiscard]] std::vector<bim::BuildingIssue> Issues() const;
+    bool StoreIssues(const std::vector<bim::BuildingIssue>& issues, const QString& message);
+    /// With what the view shows now
+    [[nodiscard]] bim::BuildingIssue NewIssue(const QString& title, const std::string& kind, std::vector<std::string> parts) const;
+    bool AddIssue(const QString& title, const std::string& kind, const QString& description, std::vector<std::string> parts);
+    void CheckRequirements();
+    void ShowRequirements(const std::vector<bim_engines::RequirementResult>& results);
     // These are in building_schedules.cpp.
     void ShowSchedules();
     void SaveSchedule(const bim::Schedule& list, const QString& name, ParameterDialog& panel);

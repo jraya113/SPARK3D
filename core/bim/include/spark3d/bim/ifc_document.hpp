@@ -3,6 +3,7 @@
 #include "spark3d/bim/bim_types.hpp"
 
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -54,6 +55,15 @@ public:
     /// To change all parts at once. The IDs have to stay.
     [[nodiscard]] std::vector<IfcElement>& EditElements() noexcept { return elements_; }
     [[nodiscard]] std::optional<IfcElement> FindElement(std::string_view globalId) const;
+
+    // --- Systems, and the sets that the properties of the parts come from ---
+    [[nodiscard]] const std::vector<BuildingSystem>& Systems() const noexcept { return systems_; }
+    [[nodiscard]] std::vector<BuildingSystem>& EditSystems() noexcept { return systems_; }
+    /// Such as "steel", by the name of the material. Only materials from other programs have them.
+    [[nodiscard]] const std::map<std::string, std::string>& MaterialCategories() const noexcept { return materialCategories_; }
+    [[nodiscard]] std::map<std::string, std::string>& EditMaterialCategories() noexcept { return materialCategories_; }
+    [[nodiscard]] const PropertyHomes& Homes() const noexcept { return homes_; }
+    [[nodiscard]] PropertyHomes& EditHomes() noexcept { return homes_; }
 
     // --- Filtering & Section Box ---
     [[nodiscard]] std::vector<IfcElement> FilterElements(
@@ -108,6 +118,9 @@ private:
     std::vector<IfcGridLine> grids_;
     std::vector<IfcFamilyType> familyTypes_;
     std::vector<IfcElement> elements_;
+    std::vector<BuildingSystem> systems_;
+    PropertyHomes homes_;
+    std::map<std::string, std::string> materialCategories_;
     std::vector<std::string> importNotes_;
 };
 

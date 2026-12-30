@@ -42,7 +42,7 @@
 - The manual and the About window are in the app.
 - The videos of the examples in the manual are not on the internet yet. On Windows and Linux, a click on one asks for a folder with the videos. On Android, it only shows a message.
 - **Check every G-code program before you cut with it**, first without material. The CAM tab was tested with its own simulator only, not on a real machine.
-- The Building tab's stress and rule checks are first estimates and no proof for a building permit. It can't open DWG plans, so save them as DXF.
+- The Building tab's stress and rule checks are first estimates and no proof for a building permit.
 - New kinds of steps, such as those for 3D printing, and standard parts with cut threads or a chosen material can't be read by older versions.
 - The new vault commands were tried with test vaults only. Make a backup or keep copies of your files before you use them with a vault that matters.
 - The Android app was tried on simulated devices only. CAM isn't offered there, and studies can't be made there.

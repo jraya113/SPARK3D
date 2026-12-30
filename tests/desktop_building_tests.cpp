@@ -6,6 +6,7 @@
 #include "sketch_model_fixture.hpp"
 #include "spark3d/bim/authoring.hpp"
 #include "spark3d/bim/building_edit.hpp"
+#include "spark3d/bim/building_issues.hpp"
 #include "spark3d/bim/building_requests.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/viewport/model_scene.hpp"
@@ -330,6 +331,72 @@ TEST_F(DesktopBuildingTest, ResultsOpenAndTheDuctIsLedBelow) {
         panel.reject();
     });
     EXPECT_EQ(Building().DetectClashes(true, 0.0).size(), 0U) << status;
+}
+
+TEST_F(DesktopBuildingTest, ACollisionBecomesAnIssueForOtherPrograms) {
+    Start(1);
+    ClickAndUse(QStringLiteral("collisionsButton"), [](QDialog& panel) {
+        panel.findChild<QPushButton*>(QStringLiteral("collisionIssue"))->click();
+        panel.reject();
+    });
+    const QString file = folder.filePath(QStringLiteral("issues.bcf"));
+    QString title;
+    ClickAndUse(QStringLiteral("buildingIssuesButton"), [&](QDialog& panel) {
+        auto* table = panel.findChild<QTreeWidget*>(QStringLiteral("issues"));
+        ASSERT_EQ(table->topLevelItemCount(), 1);
+        title = table->topLevelItem(0)->text(0);
+        table->setCurrentItem(table->topLevelItem(0));
+        PickFile(file);
+        panel.findChild<QPushButton*>(QStringLiteral("saveIssues"))->click();
+        panel.findChild<QPushButton*>(QStringLiteral("deleteIssue"))->click();
+        EXPECT_EQ(table->topLevelItemCount(), 0);
+        PickFile(file);
+        panel.findChild<QPushButton*>(QStringLiteral("openIssues"))->click();
+        EXPECT_EQ(table->topLevelItemCount(), 1);
+        panel.reject();
+    });
+    EXPECT_TRUE(title.contains(QStringLiteral("runs through"))) << title.toStdString();
+    EXPECT_EQ(Controller().SelectedParts().size(), 2U);
+    const auto issues = spark3d::bim::ReadIssues(session.Record(spark3d::bim::kIssuesRecord));
+    ASSERT_EQ(issues.size(), 1U);
+    EXPECT_EQ(issues[0].title, title.toStdString());
+    EXPECT_EQ(issues[0].kind, "Clash");
+    EXPECT_EQ(issues[0].author, "SPARK3D"); // Nobody typed a name, and the file needs one.
+}
+
+TEST_F(DesktopBuildingTest, RequirementsNameThePartsThatDoNotFit) {
+    Start(1);
+    const QString path = folder.filePath(QStringLiteral("wishes.ids"));
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("<ids xmlns=\"http://standards.buildingsmart.org/IDS\"><specifications><specification name=\"Walls have a mark\" ifcVersion=\"IFC4\">"
+               "<applicability><entity><name><simpleValue>IFCWALL</simpleValue></name></entity></applicability><requirements><property>"
+               "<propertySet><simpleValue>Pset_WallCommon</simpleValue></propertySet><baseName><simpleValue>Reference</simpleValue></baseName></property>"
+               "</requirements></specification></specifications></ids>");
+    file.close();
+    PickFile(path);
+    int failures = 0;
+    // The panel opens some time after the file was picked.
+    QTimer waiting;
+    QObject::connect(&waiting, &QTimer::timeout, &workspace, [&]() {
+        auto* open = OpenPanel();
+        auto* table = open ? open->findChild<QTreeWidget*>(QStringLiteral("requirements")) : nullptr;
+        if (!table) {
+            return;
+        }
+        waiting.stop();
+        QDialog& panel = *open;
+        ASSERT_EQ(table->topLevelItemCount(), 1);
+        failures = table->topLevelItem(0)->childCount();
+        table->setCurrentItem(table->topLevelItem(0));
+        panel.findChild<QPushButton*>(QStringLiteral("requirementIssue"))->click();
+        panel.reject();
+    });
+    waiting.start(10);
+    Click(QStringLiteral("requirementsButton"));
+    EXPECT_GT(failures, 0);
+    EXPECT_EQ(Controller().SelectedParts().size(), static_cast<std::size_t>(failures));
+    EXPECT_EQ(spark3d::bim::ReadIssues(session.Record(spark3d::bim::kIssuesRecord)).size(), 1U);
 }
 
 TEST_F(DesktopBuildingTest, HintsAreNotShownAsErrors) {

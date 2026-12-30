@@ -106,7 +106,7 @@ TEST(BimEngines, ReadsTheWallsOfADxfPlan) {
     EXPECT_EQ(WallsOf(read).size(), 4U);
 }
 
-#if defined(SPARK3D_DWG_PROGRAM) && defined(SPARK3D_DWG2DXF_EXECUTABLE)
+#ifdef SPARK3D_DWG_PROGRAM
 TEST(BimEngines, ReadsTheWallsOfADwgPlan) {
     const spark3d::process::TemporaryFolder folder("spark3d_bim_test_");
     // Two lines 24 cm apart, in millimeters
@@ -117,7 +117,7 @@ TEST(BimEngines, ReadsTheWallsOfADwgPlan) {
     ASSERT_EQ(spark3d::process::RunDxf2Dwg(SPARK3D_DWG_PROGRAM, folder.Path() / "a.dxf", folder.Path() / "a.dwg", std::chrono::minutes(1)), "");
 
     IfcDocument read;
-    const auto added = engines::MakeCadBridge(SPARK3D_DWG2DXF_EXECUTABLE)->ImportDwgOrDxf(read, folder.Path() / "a.dwg");
+    const auto added = engines::MakeCadBridge(SPARK3D_DWG_PROGRAM)->ImportDwgOrDxf(read, folder.Path() / "a.dwg");
     ASSERT_TRUE(added) << added.error;
     const auto walls = WallsOf(read);
     ASSERT_EQ(walls.size(), 1U);
