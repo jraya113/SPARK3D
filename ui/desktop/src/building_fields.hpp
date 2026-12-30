@@ -59,7 +59,7 @@ struct PlaceFields {
     ValueBox* y;
 };
 
-/// Whether the top of a wall has a height of its own or follows a level. Comes after the field "height" of the panel.
+/// Whether the top of a wall has a height of its own, follows a level or goes up to a sloped roof. Comes after the field "height" of the panel.
 class TopFields {
 public:
     TopFields(ParameterDialog& panel, const bim::IfcDocument& building, const bim::IfcElement& old);
@@ -68,6 +68,7 @@ public:
 
 private:
     std::vector<bim::IfcLevel> levels_;
+    std::vector<std::string> roofs_;
     QComboBox* upTo_ = nullptr;
     ValueBox* gap_ = nullptr;
 };

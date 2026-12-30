@@ -4,11 +4,13 @@ find_package(unofficial-libharu CONFIG REQUIRED)
 add_library(spark3d_bim_engines STATIC
     include/spark3d/bim_engines/bim_engines.hpp
     include/spark3d/bim_engines/building_files.hpp
+    include/spark3d/bim_engines/part_shapes.hpp
     src/brep_bridge.cpp
     src/building_files.cpp
     src/cad_bridge.cpp
     src/exact_shapes.cpp
     src/exact_shapes.hpp
+    src/part_shapes.cpp
     src/plan_reader.cpp
     src/plan_reader.hpp
     src/svg_pdf.cpp
@@ -26,6 +28,7 @@ target_link_libraries(spark3d_bim_engines
         spark3d_compile_options
         spark3d::bim
     PRIVATE
+        spark3d::document
         spark3d::io
         spark3d::kernel
         spark3d::process

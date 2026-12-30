@@ -31,6 +31,8 @@ Result<std::string> AddSlopedRoof(IfcDocument& building, const std::string& id, 
 Result<int> AttachWalls(IfcDocument& building, const std::string& roof, const std::vector<std::string>& walls = {});
 /// They get their own height back.
 void DetachWalls(IfcDocument& building, const std::vector<std::string>& walls);
+/// The ID of the roof that a wall goes up to, or nothing
+[[nodiscard]] std::string RoofOver(const IfcElement& wall);
 
 /// `below` is how far its lower side is above the level.
 Result<std::string> AddCeiling(IfcDocument& building, const std::string& id, const std::string& name, const std::string& level, std::vector<std::vector<Vec3>> outline, double below,

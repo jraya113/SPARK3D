@@ -8,6 +8,7 @@
 #include "spark3d/bim/authoring.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/roofs.hpp"
 #include "spark3d/bim/rooms.hpp"
 
 #include <QComboBox>
@@ -159,7 +160,7 @@ bool BuildingForms::AskOpening(IfcDocument& building, std::string& id) {
 bool BuildingForms::AskFloor(IfcDocument& building, const std::string& level, std::string& id) {
     ParameterDialog panel(Tr("Floor, Roof or Room"), host_.window);
     Prepare(panel);
-    auto* kind = panel.AddChoice(QStringLiteral("kind"), Tr("Kind:"), {Tr("Floor"), Tr("Flat roof"), Tr("Room"), Tr("Room between walls")});
+    auto* kind = panel.AddChoice(QStringLiteral("kind"), Tr("Kind:"), {Tr("Floor"), Tr("Flat roof"), Tr("Room"), Tr("Room between walls"), Tr("Ceiling")});
     const LevelChoice on(panel, "level", Tr("Level:"), building, level);
     QStringList names;
     std::vector<const Sketch*> sketches;
@@ -178,14 +179,18 @@ bool BuildingForms::AskFloor(IfcDocument& building, const std::string& level, st
     types.SetKind(IfcElementType::Slab);
     auto* thickness = panel.AddLength(QStringLiteral("thickness"), Tr("Thickness:"), 250.0, 11.0, 10000.0);
     auto* height = panel.AddLength(QStringLiteral("height"), Tr("Height of the room:"), 2700.0, 100.0, 100000.0);
+    auto* below = panel.AddLength(QStringLiteral("below"), Tr("Lower side above the floor:"), 2500.0, 0.0, 100000.0);
     auto* material = AddMaterial(panel, QStringLiteral("material"), Tr("Material:"), Tr("Concrete"));
+    static constexpr IfcElementType kKinds[] = {IfcElementType::Slab, IfcElementType::Roof, IfcElementType::Space, IfcElementType::Space, IfcElementType::Ceiling};
+    const auto typeNow = [&]() { return kKinds[static_cast<std::size_t>(std::clamp(kind->currentIndex(), 0, 4))]; };
     const auto show = [&]() {
-        const bool isRoom = kind->currentIndex() >= 2;
+        const bool isRoom = typeNow() == IfcElementType::Space;
         const bool isInWalls = kind->currentIndex() == 3; // A single place says which walls.
         clicks.SetKind(isInWalls ? BuildingClicks::Kind::Points : BuildingClicks::Kind::Outlines);
         panel.SetShown(thickness, !isRoom && !types.IsChosen());
         panel.SetShown(material, !isRoom && !types.IsChosen());
         panel.SetShown(height, isRoom);
+        panel.SetShown(below, typeNow() == IfcElementType::Ceiling);
         panel.SetShown(next, way.IsClicked() && !isInWalls);
         from.SetShown(panel, way.IsTyped() || (isInWalls && !way.IsClicked()));
         to.SetShown(panel, way.IsTyped() && !isInWalls);
@@ -193,13 +198,16 @@ bool BuildingForms::AskFloor(IfcDocument& building, const std::string& level, st
         panel.SetLabel(from.y, isInWalls ? Tr("Place in the room Y:") : Tr("From Y:"));
     };
     QObject::connect(types.Box(), &QComboBox::currentIndexChanged, &panel, show);
-    QObject::connect(kind, &QComboBox::currentIndexChanged, &panel, [&](int index) {
-        types.SetKind(index == 0 ? IfcElementType::Slab : index == 1 ? IfcElementType::Roof : IfcElementType::Space);
+    QObject::connect(kind, &QComboBox::currentIndexChanged, &panel, [&]() {
+        const bool isCeiling = typeNow() == IfcElementType::Ceiling;
+        thickness->setValue(isCeiling ? 25.0 : 250.0);
+        material->setText(isCeiling ? Tr("Gypsum board") : Tr("Concrete"));
+        types.SetKind(typeNow());
         show();
     });
     way.OnChoice(panel, show);
     const auto make = [&](IfcDocument& made) {
-        const auto type = kind->currentIndex() == 0 ? IfcElementType::Slab : kind->currentIndex() == 1 ? IfcElementType::Roof : IfcElementType::Space;
+        const auto type = typeNow();
         if (kind->currentIndex() == 3) {
             auto last = NothingClicked();
             for (const auto& place : way.IsClicked() ? clicks.Points() : std::vector{from.At()}) {
@@ -217,6 +225,9 @@ bool BuildingForms::AskFloor(IfcDocument& building, const std::string& level, st
         if (!way.IsTyped()) {
             const bool isRoom = type == IfcElementType::Space;
             const auto outline = way.IsClicked() ? clicks.Lines() : sketches[static_cast<std::size_t>(way.Sketch())]->outline;
+            if (type == IfcElementType::Ceiling && !outline.empty()) {
+                return bim::AddCeiling(made, part, name, on.Id(), outline, Meters(below), thick, of);
+            }
             return outline.empty() ? NothingClicked()
                                    : BimAuthoring::AddOutline(made, part, name, on.Id(), type, outline, isRoom ? Meters(height) : thick, isRoom ? std::string() : of);
         }
@@ -231,6 +242,9 @@ bool BuildingForms::AskFloor(IfcDocument& building, const std::string& level, st
         }
         if (type == IfcElementType::Roof) {
             return BimAuthoring::AddRoof(made, part, name, on.Id(), minX, minY, maxX, maxY, thick, of);
+        }
+        if (type == IfcElementType::Ceiling) {
+            return bim::AddCeiling(made, part, name, on.Id(), {{{minX, minY, 0.0}, {maxX, minY, 0.0}, {maxX, maxY, 0.0}, {minX, maxY, 0.0}}}, Meters(below), thick, of);
         }
         return BimAuthoring::AddRoomSpace(made, part, name, on.Id(), minX, minY, maxX, maxY, Meters(height));
     };
@@ -350,24 +364,6 @@ bool BuildingForms::AskBeam(IfcDocument& building, const std::string& level, std
         return type.Apply(made, ids, last);
     };
     return Run(panel, building, id, make, &clicks, plan);
-}
-
-bool BuildingForms::AskStair(IfcDocument& building, const std::string& level, std::string& id) {
-    ParameterDialog panel(Tr("Stair"), host_.window);
-    Prepare(panel);
-    const LevelChoice on(panel, "level", Tr("From level:"), building, level);
-    LevelChoice up(panel, "topLevel", Tr("Up to level:"), building, level);
-    on.Box()->setCurrentIndex(std::max(0, std::min(on.Box()->currentIndex(), on.Box()->count() - 2))); // Nothing goes up from the last one.
-    up.Select(on.Box()->currentIndex() + 1);
-    const PlaceFields at(panel, QStringLiteral("at"), Tr("Corner X:"), Tr("Corner Y:"), {});
-    auto* width = panel.AddLength(QStringLiteral("width"), Tr("Width:"), 1200.0, 300.0, 20000.0);
-    auto* run = panel.AddLength(QStringLiteral("run"), Tr("Length seen from above:"), 4760.0, 300.0, 100000.0);
-    auto* steps = panel.AddCount(QStringLiteral("steps"), Tr("Steps:"), 17, 2, 200);
-    auto* material = AddMaterial(panel, QStringLiteral("material"), Tr("Material:"), Tr("Concrete"));
-    return Run(panel, building, id, [&](IfcDocument& made) {
-        return BimAuthoring::AddStair(made, bim::NewPartId(made, IfcElementType::Stair), bim::NewPartName(made, IfcElementType::Stair), on.Id(), up.Id(), at.At().x, at.At().y,
-                                      Meters(width), Meters(run), steps->value(), TextOf(material));
-    });
 }
 
 bool BuildingForms::AskDuct(IfcDocument& building, const std::string& level, std::string& id) {

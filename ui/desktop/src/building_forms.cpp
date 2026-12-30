@@ -7,6 +7,7 @@
 #include "spark3d/bim/bim_constraints.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/roofs.hpp"
 #include "spark3d/bim/scene_model.hpp"
 
 #include <QComboBox>
@@ -36,13 +37,21 @@ TopFields::TopFields(ParameterDialog& panel, const IfcDocument& building, const 
             gap = level.elevationMeters - old.bounds.max.z;
         }
     }
+    const std::string under = bim::RoofOver(old);
+    for (const auto& part : building.Elements()) {
+        if (part.type == bim::IfcElementType::Roof && part.form && !part.form->slopes.empty()) {
+            roofs_.push_back(part.globalId);
+            names << QString::fromStdString(part.name);
+            at = part.globalId == under ? static_cast<int>(names.size()) - 1 : at;
+        }
+    }
     upTo_ = panel.AddChoice(QStringLiteral("upTo"), BuildingForms::Tr("Up to:"), names);
     upTo_->setCurrentIndex(at);
     gap_ = panel.AddLength(QStringLiteral("gap"), BuildingForms::Tr("Below that level:"), gap * kMm, -kFar, kFar);
     auto* height = panel.findChild<ValueBox*>(QStringLiteral("height"));
-    const auto show = [&panel, height, upTo = upTo_, gapBox = gap_]() {
+    const auto show = [&panel, height, upTo = upTo_, gapBox = gap_, levels = static_cast<int>(levels_.size())]() {
         panel.SetShown(height, upTo->currentIndex() == 0);
-        panel.SetShown(gapBox, upTo->currentIndex() > 0);
+        panel.SetShown(gapBox, upTo->currentIndex() > 0 && upTo->currentIndex() <= levels);
     };
     QObject::connect(upTo_, &QComboBox::currentIndexChanged, &panel, show);
     show();
@@ -50,10 +59,21 @@ TopFields::TopFields(ParameterDialog& panel, const IfcDocument& building, const 
 
 Made TopFields::Apply(IfcDocument& made, const std::string& id) const {
     const int chosen = upTo_->currentIndex();
+    const bool isUnderRoof = chosen > static_cast<int>(levels_.size());
     auto part = *made.FindElement(id);
-    if (chosen <= 0) {
+    if (chosen <= 0 || isUnderRoof) {
         bim::TieTop(part, {});
         made.UpdateElement(part);
+    }
+    if (isUnderRoof) {
+        const auto done = bim::AttachWalls(made, roofs_[static_cast<std::size_t>(chosen - 1) - levels_.size()], {id});
+        return done ? Made::Success(id) : Made::Failure(done.error);
+    }
+    if (!bim::RoofOver(part).empty()) {
+        bim::DetachWalls(made, {id});
+        part = *made.FindElement(id);
+    }
+    if (chosen <= 0) {
         return Made::Success(id);
     }
     const auto& level = levels_[static_cast<std::size_t>(chosen - 1)];

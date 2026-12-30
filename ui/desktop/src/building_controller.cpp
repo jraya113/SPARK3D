@@ -83,11 +83,16 @@ void BuildingController::BuildTab() {
              {tr("Parts"),
               {large("buildingWallButton", tr("Wall"), "bim.wall", tr("Adds a wall between two points, or walls along the lines of a sketch")),
                large("openingButton", tr("Door or\nWindow"), "bim.opening", tr("Puts a door or a window into a wall")),
-               large("floorButton", tr("Floor, Roof\nor Room"), "bim.floor", tr("Adds a floor, a flat roof or a room, as a rectangle or with the outline of a sketch")),
+               large("floorButton", tr("Floor, Roof\nor Room"), "bim.floor", tr("Adds a floor, a flat roof, a ceiling or a room, as a rectangle or with the outline of a sketch")),
+               large("slopedRoofButton", tr("Sloped\nRoof"), "bim.roof", tr("Adds a hip, gable or shed roof over the walls of a level or over an outline")),
                MakeSmallButtons(&workspace_, {item("columnButton", tr("Columns"), "bim.column", tr("Adds columns or footings, one or a grid of them")),
                                               item("buildingBeamButton", tr("Beam"), "bim.beam", tr("Adds a beam between two points")),
-                                              item("stairButton", tr("Stair"), "bim.stair", tr("Adds a straight stair between two levels"))}),
+                                              item("stairButton", tr("Stair"), "bim.stair", tr("Adds a stair between two levels, straight or with a landing"))}),
+               MakeSmallButtons(&workspace_, {item("rampButton", tr("Ramp"), "bim.ramp", tr("Adds a ramp along a line")),
+                                              item("railingButton", tr("Railing"), "bim.railing", tr("Adds a railing along a line or on both sides of a stair")),
+                                              item("glassWallButton", tr("Glass Wall"), "bim.glasswall", tr("Adds a wall of glass panes in frames"))}),
                large("ductButton", tr("Duct or\nPipe"), "bim.duct", tr("Adds a duct or a pipe between two points")),
+               large("placedPartButton", tr("Place\nPart"), "bim.part", tr("Puts a part from a SPARK3D file or a STEP file into the building")),
                large("buildingTypesButton", tr("Types"), "bim.types", tr("Layers and sizes that many walls, floors, doors or other parts have in common"))}},
              {tr("Change"),
               {large("moveBuildingPartButton", tr("Move or\nTurn"), "bim.move", tr("Moves or turns the selected parts. They can also be dragged in the view")),
@@ -247,6 +252,7 @@ bool BuildingController::Store(IfcDocument building, const QString& message) {
 
 BuildingForms BuildingController::Forms() {
     BuildingForms::Host host{&workspace_, workspace_.FormulaEvaluator()};
+    host.refuse = [this](const QString& reason) { workspace_.Refuse(reason); };
     if (workspace_.viewport_) {
         host.view = workspace_.viewport_;
         host.show = [this](const IfcDocument* trial) {
@@ -395,7 +401,10 @@ void BuildingController::Add(const std::string& command) {
     using Ask = bool (BuildingForms::*)(IfcDocument&, const std::string&, std::string&);
     static const std::map<std::string, Ask> kParts{{"bim.wall", &BuildingForms::AskWall},   {"bim.floor", &BuildingForms::AskFloor},
                                                    {"bim.column", &BuildingForms::AskColumn}, {"bim.beam", &BuildingForms::AskBeam},
-                                                   {"bim.stair", &BuildingForms::AskStair}, {"bim.duct", &BuildingForms::AskDuct}};
+                                                   {"bim.stair", &BuildingForms::AskStair}, {"bim.duct", &BuildingForms::AskDuct},
+                                                   {"bim.roof", &BuildingForms::AskRoof},   {"bim.ramp", &BuildingForms::AskRamp},
+                                                   {"bim.railing", &BuildingForms::AskRailing}, {"bim.glasswall", &BuildingForms::AskGlassWall},
+                                                   {"bim.part", &BuildingForms::AskPlacedPart}};
     auto building = *record_.Building();
     auto forms = Forms();
     std::string id;

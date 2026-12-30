@@ -3,6 +3,7 @@
 
 #include "building_clicks.hpp"
 #include "building_fields.hpp"
+#include "building_shape_fields.hpp"
 #include "building_type_fields.hpp"
 #include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/building_edit.hpp"
@@ -110,6 +111,9 @@ Change SizeFields(ParameterDialog& panel, const IfcDocument& building, const bim
         if (const auto place = bim::PlaceIn(*wall, part)) {
             return OpeningFields(panel, part.globalId, *place);
         }
+    }
+    if (auto special = SpecialFields(panel, building, part)) {
+        return special;
     }
     const bool isRun = part.type == IfcElementType::Wall || part.type == IfcElementType::Beam || part.type == IfcElementType::Duct || part.type == IfcElementType::Pipe;
     const auto form = isRun ? bim::FormOf(part) : std::nullopt;

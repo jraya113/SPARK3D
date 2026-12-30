@@ -5553,9 +5553,19 @@ Cuts an opening into a wall and puts a door or a window into it, where you click
 
 #### Floor, Roof or Room {#floorButton bim.floor icon=building-floor}
 
-Adds a floor, a flat roof or a room: a rectangle between two corners, an outline with any number of corners, or the outline of a sketch. A closed outline inside another one becomes a hole. Rooms are not solid. They are used for the list of rooms and for checks.
+Adds a floor, a flat roof, a ceiling or a room: a rectangle between two corners, an outline with any number of corners, or the outline of a sketch. A closed outline inside another one becomes a hole. Rooms are not solid. They are used for the list of rooms and for checks.
 
 **Room between walls** needs only one click inside the room. It finds the walls around that place and follows them when they move. [Check](#checkBuildingButton) lists rooms whose walls leave a gap.
+
+A **ceiling** hangs at a height above the floor of its level.
+
+#### Sloped Roof {#slopedRoofButton bim.roof icon=building-roof}
+
+Adds a roof over the outer edge of the walls on a level, over the outline of a sketch, or over corners that you click. The outline can have any number of corners.
+
+- **Hip roof** slopes on all sides. **Gable roof** leaves the short ends upright. **Shed roof** rises from its longest side.
+- **Overhang** is how far the roof reaches past the outline.
+- **The walls go up to the roof** lets the walls below end at the underside of the roof, also under a gable. A single wall can be tied to a roof, or freed again, with **Up to** in [Edit Part](#editBuildingPartButton).
 
 #### Columns {#columnButton bim.column icon=building-column}
 
@@ -5567,11 +5577,29 @@ Adds a beam between two points.
 
 #### Stair {#stairButton bim.stair icon=building-stair}
 
-Adds a straight stair from one level to another.
+Adds a stair from one level to another: straight, with a quarter turn, or with a half turn. Stairs that turn have a landing. In the view, the first click is the middle of the first step, and the second one says which way the stair goes. The number of steps follows the height, and you can change it.
+
+**Railings on both sides** adds railings that follow the stair when it changes.
+
+#### Ramp {#rampButton bim.ramp icon=building-ramp}
+
+Adds a ramp along a line, with its width and its rise. [Check](#checkBuildingButton) lists ramps that are too steep.
+
+#### Railing {#railingButton bim.railing icon=building-railing}
+
+Adds a railing along a line, or on both sides of a stair. You choose its height, the distance of the posts, and the distance of the bars.
+
+#### Glass Wall {#glassWallButton bim.glasswall icon=building-glass-wall}
+
+Adds a wall of glass panes in frames. You give the largest size of a pane, and SPARK3D divides the wall evenly. Rooms end at glass walls as at other walls.
 
 #### Duct or Pipe {#ductButton bim.duct icon=building-duct}
 
 Adds a duct or a pipe between two points at a height above the level.
+
+#### Place Part {#placedPartButton bim.part icon=building-place-part}
+
+Puts a part from a SPARK3D file or a STEP file into the building, for example a railing or a special column that you designed. Choose what kind of building part it is, click its places, and turn it by an angle. The building keeps the shape. When you change the file later, place the part again.
 
 #### Types {#buildingTypesButton bim.types icon=building-types}
 

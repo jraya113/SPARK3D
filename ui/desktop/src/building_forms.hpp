@@ -42,6 +42,7 @@ public:
         viewport::ViewportWidget* view = nullptr; // Where places can be clicked. May be null
         /// Draws a building that is only tried out, or with null the real one again
         std::function<void(const bim::IfcDocument*)> show{};
+        std::function<void(const QString& reason)> refuse{};
     };
 
     explicit BuildingForms(Host host) : host_(std::move(host)) {}
@@ -59,8 +60,15 @@ public:
     bool AskFloor(bim::IfcDocument& building, const std::string& level, std::string& id);
     bool AskColumn(bim::IfcDocument& building, const std::string& level, std::string& id);
     bool AskBeam(bim::IfcDocument& building, const std::string& level, std::string& id);
-    bool AskStair(bim::IfcDocument& building, const std::string& level, std::string& id);
     bool AskDuct(bim::IfcDocument& building, const std::string& level, std::string& id);
+    // These are in building_shape_forms.cpp.
+    bool AskRoof(bim::IfcDocument& building, const std::string& level, std::string& id);
+    bool AskStair(bim::IfcDocument& building, const std::string& level, std::string& id);
+    bool AskRamp(bim::IfcDocument& building, const std::string& level, std::string& id);
+    bool AskRailing(bim::IfcDocument& building, const std::string& level, std::string& id);
+    bool AskGlassWall(bim::IfcDocument& building, const std::string& level, std::string& id);
+    /// Asks for a file with a part first. In building_placed_part.cpp.
+    bool AskPlacedPart(bim::IfcDocument& building, const std::string& level, std::string& id);
     /// Adds a type or changes one, with all its parts. An empty `typeId` starts with a new one. In building_type_forms.cpp.
     bool AskTypes(bim::IfcDocument& building, const std::string& typeId);
     // These are in building_change_forms.cpp.

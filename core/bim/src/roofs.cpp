@@ -237,6 +237,11 @@ void DetachWalls(IfcDocument& building, const std::vector<std::string>& walls) {
     UpdateShapes(building);
 }
 
+std::string RoofOver(const IfcElement& wall) {
+    const auto known = wall.properties.find(kTopRoof);
+    return known == wall.properties.end() ? std::string() : known->second;
+}
+
 Result<std::string> AddCeiling(IfcDocument& building, const std::string& id, const std::string& name, const std::string& level, std::vector<std::vector<Vec3>> outline, double below,
                                double thickness, const std::string& material) {
     const auto base = building.FindLevel(level);

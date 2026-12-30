@@ -502,10 +502,13 @@ if(TARGET spark3d::bim_engines)
         src/building_type_fields.hpp
         src/building_type_forms.cpp
         src/building_picture.cpp
+        src/building_placed_part.cpp
         src/building_picture.hpp
         src/building_record.cpp
         src/building_record.hpp
         src/building_results.cpp
+        src/building_shape_fields.hpp
+        src/building_shape_forms.cpp
         src/building_tools.cpp
         src/building_view.cpp
         src/building_way_fields.hpp

@@ -2,11 +2,13 @@
 #include "spark3d/bim/authoring.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/dxf_exporter.hpp"
+#include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/sheet_composer.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
+#include "spark3d/bim_engines/part_shapes.hpp"
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/process/dwg_converter.hpp"
@@ -286,6 +288,23 @@ TEST(BimEngines, SaysWhyABuildingCannotBeCalculated) {
         GTEST_SKIP() << "This build has no solver";
     }
     EXPECT_FALSE(bridge->RunStatic3DAnalysis(SmallPlan(), 10.0, 1.0)); // Walls that carry nothing
+}
+
+TEST(BimEnginesTest, APartFromAFileKeepsItsShapeInMeters) {
+    const spark3d::process::TemporaryFolder folder("spark3d_part");
+    const auto file = folder.Path() / "post.step";
+    const auto shape = spark3d::kernel::KernelAdapter::MakeBox(100.0, 200.0, 1000.0);
+    ASSERT_TRUE(shape) << shape.error;
+    spark3d::io::AssemblyDocument parts;
+    parts.roots.push_back({"Post", shape.value});
+    ASSERT_TRUE(spark3d::io::IoPipeline::ExportStep(parts, file));
+    const auto read = engines::PartShapeFrom(file);
+    ASSERT_TRUE(read) << read.error;
+    IfcElement part;
+    SetShape(part, read.value);
+    EXPECT_NEAR(SolidVolume(part), 0.02, 1e-6);
+    EXPECT_NEAR(part.bounds.SizeZ(), 1.0, 1e-6);
+    EXPECT_FALSE(engines::PartShapeFrom(folder.Path() / "missing.step"));
 }
 
 } // namespace
