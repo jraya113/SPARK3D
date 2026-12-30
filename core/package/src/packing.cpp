@@ -1,5 +1,9 @@
 #include "packing.hpp"
 
+#include "spark3d/package/package.hpp"
+#include "spark3d/package/sha256.hpp"
+#include "zip_directory.hpp"
+
 #include <zlib.h>
 
 #include <algorithm>
@@ -11,6 +15,8 @@ namespace {
 
 /// Faster than the usual 6, for almost the same size
 constexpr int kLevel = 5;
+/// Deflate cannot pack anything tighter, so a larger claim is a lie that would fill the memory.
+constexpr std::size_t kBestRatio = 1032;
 constexpr std::size_t kStep = std::size_t{1} << 30; // zlib counts in 32 bits.
 
 } // namespace
@@ -72,6 +78,22 @@ std::optional<std::string> Inflate(std::string_view packed, std::size_t size) {
     }
     inflateEnd(&stream);
     return state == Z_STREAM_END && written == size ? std::optional(std::move(out)) : std::nullopt;
+}
+
+std::optional<std::string> Unpack(const PackedEntry& entry) {
+    return Unpack(entry, entry.packed);
+}
+
+std::optional<std::string> Unpack(const PackedEntry& entry, std::string_view packed) {
+    std::optional<std::string> data;
+    if (entry.method == kStored && packed.size() == entry.size) {
+        data = std::string(packed);
+    } else if (entry.method == kDeflated && entry.size / kBestRatio <= packed.size()) {
+        data = Inflate(packed, static_cast<std::size_t>(entry.size));
+    }
+    const bool isGood = data && Crc(*data) == entry.crc && !(entry.name.ends_with(".json") && IsTooDeep(*data)) &&
+                        (entry.sha256.empty() || Sha256(*data) == entry.sha256);
+    return isGood ? std::move(data) : std::nullopt;
 }
 
 } // namespace spark3d::package

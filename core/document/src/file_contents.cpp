@@ -51,10 +51,12 @@ void DropUnusedCopies(Container& container) {
         if (std::none_of(names.begin(), names.end(), [&](const auto& name) { return name.starts_with(start); })) {
             continue;
         }
-        const auto text = container.Read(document.inside, package::kDocumentEntry).value_or(std::string());
+        const json content = json::parse(container.Read(document.inside, package::kDocumentEntry).value_or(std::string()), nullptr, false);
+        if (!content.is_object()) {
+            continue; // Nobody knows what a damaged document needs.
+        }
         std::set<std::string> used;
-        const json content = json::parse(text, nullptr, false);
-        for (const auto& feature : content.is_object() ? content.value("features", json::array()) : json::array()) {
+        for (const auto& feature : content.value("features", json::array())) {
             const auto mark = feature.is_object() ? feature.find(kContent) : feature.end();
             if (mark != feature.end() && mark->is_string()) {
                 used.insert(CopyEntry(mark->get<std::string>()));

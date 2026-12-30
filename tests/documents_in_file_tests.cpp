@@ -129,6 +129,65 @@ TEST_F(DocumentsInFileTest, ADocumentCannotGoIntoAFileThatIsNotThereOrDamaged) {
     EXPECT_FALSE(problem.empty());
 }
 
+TEST_F(DocumentsInFileTest, SavingRefusesWhenOtherDocumentsWouldBeLost) {
+    MakePump();
+    std::string damaged = Bytes(file);
+    const std::string name = "drawings/Shaft/drawing.json";
+    std::size_t at = damaged.find(name); // First in the manifest, then behind its header
+    while (at != std::string::npos && damaged.compare(at - 30, 4, "PK\3\4") != 0) {
+        at = damaged.find(name, at + 1);
+    }
+    ASSERT_NE(at, std::string::npos);
+    damaged[at - 30] = 'X';
+    const std::string cut = damaged.substr(0, damaged.size() / 2);
+    for (const auto& bytes : {damaged, cut}) {
+        std::ofstream(file, std::ios::binary) << bytes;
+        EXPECT_NE(SaveAt(file, Kind::Assembly, Part("changed")).find("stays as it was"), std::string::npos);
+        EXPECT_NE(SaveAt(shaft, Kind::Part, Part("changed")), "");
+        EXPECT_EQ(Bytes(file), bytes);
+    }
+    // Only a file of another kind can be replaced.
+    std::ofstream(file, std::ios::binary) << "{}";
+    EXPECT_EQ(SaveAt(file, Kind::Assembly, Part("pump")), "");
+    EXPECT_EQ(DocumentsIn(file).size(), 1U);
+}
+
+TEST_F(DocumentsInFileTest, AFalseSizeIsDamage) {
+    auto released = PackListed({"released.json", R"({"revision":"A","content":"x"})", 1});
+    const auto main = PackListed(Part("pump").front());
+    ASSERT_TRUE(released && main);
+    for (const int method : {0, 8}) {
+        released->method = method;
+        released->size = std::uint64_t{1} << 40;
+        const auto bytes = WriteContainer(Kind::Part, std::vector{*main, *released});
+        ASSERT_TRUE(bytes);
+        std::ofstream(file, std::ios::binary) << *bytes;
+        std::string problem;
+        const auto container = Container::Load(file, problem);
+        ASSERT_TRUE(container) << problem;
+        EXPECT_FALSE(container->Read({}, "released.json"));
+        EXPECT_TRUE(container->Read({}, "document.json"));
+        EXPECT_EQ(SaveAt(file, Kind::Part, Part("pump")), "");
+    }
+}
+
+TEST_F(DocumentsInFileTest, TextThatIsTooDeepIsDamageForBothReaders) {
+    MakePump();
+    const std::string deep = "{\"features\":" + std::string(200'000, '[') + std::string(200'000, ']') + "}";
+    std::string problem;
+    auto container = Container::Load(file, problem);
+    ASSERT_TRUE(container) << problem;
+    ASSERT_TRUE(container->Put("parts/Shaft", Kind::Part, {{"document.json", deep, 3}}));
+    EXPECT_FALSE(container->Read("parts/Shaft", "document.json"));
+    ASSERT_EQ(container->Save(file), "");
+    const auto reader = OpenAt(shaft);
+    ASSERT_TRUE(reader);
+    EXPECT_FALSE(reader->Read("document.json"));
+    // It goes along unchanged when another document is saved.
+    EXPECT_EQ(SaveAt(file, Kind::Assembly, Part("changed")), "");
+    EXPECT_EQ(DocumentsIn(file).size(), 3U);
+}
+
 TEST_F(DocumentsInFileTest, NewDocumentsGetFreeNames) {
     MakePump();
     std::string problem;
