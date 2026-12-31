@@ -318,6 +318,8 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Shell on more bodies**: Shell also works where an open face has an inside corner, runs smoothly into the next one or ends in a point, and checks that the walls are as thick as you asked. Otherwise it says why it can't: the wall is too thick, the walls would fall into loose pieces, or it takes too long.
+- **Fillets and chamfers that are too large**: Some of them damaged the body without a message, for example by filling a hole. They are refused now. Edges that are divided into pieces can be rounded.
 - **Check of the files in a vault**: It reads every file again even when the clock of the computer was set back since the last check. Before, it could skip files and miss damage.
 - **Empty documents on tablets**: The grid shows at once after New Building, and in a new part after a building.
 - **Find Features on more parts**: Gears with rounded teeth are rebuilt with all their teeth. Pipe elbows give their bolt holes and knobs their pockets, where the search ran out of time before. All sizes of turned parts with bevels can be changed, and round outlines come back as arcs.
