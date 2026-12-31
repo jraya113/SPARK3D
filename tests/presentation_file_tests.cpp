@@ -254,6 +254,30 @@ TEST_F(PresentationFileTest, UnusedMediaComeBackWithTheirStep) {
     EXPECT_EQ(unused.size(), 1U);
 }
 
+TEST_F(PresentationFileTest, MediaNamedInUnknownValuesStay) {
+    const auto file = folder / "show.SPARK";
+    WriteInstructions(file);
+    auto read = LoadPresentation(file);
+    ASSERT_TRUE(read) << read.error;
+    auto& others = read.value.views.views.at(0).steps.at(0).others;
+    others["clips"] = R"([{"of":"see unused.png"}])";
+    ASSERT_TRUE(SavePresentation(read.value, folder / "without.SPARK"));
+    EXPECT_FALSE(spark3d::package::OpenAt(folder / "without.SPARK")->Has("media/unused.png"));
+    others["clips"] = R"([{"of":"unused.png"}])";
+    ASSERT_TRUE(SavePresentation(read.value, folder / "with.SPARK"));
+    EXPECT_TRUE(spark3d::package::OpenAt(folder / "with.SPARK")->Has("media/unused.png"));
+}
+
+TEST_F(PresentationFileTest, JoinedStepsKeepTheUnknownValuesOfBoth) {
+    PresentationStep first{"", {"a"}};
+    first.others = {{"shapes", R"({"a":1,"both":1})"}, {"list", "[1]"}};
+    PresentationStep second{"", {"b"}};
+    second.others = {{"shapes", R"({"b":2,"both":2})"}, {"list", "[2]"}, {"new", "3"}};
+    const auto joined = WithInstructions({first, second}, {{"", {"a", "b"}}});
+    ASSERT_EQ(joined.size(), 1U);
+    EXPECT_EQ(joined[0].others, (OtherValues{{"list", "[1]"}, {"new", "3"}, {"shapes", R"({"a":1,"b":2,"both":1})"}}));
+}
+
 TEST_F(PresentationFileTest, DoesNotSaveWhenTheMediaCannotBeRead) {
     const auto file = folder / "show.SPARK";
     WriteInstructions(file);

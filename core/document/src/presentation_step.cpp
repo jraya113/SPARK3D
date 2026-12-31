@@ -118,7 +118,15 @@ void AddInstructions(PresentationStep& to, const PresentationStep& from) {
     Append(to.tools, from.tools);
     Append(to.notes, from.notes);
     Append(to.attachments, from.attachments);
-    to.others.insert(from.others.begin(), from.others.end());
+    for (const auto& [name, text] : from.others) {
+        const auto [there, isNew] = to.others.emplace(name, text);
+        json both = isNew ? json() : json::parse(text);
+        const json first = isNew ? json() : json::parse(there->second);
+        if (both.is_object() && first.is_object()) {
+            both.update(first);
+            there->second = both.dump();
+        }
+    }
 }
 
 } // namespace

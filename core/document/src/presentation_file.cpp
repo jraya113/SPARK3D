@@ -153,6 +153,38 @@ std::set<std::string, std::less<>> UsedMedia(const PresentationViews& all) {
     return out;
 }
 
+void AddTexts(const json& value, std::set<std::string, std::less<>>& out) {
+    if (value.is_string()) {
+        out.insert(value.get<std::string>());
+    } else if (value.is_structured()) {
+        for (const auto& item : value) {
+            AddTexts(item, out);
+        }
+    }
+}
+
+/// All texts in the values that this program does not know. One of them can be the name of a file in the media.
+std::set<std::string, std::less<>> UnknownTexts(const PresentationFile& presentation) {
+    std::set<std::string, std::less<>> out;
+    const auto add = [&out](const auto& item) { AddTexts(FromOthers(item.others), out); };
+    add(presentation);
+    AddTexts(FromOthers(presentation.otherProperties), out);
+    for (const auto& view : presentation.views.views) {
+        add(view);
+        if (view.camera) {
+            add(*view.camera);
+        }
+        for (const auto& step : view.steps) {
+            add(step);
+            std::ranges::for_each(step.fasteners, add);
+            std::ranges::for_each(step.tools, add);
+            std::ranges::for_each(step.notes, add);
+            std::ranges::for_each(step.attachments, add);
+        }
+    }
+    return out;
+}
+
 struct OtherFiles {
     std::vector<package::PackedEntry> kept; // The media in use, and what this program does not know
     std::vector<package::PackedEntry> unused;
@@ -162,8 +194,9 @@ struct OtherFiles {
 kernel::Result<OtherFiles> FilesOf(const PresentationFile& presentation, const std::vector<package::PackedEntry>* before) {
     using Out = kernel::Result<OtherFiles>;
     const auto used = UsedMedia(presentation.views);
-    const auto isKept = [&used](std::string_view name) {
-        return !name.starts_with(package::kMediaFolder) || used.contains(name.substr(package::kMediaFolder.size()));
+    const auto isKept = [&used, unknown = UnknownTexts(presentation)](std::string_view name) {
+        const auto file = name.starts_with(package::kMediaFolder) ? name.substr(package::kMediaFolder.size()) : std::string_view();
+        return file.empty() || used.contains(file) || unknown.contains(file);
     };
     std::vector<package::PackedEntry> files;
     if (!presentation.filesFrom.empty() &&

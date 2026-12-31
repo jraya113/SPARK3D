@@ -249,8 +249,10 @@ std::optional<Reader> OpenAt(const fs::path& address, std::string* problem) {
 
 std::vector<DocumentInFile> DocumentsIn(const fs::path& file) {
     const auto whole = Reader::OpenFile(file);
-    return whole ? DocumentsOf(*whole) : std::vector<DocumentInFile>();
+    return whole ? DocumentsIn(*whole) : std::vector<DocumentInFile>();
 }
+
+std::vector<DocumentInFile> DocumentsIn(const Reader& whole) { return DocumentsOf(whole); }
 
 std::optional<std::vector<PackedEntry>> EntriesAt(
     const fs::path& address, const std::function<bool(std::string_view name)>& isWanted, std::string& problem) {

@@ -389,8 +389,11 @@ private:
                 text.up = across == 4 ? TextUp::Middle : static_cast<TextUp>(up);
             }
         }
-        // In a mirrored block, the text can still be read.
-        const Vec2 along{move.a * std::cos(angle) + move.c * std::sin(angle), move.b * std::cos(angle) + move.d * std::sin(angle)};
+        Vec2 along{move.a * std::cos(angle) + move.c * std::sin(angle), move.b * std::cos(angle) + move.d * std::sin(angle)};
+        if (move.a * move.d < move.b * move.c) { // In a mirrored block, the text covers the same place but can still be read.
+            along = {-along.u, -along.v};
+            text.across = text.across == TextAcross::Left ? TextAcross::Right : text.across == TextAcross::Right ? TextAcross::Left : text.across;
+        }
         const double stretch = std::hypot(along.u, along.v);
         if (stretch < 1.0e-12) {
             return;

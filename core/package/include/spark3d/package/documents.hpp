@@ -67,6 +67,8 @@ struct DocumentInFile {
 
 /// The main document comes first, and the others in the order of their names. None for a file that is no package.
 [[nodiscard]] std::vector<DocumentInFile> DocumentsIn(const std::filesystem::path& file);
+/// `whole` is the reader of a whole file, not of a folder in it.
+[[nodiscard]] std::vector<DocumentInFile> DocumentsIn(const Reader& whole);
 
 /// Makes a text fit to be the name of a document in a file: without signs that Windows does not allow in names.
 [[nodiscard]] std::string FitName(std::string_view wanted);

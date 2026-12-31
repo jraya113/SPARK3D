@@ -640,6 +640,7 @@ TEST(IoTest, DxfTextsAndDimensionsAreReadForShowing) {
         "0 DIMENSION\n8 DIM\n2 *D1\n10 0\n20 9\n11 20\n21 11\n70 32\n"
         "0 INSERT\n8 FRAME\n2 TITLE\n10 100\n20 0\n41 2\n42 2\n50 90\n66 1\n"
         "0 ATTRIB\n8 FRAME\n10 5\n20 6\n40 4\n2 REV\n1 B\n0 ATTRIB\n8 FRAME\n10 5\n20 6\n40 4\n2 ID\n1 hidden\n70 1\n0 SEQEND\n"
+        "0 INSERT\n8 FRAME\n2 TITLE\n10 50\n20 0\n41 -1\n"
         "0 TEXT\n8 NOTE\n10 1\n20 2\n11 8\n21 9\n40 5\n50 30\n72 2\n73 3\n1 %%uM6%%u x 45%%d \xb1 1\n"
         "0 MTEXT\n8 NOTE\n10 3\n20 4\n40 5\n11 0\n21 1\n3 {\\fArial|b1;Break\\~edges}\\P\\U+2300 \n1 5\\\\6 1\\S1/2; ^ \n101 Embedded Object\n11 7\n"
         "0 DIMENSION\n8 DIM\n2 *D9\n0 LEADER\n8 DIM\n0 ENDSEC\n0 EOF\n");
@@ -654,7 +655,7 @@ TEST(IoTest, DxfTextsAndDimensionsAreReadForShowing) {
     ASSERT_TRUE(plain.ok) << plain.error;
     EXPECT_EQ(plain.value.segments.size(), 1U);
     EXPECT_TRUE(plain.value.texts.empty());
-    EXPECT_EQ(plain.value.skipped, (std::map<std::string, int>{{"DIMENSION", 2}, {"LEADER", 1}, {"MTEXT", 1}, {"TEXT", 2}}));
+    EXPECT_EQ(plain.value.skipped, (std::map<std::string, int>{{"DIMENSION", 2}, {"LEADER", 1}, {"MTEXT", 1}, {"TEXT", 3}}));
 
     const auto read = IoPipeline::ImportDxf(file, DrawingNotes::Read);
     ASSERT_TRUE(read.ok) << read.error;
@@ -665,7 +666,7 @@ TEST(IoTest, DxfTextsAndDimensionsAreReadForShowing) {
     EXPECT_TRUE(read.value.points.empty());
 
     const auto& texts = read.value.texts;
-    ASSERT_EQ(texts.size(), 5U);
+    ASSERT_EQ(texts.size(), 6U);
     EXPECT_EQ(texts[0].words, "\u230040+0.1 -0.2");
     EXPECT_EQ(texts[0].layer, "DIM");
     EXPECT_EQ(texts[0].across, TextAcross::Center);
@@ -678,14 +679,18 @@ TEST(IoTest, DxfTextsAndDimensionsAreReadForShowing) {
     EXPECT_NEAR(texts[1].height, 6.0, 1.0e-9);
     EXPECT_NEAR(texts[1].angleDegrees, 90.0, 1.0e-9);
     EXPECT_EQ(texts[2].words, "B");
-    EXPECT_EQ(texts[3].words, "M6 x 45\u00b0 \u00b1 1"); // The file is from before UTF-8.
+    EXPECT_EQ(texts[3].words, "Shaft"); // In a mirrored block
+    EXPECT_NEAR(texts[3].at.u, 49.0, 1.0e-9);
+    EXPECT_NEAR(std::remainder(texts[3].angleDegrees, 360.0), 0.0, 1.0e-9);
     EXPECT_EQ(texts[3].across, TextAcross::Right);
-    EXPECT_EQ(texts[3].up, TextUp::Top);
-    EXPECT_DOUBLE_EQ(texts[3].at.u, 8.0);
-    EXPECT_NEAR(texts[3].angleDegrees, 30.0, 1.0e-9);
-    EXPECT_EQ(texts[4].words, "Break edges\n\u2300 5\\6 1 1/2 ^");
+    EXPECT_EQ(texts[4].words, "M6 x 45\u00b0 \u00b1 1"); // The file is from before UTF-8.
+    EXPECT_EQ(texts[4].across, TextAcross::Right);
     EXPECT_EQ(texts[4].up, TextUp::Top);
-    EXPECT_NEAR(texts[4].angleDegrees, 90.0, 1.0e-9);
+    EXPECT_DOUBLE_EQ(texts[4].at.u, 8.0);
+    EXPECT_NEAR(texts[4].angleDegrees, 30.0, 1.0e-9);
+    EXPECT_EQ(texts[5].words, "Break edges\n\u2300 5\\6 1 1/2 ^");
+    EXPECT_EQ(texts[5].up, TextUp::Top);
+    EXPECT_NEAR(texts[5].angleDegrees, 90.0, 1.0e-9);
 }
 
 TEST(IoTest, SvgShapesPathsAndGroupsAreRead) {
