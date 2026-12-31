@@ -31,6 +31,15 @@ QString Fields() {
         QCheckBox::indicator:disabled, QAbstractItemView::indicator:disabled { border-color: @border; }
         QCheckBox::indicator:checked:disabled { background: @border; }
         QToolTip { background: @field; color: @text; border: 1px solid @border; padding: 4px; }
+        QScrollBar { background: @surface; border: none; }
+        QScrollBar:vertical { width: 13px; }
+        QScrollBar:horizontal { height: 13px; }
+        QScrollBar::handle { background: @faintText; border: 3px solid @surface; border-radius: 6px; }
+        QScrollBar::handle:vertical { min-height: 28px; }
+        QScrollBar::handle:horizontal { min-width: 28px; }
+        QScrollBar::handle:hover, QScrollBar::handle:pressed { background: @text; }
+        QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+        QScrollBar::add-page, QScrollBar::sub-page { background: @surface; }
         QMenu { background: @field; color: @text; border: 1px solid @border; padding: 3px; }
         QMenu::item { padding: 5px 24px 5px 24px; }
         QMenu::item:selected { background: @hover; }
@@ -286,7 +295,7 @@ QString PanelStyle(const Theme& theme) {
         QLabel#chatQuestion { background: @pressed; color: @text; border-radius: 6px; padding: 6px; margin-top: 6px; }
         QLabel#chatNote, QLabel#chatTool { color: @faintText; }
         QLabel#chatProblem, QLabel#studyAnswer[bad="true"] { color: @error; }
-        QLabel#panelMessage { color: @error; padding: 6px 10px 0 10px; }
+        QLabel#panelMessage { color: @error; padding: 0 10px 8px 10px; }
         QLabel#panelMessage[hint="true"] { color: @text; }
         QCheckBox { color: @text; font-size: 12px; spacing: 6px; }
         QListWidget { color: @text; background: @field; border: 1px solid @border; border-radius: 2px; font-size: 12px; }
@@ -300,7 +309,8 @@ QString PanelStyle(const Theme& theme) {
         QPushButton:disabled, QPushButton#okButton:disabled {
             background: @surface; color: @faintText; border-color: @border;
         }
-    )"), theme);
+    )"),
+                  theme);
 }
 
 QString TouchPanelStyle() {

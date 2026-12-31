@@ -47,6 +47,8 @@ add_library(spark3d_ui_widgets STATIC
     src/tree_csv.hpp
     src/typed_text.cpp
     src/typed_text.hpp
+    src/whole_value_clicks.cpp
+    src/whole_value_clicks.hpp
 )
 add_library(spark3d::ui_widgets ALIAS spark3d_ui_widgets)
 set_target_properties(spark3d_ui_widgets PROPERTIES AUTOMOC ON)

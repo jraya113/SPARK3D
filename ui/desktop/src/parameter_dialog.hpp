@@ -159,7 +159,7 @@ public:
     void FoldRareInputs(const QStringList& names) { more_.Fold(*this, names); }
     /// Changes the text beside an input.
     void SetLabel(QWidget* input, const QString& label);
-    /// Says above the buttons what is wrong, or nothing.
+    /// Says below the buttons what is wrong, or nothing.
     void SetMessage(const QString& message);
     /// Says something there that is good to know, in the color of all texts. It gives way to a message and comes back after it.
     void SetHint(const QString& hint);
@@ -246,8 +246,6 @@ private:
     /// Where the panel lands on the screen, when the cursor holds it `grabbed` away from its corner.
     [[nodiscard]] QRect LandingAt(PanelPlace next, const QPoint& cursor, const QPoint& grabbed) const;
     void EndDrag(const QPoint& cursor);
-    /// The first click into a number selects all of it, so that typing replaces it. The next click sets the cursor.
-    void SelectWholeNumber(QObject* watched, QEvent* event);
     [[nodiscard]] bool MayAccept();
     /// Closes the panel for another command, after asking about changes. False
     /// when the user wants to go on with it.
@@ -286,8 +284,6 @@ private:
     QWidget* header_ = nullptr;
     QWidget* keys_ = nullptr; // For numbers, when there may be no keyboard
     QScrollArea* scroll_ = nullptr; // Holds the sections
-    QPointer<QAbstractSpinBox> untouched_;    // Has the focus, and nobody has clicked or typed in it since
-    QPointer<QAbstractSpinBox> clickedTwice_; // By the last click
     PanelPlace place_ = PanelPlace::OverModel;
     QToolButton* placeButton_ = nullptr;     // Null where panels have only one place
     std::unique_ptr<QRubberBand> landing_;   // Shows where the panel goes while the user drags it
