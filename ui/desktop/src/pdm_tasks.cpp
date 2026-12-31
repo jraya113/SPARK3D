@@ -11,6 +11,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <iterator>
 
 namespace spark3d::ui::desktop {
 

@@ -1,5 +1,6 @@
 #include "vault_impl.hpp"
 
+#include <set>
 #include <system_error>
 
 namespace spark3d::services::pdm {

@@ -1,6 +1,8 @@
 #include "vault_impl.hpp"
 
 #include <algorithm>
+#include <map>
+#include <set>
 #include <utility>
 
 /// What holds what: the parts list, Where Used, and the versions that an assembly takes of its parts.

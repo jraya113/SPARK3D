@@ -2,6 +2,7 @@
 #include "vault_impl.hpp"
 
 #include <algorithm>
+#include <set>
 
 namespace spark3d::services::pdm {
 
