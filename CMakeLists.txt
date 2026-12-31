@@ -43,7 +43,7 @@ if(SPARK3D_MEMORY_CHECKS)
             "-fsanitize-ignorelist=${CMAKE_CURRENT_SOURCE_DIR}/cmake/memory_checks_ignore.txt")
     endif()
     # Also finds an index past the end of a vector that has room to spare.
-    target_compile_definitions(spark3d_compile_options INTERFACE _GLIBCXX_ASSERTIONS)
+    target_compile_definitions(spark3d_compile_options INTERFACE _GLIBCXX_ASSERTIONS SPARK3D_MEMORY_CHECKS)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Ubuntu's GCC does this by itself, other compilers don't. Some of them set _FORTIFY_SOURCE
     # already, and setting it twice is a warning.
@@ -105,6 +105,18 @@ find_package(OpenCASCADE CONFIG ${_spark3d_find_mode})
 find_package(VTK CONFIG ${_spark3d_find_mode})
 if(NOT SPARK3D_MOBILE)
     find_package(gmsh CONFIG ${_spark3d_find_mode})
+    if(SPARK3D_MEMORY_CHECKS)
+        # This option of Gmsh for the linker would hide the memory functions of the checks, and the programs would not start.
+        foreach(_spark3d_gmsh gmsh::shared gmsh::lib)
+            if(TARGET ${_spark3d_gmsh})
+                get_target_property(_spark3d_links ${_spark3d_gmsh} INTERFACE_LINK_LIBRARIES)
+                if(_spark3d_links)
+                    string(REPLACE "-Wl,--exclude-libs,ALL" "" _spark3d_links "${_spark3d_links}")
+                    set_target_properties(${_spark3d_gmsh} PROPERTIES INTERFACE_LINK_LIBRARIES "${_spark3d_links}")
+                endif()
+            endif()
+        endforeach()
+    endif()
     # Joins and cuts meshes. Without it, the commands that need it say so.
     find_package(manifold CONFIG ${_spark3d_find_mode})
     # Only headers, for finding shapes in 3D scans. Without them, Find Regions says so. Its own package

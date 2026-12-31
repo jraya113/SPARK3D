@@ -230,6 +230,11 @@ TEST(BuildingViews, SaysWhyThereIsNothingToSee) {
 }
 
 TEST(BuildingViews, ALargeBuildingIsQuick) {
+#ifdef SPARK3D_MEMORY_CHECKS
+    constexpr double kLongest = 200.0; // The checks make everything several times slower.
+#else
+    constexpr double kLongest = 20.0;
+#endif
     auto building = EmptyBuilding("Large", 10);
     for (int i = 0; i < 20000; ++i) {
         const std::string name = std::to_string(i + 1);
@@ -249,6 +254,6 @@ TEST(BuildingViews, ALargeBuildingIsQuick) {
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         EXPECT_TRUE(picture.error.empty());
         std::cout << "[ TIME ] view of 20,000 parts in " << seconds << " s\n";
-        EXPECT_LT(seconds, 20.0);
+        EXPECT_LT(seconds, kLongest);
     }
 }

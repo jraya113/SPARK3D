@@ -419,10 +419,10 @@ bool BuildingForms::AskDuct(IfcDocument& building, const std::string& level, std
         auto last = NothingClicked();
         std::vector<std::string> ids;
         for (auto line : way.IsClicked() ? clicks.Lines() : std::vector<std::vector<Vec3>>{{from.At(), to.At()}}) {
-            double way = 0.0;
+            double length = 0.0; // Up to this point
             for (std::size_t i = 0; i < line.size(); ++i) {
-                way += i == 0 ? 0.0 : std::hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y);
-                line[i].z = z - way * slope->value() / 100.0;
+                length += i == 0 ? 0.0 : std::hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y);
+                line[i].z = z - length * slope->value() / 100.0;
             }
             const bool isRound = type == IfcElementType::Pipe || round->isChecked();
             const double across = types.Width(Meters(width));
