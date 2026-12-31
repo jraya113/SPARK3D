@@ -34,7 +34,7 @@
 - **Frames and assemblies**: a saw plan for the bars that you buy, and an assembly manual as PDF with a picture for each step.
 - **Spark Vault**: parts lists, Where Used, part versions, change orders, branches, and a check that repairs damaged files.
 - **AI programs**: you see and stop what they do, one Undo takes back a whole job, and they can only write into folders that you allow.
-- **Android**: saving into Downloads works, DXF files can be inserted, long lists scroll with a finger, and several crashes are corrected.
+- **Android**: saving into Downloads works, DXF files can be inserted, long lists scroll with a finger, taps set the points of walls and 3D sketches, and several crashes are corrected.
 - **Damaged files**: many damaged files that ended SPARK3D or filled the memory now only give a message.
 
 ## Good to know
@@ -46,6 +46,7 @@
 - New kinds of steps, such as those for 3D printing, and standard parts with cut threads or a chosen material can't be read by older versions.
 - The new vault commands were tried with test vaults only. Make a backup or keep copies of your files before you use them with a vault that matters.
 - Spark Vault, the program of its own, opens every file in a new SPARK3D window. After you save a file in SPARK3D, Spark Vault still says "Up to date" until you click Refresh. On Android, its list is only filtered once the keyboard closes.
+- On a tablet, a new part that you start after a building looks empty at first, because the view keeps the building's scale. Tap Fit once there is something to see.
 - Drawings with views of a building can't be opened by older versions.
 - The Android app was tried on simulated devices only. CAM isn't offered there, and studies can't be made there.
 - Some pictures in the manual still show the old name PDM, the old ribbon and the old Home page.
