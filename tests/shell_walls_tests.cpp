@@ -114,6 +114,14 @@ TEST(ShellWallsTest, OpensThePointedEndOfAPin) {
     ExpectWalls(pin.value, {}, 1.0, 765.0, 2.0e-3);
 }
 
+TEST(ShellWallsTest, SaysAtOnceThatAWallLeavesNoRoom) {
+    // Open CASCADE itself works for minutes on some walls that are thicker than the body.
+    const Shape rod = Rod(2.5, 0.0, 60.0);
+    const auto walls = KernelAdapter::HollowSolid(rod, FlatFacesAt(rod, 0.0, -1.0), -3.0);
+    EXPECT_FALSE(walls);
+    EXPECT_NE(walls.error.find("no room is left inside"), std::string::npos) << walls.error;
+}
+
 TEST(ShellWallsTest, WallsOfAShaftGoAroundItsKeyway) {
     Shape shaft = Joined(Rod(12.0, 0.0, 40.0), Rod(16.0, 40.0, 60.0), BooleanOp::Fuse);
     const auto key = KernelAdapter::MakeBox(8.0, 8.0, 25.0, {-4.0, 8.0, 10.0});

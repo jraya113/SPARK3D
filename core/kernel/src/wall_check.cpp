@@ -342,7 +342,7 @@ bool HasRoomInside(const TopoDS_Shape& body, const ShapeMap& open, double thickn
     Triangles kept;
     Triangles opened;
     const Sides sides = SidesOf(body, open, kDeflection * least, kept, opened);
-    const std::vector<Place> places = Places(kept, std::max(least, SizeOf(body) / 80.0));
+    const std::vector<Place> places = Places(kept, std::max(0.25 * least, SizeOf(body) / 160.0));
     return std::any_of(places.begin(), places.end(), [&](const Place& place) { return HasRoomBehind(sides, place, thickness); });
 }
 
