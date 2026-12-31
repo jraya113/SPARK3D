@@ -155,6 +155,7 @@ TEST_F(DesktopPdmRulesTest, TheVaultGetsPatternsAndStatesOfItsOwn) {
         });
         In<QPushButton>(dialog, "pdmMoreRules")->click();
         In<QCheckBox>(dialog, "pdmSecondPerson")->setChecked(true);
+        In<QCheckBox>(dialog, "pdmBrowser")->setChecked(true);
         Shoot(dialog, "pdm-vault-settings-more");
         dialog.accept();
     });
@@ -164,6 +165,7 @@ TEST_F(DesktopPdmRulesTest, TheVaultGetsPatternsAndStatesOfItsOwn) {
     EXPECT_EQ(settings.numberRules, (std::vector<pdm::NumberRule>{{{"M-####", 12}, pdm::kPartType, motors}}));
     EXPECT_EQ(settings.stages, (std::vector<pdm::Stage>{{"Waiting for a Quote", pdm::State::InReview, pdm::Role::Editor}}));
     EXPECT_TRUE(settings.reviews.secondPerson);
+    EXPECT_TRUE(settings.browser);
 
     SelectFile(QStringLiteral("rotor.stl"));
     Next<QDialog>([](QDialog& dialog) {

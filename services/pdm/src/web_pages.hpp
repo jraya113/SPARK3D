@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <string>
 
 /// The part of the server that is for web browsers.
 namespace spark3d::services::pdm {
@@ -38,5 +39,13 @@ void CheckBrowser(const QHash<QByteArray, QByteArray>& fields);
 /// Views that someone has shared, by their secret links. This needs no password. `mayComment` counts the comments of the
 /// sender. Throws Refusal and VaultError.
 [[nodiscard]] WebAnswer AnswerSharedView(Vault& vault, const WebRequest& request, const std::function<bool()>& mayComment);
+
+
+/// The page that shows the vault to its users, and its files. What it shows, it asks for with commands and a password.
+[[nodiscard]] WebAnswer AnswerVaultPage(const WebRequest& request);
+inline constexpr const char* kBrowserCommands = "/vault-api/";
+inline constexpr const char* kBrowserContents = "/vault-content/";
+/// Whether the page may send this command. Everything about users, settings and check-outs stays with SPARK3D.
+[[nodiscard]] bool IsCommandForBrowser(const std::string& command);
 
 } // namespace spark3d::services::pdm

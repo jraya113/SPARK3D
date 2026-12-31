@@ -232,7 +232,7 @@ void PdmProductionDialog::MakeAgain() {
 // ---------------------------------------------------------------------------------------------
 // Settings
 
-PdmVaultSettingsDialog::PdmVaultSettingsDialog(const VaultSettings& settings, FolderChoices folders, QWidget* parent)
+PdmVaultSettingsDialog::PdmVaultSettingsDialog(const VaultSettings& settings, FolderChoices folders, bool hasServer, QWidget* parent)
     : PdmDialog("pdmVaultSettingsDialog", tr("Vault Settings"), tr("Save"), parent), settings_(settings) {
     gives_ = new QCheckBox(tr("Give each new part and assembly a part number"), this);
     gives_->setObjectName(QStringLiteral("pdmGivesNumbers"));
@@ -265,6 +265,8 @@ PdmVaultSettingsDialog::PdmVaultSettingsDialog(const VaultSettings& settings, Fo
     form_->addRow(new QLabel(tr("Before a release:"), this));
     secondPerson_ = kind("pdmSecondPerson", tr("Someone else approves, never the person who made the change"), settings.reviews.secondPerson);
     notesDone_ = kind("pdmNotesDone", tr("All comments on the files are marked as done"), settings.reviews.notesDone);
+    browser_ = kind("pdmBrowser", tr("Users may open the vault in a web browser"), settings.browser);
+    browser_->setVisible(hasServer); // Google Drive has no server that could answer.
     auto* more = new QPushButton(tr("More Patterns and States..."), this);
     more->setObjectName(QStringLiteral("pdmMoreRules"));
     more->setAutoDefault(false);
@@ -296,6 +298,7 @@ VaultSettings PdmVaultSettingsDialog::Settings() const {
     settings.numbers = {gives_->isChecked() ? pattern_->text().trimmed().toStdString() : std::string(), next_->value()};
     settings.releases = {pdf_->isChecked(), dxf_->isChecked(), step_->isChecked()};
     settings.reviews = {secondPerson_->isChecked(), notesDone_->isChecked()};
+    settings.browser = browser_->isChecked();
     return settings;
 }
 

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spark Vault</title>
+<link rel="stylesheet" href="/vault-files/vault.css">
+<script src="/vault-files/vault.js" defer></script>
+</head>
+<body>
+<header id="top" hidden>
+  <h1 id="name">Spark Vault</h1>
+  <nav aria-label="Vault">
+    <a href="#/folder/0" data-part="folder">Files</a>
+    <a href="#/tasks" data-part="tasks">My Tasks</a>
+    <a href="#/orders" data-part="orders">Changes</a>
+  </nav>
+  <form id="find" role="search">
+    <input id="words" type="search" aria-label="Search the vault" placeholder="Search" maxlength="200">
+  </form>
+  <span id="me"></span>
+  <button id="signOut" type="button">Sign Out</button>
+</header>
+<p id="message" role="status" hidden></p>
+<main id="page" tabindex="-1"></main>
+<form id="signIn" hidden>
+  <h1 id="vaultName">Spark Vault</h1>
+  <label for="user">User name</label>
+  <input id="user" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <button type="submit" class="main">Sign In</button>
+  <p id="problem" class="error" role="alert"></p>
+</form>
+<noscript><p class="error">Turn on JavaScript to see the vault.</p></noscript>
+</body>
+</html>

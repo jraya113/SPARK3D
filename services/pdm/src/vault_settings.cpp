@@ -38,7 +38,7 @@ std::string Described(const VaultSettings& settings) {
         }
     }
     return text + ". Files at a release: " + (kinds.empty() ? "none" : kinds) + (settings.reviews.secondPerson ? ". A second person approves" : "") +
-           (settings.reviews.notesDone ? ". Comments are done before a release" : "") + More(settings);
+           (settings.reviews.notesDone ? ". Comments are done before a release" : "") + (settings.browser ? ". Opens in web browsers" : "") + More(settings);
 }
 
 /// The one with this pattern

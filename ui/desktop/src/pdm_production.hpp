@@ -51,7 +51,7 @@ private:
 /// What an administrator sets for everyone: part numbers, the files that a release makes, and the rules for reviews.
 class PdmVaultSettingsDialog final : public PdmDialog {
 public:
-    PdmVaultSettingsDialog(const services::pdm::VaultSettings& settings, FolderChoices folders, QWidget* parent);
+    PdmVaultSettingsDialog(const services::pdm::VaultSettings& settings, FolderChoices folders, bool hasServer, QWidget* parent);
     [[nodiscard]] services::pdm::VaultSettings Settings() const;
 
 private:
@@ -69,6 +69,7 @@ private:
     QCheckBox* step_ = nullptr;
     QCheckBox* secondPerson_ = nullptr;
     QCheckBox* notesDone_ = nullptr;
+    QCheckBox* browser_ = nullptr;
 };
 
 } // namespace spark3d::ui::desktop

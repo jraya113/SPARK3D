@@ -7014,6 +7014,21 @@ The phone does not store your password, so it asks again after each start. It ke
 
 **Without the app**, or for someone who has no name in the vault, use [Share View](#pdmShareViewButton). It makes a link that shows one model in the web browser of any phone, tablet or computer in your network.
 
+### Open the vault in a web browser {#pdm-browser}
+
+Everyone with a user name can open the vault in a web browser, also on an iPhone, an iPad or a Mac. Nothing has to be installed.
+
+1. An administrator turns on **Users may open the vault in a web browser** under [Vault Settings](#pdmVaultSettingsButton). It is off at first.
+2. On the other device, type the address of the server into the browser, with `https://` in front and the port behind, such as `https://192.168.1.20:47820`. [Server Info](#pdmServerInfoButton) shows it on the computer with the vault.
+3. The first time, the browser warns that it does not know the certificate, because the server made it itself. Compare its SHA-256 fingerprint with the one under **Server Info**, then choose to go on.
+4. Sign in with your user name and password.
+
+You see the folders, files and their pictures, properties, versions, parts lists and [files for production](#pdmProductionButton), and can download them. You can write comments, send files to review, and approve or release files and [change orders](#pdmOrdersButton), as far as your rights go. **My Tasks** shows what waits for you.
+
+Checking files in and out, settings and users need SPARK3D or Spark Vault. The PDF, DXF and STEP files of a release are made once the person who released it opens the vault there. A vault in Google Drive has no server, so it does not open in a browser.
+
+Click **Sign Out** on a computer that others use. Closing the tab signs you out too.
+
 ### Keep the server running {#pdm-keep-running}
 
 A vault for you alone needs nothing: its server starts by itself, and stops when it was not used for 10 minutes.
@@ -7166,6 +7181,7 @@ Sets what holds for everyone in the vault.
 - **Files that each release makes** chooses the [files for production](#pdmProductionButton).
 - **Someone else approves** stops people from approving their own work. Nobody can approve a file whose latest version they made, or a [change order](#pdmOrdersButton) that they started or sent to review. This needs at least two people who may release files. In a Google Drive vault, it goes by the name that each person signs in with.
 - **All comments on the files are marked as done** refuses a release while a [comment](#pdmCommentsButton) is open.
+- **Users may open the vault in a web browser** turns on the [pages of the vault](#pdm-browser). It is only there with a Spark Vault server.
 - **More Patterns and States** opens a window with two lists:
   - **Patterns for some files only**, for example `A-#####` for assemblies, or `M-####` for the parts in one folder. The first line that fits a new file counts. All other files get the usual pattern.
   - **States with names of your own**, such as "Waiting for a Quote". Choose the usual state that each one works like, and who may set it. [Own State](#pdmOwnStateButton) gives them to files.

@@ -752,6 +752,7 @@ void PdmPage::ShowServerInfo() {
                             QDir::toNativeSeparators(root_));
     if (local && login_.local->network) {
         text += QLatin1Char('\n') + tr("Address for others: %1:%2").arg(QSysInfo::machineHostName()).arg(login_.local->port);
+        text += QLatin1Char('\n') + tr("In a web browser, when Vault Settings allow it: https://%1:%2").arg(QSysInfo::machineHostName()).arg(login_.local->port);
     }
     text += QStringLiteral("\n\n") + (drive ? tr("Another device needs the same Google account and the same client file.")
                                             : tr("Fingerprint of the server, for others to compare:") + QLatin1Char('\n') + login_.address.fingerprint);
@@ -1556,7 +1557,7 @@ void PdmPage::ShowSettings() {
     session_.Run<VaultSettings>(
         tr("Reading the settings"), [](PdmSession::Access& access) { return access.client->Settings(); },
         [this](const VaultSettings& settings) {
-            PdmVaultSettingsDialog dialog(settings, folders_.Choices(), this);
+            PdmVaultSettingsDialog dialog(settings, folders_.Choices(), !login_.drive, this);
             if (dialog.exec() == QDialog::Accepted) {
                 Send(tr("Saving the settings"), [wanted = dialog.Settings()](PdmSession::Access& access) { access.client->ChangeSettings(wanted); },
                      tr("Saved the settings of the vault."));

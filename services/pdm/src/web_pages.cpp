@@ -6,6 +6,7 @@
 #include <QList>
 
 #include <optional>
+#include <set>
 
 // Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
 static void LoadWebPage() {
@@ -45,7 +46,8 @@ WebAnswer AddComment(Vault& vault, const std::string& token, const SharedView& v
 } // namespace
 
 bool IsForBrowser(const QByteArray& target) {
-    return target.startsWith("/view/") || target.startsWith("/view-files/");
+    return target == "/" || target == "/vault" || target.startsWith("/view/") || target.startsWith("/view-files/") || target.startsWith("/vault-files/") ||
+           target.startsWith(kBrowserCommands) || target.startsWith(kBrowserContents);
 }
 
 void CheckBrowser(const QHash<QByteArray, QByteArray>& fields) {
@@ -53,7 +55,7 @@ void CheckBrowser(const QHash<QByteArray, QByteArray>& fields) {
     const bool isPage = fields.value("sec-fetch-mode") == "navigate";
     const QByteArray origin = fields.value("origin");
     if ((site != "none" && site != "same-origin" && !isPage) || (!origin.isEmpty() && origin != "https://" + fields.value("host"))) {
-        throw Refusal{403, QStringLiteral("Open the view with its own link.")};
+        throw Refusal{403, QStringLiteral("Open this page with its own link.")};
     }
 }
 
@@ -92,6 +94,28 @@ WebAnswer AnswerSharedView(Vault& vault, const WebRequest& request, const std::f
         return AddComment(vault, token, *view, request.body);
     }
     throw Refusal{404, QStringLiteral("There is no such page.")};
+}
+
+WebAnswer AnswerVaultPage(const WebRequest& request) {
+    if (request.method == "GET") {
+        if (request.target == "/" || request.target == "/vault") {
+            return Page("vault.html", "text/html; charset=utf-8");
+        }
+        if (request.target == "/vault-files/vault.js") {
+            return Page("vault.js", "text/javascript; charset=utf-8");
+        }
+        if (request.target == "/vault-files/vault.css") {
+            return Page("vault.css", "text/css; charset=utf-8");
+        }
+    }
+    throw Refusal{404, QStringLiteral("There is no such page.")};
+}
+
+bool IsCommandForBrowser(const std::string& command) {
+    static const std::set<std::string> kCommands{"about", "sign-in", "sign-out", "folders", "files-in", "files", "search", "details",
+                                                 "pictures", "parts-list", "where-used", "checked-out", "notes", "add-note", "finish-note",
+                                                 "tasks", "orders", "order", "move-order", "set-state"};
+    return kCommands.contains(command);
 }
 
 } // namespace spark3d::services::pdm

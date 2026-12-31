@@ -65,6 +65,7 @@ struct VaultSettings {
     ReviewRules reviews{};
     std::vector<NumberRule> numberRules{}; // The first one that fits a file counts, before `numbers`.
     std::vector<Stage> stages{};
+    bool browser = false; // Users may open the vault in a web browser. Only a server can do this
 
     bool operator==(const VaultSettings&) const = default;
 };

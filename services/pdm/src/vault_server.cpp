@@ -192,7 +192,7 @@ private:
                 fields.insert(name, line.mid(colon + 1).trimmed());
             }
         }
-        // Only the pages of shared views are for web browsers.
+        // Only these pages are for web browsers.
         isWeb_ = IsForBrowser(target_);
         if (isWeb_) {
             CheckBrowser(fields);
@@ -228,7 +228,13 @@ private:
 
     void HandleWeb() {
         const QString sender = socket_->peerAddress().toString();
-        const auto answer = AnswerSharedView(server_.vault_, {method_, target_, body_}, [&]() { return server_.sessions_->MayComment(sender); });
+        const WebRequest request{method_, target_, body_};
+        if (target_.startsWith(kBrowserCommands) || target_.startsWith(kBrowserContents)) {
+            HandleVaultPage();
+            return;
+        }
+        const auto answer = target_.startsWith("/view") ? AnswerSharedView(server_.vault_, request, [&]() { return server_.sessions_->MayComment(sender); })
+                                                        : AnswerVaultPage(request);
         if (!answer.file.empty()) {
             SendFile(FileName(answer.file));
             return;
@@ -236,6 +242,23 @@ private:
         StartAnswer(answer.status, answer.type, answer.text.size());
         socket_->write(answer.text);
         Send();
+    }
+
+    /// What the page of the vault asks for, once an administrator has allowed it.
+    void HandleVaultPage() {
+        if (!server_.vault_.Settings().browser) {
+            throw Refusal{403, QStringLiteral("This vault does not open in a web browser. An administrator can allow it in Vault Settings.")};
+        }
+        if (method_ == "GET" && target_.startsWith(kBrowserContents)) {
+            static_cast<void>(SignedIn());
+            SendFile(FileName(server_.vault_.ContentPath(target_.mid(qstrlen(kBrowserContents)).toStdString())));
+            return;
+        }
+        const std::string command = target_.startsWith(kBrowserCommands) ? target_.mid(qstrlen(kBrowserCommands)).toStdString() : std::string();
+        if (method_ != "POST" || !IsCommandForBrowser(command)) {
+            throw Refusal{404, QStringLiteral("Use SPARK3D for this.")};
+        }
+        Answer(200, Run(command, body_.isEmpty() ? json::object() : json::parse(body_.constBegin(), body_.constEnd())));
     }
 
     void StartUpload() {
@@ -432,7 +455,7 @@ private:
         socket_->write("HTTP/1.1 " + QByteArray::number(status) + " \r\nContent-Type: " + type + "\r\nContent-Length: " + QByteArray::number(size) +
                        "\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store"
                        "\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nCross-Origin-Resource-Policy: same-origin"
-                       "\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                       "\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; "
                        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nConnection: " + (closeAfter_ ? "close" : "keep-alive") +
                        "\r\n\r\n");
     }
