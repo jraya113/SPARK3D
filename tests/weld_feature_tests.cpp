@@ -6,6 +6,7 @@
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/document/welds.hpp"
+#include "spark3d/assembly/clearance.hpp"
 #include "weld_document_fixture.hpp"
 
 #include <gtest/gtest.h>
@@ -189,6 +190,31 @@ TEST_F(WeldFeatureTest, WeldsAllJoints) {
     for (const auto& weld : again.value) {
         ADD_FAILURE() << weld.targetBodyId << " " << weld.toolBodyId << " " << weld.parameters.at(param::kKind);
     }
+}
+
+TEST_F(WeldFeatureTest, OnlySmallMeetingsOfWeldsAreNoOverlap) {
+    const auto plate = Box({0, 0, 0}, {100, 100, 10});
+    const auto post = Box({40, 40, 10}, {20, 20, 40});
+    for (const Vec3& way : {Vec3{1, 0, 0}, Vec3{0, 1, 0}}) {
+        EXPECT_TRUE(Try(Weld(WeldKind::Fillet, post, way, plate, {0, 0, 1}, {{param::kLeg, 5.0}})).ok);
+    }
+    const auto bodies = Bodies();
+    ASSERT_EQ(bodies.size(), 4u);
+    const double volume = Volume(bodies[2]); // 250 mm3 each
+    const auto pair = [](const std::string& a, const std::string& b, double overlap) {
+        assembly::PairCheck out;
+        out.a = a;
+        out.b = b;
+        out.state = assembly::PairState::Overlap;
+        out.volume = overlap;
+        return out;
+    };
+    assembly::ClearanceReport report;
+    report.pairs = {pair(bodies[2], bodies[3], 0.1 * volume), pair(bodies[2], bodies[3], 0.5 * volume), pair(post, bodies[2], 0.1 * volume)};
+    EXPECT_EQ(LeaveOutMeetingWelds(report, session), 1);
+    ASSERT_EQ(report.pairs.size(), 2u);
+    EXPECT_EQ(report.pairs[0].volume, 0.5 * volume);
+    EXPECT_EQ(report.pairs[1].a, post);
 }
 
 } // namespace

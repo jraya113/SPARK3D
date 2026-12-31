@@ -1,5 +1,4 @@
 #include "spark3d/simulation/study.hpp"
-#include "spark3d/simulation/weld_check.hpp"
 
 #include <gtest/gtest.h>
 
@@ -124,17 +123,6 @@ TEST(StudyBookTest, SavesStudiesOfSeveralParts) {
     const auto back = Parse(Serialize(book));
     ASSERT_TRUE(back) << back.error;
     EXPECT_EQ(back.value, book);
-}
-
-TEST(WeldCheckTest, ReadsTheStrengthOfAFillerFromItsName) {
-    EXPECT_EQ(FillerStrength("E7018"), 482.0);
-    EXPECT_EQ(FillerStrength("ER70S-6"), 482.0);
-    EXPECT_EQ(FillerStrength("AWS E8018-C1"), 551.0);
-    EXPECT_EQ(FillerStrength("E11018-M"), 758.0);
-    EXPECT_EQ(FillerStrength("E70"), 482.0);
-    for (const char* other : {"", "E 42 4 B", "G 42 4 M21 3Si1", "ER308L", "ER4043", "WELD"}) {
-        EXPECT_EQ(FillerStrength(other), std::nullopt) << other;
-    }
 }
 
 TEST(StudyPartsTest, FacesOfOtherPartsNameTheirBody) {

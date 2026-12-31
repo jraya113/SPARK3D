@@ -616,18 +616,18 @@ TEST_F(DesktopSolveTest, AWeldedPostHoldsOnlyAtItsWelds) {
         Accept(panel, {});
     });
     AddOn(QStringLiteral("fixedSupportButton"), Face(body, {0, 0, -1}));
-    AddOn(QStringLiteral("forceLoadButton"), Face(post, up), {{"magnitude", 4242.6}, {"direction", 5}});
+    AddOn(QStringLiteral("forceLoadButton"), Face(post, up), {{"magnitude", 848.5}, {"direction", 5}});
     Click(QStringLiteral("solveButton"));
     ASSERT_TRUE(Error().empty()) << Error();
-    // Two welds of 10 mm with a throat of 2.12 mm: 100 MPa of the 216.9 MPa that AISC allows for E70.
-    auto* row = Row("Welds: 47 % used");
+    // Two welds of 10 mm with a throat of 2.12 mm: 20 MPa of the 216.9 MPa that AISC allows for E70, rounded up.
+    auto* row = Row("Welds: 10 % used");
     ASSERT_NE(row, nullptr);
     EXPECT_EQ(row->childCount(), 1);
     EXPECT_FALSE(Button("weldStrengthButton").isHidden());
     ClickAndUse(QStringLiteral("weldStrengthButton"), [](QDialog& window) {
         auto* table = window.findChild<QTableWidget*>(QStringLiteral("weldStrengthTable"));
         ASSERT_EQ(table->rowCount(), 1);
-        EXPECT_EQ(table->item(0, 6)->text(), "47 %");
+        EXPECT_EQ(table->item(0, 6)->text(), "10 %");
         window.reject();
     });
     EXPECT_TRUE(session.GetBodyShape(weld));

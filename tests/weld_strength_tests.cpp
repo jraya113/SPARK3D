@@ -1,6 +1,7 @@
 // The strength of welds in studies, compared with examples worked out by hand.
 #include "spark3d/simulation/fatigue.hpp"
 #include "spark3d/simulation/run_study.hpp"
+#include "spark3d/simulation/weld_check.hpp"
 #include "weld_test_shapes.hpp"
 
 #include <gtest/gtest.h>
@@ -222,6 +223,17 @@ TEST_F(WeldStrengthTest, AThinWeldThatIsPulledBreaksFromItsRoot) {
     EXPECT_NEAR(weld.cycles, 2.0e6 * std::pow(36.0 / weld.stress, 3.0), 2.0e3);
     EXPECT_EQ(result.fatigue->weld, 0);
     EXPECT_NEAR(result.fatigue->shortest, weld.cycles, 1.0);
+}
+
+TEST(WeldCheckTest, ReadsTheStrengthOfAFillerFromItsName) {
+    EXPECT_EQ(FillerStrength("E7018"), 482.0);
+    EXPECT_EQ(FillerStrength("ER70S-6"), 482.0);
+    EXPECT_EQ(FillerStrength("AWS E8018-C1"), 551.0);
+    EXPECT_EQ(FillerStrength("E11018-M"), 758.0);
+    EXPECT_EQ(FillerStrength("E70"), 482.0);
+    for (const char* other : {"", "E 42 4 B", "G 42 4 M21 3Si1", "ER308L", "ER4043", "WELD"}) {
+        EXPECT_EQ(FillerStrength(other), std::nullopt) << other;
+    }
 }
 
 } // namespace

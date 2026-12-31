@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <array>
-#include <initializer_list>
 
 namespace spark3d::ui::desktop {
 
@@ -22,7 +21,7 @@ namespace param = document::param;
 
 namespace {
 
-bool IsOneOf(WeldKind kind, std::initializer_list<WeldKind> kinds) {
+bool IsOneOf(WeldKind kind, const std::vector<WeldKind>& kinds) {
     return std::find(kinds.begin(), kinds.end(), kind) != kinds.end();
 }
 
@@ -49,7 +48,7 @@ void FeatureForm::Weld() {
     auto* sketch = Profile(Shape::Points);
     struct Row {
         QWidget* input;
-        std::initializer_list<WeldKind> kinds;
+        std::vector<WeldKind> kinds;
     };
     using K = WeldKind;
     auto* leg = Positive(param::kLeg, "leg", Tr("Leg:"), 6.0);
