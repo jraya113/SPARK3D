@@ -2712,7 +2712,7 @@ The unit is saved with the document. Panels, sketch dimensions, drawings, sizes 
 - Some sizes keep their own units: metric screws, wire sizes, line widths, motor catalogs, model rules, scripts, and results such as stresses.
 - In a spreadsheet, each row has its own unit. A row without one is in millimeters.
 
-#### Parameters {#parametersButton propertiesAction icon=parameters}
+#### Parameters {#parametersButton propertiesAction doc.parameters icon=parameters}
 
 Opens the table of named values. Number fields and sketch dimensions can use them.
 

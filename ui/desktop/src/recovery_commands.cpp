@@ -157,6 +157,7 @@ bool DesktopWorkspace::OpenRecovered(const RecoveredDocument& left) {
     if (!InNewTab([this, &left]() { return ReadDocument(left.file, &left); }, left.name)) {
         return false;
     }
+    GoToTab(FirstTab());
     // The old copy goes only when there is a new one.
     recovery_->Write({recoveryKey_, StateForRecovery(), documentName_, LastingPlaceOf(documentPath_), QImage(left.picture), {}}, {}, left);
     return true;

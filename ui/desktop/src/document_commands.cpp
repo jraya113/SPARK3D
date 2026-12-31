@@ -339,6 +339,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"rocket.flight", &DesktopWorkspace::OnRocketFlight},
+        {"doc.parameters", &DesktopWorkspace::OnShowParameterTable},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
         {"select.bodies", &DesktopWorkspace::OnSelectBodies},
     };

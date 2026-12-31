@@ -58,7 +58,7 @@ protected:
             dialog->accept();
             done = true;
         });
-        Click(QStringLiteral("parametersButton"));
+        Run("doc.parameters");
         EXPECT_TRUE(done);
     }
     static int Row(const QTableWidget& page, const QString& name) {

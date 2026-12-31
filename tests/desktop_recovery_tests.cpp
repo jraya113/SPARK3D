@@ -45,12 +45,16 @@ protected:
         workspace.SetRecoveryFolder(Folder());
     }
 
-    void UseOffer(const char* button) {
+    /// `saveAs` is the answer to the window that asks for a file afterwards.
+    void UseOffer(const char* button, const QString& saveAs = {}) {
         bool wasShown = false;
         QTimer::singleShot(0, [&]() {
             auto* dialog = QApplication::activeModalWidget();
             ASSERT_NE(dialog, nullptr);
             wasShown = true;
+            if (!saveAs.isEmpty()) {
+                PickFile(saveAs);
+            }
             dialog->findChild<QPushButton*>(QLatin1String(button))->click();
         });
         workspace.OfferRecovery();
@@ -211,8 +215,7 @@ TEST_F(DesktopRecoveryTest, ACopyCanGetAnotherName) {
     Answer(QMessageBox::Discard);
     Run("file.close");
     const QString other = folder.filePath(QStringLiteral("other.SPARK"));
-    PickFile(other);
-    UseOffer("recoverySaveAs");
+    UseOffer("recoverySaveAs", other);
     EXPECT_TRUE(QFile::exists(other)) << status;
     EXPECT_FALSE(workspace.IsModified());
     EXPECT_EQ(QFileInfo(file).size(), before);

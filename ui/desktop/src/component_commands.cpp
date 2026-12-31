@@ -231,6 +231,7 @@ void DesktopWorkspace::OnReturnToAssembly() {
     if (!OpenInTab(assembly)) {
         return;
     }
+    GoToTab(FirstTab()); // The tabs of a part exist in an assembly too, but the work goes on with its own.
     if (wasOpen) {
         OnUpdateComponents(); // The part can have changed.
     } else {
