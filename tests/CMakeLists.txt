@@ -1406,6 +1406,7 @@ if(TARGET spark3d::pdm)
 
     add_executable(spark3d_drive_vault_tests drive_vault_tests.cpp google_stand_in.hpp pdm_find_tests.cpp pdm_instructions_tests.cpp pdm_names_tests.cpp pdm_production_tests.cpp pdm_items_tests.cpp pdm_reviews_tests.cpp pdm_rights_tests.cpp shared_vault.hpp)
     target_link_libraries(spark3d_drive_vault_tests PRIVATE spark3d_compile_options spark3d::pdm GTest::gtest)
+    target_compile_definitions(spark3d_drive_vault_tests PRIVATE SPARK3D_INSTRUCTION_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data/instruction")
     gtest_discover_tests(spark3d_drive_vault_tests DISCOVERY_TIMEOUT 60)
 endif()
 

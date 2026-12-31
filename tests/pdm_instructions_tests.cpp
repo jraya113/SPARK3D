@@ -145,6 +145,38 @@ TEST_F(PdmInstructionsTest, FollowsWhenEitherFileIsMovedOrRenamed) {
     EXPECT_EQ(UsersOf(first, "Pump/Big Pump.SPARK"), Paths{"Pump/Pump.winst"});
 }
 
+/// tests/data/instruction was saved by Instructor itself.
+TEST_F(PdmInstructionsTest, FollowsInAFileThatInstructorWrote) {
+    const fs::path made = outside / "Real";
+    fs::copy(fs::path(SPARK3D_INSTRUCTION_DATA), made, fs::copy_options::recursive);
+    Add(first, {made / "Work instructions/cover.winst"});
+    for (const char* name : {"cover_assembly", "housing", "gasket", "cover"}) {
+        EXPECT_NE(FileAt(first, "Cover/" + std::string(name) + ".SPARK").id, 0) << name;
+    }
+    const std::string winst = "Work instructions/cover.winst";
+    EXPECT_EQ(UsersOf(first, "Cover/cover_assembly.SPARK"), Paths{winst});
+    EXPECT_EQ(MadeFrom(first, winst), "1");
+    EXPECT_EQ(Bytes(first.root / winst), Bytes(made / winst));
+
+    first.client->RenameFile(FileAt(first, "Cover/cover_assembly.SPARK").id, "Pump cover.SPARK");
+    Device second = Open("second");
+    second.files->Get({FileAt(second, winst).id});
+    EXPECT_EQ(LinkIn(second.root / winst), "../Cover/Pump cover.SPARK");
+    EXPECT_TRUE(fs::exists(second.root / "Cover/Pump cover.SPARK"));
+    const auto before = package::Reader::OpenFile(made / winst);
+    const auto after = package::Reader::OpenFile(second.root / winst);
+    ASSERT_TRUE(before && after);
+    ASSERT_EQ(before->Names(), after->Names());
+    for (const auto& name : before->Names()) {
+        if (name != "project.json") {
+            EXPECT_EQ(before->Read(name), after->Read(name)) << name;
+        }
+    }
+    auto was = ordered_json::parse(before->Read("project.json").value_or(""));
+    was["model"]["source"]["path"] = "../Cover/Pump cover.SPARK";
+    EXPECT_EQ(was.dump(), ordered_json::parse(after->Read("project.json").value_or("")).dump());
+}
+
 TEST_F(PdmInstructionsTest, ALinkThatLeadsNowhereStopsNothing) {
     SaveInstruction(outside / "Alone.winst", "Gone/Pump.SPARK", "abc");
     Add(first, {outside / "Alone.winst"});
