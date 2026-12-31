@@ -126,8 +126,12 @@ void ChatController::Show() {
     if (!workspace_.isVisible()) {
         dock_->setFloating(true);
     }
+    const bool wasShown = dock_->isVisible();
     dock_->show();
     dock_->raise();
+    if (!wasShown && !dock_->isFloating()) {
+        workspace_.resizeDocks({dock_}, {workspace_.height() / 2}, Qt::Vertical); // Other panels on this side leave it room.
+    }
     panel_->FocusInput();
 }
 
