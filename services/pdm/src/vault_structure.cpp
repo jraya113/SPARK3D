@@ -18,6 +18,17 @@ std::string ShortName(const std::string& path) {
     return path.substr(start, end == std::string::npos || end <= start ? std::string::npos : end - start);
 }
 
+/// Also of a file that an older version stored without the property
+std::string TypeOf(const FileInfo& file) {
+    switch (KindOf(file)) {
+    case package::OwnFile::None: return {};
+    case package::OwnFile::Assembly: return kAssemblyType;
+    case package::OwnFile::Drawing: return kDrawingType;
+    case package::OwnFile::Presentation: return kPresentationType;
+    default: return kPartType;
+    }
+}
+
 } // namespace
 
 Id Vault::Impl::RepeatVersion(const User& by, Id file, Id version, const std::string& comment) {
@@ -27,6 +38,7 @@ Id Vault::Impl::RepeatVersion(const User& by, Id file, Id version, const std::st
     db.Run("INSERT INTO properties SELECT ?, name, value FROM properties WHERE version = ?", row, version);
     db.Run("INSERT INTO links SELECT ?, target, target_version FROM links WHERE version = ?", row, version);
     db.Run("INSERT INTO link_counts SELECT ?, target, quantity FROM link_counts WHERE version = ?", row, version);
+    db.Run("INSERT INTO link_names SELECT ?, target, name FROM link_names WHERE version = ?", row, version);
     db.Run("INSERT INTO standard_parts SELECT ?, key, quantity FROM standard_parts WHERE version = ?", row, version);
     db.Run("INSERT INTO counted_versions SELECT ? FROM counted_versions WHERE version = ?", row, version);
     return row;
@@ -199,9 +211,10 @@ std::vector<FetchItem> Vault::FetchList(const std::vector<Id>& files, int versio
             if (!seen.insert(node.file).second) {
                 continue;
             }
-            auto content = impl_->db.Query("SELECT content, size FROM versions WHERE id = ?", impl_->VersionRow(node.file, node.version));
+            const Id row = impl_->VersionRow(node.file, node.version);
+            auto content = impl_->db.Query("SELECT content, size FROM versions WHERE id = ?", row);
             content.Next();
-            list.push_back({node.file, impl_->File(node.file).path, node.version, content.Text(0), content.Number(1)});
+            list.push_back({node.file, impl_->File(node.file).path, node.version, content.Text(0), content.Number(1), impl_->OldLinks(node.file, row)});
             for (const auto& use : impl_->graph.Uses(node)) {
                 const auto [known, isNew] = next.try_emplace(use.part.file, use.part);
                 if (!isNew && known->second.version < use.part.version) {
@@ -215,6 +228,33 @@ std::vector<FetchItem> Vault::FetchList(const std::vector<Id>& files, int versio
         }
     }
     return list;
+}
+
+Design Vault::DesignOf(const std::vector<Id>& files) const {
+    std::vector<Id> tops(files);
+    std::set<Id> own;
+    for (const auto& item : FetchList(files)) {
+        own.insert(item.file);
+    }
+    for (const Id file : own) {
+        for (const auto& user : impl_->UsedIn(file)) {
+            const auto kind = KindOf(impl_->File(user.file));
+            const bool isDrawing = kind == package::OwnFile::Drawing || kind == package::OwnFile::Presentation;
+            if (isDrawing && !own.contains(user.file) && std::ranges::find(tops, user.file) == tops.end()) {
+                tops.push_back(user.file);
+            }
+        }
+    }
+    Design design;
+    for (auto& item : FetchList(tops)) {
+        const FileInfo f = impl_->File(item.file);
+        DesignFile file{std::move(item), TypeOf(f), {}};
+        for (const auto& use : impl_->graph.Uses({file.file.file, file.file.version, false})) {
+            file.uses.push_back(use.part.file);
+        }
+        design.push_back(std::move(file));
+    }
+    return design;
 }
 
 namespace {

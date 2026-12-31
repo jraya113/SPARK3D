@@ -2,6 +2,7 @@
 
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
+#include "spark3d/services/pdm/design_copy.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
@@ -17,6 +18,7 @@ namespace spark3d::services::pdm {
 /// The rules for changes. An older entry of a vault in a cloud storage is repeated with the rules of its time.
 /// 1: Nobody checks whether assemblies contain each other, and a release can change what an earlier one holds.
 /// 2: The vault refuses both.
+/// 6: A file that others use can get another name or folder.
 inline constexpr int kRules = 6;
 
 /// The vault itself: a folder with a database and the contents of every version. Only the server
@@ -74,6 +76,7 @@ public:
     /// follows, or the fixed ones when it is released. With `version`, that version of the only file, with its parts as they
     /// were then. A folder holds one version of a file, so the one that is used closest to the top wins.
     [[nodiscard]] std::vector<FetchItem> FetchList(const std::vector<Id>& files, int version = 0) const;
+    [[nodiscard]] Design DesignOf(const std::vector<Id>& files) const;
     /// All parts of an assembly at all levels, with how many there are.
     [[nodiscard]] Structure PartsList(Id file, int version = 0) const;
     /// Everything that a file ends up in. Old versions count only where something still holds them.

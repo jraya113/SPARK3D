@@ -4,6 +4,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(spark3d_package STATIC
     src/documents.cpp
+    src/file_links.cpp
     src/file_names.cpp
     src/json_depth.cpp
     src/linked_file.cpp

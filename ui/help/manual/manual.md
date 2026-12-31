@@ -7355,17 +7355,31 @@ Main files must be in work, and not checked out. Either the whole branch is take
 
 Files in a branch can't be released. Take the branch over first. The contents of a file are stored only once, so a branch needs hardly any space until you change something.
 
+#### Copy Design {#pdmCopyDesignButton icon=pdm-copy-design}
+
+Makes a new design from an old one: an assembly with its parts, and with the drawings and presentations of all of them.
+
+1. Select an assembly, and click **Copy Design**.
+2. Type the **New folder**. Parts in folders below the assembly go into the same folders there.
+3. To change the names, fill in **Find in the names** and **Replace with**. Double-click a name in the list to change only that one.
+4. Clear the check mark of each file that both designs should use, such as a bought part. Checking a part also checks the assemblies above it.
+5. Click **Copy**.
+
+The copies are in work and begin with version 1 and revision A. Their part numbers are empty, or new ones when the vault [gives numbers](#pdmVaultSettingsButton). The old design stays as it is, and changes of one design never reach the other, except in the files that both use.
+
 #### Rename {#pdmRenameButton icon=pdm-rename}
 
 Renames the selected file, or the folder at the left when no file is selected.
 
-A file that an assembly uses keeps its name, because the assembly finds it by its name.
+Assemblies and drawings that use the file find it under its new name, also the released ones and all older versions. They get no new version for it. Your copies on this computer follow at once, and those of others with the next [Get Latest](#pdmGetLatestButton).
+
+A file that is checked out keeps its name until it is checked in, and so does a file that a checked-out assembly or drawing uses. A released file gets a new name in its next revision.
 
 #### Move {#pdmMoveButton icon=pdm-move}
 
 Moves a file to another folder of the vault.
 
-Assemblies, and files that an assembly uses, stay where they are, because they find each other by their folders.
+Assemblies and drawings find the file in its new folder, as after [Rename](#pdmRenameButton). The same rules apply.
 
 #### Refresh {#pdmRefreshButton icon=pdm-refresh}
 
@@ -8035,4 +8049,4 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 - Change a model on a phone.
 - Undo a change after you close the document.
 - Keep a Spark Vault on an Android device, or check files out and in on a phone.
-- Rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.
+- Keep folders of your own materials for the Render tab in Spark Vault.

@@ -89,6 +89,10 @@ std::optional<std::string> PathFrom(const std::string& model, const std::string&
     return Utf8(whole);
 }
 
+std::string LinkFrom(const std::string& model, const std::string& path) {
+    return Utf8(FromUtf8(path).lexically_relative(FromUtf8(model).parent_path()));
+}
+
 Structure Workspace::PartsList(Id file, int version, bool mayStore) {
     auto list = client_.PartsList(file, version);
     if (!mayStore || list.notCounted.empty()) {

@@ -36,7 +36,7 @@ enum class PdmCommand {
     PartsList, WhereUsed, PartVersions,
     Storage, VaultSettings,
     Orders, ProductionFiles,
-    Branches
+    Branches, CopyDesign
 };
 
 /// What the page needs from the window around it.
@@ -191,6 +191,8 @@ private:
     void PickVersion(bool rollBack);
     void Rename();
     void Move();
+    void CopyDesign();
+    void GoTo(Id folder);
     void Delete();
     /// Asks for a comment. Nothing when the user changed their mind.
     [[nodiscard]] std::optional<QString> AskComment(const QString& title, const QString& text);

@@ -111,6 +111,9 @@ CREATE TABLE IF NOT EXISTS release_files (
     version INTEGER NOT NULL REFERENCES versions (id), name TEXT NOT NULL, content TEXT NOT NULL, size INTEGER NOT NULL,
     PRIMARY KEY (version, name)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS release_contents ON release_files (content);
+CREATE TABLE IF NOT EXISTS link_names (
+    version INTEGER NOT NULL REFERENCES versions (id), target INTEGER NOT NULL REFERENCES files (id), name TEXT NOT NULL,
+    PRIMARY KEY (version, target)) WITHOUT ROWID;
 )";
 
 /// Takes the same time wherever the texts differ.

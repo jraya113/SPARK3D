@@ -148,6 +148,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmProductionButton", tr("Production Files"), C::ProductionFiles);
     item("pdmBranchesButton", tr("Branches"), C::Branches);
     menu->addSeparator();
+    item("pdmCopyDesignButton", tr("Copy Design"), C::CopyDesign);
     item("pdmRenameButton", tr("Rename"), C::Rename);
     item("pdmMoveButton", tr("Move"), C::Move);
     item("pdmDeleteButton", tr("Delete"), C::Delete);

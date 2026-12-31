@@ -76,6 +76,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_commands.hpp
         src/pdm_copies.cpp
         src/pdm_copies.hpp
+        src/pdm_design_copy.cpp
+        src/pdm_design_copy.hpp
         src/pdm_dialogs.cpp
         src/pdm_dialogs.hpp
         src/pdm_list_dialog.cpp

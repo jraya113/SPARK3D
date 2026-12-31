@@ -209,10 +209,13 @@ fs::path Workspace::CopyTo(const FetchItem& item, const fs::path& folder) {
     MakeFolder(target.parent_path());
     const auto entry = entries_.find(item.file);
     std::error_code failed;
-    if (ContentOf(here, entry == entries_.end() ? nullptr : &entry->second) != item.content || !fs::copy_file(here, target, failed)) {
+    if (!item.links.empty() || ContentOf(here, entry == entries_.end() ? nullptr : &entry->second) != item.content || !fs::copy_file(here, target, failed)) {
         client_.Download(item.content, target);
     } else {
         SetWritable(target, true); // Windows does not delete a read-only file.
+    }
+    if (!item.links.empty()) {
+        CorrectLinks(target, item);
     }
     return target;
 }
@@ -314,6 +317,7 @@ void Workspace::Fetch(const FetchItem& item, bool replace, Fetched& result) {
     const std::string here = ContentOf(target, entry);
     if (here == item.content) {
         Track(item.file, item.path, item.version, item.content, checkedOut);
+        CorrectCopy(item, result);
         return;
     }
     if (!here.empty()) {
@@ -333,6 +337,7 @@ void Workspace::Fetch(const FetchItem& item, bool replace, Fetched& result) {
     Replace(partial, target);
     Track(item.file, item.path, item.version, item.content, checkedOut);
     result.changed.push_back(target);
+    CorrectCopy(item, result);
 }
 
 Workspace::Fetched Workspace::Get(const std::vector<Id>& files, int version, bool replace) {
@@ -363,12 +368,14 @@ Workspace::Fetched Workspace::Take(const std::vector<Id>& files, int version, bo
                              "Save your changes under another name first.");
         }
     }
+    NeedNoOpenUsers(list);
     int number = 0;
     try {
         for (const auto& item : list) {
             Report(item.path, ++number, static_cast<int>(list.size()));
             Fetch(item, replace, result);
         }
+        FollowMoves(result);
     } catch (const VaultError&) {
         Save(); // What has arrived is there.
         throw;
@@ -639,6 +646,7 @@ std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const 
             if (known.contains(KeyOf(use)) || listed.contains(KeyOf(use))) {
                 continue;
             }
+            NeedSamePlace(commit.items[i].path, use);
             if (!fs::exists(path, failed)) {
                 throw VaultError(commit.items[i].path + " uses " + use + ", which is neither in the vault nor on this computer.");
             }

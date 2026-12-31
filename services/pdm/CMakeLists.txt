@@ -5,6 +5,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(spark3d_pdm_client STATIC
     include/spark3d/services/pdm/branches.hpp
     include/spark3d/services/pdm/change_orders.hpp
+    include/spark3d/services/pdm/design_copy.hpp
     include/spark3d/services/pdm/google_account.hpp
     include/spark3d/services/pdm/google_drive.hpp
     include/spark3d/services/pdm/release_files.hpp
@@ -13,6 +14,7 @@ add_library(spark3d_pdm_client STATIC
     include/spark3d/services/pdm/vault_client.hpp
     include/spark3d/services/pdm/workspace.hpp
     src/content_hash.hpp
+    src/design_copy.cpp
     src/google_account.cpp
     src/google_drive.cpp
     src/model_facts.cpp
@@ -25,6 +27,7 @@ add_library(spark3d_pdm_client STATIC
     src/wire.hpp
     src/workspace.cpp
     src/workspace_files.cpp
+    src/workspace_links.cpp
     src/workspace_numbers.cpp
     src/workspace_numbers.hpp
     src/workspace_files.hpp

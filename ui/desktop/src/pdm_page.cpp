@@ -7,6 +7,7 @@
 #include "own_files.hpp"
 #include "pdm_dialogs.hpp"
 #include "pdm_branches.hpp"
+#include "pdm_design_copy.hpp"
 #include "pdm_orders.hpp"
 #include "pdm_pictures.hpp"
 #include "pdm_production.hpp"
@@ -1240,6 +1241,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::NewRevision: return MayEdit() && inState(State::Released);
     case PdmCommand::Rename: return MayEdit() && (one || (!any && folder_ != 0)) && !deleted;
     case PdmCommand::Move: return MayEdit() && one && !deleted;
+    case PdmCommand::CopyDesign: return MayEdit() && any && !deleted;
     case PdmCommand::Delete: return MayEdit() && (any || folder_ != 0) && !deleted;
     case PdmCommand::Restore: return MayEdit() && one && deleted;
     case PdmCommand::ShareView: return MayEdit() && !vault_.isCloud;
@@ -1337,6 +1339,7 @@ void PdmPage::Do(PdmCommand command) {
         break;
     case PdmCommand::Rename: Rename(); break;
     case PdmCommand::Move: Move(); break;
+    case PdmCommand::CopyDesign: CopyDesign(); break;
     case PdmCommand::Delete: Delete(); break;
     case PdmCommand::Restore:
         Send(tr("Restoring"), [id = ids.front()](PdmSession::Access& access) { access.client->RestoreFile(id); },
@@ -1365,12 +1368,10 @@ void PdmPage::Do(PdmCommand command) {
             PdmBranchesDialog dialog(session_, MayEdit(), std::move(files), this);
             dialog.exec();
             if (dialog.FolderToShow() != 0) {
-                const QSignalBlocker quiet(search_);
-                search_->clear();
-                view_ = View::Folder;
-                folder_ = dialog.FolderToShow();
+                GoTo(dialog.FolderToShow());
+            } else {
+                Reload();
             }
-            Reload();
             break;
         }
         PdmOrdersDialog dialog(session_, me_.role, std::move(files), this);
@@ -1835,8 +1836,8 @@ void PdmPage::Rename() {
     const QString old = Q(file.name);
     const QString name = QInputDialog::getText(this, tr("Rename File"), tr("New name"), QLineEdit::Normal, old, &ok).trimmed();
     if (ok && !name.isEmpty() && name != old) {
-        Send(tr("Renaming"), [id = file.id, text = name.toStdString()](PdmSession::Access& access) { access.client->RenameFile(id, text); },
-             tr("Renamed %1 to %2. Get Latest renames the copy too.").arg(old, name));
+        Fetch(tr("Renaming"), [id = file.id, text = name.toStdString()](Workspace& files) { return files.Rename(id, text); },
+              tr("Renamed %1 to %2.").arg(old, name));
     }
 }
 
@@ -1854,9 +1855,34 @@ void PdmPage::Move() {
     bool ok = false;
     const QString target = QInputDialog::getItem(this, tr("Move File"), tr("Move %1 to the folder").arg(Q(file.name)), list, 0, false, &ok);
     if (ok) {
-        Send(tr("Moving"), [id = file.id, folder = ids[target]](PdmSession::Access& access) { access.client->MoveFile(id, folder); },
-             tr("Moved %1. Get Latest moves the copy too.").arg(Q(file.name)));
+        Fetch(tr("Moving"), [id = file.id, folder = ids[target]](Workspace& files) { return files.Move(id, folder); }, tr("Moved %1.").arg(Q(file.name)));
     }
+}
+
+void PdmPage::CopyDesign() {
+    std::vector<FileInfo> files;
+    for (const Row* row : Selected()) {
+        files.push_back(row->file);
+    }
+    PdmDesignCopyDialog dialog(session_, files, this);
+    dialog.exec();
+    if (dialog.Copied().empty()) {
+        return;
+    }
+    const auto file = std::make_shared<FileInfo>();
+    if (Wait(tr("Looking for the copy"), [file, path = dialog.Copied()](PdmSession::Access& access) { *file = access.client->FilesAt({path}).at(0); })) {
+        return;
+    }
+    GoTo(file->folder);
+    Tell(tr("The new design is in the vault: %1").arg(Q(file->path)));
+}
+
+void PdmPage::GoTo(Id folder) {
+    const QSignalBlocker quiet(search_);
+    search_->clear();
+    view_ = View::Folder;
+    folder_ = folder;
+    Reload();
 }
 
 void PdmPage::Delete() {

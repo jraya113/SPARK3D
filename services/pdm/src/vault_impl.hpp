@@ -74,6 +74,12 @@ struct Vault::Impl {
     void FixParts(const User& by, const std::vector<Id>& files);
     /// The first file that uses this one now or did so in an old version, and is not in `except`.
     [[nodiscard]] std::optional<std::string> UserOf(Id file, bool latestOnly, const std::set<Id>& except = {}) const;
+    /// Before these files get another name or folder: notes how the versions that use them or are them name their parts.
+    void KeepNames(const std::set<Id>& moving);
+    /// The names in this version of a file that are no longer right.
+    [[nodiscard]] std::vector<OldLink> OldLinks(Id file, Id version) const;
+    /// Refuses another name for a file while somebody changes a model that uses it. `together` move with it.
+    void NeedFreeUsers(const FileInfo& f, const std::set<Id>& together = {}) const;
     /// What the latest version of a file uses, or is used by.
     [[nodiscard]] std::vector<Link> Uses(Id file) const;
     [[nodiscard]] std::vector<Link> UsedIn(Id file) const;

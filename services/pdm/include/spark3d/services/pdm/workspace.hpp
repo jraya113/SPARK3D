@@ -72,6 +72,10 @@ public:
     /// Makes a new version that is the same as an older one, and gets it.
     Fetched RollBack(Id file, int version, const std::string& comment);
 
+    /// Gives the file another name or folder in the vault, and to the copy here with what uses it.
+    Fetched Rename(Id file, const std::string& name);
+    Fetched Move(Id file, Id folder);
+
     /// Reserves the files for this user and gets their latest version.
     Fetched CheckOut(const std::vector<Id>& files);
     /// Gives them back and puts the version of the vault in place of the changes.
@@ -144,6 +148,16 @@ private:
     /// Get, right after the server gave the `reserved` files to this user.
     Fetched Take(const std::vector<Id>& files, int version, bool replace, const std::set<Id>& reserved);
     void Fetch(const FetchItem& item, bool replace, Fetched& result);
+    /// Gives the parts in this copy of the item the names that they have in the vault now.
+    static void CorrectLinks(const std::filesystem::path& file, const FetchItem& item);
+    void CorrectCopy(const FetchItem& item, Fetched& result);
+    void NoteCorrected(Entry& entry, const std::filesystem::path& file);
+    /// Refuses to move files that an open model with unsaved changes uses.
+    void NeedNoOpenUsers(const std::vector<FetchItem>& list);
+    /// Refuses a part that is only here still at the place where `model` finds it.
+    void NeedSamePlace(const std::string& model, const std::string& part);
+    /// Corrects the other copies here that use the files that were moved.
+    void FollowMoves(Fetched& result);
     void Track(Id file, const std::string& path, int version, const std::string& content, bool checkedOut);
     [[nodiscard]] CommitItem ItemFor(const std::filesystem::path& file, const std::string& path);
     /// Notes the released revision in a file that is checked out, so that its parts count on from there.

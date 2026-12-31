@@ -1044,7 +1044,7 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
     endif()
     if(TARGET spark3d::pdm)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_production_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
             $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_team_tests.cpp>)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm)
         target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
@@ -1346,7 +1346,7 @@ if(TARGET spark3d::pdm)
     target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PDM_SERVER="$<TARGET_FILE:spark3d_pdm_server>")
     gtest_discover_tests(spark3d_pdm_tests DISCOVERY_TIMEOUT 60)
 
-    add_executable(spark3d_drive_vault_tests drive_vault_tests.cpp google_stand_in.hpp pdm_production_tests.cpp shared_vault.hpp)
+    add_executable(spark3d_drive_vault_tests drive_vault_tests.cpp google_stand_in.hpp pdm_names_tests.cpp pdm_production_tests.cpp shared_vault.hpp)
     target_link_libraries(spark3d_drive_vault_tests PRIVATE spark3d_compile_options spark3d::pdm GTest::gtest)
     gtest_discover_tests(spark3d_drive_vault_tests DISCOVERY_TIMEOUT 60)
 endif()
