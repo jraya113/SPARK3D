@@ -4,6 +4,7 @@
 
 - **Update all your computers, tablets and phones together.** Older versions can't read everything that this version saves. SPARK3D, Spark Vault and a vault server must all have the same version, because older ones don't find parts that were renamed in a vault.
 - **If you use a vault**: once this version has changed something in a vault in Google Drive, older versions refuse that vault, and this can't be undone. If you have your own vault server, make a backup of its vault, then update the server too.
+- **If you make work instructions with Instructor**: mirrored and patterned parts have new names in STEP and 3MF files, such as `Coupler:2` instead of `Mirror1`. When a new export is taken over into an existing guide, Instructor Trial 9 and older lose these parts from its steps. Keep a copy of the guide first. `.SPARK` files are not affected.
 - **If you come from v0.8.0-review.12 or older**: all files now end in `.SPARK`, and older versions can't open any of them. Your old files still open. Keep a copy of them if you may want to go back.
 
 ## Which file do I need?
@@ -51,17 +52,20 @@
 - **Checking a download**: GitHub shows the SHA-256 checksum of each file in the list below. On Linux, `sha256sum` and the name of the file shows the one of your download.
 - **Spark Vault as a program of its own**: you only need it to work with a vault without opening SPARK3D first. Its files start with `Spark-Vault-{TAG}` and are installed in the same way.
 
-## New since v0.8.0-review.13
+## New since v0.8.0-review.14
 
-- **Spark Vault as a program of its own**: for Windows, Linux and Android. It opens files in SPARK3D or Instructor, and can have dark colors. The Spark Vault tab stays in SPARK3D.
-- **More in both**: part numbers from the vault, small pictures in the lists, and PDF, DXF and STEP files that are made when you release something. Copy Design makes a new design from an old one. Parts can be renamed and moved while assemblies use them. Find looks by properties and keeps your searches, Same Shape finds parts that are there already, and Edit Properties changes many files at once.
-- **Buildings, drawing**: draw walls, floors and doors in the view, with layers, types, sloped roofs, stairs, railings and glass walls. Building Drawing makes plans, elevations and sections with dimensions.
-- **Buildings, planning**: steel sections, reinforcement, ducts, pipes, circuits, heat, daylight, terrain, and collisions with your own rules. Several people can work on one building through a vault.
-- **Pictures of buildings**: the Render tab shows brick, roof tiles, glass and grass, and the sun of any place, day and hour.
-- **Faster changes**: a part is rebuilt only from the first step that changed.
-- **STEP files**: more kinds of tolerances and datum targets are read, and SPARK3D says what it could not read.
-- **For other programs**: a saved assembly now holds the shapes that were made in it. Instructions that Instructor puts into a presentation stay in it.
-- **Android**: the empty strip at the right of the screen is gone, lists follow the finger, and they show what fits while you type.
+- **AI Chat**: say what to build or change, and it happens in the window. It works with your own key for Claude, OpenAI, Gemini and others, or with models on your own computer.
+- **Motion and Free Mode**: move an assembly under gravity, motors and springs, or let it go and pull its parts with the mouse.
+- **More studies**: fatigue, tightened bolts, and Refine, which solves a study again until its highest stress stays the same. A guide shows what to do next, and says in words what the results mean.
+- **KiCad 10** comes with SPARK3D and opens from the Electronics tab, with its parts libraries.
+- **Add-ons that come with SPARK3D**: cabinets and kitchens, Gridfinity bins, building bricks, fan guards and steel plates.
+- **Spark Vault**: reviews with comments, items and manufacturing lists, rights for each folder, archives, a view in the web browser, e-mail notices, and What Changed between two versions. It has a manual of its own.
+- **Parameters across an assembly**: change the sizes of placed parts from the assembly, and let one part follow another.
+- **Recovery after a crash**: unsaved changes are copied every minute, and the window shows a picture of each document.
+- **Shell, Fillet and Chamfer**: Shell works on more bodies. What would damage a body is refused with a reason.
+- **Typing values**: a click into a field selects the whole value, so typing replaces it.
+- **More Linux systems**: packages for Fedora, openSUSE, Red Hat 10 and Arch Linux, and a file that runs without installing.
+- **Check for Updates**: SPARK3D says when there is a new version and opens its download page.
 
 ## Good to know
 

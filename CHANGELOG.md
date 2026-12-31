@@ -329,7 +329,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **First drawings**: Views no longer get tiny in a crowded drawing, and long titles get smaller before they are cut off.
 - **Rockets**: Printed PETG has a stiffness and a strength, so fins and tubes made of it are checked. Buttons no longer move when a flight is calculated.
 - **Spark Vault**: The search finds comments of all versions. A new file is offered the folder of its project, and a right-click shows what can be done with a file.
-- **Names of copied parts**: In STEP files, and in assemblies that other programs such as Instructor open, a mirrored or patterned part has the name of its part with a number, such as `Coupler:2` instead of `Mirror1`.
+- **Names of copied parts**: In STEP and 3MF files, and in assemblies that other programs such as Instructor open, a mirrored or patterned part has the name of its part with a number, such as `Coupler:2` instead of `Mirror1`. Instructor Trial 9 and older lose these parts from the steps of a guide when a new STEP or 3MF export is taken over.
 - **Check of the files in a vault**: It reads every file again even when the clock of the computer was set back since the last check. Before, it could skip files and miss damage.
 - **Empty documents on tablets**: The grid shows at once after New Building, and in a new part after a building.
 - **Find Features on more parts**: Gears with rounded teeth are rebuilt with all their teeth. Pipe elbows give their bolt holes and knobs their pockets, where the search ran out of time before. All sizes of turned parts with bevels can be changed, and round outlines come back as arcs.
