@@ -48,7 +48,7 @@ struct ModelWeld {
     double volume = 0.0;              // In mm3. 0 when the symbol does not say enough
     std::optional<Vec3> middle;       // Of the joint
     std::string problem;              // Why there is no weld, or no volume
-    std::string body;                 // Of the model, when the weld is one of its bodies. Then `beads` is empty
+    std::string body{};               // Of the model, when the weld is one of its bodies. Then `beads` is empty
 };
 
 /// Something written on the model. It lies in a plane of its own, and everything about it is drawn there.
