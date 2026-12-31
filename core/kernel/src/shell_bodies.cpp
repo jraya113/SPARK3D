@@ -91,7 +91,7 @@ std::optional<MergedBody> MergeFaces(const Shape& body, const std::vector<int>& 
     MergedBody out;
     TopologyTracker tracker(before, &out.history);
     const TopoDS_Shape after = UnifyFaces(before, tracker, borders);
-    if (SubShapeCount(after, TopAbs_FACE) >= faces.Extent()) {
+    if (SubShapeCount(after, TopAbs_FACE) >= faces.Extent() && SubShapeCount(after, TopAbs_EDGE) >= neighbours.Extent()) {
         return std::nullopt;
     }
     out.shape = WrapShape(after);

@@ -4,6 +4,7 @@
 #include "spark3d/kernel/molded_part.hpp"
 
 #include <filesystem>
+#include <numbers>
 
 namespace {
 
@@ -328,8 +329,9 @@ TEST_F(MoldedPartTest, AShapeOnTheOpenSideLeavesTheRestOpen) {
     EXPECT_NEAR(top, 344 + 54 * 1, 1e-3) << "only the rim and the rib, which ends where the wall of the upper box stands on it";
     // The upper box is 40 x 20 x 10. Its inside goes on into the part below, and has a floor where it stands out.
     const double upper = 40 * 20 * 10 - 16 * 16 * 8 - 20 * 16 * 6;
-    EXPECT_NEAR(Volume(body), kShell + upper + 56 * 18, 1e-3);
-
+    // Below the part that stands out, the outside has an inner corner, so the inside is round there.
+    const double corner = (1.0 - std::numbers::pi / 4.0) * 2 * 2 * 16;
+    EXPECT_NEAR(Volume(body), kShell + upper + 56 * 18 - corner, 1e-3);
 }
 
 TEST_F(MoldedPartTest, PocketsKeepAWallAndRibsLeaveRoom) {
