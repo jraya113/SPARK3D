@@ -330,7 +330,12 @@ std::vector<PartPiece> PiecesOf(const IfcElement& part, const IfcFamilyType* typ
     if (FillsOpening(part.type) || part.type == IfcElementType::CurtainWall) {
         return PiecesByShape(part, mesh);
     }
-    if (const auto layers = OuterLayers(part, type)) {
+    auto layers = OuterLayers(part, type);
+    if (part.type == IfcElementType::Roof && part.form && !part.form->slopes.empty() && (!layers || layers->first == layers->second)) {
+        const std::string outside = layers ? layers->first : part.materialName;
+        layers.emplace(outside, "Gypsum Plaster"); // Nobody sees the tiles from the room below.
+    }
+    if (layers) {
         return PiecesByLayer(part, mesh, *layers);
     }
     return {{PieceUse::Material, part.materialName, part.color, mesh}};

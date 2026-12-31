@@ -340,10 +340,17 @@ private:
                 named.insert(z);
             }
         }
+        // All names begin behind the triangles, however long they are.
+        double wide = 0.0;
+        for (const auto& level : facts_.building.Levels()) {
+            const std::string height = HeightText(level.elevationMeters);
+            wide = std::max(wide, inOneLine ? WidthOf(level.name + "  " + height) : std::max(WidthOf(level.name), WidthOf(height)));
+        }
+        const double middle = high.x + Paper(std::max(22.5, 11.0 + wide * 0.5));
         for (const auto& level : facts_.building.Levels()) {
             const double z = level.elevationMeters;
             picture_.holds.push_back({kLevelPart, level.globalId, {low.x, z}, {high.x, z}});
-            const double end = high.x + Paper(34.0);
+            const double end = high.x + Paper(std::max(34.0, 12.0 + wide));
             Line(kLevelPart, {low.x - Paper(6.0), z}, {end, z}, Style::Axis);
             // A small triangle that stands on the line
             const Point2 tip{high.x + Paper(8.0), z};
@@ -352,11 +359,17 @@ private:
             Line(kLevelPart, {tip.x - size, z + size * 1.5}, {tip.x + size, z + size * 1.5}, Style::Fine);
             Line(kLevelPart, {tip.x + size, z + size * 1.5}, tip, Style::Fine);
             if (inOneLine && named.contains(z)) {
-                picture_.texts.push_back({kLevelPart, {high.x + Paper(22.5), z + Paper(2.2)}, {level.name + "  " + HeightText(z)}, 2.5, ViewText::Frame::None});
+                picture_.texts.push_back({kLevelPart, {middle, z + Paper(2.2)}, {level.name + "  " + HeightText(z)}, 2.5, ViewText::Frame::None});
             } else if (named.contains(z)) {
-                picture_.texts.push_back({kLevelPart, {high.x + Paper(22.5), z + Paper(4.5)}, {level.name, HeightText(z)}, 2.5, ViewText::Frame::None});
+                picture_.texts.push_back({kLevelPart, {middle, z + Paper(4.5)}, {level.name, HeightText(z)}, 2.5, ViewText::Frame::None});
             }
         }
+    }
+
+    /// About how wide a text of 2.5 mm is on the paper
+    static double WidthOf(const std::string& text) {
+        const auto letters = std::count_if(text.begin(), text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
+        return 1.65 * static_cast<double>(letters);
     }
 
     [[nodiscard]] std::string HeightText(double z) const {

@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iterator>
 #include <optional>
 #include <set>
 #include <utility>
@@ -64,21 +63,34 @@ public:
             }
             AddFlat(room, r, EnvelopeFace::Side::Floor);
             AddFlat(room, r, EnvelopeFace::Side::Ceiling);
+            if (std::any_of(room.faces.begin(), room.faces.end(), [](const auto& face) { return face.isOpen && face.behind == Behind::Outside; })) {
+                open_.push_back("\"" + room.name + "\"");
+            }
             out_.rooms.push_back(std::move(room));
         }
         out_.notes.assign(notes_.begin(), notes_.end());
+        if (!open_.empty()) {
+            out_.notes.push_back("Open to the outside, so the heat that is lost there is missing: " + Few(open_));
+        }
         if (!unknown_.empty()) {
-            constexpr std::size_t kNamed = 5;
-            std::string names;
-            for (auto name = unknown_.begin(); name != unknown_.end() && std::distance(unknown_.begin(), name) < static_cast<std::ptrdiff_t>(kNamed); ++name) {
-                names += (names.empty() ? "" : ", ") + *name;
-            }
-            out_.notes.push_back("Not known, so counted with 1 W/(m K): " + names + (unknown_.size() > kNamed ? ", and " + std::to_string(unknown_.size() - kNamed) + " more." : "."));
+            out_.notes.push_back("Not known, so counted with 1 W/(m K): " + Few(unknown_));
         }
         return Result<Envelopes>::Success(std::move(out_));
     }
 
 private:
+    /// The first names, and how many more there are
+    template <typename Names>
+    static std::string Few(const Names& all) {
+        constexpr std::size_t kNamed = 5;
+        std::string names;
+        std::size_t count = 0;
+        for (auto name = all.begin(); name != all.end() && count < kNamed; ++name, ++count) {
+            names += (names.empty() ? "" : ", ") + *name;
+        }
+        return names + (all.size() > kNamed ? ", and " + std::to_string(all.size() - kNamed) + " more." : ".");
+    }
+
     [[nodiscard]] std::optional<std::size_t> RoomAt(const Vec3& p, std::size_t without) const {
         for (std::size_t i = 0; i < rooms_.size(); ++i) {
             if (i != without && spaces_[i].Has(p)) {
@@ -313,6 +325,7 @@ private:
     std::vector<RoomSpace> spaces_;
     std::set<std::string> notes_;
     std::set<std::string> unknown_; // Materials
+    std::vector<std::string> open_; // Rooms
     Envelopes out_;
 };
 

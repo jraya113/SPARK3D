@@ -69,6 +69,7 @@ public:
     /// Runs a command whose ID begins with "bim."
     void Run(const std::string& id);
     [[nodiscard]] int Index() const { return index_; }
+    [[nodiscard]] bool IsTabOpen() const;
     /// Null when the document has none.
     [[nodiscard]] const bim::IfcDocument* Building();
     /// The last one of the selected parts, or the selected level

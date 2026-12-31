@@ -4,8 +4,10 @@
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/room_envelope.hpp"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QHeaderView>
 #include <QLabel>
 #include <QTimer>
 #include <QTreeWidget>
@@ -54,6 +56,17 @@ TEST_F(BuildingEnergyPanelTest, RoomsHaveHeatLossDaylightAndSun) {
     ASSERT_GT(rooms, 0);
     UseEnergy([&](QDialog& panel, QTreeWidget& table) {
         ASSERT_EQ(table.topLevelItemCount(), rooms);
+        EXPECT_EQ(table.columnCount(), 11);
+        const auto isWide = [&table]() { // No number is cut at the edge.
+            int all = 0;
+            for (int i = 0; i + 1 < table.columnCount(); ++i) {
+                all += table.columnWidth(i);
+            }
+            return all + table.header()->sectionSizeHint(table.columnCount() - 1) <= table.viewport()->width();
+        };
+        QApplication::processEvents();
+        QApplication::processEvents();
+        EXPECT_TRUE(isWide()) << table.viewport()->width();
         const double mild = table.topLevelItem(0)->text(8).toDouble();
         EXPECT_GT(mild, 0.0);
         panel.findChild<QDoubleSpinBox*>(QStringLiteral("outside"))->setValue(-30.0);
@@ -63,12 +76,14 @@ TEST_F(BuildingEnergyPanelTest, RoomsHaveHeatLossDaylightAndSun) {
         }
         auto* what = panel.findChild<QComboBox*>(QStringLiteral("energy"));
         what->setCurrentIndex(1);
+        EXPECT_EQ(table.columnCount(), 4);
         double brightest = 0.0;
         for (int i = 0; i < table.topLevelItemCount(); ++i) {
             brightest = std::max(brightest, table.topLevelItem(i)->text(1).toDouble());
         }
         EXPECT_GT(brightest, 0.0);
         what->setCurrentIndex(2);
+        EXPECT_EQ(table.columnCount(), 4);
         EXPECT_EQ(table.topLevelItemCount(), building.Site() ? rooms : 0);
         table.setCurrentItem(table.topLevelItem(0));
     });

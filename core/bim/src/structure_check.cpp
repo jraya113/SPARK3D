@@ -186,6 +186,15 @@ private:
         return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
     }
 
+    /// A short end beyond a column only turns with the beam, which says nothing about its span.
+    [[nodiscard]] bool IsStub(const StructureMember& member, std::size_t span) const {
+        double longest = 0.0;
+        for (std::size_t i = 0; i + 1 < member.joints.size(); ++i) {
+            longest = std::max(longest, SpanLength(member, i));
+        }
+        return SpanLength(member, span) < 0.1 * longest;
+    }
+
     /// For beams, how far each span bends away from the line between its ends. For columns, how far they lean.
     void AddSag(const StructureMember& member, MemberCheck& out) const {
         double worst = 0.0;
@@ -211,6 +220,9 @@ private:
                 const double b = MoveOf(to, wind).z;
                 const auto isFree = [&](std::size_t node) { return model_.meeting[node].size() == 1 && !model_.nodes[node].isHeld[2]; };
                 if (isFree(from) || isFree(to)) {
+                    if (IsStub(member, span)) {
+                        continue;
+                    }
                     keep(std::abs(a - b), length / 150.0);
                     continue;
                 }

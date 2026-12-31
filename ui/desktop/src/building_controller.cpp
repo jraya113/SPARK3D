@@ -10,6 +10,7 @@
 #include "render_building.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/bim/building_edit.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/shared_building.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
@@ -49,7 +50,7 @@ BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&w
     setObjectName(QStringLiteral("buildingController"));
     BuildTab();
     BuildPanel();
-    drag_ = new BuildingDrag({[this]() { return workspace_.ribbon_->currentIndex() == index_ ? Building() : nullptr; }, [this]() { return ShownSelection(); },
+    drag_ = new BuildingDrag({[this]() { return IsTabOpen() ? Building() : nullptr; }, [this]() { return ShownSelection(); },
                               [this]() { return workspace_.Unit(); }, [this](IfcDocument building, const QString& message) { Store(std::move(building), message); },
                               [this](const QString& text) { emit workspace_.StatusMessage(text); }},
                              this);
@@ -84,6 +85,10 @@ BuildingController::~BuildingController() = default;
 
 BuildingController* BuildingController::Of(const DesktopWorkspace& workspace) {
     return workspace.findChild<BuildingController*>(QStringLiteral("buildingController"), Qt::FindDirectChildrenOnly);
+}
+
+bool BuildingController::IsTabOpen() const {
+    return workspace_.ribbon_->currentIndex() == index_;
 }
 
 bool BuildingController::IsPlanShown() const {
@@ -552,6 +557,8 @@ void BuildingController::Add(const std::string& command) {
                                                    {"bim.railing", &BuildingForms::AskRailing}, {"bim.glasswall", &BuildingForms::AskGlassWall},
                                                    {"bim.part", &BuildingForms::AskPlacedPart}, {"bim.equipment", &BuildingForms::AskEquipment}};
     auto building = *record_.Building();
+    const auto count = [&building]() { return std::count_if(building.Elements().begin(), building.Elements().end(), [](const auto& each) { return !bim::IsDetail(each); }); };
+    const auto before = count();
     auto forms = Forms();
     std::string id;
     bool isAdded = false;
@@ -576,7 +583,9 @@ void BuildingController::Add(const std::string& command) {
     if (isAdded) {
         const auto level = building.FindLevel(id);
         const auto part = building.FindElement(id);
-        if (Store(std::move(building), tr("Added %1.").arg(QString::fromStdString(level ? level->name : part ? part->name : std::string())))) {
+        const auto name = QString::fromStdString(level ? level->name : part ? part->name : std::string());
+        const auto more = count() - before;
+        if (Store(std::move(building), more > 1 ? tr("Added %1 parts. The last one is %2.").arg(more).arg(name) : tr("Added %1.").arg(name))) {
             Select(id);
         }
     }

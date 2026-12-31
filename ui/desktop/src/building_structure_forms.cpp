@@ -85,14 +85,20 @@ bool BuildingForms::AskJoint(IfcDocument& building, const std::string& id) {
     auto* rows = panel.AddCount(QStringLiteral("rows"), isFoot ? Tr("Bolts along Y:") : Tr("Rows:"), old.rows, isFoot ? 2 : 1, 12);
     auto* columns = panel.AddCount(QStringLiteral("columns"), isFoot ? Tr("Bolts along X:") : Tr("Bolts in each row:"), old.columns, 2, 12);
     auto* strength = panel.AddNote(QStringLiteral("boltStrength"));
+    panel.SetShown(strength, !isFoot);
+    const auto wanted = [&]() { return bim::SteelJoint{plate->value(), sizes[static_cast<std::size_t>(std::max(0, bolt->currentIndex()))], rows->value(), columns->value()}; };
+    const auto tell = [&]() {
+        const auto can = bim::StrengthOf(wanted());
+        strength->setText(Tr("Together, the bolts of one end carry %1 kN across and %2 kN along them (class 8.8, EN 1993-1-8). The plate and its weld are not checked.")
+                              .arg(std::floor(can.shearKn))
+                              .arg(std::floor(can.pullKn)));
+        panel.FitSoon();
+    };
+    QObject::connect(&panel, &ParameterDialog::ValueChanged, &panel, tell);
+    tell();
     std::string same;
     return Run(panel, building, same, [&](IfcDocument& made) {
-        const bim::SteelJoint joint{plate->value(), sizes[static_cast<std::size_t>(std::max(0, bolt->currentIndex()))], rows->value(), columns->value()};
-        const auto can = bim::StrengthOf(joint);
-        strength->setText(isFoot ? QString()
-                                 : Tr("Together, the bolts of one end carry %1 kN across and %2 kN along them (class 8.8, EN 1993-1-8). The plate and its weld are not checked.")
-                                       .arg(std::floor(can.shearKn))
-                                       .arg(std::floor(can.pullKn)));
+        const auto joint = wanted();
         for (std::size_t i = 0; i < (isFoot ? 1U : 2U); ++i) {
             const bool isOn = (i == 0 ? atStart : atEnd)->isChecked();
             if (!isOn && !there[i]) {

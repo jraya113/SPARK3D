@@ -8,6 +8,7 @@
 #include "spark3d/bim/site_parts.hpp"
 
 #include <QComboBox>
+#include <QLabel>
 #include <QPlainTextEdit>
 
 #include <algorithm>
@@ -64,6 +65,10 @@ TEST_F(BuildingSitePanelTest, TheGroundSlopes) {
 
 TEST_F(BuildingSitePanelTest, ThePropertyLineHasARule) {
     ClickAndUse(QStringLiteral("propertyLineButton"), [&](QDialog& panel) {
+        const auto labels = panel.findChildren<QLabel*>();
+        const auto heading = std::find_if(labels.begin(), labels.end(), [](const auto* label) { return label->text().startsWith(QStringLiteral("X and Y of each corner")); });
+        ASSERT_NE(heading, labels.end());
+        EXPECT_EQ((*heading)->isHidden(), panel.findChild<QPlainTextEdit*>(QStringLiteral("corners"))->isHidden());
         panel.findChild<QPlainTextEdit*>(QStringLiteral("corners"))->setPlainText(QStringLiteral("-2 -2\n40 -2\n40 40\n-2 40"));
         Accept(panel, {{"setback", 3000}});
     });

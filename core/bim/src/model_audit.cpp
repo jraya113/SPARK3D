@@ -1,9 +1,11 @@
 #include "spark3d/bim/model_audit.hpp"
 
 #include "spark3d/bim/engineering_checks.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/rooms.hpp"
 #include "spark3d/bim/site_parts.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 #include <sstream>
@@ -23,6 +25,28 @@ void AddSiteFaults(const IfcDocument& doc, ModelAuditReport& report) {
     }
 }
 
+std::string NameOf(const IfcElement& part) {
+    return part.name.empty() ? part.globalId : part.name;
+}
+
+/// The kinds that people choose a type for. Ducts, devices and reinforcement have their sizes themselves.
+bool NeedsType(const IfcElement& part) {
+    switch (part.type) {
+    case IfcElementType::Space:
+    case IfcElementType::Duct:
+    case IfcElementType::Pipe:
+    case IfcElementType::Rebar:
+    case IfcElementType::Generic: return false;
+    default: return !IsDetail(part);
+    }
+}
+
+/// Faults come first, and what is only about types comes last.
+void Sort(ModelAuditReport& report) {
+    const auto rank = [](const AuditIssue& each) { return each.severity == AuditSeverity::Error ? 0 : each.severity == AuditSeverity::Info ? 3 : each.code == "AUD-NO-TYPE" ? 2 : 1; };
+    std::stable_sort(report.issues.begin(), report.issues.end(), [&](const auto& a, const auto& b) { return rank(a) < rank(b); });
+}
+
 } // namespace
 
 const char* BimModelAudit::SeverityLabel(AuditSeverity severity) noexcept {
@@ -38,6 +62,7 @@ ModelAuditReport BimModelAudit::RunAudit(const IfcDocument& doc) {
     if (HasSiteParts(doc)) {
         auto report = RunAudit(WithoutSite(doc));
         AddSiteFaults(doc, report);
+        Sort(report);
         return report;
     }
     ModelAuditReport report;
@@ -65,26 +90,26 @@ ModelAuditReport BimModelAudit::RunAudit(const IfcDocument& doc) {
         }
         if (el.levelGlobalId.empty() || !doc.FindLevel(el.levelGlobalId)) {
             push(AuditSeverity::Error, "AUD-MISSING-LVL", el.globalId,
-                 el.globalId + " references missing level '" + el.levelGlobalId + "'.");
+                 NameOf(el) + " references missing level '" + el.levelGlobalId + "'.");
         }
         if (el.bounds.Volume() <= 0.0) {
             push(AuditSeverity::Error, "AUD-ZERO-VOL", el.globalId,
-                 el.globalId + " has zero or negative bounding volume.");
+                 NameOf(el) + " has zero or negative bounding volume.");
         }
         if ((el.type == IfcElementType::Door || el.type == IfcElementType::Window) &&
             !el.hostGlobalId.empty()) {
             const auto host = doc.FindElement(el.hostGlobalId);
             if (!host || host->type != IfcElementType::Wall) {
                 push(AuditSeverity::Error, "AUD-BAD-HOST", el.globalId,
-                     el.globalId + " references invalid host wall '" + el.hostGlobalId + "'.");
+                     NameOf(el) + " references invalid host wall '" + el.hostGlobalId + "'.");
             }
         }
-        if (el.type != IfcElementType::Space && el.familyTypeId.empty()) {
+        if (el.familyTypeId.empty() && NeedsType(el)) {
             push(AuditSeverity::Warning, "AUD-NO-TYPE", el.globalId,
-                 el.globalId + " has no assigned Family/Type.");
+                 NameOf(el) + " has no type.");
         } else if (!el.familyTypeId.empty() && !doc.FindFamilyType(el.familyTypeId)) {
             push(AuditSeverity::Warning, "AUD-UNKNOWN-TYPE", el.globalId,
-                 el.globalId + " references undefined Family/Type '" + el.familyTypeId + "'.");
+                 NameOf(el) + " has the type '" + el.familyTypeId + "', which the building does not have.");
         }
     }
 
@@ -93,19 +118,14 @@ ModelAuditReport BimModelAudit::RunAudit(const IfcDocument& doc) {
         push(AuditSeverity::Warning, "AUD-CLASH", c.elementBGlobalId, c.id + ": " + c.description);
     }
 
-    for (const auto& b : BimEngineeringTools::CheckBeams(doc)) {
-        if (!b.overallPass) {
-            push(AuditSeverity::Warning, "AUD-BEAM-LIMIT", b.globalId,
-                 b.globalId + " exceeds structural deflection/stress check.");
-        }
-    }
     for (const auto& d : BimEngineeringTools::CheckDuctVelocities(doc)) {
         if (!d.velocityPass) {
             push(AuditSeverity::Info, "AUD-DUCT-VEL", d.globalId,
-                 d.globalId + " exceeds recommended trunk duct velocity (1500 FPM).");
+                 d.name + " exceeds recommended trunk duct velocity (1500 FPM).");
         }
     }
 
+    Sort(report);
     return report;
 }
 

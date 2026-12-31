@@ -7,6 +7,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
+#include <QTest>
 #include <QTimer>
 #include <QTreeWidget>
 
@@ -108,8 +109,18 @@ TEST_F(BuildingStructurePanelTest, TheFrameIsCalculated) {
 }
 
 TEST_F(BuildingStructurePanelTest, JointsAndReinforcement) {
+    workspace.resize(1400, 900);
+    workspace.show();
     Select(All(IfcElementType::Beam).front());
-    ClickAndAccept(QStringLiteral("steelJointButton"), {{"rows", 3}});
+    ClickAndUse(QStringLiteral("steelJointButton"), [&](QDialog& panel) {
+        const auto* note = panel.findChild<QLabel*>(QStringLiteral("boltStrength"));
+        const QString before = note->text();
+        EXPECT_FALSE(before.isEmpty());
+        QTest::qWait(100); // Until the panel has its size
+        EXPECT_GE(note->height(), note->heightForWidth(note->width()));
+        Accept(panel, {{"rows", 3}});
+        EXPECT_NE(note->text(), before);
+    });
     ASSERT_EQ(refusal, "");
     const auto beam = All(IfcElementType::Beam).front();
     EXPECT_NEAR(beam.bounds.min.x, 0.1 + 0.015, 1e-6);
@@ -124,6 +135,29 @@ TEST_F(BuildingStructurePanelTest, JointsAndReinforcement) {
     Select(floors.front());
     ClickAndAccept(QStringLiteral("reinforcementButton"), {{"spacing", 200}});
     EXPECT_EQ(refusal, "");
+    EXPECT_GT(All(IfcElementType::Rebar).size(), 60U);
+    // They stand below their floor, which stays one line.
+    auto* tree = workspace.findChild<QTreeWidget*>(QStringLiteral("buildingTree"));
+    int rows = 0;
+    int bars = 0;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+        rows += tree->topLevelItem(i)->childCount();
+        for (int k = 0; k < tree->topLevelItem(i)->childCount(); ++k) {
+            const auto* row = tree->topLevelItem(i)->child(k);
+            bars += row->text(0) == QString::fromStdString(floors.front().name) ? row->childCount() : 0;
+        }
+    }
+    EXPECT_EQ(rows, 4) << "Two columns, a beam and a floor";
+    EXPECT_EQ(bars, static_cast<int>(All(IfcElementType::Rebar).size()));
+    Select(All(IfcElementType::Rebar).front());
+    EXPECT_EQ(tree->selectedItems().size(), 1);
+    Click("undoButton");
+    EXPECT_TRUE(All(IfcElementType::Rebar).empty());
+    Click("redoButton");
+    Select(floors.front());
+    Click("deleteBuildingPartButton");
+    EXPECT_TRUE(All(IfcElementType::Rebar).empty());
+    Click("undoButton");
     EXPECT_GT(All(IfcElementType::Rebar).size(), 60U);
     int lines = 0;
     ClickAndUse(QStringLiteral("schedulesButton"), [&](QDialog& panel) {
