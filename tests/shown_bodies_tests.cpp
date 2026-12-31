@@ -45,7 +45,7 @@ std::map<std::string, kernel::Shape> ShownBy(const fs::path& file) {
     EXPECT_TRUE(state) << state.error;
     for (const auto& f : state.value.features) {
         if (f.type == FeatureType::Component) {
-            shown[f.outputBodyId] = kernel::PlaceOnFrame(f.component->shape, f.plane).value;
+            shown[f.outputBodyId] = kernel::PlaceOnFrame(library.Load(f.componentFile, {}, f.componentCopy)->shape, f.plane).value; // No version
         }
     }
     const json shapes = ShapesIn(file);
@@ -114,9 +114,37 @@ protected:
         ASSERT_TRUE(SaveDocument(part.ExportState(), At(name)));
     }
 
-    std::string Place(const std::string& name, kernel::Vec3 at = {}, kernel::Vec3 turned = {}) {
+    /// The plate in two versions. Its file has the bodies of "holed", which has one more hole than "plain".
+    void SavePartWithVersions() const {
+        const auto read = LoadDocument(At("plate"));
+        ASSERT_TRUE(read) << read.error;
+        DocumentSession part;
+        ASSERT_TRUE(part.LoadState(read.value).ok);
+        FeatureNode more;
+        more.type = FeatureType::Hole;
+        more.targetBodyId = "body_1";
+        more.targetFaceId = part.ListFeatures().at(1).targetFaceId;
+        more.parameters = {{param::kDiameter, 6.0}, {param::kThroughAll, 1.0}, {param::kOffsetU, -8.0}};
+        const auto added = part.AddFeature(more);
+        ASSERT_TRUE(added.ok) << added.error;
+        const auto id = added.affectedFeatureIds.at(0);
+        ConfigurationTable table;
+        table.features = {id};
+        table.rows.resize(2);
+        table.rows[0].name = "holed";
+        table.rows[0].suppressed[id] = false;
+        table.rows[1].name = "plain";
+        table.rows[1].suppressed[id] = true;
+        table.active = "holed";
+        const auto set = part.SetConfigurations(table);
+        ASSERT_TRUE(set.ok) << set.error;
+        ASSERT_TRUE(SaveDocument(part.ExportState(), At("plate")));
+    }
+
+    std::string Place(const std::string& name, kernel::Vec3 at = {}, kernel::Vec3 turned = {}, const std::string& version = {}) {
         FeatureNode f;
         f.type = FeatureType::Component;
+        f.componentConfiguration = version;
         f.componentFile = ComponentFileName(At(name));
         f.component = library.Load(f);
         f.plane = PlaceFromAngles(at, turned);
@@ -185,6 +213,35 @@ TEST_F(ShownBodiesTest, CopiesOfAPartSayWhereTheyAre) {
         EXPECT_FALSE(item.contains("file"));
     }
     ExpectShownAsBuilt(At("machine"), session);
+}
+
+TEST_F(ShownBodiesTest, OtherVersionsOfAPartHaveAShape) {
+    ASSERT_NO_FATAL_FAILURE(SavePartWithVersions());
+    Place("plate"); // As its file is
+    const auto first = Place("plate", {0, 100, 0}, {0, 0, 30}, "plain");
+    const auto second = Place("plate", {200, 100, 0}, {10, 0, 0}, "plain");
+    Place("plate", {0, 200, 0}, {}, "holed");
+    ASSERT_GT(session.GetBodyVolume(first).value, session.GetBodyVolume(session.ListBodies().at(0).id).value + 100.0);
+    Save();
+    json shapes = ShapesIn(At("machine"));
+    ASSERT_EQ(shapes.at("bodies").size(), 3U);
+    EXPECT_TRUE(shapes.at("bodies").at(0).contains("file"));
+    EXPECT_EQ(shapes.at("bodies").at(1).at("copyOf"), first);
+    EXPECT_TRUE(shapes.at("bodies").at(2).contains("file"));
+    EXPECT_EQ(shapes.at("parts").size(), 1U);
+    ExpectShownAsBuilt(At("machine"), session);
+
+    Row(second, 3, 80); // Copies of a copy
+    Save();
+    shapes = ShapesIn(At("machine"));
+    ASSERT_EQ(shapes.at("bodies").size(), 5U);
+    for (const auto& item : shapes.at("bodies")) {
+        EXPECT_EQ(item.value("copyOf", first), first);
+    }
+    ExpectShownAsBuilt(At("machine"), session);
+    const auto bytes = BytesOf(At("machine"));
+    ASSERT_NO_FATAL_FAILURE(SaveAgain());
+    EXPECT_TRUE(BytesOf(At("machine")) == bytes);
 }
 
 TEST_F(ShownBodiesTest, MirroredAndChangedPartsHaveShapes) {

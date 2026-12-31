@@ -33,11 +33,12 @@ constexpr double kSamePlace = 1.0e-6;
 
 using Marks = std::map<std::string, std::string>;
 
-/// A placed part that still looks as its file says
+/// A placed part that still looks as its file says. The file has the bodies of one version, so another one is not in it. Even
+/// the same one counts as another here, because the file does not say so to a program that looks only at the assembly.
 bool IsAsPlaced(const std::vector<FeatureNode>& features, const BodyRecord& body) {
     const auto placed = ComponentOfBody(features, body.id);
-    return placed.component && !placed.pattern && placed.component->component && !placed.component->component->shape.IsNull() &&
-           kernel::WayToCopy(placed.component->component->shape, body.shape);
+    return placed.component && !placed.pattern && placed.component->componentConfiguration.empty() && placed.component->component &&
+           !placed.component->component->shape.IsNull() && kernel::WayToCopy(placed.component->component->shape, body.shape);
 }
 
 bool IsAsImported(const FeatureNode& f, const BodyRecord& body) {
@@ -185,10 +186,16 @@ json ToJson(const kernel::Plane3& place) {
     return {{"origin", list(place.origin)}, {"normal", list(place.normal)}, {"xDir", list(place.xDir)}};
 }
 
-/// Copies of parts in a pattern can be many and large, so they only say what they are copies of.
-std::optional<json> CopyItem(const FinishedBodies& finished, const BodyRecord& body, const std::map<std::string, const BodyRecord*>& written) {
+/// The bodies with a shape in the file so far
+struct Written {
+    std::map<std::string, const BodyRecord*> byId;
+    std::map<const ComponentPart*, const BodyRecord*> parts; // The first of each part that looks as the part does
+};
+
+/// Copies of parts can be many and large, so they only say what they are copies of.
+std::optional<json> CopyItem(const FinishedBodies& finished, const BodyRecord& body, const Written& written) {
     const auto placed = ComponentOfBody(finished.features, body.id);
-    if (!placed.pattern || placed.mirrored) {
+    if (!placed.component || placed.mirrored) {
         return std::nullopt;
     }
     const auto item = [&body](const std::string& original, const kernel::Plane3& place) {
@@ -197,16 +204,22 @@ std::optional<json> CopyItem(const FinishedBodies& finished, const BodyRecord& b
     // The part itself, when it still looks as its file says
     const auto& component = *placed.component;
     const bool isThere = std::find(finished.removed.begin(), finished.removed.end(), component.outputBodyId) == finished.removed.end();
-    if (isThere && component.component &&
+    if (placed.pattern && isThere && component.component &&
         std::none_of(finished.bodies.begin(), finished.bodies.end(), [&](const auto& b) { return b.id == component.outputBodyId; })) {
         if (const auto place = kernel::WayToCopy(component.component->shape, body.shape)) {
             return item(component.outputBodyId, MotionBetween(component.plane, *place));
         }
     }
     // Or the part as the assembly changed it
-    if (const auto changed = written.find(placed.pattern->targetBodyId); changed != written.end()) {
+    if (const auto changed = placed.pattern ? written.byId.find(placed.pattern->targetBodyId) : written.byId.end(); changed != written.byId.end()) {
         if (const auto way = kernel::WayToCopy(changed->second->shape, body.shape)) {
             return item(changed->first, *way);
+        }
+    }
+    // Or the same part elsewhere in the assembly
+    if (const auto first = written.parts.find(component.component.get()); first != written.parts.end()) {
+        if (const auto way = kernel::WayToCopy(first->second->shape, body.shape)) {
+            return item(first->second->id, *way);
         }
     }
     return std::nullopt;
@@ -243,7 +256,7 @@ std::vector<package::Entry> StoreShownBodies(
     }
     const Earlier earlier(path, history, parts);
     std::vector<package::Entry> entries(1);
-    std::map<std::string, const BodyRecord*> withShape;
+    Written withShape;
     json bodies = json::array();
     for (const auto& body : finished.bodies) {
         if (auto copy = CopyItem(finished, body, withShape)) {
@@ -262,7 +275,11 @@ std::vector<package::Entry> StoreShownBodies(
         const std::string file = ShapeEntry(entries.size());
         bodies.push_back(ItemOf(body, file, same->signatures));
         entries.push_back({file, std::move(same->brep)});
-        withShape.emplace(body.id, &body);
+        withShape.byId.emplace(body.id, &body);
+        const auto placed = ComponentOfBody(finished.features, body.id);
+        if (placed.component && placed.component->component && kernel::WayToCopy(placed.component->component->shape, body.shape)) {
+            withShape.parts.emplace(placed.component->component.get(), &body);
+        }
     }
     json shapes{{"version", kVersion}, {"history", history}, {"displayOnly", true}, {"bodies", std::move(bodies)}};
     if (parts) {

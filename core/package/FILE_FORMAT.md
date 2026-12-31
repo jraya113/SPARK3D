@@ -72,7 +72,7 @@ Version 3 can name documents of the same file, and has JSON as JSON where versio
 
 From version 2 on, `offsetU` and `offsetV` count from the center of what the outer border of the face encloses. In version 1 they counted from the center of the area that earlier holes had left. A feature with `placedFromArea` still does. SPARK3D sets it when it opens a document of version 1, so that nothing moves.
 
-- `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to the file, or its place in the same file. See [links to other files](#links-to-other-files) for `componentContent`. A solid from a sketch can have `areas`: the closed areas of the sketch that it uses, each with a point `inside` and the numbers of the curves around it in `border`. Without them it uses the whole sketch.
+- `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to the file, or its place in the same file. `configuration` names the version of that part which the assembly shows, one of the `rows` of its `configurations`. Without it, the part shows the version that is `active` in its file. See [links to other files](#links-to-other-files) for `componentContent`. A solid from a sketch can have `areas`: the closed areas of the sketch that it uses, each with a point `inside` and the numbers of the curves around it in `border`. Without them it uses the whole sketch.
 - `parameters` are the global parameters with their formulas.
 - `boundaryGroups`, `configurations`, `rules`, `records` and `animation` belong to the features with the same names in the user manual. The `records` are texts or JSON by name. `project` has the part number, revision, title, description and comments, and `browser` the names and colors of bodies, the folders, and which sketches are shared, shown or show their sizes. Leaving them out changes no shape.
 - `properties` are settings by name. `material` is the name of the material, and `materialData` is a CSV table with all values of each material that the document uses, so that the document keeps the numbers it was designed with.
@@ -118,24 +118,24 @@ The features are what counts. The finished bodies only save the time to build th
 
 SPARK3D does not store finished bodies in these cases, and builds them when it opens the document:
 
-- Assemblies without features of their own. The files of the parts have the finished bodies.
+- Assemblies without features of their own whose parts all show the version that is active in their files. Those files have the finished bodies.
 - Assemblies with a part whose file has changed since the assembly took it over, or cannot be read, and that has no copy in `linked/`.
 - Models that are only imported, because the features have the shapes already.
 
 ### Bodies for showing the model
 
-Patterns, mirrors and cuts that are made in an assembly are in no part. Sheet metal that was unfolded and not folded back, and molded parts, need more than their shape to go on with them. SPARK3D builds all of these again when it opens the document, and stores the bodies for other programs. Then `version` is 3 and `displayOnly` is true. `history`, `bodies`, `faces` and `edges` are as above, and `faces`, `edges` and `lostIds` can be missing.
+Patterns, mirrors and cuts that are made in an assembly are in no part. A part with a `configuration` is not in its file either, because the file has only the bodies of the active version. Sheet metal that was unfolded and not folded back, and molded parts, need more than their shape to go on with them. SPARK3D builds all of these again when it opens the document, and stores the bodies for other programs. Then `version` is 3 and `displayOnly` is true. `history`, `bodies`, `faces` and `edges` are as above, and `faces`, `edges` and `lostIds` can be missing.
 
 For sheet metal and molded parts, `bodies` has all bodies of the part. For an assembly there is more:
 
-- `bodies` has only the bodies that the assembly made or changed, in their place in the assembly. Imported bodies of the assembly itself are among them.
+- `bodies` has only the bodies that the assembly made or changed, and the parts with a `configuration`, in their place in the assembly. Imported bodies of the assembly itself are among them.
 - `removed` lists the bodies that a part or an import brought in and that the assembly used up, for example by joining them to another one. It is missing when there are none.
 - `parts` has each `component` of the features that count, exactly as the feature writes it, with the checksum of the content that the bodies were made from. It is made like `componentContent`. Standard parts are left out, because their name says all.
-- A body can have `copyOf` and `place` instead of a `file`: a pattern can hold hundreds of copies of a large part. `copyOf` is the `id` of a body as it stands in the assembly: that of a part, or an earlier one in `bodies` with a `file`. `place` says where the origin of the model (`origin`), its Z axis (`normal`) and its X axis (`xDir`) go when that body moves to where the copy is.
+- A body can have `copyOf` and `place` instead of a `file`: an assembly can hold hundreds of copies of a large part. `copyOf` is the `id` of a body as it stands in the assembly: that of a part, or an earlier one in `bodies` with a `file`. `place` says where the origin of the model (`origin`), its Z axis (`normal`) and its X axis (`xDir`) go when that body moves to where the copy is.
 
 To show the assembly, take the bodies of all parts in their places, leave out those in `removed`, and put those in `bodies` in the place of the ones with the same `id`, or beside them.
 
-The bodies count only when `history` fits and every part that the program is about to show has the content in `parts`. `history` alone is not enough, because it does not change when a part in the same file does. The content of an assembly covers the assemblies and parts of the same file in it, but only names the linked ones. So look at each linked part inside a part as well: its content must be the `componentContent` in the assembly that uses it, which the copies in `linked/` always fulfill. Otherwise do not show these bodies, and say that they are missing.
+The bodies count only when `history` fits and every part that the program is about to show has the content in `parts`. `history` alone is not enough, because it does not change when a part in the same file does. The content of an assembly covers the assemblies and parts of the same file in it, but only names the linked ones. So look at each linked part inside a part as well: its content must be the `componentContent` in the assembly that uses it, which the copies in `linked/` always fulfill. Otherwise do not show these bodies, and say that they are missing. The same goes for a part with a `configuration` that is not in `bodies`, for example in an assembly that was saved by an earlier version.
 
 When documents are renamed or put into another file, their links change, and `history` no longer fits. The next save in SPARK3D writes the bodies again.
 
@@ -175,7 +175,7 @@ SPARK3D keeps these values and does not show them yet. The program Instructor wr
 
 A missing value is an empty text or an empty list, and 1 for `count`. In a note and an attachment `kind` must be there, and in an attachment also `media`. An empty value of a step is not written, except for `title` and `bodies`. Inside a fastener, tool, note or attachment all values are written, except for `picture` and `page` when there is none.
 
-The media are in the folder `media` beside `presentation.json`, such as `media/seal.png` or `presentations/Pump/media/seal.png`, in the order of their names. A name has only the letters A to Z and a to z, digits, `-`, `_` and `.`, and does not start with a dot. No two differ only in capital and small letters. Several steps can use one file. A file that no step of any view uses is left out when the presentation is saved. The first bytes of a file say what it is, not its ending. Videos can be large, so read them when they are played.
+The media are in the folder `media` beside `presentation.json`, such as `media/seal.png` or `presentations/Pump/media/seal.png`, in the order of their names. A name has only the letters A to Z and a to z, digits, `-`, `_` and `.`, and does not start with a dot. No two differ only in capital and small letters. Several steps can use one file. A file that no step of any view uses is left out when the presentation is saved, unless a text in a value that the program does not know is exactly its name. The first bytes of a file say what it is, not its ending. Videos can be large, so read them when they are played.
 
 ## Drawings
 
