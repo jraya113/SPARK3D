@@ -21,7 +21,12 @@ void PartDrafts::Put(const std::string& file, DocumentState state) {
     const std::string place = PlaceOf(file);
     // Never the stamp of a file, as far as anyone can tell, and never the one of an earlier draft.
     const auto stamp = static_cast<std::uint64_t>(std::hash<std::string>{}("draft " + std::to_string(++counter_) + " " + place));
-    entries_[place] = {std::make_shared<const DocumentState>(std::move(state)), stamp};
+    const auto [entry, isNew] = entries_.try_emplace(place);
+    if (isNew) {
+        entry->second.fileStamp = package::StampOf(PresentPath(file));
+    }
+    entry->second.state = std::make_shared<const DocumentState>(std::move(state));
+    entry->second.stamp = stamp;
 }
 
 void PartDrafts::Drop(const std::string& file) {
@@ -36,6 +41,15 @@ std::shared_ptr<const DocumentState> PartDrafts::Find(const std::string& file) c
     }
     const auto found = entries_.find(PlaceOf(file));
     return found == entries_.end() ? nullptr : found->second.state;
+}
+
+bool PartDrafts::HasFileChanged(const std::string& file) const {
+    const auto found = entries_.find(PlaceOf(file));
+    if (found == entries_.end()) {
+        return false;
+    }
+    const auto now = package::StampOf(PresentPath(file));
+    return now && found->second.fileStamp && *now != *found->second.fileStamp; // Saving brings a file back that is gone.
 }
 
 std::vector<std::string> PartDrafts::Files() const {

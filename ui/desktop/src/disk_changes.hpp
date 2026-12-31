@@ -27,6 +27,8 @@ public:
     [[nodiscard]] bool HasChanged(const QString& file) const;
     /// Asks the user when the file has changed. False when it must stay as it is.
     [[nodiscard]] bool MayReplace(const QString& file, QWidget* parent) const;
+    /// The question itself. `advice` says how to keep the changes of the file.
+    [[nodiscard]] static bool Ask(const QString& file, const QString& advice, QWidget* parent);
 
 private:
     friend class OwnWrite;

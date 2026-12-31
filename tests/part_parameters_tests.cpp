@@ -243,3 +243,19 @@ TEST_F(PartParametersTest, ADraftTakesThePlaceOfTheFile) {
     library.Drafts().Drop(ComponentFileName(file));
     EXPECT_TRUE(library.HasChanged(*assembly.ListFeatures().front().component));
 }
+
+TEST_F(PartParametersTest, ADraftKnowsWhenItsFileWasChangedMeanwhile) {
+    const auto file = SaveBox("Box", "20");
+    const auto name = ComponentFileName(file);
+    auto state = LoadDocument(file, &library);
+    ASSERT_TRUE(state);
+    EXPECT_FALSE(library.Drafts().HasFileChanged(name)) << "there is no draft";
+    library.Drafts().Put(name, state.value);
+    EXPECT_FALSE(library.Drafts().HasFileChanged(name));
+    SaveBox("Box", "25"); // As another program does
+    EXPECT_TRUE(library.Drafts().HasFileChanged(name));
+    library.Drafts().Put(name, state.value);
+    EXPECT_TRUE(library.Drafts().HasFileChanged(name)) << "a further change here is still based on the old file";
+    library.Drafts().Drop(name);
+    EXPECT_FALSE(library.Drafts().HasFileChanged(name));
+}

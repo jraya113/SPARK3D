@@ -195,3 +195,28 @@ TEST_F(DesktopPartParameterTest, APartThatWasChangedHereOpensAsItIsNow) {
     QTest::qWait(300);
     EXPECT_FALSE(Bolt()->isEnabled()) << "the saved part is the one that the assembly shows";
 }
+
+TEST_F(DesktopPartParameterTest, SavingAsksBeforeItUndoesWhatAnotherProgramChanged) {
+    MakeAssembly();
+    Type(QStringLiteral("Box_width"), QStringLiteral("45"));
+    SavePart("Box", "33"); // As another program does
+    const auto answer = [&](QMessageBox::ButtonRole role) {
+        QTimer::singleShot(200, &workspace, [role]() {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            ASSERT_NE(box, nullptr);
+            EXPECT_EQ(box->objectName(), QStringLiteral("diskChangesGuard"));
+            for (auto* button : box->buttons()) {
+                if (box->buttonRole(button) == role) {
+                    button->click();
+                    return;
+                }
+            }
+        });
+    };
+    answer(QMessageBox::RejectRole);
+    Run("file.save");
+    EXPECT_EQ(WidthInFile(File("Box")), "33");
+    answer(QMessageBox::DestructiveRole);
+    Run("file.save");
+    EXPECT_EQ(WidthInFile(File("Box")), "45");
+}

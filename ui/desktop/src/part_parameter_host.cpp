@@ -1,5 +1,6 @@
 #include "part_parameter_host.hpp"
 
+#include "disk_changes.hpp"
 #include "document_address.hpp"
 #include "file_contents.hpp"
 #include "parameter_dialog.hpp"
@@ -31,6 +32,9 @@ void DesktopWorkspace::PartParameterHost::Build(DesktopWorkspace& w) {
             return tr("%1 is read-only, so its sizes cannot change here.").arg(ShownFile(file));
         }
         return FileContents(w).MayChange(file) ? QString() : tr("%1 cannot be changed now.").arg(ShownFile(file));
+    };
+    host.mayReplace = [&w](const QString& file) {
+        return DiskChanges::Ask(file, tr("To keep them, close the assembly without saving it, open it again, and change the size there."), &w);
     };
     host.write = [](const QString& file, const document::DocumentState& state) {
         const auto saved = WritePickedFile(file, [&](const auto& path) { return document::SaveDocument(state, path); });

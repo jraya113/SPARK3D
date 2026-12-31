@@ -31,6 +31,8 @@ public:
         std::function<bool(const QString& file)> saveOpen;
         /// Why the file cannot be written, or nothing
         std::function<QString(const QString& file)> whyNotWritable;
+        /// Asks the user, because something else has changed the file meanwhile.
+        std::function<bool(const QString& file)> mayReplace;
         std::function<QString(const QString& file, const document::DocumentState&)> write;
         std::function<void()> changed; // The document on show is another one now.
         std::function<void(const QString&)> tell;

@@ -182,6 +182,11 @@ bool PartParameterController::SaveParts() {
             open.clear();
         }
     }
+    for (const auto& file : drafts) {
+        if (!host_.isOpen(Text(file)) && library_.Drafts().HasFileChanged(file) && !host_.mayReplace(Text(file))) {
+            return false;
+        }
+    }
     isRunning_ = true;
     QString problem;
     for (const auto& file : drafts) {
