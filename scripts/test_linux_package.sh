@@ -81,11 +81,12 @@ self_test() {
 
 # KiCad is an AppImage, and most containers can't open one as a folder, so it unpacks itself for this.
 kicad_test() {
-    [ -n "$(find "$1/toolchains/kicad" -name '*.AppImage')" ] || fail "KiCad is missing"
+    kicad=$(find "$1" -path '*/toolchains/kicad/*.AppImage')
+    [ -n "$kicad" ] || fail "KiCad is missing"
     (
         cd /tmp
         [ -e /dev/fuse ] || export APPIMAGE_EXTRACT_AND_RUN=1
-        "$(find "$1/toolchains/kicad" -name '*.AppImage')" kicad-cli version | tee /tmp/kicad.txt
+        "$kicad" kicad-cli version | tee /tmp/kicad.txt
     )
     grep -q '^10\.' /tmp/kicad.txt || fail "KiCad does not start"
     echo "[OK] KiCad came along and starts"
