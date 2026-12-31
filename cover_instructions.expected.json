@@ -1,0 +1,263 @@
+{
+ "bodies": [
+  {
+   "id": "body_1",
+   "max": [
+    80.0,
+    60.0,
+    12.0
+   ],
+   "min": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "name": "housing 1",
+   "part": "housing.SPARK",
+   "stored": "its part, in its place",
+   "volume": 57136.327
+  },
+  {
+   "id": "body_2",
+   "max": [
+    80.0,
+    60.0,
+    13.0
+   ],
+   "min": [
+    0.0,
+    0.0,
+    12.0
+   ],
+   "name": "gasket 1",
+   "part": "gasket.SPARK",
+   "stored": "its part, in its place",
+   "volume": 4733.039
+  },
+  {
+   "id": "body_3",
+   "max": [
+    80.0,
+    60.0,
+    19.0
+   ],
+   "min": [
+    0.0,
+    0.0,
+    13.0
+   ],
+   "name": "cover 1",
+   "part": "cover.SPARK",
+   "stored": "its part, in its place",
+   "volume": 28398.235
+  },
+  {
+   "id": "body_4",
+   "max": [
+    15.7735,
+    15.0,
+    23.0
+   ],
+   "min": [
+    4.2265,
+    5.0,
+    3.0
+   ],
+   "name": "Hex head screw ISO 4017 M6 x 16 1",
+   "part": "library:iso-4017?size=M6&length=16",
+   "stored": "its part, in its place",
+   "volume": 792.826
+  },
+  {
+   "id": "body_5",
+   "max": [
+    75.7735,
+    15.0,
+    23.0
+   ],
+   "min": [
+    64.2265,
+    5.0,
+    3.0
+   ],
+   "name": "Hex head screw ISO 4017 M6 x 16 2",
+   "part": "library:iso-4017?size=M6&length=16",
+   "stored": "its part, in its place",
+   "volume": 792.826
+  },
+  {
+   "id": "body_6",
+   "max": [
+    75.7735,
+    55.0,
+    23.0
+   ],
+   "min": [
+    64.2265,
+    45.0,
+    3.0
+   ],
+   "name": "Hex head screw ISO 4017 M6 x 16 3",
+   "part": "library:iso-4017?size=M6&length=16",
+   "stored": "its part, in its place",
+   "volume": 792.826
+  },
+  {
+   "id": "body_7",
+   "max": [
+    15.7735,
+    55.0,
+    23.0
+   ],
+   "min": [
+    4.2265,
+    45.0,
+    3.0
+   ],
+   "name": "Hex head screw ISO 4017 M6 x 16 4",
+   "part": "library:iso-4017?size=M6&length=16",
+   "stored": "its part, in its place",
+   "volume": 792.826
+  }
+ ],
+ "file": "cover_assembly.SPARK",
+ "presentation": {
+  "file": "cover_instructions.SPARK",
+  "mediaBytes": {
+   "media/click.wav": 32044,
+   "media/cover_drawing.pdf": 3034,
+   "media/holes.png": 2588,
+   "media/lower_cover.mp4": 4708,
+   "media/order.png": 4686,
+   "media/wrench.png": 965
+  },
+  "steps": [
+   {
+    "attachments": [
+     {
+      "caption": "The housing is on page 2.",
+      "kind": "drawing",
+      "media": "cover_drawing.pdf",
+      "page": 2
+     }
+    ],
+    "bodies": [
+     "body_1"
+    ],
+    "id": "prepare",
+    "notes": [
+     {
+      "kind": "warning",
+      "text": "Wear gloves. The edges are sharp."
+     },
+     {
+      "kind": "check",
+      "text": "The sealing face has no scratches."
+     }
+    ],
+    "text": "Put the housing on the bench with the threaded holes up.\nClean the sealing face.",
+    "title": "Prepare the housing",
+    "tools": [
+     {
+      "count": 1,
+      "name": "Lint-free cloth",
+      "setting": ""
+     }
+    ]
+   },
+   {
+    "attachments": [
+     {
+      "caption": "The holes line up.",
+      "kind": "picture",
+      "media": "holes.png"
+     },
+     {
+      "caption": "Lower the cover straight down.",
+      "kind": "video",
+      "media": "lower_cover.mp4"
+     }
+    ],
+    "bodies": [
+     "body_2",
+     "body_3"
+    ],
+    "id": "cover",
+    "notes": [
+     {
+      "kind": "caution",
+      "text": "Do not use a gasket twice."
+     },
+     {
+      "kind": "info",
+      "text": "Both sides of the gasket are the same."
+     }
+    ],
+    "text": "Lay the gasket on the housing and the cover on top.\nAll holes must line up.",
+    "title": "Place gasket and cover"
+   },
+   {
+    "attachments": [
+     {
+      "caption": "The order of the screws",
+      "kind": "picture",
+      "media": "order.png"
+     },
+     {
+      "caption": "The click of the wrench",
+      "kind": "audio",
+      "media": "click.wav"
+     },
+     {
+      "caption": "The whole drawing",
+      "kind": "drawing",
+      "media": "cover_drawing.pdf"
+     }
+    ],
+    "bodies": [
+     "body_4",
+     "body_5",
+     "body_6",
+     "body_7"
+    ],
+    "exampleOfAnUnknownValue": {
+     "keep": [
+      "this",
+      1,
+      true
+     ]
+    },
+    "fasteners": [
+     {
+      "count": 4,
+      "name": "Hex head screw ISO 4017",
+      "size": "M6 x 16",
+      "torque": "9 Nm"
+     }
+    ],
+    "id": "screws",
+    "notes": [
+     {
+      "kind": "check",
+      "text": "Every screw has clicked once."
+     }
+    ],
+    "text": "Put in all screws by hand first. Then tighten them crosswise: 1, 3, 2, 4.",
+    "title": "Tighten the screws",
+    "tools": [
+     {
+      "count": 1,
+      "name": "Torque wrench",
+      "picture": "wrench.png",
+      "setting": "9 Nm"
+     },
+     {
+      "count": 1,
+      "name": "Socket",
+      "setting": "10 mm"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,424 @@
+[
+ {
+  "bodies": [
+   {
+    "id": "body_1",
+    "max": [
+     60.0,
+     2.0,
+     40.0
+    ],
+    "min": [
+     -26.2832,
+     0.0,
+     0.0
+    ],
+    "name": "feat_2",
+    "stored": "shapes/1.brep",
+    "volume": 6902.655
+   }
+  ],
+  "file": "bracket_unfolded.SPARK",
+  "shapesVersion": 3
+ },
+ {
+  "bodies": [
+   {
+    "id": "body_1",
+    "max": [
+     200.0,
+     150.0,
+     10.0
+    ],
+    "min": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "name": "base 1",
+    "part": "base.SPARK",
+    "stored": "shapes/1.brep",
+    "volume": 297675.221
+   },
+   {
+    "id": "body_2",
+    "max": [
+     30.0,
+     22.0,
+     40.0
+    ],
+    "min": [
+     10.0,
+     10.0,
+     10.0
+    ],
+    "name": "post 1",
+    "part": "post.SPARK",
+    "stored": "its part, in its place",
+    "volume": 6896.711
+   },
+   {
+    "id": "feat_5_copy1",
+    "max": [
+     60.0,
+     22.0,
+     40.0
+    ],
+    "min": [
+     40.0,
+     10.0,
+     10.0
+    ],
+    "name": "feat_5",
+    "part": "post.SPARK",
+    "stored": "copyOf body_2",
+    "volume": 6896.711
+   },
+   {
+    "id": "feat_5_copy2",
+    "max": [
+     90.0,
+     22.0,
+     40.0
+    ],
+    "min": [
+     70.0,
+     10.0,
+     10.0
+    ],
+    "name": "feat_5",
+    "part": "post.SPARK",
+    "stored": "copyOf body_2",
+    "volume": 6896.711
+   },
+   {
+    "id": "feat_5_copy3",
+    "max": [
+     120.0,
+     22.0,
+     40.0
+    ],
+    "min": [
+     100.0,
+     10.0,
+     10.0
+    ],
+    "name": "feat_5",
+    "part": "post.SPARK",
+    "stored": "copyOf body_2",
+    "volume": 6896.711
+   },
+   {
+    "id": "feat_5_copy4",
+    "max": [
+     30.0,
+     47.0,
+     40.0
+    ],
+    "min": [
+     10.0,
+     35.0,
+     10.0
+    ],
+    "name": "feat_5",
+    "part": "post.SPARK",
+    "stored": "copyOf body_2",
+    "volume": 6896.711
+   },
+   {
+    "id": "feat_5_copy5",
+    "max": [
+     60.0,
+     47.0,
+     40.0
+    ],
+    "min": [
+     40.0,
+     35.0,
+     10.0
+    ],
+    "name": "feat_5",
+    "part": "post.SPARK",
+    "stored": "copyOf body_2",
+    "volume": 6896.711
+   },
+   {
+    "id": "feat_5_copy6",
+    "max": [
+     90.0,
+     47.0,
+     40.0
+    ],
+    "min": [
+     70.0,
+     35.0,
+     10.0
+    ],
+    "name": "feat_5",
+    "part": "post.SPARK",
+    "stored": "copyOf body_2",
+    "volume": 6896.711
+   },
+   {
+    "id": "feat_5_copy7",
+    "max": [
+     120.0,
+     47.0,
+     40.0
+    ],
+    "min": [
+     100.0,
+     35.0,
+     10.0
+    ],
+    "name": "feat_5",
+    "part": "post.SPARK",
+    "stored": "copyOf body_2",
+    "volume": 6896.711
+   },
+   {
+    "id": "body_3",
+    "max": [
+     27.3205,
+     120.3923,
+     40.0
+    ],
+    "min": [
+     4.0,
+     100.0,
+     10.0
+    ],
+    "name": "post 2",
+    "part": "post.SPARK",
+    "stored": "shapes/2.brep",
+    "volume": 6625.938
+   },
+   {
+    "id": "feat_8_copy1",
+    "max": [
+     62.3205,
+     120.3923,
+     40.0
+    ],
+    "min": [
+     39.0,
+     100.0,
+     10.0
+    ],
+    "name": "feat_8",
+    "part": "post.SPARK",
+    "stored": "copyOf body_3",
+    "volume": 6625.938
+   },
+   {
+    "id": "feat_8_copy2",
+    "max": [
+     97.3205,
+     120.3923,
+     40.0
+    ],
+    "min": [
+     74.0,
+     100.0,
+     10.0
+    ],
+    "name": "feat_8",
+    "part": "post.SPARK",
+    "stored": "copyOf body_3",
+    "volume": 6625.938
+   },
+   {
+    "id": "body_4",
+    "max": [
+     -20.6815,
+     76.7675,
+     30.0
+    ],
+    "min": [
+     -43.1058,
+     60.0,
+     0.0
+    ],
+    "name": "post 3",
+    "part": "post.SPARK",
+    "stored": "its part, in its place",
+    "volume": 6896.711
+   },
+   {
+    "id": "feat_10_copy1",
+    "max": [
+     -20.6815,
+     -60.0,
+     30.0
+    ],
+    "min": [
+     -43.1058,
+     -76.7675,
+     0.0
+    ],
+    "name": "feat_10",
+    "part": "post.SPARK",
+    "stored": "shapes/3.brep",
+    "volume": 6896.711
+   },
+   {
+    "id": "body_5",
+    "max": [
+     180.0,
+     117.0,
+     50.0
+    ],
+    "min": [
+     150.0,
+     100.0,
+     10.0
+    ],
+    "name": "post 4",
+    "part": "post.SPARK",
+    "stored": "shapes/4.brep",
+    "volume": 12393.422
+   },
+   {
+    "id": "body_7",
+    "max": [
+     35.7735,
+     5.0,
+     64.0
+    ],
+    "min": [
+     24.2265,
+     -5.0,
+     44.0
+    ],
+    "name": "Hex head screw ISO 4017 M6 x 16 1",
+    "part": "library:iso-4017?size=M6&length=16",
+    "stored": "its part, in its place",
+    "volume": 792.826
+   },
+   {
+    "id": "feat_15_copy1",
+    "max": [
+     20.7735,
+     30.9808,
+     64.0
+    ],
+    "min": [
+     9.2265,
+     20.9808,
+     44.0
+    ],
+    "name": "feat_15",
+    "part": "library:iso-4017?size=M6&length=16",
+    "stored": "copyOf body_7",
+    "volume": 792.826
+   },
+   {
+    "id": "feat_15_copy2",
+    "max": [
+     -9.2265,
+     30.9808,
+     64.0
+    ],
+    "min": [
+     -20.7735,
+     20.9808,
+     44.0
+    ],
+    "name": "feat_15",
+    "part": "library:iso-4017?size=M6&length=16",
+    "stored": "copyOf body_7",
+    "volume": 792.826
+   },
+   {
+    "id": "feat_15_copy3",
+    "max": [
+     -24.2265,
+     5.0,
+     64.0
+    ],
+    "min": [
+     -35.7735,
+     -5.0,
+     44.0
+    ],
+    "name": "feat_15",
+    "part": "library:iso-4017?size=M6&length=16",
+    "stored": "copyOf body_7",
+    "volume": 792.826
+   },
+   {
+    "id": "feat_15_copy4",
+    "max": [
+     -9.2265,
+     -20.9808,
+     64.0
+    ],
+    "min": [
+     -20.7735,
+     -30.9808,
+     44.0
+    ],
+    "name": "feat_15",
+    "part": "library:iso-4017?size=M6&length=16",
+    "stored": "copyOf body_7",
+    "volume": 792.826
+   },
+   {
+    "id": "feat_15_copy5",
+    "max": [
+     20.7735,
+     -20.9808,
+     64.0
+    ],
+    "min": [
+     9.2265,
+     -30.9808,
+     44.0
+    ],
+    "name": "feat_15",
+    "part": "library:iso-4017?size=M6&length=16",
+    "stored": "copyOf body_7",
+    "volume": 792.826
+   },
+   {
+    "id": "body_8",
+    "max": [
+     320.0,
+     30.0,
+     40.0
+    ],
+    "min": [
+     260.0,
+     0.0,
+     0.0
+    ],
+    "name": "bracket_folded 1",
+    "part": "bracket_folded.SPARK",
+    "stored": "its part, in its place",
+    "volume": 6902.655
+   },
+   {
+    "id": "body_9",
+    "max": [
+     320.0,
+     102.0,
+     40.0
+    ],
+    "min": [
+     233.7168,
+     100.0,
+     0.0
+    ],
+    "name": "bracket_unfolded 1",
+    "part": "bracket_unfolded.SPARK",
+    "stored": "its part, in its place",
+    "volume": 6902.655
+   }
+  ],
+  "file": "assembly_features.SPARK",
+  "removed": [
+   "body_6"
+  ],
+  "shapesVersion": 3
+ }
+]
