@@ -25,6 +25,7 @@ class QToolButton;
 namespace spark3d::ui::desktop {
 
 class PdmFinder;
+class PdmInstructions;
 class PdmListPictures;
 class PdmReleaseFiles;
 class PdmTasks;
@@ -247,6 +248,7 @@ private:
     PdmReleaseFiles* releases_ = nullptr;
     std::unique_ptr<PdmFinder> finder_;
     PdmTasks* tasks_ = nullptr;
+    PdmInstructions* instructions_ = nullptr;
 
     QPointer<QDialog> code_; // While the user signs in at Google with a code
     QTimer* timer_ = nullptr;

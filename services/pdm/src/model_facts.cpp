@@ -5,6 +5,7 @@
 
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/instruction_link.hpp"
 #include "spark3d/package/json_texts.hpp"
 #include "spark3d/package/property_texts.hpp"
 
@@ -212,6 +213,13 @@ std::string InnerNumbersOf(const Documents& documents) {
 
 ModelFacts ReadFacts(const fs::path& path) {
     ModelFacts facts;
+    if (package::IsInstructionAt(path)) {
+        if (const auto link = package::InstructionLinkIn(path)) {
+            facts.uses.push_back(link->path);
+            facts.counts.emplace(link->path, 0);
+        }
+        return facts;
+    }
     if (package::OwnFileAt(path) == package::OwnFile::None) {
         return facts;
     }

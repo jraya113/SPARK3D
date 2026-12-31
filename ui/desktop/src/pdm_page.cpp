@@ -12,6 +12,7 @@
 #include "pdm_model_compare.hpp"
 #include "pdm_design_copy.hpp"
 #include "pdm_finder.hpp"
+#include "pdm_instructions.hpp"
 #include "pdm_items.hpp"
 #include "pdm_mail.hpp"
 #include "pdm_manufacturing.hpp"
@@ -28,6 +29,7 @@
 #include "settings.hpp"
 #include "typed_text.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/instruction_link.hpp"
 #include "spark3d/services/pdm/google_account.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 
@@ -103,6 +105,9 @@ QString TypeText(const FileInfo& file) {
     case package::OwnFile::Assembly: return PdmPage::tr("Assembly");
     case package::OwnFile::None: break;
     default: return PdmPage::tr("Part");
+    }
+    if (package::IsInstruction(file.name)) {
+        return PdmPage::tr("Work Instruction");
     }
     const QString ending = QFileInfo(Q(file.name)).suffix();
     return ending.isEmpty() ? PdmPage::tr("File") : ending.toUpper();
@@ -321,6 +326,8 @@ void PdmPage::Build() {
     tabs_->addTab(uses_, tr("Uses"));
     tabs_->addTab(usedIn_, tr("Used In"));
     tabs_->addTab(history_, tr("History"));
+    instructions_ = new PdmInstructions(session_, *tabs_, this);
+    connect(instructions_, &PdmInstructions::Open, this, &PdmPage::OpenFromVault);
     preview_ = new PdmPreview(below);
     below->setStretchFactor(0, 1);
     below->setSizes({620, 280});
@@ -1017,6 +1024,7 @@ void PdmPage::Changed() {
 
 void PdmPage::ClearDetails() {
     details_.reset();
+    instructions_->Clear();
     for (auto* table : {properties_, versions_, uses_, usedIn_, history_}) {
         table->setRowCount(0);
     }
@@ -1144,6 +1152,7 @@ void PdmPage::Show(const FileDetails& details) {
                           ? versions_->item(versions_->currentRow(), 0)->data(Qt::DisplayRole).toInt()
                           : 0;
     details_ = details;
+    instructions_->Show(details);
     const auto& file = details_->file;
     std::vector<std::pair<QString, QString>> facts{{tr("Path in the vault"), Q(file.path)}};
     const auto here = [this](const std::string& path) {

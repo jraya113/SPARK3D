@@ -28,6 +28,7 @@
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/stack_up.hpp"
 #include "spark3d/package/documents.hpp"
+#include "spark3d/package/instruction_link.hpp"
 #include "spark3d/package/revisions.hpp"
 #include "spark3d/recognition/design_history.hpp"
 #include "spark3d/rocketry/motor.hpp"
@@ -101,6 +102,11 @@ bool ReadTable(const fs::path& file) {
     return hasParameters;
 }
 
+bool ReadInstruction(const fs::path& file) {
+    const bool hasLink = package::InstructionLinkIn(file).has_value();
+    return package::ChangeInstructionLink(file, [](const std::string&) { return std::string("Other.SPARK"); }).empty() && hasLink;
+}
+
 std::vector<FileReader> MakeReaders() {
     const auto house = bim::BimViewerSession::BuildGableHouseTemplate();
     const auto mesh = FromFile([](const fs::path& f) { return io::ReadMeshFile(f); });
@@ -133,6 +139,7 @@ std::vector<FileReader> MakeReaders() {
         {"document_text", ".json", samples::DocumentText,
          [](const std::string& text, const fs::path&) { return OpenDocument(document::ParseDocument(text)); }, true},
         {"sheet_file", ".SPARK", samples::SheetFile, FromFile([](const fs::path& f) { return document::LoadSheetFile(f); })},
+        {"instruction", ".winst", samples::Instruction, FromFile(ReadInstruction)},
         {"presentation", ".json", samples::Presentation, FromText([](const std::string& t) { return document::ParseViews(t); })},
         {"drawing", ".json", samples::DrawingText, FromText([](const std::string& t) { return drawing::Parse(t); })},
         {"annotations", ".json", samples::Annotations, FromText([](const std::string& t) { return mbd::Parse(t); })},

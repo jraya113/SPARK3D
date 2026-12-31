@@ -13,7 +13,7 @@ using NewLink = std::function<std::string(const std::string& link)>;
 
 /// Changes the names of other files in all documents of a file. Standard parts and documents of the same file stay. A placed
 /// part that is called after its file, such as "Shaft:1", gets the new name too, and a released document stays unchanged
-/// since its release. Writes nothing when all names stay. Gives what went wrong, or nothing.
+/// since its release. In a work instruction, it changes the link to the model. Writes nothing when all names stay. Gives what went wrong, or nothing.
 [[nodiscard]] std::string ChangeFileLinks(const std::filesystem::path& file, const NewLink& change);
 
 /// Makes a copy of a file a new design: its documents have no part number, no revision, and were never released.

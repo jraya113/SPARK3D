@@ -22,6 +22,8 @@
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/stack_up.hpp"
 #include "spark3d/package/revisions.hpp"
+#include "spark3d/package/safe_file.hpp"
+#include "spark3d/package/writer.hpp"
 #include "spark3d/simulation/study.hpp"
 
 #include <cmath>
@@ -30,6 +32,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace spark3d::tests::samples {
 
@@ -150,6 +153,18 @@ Files SheetFile(const Folder& folder) {
     const document::SheetFile sheets{{{0, document::ComponentFileName(folder / "frame.SPARK")}}, {{"lengthUnit", "in"}}, {{"drawing", "text"}}};
     static_cast<void>(Good(document::SaveSheetFile(sheets, folder / "good.SPARK")));
     return {ReadBytes(folder / "good.SPARK")};
+}
+
+/// Of the program Instructor
+Files Instruction(const Folder& folder) {
+    const auto file = folder / "good.winst";
+    package::Writer writer;
+    const std::string project = R"({"model":{"file":"Pump.SPARK","source":{"path":"../Pump/Pump.SPARK","sha256":"00ff"}},"steps":[{"text":"Oil it"}]})";
+    if (!writer.Add(package::Pack({"project.json", project, 0}).value()) || !writer.Add(package::Pack({"media/one.png", "picture", 0}).value()) ||
+        !package::WriteSafely(file, std::move(writer).Finish()).empty()) {
+        throw std::runtime_error("The sample instruction could not be written");
+    }
+    return {ReadBytes(file)};
 }
 
 Files Presentation(const Folder&) {
