@@ -9,11 +9,14 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -31,20 +34,36 @@ protected:
     ComponentLibrary library;
     std::map<std::string, int> placed_;
 
-    void Hole(const std::string& body, double u, double v, double diameter, double depth = 0.0) {
+    /// Down into the highest flat face, with its axis at this X and Y of the model
+    void Hole(const std::string& body, double x, double y, double diameter, double depth = 0.0) {
         FeatureNode hole;
         hole.type = FeatureType::Hole;
         hole.targetBodyId = body;
         double top = -1e9;
+        double low = 1e9;
         for (const auto& face : session.ListFaces(body)) {
+            low = std::min(low, face.info.bounds.min.z);
             if (face.info.normal.z > 0.99 && face.info.centroid.z > top) {
                 top = face.info.centroid.z;
                 hole.targetFaceId = face.id;
             }
         }
-        hole.parameters = {{param::kDiameter, diameter}, {param::kOffsetU, u}, {param::kOffsetV, v}};
+        // offsetU runs along xDir of the face, which is -Y on a face that looks up. offsetV runs along X there.
+        const auto plane = session.GetFacePlane(body, hole.targetFaceId).value;
+        const kernel::Vec3 way{x - plane.origin.x, y - plane.origin.y, 0.0};
+        const kernel::Vec3 u = plane.xDir;
+        const kernel::Vec3 v{plane.normal.y * u.z - plane.normal.z * u.y, plane.normal.z * u.x - plane.normal.x * u.z, 0.0};
+        hole.parameters = {{param::kDiameter, diameter}, {param::kOffsetU, way.x * u.x + way.y * u.y}, {param::kOffsetV, way.x * v.x + way.y * v.y}};
         hole.parameters[depth > 0.0 ? param::kDepth : param::kThroughAll] = depth > 0.0 ? depth : 1.0;
+        const double before = Volume(body);
         Add(hole);
+        const double cut = std::numbers::pi * diameter * diameter / 4.0 * (depth > 0.0 ? depth : top - low);
+        EXPECT_NEAR(before - Volume(body), cut, 1e-3) << "The hole breaks an edge";
+        bool isThere = false;
+        for (const auto& face : session.ListFaces(body)) {
+            isThere = isThere || (face.info.surfaceType == kernel::FaceSurfaceType::Cylinder && std::hypot(face.info.centroid.x - x, face.info.centroid.y - y) < 1e-6);
+        }
+        EXPECT_TRUE(isThere) << "The hole is elsewhere";
     }
     void SaveNew(const std::string& name) {
         const auto saved = SaveDocument(session.ExportState(), out / (name + ".SPARK"), LinkedCopies::Keep);
@@ -86,10 +105,23 @@ protected:
                     how = item.contains("copyOf") ? "copyOf " + item.at("copyOf").get<std::string>() : item.at("file").get<std::string>();
                 }
             }
+            json holes = json::array(); // The axes of all round faces along Z, by X and Y
+            for (const auto& face : session.ListFaces(body.id)) {
+                const auto& box = face.info.bounds;
+                const bool isRound = std::abs((box.min.x + box.max.x) / 2.0 - face.info.centroid.x) < 1e-3 && std::abs((box.min.y + box.max.y) / 2.0 - face.info.centroid.y) < 1e-3;
+                if (face.info.surfaceType == kernel::FaceSurfaceType::Cylinder && isRound) { // Not the bends of a sheet
+                    holes.push_back({{"x", std::round(face.info.centroid.x * 1e4) / 1e4}, {"y", std::round(face.info.centroid.y * 1e4) / 1e4},
+                                     {"diameter", std::round((face.info.bounds.max.x - face.info.bounds.min.x) * 1e2) / 1e2},
+                                     {"zMin", std::round(face.info.bounds.min.z * 1e4) / 1e4}, {"zMax", std::round(face.info.bounds.max.z * 1e4) / 1e4}});
+                }
+            }
             const auto features = session.ListFeatures();
             const auto placed = ComponentOfBody(features, body.id);
             json item{{"id", body.id}, {"name", body.name}, {"volume", std::round(body.volume * 1e3) / 1e3},
                       {"min", list(body.bounds.min)}, {"max", list(body.bounds.max)}, {"stored", how}};
+            if (!holes.empty()) {
+                item["roundFaces"] = holes;
+            }
             if (placed.component) {
                 const auto& from = placed.component->componentFile;
                 item["part"] = from.starts_with("library:") ? from : fs::path(from).filename().string();
@@ -146,9 +178,9 @@ protected:
 TEST_F(Examples, Presentation) {
     const auto plate = [&](const std::string& name, double height, double hole) {
         const auto body = Box(80, 60, height);
-        for (const double u : {-30.0, 30.0}) {
-            for (const double v : {-20.0, 20.0}) {
-                Hole(body, u, v, hole);
+        for (const double x : {10.0, 70.0}) {
+            for (const double y : {10.0, 50.0}) {
+                Hole(body, x, y, hole);
             }
         }
         SaveNew(name);
@@ -231,7 +263,7 @@ TEST_F(Examples, Assembly) {
     SaveNew("base");
     {
         const auto post = Box(20, 12, 30);
-        Hole(post, 5, 2, 4.0); // Beside the middle, so that it looks different from every side
+        Hole(post, 15, 8, 4.0); // Beside the middle, so that it looks different from every side
         SaveNew("post");
     }
     const auto bent = [&](bool isFlat) {
@@ -253,11 +285,11 @@ TEST_F(Examples, Assembly) {
     session.Reset();
 
     const auto base = Place("base", {0, 0, 0});
-    Hole(base, 60, -40, 16.0);                                                 // A cut through the base
-    Hole(base, -60, -40, 10.0, 4.0);                                           // and a pocket
+    Hole(base, 140, 75, 16.0);                                                 // A cut through the base
+    Hole(base, 180, 20, 10.0, 4.0);                                           // and a pocket
     Repeat(FeatureType::PatternRectangular, Place("post", {10, 10, 10}), {{param::kCountX, 4}, {param::kCountY, 2}, {param::kSpacingX, 30}, {param::kSpacingY, 25}});
     const auto drilled = Place("post", {10, 100, 10}, {0, 0, 30});
-    Hole(drilled, -5, 0, 6.0, 12.0);                                           // A part that only the assembly changes, and copies of it
+    Hole(drilled, 12, 107, 6.0, 12.0);                                           // A part that only the assembly changes, and copies of it
     Repeat(FeatureType::PatternRectangular, drilled, {{param::kCountX, 3}, {param::kCountY, 1}, {param::kSpacingX, 35}});
     Repeat(FeatureType::Mirror, Place("post", {-40, 60, 0}, {0, 0, 15}), {{param::kPlane, 1}});
     const auto first = Place("post", {150, 100, 10});

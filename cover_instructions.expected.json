@@ -14,8 +14,38 @@
    ],
    "name": "housing 1",
    "part": "housing.SPARK",
+   "roundFaces": [
+    {
+     "diameter": 5.0,
+     "x": 10.0,
+     "y": 10.0,
+     "zMax": 12.0,
+     "zMin": 0.0
+    },
+    {
+     "diameter": 5.0,
+     "x": 70.0,
+     "y": 10.0,
+     "zMax": 12.0,
+     "zMin": 0.0
+    },
+    {
+     "diameter": 5.0,
+     "x": 10.0,
+     "y": 50.0,
+     "zMax": 12.0,
+     "zMin": 0.0
+    },
+    {
+     "diameter": 5.0,
+     "x": 70.0,
+     "y": 50.0,
+     "zMax": 12.0,
+     "zMin": 0.0
+    }
+   ],
    "stored": "its part, in its place",
-   "volume": 57136.327
+   "volume": 56657.522
   },
   {
    "id": "body_2",
@@ -31,8 +61,38 @@
    ],
    "name": "gasket 1",
    "part": "gasket.SPARK",
+   "roundFaces": [
+    {
+     "diameter": 6.6,
+     "x": 10.0,
+     "y": 10.0,
+     "zMax": 13.0,
+     "zMin": 12.0
+    },
+    {
+     "diameter": 6.6,
+     "x": 70.0,
+     "y": 10.0,
+     "zMax": 13.0,
+     "zMin": 12.0
+    },
+    {
+     "diameter": 6.6,
+     "x": 10.0,
+     "y": 50.0,
+     "zMax": 13.0,
+     "zMin": 12.0
+    },
+    {
+     "diameter": 6.6,
+     "x": 70.0,
+     "y": 50.0,
+     "zMax": 13.0,
+     "zMin": 12.0
+    }
+   ],
    "stored": "its part, in its place",
-   "volume": 4733.039
+   "volume": 4663.152
   },
   {
    "id": "body_3",
@@ -48,8 +108,38 @@
    ],
    "name": "cover 1",
    "part": "cover.SPARK",
+   "roundFaces": [
+    {
+     "diameter": 6.6,
+     "x": 10.0,
+     "y": 10.0,
+     "zMax": 19.0,
+     "zMin": 13.0
+    },
+    {
+     "diameter": 6.6,
+     "x": 70.0,
+     "y": 10.0,
+     "zMax": 19.0,
+     "zMin": 13.0
+    },
+    {
+     "diameter": 6.6,
+     "x": 10.0,
+     "y": 50.0,
+     "zMax": 19.0,
+     "zMin": 13.0
+    },
+    {
+     "diameter": 6.6,
+     "x": 70.0,
+     "y": 50.0,
+     "zMax": 19.0,
+     "zMin": 13.0
+    }
+   ],
    "stored": "its part, in its place",
-   "volume": 28398.235
+   "volume": 27978.913
   },
   {
    "id": "body_4",
@@ -65,6 +155,15 @@
    ],
    "name": "Hex head screw ISO 4017 M6 x 16 1",
    "part": "library:iso-4017?size=M6&length=16",
+   "roundFaces": [
+    {
+     "diameter": 6.0,
+     "x": 10.0,
+     "y": 10.0,
+     "zMax": 19.0,
+     "zMin": 3.6
+    }
+   ],
    "stored": "its part, in its place",
    "volume": 792.826
   },
@@ -82,6 +181,15 @@
    ],
    "name": "Hex head screw ISO 4017 M6 x 16 2",
    "part": "library:iso-4017?size=M6&length=16",
+   "roundFaces": [
+    {
+     "diameter": 6.0,
+     "x": 70.0,
+     "y": 10.0,
+     "zMax": 19.0,
+     "zMin": 3.6
+    }
+   ],
    "stored": "its part, in its place",
    "volume": 792.826
   },
@@ -99,6 +207,15 @@
    ],
    "name": "Hex head screw ISO 4017 M6 x 16 3",
    "part": "library:iso-4017?size=M6&length=16",
+   "roundFaces": [
+    {
+     "diameter": 6.0,
+     "x": 70.0,
+     "y": 50.0,
+     "zMax": 19.0,
+     "zMin": 3.6
+    }
+   ],
    "stored": "its part, in its place",
    "volume": 792.826
   },
@@ -116,6 +233,15 @@
    ],
    "name": "Hex head screw ISO 4017 M6 x 16 4",
    "part": "library:iso-4017?size=M6&length=16",
+   "roundFaces": [
+    {
+     "diameter": 6.0,
+     "x": 10.0,
+     "y": 50.0,
+     "zMax": 19.0,
+     "zMin": 3.6
+    }
+   ],
    "stored": "its part, in its place",
    "volume": 792.826
   }

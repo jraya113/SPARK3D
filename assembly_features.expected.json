@@ -37,6 +37,22 @@
     ],
     "name": "base 1",
     "part": "base.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 10.0,
+      "x": 180.0,
+      "y": 20.0,
+      "zMax": 10.0,
+      "zMin": 6.0
+     },
+     {
+      "diameter": 16.0,
+      "x": 140.0,
+      "y": 75.0,
+      "zMax": 10.0,
+      "zMin": 0.0
+     }
+    ],
     "stored": "shapes/1.brep",
     "volume": 297675.221
    },
@@ -54,8 +70,17 @@
     ],
     "name": "post 1",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": 25.0,
+      "y": 18.0,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "its part, in its place",
-    "volume": 6896.711
+    "volume": 6823.009
    },
    {
     "id": "feat_5_copy1",
@@ -71,8 +96,17 @@
     ],
     "name": "feat_5",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": 55.0,
+      "y": 18.0,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "copyOf body_2",
-    "volume": 6896.711
+    "volume": 6823.009
    },
    {
     "id": "feat_5_copy2",
@@ -88,8 +122,17 @@
     ],
     "name": "feat_5",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": 85.0,
+      "y": 18.0,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "copyOf body_2",
-    "volume": 6896.711
+    "volume": 6823.009
    },
    {
     "id": "feat_5_copy3",
@@ -105,8 +148,17 @@
     ],
     "name": "feat_5",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": 115.0,
+      "y": 18.0,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "copyOf body_2",
-    "volume": 6896.711
+    "volume": 6823.009
    },
    {
     "id": "feat_5_copy4",
@@ -122,8 +174,17 @@
     ],
     "name": "feat_5",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": 25.0,
+      "y": 43.0,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "copyOf body_2",
-    "volume": 6896.711
+    "volume": 6823.009
    },
    {
     "id": "feat_5_copy5",
@@ -139,8 +200,17 @@
     ],
     "name": "feat_5",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": 55.0,
+      "y": 43.0,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "copyOf body_2",
-    "volume": 6896.711
+    "volume": 6823.009
    },
    {
     "id": "feat_5_copy6",
@@ -156,8 +226,17 @@
     ],
     "name": "feat_5",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": 85.0,
+      "y": 43.0,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "copyOf body_2",
-    "volume": 6896.711
+    "volume": 6823.009
    },
    {
     "id": "feat_5_copy7",
@@ -173,8 +252,17 @@
     ],
     "name": "feat_5",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": 115.0,
+      "y": 43.0,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "copyOf body_2",
-    "volume": 6896.711
+    "volume": 6823.009
    },
    {
     "id": "body_3",
@@ -190,8 +278,24 @@
     ],
     "name": "post 2",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 6.0,
+      "x": 12.0,
+      "y": 107.0,
+      "zMax": 40.0,
+      "zMin": 28.0
+     },
+     {
+      "diameter": 4.0,
+      "x": 18.9904,
+      "y": 114.4282,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "shapes/2.brep",
-    "volume": 6625.938
+    "volume": 6483.717
    },
    {
     "id": "feat_8_copy1",
@@ -207,8 +311,24 @@
     ],
     "name": "feat_8",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 6.0,
+      "x": 47.0,
+      "y": 107.0,
+      "zMax": 40.0,
+      "zMin": 28.0
+     },
+     {
+      "diameter": 4.0,
+      "x": 53.9904,
+      "y": 114.4282,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "copyOf body_3",
-    "volume": 6625.938
+    "volume": 6483.717
    },
    {
     "id": "feat_8_copy2",
@@ -224,8 +344,24 @@
     ],
     "name": "feat_8",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 6.0,
+      "x": 82.0,
+      "y": 107.0,
+      "zMax": 40.0,
+      "zMin": 28.0
+     },
+     {
+      "diameter": 4.0,
+      "x": 88.9904,
+      "y": 114.4282,
+      "zMax": 40.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "copyOf body_3",
-    "volume": 6625.938
+    "volume": 6483.717
    },
    {
     "id": "body_4",
@@ -241,8 +377,17 @@
     ],
     "name": "post 3",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": -27.5817,
+      "y": 71.6097,
+      "zMax": 30.0,
+      "zMin": 0.0
+     }
+    ],
     "stored": "its part, in its place",
-    "volume": 6896.711
+    "volume": 6823.009
    },
    {
     "id": "feat_10_copy1",
@@ -258,8 +403,17 @@
     ],
     "name": "feat_10",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": -27.5817,
+      "y": -71.6097,
+      "zMax": 30.0,
+      "zMin": 0.0
+     }
+    ],
     "stored": "shapes/3.brep",
-    "volume": 6896.711
+    "volume": 6823.009
    },
    {
     "id": "body_5",
@@ -275,8 +429,24 @@
     ],
     "name": "post 4",
     "part": "post.SPARK",
+    "roundFaces": [
+     {
+      "diameter": 4.0,
+      "x": 175.0,
+      "y": 113.0,
+      "zMax": 50.0,
+      "zMin": 20.0
+     },
+     {
+      "diameter": 4.0,
+      "x": 165.0,
+      "y": 108.0,
+      "zMax": 20.0,
+      "zMin": 10.0
+     }
+    ],
     "stored": "shapes/4.brep",
-    "volume": 12393.422
+    "volume": 12497.345
    },
    {
     "id": "body_7",
@@ -292,6 +462,15 @@
     ],
     "name": "Hex head screw ISO 4017 M6 x 16 1",
     "part": "library:iso-4017?size=M6&length=16",
+    "roundFaces": [
+     {
+      "diameter": 6.0,
+      "x": 30.0,
+      "y": 0.0,
+      "zMax": 60.0,
+      "zMin": 44.6
+     }
+    ],
     "stored": "its part, in its place",
     "volume": 792.826
    },
@@ -309,6 +488,15 @@
     ],
     "name": "feat_15",
     "part": "library:iso-4017?size=M6&length=16",
+    "roundFaces": [
+     {
+      "diameter": 6.0,
+      "x": 15.0,
+      "y": 25.9808,
+      "zMax": 60.0,
+      "zMin": 44.6
+     }
+    ],
     "stored": "copyOf body_7",
     "volume": 792.826
    },
@@ -326,6 +514,15 @@
     ],
     "name": "feat_15",
     "part": "library:iso-4017?size=M6&length=16",
+    "roundFaces": [
+     {
+      "diameter": 6.0,
+      "x": -15.0,
+      "y": 25.9808,
+      "zMax": 60.0,
+      "zMin": 44.6
+     }
+    ],
     "stored": "copyOf body_7",
     "volume": 792.826
    },
@@ -343,6 +540,15 @@
     ],
     "name": "feat_15",
     "part": "library:iso-4017?size=M6&length=16",
+    "roundFaces": [
+     {
+      "diameter": 6.0,
+      "x": -30.0,
+      "y": 0.0,
+      "zMax": 60.0,
+      "zMin": 44.6
+     }
+    ],
     "stored": "copyOf body_7",
     "volume": 792.826
    },
@@ -360,6 +566,15 @@
     ],
     "name": "feat_15",
     "part": "library:iso-4017?size=M6&length=16",
+    "roundFaces": [
+     {
+      "diameter": 6.0,
+      "x": -15.0,
+      "y": -25.9808,
+      "zMax": 60.0,
+      "zMin": 44.6
+     }
+    ],
     "stored": "copyOf body_7",
     "volume": 792.826
    },
@@ -377,6 +592,15 @@
     ],
     "name": "feat_15",
     "part": "library:iso-4017?size=M6&length=16",
+    "roundFaces": [
+     {
+      "diameter": 6.0,
+      "x": 15.0,
+      "y": -25.9808,
+      "zMax": 60.0,
+      "zMin": 44.6
+     }
+    ],
     "stored": "copyOf body_7",
     "volume": 792.826
    },
