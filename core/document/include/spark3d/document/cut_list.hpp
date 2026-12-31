@@ -28,6 +28,13 @@ struct CutListRow {
 /// and the pipes, elbows, flanges and wires. Parts with a length come first, by section and then the longest first.
 [[nodiscard]] std::vector<CutListRow> CutListOf(const ICommandSession& session);
 
+/// Counts the row to the one of the same parts, or puts it at the end.
+void AddToCutList(std::vector<CutListRow>& rows, CutListRow row);
+
+/// The straight bars and tubes that no Frame or Pipe made, such as an extruded circle or a placed part. Something
+/// counts as one when it has the same section almost all along, and is at least three times as long as wide.
+[[nodiscard]] std::vector<CutListRow> OtherBars(const ICommandSession& session);
+
 /// One wire of a Harness feature.
 struct HarnessWireInfo {
     std::string harness; // ID of the feature

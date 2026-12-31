@@ -618,6 +618,31 @@ TEST_F(DesktopSketchTest, SizesAreTypedWhileDrawing) {
     EXPECT_NEAR(Drawn().curves.back().radius, 10.0, 1.0e-6);
 }
 
+TEST_F(DesktopSketchTest, TheOtherSizeIsChosenWithTheMouse) {
+    StartOn("XY Plane");
+    Click(QStringLiteral("sketch.rect"));
+    ClickAt(0, 0);
+    HoverAt(20, 10);
+    const QPoint pointer = Canvas()->ToScreen({20, 10}).toPoint();
+    Type("60");
+    const int row = QFontMetrics(Canvas()->font()).height() + 6;
+    const QPoint second = pointer + QPoint(18 + 8, 18 + row + row / 2);
+    QTest::mouseMove(Canvas(), second); // The sizes wait for the pointer.
+    QTest::mouseClick(Canvas(), Qt::LeftButton, {}, second);
+    EXPECT_TRUE(Drawn().curves.empty()) << "the click chose a size and did not end the rectangle";
+    Type("40");
+    QTest::keyClick(Canvas(), Qt::Key_Return);
+    ASSERT_EQ(Drawn().curves.size(), 4u) << status;
+    double top = 0;
+    double right = 0;
+    for (const auto& point : Drawn().points) {
+        top = std::max(top, std::abs(point.at.v));
+        right = std::max(right, std::abs(point.at.u));
+    }
+    EXPECT_NEAR(right, 60.0, 1.0e-6);
+    EXPECT_NEAR(top, 40.0, 1.0e-6);
+}
+
 TEST_F(DesktopSketchTest, SizesAreTypedInTheUnitOfTheDocument) {
     ClickAndAccept(QStringLiteral("unitsButton"), {{"unit", 1}});
     StartOn("XY Plane");

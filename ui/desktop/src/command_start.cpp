@@ -124,6 +124,7 @@ void DesktopWorkspace::ForgetStart() {
 
 void DesktopWorkspace::FinishAndResume() {
     const QString command = resumeCommand_;
+    const bool isShape = firstShape_ != FirstShape::None; // A box or a cylinder, whose sketch nobody asked for
     if (!OnFinishSketch()) {
         return;
     }
@@ -151,7 +152,13 @@ void DesktopWorkspace::FinishAndResume() {
     }
     if (!command.isEmpty() && sketch && sketch->sketch && !document::ProfileOf(*sketch->sketch).empty() &&
         !IsSketchUsed(lastSketchId_)) {
-        QTimer::singleShot(0, this, [this, command]() { ExecuteRegistryCommand(command); });
+        QTimer::singleShot(0, this, [this, command, isShape, made = lastSketchId_]() {
+            ExecuteRegistryCommand(command); // Returns when its panel has closed.
+            const auto features = session_.ListFeatures();
+            if (isShape && !features.empty() && features.back().id == made && !ParameterDialog::Current()) {
+                Report(session_.RemoveFeature(made), tr("Ready"));
+            }
+        });
     }
 }
 

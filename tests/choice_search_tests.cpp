@@ -267,6 +267,15 @@ TEST_F(ChoiceSearchTest, AnInputWithoutAChoiceFindsEntriesToo) {
     EXPECT_EQ(taken, 1);
     EXPECT_TRUE(input.text().isEmpty());
     EXPECT_FALSE(list->isVisible());
+
+    taken = -1;
+    QTest::keyClicks(&input, QStringLiteral("rivet"));
+    ASSERT_EQ(list->count(), 1);
+    EXPECT_TRUE(list->isVisible());
+    EXPECT_EQ(list->item(0)->text(), QStringLiteral("Nothing found for \"rivet\""));
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, {}, list->visualItemRect(list->item(0)).center());
+    QTest::keyClick(&input, Qt::Key_Return);
+    EXPECT_EQ(taken, -1) << "it is no entry";
 }
 
 } // namespace

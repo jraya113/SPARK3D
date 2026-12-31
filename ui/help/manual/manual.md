@@ -1273,7 +1273,7 @@ At first the axes, the center point and work planes are visible, and the three o
 
 In Desktop mode, one button holds all kinds of a shape. Its picture draws the kind you used last. Click the name below it to choose another one.
 
-**Type exact sizes:** while you draw, the sizes show beside the pointer. Type a number or a formula for the marked size, press **Tab** for the next one, and press **Enter** or click. Each size you typed becomes a dimension of the sketch. Before the first click, the sizes are X and Y, the distances from the center point.
+**Type exact sizes:** while you draw, the sizes show beside the pointer. Type a number or a formula for the marked size, press **Tab** for the next one or click it, and press **Enter** or click in the drawing. Each size you typed becomes a dimension of the sketch. Before the first click, the sizes are X and Y, the distances from the center point.
 
 ![A rectangle while it is drawn. Two boxes beside the pointer show the typed width of 60 and height of 40.](images/sketch-sizes.png)
 
@@ -1423,7 +1423,7 @@ Uses edges of the model, a whole face, an axis or the center point in the sketch
 
 Click a face, away from its edges, to add all of its edges at once. Click close to an edge to add only that one. What the click would add lights up first.
 
-The sketch follows when the model changes.
+The sketch follows when the model changes. The lines are only references, so a projected circle cuts no hole. Draw on them to cut or add material.
 
 #### Insert Picture {#sketch.insert_picture icon=insert-picture}
 
@@ -4106,7 +4106,7 @@ Lists the parts of the document, how many of each there are, and their mass.
 - **Parts only** leaves the assemblies out and counts every single part.
 - **Model data** lists everything that is placed, also what the other two leave out.
 
-Double-click a cell to change it. Item, Part Number, BOM Structure, Description, Revision and your own columns can be changed. What you type is saved in this assembly and does not change the files of the parts. Clear a cell to get the value from the file back.
+Double-click a cell to change it. Item, Part Number, BOM Structure, Mass, Description, Revision and your own columns can be changed. One click and typing does the same. What you type is saved in this assembly and does not change the files of the parts. Clear a cell to get the value from the file back.
 
 **BOM Structure** says how a part counts:
 
@@ -4115,9 +4115,13 @@ Double-click a cell to change it. Item, Part Number, BOM Structure, Description,
 - **Reference** leaves the part out of the list and out of the total mass. Use it for a part that is only there to look at. **Model data** still shows it.
 - **Purchased** and **Inseparable** count an assembly as one part in **Parts only**.
 
-Click a heading to sort by it, and **Renumber** to give the rows the numbers 1, 2, 3 in that order. **Add Column** adds a column, such as Vendor or Cost. When it has the name of a [property](#properties), it shows what each part says there. What you type into a cell counts for this list only.
+Click a heading to sort by it. Rows stay where they are while you type. Click **Renumber** to give the rows the numbers 1, 2, 3 in that order. **Add Column** adds a column, such as Vendor or Cost. When it has the name of a [property](#properties), it shows what each part says there. What you type into a cell counts for this list only.
 
-Placed parts from the same file share a line, and an opposite hand has its own. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
+With a column whose name holds **Cost** or **Price**, such as Cost or Unit Price, the list adds a column **Total Cost** and shows the cost of everything below it. Type the cost of one piece, with or without a currency, such as `$4.50` or `4,50 EUR`. An assembly without a cost of its own costs what its parts cost. Lines without a cost are counted beside the total, and amounts in different currencies stay apart.
+
+The mass follows from the volume and the material. Type the real **Mass** of a part that is not solid, such as a battery or a motor: `0.85`, `850 g`, `1.9 lb` or `30 oz`. It counts in this list, its total and the drawings, and not in Mass Properties.
+
+Placed parts from the same file share a line. So does a mirrored part whose mirror image is the same part, such as a plate. A real opposite hand has a line of its own, and its part number ends with **-MIR**. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
 
 The [parts list](#partsListButton) of a drawing shows the first level of this list, and its balloons have the same numbers.
 
@@ -4261,6 +4265,8 @@ These are the formulas of textbooks for a first design. They don't replace the p
 #### Cut List {#cutListButton icon=cut-list}
 
 Lists the members of frames, pipes, bent tubes and wires with their length, the angles of their ends and their mass.
+
+Straight bars and tubes that were made in another way, such as an extruded circle or a placed part, follow below them. They count when they have the same section almost all along and are at least three times as long as wide. The cut list on a drawing has only what Frame, Pipe and Harness made.
 
 Members that are the same share a line, and copies made with Mirror or a pattern count one by one. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Plates, elbows and flanges are counted. Save the list as a CSV file to open it in a spreadsheet.
 
@@ -4543,7 +4549,7 @@ A rocket with several stages has a list above the motor. Choose a stage there to
 
 **Detailed Airflow** prepares a study of the air around the whole rocket in the Simulate tab, to check the quick estimate of its drag. It needs OpenFOAM and takes some minutes. The study uses the highest speed of the flight, but no more than 80 m/s, because it leaves out that faster air is squeezed together. The tubes count as closed, and launch lugs are left out. The result opens as a cut through the axis of the rocket, and the list in the ribbon also shows the pressure on its walls. The browser shows the drag beside **Results**, and the wind has the quick estimate in its name. The study follows the rocket when you change it. Press **Simulate** again then.
 
-**Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
+**Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens, in seconds after burnout. 0 opens it at the top. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
 
 **Show in 3D** then plays the flight in the 3D view, with graphs of its height, speed and angles. The view follows the rocket or shows the whole path. The flight ends when you change the rocket or open another tab.
 
@@ -5233,7 +5239,7 @@ Changes the frame and the title block around a schematic or a board in KiCad. [D
 Makes a programmable logic controller (PLC) as a new document: a housing for a mounting rail with two rows of terminals. It is of no maker.
 
 1. Enter how many inputs and outputs it has. The digital ones are for 24 V, the analog ones for 0 to 10 V.
-2. Click **OK**, and save the document.
+2. Click **OK**, and save the document. It opens in a tab of its own.
 3. Choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
 
 X1 has the supply (24V and GND) and the inputs, X2 has the outputs.
@@ -5416,7 +5422,7 @@ Makes a drone from your own dimensions, with motors that can lift it.
 3. Read the line below, which shows the weight, the time it hovers and the motor that fits. It changes with every number. **Kv** is how many turns per minute a motor makes for each volt.
 4. Click **OK**.
 
-SPARK3D works out the frame, the motors and all weights. These are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
+SPARK3D works out the frame, the motors and all weights. The new document has the unit of the one before, and its bodies are named. The weights are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
 
 **Change the dimensions later:** click **New Drone** again while the drone is open. The panel then starts with its numbers. OK makes a new document, so changes to the 3D model and to the aircraft data are not in it.
 
@@ -6224,7 +6230,7 @@ A sheet that already has views stays as it is, and the drawing gets a new one. T
 - **Bodies**: all of them, or only the ones you check, as in [Base View](#baseViewsButton).
 - **Parts list and balloons** for an assembly. An assembly only gets its overall dimensions, because its parts have drawings of their own.
 
-A long round part lies level, as in a lathe. The scale is the largest usual one at which nothing overlaps. Check the drawing before you give it to someone: the program does not know which sizes matter for the function of the part.
+A long round part lies level, as in a lathe. The scale is the largest usual one at which nothing overlaps, but at least half of the largest that fits, so a few texts can touch in a crowded drawing. Check the drawing before you give it to someone: the program does not know which sizes matter for the function of the part.
 
 #### Projected View {#projectedViewButton icon=projected-view}
 
@@ -6702,7 +6708,7 @@ To make your own:
 2. Change it in a program that draws DXF files. Use lines, circles, arcs and texts. Pictures and hatches are left out.
 3. Choose **My own, from a DXF file** and open it. It goes to the lower right corner of the sheet.
 
-These texts are replaced by their values: `<TITLE>`, `<NUMBER>`, `<AUTHOR>`, `<MATERIAL>`, `<DATE>`, `<SCALE>`, `<REVISION>`, `<SHEET>`, `<SHEETS>`, `<PROJECTION>`. Any other name in capital letters, such as `<COMPANY>`, gets its own line in **Sheet Setup**.
+These texts are replaced by their values: `<TITLE>`, `<NUMBER>`, `<AUTHOR>`, `<MATERIAL>`, `<DATE>`, `<SCALE>`, `<REVISION>`, `<SHEET>`, `<SHEETS>`, `<PROJECTION>`. Any other name in capital letters, such as `<COMPANY>`, gets its own line in **Sheet Setup**. A long text gets smaller, down to half its height, before it is cut off.
 
 #### Export Drawing as PDF {#exportDrawingButton icon=export-pdf}
 
@@ -7128,7 +7134,7 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 **The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
 
-**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, its history, and its [work instructions](#work-instructions). **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
+**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, its history, and its [work instructions](#work-instructions). **Checked Out** at the left lists what everyone is working on. The search field looks in names, properties and the comments of all versions. **Right-click** a file for what you can do with it. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
 
 ### Set up a vault {#pdm-set-up}
 

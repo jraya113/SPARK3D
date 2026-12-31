@@ -1488,11 +1488,8 @@ private:
     friend class UpdateController;    // New versions of SPARK3D
     friend class FreeModeController;  // Lets the parts of an assembly go
     friend class BuildingController; // The Building tab
-<<<<<<< HEAD
     friend class KicadController;    // Circuits and boards in KiCad
-=======
     friend class WeldCommands;        // Many welds at once
->>>>>>> 99bf41a3 (Add the Weld feature, Weld All Joints and weld metal in the parts list [skip ci])
     friend class CustomPartsWindow;   // The user's parts in the Content Center
 
     document::ICommandSession& session_;

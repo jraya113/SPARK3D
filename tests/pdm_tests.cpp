@@ -280,6 +280,17 @@ TEST_F(VaultTest, SearchLooksAtNamesAndProperties) {
     EXPECT_TRUE(vault->Search("steel").empty());
 }
 
+TEST_F(VaultTest, SearchFindsCommentsOfAllVersions) {
+    const Id file = Add("drone.spark3d", "one"); // With the comment "First"
+    Add("other.spark3d", "x");
+    vault->CheckOut(editor, {file}, "PC");
+    vault->CommitFiles(editor, {{{file, 1, {}, Store("two"), {}, {}}}, "Added the wiring harness", false, "PC"});
+    ASSERT_EQ(vault->Search("harness").size(), 1U);
+    EXPECT_EQ(vault->Search("DRONE wiring").size(), 1U);
+    EXPECT_EQ(vault->Search("first drone").size(), 1U) << "the comment of an older version";
+    EXPECT_TRUE(vault->Search("other harness").empty());
+}
+
 TEST_F(VaultTest, ListsWhichFilesUseModels) {
     vault->CommitFiles(editor, {{{0, 0, "part.spark3d", Store("a"), {"sizes.xlsx"}, {}},
                                  {0, 0, "sizes.xlsx", Store("b"), {}, {}},

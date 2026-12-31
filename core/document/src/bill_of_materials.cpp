@@ -4,9 +4,13 @@
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/generators/library.hpp"
+#include "spark3d/kernel/mirror_symmetry.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <utility>
 
 namespace spark3d::document {
@@ -31,7 +35,27 @@ void Add(std::vector<BomLine>& lines, BomLine line) {
     same->bodies.insert(same->bodies.end(), line.bodies.begin(), line.bodies.end());
 }
 
-BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fallback, const DensityOf& density) {
+using PartPointer = std::shared_ptr<const ComponentPart>;
+
+/// Whether the opposite hand is the same part again. The answer is kept, because the lines are made after each change.
+bool HasNoHands(const PartPointer& part) {
+    static std::mutex guard;
+    static std::map<std::weak_ptr<const ComponentPart>, bool, std::owner_less<>> known;
+    {
+        const std::lock_guard lock(guard);
+        if (const auto found = known.find(part); found != known.end()) {
+            return found->second;
+        }
+    }
+    const bool answer = generators::IsLibraryKey(part->file) || kernel::HasMirrorPlane(part->shape); // A mirrored bolt is the same bolt.
+    const std::lock_guard lock(guard);
+    std::erase_if(known, [](const auto& entry) { return entry.first.expired(); });
+    known.emplace(part, answer);
+    return answer;
+}
+
+BomLine LineOf(const PartPointer& placed, bool mirrored, const std::string& fallback, const DensityOf& density) {
+    const ComponentPart& part = *placed;
     BomLine line;
     line.name = part.shownConfiguration.empty() ? part.name : part.name + " (" + part.shownConfiguration + ")";
     line.file = generators::OrderKey(part.file); // The thread in the model makes no other part.
@@ -40,7 +64,10 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     line.description = TextOf(line.properties, "Description");
     line.revision = TextOf(line.properties, "Revision");
     line.configuration = part.shownConfiguration;
-    line.mirrored = mirrored && !generators::IsLibraryKey(part.file); // A mirrored bolt is the same bolt
+    line.mirrored = mirrored && !HasNoHands(placed);
+    if (line.mirrored && !line.partNumber.empty()) {
+        line.partNumber += kOppositeHand;
+    }
     line.count = 1;
     const auto material = part.properties.find("material");
     line.material = material == part.properties.end() || material->second.empty() ? fallback : material->second;
@@ -60,7 +87,7 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     }
     for (const auto& child : part.children) {
         if (child.part) {
-            Add(line.children, LineOf(*child.part, child.mirrored != mirrored, fallback, density));
+            Add(line.children, LineOf(child.part, child.mirrored != line.mirrored, fallback, density));
         }
     }
     line.volume = line.ownVolume;
@@ -121,7 +148,7 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
             line.volume = line.ownVolume = body.volume;
             line.massKg = line.ownMassKg = body.volume * kCubicMetersPerCubicMillimeter * density(line.material, nullptr);
         } else if (placed.component && placed.component->component) {
-            line = LineOf(*placed.component->component, placed.mirrored, fallback, density);
+            line = LineOf(placed.component->component, placed.mirrored, fallback, density);
         } else {
             const auto named = notes.bodyNames.find(body.id);
             line.name = named != notes.bodyNames.end() ? named->second : body.name.empty() ? body.id : body.name;
@@ -141,11 +168,11 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
             continue;
         }
         const auto part = f.component->read();
-        BomLine line = LineOf(*part, false, fallback, density);
+        BomLine line = LineOf(part, false, fallback, density);
         for (const auto& copies : features) {
             const bool isPattern = copies.suppressedWith == f.id && copies.targetBodyId == f.outputBodyId && !copies.rolledBack;
             if (isPattern && copies.type == FeatureType::Mirror) {
-                Add(lines, LineOf(*part, true, fallback, density));
+                Add(lines, LineOf(part, true, fallback, density));
             } else if (isPattern && copies.type != FeatureType::Constraint) {
                 line.count += static_cast<int>(copies.frames.size());
             }

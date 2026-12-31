@@ -16,6 +16,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QMenu>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPlainTextEdit>
@@ -75,6 +76,12 @@ TEST_F(DesktopPdmTest, AVaultInGoogleDriveNeedsNoServer) {
             Type(dialog, "pdmUser", QStringLiteral("ada"));
             Type(dialog, "pdmFolder", folder.filePath(QStringLiteral("copies")));
             if (first) {
+                Type(dialog, "pdmFolder", folder.filePath(QStringLiteral("copies G:\\Vault")));
+                Type(dialog, "pdmGoogleClient", client);
+                dialog.accept();
+                EXPECT_TRUE(dialog.isVisible()) << "two paths in one field";
+                Type(dialog, "pdmFolder", folder.filePath(QStringLiteral("copies")));
+                Type(dialog, "pdmGoogleClient", QString());
                 dialog.accept();
                 EXPECT_TRUE(dialog.isVisible()); // The client file is missing.
                 Type(dialog, "pdmGoogleClient", client);
@@ -379,6 +386,21 @@ TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     EXPECT_EQ(Text("pdmTable", 0, 6), "");
 }
 
+TEST_F(DesktopPdmTest, TheRightMouseButtonOffersWhatCanBeDone) {
+    Connect();
+    AddPart(QStringLiteral("bracket.SPARK"), false);
+    auto* table = Table();
+    ASSERT_GE(table->rowCount(), 1) << Error();
+    SelectFile(QStringLiteral("bracket.SPARK"));
+    emit table->customContextMenuRequested(table->visualItemRect(table->item(0, 0)).center());
+    auto* menu = table->viewport()->findChild<QMenu*>(QStringLiteral("pdmFileMenu"));
+    ASSERT_NE(menu, nullptr);
+    EXPECT_NE(menu->findChild<QAction*>(QStringLiteral("pdmMenuOpen")), nullptr);
+    EXPECT_NE(menu->findChild<QAction*>(QStringLiteral("pdmMenuRename")), nullptr);
+    EXPECT_EQ(menu->findChild<QAction*>(QStringLiteral("pdmMenuRestore")), nullptr) << "nothing is deleted";
+    menu->close();
+}
+
 TEST_F(DesktopPdmTest, SaveOffersTheVaultForANewDocument) {
     Connect();
     const pdm::Vault::User ada{"ada", pdm::Role::Administrator};
@@ -455,6 +477,16 @@ TEST_F(DesktopPdmTest, SaveOffersTheVaultForANewDocument) {
     });
     Run("file.save");
     EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("own.SPARK")))) << Error();
+
+    // The next new file belongs where the open one lies, whatever folder the Spark Vault tab shows.
+    Run("file.new");
+    AddBox(1, 2, 3);
+    Next<QMessageBox>(choose("pdmSaveInVault"));
+    Next<QDialog>([](QDialog& dialog) {
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("pdmNewFolder"))->currentData().toString(), QStringLiteral("Brackets"));
+        dialog.reject();
+    });
+    Run("file.save");
 
     // An assembly with a part from elsewhere is saved beside it, and then goes in with the part.
     Run("file.new");

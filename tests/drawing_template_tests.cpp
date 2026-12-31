@@ -120,6 +120,17 @@ TEST(DrawingSheets, SheetsHaveTheirOwnRevisionAndMayStayOutOfTheCount) {
     EXPECT_EQ(AddSheet(drawing).corner, BlockCorner::UpperLeft);
 }
 
+TEST(DrawingSheets, ALongTitleGetsSmallerBeforeItIsCutOff) {
+    Drawing drawing = NewDrawing();
+    const std::string title = "Frame of the camera airplane, left half";
+    drawing.titleBlock.title = title;
+    const auto graphics = Compose(drawing, 0, Model({}), {});
+    const auto shown = std::find_if(graphics.labels.begin(), graphics.labels.end(), [&](const auto& label) { return label.text == title; });
+    ASSERT_NE(shown, graphics.labels.end()) << "the whole title";
+    EXPECT_LT(shown->height, 5.0);
+    EXPECT_GE(shown->height, 2.5);
+}
+
 } // namespace
 
 /// The texts of an empty sheet that stand between its two border lines.
@@ -262,7 +273,8 @@ TEST(OwnTitleBlock, ShowsValuesAndShortensLongOnes) {
     EXPECT_NE(Find(graphics, "a < b > c"), nullptr);
     const auto shortened = std::find_if(graphics.labels.begin(), graphics.labels.end(), [](const Label& l) { return l.text.ends_with("..."); });
     ASSERT_NE(shortened, graphics.labels.end());
-    EXPECT_LE(TextWidth(shortened->text, 3.0), 38.0);
+    EXPECT_NEAR(shortened->height, 2.0, 1.0e-9) << "smaller first, then shorter";
+    EXPECT_LE(TextWidth(shortened->text, shortened->height), 38.0);
     const auto area = TitleBlockArea(drawing.sheets[0]);
     EXPECT_NEAR(area[1].u - area[0].u, 100.0, 1.0e-9);
     EXPECT_NEAR(area[1].u, 410.0, 1.0e-9);

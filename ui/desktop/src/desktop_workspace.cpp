@@ -28,6 +28,7 @@
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "theme.hpp"
+#include "whole_value_clicks.hpp"
 #ifdef SPARK3D_HAS_PDM
 #include "pdm_page.hpp"
 #ifdef SPARK3D_HAS_PLUGINS
@@ -70,6 +71,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     setContextMenuPolicy(Qt::NoContextMenu); // Otherwise a right-click offers to hide the ribbon.
 
     SetCommandRunner(&ParameterDialog::RunCommand);
+    WholeValueClicks::Install();
     AskAboutServers();
     BuildDocumentWindows();
     viewportHost_->installEventFilter(this);

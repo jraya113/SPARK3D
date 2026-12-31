@@ -29,6 +29,9 @@ void SketchCanvas::mousePressEvent(QMouseEvent* event) {
         return;
     }
     setFocus();
+    if (event->button() == Qt::LeftButton && ChooseSize(event->position())) {
+        return;
+    }
     cursor_ = event->position();
     if (event->button() == Qt::MiddleButton) {
         if (view_) {

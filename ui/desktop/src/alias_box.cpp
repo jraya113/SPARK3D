@@ -17,6 +17,7 @@ namespace {
 
 constexpr int kWidth = 260;
 constexpr int kMostRows = 8;
+constexpr int kNothingStays = 2000; // Milliseconds that letters stay which belong to no command
 
 } // namespace
 
@@ -26,7 +27,8 @@ AliasBox::AliasBox(const CommandCatalog& catalog, Search search, QWidget* parent
       search_(std::move(search)),
       input_(new QLineEdit(this)),
       list_(new QListWidget(this)),
-      timer_(new QTimer(this)) {
+      timer_(new QTimer(this)),
+      nothing_(new QTimer(this)) {
     setObjectName(QStringLiteral("aliasBox"));
     setFrameShape(QFrame::StyledPanel);
     setAutoFillBackground(true);
@@ -47,6 +49,8 @@ AliasBox::AliasBox(const CommandCatalog& catalog, Search search, QWidget* parent
     connect(input_, &QLineEdit::textChanged, this, &AliasBox::Look);
     connect(list_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) { Run(list_->row(item)); });
     input_->installEventFilter(this);
+    connect(nothing_, &QTimer::timeout, this, &AliasBox::Leave);
+    nothing_->setSingleShot(true);
     hide();
 }
 
@@ -97,6 +101,7 @@ void AliasBox::Look() {
         timer_->start(pause_);
     }
     list_->setVisible(fits);
+    fits ? nothing_->stop() : nothing_->start(kNothingStays);
     if (fits) {
         list_->setCurrentRow(0);
         const int rows = std::min(static_cast<int>(matches.size()), kMostRows);
@@ -121,6 +126,7 @@ void AliasBox::Run(int row) {
 
 void AliasBox::Leave() {
     timer_->stop();
+    nothing_->stop();
     if (isHidden()) {
         return;
     }

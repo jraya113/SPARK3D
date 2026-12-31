@@ -262,7 +262,13 @@ void SketchCanvas::TypeKey(const QKeyEvent& event) {
         if (typed_[field_].isEmpty() && event.text() == QStringLiteral("=")) {
             break; // As in a spreadsheet, but the sign is not needed.
         }
+        if (!HasTyped()) {
+            sizesAt_ = CornerOfSizes(Aim(cursor_).at);
+        }
         typed_[field_] += event.text();
+    }
+    if (!HasTyped()) {
+        sizesAt_.reset();
     }
     update();
 }
@@ -316,6 +322,7 @@ void SketchCanvas::EndShape() {
     clicks_.clear();
     sizes_.clear();
     typed_.clear();
+    sizesAt_.reset();
     field_ = 0;
     arcDrag_ = false;
     options_.square = false;
@@ -361,6 +368,7 @@ void SketchCanvas::TakeClick(const QPointF& screen) {
     }
     clicks_.push_back(click);
     typed_.clear();
+    sizesAt_.reset();
     field_ = 0;
     if (clicks_.size() < sketch::ClicksOf(shape)) {
         emit Message(Prompt());
@@ -465,29 +473,58 @@ void SketchCanvas::DrawShapePreview(QPainter& painter, const Snap& end) const {
     painter.setBrush(Qt::NoBrush);
 }
 
+QFont SketchCanvas::SizeFont() const {
+    QFont bold = font(); // Typed sizes are bold, which is wider.
+    bold.setBold(true);
+    return bold;
+}
+
+QSizeF SketchCanvas::RoomOfSize() const {
+    const QFontMetricsF metrics(SizeFont());
+    double wide = 0.0;
+    for (const auto& text : ShownSizes()) {
+        wide = std::max(wide, metrics.horizontalAdvance(text) + 14.0);
+    }
+    return {wide, metrics.height() + 6.0};
+}
+
+QPointF SketchCanvas::CornerOfSizes(const Vec2& at) const {
+    // Beside the pointer, and within the view.
+    const QSizeF room = RoomOfSize();
+    QPointF corner = ToScreen(at) + QPointF(18.0, 18.0);
+    corner.setX(std::clamp(corner.x(), 2.0, std::max(width() - room.width() - 2.0, 2.0)));
+    corner.setY(std::clamp(corner.y(), 2.0, std::max(height() - room.height() * static_cast<double>(ShownSizes().size()) - 2.0, 2.0)));
+    return corner;
+}
+
+bool SketchCanvas::ChooseSize(const QPointF& screen) {
+    if (!sizesAt_ || !CurrentShape()) {
+        return false;
+    }
+    const QSizeF room = RoomOfSize();
+    const QPointF inside = screen - *sizesAt_;
+    const auto row = static_cast<std::size_t>(std::max(0.0, inside.y() / room.height()));
+    if (inside.x() < 0.0 || inside.y() < 0.0 || inside.x() > room.width() || row >= typed_.size()) {
+        return false;
+    }
+    field_ = row;
+    update();
+    return true;
+}
+
 void SketchCanvas::DrawSizes(QPainter& painter, const Vec2& at) const {
     if (clicks_.empty() && !underMouse() && !HasTyped()) {
         return; // Nothing points at a place yet.
     }
     const QStringList sizes = ShownSizes();
-    QFont typedFont = font(); // Typed sizes are bold, which is wider.
-    typedFont.setBold(true);
-    const QFontMetricsF metrics(typedFont);
-    const double height = metrics.height() + 6.0;
-    double wide = 0.0;
-    for (const auto& text : sizes) {
-        wide = std::max(wide, metrics.horizontalAdvance(text) + 14.0);
-    }
-    // Beside the pointer, and within the view.
-    QPointF corner = ToScreen(at) + QPointF(18.0, 18.0);
-    corner.setX(std::clamp(corner.x(), 2.0, std::max(width() - wide - 2.0, 2.0)));
-    corner.setY(std::clamp(corner.y(), 2.0, std::max(this->height() - height * static_cast<double>(sizes.size()) - 2.0, 2.0)));
+    const QSizeF room = RoomOfSize();
+    const QPointF corner = sizesAt_.value_or(CornerOfSizes(at));
     const Theme& theme = CurrentTheme();
     for (qsizetype i = 0; i < sizes.size(); ++i) {
         const auto index = static_cast<std::size_t>(i);
         const bool isTyped = index < typed_.size() && !typed_[index].isEmpty();
         const bool isActive = index == field_ && !clicks_.empty();
-        const QRectF box(corner.x(), corner.y() + height * static_cast<double>(i), wide, height - 2.0);
+        const QRectF box(corner.x(), corner.y() + room.height() * static_cast<double>(i), room.width(), room.height() - 2.0);
         painter.setPen(QPen(isActive ? theme.accent : theme.border, isActive ? 1.6 : 1.0));
         painter.setBrush(theme.field);
         painter.drawRect(box);

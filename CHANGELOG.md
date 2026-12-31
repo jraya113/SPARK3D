@@ -322,6 +322,14 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Shell on more bodies**: Shell also works where an open face has an inside corner, runs smoothly into the next one or ends in a point, and checks that the walls are as thick as you asked. Otherwise it says why it can't: the wall is too thick, the walls would fall into loose pieces, or it takes too long.
 - **Fillets and chamfers that are too large**: Some of them damaged the body without a message, for example by filling a hole. They are refused now. Edges that are divided into pieces can be rounded.
 - **Windows above the keyboard on Android**: While you type, a high window such as Edit Properties in Spark Vault becomes lower, so that its buttons stay above the keyboard. It gets its height back when the keyboard closes.
+- **Typed values**: A click into a field selects its whole value, also in tables and windows, so typing replaces it. In the bill of materials, a value stays where you typed it. While you draw, the boxes with the sizes stand still as soon as you type, and a click chooses another one.
+- **Bill of materials**: It adds up the costs, takes a mass that you type for a bought part, counts mirrored parts that are the same as the original together, and marks those of the other hand with `-MIR`. The window can be enlarged.
+- **Cut list**: It also lists straight tubes and bars that were not made with Frame or Pipe.
+- **New drones, airplanes and PLCs**: They open in a tab of their own, in the unit of the document before. A drone or airplane has the name that you gave it, and so do its bodies.
+- **First drawings**: Views no longer get tiny in a crowded drawing, and long titles get smaller before they are cut off.
+- **Rockets**: Printed PETG has a stiffness and a strength, so fins and tubes made of it are checked. Buttons no longer move when a flight is calculated.
+- **Spark Vault**: The search finds comments of all versions. A new file is offered the folder of its project, and a right-click shows what can be done with a file.
+- **Names of copied parts**: In STEP files, and in assemblies that other programs such as Instructor open, a mirrored or patterned part has the name of its part with a number, such as `Coupler:2` instead of `Mirror1`.
 - **Check of the files in a vault**: It reads every file again even when the clock of the computer was set back since the last check. Before, it could skip files and miss damage.
 - **Empty documents on tablets**: The grid shows at once after New Building, and in a new part after a building.
 - **Find Features on more parts**: Gears with rounded teeth are rebuilt with all their teeth. Pipe elbows give their bolt holes and knobs their pockets, where the search ran out of time before. All sizes of turned parts with bevels can be changed, and round outlines come back as arcs.

@@ -31,6 +31,9 @@ struct BomLine {
     bool isWeld = false;         // All welds with the same filler together. `volume` and `massKg` are their sum
 };
 
+/// Ends the part number of an opposite hand, so that nobody makes or orders the wrong one.
+inline constexpr char kOppositeHand[] = "-MIR";
+
 /// Two lines that belong together.
 [[nodiscard]] bool IsSamePart(const BomLine& a, const BomLine& b);
 

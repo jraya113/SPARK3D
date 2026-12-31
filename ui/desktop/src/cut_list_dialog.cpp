@@ -15,16 +15,20 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::OnShowCutList() {
     auto rows = document::CutListOf(session_);
+    for (auto& bar : document::OtherBars(session_)) {
+        rows.push_back(std::move(bar)); // After the others, whose numbers are also those in the drawings
+    }
     for (auto& row : rows) {
         row.density = row.material.empty() ? activeMaterialDensityKgM3_ : MaterialNamed(row.material).density;
     }
     if (rows.empty()) {
-        Refuse(tr("The cut list is for frames, pipes and cables. Make one with the Frame, Pipe or Harness command first."));
+        Refuse(tr("There is nothing to cut here. The list has frames, pipes, cables, and straight bars and tubes that are at least three times as long as wide."));
         return;
     }
     const bool isInch = Unit() == document::LengthUnit::Inch;
