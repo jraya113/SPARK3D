@@ -265,8 +265,9 @@ public:
     /// What to tell the user about contents that have a problem.
     [[nodiscard]] StorageProblem ProblemWith(const NeededContent& content, bool isMissing) const;
     [[nodiscard]] StorageReport Storage() const;
-    /// Reads contents that were not read after `since`, until it read `mostBytes`. Damaged ones are set aside, so that
-    /// anyone who has the right ones can send them again.
+    /// Reads contents that were not read after `since`, until it read `mostBytes`. With 0 it starts a new check of all
+    /// contents, and the answer holds the `since` to go on with. Damaged ones are set aside, so that anyone who has the
+    /// right ones can send them again.
     StorageStep CheckContents(const User& by, std::int64_t since, std::int64_t mostBytes);
     /// Deletes uploads that no version uses, once they are kDaysUnused days old.
     Cleaned CleanUp(const User& by);

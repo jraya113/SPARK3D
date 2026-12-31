@@ -299,6 +299,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Check of the files in a vault**: It reads every file again even when the clock of the computer was set back since the last check. Before, it could skip files and miss damage.
 - **Empty documents on tablets**: The grid shows at once after New Building, and in a new part after a building.
 - **Saving over the changes of another program**: SPARK3D asks before it saves a document whose file was changed since it was opened, for example by Spark Vault as a program of its own.
 - **Assemblies that you add to a vault**: They no longer say that their parts have changed right after the vault gave the parts their numbers. An assembly in a vault always uses its parts as they are in the vault, not older copies that it brought along, and so do its pictures, What Changed and the checks before a release.
