@@ -65,6 +65,8 @@ endif()
 add_library(spark3d_pdm_vault STATIC
     include/spark3d/services/pdm/drive_vault.hpp
     include/spark3d/services/pdm/vault.hpp
+    src/command_rights.cpp
+    src/command_rights.hpp
     src/commands.cpp
     src/commands.hpp
     src/database.cpp
@@ -72,9 +74,11 @@ add_library(spark3d_pdm_vault STATIC
     src/drive_storage.cpp
     src/drive_storage.hpp
     src/drive_vault.cpp
+    src/folder_roles.hpp
     src/link_graph.cpp
     src/link_graph.hpp
     src/vault.cpp
+    src/vault_archive.cpp
     src/vault_audit.cpp
     src/vault_branches.cpp
     src/vault_impl.cpp
@@ -85,7 +89,9 @@ add_library(spark3d_pdm_vault STATIC
     src/vault_release_files.cpp
     src/vault_items.cpp
     src/vault_reviews.cpp
+    src/vault_rights.cpp
     src/vault_settings.cpp
+    src/vault_stages.cpp
     src/vault_storage.cpp
     src/vault_structure.cpp
     src/vault_views.cpp

@@ -2,6 +2,7 @@
 
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
+#include "spark3d/services/pdm/folder_rights.hpp"
 #include "spark3d/services/pdm/items.hpp"
 #include "spark3d/services/pdm/reviews.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
@@ -16,8 +17,8 @@ namespace spark3d::services::pdm {
 inline constexpr int kProtocol = 1;
 inline constexpr int kDefaultPort = 47820;
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FolderInfo, id, parent, name)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FileInfo, id, folder, name, path, version, content, size, state, revision, checkedOutBy,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FolderInfo, id, parent, name, role, archived)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FileInfo, id, folder, name, path, version, content, size, state, stage, revision, checkedOutBy,
                                                 checkedOutOn, checkedOutAt, changedBy, changedAt, comment, properties, usesModels, deleted)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VersionInfo, number, revision, released, size, author, time, comment)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Link, file, path, version, latest, state, revision, quantity, follow, isFixed)
@@ -43,7 +44,11 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DueRelease, file, path, version,
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NumberScheme, pattern, next)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ReleaseKinds, pdf, dxf, step)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ReviewRules, secondPerson, notesDone)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VaultSettings, numbers, releases, reviews)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NumberRule, numbers, type, folder)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Stage, name, state, role)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VaultSettings, numbers, releases, reviews, numberRules, stages)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FolderRight, user, role)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ArchivedFolder, folder, path, user, time)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Note, id, file, path, version, author, time, text, marks, doneBy, doneAt)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Task, kind, order, file, name, by, since, text)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Item, number, description, source, unit, supplier, supplierNumber, cost, currency, notes)

@@ -36,10 +36,17 @@ private:
     Kind kind_;
 };
 
+/// In place of a role in a folder: the user does not see its files.
+inline constexpr int kNoAccess = -1;
+/// The role that the user has in the whole vault.
+inline constexpr int kAsElsewhere = -2;
+
 struct FolderInfo {
     Id id = 0;
     Id parent = 0; // 0 for a folder at the top
     std::string name;
+    int role = kAsElsewhere; // What this user is there: a Role, kNoAccess for a folder that only leads to others, or kAsElsewhere
+    bool archived = false;   // Itself, or a folder around it
 };
 
 using Properties = std::map<std::string, std::string>; // Such as "Material"
@@ -67,6 +74,7 @@ struct FileInfo {
     std::string content; // SHA-256 of the latest version
     std::int64_t size = 0;
     State state = State::InWork;
+    std::string stage; // The name of a state that the vault has besides, see Stage
     std::string revision;
     std::string checkedOutBy; // Empty when nobody has it checked out
     std::string checkedOutOn; // The computer

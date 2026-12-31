@@ -104,6 +104,7 @@ std::vector<FileInfo> Vault::Impl::Read(Statement rows) const {
         f.changedBy = rows.Text(12);
         f.changedAt = rows.Number(13);
         f.comment = rows.Text(14);
+        f.stage = rows.Text(16);
         auto properties = db.Query("SELECT name, value FROM properties WHERE version = ?", rows.Number(15));
         while (properties.Next()) {
             f.properties[properties.Text(0)] = properties.Text(1);

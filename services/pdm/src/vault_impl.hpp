@@ -29,7 +29,7 @@ void CheckComment(const std::string& comment);
 
 inline constexpr const char* kFileColumns =
     "SELECT f.id, f.folder, f.name, f.version, f.state, f.revision, f.locked_by, f.locked_on, f.locked_at, f.deleted, "
-    "v.content, v.size, v.author, v.time, v.comment, v.id FROM files f JOIN versions v ON v.file = f.id AND v.number = f.version ";
+    "v.content, v.size, v.author, v.time, v.comment, v.id, (SELECT s.stage FROM file_stages s WHERE s.file = f.id) FROM files f JOIN versions v ON v.file = f.id AND v.number = f.version ";
 
 struct Vault::Impl {
     explicit Impl(const std::string& file) : db(file) {}
@@ -139,6 +139,10 @@ struct Vault::Impl {
     void CloseBranch(const User& by, const Branch& branch, BranchState state);
     /// The empty folders of branches that are over. They stay for the deleted files in them.
     [[nodiscard]] std::set<Id> ClosedFolders() const;
+    /// The archived folders and all folders in them.
+    [[nodiscard]] std::set<Id> ArchivedFolders() const;
+    /// The file no longer has a state with a name of its own.
+    void ForgetStage(Id file) { db.Run("DELETE FROM file_stages WHERE file = ?", file); }
 
     /// Adds a line to the record about releases. `order` is 0 without a change order.
     void Audit(const User& by, const std::string& action, const std::string& reason, const std::string& files, Id order = 0);

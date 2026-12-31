@@ -348,6 +348,13 @@ void VaultClient::RollBack(Id file, int version, const std::string& comment) {
 void VaultClient::SetState(const std::vector<Id>& files, State state, const std::string& comment) {
     Call("set-state", {{"files", files}, {"state", state}, {"comment", comment}});
 }
+void VaultClient::SetStage(const std::vector<Id>& files, const std::string& name, const std::string& comment) {
+    Call("set-stage", {{"files", files}, {"stage", name}, {"comment", comment}});
+}
+std::vector<ArchivedFolder> VaultClient::Archive() { return As<std::vector<ArchivedFolder>>(Call("archive", json::object())); }
+void VaultClient::SetArchived(Id folder, bool on) { Call("set-archived", {{"folder", folder}, {"on", on}}); }
+std::vector<FolderRight> VaultClient::RightsOfFolder(Id folder) { return As<std::vector<FolderRight>>(Call("folder-rights", {{"folder", folder}})); }
+void VaultClient::SetRightsOfFolder(Id folder, const std::vector<FolderRight>& rights) { Call("set-folder-rights", {{"folder", folder}, {"rights", rights}}); }
 void VaultClient::Revise(const std::vector<Id>& files, const std::string& comment) { Call("revise", {{"files", files}, {"comment", comment}}); }
 
 std::vector<UserInfo> VaultClient::Users() { return As<std::vector<UserInfo>>(Call("users", json::object())); }
@@ -367,7 +374,13 @@ void VaultClient::DeleteViewComment(Id comment) { Call("delete-view-comment", {{
 
 VaultSettings VaultClient::Settings() { return As<VaultSettings>(Call("settings", json::object())); }
 void VaultClient::ChangeSettings(const VaultSettings& settings) { Call("change-settings", {{"settings", settings}}); }
-std::vector<std::string> VaultClient::TakeNumbers(int count) { return As<std::vector<std::string>>(Call("take-numbers", {{"count", count}})); }
+std::vector<std::string> VaultClient::TakeNumbers(int count, const std::string& pattern) {
+    json request{{"count", count}};
+    if (!pattern.empty()) {
+        request["pattern"] = pattern; // Without it, older versions of SPARK3D can still follow a vault in Google Drive.
+    }
+    return As<std::vector<std::string>>(Call("take-numbers", request));
+}
 std::vector<std::string> VaultClient::UsedNumbers(const std::vector<std::string>& numbers) {
     return As<std::vector<std::string>>(Call("used-numbers", {{"numbers", numbers}}));
 }

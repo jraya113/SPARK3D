@@ -440,7 +440,7 @@ TEST_F(DriveVaultTest, ANewerFormatIsNotTouched) {
     google.Change([](auto& files) {
         for (auto& [id, file] : files) {
             if (file.about.value("name", std::string()) == "00000002.json") {
-                file.contents.replace("\"format\":6", "\"format\":9");
+                file.contents.replace("\"format\":6", "\"format\":10");
             }
         }
     });

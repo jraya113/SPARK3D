@@ -3,6 +3,7 @@
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/design_copy.hpp"
+#include "spark3d/services/pdm/folder_rights.hpp"
 #include "spark3d/services/pdm/items.hpp"
 #include "spark3d/services/pdm/reviews.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
@@ -130,6 +131,11 @@ public:
     Id AddFolder(Id parent, const std::string& name);
     void RenameFolder(Id folder, const std::string& name);
     void DeleteFolder(Id folder);
+    std::vector<ArchivedFolder> Archive();
+    void SetArchived(Id folder, bool on);
+    /// What was set for this folder itself. Only for administrators, and not in Google Drive.
+    std::vector<FolderRight> RightsOfFolder(Id folder);
+    void SetRightsOfFolder(Id folder, const std::vector<FolderRight>& rights);
     void RenameFile(Id file, const std::string& name);
     void MoveFile(Id file, Id folder);
     void DeleteFiles(const std::vector<Id>& files);
@@ -140,6 +146,8 @@ public:
     std::vector<Id> CommitFiles(const Commit& commit);
     void RollBack(Id file, int version, const std::string& comment);
     void SetState(const std::vector<Id>& files, State state, const std::string& comment);
+    /// Gives files a state that the settings name, or takes it away with an empty name.
+    void SetStage(const std::vector<Id>& files, const std::string& name, const std::string& comment);
     void Revise(const std::vector<Id>& files, const std::string& comment);
 
     std::vector<UserInfo> Users();
@@ -155,7 +163,7 @@ public:
 
     VaultSettings Settings();
     void ChangeSettings(const VaultSettings& settings);
-    std::vector<std::string> TakeNumbers(int count);
+    std::vector<std::string> TakeNumbers(int count, const std::string& pattern = {});
     std::vector<std::string> UsedNumbers(const std::vector<std::string>& numbers);
     std::vector<DueRelease> DueReleases();
     /// The contents have to be sent before.

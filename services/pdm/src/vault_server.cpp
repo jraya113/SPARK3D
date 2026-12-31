@@ -1,6 +1,6 @@
 #include "spark3d/services/pdm/vault_server.hpp"
 
-#include "commands.hpp"
+#include "command_rights.hpp"
 #include "wire.hpp"
 
 #include <QCryptographicHash>
@@ -305,8 +305,7 @@ private:
     }
 
     void StartUpload() {
-        const auto user = SignedIn();
-        if (user.role < Role::Editor) {
+        if (server_.vault_.HighestRole(SignedIn()) < Role::Editor) {
             throw Refusal{403, QStringLiteral("This needs the role Editor.")};
         }
         if (left_ > kMostContent) {
@@ -433,7 +432,7 @@ private:
             return SignIn(request);
         }
         const Vault::User user = SignedIn();
-        if (auto answer = RunCommand(vault, user, command, request)) {
+        if (auto answer = RunWithRights(vault, user, command, request)) {
             return std::move(*answer);
         }
         const auto text = [&request](const char* name) { return request.value(name, std::string()); };
@@ -452,6 +451,11 @@ private:
                  return json::object();
              }},
             {"users", [&] { return json(vault.Users()); }},
+            {"folder-rights", [&] { return json(vault.RightsOfFolder(user, request.value("folder", Id{0}))); }},
+            {"set-folder-rights",
+             [&] {
+                 return done([&] { vault.SetRightsOfFolder(user, request.value("folder", Id{0}), request.value("rights", std::vector<FolderRight>{})); });
+             }},
             {"add-user", [&] { return done([&] { vault.AddUser(user, CheckedUser(request), text("password")); }); }},
             {"change-user", [&] { return done([&] { vault.ChangeUser(user, CheckedUser(request)); }); }},
             {"set-password",

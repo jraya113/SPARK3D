@@ -3,6 +3,7 @@
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/design_copy.hpp"
+#include "spark3d/services/pdm/folder_rights.hpp"
 #include "spark3d/services/pdm/items.hpp"
 #include "spark3d/services/pdm/reviews.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
@@ -23,7 +24,12 @@ namespace spark3d::services::pdm {
 /// 6: A file that others use can get another name or folder.
 /// 7: Versions have comments, and the settings have rules for reviews.
 /// 8: Part numbers have records, and lists for the workshop differ from the designs.
-inline constexpr int kRules = 8;
+/// 9: Folders can be archived, files have states with names of the vault, and there are several patterns for part numbers.
+inline constexpr int kRules = 9;
+
+class FolderRoles;
+/// What can be in the folders of a vault.
+enum class VaultPart { File, Order, Branch, Note };
 
 /// The vault itself: a folder with a database and the contents of every version. Only the server
 /// uses it. Each call either does everything it was asked for or changes nothing, and throws
@@ -62,6 +68,26 @@ public:
     void ChangeUser(const User& by, const UserInfo& user);
     /// An administrator can set anyone's password, everyone else only their own.
     void SetPassword(const User& by, const std::string& name, const std::string& password);
+
+    // --- Rights in single folders ---
+    [[nodiscard]] std::vector<FolderRight> RightsOfFolder(const User& by, Id folder) const;
+    /// Puts these in the place of what was set for the folder. Without any, it is like the folder around it.
+    void SetRightsOfFolder(const User& by, Id folder, const std::vector<FolderRight>& rights);
+    [[nodiscard]] FolderRoles RolesOf(const User& user) const;
+    /// The highest one that the user has anywhere.
+    [[nodiscard]] Role HighestRole(const User& user) const;
+    /// The folders that these are in, or that the files of these orders are in. Those that do not exist are left out.
+    [[nodiscard]] std::vector<Id> FoldersOf(VaultPart part, const std::vector<Id>& ids) const;
+    /// The last folder on the way to this file that exists.
+    [[nodiscard]] Id FolderAt(const std::string& path) const;
+
+    // --- Archive ---
+    /// Newest first.
+    [[nodiscard]] std::vector<ArchivedFolder> Archive() const;
+    /// Puts a folder with all that is in it away, or brings it back. Refused while someone works on something in it.
+    void SetArchived(const User& by, Id folder, bool on);
+    /// Refuses folders that are archived.
+    void NeedNoArchive(const std::vector<Id>& folders) const;
 
     // --- Looking around ---
     [[nodiscard]] std::vector<FolderInfo> Folders() const;
@@ -109,6 +135,8 @@ public:
     /// Makes an old version the latest one again, as a new version.
     void RollBack(const User& by, Id file, int version, const std::string& comment);
     void SetState(const User& by, const std::vector<Id>& files, State state, const std::string& comment);
+    /// Gives files a state that the settings name. An empty name leaves only the state itself.
+    void SetStage(const User& by, const std::vector<Id>& files, const std::string& name, const std::string& comment);
     /// Opens released files for changes under the next revision letter.
     void Revise(const User& by, const std::vector<Id>& files, const std::string& comment);
     /// Sets which version of these parts an assembly takes while it is in work. `version` is for Follow::Version.
@@ -191,8 +219,8 @@ public:
     // --- Settings and part numbers ---
     [[nodiscard]] VaultSettings Settings() const;
     void ChangeSettings(const User& by, const VaultSettings& settings);
-    /// Numbers that no file ever had. Refused when the settings have no pattern.
-    std::vector<std::string> TakeNumbers(const User& by, int count);
+    /// Numbers that no file ever had. `pattern` is one of the settings, or empty for the usual one.
+    std::vector<std::string> TakeNumbers(const User& by, int count, const std::string& pattern = {});
     /// Those of these numbers that a file has now.
     [[nodiscard]] std::vector<std::string> UsedNumbers(const std::vector<std::string>& numbers) const;
 

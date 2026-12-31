@@ -197,6 +197,7 @@ void Vault::Impl::SetStates(const User& by, const std::vector<Id>& files, State 
             }
         }
         db.Run("UPDATE files SET state = ? WHERE id = ?", static_cast<Id>(state), file);
+        ForgetStage(file);
         Log(file, by, "Changed to " + NameOf(state), "Revision " + f.revision + (comment.empty() ? "" : ": " + comment));
     }
     FixParts(by, released);
@@ -247,6 +248,7 @@ void Vault::Revise(const User& by, const std::vector<Id>& files, const std::stri
         impl_->NotInOrder(f);
         const std::string next = NextRevision(f.revision);
         impl_->db.Run("UPDATE files SET state = 0, revision = ? WHERE id = ?", next, file);
+        impl_->ForgetStage(file);
         impl_->Log(file, by, "Started revision " + next, comment);
         lines += (lines.empty() ? "" : "\n") + f.path + ": revision " + f.revision + " to revision " + next;
     }
