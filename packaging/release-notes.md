@@ -25,6 +25,7 @@
 | Spark Vault | other Linux systems, at least as new as Ubuntu 24.04 | Intel or AMD, 64-bit (x64) | One file, without installing (.AppImage) | `Spark-Vault-{TAG}-linux-x64.AppImage` |
 | Spark Vault | Android 9 or newer, tablets and phones | ARM, 64-bit (arm64) | App (.apk) | `Spark-Vault-{TAG}-android-arm64.apk` |
 | Source code of CalculiX | programmers | Not needed to use SPARK3D | Archive (.tar) | `SPARK3D-{TAG}-calculix-source.tar` |
+| Source code of KiCad | programmers | Not needed to use SPARK3D | Archive (.tar) | `SPARK3D-{TAG}-kicad-source.tar` |
 
 - **Most Windows and Linux computers have an Intel or AMD processor.** On Windows, look at **Settings > System > About > System type**: "x64-based processor" is the right one.
 - **Windows on ARM** (such as computers with a Snapdragon processor): there is no version for it yet. Windows 11 on ARM can run programs for x64, but SPARK3D was never tried there. Windows 10 on ARM can't.
@@ -75,6 +76,7 @@
 - Some damaged IGES files can still keep SPARK3D busy without an end.
 - [CHANGELOG.md](https://github.com/jraya113/SPARK3D/blob/{COMMIT}/CHANGELOG.md) lists what changed.
 - Most simulations use CalculiX. It is in every download for Windows and Linux. `SPARK3D-{TAG}-calculix-source.tar` holds its source code, and that of the small program that starts the AppImage. You don't need it to use SPARK3D.
+- KiCad 10 with its parts libraries is in every download of SPARK3D for Windows and Linux, which makes them larger: the Windows setup by about 0.6 GB, the Linux ones by about 0.5 GB. `SPARK3D-{TAG}-kicad-source.tar` holds its source code. On Linux it needs the package `fuse3`, which the `.deb`, `.rpm` and Arch packages install.
 - Air and water flow needs OpenFOAM, which is not in the download.
 
 ## License

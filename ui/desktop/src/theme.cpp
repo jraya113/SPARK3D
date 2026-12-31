@@ -234,7 +234,7 @@ QString WorkspaceStyle(const Theme& theme) {
         QDoubleSpinBox#handleValue {
             background: @field; color: @text; border: 1px solid @accent; border-radius: 3px; padding: 2px 6px; font-size: 12px;
         }
-        QLabel#planeHint {
+        QLabel#planeHint, QLabel#boardNotice {
             background: @surface; border: 1px solid @accent; border-radius: 4px; padding: 6px 12px;
         }
         QLabel#errorLabel {

@@ -373,6 +373,54 @@
         }
       }
     },
+    "kicad": {
+      "version": "10.0.9",
+      "upstreamTag": "10.0.9",
+      "description": "KiCad with its libraries, which draws circuits and boards. Shipped with the app and run as programs of its own",
+      "homepage": "https://www.kicad.org",
+      "license": "GPL-3.0-or-later, its libraries CC-BY-SA-4.0 with an exception for designs",
+      "platforms": {
+        "windows-x64": {
+          "url": "https://github.com/KiCad/kicad-source-mirror/releases/download/10.0.9/kicad-10.0.9-x86_64.exe",
+          "archiveName": "kicad-10.0.9-x86_64.exe",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "57fbbddd41a2a5b9d12d7c650bb159033d508396088582be2e79ac9c1286130a"
+          },
+          "sizeBytes": 974011872,
+          "expectedSubdir": "kicad/10.0.9",
+          "verifyFile": "bin/kicad-cli.exe"
+        },
+        "linux-x64": {
+          "url": "https://github.com/KiCad/kicad-source-mirror/releases/download/10.0.9/kicad-10.0.9-x86_64.AppImage.tar",
+          "archiveName": "kicad-10.0.9-x86_64.AppImage.tar",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "3afa0791db860485b4baa4e914d4d0ae335771369d9cc7b234ad3957d0c5fa2b"
+          },
+          "sizeBytes": 481679360,
+          "expectedSubdir": "kicad/10.0.9",
+          "verifyFile": "kicad-10.0.9-x86_64.AppImage"
+        }
+      },
+      "sources": [
+        {
+          "name": "kicad-10.0.9.tar.gz",
+          "url": "https://codeload.github.com/KiCad/kicad-source-mirror/tar.gz/refs/tags/10.0.9",
+          "sha256": "8ef04c835609a1f54e1f863780b5ed072edc68960c1755fc327c303ee4bff977"
+        },
+        {
+          "name": "kicad-win-builder.tar.gz",
+          "url": "https://gitlab.com/kicad/packaging/kicad-win-builder/-/archive/f8a086c150f104b1332c3c4b766fe18863371ddf/kicad-win-builder-f8a086c150f104b1332c3c4b766fe18863371ddf.tar.gz",
+          "sha256": "1f23bc00f252058e0d59efcd314450d527a1fed6c6de7acca242cbbe62676a08"
+        },
+        {
+          "name": "kicad-appimage.tar.gz",
+          "url": "https://gitlab.com/kicad/packaging/kicad-appimage/-/archive/55fc533c76f8e36e3cc48213fb4824ffdf299559/kicad-appimage-55fc533c76f8e36e3cc48213fb4824ffdf299559.tar.gz",
+          "sha256": "fa2132dfe8ae412d203daaed1c073918f9247b1d476a7b027f20ed9ae3bee392"
+        }
+      ]
+    },
     "renode": {
       "version": "1.17.1",
       "upstreamTag": "v1.17.1",

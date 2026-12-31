@@ -24,14 +24,14 @@ class ReleaseFilesTest(unittest.TestCase):
         for program, ends in {
             "SPARK3D": ("windows-x64-setup.exe", "windows-x64.zip", "linux-x64.deb", "linux-x64.rpm",
                         "linux-x64.pkg.tar.zst", "linux-x64.AppImage", "linux-x64.tar.gz", "android-arm64.apk",
-                        "calculix-source.tar"),
+                        "calculix-source.tar", "kicad-source.tar"),
             "Spark-Vault": ("windows-x64-setup.exe", "linux-x64.deb", "linux-x64.rpm", "linux-x64.pkg.tar.zst",
                             "linux-x64.AppImage", "android-arm64.apk"),
         }.items():
             for end in ends:
                 with self.subTest(program=program, end=end):
                     self.assertIn(f"{program}-v1.2.3-{end}", self.labels)
-        self.assertEqual(len(self.labels), 15)
+        self.assertEqual(len(self.labels), 16)
 
     def test_labels_name_the_processor_of_the_file(self):
         for name, label in self.labels.items():

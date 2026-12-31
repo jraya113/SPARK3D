@@ -369,6 +369,7 @@ if(TARGET spark3d::electronics)
         circuit_tests.cpp
         electronics_tests.cpp
         esp32_firmware_tests.cpp
+        kicad_program_tests.cpp
         plc_tests.cpp
         raspberry_pi_tests.cpp
         wiring_tests.cpp
@@ -1055,6 +1056,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp
+        desktop_kicad_tests.cpp
         desktop_recovery_tests.cpp
         desktop_units_tests.cpp
         desktop_workspace_tests.cpp

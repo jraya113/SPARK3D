@@ -3,6 +3,7 @@
 #include "circuit_dialog.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "kicad_controller.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
@@ -107,11 +108,13 @@ void DesktopWorkspace::BuildElectronicsTab() {
                                             [this]() { OnSimulateCircuit(); }, tr("Applies voltages to the board and shows what its circuit does")});
     auto* wiring = MakeLargeButton(this, {QStringLiteral("wiringButton"), tr("Wiring"), QStringLiteral("wiring"),
                                           [this]() { OnWiring(); }, tr("Connects the electronic devices of an assembly with wires")});
-    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Device"), {open, update, plc, device}}, {tr("Circuit"), {wiring, simulate}}}), tr("Electronics"));
+    auto* kicad = new KicadController(*this);
+    ribbon_->addTab(MakeRibbonTab(ribbon_, {kicad->Panel(), {tr("Device"), {open, update, plc, device}}, {tr("Circuit"), {wiring, simulate}}}), tr("Electronics"));
 }
 
 void DesktopWorkspace::OnOpenKicadBoard() {
-    const QString file = files::OpenFileName(this, tr("Open Board"), QString(), tr("KiCad Boards (*.kicad_pcb)"));
+    const auto* kicad = KicadController::Of(*this);
+    const QString file = files::OpenFileName(this, tr("Open Board"), kicad->Board(), kicad->BoardFilter());
     if (!file.isEmpty()) {
         OpenInTab(file);
     }

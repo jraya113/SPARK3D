@@ -79,6 +79,19 @@ self_test() {
     ! grep -q "is not installed" /tmp/self-test.txt || fail "a QML module is missing"
 }
 
+# KiCad is an AppImage, and most containers can't open one as a folder, so it unpacks itself for this.
+kicad_test() {
+    kicad=$(find "$1" -path '*/toolchains/kicad/*.AppImage')
+    [ -n "$kicad" ] || fail "KiCad is missing"
+    (
+        cd /tmp
+        [ -e /dev/fuse ] || export APPIMAGE_EXTRACT_AND_RUN=1
+        "$kicad" kicad-cli version | tee /tmp/kicad.txt
+    )
+    grep -q '^10\.' /tmp/kicad.txt || fail "KiCad does not start"
+    echo "[OK] KiCad came along and starts"
+}
+
 # ---- An AppImage: nothing to install or remove ----
 
 . /etc/os-release
@@ -101,6 +114,7 @@ if [[ "$package" == *.AppImage ]]; then
     echo "[OK] the app starts and opens a file"
     python3 "$here/check_solver.py" squashfs-root
     echo "[OK] CalculiX came along and works"
+    kicad_test /tmp/squashfs-root
     exit 0
 fi
 
@@ -156,6 +170,7 @@ else
 
     python3 "$here/check_solver.py" /opt/spark3d
     echo "[OK] CalculiX came along and works"
+    kicad_test /opt/spark3d
 fi
 
 remove "$app"

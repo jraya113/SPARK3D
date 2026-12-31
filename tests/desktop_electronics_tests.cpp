@@ -934,8 +934,12 @@ protected:
                        "cp \"${last%.kicad_pcb}.step\" \"$out\"\n");
         QFile::setPermissions(program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         qputenv("PATH", QFile::encodeName(folder.path()) + ':' + path_);
+        qputenv("SPARK3D_TOOLCHAINS_DIR", QFile::encodeName(folder.path())); // Not the KiCad that comes with SPARK3D
     }
-    ~DesktopBoardUpdateTest() override { qputenv("PATH", path_); }
+    ~DesktopBoardUpdateTest() override {
+        qputenv("PATH", path_);
+        toolchains_.isNull() ? qunsetenv("SPARK3D_TOOLCHAINS_DIR") : qputenv("SPARK3D_TOOLCHAINS_DIR", toolchains_);
+    }
 
     static void Write(const QString& path, const std::string& text) {
         QFile file(path);
@@ -1023,6 +1027,7 @@ protected:
     }
 
     QByteArray path_ = qgetenv("PATH");
+    QByteArray toolchains_ = qgetenv("SPARK3D_TOOLCHAINS_DIR");
 };
 
 TEST_F(DesktopBoardUpdateTest, ChangesFromKicadComeInAndCanBeUndone) {

@@ -10,7 +10,7 @@
 .PARAMETER InstallDir
     Override installation directory (defaults to manifest installDir, i.e., toolchains/).
 .PARAMETER Tools
-    Subset of tools to process: all, qt6, calculix, oidn, cadmpeg, openfoam, speech, rp2040js, esp32sim, mesa, renode, nsis. "all" leaves
+    Subset of tools to process: all, qt6, calculix, oidn, cadmpeg, kicad, openfoam, speech, rp2040js, esp32sim, mesa, renode, nsis. "all" leaves
     out mesa, a software OpenGL for running the tests on computers without a graphics card, renode, which only the
     simulation of ARM and RISC-V chips needs, and nsis, which makes the Windows installer. esp32sim includes the start
     programs of the ESP32 chips, and building with it needs Rust.
@@ -19,7 +19,7 @@
 param(
     [switch]$VerifyOnly,
     [string]$InstallDir = "",
-    [ValidateSet("all", "qt6", "calculix", "oidn", "cadmpeg", "openfoam", "speech", "rp2040js", "esp32sim", "mesa", "renode", "nsis")]
+    [ValidateSet("all", "qt6", "calculix", "oidn", "cadmpeg", "kicad", "openfoam", "speech", "rp2040js", "esp32sim", "mesa", "renode", "nsis")]
     [string[]]$Tools = @("all")
 )
 
@@ -37,7 +37,7 @@ if ([string]::IsNullOrWhiteSpace($InstallDir)) {
 }
 $DownloadsDir = Join-Path $InstallDir "_downloads"
 
-$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "cadmpeg", "openfoam", "speech", "rp2040js", "esp32sim") } else { $Tools }
+$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "cadmpeg", "kicad", "openfoam", "speech", "rp2040js", "esp32sim") } else { $Tools }
 
 # A server that is busy for a moment does not stop the setup. Windows PowerShell 5 has no retry of its own.
 function Save-Download {
@@ -349,6 +349,39 @@ if ($Selected -contains "renode") {
         Expand-Archive -Path $archivePath -DestinationPath $renodeDir -Force
         if (-not (Test-Path $renodeExe)) { throw "Renode has no $($plat.verifyFile)" }
         Write-Host "  [OK] Renode $($renode.version) ready in $renodeDir" -ForegroundColor Green
+    }
+}
+
+# --- KiCad ---
+if ($Selected -contains "kicad") {
+    $kicad = $Manifest.tools.kicad
+    $plat = $kicad.platforms."windows-x64"
+    $kicadDir = Join-Path $InstallDir $plat.expectedSubdir
+    $kicadMarker = Join-Path $kicadDir $plat.verifyFile
+    Write-Host "==> KiCad $($kicad.version)" -ForegroundColor Yellow
+
+    if (Test-Path $kicadMarker) {
+        Write-Host "  [OK] Found $kicadMarker" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] KiCad $($kicad.version) not found in $kicadDir" -ForegroundColor Red
+        $Failures++
+    } elseif (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
+        throw "7z was not found. Install 7-Zip and add its folder to PATH, to unpack KiCad"
+    } else {
+        Ensure-Dir $DownloadsDir
+        Ensure-Dir $kicadDir
+        $archivePath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $archivePath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            $ProgressPreference = "SilentlyContinue" # Drawing it slows the download down.
+            Save-Download -Uri $plat.url -OutFile $archivePath
+        }
+        Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        # Only unpacks it. The setup of KiCad does not run.
+        & 7z x -y "-o$kicadDir" '-x!$PLUGINSDIR' '-x!uninstaller.exe' $archivePath | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
+        if (-not (Test-Path $kicadMarker)) { throw "The archive has no $($plat.verifyFile)" }
+        Write-Host "  [OK] KiCad $($kicad.version) ready in $kicadDir" -ForegroundColor Green
     }
 }
 

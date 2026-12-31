@@ -106,6 +106,18 @@ class MakeInstallerTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "is not the file"):
                 linux.checked(path, hashlib.sha256(b"abd").hexdigest())
 
+    def test_the_appimage_of_kicad_brings_its_own_libraries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder, "bin", "SPARK3D")
+            program.parent.mkdir()
+            program.write_bytes(b"\x7fELF")
+            self.assertEqual(linux.extra_packages(Path(folder)), [])
+            kicad = Path(folder, "bin/toolchains/kicad/kicad.AppImage")
+            kicad.parent.mkdir(parents=True)
+            kicad.write_bytes(b"\x7fELF")
+            self.assertEqual(linux.programs_in(Path(folder)), [program])
+            self.assertEqual(linux.extra_packages(Path(folder)), ["fuse3"])
+
     def test_unknown_kind_of_package(self):
         with self.assertRaisesRegex(SystemExit, "AppImage"):
             linux.make_linux(make.APPS["spark3d"], Path("app"), Path("SPARK3D.snap"), "1.2.3")
