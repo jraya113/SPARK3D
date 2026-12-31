@@ -168,14 +168,17 @@ Chrono turns on every instruction that the processor of the building computer ha
 **Now:** nothing looks for a new version.
 
 **What is added**
-- `services/updates`: reads the releases of GitHub, compares versions, downloads, and checks SHA-256 and an Ed25519 signature before anything is opened. The public key is part of the program.
+- `services/updates`: reads the releases of GitHub, compares versions, downloads, and checks SHA-256 and an Ed25519 signature in the format of minisign before anything is opened. The public key is part of the program. The signature names its version, so that an old one cannot pass as new.
+- `SPARK3D_RELEASE`, a CMake variable: a review version did not know its own number before.
 - Once a day at most, can be turned off, and sends nothing about the user or the computer.
-- Windows: *Install and Restart*. Linux: opens the checked package in the system's installer. Android: nothing.
-- `scripts/sign_release.py` writes `SHA256SUMS` and `SHA256SUMS.sig` for a release. The private key stays on the computer that makes releases.
+- Windows: *Install and Restart*. Linux: gives the checked package to `apt-get` through `pkexec`. Android: nothing.
+- `scripts/sign_release.py` writes `SHA256SUMS` and `SHA256SUMS.minisig` for a release. The private key stays on the computer that makes releases.
 
 Drafts on GitHub cannot be seen without signing in, so only published releases are offered.
 
-**UI placement:** Help: *Check for Updates*. Application Options, General: check by itself, and Stable or Review.
+**UI placement:** *Check for Updates* in the File menu, beside *Crash Reports*, and in the search for commands, because the ribbon has no Help tab. A button in the status bar when there is a new version. Application Options, General: check by itself, and Stable or Review.
+
+**Known differences:** until the owner has made a signing key, SPARK3D only shows the page of a new version.
 
 **Tests:** order of versions, a wrong sum, a wrong signature, an answer without the package, and no network.
 

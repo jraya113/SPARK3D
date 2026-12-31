@@ -498,6 +498,18 @@ target_link_libraries(spark3d_ui_desktop
         Qt6::Widgets
 )
 
+# Looks for new versions.
+if(TARGET spark3d::updates)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_UPDATES=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        include/spark3d/ui/desktop/update_controller.hpp
+        src/update_controller.cpp
+        src/update_window.cpp
+        src/update_window.hpp
+    )
+    target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::updates)
+endif()
+
 # Writes a report when the program crashes.
 if(TARGET sentry::sentry)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_CRASH_REPORTS=1)

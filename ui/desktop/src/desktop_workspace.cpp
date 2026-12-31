@@ -21,6 +21,9 @@
 #include "server_question.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
+#ifdef SPARK3D_HAS_UPDATES
+#include "spark3d/ui/desktop/update_controller.hpp"
+#endif
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
@@ -163,6 +166,9 @@ void DesktopWorkspace::BuildRibbon() {
 #endif
 #ifdef SPARK3D_HAS_PLUGINS
     new PluginController(*this);
+#endif
+#ifdef SPARK3D_HAS_UPDATES
+    new UpdateController(*this);
 #endif
 #ifdef SPARK3D_HAS_PDM
     BuildPdmTab();

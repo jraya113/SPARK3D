@@ -3569,7 +3569,7 @@ It is the same command as [Measure](#measureButton) in the Inspect tab.
 
 Opens a window with what you prefer in every document. **Apply** shows a change without closing the window.
 
-- **General:** the note beside the pointer, the list of commands while you type letters, how long SPARK3D waits before it starts a command or offers [Select Other](#select), how close to a line you have to click, and how many files the Home page remembers.
+- **General:** the note beside the pointer, the list of commands while you type letters, how long SPARK3D waits before it starts a command or offers [Select Other](#select), how close to a line you have to click, how many files the Home page remembers, and whether SPARK3D looks for [new versions](#updates).
 - **Save:** whether and how often SPARK3D keeps [copies of unsaved changes](#automaticSavingAction).
 - **Colors:** light or dark.
 - **Display:** the visual style, the projection, smooth turns, the view cube and the direction of the mouse wheel.
@@ -7910,6 +7910,22 @@ A copy waits until an open command panel or window is closed. When you save the 
 Shows whether SPARK3D wrote reports about crashes on this computer, and opens their folder. You find it in the **File** menu and in the search for commands.
 
 A report helps to find the fault that made SPARK3D stop. SPARK3D keeps the last five and never sends them. A report holds a part of the program's memory, which can include names of folders and pieces of your document, so give it only to people you trust. Tablets and phones write no reports.
+
+### New versions of SPARK3D {#updates}
+
+#### Check for Updates {#help.updates updatesAction icon=check-updates}
+
+Looks on GitHub for a newer version, shows what is new in it, and installs it. You find it in the **File** menu and in the search for commands.
+
+1. Click **Download**. You can go on working meanwhile. SPARK3D checks the signature and the checksum, and refuses a download that is damaged or was changed.
+2. On Windows, click **Install and Restart**. SPARK3D asks about unsaved changes, closes, and comes back as the new version with the same documents. On Linux with the `.deb` package, click **Install**, type your password, and start SPARK3D again.
+
+- When you use SPARK3D from a folder that you unpacked, it downloads the new folder for you, and you unpack that one.
+- When a version has no signature, **Open Download Page** shows it on GitHub, and you install it yourself.
+- **Skip This Version** hides it until the next one comes.
+- Once a day, SPARK3D looks by itself after it has started, and a button at the bottom of the window says when there is something new. It sends nothing about you, your computer or your version. GitHub only sees that a computer with your network address asks for the list. You can turn this off in the [Application Options](#optionsButton), on the page **General**.
+- **Stable versions** is the usual choice there. **Review versions too** also offers versions that are still being tried out.
+- On tablets and phones, install the new version yourself.
 
 ### Files from other programs {#formats}
 

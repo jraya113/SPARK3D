@@ -87,7 +87,7 @@ int main(int argc, char* argv[]) {
     spark3d::ui::shell::PrepareSurroundings();
 #endif
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
-    app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
+    app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION)); // With the name of a review version
 #ifdef Q_OS_LINUX
     app.setDesktopFileName(QStringLiteral("spark3d")); // Links the window to its icon in the menu.
 #endif
@@ -175,7 +175,10 @@ int main(int argc, char* argv[]) {
 #endif
 
     if (!selfTest) {
-        QTimer::singleShot(0, &window, [&window]() { window.OfferRecovery(); });
+        QTimer::singleShot(0, &window, [&window]() {
+            window.OfferRecovery();
+            window.StartUpdates();
+        });
     }
 
     QString startFile;

@@ -32,6 +32,21 @@ CalculiX is in the Windows package, in `toolchains/calculix`, with its license t
 
 `cadmpeg`, which reads parts of SolidWorks and Inventor, is in both packages beside the app. `scripts/make_cadmpeg_notices.py` collects the license texts of its libraries into `cadmpeg/THIRD_PARTY_LICENSES.txt`. Run it again when the version in `tools-manifest.json` changes, and correct the folder in `cmake/InstallApp.cmake`.
 
+## Updates
+
+SPARK3D looks for new versions among the published releases on GitHub. It cannot see drafts.
+
+- Configure the build of a release with its tag, `cmake -DSPARK3D_RELEASE=v1.2.3 <build folder>`. The program then knows which version it is. `make_installer.py --tag` refuses a program that was built with another tag.
+- Put all files of the release into one folder and sign them there:
+
+  ```
+  python scripts/sign_release.py <folder> --tag v1.2.3 --key <file with the private key>
+  ```
+
+  Upload `SHA256SUMS` and `SHA256SUMS.minisig` with the other files. Without them, SPARK3D only shows the page of the release.
+- `python scripts/sign_release.py --new-key <file>` makes the key, once, before the first release that can update itself. The private key stays outside of the repository and off GitHub. Keep a second copy of it: without it, installed copies accept no further updates.
+- `setup.exe /S /UPDATE` is how SPARK3D starts the setup. It waits until SPARK3D has ended, and starts the new one.
+
 Microsoft's Visual C++ runtime is not in the Windows installer, because the GPL may not allow shipping it with the program. The installer downloads it from Microsoft when it is missing.
 
 When you build a package yourself, keep vcpkg, this repository and the build folder outside of your

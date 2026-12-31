@@ -1189,6 +1189,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME MakeInstallerTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/make_installer_tests.py"
     )
+    add_test(NAME SignReleaseTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/sign_release_tests.py"
+    )
     add_test(NAME CalculixPackageTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/calculix_package_tests.py"
     )
@@ -1408,6 +1411,16 @@ if(TARGET spark3d::pdm AND TARGET spark3d::ui_vault AND TARGET spark3d::ui_table
     gtest_discover_tests(spark3d_vault_viewer_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ${_spark3d_qml_test_properties}
     )
+endif()
+
+if(TARGET spark3d::updates)
+    if(TARGET spark3d_desktop_workspace_tests)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_update_tests.cpp fake_github.hpp)
+        target_link_libraries(spark3d_desktop_workspace_tests PRIVATE OpenSSL::Crypto)
+    endif()
+    add_executable(spark3d_update_tests update_tests.cpp fake_github.hpp)
+    target_link_libraries(spark3d_update_tests PRIVATE spark3d_compile_options spark3d::updates OpenSSL::Crypto GTest::gtest_main)
+    gtest_discover_tests(spark3d_update_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::bim)

@@ -145,6 +145,7 @@ constexpr OtherWords kOtherWords[] = {
     {"Schedules", "bim building quantity takeoff doors windows rooms"},
     {"Check Building", "bim building audit code ada warnings"},
     {"Stress in Building", "bim building structure fea load wind"},
+    {"Check for Updates", "new version upgrade download release"},
     {"Undo", "back"},
     {"Export", "step stl 3mf save"},
 };

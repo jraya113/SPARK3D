@@ -127,6 +127,7 @@ void CommandRegistry::RegisterDefaults() {
         {"ui.toggle_mode", "Desktop / Tablet", "desktop-tablet", "Ctrl+Shift+T", false, false, AlwaysTrue},
         {"help.manual", "Manual", "help", "F1", false, false, InRibbonOnly},
         {"help.about", "About SPARK3D", "about", "", false, false, InRibbonOnly},
+        {"help.updates", "Check for Updates", "check-updates", "", false, false, InRibbonOnly},
         {"help.crash_reports", "Crash Reports", "crash-reports", "", false, false, InRibbonOnly},
 
         // Viewport navigation

@@ -57,6 +57,11 @@ endif()
 # ------------------------------------------------------------------------------
 # Build options
 # ------------------------------------------------------------------------------
+set(SPARK3D_RELEASE "" CACHE STRING
+    "The tag of the release that this build becomes, such as v1.2.3-review.1. Updates and About need it. Empty for all other builds")
+if(NOT SPARK3D_RELEASE STREQUAL "" AND NOT SPARK3D_RELEASE MATCHES "^v${PROJECT_VERSION}(-[0-9A-Za-z.-]+)?$")
+    message(FATAL_ERROR "SPARK3D_RELEASE is ${SPARK3D_RELEASE}, but the version in this file is ${PROJECT_VERSION}.")
+endif()
 option(SPARK3D_BUILD_UI "Build Qt 6 viewport and desktop/tablet/shell targets" ON)
 option(SPARK3D_DEFAULT_TABLET_MODE
     "Launch Tablet (Shapr3D QML) mode by default instead of Desktop (Inventor) mode"

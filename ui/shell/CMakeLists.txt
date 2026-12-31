@@ -36,7 +36,11 @@ target_link_libraries(spark3d_app
 )
 
 target_compile_features(spark3d_app PRIVATE cxx_std_20)
-target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
+string(REGEX REPLACE "^v" "" _shown_version "${SPARK3D_RELEASE}")
+if(_shown_version STREQUAL "")
+    set(_shown_version "${PROJECT_VERSION}")
+endif()
+target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${_shown_version}")
 
 if(WIN32)
     set(SPARK3D_ICON "${CMAKE_SOURCE_DIR}/packaging/app-icon.ico")

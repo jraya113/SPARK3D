@@ -1,4 +1,7 @@
 #include "spark3d/ui/desktop/crash_reports.hpp"
+#ifdef SPARK3D_HAS_UPDATES
+#include "spark3d/ui/desktop/update_controller.hpp"
+#endif
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "command_catalog.hpp"
@@ -80,6 +83,9 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
     add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
     add("crashReportsAction", tr("Crash Reports..."), "crash-reports", [this]() { ExecuteRegistryCommand(QStringLiteral("help.crash_reports")); });
+#ifdef SPARK3D_HAS_UPDATES
+    add("updatesAction", tr("Check for Updates..."), "check-updates", [this]() { ExecuteRegistryCommand(QStringLiteral("help.updates")); });
+#endif
     menu->addSeparator();
     add("importAction", tr("Import..."), "import-model", [this]() { OnImport(); });
     add("importHereAction", tr("Import into This Document..."), "import-model",
@@ -223,6 +229,12 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
         help::OpenAbout();
         return;
     }
+#ifdef SPARK3D_HAS_UPDATES
+    if (id == "help.updates") {
+        UpdateController::Of(*this)->ShowWindow();
+        return;
+    }
+#endif
     if (id == "help.crash_reports") {
         ShowCrashReports(this);
         return;

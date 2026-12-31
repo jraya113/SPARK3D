@@ -158,6 +158,7 @@ When refactoring existing code:
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp), and the conversations of AI Chat: `ChatClient` streams answers, `ChatSession` runs the loop between the model and the tools of `/services/mcp` | Clean interface boundary |
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface; zero Qt headers |
 | `/services/motors` | Rocket motor lookup on ThrustCurve.org | Clean interface boundary |
+| `/services/updates` | New versions of SPARK3D on GitHub: their order, signatures (`scripts/sign_release.py`), and downloads | Clean interface boundary; Windows and Linux only |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
 | `/services/pdm` | Spark Vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
 | `/addon-kit` | What people need to write an add-on that is a program of its own: the messages (`README.md`), a C++ and a Python part, and a sample of each. SPARK3D starts the program in `AddonProcess` and answers it in `AddonHost` (`ui/desktop`) | Nothing but the standard libraries of C++ and Python; MIT license, so no code from other parts of SPARK3D |

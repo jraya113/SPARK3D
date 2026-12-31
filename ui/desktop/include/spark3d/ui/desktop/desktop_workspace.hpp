@@ -1485,6 +1485,7 @@ private:
     friend class MotionController;    // The Motion tab
     friend class AssistantTools;      // What AI programs and the chat can use
     friend class ChatController;      // AI Chat
+    friend class UpdateController;    // New versions of SPARK3D
     friend class FreeModeController;  // Lets the parts of an assembly go
     friend class BuildingController; // The Building tab
     friend class CustomPartsWindow;   // The user's parts in the Content Center

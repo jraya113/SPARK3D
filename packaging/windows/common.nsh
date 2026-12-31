@@ -9,6 +9,7 @@
 ; missing, the installer offers to get it from Microsoft.
 ;
 ; Without windows, for example for tests: setup.exe /S /D=C:\some\folder
+; With /S /UPDATE, it waits until the program has ended, and starts the new one. The program updates itself with that.
 
 Unicode true
 ManifestDPIAware true
@@ -16,6 +17,7 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 SetCompressorDictSize 32
 
+!include "FileFunc.nsh"
 !include "MUI2.nsh"
 !include "Sections.nsh"
 !include "WinVer.nsh"
@@ -31,6 +33,8 @@ Name "${APP}"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\${APP}"
 InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
+Var IsUpdate ; 1 with /UPDATE
+
 BrandingText "${APP} ${VERSION}"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
@@ -63,6 +67,16 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+; Whatever happened, the person gets the program back. It says itself whether it is the new one.
+!macro StartAfterUpdate
+    !ifndef __UNINSTALL__
+        ${If} $IsUpdate == 1
+        ${AndIf} ${FileExists} "$INSTDIR\${PROGRAM}"
+            Exec '"$INSTDIR\${PROGRAM}"'
+        ${EndIf}
+    !endif
+!macroend
+
 ; Goes on only when no program in this folder is running: Windows does not let anyone write to a
 ; running program.
 !macro WaitForProgram FOLDER PROGRAM TYPE TEXT DEFAULT GO_ON
@@ -76,9 +90,12 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
             FileClose $0
             ${ExitDo}
         ${EndIf}
-        MessageBox ${TYPE}|MB_ICONEXCLAMATION "${TEXT}" /SD ${DEFAULT} ${GO_ON} +3
+        !define /redef GO_ON_LABEL go_on_${__COUNTER__}
+        MessageBox ${TYPE}|MB_ICONEXCLAMATION "${TEXT}" /SD ${DEFAULT} ${GO_ON} ${GO_ON_LABEL}
+        !insertmacro StartAfterUpdate
         SetErrorLevel 2
         Quit
+        ${GO_ON_LABEL}:
         ${If} ${GO_ON} == IDYES
             ; It has no window that could be closed. Its database survives being stopped at any time.
             nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "${PROGRAM}"'
@@ -110,6 +127,7 @@ FunctionEnd
         ExecWait '"$1\Uninstall.exe" /S _?=$1' $2
         ${If} $2 != 0
             MessageBox MB_OK|MB_ICONSTOP "The earlier version in $1 could not be removed. Uninstall it in the Windows settings, then start this setup again." /SD IDOK
+            !insertmacro StartAfterUpdate
             SetErrorLevel 2
             Quit
         ${EndIf}
@@ -170,6 +188,31 @@ Function .onInit
     ${AndIfNot} ${FileExists} "$DESKTOP\${APP}.lnk"
         !insertmacro UnselectSection ${SectionDesktop}
     ${EndIf}
+
+    StrCpy $IsUpdate 0
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "/UPDATE" $1
+    ${IfNot} ${Errors}
+        StrCpy $IsUpdate 1
+        ; Up to a minute, because saving the settings and ending the calculations can take a while.
+        ${For} $2 1 120
+            ${IfNot} ${FileExists} "$INSTDIR\${PROGRAM}"
+                ${Break}
+            ${EndIf}
+            ClearErrors
+            FileOpen $1 "$INSTDIR\${PROGRAM}" a
+            ${IfNot} ${Errors}
+                FileClose $1
+                ${Break}
+            ${EndIf}
+            Sleep 500
+        ${Next}
+    ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+    !insertmacro StartAfterUpdate
 FunctionEnd
 !macroend
 

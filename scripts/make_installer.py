@@ -196,6 +196,13 @@ def make_linux(app, folder, output, version):
         subprocess.run(["dpkg-deb", "-Zxz", "--root-owner-group", "--build", str(root), str(output)], check=True)
 
 
+def check_release(folder, tag):
+    """The program says which version it is, and an update looks for a newer one than that."""
+    programs = [p for p in (folder / "SPARK3D.exe", folder / "bin" / "SPARK3D") if p.is_file()]
+    if not any(tag.encode() in program.read_bytes() for program in programs):
+        raise SystemExit(f"The program in {folder} was not built as {tag}. Configure it with -DSPARK3D_RELEASE={tag} and build it again")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("system", choices=["windows", "linux"])
@@ -208,6 +215,8 @@ def main():
     options = parser.parse_args()
     version = version_of(options.tag or f"v{project_version()}-dev")
     folder, output = options.folder.resolve(), options.output.resolve()
+    if options.tag and options.app == "spark3d":
+        check_release(folder, options.tag)
     if options.system == "windows":
         # Windows does not start a program by a relative path with forward slashes.
         program = Path(options.makensis[0])
