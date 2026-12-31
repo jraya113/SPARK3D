@@ -107,7 +107,7 @@ QString TypeText(const FileInfo& file) {
     default: return PdmPage::tr("Part");
     }
     if (package::IsInstruction(file.name)) {
-        return PdmPage::tr("Work Instruction");
+        return PdmPage::tr("Instruction");
     }
     const QString ending = QFileInfo(Q(file.name)).suffix();
     return ending.isEmpty() ? PdmPage::tr("File") : ending.toUpper();

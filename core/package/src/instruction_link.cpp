@@ -76,6 +76,9 @@ std::optional<InstructionLink> InstructionLinkIn(const std::filesystem::path& fi
 
 std::string ChangeInstructionLink(const std::filesystem::path& file, const NewLink& change) {
     const auto reader = Reader::OpenFile(file);
+    if (!reader) {
+        return {}; // Not a file from Instructor, so there is no link to correct.
+    }
     Json project = ProjectIn(reader);
     Json* source = SourceIn(project);
     const std::string before = source ? TextIn(*source, "path") : std::string();

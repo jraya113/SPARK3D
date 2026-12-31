@@ -44,7 +44,7 @@ TEST_F(DesktopPdmInstructionsTest, AreListedWithTheirModel) {
     PutInstruction("new box.winst", "2");
     Click("pdmRefreshButton");
     Settle();
-    EXPECT_EQ(Text("pdmTable", Table()->findItems(QStringLiteral("new box.winst"), Qt::MatchExactly).front()->row(), 1), "Work Instruction");
+    EXPECT_EQ(Text("pdmTable", Table()->findItems(QStringLiteral("new box.winst"), Qt::MatchExactly).front()->row(), 1), "Instruction");
     SelectFile(QStringLiteral("box.SPARK"));
     ASSERT_TRUE(IsTabThere());
     const auto* table = Table("pdmInstructions");

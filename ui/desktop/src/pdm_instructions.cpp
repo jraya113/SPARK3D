@@ -14,7 +14,12 @@ using namespace services::pdm;
 
 namespace {
 
-enum Column { kPath, kMadeFrom, kVersion, kState, kChanged, kBy };
+enum Column { kPath,
+              kMadeFrom,
+              kVersion,
+              kState,
+              kChanged,
+              kBy };
 
 QString Q(const std::string& text) { return QString::fromStdString(text); }
 
@@ -60,14 +65,15 @@ void PdmInstructions::Show(const FileDetails& details) {
         Clear();
         return;
     }
+    const int number = ++asked_;
     session_.Run<std::vector<FileInfo>>(
         {}, [ids](PdmSession::Access& access) { return access.client->Files(ids); },
-        [this, number = ++asked_, latest = details.file.version](const std::vector<FileInfo>& files) {
+        [this, number, latest = details.file.version](const std::vector<FileInfo>& files) {
             if (number == asked_) {
                 Fill(files, latest);
             }
         },
-        [this, number = asked_](const PdmSession::Problem&) {
+        [this, number](const PdmSession::Problem&) {
             if (number == asked_) {
                 Clear(); // Used In shows them, too.
             }
