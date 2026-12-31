@@ -166,6 +166,7 @@ target_link_libraries(spark3d_document
         spark3d::freeform
         spark3d::meshedit
         spark3d::rocketry
+        spark3d::rocket_shapes
         spark3d::scan
         spark3d::sheetmetal
         spark3d::package

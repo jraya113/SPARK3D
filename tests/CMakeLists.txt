@@ -298,7 +298,7 @@ target_link_libraries(spark3d_rocket_part_tests
         spark3d_compile_options
         spark3d::kernel
         spark3d::document
-        spark3d::generators
+        spark3d::rocket_shapes
         spark3d::rocketry
         GTest::gtest
         GTest::gtest_main
@@ -1205,7 +1205,7 @@ if(TARGET spark3d::simulation_run)
         PRIVATE
             spark3d_compile_options
             spark3d::simulation_run
-            spark3d::generators
+            spark3d::rocket_shapes
             GTest::gtest
             GTest::gtest_main
     )
