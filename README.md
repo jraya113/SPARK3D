@@ -20,13 +20,13 @@ These parts are built and tested, but **nothing in the app uses them yet**. Trea
 
 ## Install
 
-Download the file for your computer from the [Releases](https://github.com/jraya113/SPARK3D/releases) page. Versions with `-review` in the name are for trying out and can have bugs, so keep copies of your work.
+Download the file for your computer from the [Releases](https://github.com/jraya113/SPARK3D/releases) page. Versions with `-review` in the name are for trying out and can have bugs, so keep copies of your work. In the names of the files, `x64` stands for 64-bit processors from Intel and AMD, and `arm64` for those of Android tablets and phones. There is no version for Windows on ARM yet.
 
-- **Windows 10 or 11 (64-bit)**: Start the file that ends in `-setup.exe`. It needs no administrator rights, adds SPARK3D to the Start menu and opens SPARK3D files with a double-click. If Microsoft's free Visual C++ runtime is missing, it offers to download it from Microsoft. The program is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. A newer version replaces the installed one. To remove SPARK3D, open **Settings > Apps > Installed apps**.
+- **Windows 10 or 11 (Intel or AMD, 64-bit)**: Start the file that ends in `-setup.exe`. It needs no administrator rights, adds SPARK3D to the Start menu and opens SPARK3D files with a double-click. If Microsoft's free Visual C++ runtime is missing, it offers to download it from Microsoft. The program is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. A newer version replaces the installed one. To remove SPARK3D, open **Settings > Apps > Installed apps**.
 - **Windows without installing**: Extract the `.zip` file to a folder of your own, for example in Documents, and start `SPARK3D.exe`. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` was not found, install Microsoft's [Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) (the X64 file) and start SPARK3D again. To remove SPARK3D, delete the folder.
-- **Ubuntu 24.04 or newer, and systems based on it (x64)**: Open the `.deb` file with the software center, or run `sudo apt install ./SPARK3D-<version>-linux-x64.deb` in its folder. SPARK3D is then in the menu and opens SPARK3D files with a double-click. To remove it, run `sudo apt remove spark3d`.
+- **Ubuntu 24.04 or newer, and systems based on it (Intel or AMD, 64-bit)**: Open the `.deb` file with the software center, or run `sudo apt install ./SPARK3D-<version>-linux-x64.deb` in its folder. SPARK3D is then in the menu and opens SPARK3D files with a double-click. To remove it, run `sudo apt remove spark3d`.
 - **Spark Vault as a program of its own**: The files that start with `Spark-Vault` install only the vault, which opens its files in SPARK3D or in Instructor. SPARK3D has the vault inside and does not need it.
-- **Other Linux systems (x64)**: Extract the `.tar.gz` file and start `bin/SPARK3D`. The files are built on Ubuntu 24.04 and need a system at least that new.
+- **Other Linux systems (Intel or AMD, 64-bit)**: Extract the `.tar.gz` file and start `bin/SPARK3D`. The files are built on Ubuntu 24.04 and need a system at least that new.
 
 ## Repository Layout
 

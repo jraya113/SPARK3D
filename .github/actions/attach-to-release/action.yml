@@ -58,7 +58,10 @@ runs:
           # An earlier draft: the tag must end up on the commit that these archives come from.
           gh release edit "$TAG" --draft --target "$REF" --notes-file notes.md
         fi
-        gh release upload "$TAG" archives/* --clobber
+        # Each file gets a label that says which system and processor it is for.
+        python3 source/scripts/release_files.py "$TAG" archives/* > labels.txt
+        mapfile -t files < labels.txt
+        gh release upload "$TAG" "${files[@]}" --clobber
 
     # Unlike a draft release, artifacts can be downloaded by anyone signed in to GitHub.
     - name: Delete the artifacts

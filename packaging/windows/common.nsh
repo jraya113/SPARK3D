@@ -39,7 +39,7 @@ VIProductVersion "${FILE_VERSION}"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "FileDescription" "${APP} Setup"
+VIAddVersionKey "FileDescription" "${APP} Setup for Windows on Intel or AMD, 64-bit (x64)"
 VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
 
 !define MUI_ICON "${ICON}"
@@ -47,7 +47,7 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "${SIDE_PICTURE}"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Install ${APP} ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "${ABOUT} It is free software under the GNU General Public License, version 3.$\r$\n$\r$\nAn earlier version is replaced. Your own files and settings stay.$\r$\n$\r$\nClose ${APP} before you go on."
+!define MUI_WELCOMEPAGE_TEXT "${ABOUT} It is free software under the GNU General Public License, version 3.$\r$\n$\r$\nThis setup is for Windows 10 or 11 on a computer with a 64-bit processor from Intel or AMD (x64).$\r$\n$\r$\nAn earlier version is replaced. Your own files and settings stay.$\r$\n$\r$\nClose ${APP} before you go on."
 !define MUI_COMPONENTSPAGE_NODESC
 !define MUI_FINISHPAGE_NOAUTOCLOSE
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${PROGRAM}"
@@ -160,7 +160,7 @@ SectionEnd
 Function .onInit
     ${IfNot} ${RunningX64}
     ${OrIfNot} ${AtLeastWin10}
-        MessageBox MB_OK|MB_ICONSTOP "${APP} needs a 64-bit version of Windows 10 or 11." /SD IDOK
+        MessageBox MB_OK|MB_ICONSTOP "${APP} needs a 64-bit version of Windows 10 or 11 and a 64-bit processor from Intel or AMD (x64)." /SD IDOK
         SetErrorLevel 3
         Quit
     ${EndIf}

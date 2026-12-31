@@ -1153,6 +1153,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME MakeInstallerTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/make_installer_tests.py"
     )
+    add_test(NAME ReleaseFilesTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/release_files_tests.py"
+    )
     add_test(NAME CalculixPackageTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/calculix_package_tests.py"
     )
