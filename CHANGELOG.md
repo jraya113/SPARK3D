@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Motion**: A new tab moves an assembly under gravity, motors, springs, dampers and forces. It says in words what the motion comes to, draws speeds, joint loads and motor torques over time, and saves them as a table or a video. The studies are saved with the document, and AI programs can set them up and run them too.
+- **Free Mode**: One button on the Assemble tab lets the whole assembly go. Parts fall and swing on their joints, and you pull them with the mouse, turn gravity around and switch collisions on. Afterwards everything goes back, or stays where it is.
 - **Recovery after a crash**: SPARK3D copies unsaved changes every minute instead of every five. After a crash, the window shows a picture of each document, where it was saved and when it was copied, with Restore, Save As and Discard. Old copies that nobody wanted are deleted.
 - **Sizes of parts from the assembly**: In an assembly, the Parameters window has a page with the parameters of all placed parts, such as `Box_width`. Type a number, or a formula such as `Plate_width / 2` that makes one part follow another. The parts are saved with the assembly. An assembly also takes over changes from the tab of a part before they are saved.
 - **Crash reports**: When SPARK3D crashes on Windows or Linux, it writes a report on your computer, which helps to find the fault. It is never sent. Crash Reports in the File menu opens the folder.

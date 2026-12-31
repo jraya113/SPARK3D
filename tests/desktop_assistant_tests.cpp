@@ -723,6 +723,23 @@ TEST_F(DesktopAssistantFilesTest, OneDrawingShowsSeveralModels) {
     EXPECT_EQ(Answer("export_drawing", {{"file", "All.pdf"}})["sheets"].toInt(), 3);
 }
 
+#ifdef SPARK3D_HAS_MOTION
+TEST_F(DesktopAssistantFilesTest, MotionStudiesAreSetUpAndExplained) {
+    const auto id = Answer("set_motion_study", {{"study", QJsonObject{{"seconds", 0.5}, {"drivers", QJsonArray{QJsonObject{{"kind", "force"}, {"value", 5}}}}}}})["id"].toInt();
+    const auto listed = Answer("list_motion_studies", {})["studies"].toArray();
+    ASSERT_EQ(listed.size(), 1);
+    EXPECT_EQ(listed[0].toObject()["drivers"].toArray()[0].toObject()["name"].toString(), QStringLiteral("Force 1"));
+    Answer("set_motion_study", {{"study", QJsonObject{{"id", id}, {"name", "Fall"}}}});
+    EXPECT_EQ(Answer("list_motion_studies", {})["studies"].toArray()[0].toObject()["seconds"].toDouble(), 0.5) << "the rest stays";
+    EXPECT_NE(Refusal("set_motion_study", {{"study", QJsonObject{{"seconds", 9000}}}}), "");
+    EXPECT_NE(Refusal("run_motion_study", {{"id", 77}}).find("no motion study"), std::string::npos);
+    EXPECT_NE(Refusal("run_motion_study", {{"id", id}}), "") << "there are no parts";
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.Record("motion_studies").empty());
+}
+#endif
+
 #ifdef SPARK3D_HAS_PLUGINS
 TEST_F(DesktopAssistantFilesTest, PluginsThatAreOnCanBeUsed) {
     auto& plugins = *workspace.findChild<PluginController*>(QStringLiteral("pluginController"));

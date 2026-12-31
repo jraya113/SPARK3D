@@ -600,6 +600,28 @@ if(TARGET spark3d::ui_vault_windows)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::ui_vault_windows)
 endif()
 
+# The Motion tab and Free Mode
+if(TARGET spark3d::motion AND TARGET spark3d::io)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_MOTION=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/free_mode_controller.cpp
+        src/free_mode_controller.hpp
+        src/motion_controller.cpp
+        src/motion_controller.hpp
+        src/motion_files.cpp
+        src/motion_forms.cpp
+        src/motion_forms.hpp
+        src/motion_graph.cpp
+        src/motion_graph.hpp
+        src/motion_panel.cpp
+        src/motion_panel.hpp
+    )
+    if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
+        target_sources(spark3d_ui_desktop PRIVATE src/assistant_motion.cpp src/assistant_motion.hpp)
+    endif()
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::motion)
+endif()
+
 # The Building tab
 if(TARGET spark3d::bim_engines AND TARGET spark3d::pdm_client)
     target_sources(spark3d_ui_desktop PRIVATE

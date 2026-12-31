@@ -87,6 +87,7 @@ add_library(spark3d_kernel STATIC
     src/mesh_round_solid.cpp
     src/mesh_simplify.cpp
     src/shape_triangles.cpp
+    src/body_inertia.cpp
     src/mass_properties.cpp
 )
 add_library(spark3d::kernel ALIAS spark3d_kernel)

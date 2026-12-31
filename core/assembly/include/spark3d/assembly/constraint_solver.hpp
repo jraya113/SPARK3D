@@ -23,6 +23,9 @@ public:
     bool Solve();
 
     [[nodiscard]] const std::vector<RigidPart>& Parts() const { return parts_; }
+    [[nodiscard]] const std::vector<PartConstraint>& Constraints() const { return constraints_; }
+    /// What a link does with its joints. Nothing for other constraints, and for a link that cannot be used.
+    [[nodiscard]] std::optional<Coupling> CouplingOf(std::size_t link) const;
     /// Goes back to places that `Parts` gave before.
     void SetParts(std::vector<RigidPart> parts) { parts_ = std::move(parts); }
     /// Empty when the constraint holds after Solve.

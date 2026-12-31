@@ -103,6 +103,14 @@
       "platform": "!(android | ios)"
     },
     {
+      "name": "chronoengine",
+      "platform": "!(android | ios)"
+    },
+    {
+      "name": "v-hacd",
+      "platform": "!(android | ios)"
+    },
+    {
       "name": "sentry-native",
       "platform": "!(android | ios)",
       "default-features": false,

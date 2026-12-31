@@ -316,6 +316,19 @@ void CommandRegistry::RegisterDefaults() {
         {"cam.simulate", "Simulate Program", "simulate-program", "", false, false, InRibbonOnly},
         {"cam.save", "Save Program", "save-program", "", false, false, InRibbonOnly},
 
+        // Motion studies
+        {"motion.study", "New Motion Study", "motion-study", "", false, false, InRibbonOnly},
+        {"motion.settings", "Study Settings", "motion-settings", "", false, false, InRibbonOnly},
+        {"motion.motor", "Motor", "motion-motor", "", false, false, InRibbonOnly},
+        {"motion.spring", "Spring Between Parts", "motion-spring", "", false, false, InRibbonOnly},
+        {"motion.force", "Moving Force", "motion-force", "", false, false, InRibbonOnly},
+        {"motion.run", "Run Motion Study", "motion-run", "", false, false, InRibbonOnly},
+        {"motion.keep", "Keep Position", "motion-keep", "", false, false, InRibbonOnly},
+        {"motion.video", "Save Motion Video", "motion-video", "", false, false, InRibbonOnly},
+        {"motion.graph", "Output Grapher", "motion-graph", "", false, false, InRibbonOnly},
+        {"motion.table", "Save Motion Table", "motion-table", "", false, false, InRibbonOnly},
+        {"asm.free_mode", "Free Mode", "free-mode", "", false, false, InRibbonOnly},
+
         // Buildings
         {"bim.new", "New Building", "building", "", false, false, InRibbonOnly},
         {"bim.open", "Open Building", "open-building", "", false, false, InRibbonOnly},

@@ -4,6 +4,9 @@
 #include "assistant_connection.hpp"
 #include "assistant_files.hpp"
 #include "assistant_folders.hpp"
+#ifdef SPARK3D_HAS_MOTION
+#include "assistant_motion.hpp"
+#endif
 #include "assistant_selection.hpp"
 #ifdef SPARK3D_HAS_PLUGINS
 #include "assistant_plugins.hpp"
@@ -59,6 +62,11 @@ AssistantConnection& DesktopWorkspace::Assistant() {
         assistant_ = new AssistantConnection(session_, [this]() { return BusyReason(); }, this);
         assistant_->SetMoreTools([this](const AssistantConnection::Host& host) {
             auto tools = AssistantFiles::Tools(*this, host);
+#ifdef SPARK3D_HAS_MOTION
+            for (auto& tool : MotionTools(session_, [this](const std::string& body) { return MaterialOfBody(body).density; }, host)) {
+                tools.push_back(std::move(tool));
+            }
+#endif
             tools.push_back(SelectionTool([this]() { return selectedItems_; }, host.run));
 #ifdef SPARK3D_HAS_PLUGINS
             for (auto& tool : PluginTools(*findChild<PluginController*>(QStringLiteral("pluginController")), host)) {

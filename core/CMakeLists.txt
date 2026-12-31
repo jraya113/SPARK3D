@@ -45,6 +45,11 @@ if(JSBSim_FOUND)
     add_subdirectory(rocketry/flight)
 endif()
 
+# Optional motion studies when Project Chrono and V-HACD are available.
+if(Chrono_FOUND AND SPARK3D_VHACD_INCLUDE_DIR AND nlohmann_json_FOUND)
+    add_subdirectory(motion)
+endif()
+
 # Optional Gmsh meshing bridge when gmsh is available.
 if(gmsh_FOUND)
     add_subdirectory(meshing)

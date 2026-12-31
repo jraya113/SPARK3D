@@ -124,6 +124,7 @@ When refactoring existing code:
 | `/core/document` | Parametric feature tree, OCAF/document session, commands, & undo/redo | Headless; zero Qt headers |
 | `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title blocks, DXF | Headless; zero Qt headers |
 | `/core/mbd` | Model-Based Definition: GD&T, tolerances, datums, welds, STEP MBD | Headless; zero Qt headers |
+| `/core/motion` | Motion studies and Free Mode: assemblies as moving bodies, the engine behind `IMotionEngine` (Project Chrono), curves and answers in words | Headless; zero Qt headers; Chrono headers only in its `chrono_*` files |
 | `/core/calculators` | Machine-element strength and life calculators | Headless; zero Qt headers |
 | `/core/assembly` | Assembly engine, mate constraint solver, and clearance/contact checks | Headless; zero Qt headers |
 | `/core/sheetmetal` | Sheet-metal flanges, bends, folds, punches, flat patterns | Headless; zero Qt headers |

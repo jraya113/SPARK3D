@@ -3,6 +3,10 @@
 #include "assemble_tool.hpp"
 #include "live_readout.hpp"
 #include "machining_controller.hpp"
+#ifdef SPARK3D_HAS_MOTION
+#include "free_mode_controller.hpp"
+#include "motion_controller.hpp"
+#endif
 #include "move_tool.hpp"
 #include "numbered_name.hpp"
 #include "parameter_dialog.hpp"
@@ -144,6 +148,10 @@ void DesktopWorkspace::BuildRibbon() {
     BuildPresentationTab();
     BuildEnvironmentsTab();
     new MachiningController(*this);
+#ifdef SPARK3D_HAS_MOTION
+    new MotionController(*this);
+    new FreeModeController(*this);
+#endif
 #ifdef SPARK3D_HAS_BUILDINGS
     new BuildingController(*this);
 #endif

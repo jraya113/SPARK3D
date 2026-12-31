@@ -225,6 +225,21 @@ if(TARGET spark3d_aerodynamics_program)
 endif()
 gtest_discover_tests(spark3d_aircraft_tests DISCOVERY_TIMEOUT 60)
 
+if(TARGET spark3d::motion)
+    add_executable(spark3d_motion_tests
+        motion_engine_tests.cpp
+        motion_study_tests.cpp
+    )
+    target_link_libraries(spark3d_motion_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::motion
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_motion_tests DISCOVERY_TIMEOUT 60)
+endif()
+
 if(TARGET spark3d::flight)
     add_executable(spark3d_flight_tests
         flight_tests.cpp
@@ -1002,6 +1017,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_service_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_structure_tests.cpp>
         desktop_machining_tests.cpp
+        $<$<AND:$<TARGET_EXISTS:spark3d::motion>,$<TARGET_EXISTS:spark3d::io>>:desktop_motion_tests.cpp>
         desktop_press_pull_tests.cpp
         desktop_rocket_tests.cpp
         desktop_view_cube_tests.cpp
@@ -1024,6 +1040,7 @@ if(TARGET spark3d::ui_desktop)
             spark3d_compile_options
             $<TARGET_NAME_IF_EXISTS:spark3d::bim>
             spark3d::machining
+            $<TARGET_NAME_IF_EXISTS:spark3d::motion>
             spark3d::rocketry
             $<TARGET_NAME_IF_EXISTS:spark3d::rocket_flight>
             spark3d::ui_desktop

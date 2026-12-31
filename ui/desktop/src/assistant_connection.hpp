@@ -41,6 +41,8 @@ public:
         std::function<bool()> isStopped;
         /// Runs a script on a copy of the document and takes the copy over as one step for undo with this name.
         std::function<services::mcp::ToolAnswer(const QString& script, const services::scripting::ScriptOptions& options, const std::string& name)> runScript;
+        /// To be called in the thread of the document, after a tool has changed it.
+        std::function<void()> changed;
     };
     /// Adds the tools that need more than the document, each time that the connection starts.
     void SetMoreTools(std::function<std::vector<services::mcp::ExtraTool>(const Host& host)> make) { moreTools_ = std::move(make); }

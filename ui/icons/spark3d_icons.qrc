@@ -566,6 +566,17 @@
         <file>svg/scale.svg</file>
         <file>svg/animation.svg</file>
         <file>svg/motion.svg</file>
+        <file>svg/free-mode.svg</file>
+        <file>svg/motion-force.svg</file>
+        <file>svg/motion-graph.svg</file>
+        <file>svg/motion-keep.svg</file>
+        <file>svg/motion-motor.svg</file>
+        <file>svg/motion-run.svg</file>
+        <file>svg/motion-settings.svg</file>
+        <file>svg/motion-spring.svg</file>
+        <file>svg/motion-study.svg</file>
+        <file>svg/motion-table.svg</file>
+        <file>svg/motion-video.svg</file>
         <file>svg/assistant.svg</file>
         <file>svg/voice.svg</file>
         <file>svg/curvature.svg</file>

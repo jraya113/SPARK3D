@@ -89,6 +89,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 These came with v0.8.0-review.14, after v0.8.0-review.13:
 
+- **Motion:** the new [Motion tab](#motion) moves assemblies with motors, springs and forces and shows the loads, and [Free Mode](#freeModeButton) lets all parts go.
 - **Update all devices together:** older versions can't read everything that this version saves, and don't find parts that were renamed in a vault. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs this version too.
 - **Spark Vault:** it is also [a program of its own](#spark-vault-app), which opens files in SPARK3D or Instructor.
 - **Working with a vault:** part numbers from the vault, pictures in the lists, and [files for production](#pdmProductionButton) that are made at a release. [Find](#pdmFindButton) looks by properties and keeps your searches.
@@ -2678,6 +2679,10 @@ Opens the [Rocket tab](#rockets) for model rockets.
 
 Opens the [CAM tab](#cam), which makes programs for mills, routers, laser and plasma cutters.
 
+#### Motion {#openMotionButton icon=motion}
+
+Opens the [Motion tab](#motion), which shows how the parts of an assembly move and what forces that takes.
+
 #### Building {#openBuildingTabButton icon=building}
 
 Opens the [Building tab](#building) for walls, floors, stairs and ducts.
@@ -3703,6 +3708,17 @@ Turns a part by hand, whatever holds it in place. The letter **G** starts it.
 3. Click another part to turn that one, or press **Esc**.
 
 As with [Free Move](#freeMoveButton), a part that relationships hold goes back with the next change.
+
+#### Free Mode {#freeModeButton asm.free_mode icon=free-mode}
+
+Lets the whole assembly go. Its parts fall and swing on their joints in real time, and you can pull them with the mouse.
+
+1. Click **Free Mode**.
+2. Drag a part to pull it. Grounded parts hold still.
+3. In the bar at the top, choose which way the parts fall, or **No gravity**. **Collisions** makes parts stop each other, except those that a joint connects.
+4. Click **Put Everything Back**, or press **Esc**. Every part is then exactly where it was. **Keep Position** leaves them where they are now, as one step for Undo.
+
+For a motion with motors, numbers and graphs, use the [Motion tab](#motion).
 
 #### Grid Snap {#gridSnapButton asm.grid_snap icon=grid-snap}
 
@@ -5483,6 +5499,116 @@ One program becomes one file. For several, choose a folder: each sheet, and each
 - Move more than three axes at once, or turn on a lathe.
 - Measure the part in the machine, or send the program to it. Use the program of your controller for that.
 - Work out feeds and speeds for a material. Ask the maker of the tool.
+
+## Motion tab {#motion}
+
+The **Motion** tab lets the parts of an assembly move under gravity, motors, springs and forces, and shows how fast they get and what the joints and motors have to carry. Use it to find the torque of a motor, the load on a pin, or how long a lid takes to fall.
+
+Open it with [Motion](#openMotionButton) in the Environments tab. The **Motion** panel lists the studies of the document. They are saved with it, and Undo takes back each change. The assembly itself stays where it is, unless you choose [Keep Position](#motionKeepButton).
+
+To only try how an assembly moves, without numbers, use [Free Mode](#freeModeButton).
+
+### Make a motion study {#motion-first}
+
+1. Connect the parts with [joints](#jointButton) on the Assemble tab, and ground the one that stands still.
+2. Click **New Study** and enter how long the motion takes.
+3. Add a **Motor**, a **Spring** or a **Force**, or let gravity do the work.
+4. Click **Run**. The parts move, and the panel says what the motion comes to, for example which joint carries the most.
+5. Click **Output Grapher** to see the values over time.
+
+The check marks in the panel show what is done and what comes next.
+
+### The Motion panel {#motion-panel}
+
+Each study has two folders: **Joints** and **Motors and Loads**. Clear a check mark to leave a motor or a load out. A joint without a check mark only says where the parts are at the beginning. SPARK3D clears it by itself for angles and for joints that are held at a value.
+
+#### Edit {#motionEdit icon=edit-feature}
+
+Changes the selected study, motor or load. A double-click does the same.
+
+#### Copy this study {#motionCopy icon=copy-object}
+
+Adds a second study with the same values, for example to try another motor.
+
+#### Delete {#motionDelete icon=delete}
+
+Deletes the selected motor, load or study. Undo brings it back.
+
+### Study
+
+#### New Study {#motionStudyButton motion.study icon=motion-study}
+
+Adds a motion study to the assembly.
+
+- **Things fall** is where gravity pulls. Clear **Gravity** for a machine where weight does not matter.
+- **Parts stop each other** makes parts bump into each other. This takes longer to work out. Parts that a joint connects still pass through each other, and so do parts that overlap at the beginning.
+- **Floor** catches what falls.
+
+#### Study Settings {#motionSettingsButton motion.settings icon=motion-settings}
+
+Changes the duration, gravity, floor and collisions of the selected study.
+
+### Motors and Loads
+
+#### Motor {#motionMotorButton motion.motor icon=motion-motor}
+
+Turns or slides a joint.
+
+- **Speed** keeps the joint at that speed. The motor starts gently, within about 0.05 seconds.
+- **Torque or force** pushes with the same strength all the time.
+- **Position** brings the joint to an angle or a distance and holds it there.
+
+**Strongest** limits what the motor can do. Enter the torque of your real motor there to see whether it is strong enough.
+
+#### Spring {#motionSpringButton motion.spring icon=motion-spring}
+
+Pulls two parts together or pushes them apart.
+
+Pick a face, an edge or a corner on each part, or let one end hold on to a fixed point. **Damping** makes the swinging die away. With a stiffness of 0 and some damping, it is a damper.
+
+#### Force {#motionForceButton motion.force icon=motion-force}
+
+Pushes on a face or an edge.
+
+**Turns with the part** keeps the direction the same as seen from the part, like a rocket motor. Without it, the force keeps pointing the same way.
+
+### Simulation Player
+
+#### Run {#motionRunButton motion.run icon=motion-run}
+
+Works out the motion of the selected study and plays it.
+
+Below the answer are the buttons of the player: go to the beginning, play or pause, repeat, and how fast it plays. Drag the slider to any moment. A result is kept until the document changes.
+
+#### Keep Position {#motionKeepButton motion.keep icon=motion-keep}
+
+Leaves the parts where the player shows them now. Undo puts them back.
+
+Relationships that hold the parts at a certain place, such as an angle, bring them back with the next change of the assembly.
+
+#### Save Video {#motionVideoButton motion.video icon=motion-video}
+
+Saves the motion as a video (AVI), or as numbered pictures.
+
+### Results
+
+#### Output Grapher {#motionGraphButton motion.graph icon=motion-graph}
+
+Draws the values over time: heights, speeds and accelerations of the parts, the loads in the joints, and what the motors and springs do.
+
+Set the check marks of the curves that you want to see. Click in the graph to move the parts to that moment.
+
+#### Save Table {#motionTableButton motion.table icon=motion-table}
+
+Saves all values over time as a table for a spreadsheet.
+
+### What motion studies cannot do {#motion-limits}
+
+- Joints have no friction of their own. Real machines need a little more torque.
+- Parts are stiff. To see how they bend, enter the load of a joint in a [stress study](#simulate).
+- When two hinges hold the same part, only their loads together are certain. How they share them depends on how stiff the parts are.
+- The load on the teeth of gears is not in the loads of the joints.
+- The mass comes from the material of each part, so give every part its material first.
 
 ## Building tab {#building}
 

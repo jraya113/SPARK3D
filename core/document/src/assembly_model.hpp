@@ -3,6 +3,7 @@
 #include "feature_operations.hpp"
 #include "spark3d/assembly/constraint_solver.hpp"
 #include "spark3d/document/assembly_state.hpp"
+#include "spark3d/document/mechanism.hpp"
 
 #include <functional>
 #include <map>
@@ -34,6 +35,7 @@ public:
     /// Where the parts of new groups and as-built joints were to each other. See FeatureNode::frames.
     [[nodiscard]] const std::map<std::string, std::vector<kernel::Plane3>>& NewFrames() const { return newFrames_; }
     [[nodiscard]] AssemblyState State() const;
+    [[nodiscard]] Mechanism AsMechanism() const;
     /// Null when the body is no component or cannot move.
     [[nodiscard]] static std::shared_ptr<ComponentDrag> Drag(std::shared_ptr<AssemblyModel> model,
                                                              std::string_view bodyId, const kernel::Vec3& grabbed);

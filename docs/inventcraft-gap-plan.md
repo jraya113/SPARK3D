@@ -31,6 +31,12 @@ A trial with chains of ten bars on hinges, on four processors that were also com
 
 The direct solver (SparseLU) keeps the hinges closed to 0.00005 mm. SparseQR is about 15 times slower with 50 parts. The iterative solver left gaps of up to 9 mm with 80 rounds, so Free Mode corrects the places after each step and studies always use the direct solver. One engine does both jobs.
 
+Measured again while building, with stops at the ends of joints and with collisions. ADMM needed 26 seconds for one second of 100 parts, and PMINRES, Barzilai-Borwein and APGD drifted apart. What is used now:
+
+- Without collisions: the direct solver with steps of 0.5 ms, with the places corrected after each step.
+- With collisions or a floor: the iterative solver with 200 rounds and steps of 2 ms. Ten parts take 0.4 seconds for one second of motion, forty parts 1.5. Joints open by up to 2 mm on bars of 100 mm for a moment. So numbers for the design come from studies without collisions.
+- Parts of the same joint never collide, nor do parts that overlap at the beginning.
+
 Chrono turns on every instruction that the processor of the building computer has. A release made that way would not start on older computers. An overlay port, like those already in `cmake/vcpkg-overlays`, passes `USE_SIMD=OFF`. The sources stay unaltered.
 
 ## 7. Crash recovery
@@ -82,12 +88,15 @@ Chrono turns on every instruction that the processor of the building computer ha
 | --- | --- |
 | Environments tab, *Motion* | Opens the environment with its own tab |
 | Tab *Motion*, panel Study | New Study, Study Settings |
-| Panel Loads | Motor, Spring, Force, Gravity |
-| Panel Run | Simulate, Player, Output Grapher |
-| Panel Results | Report, To Animation |
-| Panel Exit | Finish Motion (green check) |
-| Assemble tab, panel Position | Free Mode, with a bar over the view: Stop, Keep Position, gravity arrows, Collisions, Floor |
-| Browser | Motion Studies, with Motors, Springs and Forces below each study |
+| Panel Motors and Loads | Motor, Spring, Force |
+| Panel Simulation Player | Run, Keep Position, Save Video |
+| Panel Results | Output Grapher, Save Table |
+| Panel Exit | Finish (green check), as in every environment |
+| Assemble tab, panel Position | Free Mode, with a bar over the view: direction of gravity, Collisions, Keep Position, Put Everything Back |
+| Motion panel (dock at the right) | The studies, with the folders Joints, and Motors and Loads. Below them what is done and what comes next, the answer in words, and the player |
+| AI programs | `list_motion_studies`, `set_motion_study`, `run_motion_study` |
+
+**Known differences:** joints have no friction. The load on the teeth of gears is not in the loads of joints. Hinges that hold the same part twice share its load in no certain way. Motors reach their speed within 0.05 seconds. Constraints that a study releases bring the parts back after *Keep Position*. Android has no motion studies, because Chrono is not built for it.
 
 **Tests:** time of a pendulum, a spring with a weight, free fall, a four-bar linkage, the load in a joint of a hanging bar, and *Stop* gives back the exact places.
 

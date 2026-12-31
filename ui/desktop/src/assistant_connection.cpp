@@ -110,7 +110,8 @@ bool AssistantConnection::Start(int port) {
         const Host host{[this](const std::function<void()>& action) { return OnDocumentThread(action); }, [this]() { return IsCallStopped(); },
                         [this](const QString& script, const services::scripting::ScriptOptions& options, const std::string& name) {
                             return RunScript(script, options, name);
-                        }};
+                        },
+                        [this]() { TellChange(); }};
         for (auto& tool : moreTools_(host)) {
             server_->AddTool(std::move(tool));
         }
