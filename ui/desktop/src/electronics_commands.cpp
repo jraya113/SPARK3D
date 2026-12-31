@@ -118,9 +118,6 @@ void DesktopWorkspace::OnOpenKicadBoard() {
 }
 
 void DesktopWorkspace::OnNewPlc() {
-    if (!ConfirmDiscard()) {
-        return;
-    }
     ParameterDialog panel(tr("New PLC"), this);
     constexpr int kMost = 64;
     const electronics::PlcTerminals usual;
@@ -137,12 +134,19 @@ void DesktopWorkspace::OnNewPlc() {
         Refuse(Text(bodies.error) + QLatin1Char('.'));
         return;
     }
-    ClearDocument(tr("PLC%1"));
-    if (const auto loaded = session_.LoadState(document::DocumentOf(std::move(bodies.value))); !loaded.ok) {
-        Refuse(Text(loaded.error));
+    const bool isOpen = InNewTab([&]() {
+        ClearDocument(tr("PLC%1"));
+        const auto loaded = session_.LoadState(document::DocumentOf(std::move(bodies.value)));
+        if (!loaded.ok) {
+            Refuse(Text(loaded.error));
+            return false;
+        }
+        device_ = made.value.device;
+        return true;
+    });
+    if (!isOpen) {
         return;
     }
-    device_ = made.value.device;
     emit DocumentMutated();
     GoHome(false);
     emit StatusMessage(tr("Made a PLC. Choose its program in Simulate Circuit, or save it and place it in an assembly."));

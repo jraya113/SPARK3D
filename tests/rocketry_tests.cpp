@@ -2,6 +2,7 @@
 #include "spark3d/rocketry/atmosphere.hpp"
 #include "spark3d/rocketry/flutter.hpp"
 #include "spark3d/rocketry/tubes.hpp"
+#include "spark3d/rocketry/materials.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/rocketry/vertical_flight.hpp"
@@ -530,6 +531,16 @@ TEST(RocketryTest, TubesCarryTheThrustInTheFlight) {
     EXPECT_FALSE(beside.front().strength);
     ASSERT_TRUE(beside.back().strength);
     EXPECT_NEAR(beside.back().share * beside.back().strength->force, SidePlan().sides[0].motor->PeakThrust(), 1e-6);
+}
+
+TEST(RocketryTest, PrintedMaterialsHaveTheirStiffnessAndStrength) {
+    for (const auto& material : spark3d::rocketry::RocketMaterials()) {
+        if (std::string(material.name).find("printed") != std::string::npos) {
+            EXPECT_GT(material.shearModulus, 0.0) << material.name;
+            EXPECT_GT(material.youngsModulus, 0.0) << material.name;
+            EXPECT_GT(material.crushStrength, 0.0) << material.name;
+        }
+    }
 }
 
 TEST(RocketryTest, FinsAreCheckedWhileTheyAreOnTheRocket) {

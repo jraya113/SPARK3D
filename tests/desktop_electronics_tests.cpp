@@ -809,12 +809,14 @@ TEST_F(DesktopElectronicsTest, PicoAsksForNodeAndRunsItsProgram) {
 #ifdef SPARK3D_CIRCUIT_PROGRAM
 TEST_F(DesktopElectronicsTest, PlcIsMadeAndRunsItsProgram) {
     workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    AddBox(10, 10, 10); // Stays open in a tab of its own.
     ClickAndUse(QStringLiteral("newPlcButton"), [](QDialog& panel) {
         panel.findChild<QSpinBox*>(QStringLiteral("plcInputs"))->setValue(4);
         panel.findChild<QSpinBox*>(QStringLiteral("plcOutputs"))->setValue(3);
         panel.accept();
     });
     EXPECT_EQ(session.ListBodies().size(), 3u) << Error();
+    EXPECT_FALSE(workspace.findChildren<QToolButton*>(QStringLiteral("otherDocumentTab")).isEmpty());
 
     const auto write = [&](const char* name, const char* content) {
         const QString path = folder.filePath(QLatin1String(name));

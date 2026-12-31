@@ -2,6 +2,8 @@
 #include "desktop_test_fixture.hpp"
 #include "flight_player.hpp"
 
+#include "spark3d/document/browser_notes.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QLineEdit>
@@ -189,6 +191,11 @@ TEST_F(DesktopAircraftTest, OwnDroneIsMadeAndMadeAgainWithOtherNumbers) {
     });
     EXPECT_TRUE(Error().empty()) << Error();
     EXPECT_EQ(session.ListBodies().size(), 10U); // Frame, battery, motors and propellers
+    EXPECT_TRUE(title.starts_with("Camera drone")) << title;
+    const auto notes = spark3d::document::ReadBrowserNotes(session);
+    EXPECT_EQ(notes.bodyNames.size(), 10U) << "the bodies are called as what they are";
+    const auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    EXPECT_EQ(ribbon->tabText(ribbon->currentIndex()), QStringLiteral("Aircraft"));
     EXPECT_TRUE(workspace.IsModified());
     ClickAndUse(QStringLiteral("aircraftDataButton"), [](QDialog& dialog) {
         EXPECT_EQ(dialog.findChild<QLabel*>(QStringLiteral("aircraftCredit"))->text(), QStringLiteral("Camera drone"));
@@ -210,6 +217,14 @@ TEST_F(DesktopAircraftTest, OwnDroneIsMadeAndMadeAgainWithOtherNumbers) {
     });
     EXPECT_TRUE(Error().empty()) << Error();
     EXPECT_EQ(session.ListBodies().size(), 14U);
+}
+
+TEST_F(DesktopAircraftTest, ANewDroneKeepsTheUnitOfTheDocumentBefore) {
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Inch).ok);
+    ClickAndUse(QStringLiteral("newDroneButton"), [](QDialog& dialog) { dialog.accept(); });
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_EQ(session.ListBodies().size(), 10U);
+    EXPECT_EQ(spark3d::document::UnitOf(session), spark3d::document::LengthUnit::Inch);
 }
 
 TEST_F(DesktopAircraftTest, OwnAirplaneIsMade) {
