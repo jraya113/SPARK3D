@@ -32,4 +32,14 @@ using OutlineAt = std::function<std::optional<Outline>(const Seam& seam, double 
 /// the corner of the part. Throws Standard_Failure or gives a null shape when it cannot be made.
 [[nodiscard]] TopoDS_Shape Sweep(const Chain& chain, const OutlineAt& outlineAt, WeldCorner corner);
 
+/// The solids as one, without the faces between them.
+[[nodiscard]] TopoDS_Shape Joined(const std::vector<TopoDS_Shape>& parts);
+/// What of a weld lies outside the parts. Unless `always`, only when it reaches into them. Keeps the largest piece.
+[[nodiscard]] TopoDS_Shape OutsideOf(TopoDS_Shape solid, const std::vector<TopoDS_Shape>& parts, bool always);
+[[nodiscard]] Vec3 MiddleOf(const Chain& piece);
+/// Adds the length and the gap of a piece.
+void Measure(const Chain& piece, WeldBead& out);
+/// What is wrong with the pieces of a weld, or null.
+[[nodiscard]] const char* SpansProblem(const WeldSpans& spans);
+
 } // namespace spark3d::kernel::weld

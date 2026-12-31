@@ -1,11 +1,8 @@
 #include "spark3d/kernel/weld_beads.hpp"
 
-#include "kernel_helpers.hpp"
 #include "solid_helpers.hpp"
 #include "weld_sweep.hpp"
 
-#include <BRepAlgoAPI_Common.hxx>
-#include <BRepAlgoAPI_Cut.hxx>
 #include <BRep_Builder.hxx>
 #include <TopoDS_Compound.hxx>
 
@@ -101,33 +98,6 @@ bool StandsOver(const FilletBead& bead, const Chain& chain) {
     });
 }
 
-/// Takes away what lies inside the parts, and keeps the largest piece of the rest.
-TopoDS_Shape OutsideOf(TopoDS_Shape solid, const std::vector<TopoDS_Shape>& parts, bool always) {
-    for (const auto& part : parts) {
-        if (!always) {
-            BRepAlgoAPI_Common common(solid, part);
-            if (!common.IsDone() || detail::VolumeOf(common.Shape()) < 1.0e-4) {
-                continue;
-            }
-        }
-        BRepAlgoAPI_Cut cut(CopyOf(solid), CopyOf(part));
-        if (!cut.IsDone()) {
-            return {};
-        }
-        solid = cut.Shape();
-    }
-    const ShapeMap solids = SubShapes(solid, TopAbs_SOLID);
-    TopoDS_Shape out;
-    double most = 0.0;
-    for (int i = 1; i <= solids.Extent(); ++i) {
-        if (const double volume = detail::VolumeOf(solids.FindKey(i)); volume > most) {
-            most = volume;
-            out = solids.FindKey(i);
-        }
-    }
-    return out;
-}
-
 std::vector<TopoDS_Shape> PartsOf(const WeldFaces& first, const WeldFaces& second) {
     std::vector<TopoDS_Shape> parts{UnwrapShape(first.body)};
     if (!UnwrapShape(second.body).IsSame(parts.front())) {
@@ -140,8 +110,8 @@ const char* ProblemOf(const FilletBead& bead) {
     if (!(bead.firstLeg > 0.0) || bead.secondLeg < 0.0) {
         return "The size of the weld must be larger than 0";
     }
-    if (bead.spans.each < 0.0 || bead.spans.pitch < 0.0 || bead.spans.count < 0 || (bead.spans.pitch > 0.0 && bead.spans.pitch < bead.spans.each)) {
-        return "The pieces of the weld cannot be longer than the distance from one to the next";
+    if (const char* problem = SpansProblem(bead.spans)) {
+        return problem;
     }
     const double small = bead.secondLeg > 0.0 ? std::min(bead.firstLeg, bead.secondLeg) : bead.firstLeg;
     if (bead.bulge > 0.3 * small) {
@@ -157,19 +127,6 @@ Result<Shape> FilletPiece(const Chain& piece, const FilletBead& bead, double dep
         solid = OutsideOf(solid, parts, depth > 0.0);
     }
     return Checked(solid, "The weld cannot follow these faces. A smaller size may work");
-}
-
-Vec3 MiddleOf(const Chain& piece) {
-    const Seam& seam = piece.seams[piece.seams.size() / 2];
-    const gp_Pnt middle = seam.curve->Value(0.5 * (seam.from + seam.to));
-    return {middle.X(), middle.Y(), middle.Z()};
-}
-
-void Measure(const Chain& piece, WeldBead& out) {
-    out.length += piece.Length();
-    for (const auto& seam : piece.seams) {
-        out.gap = std::max(out.gap, seam.gap);
-    }
 }
 
 } // namespace

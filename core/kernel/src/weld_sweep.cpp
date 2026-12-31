@@ -1,5 +1,9 @@
 #include "weld_sweep.hpp"
 
+#include "kernel_helpers.hpp"
+#include "solid_helpers.hpp"
+
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -100,15 +104,6 @@ struct End {
     bool meetsCurve = false; // At a sharp corner, where a flat cut would not fit the other piece
     gp_Vec along;
 };
-
-/// The way that a seam runs at one of its ends.
-gp_Vec WayAt(const Seam& seam, double parameter) {
-    gp_Pnt at;
-    gp_Vec way;
-    seam.curve->D1(parameter, at, way);
-    way.Normalize();
-    return seam.to < seam.from ? way.Reversed() : way;
-}
 
 bool IsLine(const Seam& seam) { return GeomAdaptor_Curve(seam.curve).GetType() == GeomAbs_Line; }
 
@@ -293,27 +288,6 @@ std::vector<Seam> WithoutRings(const Chain& chain) {
     return out;
 }
 
-TopoDS_Shape Joined(const std::vector<TopoDS_Shape>& parts) {
-    if (parts.size() == 1) {
-        return parts.front();
-    }
-    NCollection_List<TopoDS_Shape> arguments;
-    NCollection_List<TopoDS_Shape> tools;
-    arguments.Append(parts.front());
-    std::for_each(parts.begin() + 1, parts.end(), [&](const TopoDS_Shape& part) { tools.Append(part); });
-    BRepAlgoAPI_Fuse fuse;
-    fuse.SetArguments(arguments);
-    fuse.SetTools(tools);
-    fuse.SetFuzzyValue(1.0e-5);
-    fuse.Build();
-    if (!fuse.IsDone()) {
-        return {};
-    }
-    ShapeUpgrade_UnifySameDomain unify(fuse.Shape(), true, true, false);
-    unify.Build();
-    return unify.Shape();
-}
-
 } // namespace
 
 TopoDS_Shape Sweep(const Chain& chain, const OutlineAt& outlineAt, WeldCorner corner) {
@@ -324,7 +298,7 @@ TopoDS_Shape Sweep(const Chain& chain, const OutlineAt& outlineAt, WeldCorner co
         if (!start || !end) {
             return {};
         }
-        pieces.push_back({seam, {*start, *start, false, false, WayAt(seam, seam.from)}, {*end, *end, false, false, WayAt(seam, seam.to)}});
+        pieces.push_back({seam, {*start, *start, false, false, seam.WayAt(seam.from)}, {*end, *end, false, false, seam.WayAt(seam.to)}});
     }
     std::vector<TopoDS_Shape> solids;
     const std::size_t count = pieces.size();
@@ -353,6 +327,71 @@ TopoDS_Shape Sweep(const Chain& chain, const OutlineAt& outlineAt, WeldCorner co
         solids.push_back(std::move(solid));
     }
     return Joined(solids);
+}
+
+TopoDS_Shape Joined(const std::vector<TopoDS_Shape>& parts) {
+    if (parts.size() == 1) {
+        return parts.front();
+    }
+    NCollection_List<TopoDS_Shape> arguments;
+    NCollection_List<TopoDS_Shape> tools;
+    arguments.Append(parts.front());
+    std::for_each(parts.begin() + 1, parts.end(), [&](const TopoDS_Shape& part) { tools.Append(part); });
+    BRepAlgoAPI_Fuse fuse;
+    fuse.SetArguments(arguments);
+    fuse.SetTools(tools);
+    fuse.SetFuzzyValue(1.0e-5);
+    fuse.Build();
+    if (!fuse.IsDone()) {
+        return {};
+    }
+    ShapeUpgrade_UnifySameDomain unify(fuse.Shape(), true, true, false);
+    unify.Build();
+    return unify.Shape();
+}
+
+TopoDS_Shape OutsideOf(TopoDS_Shape solid, const std::vector<TopoDS_Shape>& parts, bool always) {
+    for (const auto& part : parts) {
+        if (!always) {
+            BRepAlgoAPI_Common common(solid, part);
+            if (!common.IsDone() || detail::VolumeOf(common.Shape()) < 1.0e-4) {
+                continue;
+            }
+        }
+        BRepAlgoAPI_Cut cut(CopyOf(solid), CopyOf(part));
+        if (!cut.IsDone()) {
+            return {};
+        }
+        solid = cut.Shape();
+    }
+    const ShapeMap solids = SubShapes(solid, TopAbs_SOLID);
+    TopoDS_Shape out;
+    double most = 0.0;
+    for (int i = 1; i <= solids.Extent(); ++i) {
+        if (const double volume = detail::VolumeOf(solids.FindKey(i)); volume > most) {
+            most = volume;
+            out = solids.FindKey(i);
+        }
+    }
+    return out;
+}
+
+Vec3 MiddleOf(const Chain& piece) {
+    const Seam& seam = piece.seams[piece.seams.size() / 2];
+    const gp_Pnt middle = seam.curve->Value(0.5 * (seam.from + seam.to));
+    return {middle.X(), middle.Y(), middle.Z()};
+}
+
+void Measure(const Chain& piece, WeldBead& out) {
+    out.length += piece.Length();
+    for (const auto& seam : piece.seams) {
+        out.gap = std::max(out.gap, seam.gap);
+    }
+}
+
+const char* SpansProblem(const WeldSpans& spans) {
+    const bool isWrong = spans.each < 0.0 || spans.pitch < 0.0 || spans.count < 0 || (spans.pitch > 0.0 && spans.pitch < spans.each);
+    return isWrong ? "The pieces of the weld cannot be longer than the distance from one to the next" : nullptr;
 }
 
 } // namespace spark3d::kernel::weld

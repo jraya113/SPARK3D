@@ -1,7 +1,6 @@
 // The solids of fillet welds, compared with volumes worked out by hand.
-#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
-#include "spark3d/kernel/weld_beads.hpp"
+#include "weld_test_shapes.hpp"
 
 #include <gtest/gtest.h>
 
@@ -10,46 +9,8 @@
 
 namespace {
 
-using namespace spark3d::kernel;
+using namespace spark3d::weld_tests;
 constexpr double kPi = std::numbers::pi;
-
-Shape Box(const Vec3& from, const Vec3& size) {
-    const auto made = KernelAdapter::MakeBox(size.x, size.y, size.z, from);
-    EXPECT_TRUE(made) << made.error;
-    return made.value;
-}
-Shape Rod(double radius, double height, const Axis3& axis = {}) {
-    const auto made = KernelAdapter::MakeCylinder(radius, height, axis);
-    EXPECT_TRUE(made) << made.error;
-    return made.value;
-}
-Shape Combined(const Shape& a, const Shape& b, BooleanOp op) {
-    const auto made = KernelAdapter::Boolean(a, b, op);
-    EXPECT_TRUE(made) << made.error;
-    return made.value;
-}
-double Volume(const Shape& shape) {
-    const auto volume = KernelAdapter::ComputeVolume(shape);
-    return volume ? volume.value : 0.0;
-}
-
-/// The flat face that looks this way and lies furthest there, or the largest round face for a zero vector.
-WeldFaces Face(const Shape& body, const Vec3& normal) {
-    const bool isRound = normal.x == 0.0 && normal.y == 0.0 && normal.z == 0.0;
-    int found = -1;
-    double most = -1.0e9;
-    for (const auto& face : KernelAdapter::EnumerateFaces(body)) {
-        const auto along = [&](const Vec3& v) { return v.x * normal.x + v.y * normal.y + v.z * normal.z; };
-        const bool fits = isRound ? face.surfaceType == FaceSurfaceType::Cylinder : face.surfaceType == FaceSurfaceType::Plane && along(face.normal) > 0.999;
-        const double value = isRound ? face.area : along(face.centroid);
-        if (fits && value > most) {
-            most = value;
-            found = face.index;
-        }
-    }
-    EXPECT_GE(found, 0);
-    return {body, {found}};
-}
 
 /// Makes the weld and checks what every weld must be: valid, and beside both parts instead of in them.
 WeldBead Make(const WeldFaces& first, const WeldFaces& second, const FilletBead& bead) {

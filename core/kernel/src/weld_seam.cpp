@@ -24,24 +24,6 @@ namespace {
 
 constexpr double kSmooth = 0.02; // Seams that turn by less than this, in radians, go on without a corner
 
-/// Points out of the material.
-std::optional<gp_Vec> NormalAt(const TopoDS_Face& face, const gp_Pnt& at) {
-    const GeomAPI_ProjectPointOnSurf nearest(at, BRep_Tool::Surface(face));
-    if (nearest.NbPoints() == 0) {
-        return std::nullopt;
-    }
-    double u = 0.0;
-    double v = 0.0;
-    nearest.LowerDistanceParameters(u, v);
-    const BRepAdaptor_Surface surface(face, false);
-    BRepLProp_SLProps properties(surface, u, v, 1, 1.0e-7);
-    if (!properties.IsNormalDefined()) {
-        return std::nullopt;
-    }
-    const gp_Vec normal(properties.Normal());
-    return face.Orientation() == TopAbs_REVERSED ? normal.Reversed() : normal;
-}
-
 /// On the outside of a corner, the way along one face leaves the other one.
 bool IsInside(const Seam& seam) {
     const auto station = StationAt(seam, 0.5 * (seam.from + seam.to));
@@ -343,7 +325,84 @@ Corners CornersAt(const Faces& walls, const Faces& others, const Faces& plates, 
     return out;
 }
 
+/// Where an edge of the first face runs along an edge of the second one, and both look the same way.
+void AddButts(const TopoDS_Face& first, const TopoDS_Face& second, double mostGap, std::vector<Seam>& out) {
+    for (TopExp_Explorer it(first, TopAbs_EDGE); it.More(); it.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+        if (BRep_Tool::Degenerated(edge)) {
+            continue;
+        }
+        Seam seam;
+        seam.curve = BRep_Tool::Curve(edge, seam.from, seam.to);
+        if (seam.curve.IsNull() || seam.Length() < kTouch) {
+            continue;
+        }
+        seam.first = first;
+        seam.second = second;
+        bool isBeside = true;
+        for (const double share : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+            const gp_Pnt at = seam.curve->Value(std::lerp(seam.from, seam.to, share));
+            const auto own = NormalAt(first, at);
+            const auto other = NormalAt(second, at);
+            const double distance = DistanceTo(second, at);
+            isBeside = isBeside && own && other && own->Dot(*other) > 0.99 && distance <= mostGap + kTouch;
+            if (!isBeside) {
+                break;
+            }
+            seam.gap = std::max(seam.gap, distance > kTouch ? distance : 0.0);
+        }
+        if (isBeside) {
+            out.push_back(std::move(seam));
+        }
+    }
+}
+
+std::vector<Seam> AllButts(const Faces& ones, const Faces& twos, double mostGap) {
+    std::vector<Seam> out;
+    for (const auto& one : ones) {
+        for (const auto& two : twos) {
+            Bnd_Box near;
+            Bnd_Box far;
+            BRepBndLib::Add(one, near);
+            BRepBndLib::Add(two, far);
+            near.Enlarge(mostGap + kTouch);
+            if (!one.IsSame(two) && !near.IsOut(far)) {
+                AddButts(one, two, mostGap, out);
+            }
+        }
+    }
+    return out;
+}
+
 } // namespace
+
+/// Points out of the material.
+std::optional<gp_Vec> NormalAt(const TopoDS_Face& face, const gp_Pnt& at) {
+    const GeomAPI_ProjectPointOnSurf nearest(at, BRep_Tool::Surface(face));
+    if (nearest.NbPoints() == 0) {
+        return std::nullopt;
+    }
+    double u = 0.0;
+    double v = 0.0;
+    nearest.LowerDistanceParameters(u, v);
+    const BRepAdaptor_Surface surface(face, false);
+    BRepLProp_SLProps properties(surface, u, v, 1, 1.0e-7);
+    if (!properties.IsNormalDefined()) {
+        return std::nullopt;
+    }
+    const gp_Vec normal(properties.Normal());
+    return face.Orientation() == TopAbs_REVERSED ? normal.Reversed() : normal;
+}
+
+gp_Vec Seam::WayAt(double parameter) const {
+    gp_Pnt at;
+    gp_Vec way;
+    curve->D1(parameter, at, way);
+    if (way.Magnitude() > 1.0e-12) {
+        way.Normalize();
+    }
+    return to < from ? way.Reversed() : way;
+}
 
 double Seam::Length() const {
     return GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(curve, std::min(from, to), std::max(from, to)));
@@ -392,9 +451,44 @@ std::optional<Station> StationAt(const Seam& seam, double parameter) {
 }
 
 bool GoesOn(const Seam& seam, const Seam& next) {
-    const auto one = StationAt(seam, seam.to);
-    const auto two = StationAt(next, next.from);
-    return one && two && one->along.Angle(two->along) < kSmooth;
+    return seam.WayAt(seam.to).Angle(next.WayAt(next.from)) < kSmooth;
+}
+
+std::optional<double> ThicknessUnder(const Shape& body, const TopoDS_Face& face) {
+    std::optional<double> out;
+    for (const auto& other : OtherFaces({body, {}}, {face}, {})) {
+        if (const auto thickness = ThicknessBetween(face, other); thickness && (!out || *thickness < *out)) {
+            out = thickness;
+        }
+    }
+    return out;
+}
+
+Result<Corners> FindButts(const WeldFaces& first, const WeldFaces& second, double mostGap, bool allAround) {
+    using Out = Result<Corners>;
+    const Faces one = ChosenFaces(first);
+    const Faces two = ChosenFaces(second);
+    if (one.empty() || two.empty()) {
+        return Out::Failure("A face of the weld is gone");
+    }
+    Corners out;
+    if (!allAround) {
+        out.chains = ChainsOf(AllButts(one, two, mostGap));
+    } else {
+        Faces all = one;
+        Faces others = two;
+        for (auto& face : OtherFaces(first, one, two)) {
+            all.push_back(std::move(face));
+        }
+        for (auto& face : OtherFaces(second, two, one)) {
+            others.push_back(std::move(face));
+        }
+        out.chains = ChainsOf(AllButts(all, others, mostGap));
+        std::erase_if(out.chains, [&](const Chain& chain) {
+            return std::none_of(chain.seams.begin(), chain.seams.end(), [&](const Seam& seam) { return Has(one, seam.first) && Has(two, seam.second); });
+        });
+    }
+    return out.chains.empty() ? Out::Failure("These faces do not lie beside each other") : Out::Success(std::move(out));
 }
 
 Result<Corners> FindCorners(const WeldFaces& first, const WeldFaces& second, const FilletBead& bead) {

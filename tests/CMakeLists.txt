@@ -79,6 +79,8 @@ add_executable(spark3d_core_tests
     model_sizes_tests.cpp
     stack_up_tests.cpp
     weld_bead_tests.cpp
+    weld_groove_tests.cpp
+    weld_test_shapes.hpp
     weld_tests.cpp
 )
 

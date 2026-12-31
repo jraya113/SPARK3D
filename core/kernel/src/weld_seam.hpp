@@ -27,6 +27,8 @@ struct Seam {
     double gap = 0.0;
 
     [[nodiscard]] double Length() const;
+    /// The way that it runs at a parameter.
+    [[nodiscard]] gp_Vec WayAt(double parameter) const;
     /// The parameter at this length from the start.
     [[nodiscard]] double At(double along) const;
 };
@@ -50,6 +52,8 @@ struct Station {
 /// Nothing where the faces lie in one plane.
 [[nodiscard]] std::optional<Station> StationAt(const Seam& seam, double parameter);
 
+/// The normal of the surface under a face, out of the material.
+[[nodiscard]] std::optional<gp_Vec> NormalAt(const TopoDS_Face& face, const gp_Pnt& at);
 [[nodiscard]] double DistanceTo(const TopoDS_Shape& shape, const gp_Pnt& at);
 /// The point of the surface under `face` that is nearest, also outside its borders.
 [[nodiscard]] gp_Pnt OnSurface(const TopoDS_Face& face, const gp_Pnt& at);
@@ -61,6 +65,13 @@ struct Corners {
 };
 /// The inside corners between the faces of two parts. All around, the whole ring that the faces belong to.
 [[nodiscard]] Result<Corners> FindCorners(const WeldFaces& first, const WeldFaces& second, const FilletBead& bead);
+
+/// The same for faces that lie beside each other, such as the tops of two plates. The seams are on the edges of the
+/// first part, and `gap` is the distance from there to the second one.
+[[nodiscard]] Result<Corners> FindButts(const WeldFaces& first, const WeldFaces& second, double mostGap, bool allAround);
+
+/// How thick the part is under a face of `body`, by the nearest face at its back.
+[[nodiscard]] std::optional<double> ThicknessUnder(const Shape& body, const TopoDS_Face& face);
 
 /// The pieces of a weld. A piece does not go around a sharp corner.
 [[nodiscard]] std::vector<Chain> PiecesOf(const Chain& chain, const WeldSpans& spans, bool isBack);

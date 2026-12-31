@@ -45,6 +45,43 @@ struct WeldBead {
     Vec3 middle{};           // Of the first piece, at the root
 };
 
+enum class GrooveShape { Square,
+                         V,
+                         Bevel, // Only the first part slopes
+                         U,
+                         J }; // Half a U, in the first part
+
+/// A weld in a groove between the edges of two plates or pipes, or where a plate stands on another part.
+struct GrooveBead {
+    GrooveShape shape = GrooveShape::V;
+    double depth = 0.0;       // Of the weld, on each side. 0 goes through, or to the middle with `bothSides`
+    double angleDegrees = 60.0; // Of a V or a U from side to side, or of the slope of a bevel or a J
+    double rootGap = 0.0;     // Between the parts at the root. Parts that are closer than that get shorter
+    double rootFace = 0.0;    // How much of `depth` stays without a slope at the root
+    double rootRadius = 6.0;  // Of a U or a J
+    double bulge = 0.0;       // How far the middle of the face stands out
+    bool cutsParts = true;    // False when the parts are to stay as they are
+    bool bothSides = false;
+    bool allAround = false;
+    double mostGap = 5.0; // Parts that are further apart than this do not meet
+    WeldSpans spans{};
+};
+
+struct GrooveWeld {
+    WeldBead bead;
+    /// The parts with the groove. Null for one that stays as it is.
+    Shape first;
+    Shape second;
+    TopologyHistory firstHistory;
+    TopologyHistory secondHistory;
+    bool wasPrepared = false; // The parts had a groove already, which the weld fills
+    double thickness = 0.0;   // Of the thinner part
+};
+
+/// A solid weld in a groove. The faces are those beside the groove, on the side where the weld is seen: the
+/// tops of two plates, or the side of a wall and the plate under it.
+[[nodiscard]] Result<GrooveWeld> MakeGrooveBead(const WeldFaces& first, const WeldFaces& second, const GrooveBead& bead);
+
 /// A solid fillet weld in the inside corner between two parts, or between two faces of one part.
 [[nodiscard]] Result<WeldBead> MakeFilletBead(const WeldFaces& first, const WeldFaces& second, const FilletBead& bead);
 
