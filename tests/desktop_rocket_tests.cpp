@@ -480,10 +480,15 @@ TEST_F(DesktopRocketTest, WindCarriesTheRocketAway) {
     EXPECT_TRUE(Shown("rocketFlown").contains("Highest point")) << Shown("rocketFlown").toStdString();
     EXPECT_TRUE(Shown("rocketFlown").contains("to the east")) << Shown("rocketFlown").toStdString();
     // Any change makes the result old.
-    workspace.findChild<QDoubleSpinBox*>("ejectionDelay")->setValue(0.0);
+    workspace.findChild<QDoubleSpinBox*>("ejectionDelay")->setValue(0.1);
     EXPECT_TRUE(Shown("rocketFlown").isEmpty());
     fly->click();
     EXPECT_TRUE(Shown("rocketFlown").contains("may tear off")) << Shown("rocketFlown").toStdString();
+    auto* delay = workspace.findChild<QDoubleSpinBox*>("ejectionDelay");
+    delay->setValue(0.0);
+    EXPECT_EQ(delay->text(), "At the top");
+    fly->click();
+    EXPECT_FALSE(Shown("rocketFlown").contains("may tear off")) << Shown("rocketFlown").toStdString();
 }
 #endif
 

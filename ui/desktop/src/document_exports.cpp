@@ -1,6 +1,7 @@
 #include "document_exports.hpp"
 
 #include "spark3d/document/browser_notes.hpp"
+#include "spark3d/document/copy_names.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/mbd/step_annotations.hpp"
 #include "text_outlines.hpp"
@@ -35,8 +36,17 @@ io::AssemblyDocument AssemblyOf(const document::ICommandSession& session, const 
     io::AssemblyDocument assembly;
     assembly.name = name;
     const auto notes = document::ReadBrowserNotes(session);
-    const auto& names = notes.bodyNames;
-    for (const auto& body : session.ListBodies()) {
+    const auto all = session.ListBodies();
+    std::vector<std::string> ids;
+    for (const auto& body : all) {
+        ids.push_back(body.id);
+    }
+    // Other programs show these names, and "Mirror1" does not say which part it is. What the user typed comes first.
+    auto names = document::NamesOfCopies(session.ListFeatures(), ids);
+    for (const auto& [body, own] : notes.bodyNames) {
+        names[body] = own;
+    }
+    for (const auto& body : all) {
         if (!bodies.empty() && std::find(bodies.begin(), bodies.end(), body.id) == bodies.end()) {
             continue;
         }

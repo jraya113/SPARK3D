@@ -206,9 +206,9 @@ void SketchCanvas::ProjectAt(const QPointF& screen) {
         return;
     }
     const auto& edge = model_[edges.front()];
-    emit Message(edges.size() > 1       ? tr("Projected %1 edges of the face.").arg(done)
+    emit Message(edges.size() > 1      ? tr("Projected %1 edges of the face. They are only references: draw on them to cut or add material.").arg(done)
                  : edge.edgeId.empty() ? tr("Copied an edge of another part. It does not follow that part.")
-                                       : tr("Projected edge %1.").arg(QString::fromStdString(edge.edgeId)));
+                                       : tr("Projected edge %1. It is only a reference: draw on it to cut or add material.").arg(QString::fromStdString(edge.edgeId)));
 }
 
 void SketchCanvas::Click(const QPointF& screen) {

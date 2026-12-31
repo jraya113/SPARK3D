@@ -10,6 +10,7 @@
 #include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/ui/help/program.hpp"
 #include "vault_host.hpp"
+#include "whole_value_clicks.hpp"
 
 #include <QCloseEvent>
 #include <QDesktopServices>
@@ -40,6 +41,7 @@ constexpr int kErrorTime = 12000; // Milliseconds
 } // namespace
 
 VaultWindow::VaultWindow(Starter start) : start_(std::move(start)) {
+    desktop::WholeValueClicks::Install();
     setObjectName(QStringLiteral("vaultWindow"));
     setWindowTitle(tr("Spark Vault"));
     setContextMenuPolicy(Qt::NoContextMenu);

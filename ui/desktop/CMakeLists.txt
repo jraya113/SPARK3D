@@ -47,6 +47,8 @@ add_library(spark3d_ui_widgets STATIC
     src/tree_csv.hpp
     src/typed_text.cpp
     src/typed_text.hpp
+    src/whole_value_clicks.cpp
+    src/whole_value_clicks.hpp
 )
 add_library(spark3d::ui_widgets ALIAS spark3d_ui_widgets)
 set_target_properties(spark3d_ui_widgets PROPERTIES AUTOMOC ON)
@@ -103,6 +105,7 @@ if(TARGET spark3d::pdm_client)
         src/pdm_dialogs.hpp
         src/pdm_export.cpp
         src/pdm_export.hpp
+        src/pdm_file_menu.cpp
         src/pdm_finder.cpp
         src/pdm_finder.hpp
         src/pdm_folders.cpp
@@ -216,6 +219,8 @@ add_library(spark3d_ui_desktop STATIC
     src/joint_forms.cpp
     src/body_material_commands.cpp
     src/bom_commands.cpp
+    src/bom_dialog.cpp
+    src/bom_dialog.hpp
     src/constraint_commands.cpp
     src/explode_commands.cpp
     src/document_address.cpp

@@ -5,6 +5,7 @@ add_executable(spark3d_core_tests
     work_feature_tests.cpp
     animation_tests.cpp
     component_tests.cpp
+    bom_totals_tests.cpp
     body_to_part_tests.cpp
     linked_copies_tests.cpp
     linked_parts_tests.cpp
@@ -1006,6 +1007,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_browser_tests.cpp
         desktop_component_tests.cpp
+        desktop_bom_tests.cpp
         desktop_part_tools_tests.cpp
         desktop_derive_tests.cpp
         desktop_file_contents_tests.cpp

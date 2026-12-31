@@ -1,5 +1,7 @@
 #include "pdm_commands.hpp"
 
+#include "spark3d/ui/help/help_popup.hpp"
+
 #include <QCoreApplication>
 #include <QToolButton>
 
@@ -133,7 +135,11 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
                       {Tr("Manage"), {copy, names, removal, settings}}},
                      {}};
     for (const auto& [name, command] : commands) {
-        ribbon.buttons.emplace_back(FindButton(ribbon.groups, name), command);
+        auto* button = FindButton(ribbon.groups, name);
+        if (command == C::ShareView || command == C::SharedViews || command == C::Mail) { // Shown while it is gray
+            button->setProperty(help::kHelpNote, Tr("This needs a vault on a server. A vault in Google Drive has no address that a browser could open."));
+        }
+        ribbon.buttons.emplace_back(button, command);
     }
     return ribbon;
 }

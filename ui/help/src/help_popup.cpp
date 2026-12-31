@@ -9,6 +9,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCursor>
+#include <QDialog>
 #include <QFontInfo>
 #include <QHBoxLayout>
 #include <QHelpEvent>
@@ -233,6 +234,7 @@ bool HelpPopup::ShowForWidget(QWidget* widget, const QPoint& at) {
     const QRect source = OnScreen(*widget, widget->rect());
     QRect edge = source;
     bool beside = false;
+    bool inDialog = false;
     if (widget->window()->windowType() == Qt::Popup) {
         edge = OnScreen(*widget->window(), widget->window()->rect());
     } else {
@@ -242,11 +244,16 @@ bool HelpPopup::ShowForWidget(QWidget* widget, const QPoint& at) {
                 edge = QRect(source.left(), bar.top(), source.width(), bar.height());
                 break;
             }
+            if (qobject_cast<QDialog*>(parent)) { // Its OK and Cancel must stay free.
+                edge = OnScreen(*parent, parent->rect());
+                inDialog = true;
+                break;
+            }
         }
         // In a column of buttons, the pop-up must not cover the next ones.
         const QWidget* parent = widget->parentWidget();
-        beside = parent && parent->height() > 2 * widget->height() && parent->width() < 2 * widget->width() &&
-                 edge == source;
+        beside = inDialog || (parent && parent->height() > 2 * widget->height() && parent->width() < 2 * widget->width() &&
+                              edge == source);
     }
     return ShowFor(widget->objectName(), widget->isEnabled() ? QString() : widget->property(kHelpNote).toString(), source, edge, beside);
 }

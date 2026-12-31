@@ -185,6 +185,9 @@ viewport::CameraState SketchCanvas::Fitted(const viewport::CameraState& camera) 
     for (const auto& point : document::LoosePointsOf(editor_.Data())) {
         points.push_back(InModel(point));
     }
+    if (!points.empty() && editor_.Data().curves.empty()) {
+        points.push_back(InModel({0.0, 0.0})); // Where most sketches start
+    }
     if (points.empty()) {
         for (const double side : {-kEmptyHalf, kEmptyHalf}) {
             points.push_back(InModel({side, side}));

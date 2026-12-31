@@ -347,6 +347,11 @@ private:
     void TypeKey(const QKeyEvent& event);
     void DrawShapePreview(QPainter& painter, const Snap& end) const;
     void DrawSizes(QPainter& painter, const kernel::Vec2& at) const;
+    [[nodiscard]] QFont SizeFont() const;
+    [[nodiscard]] QSizeF RoomOfSize() const; // For one of the boxes with the sizes
+    [[nodiscard]] QPointF CornerOfSizes(const kernel::Vec2& at) const;
+    /// What is typed next goes into the size at this place. False when there is none.
+    bool ChooseSize(const QPointF& screen);
 
     // --- Dimensions, in sketch_canvas_dimensions.cpp ---
     /// Where a dimension shows, on the screen.
@@ -404,6 +409,7 @@ private:
     std::vector<sketch::TypedSize> sizes_; // Typed for the clicks before the next one
     std::vector<QString> typed_; // For the next click
     std::size_t field_ = 0; // The size that takes what is typed
+    std::optional<QPointF> sizesAt_; // While something is typed, the sizes stay here, so that a click reaches them.
     Evaluator evaluator_;
 
     QLineEdit* sizeBox_ = nullptr; // Open while a dimension is typed

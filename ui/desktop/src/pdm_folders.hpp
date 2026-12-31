@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QString>
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,6 +40,9 @@ public:
     [[nodiscard]] bool MayArchive(Id folder) const { return folder != 0 && SetRole(folder) >= services::pdm::Role::Approver; }
     /// All folders that are not archived with their paths, by name.
     [[nodiscard]] std::vector<std::pair<Id, QString>> Choices() const;
+    /// The folder where a new file most likely belongs: that of the files that it `uses`, or else that of the other `open`
+    /// files when all lie together, or else `last`. All are paths in the vault. Nothing when none of them tells.
+    [[nodiscard]] std::optional<Id> PlaceForNew(const std::vector<QString>& uses, const std::vector<QString>& open, const std::optional<QString>& last) const;
     /// Writes the tree again. `more` are lines below the others, and `current` is the chosen line, or nothing for none.
     void Fill(QTreeWidget& tree, const QString& vault, const std::vector<std::pair<Id, QString>>& more, const Id* current) const;
 

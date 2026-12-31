@@ -10,6 +10,7 @@ const std::vector<RocketMaterial>& RocketMaterials() {
     //   elasticity in bending, raised by 10 %, times the smaller ratio G_LT/E_L.
     // - Birch plywood: Handbook of Finnish Plywood, table 3-7, panel shear.
     // - PLA, ABS and polycarbonate: E / (2 (1 + v)) of the material library. A print can be weaker.
+    // - PETG: the same for 3D Printed PETG. The library has no v of it, so 0.40, the high and careful end for PETG.
     // - Fiberglass and carbon fiber: ACP Composites, fabric with the fibers along the edges.
     // - Aluminum: 6061-T6 in the material library.
     // Young's moduli and the strength in compression, the careful end where sources differ:
@@ -29,7 +30,7 @@ const std::vector<RocketMaterial>& RocketMaterials() {
         {"Polystyrene", 1050.0, 0.0, 3000.0, 46.0},
         {"Basswood", 500.0, 511.0, 10066.0, 32.6},
         {"PLA, printed solid", 1240.0, 1338.0, 3640.0, 35.9},
-        {"PETG, printed solid", 1270.0},
+        {"PETG, printed solid", 1270.0, 536.0, 1500.0, 47.0},
         {"ABS, printed solid", 1040.0, 839.0, 2300.0, 44.1},
         {"Fiberglass", 1850.0, 4000.0, 25000.0, 425.0},
         {"Carbon fiber", 1600.0, 5000.0, 70000.0, 570.0},
@@ -41,7 +42,7 @@ const std::vector<RocketMaterial>& RocketMaterials() {
 }
 
 const char* LibraryName(int index) {
-    constexpr std::array kNames{"", "Balsa", "", "", "Basswood, American", "PLA", "", "ABS",
+    constexpr std::array kNames{"", "Balsa", "", "", "Basswood, American", "PLA", "3D Printed PETG", "ABS",
                                 "Glass Epoxy Laminate (FR-4, G10)", "", "", "Polycarbonate", "Aluminum 6061-T6"};
     return index >= 0 && index < static_cast<int>(kNames.size()) ? kNames[static_cast<std::size_t>(index)] : "";
 }

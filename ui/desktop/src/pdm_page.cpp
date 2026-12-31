@@ -11,6 +11,7 @@
 #include "pdm_copies.hpp"
 #include "pdm_model_compare.hpp"
 #include "pdm_design_copy.hpp"
+#include "pdm_file_menu.hpp"
 #include "pdm_finder.hpp"
 #include "pdm_instructions.hpp"
 #include "pdm_items.hpp"
@@ -394,6 +395,12 @@ void PdmPage::Build() {
         Reload();
     });
     connect(table_, &QTableWidget::itemSelectionChanged, this, &PdmPage::Changed);
+    table_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(table_, &QTableWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        if (table_->itemAt(at)) {
+            ShowPdmFileMenu(*this, *table_->viewport(), at);
+        }
+    });
     connect(table_, &QTableWidget::cellDoubleClicked, this, [this]() {
         if (Can(PdmCommand::Open)) {
             Do(PdmCommand::Open);
@@ -2125,6 +2132,19 @@ void PdmPage::ConnectFor(std::function<void()> then) {
     Connect();
 }
 
+PdmPage::Id PdmPage::FolderForNew() const {
+    const auto inVault = [this](const std::vector<QString>& files) {
+        std::vector<QString> paths;
+        for (const auto& file : files) {
+            if (const QString path = QDir::fromNativeSeparators(file); path.startsWith(root_ + QLatin1Char('/'), Qt::CaseInsensitive)) {
+                paths.push_back(path.mid(root_.size() + 1));
+            }
+        }
+        return paths;
+    };
+    return folders_.PlaceForNew(inVault(host_.usedFiles()), inVault(host_.openFiles(false)), lastSaved_).value_or(folder_);
+}
+
 bool PdmPage::SaveNew(QWidget* parent) {
     std::vector<PdmNewFileDialog::Folder> folders{{0, QString()}};
     for (const auto& [folder, path] : folders_.Choices()) {
@@ -2157,7 +2177,7 @@ bool PdmPage::SaveNew(QWidget* parent) {
         const auto reason = Wait(tr("Looking at the name"), [&](PdmSession::Access& access) { taken = access.client->FilesAt(names); });
         return reason ? *reason : taken.empty() ? QString() : tr("The vault has a file %1 already. Choose another name.").arg(Q(taken.front().path));
     };
-    PdmNewFileDialog dialog(VaultName(), host_.newName(), folders, folder_, problemWith, parent);
+    PdmNewFileDialog dialog(VaultName(), host_.newName(), folders, FolderForNew(), problemWith, parent);
     if (dialog.exec() != QDialog::Accepted) {
         return false;
     }
@@ -2170,6 +2190,7 @@ bool PdmPage::SaveNew(QWidget* parent) {
     if (!host_.saveAs(file)) {
         return false;
     }
+    lastSaved_ = dialog.FolderPath();
     std::size_t others = 0; // Parts that were in the folder and not in the vault yet
     const auto reason = Wait(tr("Adding files"), [&](PdmSession::Access& access) {
         const auto plan = access.files->PlanAdd({ToPath(file)}, {});

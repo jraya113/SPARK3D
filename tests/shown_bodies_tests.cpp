@@ -376,4 +376,34 @@ TEST_F(ShownBodiesTest, AMoldedPartIsStored) {
     EXPECT_TRUE(BytesOf(At("machine")) == bytes);
 }
 
+TEST_F(ShownBodiesTest, CopiesHaveTheNameOfTheirPart) {
+    FeatureNode f;
+    f.type = FeatureType::Component;
+    f.name = "plate:1";
+    f.componentFile = ComponentFileName(At("plate"));
+    f.component = library.Load(f);
+    const auto added = session.AddFeature(f);
+    ASSERT_TRUE(added.ok) << added.error;
+    Place("plate", {0, 100, 0}); // Has no name
+    f.name = "plate:3";
+    f.plane = PlaceFromAngles({0, 200, 0}, {});
+    ASSERT_TRUE(session.AddFeature(f).ok);
+    Row(added.affectedBodyIds.at(0), 3, 50.0);
+    FeatureNode mirror;
+    mirror.type = FeatureType::Mirror;
+    mirror.name = "Mirror1";
+    mirror.targetBodyId = added.affectedBodyIds.at(0);
+    mirror.plane = {{-50, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    const auto mirrored = session.AddFeature(mirror);
+    ASSERT_TRUE(mirrored.ok) << mirrored.error;
+    Save();
+    std::vector<std::string> names;
+    const json shapes = ShapesIn(At("machine"));
+    for (const auto& body : shapes.at("bodies")) {
+        names.push_back(body.at("name").get<std::string>());
+    }
+    std::sort(names.begin(), names.end());
+    EXPECT_EQ(names, (std::vector<std::string>{"plate:2", "plate:4", "plate:5"})) << "plate:3 is taken";
+}
+
 } // namespace
