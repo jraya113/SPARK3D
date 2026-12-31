@@ -76,7 +76,7 @@
 - Some damaged IGES files can still keep SPARK3D busy without an end.
 - [CHANGELOG.md](https://github.com/jraya113/SPARK3D/blob/{COMMIT}/CHANGELOG.md) lists what changed.
 - Most simulations use CalculiX. It is in every download for Windows and Linux. `SPARK3D-{TAG}-calculix-source.tar` holds its source code, and that of the small program that starts the AppImage. You don't need it to use SPARK3D.
-- KiCad 10 with its parts libraries is in every download of SPARK3D for Windows and Linux, which makes them larger: about 1 GB on Windows and 0.5 GB on Linux. `SPARK3D-{TAG}-kicad-source.tar` holds its source code. On Linux it needs the package `fuse3`, which the `.deb`, `.rpm` and Arch packages install.
+- KiCad 10 with its parts libraries is in every download of SPARK3D for Windows and Linux, which makes them larger: the Windows setup by about 0.6 GB, the Linux ones by about 0.5 GB. `SPARK3D-{TAG}-kicad-source.tar` holds its source code. On Linux it needs the package `fuse3`, which the `.deb`, `.rpm` and Arch packages install.
 - Air and water flow needs OpenFOAM, which is not in the download.
 
 ## License
