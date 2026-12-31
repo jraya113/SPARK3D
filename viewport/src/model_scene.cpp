@@ -16,6 +16,8 @@
 #include "section_handle.hpp"
 #include "shadow_maps.hpp"
 #include "thread_look.hpp"
+#include "bead_look.hpp"
+#include "spark3d/document/welds.hpp"
 #include "view_styles.hpp"
 #include "handle_layer.hpp"
 #include "screen_select.hpp"
@@ -349,6 +351,7 @@ struct BodyRenderEntry {
     std::vector<document::FaceRef> faceRefs;
     std::vector<document::EdgeRef> edgeRefs;
     std::vector<document::NotedThread> threads;
+    std::vector<kernel::WeldSection> bead;
     bool hasOverlay = false;
     bool isMesh = false; // Triangles without surfaces
     bool isSurface = false; // Without a volume
@@ -1401,6 +1404,23 @@ struct ModelScene::Impl {
         return made;
     }
 
+    static void DrawRipples(BodyRenderEntry& entry) {
+        if (entry.bead.empty()) {
+            return;
+        }
+        entry.shadedMapper->Update();
+        vtkPolyData* mesh = entry.shadedMapper->GetInput();
+        std::vector<TopoDS_Face> faces;
+        for (int i = 1; i <= entry.faceMap.Extent(); ++i) {
+            faces.push_back(TopoDS::Face(entry.faceMap.FindKey(i)));
+        }
+        const auto rippled = WithRipples(mesh, entry.bead, faces, [&](const TopoDS_Face& face) { return entry.ivtkShape->GetSubShapeId(face); });
+        if (rippled != mesh) {
+            entry.shadedMapper->SetInputData(rippled);
+            ShadeRipples(entry.shadedActor);
+        }
+    }
+
     void DrawThreads(BodyRenderEntry& entry) const {
         if (entry.threads.empty()) {
             return;
@@ -1433,6 +1453,7 @@ struct ModelScene::Impl {
         entry.faceRefs = body.faces;
         entry.edgeRefs = body.edges;
         entry.threads = body.threads;
+        entry.bead = body.bead;
 
         entry.dataSource = vtkSmartPointer<IVtkTools_ShapeDataSource>::New();
         entry.dataSource->SetShape(entry.ivtkShape);
@@ -1452,6 +1473,7 @@ struct ModelScene::Impl {
         entry.shadedActor = vtkSmartPointer<FaceActor>::New();
         entry.shadedActor->SetMapper(entry.shadedMapper);
         DrawThreads(entry);
+        DrawRipples(entry);
         ApplyCurrentAppearance(body.id, entry);
         IVtkTools_ShapeObject::SetShapeSource(entry.dataSource, entry.shadedActor);
 
@@ -2685,6 +2707,12 @@ struct ModelScene::Impl {
 std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session) {
     std::vector<BodyGeometry> out;
     auto threads = document::NotedThreads(session);
+    std::map<std::string, document::FeatureNode> welds;
+    for (auto& f : session.ListFeatures()) {
+        if (f.type == document::FeatureType::Weld) {
+            welds.emplace(f.outputBodyId, std::move(f));
+        }
+    }
     for (const auto& summary : session.ListBodies()) {
         const auto shape = session.GetBodyShape(summary.id);
         if (!shape || shape.value.IsNull()) {
@@ -2693,6 +2721,11 @@ std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session
         out.push_back({summary.id, shape.value, session.ListFaces(summary.id), session.ListEdges(summary.id), {}, {}});
         if (const auto own = threads.find(summary.id); own != threads.end()) {
             out.back().threads = std::move(own->second);
+        }
+        if (const auto weld = welds.find(summary.id); weld != welds.end()) {
+            if (auto facts = document::DescribeWeld(session, weld->second)) {
+                out.back().bead = std::move(facts.value.sections);
+            }
         }
     }
     return out;

@@ -166,6 +166,30 @@ std::optional<Across> AcrossAt(const Seam& seam, double parameter, bool isButt) 
     return Across{at, over, normal->Reversed()};
 }
 
+/// The throat is that of the weld on both sides together.
+std::optional<WeldSection> GrooveSection(const Groove& groove, const Seam& seam, double parameter) {
+    const auto across = AcrossAt(seam, parameter, groove.isButt);
+    if (!across) {
+        return std::nullopt;
+    }
+    WeldSection out;
+    const int sides = groove.bead.bothSides ? 2 : 1;
+    out.size = std::min(sides * groove.depth, groove.thickness);
+    out.isWhole = out.size > groove.thickness - 1.0e-3;
+    const double middle = 0.5 * (groove.isPrepared ? groove.gap : groove.leftRoot + groove.rightRoot);
+    const gp_Vec up = across->down.Reversed();
+    out.root = ToVec3(across->edge.Translated(across->over * middle + across->down * (sides == 2 ? groove.thickness : groove.depth)));
+    out.throat = ToVec3(up);
+    const double slope = groove.isPrepared ? 0.0 : FlankOf(groove, 0.0).back().x;
+    const double left = groove.isPrepared ? 0.0 : groove.leftRoot - slope;
+    const double right = groove.isPrepared ? groove.gap : groove.rightRoot + (groove.SlopesAtRight() ? slope : 0.0);
+    const auto toe = [&](double x, const gp_Vec& away) {
+        return WeldToe{ToVec3(across->edge.Translated(across->over * x)), ToVec3(away), ToVec3(up), groove.thickness};
+    };
+    out.toes = {toe(left, across->over.Reversed()), toe(right, across->over)};
+    return out;
+}
+
 OutlineAt OutlinesOf(const Section& section, bool isButt, double fromBack) {
     return [=](const Seam& seam, double parameter) -> std::optional<Outline> {
         const auto across = AcrossAt(seam, parameter, isButt);
@@ -337,7 +361,7 @@ Result<bool> AddAlong(const Chain& chain, const Groove& groove, Tools& tools, st
         if (out.length == 0.0) {
             out.middle = MiddleOf(piece);
         }
-        Measure(piece, out);
+        Measure(piece, [&](const Seam& seam, double parameter) { return GrooveSection(groove, seam, parameter); }, groove.thickness, out);
     }
     return Out::Success(true);
 }

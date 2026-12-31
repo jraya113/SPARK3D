@@ -35,11 +35,14 @@ constexpr auto kSetSchema = R"({"type": "object", "required": ["study"], "proper
   "kind": {"type": "string", "enum": ["stress", "vibration", "buckling", "heat", "heatStress", "flow", "warping", "impact", "cooling", "fatigue"], "description": "stress when left out"},
   "body": {"type": "string", "description": "ID of the body"},
   "material": {"type": "object", "description": "Only {\"name\": ...} takes one of the materials library. Else also young, yield and breaks: [strength, stretch] in MPa, poisson, density in kg/m3, conductivity in W/(m K), expansion in 1/K"},
-  "others": {"type": "array", "description": "More bodies that touch the first one: {\"body\": ID, \"material\": ...}", "items": {"type": "object"}},
+  "others": {"type": "array", "description": "More bodies that touch the first one: {\"body\": ID, \"material\": ...}. Add the bodies of the welds too: welded bodies then hold together only at their welds", "items": {"type": "object"}},
   "contact": {"type": "string", "enum": ["glued", "sliding", "touching", "none"], "description": "What happens where bodies touch"},
   "friction": {"type": "number", "description": "Between bodies that are touching"},
   "yields": {"type": "boolean", "description": "Stress: the material can bend for good, and the study also shows what stays after the load is gone"},
   "largeMovement": {"type": "boolean"},
+  "welds": {"type": "object", "description": "How welds are checked. The loads must have their safety factors in them", "properties": {
+    "code": {"type": "string", "enum": ["eurocode", "aisc"]}, "filler": {"type": "number", "description": "AISC: tensile strength in MPa"},
+    "strongerAcross": {"type": "boolean", "description": "AISC: up to 1.5 times as strong across the weld"}}},
   "supports": {"type": "array", "items": {"type": "object", "required": ["kind", "faces"], "properties": {
     "kind": {"type": "string", "enum": ["fixed", "frictionless", "pin", "displacement"]}, "name": {"type": "string"},
     "faces": {"type": "array", "items": {"type": "string"}, "description": "IDs of faces. For another body than the first one, body#face"},
@@ -153,8 +156,10 @@ kernel::Result<QJsonObject> Joined(QJsonObject study, const QJsonObject& given, 
             study[key] = material.value;
         } else if (key == "supports" || key == "loads") {
             study[key] = Completed(it.value().toArray(), key == "loads" ? usualLoad : usualSupport, nextId);
-        } else if (key == "fatigue") {
-            QJsonObject whole = QJsonValue(study[key]).toObject({{"cycle", "onAndOff"}, {"mean", "goodman"}, {"finish", "machined"}, {"wanted", 1.0e6}, {"survive", 0.99}});
+        } else if (key == "fatigue" || key == "welds") {
+            const QJsonObject usual = key == "welds" ? QJsonObject{{"code", "eurocode"}, {"filler", 482.0}, {"strongerAcross", false}}
+                                                     : QJsonObject{{"cycle", "onAndOff"}, {"mean", "goodman"}, {"finish", "machined"}, {"wanted", 1.0e6}, {"survive", 0.99}};
+            QJsonObject whole = QJsonValue(study[key]).toObject(usual);
             const auto settings = it.value().toObject();
             for (auto s = settings.begin(); s != settings.end(); ++s) {
                 whole[s.key()] = s.value();

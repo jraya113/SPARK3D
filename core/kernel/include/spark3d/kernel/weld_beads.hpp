@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 
+#include <array>
 #include <vector>
 
 namespace spark3d::kernel {
@@ -36,6 +37,27 @@ struct FilletBead {
     WeldSpans spans{};
 };
 
+/// Where the surface of a weld ends on a part.
+struct WeldToe {
+    Vec3 at;
+    Vec3 away;              // On the part, away from the weld
+    Vec3 normal;            // Of the face of the part, outward
+    double thickness = 0.0; // Of the part there. 0 when it has no face at the back
+};
+
+/// A cut across a weld, for its strength.
+struct WeldSection {
+    Vec3 root;
+    Vec3 along;            // The way that the weld runs
+    Vec3 throat;           // From the root to the face
+    double size = 0.0;     // Of the throat that counts, without what stands out
+    double length = 0.0;   // Of the piece of the weld that it stands for
+    int run = 0;           // Sections of a run follow each other without a sharp corner
+    bool isRing = false;   // The run ends where it starts
+    bool isWhole = false;  // The weld goes through the whole thickness
+    std::array<WeldToe, 2> toes{}; // On the first and the second face
+};
+
 struct WeldBead {
     Shape shape;         // One solid for each piece
     double length = 0.0; // Of the root, all pieces on both sides together
@@ -43,6 +65,7 @@ struct WeldBead {
     bool isClosed = false;
     bool standsOver = false; // A leg is longer than the face under it
     Vec3 middle{};           // Of the first piece, at the root
+    std::vector<WeldSection> sections{}; // Of fillets and grooves, in the order of the weld
 };
 
 enum class GrooveShape { Square,

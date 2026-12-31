@@ -1,5 +1,6 @@
 #include "body_groups.hpp"
 
+#include "bead_look.hpp"
 #include "thread_look.hpp"
 
 #include <vtkAbstractMapper.h>
@@ -130,7 +131,8 @@ Seen See(FaceActor* actor) {
                          look->GetCoatRoughness(), look->GetNormalScale(), look->GetOcclusionStrength(), static_cast<double>(look->GetInterpolation()),
                          static_cast<double>(look->GetLineWidth()), look->GetLighting() ? 1.0 : 0.0, look->GetBackfaceCulling() ? 1.0 : 0.0,
                          look->GetFrontfaceCulling() ? 1.0 : 0.0, hasColors ? 1.0 : 0.0, normals ? 1.0 : 0.0,
-                         mesh->GetNumberOfPolys() > 0 ? 1.0 : 0.0, mesh->GetNumberOfLines() > 0 ? 1.0 : 0.0, HasThreads(mapper) ? 1.0 : 0.0});
+                         mesh->GetNumberOfPolys() > 0 ? 1.0 : 0.0, mesh->GetNumberOfLines() > 0 ? 1.0 : 0.0, HasThreads(mapper) ? 1.0 : HasRipples(mapper) ? 2.0
+                                                                                                                                                           : 0.0});
     add(look->GetCoatColor());
     if (auto* planes = mapper->GetClippingPlanes()) {
         for (int i = 0; i < planes->GetNumberOfItems(); ++i) {
@@ -273,9 +275,11 @@ struct BodyGroups::Impl {
         colors->SetName("FaceColors");
         colors->SetNumberOfComponents(3);
         colors->SetNumberOfTuples(hasColors ? counts[0] : 0);
-        const bool hasThreads = first.mesh->GetPointData()->HasArray(kThreadPlaces) != 0;
+        // Threads and the ripples of welds. A mesh has only one of them.
+        const char* shown = first.mesh->GetPointData()->HasArray(kBeadPlaces) != 0 ? kBeadPlaces : kThreadPlaces;
+        const bool hasThreads = first.mesh->GetPointData()->HasArray(shown) != 0;
         vtkNew<vtkFloatArray> threads;
-        threads->SetName(kThreadPlaces);
+        threads->SetName(shown);
         threads->SetNumberOfComponents(3);
         threads->SetNumberOfTuples(hasThreads ? counts[0] : 0);
         vtkNew<vtkCellArray> polygons;
@@ -317,7 +321,7 @@ struct BodyGroups::Impl {
                 std::copy_n(PointColors(member.actor->GetMapper(), mesh)->GetPointer(0), 3 * count, colors->GetPointer(3 * start));
             }
             if (hasThreads) {
-                threads->InsertTuples(start, count, 0, mesh->GetPointData()->GetArray(kThreadPlaces));
+                threads->InsertTuples(start, count, 0, mesh->GetPointData()->GetArray(shown));
             }
             for (const auto& [from, to] : {std::pair{mesh->GetPolys(), polygons.Get()}, std::pair{mesh->GetLines(), lines.Get()}}) {
                 const vtkIdType cells = from->GetNumberOfCells();

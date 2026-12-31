@@ -85,6 +85,42 @@ double SagOf(const FilletBead& bead, const Chain& chain) {
     return most;
 }
 
+/// How thick the parts are under the faces of a seam. It takes a moment, and is the same all along.
+std::array<double, 2> ThicknessAt(const Seam& seam, const WeldFaces& first, const WeldFaces& second) {
+    const auto under = [&](const TopoDS_Face& face) {
+        double most = 0.0; // Only one of the parts has the face
+        for (const auto* part : {&first, &second}) {
+            const auto here = ThicknessUnder(part->body, face);
+            most = here ? (most > 0.0 ? std::min(most, *here) : *here) : most;
+        }
+        return most;
+    };
+    return {under(seam.first), under(seam.second)};
+}
+
+std::optional<WeldSection> FilletSection(const FilletBead& bead, const Seam& seam, double parameter, const std::array<double, 2>& thickness) {
+    const auto station = StationAt(seam, parameter);
+    if (!station) {
+        return std::nullopt;
+    }
+    const Legs legs = LegsAt(bead, *station);
+    const gp_Pnt one = station->root.Translated(station->first * (legs.first + seam.gap));
+    const gp_Pnt two = station->root.Translated(station->second * legs.second);
+    const gp_Vec face = gp_Vec(one, two).Normalized();
+    const gp_Vec toOne(station->root, one);
+    const gp_Vec throat = toOne - face * toOne.Dot(face);
+    WeldSection out;
+    out.root = ToVec3(station->root);
+    out.throat = ToVec3(throat.Normalized());
+    out.size = throat.Magnitude() + std::min(0.0, bead.bulge);
+    const auto toe = [&](const TopoDS_Face& on, const gp_Pnt& at, const gp_Vec& away, double thick) {
+        const auto normal = NormalAt(on, at);
+        return WeldToe{ToVec3(at), ToVec3(away), normal ? ToVec3(*normal) : Vec3{}, thick};
+    };
+    out.toes = {toe(seam.first, one, station->first, thickness[0]), toe(seam.second, two, station->second, thickness[1])};
+    return out;
+}
+
 bool StandsOver(const FilletBead& bead, const Chain& chain) {
     return std::any_of(chain.seams.begin(), chain.seams.end(), [&](const Seam& seam) {
         const auto station = StationAt(seam, 0.5 * (seam.from + seam.to));
@@ -159,6 +195,8 @@ Result<WeldBead> MakeFilletBead(const WeldFaces& first, const WeldFaces& second,
                 const double sag = SagOf(bead, chain);
                 const double depth = sag > 1.0e-5 ? std::max(0.1 * bead.firstLeg, 2.0 * sag) : 0.0;
                 out.standsOver = out.standsOver || StandsOver(bead, chain);
+                const auto thickness = ThicknessAt(chain.seams.front(), first, second);
+                const auto sectionAt = [&](const Seam& seam, double parameter) { return FilletSection(bead, seam, parameter, thickness); };
                 for (const auto& piece : PiecesOf(chain, bead.spans, side == &corners.value.back)) {
                     const auto solid = FilletPiece(piece, bead, depth, parts);
                     if (!solid) {
@@ -167,7 +205,7 @@ Result<WeldBead> MakeFilletBead(const WeldFaces& first, const WeldFaces& second,
                     if (out.length == 0.0) {
                         out.middle = MiddleOf(piece);
                     }
-                    Measure(piece, out);
+                    Measure(piece, sectionAt, bead.firstLeg, out);
                     builder.Add(all, UnwrapShape(solid.value));
                 }
             }

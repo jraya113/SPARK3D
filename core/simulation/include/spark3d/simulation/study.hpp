@@ -177,6 +177,18 @@ struct LocalSize {
     friend bool operator==(const LocalSize&, const LocalSize&) = default;
 };
 
+enum class WeldCode { Eurocode, // EN 1993-1-8, the directional method
+                      Aisc };   // AISC 360, with load and resistance factors
+
+/// How the welds of a study are checked. The loads must have their safety factors in them.
+struct WeldCheck {
+    WeldCode code = WeldCode::Eurocode;
+    double fillerMPa = 482.0;    // Tensile strength of the filler, for AISC. This is E70
+    bool strongerAcross = false; // AISC lets fillets carry up to 1.5 times as much across as along
+
+    friend bool operator==(const WeldCheck&, const WeldCheck&) = default;
+};
+
 struct Study {
     int id = 0;
     std::string name;
@@ -201,6 +213,7 @@ struct Study {
     double impactMs = 0.0;         // Impact only: how long to follow it. 0 goes on until the parts are apart again
     double freeTemperature = 20.0; // Celsius, at which the body is free of stress
     FatigueSettings fatigue;       // Fatigue only
+    WeldCheck welds;               // Stress only, when some of the bodies are welds
     Fluid fluid;                   // Flow only
     Surroundings air;              // Cooling only
     /// Flow only: the nose cone feature of a rocket. The study is then about the closed outside of

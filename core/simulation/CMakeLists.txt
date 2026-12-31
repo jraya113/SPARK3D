@@ -88,6 +88,11 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/run_study.cpp
         src/study_answers.cpp
         src/study_steps.cpp
+        src/weld_check.cpp
+        src/weld_fatigue.cpp
+        src/weld_fatigue.hpp
+        src/weld_strength.cpp
+        src/weld_strength.hpp
         src/vec.hpp
         src/work_folder.hpp
     )

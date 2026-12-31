@@ -1,5 +1,7 @@
 #include "spark3d/simulation/study_answers.hpp"
 
+#include "spark3d/simulation/weld_check.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -42,9 +44,20 @@ bool IsProportional(const StudyResult& result) {
            std::ranges::none_of(result.contacts, [](const ContactForce& c) { return c.kind == ContactKind::Touching; });
 }
 
+/// The values of the parts alone. Welds are compared with the rules of a standard instead.
+std::vector<double> WithoutWelds(const StudyResult& result, Quantity quantity, double harmless) {
+    auto values = ValuesOf(result, 0, quantity);
+    for (const auto& part : result.parts) {
+        if (std::ranges::find(result.welds, part.bodyId, &WeldForce::bodyId) != result.welds.end() && part.nodes.end <= values.size()) {
+            std::fill(values.begin() + static_cast<std::ptrdiff_t>(part.nodes.begin), values.begin() + static_cast<std::ptrdiff_t>(part.nodes.end), harmless);
+        }
+    }
+    return values;
+}
+
 void AnswerStrength(const StudyResult& result, StudyAnswer& answer) {
-    const auto stress = RangeOf(ValuesOf(result, 0, Quantity::VonMises)).high;
-    const auto safety = RangeOf(ValuesOf(result, 0, Quantity::Safety)).low;
+    const auto stress = RangeOf(WithoutWelds(result, Quantity::VonMises, 0.0)).high;
+    const auto safety = RangeOf(WithoutWelds(result, Quantity::Safety, kMaxSafety)).low;
     if (safety.node < 0 || (HasUnknownStrength(result) && safety.value >= kMaxSafety)) {
         answer.sentences.push_back("The highest stress is " + NumberText(stress.value) + " MPa. The strength of the material is not known, so SPARK3D cannot say whether it holds.");
         return;
@@ -131,6 +144,24 @@ void AnswerContacts(const StudyResult& result, StudyAnswer& answer) {
     }
 }
 
+void AnswerWelds(const StudyResult& result, StudyAnswer& answer) {
+    const auto* most = MostUsedWeld(result);
+    if (!most) {
+        return;
+    }
+    const std::string name = NameOfPart(result, most->bodyId);
+    const std::string standard = std::string(" by ") + TitleOf(result.study.welds.code) + ".";
+    if (most->use > 1.0) {
+        answer.verdict = Verdict::Bad;
+        answer.sentences.push_back("The weld " + name + " does not hold. It would need " + UseText(*most) + standard);
+        return;
+    }
+    answer.sentences.push_back("The weld " + name + " is used most, with " + UseText(*most) + standard);
+    if (answer.verdict == Verdict::Bad) {
+        answer.sentences.push_back("Right beside a weld, the model has a sharper corner than the real part. A peak of stress there says less than the list of the welds.");
+    }
+}
+
 void AnswerFatigue(const StudyResult& result, StudyAnswer& answer) {
     const auto& fatigue = *result.fatigue;
     const auto& wanted = result.study.fatigue;
@@ -156,7 +187,11 @@ void AnswerFatigue(const StudyResult& result, StudyAnswer& answer) {
     } else {
         answer.sentences.push_back("It would with " + FactorText(fatigue.lowestReserve) + " these loads.");
     }
-    if (const auto name = NameAt(result, fatigue.node); !name.empty()) {
+    if (fatigue.weld >= 0) {
+        const auto& life = fatigue.welds[static_cast<std::size_t>(fatigue.weld)];
+        answer.sentences.push_back("A crack starts first at " + NameOfPart(result, life.bodyId) +
+                                   (life.isAtRoot ? ", from the root of the weld." : ", beside the weld on " + NameOfPart(result, life.partId) + "."));
+    } else if (const auto name = NameAt(result, fatigue.node); !name.empty()) {
         answer.sentences.push_back("A crack starts first in " + name + ".");
     }
     if (fatigue.estimated) {
@@ -220,10 +255,12 @@ StudyAnswer InWords(const StudyResult& result) {
         } else if (!result.steps.front().stress.empty()) {
             AnswerStrength(result, answer);
         }
+        AnswerWelds(result, answer);
         AnswerContacts(result, answer);
         break;
     case StudyKind::HeatStress:
         AnswerStrength(result, answer);
+        AnswerWelds(result, answer);
         AnswerHeat(result, answer);
         break;
     case StudyKind::Fatigue:
