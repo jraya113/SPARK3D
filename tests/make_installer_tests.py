@@ -1,6 +1,7 @@
 """Tests scripts/make_installer.py."""
 
 import importlib.util
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +9,9 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "make_installer.py"
 spec = importlib.util.spec_from_file_location("make_installer", SCRIPT)
 make = importlib.util.module_from_spec(spec)
+sys.path.insert(0, str(SCRIPT.parent))
 spec.loader.exec_module(make)
+import linux_packages as linux  # noqa: E402
 
 
 class MakeInstallerTest(unittest.TestCase):
@@ -20,7 +23,9 @@ class MakeInstallerTest(unittest.TestCase):
         self.assertEqual(make.windows_file_version("1.2.3-review.4"), "1.2.3.4")
         self.assertEqual(make.windows_file_version("1.2.3"), "1.2.3.0")
         self.assertEqual(make.windows_file_version("1.2.3-dev"), "1.2.3.0")
-        self.assertEqual(make.debian_version("1.2.3-review.4"), "1.2.3~review.4")
+        self.assertEqual(linux.tilde_version("1.2.3-review.4"), "1.2.3~review.4")
+        self.assertEqual(linux.tilde_version("1.2.3"), "1.2.3")
+        self.assertEqual(linux.arch_version("1.2.3-review.4"), "1.2.3review.4")
         self.assertRegex(make.project_version(), r"^\d+\.\d+\.\d+$")
 
     def test_runtime(self):
@@ -30,8 +35,48 @@ class MakeInstallerTest(unittest.TestCase):
                 make.runtime_minor(version)
 
     def test_packages_without_a_version(self):
-        self.assertEqual(make.tidy_packages("libc6 (>= 2.38), libk5 (= ${binary:Version}), libk5, liba | libb (>= 1)"),
+        self.assertEqual(linux.tidy_packages("libc6 (>= 2.38), libk5 (= ${binary:Version}), libk5, liba | libb (>= 1)"),
                          "libc6 (>= 2.38), libk5, liba | libb (>= 1)")
+
+    def test_libraries_that_a_program_needs(self):
+        headers = ("Dynamic Section:\n  NEEDED               libm.so.6\n  NEEDED               libz.so.1\n\n"
+                   "Version References:\n  required from libm.so.6:\n"
+                   "    0x06969189 0x00 03 GLIBC_2.29\n    0x09691a75 0x00 02 GLIBC_2.4\n")
+        needs = linux.read_needs(headers)
+        self.assertEqual(needs, {"libm.so.6": {"GLIBC_2.29", "GLIBC_2.4"}, "libz.so.1": set()})
+        self.assertEqual(linux.newest({"GLIBC_2.4", "GLIBC_2.29", "GCC_3.0", "GLIBC_PRIVATE"}), ["GCC_3.0", "GLIBC_2.29"])
+
+    def test_needs_of_rpm(self):
+        libraries = {"ld-linux-x86-64.so.2": ["GLIBC_2.3"], "libX11.so.6": [], "libm.so.6": ["GLIBC_2.29"]}
+        self.assertEqual(linux.rpm_needs(libraries), ["libX11.so.6()(64bit)", "libm.so.6(GLIBC_2.29)(64bit)"])
+        text = linux.rpm_spec(make.APPS["spark3d"], "1.2.3-review.4", ["libX11.so.6()(64bit)"], ["/opt/spark3d"])
+        for line in ("Name: spark3d", "Version: 1.2.3~review.4", "Requires: libX11.so.6()(64bit)", "AutoReqProv: no"):
+            with self.subTest(line=line):
+                self.assertIn(line, text.splitlines())
+
+    def test_needs_of_arch(self):
+        self.assertEqual(linux.arch_needs({"libGL.so.1": [], "libEGL.so.1": [], "libc.so.6": ["GLIBC_2.39"]}),
+                         ["glibc", "libglvnd"])
+        with self.assertRaisesRegex(SystemExit, "libnew.so.1"):
+            linux.arch_needs({"libnew.so.1": []})
+
+    def test_layout(self):
+        for app in make.APPS.values():
+            with self.subTest(app=app.name), tempfile.TemporaryDirectory() as folder:
+                program = Path(folder, "app", "bin", app.program)
+                program.parent.mkdir(parents=True)
+                program.touch(mode=0o700)
+                root = Path(folder, "root")
+                linux.lay_out(app, Path(folder, "app"), root)
+                self.assertEqual((root / "opt" / app.package / "bin" / app.program).stat().st_mode & 0o777, 0o755)
+                self.assertEqual((root / "usr/bin" / app.package).readlink(),
+                                 Path("/opt", app.package, "bin", app.program))
+                self.assertTrue((root / f"usr/share/applications/{app.package}.desktop").is_file())
+                self.assertTrue((root / f"usr/share/icons/hicolor/scalable/apps/{app.package}.svg").is_file())
+
+    def test_unknown_kind_of_package(self):
+        with self.assertRaisesRegex(SystemExit, "AppImage"):
+            linux.make_linux(make.APPS["spark3d"], Path("app"), Path("SPARK3D.snap"), "1.2.3")
 
     def test_uninstall_list_names_only_the_package(self):
         with tempfile.TemporaryDirectory() as folder:

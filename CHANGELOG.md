@@ -6,6 +6,8 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Added
 - **Spark Vault as a program of its own**: It has the commands of the Spark Vault tab, which stays in SPARK3D, and opens files in SPARK3D or in Instructor, the program for work instructions. It runs on Windows, Linux and Android and has downloads of its own. On one computer, both programs can use the same folder with checked-out files at the same time. It can be light or dark on every device.
+- **Linux beyond Ubuntu**: SPARK3D and Spark Vault have packages for Fedora, openSUSE and Red Hat 10 (`.rpm`), and for Arch Linux and Manjaro (`.pkg.tar.zst`). For other systems, an `.AppImage` file runs without installing.
+- **CalculiX in all Linux downloads**: The program that solves most studies comes with every download now, so nothing has to be installed for it.
 - **Downloads that say what they are for**: The list of files of a release names the system and the processor of each one, and so does the Windows setup.
 - **Part numbers from the vault**: Spark Vault can give each new part and assembly a part number after a pattern such as P-00001. No number is given twice, and the title block and the parts list show it. An administrator turns this on under Vault Settings.
 - **Pictures in the lists of the vault**: Each part, assembly and drawing shows a small picture beside its name, on computers, tablets and phones.

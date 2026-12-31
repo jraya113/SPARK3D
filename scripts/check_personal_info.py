@@ -3,7 +3,7 @@
 
     python scripts/check_personal_info.py source           the files and commits of this repository
     python scripts/check_personal_info.py package PATH...  folders, archives (zip, apk, ipa, tar.gz)
-                                                           and installers (setup.exe, deb)
+                                                           and installers (setup.exe, deb, rpm, pkg.tar.zst, AppImage)
 
 It looks for home folders, because their name is usually the name of a person, and for debug files,
 which are full of the paths of the computer that built them. In the source it also looks for e-mail
@@ -153,6 +153,40 @@ def check_deb(path, words):
             raise SystemExit(f"{path} must hold two archives, the files and what describes them")
 
 
+def unpack(path, folder):
+    """Unpacks a package of Fedora or Arch, or an AppImage."""
+    if path.name.endswith(".AppImage"):
+        with open(path, "rb") as file:
+            header = file.read(64)
+        # The files follow the start program, whose own header says where it ends.
+        start, size, count = (int.from_bytes(header[at:at + length], "little") for at, length in ((40, 8), (58, 2), (60, 2)))
+        command = ["unsquashfs", "-q", "-n", "-f", "-o", str(start + size * count), "-d", folder, str(path)]
+    else:
+        command = ["bsdtar", "-xf", str(path), "-C", folder]
+    if not shutil.which(command[0]):
+        raise SystemExit(f"{command[0]} was not found. Install squashfs-tools and libarchive-tools, to look into {path}")
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+
+
+def check_linux(path, words):
+    if path.name.endswith(".rpm"):
+        # The text about the package stands before its files, which are packed with zstd.
+        data = path.read_bytes()
+        for problem in check_text(data[:data.find(b"\x28\xb5\x2f\xfd")], words, binary=True):
+            yield path.name, problem
+    if path.name.endswith(".zst"):
+        entries = subprocess.run(["bsdtar", "-tvf", str(path)], check=True, capture_output=True, text=True).stdout
+        for owner in {line.split()[2] for line in entries.splitlines()} - {"root"}:
+            yield path.name, f"records the user name of an owner, {len(owner)} letters long"
+    with tempfile.TemporaryDirectory() as folder:
+        unpack(path, folder)
+        files = [p for p in sorted(Path(folder).rglob("*")) if p.is_file() and not p.is_symlink()]
+        if not files:
+            raise SystemExit(f"{path} is empty")
+        for file in files:
+            yield from check_member(f"{path.name}/{file.relative_to(folder).as_posix()}", file.read_bytes(), words)
+
+
 def check_setup(path, words):
     """7-Zip can open the installers of NSIS."""
     if not shutil.which("7z"):
@@ -184,6 +218,8 @@ def check_package(path):
             yield from check_tar(path.name, archive, words)
     elif path.name.lower().endswith(".deb"):
         yield from check_deb(path, words)
+    elif path.name.endswith((".rpm", ".pkg.tar.zst", ".AppImage")):
+        yield from check_linux(path, words)
     elif path.name.lower().endswith("-setup.exe"):
         yield from check_setup(path, words)
     else:

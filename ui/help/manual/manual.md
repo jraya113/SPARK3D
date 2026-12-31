@@ -26,13 +26,19 @@ A newer version replaces the installed one, and your files and settings stay. To
 
 You can also use SPARK3D without installing it: unpack the whole zip file into a folder and open `SPARK3D.exe` there. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64.
 
-**On Linux:** it needs Ubuntu 24.04 or a system at least as new. On Ubuntu and systems based on it, open the `.deb` file with the software center, then start SPARK3D from the menu. On others, unpack the `.tar.gz` file and start `bin/SPARK3D`.
+**On Linux:** it needs Ubuntu 24.04 or a system at least as new. Open a terminal in the folder of the file that you downloaded, run the line for your system, then start SPARK3D from the menu.
+
+- **Ubuntu, Debian and Linux Mint:** `sudo apt install ./` and the name of the `.deb` file. You can also open that file with the software center.
+- **Fedora, Red Hat 10 and its relatives:** `sudo dnf install --nogpgcheck ./` and the name of the `.rpm` file.
+- **openSUSE:** `sudo zypper install --allow-unsigned-rpm ./` and the name of the `.rpm` file.
+- **Arch Linux and Manjaro:** `sudo pacman -U ./` and the name of the `.pkg.tar.zst` file.
+- **Others:** the `.AppImage` file runs without installing. Allow it to run as a program in its properties, then open it. If it doesn't start, unpack the `.tar.gz` file and start `bin/SPARK3D`.
 
 **On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. If Android refuses because an older SPARK3D is installed, remove that one first. This also deletes the files that are kept inside the app, so save them elsewhere before. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
 
 **On other systems:** there is no app for Mac, iPhone or iPad.
 
-[CalculiX](#calculix), which solves most simulations, comes with SPARK3D on Windows and with the `.deb` file on Ubuntu. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
+[CalculiX](#calculix), which solves most simulations, comes with SPARK3D on Windows and Linux. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
 
 SPARK3D opens with the [Home page](#home). Click **Part** to start. To practice, add a block with **Box** in the **3D Model** tab.
 
@@ -4731,8 +4737,7 @@ A simulation is only as good as its loads and supports. Check important parts wi
 CalculiX is a free program that solves most studies. SPARK3D starts it by itself, so you never open it.
 
 - **On Windows**, it is part of SPARK3D, in the folder `toolchains`. If it is missing, run the SPARK3D setup again.
-- **On Ubuntu**, the `.deb` file of SPARK3D installs it. With the `.tar.gz` file, run `sudo apt install calculix-ccx`.
-- **On other Linux systems**, install the package that has the program `ccx`.
+- **On Linux**, it is part of SPARK3D too. If it is missing, install SPARK3D again, or install the package of your system that has the program `ccx`.
 
 ### Set up and solve a study
 
@@ -7590,7 +7595,7 @@ It has the same commands and works with the same vaults as the **Spark Vault** t
 **Install it:** it has a download of its own.
 
 - **Windows:** open the file that starts with `Spark-Vault` and ends in `-setup.exe`. It needs no administrator rights.
-- **Linux:** open the `.deb` file that starts with `Spark-Vault`, then start Spark Vault from the menu.
+- **Linux:** install the file that starts with `Spark-Vault` [in the same way as SPARK3D](#start-program), then start Spark Vault from the menu.
 - **Android:** open the `.apk` file that starts with `Spark-Vault`. SPARK3D has to be on the device too, because it shows the files.
 
 **Open a file:**
