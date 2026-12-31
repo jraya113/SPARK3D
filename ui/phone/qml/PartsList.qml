@@ -6,7 +6,7 @@ Item {
     id: panel
     readonly property var parts: tabletBridge.items.filter(function(item) { return item.isBody })
     readonly property var found: {
-        const words = search.text.trim().toLowerCase()
+        const words = search.displayText.trim().toLowerCase()
         return words.length === 0 ? parts : parts.filter(function(item) { return item.name.toLowerCase().includes(words) })
     }
     signal chosen()
@@ -44,7 +44,8 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
         }
         TextInput {
-            id: search
+            id: search // displayText has the word that the keyboard of Android holds back until it is finished
+            objectName: "partSearch"
             anchors.fill: parent
             anchors.leftMargin: 42
             anchors.rightMargin: 40
@@ -60,7 +61,7 @@ Item {
             textFormat: Text.PlainText
             x: 42
             anchors.verticalCenter: parent.verticalCenter
-            visible: search.text.length === 0
+            visible: search.displayText.length === 0
             text: qsTr("Search")
             color: Theme.quiet
             font.pixelSize: 15
@@ -69,7 +70,7 @@ Item {
             anchors.right: parent.right
             width: 40
             height: 40
-            visible: search.text.length > 0
+            visible: search.displayText.length > 0
             icon: "close"
             Accessible.name: qsTr("Clear the search")
             onClicked: search.clear()

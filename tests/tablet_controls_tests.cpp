@@ -27,6 +27,8 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QGuiApplication>
+#include <QInputMethodEvent>
+#include <QJSValue>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -825,6 +827,37 @@ TEST_F(TabletControlsTest, TheClosedSearchBoxLetsGoOfTheKeyboard) {
     EXPECT_TRUE(wantsKeyboard());
     Click("Search");
     EXPECT_FALSE(wantsKeyboard()) << "the next tap would open it";
+}
+
+TEST_F(TabletControlsTest, TheSearchFollowsAWordThatTheKeyboardHoldsBack) {
+    overlay_->setFocus();
+    Click("Search");
+    auto* field = overlay_->quickWindow()->activeFocusItem();
+    ASSERT_TRUE(field);
+    ASSERT_EQ(field->objectName(), "commandSearch");
+    EXPECT_TRUE(field->inputMethodQuery(Qt::ImHints).toInt() & Qt::ImhNoPredictiveText);
+    const QQuickItem* list = field->parentItem();
+    while (list && !list->property("groups").isValid()) {
+        list = list->parentItem();
+    }
+    ASSERT_TRUE(list);
+    const auto shown = [list]() {
+        auto groups = list->property("groups");
+        if (groups.canConvert<QJSValue>()) {
+            groups = groups.value<QJSValue>().toVariant();
+        }
+        return Labels(groups.toList().value(0).toMap().value("commands").toList());
+    };
+    const auto all = shown().size();
+    EXPECT_GT(all, 40);
+    QInputMethodEvent unfinished(QStringLiteral("spher"), {});
+    QCoreApplication::sendEvent(field, &unfinished);
+    EXPECT_TRUE(field->property("text").toString().isEmpty());
+    EXPECT_TRUE(shown().contains("Sphere"));
+    EXPECT_LT(shown().size(), all / 2);
+    QInputMethodEvent nothing(QString(), {});
+    QCoreApplication::sendEvent(field, &nothing);
+    EXPECT_EQ(shown().size(), all);
 }
 
 TEST_F(TabletControlsTest, AddMenuCreatesBodiesNextToEachOther) {
