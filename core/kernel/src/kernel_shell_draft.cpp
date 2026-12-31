@@ -4,6 +4,7 @@
 
 #include "kernel_helpers.hpp"
 #include "mass_properties.hpp"
+#include "open_shells.hpp"
 #include "shell_bodies.hpp"
 #include "topology_tracker.hpp"
 
@@ -39,6 +40,7 @@
 #include <gp_Vec.hxx>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <optional>
@@ -51,49 +53,8 @@ using namespace detail;
 
 namespace {
 
-/// True when the faces run into each other smoothly at every edge that two of them share.
-bool RunsSmoothly(const TopoDS_Shape& faces) {
-    constexpr double kSmooth = 0.02; // Radians, about one degree
-    NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> neighbours;
-    TopExp::MapShapesAndAncestors(faces, TopAbs_EDGE, TopAbs_FACE, neighbours);
-    for (int i = 1; i <= neighbours.Extent(); ++i) {
-        const ShapeList& both = neighbours(i);
-        const TopoDS_Edge& edge = TopoDS::Edge(neighbours.FindKey(i));
-        if (both.Extent() != 2 || BRep_Tool::Degenerated(edge)) {
-            continue;
-        }
-        std::vector<gp_Vec> normals;
-        for (const TopoDS_Shape& shape : both) {
-            const TopoDS_Face& face = TopoDS::Face(shape);
-            double first = 0.0;
-            double last = 0.0;
-            const auto curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
-            if (curve.IsNull()) {
-                return false;
-            }
-            const gp_Pnt2d at = curve->Value(0.5 * (first + last));
-            gp_Pnt point;
-            gp_Vec along;
-            gp_Vec across;
-            BRepAdaptor_Surface(face).D1(at.X(), at.Y(), point, along, across);
-            gp_Vec normal = along.Crossed(across);
-            if (normal.Magnitude() < gp::Resolution()) {
-                return false;
-            }
-            normals.push_back(face.Orientation() == TopAbs_REVERSED ? normal.Reversed() : normal);
-        }
-        if (normals[0].Angle(normals[1]) > kSmooth) {
-            return false;
-        }
-    }
-    return true;
-}
-
-constexpr const char* kNoWalls =
-    "These walls cannot be made on this body. Try another thickness or other faces. If the body has a modeled thread, "
-    "use Shell before the thread is cut";
-
-Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices, double thickness, TopologyHistory* history) {
+Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices, double thickness, TopologyHistory* history,
+                     TimeLimit& limit) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("HollowSolid: input solid is null");
     }
@@ -104,13 +65,11 @@ Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices
         ShapeMap faceMap;
         TopExp::MapShapes(UnwrapShape(solid), TopAbs_FACE, faceMap);
 
-        ShapeList facesToRemove;
         ShapeMap open;
         for (int idx : openFaceIndices) {
             if (idx < 0 || idx >= faceMap.Extent()) {
                 return Result<Shape>::Failure("HollowSolid: face index out of range");
             }
-            facesToRemove.Append(faceMap.FindKey(idx + 1));
             open.Add(faceMap.FindKey(idx + 1));
         }
         if (open.IsEmpty()) {
@@ -120,57 +79,7 @@ Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices
             return Result<Shape>::Failure("Every face is open, so no wall is left. Leave at least one face closed");
         }
 
-        // Walls that meet in rounded edges crash the library for some bodies. Sharp edges can work there.
-        BRepOffsetAPI_MakeThickSolid builder;
-        const auto build = [&](GeomAbs_JoinType join) {
-            try {
-                GuardLibrary([&] {
-                    builder.MakeThickSolidByJoin(UnwrapShape(solid), facesToRemove, thickness, 1.0e-4, BRepOffset_Skin, false, false, join);
-                    builder.Build();
-                });
-            } catch (const Standard_Failure&) {
-                return false;
-            }
-            return true;
-        };
-        if (!build(GeomAbs_Arc)) {
-            builder = {};
-            if (!build(GeomAbs_Intersection)) {
-                return Result<Shape>::Failure(kNoWalls);
-            }
-        }
-        if (!builder.IsDone()) {
-            return Result<Shape>::Failure(kNoWalls);
-        }
-        TopologyTracker tracker(UnwrapShape(solid), history);
-        const double before = VolumeOf(UnwrapShape(solid));
-        const double after = VolumeOf(builder.Shape());
-        // Walls inside the body cannot hold more than the body itself, but the library makes such ones.
-        if (thickness < 0.0 && (after <= 0.0 || after > before * (1.0 + 1.0e-9))) {
-            return Result<Shape>::Failure(kNoWalls);
-        }
-        if (std::abs(after - before) > 1.0e-9 * before) {
-            const auto walls = CheckResult("HollowSolid", builder.Shape());
-            return walls ? tracker.Finish(walls) : Result<Shape>::Failure(kNoWalls);
-        }
-        // Open CASCADE gives the solid back as it was when an open face runs smoothly into the faces
-        // around it. The faces that stay can be thickened instead, as long as they have no sharp edge.
-        TopoDS_Shell stays;
-        BRep_Builder shells;
-        shells.MakeShell(stays);
-        for (TopExp_Explorer face(UnwrapShape(solid), TopAbs_FACE); face.More(); face.Next()) {
-            const bool opens = std::any_of(facesToRemove.begin(), facesToRemove.end(),
-                                           [&](const TopoDS_Shape& opened) { return opened.IsSame(face.Current()); });
-            if (!opens) {
-                shells.Add(stays, face.Current());
-            }
-        }
-        if (!RunsSmoothly(stays)) {
-            return Result<Shape>::Failure("This body cannot be hollowed out at these faces. Open a whole flat side, or round its sharp edges "
-                                          "first. If the body has a modeled thread, use Shell before the thread is cut");
-        }
-        const auto thick = KernelAdapter::ThickenSurface(WrapShape(stays), thickness);
-        return thick ? tracker.Finish(thick) : thick;
+        return HollowThrough(UnwrapShape(solid), open, thickness, history, limit);
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }
@@ -259,13 +168,15 @@ Result<Shape> KernelAdapter::HollowSolid(
     const std::vector<int>& openFaceIndices,
     double thickness,
     TopologyHistory* history) {
-    const auto hollow = [&](double wall, TopologyHistory* out) {
-        auto walls = Hollow(solid, openFaceIndices, wall, out);
-        if (!walls) {
+    // Merged faces or thinner walls do not help then.
+    const auto isKnown = [](const Result<Shape>& refused) { return refused.error == kNoRoomInside || refused.error == kLoose; };
+    const auto hollow = [&](double wall, TopologyHistory* out, TimeLimit& limit) {
+        auto walls = Hollow(solid, openFaceIndices, wall, out, limit);
+        if (!walls && !isKnown(walls) && !limit.IsOver()) {
             HollowSpec spec;
             spec.openFaces = openFaceIndices;
             auto again = OnMergedFaces(solid, spec, out, [&](const Shape& body, const HollowSpec& faces, TopologyHistory* step) {
-                return Hollow(body, faces.openFaces, wall, step);
+                return Hollow(body, faces.openFaces, wall, step, limit);
             });
             if (again && *again) {
                 return std::move(*again);
@@ -273,15 +184,17 @@ Result<Shape> KernelAdapter::HollowSolid(
         }
         return walls;
     };
-    auto made = hollow(thickness, history);
-    if (made || solid.IsNull() || thickness >= -kEps) {
+    const Handle(TimeLimit) limit = new TimeLimit(std::chrono::seconds(30));
+    auto made = hollow(thickness, history, *limit);
+    if (made || solid.IsNull() || thickness >= -kEps || isKnown(made) || limit->IsOver()) {
         return made;
     }
     // When thin walls work at these faces, only the thickness is wrong.
     const auto box = ComputeBoundingBox(solid);
     const double thin = box ? 0.01 * std::min({box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()}) : 0.0;
-    if (thin > kEps && thin < -thickness && hollow(-thin, nullptr)) {
-        return Result<Shape>::Failure("The wall is too thick for this body, so no room is left inside. Enter a thinner wall");
+    const Handle(TimeLimit) shorter = new TimeLimit(std::chrono::seconds(5));
+    if (thin > kEps && thin < -thickness && hollow(-thin, nullptr, *shorter)) {
+        return Result<Shape>::Failure("The wall is too thick for a part of this body. A thinner wall works at these faces");
     }
     return made;
 }

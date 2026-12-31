@@ -3,6 +3,7 @@
 #include "solid_helpers.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "time_limit.hpp"
 
 #include <BOPAlgo_BuilderSolid.hxx>
 #include <BOPAlgo_MakerVolume.hxx>
@@ -38,7 +39,6 @@
 #include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
 #include <Geom_ToroidalSurface.hxx>
-#include <Message_ProgressIndicator.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
@@ -740,18 +740,6 @@ namespace {
 constexpr const char* kNoRound = "No rounding fits between these sides that touches the middle faces";
 constexpr const char* kNoSides = "Select faces of the body for the two sides and other faces between them for the middle";
 
-/// Stops a step of Open CASCADE that takes too long.
-class Patience : public Message_ProgressIndicator {
-public:
-    bool UserBreak() override { return std::chrono::steady_clock::now() > end_; }
-
-protected:
-    void Show(const Message_ProgressScope&, const bool) override {}
-
-private:
-    std::chrono::steady_clock::time_point end_ = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-};
-
 /// The faces of one side of a full round fillet, or its middle.
 struct Wall {
     std::vector<TopoDS_Face> faces;
@@ -1155,8 +1143,8 @@ Result<Shape> FullRoundFillet(const Shape& solid, const FullRoundSpec& spec, Top
             maker.SetIntersect(true);
             maker.SetAvoidInternalShapes(true);
             maker.SetRunParallel(false);
-            const Handle(Patience) patience = new Patience;
-            maker.Perform(patience->Start());
+            const Handle(detail::TimeLimit) limit = new detail::TimeLimit(std::chrono::seconds(20));
+            maker.Perform(limit->Range());
             const ShapeMap cells = SubShapes(maker.HasErrors() ? TopoDS_Shape() : maker.Shape(), TopAbs_SOLID);
             ShapeMap once;
             ShapeMap twice; // Faces between two cells of the new body

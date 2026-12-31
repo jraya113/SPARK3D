@@ -2,6 +2,7 @@
 
 #include "occt_helpers.hpp"
 #include "shape_impl.hpp"
+#include "time_limit.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -39,7 +40,6 @@
 #include <Geom_Curve.hxx>
 #include <Geom_Surface.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
-#include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressRange.hxx>
 #include <NCollection_HArray1.hxx>
 #include <NCollection_IndexedDataMap.hxx>
@@ -125,33 +125,22 @@ using ShapeList = NCollection_List<TopoDS_Shape>;
 using Ancestors = NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher>;
 using Clock = std::chrono::steady_clock;
 
-/// Lets a long boolean operation give up instead of hanging.
-class Watch : public Message_ProgressIndicator {
-public:
-    explicit Watch(Clock::time_point end) : end_(end) {}
-    bool UserBreak() override { return Clock::now() > end_; }
-    void Show(const Message_ProgressScope&, const bool) override {}
-
-private:
-    Clock::time_point end_;
-};
-
 class Budget {
 public:
     Budget()
         : end_(Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(kTimeLimit))),
-          watch_(new Watch(end_)) {}
+          watch_(new detail::TimeLimit(end_)) {}
 
     void Check() const {
         if (Clock::now() > end_) {
             Fail(kTooLong);
         }
     }
-    Message_ProgressRange Range() { return watch_->Start(); }
+    Message_ProgressRange Range() { return watch_->Range(); }
 
 private:
     Clock::time_point end_;
-    occ::handle<Watch> watch_;
+    occ::handle<detail::TimeLimit> watch_;
 };
 
 /// Builds a boolean operation that was set up by the caller. False when it failed.
