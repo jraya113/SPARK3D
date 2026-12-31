@@ -6,6 +6,9 @@ add_library(spark3d_simulation STATIC
     src/printing.cpp
     src/stiffness.hpp
     src/study.cpp
+    src/study_checks.cpp
+    src/study_file.cpp
+    src/study_texts.cpp
     src/vec.hpp
 )
 add_library(spark3d::simulation ALIAS spark3d_simulation)
@@ -50,6 +53,14 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/contact_search.cpp
         src/contact_search.hpp
         src/deck.cpp
+        src/deck_writer.hpp
+        src/deck_supports.cpp
+        src/deck_loads.cpp
+        src/deck_model.cpp
+        src/deck_steps.cpp
+        src/face_frame.cpp
+        src/free_movement.cpp
+        src/free_movement.hpp
         src/fatigue.cpp
         src/flow_case.cpp
         src/flow_mesh.cpp

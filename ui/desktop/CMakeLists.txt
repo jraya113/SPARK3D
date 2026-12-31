@@ -851,6 +851,9 @@ if(TARGET spark3d::simulation_run)
         src/simulation_impact.cpp
         src/simulation_names.hpp
         src/simulation_panels.cpp
+        src/simulation_panel_parts.hpp
+        src/simulation_materials.cpp
+        src/simulation_loads.cpp
         src/simulation_printing.cpp
         src/simulation_refine.cpp
         src/simulation_ribbon.cpp
