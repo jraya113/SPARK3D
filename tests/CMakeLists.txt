@@ -819,6 +819,7 @@ if(TARGET spark3d::scene)
         render_image_tests.cpp
         surroundings_tests.cpp
         thread_look_tests.cpp
+        bead_look_tests.cpp
     )
     target_link_libraries(spark3d_model_scene_tests
         PRIVATE

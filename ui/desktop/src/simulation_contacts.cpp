@@ -21,7 +21,7 @@ constexpr std::array kKinds{ContactKind::Glued, ContactKind::Sliding, ContactKin
 
 QString Meaning(ContactKind kind) {
     switch (kind) {
-    case ContactKind::Glued: return Simulation::tr("They move together, as when they are welded or bonded.");
+    case ContactKind::Glued: return Simulation::tr("They move together over the whole area, as when they are bonded.");
     case ContactKind::Sliding: return Simulation::tr("They slide along each other without friction, but stay together.");
     case ContactKind::Touching: return Simulation::tr("They press on each other, rub, and can come apart. Takes longer.");
     case ContactKind::None: return Simulation::tr("They go through each other as if the other one was not there.");

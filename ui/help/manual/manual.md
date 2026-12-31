@@ -4090,7 +4090,7 @@ Select a face of the first part beside the weld, then the face of the second par
 
 A cut groove also changes the drawings and the weight of the parts, so draw the parts after the welds. Placed parts keep their own files as they are. When you export the whole model, SPARK3D asks whether the welds go into the file.
 
-The welds are smooth, without ripples. Heat, warping and cracks are not calculated.
+The ripples on fillets and grooves are only a picture on the bead. The solid is smooth, and so are files and photorealistic pictures. Heat, warping and cracks from welding are not calculated. [Studies](#studyWelds) say whether the welds hold and how long they last.
 
 #### Weld All Joints {#weldAllButton asm.weld_all icon=weld-all}
 
@@ -4878,6 +4878,27 @@ A study of stress has two more choices. Both take longer:
 
 The list beside the button switches between the studies of the document.
 
+### Welds in a study {#studyWelds}
+
+Select the parts in [New Study](#newStudyButton) and leave **Take the welds between them** checked. The solid [welds](#weldButton) then belong to the study, and the parts hold together only at their welds, not over the whole area where they touch. Studies of stress, vibration, buckling and fatigue do this. Between welded parts, nothing presses from one part to the other beside the weld. That is on the safe side for most joints. Set another [contact](#contactsButton) for the pair when you want it.
+
+**Enter loads that have their safety factors in them.** Both standards compare the strength of a weld with such loads:
+
+| Check welds by | How |
+|---|---|
+| EN 1993-1-8 (Europe) | The directional method, with the tensile strength of the weaker part and a safety factor of 1.25 |
+| AISC 360 (USA) | Load and resistance factors, with **Strength of the filler**: 482 MPa for E70. SPARK3D reads it from fillers such as `E7018` or `ER70S-6`. **Welds are stronger across their length** allows up to 1.5 times as much for fillets that are pulled across. Not for the ends of rectangular tubes, or when some welds of a joint carry the load along and others across it |
+
+After [Simulate](#solveButton), the browser says how much of its strength each weld uses, and [Weld Strength](#weldStrengthButton) lists the numbers.
+
+- The force and the moment of a joint spread over all welds between the same two parts, as in a calculation by hand. When one spot carries much more than its share, the list says so.
+- Grooves that go through the whole thickness are as strong as the part and are compared with its yield strength.
+- For plug, slot, spot, seam, flare, back, edge and surfacing welds, the list has only the force.
+- A fillet on one side only opens at its root when the joint bends. SPARK3D does not check this. Weld both sides, or hold the parts so that they can't bend.
+- Right beside a weld, the model has a sharper corner than a real part, and the stress in the colors grows with smaller elements. Go by the list for the welds.
+
+Welds need small elements, so such a study takes longer.
+
 ### Fatigue {#fatigue}
 
 A part can break under a load that it holds easily once, if the load comes and goes often enough. A fatigue study takes the largest loads, and these settings:
@@ -4891,6 +4912,13 @@ A part can break under a load that it holds easily once, if the load comes and g
 | Has to be true for | How many of 100 parts have to last that long |
 
 All loads come and go together. In a load history, SPARK3D finds the single swings with the rainflow method of ASTM E1049 and adds up their damage with Miner's rule.
+
+**Welds.** A fatigue study with solid [welds](#studyWelds) also finds how long each weld lasts, and [Weld Strength](#weldStrengthButton) lists it. It uses the methods of the International Institute of Welding:
+
+- **Beside the weld** it takes the stress on the part at 0.4 and 1.0 times its thickness from the edge of the weld (the hot-spot method), with class 90 for steel and 36 for aluminum. The result errs a little to the safe side.
+- **From the root** through a weld that does not go through the whole thickness, it takes the stress in the throat, with class 36 for steel and 12 for aluminum.
+
+The surface and the steady part of the load do not count at welds, because the stress that welding leaves behind is high anyway. Shear along a weld is not checked. More than 95 of 100 good welds last longer than the result.
 
 Some aluminum alloys and stainless steels in the materials library have values from fatigue tests. For all others, SPARK3D estimates the life from the strength, which can be off by ten times and more. Large parts last a little less than small test samples, which is not included. Do not use the result as the only proof for a part on which safety depends.
 
@@ -4934,7 +4962,7 @@ Says what happens where the parts of a study touch: glued, sliding, or able to c
 
 A study of stress, vibration, buckling or heat can be about several bodies. Select them all in **New Study** or **Edit Study**. Then choose for all parts that touch, or for one pair:
 
-- **Glued**: They move together, as when they are welded or bonded.
+- **Glued**: They move together over the whole area, as when they are bonded. For parts that are welded only at their edges, take the [welds](#studyWelds) into the study instead.
 - **Sliding**: They slide along each other without friction, but stay together.
 - **Touching**: They press on each other, rub, and can come apart. This takes longer.
 - **No contact**: They go through each other as if the other one was not there.
@@ -5191,6 +5219,20 @@ Simulate both studies first, for example a study and a changed copy of it. The t
 Shows how the force of an impact grows and fades. The button is there after an impact study is solved.
 
 The line marks the moment that is shown. Animate plays all moments, and the list under Results picks one.
+
+#### Weld Strength {#weldStrengthButton icon=weld}
+
+Lists what each weld carries and how much of its strength that uses. The button is there after a study with [welds](#studyWelds) is solved.
+
+| Column | What it says |
+|---|---|
+| Force | What passes from one part to the other through the whole weld |
+| Throat | The thickness of the weld that carries the load |
+| Stress | At the place of the weld that is used most, as the standard counts it |
+| Allowed | What the standard allows there |
+| Used | The stress as a share of what is allowed. Above 100 %, the weld does not hold, and the row is bold |
+
+After a [fatigue study](#fatigue), the list shows for each weld where a crack starts first, how long that takes, and by how much the loads can grow.
 
 #### Lighter Shapes {#lighterShapesButton icon=study-lighter}
 

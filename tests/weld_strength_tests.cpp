@@ -73,9 +73,6 @@ protected:
     StudyResult Solve() {
         auto result = RunStudy(request);
         EXPECT_TRUE(result) << result.error;
-        for (const auto& w : result.value.fatigue ? result.value.fatigue->welds : std::vector<WeldLife>{}) {
-            std::printf("use life %s %s stress %g cycles %g reserve %g at %g %g %g root %d elements %zu s %g\n", w.bodyId.c_str(), w.partId.c_str(), w.stress, w.cycles, w.reserve, w.at.x, w.at.y, w.at.z, w.isAtRoot, result.value.mesh.elements.size(), result.value.seconds);
-        }
         return result.value;
     }
 
