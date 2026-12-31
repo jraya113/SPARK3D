@@ -99,6 +99,7 @@ constexpr OtherWords kOtherWords[] = {
     {"New Study", "stress analysis fea fem fatigue s-n life cycles plastic yield permanent set buckling modal thermal"},
     {"Contacts", "friction slip bonded separation"},
     {"Bolt Preload", "pretension tighten clamp torque bolted joint"},
+    {"AI Chat", "assistant claude gpt chatgpt gemini ollama prompt text to cad ask copilot"},
     {"Refine", "convergence mesh h-refinement singularity peak stress"},
     {"Study Guide", "simulation guide help next step checklist"},
     {"Lighter Shapes", "topology optimization shape generator generative lightweight"},

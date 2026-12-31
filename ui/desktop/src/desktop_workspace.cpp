@@ -1,6 +1,9 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "assemble_tool.hpp"
+#ifdef SPARK3D_HAS_CHAT
+#include "chat_controller.hpp"
+#endif
 #include "live_readout.hpp"
 #include "machining_controller.hpp"
 #ifdef SPARK3D_HAS_MOTION
@@ -151,6 +154,9 @@ void DesktopWorkspace::BuildRibbon() {
 #ifdef SPARK3D_HAS_MOTION
     new MotionController(*this);
     new FreeModeController(*this);
+#endif
+#ifdef SPARK3D_HAS_CHAT
+    new ChatController(*this);
 #endif
 #ifdef SPARK3D_HAS_BUILDINGS
     new BuildingController(*this);

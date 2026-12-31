@@ -558,6 +558,8 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_paths.hpp
         src/assistant_selection.cpp
         src/assistant_selection.hpp
+        src/assistant_tools.cpp
+        src/assistant_tools.hpp
         src/assistant_window.cpp
     )
     if(TARGET spark3d::plugins)
@@ -566,6 +568,20 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>)
     if(TARGET spark3d::mcp_bridge)
         target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MCP_BRIDGE=1)
+    endif()
+    if(TARGET spark3d::ai AND TARGET spark3d::cloud) # AI Chat uses the same tools as AI programs.
+        target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_CHAT=1)
+        target_sources(spark3d_ui_desktop PRIVATE
+            src/chat_controller.cpp
+            src/chat_controller.hpp
+            src/chat_panel.cpp
+            src/chat_panel.hpp
+            src/chat_settings.cpp
+            src/chat_settings.hpp
+            src/chat_text.cpp
+            src/chat_text.hpp
+        )
+        target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::ai spark3d::cloud)
     endif()
 endif()
 

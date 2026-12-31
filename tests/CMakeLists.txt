@@ -970,6 +970,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::plugins>>:desktop_plugin_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::plugins>>:desktop_addon_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
+        $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>,$<TARGET_EXISTS:spark3d::ai>,$<TARGET_EXISTS:spark3d::cloud>>:desktop_chat_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_browser_tests.cpp
         desktop_component_tests.cpp
@@ -1049,6 +1050,8 @@ if(TARGET spark3d::ui_desktop)
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>
             $<TARGET_NAME_IF_EXISTS:spark3d::voice>
             $<TARGET_NAME_IF_EXISTS:spark3d::plugins>
+            $<TARGET_NAME_IF_EXISTS:spark3d::ai>
+            $<TARGET_NAME_IF_EXISTS:spark3d::cloud>
             GTest::gtest
             Qt6::Network
             Qt6::Test
@@ -1341,6 +1344,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
     target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
     if(TARGET spark3d::ai)
         target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_HAS_AI=1)
+        target_sources(spark3d_services_tests PRIVATE chat_tests.cpp)
         target_link_libraries(spark3d_services_tests PRIVATE spark3d::ai)
     endif()
     if(TARGET spark3d::cloud)

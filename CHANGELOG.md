@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **AI Chat**: Say in your own words what to build or change, and it happens in the window, as ordinary features. One Undo takes back everything that an answer has changed, and Stop ends it at any time. It works with Claude, OpenAI, Gemini and services like them with your own key, and with models on your own computer through Ollama or llama.cpp. Keys are kept only in the password store of the system.
 - **Motion**: A new tab moves an assembly under gravity, motors, springs, dampers and forces. It says in words what the motion comes to, draws speeds, joint loads and motor torques over time, and saves them as a table or a video. The studies are saved with the document, and AI programs can set them up and run them too.
 - **Fatigue**: A new kind of study says how often a load can come and go before a crack starts, for steady cycles or a load history from a spreadsheet, with the surface, the steady part of the load and the share of parts that has to last.
 - **Bolts and contact**: Bolt Preload tightens bolts before the other loads come. The results say how much each bolt pulls, and whether parts slip or come apart. Permanent bending and Contact and bolts are now in the list of New Study.

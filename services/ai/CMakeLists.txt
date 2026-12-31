@@ -2,6 +2,13 @@ find_package(Qt6 COMPONENTS Core Network REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(spark3d_ai STATIC
+    src/chat_claude.cpp
+    src/chat_client.cpp
+    src/chat_formats.cpp
+    src/chat_gemini.cpp
+    src/chat_ollama.cpp
+    src/chat_openai.cpp
+    src/chat_session.cpp
     src/llm_client.cpp
 )
 add_library(spark3d::ai ALIAS spark3d_ai)

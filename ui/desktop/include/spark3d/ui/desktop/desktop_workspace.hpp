@@ -1483,6 +1483,8 @@ private:
     friend class AddonHost;        // Add-ons with a program of their own
     friend class MachiningController; // The CAM tab
     friend class MotionController;    // The Motion tab
+    friend class AssistantTools;      // What AI programs and the chat can use
+    friend class ChatController;      // AI Chat
     friend class FreeModeController;  // Lets the parts of an assembly go
     friend class BuildingController; // The Building tab
     friend class CustomPartsWindow;   // The user's parts in the Content Center

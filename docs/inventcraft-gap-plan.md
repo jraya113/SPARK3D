@@ -139,9 +139,13 @@ Chrono turns on every instruction that the processor of the building computer ha
 - The chat calls `McpServer::HandleJsonRpc` in the same process. It is the same set of tools, with the same limits, so there is no second one to keep in step.
 - Keys are kept in the password store of the system. If there is none, they are kept until SPARK3D closes and never written.
 
-**UI placement:** dock *AI Chat* on the right, from the Tools tab, beside the AI Assistant. Shows tool calls as single lines, Stop, and Undo Job.
+**UI placement:** dock *AI Chat* on the right, from the Manage tab, beside AI Assistant. Shows tool calls as single lines, Stop, and Undo Job. Ctrl+F finds it by words such as "claude", "ollama" and "prompt".
 
-**Tests:** a provider that replays an answer; features appear; one undo takes them away; Stop; the key is in no file.
+**Files:** `chat_types`, `chat_formats`, `chat_client`, `chat_session` and one file per provider in `services/ai`; `assistant_tools` (the tools, shared by AI Assistant and AI Chat), `chat_controller`, `chat_panel`, `chat_settings` and `chat_text` in `ui/desktop`.
+
+**Known differences:** the conversation is not kept when SPARK3D closes. The tablet has no panel yet.
+
+**Tests:** answers of every provider cut at any place; a provider that replays an answer; features appear; one undo takes them away; Stop; the key is in no file.
 
 ## 4. Add-ons that come with SPARK3D
 

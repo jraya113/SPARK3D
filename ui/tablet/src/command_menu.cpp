@@ -243,6 +243,7 @@ constexpr Place kPlaces[] = {
     {"formsButton", "forms", "More"},
     {"scriptsButton", "script", "More"},
     {"addonsButton", "plugins", "More"},
+    {"chatButton", "ai-chat", "More"},
     {"assistantButton", "assistant", "More"},
     {"voiceButton", "voice", "More"},
     {"isolateButton", "isolate", "More"},

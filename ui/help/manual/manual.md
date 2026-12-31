@@ -2897,11 +2897,33 @@ print(plate.volume);
 - A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
 - The window keeps the last script. Use **Save As** to keep more than one.
 
+#### AI Chat {#chatButton icon=ai-chat}
+
+Builds and changes the open document from what you write, in a panel beside the model.
+
+1. Click **AI Chat**. The first time, click the button at the top of the panel and choose an AI service:
+   - **Claude**, **OpenAI** or **Gemini**: Enter your own key. The window says where you get one. The service charges you for what you use.
+   - **Ollama** or **llama.cpp**: These run a model on your own computer. It costs nothing and nothing leaves the computer. The model must be able to use tools, and small models make more mistakes.
+2. Click **Read List** and choose a model. This also shows whether the key is right.
+3. Write what you want, such as "Make a phone stand 80 mm wide that leans back 65 degrees", and press Enter. Shift+Enter starts a new line.
+
+The panel shows each step while the AI works, and the features appear in the browser as if you had made them. Change them like any others.
+
+- **Undo All of This** below an answer, or one **Undo**, takes back everything that the answer has changed. If you change the document yourself while the AI works, its changes stay separate steps.
+- **Stop** ends the answer. What was built before stays.
+- Select a face, an edge or a body first and say "this face". The line above the text box shows that the selection goes along.
+- **New Chat** starts again. The AI forgets what was said, and the document stays as it is.
+- The AI has the same tools and limits as programs that connect through the [AI Assistant](#assistantButton). It writes files only into the folders that are allowed there, and it waits while a sketch, a command or a window is open.
+- What you write, and what the AI looks at in the document, goes to the service that you have chosen. Check its terms before you use it for confidential parts.
+- Your key is kept in the password store of the system and never in a file. If the computer has none, SPARK3D forgets the key when it closes.
+- For another service that works like OpenAI, choose **OpenAI, or a service like it** and enter its **Address**. A key is only sent to addresses with https, or to your own computer.
+- An AI makes mistakes. Check sizes and strength before you make a part.
+
 #### AI Assistant {#assistantButton icon=assistant}
 
 Lets an AI program on your computer build parts, rebuild imported ones, plan [buildings](#building), make drawings, and save and export files.
 
-SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude or Google Antigravity. What that program does with your part, and what it costs, is up to its maker.
+For an AI inside SPARK3D itself, use [AI Chat](#chatButton). The AI Assistant is for programs of their own. It takes any program that supports the Model Context Protocol (MCP), such as Claude or Google Antigravity. What that program does with your part, and what it costs, is up to its maker.
 
 1. Click **AI Assistant** and then **Turn On**.
 2. Connect your AI program. This is needed only once:

@@ -5,6 +5,7 @@
 #include "spark3d/services/mcp/mcp_server.hpp"
 #include "spark3d/viewport/render_image.hpp"
 
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QThread>
@@ -49,6 +50,14 @@ public:
 
     /// False when another program uses the port. Port 0 takes a free one.
     bool Start(int port);
+    /// For the chat inside SPARK3D: the same tools without a port, so that no other program can use them.
+    void StartInside();
+    /// Only after StartInside(). Asks the server, in its own thread, and calls `done` in this one. `error` is empty
+    /// when it worked.
+    void Call(const QString& method, const QJsonObject& params, std::function<void(const QJsonObject& result, const QString& error)> done);
+    /// What follows becomes one step for undo when EndJob() is called.
+    void BeginJob(const QString& name);
+    AssistantJob::Outcome EndJob();
     void Stop();
     [[nodiscard]] bool IsRunning() const { return thread_ != nullptr; }
     [[nodiscard]] int Port() const { return port_; }
@@ -81,6 +90,7 @@ private:
 #ifdef SPARK3D_HAS_MCP_BRIDGE
     void TellBridge();
 #endif
+    void MakeServer();
     void AddTools(services::mcp::McpServer& server);
     /// Stop() without the signal, for a start that failed or comes next.
     void End();
@@ -91,7 +101,6 @@ private:
     void AddJobTools(services::mcp::McpServer& server);
     /// After a change of an assistant, in the thread of the document.
     void TellChange();
-    AssistantJob::Outcome EndJob();
     /// Takes over a copy that was changed since the document had the content `before`, as one step.
     /// Returns why not, or an empty text.
     [[nodiscard]] QString TakeOver(const document::ICommandSession& changed, std::uint64_t before, const std::string& name);
@@ -102,6 +111,7 @@ private:
     std::function<std::vector<services::mcp::ExtraTool>(const Host&)> moreTools_;
     std::unique_ptr<services::mcp::McpServer> server_;
     std::unique_ptr<QThread> thread_;
+    QObject* inside_ = nullptr; // Lives in that thread after StartInside(), which then waits for calls and not for a port.
     std::unique_ptr<viewport::PicturePainter> painter_; // Made for the first picture
     std::atomic<bool> stop_ = false;
     std::atomic<bool> readOnly_ = false;
