@@ -42,7 +42,7 @@ enum class PdmCommand {
     Orders, ProductionFiles,
     Branches, CopyDesign,
     Find, SameShape, EditProperties,
-    Comments, Waiting,
+    Comments, Waiting, WhatChanged,
     Items, ManufacturingList,
     FolderRights, Archive, OwnState
 };

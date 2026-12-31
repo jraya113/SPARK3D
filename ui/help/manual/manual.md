@@ -7392,6 +7392,18 @@ Shows what people wrote about a file, beside a picture of it.
 
 Click a comment in the list to see the version that it is about and what was drawn. **Mark as Done** closes a comment, and **Open Again** opens it. Comments stay in the vault, also for old versions. Everyone who can sign in may write them.
 
+#### What Changed {#pdmWhatChangedButton icon=pdm-what-changed}
+
+Shows in color what is different between two versions of a part or an assembly.
+
+1. Select a file that has more than one version, and click **What Changed**.
+2. Choose the two versions. It starts with the last released version and the newest one.
+3. Drag in the picture to turn the model. Turn the mouse wheel or pinch to enlarge it, and drag with the right mouse button to move it. Double-click it, or click **Show All**, to see all of it again.
+
+Green was added and red was taken away. The rest is gray, and changes inside the model show through it. Click a body in the list to see only what changed there. Below are the sizes and features that changed. **Show** switches between the changes, the version before and the version after.
+
+The same window opens from [Comments](#pdmCommentsButton) for the version on show, and from a [change order](#pdmOrdersButton) for the selected file. For the parts that came, went or changed in an assembly, see also the page **Compare Versions** of the [Parts List](#pdmPartsListButton).
+
 #### Waiting for You {#pdmWaitingButton pdmWaitingCount icon=pdm-waiting}
 
 Lists what goes on in the vault only when you do something.
@@ -7415,7 +7427,7 @@ Reviews, approves and releases several files as one change.
 3. To add files to an order that you made before, click **Add Selected Files**. The files must be in work, so click [New Revision](#pdmNewRevisionButton) first for a released one. **Make Selected Files Obsolete** adds released files that should no longer be used.
 4. Look at **Affected Assemblies**. It lists every assembly that uses the files, also through other assemblies.
 5. For an assembly that holds the old version, select it and click **Keep Old Version**, or add the assembly to the order.
-6. Click **Send to Review**. The files are locked from then on.
+6. Open **Checks** to see what is still missing in the files, and click **Send to Review**. The files are locked from then on.
 7. Someone who may release files clicks **Approve**, then **Release**. All files are released together.
 
 | What happens | What it means |
@@ -7429,6 +7441,18 @@ Reviews, approves and releases several files as one change.
 When a new assembly uses one of the files after the review began, the order can't be released. Click **Back to Draft** and send it to review again, so that the reviewers see it.
 
 A file can be in one open order at a time, and can't be released, revised or deleted outside it. **Cancel Order** sets the files free. **Release** still releases a single file without an order.
+
+**What Changed** shows the selected file beside its last released version, [in color](#pdmWhatChangedButton).
+
+**Checks** looks through the files of the order when you open the page:
+
+- bodies without a material, damaged bodies, surfaces and features with errors
+- parts of an assembly that overlap. Screws in their threads and pairs that you accepted in [Interference](#interferenceButton) are left out
+- sketches that are open and that nothing uses
+- drawings that miss a file or have nothing on them
+- the [Model Rules](#modelRulesButton) that are set on your computer, such as the smallest hole
+
+The findings are a help and stop nobody. The questions of **Send to Review**, **Approve** and **Release** repeat how many there are. They are not stored, so everyone who opens the page gets them for the versions as they are now.
 
 **Record** shows who did what, when and why, with the versions before and after. Nobody can change it in SPARK3D. If someone changes it with another program, a warning appears.
 

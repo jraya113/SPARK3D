@@ -2,6 +2,7 @@
 
 #include "file_preview.hpp"
 #include "pdm_marks.hpp"
+#include "pdm_model_compare.hpp"
 
 #include <QComboBox>
 #include <QDateTime>
@@ -90,6 +91,10 @@ QWidget* PdmCommentsDialog::PictureSide() {
     AddButton(*tools, "pdmCommentsTakeBack", tr("Take Back Line"), [this]() { return !Selected() && !picture_->Marks().lines.empty(); },
               [this]() { picture_->TakeBack(); });
     tools->addStretch();
+    AddButton(*tools, "pdmCommentsChanged", tr("What Changed..."), [this]() { return Version() > 1 && PdmModelCompareDialog::Takes(file_); }, [this]() {
+        PdmModelCompareDialog dialog(session_, file_, this, 0, Version());
+        dialog.exec();
+    });
     column->addLayout(tools);
     connect(versions_, &QComboBox::activated, this, [this]() {
         table_->clearSelection();

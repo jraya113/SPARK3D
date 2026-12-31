@@ -1,6 +1,9 @@
 // Change Orders of the Spark Vault tab: files that are reviewed, approved and released together.
 #include "pdm_orders.hpp"
 
+#include "own_files.hpp"
+#include "pdm_model_compare.hpp"
+#include "pdm_order_checks.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 #include "theme.hpp"
 
@@ -97,7 +100,7 @@ QString PdmOrderTextDialog::Problem() const { return Title().isEmpty() ? tr("Ent
 // The orders
 
 PdmOrdersDialog::PdmOrdersDialog(PdmSession& session, Role role, std::vector<FileInfo> selected, QWidget* parent, Id first)
-    : PdmListDialog("pdmOrdersDialog", tr("Change Orders"), session, parent), role_(role), selected_(std::move(selected)) {
+    : PdmListDialog("pdmOrdersDialog", tr("Change Orders"), session, parent), session_(session), role_(role), selected_(std::move(selected)) {
     orders_ = AddTable("pdmOrders", {tr("Number"), tr("Title"), tr("State"), tr("Files"), tr("Author"), tr("Last change")});
     orders_->setSelectionMode(QAbstractItemView::SingleSelection);
     orders_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -121,6 +124,13 @@ PdmOrdersDialog::PdmOrdersDialog(PdmSession& session, Role role, std::vector<Fil
     tabs_->addTab(files_, tr("Files"));
     tabs_->addTab(impact_, tr("Affected Assemblies"));
     tabs_->addTab(record_, tr("Record"));
+    checks_ = new PdmOrderChecks(session, this);
+    tabs_->addTab(checks_, tr("Checks"));
+    connect(tabs_, &QTabWidget::currentChanged, this, [this]() {
+        if (tabs_->currentWidget() == checks_) {
+            checks_->Start();
+        }
+    });
     for (auto* table : {files_, impact_}) {
         table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     }
@@ -164,6 +174,16 @@ void PdmOrdersDialog::AddFileButtons() {
             access.client->TakeFromOrder(order, files);
             return order;
         }, tr("Took the files out."));
+    });
+    AddButton(*row, "pdmOrderChanged", tr("What Changed..."), [this]() { return ChangedModel() != nullptr; }, [this]() {
+        const auto file = *ChangedModel();
+        FileInfo info;
+        info.id = file.file;
+        info.path = file.path;
+        info.name = file.path.substr(file.path.rfind('/') + 1);
+        info.version = file.version;
+        PdmModelCompareDialog dialog(session_, info, this, file.before, file.version);
+        dialog.exec();
     });
     AddButton(*row, "pdmOrderKeep", tr("Keep Old Version..."),
               [this, mayEdit]() {
@@ -254,8 +274,10 @@ void PdmOrdersDialog::AddSelected(OrderAction action) {
 }
 
 void PdmOrdersDialog::Move(OrderState to, const QString& question) {
+    const bool isForward = to == OrderState::InReview || to == OrderState::Approved || to == OrderState::Released;
+    const QString checked = isForward ? checks_->Said() : QString();
     bool ok = false;
-    const QString reason = QInputDialog::getText(this, tr("Change Order %1").arg(shown_->order.id), question, QLineEdit::Normal, {}, &ok);
+    const QString reason = QInputDialog::getText(this, tr("Change Order %1").arg(shown_->order.id), checked.isEmpty() ? question : checked + QStringLiteral("\n\n") + question, QLineEdit::Normal, {}, &ok);
     if (ok) {
         Run([order = shown_->order.id, to, text = reason.trimmed().toStdString()](PdmSession::Access& access) {
             access.client->MoveOrder(order, to, text);
@@ -283,6 +305,7 @@ void PdmOrdersDialog::ShowDetails() {
     for (auto* table : {files_, impact_, record_}) {
         table->setRowCount(0);
     }
+    checks_->SetFiles(shown_ ? shown_->files : std::vector<OrderFile>{});
     if (!shown_) {
         about_->setText(tr("A change order releases several files together, after someone has reviewed and approved them. Click New to start one."));
         return;
@@ -309,6 +332,16 @@ void PdmOrdersDialog::ShowDetails() {
     if (!shown_->isIntact) {
         about_->setText(about_->text() + QLatin1Char('\n') + tr("Warning: someone changed the record of this vault outside SPARK3D."));
     }
+}
+
+const OrderFile* PdmOrdersDialog::ChangedModel() const {
+    const auto chosen = Chosen(*files_);
+    if (!shown_ || chosen.size() != 1) {
+        return nullptr;
+    }
+    const auto file = std::ranges::find(shown_->files, chosen.front(), &OrderFile::file);
+    const bool hasBoth = file != shown_->files.end() && file->version > 1 && package::IsModel(OwnFileOf(Q(file->path)));
+    return hasBoth ? &*file : nullptr;
 }
 
 bool PdmOrdersDialog::IsShown(OrderState state) const { return shown_ && shown_->order.state == state; }

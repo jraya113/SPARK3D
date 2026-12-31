@@ -2,6 +2,8 @@ find_package(Qt6 COMPONENTS Core Gui Network Widgets REQUIRED)
 
 # What the windows of SPARK3D and of the program Spark Vault both use: colors, ribbon, lists, files and their previews.
 add_library(spark3d_ui_widgets STATIC
+    src/beside.cpp
+    src/beside.hpp
     src/choice_search.cpp
     src/choice_search.hpp
     src/command_runner.cpp
@@ -14,6 +16,10 @@ add_library(spark3d_ui_widgets STATIC
     src/finger_lists.hpp
     src/material_catalog.cpp
     src/material_catalog.hpp
+    src/model_rules.cpp
+    src/model_rules.hpp
+    src/model_versions.cpp
+    src/model_versions.hpp
     src/open_handover.cpp
     include/spark3d/ui/desktop/open_handover.hpp
     src/own_files.cpp
@@ -103,8 +109,12 @@ if(TARGET spark3d::pdm_client)
         src/pdm_list_dialog.hpp
         src/pdm_manufacturing.cpp
         src/pdm_manufacturing.hpp
+        src/pdm_model_compare.cpp
+        src/pdm_model_compare.hpp
         src/pdm_marks.cpp
         src/pdm_marks.hpp
+        src/pdm_order_checks.cpp
+        src/pdm_order_checks.hpp
         src/pdm_orders.cpp
         src/pdm_orders.hpp
         src/pdm_page.cpp
@@ -135,6 +145,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_touch_window.hpp
         src/pdm_views.cpp
         src/pdm_views.hpp
+        src/release_checks.cpp
+        src/release_checks.hpp
         src/release_maker.cpp
         src/release_maker.hpp
     )
@@ -149,6 +161,9 @@ if(TARGET spark3d::pdm_client)
             spark3d::ui_help
             spark3d::ui_sheets
     )
+    if(TARGET spark3d::sketch)
+        target_compile_definitions(spark3d_ui_vault_windows PRIVATE SPARK3D_HAS_SKETCH=1)
+    endif()
     if(TARGET spark3d::recognition AND TARGET spark3d::io)
         target_sources(spark3d_ui_vault_windows PRIVATE src/pdm_same_shape.cpp src/pdm_same_shape.hpp)
     endif()

@@ -4,6 +4,7 @@
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/kernel/compare.hpp"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -41,7 +42,9 @@ struct VersionChanges {
 };
 
 /// Compares two versions where they are. Bodies belong together by their ID, their name or their place.
-/// `unit` is the one that the lengths in `values` are written in.
-[[nodiscard]] VersionChanges CompareVersions(const ICommandSession& older, const ICommandSession& newer, LengthUnit unit = LengthUnit::Millimeter);
+/// `unit` is the one that the lengths in `values` are written in. `goesOn` is asked before each body, and stops the work
+/// with false. The result is then of no use.
+[[nodiscard]] VersionChanges CompareVersions(const ICommandSession& older, const ICommandSession& newer, LengthUnit unit = LengthUnit::Millimeter,
+                                             const std::function<bool()>& goesOn = {});
 
 } // namespace spark3d::document

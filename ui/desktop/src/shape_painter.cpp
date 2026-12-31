@@ -25,8 +25,39 @@ ShapePainter::ShapePainter(int size, const Vec3f& toEye)
     light_ = Normalized(toEye_ + up_ * 0.9F - right_ * 0.5F);
 }
 
-QImage ShapePainter::Paint(const std::vector<PaintedBody>& bodies) {
-    Frame(bodies);
+void ShapePainter::FixSize(float zoom, float x, float y) {
+    zoom_ = zoom;
+    x_ = x;
+    y_ = y;
+}
+
+QImage ShapePainter::Paint(const std::vector<PaintedBody>& bodies, const std::vector<PaintedBody>& marked) {
+    Frame(bodies, marked);
+    Draw(marked);
+    if (marked.empty()) {
+        Draw(bodies);
+        return picture_;
+    }
+    const QImage above = picture_;
+    const auto deep = depth_;
+    picture_.fill(Qt::transparent);
+    std::fill(depth_.begin(), depth_.end(), -std::numeric_limits<float>::infinity());
+    Draw(bodies);
+    for (int y = 0; y < size_; ++y) {
+        const auto* from = reinterpret_cast<const QRgb*>(above.constScanLine(y));
+        auto* to = reinterpret_cast<QRgb*>(picture_.scanLine(y));
+        for (int x = 0; x < size_; ++x) {
+            if (qAlpha(from[x]) == 0) {
+                continue;
+            }
+            const bool isInFront = deep[At(x, y)] + 1.0F >= depth_[At(x, y)];
+            to[x] = isInFront ? from[x] : qRgb((qRed(from[x]) + qRed(to[x])) / 2, (qGreen(from[x]) + qGreen(to[x])) / 2, (qBlue(from[x]) + qBlue(to[x])) / 2);
+        }
+    }
+    return picture_;
+}
+
+void ShapePainter::Draw(const std::vector<PaintedBody>& bodies) {
     for (const auto& body : bodies) {
         for (const auto& [a, b, c] : body.mesh->triangles) {
             Triangle(*body.mesh, {a, b, c}, body.color);
@@ -37,7 +68,6 @@ QImage ShapePainter::Paint(const std::vector<PaintedBody>& bodies) {
             Line(edge.from, edge.to);
         }
     }
-    return picture_;
 }
 
 Vec3f ShapePainter::Seen(const Vec3f& point) const {
@@ -46,18 +76,28 @@ Vec3f ShapePainter::Seen(const Vec3f& point) const {
     return {half + Dot(from, right_) * scale_, half - Dot(from, up_) * scale_, Dot(from, toEye_) * scale_};
 }
 
-void ShapePainter::Frame(const std::vector<PaintedBody>& bodies) {
+void ShapePainter::Frame(const std::vector<PaintedBody>& bodies, const std::vector<PaintedBody>& marked) {
     constexpr float kFar = std::numeric_limits<float>::max();
-    std::array<float, 2> low{kFar, kFar};
-    std::array<float, 2> high{-kFar, -kFar};
-    for (const auto& body : bodies) {
-        for (const auto& point : body.mesh->positions) {
-            const std::array<float, 2> at{Dot(point, right_), Dot(point, up_)};
-            for (std::size_t i = 0; i < at.size(); ++i) {
-                low[i] = std::min(low[i], at[i]);
-                high[i] = std::max(high[i], at[i]);
+    std::array<float, 3> low{kFar, kFar, kFar};
+    std::array<float, 3> high{-kFar, -kFar, -kFar};
+    const bool isFixed = zoom_ > 0.0F;
+    for (const auto* list : {&bodies, &marked}) {
+        for (const auto& body : *list) {
+            for (const auto& point : body.mesh->positions) {
+                const auto at = isFixed ? std::array{point.x, point.y, point.z} : std::array{Dot(point, right_), Dot(point, up_), 0.0F};
+                for (std::size_t i = 0; i < at.size(); ++i) {
+                    low[i] = std::min(low[i], at[i]);
+                    high[i] = std::max(high[i], at[i]);
+                }
             }
         }
+    }
+    if (isFixed) {
+        const Vec3f size{high[0] - low[0], high[1] - low[1], high[2] - low[2]};
+        scale_ = zoom_ * static_cast<float>(size_) * (1.0F - 2.0F * kMargin) / std::max(std::sqrt(Dot(size, size)), 1.0e-6F);
+        const float move = static_cast<float>(size_) / scale_;
+        middle_ = Vec3f{low[0] + high[0], low[1] + high[1], low[2] + high[2]} * 0.5F - right_ * (x_ * move) + up_ * (y_ * move);
+        return;
     }
     middle_ = right_ * ((low[0] + high[0]) * 0.5F) + up_ * ((low[1] + high[1]) * 0.5F);
     const float wide = std::max({high[0] - low[0], high[1] - low[1], 1.0e-6F});
@@ -103,7 +143,7 @@ void ShapePainter::Triangle(const render::Mesh& mesh, const std::array<std::uint
 void ShapePainter::Line(const Vec3f& from, const Vec3f& to) {
     const Vec3f a = Seen(from);
     const Vec3f way = Seen(to) - a;
-    const int steps = std::clamp(Whole(std::max(std::abs(way.x), std::abs(way.y))) + 1, 1, 4 * size_);
+    const int steps = std::clamp(Whole(std::max(std::abs(way.x), std::abs(way.y))) + 1, 1, 64 * size_);
     for (int i = 0; i <= steps; ++i) {
         const Vec3f at = a + way * (static_cast<float>(i) / static_cast<float>(steps));
         for (int dy = 0; dy < kFiner; ++dy) {

@@ -8,6 +8,7 @@
 #include "pdm_dialogs.hpp"
 #include "pdm_branches.hpp"
 #include "pdm_comments.hpp"
+#include "pdm_model_compare.hpp"
 #include "pdm_design_copy.hpp"
 #include "pdm_finder.hpp"
 #include "pdm_items.hpp"
@@ -1268,6 +1269,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::RollBack: return MayEdit() && one && !deleted && inState(State::InWork);
     case PdmCommand::ManufacturingList:
     case PdmCommand::PartsList: return one && !deleted && selected.front()->file.usesModels;
+    case PdmCommand::WhatChanged: return one && !deleted && PdmModelCompareDialog::Takes(selected.front()->file);
     case PdmCommand::Comments:
     case PdmCommand::WhereUsed: return one && !deleted;
     case PdmCommand::PartVersions:
@@ -1364,6 +1366,7 @@ void PdmPage::Do(PdmCommand command) {
     case PdmCommand::EditProperties: EditProperties(); break;
     case PdmCommand::Comments: ShowComments(Selected().front()->file); break;
     case PdmCommand::Waiting: ShowTasks(); break;
+    case PdmCommand::WhatChanged: PdmModelCompareDialog(session_, Selected().front()->file, this).exec(); break;
     case PdmCommand::Items: PdmItemsDialog(session_, MayEditSome(), this).exec(); break;
     case PdmCommand::ManufacturingList: PdmManufacturingDialog(session_, Selected().front()->file, MayEditSome(), this).exec(); break;
     case PdmCommand::Find:

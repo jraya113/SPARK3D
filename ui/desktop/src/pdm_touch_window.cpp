@@ -144,6 +144,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmItemsButton", tr("Items"), C::Items);
     item("pdmWhereUsedButton", tr("Where Used"), C::WhereUsed);
     item("pdmPartVersionsButton", tr("Part Versions"), C::PartVersions);
+    item("pdmWhatChangedButton", tr("What Changed"), C::WhatChanged);
     menu->addSeparator();
     item("pdmToReviewButton", tr("Send to Review"), C::ToReview);
     item("pdmToWorkButton", tr("Back to Work"), C::ToInWork);

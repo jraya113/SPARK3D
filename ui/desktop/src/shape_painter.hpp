@@ -24,14 +24,19 @@ public:
 
     /// `size` is in pixels, and `toEye` points from the bodies to the one who looks at them.
     ShapePainter(int size, const render::Vec3f& toEye);
-    [[nodiscard]] QImage Paint(const std::vector<PaintedBody>& bodies);
+    /// Bodies keep their size when `toEye` changes, `zoom` times larger than the picture has room for from all sides. `x` and
+    /// `y` move them right and down, as shares of the picture.
+    void FixSize(float zoom, float x, float y);
+    /// `marked` shows through the bodies in front of it.
+    [[nodiscard]] QImage Paint(const std::vector<PaintedBody>& bodies, const std::vector<PaintedBody>& marked = {});
 
 private:
     [[nodiscard]] std::size_t Count() const { return static_cast<std::size_t>(size_) * static_cast<std::size_t>(size_); }
     [[nodiscard]] std::size_t At(int x, int y) const { return static_cast<std::size_t>(y) * static_cast<std::size_t>(size_) + static_cast<std::size_t>(x); }
     /// X and Y in pixels from the upper left corner. Z grows towards the eye.
     [[nodiscard]] render::Vec3f Seen(const render::Vec3f& point) const;
-    void Frame(const std::vector<PaintedBody>& bodies);
+    void Frame(const std::vector<PaintedBody>& bodies, const std::vector<PaintedBody>& marked);
+    void Draw(const std::vector<PaintedBody>& bodies);
     void Triangle(const render::Mesh& mesh, const std::array<std::uint32_t, 3>& corners, const render::Vec3f& color);
     void Line(const render::Vec3f& from, const render::Vec3f& to);
 
@@ -44,6 +49,9 @@ private:
     render::Vec3f light_;
     render::Vec3f middle_;
     float scale_ = 1.0F;
+    float zoom_ = 0.0F; // 0 makes the bodies fill the picture.
+    float x_ = 0.0F;
+    float y_ = 0.0F;
 };
 
 } // namespace spark3d::ui::desktop
