@@ -42,6 +42,7 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"deleted", [&] { return json(vault.DeletedFiles()); }},
         {"details", [&] { return json(vault.Details(number("file"))); }},
         {"last-change", [&] { return json{{"id", vault.LastChange()}}; }},
+        {"changes", [&] { return json(vault.ChangesAfter(number("after"), package::WholeNumber(request, "count", 1000))); }},
         {"fetch-list", [&] { return json(vault.FetchList(files(), package::WholeNumber(request, "version", 0))); }},
         {"design", [&] { return json(vault.DesignOf(files())); }},
         {"parts-list", [&] { return json(vault.PartsList(number("file"), package::WholeNumber(request, "version", 0))); }},
@@ -185,7 +186,7 @@ int RulesFor(const Vault& vault, const std::string& command, const json& request
     if (command == "change-settings") {
         const auto next = request.value("settings", VaultSettings{});
         const auto now = vault.Settings();
-        const auto isNewer = [](const VaultSettings& settings) { return !settings.numberRules.empty() || !settings.stages.empty(); };
+        const auto isNewer = [](const VaultSettings& settings) { return !settings.numberRules.empty() || !settings.stages.empty() || !settings.maker.empty(); };
         if (isNewer(next) || isNewer(now)) {
             return kRules;
         }

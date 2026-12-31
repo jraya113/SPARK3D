@@ -813,6 +813,37 @@ TEST_F(ServerTest, AWebBrowserUsesTheVaultOnlyWhenItMay) {
     EXPECT_TRUE(starts(ask("POST /vault-api/folders", signedIn, "{}"), "403")) << "also for those who are signed in";
 }
 
+#ifdef SPARK3D_PYTHON
+TEST_F(ServerTest, TheSampleForBusinessSystemsWritesATable) {
+    auto ed = Join("Ed");
+    const fs::path file = Root("Ed") / "arm.stl";
+    Write(file, "an arm");
+    ed.files->Add(ed.files->PlanAdd({file}, {}), {}, false);
+    VaultClient admin(address);
+    static_cast<void>(admin.Connect());
+    admin.SignIn("Admin", "long password");
+    const QString table = folder.filePath(QStringLiteral("table.csv"));
+    const auto run = [&]() {
+        QProcess python;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("SPARK_VAULT_PASSWORD"), QStringLiteral("password of Vera"));
+        environment.insert(QStringLiteral("PYTHONDONTWRITEBYTECODE"), QStringLiteral("1"));
+        python.setProcessEnvironment(environment);
+        python.start(QStringLiteral(SPARK3D_PYTHON), {QStringLiteral(SPARK3D_VAULT_KIT "/released_parts.py"), QStringLiteral("--server"),
+                                                      QStringLiteral("127.0.0.1:%1").arg(address.port), QStringLiteral("--fingerprint"), address.fingerprint,
+                                                      QStringLiteral("--user"), QStringLiteral("Vera"), QStringLiteral("--table"), table});
+        EXPECT_TRUE(python.waitForFinished(60000)) << python.errorString().toStdString();
+        EXPECT_EQ(python.exitCode(), 0) << python.readAllStandardError().toStdString();
+        QFile written(table);
+        return written.open(QIODevice::ReadOnly) ? written.readAll().count('\n') : -1;
+    };
+    EXPECT_EQ(run(), 1) << "only the names of the columns";
+    admin.SetState({ed.At("arm.stl").id}, State::Released, {});
+    EXPECT_EQ(run(), 2);
+    EXPECT_EQ(run(), 1) << "nothing new";
+}
+#endif
+
 TEST_F(ServerTest, TwoPeopleWorkOnAnAssembly) {
     auto ed = Join("Ed");
     auto otto = Join("Otto");

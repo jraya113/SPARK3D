@@ -906,6 +906,7 @@ void PdmPage::Show(const Listing& listing) {
     title_->setText(Q(vault_.name));
     if (change_ != listing.change) {
         tasks_->Look();
+        releases_->Look(vault_.id); // This computer can make the files of what others release.
     }
     change_ = listing.change;
     folders_.Set(listing.folders, me_.role);
@@ -1453,6 +1454,10 @@ void PdmPage::OpenFromVault(Id file, const QString& path) {
           [this, path]() { host_.open(root_ + QLatin1Char('/') + path); });
 }
 
+void PdmPage::Ask(std::function<std::string(PdmSession::Access&)> work, std::function<void(const std::string&)> done, std::function<void(const QString&)> failed) {
+    session_.Run<std::string>({}, std::move(work), std::move(done), [failed = std::move(failed)](const Problem& problem) { failed(QString::fromUtf8(problem.what())); });
+}
+
 void PdmPage::DescribeShapes(const std::vector<std::string>& endings, std::function<std::string(const std::filesystem::path&)> describe,
                              std::function<bool(const std::string&)> isKnown, std::function<void(const std::vector<ShapeInfo>&)> done,
                              std::function<void(const QString&)> failed) {
@@ -1554,10 +1559,20 @@ void PdmPage::ShowViews(Id select) {
 }
 
 void PdmPage::ShowSettings() {
-    session_.Run<VaultSettings>(
-        tr("Reading the settings"), [](PdmSession::Access& access) { return access.client->Settings(); },
-        [this](const VaultSettings& settings) {
-            PdmVaultSettingsDialog dialog(settings, folders_.Choices(), !login_.drive, this);
+    using Read = std::pair<VaultSettings, std::vector<UserInfo>>;
+    session_.Run<Read>(
+        tr("Reading the settings"),
+        [hasServer = !login_.drive](PdmSession::Access& access) {
+            return Read{access.client->Settings(), hasServer ? access.client->Users() : std::vector<UserInfo>{{access.client->Me().name, Role::Administrator, true}}};
+        },
+        [this](const Read& read) {
+            PdmVaultChoices choices{folders_.Choices(), {}, !login_.drive};
+            for (const auto& user : read.second) {
+                if (user.active && user.role >= Role::Approver) {
+                    choices.makers << Q(user.name);
+                }
+            }
+            PdmVaultSettingsDialog dialog(read.first, std::move(choices), this);
             if (dialog.exec() == QDialog::Accepted) {
                 Send(tr("Saving the settings"), [wanted = dialog.Settings()](PdmSession::Access& access) { access.client->ChangeSettings(wanted); },
                      tr("Saved the settings of the vault."));

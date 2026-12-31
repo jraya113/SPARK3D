@@ -38,7 +38,8 @@ std::string Described(const VaultSettings& settings) {
         }
     }
     return text + ". Files at a release: " + (kinds.empty() ? "none" : kinds) + (settings.reviews.secondPerson ? ". A second person approves" : "") +
-           (settings.reviews.notesDone ? ". Comments are done before a release" : "") + (settings.browser ? ". Opens in web browsers" : "") + More(settings);
+           (settings.reviews.notesDone ? ". Comments are done before a release" : "") + (settings.browser ? ". Opens in web browsers" : "") +
+           (settings.maker.empty() ? "" : ". The computer of " + settings.maker + " makes the files of all releases") + More(settings);
 }
 
 /// The one with this pattern
@@ -78,8 +79,16 @@ VaultSettings Vault::Settings() const {
     return impl_->Settings();
 }
 
-void Vault::ChangeSettings(const User& by, const VaultSettings& settings) {
+void Vault::ChangeSettings(const User& by, const VaultSettings& wanted) {
     Need(by, Role::Administrator);
+    VaultSettings settings = wanted;
+    if (!settings.maker.empty() && !Users().empty()) { // Google Drive has no list of users.
+        const auto maker = FindUser(settings.maker);
+        if (!maker || HighestRole(*maker) < Role::Approver) {
+            throw VaultError("Only a user who may release files can make the files of all releases. " + settings.maker + " may not.");
+        }
+        settings.maker = maker->name;
+    }
     if (const auto problem = SettingsProblem(settings)) {
         throw VaultError(*problem);
     }

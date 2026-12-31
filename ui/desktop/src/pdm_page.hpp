@@ -108,6 +108,8 @@ public:
     [[nodiscard]] const std::string& UserName() const { return me_.name; }
     /// Runs the work and waits for it. Returns why it did not work, or nothing. The user is told.
     std::optional<QString> Wait(const QString& title, std::function<void(PdmSession::Access&)> work);
+    /// Asks the vault something in the background. `failed` gets why there is no answer.
+    void Ask(std::function<std::string(PdmSession::Access&)> work, std::function<void(const std::string&)> done, std::function<void(const QString&)> failed);
     /// Gets the selected file and its parts, and hands `use` the copy on this computer.
     void UseSelected(std::function<void(const QString& file)> use);
     /// Gets the file and its parts, and opens it.

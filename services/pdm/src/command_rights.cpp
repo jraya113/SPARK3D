@@ -173,6 +173,11 @@ private:
         } else if (command == "details") {
             Mask(answer.at("uses"));
             Mask(answer.at("usedIn"));
+        } else if (command == "changes") { // One without a file can name anything.
+            Remove(answer.at("changes"), [this](const json& item) {
+                const Id file = item.at("file").get<Id>();
+                return file != 0 ? IsHidden(file) : user_.role != Role::Administrator;
+            });
         } else if (command == "storage") {
             for (auto& problem : answer.at("problems")) {
                 problem["path"] = kHiddenPath; // Only administrators see all of them.

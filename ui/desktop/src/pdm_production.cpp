@@ -6,6 +6,7 @@
 #include "pdm_release_files.hpp"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -232,7 +233,7 @@ void PdmProductionDialog::MakeAgain() {
 // ---------------------------------------------------------------------------------------------
 // Settings
 
-PdmVaultSettingsDialog::PdmVaultSettingsDialog(const VaultSettings& settings, FolderChoices folders, bool hasServer, QWidget* parent)
+PdmVaultSettingsDialog::PdmVaultSettingsDialog(const VaultSettings& settings, PdmVaultChoices choices, QWidget* parent)
     : PdmDialog("pdmVaultSettingsDialog", tr("Vault Settings"), tr("Save"), parent), settings_(settings) {
     gives_ = new QCheckBox(tr("Give each new part and assembly a part number"), this);
     gives_->setObjectName(QStringLiteral("pdmGivesNumbers"));
@@ -262,16 +263,25 @@ PdmVaultSettingsDialog::PdmVaultSettingsDialog(const VaultSettings& settings, Fo
     pdf_ = kind("pdmReleasePdf", tr("PDF files of drawings"), settings.releases.pdf);
     dxf_ = kind("pdmReleaseDxf", tr("DXF files of drawings, one for each sheet"), settings.releases.dxf);
     step_ = kind("pdmReleaseStep", tr("STEP files of parts and assemblies"), settings.releases.step);
+    maker_ = new QComboBox(this);
+    maker_->setObjectName(QStringLiteral("pdmMaker"));
+    maker_->setEditable(true); // A vault in Google Drive has no list of users.
+    maker_->addItem(tr("The one that releases"));
+    maker_->addItems(choices.makers);
+    if (!settings.maker.empty()) {
+        maker_->setCurrentText(Q(settings.maker));
+    }
+    form_->addRow(tr("Whose computer makes them"), maker_);
     form_->addRow(new QLabel(tr("Before a release:"), this));
     secondPerson_ = kind("pdmSecondPerson", tr("Someone else approves, never the person who made the change"), settings.reviews.secondPerson);
     notesDone_ = kind("pdmNotesDone", tr("All comments on the files are marked as done"), settings.reviews.notesDone);
-    browser_ = kind("pdmBrowser", tr("Users may open the vault in a web browser"), settings.browser);
-    browser_->setVisible(hasServer); // Google Drive has no server that could answer.
     auto* more = new QPushButton(tr("More Patterns and States..."), this);
     more->setObjectName(QStringLiteral("pdmMoreRules"));
     more->setAutoDefault(false);
     form_->addRow(more);
-    connect(more, &QPushButton::clicked, this, [this, folders = std::move(folders)]() {
+    browser_ = kind("pdmBrowser", tr("Users may open the vault in a web browser"), settings.browser);
+    browser_->setVisible(choices.hasServer); // Google Drive has no server that could answer.
+    connect(more, &QPushButton::clicked, this, [this, folders = std::move(choices.folders)]() {
         PdmVaultRulesDialog dialog(Settings(), folders, this);
         if (dialog.exec() == QDialog::Accepted) {
             settings_ = dialog.Settings();
@@ -299,6 +309,8 @@ VaultSettings PdmVaultSettingsDialog::Settings() const {
     settings.releases = {pdf_->isChecked(), dxf_->isChecked(), step_->isChecked()};
     settings.reviews = {secondPerson_->isChecked(), notesDone_->isChecked()};
     settings.browser = browser_->isChecked();
+    const QString maker = maker_->currentText().simplified();
+    settings.maker = maker == maker_->itemText(0) ? std::string() : maker.toStdString();
     return settings;
 }
 

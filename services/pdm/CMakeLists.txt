@@ -81,6 +81,7 @@ add_library(spark3d_pdm_vault STATIC
     src/vault_archive.cpp
     src/vault_audit.cpp
     src/vault_branches.cpp
+    src/vault_changes.cpp
     src/vault_impl.cpp
     src/vault_impl.hpp
     src/vault_names.cpp

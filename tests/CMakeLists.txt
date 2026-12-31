@@ -1046,6 +1046,7 @@ if(TARGET spark3d::ui_desktop)
     endif()
     if(TARGET spark3d::pdm)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_find_tests.cpp desktop_pdm_items_tests.cpp desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_reviews_tests.cpp desktop_pdm_rules_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
+                $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_pdm_assistant_tests.cpp>
             $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_team_tests.cpp>)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm)
         target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
@@ -1345,6 +1346,9 @@ if(TARGET spark3d::pdm)
     target_include_directories(spark3d_pdm_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src) # The tests let time pass.
     add_dependencies(spark3d_pdm_tests spark3d_pdm_server)
     target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PDM_SERVER="$<TARGET_FILE:spark3d_pdm_server>")
+    if(Python3_Interpreter_FOUND)
+        target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PYTHON="${Python3_EXECUTABLE}" SPARK3D_VAULT_KIT="${PROJECT_SOURCE_DIR}/addon-kit/vault")
+    endif()
     gtest_discover_tests(spark3d_pdm_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_drive_vault_tests drive_vault_tests.cpp google_stand_in.hpp pdm_find_tests.cpp pdm_names_tests.cpp pdm_production_tests.cpp pdm_items_tests.cpp pdm_reviews_tests.cpp pdm_rights_tests.cpp shared_vault.hpp)

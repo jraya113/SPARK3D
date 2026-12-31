@@ -108,6 +108,24 @@ protected:
 
 using Roles = std::map<std::string, int>;
 
+TEST_F(FolderRightsTest, AProgramFollowsTheChangesThatItMaySee) {
+    admin->SetRightsOfFolder(secret, {{"", kNoAccess}});
+    const auto first = admin->ChangesAfter(0, 2);
+    ASSERT_EQ(first.changes.size(), 2U);
+    EXPECT_EQ(first.last, first.changes[1].id);
+    EXPECT_GT(admin->ChangesAfter(first.last, 1).last, first.last);
+
+    const auto all = admin->ChangesAfter(0, 1000);
+    const auto some = vera->ChangesAfter(0, 1000);
+    EXPECT_EQ(some.last, all.last) << "so that it goes on after the hidden ones";
+    EXPECT_EQ(all.last, admin->LastChange());
+    EXPECT_LT(some.changes.size(), all.changes.size());
+    for (const auto& change : some.changes) {
+        EXPECT_TRUE(change.path.starts_with("Open/")) << change.path << change.action;
+    }
+    EXPECT_TRUE(vera->ChangesAfter(some.last, 1000).changes.empty());
+}
+
 TEST_F(FolderRightsTest, TheNearestFolderCounts) {
     EXPECT_EQ(RolesIn(*ed), (Roles{{"Open", kAsElsewhere}, {"Secret", kAsElsewhere}, {"Inside", kAsElsewhere}})) << "nothing is set";
     admin->SetRightsOfFolder(secret, {{"", kNoAccess}, {"ed", kViewer}});

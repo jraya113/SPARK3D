@@ -558,6 +558,8 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_paths.hpp
         src/assistant_selection.cpp
         src/assistant_selection.hpp
+        $<$<TARGET_EXISTS:spark3d::ui_vault_windows>:src/assistant_vault.cpp>
+        $<$<TARGET_EXISTS:spark3d::ui_vault_windows>:src/assistant_vault.hpp>
         src/assistant_window.cpp
     )
     if(TARGET spark3d::plugins)

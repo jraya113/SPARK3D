@@ -257,6 +257,7 @@ std::vector<FileInfo> VaultClient::CheckedOutFiles() { return As<std::vector<Fil
 std::vector<FileInfo> VaultClient::DeletedFiles() { return As<std::vector<FileInfo>>(Call("deleted", json::object())); }
 FileDetails VaultClient::Details(Id file) { return As<FileDetails>(Call("details", {{"file", file}})); }
 Id VaultClient::LastChange() { return Field<Id>(Call("last-change", json::object()), "id"); }
+VaultChanges VaultClient::ChangesAfter(Id change, int count) { return As<VaultChanges>(Call("changes", {{"after", change}, {"count", count}})); }
 Design VaultClient::DesignOf(const std::vector<Id>& files) {
     return As<Design>(Call("design", {{"files", files}}));
 }

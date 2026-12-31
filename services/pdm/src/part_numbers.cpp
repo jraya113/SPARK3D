@@ -12,6 +12,7 @@ namespace {
 constexpr char kDigit = '#';
 constexpr std::size_t kMostDigits = 12;
 constexpr std::size_t kMostRules = 50; // For numbers, and states
+constexpr std::size_t kLongestUser = 400; // Bytes
 
 struct Pattern {
     std::string before;
@@ -77,6 +78,9 @@ std::optional<std::string> PatternProblem(const std::string& pattern) {
 std::optional<std::string> SettingsProblem(const VaultSettings& settings) {
     if (settings.numberRules.size() > kMostRules || settings.stages.size() > kMostRules) {
         return "These are too many patterns or states.";
+    }
+    if (settings.maker.size() > kLongestUser) {
+        return "This name is too long.";
     }
     if (const auto problem = ProblemWith(settings.numbers)) {
         return problem;

@@ -88,6 +88,7 @@ public:
     std::vector<FileInfo> DeletedFiles();
     FileDetails Details(Id file);
     Id LastChange();
+    VaultChanges ChangesAfter(Id change, int count);
     std::vector<FetchItem> FetchList(const std::vector<Id>& files, int version = 0);
     /// The files that these use at all levels, and the drawings and presentations of all of them.
     Design DesignOf(const std::vector<Id>& files);

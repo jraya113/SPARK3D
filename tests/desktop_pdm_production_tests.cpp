@@ -196,6 +196,27 @@ TEST_F(DesktopPdmProductionTest, FilesThatAreMissingAreMadeAfterConnecting) {
     EXPECT_EQ(vault->Details(id).releases.size(), 1U);
 }
 
+TEST_F(DesktopPdmProductionTest, OneComputerMakesTheFilesOfAll) {
+    vault->AddUser({"ada", pdm::Role::Administrator}, {"cleo", pdm::Role::Approver}, "battery staple");
+    Connect();
+    AddPart(QStringLiteral("bracket"), false);
+    Next<QDialog>([](QDialog& dialog) {
+        auto* maker = dialog.findChild<QComboBox*>(QStringLiteral("pdmMaker"));
+        ASSERT_NE(maker, nullptr);
+        EXPECT_EQ(maker->count(), 3) << "nobody, ada and cleo, but not ben";
+        maker->setCurrentText(QStringLiteral("ada"));
+        dialog.accept();
+    });
+    Click("pdmVaultSettingsButton");
+    Settle();
+    EXPECT_EQ(vault->Settings().maker, "ada") << Error();
+    const auto id = FileAt("bracket.SPARK").id;
+    vault->SetState({"cleo", pdm::Role::Approver}, {id}, pdm::State::Released, {}); // On another computer
+    ASSERT_TRUE(QTest::qWaitFor([&]() { return !vault->Details(id).releases.empty(); }, 60000)) << "without a click here";
+    EXPECT_EQ(vault->Details(id).releases[0].author, "ada");
+    SettleFiles();
+}
+
 TEST_F(DesktopPdmProductionTest, ADrawingGivesAPdfFileAndADxfFileForEachSheet) {
     AddBox(60, 40, 20);
     namespace drawing = spark3d::drawing;

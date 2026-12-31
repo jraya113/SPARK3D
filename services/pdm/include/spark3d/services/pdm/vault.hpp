@@ -24,7 +24,8 @@ namespace spark3d::services::pdm {
 /// 6: A file that others use can get another name or folder.
 /// 7: Versions have comments, and the settings have rules for reviews.
 /// 8: Part numbers have records, and lists for the workshop differ from the designs.
-/// 9: Folders can be archived, files have states with names of the vault, and there are several patterns for part numbers.
+/// 9: Folders can be archived, files have states with names of the vault, there are several patterns for part numbers, and one
+///    computer can make the files of all releases.
 inline constexpr int kRules = 9;
 
 class FolderRoles;
@@ -102,6 +103,8 @@ public:
     [[nodiscard]] std::vector<FileInfo> FilesAt(const std::vector<std::string>& paths) const;
     /// The number of the last change, so that others can see that something is new.
     [[nodiscard]] Id LastChange() const;
+    /// The next ones after this number, for programs that follow the vault.
+    [[nodiscard]] VaultChanges ChangesAfter(Id change, int count) const;
     /// Everything that is needed to open these files. The latest version of each, with the versions of the parts that it
     /// follows, or the fixed ones when it is released. With `version`, that version of the only file, with its parts as they
     /// were then. A folder holds one version of a file, so the one that is used closest to the top wins.

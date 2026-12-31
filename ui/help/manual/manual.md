@@ -2917,6 +2917,7 @@ The assistant can also finish the job, for example "Save the plate, make an A3 d
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it, and it cannot write files.
 - While the connection is on, the status bar at the bottom shows the name of the AI program and whether it is working. **Stop** ends what it is doing, such as a script that runs too long. After that it can look at the part but change nothing, until you click **Continue**. What was finished before stays, and **Undo** takes it back.
 - Select a face, an edge or a body and say "this face" or "the edges that I selected". The assistant can ask SPARK3D what you mean.
+- While you are connected to a [vault](#pdm), you can ask about it: "Which brackets are in review?", "What does the pump cost, and which parts have no supplier?" or "Open the shaft from the vault". The assistant sees what you may see. It can also write a comment there, but it never checks in, approves or releases anything.
 - The assistant has to wait while you have a sketch, a command or a window open.
 - Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when SPARK3D starts, unless **Turn on when SPARK3D starts** is set.
 - If another program uses the port, choose another number.
@@ -7029,6 +7030,14 @@ Checking files in and out, settings and users need SPARK3D or Spark Vault. The P
 
 Click **Sign Out** on a computer that others use. Closing the tab signs you out too.
 
+### Connect a business system {#pdm-business}
+
+A program for purchasing, stock or planning (ERP) can read the vault: released files, parts lists, suppliers, costs, and the PDF, DXF and STEP files. It can also store suppliers and costs in the [items](#pdmItemsButton) of the vault. This needs a Spark Vault server.
+
+The folder `addon-kit/vault` beside SPARK3D has a description of all commands for the person who writes the connection, a file for Python, and a sample that writes a table of what was released since the last time.
+
+Give the program a user name of its own under [Users](#pdmUsersButton), so that you see what it did and can turn it off. Such a program needs no web page and no change in your router.
+
 ### Keep the server running {#pdm-keep-running}
 
 A vault for you alone needs nothing: its server starts by itself, and stops when it was not used for 10 minutes.
@@ -7179,6 +7188,7 @@ Sets what holds for everyone in the vault.
 
 - **Give each new part and assembly a part number** turns on numbers that the vault counts itself. In the pattern, each `#` stands for a digit: `P-#####` makes P-00001, P-00002 and so on. **Next number** is where it goes on. A new file gets its number when you add it or check it in, also for the parts inside it. A part that has a number keeps it, and no number is given twice.
 - **Files that each release makes** chooses the [files for production](#pdmProductionButton).
+- **Whose computer makes them** can name one user in place of the person who releases. Sign in with that name on a computer of its own and leave SPARK3D or Spark Vault open there. It makes the files of all releases a short time after each one. The user needs the right to release files. If the name can no longer sign in, each computer makes the files of its own releases again.
 - **Someone else approves** stops people from approving their own work. Nobody can approve a file whose latest version they made, or a [change order](#pdmOrdersButton) that they started or sent to review. This needs at least two people who may release files. In a Google Drive vault, it goes by the name that each person signs in with.
 - **All comments on the files are marked as done** refuses a release while a [comment](#pdmCommentsButton) is open.
 - **Users may open the vault in a web browser** turns on the [pages of the vault](#pdm-browser). It is only there with a Spark Vault server.

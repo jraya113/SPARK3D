@@ -9,6 +9,7 @@
 #include <vector>
 
 class QCheckBox;
+class QComboBox;
 class QSpinBox;
 class QTemporaryDir;
 
@@ -49,9 +50,16 @@ private:
 };
 
 /// What an administrator sets for everyone: part numbers, the files that a release makes, and the rules for reviews.
+/// What the window needs to know about the vault besides its settings.
+struct PdmVaultChoices {
+    FolderChoices folders;
+    QStringList makers; // Users who may release
+    bool hasServer = true;
+};
+
 class PdmVaultSettingsDialog final : public PdmDialog {
 public:
-    PdmVaultSettingsDialog(const services::pdm::VaultSettings& settings, FolderChoices folders, bool hasServer, QWidget* parent);
+    PdmVaultSettingsDialog(const services::pdm::VaultSettings& settings, PdmVaultChoices choices, QWidget* parent);
     [[nodiscard]] services::pdm::VaultSettings Settings() const;
 
 private:
@@ -67,6 +75,7 @@ private:
     QCheckBox* pdf_ = nullptr;
     QCheckBox* dxf_ = nullptr;
     QCheckBox* step_ = nullptr;
+    QComboBox* maker_ = nullptr;
     QCheckBox* secondPerson_ = nullptr;
     QCheckBox* notesDone_ = nullptr;
     QCheckBox* browser_ = nullptr;

@@ -192,6 +192,21 @@ struct Event {
     std::string detail;
 };
 
+/// Something that happened in the vault.
+struct VaultChange {
+    Id id = 0;
+    Id file = 0;      // 0 when it is about something else, such as a folder
+    std::string path; // Where the file is now
+    std::int64_t time = 0;
+    std::string user;
+    std::string action;
+    std::string detail;
+};
+struct VaultChanges {
+    Id last = 0; // Where to go on the next time
+    std::vector<VaultChange> changes; // Oldest first
+};
+
 struct FileDetails {
     FileInfo file;
     std::vector<VersionInfo> versions; // Newest first
