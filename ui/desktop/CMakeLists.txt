@@ -25,6 +25,8 @@ add_library(spark3d_ui_widgets STATIC
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
     src/settings.hpp
+    src/shape_painter.cpp
+    src/shape_painter.hpp
     src/text_outlines.cpp
     src/text_outlines.hpp
     src/theme.cpp
