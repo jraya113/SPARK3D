@@ -219,6 +219,13 @@ struct Commit {
     std::string computer;
 };
 
+/// A model names its parts by their files. When one of them, or the model itself, got another name or folder since, the
+/// contents still say `name`, and the part is at `path` in the vault now.
+struct OldLink {
+    std::string name; // Relative to the folder of the model, with "/"
+    std::string path;
+};
+
 /// One file to fetch, so that a model can be opened.
 struct FetchItem {
     Id file = 0;
@@ -226,6 +233,7 @@ struct FetchItem {
     int version = 0;
     std::string content;
     std::int64_t size = 0;
+    std::vector<OldLink> links{}; // Those that have to be corrected in the copy
 };
 
 /// What someone wrote about a shared view in the web browser. Anyone with the link can, under any name.

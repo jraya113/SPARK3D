@@ -2,6 +2,7 @@
 
 #include "part_counts.hpp"
 #include "workspace_files.hpp"
+#include "workspace_hold.hpp"
 #include "workspace_numbers.hpp"
 
 #include "spark3d/package/documents.hpp"
@@ -15,7 +16,6 @@
 #include <QFile>
 #include <QElapsedTimer>
 #include <QFileInfo>
-#include <QLockFile>
 #include <QTemporaryDir>
 
 #include <nlohmann/json.hpp>
@@ -33,8 +33,6 @@ using namespace files;
 namespace {
 
 constexpr const char* kIndexFile = ".spark3d-pdm.json";
-constexpr const char* kLockFile = ".spark3d-pdm.lock";
-constexpr int kWaitForOthers = 5000; // Milliseconds
 constexpr int kPaintFor = 20000;     // Milliseconds. The pictures of the other files are made when a list shows them.
 
 /// A text of the JSON object, or nothing.
@@ -47,50 +45,6 @@ std::string TextIn(const json& object, const char* name) {
 }
 
 } // namespace
-
-class Workspace::Hold {
-public:
-    /// Throws VaultError when another program does not finish soon.
-    explicit Hold(Workspace& files) : files_(files), lock_(LockOf(files)) {
-        if (!Try(kWaitForOthers)) {
-            throw VaultError(lock_.error() == QLockFile::LockFailedError
-                                 ? "Another program is working with the files in " + Utf8(files.root_) + ". Try again when it has finished."
-                                 : "The folder " + Utf8(files.root_) + " cannot be written.");
-        }
-    }
-    /// Holds nothing when another program is at work.
-    struct IfFree {};
-    Hold(Workspace& files, IfFree) : files_(files), lock_(LockOf(files)) { static_cast<void>(Try(0)); }
-    ~Hold() {
-        if (holds_) {
-            --files_.held_;
-        }
-    }
-    Hold(const Hold&) = delete;
-    Hold& operator=(const Hold&) = delete;
-
-    [[nodiscard]] explicit operator bool() const noexcept { return holds_; }
-
-private:
-    static QString LockOf(const Workspace& files) { return Name(files.root_ / kLockFile); }
-
-    bool Try(int wait) {
-        if (files_.held_ == 0) {
-            lock_.setStaleLockTime(0); // A long download is no crash. Qt still sees when the other program is gone.
-            if (!lock_.tryLock(wait)) {
-                return false;
-            }
-            files_.Load();
-        }
-        ++files_.held_;
-        holds_ = true;
-        return true;
-    }
-
-    Workspace& files_;
-    QLockFile lock_;
-    bool holds_ = false;
-};
 
 Workspace::Workspace(VaultClient& client, const VaultClient::About& vault, const fs::path& root, std::string computer)
     : client_(client), vault_(vault), root_(root), computer_(std::move(computer)) {
@@ -196,7 +150,7 @@ fs::path Workspace::PathOf(const std::string& vaultPath) const {
     for (const auto& part : PathParts(vaultPath)) { // Also checks what the server sent
         path /= FromUtf8(part);
     }
-    if (const std::string key = KeyOf(vaultPath); key == kIndexFile || key == kLockFile) {
+    if (const std::string key = KeyOf(vaultPath); key == kIndexFile || key == Hold::kLockFile) {
         throw VaultError("The name " + key + " is used by SPARK3D itself.");
     }
     return path;
@@ -209,10 +163,13 @@ fs::path Workspace::CopyTo(const FetchItem& item, const fs::path& folder) {
     MakeFolder(target.parent_path());
     const auto entry = entries_.find(item.file);
     std::error_code failed;
-    if (ContentOf(here, entry == entries_.end() ? nullptr : &entry->second) != item.content || !fs::copy_file(here, target, failed)) {
+    if (!item.links.empty() || ContentOf(here, entry == entries_.end() ? nullptr : &entry->second) != item.content || !fs::copy_file(here, target, failed)) {
         client_.Download(item.content, target);
     } else {
         SetWritable(target, true); // Windows does not delete a read-only file.
+    }
+    if (!item.links.empty()) {
+        CorrectLinks(target, item);
     }
     return target;
 }
@@ -314,6 +271,7 @@ void Workspace::Fetch(const FetchItem& item, bool replace, Fetched& result) {
     const std::string here = ContentOf(target, entry);
     if (here == item.content) {
         Track(item.file, item.path, item.version, item.content, checkedOut);
+        CorrectCopy(item, result);
         return;
     }
     if (!here.empty()) {
@@ -333,6 +291,7 @@ void Workspace::Fetch(const FetchItem& item, bool replace, Fetched& result) {
     Replace(partial, target);
     Track(item.file, item.path, item.version, item.content, checkedOut);
     result.changed.push_back(target);
+    CorrectCopy(item, result);
 }
 
 Workspace::Fetched Workspace::Get(const std::vector<Id>& files, int version, bool replace) {
@@ -363,12 +322,14 @@ Workspace::Fetched Workspace::Take(const std::vector<Id>& files, int version, bo
                              "Save your changes under another name first.");
         }
     }
+    NeedNoOpenUsers(list);
     int number = 0;
     try {
         for (const auto& item : list) {
             Report(item.path, ++number, static_cast<int>(list.size()));
             Fetch(item, replace, result);
         }
+        FollowMoves(result);
     } catch (const VaultError&) {
         Save(); // What has arrived is there.
         throw;
@@ -639,6 +600,7 @@ std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const 
             if (known.contains(KeyOf(use)) || listed.contains(KeyOf(use))) {
                 continue;
             }
+            NeedSamePlace(commit.items[i].path, use);
             if (!fs::exists(path, failed)) {
                 throw VaultError(commit.items[i].path + " uses " + use + ", which is neither in the vault nor on this computer.");
             }

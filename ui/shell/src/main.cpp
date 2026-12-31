@@ -3,6 +3,7 @@
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 #include "spark3d/ui/shell/startup_options.hpp"
+#include "running_window.hpp"
 
 #ifdef SPARK3D_HAS_PHONE
 #include "spark3d/ui/phone/phone_model.hpp"
@@ -174,6 +175,9 @@ int main(int argc, char* argv[]) {
     QString startFile;
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     startFile = spark3d::ui::shell::FileToOpen(QCoreApplication::arguments());
+    if (!selfTest) {
+        spark3d::ui::shell::TakeFilesFromVault(window);
+    }
     if (!startFile.isEmpty()) {
         // After the window is on screen, so that a message about the file has something to sit on.
         QTimer::singleShot(0, &window, [&window, startFile]() { window.OpenUrl(QUrl::fromLocalFile(startFile)); });

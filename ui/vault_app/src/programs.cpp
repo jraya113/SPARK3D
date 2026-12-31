@@ -3,6 +3,7 @@
 #include "own_files.hpp"
 #include "settings.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/ui/desktop/open_handover.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -130,6 +131,9 @@ QString ProgramInCommand(const QString& command) {
 }
 
 bool StartProgram(const QString& program, const QString& file) {
+    if (desktop::OpenInRunning(program, file)) {
+        return true;
+    }
     return QProcess::startDetached(program, {QDir::toNativeSeparators(file)}, QFileInfo(program).absolutePath());
 }
 

@@ -88,6 +88,7 @@ void Vault::Impl::CopyFacts(Id from, Id to, const std::map<Id, Id>& instead) {
         const Id part = other == instead.end() ? target : other->second;
         db.Run("INSERT INTO links SELECT ?, id, version FROM files WHERE id = ?", to, part);
         db.Run("INSERT INTO link_counts SELECT ?, ?, quantity FROM link_counts WHERE version = ? AND target = ?", to, part, from, target);
+        db.Run("INSERT INTO link_names SELECT ?, ?, name FROM link_names WHERE version = ? AND target = ?", to, part, from, target);
     }
 }
 

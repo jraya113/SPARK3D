@@ -2,6 +2,7 @@
 
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
+#include "spark3d/services/pdm/design_copy.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
@@ -85,6 +86,8 @@ public:
     FileDetails Details(Id file);
     Id LastChange();
     std::vector<FetchItem> FetchList(const std::vector<Id>& files, int version = 0);
+    /// The files that these use at all levels, and the drawings and presentations of all of them.
+    Design DesignOf(const std::vector<Id>& files);
     Structure PartsList(Id file, int version = 0);
     Structure WhereUsed(Id file);
     void StoreCounts(const std::vector<PartCounts>& counts);

@@ -420,6 +420,26 @@ bool RaiseRevisions(Container& container) {
     return true;
 }
 
+std::vector<std::string> UnchangedIn(const Container& container) {
+    std::vector<std::string> out;
+    Items items = ItemsOf(container);
+    for (const auto& inside : items.Places()) {
+        if (const auto& released = items.ReleasedOf(inside); released && released->content == items.ContentOf(inside)) {
+            out.push_back(inside);
+        }
+    }
+    return out;
+}
+
+bool KeepUnchanged(Container& container, const std::vector<std::string>& documents) {
+    Items items = ItemsOf(container);
+    return std::ranges::all_of(documents, [&](const std::string& inside) {
+        Released released = items.ReleasedOf(inside).value();
+        released.content = items.ContentOf(inside);
+        return container.SetEntry(inside, EntryOf(released));
+    });
+}
+
 std::string Release(const std::filesystem::path& address, const std::string& revision) {
     const auto place = PlaceOf(address);
     std::string problem;

@@ -55,9 +55,9 @@ VaultWindow::VaultWindow(Starter start) : start_(std::move(start)) {
     error_->setTextFormat(Qt::PlainText);
     error_->setWordWrap(true);
     error_->hide();
-    column->addWidget(error_);
     page_ = new desktop::PdmPage(HostWithoutDocument([this](const QString& file) { Open(file); }), center);
     column->addWidget(page_, 1);
+    column->addWidget(error_); // Below the page, so that no row of the list moves under the mouse
     setCentralWidget(center);
     statusBar()->setSizeGripEnabled(false);
     errorTime_ = new QTimer(this);

@@ -125,6 +125,10 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
         });
         actions_.emplace_back(action, run);
     };
+    item("pdmFindButton", tr("Find"), C::Find);
+    item("pdmSameShapeButton", tr("Same Shape"), C::SameShape);
+    item("pdmEditPropertiesButton", tr("Edit Properties"), C::EditProperties);
+    menu->addSeparator();
     item("pdmNewFolderButton", tr("New Folder"), C::NewFolder);
 #ifndef Q_OS_ANDROID // Its files have no folders that an assembly could find its parts in.
     item("pdmAddFilesButton", tr("Add Files"), C::AddFiles);
@@ -148,6 +152,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmProductionButton", tr("Production Files"), C::ProductionFiles);
     item("pdmBranchesButton", tr("Branches"), C::Branches);
     menu->addSeparator();
+    item("pdmCopyDesignButton", tr("Copy Design"), C::CopyDesign);
     item("pdmRenameButton", tr("Rename"), C::Rename);
     item("pdmMoveButton", tr("Move"), C::Move);
     item("pdmDeleteButton", tr("Delete"), C::Delete);
@@ -191,7 +196,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
 
 void PdmTouchWindow::Open() {
     if (page_.parentWidget() != this) {
-        column_->addWidget(&page_, 1); // Also makes it a child of this window
+        column_->insertWidget(column_->indexOf(message_), &page_, 1); // Above the message, so that no row of the list moves under the finger
         page_.UseByTouch(kRow);
         page_.show();
     }

@@ -4,6 +4,8 @@ qt_add_executable(spark3d_app
     include/spark3d/ui/shell/spark_shell_window.hpp
     src/spark_shell_window.cpp
     src/main.cpp
+    src/running_window.cpp
+    src/running_window.hpp
 )
 
 set_target_properties(spark3d_app PROPERTIES

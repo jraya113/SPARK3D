@@ -85,9 +85,17 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
                                                    Tr("Lists every assembly that a file ends up in, at all levels")),
                                               item("pdmPartVersionsButton", Tr("Part Versions"), "pdm-part-versions", C::PartVersions,
                                                    Tr("Sets which version of each part an assembly takes"))});
+    auto* find = MakeSmallButtons(parent, {item("pdmFindButton", Tr("Find"), "pdm-find", C::Find,
+                                              Tr("Looks for files in the whole vault by type, state, person and properties, and saves searches")),
+                                         item("pdmSameShapeButton", Tr("Same Shape"), "pdm-same-shape", C::SameShape,
+                                              Tr("Finds parts of the same shape, or all parts that are in the vault more than once")),
+                                         item("pdmEditPropertiesButton", Tr("Edit Properties"), "pdm-edit-properties", C::EditProperties,
+                                              Tr("Changes the properties of many files at once"))});
     auto* names = MakeSmallButtons(parent, {item("pdmRenameButton", Tr("Rename"), "pdm-rename", C::Rename, Tr("Renames a file or folder of the vault")),
                                           item("pdmMoveButton", Tr("Move"), "pdm-move", C::Move, Tr("Moves a file to another folder of the vault")),
                                           item("pdmRefreshButton", Tr("Refresh"), "pdm-refresh", C::Refresh, Tr("Reads the vault again"))});
+    auto* copy = large("pdmCopyDesignButton", Tr("Copy\nDesign"), "pdm-copy-design", C::CopyDesign,
+                       Tr("Makes a new design from an assembly, with its parts and drawings"));
     auto* removal = MakeSmallButtons(parent, {item("pdmDeleteButton", Tr("Delete"), "pdm-delete", C::Delete, Tr("Deletes files or an empty folder from the vault")),
                                             item("pdmRestoreButton", Tr("Restore"), "pdm-restore", C::Restore, Tr("Brings a deleted file back")),
                                             item("pdmRollBackButton", Tr("Roll Back"), "pdm-roll-back", C::RollBack,
@@ -104,7 +112,8 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
                       {Tr("Use"), Only({open, programs, place, structure})},
                       {Tr("Release"), {release, revision, states, orders, production}},
                       {Tr("Share"), Only({share, views})},
-                      {Tr("Manage"), {names, removal, settings}}},
+                      {Tr("Find"), {find}},
+                      {Tr("Manage"), {copy, names, removal, settings}}},
                      {}};
     for (const auto& [name, command] : commands) {
         ribbon.buttons.emplace_back(FindButton(ribbon.groups, name), command);

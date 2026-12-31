@@ -42,7 +42,8 @@ public:
     void SetVault(QObject* vault, const QUrl& page);
 
     /// Android's back button. Goes back one step, or closes the window when there is none left. False while a
-    /// file is opening: the app may go into the background then, and the file opens there.
+    /// file is opening: the app may go into the background then, and the file opens there. Also false after it closed a
+    /// file that another app opened with this one, because the user came from that app.
     [[nodiscard]] bool GoBack();
 
 public slots:
@@ -64,6 +65,7 @@ private:
     QQuickWidget* view_ = nullptr;
     tablet::TabletBridge* bridge_ = nullptr;
     PhoneModel* model_ = nullptr;
+    bool isForOtherApp_ = false; // The file on show, or the one that is opening
     tablet::QuickVtkViewport* viewport_ = nullptr;
 };
 

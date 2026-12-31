@@ -14,5 +14,7 @@ namespace spark3d::services::pdm {
 
 /// The path of a file that `model` names, both in the vault. Nothing when it lies outside.
 [[nodiscard]] std::optional<std::string> PathFrom(const std::string& model, const std::string& use);
+/// The other way: how `model` names the file at `path`, both in the vault.
+[[nodiscard]] std::string LinkFrom(const std::string& model, const std::string& path);
 
 } // namespace spark3d::services::pdm

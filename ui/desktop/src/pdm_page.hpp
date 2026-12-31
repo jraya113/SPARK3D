@@ -8,6 +8,7 @@
 #include <QWidget>
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <set>
 #include <vector>
@@ -22,8 +23,10 @@ class QToolButton;
 
 namespace spark3d::ui::desktop {
 
+class PdmFinder;
 class PdmListPictures;
 class PdmReleaseFiles;
+class TypedText;
 
 enum class PdmCommand {
     Connect, Users, ServerInfo,
@@ -35,7 +38,8 @@ enum class PdmCommand {
     PartsList, WhereUsed, PartVersions,
     Storage, VaultSettings,
     Orders, ProductionFiles,
-    Branches
+    Branches, CopyDesign,
+    Find, SameShape, EditProperties
 };
 
 /// What the page needs from the window around it.
@@ -65,6 +69,7 @@ class PdmPage final : public QWidget {
 
 public:
     PdmPage(PdmHost host, QWidget* parent);
+    ~PdmPage() override;
 
     void Do(PdmCommand command);
     [[nodiscard]] bool Can(PdmCommand command) const;
@@ -125,7 +130,7 @@ signals:
 private:
     using Id = services::pdm::Id;
     using Problem = services::pdm::VaultError;
-    enum class View { Folder, Search, CheckedOut, Deleted };
+    enum class View { Folder, Search, Found, CheckedOut, Deleted };
     struct Row {
         services::pdm::FileInfo file;
         services::pdm::LocalState here = services::pdm::LocalState::Missing;
@@ -190,6 +195,10 @@ private:
     void PickVersion(bool rollBack);
     void Rename();
     void Move();
+    void CopyDesign();
+    void EditProperties();
+    void ShowFound();
+    void GoTo(Id folder);
     void Delete();
     /// Asks for a comment. Nothing when the user changed their mind.
     [[nodiscard]] std::optional<QString> AskComment(const QString& title, const QString& text);
@@ -222,11 +231,13 @@ private:
     PdmPreview* preview_ = nullptr;
     PdmListPictures* pictures_ = nullptr;
     PdmReleaseFiles* releases_ = nullptr;
+    std::unique_ptr<PdmFinder> finder_;
 
     QPointer<QDialog> code_; // While the user signs in at Google with a code
     QTimer* timer_ = nullptr;
     QLabel* title_ = nullptr;
     QLineEdit* search_ = nullptr;
+    TypedText* typed_ = nullptr; // What is in it, with the word that is still being typed
     QToolButton* showsPictures_ = nullptr;
     QLabel* welcome_ = nullptr;
     QWidget* content_ = nullptr;

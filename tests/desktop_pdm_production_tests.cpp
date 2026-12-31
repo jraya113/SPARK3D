@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QSpinBox>
 
 #include <filesystem>
@@ -164,7 +165,7 @@ TEST_F(DesktopPdmProductionTest, AReleaseMakesFiles) {
         }
         Next<QFileDialog>([&](QFileDialog& chooser) {
             chooser.setDirectory(target);
-            chooser.selectFile(target);
+            chooser.findChild<QLineEdit*>(QStringLiteral("fileNameEdit"))->setText(target); // The list of folders may still be loading.
             static_cast<QDialog&>(chooser).accept();
         });
         dialog.findChild<QPushButton*>(QStringLiteral("pdmProductionSaveAll"))->click();

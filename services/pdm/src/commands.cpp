@@ -32,6 +32,7 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"details", [&] { return json(vault.Details(number("file"))); }},
         {"last-change", [&] { return json{{"id", vault.LastChange()}}; }},
         {"fetch-list", [&] { return json(vault.FetchList(files(), package::WholeNumber(request, "version", 0))); }},
+        {"design", [&] { return json(vault.DesignOf(files())); }},
         {"parts-list", [&] { return json(vault.PartsList(number("file"), package::WholeNumber(request, "version", 0))); }},
         {"where-used", [&] { return json(vault.WhereUsed(number("file"))); }},
         {"store-counts", [&] { return done([&] { vault.StoreCounts(user, request.value("counts", std::vector<PartCounts>{})); }); }},
