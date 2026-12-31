@@ -5,6 +5,7 @@
 #include "spark3d/document/decals.hpp"
 #include "spark3d/document/noted_threads.hpp"
 
+#include <compare>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -14,7 +15,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace spark3d::document {
@@ -135,8 +135,15 @@ private:
         std::optional<std::uint64_t> stamp; // See package::StampOf. None for a standard part
         std::shared_ptr<const ComponentPart> part;
     };
-    using Key = std::pair<std::string, std::string>; // The file or its copy, and the configuration
-    [[nodiscard]] static Key KeyOf(const ComponentPart& part) { return {part.copy.empty() ? part.file : part.copy, part.configuration}; }
+    /// The same copy can stand for files in different folders, so both belong to it.
+    struct Key {
+        std::string file;
+        std::string copy;
+        std::string configuration;
+        auto operator<=>(const Key&) const = default;
+        [[nodiscard]] const std::string& ReadFrom() const { return copy.empty() ? file : copy; }
+    };
+    [[nodiscard]] static Key KeyOf(const ComponentPart& part) { return {part.file, part.copy, part.configuration}; }
     [[nodiscard]] bool IsCurrent(const Key& key) const;
 
     struct Store {

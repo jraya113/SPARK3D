@@ -3,6 +3,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/file_contents.hpp"
+#include "spark3d/package/file_links.hpp"
 #include "spark3d/package/revisions.hpp"
 
 #include <gtest/gtest.h>
@@ -123,6 +124,26 @@ TEST_F(LinkedCopiesTest, AChangedPartWaitsUntilItIsTakenOver) {
     ASSERT_TRUE(SaveDocument(pump.session.ExportState(), At("pump")));
     EXPECT_NEAR(Opened(At("pump")).Volume(), 800.0, 1e-6);
     EXPECT_EQ(Copies("pump"), 1U) << "the old copy is gone";
+}
+
+TEST_F(LinkedCopiesTest, AMovedPartIsFoundInItsNewFolder) {
+    SaveBox("bolt", 8); // So the assembly shows its copy.
+    Opened pump(At("pump"));
+    ASSERT_FALSE(pump.Part().copy.empty());
+    ASSERT_TRUE(pump.library.HasChanged(pump.Part()));
+
+    const fs::path moved = folder / "small parts" / "bolt.SPARK";
+    fs::create_directories(moved.parent_path());
+    fs::rename(At("bolt"), moved);
+    ASSERT_EQ(package::ChangeFileLinks(At("pump"), [&](const std::string&) { return ComponentFileName(moved); }), "");
+
+    const auto state = LoadDocument(At("pump"), &pump.library); // The program is still open.
+    ASSERT_TRUE(state) << state.error;
+    ASSERT_TRUE(pump.session.LoadState(state.value).ok);
+    EXPECT_EQ(pump.Part().file, ComponentFileName(moved));
+    EXPECT_TRUE(pump.library.HasChanged(pump.Part())) << "the part is there, so it is not missing";
+    ASSERT_TRUE(pump.session.ReloadComponents(pump.library).ok);
+    EXPECT_NEAR(pump.Volume(), 800.0, 1e-6);
 }
 
 TEST_F(LinkedCopiesTest, TheRevisionGoesUpWhenThePartIsTakenOver) {
