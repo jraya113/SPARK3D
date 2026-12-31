@@ -26,7 +26,7 @@ struct AppOptions {
     bool startAtHome = true; // The Home page instead of an empty part
     // Save
     bool copyUnsaved = true;
-    int copyMinutes = 5;
+    int copyMinutes = 1;
     // Colors
     bool dark = false;
     // Display

@@ -176,6 +176,9 @@ if(SPARK3D_BUILD_UI)
         qt_policy(SET QTP0002 NEW) # Paths for the packaging tool may be generator expressions
     endif()
     find_package(Qt6Keychain CONFIG QUIET)
+    if(NOT SPARK3D_MOBILE) # Writes crash reports.
+        find_package(sentry CONFIG ${_spark3d_find_mode})
+    endif()
 
     # Without these three, microphone input, live solver logs and secret storage are left out of
     # the build. All are in vcpkg.json, so say when one was not found.

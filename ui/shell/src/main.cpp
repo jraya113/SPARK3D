@@ -4,6 +4,7 @@
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 #include "spark3d/ui/shell/startup_options.hpp"
 #include "running_window.hpp"
+#include "spark3d/ui/desktop/crash_reports.hpp"
 
 #ifdef SPARK3D_HAS_PHONE
 #include "spark3d/ui/phone/phone_model.hpp"
@@ -145,6 +146,11 @@ int main(int argc, char* argv[]) {
 
 #ifdef Q_OS_ANDROID
     spark3d::ui::shell::KeepWide();
+#endif
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    if (!selfTest && spark3d::ui::desktop::StartCrashReports(spark3d::ui::desktop::CrashReportFolder())) {
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, []() { spark3d::ui::desktop::StopCrashReports(); });
+    }
 #endif
     spark3d::ui::shell::SparkShellWindow window;
 #ifdef Q_OS_ANDROID

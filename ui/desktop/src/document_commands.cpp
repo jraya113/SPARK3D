@@ -1,3 +1,4 @@
+#include "spark3d/ui/desktop/crash_reports.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "command_catalog.hpp"
@@ -74,6 +75,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("saveAsPresentationAction", tr("Save as Presentation..."), "new-presentation", [this]() { OnSaveAsPresentation(); });
     add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
     add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
+    add("crashReportsAction", tr("Crash Reports..."), "crash-reports", [this]() { ExecuteRegistryCommand(QStringLiteral("help.crash_reports")); });
     menu->addSeparator();
     add("importAction", tr("Import..."), "import-model", [this]() { OnImport(); });
     add("importHereAction", tr("Import into This Document..."), "import-model",
@@ -215,6 +217,10 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     }
     if (id == "help.about") {
         help::OpenAbout();
+        return;
+    }
+    if (id == "help.crash_reports") {
+        ShowCrashReports(this);
         return;
     }
     if (drawingShown_ && (id == "view.fit_all" || id == "view.iso")) {

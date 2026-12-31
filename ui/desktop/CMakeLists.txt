@@ -207,6 +207,10 @@ add_library(spark3d_ui_desktop STATIC
     src/recovery_commands.cpp
     src/recovery_store.cpp
     src/recovery_store.hpp
+    src/recovery_window.cpp
+    src/recovery_window.hpp
+    src/crash_reports.cpp
+    include/spark3d/ui/desktop/crash_reports.hpp
     src/board_update.cpp
     src/electronics_commands.cpp
     src/harness_dialog.cpp
@@ -487,6 +491,12 @@ target_link_libraries(spark3d_ui_desktop
         Qt6::Gui
         Qt6::Widgets
 )
+
+# Writes a report when the program crashes.
+if(TARGET sentry::sentry)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_CRASH_REPORTS=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE sentry::sentry)
+endif()
 
 if(TARGET spark3d::motors)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MOTOR_LOOKUP=1)

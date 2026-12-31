@@ -29,6 +29,9 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | oneTBB (part of Open Image Denoise) | Apache-2.0 | https://github.com/uxlfoundation/oneTBB |
 | libharu | Zlib | https://github.com/libharu/libharu |
 | OpenSSL | Apache-2.0 | https://www.openssl.org |
+| sentry-native (writes crash reports, sends nothing) | MIT | https://github.com/getsentry/sentry-native |
+| Crashpad and mini_chromium (part of sentry-native) | Apache-2.0, BSD-3-Clause | https://chromium.googlesource.com/crashpad/crashpad |
+| curl and libunwind (used by sentry-native on Linux) | curl, MIT | https://curl.se, https://github.com/libunwind/libunwind |
 | SQLite (`sqlite3`) | Public domain | https://sqlite.org |
 | ExprTk | MIT | https://github.com/ArashPartow/exprtk |
 | JSON for Modern C++ | MIT | https://github.com/nlohmann/json |

@@ -1,5 +1,7 @@
+#include "document_window.hpp"
 #include "parameter_dialog.hpp"
 #include "recovery_store.hpp"
+#include "recovery_window.hpp"
 #include "settings.hpp"
 
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -9,17 +11,9 @@
 
 #include <QApplication>
 #include <QCheckBox>
-#include <QDialogButtonBox>
-#include <QHeaderView>
-#include <QLabel>
-#include <QLocale>
-#include <QMessageBox>
 #include <QPointer>
-#include <QPushButton>
 #include <QSpinBox>
-#include <QTableWidget>
 #include <QTimer>
-#include <QVBoxLayout>
 
 #include <algorithm>
 #include <chrono>
@@ -30,8 +24,12 @@ namespace {
 
 constexpr auto kOnSetting = "automaticSaving";
 constexpr auto kMinutesSetting = "automaticSavingMinutes";
-constexpr int kUsualMinutes = 5;
+constexpr int kUsualMinutes = 1;
 constexpr auto kSoon = std::chrono::seconds(10); // When a command is open
+
+QString ContentMark(const document::ICommandSession& session, std::uint64_t drawing) {
+    return QStringLiteral("%1 %2").arg(session.ContentId()).arg(drawing);
+}
 
 } // namespace
 
@@ -40,7 +38,15 @@ void DesktopWorkspace::BuildRecovery() {
     recoveryTimer_ = new QTimer(this);
     recoveryTimer_->setObjectName(QStringLiteral("recoveryTimer"));
     recoveryTimer_->setSingleShot(true);
-    connect(recoveryTimer_, &QTimer::timeout, this, [this]() { SaveForRecovery(); });
+    connect(recoveryTimer_, &QTimer::timeout, this, [this]() {
+        if (recovery_->IsBusy()) {
+            recoveryTimer_->start(kSoon); // A large document is still being written.
+        } else if (!SketchHasChanges() && recovery_->IsCurrent(recoveryKey_, ContentMark(session_, drawing_.ContentId()))) {
+            PlanRecovery();
+        } else {
+            SaveForRecovery();
+        }
+    });
     // Tablets end programs in the background without asking them.
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
         if (state == Qt::ApplicationSuspended && Settings().value(QLatin1String(kOnSetting), true).toBool()) {
@@ -93,7 +99,11 @@ void DesktopWorkspace::SaveForRecovery() {
         return;
     }
     const QPointer<DesktopWorkspace> self(this);
-    recovery_->Write(recoveryKey_, StateForRecovery(), documentName_, LastingPlaceOf(documentPath_), [self](const QString& error) {
+    // Without a surface on the screen, nothing can be drawn.
+    const bool canDraw = QGuiApplication::applicationState() >= Qt::ApplicationInactive;
+    recovery_->Write({recoveryKey_, StateForRecovery(), documentName_, LastingPlaceOf(documentPath_), canDraw ? PictureOfShown().image : QImage(),
+                      ContentMark(session_, drawing_.ContentId())},
+                     [self](const QString& error) {
         QMetaObject::invokeMethod(
             qApp,
             [self, error]() {
@@ -119,64 +129,21 @@ void DesktopWorkspace::OfferRecovery() {
     if (left.isEmpty()) {
         return;
     }
-    QDialog dialog(this);
-    dialog.setObjectName(QStringLiteral("recoveryDialog"));
-    dialog.setWindowTitle(tr("Recover Documents"));
-    dialog.resize(560, 300);
-    auto* layout = new QVBoxLayout(&dialog);
-    auto* text = new QLabel(tr("SPARK3D closed before these changes were saved. Open a document to go on from its last automatic copy."), &dialog);
-    text->setWordWrap(true);
-    layout->addWidget(text);
-    auto* table = new QTableWidget(static_cast<int>(left.size()), 3, &dialog);
-    table->setObjectName(QStringLiteral("recoveryTable"));
-    table->setHorizontalHeaderLabels({tr("Document"), tr("Copied"), tr("Saved as")});
-    table->verticalHeader()->hide();
-    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setSelectionMode(QAbstractItemView::SingleSelection);
-    table->horizontalHeader()->setStretchLastSection(true);
-    for (int row = 0; row < table->rowCount(); ++row) {
-        const auto& each = left[row];
-        table->setItem(row, 0, new QTableWidgetItem(each.name));
-        table->setItem(row, 1, new QTableWidgetItem(QLocale().toString(each.time, QLocale::ShortFormat)));
-        table->setItem(row, 2, new QTableWidgetItem(each.original.file.isEmpty() ? tr("Never saved") : ShownFile(each.original.file)));
+    RecoveryWindow window(left,
+                          {[this](const RecoveredDocument& each) { return OpenRecovered(each); },
+                           [this](const RecoveredDocument& each) {
+                               if (!OpenRecovered(each)) {
+                                   return false;
+                               }
+                               OnSaveAs(); // Without a name it stays open with unsaved changes.
+                               return true;
+                           },
+                           [this](const RecoveredDocument& each) { recovery_->Remove(each); }},
+                          this);
+    window.exec();
+    for (const auto& each : window.Waiting()) {
+        recovery_->Postpone(each);
     }
-    table->resizeColumnsToContents();
-    table->selectRow(0);
-    layout->addWidget(table);
-    auto* buttons = new QDialogButtonBox(&dialog);
-    auto* open = buttons->addButton(tr("Open"), QDialogButtonBox::AcceptRole);
-    open->setObjectName(QStringLiteral("recoveryOpen"));
-    auto* remove = buttons->addButton(tr("Delete"), QDialogButtonBox::DestructiveRole);
-    remove->setObjectName(QStringLiteral("recoveryDelete"));
-    buttons->addButton(tr("Later"), QDialogButtonBox::RejectRole)->setObjectName(QStringLiteral("recoveryLater"));
-    layout->addWidget(buttons);
-
-    QList<bool> gone(left.size(), false);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    connect(open, &QPushButton::clicked, &dialog, [&]() {
-        const int row = table->currentRow();
-        if (row >= 0 && OpenRecovered(left[row])) {
-            dialog.accept();
-        }
-    });
-    connect(remove, &QPushButton::clicked, &dialog, [&]() {
-        const int row = table->currentRow();
-        if (row < 0 || QMessageBox::question(&dialog, dialog.windowTitle(),
-                                             tr("Delete the unsaved changes to %1? This cannot be undone.").arg(left[row].name)) != QMessageBox::Yes) {
-            return;
-        }
-        recovery_->Remove(left[row]);
-        gone[row] = true;
-        table->hideRow(row);
-        const auto next = std::find(gone.begin(), gone.end(), false);
-        if (next == gone.end()) {
-            dialog.accept();
-        } else {
-            table->selectRow(static_cast<int>(next - gone.begin()));
-        }
-    });
-    dialog.exec();
 }
 
 bool DesktopWorkspace::OpenRecovered(const RecoveredDocument& left) {
@@ -184,7 +151,7 @@ bool DesktopWorkspace::OpenRecovered(const RecoveredDocument& left) {
         return false;
     }
     // The old copy goes only when there is a new one.
-    recovery_->Write(recoveryKey_, StateForRecovery(), documentName_, LastingPlaceOf(documentPath_), {}, left);
+    recovery_->Write({recoveryKey_, StateForRecovery(), documentName_, LastingPlaceOf(documentPath_), QImage(left.picture), {}}, {}, left);
     return true;
 }
 

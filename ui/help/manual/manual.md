@@ -7645,17 +7645,25 @@ You can also click the **×** on its tab. When you leave SPARK3D, it asks about 
 
 #### Automatic Saving {#automaticSavingAction icon=automatic-saving}
 
-Keeps copies of unsaved changes, so that a crash or a power cut costs only a few minutes of work.
+Keeps copies of unsaved changes, so that a crash or a power cut costs only about a minute of work.
 
-SPARK3D makes a copy every five minutes while the document has unsaved changes, also of an open sketch. Under **File > Automatic Saving** you choose another time or turn it off. The copy is in a folder of its own on this computer. Your files only change when you save.
+SPARK3D makes a copy every minute while the document has unsaved changes, also of an open sketch. Under **File > Automatic Saving** you choose another time or turn it off. The copy is in a folder of its own on this computer. Your files only change when you save.
 
 When SPARK3D starts after a crash, it shows the documents with unsaved changes:
 
-- **Open** goes on from the copy. Save the document to keep the changes.
-- **Delete** throws the changes away.
-- **Later** asks again at the next start.
+- Each document has a picture, the time of its copy and the place where it was saved.
+- **Restore** goes on from the copy. Save the document to keep the changes.
+- **Save As** opens the copy and saves it under another name, so that you can compare it with your file.
+- **Discard** throws the changes away.
+- **Later** asks again at the next start. Such copies are deleted after 30 days, or earlier when all of them together need more than 2 GB.
 
 A copy waits until an open command panel or window is closed. When you save the document or close SPARK3D, its copy is deleted.
+
+#### Crash Reports {#help.crash_reports crashReportsAction icon=crash-reports}
+
+Shows whether SPARK3D wrote reports about crashes on this computer, and opens their folder. You find it in the **File** menu and in the search for commands.
+
+A report helps to find the fault that made SPARK3D stop. SPARK3D keeps the last five and never sends them. A report holds a part of the program's memory, which can include names of folders and pieces of your document, so give it only to people you trust. Tablets and phones write no reports.
 
 ### Files from other programs {#formats}
 
