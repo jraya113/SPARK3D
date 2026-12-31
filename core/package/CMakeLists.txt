@@ -13,6 +13,7 @@ add_library(spark3d_package STATIC
     src/packing.cpp
     src/packing.hpp
     src/part_numbers.cpp
+    src/property_texts.cpp
     src/revisions.cpp
     src/safe_file.cpp
     src/sha256.cpp

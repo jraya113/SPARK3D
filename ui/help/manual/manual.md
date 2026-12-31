@@ -6817,7 +6817,7 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 **The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
 
-**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties.
+**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
 
 ### Set up a vault {#pdm-set-up}
 
@@ -7366,6 +7366,38 @@ Makes a new design from an old one: an assembly with its parts, and with the dra
 5. Click **Copy**.
 
 The copies are in work and begin with version 1 and revision A. Their part numbers are empty, or new ones when the vault [gives numbers](#pdmVaultSettingsButton). The old design stays as it is, and changes of one design never reach the other, except in the files that both use.
+
+#### Find {#pdmFindButton icon=pdm-find}
+
+Looks for files in the whole vault, and shows them in the list.
+
+1. Click **Find**.
+2. Fill in what you know: words, the type, the state, who changed the file last or has it checked out, and how long ago it changed. Everything that you fill in has to fit.
+3. Under **Property**, choose up to three properties, such as Vendor or Cost. **Is at least** and **is at most** compare numbers. **Is empty** finds files where a property is missing.
+4. The number of files below shows at once how many fit. Click **Find**.
+
+To use a search again, type a name in **Save as** and click **Save**. It is then in the list at the left, and a click shows the files that fit now. Saved searches stay on this computer.
+
+Files that an older version checked in only have their part number, title and material in the vault. The other properties follow when the file changes the next time.
+
+#### Same Shape {#pdmSameShapeButton icon=pdm-same-shape}
+
+Finds parts that are in the vault already, before you draw or buy them again.
+
+- With a part selected, it lists the files with a similar shape, also when they are larger, smaller, turned or mirrored. **Show from** sets how similar they have to be.
+- With no file selected, it lists all parts that are in the vault more than once in the same size.
+
+**Show in the List** shows the selected files, or all of them, in the list of the vault. The first search in a large vault takes a while, because it looks at every part once. Assemblies are not compared.
+
+#### Edit Properties {#pdmEditPropertiesButton icon=pdm-edit-properties}
+
+Changes the part number, title, vendor, cost and other properties of many files at once.
+
+1. Select the files, and click **Edit Properties**.
+2. Click a cell and type. To give all files the same text, choose the property at the top, type the text and click **Fill In**. Type another name there for a property of your own. With cells of several files selected, only those files get the text.
+3. Texts in bold are new. Type a comment, and click **Save**.
+
+Each file that changes gets a new version, and title blocks and parts lists show the new texts. Files that you have checked out are changed on this computer, and go into the vault when you check them in. Files that are released, or that someone else has checked out, can't be changed.
 
 #### Rename {#pdmRenameButton icon=pdm-rename}
 

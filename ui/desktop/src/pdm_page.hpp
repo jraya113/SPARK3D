@@ -8,6 +8,7 @@
 #include <QWidget>
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <set>
 #include <vector>
@@ -22,6 +23,7 @@ class QToolButton;
 
 namespace spark3d::ui::desktop {
 
+class PdmFinder;
 class PdmListPictures;
 class PdmReleaseFiles;
 class TypedText;
@@ -36,7 +38,8 @@ enum class PdmCommand {
     PartsList, WhereUsed, PartVersions,
     Storage, VaultSettings,
     Orders, ProductionFiles,
-    Branches, CopyDesign
+    Branches, CopyDesign,
+    Find, SameShape, EditProperties
 };
 
 /// What the page needs from the window around it.
@@ -66,6 +69,7 @@ class PdmPage final : public QWidget {
 
 public:
     PdmPage(PdmHost host, QWidget* parent);
+    ~PdmPage() override;
 
     void Do(PdmCommand command);
     [[nodiscard]] bool Can(PdmCommand command) const;
@@ -126,7 +130,7 @@ signals:
 private:
     using Id = services::pdm::Id;
     using Problem = services::pdm::VaultError;
-    enum class View { Folder, Search, CheckedOut, Deleted };
+    enum class View { Folder, Search, Found, CheckedOut, Deleted };
     struct Row {
         services::pdm::FileInfo file;
         services::pdm::LocalState here = services::pdm::LocalState::Missing;
@@ -192,6 +196,8 @@ private:
     void Rename();
     void Move();
     void CopyDesign();
+    void EditProperties();
+    void ShowFound();
     void GoTo(Id folder);
     void Delete();
     /// Asks for a comment. Nothing when the user changed their mind.
@@ -225,6 +231,7 @@ private:
     PdmPreview* preview_ = nullptr;
     PdmListPictures* pictures_ = nullptr;
     PdmReleaseFiles* releases_ = nullptr;
+    std::unique_ptr<PdmFinder> finder_;
 
     QPointer<QDialog> code_; // While the user signs in at Google with a code
     QTimer* timer_ = nullptr;

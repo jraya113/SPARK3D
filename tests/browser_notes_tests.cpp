@@ -3,8 +3,10 @@
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/project_properties.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
+#include "spark3d/package/property_texts.hpp"
 
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 
@@ -98,6 +100,22 @@ TEST_F(BrowserNotesTest, DamagedRecordsCountAsEmpty) {
         EXPECT_EQ(Notes(), BrowserNotes{}) << text;
         EXPECT_EQ(ParseProjectProperties(text), ProjectProperties{}) << text;
     }
+}
+
+TEST_F(BrowserNotesTest, SparkVaultKnowsTheSameProperties) {
+    ProjectProperties made;
+    for (const auto& field : kPropertyFields) {
+        made.*field.text = field.name;
+    }
+    made.own = {{"Color", "Red"}};
+    const nlohmann::json document{{"records", {{"project", nlohmann::json::parse(ProjectPropertiesText(made))}}}};
+    spark3d::package::PropertyTexts expected{{"Color", "Red"}};
+    for (const auto& field : kPropertyFields) {
+        if (std::string(field.name) != "Revision") { // Releases give it.
+            expected[field.name] = field.name;
+        }
+    }
+    EXPECT_EQ(spark3d::package::PropertyTextsIn(document, spark3d::package::Kind::Part), expected);
 }
 
 TEST_F(BrowserNotesTest, ProjectPropertiesAreKept) {

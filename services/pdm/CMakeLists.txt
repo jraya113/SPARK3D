@@ -6,6 +6,7 @@ add_library(spark3d_pdm_client STATIC
     include/spark3d/services/pdm/branches.hpp
     include/spark3d/services/pdm/change_orders.hpp
     include/spark3d/services/pdm/design_copy.hpp
+    include/spark3d/services/pdm/file_search.hpp
     include/spark3d/services/pdm/google_account.hpp
     include/spark3d/services/pdm/google_drive.hpp
     include/spark3d/services/pdm/release_files.hpp
@@ -15,6 +16,7 @@ add_library(spark3d_pdm_client STATIC
     include/spark3d/services/pdm/workspace.hpp
     src/content_hash.hpp
     src/design_copy.cpp
+    src/file_search.cpp
     src/google_account.cpp
     src/google_drive.cpp
     src/model_facts.cpp
@@ -31,6 +33,7 @@ add_library(spark3d_pdm_client STATIC
     src/workspace_links.cpp
     src/workspace_numbers.cpp
     src/workspace_numbers.hpp
+    src/workspace_properties.cpp
     src/workspace_files.hpp
 )
 add_library(spark3d::pdm_client ALIAS spark3d_pdm_client)

@@ -1,7 +1,7 @@
 #include "spark3d/package/part_numbers.hpp"
 
 #include "spark3d/package/documents.hpp"
-#include "spark3d/package/json_texts.hpp"
+#include "spark3d/package/package.hpp"
 #include "spark3d/package/revisions.hpp"
 
 #include <nlohmann/json.hpp>
@@ -23,7 +23,11 @@ json MemberOf(const json& object, const char* name) {
         return {};
     }
     const auto found = object.find(name);
-    return found == object.end() ? json() : found->is_string() ? ValueFor<json>(found->get_ref<const std::string&>()) : *found;
+    if (found == object.end() || !found->is_string()) {
+        return found == object.end() ? json() : *found;
+    }
+    const auto& text = found->get_ref<const std::string&>();
+    return IsTooDeep(text) ? json() : json::parse(text, nullptr, false); // Also one that another program wrote in its own way
 }
 
 std::string TextIn(const json& object, const char* name) {

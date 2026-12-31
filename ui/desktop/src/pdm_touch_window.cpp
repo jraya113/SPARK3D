@@ -125,6 +125,10 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
         });
         actions_.emplace_back(action, run);
     };
+    item("pdmFindButton", tr("Find"), C::Find);
+    item("pdmSameShapeButton", tr("Same Shape"), C::SameShape);
+    item("pdmEditPropertiesButton", tr("Edit Properties"), C::EditProperties);
+    menu->addSeparator();
     item("pdmNewFolderButton", tr("New Folder"), C::NewFolder);
 #ifndef Q_OS_ANDROID // Its files have no folders that an assembly could find its parts in.
     item("pdmAddFilesButton", tr("Add Files"), C::AddFiles);

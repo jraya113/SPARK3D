@@ -85,6 +85,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_design_copy.hpp
         src/pdm_dialogs.cpp
         src/pdm_dialogs.hpp
+        src/pdm_finder.cpp
+        src/pdm_finder.hpp
         src/pdm_list_dialog.cpp
         src/pdm_list_dialog.hpp
         src/pdm_orders.cpp
@@ -97,8 +99,12 @@ if(TARGET spark3d::pdm_client)
         src/pdm_preview.hpp
         src/pdm_production.cpp
         src/pdm_production.hpp
+        src/pdm_property_edit.cpp
+        src/pdm_property_edit.hpp
         src/pdm_release_files.cpp
         src/pdm_release_files.hpp
+        src/pdm_search.cpp
+        src/pdm_search.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
         src/pdm_storage.cpp
@@ -123,6 +129,9 @@ if(TARGET spark3d::pdm_client)
             spark3d::ui_help
             spark3d::ui_sheets
     )
+    if(TARGET spark3d::recognition AND TARGET spark3d::io)
+        target_sources(spark3d_ui_vault_windows PRIVATE src/pdm_same_shape.cpp src/pdm_same_shape.hpp)
+    endif()
     if(TARGET spark3d::mbd_step)
         target_compile_definitions(spark3d_ui_vault_windows PRIVATE SPARK3D_HAS_MODEL_EXPORT=1)
     endif()

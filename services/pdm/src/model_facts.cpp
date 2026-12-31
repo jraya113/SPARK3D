@@ -6,6 +6,7 @@
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/json_texts.hpp"
+#include "spark3d/package/property_texts.hpp"
 
 #include <QFile>
 
@@ -145,15 +146,20 @@ Properties PropertiesOf(const Document& document) {
             out[name] = value;
         }
     };
-    if (const auto properties = document.content.find("properties"); properties != document.content.end() && properties->is_object()) {
-        add("Material", TextIn(*properties, "material"));
-        const json drawing = SettingIn(*properties, "drawing");
-        if (drawing.is_object() && drawing.contains("titleBlock")) {
-            add("Title", TextIn(drawing["titleBlock"], "title"));
-            add(kNumberProperty, TextIn(drawing["titleBlock"], "number"));
+    if (document.kind != Kind::Presentation) {
+        for (const auto& [name, text] : package::PropertyTextsIn(document.content, document.kind)) {
+            if (!text.starts_with('=')) { // Only SPARK3D itself can calculate a formula.
+                add(name == "Part Number" ? kNumberProperty : name.c_str(), text);
+            }
         }
     }
-    add(kNumberProperty, NumberIn(document.content));
+    // After the user's own ones, which can have these names too
+    out.erase("Contents");
+    out.erase(kInnerNumbersProperty);
+    out.erase("Material");
+    if (const auto properties = document.content.find("properties"); properties != document.content.end() && properties->is_object()) {
+        add("Material", TextIn(*properties, "material"));
+    }
     out[kTypeProperty] = document.kind == Kind::Presentation   ? kPresentationType
                          : document.kind == Kind::Drawing      ? kDrawingType
                          : IsAssembly(document.content)        ? kAssemblyType

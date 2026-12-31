@@ -76,6 +76,17 @@ public:
     Fetched Rename(Id file, const std::string& name);
     Fetched Move(Id file, Id folder);
 
+    /// The properties that a file has now, also those that the vault does not know because an older version stored it.
+    struct PropertyFile {
+        FileInfo file;
+        std::string problem; // Why they cannot be changed, such as "is Released", or empty
+        std::map<std::string, std::string> texts; // As in package::PropertyTexts
+    };
+    [[nodiscard]] std::vector<PropertyFile> PropertiesIn(const std::vector<Id>& files);
+    /// Writes these texts into the files, and stores new versions of them. Those that are checked out here only change on
+    /// this computer. Refuses all when one of them cannot be changed.
+    Fetched ChangeProperties(const std::map<Id, Properties>& changes, const std::string& comment);
+
     /// Reserves the files for this user and gets their latest version.
     Fetched CheckOut(const std::vector<Id>& files);
     /// Gives them back and puts the version of the vault in place of the changes.
@@ -143,6 +154,8 @@ private:
     /// Empty when the file is not there.
     [[nodiscard]] std::string ContentOf(const std::filesystem::path& file, Entry* entry);
     [[nodiscard]] bool IsMine(const FileInfo& file) const;
+    [[nodiscard]] std::string WhyNoProperties(const FileInfo& file) const;
+    void WriteProperties(const FileInfo& file, const Properties& texts, Fetched& result);
     /// Someone may have given the file back for this user, or the list here is older.
     void LearnCheckOut(const FileInfo& file);
     /// Get, right after the server gave the `reserved` files to this user.

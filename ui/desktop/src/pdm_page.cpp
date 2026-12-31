@@ -8,9 +8,11 @@
 #include "pdm_dialogs.hpp"
 #include "pdm_branches.hpp"
 #include "pdm_design_copy.hpp"
+#include "pdm_finder.hpp"
 #include "pdm_orders.hpp"
 #include "pdm_pictures.hpp"
 #include "pdm_production.hpp"
+#include "pdm_property_edit.hpp"
 #include "pdm_release_files.hpp"
 #include "pdm_storage.hpp"
 #include "pdm_structure.hpp"
@@ -201,6 +203,7 @@ PdmPage::PdmPage(PdmHost host, QWidget* parent) : QWidget(parent), host_(std::mo
         emit StateChanged();
     });
     connect(&session_, &PdmSession::Progress, busyText_, &QLabel::setText);
+    finder_ = std::make_unique<PdmFinder>(*this);
     pictures_ = new PdmListPictures(session_, *table_, kIdRole, this);
     pictures_->FitRows();
     connect(showsPictures_, &QToolButton::toggled, this, [this](bool on) {
@@ -217,6 +220,8 @@ PdmPage::PdmPage(PdmHost host, QWidget* parent) : QWidget(parent), host_(std::mo
     });
     Disconnect({});
 }
+
+PdmPage::~PdmPage() = default;
 
 QTableWidget* PdmPage::MakeTable(const char* name, const QStringList& headers, int wide, QWidget* parent) {
     auto* table = new QTableWidget(0, static_cast<int>(headers.size()), parent);
@@ -355,7 +360,10 @@ void PdmPage::Build() {
             return;
         }
         const Id id = item->data(0, kIdRole).toLongLong();
-        view_ = id == kCheckedOutView ? View::CheckedOut : id == kDeletedView ? View::Deleted : View::Folder;
+        view_ = id == kCheckedOutView ? View::CheckedOut : id == kDeletedView ? View::Deleted : id <= PdmFinder::kFound ? View::Found : View::Folder;
+        if (view_ == View::Found) {
+            finder_->Choose(id);
+        }
         folder_ = std::max<Id>(id, 0);
         const QSignalBlocker quiet(search_);
         search_->clear();
@@ -681,6 +689,7 @@ void PdmPage::Disconnect(const QString& reason) {
     connected_ = false;
     pictures_->Clear();
     releases_->Clear();
+    finder_->Clear();
     timer_->stop();
     root_.clear();
     folders_.clear();
@@ -843,7 +852,7 @@ void PdmPage::Reload() {
     const int number = ++listing_;
     session_.Run<Listing>(
         {},
-        [view = view_, folder = folder_, text = typed_->Text().trimmed().toStdString()](PdmSession::Access& access) {
+        [view = view_, folder = folder_, text = typed_->Text().trimmed().toStdString(), find = finder_->Files()](PdmSession::Access& access) {
             Listing listing;
             auto& client = *access.client;
             listing.change = client.LastChange(); // First, so that nothing between the calls is missed
@@ -856,6 +865,7 @@ void PdmPage::Reload() {
                 }
                 break;
             case View::Search: files = client.Search(text); break;
+            case View::Found: files = find(client); break;
             case View::CheckedOut: files = client.CheckedOutFiles(); break;
             case View::Deleted: files = client.DeletedFiles(); break;
             }
@@ -913,12 +923,15 @@ void PdmPage::Show(const Listing& listing) {
         }
         add(nullptr, tr("Checked Out"), kCheckedOutView);
         add(nullptr, tr("Deleted Files"), kDeletedView);
+        for (const auto& [line, text] : finder_->Lines()) {
+            add(nullptr, text, line);
+        }
         items[0]->sortChildren(0, Qt::AscendingOrder);
         for (const auto& [id, item] : items) {
             item->setExpanded(!closed.contains(id) || item->childCount() == 0);
         }
         if (view_ != View::Search) {
-            tree_->setCurrentItem(items[view_ == View::CheckedOut ? kCheckedOutView : view_ == View::Deleted ? kDeletedView : folder_]);
+            tree_->setCurrentItem(items[view_ == View::CheckedOut ? kCheckedOutView : view_ == View::Deleted ? kDeletedView : view_ == View::Found ? finder_->Line() : folder_]);
         }
     }
 
@@ -1218,6 +1231,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::ServerInfo:
     case PdmCommand::Orders:
     case PdmCommand::Branches:
+    case PdmCommand::Find:
     case PdmCommand::Refresh: return true;
     case PdmCommand::Users: return me_.role == Role::Administrator && !vault_.isCloud;
     case PdmCommand::VaultSettings:
@@ -1241,7 +1255,13 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::NewRevision: return MayEdit() && inState(State::Released);
     case PdmCommand::Rename: return MayEdit() && (one || (!any && folder_ != 0)) && !deleted;
     case PdmCommand::Move: return MayEdit() && one && !deleted;
-    case PdmCommand::CopyDesign: return MayEdit() && any && !deleted;
+    case PdmCommand::CopyDesign:
+    case PdmCommand::EditProperties: return MayEdit() && any && !deleted;
+#ifdef SPARK3D_HAS_SHAPE_FILES
+    case PdmCommand::SameShape: return selected.size() <= 1 && !deleted;
+#else
+    case PdmCommand::SameShape: return false;
+#endif
     case PdmCommand::Delete: return MayEdit() && (any || folder_ != 0) && !deleted;
     case PdmCommand::Restore: return MayEdit() && one && deleted;
     case PdmCommand::ShareView: return MayEdit() && !vault_.isCloud;
@@ -1340,6 +1360,19 @@ void PdmPage::Do(PdmCommand command) {
     case PdmCommand::Rename: Rename(); break;
     case PdmCommand::Move: Move(); break;
     case PdmCommand::CopyDesign: CopyDesign(); break;
+    case PdmCommand::EditProperties: EditProperties(); break;
+    case PdmCommand::Find:
+        if (finder_->Ask(this)) {
+            ShowFound();
+        } else {
+            Reload(); // The saved searches can be others now.
+        }
+        break;
+    case PdmCommand::SameShape:
+        if (finder_->AskSameShape(count == 0 ? std::nullopt : std::optional(Selected().front()->file), this)) {
+            ShowFound();
+        }
+        break;
     case PdmCommand::Delete: Delete(); break;
     case PdmCommand::Restore:
         Send(tr("Restoring"), [id = ids.front()](PdmSession::Access& access) { access.client->RestoreFile(id); },
@@ -1875,6 +1908,31 @@ void PdmPage::CopyDesign() {
     }
     GoTo(file->folder);
     Tell(tr("The new design is in the vault: %1").arg(Q(file->path)));
+}
+
+void PdmPage::EditProperties() {
+    const auto save = [this](const PdmPropertyDialog::Changes& changes, const std::string& comment) {
+        const auto fetched = std::make_shared<Workspace::Fetched>();
+        const auto problem = Wait(tr("Changing properties"), [fetched, changes, comment, open = OpenChanges()](PdmSession::Access& access) {
+            access.files->Protect(open);
+            *fetched = access.files->ChangeProperties(changes, comment);
+        });
+        if (!problem) {
+            Took(*fetched, tr("Changed the properties of %1.").arg(CountText(static_cast<int>(changes.size()))), false);
+        }
+        return problem.value_or(QString());
+    };
+    PdmPropertyDialog dialog(session_, SelectedIds(), save, this);
+    dialog.exec();
+    Reload();
+}
+
+void PdmPage::ShowFound() {
+    const QSignalBlocker quiet(search_);
+    search_->clear();
+    view_ = View::Found;
+    folder_ = 0;
+    Reload();
 }
 
 void PdmPage::GoTo(Id folder) {
