@@ -795,6 +795,13 @@ TEST_F(DesktopAssistantFilesTest, PluginsThatAreOnCanBeUsed) {
     EXPECT_EQ(session.ListBodies().size(), 1u);
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_TRUE(session.ListBodies().empty());
+
+    plugins.SetOn("gridfinity", true);
+    const QJsonObject bin{{"addon", "gridfinity"}, {"command", "bin"}, {"values", QJsonObject{{"width", 1}}}};
+    EXPECT_EQ(Refusal("run_addon", bin), "") << "one that comes with SPARK3D";
+    EXPECT_FALSE(session.ListBodies().empty());
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.ListBodies().empty());
     used->SetReadOnly(true);
     EXPECT_NE(Refusal("run_addon", tray), "");
 }

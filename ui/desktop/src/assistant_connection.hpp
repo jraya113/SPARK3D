@@ -42,6 +42,9 @@ public:
         std::function<bool()> isStopped;
         /// Runs a script on a copy of the document and takes the copy over as one step for undo with this name.
         std::function<services::mcp::ToolAnswer(const QString& script, const services::scripting::ScriptOptions& options, const std::string& name)> runScript;
+        /// Takes over a changed copy of the document as one step for undo. `before` is what the document was when it was
+        /// copied. Returns why it did not work, or nothing.
+        std::function<QString(const document::ICommandSession& changed, std::uint64_t before, const std::string& name)> takeOver;
         /// To be called in the thread of the document, after a tool has changed it.
         std::function<void()> changed;
     };

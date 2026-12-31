@@ -110,6 +110,7 @@ void AssistantConnection::MakeServer() {
                         [this](const QString& script, const services::scripting::ScriptOptions& options, const std::string& name) {
                             return RunScript(script, options, name);
                         },
+                        [this](const document::ICommandSession& changed, std::uint64_t before, const std::string& name) { return TakeOver(changed, before, name); },
                         [this]() { TellChange(); }};
         for (auto& tool : moreTools_(host)) {
             server_->AddTool(std::move(tool));

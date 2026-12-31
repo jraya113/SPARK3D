@@ -5,6 +5,9 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Add-ons that come with SPARK3D**: Switch them on in the Add-On Manager. They make cabinets and whole kitchens, Gridfinity bins and baseplates, building bricks and models of them, guards, openings and wheels for fans, and base, end and fin plates for steel frames. In an assembly, every piece becomes a part of its own.
+- **New Add-On and Reload**: The Add-On Manager writes a small add-on that you can change to what you need, and reads it again after each change.
+- **Send to 3D Printing on Linux**: It also finds PrusaSlicer, OrcaSlicer, Bambu Studio and Cura when they come from Flatpak.
 - **AI Chat**: Say in your own words what to build or change, and it happens in the window, as ordinary features. One Undo takes back everything that an answer has changed, and Stop ends it at any time. It works with Claude, OpenAI, Gemini and services like them with your own key, and with models on your own computer through Ollama or llama.cpp. Keys are kept only in the password store of the system.
 - **Motion**: A new tab moves an assembly under gravity, motors, springs, dampers and forces. It says in words what the motion comes to, draws speeds, joint loads and motor torques over time, and saves them as a table or a video. The studies are saved with the document, and AI programs can set them up and run them too.
 - **Fatigue**: A new kind of study says how often a load can come and go before a crack starts, for steady cycles or a load history from a spreadsheet, with the surface, the steady part of the load and the share of parts that has to last.

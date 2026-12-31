@@ -118,6 +118,7 @@ When refactoring existing code:
 | `/core/freeform` | Subdivision / cage editing and freeform sections | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D sketch editor & SolveSpace (`libslvs`) constraint solver adapter | Headless; zero Qt headers |
 | `/core/generators` | Gears, shafts, springs, bearings, bolts, frames, pipes, standard parts library | Headless; zero Qt headers; needs `/core/kernel` only, because other programs use the library of standard parts |
+| `/core/trade` | Builders of cabinets, kitchens, Gridfinity, bricks, fans, and steel connections: bodies in a part, or parts of an assembly. The add-ons in `/ui/desktop/addons` ask the questions | Headless; zero Qt headers |
 | `/core/inspection` | Draft, undercut, and wall-thickness surface analysis | Headless; zero Qt headers |
 | `/core/scan` | 3D scan region detection (CGAL), alignment, and model comparison | Headless; zero Qt and OCCT headers |
 | `/core/connect` | Automatic connecting solids joining chosen faces around obstacles | Headless; zero Qt headers |

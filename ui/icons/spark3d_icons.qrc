@@ -584,6 +584,18 @@
         <file>svg/offset-surface.svg</file>
         <file>svg/script.svg</file>
         <file>svg/plugins.svg</file>
+        <file>svg/trade-cabinet.svg</file>
+        <file>svg/trade-kitchen.svg</file>
+        <file>svg/trade-bin.svg</file>
+        <file>svg/trade-baseplate.svg</file>
+        <file>svg/trade-brick.svg</file>
+        <file>svg/trade-brick-model.svg</file>
+        <file>svg/trade-fan-guard.svg</file>
+        <file>svg/trade-fan-opening.svg</file>
+        <file>svg/trade-fan-wheel.svg</file>
+        <file>svg/trade-base-plate.svg</file>
+        <file>svg/trade-end-plates.svg</file>
+        <file>svg/trade-fin-plate.svg</file>
         <file>svg/search.svg</file>
         <file>svg/section-view.svg</file>
         <file>svg/ground-plane.svg</file>

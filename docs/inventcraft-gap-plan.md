@@ -151,11 +151,15 @@ Chrono turns on every instruction that the processor of the building computer ha
 
 **Now:** the Addons tab with add-ons as scripts or as programs, and two samples.
 
-**What is added:** *Cabinets and Kitchens*, *Gridfinity*, *Bricks*, *Fans*, *Steel Connections*, off until switched on, and Bambu Studio in *Send to 3D Printing*. A command *New Add-On* writes a folder to start from, and *Reload* reads it again.
+**What is added:** *Cabinet & Kitchen Builder*, *Gridfinity*, *Brick Builder*, *Fans*, *Steel Connections*, off until switched on. *New Add-On* writes a folder to start from, and *Reload* reads it again. *Send to 3D Printing* knew PrusaSlicer, OrcaSlicer, Bambu Studio and Cura already, and now also finds them in Flatpak on Linux.
 
-**Module:** `core/generators/trade` makes the parts. A third kind of command in `addon.json`, `builder`, names a builder of SPARK3D itself, so that it gets the same panel, preview, undo step and tools for AI programs. Only add-ons that come with SPARK3D may use it.
+**Module:** `core/trade` makes the parts. It is beside `core/generators` and not inside it, because it needs `core/document`, and `core/generators` must not. An entry `builder` in `addon.json` names a builder of SPARK3D itself, so that it gets the same panel, preview, undo step and tools for AI programs. Only add-ons that come with SPARK3D may use it.
 
-**UI placement:** Addons tab, one panel per add-on. The Add-On Manager lists them under *Comes with SPARK3D*.
+**Tried first:** whether Open CASCADE makes these shapes from ordinary features. Tapers of 45 degrees, blades as lofts in a circular pattern, bolted end plates and a kitchen without overlaps all work.
+
+**UI placement:** Addons tab, one panel per add-on: *Cabinet*, *Kitchen*; *Bin*, *Baseplate*; *Brick*, *Brick Model*; *Fan Guard*, *Fan Opening*, *Fan Wheel*; *Base Plate*, *End Plates*, *Fin Plate*. The Add-On Manager lists them first. The browser shows ordinary features in a part and ordinary occurrences in an assembly. No keys of their own; Customize can give them some.
+
+**Known differences:** a size changes by running the command again or editing the features, not in a form of the finished cabinet. Placed parts are grounded and have no joints. AI programs use the builders in parts only. Welds stay the existing symbols, and gussets the existing command *Gusset*.
 
 **Tests:** every solid passes `BRepCheck_Analyzer`, the number of parts, no overlaps, and the same again after a size changed and changed back.
 

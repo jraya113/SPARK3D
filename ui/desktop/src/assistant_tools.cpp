@@ -36,7 +36,7 @@ AssistantConnection* AssistantTools::Connect(DesktopWorkspace& workspace) {
 #endif
         tools.push_back(SelectionTool([&workspace]() { return workspace.selectedItems_; }, host.run));
 #ifdef SPARK3D_HAS_PLUGINS
-        for (auto& tool : PluginTools(*workspace.findChild<PluginController*>(QStringLiteral("pluginController")), host)) {
+        for (auto& tool : PluginTools(*workspace.findChild<PluginController*>(QStringLiteral("pluginController")), workspace.session_, host)) {
             tools.push_back(std::move(tool));
         }
 #endif

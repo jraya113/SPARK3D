@@ -516,9 +516,10 @@ if(TARGET spark3d::scripting)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::automation spark3d::scripting)
 endif()
 
-if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
+if(TARGET spark3d::scripting AND TARGET spark3d::plugins AND TARGET spark3d::trade)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_PLUGINS=1)
     target_sources(spark3d_ui_desktop PRIVATE
+        addons/bundled_addons.qrc
         plugins/plugin_samples.qrc
         src/addon_edit.cpp
         src/addon_edit.hpp
@@ -529,6 +530,8 @@ if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
         src/addon_panel.hpp
         src/addon_process.cpp
         src/addon_process.hpp
+        src/new_parts.cpp
+        src/new_parts.hpp
         src/plugin_controller.cpp
         src/plugin_controller.hpp
         src/plugin_panel.cpp
@@ -537,8 +540,10 @@ if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
         src/plugin_run.hpp
         src/plugin_window.cpp
         src/plugin_window.hpp
+        src/plugin_work.cpp
+        src/plugin_work.hpp
     )
-    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::plugins)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::plugins spark3d::trade)
 endif()
 
 if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
@@ -562,7 +567,7 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_tools.hpp
         src/assistant_window.cpp
     )
-    if(TARGET spark3d::plugins)
+    if(TARGET spark3d::plugins AND TARGET spark3d::trade)
         target_sources(spark3d_ui_desktop PRIVATE src/assistant_plugins.cpp src/assistant_plugins.hpp)
     endif()
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>)

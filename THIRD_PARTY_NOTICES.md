@@ -59,6 +59,8 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | Software | License | Source |
 | --- | --- | --- |
 | OpenRocket (rocket stability and drag in `core/rocketry`, reading of its designs in `core/document`), Copyright (C) 2007-2025 Sampo Niskanen and others | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
+| InventCraft (layout of kitchen units and cabinets, sizes of fans, in `core/trade`), Copyright (c) 2026 SIA IITEG | MIT | https://github.com/Artis-98/inventcraft |
+| Gridfinity (the sizes of its grid, bins and baseplates, in `core/trade`), by Zack Freedman | MIT | https://gridfinity.xyz |
 
 ## Data that comes with the application
 

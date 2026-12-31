@@ -1,0 +1,57 @@
+{
+    "api": 1,
+    "id": "steel-connections",
+    "name": "Steel Connections",
+    "version": "1.0",
+    "author": "SPARK3D",
+    "description": "Base plates, end plates and fin plates for frames, on the picked end or side of a member. Shapes only: the strength is not checked.",
+    "commands": [
+        {
+            "id": "base-plate",
+            "title": "Base Plate",
+            "tip": "Puts a plate with anchor holes under a column",
+            "builder": "steel.base_plate",
+            "icon_name": "trade-base-plate",
+            "where": "part",
+            "fields": [
+                { "name": "face", "label": "End of the column", "kind": "pick", "of": ["face"] },
+                { "name": "margin", "label": "Larger on each side", "kind": "length", "value": 80, "min": 10, "max": 500 },
+                { "name": "thickness", "label": "Thickness", "kind": "length", "value": 20, "min": 3, "max": 100 },
+                { "name": "bolt", "label": "Anchors", "kind": "choice", "value": "M16", "choices": ["M10", "M12", "M16", "M20", "M24", "M30"] },
+                { "name": "bolts_per_side", "label": "Anchors on each side", "kind": "count", "value": 2, "min": 2, "max": 8 },
+                { "name": "ribs", "label": "Ribs", "kind": "yes_no", "value": false }
+            ]
+        },
+        {
+            "id": "end-plates",
+            "title": "End Plates",
+            "tip": "Puts two bolted plates on the end of a beam",
+            "builder": "steel.end_plates",
+            "icon_name": "trade-end-plates",
+            "where": "part",
+            "fields": [
+                { "name": "face", "label": "End of the beam", "kind": "pick", "of": ["face"] },
+                { "name": "margin", "label": "Larger at two sides", "kind": "length", "value": 70, "min": 10, "max": 500 },
+                { "name": "thickness", "label": "Thickness", "kind": "length", "value": 15, "min": 3, "max": 100 },
+                { "name": "bolt", "label": "Bolts", "kind": "choice", "value": "M16", "choices": ["M10", "M12", "M16", "M20", "M24", "M30"] },
+                { "name": "bolts_per_side", "label": "Bolts on each side", "kind": "count", "value": 2, "min": 2, "max": 8 }
+            ]
+        },
+        {
+            "id": "fin-plate",
+            "title": "Fin Plate",
+            "tip": "Puts a plate with bolt holes on the side of a member",
+            "builder": "steel.fin_plate",
+            "icon_name": "trade-fin-plate",
+            "where": "part",
+            "fields": [
+                { "name": "face", "label": "Side of the member", "kind": "pick", "of": ["face"] },
+                { "name": "length", "label": "Length", "kind": "length", "value": 100, "min": 20, "max": 1000 },
+                { "name": "thickness", "label": "Thickness", "kind": "length", "value": 10, "min": 3, "max": 100 },
+                { "name": "bolt", "label": "Bolts", "kind": "choice", "value": "M16", "choices": ["M10", "M12", "M16", "M20", "M24", "M30"] },
+                { "name": "bolts", "label": "Bolts", "kind": "count", "value": 3, "min": 1, "max": 20 },
+                { "name": "shift", "label": "Move along the member", "kind": "length", "value": 0, "min": -50000, "max": 50000 }
+            ]
+        }
+    ]
+}

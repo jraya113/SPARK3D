@@ -3346,7 +3346,7 @@ Colors a body by how it comes out of a 3D printer, and shows which places need s
 
 Opens a body in the program of your 3D printer, such as PrusaSlicer, OrcaSlicer, Bambu Studio or Cura.
 
-SPARK3D lists the programs that it finds. Choose **Another program** for any other. It is in the **Inspect** tab, on the desktop only.
+SPARK3D lists the programs that it finds, on Linux also those from Flatpak. Choose **Another program** for any other. It is in the **Inspect** tab, on the desktop only.
 
 #### Model Rules {#modelRulesButton icon=model-rules}
 
@@ -6859,7 +6859,7 @@ Saves the assembly instructions as a PDF file.
 
 Add-ons bring new commands, panels and windows into SPARK3D without a new version of it. The **Addons** tab is always there, and has the commands of the add-ons that you switched on.
 
-There are two kinds:
+Some add-ons [come with SPARK3D](#addon-bundled). You only switch them on. Of the others, there are two kinds:
 
 | | With scripts | With a program of its own |
 | --- | --- | --- |
@@ -6875,7 +6875,7 @@ There are two kinds:
 
 Adds add-ons that you or other people made, switches them on and off, and removes them.
 
-1. Click **Add-On Manager** and then **Add**. Choose a ZIP file, a folder, or one of the two samples.
+1. Click **Add-On Manager**. For an add-on that comes with SPARK3D, go on with step 3. For another one, click **Add** and choose a ZIP file, a folder, or one of the two samples.
 2. Read on the right what the add-on says about itself, and whether it runs a program of its own.
 3. Check its box. SPARK3D asks whether you trust the author when the add-on is a program. Its commands are now in the **Addons** tab.
 4. Click a command and fill in its panel, if it has one. One **Undo** takes back all that a command did.
@@ -6889,9 +6889,51 @@ Adds add-ons that you or other people made, switches them on and off, and remove
 - An [AI program](#assistantButton) can use the add-ons with scripts that are on. It cannot use those with a program, add one or switch one on.
 - Add-ons with a program work on Windows and Linux, not on tablets and phones.
 
+### Add-ons that come with SPARK3D {#addon-bundled}
+
+They are in the list of the **Add-On Manager**, and off until you check their box. They have no program of their own and are safe to use.
+
+- **In a part**, a command makes bodies beside what is there.
+- **In an assembly**, it makes a part for each different piece, saves the parts in the file of the assembly and places them. The bill of materials, cut lists and drawings work as usual. The placed parts are grounded.
+- One **Undo** takes back all of it. For another size, take it back and run the command again, or edit the features.
+- An AI program can use them in parts, when they are on.
+
+**Cabinet & Kitchen Builder**
+
+- **Cabinet** makes a cabinet with a back and shelves from its outside sizes. **Tabs and slots** joins the panels for a CNC router or a laser cutter.
+- **Kitchen** makes a row of units with doors, drawers, worktop, sink and hob. Type the widths of the units, with `d` after a unit with drawers and `s` after the one with the sink, such as `600d, 600, 800s, 600`.
+
+**Gridfinity**
+
+- **Bin** makes a bin on the open Gridfinity grid, with compartments, a lip for stacking, a shelf for a label, a round floor to get small things out, and holes for magnets.
+- **Baseplate** fills a drawer. Type the inside sizes of the drawer. What is left over goes around the grid as a border.
+
+**Brick Builder**
+
+- **Brick** makes a brick, a plate or a tile with studs. **Stud fit** makes the studs a little larger or smaller, because every printer is different. Print one brick first, and change the fit until it holds well.
+- **Brick Model** makes a wall, a tower or steps out of bricks, or a list of your own. In the list, `2x4@0,0,0 red` is a brick with 2 by 4 studs at the place 0, 0, 0, and `2x4p@4,0,3 blue` is a plate. The third number counts in heights of a plate, and a brick is three plates high. In an assembly, [Assembly Manual](#assemblyManualButton) makes the building instructions, layer by layer.
+
+**Fans**
+
+- **Fan Guard** makes a guard with rings and screw holes for fans from 40 to 200 mm.
+- **Fan Opening** cuts the opening and the screw holes for a fan into a flat wall, with a grille if you like. Afterwards, a Cooling [study](#simulate) can blow through it.
+- **Fan Wheel** makes a propeller, an axial wheel or an impeller.
+
+**Steel Connections**
+
+Click the flat end or side of a steel member first. The commands work in parts, for example on the members of a [Frame](#frameButton).
+
+- **Base Plate** puts a plate with holes for anchors under a column, with ribs if you like.
+- **End Plates** puts two plates with bolts on the end of a beam.
+- **Fin Plate** puts a plate with bolt holes on the side of a member.
+
+They make shapes only. Whether a connection holds has to be [calculated](#simulate).
+
 ### Write an add-on with scripts {#addon-scripts}
 
-Add a sample and click **Show Files** to see how it is made. An add-on is a folder with a file `addon.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
+Click **New Add-On** in the Add-On Manager and type a name. SPARK3D writes a small add-on that makes a plate, and switches it on. Click **Show Files** to see its folder. Change the files, click **Reload**, and try the command again.
+
+The samples under **Add** show more. An add-on is a folder with a file `addon.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
 
 ```
 {
@@ -6922,7 +6964,7 @@ model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
 
 - `throw new Error("...")` shows its text in the panel and changes nothing. `print()` writes a line below the fields.
 - `"group"` puts a command into a panel of the ribbon with that name.
-- After a change to the files, add the folder again and check the box again.
+- After a change to the files in the folder that **Show Files** opens, click **Reload**. An add-on in another folder has to be added again.
 
 ### Write an add-on with a program {#addon-programs}
 

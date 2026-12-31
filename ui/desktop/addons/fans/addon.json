@@ -1,0 +1,59 @@
+{
+    "api": 1,
+    "id": "fans",
+    "name": "Fans",
+    "version": "1.0",
+    "author": "SPARK3D",
+    "description": "Guards, openings and wheels for fans in the usual sizes. An opening is ready for a Cooling study.",
+    "commands": [
+        {
+            "id": "guard",
+            "title": "Fan Guard",
+            "tip": "Makes a guard with rings and screw holes",
+            "builder": "fans.guard",
+            "icon_name": "trade-fan-guard",
+            "where": "anywhere",
+            "fields": [
+                { "name": "size", "label": "Fan", "kind": "choice", "value": "120 mm", "choices": ["40 mm", "50 mm", "60 mm", "70 mm", "80 mm", "92 mm", "120 mm", "140 mm", "200 mm"] },
+                { "name": "thickness", "label": "Thickness", "kind": "length", "value": 3, "min": 1, "max": 20 },
+                { "name": "gap", "label": "Gap between bars", "kind": "length", "value": 8, "min": 2, "max": 30 },
+                { "name": "bar", "label": "Width of a bar", "kind": "length", "value": 2, "min": 0.8, "max": 10 }
+            ]
+        },
+        {
+            "id": "opening",
+            "title": "Fan Opening",
+            "tip": "Cuts the opening and the screw holes for a fan into a wall",
+            "builder": "fans.opening",
+            "icon_name": "trade-fan-opening",
+            "where": "part",
+            "fields": [
+                { "name": "face", "label": "Flat face", "kind": "pick", "of": ["face"] },
+                { "name": "size", "label": "Fan", "kind": "choice", "value": "80 mm", "choices": ["40 mm", "50 mm", "60 mm", "70 mm", "80 mm", "92 mm", "120 mm", "140 mm", "200 mm"] },
+                { "name": "depth", "label": "Wall thickness", "kind": "length", "value": 3, "min": 0.2, "max": 100 },
+                { "name": "grille", "label": "With a grille", "kind": "yes_no", "value": true },
+                { "name": "gap", "label": "Gap between bars", "kind": "length", "value": 8, "min": 2, "max": 30 },
+                { "name": "bar", "label": "Width of a bar", "kind": "length", "value": 2, "min": 0.8, "max": 10 },
+                { "name": "right", "label": "Move sideways", "kind": "length", "value": 0, "min": -5000, "max": 5000 },
+                { "name": "up", "label": "Move up", "kind": "length", "value": 0, "min": -5000, "max": 5000 }
+            ]
+        },
+        {
+            "id": "wheel",
+            "title": "Fan Wheel",
+            "tip": "Makes a propeller, an axial wheel or an impeller",
+            "builder": "fans.wheel",
+            "icon_name": "trade-fan-wheel",
+            "where": "anywhere",
+            "fields": [
+                { "name": "type", "label": "Type", "kind": "choice", "value": "Axial", "choices": ["Propeller", "Axial", "Impeller"] },
+                { "name": "diameter", "label": "Diameter", "kind": "length", "value": 110, "min": 20, "max": 2000 },
+                { "name": "hub", "label": "Hub diameter", "kind": "length", "value": 40, "min": 5, "max": 1000 },
+                { "name": "height", "label": "Hub height", "kind": "length", "value": 20, "min": 3, "max": 500 },
+                { "name": "pitch", "label": "Pitch", "kind": "length", "value": 100, "min": 5, "max": 5000 },
+                { "name": "bore", "label": "Shaft hole", "kind": "length", "value": 5, "min": 1, "max": 500 },
+                { "name": "blades", "label": "Blades", "kind": "count", "value": 7, "min": 2, "max": 40 }
+            ]
+        }
+    ]
+}
