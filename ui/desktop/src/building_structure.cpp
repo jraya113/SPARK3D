@@ -90,9 +90,11 @@ void BuildingController::CheckFrame() {
         workspace_.Refuse(QString::fromStdString(result.error));
         return;
     }
+    workspace_.ClearError(); // Of a try before
+    emit workspace_.StatusMessage(tr("Calculated the frame."));
     const auto& check = result.value;
     ParameterDialog panel(tr("Frame Check"), ParameterDialog::HostOr(&workspace_));
-    auto* members = AddTable(panel, "members", {tr("Part"), tr("Section"), tr("Use"), tr("Sag / limit (mm)"), tr("Force (kN)"), tr("Bending (kNm)"), tr("Shear (kN)")});
+    auto* members = AddTable(panel, "members", {tr("Part"), tr("Section"), tr("Use"), tr("Sag / limit\n(mm)"), tr("Force\n(kN)"), tr("Bending\n(kNm)"), tr("Shear\n(kN)")});
     ListMembers(members, check);
     auto* supports = AddTable(panel, "supports", {tr("Foot at"), tr("Down (kN)"), tr("Up (kN)"), tr("Sideways (kN)"), tr("Moment (kNm)")});
     supports->setMinimumHeight(140);

@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -239,4 +240,15 @@ TEST(Energy, FloorsAreDividedWhereTheRoomsBelowEnd) {
     if (const char* folder = std::getenv("SPARK3D_GBXML")) {
         std::ofstream(std::string(folder) + "/two-levels.xml") << text;
     }
+}
+
+TEST(Energy, ARoomWithoutAWallOnOneSideIsNamed) {
+    auto building = Box(1);
+    const auto isNamed = [](const IfcDocument& one) {
+        const auto notes = EnvelopesOf(one).value.notes;
+        return std::any_of(notes.begin(), notes.end(), [](const auto& note) { return note.find("Open to the outside") == 0 && note.find("Room 1") != std::string::npos; });
+    };
+    EXPECT_FALSE(isNamed(building));
+    building.RemoveElement("E");
+    EXPECT_TRUE(isNamed(building));
 }

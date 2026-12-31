@@ -3,6 +3,7 @@
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_pieces.hpp"
 #include "spark3d/bim/picture_places.hpp"
+#include "spark3d/bim/roofs.hpp"
 #include "spark3d/bim/sun_position.hpp"
 
 #include <algorithm>
@@ -165,4 +166,18 @@ TEST(BuildingPictures, TheFileKeepsThePlaceOfTheBuilding) {
     EXPECT_NEAR(read.value.Site()->latitude, -33.856784, 1e-7);
     EXPECT_NEAR(read.value.Site()->longitude, 151.215297, 1e-7);
     EXPECT_NEAR(read.value.Site()->north, 12.5, 1e-6);
+}
+
+TEST(BuildingPictures, TheTilesOfASlopedRoofAreOnlyOutside) {
+    auto building = EmptyBuilding("House", 1, 3.0);
+    SlopedRoof roof;
+    roof.outline = {{0, 0, 3}, {8, 0, 3}, {8, 6, 3}, {0, 6, 3}};
+    roof.slopes = SlopesFor(roof.outline, RoofKind::Gable, 35.0);
+    const auto made = AddSlopedRoof(building, "ROOF", "Roof", building.Levels().front().globalId, roof, "Clay Tiles");
+    ASSERT_TRUE(made) << made.error;
+    UpdateShapes(building);
+    const auto pieces = PiecesOf(*building.FindElement("ROOF"), nullptr, {});
+    ASSERT_EQ(pieces.size(), 2U);
+    EXPECT_EQ(pieces[0].material, "Clay Tiles");
+    EXPECT_EQ(pieces[1].material, "Gypsum Plaster");
 }

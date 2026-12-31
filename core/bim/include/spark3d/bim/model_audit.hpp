@@ -34,7 +34,7 @@ struct ModelAuditReport {
 
 /// Pure headless C++20 Revit-style Warnings & Model Audit tool (zero Qt).
 /// Validates referential integrity, hosting rules, geometry validity,
-/// Family/Type assignment, cross-discipline clashes, and quick engineering limits.
+/// types, cross-discipline clashes, the property line, and duct speeds. CheckStructure looks at beams and columns.
 class BimModelAudit {
 public:
     [[nodiscard]] static ModelAuditReport RunAudit(const IfcDocument& doc);

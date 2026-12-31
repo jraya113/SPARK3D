@@ -44,5 +44,32 @@ TEST(BimAuditTest, DemoBuildingRunsCleanWithZeroErrors) {
     EXPECT_EQ(report.familyTypeCount, doc.FamilyTypes().size());
 }
 
+TEST(BimAuditTest, RealFaultsComeFirstAndNamesAreShown) {
+    IfcDocument doc = BimViewerSession::BuildDemoOfficeBuilding();
+    doc.AddElement({"PART_1_x", "Supply Diffuser 1", IfcElementType::Generic, IfcDiscipline::MEP, "LVL_1", "", "", "", BimPhase::NewConstruction, {{1, 1, 2}, {1.3, 1.3, 2.2}}, {}});
+    doc.AddElement({"PART_2_x", "Duct 1", IfcElementType::Duct, IfcDiscipline::MEP, "LVL_1", "", "", "", BimPhase::NewConstruction, {{1, 1, 2.2}, {4, 1.3, 2.4}}, {}});
+    doc.AddElement({"WALL_x", "Loose Wall", IfcElementType::Wall, IfcDiscipline::Architecture, "LVL_1", "", "Brick", "", BimPhase::NewConstruction, {{50, 0, 0}, {55, 0.2, 3}}, {}});
+    doc.AddElement({"WALL_y", "Lost Wall", IfcElementType::Wall, IfcDiscipline::Architecture, "NO_LEVEL", "", "Brick", "", BimPhase::NewConstruction, {{50, 5, 0}, {55, 5.2, 3}}, {}});
+    const auto issues = BimModelAudit::RunAudit(doc).issues;
+    ASSERT_GE(issues.size(), 3u);
+    EXPECT_EQ(issues.front().severity, AuditSeverity::Error);
+    EXPECT_NE(issues.front().message.find("Lost Wall"), std::string::npos);
+    bool isAboutTypes = false;
+    for (const auto& each : issues) {
+        if (each.severity == AuditSeverity::Info) {
+            continue;
+        }
+        EXPECT_EQ(each.message.find("_x"), std::string::npos) << each.message;
+        EXPECT_EQ(each.message.find("exceeds structural"), std::string::npos) << "Frame Check knows more about beams.";
+        if (each.code == "AUD-NO-TYPE") {
+            isAboutTypes = true;
+            EXPECT_NE(each.message.find("Wall"), std::string::npos) << each.message;
+        } else {
+            EXPECT_FALSE(isAboutTypes) << each.message << " comes after the types.";
+        }
+    }
+    EXPECT_TRUE(isAboutTypes);
+}
+
 } // namespace
 } // namespace spark3d::bim

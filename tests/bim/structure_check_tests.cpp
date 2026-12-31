@@ -131,3 +131,21 @@ TEST(StructureCheck, KnowsTheStrengthOfMaterials) {
     EXPECT_NEAR(*StrengthOf("Glulam GL 28h"), 28.0 * 0.8 / 1.25, 1e-9);
     EXPECT_FALSE(StrengthOf("Concrete C30/37"));
 }
+
+TEST(StructureCheck, AShortEndBeyondAColumnIsNoSpan) {
+    const auto girder = [](double beyond) {
+        auto building = EmptyBuilding("Portal", 2, 3.0);
+        for (const double x : {0.0, 5.5}) {
+            EXPECT_TRUE(BimAuthoring::AddStructuralColumn(building, x > 0.0 ? "C2" : "C1", "Column", "LVL_1", "LVL_2", x, 0, 0.1, kSteel));
+        }
+        EXPECT_TRUE(BimAuthoring::AddStructuralBeam(building, "B", "Girder", "LVL_2", {-beyond, 0, 0}, {5.5 + beyond, 0, 0}, 0.3, 0.3, 0.2, kSteel));
+        UpdateShapes(building);
+        StructureLoads loads;
+        loads.feetAreFixed = true;
+        const auto got = CheckStructure(building, loads);
+        EXPECT_TRUE(got) << got.error;
+        return Of(got.value, "B");
+    };
+    EXPECT_NEAR(girder(0.15).mostSagMm, 5500.0 / 300.0, 0.01);
+    EXPECT_NEAR(girder(1.5).lengthM, 8.5, 1e-6);
+}

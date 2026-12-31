@@ -14,6 +14,7 @@
 #include <QDoubleSpinBox>
 #include <QLabel>
 #include <QLocale>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QTreeWidget>
 
@@ -89,6 +90,7 @@ private:
             text_ << QString::fromStdString(note);
         }
         notes_->setText(text_.join(QLatin1Char('\n')));
+        panel_.FitSoon();
     }
 
     QTreeWidgetItem* Row(const std::string& id, const QStringList& values) {
@@ -100,9 +102,15 @@ private:
         return row;
     }
 
+    void SetHeads(const QStringList& heads) {
+        table_->setColumnCount(static_cast<int>(heads.size())); // The heads alone would leave the columns of the longer list.
+        table_->setHeaderLabels(heads);
+        table_->horizontalScrollBar()->setValue(0);
+    }
+
     void FillHeat() {
-        table_->setHeaderLabels({tr("Room"), tr("Area (m²)"), tr("Warm (°C)"), tr("Walls (W)"), tr("Windows, doors (W)"), tr("Floor (W)"), tr("Roof (W)"), tr("Air (W)"), tr("Heat needed (W)"), tr("W/m²"),
-                                 tr("Radiators (W)")});
+        SetHeads({tr("Room"), tr("Area\n(m²)"), tr("Warm\n(°C)"), tr("Walls\n(W)"), tr("Windows,\ndoors (W)"), tr("Floor\n(W)"), tr("Roof\n(W)"), tr("Air\n(W)"), tr("Heat\nneeded (W)"), tr("W/m²"),
+                  tr("Radiators\n(W)")});
         double sum = 0.0;
         double area = 0.0;
         const bim::HeatRules rules{outside_->value(), yearly_->value(), inside_->value(), air_->value(), bim::HeatRules{}.bridges};
@@ -120,7 +128,7 @@ private:
     }
 
     void FillLight() {
-        table_->setHeaderLabels({tr("Room"), tr("In the middle (%)"), tr("Darkest place (%)"), tr("On average (%)")});
+        SetHeads({tr("Room"), tr("In the middle (%)"), tr("Darkest place (%)"), tr("On average (%)")});
         for (const auto& each : light_) {
             Row(each.id, {QString::fromStdString(each.name), Number(each.daylight, 1), Number(each.least, 1), Number(each.average, 1)});
         }
@@ -128,7 +136,7 @@ private:
     }
 
     void FillSun() {
-        table_->setHeaderLabels({tr("Room"), tr("At most (W)"), tr("At (hour)"), tr("On this day (kWh)")});
+        SetHeads({tr("Room"), tr("At most (W)"), tr("At (hour)"), tr("On this day (kWh)")});
         panel_.SetHint(tr("The heat that the sun brings through the windows on a clear day, with the shadows of the building."));
         const auto site = building_.Site();
         if (!site) {
