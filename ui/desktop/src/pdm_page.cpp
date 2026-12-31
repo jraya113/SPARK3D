@@ -8,6 +8,9 @@
 #include "pdm_dialogs.hpp"
 #include "pdm_branches.hpp"
 #include "pdm_orders.hpp"
+#include "pdm_pictures.hpp"
+#include "pdm_production.hpp"
+#include "pdm_release_files.hpp"
 #include "pdm_storage.hpp"
 #include "pdm_structure.hpp"
 #include "pdm_views.hpp"
@@ -46,6 +49,7 @@
 #include <QTemporaryFile>
 #include <QTableWidget>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QUrl>
 
@@ -66,7 +70,7 @@ constexpr int kIdRole = Qt::UserRole + 1;
 constexpr int kRest = 350; // Milliseconds that the pointer stays on a file before its preview comes
 constexpr std::int64_t kMostForPreview = 100 * 1024 * 1024; // Bytes, of a file and all its parts
 
-enum Column { kName, kType, kFolder, kVersion, kRevision, kState, kUser, kHere, kTime, kBy, kComment, kColumns };
+enum Column { kName, kType, kFolder, kVersion, kRevision, kState, kUser, kHere, kTime, kBy, kComment, kNumber };
 
 QString Q(const std::string& text) { return QString::fromStdString(text); }
 QString Q(const std::filesystem::path& path) { return QString::fromStdU16String(path.u16string()); }
@@ -195,6 +199,20 @@ PdmPage::PdmPage(PdmHost host, QWidget* parent) : QWidget(parent), host_(std::mo
         emit StateChanged();
     });
     connect(&session_, &PdmSession::Progress, busyText_, &QLabel::setText);
+    pictures_ = new PdmListPictures(session_, *table_, kIdRole, this);
+    pictures_->FitRows();
+    connect(showsPictures_, &QToolButton::toggled, this, [this](bool on) {
+        pictures_->SetOn(on);
+        UseByTouch(rowHeight_);
+    });
+    releases_ = new PdmReleaseFiles(session_, this);
+    connect(releases_, &PdmReleaseFiles::Message, this, &PdmPage::Tell);
+    connect(releases_, &PdmReleaseFiles::Made, this, &PdmPage::ReloadSoon);
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive && isVisible() && session_.IsIdle()) {
+            ReloadSoon(); // Another program may have saved a file here.
+        }
+    });
     Disconnect({});
 }
 
@@ -225,6 +243,13 @@ void PdmPage::Build() {
     search_->setPlaceholderText(tr("Search names, comments and properties"));
     search_->setClearButtonEnabled(true);
     search_->setFixedWidth(300);
+    showsPictures_ = new QToolButton(this);
+    showsPictures_->setObjectName(QStringLiteral("pdmShowsPictures"));
+    showsPictures_->setText(tr("Pictures"));
+    showsPictures_->setToolTip(tr("Shows a small picture of each file in the list"));
+    showsPictures_->setCheckable(true);
+    showsPictures_->setChecked(PdmListPictures::IsOn());
+    top->addWidget(showsPictures_);
     top->addWidget(search_);
     column->addLayout(top);
 
@@ -243,13 +268,15 @@ void PdmPage::Build() {
     auto* right = new QSplitter(Qt::Vertical, content);
     table_ = MakeTable("pdmTable",
                        {tr("Name"), tr("Type"), tr("Folder"), tr("Version"), tr("Revision"), tr("State"), tr("Checked out by"), tr("On this computer"),
-                        tr("Changed"), tr("By"), tr("Comment")},
+                        tr("Changed"), tr("By"), tr("Comment"), tr("Part number")},
                        kComment, right);
     table_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     const int widths[] = {200, 90, 140, 70, 75, 80, 110, 160, 130, 90};
     for (int i = 0; i < kComment; ++i) {
         table_->setColumnWidth(i, widths[i]);
     }
+    table_->setColumnWidth(kNumber, 110);
+    table_->horizontalHeader()->moveSection(kNumber, kType); // Beside the name
     table_->setSortingEnabled(true);
     table_->sortByColumn(kName, Qt::AscendingOrder);
     table_->viewport()->installEventFilter(this);
@@ -340,6 +367,7 @@ void PdmPage::Build() {
 }
 
 void PdmPage::UseByTouch(int rowHeight) {
+    rowHeight_ = rowHeight;
     const bool touch = rowHeight > 0;
     for (auto* table : {table_, properties_, versions_, uses_, usedIn_, history_}) {
         table->verticalHeader()->setDefaultSectionSize(touch ? rowHeight : table->fontMetrics().height() + 8);
@@ -348,6 +376,8 @@ void PdmPage::UseByTouch(int rowHeight) {
         }
         UseByFinger(*table, touch);
     }
+    pictures_->FitRows();
+    showsPictures_->setMinimumHeight(touch ? rowHeight : 0);
     table_->viewport()->setMouseTracking(!touch); // A finger does not rest over the list.
     // A finger has no Ctrl key, so each tap adds or takes away one file.
     table_->setSelectionMode(touch ? QAbstractItemView::MultiSelection : QAbstractItemView::ExtendedSelection);
@@ -357,6 +387,9 @@ void PdmPage::UseByTouch(int rowHeight) {
     // Narrower, so that the names, the state and who works on a file fit beside the folders.
     table_->setColumnHidden(kBy, touch);
     table_->setColumnHidden(kRevision, touch);
+    if (touch) {
+        table_->setColumnWidth(kUser, std::max(table_->columnWidth(kUser), table_->horizontalHeader()->sectionSizeHint(kUser)));
+    }
 }
 
 void PdmPage::Tell(const QString& text) {
@@ -632,8 +665,10 @@ void PdmPage::Connected(const PdmSession::Login& login, const VaultClient::About
     content_->show();
     search_->show();
     timer_->start();
+    showsPictures_->show();
     Tell(tr("Connected to the vault %1 as %2.").arg(Q(vault.name), Q(me.name)));
     Reload();
+    releases_->Look(vault_.id);
 }
 
 void PdmPage::Disconnect(const QString& reason) {
@@ -641,6 +676,8 @@ void PdmPage::Disconnect(const QString& reason) {
         session_.Run<bool>({}, [](PdmSession::Access& access) { access.Close(); return true; }, [](bool) {}, [](const Problem&) {});
     }
     connected_ = false;
+    pictures_->Clear();
+    releases_->Clear();
     timer_->stop();
     root_.clear();
     folders_.clear();
@@ -659,6 +696,7 @@ void PdmPage::Disconnect(const QString& reason) {
     title_->setText(tr("Spark Vault"));
     content_->hide();
     search_->hide();
+    showsPictures_->hide();
 #if defined(SPARK3D_HAS_PDM_SERVER)
     const QString first = tr("A vault keeps every version of your models, and shows who works on what.\n\n"
                              "Click Connect to open a vault in Google Drive or on a server, or to set one up on this computer.");
@@ -889,6 +927,7 @@ void PdmPage::Show(const Listing& listing) {
         table_->clearSelection();
         table_->setRowCount(static_cast<int>(rows_.size()));
         table_->setColumnHidden(kFolder, view_ == View::Folder);
+        table_->setColumnHidden(kNumber, std::ranges::none_of(rows_, [](const Row& row) { return row.file.properties.contains(kNumberProperty); }));
         for (int i = 0; i < table_->rowCount(); ++i) {
             const auto& [file, here] = rows_[static_cast<std::size_t>(i)];
             auto* name = Cell(Q(file.name));
@@ -901,7 +940,9 @@ void PdmPage::Show(const Listing& listing) {
             revision->setTextAlignment(Qt::AlignCenter);
             table_->setItem(i, kRevision, revision);
             table_->setItem(i, kState, Cell(StateText(file.state)));
-            auto* user = Cell(Q(file.checkedOutBy));
+            // The same user can have it on another device, where the changes are then.
+            const bool isElsewhere = file.checkedOutBy == me_.name && !file.checkedOutBy.empty() && file.checkedOutOn != ThisComputer();
+            auto* user = Cell(isElsewhere ? tr("%1 on %2").arg(Q(file.checkedOutBy), Q(file.checkedOutOn)) : Q(file.checkedOutBy));
             if (!file.checkedOutBy.empty()) {
                 user->setToolTip(tr("%1 on %2, since %3").arg(Q(file.checkedOutBy), Q(file.checkedOutOn), When(file.checkedOutAt)));
             }
@@ -910,6 +951,8 @@ void PdmPage::Show(const Listing& listing) {
             table_->setItem(i, kTime, new TimeItem(file.changedAt));
             table_->setItem(i, kBy, Cell(Q(file.changedBy)));
             table_->setItem(i, kComment, Cell(Q(file.comment)));
+            const auto number = file.properties.find(kNumberProperty);
+            table_->setItem(i, kNumber, Cell(number == file.properties.end() ? QString() : Q(number->second)));
         }
         table_->setSortingEnabled(true);
         auto* selection = table_->selectionModel();
@@ -919,6 +962,11 @@ void PdmPage::Show(const Listing& listing) {
             }
         }
     }
+    std::vector<FileInfo> files;
+    for (const auto& row : rows_) {
+        files.push_back(row.file);
+    }
+    pictures_->Show(files, MayEdit());
     Changed();
     if (whenConnected_) {
         QTimer::singleShot(0, this, std::exchange(whenConnected_, nullptr)); // It can ask questions of its own.
@@ -1094,6 +1142,14 @@ void PdmPage::Show(const FileDetails& details) {
     for (const auto& [name, value] : file.properties) {
         facts.emplace_back(Q(name), Q(value));
     }
+    if (!details_->releases.empty()) { // The newest comes first.
+        const auto& release = details_->releases.front();
+        QStringList names;
+        for (const auto& made : release.files) {
+            names << Q(made.name);
+        }
+        facts.emplace_back(tr("Files for production"), names.isEmpty() ? tr("None for revision %1").arg(Q(release.revision)) : names.join(QStringLiteral(", ")));
+    }
     for (const auto& part : details_->uses) {
         facts.emplace_back(tr("Uses %1").arg(Q(part.path).section(QLatin1Char('/'), -1)), here(part.path));
     }
@@ -1161,7 +1217,9 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::Branches:
     case PdmCommand::Refresh: return true;
     case PdmCommand::Users: return me_.role == Role::Administrator && !vault_.isCloud;
+    case PdmCommand::VaultSettings:
     case PdmCommand::Storage: return me_.role == Role::Administrator;
+    case PdmCommand::ProductionFiles: return one && !deleted && services::pdm::KindOf(selected.front()->file) != package::OwnFile::None;
     case PdmCommand::AddFiles:
     case PdmCommand::NewFolder: return MayEdit() && view_ == View::Folder;
     case PdmCommand::AddDocument: return MayEdit() && view_ == View::Folder;
@@ -1271,7 +1329,10 @@ void PdmPage::Do(PdmCommand command) {
                  tr("Started a new revision of %1. Check out what you want to change.").arg(CountText(count)));
         }
         break;
-    case PdmCommand::Refresh: Reload(); break;
+    case PdmCommand::Refresh:
+        Reload();
+        releases_->Look(vault_.id);
+        break;
     case PdmCommand::Rename: Rename(); break;
     case PdmCommand::Move: Move(); break;
     case PdmCommand::Delete: Delete(); break;
@@ -1313,8 +1374,15 @@ void PdmPage::Do(PdmCommand command) {
         PdmOrdersDialog dialog(session_, me_.role, std::move(files), this);
         dialog.exec();
         Reload();
+        releases_->Look(vault_.id);
         break;
     }
+    case PdmCommand::ProductionFiles: {
+        PdmProductionDialog dialog(session_, *releases_, Selected().front()->file, me_.role >= Role::Approver, this);
+        dialog.exec();
+        break;
+    }
+    case PdmCommand::VaultSettings: ShowSettings(); break;
     case PdmCommand::Storage: {
         PdmStorageDialog dialog(session_, vault_.isCloud, this);
         dialog.exec();
@@ -1439,6 +1507,34 @@ void PdmPage::ShowViews(Id select) {
     dialog.exec();
 }
 
+void PdmPage::ShowSettings() {
+    session_.Run<VaultSettings>(
+        tr("Reading the settings"), [](PdmSession::Access& access) { return access.client->Settings(); },
+        [this](const VaultSettings& settings) {
+            PdmVaultSettingsDialog dialog(settings, this);
+            if (dialog.exec() == QDialog::Accepted) {
+                Send(tr("Saving the settings"), [wanted = dialog.Settings()](PdmSession::Access& access) { access.client->ChangeSettings(wanted); },
+                     tr("Saved the settings of the vault."));
+            }
+        },
+        [this](const Problem& problem) { Fail(problem); });
+}
+
+void PdmPage::TakeNumbers(PdmSession::Access& access) {
+    const auto numbered = access.files->TakeNumbered();
+    if (!numbered.empty()) {
+        QMetaObject::invokeMethod(this, [this, numbered]() {
+            const auto modified = OpenChanges();
+            for (const auto& open : host_.openFiles(false)) {
+                if (std::ranges::any_of(numbered, [&](const auto& file) { return IsCopyOf(open, file); }) &&
+                    !modified.contains(std::filesystem::weakly_canonical(ToPath(open)))) {
+                    host_.reload(open, open);
+                }
+            }
+        }, Qt::QueuedConnection);
+    }
+}
+
 void PdmPage::Send(const QString& title, std::function<void(PdmSession::Access&)> work, const QString& done) {
     session_.Run<bool>(
         title, [work = std::move(work)](PdmSession::Access& access) { work(access); return true; },
@@ -1541,8 +1637,9 @@ void PdmPage::AddFiles(const std::vector<std::filesystem::path>& files, const QS
             const QString done = tr("Added %1.").arg(CountText(static_cast<int>(plan.size())));
             session_.Run<bool>(
                 tr("Adding files"),
-                [plan, comment = dialog.Comment().toStdString(), keep = dialog.Keeps()](PdmSession::Access& access) {
+                [this, plan, comment = dialog.Comment().toStdString(), keep = dialog.Keeps()](PdmSession::Access& access) {
                     access.files->Add(plan, comment, keep);
+                    TakeNumbers(access);
                     return true;
                 },
                 [this, document, copy, done](bool) {
@@ -1606,9 +1703,10 @@ void PdmPage::CheckIn() {
             };
             session_.Run<Result>(
                 tr("Checking in"),
-                [ids, comment = dialog.Comment().toStdString(), keep = dialog.Keeps()](PdmSession::Access& access) {
+                [this, ids, comment = dialog.Comment().toStdString(), keep = dialog.Keeps()](PdmSession::Access& access) {
                     Result result;
                     result.added = access.files->CheckIn(ids, comment, keep, &result.unchanged);
+                    TakeNumbers(access);
                     return result;
                 },
                 [this, count = static_cast<int>(ids.size())](const Result& result) {
@@ -1653,6 +1751,9 @@ void PdmPage::ChangeState(State state) {
     if (comment) {
         Send(tr("Changing the state"), [ids, state, text = comment->toStdString()](PdmSession::Access& access) { access.client->SetState(ids, state, text); },
              tr("Changed the state of %1 to %2.").arg(CountText(static_cast<int>(ids.size())), name));
+        if (state == State::Released) {
+            releases_->Look(vault_.id);
+        }
     }
 }
 
@@ -1888,6 +1989,7 @@ bool PdmPage::SaveNew(QWidget* parent) {
         const auto plan = access.files->PlanAdd({ToPath(file)}, {});
         others = static_cast<std::size_t>(std::ranges::count(plan, false, &Workspace::NewFile::known)) - 1;
         access.files->Add(plan, dialog.Comment().toStdString(), dialog.Keeps());
+        TakeNumbers(access);
     });
     if (reason) {
         QMessageBox::warning(parent, tr("Save"), tr("%1 is saved on this device, but it is not in the vault yet. %2 Try again with Add This Document in the Spark Vault tab.")

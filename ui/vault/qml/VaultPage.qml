@@ -7,6 +7,8 @@ Rectangle {
     id: page
     signal closed()
     property alias corner: corner.sourceComponent // At the right end of the bar
+    property bool isProgram: false // The page is the whole program, so there is nothing before its first step.
+    readonly property bool atStart: vault.step !== "files" && vault.step !== "code" && vault.step !== "vaults"
     color: Theme.page
 
     // What the back gesture does. False when the page itself should go.
@@ -56,13 +58,14 @@ Rectangle {
             id: back
             objectName: "vaultBack"
             anchors.verticalCenter: parent.verticalCenter
+            visible: !page.isProgram || !(page.atStart || (vault.step === "files" && vault.top))
             wide: true
             text: qsTr("Back")
             onClicked: if (!page.goBack()) page.closed()
         }
         Words {
             objectName: "vaultTitle"
-            anchors.left: back.right
+            anchors.left: back.visible ? back.right : parent.left
             anchors.leftMargin: 8
             anchors.right: out.visible ? out.left : corner.left
             anchors.verticalCenter: parent.verticalCenter
@@ -70,7 +73,7 @@ Rectangle {
             elide: Text.ElideRight
             font.pixelSize: 18
             font.weight: Font.DemiBold
-            text: vault.step === "files" ? vault.title : qsTr("Open from Spark Vault")
+            text: vault.step === "files" ? vault.title : page.isProgram ? qsTr("Spark Vault") : qsTr("Open from Spark Vault")
         }
         IconButton {
             id: out
@@ -341,6 +344,7 @@ Rectangle {
                     y: 12
                     width: parent.width - 28
                     font.family: "monospace"
+                    font.weight: Font.Medium // The usual one is hair-thin on some phones.
                     text: vault.fingerprint
                 }
             }
@@ -428,13 +432,24 @@ Rectangle {
                     enabled: row.modelData.canOpen && !vault.busy
                     onClicked: row.modelData.folder ? vault.openFolder(row.modelData.id) : vault.openFile(row.modelData.id)
                 }
+                Image {
+                    id: picture
+                    objectName: "picture"
+                    x: 8
+                    width: 48
+                    height: 48
+                    anchors.verticalCenter: parent.verticalCenter
+                    fillMode: Image.PreserveAspectFit
+                    source: vault.pictures[row.modelData.content] ?? ""
+                }
                 CommandIcon {
-                    x: 16
+                    visible: picture.status !== Image.Ready
+                    x: 20
                     anchors.verticalCenter: parent.verticalCenter
                     name: row.modelData.folder ? "folder" : /\.(sparkd|spark3ddraw)$/i.test(row.modelData.name) ? "drawing" : "part"
                 }
                 Words {
-                    x: 54
+                    x: 64
                     y: 12
                     width: parent.width - x - 14
                     wrapMode: Text.NoWrap
@@ -443,7 +458,7 @@ Rectangle {
                     text: row.modelData.name
                 }
                 Words {
-                    x: 54
+                    x: 64
                     y: 36
                     width: parent.width - x - 14
                     wrapMode: Text.NoWrap

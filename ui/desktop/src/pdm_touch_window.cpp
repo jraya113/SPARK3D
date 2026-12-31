@@ -145,6 +145,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmNewRevisionButton", tr("New Revision"), C::NewRevision);
     item("pdmObsoleteButton", tr("Make Obsolete"), C::Obsolete);
     item("pdmOrdersButton", tr("Change Orders"), C::Orders);
+    item("pdmProductionButton", tr("Production Files"), C::ProductionFiles);
     item("pdmBranchesButton", tr("Branches"), C::Branches);
     menu->addSeparator();
     item("pdmRenameButton", tr("Rename"), C::Rename);
@@ -159,6 +160,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmUsersButton", tr("Users"), C::Users);
     item("pdmServerInfoButton", tr("Server Info"), C::ServerInfo);
     item("pdmStorageButton", tr("Storage"), C::Storage);
+    item("pdmVaultSettingsButton", tr("Vault Settings"), C::VaultSettings);
     item("pdmRefreshButton", tr("Refresh"), C::Refresh);
     more->setMenu(menu);
     more_ = menu;

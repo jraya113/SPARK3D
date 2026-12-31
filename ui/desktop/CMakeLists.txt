@@ -79,8 +79,14 @@ if(TARGET spark3d::pdm_client)
         src/pdm_orders.hpp
         src/pdm_page.cpp
         src/pdm_page.hpp
+        src/pdm_pictures.cpp
+        src/pdm_pictures.hpp
         src/pdm_preview.cpp
         src/pdm_preview.hpp
+        src/pdm_production.cpp
+        src/pdm_production.hpp
+        src/pdm_release_files.cpp
+        src/pdm_release_files.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
         src/pdm_storage.cpp
@@ -91,6 +97,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_touch_window.hpp
         src/pdm_views.cpp
         src/pdm_views.hpp
+        src/release_maker.cpp
+        src/release_maker.hpp
     )
     add_library(spark3d::ui_vault_windows ALIAS spark3d_ui_vault_windows)
     set_target_properties(spark3d_ui_vault_windows PROPERTIES AUTOMOC ON)
@@ -101,7 +109,11 @@ if(TARGET spark3d::pdm_client)
         PRIVATE
             spark3d::generators
             spark3d::ui_help
+            spark3d::ui_sheets
     )
+    if(TARGET spark3d::mbd_step)
+        target_compile_definitions(spark3d_ui_vault_windows PRIVATE SPARK3D_HAS_MODEL_EXPORT=1)
+    endif()
     if(TARGET spark3d::pdm) # This device can also keep a vault for others.
         target_compile_definitions(spark3d_ui_vault_windows PRIVATE SPARK3D_HAS_PDM_SERVER=1)
         target_link_libraries(spark3d_ui_vault_windows PRIVATE spark3d::pdm)

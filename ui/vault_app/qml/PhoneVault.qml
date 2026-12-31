@@ -8,7 +8,6 @@ Item {
     property string message: ""
     property bool dark: false
     readonly property color behind: Theme.page
-    signal finished()
     signal darkWanted(bool on)
 
     Binding { target: Theme; property: "dark"; value: root.dark }
@@ -24,8 +23,8 @@ Item {
     VaultPage {
         id: page
         objectName: "vaultPage"
+        isProgram: true
         anchors.fill: parent
-        onClosed: root.finished()
         corner: IconButton {
             objectName: "vaultDarkButton"
             width: Theme.touch

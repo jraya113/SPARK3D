@@ -40,7 +40,6 @@ PhoneVault::PhoneVault(const QString& copies, std::function<void(const QString& 
     ShowColors(WantsDark());
     view_->setFocus();
     if (auto* root = view_->rootObject()) {
-        connect(root, SIGNAL(finished()), this, SIGNAL(Left()));
         connect(root, SIGNAL(darkWanted(bool)), this, SLOT(SetDark(bool)));
     }
     connect(&viewer_, &vault::VaultViewer::FilesReady, this, [this, open = std::move(open)](const QStringList& files) {

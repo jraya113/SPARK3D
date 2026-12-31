@@ -49,6 +49,8 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
                                                 Tr("Shows the server, and backs up or stops the one on this computer")),
                                            item("pdmStorageButton", Tr("Storage"), "pdm-storage", C::Storage,
                                                 Tr("Checks the files in the vault for damage, repairs them and deletes unused ones"))});
+    auto* settings = MakeSmallButtons(parent, {item("pdmVaultSettingsButton", Tr("Vault Settings"), "pdm-vault-settings", C::VaultSettings,
+                                                  Tr("Sets how parts get their numbers, and which files a release makes"))});
     auto* document = !hasDocument ? nullptr
                                   : large("pdmAddDocumentButton", Tr("Add This\nDocument"), "pdm-add-document", C::AddDocument,
                                           Tr("Puts the open document and its parts into the vault"));
@@ -72,6 +74,8 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
                            Tr("Opens released files for changes under the next letter"));
     auto* orders = large("pdmOrdersButton", Tr("Change\nOrders"), "pdm-orders", C::Orders,
                          Tr("Reviews, approves and releases several files as one change, and shows which assemblies it affects"));
+    auto* production = large("pdmProductionButton", Tr("Production\nFiles"), "pdm-production", C::ProductionFiles,
+                             Tr("Shows the PDF, DXF and STEP files that were made when a file was released"));
     auto* states = MakeSmallButtons(parent, {item("pdmToReviewButton", Tr("Send to Review"), "pdm-to-review", C::ToReview, Tr("Asks for files to be checked and released")),
                                            item("pdmToWorkButton", Tr("Back to Work"), "pdm-to-work", C::ToInWork, Tr("Lets files be changed again")),
                                            item("pdmObsoleteButton", Tr("Make Obsolete"), "pdm-obsolete", C::Obsolete, Tr("Marks files that should no longer be used"))});
@@ -98,9 +102,9 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
                       {Tr("Add"), Only({document, add})},
                       {Tr("Work"), {checkOut, checkIn, work, branches}, true},
                       {Tr("Use"), Only({open, programs, place, structure})},
-                      {Tr("Release"), {release, revision, states, orders}},
+                      {Tr("Release"), {release, revision, states, orders, production}},
                       {Tr("Share"), Only({share, views})},
-                      {Tr("Manage"), {names, removal}}},
+                      {Tr("Manage"), {names, removal, settings}}},
                      {}};
     for (const auto& [name, command] : commands) {
         ribbon.buttons.emplace_back(FindButton(ribbon.groups, name), command);

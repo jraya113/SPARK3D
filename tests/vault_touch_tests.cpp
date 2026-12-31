@@ -28,7 +28,6 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QSettings>
-#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
@@ -194,11 +193,14 @@ TEST_F(VaultTouchTest, APhoneHandsAnAssemblyOver) {
     EXPECT_TRUE(window.GoBack()); // Closes the message.
     EXPECT_EQ(Find(window.View()->rootObject(), QStringLiteral("vaultMessage")), nullptr);
     EXPECT_FALSE(window.GoBack());
-    QSignalSpy left(&window, &PhoneVault::Left);
-    auto* back = Find(window.View()->rootObject(), QStringLiteral("vaultBack"));
-    ASSERT_NE(back, nullptr);
-    QMetaObject::invokeMethod(back, "clicked");
-    EXPECT_EQ(left.size(), 1);
+    const auto back = [&]() { return Find(window.View()->rootObject(), QStringLiteral("vaultBack")); };
+    EXPECT_EQ(back(), nullptr) << "nothing comes before the first page";
+    viewer.search(QStringLiteral("Machine"));
+    wait();
+    ASSERT_NE(back(), nullptr);
+    QMetaObject::invokeMethod(back(), "clicked");
+    wait();
+    EXPECT_TRUE(viewer.AtTop());
 }
 
 TEST_F(VaultTouchTest, ATabletHasOnlyCommandsThatNeedNoOpenDocument) {

@@ -434,7 +434,9 @@
         <file>svg/pdm-shared-views.svg</file>
         <file>svg/pdm-branches.svg</file>
         <file>svg/pdm-orders.svg</file>
+        <file>svg/pdm-production.svg</file>
         <file>svg/pdm-storage.svg</file>
+        <file>svg/pdm-vault-settings.svg</file>
         <file>svg/pdm-to-review.svg</file>
         <file>svg/pdm-to-work.svg</file>
         <file>svg/pdm-undo-check-out.svg</file>
