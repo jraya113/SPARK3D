@@ -26,6 +26,17 @@ Rounds one or more edges.
 
 `tests/help_tests.cpp` fails when a button or a command has no section, when a link or a picture leads nowhere, or when a description is too long.
 
+## The manual of Spark Vault
+
+The program Spark Vault has a manual of its own, `manual/vault_manual.md`. Chapters that both manuals need are written once, in `manual.md`:
+
+- A line `{include vault-setup vault-daily}` in `vault_manual.md` takes these sections from `manual.md`.
+- `{app}` becomes the name of the program that shows the text.
+- `{either:the Spark Vault tab|the window}` shows its first part in SPARK3D and its second in Spark Vault.
+- A link to a section that the manual of Spark Vault doesn't have becomes plain text.
+
+A program says which one it is with `help::SetProgram()`, before it opens a window. Without that it is SPARK3D.
+
 ## For each new version
 
 Every version gets an updated manual, review builds such as `v0.8.0-review.6` included. Before the release is built:
@@ -45,6 +56,8 @@ Every version gets an updated manual, review builds such as `v0.8.0-review.6` in
 - A button that is turned off can say why with the `helpNote` property (`kHelpNote`).
 
 ## The About window
+
+In Spark Vault it lists only the software that this program uses: the names in the chapter "In Spark Vault" of `THIRD_PARTY_NOTICES.md`. Add a name there when Spark Vault starts to use another library.
 
 Nothing in it is typed in by hand:
 

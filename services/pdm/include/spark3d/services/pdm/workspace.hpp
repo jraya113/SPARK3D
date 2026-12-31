@@ -30,7 +30,7 @@ struct ModelFacts {
     std::map<std::string, int> standardParts; // By key in the library
     Properties properties;
 };
-/// Reads a SPARK3D document. Any other file has no facts.
+/// Reads a SPARK3D document or the link in a work instruction. Any other file has no facts.
 [[nodiscard]] ModelFacts ReadFacts(const std::filesystem::path& file);
 
 /// The folder on this computer with the copies of a vault. It has the same folders as the vault, so
@@ -181,6 +181,18 @@ private:
                 const std::map<Id, std::string>& numbers);
     /// Whether the vault has the same contents, or the same with part numbers that it gave
     [[nodiscard]] bool IsSame(const std::filesystem::path& source, const FileInfo& file);
+    // Work instructions of Instructor name the model that they show, but work without it. So such a link never stops anything.
+    /// Whether the model goes into the vault with the instruction. Both files as whole paths without links.
+    [[nodiscard]] bool TakesModel(const std::filesystem::path& instruction, const std::filesystem::path& model) const;
+    /// A file that was made here and never came from the vault
+    [[nodiscard]] bool IsNewHere(const std::string& path) const;
+    /// Lets the copy at `path` in the vault name the file in the vault, when the instruction was made from the copy of it
+    /// here. Returns whether it changed.
+    bool LinkToVault(const std::filesystem::path& source, const std::filesystem::path& copy, const std::string& path) const;
+    /// Forgets the links that lead nowhere, and notes from which version of the model each instruction was made.
+    void SettleInstructions(Commit& commit, const std::vector<std::pair<std::filesystem::path, std::string>>& contents);
+    /// The version of a file that has these contents, or 0
+    [[nodiscard]] int VersionWith(Id file, const std::string& content);
     void Send(const std::vector<std::pair<std::filesystem::path, std::string>>& contents);
     void Report(const std::string& file, int number, int count) const;
 

@@ -7,6 +7,7 @@
 
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/instruction_link.hpp"
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/linked_file.hpp"
 #include "spark3d/package/revisions.hpp"
@@ -471,6 +472,9 @@ CommitItem Workspace::ItemFor(const fs::path& file, const std::string& path) {
     auto facts = ReadFacts(file);
     for (const auto& use : facts.uses) {
         const auto part = PathFrom(path, use);
+        if (!part && package::IsInstruction(path)) {
+            continue;
+        }
         if (!part) {
             throw VaultError(path + " uses " + use + ", which is outside the folder of the vault. Add that part to the vault, and place it from there.");
         }
@@ -486,6 +490,7 @@ CommitItem Workspace::ItemFor(const fs::path& file, const std::string& path) {
 
 void Workspace::Finish(Commit& commit, std::vector<std::pair<fs::path, std::string>>& contents, const std::set<Id>& unchanged,
                        const std::map<Id, std::string>& numbers) {
+    SettleInstructions(commit, contents);
     std::vector<FileToNumber> files;
     for (std::size_t i = 0; i < commit.items.size(); ++i) {
         auto& item = commit.items[i];
@@ -601,6 +606,9 @@ std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const 
                 continue;
             }
             NeedSamePlace(commit.items[i].path, use);
+            if (package::IsInstruction(commit.items[i].path) && !IsNewHere(use)) {
+                continue;
+            }
             if (!fs::exists(path, failed)) {
                 throw VaultError(commit.items[i].path + " uses " + use + ", which is neither in the vault nor on this computer.");
             }
@@ -639,6 +647,9 @@ std::vector<Workspace::NewFile> Workspace::PlanAdd(const std::vector<fs::path>& 
                     throw VaultError(Utf8(all[i].filename()) + " uses a file on another computer (" + server + "). Put both below one folder first.");
                 }
                 const fs::path part = fs::weakly_canonical(all[i].parent_path() / FromUtf8(use), failed);
+                if (package::IsInstructionAt(all[i]) && !TakesModel(all[i], part)) {
+                    continue;
+                }
                 if (failed || !fs::is_regular_file(part, failed)) {
                     throw VaultError(Utf8(all[i].filename()) + " uses " + Utf8(part) + ", which is not there.");
                 }
@@ -720,6 +731,9 @@ void Workspace::Add(const std::vector<NewFile>& plan, const std::string& comment
                     }
                     copies.push_back(target);
                     SetWritable(target, true); // The copy of a read-only file is one, too.
+                    if (LinkToVault(file.source, target, file.path)) {
+                        item = ItemFor(target, file.path);
+                    }
                 }
             }
             contents.emplace_back(target, item.content);

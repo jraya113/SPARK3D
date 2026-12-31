@@ -43,6 +43,8 @@ public:
 
 private slots:
     void SetDark(bool dark);
+    void ShowManual();
+    void ShowAbout();
 
 private:
     void ShowColors(bool dark);

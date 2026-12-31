@@ -9,10 +9,16 @@ Item {
     property bool dark: false
     readonly property color behind: Theme.page
     signal darkWanted(bool on)
+    signal manualWanted()
+    signal aboutWanted()
 
     Binding { target: Theme; property: "dark"; value: root.dark }
 
     function goBack() {
+        if (help.visible) {
+            help.visible = false
+            return true
+        }
         if (message.length > 0) {
             message = ""
             return true
@@ -25,13 +31,57 @@ Item {
         objectName: "vaultPage"
         isProgram: true
         anchors.fill: parent
-        corner: IconButton {
-            objectName: "vaultDarkButton"
-            width: Theme.touch
-            height: Theme.touch
-            icon: root.dark ? "light-theme" : "dark-theme"
-            Accessible.name: root.dark ? qsTr("Light colors") : qsTr("Dark colors")
-            onClicked: root.darkWanted(!root.dark)
+        corner: Row {
+            IconButton {
+                objectName: "vaultDarkButton"
+                width: Theme.touch
+                height: Theme.touch
+                icon: root.dark ? "light-theme" : "dark-theme"
+                Accessible.name: root.dark ? qsTr("Light colors") : qsTr("Dark colors")
+                onClicked: root.darkWanted(!root.dark)
+            }
+            IconButton {
+                objectName: "vaultHelpButton"
+                width: Theme.touch
+                height: Theme.touch
+                icon: "help"
+                Accessible.name: qsTr("Help")
+                onClicked: help.visible = true
+            }
+        }
+    }
+    MouseArea {
+        id: help
+        objectName: "vaultHelp"
+        visible: false
+        anchors.fill: parent
+        onClicked: visible = false
+        Panel {
+            anchors { top: parent.top; topMargin: 60; right: parent.right; rightMargin: 12 }
+            width: 220
+            height: choices.height + 16
+            Column {
+                id: choices
+                x: 8
+                y: 8
+                width: parent.width - 16
+                IconButton {
+                    objectName: "vaultManualButton"
+                    width: parent.width
+                    wide: true
+                    icon: "help"
+                    text: qsTr("Manual")
+                    onClicked: { help.visible = false; root.manualWanted() }
+                }
+                IconButton {
+                    objectName: "vaultAboutButton"
+                    width: parent.width
+                    wide: true
+                    icon: "about"
+                    text: qsTr("About Spark Vault")
+                    onClicked: { help.visible = false; root.aboutWanted() }
+                }
+            }
         }
     }
     Rectangle {

@@ -2,6 +2,7 @@
 
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/instruction_link.hpp"
 #include "spark3d/package/json_texts.hpp"
 #include "spark3d/package/revisions.hpp"
 
@@ -199,6 +200,9 @@ bool ForgetNumbers(json& document) {
 } // namespace
 
 std::string ChangeFileLinks(const fs::path& file, const NewLink& change) {
+    if (IsInstructionAt(file)) {
+        return ChangeInstructionLink(file, change);
+    }
     std::string problem;
     auto container = LoadAny(file, problem);
     if (!container) {
@@ -214,6 +218,9 @@ std::string ChangeFileLinks(const fs::path& file, const NewLink& change) {
 }
 
 std::string MakeNewDesign(const fs::path& file, const std::function<bool(const std::string& link)>& isCopied) {
+    if (IsInstructionAt(file)) {
+        return {}; // It has no number and no revision of its own.
+    }
     std::string problem;
     auto container = LoadAny(file, problem);
     if (!container) {

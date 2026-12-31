@@ -1,6 +1,7 @@
 #include "spark3d/ui/help/about_window.hpp"
 
 #include "help_colors.hpp"
+#include "spark3d/ui/help/program.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 
 #include <QCoreApplication>
@@ -19,6 +20,8 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 // A static library has to ask for its resources, from outside every namespace.
 static void LoadAboutResources() { Q_INIT_RESOURCE(about); }
@@ -47,9 +50,12 @@ QString PackageTable() {
     }
     QString table = QStringLiteral("\n\n## ") + Tr("All packages") + QStringLiteral("\n\n") +
                     Tr("The packages that this version was built with. They include everything that the software above needs, "
-                       "and some tools that only the build uses.") +
-                    QStringLiteral("\n\n| ") + Tr("Package") + QStringLiteral(" | ") + Tr("Version") + QStringLiteral(" | ") +
-                    Tr("License") + QStringLiteral(" | ") + Tr("Website") + QStringLiteral(" |\n| --- | --- | --- | --- |\n");
+                       "and some tools that only the build uses.");
+    if (CurrentProgram() == Program::SparkVault) {
+        table += QLatin1Char(' ') + Tr("Some of them are only in SPARK3D, which is built together with Spark Vault.");
+    }
+    table += QStringLiteral("\n\n| ") + Tr("Package") + QStringLiteral(" | ") + Tr("Version") + QStringLiteral(" | ") + Tr("License") +
+             QStringLiteral(" | ") + Tr("Website") + QStringLiteral(" |\n| --- | --- | --- | --- |\n");
     for (const auto& package : packages) {
         table += QStringLiteral("| %1 | %2 | %3 | %4 |\n")
                      .arg(package.name, package.version,
@@ -59,6 +65,50 @@ QString PackageTable() {
                               : QStringLiteral("<%1>").arg(package.website));
     }
     return table;
+}
+
+/// The rows of the tables that `names` begin, with their headings. Some chapters hold as a whole.
+QString OnlyWith(const QString& notices, const QStringList& names) {
+    static const QStringList kWhole{QStringLiteral("Values of the materials"), QStringLiteral("In the installer for Windows"),
+                                    QStringLiteral("Credits that licenses ask for"), QStringLiteral("Corresponding source")};
+    QString out;
+    for (const auto& chapter : notices.split(QLatin1String("\n## "), Qt::SkipEmptyParts)) {
+        const QString title = chapter.section(QLatin1Char('\n'), 0, 0);
+        QStringList lines;
+        int rows = 0;
+        for (const auto& line : chapter.split(QLatin1Char('\n'))) {
+            const bool isRow = line.startsWith(QLatin1String("| ")) && !line.startsWith(QLatin1String("| Software |")) && !line.startsWith(QLatin1String("| ---"));
+            const bool isIn = isRow && std::ranges::any_of(names, [&line](const QString& name) { return line.startsWith(QLatin1String("| ") + name); });
+            rows += isIn ? 1 : 0;
+            if (!isRow || isIn) {
+                lines << line;
+            }
+        }
+        if (kWhole.contains(title)) {
+            out += QLatin1String("\n## ") + chapter;
+        } else if (rows > 0) {
+            out += QLatin1String("\n## ") + lines.join(QLatin1Char('\n'));
+        }
+    }
+    return out;
+}
+
+/// The chapters of THIRD_PARTY_NOTICES.md that hold for the running program
+QString Notices() {
+    // The first heading and the sentence on SPARK3D's own license are already said above.
+    QString notices = Read(QStringLiteral("THIRD_PARTY_NOTICES.md"));
+    notices.remove(0, notices.indexOf(QLatin1String("\n## ")));
+    const qsizetype vault = notices.indexOf(QLatin1String("\n## In Spark Vault\n"));
+    const QString list = notices.sliced(vault).section(QLatin1Char('\n'), -1, -1, QString::SectionSkipEmpty);
+    notices.truncate(vault); // It is the last chapter.
+    if (CurrentProgram() != Program::SparkVault) {
+        return notices;
+    }
+    QStringList names = list.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    for (auto& name : names) {
+        name = name.trimmed();
+    }
+    return OnlyWith(notices, names);
 }
 
 } // namespace
@@ -91,23 +141,21 @@ QString AboutMarkdown() {
     }
     // The GPL asks for this notice: copyright, no warranty, the right to pass it on, and the license.
     QString text = Tr("**Version:** %1\n\n**Created:** %2\n\n"
-                      "Copyright © %3 the SPARK3D authors. SPARK3D is free software. You may pass it on and change it "
+                      "Copyright © %3 the SPARK3D authors. %4 is free software. You may pass it on and change it "
                       "under the terms of the GNU General Public License, version 3. It comes with **no warranty**, "
                       "to the extent that the law permits.\n\n"
                       "[Read the license](license:SPARK3D) · [Get the source code](https://github.com/jraya113/SPARK3D)\n\n"
-                      "## Open source software in SPARK3D")
-                       .arg(QCoreApplication::applicationVersion(), created, QString::number(data.date.year()));
+                      "## Open source software in %4")
+                       .arg(QCoreApplication::applicationVersion(), created, QString::number(data.date.year()), ProgramName());
 
-    // The first heading and the sentence on SPARK3D's own license are already said above.
-    QString notices = Read(QStringLiteral("THIRD_PARTY_NOTICES.md"));
-    notices.remove(0, notices.indexOf(QLatin1String("\n## ")));
+    QString notices = Notices();
     notices.replace(QLatin1String("\n## "), QLatin1String("\n### "));
     return text + QLatin1Char('\n') + notices + PackageTable();
 }
 
 AboutWindow::AboutWindow() {
     setObjectName(QStringLiteral("aboutWindow"));
-    setWindowTitle(tr("About SPARK3D"));
+    setWindowTitle(tr("About %1").arg(ProgramName()));
     setWindowIcon(icons::MakeIcon(QStringLiteral("about"), icons::IconTheme::DesktopLight));
     setAttribute(Qt::WA_QuitOnClose, false); // Closing the main window ends the program.
     setAttribute(Qt::WA_DeleteOnClose);
@@ -115,9 +163,10 @@ AboutWindow::AboutWindow() {
 
     auto* title = new QLabel(this);
     title->setObjectName(QStringLiteral("aboutLogo"));
-    title->setAccessibleName(QStringLiteral("SPARK3D"));
+    title->setAccessibleName(ProgramName());
     const qreal scale = devicePixelRatioF();
-    QPixmap logo = QPixmap::fromImage(icons::RenderLogo(qRound(72 * scale)));
+    const bool isVault = CurrentProgram() == Program::SparkVault;
+    QPixmap logo = isVault ? icons::VaultIcon().pixmap(QSize(72, 72), scale) : QPixmap::fromImage(icons::RenderLogo(qRound(72 * scale)));
     logo.setDevicePixelRatio(scale);
     title->setPixmap(logo);
     title->setContentsMargins(24, 20, 24, 8);

@@ -2,6 +2,9 @@
 
 #include "colors.hpp"
 #include "file_dialogs.hpp"
+#include "spark3d/ui/help/about_window.hpp"
+#include "spark3d/ui/help/manual_window.hpp"
+#include "spark3d/ui/help/program.hpp"
 #include "spark3d/ui/tablet/icon_provider.hpp"
 
 #include <QColor>
@@ -26,6 +29,7 @@ namespace spark3d::ui::vault_app {
 
 PhoneVault::PhoneVault(const QString& copies, std::function<void(const QString& file)> open) : viewer_(copies) {
     InitPhoneVaultResources();
+    help::SetProgram(help::Program::SparkVault);
     setObjectName(QStringLiteral("phoneVault"));
     setWindowTitle(tr("Spark Vault"));
     resize(412, 892);
@@ -41,6 +45,8 @@ PhoneVault::PhoneVault(const QString& copies, std::function<void(const QString& 
     view_->setFocus();
     if (auto* root = view_->rootObject()) {
         connect(root, SIGNAL(darkWanted(bool)), this, SLOT(SetDark(bool)));
+        connect(root, SIGNAL(manualWanted()), this, SLOT(ShowManual()));
+        connect(root, SIGNAL(aboutWanted()), this, SLOT(ShowAbout()));
     }
     connect(&viewer_, &vault::VaultViewer::FilesReady, this, [this, open = std::move(open)](const QStringList& files) {
         Say({});
@@ -56,6 +62,10 @@ PhoneVault::PhoneVault(const QString& copies, std::function<void(const QString& 
 PhoneVault::~PhoneVault() {
     delete view_; // Its bindings use the viewer, which goes first otherwise.
 }
+
+void PhoneVault::ShowManual() { help::OpenManual(); }
+
+void PhoneVault::ShowAbout() { help::OpenAbout(); }
 
 void PhoneVault::SetDark(bool dark) {
     RememberDark(dark);

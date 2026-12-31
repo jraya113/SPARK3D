@@ -27,7 +27,8 @@ struct AboutData {
     static const AboutData& Instance();
 };
 
-/// What the window shows, as Markdown: version, license, and the software in THIRD_PARTY_NOTICES.md.
+/// What the window shows, as Markdown: version, license, and the software in THIRD_PARTY_NOTICES.md. For Spark Vault, only
+/// the software that the notices name for it.
 [[nodiscard]] QString AboutMarkdown();
 
 /// The license text with this name: "SPARK3D", or the name of a package. Empty if there is none.

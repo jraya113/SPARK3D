@@ -331,13 +331,13 @@ Switches between the desktop layout and the touch layout. Your model and the vie
 
 See [Tablet mode](#tablet).
 
-#### Manual {#helpButton help.manual vaultManualButton icon=help}
+#### Manual {#helpButton help.manual icon=help}
 
 Opens this manual in its own window. It is part of the program and needs no internet connection.
 
 When the description of an icon is showing, the shortcut opens the manual at that command.
 
-#### About SPARK3D {#aboutButton help.about vaultAboutButton icon=about}
+#### About SPARK3D {#aboutButton help.about icon=about}
 
 Shows the version and date of SPARK3D, its license, and the open source software in it.
 
@@ -7079,7 +7079,7 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 **The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
 
-**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
+**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, its history, and its [work instructions](#work-instructions). **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
 
 ### Set up a vault {#pdm-set-up}
 
@@ -7092,8 +7092,8 @@ First choose where the vault is. The rest works the same way in both, and you ca
 | Away from your network | Works anywhere with internet | Needs a VPN |
 | Without internet | Only with files that are already on the device | Works in your own network |
 | Users and what they may do | Whoever can open the Google account can do everything | [Users](#pdmUsersButton) with roles |
-| [Share View](#pdmShareViewButton) | Not possible | Possible |
-| Where the models are | At Google, not encrypted by SPARK3D, and every version counts toward your storage | On your computer |
+| [Share View](#pdmShareViewButton){either:| in SPARK3D} | Not possible | Possible |
+| Where the models are | At Google, not encrypted by {app}, and every version counts toward your storage | On your computer |
 
 **In Google Drive:** go on with [Set up a vault in Google Drive](#pdm-drive).
 
@@ -7111,7 +7111,7 @@ Never put the folder of a server's vault into the folder of OneDrive, Google Dri
 
 ### Set up a vault in Google Drive {#pdm-drive}
 
-SPARK3D signs in to Google Drive itself. No server and no other program from Google is needed. It can only see the files that it made there itself, not the rest of your Google Drive.
+{app} signs in to Google Drive itself. No server and no other program from Google is needed. It can only see the files that it made there itself, not the rest of your Google Drive.
 
 **Get the client files from Google.** Google wants to know which program signs in. You tell it once, with a free project of your own, and get a small file for it. The names on Google's pages can change a little.
 
@@ -7127,12 +7127,12 @@ The names of the files start with `client_secret`. They work like a key, so do n
 
 1. Open the **Spark Vault** tab and click [Connect](#pdmConnectButton).
 2. At **The vault is**, choose **In Google Drive**.
-3. **Google client file:** choose the file for computers. SPARK3D remembers it.
+3. **Google client file:** choose the file for computers. {app} remembers it.
 4. **Your name** is shown beside your changes. Use the same one on all your devices.
 5. **Folder for the copies:** choose a folder on this computer, such as `C:\SPARK3D Copies`. It must not be a folder that Google Drive or another cloud service copies.
-6. Click **Connect**. Your web browser opens. Choose your Google account and allow SPARK3D to use its files. Then go back to SPARK3D.
+6. Click **Connect**. Your web browser opens. Choose your Google account and allow {app} to use its files. Then go back to {app}.
 7. Choose **A new vault**, give it a name and click **Open**.
-8. Put your first models into it with [Add Files](#pdmAddFilesButton), or with [Add This Document](#pdmAddDocumentButton) for the one that is open.
+8. Put your first models into it with [Add Files](#pdmAddFilesButton){either:, or with [Add This Document](#pdmAddDocumentButton) for the one that is open|}.
 
 ![The window Connect to a Vault for a vault in Google Drive, with the client file, a name and the folder for the copies.](images/pdm-drive-connect.png)
 
@@ -7148,10 +7148,10 @@ Copy the client file for Android to the device first, for example with a USB cab
 
 **On a tablet:**
 
-1. In Tablet mode, tap the name of the document at the top left, then **Spark Vault**, then **Connect**.
+1. {either:In Tablet mode, tap the name of the document at the top left, then **Spark Vault**, then **Connect**|Open Spark Vault and tap **Connect**}.
 2. Choose **In Google Drive** and the client file for Android. Type your name and tap **Connect**.
-3. SPARK3D shows a code. Tap **Open Google's Page**, sign in with the same Google account as on the computer, and give the code there. You can also open `www.google.com/device` on another device.
-4. Go back to SPARK3D. Choose the vault and tap **Open**.
+3. {app} shows a code. Tap **Open Google's Page**, sign in with the same Google account as on the computer, and give the code there. You can also open `www.google.com/device` on another device.
+4. Go back to {app}. Choose the vault and tap **Open**.
 
 ![The window Sign In at Google with a code and the button Open Google's Page.](images/pdm-drive-code.png)
 
@@ -7159,10 +7159,10 @@ Then [work on the files](#pdm-tablet) as with a server.
 
 **On a phone:**
 
-1. On the start screen of SPARK3D, tap **Open from Spark Vault**, then **Google Drive**.
+1. {either:On the start screen of SPARK3D, tap **Open from Spark Vault**, then|Open Spark Vault and tap} **Google Drive**.
 2. Tap **Choose the Google Client File** and choose the file for Android. Then tap **Connect**.
-3. Tap **Open Google's Page**, sign in with the same Google account, and give the code that SPARK3D shows.
-4. Go back to SPARK3D. If you have several vaults, choose one. Tap a model or a drawing to look at it.
+3. Tap **Open Google's Page**, sign in with the same Google account, and give the code that {app} shows.
+4. Go back to {app}. If you have several vaults, choose one. Tap a model or a drawing to look at it{either:| in SPARK3D}.
 
 ![Three screens of a phone: choosing Google Drive, the code for Google's page, and the files of the vault.](images/pdm-drive-phone.png)
 
@@ -7170,8 +7170,8 @@ Then [work on the files](#pdm-tablet) as with a server.
 
 - **Check in when you stop.** Other devices only see what is checked in.
 - **Check out while you have internet.** You can then work without it, and check in when you are back.
-- **Leave the folder of the vault in Google Drive alone.** Do not rename, move or delete anything in it, not even the folder. Use SPARK3D for that.
-- **Use the same version of SPARK3D on all devices.**
+- **Leave the folder of the vault in Google Drive alone.** Do not rename, move or delete anything in it, not even the folder. Use {app} for that.
+- **Use the same version of SPARK3D and Spark Vault on all devices.**
 - **Keep a second copy elsewhere.** From time to time, select all files in each folder of the vault, click [Get Latest](#pdmGetLatestButton), and copy the folder for the copies to another disk. It holds the newest versions, not the older ones.
 - **When you give a device away**, click [Server Info](#pdmServerInfoButton), then **Sign Out of Google**. On a phone, tap **Sign Out**. If a device is lost, take its access back in your Google account, under the programs that are connected to it.
 
@@ -7179,13 +7179,13 @@ If a part was changed on two devices, only the one that had it checked out can c
 
 ### Set up the computer with the vault {#pdm-set-up-desktop}
 
-1. Open the **Spark Vault** tab, at the right end of the ribbon. The [Home page](#home) has it too.
+1. Open the **Spark Vault** tab{either:, at the right end of the ribbon. The [Home page](#home) has it too|}.
 2. Click [Connect](#pdmConnectButton).
 3. Click **Set Up a Server on This Computer**.
 4. Give the vault a name, such as `Workshop`. It cannot be changed later.
 5. **Folder of the vault:** choose a new, empty folder on a disk of this computer, such as `C:\SPARK3D Vault`. Do not use a folder that OneDrive or another cloud service copies, or a network drive. On many Windows computers the suggested folder, **Documents**, belongs to OneDrive. A cloud or a green check mark beside the files there shows it.
 6. **Folder for the copies:** choose another folder for the files that you work on, such as `C:\SPARK3D Copies`.
-7. Choose your user name and a password with at least 8 characters. You are the first administrator. SPARK3D cannot tell you the password later, so write it down in a safe place.
+7. Choose your user name and a password with at least 8 characters. You are the first administrator. {app} cannot tell you the password later, so write it down in a safe place.
 8. Turn on **Let other computers in the network connect** if other computers, tablets or phones will use the vault.
 9. Click **Set Up**.
 
@@ -7193,9 +7193,9 @@ If a part was changed on two devices, only the one that had it checked out can c
 
 [Play the video: set up a vault and add the first part](videos/pdm-set-up.gif)
 
-If Windows asks whether `spark3d-pdm-server` may use the network, allow it for **private networks**. If you clicked it away, search for **Allow an app through Windows Firewall** in the Start menu, click **Change settings** and then **Allow another app**, and choose `spark3d-pdm-server.exe` in the folder of SPARK3D. That is `%LOCALAPPDATA%\Programs\SPARK3D` if you used the installer.
+If Windows asks whether `spark3d-pdm-server` may use the network, allow it for **private networks**. If you clicked it away, search for **Allow an app through Windows Firewall** in the Start menu, click **Change settings** and then **Allow another app**, and choose `spark3d-pdm-server.exe` in the folder of {app}. That is `%LOCALAPPDATA%\Programs\{app}` if you used the installer.
 
-**Put your first files into it:** open a model and click [Add This Document](#pdmAddDocumentButton). [Add Files](#pdmAddFilesButton) takes many files at once.
+**Put your first files into it:** {either:open a model and click [Add This Document](#pdmAddDocumentButton). [Add Files](#pdmAddFilesButton) takes many files at once|click [Add Files](#pdmAddFilesButton) and choose them. The parts of an assembly come along by themselves}.
 
 ### Add the people who may use it {#pdm-add-people}
 
@@ -7216,12 +7216,12 @@ Tablets and phones often cannot find a computer by its name. They need its numbe
 
 ### Connect another computer {#pdm-connect-desktop}
 
-1. Install SPARK3D and start it. Then open the **Spark Vault** tab and click [Connect](#pdmConnectButton).
+1. Install {app} and start it. Then open the **Spark Vault** tab and click [Connect](#pdmConnectButton).
 2. **Server:** type the address from **Server Info**, such as `workshop-pc` or `192.168.1.20`.
 3. Type your user name and password.
 4. Choose a folder for the copies on this computer. It must not be a folder that a cloud service or another computer shares.
 5. Click **Connect**.
-6. The first time, SPARK3D shows the fingerprint of the server. Compare it with the one under **Server Info** on the computer with the vault. Click **Trust This Server** if they are the same.
+6. The first time, {app} shows the fingerprint of the server. Compare it with the one under **Server Info** on the computer with the vault. Click **Trust This Server** if they are the same.
 
 ![The window Connect to a Vault with the address of the server, a user name and the folder for the copies.](images/pdm-connect.png)
 
@@ -7311,7 +7311,7 @@ The server for others runs until the computer is turned off. It starts again whe
 2. Open **Task Scheduler** from the Start menu and click **Create Task**.
 3. **General:** give it a name, and choose **Run whether user is logged on or not**.
 4. **Triggers:** click **New** and choose **At startup**.
-5. **Actions:** click **New**. Under **Program/script**, browse to `spark3d-pdm-server.exe` in the folder of SPARK3D. Under **Add arguments**, type `--vault "C:\SPARK3D Vault" --network` with your folder.
+5. **Actions:** click **New**. Under **Program/script**, browse to `spark3d-pdm-server.exe` in the folder of {app}. Under **Add arguments**, type `--vault "C:\SPARK3D Vault" --network` with your folder.
 6. **Conditions:** turn off **Start the task only if the computer is on AC power** on a laptop.
 7. **Settings:** turn off **Stop the task if it runs longer than**.
 8. Click **OK**, then right-click the task and choose **Run**.
@@ -7325,7 +7325,7 @@ After=network.target
 
 [Service]
 User=owner
-ExecStart=/opt/spark3d/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --network
+ExecStart=/opt/{either:spark3d|spark-vault}/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --network
 Restart=on-failure
 
 [Install]
@@ -7346,8 +7346,8 @@ A backup is a complete copy of the vault, with every version of every file. Maki
 
 1. Install the program of your cloud service on the computer with the vault, and sign in. It makes a folder that it copies to the cloud, such as **OneDrive**, **Google Drive** or **Dropbox**.
 2. Make a folder in it, such as `SPARK3D Backups`.
-3. In SPARK3D on the computer with the vault, click [Server Info](#pdmServerInfoButton), then **Back Up**.
-4. Choose the folder from step 2. SPARK3D makes a folder in it with the name of the vault, the day and the time.
+3. In {app} on the computer with the vault, click [Server Info](#pdmServerInfoButton), then **Back Up**.
+4. Choose the folder from step 2. {app} makes a folder in it with the name of the vault, the day and the time.
 5. Wait until the cloud service has copied everything before you turn the computer off.
 
 ![A folder for backups inside the folder of a cloud service, with a backup of the vault Workshop.](images/pdm-backup.png)
@@ -7362,7 +7362,7 @@ The backup is not locked with a password. Whoever can open your cloud folder can
 
 **On Linux**, type `crontab -e` and add a line, here for 2 o'clock each night:
 
-`0 2 * * * /opt/spark3d/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --backup "$HOME/Dropbox/SPARK3D Backups/Nightly"`
+`0 2 * * * /opt/{either:spark3d|spark-vault}/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --backup "$HOME/Dropbox/SPARK3D Backups/Nightly"`
 
 If it says that the backup is not complete, the cloud service was just reading the old one. The next run finishes it.
 
@@ -7375,7 +7375,7 @@ Try this once before you need it. You then know that your backup works.
 3. **Copy** the backup folder to the place where the vault was, with the same name as before, such as `C:\SPARK3D Vault`. Never use the folder in the cloud itself.
 4. Click [Connect](#pdmConnectButton). **This computer** is still filled in under **Server**. Sign in as before.
 
-**On a new computer**, install SPARK3D, copy the backup to a folder such as `C:\SPARK3D Vault`, and start the server as in [Keep the server running](#pdm-keep-running). Then connect to `localhost`.
+**On a new computer**, install {app}, copy the backup to a folder such as `C:\SPARK3D Vault`, and start the server as in [Keep the server running](#pdm-keep-running). Then connect to `localhost`.
 
 The server then has a new fingerprint. Everyone sees **This is not the server that you used before** once. Tell them the new fingerprint from **Server Info**, and that they can trust it. What was checked in after the backup is missing, but the files are still in the folders for the copies. Copy them to another place before you connect.
 
@@ -7418,7 +7418,7 @@ Each user has one of four roles: view and get files, change files, change and re
 
 Opens a vault in Google Drive or on a server, or sets up a new one.
 
-See [Set up a vault](#pdm-set-up). SPARK3D remembers the place and your name. It asks for the password of a server each time, but keeps the sign-in at Google in the password store of your computer.
+See [Set up a vault](#pdm-set-up). {app} remembers the place and your name. It asks for the password of a server each time, but keeps the sign-in at Google in the password store of your computer.
 
 #### Users {#pdmUsersButton icon=pdm-users}
 
@@ -7507,7 +7507,7 @@ A new assembly that uses parts from outside the vault is saved in a folder of yo
 
 Puts files from this computer into the vault, with all parts that they use.
 
-Any kind of file can be added, such as a PDF or a STEP file. SPARK3D only knows the parts of its own documents.
+Any kind of file can be added, such as a PDF or a STEP file. {either:SPARK3D only knows the parts of its own documents|Spark Vault only knows the parts of files from SPARK3D, and the model of a work instruction from Instructor}.
 
 #### New Folder {#pdmNewFolderButton icon=pdm-new-folder}
 
@@ -7523,7 +7523,7 @@ Others can still open the last version, but not change it. Files that are not ch
 
 Stores your changes as a new version, and lets others change the files again.
 
-The open document is saved first. Other parts of an assembly that you have checked out are listed too, and you can leave them out. Turn on **Keep the files checked out** to store a version and go on working. A file that you didn't change gets no new version, and its comment isn't kept. SPARK3D names such files afterwards.
+{either:The open document is saved first|Save and close the file in its program first}. Other parts of an assembly that you have checked out are listed too, and you can leave them out. Turn on **Keep the files checked out** to store a version and go on working. A file that you didn't change gets no new version, and its comment isn't kept. {app} names such files afterwards.
 
 #### Undo Check-Out {#pdmUndoCheckOutButton pdmTouchUndo icon=pdm-undo-check-out}
 
@@ -7545,9 +7545,9 @@ The vault does not change. **Get Latest** brings the newest version back.
 
 #### Open {#pdmOpenButton pdmTouchOpen icon=pdm-open}
 
-Gets the newest version of the file and opens it. You can also double-click the file.
+Gets the newest version of the file and opens it{either:| in SPARK3D or Instructor}. You can also double-click the file.
 
-For a file that SPARK3D cannot read, its folder opens instead.
+For a file that {either:SPARK3D cannot read|neither of them can read}, its folder opens instead.
 
 #### Place in Assembly {#pdmPlaceButton icon=pdm-place}
 
@@ -7559,7 +7559,7 @@ Lists all parts of the selected assembly at all levels, with how many it needs o
 
 **Levels** shows what is inside each assembly. **Totals** has each part once, with its quantity in the whole assembly, and **Export** saves it for Excel or another spreadsheet. Standard parts, such as screws, are listed too. Suppressed parts count as 0.
 
-A question mark stands for a file that an older version of SPARK3D checked in. SPARK3D counts its parts when someone who may change files opens its **Parts List**.
+A question mark stands for a file that an older version of SPARK3D checked in. {app} counts its parts when someone who may change files opens its **Parts List**.
 
 **Compare Versions** shows which parts are new, gone, or there in another quantity or version. Choose the two versions of the assembly at the top. It starts with the last released version and the newest one.
 
@@ -7733,7 +7733,7 @@ A file can be in one open order at a time, and can't be released, revised or del
 
 The findings are a help and stop nobody. The questions of **Send to Review**, **Approve** and **Release** repeat how many there are. They are not stored, so everyone who opens the page gets them for the versions as they are now.
 
-**Record** shows who did what, when and why, with the versions before and after. Nobody can change it in SPARK3D. If someone changes it with another program, a warning appears.
+**Record** shows who did what, when and why, with the versions before and after. Nobody can change it in {app}. If someone changes it with another program, a warning appears.
 
 #### Branches {#pdmBranchesButton icon=pdm-branches}
 
@@ -7744,7 +7744,7 @@ Tries out a change beside the main version. Later you take it over, or drop it.
 3. Click **Show in Vault**. The files of the branch are in the folder `Branches`, below its name. Check them out, change them and check them in as always. An assembly in the branch uses the parts in the branch.
 4. When the change is good, check everything in, click **Branches**, then **Take Over**. Each file that changed becomes the newest version of the main file, and new files are added.
 
-To use another part of the main version in the branch, select it, click **Branches**, then **Add Selected Files**. Place the one in the branch, not the main one. SPARK3D refuses to take over an assembly that uses files outside the branch, or parts with another name or folder than in the main version, because it would not find them there.
+To use another part of the main version in the branch, select it, click **Branches**, then **Add Selected Files**. Place the one in the branch, not the main one. {app} refuses to take over an assembly that uses files outside the branch, or parts with another name or folder than in the main version, because it would not find them there.
 
 **Drop** ends the branch without a change to the main version. Its files go to **Deleted Files**.
 
@@ -7753,7 +7753,7 @@ To use another part of the main version in the branch, select it, click **Branch
 | Main version stays | The branch did not change this file |
 | New version from the branch | Only the branch changed this file |
 | New file | The file was made in the branch |
-| Both changed: choose one | The main version changed after the branch began. Select the file, and click **Use from Branch** or **Keep Main Version**. SPARK3D can't mix two models |
+| Both changed: choose one | The main version changed after the branch began. Select the file, and click **Use from Branch** or **Keep Main Version**. {app} can't mix two models |
 | Main file was deleted: choose | Restore it first to use the one from the branch, or click **Keep Main Version** |
 
 Main files must be in work, and not checked out. Either the whole branch is taken over or nothing. New names, moved files and [Part Versions](#pdmPartVersionsButton) that you set in the branch are not taken over.
@@ -7820,7 +7820,7 @@ Assemblies and drawings find the file in its new folder, as after [Rename](#pdmR
 
 #### Refresh {#pdmRefreshButton icon=pdm-refresh}
 
-Reads the vault again. SPARK3D also does this by itself when someone changes something.
+Reads the vault again. {app} also does this by itself when someone changes something.
 
 #### Delete {#pdmDeleteButton icon=pdm-delete}
 
@@ -7846,11 +7846,26 @@ Opens the other commands of the vault in Tablet mode, such as Release, Get Versi
 
 Closes the vault in Tablet mode and shows the model again. You stay connected.
 
+### Work instructions in the vault {#work-instructions}
+
+A work instruction made with Instructor (`.winst`) stays a file of its own in the vault, and {app} knows which model it was made from.
+
+- **When you add an instruction,** its assembly goes into the vault with it, unless it is there already.
+- **Select the assembly** and open the tab **Instructions** below the list of files. It lists every instruction for it. Double-click one to {either:get it. Spark Vault as a [program of its own](#spark-vault-app) opens it in Instructor|open it in Instructor}.
+- **Made from version** says which version of the assembly the instruction shows. When the assembly has a newer one, the number is bold: look whether the instruction is still right.
+- **Rename or move** either file as you like. The instruction still finds its assembly.
+
+An instruction holds its own copy of the model, so it also opens when the assembly is missing. The vault treats it like a drawing of the assembly: to release it, release the assembly first or together with it, and an assembly that an instruction uses cannot be deleted.
+
+Use this version of SPARK3D and Spark Vault on all devices. An older one does not see the link when it checks an instruction in.
+
 ### Spark Vault as a program of its own {#spark-vault-app}
 
 Spark Vault is also a program of its own, for people who work with files from a vault without SPARK3D open. It opens each file in SPARK3D or in Instructor, the program for work instructions.
 
 It has the same commands and works with the same vaults as the **Spark Vault** tab, which stays in SPARK3D. On one computer both use the same connection and the same folder with copies. A file that you check out in one of them is checked out in the other too.
+
+It has a manual of its own: click **Manual** on its **View** tab. **About** beside it lists the open source software in it.
 
 **Install it:** it has a download of its own.
 
