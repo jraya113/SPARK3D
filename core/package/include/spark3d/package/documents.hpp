@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -59,6 +60,11 @@ struct DocumentInFile {
     std::string name;   // Without a folder. Empty for the main document, which has the name of the file
     Kind kind = Kind::Part;
 };
+/// The entries of one document that `isWanted` takes, in the order of their names and without unpacking them. Empty when the
+/// document is there and cannot be read, and then `problem` says why.
+[[nodiscard]] std::optional<std::vector<PackedEntry>> EntriesAt(
+    const std::filesystem::path& address, const std::function<bool(std::string_view name)>& isWanted, std::string& problem);
+
 /// The main document comes first, and the others in the order of their names. None for a file that is no package.
 [[nodiscard]] std::vector<DocumentInFile> DocumentsIn(const std::filesystem::path& file);
 
@@ -78,7 +84,8 @@ public:
     [[nodiscard]] std::string FreePlace(Kind kind, std::string_view wanted) const;
 
     /// Puts the entries in the place of the document that was there.
-    [[nodiscard]] bool Put(const std::string& inside, Kind kind, const std::vector<Entry>& entries);
+    /// `packed` are more entries of the document, such as large ones that another file has already.
+    [[nodiscard]] bool Put(const std::string& inside, Kind kind, const std::vector<Entry>& entries, std::vector<PackedEntry> packed = {});
     /// Takes a document of another file over as it is.
     [[nodiscard]] bool Copy(const Container& from, std::string_view theirs, const std::string& inside);
     /// The unpacked content of an entry. Empty when it is not there or damaged.
@@ -109,6 +116,8 @@ private:
 
 /// Saves one document and leaves the others of its file as they are. A file with several documents gets a backup
 /// when this program saves it for the first time. The revisions follow, see RaiseRevisions. Gives what went wrong, or nothing.
-[[nodiscard]] std::string SaveAt(const std::filesystem::path& address, Kind kind, const std::vector<Entry>& entries);
+/// `packed` as in Container::Put.
+[[nodiscard]] std::string SaveAt(
+    const std::filesystem::path& address, Kind kind, const std::vector<Entry>& entries, std::vector<PackedEntry> packed = {});
 
 } // namespace spark3d::package

@@ -2,13 +2,18 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/presentation_file.hpp"
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/package.hpp"
 
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace {
 
@@ -49,6 +54,41 @@ protected:
         const spark3d::package::Entry entry{std::string(spark3d::package::kPresentationEntry), text};
         std::ofstream(path, std::ios::binary) << spark3d::package::Write({&entry, 1}).value();
     }
+
+    /// The entry as it is in the file. Empty without one
+    static std::string EntryIn(const std::filesystem::path& file, std::string_view name) {
+        const auto reader = spark3d::package::OpenAt(file);
+        return reader ? reader->Read(name).value_or(std::string()) : std::string();
+    }
+
+    static std::string BytesOf(const std::filesystem::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        return {std::istreambuf_iterator<char>(in), {}};
+    }
+
+    /// A presentation with instructions, media, and a value that SPARK3D does not know in every place that can have one
+    void WriteInstructions(const std::filesystem::path& path) const {
+        const std::vector<spark3d::package::Entry> entries{{std::string(spark3d::package::kPresentationEntry), kInstructions, 3},
+                                                           {"media/seal.png", "a picture"},
+                                                           {"media/unused.png", "nobody shows it"},
+                                                           {"media/wrench.png", "a tool"},
+                                                           {"notes/other.txt", "of another program"}};
+        ASSERT_EQ(spark3d::package::SaveAt(path, spark3d::package::Kind::Presentation, entries), "");
+    }
+
+    static constexpr const char* kInstructions = R"({"format":"SPARK3D presentation","version":3,"model":"model.SPARK","shown":1,
+        "properties":{"view":"text","level":7},"author":{"b":[1,null],"a":true},
+        "views":[{"id":1,"name":"One","spacing":0,"moved":{},"trails":true,"hidden":[],"zone":1.5,
+          "camera":{"position":[1,2,3],"focalPoint":[4,5,6],"viewUp":[0,1,0],"parallelScale":42,"viewAngle":25,"parallelProjection":true,"lens":"wide"},
+          "steps":[
+            {"id":"s1","title":"Base","bodies":["body_1"],"text":"Put it down.\nCheck it.","shapes":[{"body":"body_1"}],
+             "fasteners":[{"name":"Screw","size":"M6 x 45","torque":"10 Nm","count":2,"grade":"8.8"}],
+             "tools":[{"name":"Wrench","setting":"10 Nm","count":1,"picture":"wrench.png","shelf":4}],
+             "notes":[{"kind":"warning","text":"Gloves","since":2},{"kind":"unheard","text":""}],
+             "attachments":[{"kind":"picture","media":"seal.png","caption":"The seal","loop":false},
+                            {"kind":"drawing","media":"gone.pdf","caption":"","page":3}]},
+            {"id":"s2","title":"","bodies":["body_2","body_3"],"text":"Then these."},
+            {"id":"s3","title":"Look","bodies":["body_1"],"notes":[{"kind":"check","text":"All tight"}]}]}]})";
 
     std::filesystem::path folder;
 };
@@ -139,6 +179,149 @@ TEST_F(PresentationFileTest, OnlyTheRecordCanChange) {
     EXPECT_TRUE(session.Copy()->AddFeature(box).ok);
     session.Reset();
     EXPECT_TRUE(session.AddFeature(box).ok);
+}
+
+TEST_F(PresentationFileTest, KeepsInstructionsMediaAndWhatItDoesNotKnow) {
+    const auto first = folder / "first.SPARK";
+    WriteInstructions(first);
+    const auto read = LoadPresentation(first);
+    ASSERT_TRUE(read) << read.error;
+    const auto& step = read.value.views.views.at(0).steps.at(0);
+    EXPECT_EQ(step.text, "Put it down.\nCheck it.");
+    EXPECT_EQ(step.fasteners.at(0).count, 2);
+    EXPECT_EQ(step.tools.at(0).picture, "wrench.png");
+    EXPECT_EQ(step.notes.at(1).kind, "unheard");
+    EXPECT_EQ(step.attachments.at(1).page, 3);
+    EXPECT_EQ(step.others.at("shapes"), R"([{"body":"body_1"}])");
+
+    // Every value is still there after a save, and nothing else.
+    const auto saved = folder / "saved.SPARK";
+    ASSERT_TRUE(SavePresentation(read.value, saved));
+    using nlohmann::json;
+    EXPECT_EQ(json::parse(EntryIn(saved, spark3d::package::kPresentationEntry)), json::parse(kInstructions));
+    EXPECT_EQ(EntryIn(saved, "media/seal.png"), "a picture");
+    EXPECT_EQ(EntryIn(saved, "media/wrench.png"), "a tool");
+    EXPECT_EQ(EntryIn(saved, "notes/other.txt"), "of another program");
+    const auto reader = spark3d::package::OpenAt(saved);
+    EXPECT_FALSE(reader->Has("media/unused.png"));
+    const auto* listed = reader->Listed();
+    ASSERT_NE(listed, nullptr);
+    EXPECT_EQ(listed->Find(spark3d::package::kPresentationEntry)->schemaVersion, 3);
+    EXPECT_NE(ToText(*listed).find(R"("role": "media")"), std::string::npos);
+
+    // Saved again without a change, over itself and after a way through the record, the file has the same bytes.
+    const auto bytes = BytesOf(saved);
+    auto again = LoadPresentation(saved);
+    ASSERT_TRUE(again) << again.error;
+    again.value.views = ParseViews(SerializeViews(again.value.views)).value;
+    ASSERT_TRUE(SavePresentation(again.value, saved));
+    EXPECT_TRUE(BytesOf(saved) == bytes);
+}
+
+TEST_F(PresentationFileTest, MediaStayInAFileWithOtherDocuments) {
+    const auto file = folder / "Pump.SPARK";
+    ASSERT_TRUE(SaveDocument(DocumentSession().ExportState(), file));
+    const auto show = file / "presentations" / "Pump.SPARK";
+    WriteInstructions(show);
+    const auto read = LoadPresentation(show);
+    ASSERT_TRUE(read) << read.error;
+    ASSERT_TRUE(SavePresentation(read.value, show));
+    EXPECT_EQ(EntryIn(show, "media/seal.png"), "a picture");
+    EXPECT_FALSE(spark3d::package::OpenAt(show)->Has("media/unused.png"));
+    EXPECT_NE(EntryIn(file, "document.json"), "");
+
+    // Into a file of its own, without the model
+    const auto alone = folder / "alone.SPARK";
+    ASSERT_TRUE(SavePresentation(read.value, alone));
+    EXPECT_EQ(EntryIn(alone, "media/seal.png"), "a picture");
+    EXPECT_FALSE(spark3d::package::OpenAt(alone)->Has("document.json"));
+}
+
+TEST_F(PresentationFileTest, UnusedMediaComeBackWithTheirStep) {
+    const auto file = folder / "show.SPARK";
+    WriteInstructions(file);
+    const auto read = LoadPresentation(file);
+    ASSERT_TRUE(read) << read.error;
+    std::vector<spark3d::package::PackedEntry> unused;
+    auto shorter = read.value;
+    shorter.views.views[0].steps.erase(shorter.views.views[0].steps.begin());
+    ASSERT_TRUE(SavePresentation(shorter, file, &unused));
+    EXPECT_FALSE(spark3d::package::OpenAt(file)->Has("media/seal.png"));
+    EXPECT_EQ(unused.size(), 3U);
+    ASSERT_TRUE(SavePresentation(read.value, file, &unused)); // After Undo
+    EXPECT_EQ(EntryIn(file, "media/seal.png"), "a picture");
+    EXPECT_EQ(EntryIn(file, "media/wrench.png"), "a tool");
+    EXPECT_EQ(unused.size(), 1U);
+}
+
+TEST_F(PresentationFileTest, DoesNotSaveWhenTheMediaCannotBeRead) {
+    const auto file = folder / "show.SPARK";
+    WriteInstructions(file);
+    const auto read = LoadPresentation(file);
+    ASSERT_TRUE(read) << read.error;
+    std::filesystem::resize_file(file, std::filesystem::file_size(file) / 2);
+    const auto saved = SavePresentation(read.value, folder / "copy.SPARK");
+    EXPECT_NE(saved.error.find("pictures"), std::string::npos) << saved.error;
+}
+
+TEST_F(PresentationFileTest, OnlyInstructionsRaiseTheVersion) {
+    const auto file = folder / "show.SPARK";
+    auto show = Example(ComponentFileName(folder / "model.SPARK"));
+    const auto versionIn = [&]() {
+        EXPECT_TRUE(SavePresentation(show, file));
+        return nlohmann::json::parse(EntryIn(file, spark3d::package::kPresentationEntry)).at("version").get<int>();
+    };
+    EXPECT_EQ(versionIn(), 2);
+    show.views.views[1].steps[0].others["shapes"] = "[1]";
+    EXPECT_EQ(versionIn(), 3);
+    show.views.views[1].steps[0].others.clear();
+    show.views.views[1].steps[0].text = "Do it.";
+    EXPECT_EQ(versionIn(), 3);
+}
+
+TEST_F(PresentationFileTest, RefusesInstructionsWithoutTheirKind) {
+    const auto file = folder / "bad.SPARK";
+    const std::string start = R"({"format":"SPARK3D presentation","version":3,"model":"a","shown":1,"properties":{},"views":[{"id":1,"name":"",)"
+                              R"("spacing":0,"moved":{},"trails":true,"hidden":[],"steps":[{"title":"","bodies":[],)";
+    for (const char* bad : {R"("notes":[{"text":"a"}])", R"("attachments":[{"kind":"picture"}])", R"("tools":{"name":"a"})", R"("fasteners":[1])",
+                            R"("tools":[{"count":1e300}])"}) {
+        Write(file, start + bad + "}]}]}");
+        EXPECT_NE(LoadPresentation(file).error.find("damaged"), std::string::npos) << bad;
+    }
+    Write(file, start + R"("tools":[{}],"fasteners":[{}]}]}]})");
+    const auto read = LoadPresentation(file);
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.views.views[0].steps[0].tools.at(0).count, 1);
+}
+
+TEST_F(PresentationFileTest, InstructionsFollowTheBodiesOfTheirStep) {
+    WriteInstructions(folder / "show.SPARK");
+    const auto before = LoadPresentation(folder / "show.SPARK").value.views.views.at(0).steps;
+    ASSERT_EQ(before.size(), 3U);
+    const auto ids = [](const std::vector<PresentationStep>& steps) {
+        std::string out;
+        for (const auto& step : steps) {
+            out += step.id + "(" + step.title + ") ";
+        }
+        return out;
+    };
+    // Nothing changed. The last step uses a body again, so that the manual shows it without bodies or not at all.
+    EXPECT_EQ(WithInstructions(before, {{"Base", {"body_1"}}, {"", {"body_2", "body_3"}}}), before);
+    // Moved, and with another title
+    const auto moved = WithInstructions(before, {{"Now first", {"body_2", "body_3"}}, {"Base", {"body_1"}}});
+    EXPECT_EQ(ids(moved), "s2(Now first) s1(Base) s3(Look) ");
+    EXPECT_EQ(moved.at(1).others, before.at(0).others);
+    // Taken apart: the first part has the instructions.
+    const auto apart = WithInstructions(before, {{"", {"body_1"}}, {"", {"body_2"}}, {"", {"body_3"}}});
+    EXPECT_EQ(ids(apart), "s1() s2() s3(Look) () ");
+    // Joined
+    const auto joined = WithInstructions(before, {{"All", {"body_1", "body_2", "body_3"}}});
+    EXPECT_EQ(ids(joined), "s1(All) s3(Look) ");
+    EXPECT_EQ(joined.at(0).text, "Put it down.\nCheck it.\nThen these.");
+    // The model lost all of the bodies.
+    EXPECT_EQ(WithInstructions(before, {}), before);
+    // Steps without instructions are what the manual says.
+    EXPECT_TRUE(WithInstructions({{"Old", {"gone"}}}, {}).empty());
 }
 
 } // namespace

@@ -1,7 +1,9 @@
 #pragma once
 
 #include "spark3d/document/animation.hpp"
+#include "spark3d/document/presentation_step.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/package/package.hpp"
 
 #include <array>
 #include <filesystem>
@@ -15,8 +17,10 @@
 // chosen sides, and in motion. core/package/FILE_FORMAT.md describes the file.
 namespace spark3d::document {
 
-/// The version that this program writes. Raise it when an older program could misread a new file.
-inline constexpr int kPresentationFileVersion = 2;
+/// The newest version that this program reads and writes. Raise it when an older program could misread a new file.
+/// A presentation without instructions in its steps is written as kPlainPresentationVersion, which older programs read too.
+inline constexpr int kPresentationFileVersion = 3;
+inline constexpr int kPlainPresentationVersion = 2;
 
 /// The record of a session that holds the views while a presentation is open, see AllowOnlyRecord.
 inline constexpr std::string_view kPresentationRecord = "presentation";
@@ -29,16 +33,9 @@ struct PresentationCamera {
     double parallelScale = 100.0;
     double viewAngle = 30.0;
     bool parallelProjection = false;
+    OtherValues others{};
 
     friend bool operator==(const PresentationCamera&, const PresentationCamera&) = default;
-};
-
-/// What goes on in one step of the assembly manual.
-struct PresentationStep {
-    std::string title;               // Can be empty
-    std::vector<std::string> bodies;
-
-    friend bool operator==(const PresentationStep&, const PresentationStep&) = default;
 };
 
 struct PresentationView {
@@ -51,6 +48,7 @@ struct PresentationView {
     std::optional<PresentationCamera> camera;  // Without one, the whole model is shown from the home side
     Animation animation;
     std::vector<PresentationStep> steps{}; // Of its assembly manual. Empty until the user has made one
+    OtherValues others{};
 };
 
 /// A body that the model no longer has stays in the views, because it can come back.
@@ -73,10 +71,18 @@ struct PresentationFile {
     std::string model; // Like ComponentFileName. Beside the presentation, both can move together.
     PresentationViews views;
     int shown = 0;                                 // The view to open with
-    std::map<std::string, std::string> properties; // Like DocumentState::properties, such as the drawing
+    std::map<std::string, std::string> properties{}; // Like DocumentState::properties, such as the drawing
+    OtherValues others{};
+    OtherValues otherProperties{}; // Settings that are neither a text, a list nor an object
+    /// The presentation whose media and unknown files go along when this one is saved, which can be the file that is
+    /// written. LoadPresentation sets it.
+    std::filesystem::path filesFrom{};
 };
 
-[[nodiscard]] kernel::Result<bool> SavePresentation(const PresentationFile& presentation, const std::filesystem::path& path);
+/// Leaves out the media that no step uses. They go into `unused`, and come back from there when a step uses them again, for
+/// example after Undo.
+[[nodiscard]] kernel::Result<bool> SavePresentation(const PresentationFile& presentation, const std::filesystem::path& path,
+                                                    std::vector<package::PackedEntry>* unused = nullptr);
 /// Fails on a file that is not a presentation, on a newer version and on incomplete content. Does not
 /// look at the model.
 [[nodiscard]] kernel::Result<PresentationFile> LoadPresentation(const std::filesystem::path& path);

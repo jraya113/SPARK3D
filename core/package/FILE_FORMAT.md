@@ -21,6 +21,7 @@ A file is an ordinary ZIP file. Rename a copy to `.zip`, or open it with any ZIP
 | `presentation.json` | A presentation, in place of `document.json` |
 | `shapes/shapes.json` | Which finished bodies the document has, and the names of their faces and edges |
 | `shapes/1.brep`, `shapes/2.brep`, ... | One finished body each, in the BREP text format of Open CASCADE. FreeCAD and other programs based on Open CASCADE open these files. |
+| `media/` | Pictures, videos, sounds and drawings of a [presentation](#instructions-in-the-steps) |
 | `released.json` | The [revision](#revisions) that was released last |
 | `linked/` | [Copies of parts](#links-to-other-files) that have files of their own |
 
@@ -109,7 +110,7 @@ The features are what counts. The finished bodies only save the time to build th
 
 `shapes/shapes.json`:
 
-- `version` is 2. A program that does not know the version ignores the folder.
+- `version` is 2, or 3 for [bodies that are only for showing the model](#bodies-for-showing-the-model). A program that does not know the version ignores the folder.
 - `history` stands for the features that the bodies were made from: the 64-bit FNV-1a hash, as 16 hexadecimal digits, of the array `features` written without spaces and with sorted keys, the way JSON for Modern C++ writes it. When it does not fit, SPARK3D builds the bodies again.
 - `threads` is 2 when a thread is cut into a body. SPARK3D builds the bodies again when such a thread comes without this number, because earlier versions made threads that could not always be drawn right.
 - `bodies` has an `id`, a `name` and the `file` of each body. `faces` and `edges` list the names of its faces and edges. `from` is the feature that made or last changed the item, `role` is `generated`, `modified` or `split`, and `parent` is the item that a piece was split from. `lostIds` are names that no longer exist and must not be used again.
@@ -117,13 +118,30 @@ The features are what counts. The finished bodies only save the time to build th
 
 SPARK3D does not store finished bodies in these cases, and builds them when it opens the document:
 
-- Assemblies, because their parts have files of their own that can change. The files of the parts have their finished bodies.
+- Assemblies without features of their own. The files of the parts have the finished bodies.
+- Assemblies with a part whose file has changed since the assembly took it over, or cannot be read, and that has no copy in `linked/`.
 - Models that are only imported, because the features have the shapes already.
-- Sheet metal that was unfolded and not folded back.
+
+### Bodies for showing the model
+
+Patterns, mirrors and cuts that are made in an assembly are in no part. Sheet metal that was unfolded and not folded back, and molded parts, need more than their shape to go on with them. SPARK3D builds all of these again when it opens the document, and stores the bodies for other programs. Then `version` is 3 and `displayOnly` is true. `history`, `bodies`, `faces` and `edges` are as above, and `faces`, `edges` and `lostIds` can be missing.
+
+For sheet metal and molded parts, `bodies` has all bodies of the part. For an assembly there is more:
+
+- `bodies` has only the bodies that the assembly made or changed, in their place in the assembly. Imported bodies of the assembly itself are among them.
+- `removed` lists the bodies that a part or an import brought in and that the assembly used up, for example by joining them to another one. It is missing when there are none.
+- `parts` has each `component` of the features that count, exactly as the feature writes it, with the checksum of the content that the bodies were made from. It is made like `componentContent`. Standard parts are left out, because their name says all.
+- A body can have `copyOf` and `place` instead of a `file`: a pattern can hold hundreds of copies of a large part. `copyOf` is the `id` of a body as it stands in the assembly: that of a part, or an earlier one in `bodies` with a `file`. `place` says where the origin of the model (`origin`), its Z axis (`normal`) and its X axis (`xDir`) go when that body moves to where the copy is.
+
+To show the assembly, take the bodies of all parts in their places, leave out those in `removed`, and put those in `bodies` in the place of the ones with the same `id`, or beside them.
+
+The bodies count only when `history` fits and every part that the program is about to show has the content in `parts`. `history` alone is not enough, because it does not change when a part in the same file does. The content of an assembly covers the assemblies and parts of the same file in it, but only names the linked ones. So look at each linked part inside a part as well: its content must be the `componentContent` in the assembly that uses it, which the copies in `linked/` always fulfill. Otherwise do not show these bodies, and say that they are missing.
+
+When documents are renamed or put into another file, their links change, and `history` no longer fits. The next save in SPARK3D writes the bodies again.
 
 ## Presentations
 
-A presentation shows a part or an assembly, in the same file or in another one. Its entry is `presentation.json`: UTF-8 JSON, where `format` is `"SPARK3D presentation"` and `version` is 2. The rules for the version are those of `document.json`.
+A presentation shows a part or an assembly, in the same file or in another one. Its entry is `presentation.json`: UTF-8 JSON, where `format` is `"SPARK3D presentation"`. `version` is 3 when a step has [instructions](#instructions-in-the-steps) or a value that the writing program does not know, and 2 otherwise. An older program would drop them without a word when it saves, so it must refuse the file.
 
 - `model` is the place of the model in the same file, such as `#` for the main document, or the path of its file, relative to this one.
 - `views` is a list with at least one view. `shown` is the `id` of the view that it opens with.
@@ -141,6 +159,23 @@ A view has these values:
 - `steps` are those of the assembly manual, in order. Each one has the `bodies` that go on in it, and a `title` that can be empty. Without it, a program can propose steps of its own.
 
 The names of the bodies are those of the model. A program must keep the ones that the model does not have, because they can come back.
+
+A program must also keep every value that it does not know, whatever its type is, and write it back unchanged: in the presentation itself, in `properties`, in a view, its `camera`, a step, and a fastener, tool, note or attachment of a step. Such a value belongs to its object. It moves with it, goes when it is deleted, and is copied with it. All values of an object are in the order of their names. Files beside `presentation.json` that a program does not know are kept too.
+
+### Instructions in the steps
+
+SPARK3D keeps these values and does not show them yet. The program Instructor writes and shows them. Texts are plain UTF-8 without formatting, and their lines end with `\n`. Lists keep their order.
+
+- `id` is a text that names the step, so that it is found again after steps were moved. No two steps of a view have the same one, so a copied step gets a new one.
+- `text` says what to do.
+- `fasteners` are the screws, nuts and the like that are put in, each with `name`, `size`, `torque` with its unit, and `count`.
+- `tools` are what the work needs, each with `name`, `setting` with its unit, and `count`. `picture` can name a file in `media`.
+- `notes` have a `kind` and a `text`. The kind is `info`, `caution` when something can be damaged, `warning` when someone can be hurt, or `check` for what has to be checked before going on. Show a note of another kind like `info`.
+- `attachments` have a `kind`, which is `picture`, `video`, `audio` or `drawing`, the name of their file in `media`, and a `caption`. `page` is the page that a drawing begins with, counted from 1. Without it, that is the first one. Leave out an attachment of another kind, or one whose file is missing, when showing the step, and keep it in the file.
+
+A missing value is an empty text or an empty list, and 1 for `count`. In a note and an attachment `kind` must be there, and in an attachment also `media`. An empty value of a step is not written, except for `title` and `bodies`. Inside a fastener, tool, note or attachment all values are written, except for `picture` and `page` when there is none.
+
+The media are in the folder `media` beside `presentation.json`, such as `media/seal.png` or `presentations/Pump/media/seal.png`, in the order of their names. A name has only the letters A to Z and a to z, digits, `-`, `_` and `.`, and does not start with a dot. No two differ only in capital and small letters. Several steps can use one file. A file that no step of any view uses is left out when the presentation is saved. The first bytes of a file say what it is, not its ending. Videos can be large, so read them when they are played.
 
 ## Drawings
 

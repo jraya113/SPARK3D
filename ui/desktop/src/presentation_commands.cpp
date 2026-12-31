@@ -97,7 +97,7 @@ void DesktopWorkspace::OnSaveAsPresentation() {
         return;
     }
     const QString file = NewPlaceIn(documentPath_, package::Kind::Presentation, QFileInfo(documentPath_).completeBaseName());
-    const document::PresentationFile presentation{document::ComponentFileName(ToPath(documentPath_)), std::move(views), shown, {}};
+    const document::PresentationFile presentation{document::ComponentFileName(ToPath(documentPath_)), std::move(views), shown};
     if (const auto saved = document::SavePresentation(presentation, ToPath(file)); !saved) {
         Refuse(QString::fromStdString(saved.error));
         return;
@@ -172,8 +172,14 @@ kernel::Result<document::DocumentState> DesktopWorkspace::PresentedState(const Q
 
 document::PresentationFile DesktopWorkspace::PresentationToSave(const QString& file, QStringList* left) const {
     const auto state = WholeState(file, left);
-    document::PresentationFile out{presentation_->model.toStdString(), PresentedViews(), presentation_->shown, {}};
+    // The file on the disk has the media, and values that this version does not know.
+    auto out = documentPath_.isEmpty() ? document::PresentationFile() : document::LoadPresentation(ToPath(documentPath_)).value;
+    out.model = presentation_->model.toStdString();
+    out.views = PresentedViews();
+    out.shown = presentation_->shown;
+    out.filesFrom = documentPath_.isEmpty() ? std::filesystem::path() : ToPath(documentPath_);
     for (const char* name : kOwnProperties) {
+        out.properties.erase(name);
         if (const auto own = state.properties.find(name); own != state.properties.end()) {
             out.properties[name] = own->second;
         }
@@ -345,7 +351,11 @@ void DesktopWorkspace::OnSaveViewCamera() {
     }
     auto views = PresentedViews();
     if (auto* view = views.Find(presentation_->shown)) {
-        view->camera = ToSaved(viewport_->CaptureCameraState());
+        auto camera = ToSaved(viewport_->CaptureCameraState());
+        if (view->camera) {
+            camera.others = std::move(view->camera->others);
+        }
+        view->camera = std::move(camera);
         const QString name = QString::fromStdString(view->name);
         StoreViews(views, tr("%1 is seen from here now.").arg(name));
     }
