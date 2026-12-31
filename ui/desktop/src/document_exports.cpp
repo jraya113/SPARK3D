@@ -1,6 +1,5 @@
 #include "document_exports.hpp"
 
-#include "part_number.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/mbd/step_annotations.hpp"
@@ -94,25 +93,6 @@ int TakeAnnotations(const io::AssemblyDocument& file, const std::vector<std::str
         session.SetRecord(mbd::kAnnotationsRecord, mbd::Serialize(read.set));
     }
     return read.leftOut;
-}
-
-presentation::PresentationDocument WorkInstructions(
-    const document::ICommandSession& session, const std::string& title, const std::string& material) {
-    presentation::PresentationDocument doc;
-    doc.title = title;
-    int index = 0;
-    for (const auto& body : session.ListBodies()) {
-        const std::string name = body.name.empty() ? body.id : body.name;
-        doc.partCatalog.push_back({body.id, name, PartNumber(body.id), material, 1});
-        presentation::BuildStep step;
-        step.orderIndex = ++index;
-        step.id = "step_" + std::to_string(index);
-        step.title = "Install " + name;
-        step.instructionText = "Position and fasten " + body.id;
-        step.partStates.push_back({body.id, true, {}, {0, 0, 1}, 0.0});
-        doc.steps.push_back(step);
-    }
-    return doc;
 }
 
 } // namespace spark3d::ui::desktop

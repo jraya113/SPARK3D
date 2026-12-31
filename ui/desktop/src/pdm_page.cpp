@@ -1054,22 +1054,10 @@ void PdmPage::ShowPreview(Id file) {
                 preview_->Say(name, tr("This is too large for a preview. Open it to see it."));
                 return;
             }
-            session_.Run<PdmPreview::Copies>(
+            session_.Run<PdmCopies>(
                 {},
-                [list = found.list](PdmSession::Access& access) {
-                    PdmPreview::Copies copies{std::make_shared<QTemporaryDir>(), {}};
-                    if (!copies.folder->isValid()) {
-                        throw VaultError("There is no place for temporary files. " + copies.folder->errorString().toStdString());
-                    }
-                    for (const auto& item : list) { // The file itself comes first.
-                        const auto copy = access.files->CopyTo(item, ToPath(copies.folder->path()));
-                        if (copies.file.empty()) {
-                            copies.file = copy;
-                        }
-                    }
-                    return copies;
-                },
-                [this, number, name, key = found.key](const PdmPreview::Copies& copies) {
+                [list = found.list](PdmSession::Access& access) { return CopyAside(*access.files, list); },
+                [this, number, name, key = found.key](const PdmCopies& copies) {
                     if (number == previewed_) {
                         preview_->Make(name, key, copies);
                     }

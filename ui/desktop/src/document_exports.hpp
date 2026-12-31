@@ -4,7 +4,6 @@
 #include "spark3d/io/io_types.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/materials/material_library.hpp"
-#include "spark3d/presentation/presentation_types.hpp"
 
 #include <functional>
 #include <string>
@@ -29,9 +28,5 @@ using MaterialByBody = std::function<materials::Material(const std::string& body
 /// Adds the annotations of a file to those of the document, where the parts of the file have become
 /// `bodies`. Returns how many it had to leave out.
 int TakeAnnotations(const io::AssemblyDocument& file, const std::vector<std::string>& bodies, document::ICommandSession& session);
-
-/// One build step per body, and a parts list that states `material`.
-[[nodiscard]] presentation::PresentationDocument WorkInstructions(
-    const document::ICommandSession& session, const std::string& title, const std::string& material);
 
 } // namespace spark3d::ui::desktop

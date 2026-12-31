@@ -2,21 +2,15 @@
 
 #include "file_path.hpp"
 #include "own_files.hpp"
+#include "read_model.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
-#include "spark3d/document/document_file.hpp"
-#include "spark3d/document/document_session.hpp"
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/document/representations.hpp"
 #include "spark3d/render/shape_mesh.hpp"
 #include "spark3d/ui/sheets/drawing_reader.hpp"
 #include "spark3d/ui/sheets/sheet_painter.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
-
-#ifdef SPARK3D_HAS_SKETCH
-#include "spark3d/sketch/sketch_editor.hpp"
-#include "spark3d/sketch/space_solver.hpp"
-#endif
 
 #include <QCoreApplication>
 #include <QImageReader>
@@ -184,17 +178,10 @@ Vec3f ColorOf(const std::array<double, 3>& color) {
 }
 
 QImage PreviewOfModel(const std::filesystem::path& file, int size, QString& problem) {
-    const auto state = document::LoadDocument(file);
+    document::DocumentSession session;
+    const auto state = ReadModel(file, session);
     if (!state) {
         problem = QString::fromStdString(state.error);
-        return {};
-    }
-    document::DocumentSession session;
-#ifdef SPARK3D_HAS_SKETCH
-    session.SetSketchSolver(sketch::SolveConstraints, [](document::SpaceSketch& space) { return sketch::SolveSpaceConstraints(space); });
-#endif
-    if (const auto loaded = session.LoadState(state.value); !loaded.ok) {
-        problem = QString::fromStdString(loaded.error);
         return {};
     }
     const auto finish = state.value.properties.find("appearance");

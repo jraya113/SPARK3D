@@ -12,13 +12,19 @@ add_library(spark3d_ui_widgets STATIC
     src/file_preview.hpp
     src/finger_lists.cpp
     src/finger_lists.hpp
+    src/material_catalog.cpp
+    src/material_catalog.hpp
     src/own_files.cpp
     src/own_files.hpp
     src/picked_file.cpp
     src/picked_file.hpp
+    src/read_model.cpp
+    src/read_model.hpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
     src/settings.hpp
+    src/text_outlines.cpp
+    src/text_outlines.hpp
     src/theme.cpp
     src/theme.hpp
     src/touch_dialogs.cpp
@@ -50,6 +56,10 @@ if(TARGET spark3d::sketch)
     target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::sketch)
     target_compile_definitions(spark3d_ui_widgets PRIVATE SPARK3D_HAS_SKETCH=1)
 endif()
+if(TARGET spark3d::mbd_step) # Models with their annotations, for STEP files
+    target_sources(spark3d_ui_widgets PRIVATE src/document_exports.cpp src/document_exports.hpp)
+    target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::io PRIVATE spark3d::mbd_step)
+endif()
 target_compile_features(spark3d_ui_widgets PUBLIC cxx_std_20)
 
 # The page and the windows of Spark Vault, for the tab in SPARK3D and for the program of its own (ui/vault_app).
@@ -59,6 +69,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_branches.hpp
         src/pdm_commands.cpp
         src/pdm_commands.hpp
+        src/pdm_copies.cpp
+        src/pdm_copies.hpp
         src/pdm_dialogs.cpp
         src/pdm_dialogs.hpp
         src/pdm_list_dialog.cpp
@@ -270,8 +282,6 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_loft.cpp
     src/feature_form_points.cpp
     src/feature_form_space.cpp
-    src/material_catalog.cpp
-    src/material_catalog.hpp
     src/material_commands.cpp
     src/material_form.cpp
     src/materials_window.cpp
@@ -401,8 +411,6 @@ add_library(spark3d_ui_desktop STATIC
     src/code_editor.hpp
     src/configuration_window.cpp
     src/desktop_workspace.cpp
-    src/text_outlines.cpp
-    src/text_outlines.hpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
 
@@ -616,7 +624,8 @@ if(TARGET spark3d::presentation)
         src/assembly_manual_command.hpp
         src/assembly_manual_dialog.cpp
         src/assembly_manual_dialog.hpp
-        src/document_exports.cpp
+        src/work_instructions.cpp
+        src/work_instructions.hpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::presentation spark3d::io spark3d::mbd_step)
 endif()
