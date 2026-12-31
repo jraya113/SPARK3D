@@ -318,6 +318,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Windows above the keyboard on Android**: While you type, a high window such as Edit Properties in Spark Vault becomes lower, so that its buttons stay above the keyboard. It gets its height back when the keyboard closes.
 - **Check of the files in a vault**: It reads every file again even when the clock of the computer was set back since the last check. Before, it could skip files and miss damage.
 - **Empty documents on tablets**: The grid shows at once after New Building, and in a new part after a building.
 - **Find Features on more parts**: Gears with rounded teeth are rebuilt with all their teeth. Pipe elbows give their bolt holes and knobs their pockets, where the search ran out of time before. All sizes of turned parts with bevels can be changed, and round outlines come back as arcs.
