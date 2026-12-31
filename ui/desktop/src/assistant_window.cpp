@@ -8,6 +8,9 @@
 #include "assistant_motion.hpp"
 #endif
 #include "assistant_selection.hpp"
+#ifdef SPARK3D_HAS_SIMULATION
+#include "assistant_studies.hpp"
+#endif
 #ifdef SPARK3D_HAS_PLUGINS
 #include "assistant_plugins.hpp"
 #include "plugin_controller.hpp"
@@ -65,6 +68,13 @@ AssistantConnection& DesktopWorkspace::Assistant() {
 #ifdef SPARK3D_HAS_MOTION
             for (auto& tool : MotionTools(session_, [this](const std::string& body) { return MaterialOfBody(body).density; }, host)) {
                 tools.push_back(std::move(tool));
+            }
+#endif
+#ifdef SPARK3D_HAS_SIMULATION
+            if (simulation_) {
+                for (auto& tool : StudyTools(*simulation_, session_, host)) {
+                    tools.push_back(std::move(tool));
+                }
             }
 #endif
             tools.push_back(SelectionTool([this]() { return selectedItems_; }, host.run));

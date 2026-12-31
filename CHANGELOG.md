@@ -6,6 +6,11 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Added
 - **Motion**: A new tab moves an assembly under gravity, motors, springs, dampers and forces. It says in words what the motion comes to, draws speeds, joint loads and motor torques over time, and saves them as a table or a video. The studies are saved with the document, and AI programs can set them up and run them too.
+- **Fatigue**: A new kind of study says how often a load can come and go before a crack starts, for steady cycles or a load history from a spreadsheet, with the surface, the steady part of the load and the share of parts that has to last.
+- **Bolts and contact**: Bolt Preload tightens bolts before the other loads come. The results say how much each bolt pulls, and whether parts slip or come apart. Permanent bending and Contact and bolts are now in the list of New Study.
+- **Refine**: SPARK3D solves a study again with smaller elements at the highest stress until it stays the same, and tells a real peak from a sharp corner.
+- **Study Guide**: A list beside the model shows what a study has and what to do next. After Simulate, SPARK3D says in words what the results mean, such as "It holds, and could take 1.67× this load."
+- **Studies for AI programs**: AI programs can set up, solve and refine studies and make lighter shapes. Lighter Shapes also saves its shapes as STL files.
 - **Free Mode**: One button on the Assemble tab lets the whole assembly go. Parts fall and swing on their joints, and you pull them with the mouse, turn gravity around and switch collisions on. Afterwards everything goes back, or stays where it is.
 - **Recovery after a crash**: SPARK3D copies unsaved changes every minute instead of every five. After a crash, the window shows a picture of each document, where it was saved and when it was copied, with Restore, Save As and Discard. Old copies that nobody wanted are deleted.
 - **Sizes of parts from the assembly**: In an assembly, the Parameters window has a page with the parameters of all placed parts, such as `Box_width`. Type a number, or a formula such as `Plate_width / 2` that makes one part follow another. The parts are saved with the assembly. An assembly also takes over changes from the tab of a part before they are saved.

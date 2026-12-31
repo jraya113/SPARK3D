@@ -102,7 +102,7 @@ std::string InWords(const RefineResult& refined) {
     case RefineEnd::SharpCorner:
         return "The stress at one place grows with smaller elements each time, and is now " + stress +
                ". That happens at a sharp inner corner or at the edge of a support, and is not a real value. Add a fillet there, or look at the stress a little away from it.";
-    case RefineEnd::NotYet: return "The highest stress is " + stress + " after " + rounds + ", and still changes. Refine again with more rounds.";
+    case RefineEnd::NotYet: return "The highest stress is " + stress + " after " + rounds + ", and still changes. The real value can be higher.";
     }
     return {};
 }

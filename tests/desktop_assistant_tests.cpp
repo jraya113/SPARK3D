@@ -8,6 +8,9 @@
 #include "assistant_connection.hpp"
 #include "assistant_paths.hpp"
 #include "spark3d/services/mcp/bridge.hpp"
+#ifdef SPARK3D_HAS_SIMULATION
+#include "spark3d/simulation/run_study.hpp"
+#endif
 
 #include <QEventLoop>
 #include <QImage>
@@ -737,6 +740,38 @@ TEST_F(DesktopAssistantFilesTest, MotionStudiesAreSetUpAndExplained) {
     ASSERT_TRUE(session.Undo().ok);
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_TRUE(session.Record("motion_studies").empty());
+}
+#endif
+
+#ifdef SPARK3D_HAS_SIMULATION
+TEST_F(DesktopAssistantFilesTest, StudiesAreSetUpAndSolved) {
+    Answer("add_feature", kBox);
+    const auto id = session.ListBodies()[0].id;
+    QString left;
+    QString right;
+    for (const auto& face : session.ListFaces(id)) {
+        left = face.info.normal.x < -0.9 ? QString::fromStdString(face.id) : left;
+        right = face.info.normal.x > 0.9 ? QString::fromStdString(face.id) : right;
+    }
+    const auto made = Answer("set_study", {{"study", QJsonObject{{"name", "Shelf"}}}});
+    EXPECT_FALSE(made["missing"].toString().isEmpty());
+    const int study = made["id"].toInt();
+    const auto ready = Answer("set_study", {{"study", QJsonObject{{"id", study},
+                                                                  {"supports", QJsonArray{QJsonObject{{"kind", "fixed"}, {"faces", QJsonArray{left}}}}},
+                                                                  {"loads", QJsonArray{QJsonObject{{"kind", "force"}, {"magnitude", 10}, {"faces", QJsonArray{right}}, {"direction", QJsonArray{0, 0, -1}}}}}}}});
+    EXPECT_EQ(ready["missing"].toString(), "");
+    const auto listed = Answer("list_studies", {})["studies"].toArray();
+    ASSERT_EQ(listed.size(), 1);
+    EXPECT_EQ(listed[0].toObject()["name"].toString(), "Shelf");
+    EXPECT_EQ(listed[0].toObject()["loads"].toArray()[0].toObject()["along"].toString(), "vector");
+    EXPECT_NE(Refusal("set_study", {{"study", QJsonObject{{"id", study}, {"material", QJsonObject{{"name", "Cheese"}}}}}}).find("Cheese"), std::string::npos);
+    EXPECT_NE(Refusal("set_study", {{"study", QJsonObject{{"id", study}, {"body", "none"}}}}), "");
+    EXPECT_NE(Refusal("solve_study", {{"id", 77}}).find("no study"), std::string::npos);
+    if (spark3d::simulation::SolverIsInstalled()) {
+        const auto solved = Answer("solve_study", {{"id", study}});
+        EXPECT_EQ(solved["verdict"].toString(), "good");
+        EXPECT_FALSE(solved["steps"].toArray().isEmpty());
+    }
 }
 #endif
 

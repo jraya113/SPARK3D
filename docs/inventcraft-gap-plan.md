@@ -105,15 +105,28 @@ Chrono turns on every instruction that the processor of the building computer ha
 **Now:** stress, vibration, buckling, heat, flow, warping, impact and cooling. A stress study can already let the material yield and show what stays after the load, and parts can touch with friction. Lighter Shapes works in the window.
 
 **What is added**
-- **Fatigue** as a kind of study: S-N line from the tensile strength after Shigley, or points of the material; Goodman, Gerber or Soderberg; Miner's rule; rainflow counting after ASTM E1049 for a load history.
-- **Bolt preload** as a load, with `*PRE-TENSION SECTION`.
+- **Fatigue** as a kind of study: S-N points of the material where they were measured, else an estimate from the tensile strength; Goodman, Gerber or Soderberg; Miner's rule; rainflow counting after ASTM E1049 for a load history.
+- **Permanent bending** and **Contact and bolts** as entries of *New Study*. Both are stress studies with the settings already made.
+- **Bolt preload** as a load.
 - **Refine:** solves again with smaller elements until the highest stress settles, and says when it is a sharp corner that never will.
-- **A checklist** at the top of the browser's study: what is done, and what comes next.
-- **AI programs:** tools that make, run and read a study, and Lighter Shapes.
+- **Study Guide:** a dock with what is done, what comes next, and the answer in words.
+- **AI programs:** `list_studies`, `set_study`, `solve_study`, `refine_study`, `make_lighter_shape`. *Lighter Shapes* also saves an STL file.
 
-**Module:** `core/simulation/fatigue.*`, `rainflow.*`, `refine.*`, `study_steps.*`, `preload` in the deck; `ui/desktop/src/simulation_fatigue.cpp`, `simulation_refine.cpp`, `study_steps_panel.*`; `ui/desktop/src/assistant_studies.*`.
+**Bolt preload without `*PRE-TENSION SECTION`:** a trial with CalculiX 2.24 gave 138 N in place of 1,000 N with that card on a cut through a free mesh. The deck instead ties the two sides of the cut by equations with one reference node, and the force on that node is exact: 1,000 N, also after the bolt is locked and the outside load comes.
 
-**UI placement:** Simulate tab. New Study gets *Fatigue*; Loads gets *Bolt Preload*; Mesh gets *Refine*.
+**Module:** `core/simulation/fatigue.*`, `rainflow.*`, `refine.*`, `preload` in the deck, and the answers in words; in `ui/desktop/src` `study_choices.*`, `fatigue_fields.*`, `study_guide.*`, `simulation_guide.cpp`, `simulation_refine.cpp`, `simulation_solve.cpp`, `assistant_studies.*`.
+
+**UI placement**
+
+| Where | What |
+| --- | --- |
+| Tab *Simulate*, New Study | *Fatigue*, *Permanent bending*, *Contact and bolts* |
+| Panel Loads | Bolt Preload |
+| Panel Mesh | Refine |
+| Panel Results | Study Guide, which opens the dock at the right |
+| Lighter Shapes window | Save as STL |
+
+**Known differences:** measured S-N points exist for three alloys only, all other materials use the estimate and say so. The estimate has no factor for the size of the part.
 
 **Tests:** cantilever, plate with a hole, notched bar, a bolted joint, the example of ASTM E1049.
 

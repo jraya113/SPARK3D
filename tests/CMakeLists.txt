@@ -1216,6 +1216,7 @@ if(TARGET spark3d::simulation_run)
     add_executable(spark3d_simulation_tests
         flow_tests.cpp
         cooling_tests.cpp
+        fatigue_tests.cpp
         impact_tests.cpp
         optimize_shape_tests.cpp
         simulation_tests.cpp

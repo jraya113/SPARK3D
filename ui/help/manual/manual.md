@@ -4777,6 +4777,9 @@ Starts a study of one or more bodies. Choose what to find out:
 - **Cooling with air**: How hot boards, chips and cases get in still air, wind or the air of a [Fan](#fanButton). See [Fluid](#fluidButton) for the surroundings.
 - **Impact**: What happens in the short time in which parts fall on a floor or hit each other. See [Impact](#impactButton).
 - **Warping in 3D printing**: How a printed part bends when its layers cool, and the stress that stays in it. Loads and supports are not needed. See [3D Printing](#studyPrintingButton).
+- **Fatigue**: How often the loads can come and go before a crack starts. See [below](#fatigue).
+- **Permanent bending**: What gives way under the load, and how much bend is left after the load is gone. This is a stress study in which the material can bend for good.
+- **Contact and bolts**: Whether parts slip or come apart. This is a stress study in which parts only touch and rub. Tighten its bolts with [Bolt Preload](#preloadButton).
 
 Studies of stress, vibration, buckling, heat, impact and cooling can have several bodies that touch. [Contacts](#contactsButton) says how they hold together. Flows and warping take one body.
 
@@ -4791,6 +4794,28 @@ A study of stress has two more choices. Both take longer:
 - **Linux**: Install the package `openfoam` of your distribution.
 
 The list beside the button switches between the studies of the document.
+
+### Fatigue {#fatigue}
+
+A part can break under a load that it holds easily once, if the load comes and goes often enough. A fatigue study takes the largest loads, and these settings:
+
+| Setting | What it means |
+|---|---|
+| The loads change | From nothing to the full load, back and forth, down to a part of the load, or through a **Load history** that you paste as a column of numbers |
+| Should last for | How many cycles you need. The results show by how much the loads could grow until then |
+| Surface | Cracks start at the surface. A rough or welded one shortens the life a lot |
+| Steady part of the load | How a pull that never goes away counts. **Goodman** is usual, **Gerber** fits tests of tough metals best, and **Soderberg** is the most careful one |
+| Has to be true for | How many of 100 parts have to last that long |
+
+All loads come and go together. In a load history, SPARK3D finds the single swings with the rainflow method of ASTM E1049 and adds up their damage with Miner's rule.
+
+Some aluminum alloys and stainless steels in the materials library have values from fatigue tests. For all others, SPARK3D estimates the life from the strength, which can be off by ten times and more. Large parts last a little less than small test samples, which is not included. Do not use the result as the only proof for a part on which safety depends.
+
+#### Study Guide {#studyGuideButton icon=study-guide}
+
+Shows or hides the list beside the model that leads through a study: what is there, and in bold what to do next. Click a line to do it or to change it.
+
+After [Simulate](#solveButton), the guide says in words what the results mean, such as “It holds, and could take 1.67× this load.”
 
 #### Edit Study {#editStudyButton icon=study-settings}
 
@@ -4922,6 +4947,16 @@ Adds the weight of the body itself. The size is the acceleration, so 9.81 m/s² 
 
 Turns the whole body around the axis of a round face. The speed pulls the material outward.
 
+#### Bolt Preload {#preloadButton icon=load-preload}
+
+Tightens a bolt with a force in newtons. It needs a study of the kind **Contact and bolts**, with the bolt and the parts that it holds as bodies.
+
+1. Pick the round shank of the bolt, between its head and the nut or the thread.
+2. Enter the force. A steel bolt M8 of class 8.8 is usually tightened with about 17,000 N.
+3. Glue the thread with [Contacts](#contactsButton), because SPARK3D does not calculate the threads.
+
+The bolts are tightened first, and then the other loads come. The results say how much each bolt pulls under the load, and whether friction is enough to keep the parts from slipping.
+
 #### Impact {#impactButton icon=load-impact}
 
 Says how fast bodies hit a hard floor, another part, or their own supports. It needs a study of the kind Impact.
@@ -5014,17 +5049,25 @@ To see whether the elements are small enough, halve their size and simulate agai
 
 Uses smaller elements on some faces, for example on a fillet where the stress is highest. Flow studies choose small elements at the walls by themselves.
 
+#### Refine {#refineButton icon=mesh-refine}
+
+Solves a study of stress or fatigue again and again, each time with smaller elements where the stress is highest, until it hardly changes.
+
+A table shows the stress of each round. If it settles, the peak is real and you can trust the number. If it grows with every round, it comes from a sharp inner corner, where the calculation has no limit. Add the fillet that the real part has. Refine takes as long as all of its rounds together, and the settings of the study stay as they are.
+
 #### Simulate {#solveButton icon=simulate}
 
 Calculates the study. It takes from seconds to minutes, and **Cancel** stops it.
 
-If something is missing, such as a support that stops the body from sliding away, a message says what.
+If something is missing, such as a support that stops the body from sliding away, a message says what. Afterwards the message says in words what the results mean, and so does the [Study Guide](#studyGuideButton).
 
 #### Show Results {#showResultsButton icon=results-show}
 
 Switches between the results and the model with its loads.
 
 The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration or which moment of a print is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
+
+A study of fatigue shows the **Life** as powers of ten, so that 6 stands for a million cycles, and the **Fatigue safety factor**, by which the loads can grow so that the part still lasts as long as you want.
 
 For a flow, the lists choose the speed or the pressure, and where it is shown: as **Flow lines** that follow the fluid, on the **Walls**, or on a **Cut** through the fluid. The slider moves the cut.
 
@@ -5070,7 +5113,7 @@ The line marks the moment that is shown. Animate plays all moments, and the list
 
 Finds shapes that carry the loads of a stress study with less material, and shows several of them side by side.
 
-Set up a stress study of one body with its supports and loads. Say how much material should stay, and how the part is made: cut from all sides for a 3D printer, or straight through for a saw, a laser or a mill. Faces with supports and loads stay, and so do others that you pick. The window compares the weight, the stiffness and the safety factor of the shapes, and adds the one you choose as a new mesh body. The safety factor is an estimate. The part's own weight is left out.
+Set up a stress study of one body with its supports and loads. Say how much material should stay, and how the part is made: cut from all sides for a 3D printer, or straight through for a saw, a laser or a mill. Faces with supports and loads stay, and so do others that you pick. The window compares the weight, the stiffness and the safety factor of the shapes, and adds the one you choose as a new mesh body. **Save as STL** writes it to a file for a 3D printer. The safety factor is an estimate. The part's own weight is left out.
 
 #### Export Mesh {#meshButton icon=mesh}
 

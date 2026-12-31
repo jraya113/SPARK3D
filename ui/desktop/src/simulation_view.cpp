@@ -4,6 +4,7 @@
 #include "simulation.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/simulation/report.hpp"
+#include "study_guide.hpp"
 
 #include <QBuffer>
 #include <QComboBox>
@@ -118,6 +119,7 @@ QString Simulation::IconOf(LoadKind kind) {
     case LoadKind::FlowPressure: return QStringLiteral("flow-pressure");
     case LoadKind::Speed: return QStringLiteral("load-impact");
     case LoadKind::Fan: return QStringLiteral("cooling-fan");
+    case LoadKind::Preload: return QStringLiteral("load-preload");
     }
     return {};
 }
@@ -125,6 +127,8 @@ QString Simulation::IconOf(LoadKind kind) {
 void Simulation::ShowTab(bool open) {
     if (open_ != open) {
         open_ = open;
+        guide_->SetTabOpen(open);
+        UpdateGuide();
         UpdateView();
     }
 }
@@ -239,6 +243,12 @@ void Simulation::ShowSymbols(const Study* study) {
             case LoadKind::Spin: {
                 const auto axis = AxisOf(places);
                 add(Shape::Turn, axis.at, Scaled(Unit(load.along == LoadDirection::Vector ? load.direction : axis.normal), sign), kLoadColor, false, 1.6);
+                break;
+            }
+            case LoadKind::Preload: { // Both ends of the bolt are pulled together.
+                const auto axis = AxisOf(places);
+                add(Shape::Arrow, Plus(axis.at, axis.normal, 1.2 * size), Scaled(axis.normal, -1.0), kLoadColor);
+                add(Shape::Arrow, Plus(axis.at, axis.normal, -1.2 * size), axis.normal, kLoadColor);
                 break;
             }
             case LoadKind::Gravity:
@@ -407,7 +417,7 @@ viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t st
         title += QLatin1Char('\n') + tr("OUT OF DATE");
     }
     out.title = title.toStdString();
-    out.lowIsBad = quantity == Quantity::Safety;
+    out.lowIsBad = quantity == Quantity::Safety || quantity == Quantity::Life || quantity == Quantity::FatigueReserve;
     out.showMesh = mesh_->isChecked();
     if (extremes_->isChecked() && !modes) {
         const auto mark = [&](const QString& name, const simulation::Extreme& e) {

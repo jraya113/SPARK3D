@@ -751,23 +751,39 @@ endif()
 
 if(TARGET spark3d::simulation_run)
     target_sources(spark3d_ui_desktop PRIVATE
+        src/fatigue_fields.cpp
+        src/fatigue_fields.hpp
         src/simulation.cpp
         src/simulation.hpp
         src/simulation_board.cpp
         src/simulation_compare.cpp
-        src/simulation_impact.cpp
-        src/simulation_ribbon.cpp
-        src/simulation_shapes.cpp
-        src/simulation_studies.cpp
         src/simulation_contacts.cpp
         src/simulation_cooling.cpp
+        src/simulation_guide.cpp
+        src/simulation_impact.cpp
         src/simulation_names.hpp
         src/simulation_panels.cpp
         src/simulation_printing.cpp
+        src/simulation_refine.cpp
+        src/simulation_ribbon.cpp
+        src/simulation_shapes.cpp
+        src/simulation_solve.cpp
+        src/simulation_studies.cpp
         src/simulation_view.cpp
+        src/study_choices.cpp
+        src/study_choices.hpp
+        src/study_guide.cpp
+        src/study_guide.hpp
     )
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SIMULATION=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::simulation_run)
+    if(TARGET spark3d::io) # Lighter shapes as STL files
+        target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_IO=1)
+        target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::io)
+    endif()
+    if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
+        target_sources(spark3d_ui_desktop PRIVATE src/assistant_studies.cpp src/assistant_studies.hpp)
+    endif()
 endif()
 
 if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)

@@ -1,9 +1,10 @@
 #include "spark3d/simulation/fatigue.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <locale>
+#include <sstream>
 #include <string>
 
 namespace spark3d::simulation {
@@ -26,6 +27,13 @@ std::vector<double> TurningPoints(const std::vector<double>& history) {
         }
     }
     return out;
+}
+
+/// Not from_chars, which has no decimal numbers on some systems.
+bool ToNumber(std::string_view word, double& value) {
+    std::istringstream in{std::string(word)};
+    in.imbue(std::locale::classic());
+    return in >> value && in.peek() == std::istringstream::traits_type::eof() && std::isfinite(value);
 }
 
 } // namespace
@@ -95,8 +103,7 @@ kernel::Result<std::vector<double>> ReadHistory(std::string_view text) {
         text.remove_prefix(start);
         const auto word = text.substr(0, text.find_first_of(between));
         double value = 0.0;
-        const auto read = std::from_chars(word.data() + (word.starts_with('+') ? 1 : 0), word.data() + word.size(), value);
-        if (read.ec != std::errc{} || read.ptr != word.data() + word.size() || !std::isfinite(value)) {
+        if (!ToNumber(word, value)) {
             return Out::Failure("\"" + std::string(word.substr(0, 20)) + "\" is not a number");
         }
         values.push_back(value);

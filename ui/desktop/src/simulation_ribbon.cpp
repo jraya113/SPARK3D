@@ -3,6 +3,7 @@
 
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "spark3d/simulation/refine.hpp"
 
 #include <QComboBox>
 #include <QSignalBlocker>
@@ -106,6 +107,7 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
                  load(LoadKind::Spin, "spinLoadButton", "load-spin", tr("Turns the whole body fast, which pulls it outward")),
                  load(LoadKind::Warming, "warmingLoadButton", "load-warming", tr("Warms or cools the whole body, so that it grows or shrinks"))});
     auto* impact = MakeLargeButton(parent, load(LoadKind::Speed, "impactButton", "load-impact", tr("Lets the bodies fall on a floor or hit each other")));
+    auto* preload = MakeLargeButton(parent, load(LoadKind::Preload, "preloadButton", "load-preload", tr("Tightens a bolt before the other loads come")));
     auto* heat1 = MakeSmallButtons(
         parent, {load(LoadKind::Temperature, "temperatureLoadButton", "heat-temperature", tr("Keeps faces at a temperature")),
                  load(LoadKind::HeatFlow, "heatFlowLoadButton", "heat-flow", tr("Sends heat into faces")),
@@ -126,7 +128,9 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
         parent, {command("meshSettingsButton", tr("Mesh Settings"), "mesh-settings", tr("Sets the size of the elements that the body is divided into"),
                          [this]() { OnMeshSettings(); }),
                  command("localSizeButton", tr("Local Size"), "mesh-local", tr("Uses smaller elements on some faces, for exact results there"),
-                         [this]() { OnLocalSize(); })});
+                         [this]() { OnLocalSize(); }),
+                 command("refineButton", tr("Refine"), "mesh-refine", tr("Solves again with smaller elements at the highest stress until it stays the same, and tells a real peak from a sharp corner"),
+                         [this]() { OnRefine(); })});
     auto* solve = MakeLargeButton(parent, command("solveButton", tr("Simulate"), "simulate",
                                                   tr("Calculates the results of the study"), [this]() { OnSolve(); }));
 
@@ -232,8 +236,9 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
           std::pair{LoadKind::HeatSource, "heatSourceLoadButton"}, std::pair{LoadKind::HeatSpot, "heatSpotLoadButton"},
           std::pair{LoadKind::Wind, "windButton"}, std::pair{LoadKind::Speed, "impactButton"},
           std::pair{LoadKind::FlowSpeed, "flowSpeedButton"}, std::pair{LoadKind::FlowVolume, "flowVolumeButton"},
-          std::pair{LoadKind::FlowPressure, "flowPressureButton"}, std::pair{LoadKind::Fan, "fanButton"}}) {
-        loadButtons_.emplace_back(kind, find({force, loads1, loads2, impact, heat1, heat2, wind, flows, fan}, name));
+          std::pair{LoadKind::FlowPressure, "flowPressureButton"}, std::pair{LoadKind::Fan, "fanButton"},
+          std::pair{LoadKind::Preload, "preloadButton"}}) {
+        loadButtons_.emplace_back(kind, find({force, loads1, loads2, impact, preload, heat1, heat2, wind, flows, fan}, name));
     }
     materialButton_ = find({material}, "studyMaterialButton");
     contactsButton_ = find({contacts}, "contactsButton");
@@ -241,12 +246,15 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     printTools_ = {find({printTools}, "printDirectionButton"), find({printTools}, "reinforceButton"), find({printTools}, "slicerFileButton")};
     fluidButton_ = find({fluid}, "fluidButton");
     localSize_ = find({meshTools}, "localSizeButton");
+    refine_ = find({meshTools}, "refineButton");
+    auto* guide = MakeSmallButtons(parent, {{QStringLiteral("studyGuideButton"), tr("Study Guide"), QStringLiteral("study-guide"), {}, tr("Shows what the study has, what to do next, and what the results mean")}});
+    BuildGuide(*guide->findChild<QToolButton*>(QStringLiteral("studyGuideButton")));
     UpdateRibbon();
-    return {{tr("Study"), {newStudy, studyColumn, studyEdits}, true},
+    return {{tr("Study"), {newStudy, studyColumn, studyEdits, guide}, true},
             {tr("Parts"), {material, contacts}},
             {tr("3D Printing"), {printing, printTools}},
             {tr("Supports"), {fixed, otherSupports}, true},
-            {tr("Loads"), {force, loads1, loads2, impact}, true},
+            {tr("Loads"), {force, loads1, loads2, preload, impact}, true},
             {tr("Heat"), {heat1, heat2}},
             {tr("Flow"), {wind, flows, fan, fluid}},
             {tr("Mesh"), {meshTools}},
@@ -282,6 +290,7 @@ void Simulation::UpdateRibbon() {
         button->setEnabled(simulation::UsesPrinting(kind) && kind != StudyKind::Warping);
     }
     localSize_->setEnabled(kind != StudyKind::Flow && kind != StudyKind::Cooling);
+    refine_->setEnabled(simulation::CanRefine(kind));
     fluidButton_->setEnabled(!study || kind == StudyKind::Flow || kind == StudyKind::Cooling);
     fluidButton_->setText(kind == StudyKind::Cooling ? tr("Surroundings") : tr("Fluid"));
 

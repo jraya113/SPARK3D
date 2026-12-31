@@ -67,6 +67,9 @@ bool IsFrom(const simulation::Material& used, const materials::Material& known) 
     // Studies that were saved by an earlier version have no values for the moment when it breaks.
     allow(missing.breakStrength || used.breakMPa == 0.0, expected.breakMPa, used.breakMPa);
     allow(missing.breakStretch || used.breakStretch == 0.0, expected.breakStretch, used.breakStretch);
+    if (used.fatigue.empty()) { // Nor how often it can take a stress
+        expected.fatigue.clear();
+    }
     return expected == used;
 }
 
@@ -105,6 +108,7 @@ Preset PresetOf(LoadKind kind) {
     case LoadKind::FlowVolume: return {10.0, 1.0e7, 5};
     case LoadKind::Fan: return {20.0, 1.0e6, 3};
     case LoadKind::FlowPressure: return {0.0, 1.0e6, 6};
+    case LoadKind::Preload: return {10000.0, kLargest, 1};
     }
     return {1.0, kLargest, 3};
 }
@@ -235,9 +239,8 @@ void Simulation::OnMaterial(int part) {
     auto* yield = panel.AddNumber(QStringLiteral("yieldStrength"), tr("Strength (yield):"), tr(" MPa"), m.yieldMPa, 0.0, 1.0e6, 2);
     auto* breaks = panel.AddNumber(QStringLiteral("breakStrength"), tr("Strength (break):"), tr(" MPa"), m.breakMPa, 0.0, 1.0e6, 2);
     auto* stretch = panel.AddNumber(QStringLiteral("breakStretch"), tr("Stretch at break:"), tr(" %"), 100.0 * m.breakStretch, 0.0, 1.0e4, 2);
-    for (auto* field : {breaks, stretch}) {
-        panel.SetShown(field, study->kind == StudyKind::Stress && study->yields);
-    }
+    panel.SetShown(breaks, (study->kind == StudyKind::Stress && study->yields) || study->kind == StudyKind::Fatigue);
+    panel.SetShown(stretch, study->kind == StudyKind::Stress && study->yields);
     auto* conductivity = panel.AddNumber(QStringLiteral("conductivity"), tr("Heat conduction:"), tr(" W/(m K)"), m.conductivityWmK, 0.0, 1.0e5, 3);
     auto* across = panel.AddNumber(QStringLiteral("acrossConductivity"), tr("Through its thickness:"), tr(" W/(m K)"), m.acrossWmK, 0.0, 1.0e5, 3);
     across->setToolTip(tr("Circuit boards carry heat well along their copper layers, but badly from one side to the other. 0 is the same in all directions."));
@@ -745,6 +748,8 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Pick the flat face around the hole. A negative size lets the fluid out."));
     } else if (load.kind == LoadKind::FlowPressure) {
         panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Pick the flat face around the hole. 0 is an open end."));
+    } else if (load.kind == LoadKind::Preload) {
+        panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Pick the round shank of the bolt. It is tightened with this force first, then the other loads come."));
     }
     QComboBox* source = nullptr;
     if (load.kind == LoadKind::HeatSource && bodies.size() > 1) {
@@ -927,7 +932,7 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         if (hits && target->currentIndex() == 1 && bodies.size() < 2) {
             return tr("The study has only one part. Add the one that it hits with Edit Study.");
         }
-        if ((now.kind == LoadKind::Convection || now.kind == LoadKind::Wind || now.kind == LoadKind::Fan || hits) && now.magnitude < 0.0) {
+        if ((now.kind == LoadKind::Convection || now.kind == LoadKind::Wind || now.kind == LoadKind::Fan || now.kind == LoadKind::Preload || hits) && now.magnitude < 0.0) {
             return tr("The size must be greater than 0.");
         }
         if (now.kind == LoadKind::Temperature && now.magnitude < -273.15) {

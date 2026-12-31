@@ -6,6 +6,7 @@
 #include "spark3d/simulation/results.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "spark3d/simulation/study.hpp"
+#include "spark3d/simulation/study_steps.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QObject>
@@ -32,6 +33,7 @@ namespace spark3d::ui::desktop {
 
 struct PickField;
 class ParameterDialog;
+class StudyGuide;
 struct RibbonGroup;
 
 /// The Simulate tab: the studies of the document, their loads and supports on the model, solving
@@ -68,6 +70,15 @@ public:
     [[nodiscard]] std::string Load(const std::string& text);
     [[nodiscard]] bool IsModified() const;
     void MarkSaved();
+    [[nodiscard]] const simulation::StudyBook& Book() const { return editor_.Get(); }
+    /// Replaces all studies as one undo step.
+    void SetBook(simulation::StudyBook book);
+    /// Everything that solving the study needs, or why its bodies cannot be used. See also simulation::MissingInput.
+    [[nodiscard]] kernel::Result<simulation::RunRequest> Prepare(const simulation::Study& study) const;
+    /// Solves it in the thread that calls. The shapes are still missing in the answer.
+    [[nodiscard]] static kernel::Result<Solved> Solve(const simulation::RunRequest& request);
+    /// Shows these results of a study.
+    void Keep(int studyId, Solved solved);
     /// The model may have changed. The browser calls this whenever it is filled again.
     void ModelChanged();
 
@@ -107,7 +118,15 @@ private:
     void OnLoad(simulation::LoadKind kind);
     void OnMeshSettings();
     void OnLocalSize();
+    void OnRefine();
     void OnSolve();
+    /// Chooses the view of a flow that does not hide a rocket.
+    void ShowBehind(const Study& study, const Solved& solved);
+    /// Says in the status bar what the results mean.
+    void Tell(const Study& study, const simulation::StudyResult& solved);
+    void BuildGuide(QToolButton& toggle);
+    void UpdateGuide();
+    void FollowGuide(simulation::StudyStepKind step);
     void OnReport();
     void OnCompare();
     void OnLighterShapes();
@@ -134,7 +153,7 @@ private:
     void Follow(ParameterDialog& panel, std::function<Study()> current);
     void EndPanel();
 
-    /// Everything that solving the study needs. Says why and returns nothing when it cannot be solved.
+    /// The same as Prepare. Says why and returns nothing when it cannot be solved.
     [[nodiscard]] std::optional<simulation::RunRequest> RequestFor(const Study& study);
     /// Keeps the window busy until the work in another thread is done.
     /// With `enough`, a second button ends the work early and keeps its results.
@@ -222,6 +241,8 @@ private:
     std::vector<QToolButton*> printTools_;
     QToolButton* fluidButton_ = nullptr;
     QToolButton* localSize_ = nullptr;
+    QToolButton* refine_ = nullptr;
+    StudyGuide* guide_ = nullptr;
     QToolButton* show_ = nullptr;
     QToolButton* animate_ = nullptr;
     QToolButton* extremes_ = nullptr;
