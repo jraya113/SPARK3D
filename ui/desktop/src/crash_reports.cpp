@@ -23,8 +23,6 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-constexpr int kKeptReports = 5; // Each has a few megabytes.
-
 /// The newest first
 QFileInfoList ReportsBelow(const QString& folder) {
     QFileInfoList out;
@@ -60,6 +58,7 @@ bool StartCrashReports(const QString& folder) {
     if (!QFile::exists(handler) || !QDir().mkpath(folder)) {
         return false;
     }
+    constexpr int kKeptReports = 5; // Each has a few megabytes.
     TrimCrashReports(folder, kKeptReports);
     sentry_options_t* options = sentry_options_new();
     sentry_options_set_dsn(options, ""); // Not even one from the surroundings of the program
