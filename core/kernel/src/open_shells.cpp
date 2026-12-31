@@ -129,7 +129,7 @@ Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, doub
     }
     const TopologyTracker tracker(body, history);
     // Each of these fails for bodies that another one can do. The last two take long on bodies with many faces.
-    constexpr std::array kWays{
+    static constexpr std::array kWays{
         Joining{GeomAbs_Arc, false}, Joining{GeomAbs_Intersection, false}, Joining{GeomAbs_Arc, true}, Joining{GeomAbs_Intersection, true}};
     const bool isLarge = HasFaces(body, 150);
     for (const Joining& how : kWays) {
@@ -140,9 +140,10 @@ Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, doub
         if (IsHollow(body, open, walls, thickness)) {
             return tracker.Finish(Result<Shape>::Success(WrapShape(walls)));
         }
-    }
-    if (thickness < 0.0 && !HasRoomInside(body, open, thickness)) {
-        return Result<Shape>::Failure(kNoRoomInside);
+        // The other ways can work for minutes on walls without room, and do not stop when told to.
+        if (&how == kWays.data() && thickness < 0.0 && !HasRoomInside(body, open, thickness)) {
+            return Result<Shape>::Failure(kNoRoomInside);
+        }
     }
     const TopoDS_Shape thick = ThickenStayingFaces(body, open, thickness);
     if (IsHollow(body, open, thick, thickness)) {
