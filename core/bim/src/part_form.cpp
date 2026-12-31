@@ -3,9 +3,12 @@
 #include "outline.hpp"
 #include "part_shape.hpp"
 #include "room_outline.hpp"
+#include "run_joints.hpp"
 #include "special_shapes.hpp"
 #include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_details.hpp"
+#include "spark3d/bim/site_parts.hpp"
 #include "wall_joints.hpp"
 #include "wall_tops.hpp"
 
@@ -88,21 +91,9 @@ std::optional<PartForm> FormOfBox(const IfcElement& element) {
     const bool isTube = element.type == IfcElementType::Duct || element.type == IfcElementType::Pipe;
     if (isTube && box.SizeZ() > std::max(box.SizeX(), box.SizeY())) {
         const Vec3 middle = box.Center();
-        const double past = box.SizeY() * 0.5;
-        return RunForm({middle.x, middle.y, box.min.z + past}, {middle.x, middle.y, box.max.z - past}, box.SizeY(), box.SizeX());
+        return RunForm({middle.x, middle.y, box.min.z}, {middle.x, middle.y, box.max.z}, box.SizeY(), box.SizeX());
     }
-    auto form = RunThrough(RectangleOf(box), box.min.z, box.SizeZ(), element.type);
-    if (isTube) {
-        const auto line = PlanLineOf(form);
-        const double past = form.width * 0.5;
-        if (!line || line->length < form.width + 0.01) {
-            return std::nullopt;
-        }
-        const Point2 a = line->At(past, 0.0);
-        const Point2 b = line->At(line->length - past, 0.0);
-        form.line = {{a.x, a.y, form.line[0].z}, {b.x, b.y, form.line[1].z}};
-    }
-    return form;
+    return RunThrough(RectangleOf(box), box.min.z, box.SizeZ(), element.type);
 }
 
 /// Reads the outline of a shape that goes straight up
@@ -210,7 +201,7 @@ PartForm AreaForm(std::vector<std::vector<Vec3>> outline, double height) {
 }
 
 void SetForm(IfcElement& element, PartForm form) {
-    form.footprint = form.line.empty() ? form.outline : std::vector<std::vector<Vec3>>{StraightFootprint(element.type, form)};
+    form.footprint = form.line.empty() ? form.outline : std::vector<std::vector<Vec3>>{StraightFootprint(form)};
     element.form = std::move(form);
     ApplyForm(element, {});
 }
@@ -262,6 +253,11 @@ void MirrorForm(IfcElement& element, bool frontToBack) {
         }
     });
     TurnLoops(form);
+    for (auto& loop : form.section.edges) {
+        std::for_each(loop.begin(), loop.end(), [](Vec3& p) { p.x = -p.x; });
+        std::reverse(loop.begin(), loop.end());
+    }
+    form.turn = -form.turn;
 }
 
 namespace {
@@ -286,6 +282,9 @@ void UpdateTogether(std::vector<IfcElement>& elements) {
             cuts[host->second].holes.push_back({place->offset, place->offset + place->width, bottom, bottom + place->height});
         }
     }
+    for (const auto& [run, trims] : FittingsOf(elements, false).trims) {
+        cuts[run].trims = trims;
+    }
     auto joined = JoinWalls(elements);
     for (std::size_t i = 0; i < elements.size(); ++i) {
         auto& each = elements[i];
@@ -295,7 +294,7 @@ void UpdateTogether(std::vector<IfcElement>& elements) {
         if (!joined[i].empty()) {
             each.form->footprint = {std::move(joined[i])};
         } else {
-            each.form->footprint = each.form->line.empty() ? each.form->outline : std::vector<std::vector<Vec3>>{StraightFootprint(each.type, *each.form)};
+            each.form->footprint = each.form->line.empty() ? each.form->outline : std::vector<std::vector<Vec3>>{StraightFootprint(*each.form)};
         }
         ApplyForm(each, cuts[i]);
     }
@@ -314,6 +313,8 @@ void UpdateShapes(IfcDocument& building) {
     const auto options = DesignOptionsOf(building);
     if (options.empty()) {
         UpdateTogether(elements);
+        UpdateDetails(building);
+        UpdateSite(building);
         return;
     }
     std::vector<std::string> optionOf;
@@ -351,6 +352,8 @@ void UpdateShapes(IfcDocument& building) {
         }
     }
     update(nullptr);
+    UpdateDetails(building);
+    UpdateSite(building);
 }
 
 Result<bool> ChangeForm(IfcDocument& building, std::string_view id, PartForm form) {

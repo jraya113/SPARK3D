@@ -2,6 +2,7 @@
 
 #include "ifc_quantities.hpp"
 #include "outline.hpp"
+#include "run_joints.hpp"
 #include "special_shapes.hpp"
 #include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/element_shape.hpp"
@@ -37,6 +38,12 @@ double Named(const IfcElement& element, const char* key, double instead) {
     return value > 0.0 ? value / 1000.0 : instead;
 }
 
+/// The sheet or the wall of a bend or a branch
+std::optional<double> FittingVolume(const IfcElement& element) {
+    const auto found = element.properties.find(kSolidVolume);
+    return found == element.properties.end() ? std::nullopt : std::optional(NumberOr(found->second, 0.0));
+}
+
 double SurfaceOf(const ElementMesh& mesh) {
     double sum = 0.0;
     for (const auto& t : mesh.triangles) {
@@ -56,7 +63,19 @@ std::array<double, 3> SortedSides(const Aabb3& box) {
     return sides;
 }
 
+/// How long a round duct or pipe is between its fittings
+double RoundLength(const IfcElement& element) {
+    return SolidVolume(element) / (std::numbers::pi * 0.25 * element.form->width * element.form->width);
+}
+
 double DuctVolume(const IfcElement& element) {
+    if (const auto fitting = FittingVolume(element)) {
+        return *fitting;
+    }
+    if (IsServiceRun(element) && IsRound(element.type, *element.form)) {
+        const double diameter = element.form->width;
+        return std::numbers::pi * diameter * RoundLength(element) * Named(element, "WallThicknessMm", DuctSheetThickness(diameter));
+    }
     const auto sides = SortedSides(element.bounds);
     const double sheet = Named(element, "WallThicknessMm", DuctSheetThickness(sides[1]));
     if (IsPlainBox(element)) {
@@ -67,11 +86,15 @@ double DuctVolume(const IfcElement& element) {
 }
 
 double PipeVolume(const IfcElement& element) {
+    if (const auto fitting = FittingVolume(element)) {
+        return *fitting;
+    }
     const auto sides = SortedSides(element.bounds);
-    const double diameter = std::max(sides[0], 1e-6);
+    const bool isRun = IsServiceRun(element) && IsRound(element.type, *element.form);
+    const double diameter = std::max(isRun ? element.form->width : sides[0], 1e-6);
     const double wall = Named(element, "WallThicknessMm", PipeWallThickness(diameter, element.materialName));
-    if (IsPlainBox(element)) {
-        return std::numbers::pi * std::max(diameter - wall, 0.0) * wall * sides[2];
+    if (isRun || IsPlainBox(element)) {
+        return std::numbers::pi * std::max(diameter - wall, 0.0) * wall * (isRun ? RoundLength(element) : sides[2]);
     }
     return std::min(SurfaceOf(ShapeOf(element)) * wall, SolidVolume(element));
 }
@@ -113,6 +136,9 @@ std::optional<std::pair<double, double>> GlassWallVolumes(const IfcElement& elem
 }
 
 double SteelMemberVolume(const IfcElement& element) {
+    if (element.form && !element.form->section.IsEmpty()) {
+        return SolidVolume(element);
+    }
     const bool upright = element.type == IfcElementType::Column;
     const PlanSize plan = PlanSizeOf(element);
     const double width = plan.width;

@@ -47,6 +47,16 @@ class MakeInstallerTest(unittest.TestCase):
                 'RMDir "$INSTDIR\\qml"',
             ])
 
+    def test_every_app_has_its_files(self):
+        for app in make.APPS.values():
+            for name in (f"{app.icon}.ico", f"{app.icon}.svg", f"windows/{app.script}", f"windows/{app.side_picture}",
+                         f"linux/{app.package}.desktop", f"linux/{app.mime}"):
+                with self.subTest(app=app.name, name=name):
+                    self.assertTrue((make.PACKAGING / name).exists())
+            menu = (make.PACKAGING / "linux" / f"{app.package}.desktop").read_text(encoding="utf-8")
+            self.assertIn(f"Exec=/usr/bin/{app.package}", menu)
+            self.assertIn(f"Icon={app.package}\n", menu)
+
 
 if __name__ == "__main__":
     unittest.main()

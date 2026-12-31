@@ -43,6 +43,7 @@ public:
         /// Draws a building that is only tried out, or with null the real one again
         std::function<void(const bim::IfcDocument*)> show{};
         std::function<void(const QString& reason)> refuse{};
+        bool byTouch = false; // On a tablet
     };
 
     explicit BuildingForms(Host host) : host_(std::move(host)) {}
@@ -74,6 +75,16 @@ public:
     bool AskPlacedPart(bim::IfcDocument& building, const std::string& level, std::string& id);
     /// Adds a type or changes one, with all its parts. An empty `typeId` starts with a new one. In building_type_forms.cpp.
     bool AskTypes(bim::IfcDocument& building, const std::string& typeId);
+    /// Radiators, sockets and other devices. In building_service_forms.cpp.
+    bool AskEquipment(bim::IfcDocument& building, const std::string& level, std::string& id);
+    // These are in building_site_forms.cpp.
+    /// Where the building stands on the earth
+    bool AskLocation(bim::IfcDocument& building);
+    bool AskTerrain(bim::IfcDocument& building, std::string& id);
+    bool AskPropertyLine(bim::IfcDocument& building, std::string& id);
+    // These are in building_structure_forms.cpp.
+    bool AskReinforcement(bim::IfcDocument& building, const std::vector<std::string>& ids);
+    bool AskJoint(bim::IfcDocument& building, const std::string& id);
     // These are in building_change_forms.cpp.
     bool AskEdit(bim::IfcDocument& building, const std::string& id);
     /// What several parts can have in common
@@ -89,6 +100,8 @@ private:
     bool Run(ParameterDialog& panel, bim::IfcDocument& building, std::string& id, const Make& make, BuildingClicks* clicks = nullptr,
              const std::function<std::string()>& level = {}) const;
     void Prepare(ParameterDialog& panel) const;
+    /// The points of a file that the user chooses, or none
+    [[nodiscard]] std::vector<bim::Vec3> ReadSurvey() const;
 
     Host host_;
 };

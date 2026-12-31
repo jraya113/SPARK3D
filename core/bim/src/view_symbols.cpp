@@ -10,7 +10,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <numbers>
+#include <set>
 
 namespace spark3d::bim {
 
@@ -323,10 +325,32 @@ private:
             Line(kGridPart, {from.x, low.y - Paper(6.0)}, {from.x, top}, Style::Axis);
             picture_.texts.push_back({kGridPart, {from.x, top + Paper(kBubble)}, {grid.label}, 3.5, ViewText::Frame::Circle});
         }
+        // Levels that are close together on the paper get their name and height in one line, or none.
+        std::vector<double> heights;
+        std::transform(facts_.building.Levels().begin(), facts_.building.Levels().end(), std::back_inserter(heights), [](const auto& level) { return level.elevationMeters; });
+        std::sort(heights.begin(), heights.end());
+        double nearest = Paper(kTwoLines);
+        for (std::size_t i = 1; i < heights.size(); ++i) {
+            nearest = std::min(nearest, heights[i] - heights[i - 1]);
+        }
+        const bool inOneLine = nearest < Paper(kTwoLines);
+        std::set<double> named;
+        for (const double z : heights) {
+            if (named.empty() || !inOneLine || z - *named.rbegin() >= Paper(kOneLine)) {
+                named.insert(z);
+            }
+        }
+        // All names begin behind the triangles, however long they are.
+        double wide = 0.0;
+        for (const auto& level : facts_.building.Levels()) {
+            const std::string height = HeightText(level.elevationMeters);
+            wide = std::max(wide, inOneLine ? WidthOf(level.name + "  " + height) : std::max(WidthOf(level.name), WidthOf(height)));
+        }
+        const double middle = high.x + Paper(std::max(22.5, 11.0 + wide * 0.5));
         for (const auto& level : facts_.building.Levels()) {
             const double z = level.elevationMeters;
             picture_.holds.push_back({kLevelPart, level.globalId, {low.x, z}, {high.x, z}});
-            const double end = high.x + Paper(34.0);
+            const double end = high.x + Paper(std::max(34.0, 12.0 + wide));
             Line(kLevelPart, {low.x - Paper(6.0), z}, {end, z}, Style::Axis);
             // A small triangle that stands on the line
             const Point2 tip{high.x + Paper(8.0), z};
@@ -334,8 +358,18 @@ private:
             Line(kLevelPart, tip, {tip.x - size, z + size * 1.5}, Style::Fine);
             Line(kLevelPart, {tip.x - size, z + size * 1.5}, {tip.x + size, z + size * 1.5}, Style::Fine);
             Line(kLevelPart, {tip.x + size, z + size * 1.5}, tip, Style::Fine);
-            picture_.texts.push_back({kLevelPart, {high.x + Paper(22.5), z + Paper(4.5)}, {level.name, HeightText(z)}, 2.5, ViewText::Frame::None});
+            if (inOneLine && named.contains(z)) {
+                picture_.texts.push_back({kLevelPart, {middle, z + Paper(2.2)}, {level.name + "  " + HeightText(z)}, 2.5, ViewText::Frame::None});
+            } else if (named.contains(z)) {
+                picture_.texts.push_back({kLevelPart, {middle, z + Paper(4.5)}, {level.name, HeightText(z)}, 2.5, ViewText::Frame::None});
+            }
         }
+    }
+
+    /// About how wide a text of 2.5 mm is on the paper
+    static double WidthOf(const std::string& text) {
+        const auto letters = std::count_if(text.begin(), text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
+        return 1.65 * static_cast<double>(letters);
     }
 
     [[nodiscard]] std::string HeightText(double z) const {
@@ -347,6 +381,8 @@ private:
         return text;
     }
 
+    static constexpr double kTwoLines = 9.0; // Room for the name of a level above its height, in mm on the paper
+    static constexpr double kOneLine = 4.2;
     static constexpr double kBubble = 4.5;  // Radius of the circle around the name of an axis, in mm on the paper
     static constexpr double kBeyond = 36.0; // How far axes go beyond a plan, which leaves room for dimensions
 

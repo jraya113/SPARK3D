@@ -3,16 +3,20 @@
 #include "ifc_quantities.hpp"
 #include "ifc_text.hpp"
 #include "ifc_values.hpp"
+#include "run_joints.hpp"
 #include "spark3d/bim/building_text.hpp"
 #include "spark3d/bim/design_options.hpp"
+#include "spark3d/bim/shared_building.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/steel_sections.hpp"
 #include "wall_tops.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -277,17 +281,34 @@ private:
         return units;
     }
 
+    /// Degrees, minutes, seconds and millionths of a second, all with the same sign
+    static std::string Angle(double degrees) {
+        long long rest = std::llround(degrees * 3600.0 * 1e6);
+        std::string out;
+        for (const long long unit : {3600000000LL, 60000000LL, 1000000LL, 1LL}) {
+            out += (out.empty() ? "(" : ",") + std::to_string(rest / unit);
+            rest %= unit;
+        }
+        return out + ")";
+    }
+
     void WriteProject() {
         const int assigned = Add("IFCUNITASSIGNMENT", Refs(WriteUnits()));
         const int axes = Add("IFCAXIS2PLACEMENT3D", Ref(Point({})) + ",$,$");
-        context_ = Add("IFCGEOMETRICREPRESENTATIONCONTEXT", "$,'Model',3,1.E-05," + Ref(axes) + ",$");
+        const auto& place = document_->Site();
+        std::string north = "$";
+        if (place && place->north != 0.0) {
+            const double turn = place->north * std::numbers::pi / 180.0;
+            north = Ref(Add("IFCDIRECTION", "(" + StepReal(std::sin(turn)) + "," + StepReal(std::cos(turn)) + ")"));
+        }
+        context_ = Add("IFCGEOMETRICREPRESENTATIONCONTEXT", "$,'Model',3,1.E-05," + Ref(axes) + "," + north);
         body_ = Add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", "'Body','Model',*,*,*,*," + Ref(context_) + ",$,.MODEL_VIEW.,$");
         up_ = Add("IFCDIRECTION", "(0.,0.,1.)");
 
         const std::string& name = document_->ProjectName();
         const int project = Add("IFCPROJECT", Root("project", name, name) + ",$,$,$," + Refs({context_}) + "," + Ref(assigned));
         const int sitePlacement = Placement(0, {});
-        const int site = Add("IFCSITE", Root("site", name, "Site") + ",$," + Ref(sitePlacement) + ",$,$,.ELEMENT.,$,$,$,$,$");
+        const int site = Add("IFCSITE", Root("site", name, "Site") + ",$," + Ref(sitePlacement) + ",$,$,.ELEMENT.," + (place ? Angle(place->latitude) + "," + Angle(place->longitude) : "$,$") + ",$,$,$");
         building_.placement = Placement(sitePlacement, {});
         building_.step = Add("IFCBUILDING", Root("building", name, name) + ",$," + Ref(building_.placement) + ",$,$,.ELEMENT.,$,$,$");
         Relation("IFCRELAGGREGATES", project, Ref(project) + "," + Refs({site}));
@@ -395,6 +416,7 @@ private:
         if (!IsIfcId(type.typeId)) {
             own["Id"] = type.typeId;
         }
+        own.merge(TextOf(type.section));
         const auto known = type.ifcClass.empty() || TypeFor(EntityOf(type.ifcClass)) != type.category ? std::nullopt : bim::AfterTypeName(type.ifcClass);
         if (!type.ifcClass.empty() && !known) {
             own["Class"] = type.ifcClass;
@@ -432,7 +454,7 @@ private:
     int Pushed(int area, double height) { return Add("IFCEXTRUDEDAREASOLID", Ref(area) + ",$," + Ref(up_) + "," + StepReal(height)); }
 
     /// An area with any outline, seen from the lowest corner of the box
-    int Profile(const std::vector<std::vector<Vec3>>& loops, const Aabb3& box) {
+    int Profile(const std::vector<std::vector<Vec3>>& loops, const Aabb3& box, const std::string& name = {}) {
         std::vector<int> curves;
         for (const auto& loop : loops) {
             std::vector<int> points;
@@ -443,9 +465,19 @@ private:
             curves.push_back(Add("IFCPOLYLINE", Refs(points)));
         }
         if (curves.size() == 1) {
-            return Add("IFCARBITRARYCLOSEDPROFILEDEF", ".AREA.,$," + Ref(curves.front()));
+            return Add("IFCARBITRARYCLOSEDPROFILEDEF", ".AREA.," + OptionalText(name) + "," + Ref(curves.front()));
         }
-        return Add("IFCARBITRARYPROFILEDEFWITHVOIDS", ".AREA.,$," + Ref(curves.front()) + "," + Refs({curves.begin() + 1, curves.end()}));
+        return Add("IFCARBITRARYPROFILEDEFWITHVOIDS", ".AREA.," + OptionalText(name) + "," + Ref(curves.front()) + "," + Refs({curves.begin() + 1, curves.end()}));
+    }
+
+    /// The section of a beam that is pushed along its line
+    int AlongLine(const PartForm& form, const Aabb3& box) {
+        const auto at = FrameOf(form);
+        const auto way = [&](const Vec3& p) { return Add("IFCDIRECTION", "(" + StepReal(p.x) + "," + StepReal(p.y) + "," + StepReal(p.z) + ")"); };
+        const int start = Point({at.start.x - box.min.x, at.start.y - box.min.y, at.start.z - box.min.z});
+        const int along = way(at.along);
+        const int place = Add("IFCAXIS2PLACEMENT3D", Ref(start) + "," + Ref(along) + "," + Ref(way(at.side)));
+        return Add("IFCEXTRUDEDAREASOLID", Ref(Profile(form.section.edges, {}, form.section.name)) + "," + Ref(place) + "," + Ref(up_) + "," + StepReal(at.length));
     }
 
     static bool IsPushedUp(const IfcElement& element) {
@@ -503,9 +535,10 @@ private:
         }
         const char* kind = "SweptSolid";
         std::vector<int> items;
-        if (element.type == IfcElementType::Rebar && element.form) {
+        const bool isPipe = IsServiceRun(element) && IsRound(element.type, *element.form);
+        if ((element.type == IfcElementType::Rebar && element.form) || isPipe) {
             std::vector<int> points;
-            for (const auto& p : element.form->line) {
+            for (const auto& p : isPipe ? DrawnLine(element) : element.form->line) {
                 points.push_back(Point({p.x - box.min.x, p.y - box.min.y, p.z - box.min.z}));
             }
             const int line = Add("IFCPOLYLINE", Refs(points));
@@ -518,7 +551,9 @@ private:
             items.push_back(Pushed(area, box.SizeZ()));
         } else if (IsPushedUp(element)) {
             // Without the holes of a wall, which are openings
-            items.push_back(Pushed(Profile(element.form->footprint, box), box.SizeZ()));
+            items.push_back(Pushed(Profile(element.form->footprint, box, element.form->section.name), box.SizeZ()));
+        } else if (element.type == IfcElementType::Beam && element.form && !element.form->section.IsEmpty()) {
+            items.push_back(AlongLine(*element.form, box));
         } else {
             items = Triangles(ShapeOf(element), box);
             kind = "Tessellation";
@@ -668,7 +703,7 @@ private:
         for (const auto& system : document_->Systems()) {
             const auto found = systems_.find(system.id);
             const bool isEmpty = found == systems_.end() || found->second.members.empty();
-            if (isEmpty && !IsOptionPurpose(system.purpose)) {
+            if (isEmpty && !IsOptionPurpose(system.purpose) && !IsTeamPurpose(system.purpose)) {
                 continue;
             }
             const std::string entity(EntityOf(system.kind));

@@ -3,6 +3,7 @@
 
 #include "building_clicks.hpp"
 #include "building_fields.hpp"
+#include "building_section_fields.hpp"
 #include "building_type_fields.hpp"
 #include "building_way_fields.hpp"
 #include "spark3d/bim/authoring.hpp"
@@ -11,6 +12,7 @@
 #include "spark3d/bim/roofs.hpp"
 #include "spark3d/bim/rooms.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QSpinBox>
@@ -270,7 +272,9 @@ bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, s
     auto* size = panel.AddLength(QStringLiteral("size"), Tr("Side:"), 300.0, 20.0, 20000.0);
     auto* thickness = panel.AddLength(QStringLiteral("thickness"), Tr("Thickness:"), 500.0, 20.0, 20000.0);
     auto* material = AddMaterial(panel, QStringLiteral("material"), Tr("Material:"), Tr("Concrete"));
+    SectionFields section(panel);
     HideWithType(panel, types, IfcElementType::Column, {size, material});
+    section.Follow(types, {size}, material);
     auto* countX = panel.AddCount(QStringLiteral("countX"), Tr("Number along X:"), 1, 1, 100);
     auto* countY = panel.AddCount(QStringLiteral("countY"), Tr("Number along Y:"), 1, 1, 100);
     auto* spacingX = panel.AddLength(QStringLiteral("spacingX"), Tr("Distance along X:"), 6000.0, 10.0, kFar);
@@ -279,6 +283,7 @@ bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, s
         const bool isColumn = kind->currentIndex() == 0;
         panel.SetShown(up.Box(), isColumn);
         panel.SetShown(thickness, !isColumn);
+        section.Show(types, {size}, isColumn);
         panel.SetShown(spacingX, countX->value() > 1);
         panel.SetShown(spacingY, countY->value() > 1);
     };
@@ -287,6 +292,7 @@ bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, s
         types.SetKind(index == 0 ? IfcElementType::Column : IfcElementType::Footing);
         show();
     });
+    QObject::connect(types.Box(), &QComboBox::currentIndexChanged, &panel, show);
     QObject::connect(countX, &QSpinBox::valueChanged, &panel, show);
     QObject::connect(countY, &QSpinBox::valueChanged, &panel, show);
     way.OnChoice(panel, [&]() {
@@ -314,7 +320,7 @@ bool BuildingForms::AskColumn(IfcDocument& building, const std::string& level, s
                 ids.push_back(last.value);
             }
         }
-        return types.Apply(made, ids, last);
+        return section.Apply(made, ids, types.Apply(made, ids, last));
     };
     return Run(panel, building, id, make, &clicks, [&]() { return on.Id(); });
 }
@@ -341,7 +347,9 @@ bool BuildingForms::AskBeam(IfcDocument& building, const std::string& level, std
         from.SetShown(panel, way.IsTyped());
         to.SetShown(panel, way.IsTyped());
     });
+    SectionFields section(panel);
     HideWithType(panel, type, IfcElementType::Beam, {width, depth, material});
+    section.Follow(type, {width, depth}, material);
     // Beams are drawn in the plan of the level they stand on, where the columns and walls below them are.
     const auto plan = [&]() {
         const int above = on.Box()->currentIndex();
@@ -361,7 +369,7 @@ bool BuildingForms::AskBeam(IfcDocument& building, const std::string& level, std
             }
             ids.push_back(last.value);
         }
-        return type.Apply(made, ids, last);
+        return section.Apply(made, ids, type.Apply(made, ids, last));
     };
     return Run(panel, building, id, make, &clicks, plan);
 }
@@ -377,6 +385,8 @@ bool BuildingForms::AskDuct(IfcDocument& building, const std::string& level, std
     const PlaceFields from(panel, QStringLiteral("from"), Tr("From X:"), Tr("From Y:"), {});
     const PlaceFields to(panel, QStringLiteral("to"), Tr("To X:"), Tr("To Y:"), {5.0, 0.0, 0.0});
     auto* above = panel.AddLength(QStringLiteral("above"), Tr("Middle above the floor:"), 2500.0, -kFar, kFar);
+    auto* slope = panel.AddNumber(QStringLiteral("slope"), Tr("Falls by:"), QStringLiteral(" %"), 0.0, -100.0, 100.0, 2);
+    auto* round = panel.AddCheck(QStringLiteral("round"), Tr("Round"), false);
     TypeFields types(panel, building, Tr("By size and material"));
     auto* width = panel.AddLength(QStringLiteral("width"), Tr("Width:"), 400.0, 5.0, 10000.0);
     auto* height = panel.AddLength(QStringLiteral("height"), Tr("Height:"), 250.0, 5.0, 10000.0);
@@ -388,6 +398,15 @@ bool BuildingForms::AskDuct(IfcDocument& building, const std::string& level, std
         types.SetKind(index == 0 ? IfcElementType::Duct : IfcElementType::Pipe);
     });
     HideWithType(panel, types, IfcElementType::Duct, {width, height, material});
+    const auto show = [&]() { // Pipes are always round.
+        const bool isRound = round->isChecked() || kind->currentIndex() == 1;
+        panel.SetShown(round, kind->currentIndex() == 0);
+        panel.SetShown(height, !isRound && !types.IsChosen());
+        panel.SetLabel(width, isRound ? Tr("Diameter:") : Tr("Width:"));
+    };
+    QObject::connect(kind, &QComboBox::currentIndexChanged, &panel, show);
+    QObject::connect(types.Box(), &QComboBox::currentIndexChanged, &panel, show);
+    QObject::connect(round, &QCheckBox::toggled, &panel, show);
     way.OnChoice(panel, [&]() {
         panel.SetShown(next, way.IsClicked());
         from.SetShown(panel, way.IsTyped());
@@ -400,10 +419,14 @@ bool BuildingForms::AskDuct(IfcDocument& building, const std::string& level, std
         auto last = NothingClicked();
         std::vector<std::string> ids;
         for (auto line : way.IsClicked() ? clicks.Lines() : std::vector<std::vector<Vec3>>{{from.At(), to.At()}}) {
-            for (auto& point : line) {
-                point.z = z;
+            double length = 0.0; // Up to this point
+            for (std::size_t i = 0; i < line.size(); ++i) {
+                length += i == 0 ? 0.0 : std::hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y);
+                line[i].z = z - length * slope->value() / 100.0;
             }
-            const auto run = BimAuthoring::AddMepRun(made, bim::NewPartId(made, type), on.Id(), type, line, types.Width(Meters(width)), types.Height(Meters(height)), types.Material(TextOf(material)));
+            const bool isRound = type == IfcElementType::Pipe || round->isChecked();
+            const double across = types.Width(Meters(width));
+            const auto run = BimAuthoring::AddMepRun(made, bim::NewPartId(made, type), on.Id(), type, line, across, isRound ? across : types.Height(Meters(height)), types.Material(TextOf(material)), {}, isRound);
             if (!run || run.value.empty()) {
                 return Made::Failure(run.error);
             }

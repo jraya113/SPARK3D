@@ -260,12 +260,62 @@ def setup_side():
             f'<g transform="translate(20 320) scale({280 / width:.4f})">{body}</g></svg>\n')
 
 
+def turned(path, count, first=0):
+    return "".join(f'<g transform="rotate({first + 360 * i / count:g})">{path}</g>' for i in range(count))
+
+
+def safe(small=False):
+    """The door of a safe, 200 units wide around its middle: a wheel with a burst of sparks. The icon of Spark Vault."""
+    chance, line = random.Random(4), 16 if small else 11
+    door = (f'<rect x="-92" y="-92" width="184" height="184" rx="26" fill="none" stroke="{EDGE}" stroke-width="{line + 5}"/>'
+            f'<rect x="-92" y="-92" width="184" height="184" rx="26" fill="none" stroke="url(#gold)" stroke-width="{line}"/>')
+    hinges = "".join(f'<rect x="-112" y="{y}" width="18" height="34" rx="5" fill="url(#gold)"/>' for y in (-62, 28))
+    spokes = turned(f'<path d="M0 -18 V-70" stroke="url(#gold)" stroke-width="{line}" stroke-linecap="round"/>'
+                    f'<circle cx="0" cy="-70" r="{line * 0.9:g}" fill="#ffdb5c"/>', 4 if small else 8)
+    ring = f'<circle cx="0" cy="0" r="48" fill="none" stroke="url(#gold)" stroke-width="{line}"/>'
+    if small:
+        return door + hinges + spokes + ring + filled(star(0, 0, 34), "#ffffff")
+    burst = small_burst((0, 0), 40, 24, 0.2, chance)
+    return (door + hinges + spokes + ring + filled(polygon(burst), "#ffe27a", 3)
+            + filled(polygon(small_burst((0, 0), 22, 12, 0.25, chance)), "#ffffff"))
+
+
+def around_middle(stops):
+    """The gold of the letters for a drawing whose middle is at 0."""
+    return gradient("gold", stops, -100, 100)
+
+
+def vault_icon(radius, small=False):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">'
+            f'<defs>{around_middle(GOLD)}{gradient("blue", BLUE, 0, 1024)}</defs>'
+            f'<rect width="1024" height="1024" rx="{radius}" fill="{SMALL_BLUE if small else 'url(#blue)'}"/>'
+            f'<g transform="translate({530 if small else 526} 512) scale({4.1 if small else 3.7})">{safe(small)}</g></svg>\n')
+
+
+def vault_android_layer():
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432"><defs>{around_middle(GOLD)}</defs>'
+            f'<g transform="translate(55 54) scale(0.24)">{safe()}</g></svg>\n')
+
+
+def vault_setup_side():
+    """The picture on the left of the installer of Spark Vault."""
+    body, width = word()
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 328 628" width="328" height="628">{defs(628)}'
+            f'<rect width="328" height="628" fill="url(#blue)"/>'
+            f'<svg x="44" y="60" width="240" height="240" viewBox="-120 -120 240 240"><defs>{around_middle(GOLD).replace('"gold"', '"door"')}</defs>'
+            f'{safe().replace("#gold", "#door")}</svg><g transform="translate(20 380) scale({280 / width:.4f})">{body}</g></svg>\n')
+
+
 FILES = {
     "ui/icons/logo.svg": logo(),
     "packaging/app-icon.svg": icon(184),
     "packaging/app-icon-small.svg": icon(184, small=True),
     "packaging/windows/setup-side.svg": setup_side(),
     "packaging/android-icon.svg": android_layer(),
+    "packaging/vault-icon.svg": vault_icon(184),
+    "packaging/vault-icon-small.svg": vault_icon(184, small=True),
+    "packaging/vault-android-icon.svg": vault_android_layer(),
+    "packaging/windows/vault-setup-side.svg": vault_setup_side(),
 }
 
 if __name__ == "__main__":

@@ -8,11 +8,12 @@
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/linked_file.hpp"
 #include "spark3d/package/revisions.hpp"
+#include "spark3d/package/safe_file.hpp"
 
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
+#include <QLockFile>
 
 #include <nlohmann/json.hpp>
 
@@ -28,6 +29,8 @@ using json = nlohmann::json;
 namespace {
 
 constexpr const char* kIndexFile = ".spark3d-pdm.json";
+constexpr const char* kLockFile = ".spark3d-pdm.lock";
+constexpr int kWaitForOthers = 5000; // Milliseconds
 
 std::string Utf8(const fs::path& path) {
     const auto text = path.generic_u8string();
@@ -105,31 +108,92 @@ bool IsInside(const fs::path& path, const fs::path& folder) {
     return !relative.empty() && *relative.begin() != fs::path("..");
 }
 
+std::pair<std::int64_t, std::int64_t> StampOf(const fs::path& file) {
+    const QFileInfo info(Name(file));
+    return info.exists() ? std::pair<std::int64_t, std::int64_t>{info.lastModified().toMSecsSinceEpoch(), info.size()} : std::pair<std::int64_t, std::int64_t>{};
+}
+
 } // namespace
+
+class Workspace::Hold {
+public:
+    /// Throws VaultError when another program does not finish soon.
+    explicit Hold(Workspace& files) : files_(files), lock_(LockOf(files)) {
+        if (!Try(kWaitForOthers)) {
+            throw VaultError(lock_.error() == QLockFile::LockFailedError
+                                 ? "Another program is working with the files in " + Utf8(files.root_) + ". Try again when it has finished."
+                                 : "The folder " + Utf8(files.root_) + " cannot be written.");
+        }
+    }
+    /// Holds nothing when another program is at work.
+    struct IfFree {};
+    Hold(Workspace& files, IfFree) : files_(files), lock_(LockOf(files)) { static_cast<void>(Try(0)); }
+    ~Hold() {
+        if (holds_) {
+            --files_.held_;
+        }
+    }
+    Hold(const Hold&) = delete;
+    Hold& operator=(const Hold&) = delete;
+
+    [[nodiscard]] explicit operator bool() const noexcept { return holds_; }
+
+private:
+    static QString LockOf(const Workspace& files) { return Name(files.root_ / kLockFile); }
+
+    bool Try(int wait) {
+        if (files_.held_ == 0) {
+            lock_.setStaleLockTime(0); // A long download is no crash. Qt still sees when the other program is gone.
+            if (!lock_.tryLock(wait)) {
+                return false;
+            }
+            files_.Load();
+        }
+        ++files_.held_;
+        holds_ = true;
+        return true;
+    }
+
+    Workspace& files_;
+    QLockFile lock_;
+    bool holds_ = false;
+};
 
 Workspace::Workspace(VaultClient& client, const VaultClient::About& vault, const fs::path& root, std::string computer)
     : client_(client), vault_(vault), root_(root), computer_(std::move(computer)) {
     MakeFolder(root_);
-    Load();
+    if (StampOf(root_ / kIndexFile) != read_) {
+        Load(); // Only looking works also while another program is busy.
+        return;
+    }
+    const Hold hold(*this);
+    Save();
+}
+
+void Workspace::Refresh() {
+    if (held_ == 0 && StampOf(root_ / kIndexFile) != read_) {
+        Load();
+    }
 }
 
 void Workspace::Load() {
+    const auto stamp = StampOf(root_ / kIndexFile); // Before reading, so that a later change is seen
     QFile file(Name(root_ / kIndexFile));
     if (!file.exists()) {
-        Save();
-        return;
+        return; // Written with the first change
     }
     if (!file.open(QIODevice::ReadOnly)) {
         throw VaultError("The list of files in " + Utf8(root_) + " cannot be read. " + file.errorString().toStdString());
     }
     const QByteArray text = file.readAll();
+    std::map<Id, Entry> entries;
     try {
         const json index = json::parse(text.constBegin(), text.constEnd());
         if (index.at("vault").get<std::string>() != vault_.id) {
             throw VaultError("The folder " + Utf8(root_) + " holds the files of another vault. Choose another folder for this one.");
         }
         for (const auto& [id, saved] : index.at("files").items()) {
-            entries_[std::stoll(id)] = {saved.at("path").get<std::string>(), package::WholeNumber(saved.at("version")), saved.at("content").get<std::string>(),
+            entries[std::stoll(id)] = {saved.at("path").get<std::string>(), package::WholeNumber(saved.at("version")), saved.at("content").get<std::string>(),
                                         saved.at("checkedOut").get<bool>(), package::WholeNumber<std::int64_t>(saved.at("time")),
                                         package::WholeNumber<std::int64_t>(saved.at("size")), saved.at("seen").get<std::string>(), TextIn(saved, "marked")};
         }
@@ -138,9 +202,18 @@ void Workspace::Load() {
     } catch (const std::exception&) {
         throw VaultError("The list of files in " + Utf8(root_) + " is damaged. Move the folder away and get the files again.");
     }
+    for (auto& [id, entry] : entries) { // What was found out here about the contents need not be found out again.
+        if (const auto known = entries_.find(id); known != entries_.end() && known->second.path == entry.path && known->second.seenTime > entry.seenTime) {
+            entry.seenTime = known->second.seenTime;
+            entry.seenSize = known->second.seenSize;
+            entry.seenContent = known->second.seenContent;
+        }
+    }
+    entries_ = std::move(entries);
+    read_ = stamp;
 }
 
-void Workspace::Save() const {
+void Workspace::Save() {
     json files = json::object();
     for (const auto& [id, entry] : entries_) {
         files[std::to_string(id)] = {{"path", entry.path},         {"version", entry.version},  {"content", entry.content}, {"checkedOut", entry.checkedOut},
@@ -150,11 +223,11 @@ void Workspace::Save() const {
         }
     }
     const std::string text = json{{"vault", vault_.id}, {"name", vault_.name}, {"files", files}}.dump(1);
-    QSaveFile file(Name(root_ / kIndexFile));
-    if (!file.open(QIODevice::WriteOnly) || file.write(text.data(), static_cast<qint64>(text.size())) != static_cast<qint64>(text.size()) ||
-        !file.commit()) {
-        throw VaultError("The list of files in " + Utf8(root_) + " cannot be written. " + file.errorString().toStdString());
+    // Waits a moment for programs that have the list open, such as SPARK3D beside Spark Vault or a virus scanner.
+    if (const std::string problem = package::WriteSafely(root_ / kIndexFile, text); !problem.empty()) {
+        throw VaultError("The list of files in " + Utf8(root_) + " cannot be written. " + problem);
     }
+    read_ = StampOf(root_ / kIndexFile);
 }
 
 std::optional<Workspace::Tracked> Workspace::Find(const fs::path& file) {
@@ -190,13 +263,14 @@ fs::path Workspace::PathOf(const std::string& vaultPath) const {
     for (const auto& part : PathParts(vaultPath)) { // Also checks what the server sent
         path /= FromUtf8(part);
     }
-    if (KeyOf(vaultPath) == kIndexFile) {
-        throw VaultError("The name " + std::string(kIndexFile) + " is used by SPARK3D itself.");
+    if (const std::string key = KeyOf(vaultPath); key == kIndexFile || key == kLockFile) {
+        throw VaultError("The name " + key + " is used by SPARK3D itself.");
     }
     return path;
 }
 
 fs::path Workspace::CopyTo(const FetchItem& item, const fs::path& folder) {
+    Refresh();
     const fs::path here = PathOf(item.path); // Checks what the server sent
     const fs::path target = folder / here.lexically_relative(root_);
     MakeFolder(target.parent_path());
@@ -234,18 +308,31 @@ bool Workspace::IsMine(const FileInfo& file) const {
     return !file.checkedOutBy.empty() && file.checkedOutBy == client_.Me().name && file.checkedOutOn == computer_;
 }
 
+void Workspace::LearnCheckOut(const FileInfo& file) {
+    const auto differs = [&]() {
+        const auto entry = entries_.find(file.id);
+        return entry != entries_.end() && entry->second.checkedOut != IsMine(file);
+    };
+    if (!differs()) {
+        return;
+    }
+    const Hold hold(*this, Hold::IfFree{}); // Another program may be checking out this very file.
+    if (hold && differs()) {
+        auto& entry = entries_.at(file.id);
+        entry.checkedOut = IsMine(file);
+        SetWritable(PathOf(entry.path), entry.checkedOut);
+        Save();
+    }
+}
+
 LocalState Workspace::StateOf(const FileInfo& file) {
+    Refresh();
+    LearnCheckOut(file);
     const auto found = entries_.find(file.id);
     if (found == entries_.end()) {
         return LocalState::Missing;
     }
     const fs::path path = PathOf(found->second.path);
-    if (found->second.checkedOut != IsMine(file)) {
-        // Someone gave the file back for this user, or the list here was older.
-        found->second.checkedOut = IsMine(file);
-        SetWritable(path, found->second.checkedOut);
-        Save();
-    }
     const std::string content = ContentOf(path, &found->second);
     if (content.empty()) {
         return LocalState::Missing;
@@ -316,6 +403,7 @@ void Workspace::Fetch(const FetchItem& item, bool replace, Fetched& result) {
 }
 
 Workspace::Fetched Workspace::Get(const std::vector<Id>& files, int version, bool replace) {
+    const Hold hold(*this);
     return Take(files, version, replace, {});
 }
 
@@ -357,11 +445,13 @@ Workspace::Fetched Workspace::Take(const std::vector<Id>& files, int version, bo
 }
 
 Workspace::Fetched Workspace::RollBack(Id file, int version, const std::string& comment) {
+    const Hold hold(*this);
     client_.RollBack(file, version, comment);
     return Get({file});
 }
 
 Workspace::Fetched Workspace::CheckOut(const std::vector<Id>& files) {
+    const Hold hold(*this);
     std::set<Id> changed; // Before the check-out, which the user now wants to go on with
     for (const auto& file : client_.Files(files)) {
         if (StateOf(file) == LocalState::Unlocked) {
@@ -419,6 +509,7 @@ void Workspace::NoteReleased(Id file, Entry& entry) {
 }
 
 Workspace::Fetched Workspace::UndoCheckOut(const std::vector<Id>& files) {
+    const Hold hold(*this);
     client_.UndoCheckOut(files);
     std::vector<Id> here;
     for (const Id file : files) {
@@ -444,6 +535,7 @@ Workspace::Fetched Workspace::UndoCheckOut(const std::vector<Id>& files) {
 }
 
 std::vector<FileInfo> Workspace::CheckedOutParts(const std::vector<Id>& files) {
+    Refresh();
     std::vector<FileInfo> parts;
     std::set<Id> seen(files.begin(), files.end());
     std::vector<std::string> open;
@@ -519,6 +611,7 @@ void Workspace::Send(const std::vector<std::pair<fs::path, std::string>>& conten
 
 std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const std::string& comment, bool keepCheckedOut,
                                             std::vector<std::string>* unchanged) {
+    const Hold hold(*this);
     Commit commit;
     commit.comment = comment;
     commit.keepCheckedOut = keepCheckedOut;
@@ -660,6 +753,7 @@ std::vector<Workspace::NewFile> Workspace::PlanAdd(const std::vector<fs::path>& 
 }
 
 void Workspace::Add(const std::vector<NewFile>& plan, const std::string& comment, bool keepCheckedOut) {
+    const Hold hold(*this);
     Commit commit;
     commit.comment = comment;
     commit.keepCheckedOut = keepCheckedOut;

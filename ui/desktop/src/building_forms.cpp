@@ -155,6 +155,7 @@ bool BuildingForms::Run(ParameterDialog& panel, IfcDocument& building, std::stri
     if (clicks && clicks->HasView()) {
         QObject::connect(clicks, &BuildingClicks::Changed, &soon, start);
         QObject::connect(clicks, &BuildingClicks::Told, &panel, &ParameterDialog::SetHint);
+        clicks->UseByTouch(host_.byTouch);
         clicks->SetBuilding(building, level ? level() : std::string());
     }
     const bool isAccepted = panel.Run();

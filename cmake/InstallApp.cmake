@@ -24,12 +24,6 @@ else()
     set_target_properties(spark3d_app PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 endif()
 
-# On Windows, libslvs installs its import library but leaves the DLL in its build folder.
-set(SPARK3D_LIBSLVS_DLL_DIR "${SPARK3D_LIBSLVS_INSTALL_DIR}/bin")
-if(SPARK3D_LIBSLVS_DLL)
-    get_filename_component(SPARK3D_LIBSLVS_DLL_DIR "${SPARK3D_LIBSLVS_DLL}" DIRECTORY)
-endif()
-
 install(TARGETS spark3d_app RUNTIME DESTINATION "${SPARK3D_APP_DIR}")
 
 # The program that simulates circuits, which the app starts from its own folder.
@@ -200,6 +194,10 @@ install(FILES "${CMAKE_SOURCE_DIR}/ui/desktop/data/LICENSE-rocket-parts.txt"
     DESTINATION "licenses" RENAME "rocket-parts.txt")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/install/qt.conf" DESTINATION "${SPARK3D_APP_DIR}")
 
+set(SPARK3D_INSTALL_PROGRAMS "\"$<TARGET_FILE:spark3d_app>\" ${SPARK3D_CIRCUIT_PROGRAM} ${SPARK3D_AERODYNAMICS_PROGRAM} ${SPARK3D_DWG_PROGRAM} ${SPARK3D_BIM_PROGRAM} ${SPARK3D_PDM_SERVER_PROGRAM}")
+set(SPARK3D_INSTALL_FOLDER "$<TARGET_FILE_DIR:spark3d_app>")
+set(SPARK3D_INSTALL_PLUGINS "platforms platforminputcontexts platformthemes xcbglintegrations egldeviceintegrations imageformats iconengines styles tls networkinformation multimedia printsupport")
+set(SPARK3D_INSTALL_QML ON)
 configure_file("${CMAKE_SOURCE_DIR}/cmake/InstallRuntime.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/InstallRuntime.cmake.in" @ONLY)
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/InstallRuntime-$<CONFIG>.cmake"

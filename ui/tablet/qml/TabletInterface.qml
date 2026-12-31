@@ -394,6 +394,8 @@ Item {
             if (visible) {
                 searchField.text = ""
                 searchField.forceActiveFocus()
+            } else {
+                searchField.focus = false // Or the next tap would open the keyboard for it again.
             }
         }
         onChosen: function(command) {

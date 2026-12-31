@@ -4,12 +4,16 @@
 #include "ifc_text.hpp"
 #include "ifc_values.hpp"
 #include "mesh_cut.hpp"
+#include "run_joints.hpp"
 #include "special_shapes.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/design_options.hpp"
+#include "spark3d/bim/shared_building.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/steel_sections.hpp"
 #include "spark3d/bim/plain_text.hpp"
 
 #include <algorithm>
@@ -18,6 +22,7 @@
 #include <cmath>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <unordered_map>
@@ -142,11 +147,18 @@ private:
         }
         const auto read = elements;
         UpdateShapes(document_);
-        const auto apart = [](const Vec3& a, const Vec3& b) { return std::max({std::abs(a.x - b.x), std::abs(a.y - b.y), std::abs(a.z - b.z)}) > 0.001; };
+        const auto apart = [](const Vec3& a, const Vec3& b, double most) { return std::max({std::abs(a.x - b.x), std::abs(a.y - b.y), std::abs(a.z - b.z)}) > most; };
         bool isChanged = false;
-        for (std::size_t i = 0; i < read.size(); ++i) {
-            auto& each = document_.EditElements()[i];
-            if (each.form && (apart(each.bounds.min, read[i].bounds.min) || apart(each.bounds.max, read[i].bounds.max))) {
+        for (std::size_t i = 0, next = 0; i < read.size(); ++i) {
+            if (IsDetail(read[i])) { // Made anew
+                continue;
+            }
+            while (IsDetail(document_.Elements()[next])) {
+                ++next;
+            }
+            auto& each = document_.EditElements()[next++];
+            const double most = IsServiceRun(each) ? 0.001 + each.form->width * 0.02 : 0.001; // Round ones have more or fewer corners.
+            if (each.form && (apart(each.bounds.min, read[i].bounds.min, most) || apart(each.bounds.max, read[i].bounds.max, most))) {
                 each = read[i];
                 each.form.reset();
                 isChanged = true;
@@ -168,7 +180,48 @@ private:
             if (values.size() > 2 && !values[2].text.empty()) {
                 document_.SetProjectName(values[2].text);
             }
+            ReadSite(ListAt(values, 7));
             break;
+        }
+    }
+
+    /// Degrees, minutes, seconds and millionths of a second
+    static std::optional<double> AngleOf(const std::vector<StepValue>& parts) {
+        double degrees = 0.0;
+        double unit = 1.0;
+        for (std::size_t i = 0; i < parts.size() && i < 4; ++i) {
+            degrees += parts[i].number * unit;
+            unit /= i < 2 ? 60.0 : 1e6;
+        }
+        return parts.size() >= 3 ? std::optional(degrees) : std::nullopt;
+    }
+
+    /// Where the building stands, and which way north is there
+    void ReadSite(const std::vector<StepValue>& contexts) {
+        for (const int id : step_.Ids()) {
+            if (step_.TypeOf(id) != "IFCSITE") {
+                continue;
+            }
+            const auto values = step_.ValuesOf(id);
+            const auto latitude = AngleOf(ListAt(values, 9));
+            const auto longitude = AngleOf(ListAt(values, 10));
+            if (!latitude || !longitude) {
+                return;
+            }
+            SitePlace place{*latitude, *longitude, 0.0};
+            for (const auto& context : contexts) {
+                const auto settings = step_.ValuesOf(context.id); // The last value is the way to true north.
+                const auto north = step_.ValuesOf(IdAt(settings, 5));
+                const auto& way = ListAt(north, 0);
+                if (way.size() >= 2 && std::hypot(way[0].number, way[1].number) > 0.0) {
+                    place.north = std::atan2(way[0].number, way[1].number) * 180.0 / std::numbers::pi;
+                    break;
+                }
+            }
+            if (IsPossible(place)) {
+                document_.SetSite(place);
+            }
+            return;
         }
     }
 
@@ -405,6 +458,7 @@ private:
         if (type.defaultWidthOrThicknessM <= 0.0) {
             type.defaultWidthOrThicknessM = type.layers.empty() ? 0.20 : ThicknessOf(type.layers);
         }
+        type.section = SectionFrom(own);
         names_[id] = type.typeId;
         document_.AddFamilyType(type);
     }
@@ -647,7 +701,7 @@ private:
             }
             const auto values = step_.ValuesOf(id);
             const std::string purpose = values.size() > 4 ? values[4].text : "";
-            if (members.empty() && !IsOptionPurpose(purpose)) {
+            if (members.empty() && !IsOptionPurpose(purpose) && !IsTeamPurpose(purpose)) {
                 continue;
             }
             BuildingSystem system{NameFor(id, OwnOf(id)), values.size() > 2 ? values[2].text : "", GroupClassOf(step_.TypeOf(id), values), purpose};

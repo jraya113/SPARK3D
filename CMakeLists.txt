@@ -43,7 +43,7 @@ if(SPARK3D_MEMORY_CHECKS)
             "-fsanitize-ignorelist=${CMAKE_CURRENT_SOURCE_DIR}/cmake/memory_checks_ignore.txt")
     endif()
     # Also finds an index past the end of a vector that has room to spare.
-    target_compile_definitions(spark3d_compile_options INTERFACE _GLIBCXX_ASSERTIONS)
+    target_compile_definitions(spark3d_compile_options INTERFACE _GLIBCXX_ASSERTIONS SPARK3D_MEMORY_CHECKS)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Ubuntu's GCC does this by itself, other compilers don't. Some of them set _FORTIFY_SOURCE
     # already, and setting it twice is a warning.
@@ -105,6 +105,18 @@ find_package(OpenCASCADE CONFIG ${_spark3d_find_mode})
 find_package(VTK CONFIG ${_spark3d_find_mode})
 if(NOT SPARK3D_MOBILE)
     find_package(gmsh CONFIG ${_spark3d_find_mode})
+    if(SPARK3D_MEMORY_CHECKS)
+        # This option of Gmsh for the linker would hide the memory functions of the checks, and the programs would not start.
+        foreach(_spark3d_gmsh gmsh::shared gmsh::lib)
+            if(TARGET ${_spark3d_gmsh})
+                get_target_property(_spark3d_links ${_spark3d_gmsh} INTERFACE_LINK_LIBRARIES)
+                if(_spark3d_links)
+                    string(REPLACE "-Wl,--exclude-libs,ALL" "" _spark3d_links "${_spark3d_links}")
+                    set_target_properties(${_spark3d_gmsh} PROPERTIES INTERFACE_LINK_LIBRARIES "${_spark3d_links}")
+                endif()
+            endif()
+        endforeach()
+    endif()
     # Joins and cuts meshes. Without it, the commands that need it say so.
     find_package(manifold CONFIG ${_spark3d_find_mode})
     # Only headers, for finding shapes in 3D scans. Without them, Find Regions says so. Its own package
@@ -283,6 +295,13 @@ if(EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/include/slvs.h" AND
     endif()
 endif()
 
+# On Windows, libslvs installs its import library but leaves the DLL in its build folder.
+# InstallApp.cmake and InstallVaultApp.cmake look for it there.
+set(SPARK3D_LIBSLVS_DLL_DIR "${SPARK3D_LIBSLVS_INSTALL_DIR}/bin")
+if(SPARK3D_LIBSLVS_DLL)
+    get_filename_component(SPARK3D_LIBSLVS_DLL_DIR "${SPARK3D_LIBSLVS_DLL}" DIRECTORY)
+endif()
+
 if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
     include(ExternalProject)
 
@@ -396,6 +415,9 @@ if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND 
     endif()
     add_subdirectory(ui/phone)
     add_subdirectory(ui/shell)
+    if(TARGET spark3d::ui_vault_windows AND NOT IOS)
+        add_subdirectory(ui/vault_app)
+    endif()
 elseif(SPARK3D_BUILD_UI)
     message(STATUS
         "SPARK3D: UI/viewport targets skipped (requires opencascade[vtk] TKIVtk=${_spark3d_has_tkivtk}, VTK=${VTK_FOUND}, Qt6=${Qt6_FOUND}).")

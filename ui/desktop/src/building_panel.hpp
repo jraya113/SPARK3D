@@ -46,12 +46,24 @@ private:
         int row = 0; // Of its level
         std::string name;
     };
+    /// Bars, plates, bolts and bends stand under the part that they belong to.
+    struct Detail {
+        std::string host;
+        std::string id;
+        std::string name;
+        std::string level; // Of the host
+        bool operator==(const Detail&) const = default;
+    };
+    [[nodiscard]] static std::vector<Detail> DetailsOf(const bim::IfcDocument& building);
+    void DropDetails();
+    void ShowDetails(std::vector<Detail> details);
     void ShowLevels(const bim::IfcDocument& building);
     [[nodiscard]] QTreeWidgetItem* ItemOf(const std::string& id) const;
     void UpdateButtons();
 
     std::vector<bim::IfcLevel> levels_;
     std::unordered_map<std::string, Row> parts_;
+    std::vector<Detail> details_;
 
     QTreeWidget* tree_ = nullptr;
     QLabel* empty_ = nullptr;

@@ -137,7 +137,7 @@ bool BuildingController::AskIssue(bim::BuildingIssue& issue) {
     auto settings = Settings();
     auto* name = panel.AddText(QStringLiteral("issueAuthor"), tr("Your name:"), settings.value(QLatin1String(kNameSetting)).toString());
     name->setToolTip(tr("Stands beside your issues and comments, also in BCF files. It can stay empty."));
-    panel.SetHint(tr("It is about %1 parts.").arg(issue.parts.size()));
+    panel.SetHint(issue.parts.size() == 1 ? tr("It is about one part.") : tr("It is about %1 parts.").arg(issue.parts.size()));
     panel.SetCheck([&]() { return title->text().trimmed().isEmpty() ? tr("The issue needs a title.") : QString(); });
     if (!panel.Run()) {
         return false;

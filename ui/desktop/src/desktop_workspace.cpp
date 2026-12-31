@@ -26,6 +26,7 @@
 #endif
 #ifdef SPARK3D_HAS_BUILDINGS
 #include "building_controller.hpp"
+#include "command_runner.hpp"
 #endif
 
 #include <QApplication>
@@ -58,6 +59,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowTabbedDocks);
     setContextMenuPolicy(Qt::NoContextMenu); // Otherwise a right-click offers to hide the ribbon.
 
+    SetCommandRunner(&ParameterDialog::RunCommand);
     AskAboutServers();
     BuildDocumentWindows();
     viewportHost_->installEventFilter(this);

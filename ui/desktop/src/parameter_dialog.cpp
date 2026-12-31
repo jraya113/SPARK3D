@@ -778,7 +778,7 @@ void ParameterDialog::SetShown(QWidget* input, bool shown) {
             return;
         }
         form->setRowVisible(input, shown);
-        if (qobject_cast<QListWidget*>(input)) {
+        if (qobject_cast<QListWidget*>(input) || qobject_cast<QPlainTextEdit*>(input)) {
             int row = 0;
             form->getWidgetPosition(input, &row, nullptr);
             form->setRowVisible(row - 1, shown); // Its heading

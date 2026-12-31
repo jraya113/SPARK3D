@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render_building_inputs.hpp"
 #include "render_parts.hpp"
 #include "render_settings.hpp"
 #include "spark3d/document/command_session.hpp"
@@ -56,6 +57,9 @@ public:
     void NameBodies(std::function<QString(const std::string&)> nameOf) { nameOf_ = std::move(nameOf); }
     /// Takes over the bodies of the document, and the finish that they have in the 3D view.
     void SyncDocument(const std::string& appearanceId);
+    /// The building beside the bodies, or null. SyncDocument takes it over.
+    void ShowBuilding(std::shared_ptr<const RenderBuilding> building) { building_ = std::move(building); }
+    [[nodiscard]] bool HasBuilding() const noexcept { return building_ != nullptr; }
     /// Starts from this view.
     void TakeCamera(const viewport::CameraState& camera);
     void ShowPanel(Panel panel);
@@ -134,6 +138,7 @@ private:
         std::vector<std::string> faces; // IDs, by the index in the shape
         std::vector<RenderPart> parts;  // Of a placed assembly
         std::string kind;               // As in RenderPart
+        std::shared_ptr<const RenderBuilding> building; // Its faces have looks of their own
     };
     struct Print {
         std::shared_ptr<const document::PictureFile> file; // `picture` was made from it
@@ -199,6 +204,7 @@ private:
     const document::ICommandSession& session_;
     std::function<QString(const std::string&)> nameOf_;
     std::vector<Body> bodies_;
+    std::shared_ptr<const RenderBuilding> building_;
     std::vector<Print> prints_; // The pictures on the bodies
     std::string appearance_;
     bool framed_ = false; // The camera was aimed at bodies
@@ -277,6 +283,8 @@ private:
     QPushButton* topColor_ = nullptr;
     QPushButton* bottomColor_ = nullptr;
 
+    RenderBuildingInputs* buildingInputs_ = nullptr;
+    QCheckBox* automatic_ = nullptr;
     QDoubleSpinBox* viewAngle_ = nullptr;
     QCheckBox* parallel_ = nullptr;
     QComboBox* aperture_ = nullptr;

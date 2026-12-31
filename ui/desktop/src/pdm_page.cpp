@@ -495,7 +495,7 @@ void PdmPage::SignInToGoogle(const PdmSession::Login& login, bool choose) {
         [this, login, choose](const std::string& token) {
             delete code_;
             if (!GoogleAccount::RememberToken(token)) {
-                Tell(tr("This computer has no safe place for the sign-in, so SPARK3D asks again after the next start."));
+                Tell(tr("This computer has no safe place for the sign-in, so the program asks again after the next start."));
             }
             OpenDrive(login, choose);
         },
@@ -1270,18 +1270,8 @@ void PdmPage::Do(PdmCommand command) {
                   true);
         }
         break;
-    case PdmCommand::Open:
-    case PdmCommand::Place: {
-        const auto& file = Selected().front()->file;
-        const QString path = Q(file.path);
-        const bool place = command == PdmCommand::Place;
-        // Its parts can be missing although the file itself is here.
-        Fetch(tr("Getting %1").arg(Q(file.name)), [ids](Workspace& files) { return files.Get(ids); }, {}, [this, path, place]() {
-            const QString local = root_ + QLatin1Char('/') + path;
-            place ? host_.place(local) : host_.open(local);
-        });
-        break;
-    }
+    case PdmCommand::Open: UseSelected(host_.open); break;
+    case PdmCommand::Place: UseSelected(host_.place); break;
     case PdmCommand::ToInWork: ChangeState(State::InWork); break;
     case PdmCommand::ToReview: ChangeState(State::InReview); break;
     case PdmCommand::Release: ChangeState(State::Released); break;
@@ -1344,6 +1334,16 @@ void PdmPage::Do(PdmCommand command) {
         break;
     }
     }
+}
+
+void PdmPage::UseSelected(std::function<void(const QString& file)> use) {
+    if (!Can(PdmCommand::Open)) {
+        return;
+    }
+    const auto& file = Selected().front()->file;
+    // Its parts can be missing although the file itself is here.
+    Fetch(tr("Getting %1").arg(Q(file.name)), [ids = SelectedIds()](Workspace& files) { return files.Get(ids); }, {},
+          [local = HerePath(file.path), use = std::move(use)]() { use(local); });
 }
 
 void PdmPage::OpenFromVault(Id file, const QString& path) {

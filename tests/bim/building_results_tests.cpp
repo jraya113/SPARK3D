@@ -73,7 +73,7 @@ TEST(BuildingResultsTest, APipeWeighsAsMuchAsItsWall) {
     auto doc = TwoStoreys();
     ASSERT_TRUE(BimAuthoring::AddMepRun(doc, "PIPE", "L1", IfcElementType::Pipe, {{0, 0, 1}, {4, 0, 1}}, 0.05, 0.05, "Copper").ok);
     const auto& pipe = doc.Elements().front();
-    EXPECT_NEAR(Mass(doc, pipe.globalId), std::acos(-1.0) * 0.0485 * 0.0015 * pipe.bounds.SizeX() * 8960.0, 1e-6);
+    EXPECT_NEAR(Mass(doc, pipe.globalId), std::acos(-1.0) * 0.0485 * 0.0015 * 4.0 * 8960.0, 1e-6);
 }
 
 TEST(BuildingResultsTest, WindowsAndDoorsWeighAsMuchAsPanesAndLeaves) {

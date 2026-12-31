@@ -51,10 +51,18 @@ const LinkedBuildings::Entry& LinkedBuildings::Get(const std::string& file) {
     return files_[file];
 }
 
-void LinkedBuildings::Read(const std::string& file) {
+QString LinkedBuildings::PlaceOf(const std::string& file) const {
     // The document may come from someone else, so a file on another computer needs a yes first.
     const auto document = ToPath(document_.isEmpty() ? QDir::home().filePath(QStringLiteral("unsaved.SPARK")) : document_);
-    const QString found = QString::fromStdString(document::LinkedFile(document, file));
+    return QString::fromStdString(document::LinkedFile(document, file));
+}
+
+bool LinkedBuildings::IsThere(const std::string& file) const {
+    return QFileInfo::exists(PlaceOf(file));
+}
+
+void LinkedBuildings::Read(const std::string& file) {
+    const QString found = PlaceOf(file);
     auto& entry = files_[file];
     if (!QFileInfo::exists(found)) {
         entry.error = tr("The file is not there");

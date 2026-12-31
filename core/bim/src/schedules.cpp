@@ -1,5 +1,8 @@
 #include "spark3d/bim/schedules.hpp"
 
+#include "service_lists.hpp"
+#include "structure_lists.hpp"
+
 #include "spark3d/bim/bim_constraints.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/building_types.hpp"
@@ -7,6 +10,7 @@
 #include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/part_marks.hpp"
+#include "spark3d/bim/site_parts.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -225,6 +229,9 @@ Result<bool> ChangePart(IfcDocument& building, const std::string& id, Field fiel
 } // namespace
 
 Schedule ScheduleOf(const IfcDocument& building, ScheduleKind kind) {
+    if (HasSiteParts(building)) {
+        return ScheduleOf(WithoutSite(building), kind);
+    }
     switch (kind) {
     case ScheduleKind::Openings:
         return OpeningList(building);
@@ -234,6 +241,16 @@ Schedule ScheduleOf(const IfcDocument& building, ScheduleKind kind) {
         return MaterialList(building);
     case ScheduleKind::Types:
         return TypeList(building);
+    case ScheduleKind::Steel:
+        return StructureList(building, false);
+    case ScheduleKind::Bars:
+        return StructureList(building, true);
+    case ScheduleKind::Runs:
+        return RunList(building);
+    case ScheduleKind::Equipment:
+        return DeviceList(building);
+    case ScheduleKind::Circuits:
+        return CircuitList(building);
     default:
         return PartList(building);
     }

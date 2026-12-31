@@ -328,13 +328,13 @@ Switches between the desktop layout and the touch layout. Your model and the vie
 
 See [Tablet mode](#tablet).
 
-#### Manual {#helpButton help.manual icon=help}
+#### Manual {#helpButton help.manual vaultManualButton icon=help}
 
 Opens this manual in its own window. It is part of the program and needs no internet connection.
 
 When the description of an icon is showing, the shortcut opens the manual at that command.
 
-#### About SPARK3D {#aboutButton help.about icon=about}
+#### About SPARK3D {#aboutButton help.about vaultAboutButton icon=about}
 
 Shows the version and date of SPARK3D, its license, and the open source software in it.
 
@@ -5521,6 +5521,8 @@ DWG plans can be read on Windows and Linux. On Android, save the plan as DXF fir
 
 Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, an exact 3D model as STEP, or a 3D model of triangles.
 
+**Rooms for energy programs (gbXML)** saves the rooms with their walls, windows and U-values. Programs such as OpenStudio calculate the energy of a whole year with it.
+
 The document itself is saved with [Save](#saveButton) as always.
 
 #### Level {#levelButton bim.level icon=building-level}
@@ -5533,7 +5535,7 @@ Adds a level at a height. Parts stand on their level.
 
 - Clicks land on the level that the panel names. They snap to ends, corners, crossings and middles of what is there, and to lines straight on, at 45 degrees, or in line with another end. Other places are rounded, the finer the closer you zoom in.
 - **Next length** gives the next line an exact length. The click only says the direction.
-- Backspace takes back the last click. Esc ends a line, and pressed again it closes the panel.
+- Backspace takes back the last click. Esc ends a line, and pressed again it closes the panel. On a tablet, two quick taps end a line.
 
 To change a part, select it and drag it. The marked ends of a wall, a beam, a duct or a pipe can be dragged too. Walls that were joined stay joined. A door or a window goes along its wall.
 
@@ -5605,6 +5607,10 @@ Adds a wall of glass panes in frames. You give the largest size of a pane, and S
 
 Adds a duct or a pipe between two points at a height above the level.
 
+Click several points for a run with corners. **Falls by** lowers it on its way, for example by 1 % for a waste pipe. Ducts can be **Round**, and pipes always are.
+
+Where ducts or pipes meet, SPARK3D adds the bends, the branches and the reducers, and lists them with their weight. When you drag one of them, the ones that are joined to it get longer or shorter and keep their direction, and the devices at them go along.
+
 #### Place Part {#placedPartButton bim.part icon=building-place-part}
 
 Puts a part from a SPARK3D file or a STEP file into the building, for example a railing or a special column that you designed.
@@ -5620,6 +5626,7 @@ The panels for walls, floors, roofs, doors, windows, columns, beams and ducts of
 - Walls, floors and roofs have **layers**, each with a material and a thickness. For a wall, the first layer is on its left, seen from its start. For a floor or a roof, it is on top. The panel shows the thickness and the thermal resistance of all layers together.
 - The material fields find the names of the [materials library](#materialsButton) while you type. The weight and the thermal resistance come from there.
 - Other parts have a width and a height.
+- Windows, doors and glass walls also have a **U-value**, and glass says how much heat and light of the sun comes through. [Energy](#energyButton) uses these values.
 
 Parts added by size get a plain type by themselves, such as "200 mm, Masonry". A part whose size or material you change with **Edit Part** gets the plain type for it, and the other parts of its old type stay as they are.
 
@@ -5629,7 +5636,7 @@ Parts added by size get a plain type by themselves, such as "200 mm, Masonry". A
 
 Changes the type, the place, the size, the name and the material of the selected part.
 
-For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall. A door also has the side of its hinges and the side that it opens to, as plans show it. Start, end, left and right are seen along the wall from its start.
+For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall. A room has its temperature in winter. A door also has the side of its hinges and the side that it opens to, as plans show it. Start, end, left and right are seen along the wall from its start.
 
 When several parts are selected, it changes what they have in common: type, material, phase, and the thickness and height of walls.
 
@@ -5659,6 +5666,83 @@ Chooses which levels, trades and phase are in the picture, and whether collision
 
 **Phase** shows a conversion as it was, with what is torn down, or when it is finished. [Edit Part](#editBuildingPartButton) says for each part whether it is there already, new, or torn down. Walls close where a door or a window is not there in that phase. The views of a [drawing](#buildingDrawingButton) have the same choice, and lines of parts that are torn down are dashed.
 
+### Structure {#building-structure}
+
+[Columns](#columnButton) and [Beam](#buildingBeamButton) offer the rolled steel sections of the Content Center, such as IPE 200, HEB 300 or W12x26. Choose **Section** and **Size**, and turn the section with **Turned by**. [Edit Part](#editBuildingPartButton) changes it later.
+
+#### Frame Check {#frameCheckButton bim.frame icon=building-frame}
+
+Calculates the forces, the bending and the use of all beams and columns as one frame.
+
+Type the load on the floors and the wind, and say whether the feet of the columns and the ends of the beams can turn. SPARK3D adds the weight of the beams, the columns and the floors, and gives each floor to the beams below it.
+
+- **Use** compares each part of steel or wood with what it can carry, with buckling. More than 100 % is red. For concrete, it says about how much steel the bending needs.
+- **Sag** is how far a beam bends down, beside a usual limit. For a column, it is how far its top moves to the side.
+- The second table has the forces on the foundations.
+
+Click a line to select its part. The result is a first estimate and does not replace a structural engineer.
+
+#### Reinforcement {#reinforcementButton bim.reinforcement icon=building-reinforcement}
+
+Puts steel bars into the selected beams, columns, floors and footings.
+
+Beams and columns get bars along them with stirrups around, floors and footings get a mat of bars. Beams and columns need a rectangular section. The bars follow the part when it moves or changes, and the [list](#schedulesButton) of reinforcement counts them.
+
+#### Steel Joint {#steelJointButton bim.joint icon=building-joint}
+
+Adds a plate with bolts to the ends of the selected beam, or to the foot of the selected column.
+
+The beam is cut so that its plate lies on the column, the beam or the wall that it runs into. The panel says what the bolts carry. The plate, its weld and the other part are not checked.
+
+### Services {#building-services}
+
+#### Equipment {#equipmentButton bim.equipment icon=building-equipment}
+
+Adds air outlets, radiators, washbasins, sockets, lights and other devices, and what feeds them.
+
+Choose the kind and click the places. Each kind has a usual height, flow and power, which you can change here or with [Edit Part](#editBuildingPartButton). **Connect to the nearest duct or pipe** leads a new run from the device straight up or down and then square to it.
+
+Air needs an air handling unit or a fan, heating needs a boiler or a heat pump, water needs a water meter or a water heater, and electricity needs a distribution board. The end of a duct or a pipe is connected when it touches the device.
+
+#### Sizes {#runSizesButton bim.sizes icon=building-sizes}
+
+Finds the sizes of ducts and pipes from what flows through them to the devices.
+
+SPARK3D adds up the devices behind each duct and pipe and takes the next standard size that keeps the speed and the friction below your limits. For drinking water, it counts how much flows at a time in a home, after DIN 1988-300. Rectangular ducts keep their height and get wider. The note says how much pressure is lost on the way to the least favorable device.
+
+**OK** gives the ducts and pipes the new sizes. Runs that form a ring and waste pipes cannot be calculated.
+
+#### Circuits {#circuitsButton bim.circuits icon=building-circuits}
+
+Puts sockets, lights and machines on circuits, with the breaker and the cable for each one.
+
+Every device goes to the nearest distribution board of its level. Machines from 2,000 W get a circuit of their own. The cable is chosen for its breaker and so that the voltage does not drop too much on the way. Click a line to select the devices of a circuit.
+
+The result is a first plan for mains with 230 and 400 V or with 120 and 240 V. An electrician has to check it.
+
+### Site {#building-site}
+
+#### Terrain {#terrainButton bim.terrain icon=building-terrain}
+
+Shows the ground around the building. It is dug out by itself where floors and walls lie in it.
+
+- **Around the building, with four heights** makes a sloping piece of ground. Type the height at each corner.
+- **Measured points** takes one point in each line: X, Y and the height in meters. **Read Points** reads them from a CSV or text file of a survey. When a survey counts from far away, SPARK3D fills in the zero of the building, which you can correct. From large surveys, it uses up to 600 points that are spread evenly.
+
+Schedules say how much earth is dug out. In a drawing, check **Ground and property line** in a view of the building to show the ground. There is one terrain in a building, and Terrain changes it again.
+
+#### Property Line {#propertyLineButton bim.propertyline icon=building-property-line}
+
+Draws the border of the property and says how far the building must stay away from it.
+
+Click the corners, take the outline of a sketch, or type X and Y of each corner. The panel shows the area. **Walls keep away by** is the distance that your building rules ask for. [Check](#checkBuildingButton) lists walls and columns that are closer or outside.
+
+#### Location {#locationButton bim.location icon=building-location}
+
+Says where the building stands on the earth, so that the sun shines from the right side.
+
+Take **Latitude** and **Longitude** from a map. South and west are negative. **True north** is the angle from the top of the plan clockwise to north. IFC files keep the location. The [Render tab](#building-pictures) shows the building in the light of any day and hour there.
+
 ### Results {#building-results}
 
 #### Collisions {#collisionsButton bim.collisions icon=building-collisions}
@@ -5687,6 +5771,22 @@ Keeps different solutions for one place in the building, such as two plans of a 
 3. **Show** switches to the selected option.
 
 Parts that are in no option are always there. Lists, checks and saved files count the options that are shown. Drawings use the main ones.
+
+#### Work Together {#workTogetherButton bim.team icon=building-team}
+
+Several people change one building at the same time. It is shared through [Spark Vault](#pdm).
+
+1. One person chooses **Share this building** and a name. The building becomes an IFC file in the vault.
+2. The others open a new document, choose **Join a building in the vault** and select it.
+3. Everyone works in a copy of their own. **Synchronize** brings the changes of the others and gives them yours.
+
+Changes of different parts never get in each other's way, and neither do different values of one part, such as its place and its material. When two people have changed the same value, SPARK3D asks whose counts. Undo takes back what Synchronize did in your copy, but not in the vault.
+
+**Take** reserves a level or a work area for you. Others cannot change its parts until you choose **Give Back**. What they changed there before still arrives. For a work area, type a name such as Facade, choose **Add Work Area** and put selected parts in.
+
+**Stop Sharing Here** makes the building in this document an ordinary one again. Give back what you have taken first.
+
+Don't check the IFC file out by hand, because nobody can synchronize during that time. You can move or rename it in the vault. Issues, linked buildings, rules for collisions and drawings stay in the document of each person.
 
 #### Compare {#compareBuildingButton bim.compare icon=building-compare}
 
@@ -5721,6 +5821,8 @@ Lists the parts by material, the doors and windows, the rooms, the materials or 
 
 The list of materials also has the carbon footprint. In the list of materials, each layer counts for its own material.
 
+**Steel parts** and **Reinforcement** list equal parts together, with their length and weight. The **Cutting plan** says how to saw them from bars of the length that you can buy, with little left over. **Ducts and pipes**, **Equipment** and **Circuits** list the services.
+
 Double-click a name, a mark, a material, a size or a cost to change it. The change goes into the building, and Undo takes it back. Click a row to select its parts. **Save for Excel** writes the list as an Excel or a CSV file.
 
 #### Building Drawing {#buildingDrawingButton bim.drawing icon=building-drawing}
@@ -5729,7 +5831,7 @@ Makes a [drawing](#drawings) of the building: a plan of each level with its dime
 
 Ceiling plans are a choice too. Pick the paper and the scale, or leave the scale to SPARK3D.
 
-The drawing is a file of its own, so save the building first. Its views and dimensions follow the building. On a tablet, the drawing stays in the document of the building.
+Save the building first. The drawing opens in a tab of its own and is saved in the file of the building. To open it again later, use [File Contents](#fileContentsAction). Its views and dimensions follow the building.
 
 - Double-click a view to change its level, its cut, its scale and what it shows.
 - [Building](#buildingViewButton) in the Drawing tab adds more views.
@@ -5746,6 +5848,16 @@ The sizes are compared with a few rules from the United States (ADA and IBC). Ot
 Calculates stress and bending of the floors, columns, beams and footings with CalculiX.
 
 The loads are their own weight, a load on the floors and a push from the side. All parts count as one block of material. The result is a first estimate.
+
+#### Energy {#energyButton bim.energy icon=building-energy}
+
+Shows how much heat each room needs, how much daylight it gets, and how much the sun heats it. The building needs rooms.
+
+- **Heat loss** says how many watts keep a room warm on the coldest day, and through which parts they get lost. Rooms can have a temperature of their own in [Edit Part](#editBuildingPartButton). Radiators that are too small for their room are red.
+- **Daylight** says how much of the light outside arrives in the room under a cloudy sky.
+- **Heat of the sun** shows the hottest hour of a clear day. It needs the [Location](#locationButton).
+
+The materials and layers come from [Types](#buildingTypesButton). The note under the table lists every value that SPARK3D had to assume. The results are first estimates and no proof for an energy certificate.
 
 ### What the Building tab cannot do {#building-limits}
 
@@ -6373,6 +6485,18 @@ On the tablet, tap **Render** at the top right. See [Make a photorealistic pictu
 
 A quick start: choose a material for each part, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
 
+### Pictures of buildings {#building-pictures}
+
+A building from the [Building tab](#building) appears with brick, roof tiles, wood, glass and other looks that fit its materials.
+
+It stands on grass under the sky at first, with a few trees. Hidden levels and trades stay hidden. The list of parts has the levels and the parts on them, and you can give each one another material, for example from the group **Buildings**.
+
+- **Lighting**: **Sun by place and time** puts the sun where it stands on a day at an hour. [Location](#locationButton) tells where the building is. **Hours from UTC** are those of the clocks there, with summer time.
+- **Background**: the floor lies a little below the entrance. **Trees** sets how many there are.
+- **Camera**: **Look from** goes to the front, the sides or a room, at the height of the eyes. **Automatic brightness** makes rooms as light as you would see them.
+
+Rooms need more passes than the outside until they are clear. Choose **High** or **Best** for them.
+
 #### Materials {#renderMaterialsButton icon=render-materials}
 
 Gives parts, bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
@@ -6432,6 +6556,7 @@ Sets the view angle, the depth blur, the brightness and the colors of the pictur
 - **View angle**: a small one looks like a telephoto lens, a large one makes the model look big and close.
 - **Depth blur**: a small f-number blurs what is in front of and behind the center of the view.
 - **Exposure**: makes the whole picture lighter or darker.
+- **Automatic brightness**: finds the brightness that suits the picture. **Exposure** is added to it.
 - **Colors**: **Natural colors** keeps the colors of the materials, and **Film** adds contrast.
 - **Round edges**: lets sharp edges catch the light, as real ones do. The model stays sharp.
 
@@ -6670,7 +6795,7 @@ SPARK3D draws the items of a panel, one below the other:
 
 ## Spark Vault tab {#pdm}
 
-Spark Vault is the product data management (PDM) of SPARK3D. Earlier versions called this tab **PDM**, and vaults and servers from then keep working. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
+Spark Vault is the product data management (PDM) of SPARK3D. Earlier versions called this tab **PDM**, and vaults and servers from then keep working. It is also a [program of its own](#spark-vault-app). A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
 
 ![A vault in the Spark Vault tab. The folders of the vault are at the left and the files in the middle. The properties and a preview of the selected file are below them.](images/pdm-tab.png)
 
@@ -7246,6 +7371,55 @@ Opens the other commands of the vault in Tablet mode, such as Release, Get Versi
 #### Back to Model {#pdmTouchClose icon=home-view}
 
 Closes the vault in Tablet mode and shows the model again. You stay connected.
+
+### Spark Vault as a program of its own {#spark-vault-app}
+
+Spark Vault is also a program of its own, for people who work with files from a vault without SPARK3D open. It opens each file in SPARK3D or in Instructor, the program for work instructions.
+
+It has the same commands and works with the same vaults as the **Spark Vault** tab, which stays in SPARK3D. On one computer both use the same connection and the same folder with copies. A file that you check out in one of them is checked out in the other too.
+
+**Install it:** it has a download of its own.
+
+- **Windows:** open the file that starts with `Spark-Vault` and ends in `-setup.exe`. It needs no administrator rights.
+- **Linux:** open the `.deb` file that starts with `Spark-Vault`, then start Spark Vault from the menu.
+- **Android:** open the `.apk` file that starts with `Spark-Vault`. SPARK3D has to be on the device too, because it shows the files.
+
+**Open a file:**
+
+1. Click [Connect](#pdmConnectButton). Next time, Spark Vault connects by itself.
+2. To change a file, select it and click [Check Out](#pdmCheckOutButton).
+3. Double-click the file, or click [Open](#pdmOpenButton). Work instructions (`.winst`) open in Instructor and all others in SPARK3D. If only one of the two programs is installed, models open in that one.
+4. Save the file there and close it. Then click [Check In](#pdmCheckInButton) in Spark Vault.
+
+**Save and close first:** Spark Vault cannot see changes that are not saved yet in the window of another program. A file that you opened without checking it out is read-only, so save changes to it under another name.
+
+**If a program is not found:** Spark Vault asks where it is and remembers the answer. The **View** tab changes it later.
+
+**On a tablet:** a part that you checked out can be changed in SPARK3D and saved, and then checked in here. An assembly goes to SPARK3D as a copy with all its parts, to look at. To change it, use the vault [inside SPARK3D](#pdm-tablet). **On a phone,** you can find and look at files, but not change them. There is no Android app of Instructor yet.
+
+#### Open in SPARK3D {#openInSpark3dButton icon=part}
+
+Gets the selected file with its parts from the vault and opens it in SPARK3D.
+
+SPARK3D opens parts, assemblies, drawings, presentations and models of other programs, such as STEP. Each file opens in a new window.
+
+#### Open in Instructor {#openInInstructorButton icon=presentation}
+
+Gets the selected file with its parts from the vault and opens it in Instructor.
+
+Instructor makes work instructions. It opens its own files (`.winst`), and parts, assemblies, presentations, STEP, IGES and BREP files. It does not open drawings.
+
+#### Where SPARK3D is {#chooseSpark3dButton icon=part}
+
+Sets which SPARK3D on this computer opens the files of the vault.
+
+You need this only when Spark Vault does not find it, or to use another version.
+
+#### Where Instructor is {#chooseInstructorButton icon=presentation}
+
+Sets which Instructor on this computer opens the files of the vault.
+
+You need this only when Spark Vault does not find it, for example because Instructor was unpacked into a folder and not installed.
 
 ## Files {#files}
 

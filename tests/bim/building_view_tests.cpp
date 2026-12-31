@@ -142,6 +142,46 @@ TEST(BuildingViews, DoorsSwingAndRoomsHaveTheirArea) {
     EXPECT_TRUE(TextWith(PictureOf(house, view), "233 sq ft"));
 }
 
+TEST(BuildingViews, LevelNamesDoNotOverlapAtASmallScale) {
+    auto view = Upright(Kind::Section, 180.0, {2.0, 0.0, 0.0});
+    const auto heights = [&](double scale) {
+        view.scale = scale;
+        std::vector<double> out;
+        for (const auto& text : PictureOf(SampleHouse(), view).texts) {
+            if (text.part == kLevelPart) {
+                out.push_back(text.at.y);
+                EXPECT_EQ(text.lines.size(), scale < 200.0 ? 2U : 1U);
+            }
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    EXPECT_GE(heights(100.0).size(), 2U);
+    const auto small = heights(500.0);
+    EXPECT_GE(small.size(), 2U);
+    for (std::size_t i = 1; i < small.size(); ++i) {
+        EXPECT_GE((small[i] - small[i - 1]) * 1000.0 / 500.0, 4.0) << "mm on the paper";
+    }
+}
+
+TEST(BuildingViews, LongLevelNamesBeginBehindTheTriangle) {
+    auto house = SampleHouse();
+    house.AddLevel({"LONG", "Level 3 (Roof and Terrace)", 9.0});
+    auto view = Upright(Kind::Section, 180.0, {2.0, 0.0, 0.0});
+    view.scale = 500.0;
+    const auto picture = PictureOf(house, view);
+    double wide = 0.0;
+    double middle = 0.0;
+    for (const auto& text : picture.texts) {
+        if (text.part == kLevelPart) {
+            wide = std::max(wide, 1.5 * static_cast<double>(text.lines.front().size()));
+            middle = text.at.x;
+        }
+    }
+    EXPECT_GT(wide, 40.0);
+    EXPECT_GT((middle - picture.high.x) * 1000.0 / 500.0 - wide * 0.5, 10.0) << "mm on the paper";
+}
+
 TEST(BuildingViews, HoldsFollowAMovedWall) {
     auto house = SampleHouse();
     const auto before = PictureOf(house, Plan());
@@ -208,6 +248,11 @@ TEST(BuildingViews, SaysWhyThereIsNothingToSee) {
 }
 
 TEST(BuildingViews, ALargeBuildingIsQuick) {
+#ifdef SPARK3D_MEMORY_CHECKS
+    constexpr double kLongest = 200.0; // The checks make everything several times slower.
+#else
+    constexpr double kLongest = 20.0;
+#endif
     auto building = EmptyBuilding("Large", 10);
     for (int i = 0; i < 20000; ++i) {
         const std::string name = std::to_string(i + 1);
@@ -227,6 +272,6 @@ TEST(BuildingViews, ALargeBuildingIsQuick) {
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         EXPECT_TRUE(picture.error.empty());
         std::cout << "[ TIME ] view of 20,000 parts in " << seconds << " s\n";
-        EXPECT_LT(seconds, 20.0);
+        EXPECT_LT(seconds, kLongest);
     }
 }

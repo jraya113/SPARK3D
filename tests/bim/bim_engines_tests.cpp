@@ -1,14 +1,18 @@
 // The building tools with the real geometry, sketch, drawing and simulation engines.
 #include "spark3d/bim/authoring.hpp"
 #include "spark3d/bim/building_edit.hpp"
+#include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/dxf_exporter.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/sheet_composer.hpp"
+#include "spark3d/bim/steel_sections.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
+#include "spark3d/bim_engines/cutting_plan.hpp"
 #include "spark3d/bim_engines/part_shapes.hpp"
+#include "spark3d/bim_engines/profile_catalog.hpp"
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
@@ -322,3 +326,33 @@ TEST(BimEnginesTest, APartFromAFileKeepsItsShapeInMeters) {
 }
 
 } // namespace
+
+TEST(ProfileCatalog, KnowsTheSectionsOfTheContentCenter) {
+    const auto ipe = engines::SectionNamed("ipe200");
+    ASSERT_FALSE(ipe.IsEmpty());
+    EXPECT_EQ(ipe.name, "IPE 200");
+    const auto values = ValuesOf(ipe.edges);
+    EXPECT_NEAR(values.area * 1e4, 28.5, 0.3); // The tables say 28.5 cm2 and 1943 cm4.
+    EXPECT_NEAR(values.iy * 1e8, 1943.0, 20.0);
+    EXPECT_TRUE(engines::SectionNamed("IPE 201").IsEmpty());
+    for (const auto& family : engines::ProfileCatalog()) {
+        for (std::size_t i = 0; i < family.sizes.size(); ++i) {
+            const auto section = engines::SectionOf(family.family, i);
+            EXPECT_EQ(ProblemOf(section), "") << family.sizes[i];
+        }
+    }
+}
+
+TEST(CuttingPlan, SawsEqualPiecesFromFewBars) {
+    auto building = EmptyBuilding("Frame", 2, 3.0);
+    for (int i = 0; i < 4; ++i) {
+        ASSERT_TRUE(BimAuthoring::AddStructuralBeam(building, "B" + std::to_string(i), "Beam", "LVL_2", {0, i * 3.0, 0}, {i == 3 ? 7.0 : 2.9, i * 3.0, 0}, 0.1, 0.2, 0.0, "Steel S235"));
+    }
+    ASSERT_TRUE(GiveSection(building, {"B0", "B1", "B2", "B3"}, engines::SectionNamed("IPE 200"), 0.0));
+    const auto plan = engines::CuttingPlanOf(building, 6.0, 3.0);
+    ASSERT_EQ(plan.bars.lines.size(), 2U); // Two pieces from one bar, and the third from another
+    EXPECT_EQ(plan.bars.lines[0].cells[3].text, "2 x 2.9 m");
+    EXPECT_NEAR(*plan.bars.lines[0].cells[4].number, 6.0 - 2 * 2.9 - 0.006, 1e-6);
+    ASSERT_EQ(plan.tooLong.size(), 1U);
+    EXPECT_EQ(plan.tooLong[0], "IPE 200, Steel S235, 7 m");
+}

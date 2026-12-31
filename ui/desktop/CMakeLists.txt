@@ -1,5 +1,106 @@
 find_package(Qt6 COMPONENTS Core Gui Widgets REQUIRED)
 
+# What the windows of SPARK3D and of the program Spark Vault both use: colors, ribbon, lists, files and their previews.
+add_library(spark3d_ui_widgets STATIC
+    src/choice_search.cpp
+    src/choice_search.hpp
+    src/command_runner.cpp
+    src/command_runner.hpp
+    src/file_dialogs.hpp
+    src/file_path.hpp
+    src/file_preview.cpp
+    src/file_preview.hpp
+    src/finger_lists.cpp
+    src/finger_lists.hpp
+    src/own_files.cpp
+    src/own_files.hpp
+    src/picked_file.cpp
+    src/picked_file.hpp
+    src/ribbon_builder.cpp
+    src/ribbon_builder.hpp
+    src/settings.hpp
+    src/theme.cpp
+    src/theme.hpp
+    src/touch_dialogs.cpp
+    include/spark3d/ui/desktop/touch_dialogs.hpp
+    src/tree_csv.cpp
+    src/tree_csv.hpp
+)
+add_library(spark3d::ui_widgets ALIAS spark3d_ui_widgets)
+set_target_properties(spark3d_ui_widgets PROPERTIES AUTOMOC ON)
+target_include_directories(spark3d_ui_widgets
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+target_link_libraries(spark3d_ui_widgets
+    PUBLIC
+        spark3d_compile_options
+        spark3d::document
+        spark3d::ui_files
+        spark3d::ui_icons
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Widgets
+    PRIVATE
+        spark3d::postproc
+        spark3d::render
+        spark3d::ui_sheets
+)
+if(TARGET spark3d::sketch)
+    target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::sketch)
+    target_compile_definitions(spark3d_ui_widgets PRIVATE SPARK3D_HAS_SKETCH=1)
+endif()
+target_compile_features(spark3d_ui_widgets PUBLIC cxx_std_20)
+
+# The page and the windows of Spark Vault, for the tab in SPARK3D and for the program of its own (ui/vault_app).
+if(TARGET spark3d::pdm_client)
+    add_library(spark3d_ui_vault_windows STATIC
+        src/pdm_branches.cpp
+        src/pdm_branches.hpp
+        src/pdm_commands.cpp
+        src/pdm_commands.hpp
+        src/pdm_dialogs.cpp
+        src/pdm_dialogs.hpp
+        src/pdm_list_dialog.cpp
+        src/pdm_list_dialog.hpp
+        src/pdm_orders.cpp
+        src/pdm_orders.hpp
+        src/pdm_page.cpp
+        src/pdm_page.hpp
+        src/pdm_preview.cpp
+        src/pdm_preview.hpp
+        src/pdm_session.cpp
+        src/pdm_session.hpp
+        src/pdm_storage.cpp
+        src/pdm_storage.hpp
+        src/pdm_structure.cpp
+        src/pdm_structure.hpp
+        src/pdm_touch_window.cpp
+        src/pdm_touch_window.hpp
+        src/pdm_views.cpp
+        src/pdm_views.hpp
+    )
+    add_library(spark3d::ui_vault_windows ALIAS spark3d_ui_vault_windows)
+    set_target_properties(spark3d_ui_vault_windows PROPERTIES AUTOMOC ON)
+    target_link_libraries(spark3d_ui_vault_windows
+        PUBLIC
+            spark3d::ui_widgets
+            spark3d::pdm_client
+        PRIVATE
+            spark3d::generators
+            spark3d::ui_help
+    )
+    if(TARGET spark3d::pdm) # This device can also keep a vault for others.
+        target_compile_definitions(spark3d_ui_vault_windows PRIVATE SPARK3D_HAS_PDM_SERVER=1)
+        target_link_libraries(spark3d_ui_vault_windows PRIVATE spark3d::pdm)
+    endif()
+    if(TARGET spark3d::pdm_vault) # A vault in Google Drive
+        target_compile_definitions(spark3d_ui_vault_windows PRIVATE SPARK3D_HAS_DRIVE_VAULT=1)
+        target_link_libraries(spark3d_ui_vault_windows PRIVATE spark3d::pdm_vault)
+    endif()
+    target_compile_features(spark3d_ui_vault_windows PUBLIC cxx_std_20)
+endif()
+
 add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/marking_menu_widget.hpp
     include/spark3d/ui/desktop/spacemouse_controller.hpp
@@ -56,8 +157,6 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_template_commands.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
-    src/file_preview.cpp
-    src/file_preview.hpp
     src/recovery_commands.cpp
     src/recovery_store.cpp
     src/recovery_store.hpp
@@ -133,7 +232,6 @@ add_library(spark3d_ui_desktop STATIC
     src/punch_library.cpp
     src/sheet_metal_defaults.cpp
     src/sheet_metal_forms.cpp
-    src/file_path.hpp
     src/background_work.cpp
     src/find_features_command.cpp
     src/document_window.hpp
@@ -184,8 +282,6 @@ add_library(spark3d_ui_desktop STATIC
     src/datum_commands.cpp
     src/navigation.cpp
     src/open_documents.cpp
-    src/own_files.cpp
-    src/own_files.hpp
     src/title_label.cpp
     src/title_label.hpp
     src/panel_place.cpp
@@ -199,16 +295,8 @@ add_library(spark3d_ui_desktop STATIC
     src/parameter_units.hpp
     src/unit_commands.cpp
     src/parameter_dialog.hpp
-    include/spark3d/ui/desktop/touch_dialogs.hpp
     src/page_pdf.cpp
     src/page_pdf.hpp
-    src/finger_lists.cpp
-    src/finger_lists.hpp
-    src/choice_search.cpp
-    src/choice_search.hpp
-    src/picked_file.cpp
-    src/picked_file.hpp
-    src/touch_dialogs.cpp
     src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
     src/auto_drawing_command.cpp
@@ -219,13 +307,15 @@ add_library(spark3d_ui_desktop STATIC
     src/make_components.cpp
     src/saved_feature_commands.cpp
     src/rules_window.cpp
-    src/ribbon_builder.cpp
-    src/ribbon_builder.hpp
     src/ribbon_design_tab.cpp
     src/ribbon_drawing_tab.cpp
     src/ribbon_inspect_tab.cpp
     src/render_canvas.cpp
     src/render_canvas.hpp
+    src/render_building.cpp
+    src/render_building.hpp
+    src/render_building_inputs.cpp
+    src/render_building_inputs.hpp
     src/render_page.cpp
     src/render_page.hpp
     src/render_parts.cpp
@@ -244,7 +334,6 @@ add_library(spark3d_ui_desktop STATIC
     src/rocket_panel.hpp
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
-    src/settings.hpp
     src/sign_form.cpp
     src/sign_form.hpp
     src/surface_commands.cpp
@@ -299,8 +388,6 @@ add_library(spark3d_ui_desktop STATIC
     src/spacemouse_settings.hpp
     src/spacemouse_test.cpp
     src/spacemouse_test.hpp
-    src/theme.cpp
-    src/theme.hpp
     src/touch_keys.cpp
     src/touch_keys.hpp
     src/value_box.cpp
@@ -316,8 +403,6 @@ add_library(spark3d_ui_desktop STATIC
     src/desktop_workspace.cpp
     src/text_outlines.cpp
     src/text_outlines.hpp
-    src/tree_csv.cpp
-    src/tree_csv.hpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
 
@@ -331,6 +416,7 @@ target_include_directories(spark3d_ui_desktop
 target_link_libraries(spark3d_ui_desktop
     PUBLIC
         spark3d_compile_options
+        spark3d::ui_widgets
         spark3d::ui_files
         spark3d::ui_icons
         spark3d::ui_help
@@ -445,49 +531,26 @@ if(TARGET Qt6::PrintSupport AND NOT SPARK3D_MOBILE)
     target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::PrintSupport)
 endif()
 
-if(TARGET spark3d::pdm_client)
+if(TARGET spark3d::ui_vault_windows)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM=1)
     target_sources(spark3d_ui_desktop PRIVATE
-        src/pdm_dialogs.cpp
-        src/pdm_dialogs.hpp
-        src/pdm_page.cpp
-        src/pdm_page.hpp
-        src/pdm_preview.cpp
-        src/pdm_preview.hpp
-        src/pdm_session.cpp
-        src/pdm_session.hpp
-        src/pdm_branches.cpp
-        src/pdm_branches.hpp
-        src/pdm_list_dialog.cpp
-        src/pdm_list_dialog.hpp
-        src/pdm_orders.cpp
-        src/pdm_orders.hpp
-        src/pdm_storage.cpp
-        src/pdm_storage.hpp
-        src/pdm_structure.cpp
-        src/pdm_structure.hpp
-        src/pdm_touch_window.cpp
-        src/pdm_touch_window.hpp
-    src/pdm_views.cpp
-    src/pdm_views.hpp
-    src/shared_view.cpp
-    src/shared_view.hpp
+        src/shared_view.cpp
+        src/shared_view.hpp
         src/ribbon_pdm_tab.cpp
     )
-    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm_client)
-endif()
-if(TARGET spark3d::pdm) # This device can also keep a vault for others.
-    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM_SERVER=1)
-    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
-endif()
-if(TARGET spark3d::pdm_vault) # A vault in Google Drive
-    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_DRIVE_VAULT=1)
-    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm_vault)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::ui_vault_windows)
 endif()
 
 # The Building tab
+if(TARGET spark3d::bim_engines AND TARGET spark3d::pdm_client)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/building_team.cpp
+        src/building_team.hpp
+        src/building_vault.cpp
+        src/building_vault.hpp)
+endif()
 if(TARGET spark3d::bim_engines)
-    set_source_files_properties(src/assistant_files.cpp src/desktop_workspace.cpp src/document_commands.cpp src/ribbon_tabs.cpp
+    set_source_files_properties(src/assistant_files.cpp src/desktop_workspace.cpp src/document_commands.cpp src/ribbon_render_tab.cpp src/ribbon_tabs.cpp
         PROPERTIES COMPILE_DEFINITIONS SPARK3D_HAS_BUILDINGS=1)
     target_sources(spark3d_ui_desktop PRIVATE
         src/building_change_forms.cpp
@@ -521,6 +584,14 @@ if(TARGET spark3d::bim_engines)
         src/building_table.hpp
         src/building_shape_fields.hpp
         src/building_shape_forms.cpp
+        src/building_site_forms.cpp
+        src/building_section_fields.cpp
+        src/building_section_fields.hpp
+        src/building_service_forms.cpp
+        src/building_energy.cpp
+        src/building_services.cpp
+        src/building_structure.cpp
+        src/building_structure_forms.cpp
         src/building_tools.cpp
         src/building_view.cpp
         src/building_way_fields.hpp

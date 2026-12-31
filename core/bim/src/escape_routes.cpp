@@ -1,4 +1,5 @@
 #include "outline.hpp"
+#include "spark3d/bim/site_parts.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/engineering_checks.hpp"
 
@@ -385,6 +386,9 @@ void StartAtExits(const IfcDocument& building, std::vector<Storey>& storeys) {
 } // namespace
 
 std::vector<EgressCheckResult> BimEngineeringTools::CheckEgressDistances(const IfcDocument& doc, double maxAllowedM) {
+    if (HasSiteParts(doc)) {
+        return CheckEgressDistances(WithoutSite(doc), maxAllowedM);
+    }
     std::vector<EgressCheckResult> out;
     const bool anyRoom = std::any_of(doc.Elements().begin(), doc.Elements().end(),
                                      [](const IfcElement& each) { return each.type == IfcElementType::Space; });

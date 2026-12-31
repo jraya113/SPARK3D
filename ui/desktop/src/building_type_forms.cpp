@@ -6,6 +6,8 @@
 #include "choice_search.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/building_types.hpp"
+#include "spark3d/bim/plain_text.hpp"
+#include "spark3d/bim/room_envelope.hpp"
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
@@ -173,10 +175,12 @@ public:
         QObject::connect(material_, &QLineEdit::textChanged, &context, [this]() {
             layers_[At()].material = TextOf(material_);
             ShowAll(At());
+            emit panel_.ValueChanged(); // The one from the field came before the layer had the new value.
         });
         QObject::connect(thickness_, &ValueBox::valueChanged, &context, [this]() {
             layers_[At()].thickness = Meters(thickness_);
             ShowAll(At());
+            emit panel_.ValueChanged();
         });
     }
 
@@ -294,6 +298,13 @@ bool BuildingForms::AskTypes(IfcDocument& building, const std::string& typeId) {
     auto* height = panel.AddLength(QStringLiteral("height"), Tr("Height:"), 0.0, 0.0, kFar);
     auto* fire = panel.AddText(QStringLiteral("fireRating"), Tr("Fire rating:"), {});
     auto* cost = panel.AddNumber(QStringLiteral("cost"), Tr("Cost per m³:"), {}, 0.0, 0.0, 1.0e9, 2);
+    auto* loss = panel.AddNumber(QStringLiteral("heatLoss"), Tr("Heat loss (U-value):"), QStringLiteral(" W/(m² K)"), 0.0, 0.0, 10.0, 2);
+    auto* sun = panel.AddNumber(QStringLiteral("solarGain"), Tr("Heat of the sun (g-value):"), {}, 0.0, 0.0, 1.0, 2);
+    auto* light = panel.AddNumber(QStringLiteral("glassLight"), Tr("Light through it:"), {}, 0.0, 0.0, 1.0, 2);
+    const std::array<std::pair<const char*, QDoubleSpinBox*>, 3> glass{{{bim::kTransmittance, loss}, {bim::kSolarGain, sun}, {bim::kLightTransmission, light}}};
+    for (const auto& [key, box] : glass) {
+        box->setSpecialValueText(Tr("Usual"));
+    }
     auto* removes = panel.AddCheck(QStringLiteral("deleteType"), Tr("Delete this type"), false);
 
     IfcFamilyType old;
@@ -302,6 +313,13 @@ bool BuildingForms::AskTypes(IfcDocument& building, const std::string& typeId) {
         type.typeName = TextOf(name);
         type.fireRating = TextOf(fire);
         type.unitCostPerM3 = cost->value();
+        for (const auto& [key, box] : glass) {
+            if (box->value() > 0.0) {
+                type.properties[key] = QString::number(box->value(), 'g', 6).toStdString();
+            } else {
+                type.properties.erase(key);
+            }
+        }
         if (!bim::HasLayers(type.category)) {
             type.materialName = TextOf(material);
             type.defaultWidthOrThicknessM = Meters(width);
@@ -334,7 +352,7 @@ bool BuildingForms::AskTypes(IfcDocument& building, const std::string& typeId) {
         old = known ? *known : Starter(kind);
         const bool isLayered = bim::HasLayers(kind);
         {
-            const std::array<QSignalBlocker, 7> quiet{QSignalBlocker(name), QSignalBlocker(material), QSignalBlocker(width), QSignalBlocker(height),
+            const std::array<QSignalBlocker, 10> quiet{QSignalBlocker(loss), QSignalBlocker(sun), QSignalBlocker(light), QSignalBlocker(name), QSignalBlocker(material), QSignalBlocker(width), QSignalBlocker(height),
                                                       QSignalBlocker(fire), QSignalBlocker(cost), QSignalBlocker(removes)};
             name->setText(known ? QString::fromStdString(old.typeName) : Tr("%1 type %2").arg(Tr(bim::KindName(kind))).arg(types.Box()->count()));
             material->setText(QString::fromStdString(old.materialName));
@@ -342,10 +360,18 @@ bool BuildingForms::AskTypes(IfcDocument& building, const std::string& typeId) {
             height->setValue(old.defaultHeightOrDepthM * kMm);
             fire->setText(QString::fromStdString(old.fireRating));
             cost->setValue(old.unitCostPerM3);
+            for (const auto& [key, box] : glass) {
+                const auto own = old.properties.find(key);
+                box->setValue(own == old.properties.end() ? 0.0 : bim::NumberOr(own->second, 0.0));
+            }
             removes->setChecked(false);
         }
         layers.Set(old.layers.empty() ? std::vector<TypeLayer>{{old.materialName, old.defaultWidthOrThicknessM}} : old.layers);
         layers.SetShown(isLayered);
+        const bool isGlass = kind == IfcElementType::Window || kind == IfcElementType::CurtainWall;
+        panel.SetShown(loss, isGlass || kind == IfcElementType::Door);
+        panel.SetShown(sun, isGlass);
+        panel.SetShown(light, isGlass);
         panel.SetShown(material, !isLayered);
         panel.SetShown(width, !isLayered);
         panel.SetShown(height, !isLayered);

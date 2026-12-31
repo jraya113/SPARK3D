@@ -857,6 +857,8 @@ if(TARGET spark3d::ui_tablet)
     target_link_libraries(spark3d_tablet_controls_tests
         PRIVATE
             spark3d_compile_options
+            spark3d::bim
+            spark3d::mcp
             spark3d::ui_desktop
             spark3d::ui_tablet
             spark3d::ui_icons
@@ -991,6 +993,11 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_types_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_drawing_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_coordination_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_render_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_energy_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_site_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_service_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_structure_tests.cpp>
         desktop_machining_tests.cpp
         desktop_press_pull_tests.cpp
         desktop_rocket_tests.cpp
@@ -1037,7 +1044,8 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
     endif()
     if(TARGET spark3d::pdm)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
+            $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_team_tests.cpp>)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm)
         target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_pdm_server)
@@ -1087,6 +1095,37 @@ if(TARGET spark3d::ui_desktop)
     # ctest has no time limit of its own here, and a dialog that waits for an answer never ends.
     gtest_discover_tests(spark3d_desktop_workspace_tests DISCOVERY_TIMEOUT 60
         PROPERTIES TIMEOUT 900 ${_desktop_environment})
+endif()
+
+if(TARGET spark3d::vault_app AND TARGET spark3d::pdm AND TARGET spark3d::io)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_vault_app_tests vault_app_tests.cpp)
+    target_link_libraries(spark3d_vault_app_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::vault_app
+            spark3d::ui_help
+            spark3d::pdm
+            spark3d::io
+            GTest::gtest
+            Qt6::Test
+    )
+    gtest_discover_tests(spark3d_vault_app_tests DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 300)
+endif()
+
+if(TARGET spark3d::vault_touch AND TARGET spark3d::pdm)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_vault_touch_tests vault_touch_tests.cpp)
+    target_link_libraries(spark3d_vault_touch_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::vault_touch
+            spark3d::document
+            spark3d::pdm
+            GTest::gtest
+            Qt6::Test
+    )
+    gtest_discover_tests(spark3d_vault_touch_tests DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 300)
 endif()
 
 if(TARGET spark3d::ui_tablet)

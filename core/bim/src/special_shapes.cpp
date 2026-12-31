@@ -1,5 +1,7 @@
 #include "special_shapes.hpp"
 
+#include "spark3d/bim/steel_sections.hpp"
+
 #include <cmath>
 #include <numbers>
 
@@ -89,6 +91,8 @@ std::optional<ElementMesh> SpecialShape(IfcElementType type, const PartForm& for
         return ElementMesh{};
     }
     switch (type) {
+    case IfcElementType::Beam:
+        return form.section.IsEmpty() || form.line.size() != 2 ? std::nullopt : std::optional(SectionShape(form));
     case IfcElementType::Roof:
         return form.slopes.empty() ? std::nullopt : std::optional(RoofShape(form));
     case IfcElementType::Stair:

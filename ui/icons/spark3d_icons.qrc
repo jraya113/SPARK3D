@@ -523,6 +523,17 @@
         <file>svg/building-compare.svg</file>
         <file>svg/building-issues.svg</file>
         <file>svg/building-links.svg</file>
+        <file>svg/building-location.svg</file>
+        <file>svg/building-property-line.svg</file>
+        <file>svg/building-team.svg</file>
+        <file>svg/building-terrain.svg</file>
+        <file>svg/building-frame.svg</file>
+        <file>svg/building-joint.svg</file>
+        <file>svg/building-equipment.svg</file>
+        <file>svg/building-sizes.svg</file>
+        <file>svg/building-circuits.svg</file>
+        <file>svg/building-energy.svg</file>
+        <file>svg/building-reinforcement.svg</file>
         <file>svg/building-options.svg</file>
         <file>svg/building-requirements.svg</file>
         <file>svg/building-schedules.svg</file>
@@ -814,5 +825,7 @@
         <file>logo.svg</file>
         <file alias="app-icon.svg">../../packaging/app-icon.svg</file>
         <file alias="app-icon-small.svg">../../packaging/app-icon-small.svg</file>
+        <file alias="vault-icon.svg">../../packaging/vault-icon.svg</file>
+        <file alias="vault-icon-small.svg">../../packaging/vault-icon-small.svg</file>
     </qresource>
 </RCC>

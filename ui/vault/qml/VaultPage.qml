@@ -270,7 +270,7 @@ Rectangle {
         }
         Words {
             color: Theme.quiet
-            text: qsTr("Or type %1 into the browser of another device. Then come back here. SPARK3D goes on by itself.").arg(vault.codePage)
+            text: qsTr("Or type %1 into the browser of another device. Then come back here. The app goes on by itself.").arg(vault.codePage)
         }
     }
 

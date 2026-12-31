@@ -23,6 +23,13 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/coordination.hpp
     include/spark3d/bim/design_options.hpp
     include/spark3d/bim/phases.hpp
+    include/spark3d/bim/part_pieces.hpp
+    include/spark3d/bim/picture_places.hpp
+    include/spark3d/bim/sun_position.hpp
+    include/spark3d/bim/steel_sections.hpp
+    include/spark3d/bim/part_details.hpp
+    include/spark3d/bim/frame_solver.hpp
+    include/spark3d/bim/structure_check.hpp
     include/spark3d/bim/engineering_advanced.hpp
     include/spark3d/bim/export_formats.hpp
     include/spark3d/bim/family_editor.hpp
@@ -32,7 +39,7 @@ add_library(spark3d_bim STATIC
     include/spark3d/bim/solid_primitives.hpp
     include/spark3d/bim/visualization.hpp
     include/spark3d/bim/worksets.hpp
-    include/spark3d/bim/worksharing_sync.hpp
+    include/spark3d/bim/shared_building.hpp
     include/spark3d/bim/engineering_checks.hpp
     include/spark3d/bim/addon_interface.hpp
     include/spark3d/bim/advanced_geometry.hpp
@@ -71,6 +78,10 @@ add_library(spark3d_bim STATIC
     src/part_facts.cpp
     src/part_form.cpp
     src/plan_snap.cpp
+    src/ground_shape.cpp
+    src/ground_shape.hpp
+    src/part_rays.cpp
+    src/part_rays.hpp
     src/part_shape.cpp
     src/part_shape.hpp
     src/wall_joints.cpp
@@ -78,6 +89,33 @@ add_library(spark3d_bim STATIC
     src/coordination.cpp
     src/design_options.cpp
     src/phases.cpp
+    src/part_pieces.cpp
+    src/picture_places.cpp
+    src/sun_position.cpp
+    src/steel_sections.cpp
+    src/steel_joints.cpp
+    src/reinforcement.cpp
+    src/part_details.cpp
+    src/run_fittings.cpp
+    src/run_joints.cpp
+    src/run_joints.hpp
+    src/structure_lists.cpp
+    src/structure_lists.hpp
+    src/detail_parts.hpp
+    src/circuits.cpp
+    src/equipment.cpp
+    src/frame_solver.cpp
+    src/run_network.cpp
+    src/run_network.hpp
+    src/service_lists.cpp
+    src/service_lists.hpp
+    src/service_moves.cpp
+    src/service_moves.hpp
+    src/service_sizes.cpp
+    src/structure_check.cpp
+    src/structure_floors.cpp
+    src/structure_model.cpp
+    src/structure_model.hpp
     src/shape_distance.cpp
     src/shape_distance.hpp
     src/shape_overlap.cpp
@@ -85,6 +123,11 @@ add_library(spark3d_bim STATIC
     src/ifc_document.cpp
     src/ifc_file.hpp
     src/ifc_profiles.cpp
+    src/gbxml_writer.cpp
+    src/heat_loss.cpp
+    src/site_parts.cpp
+    src/triangulation.cpp
+    src/triangulation.hpp
     src/ifc_classes.cpp
     src/ifc_quantities.cpp
     src/ifc_reader.cpp
@@ -107,6 +150,8 @@ add_library(spark3d_bim STATIC
     src/scene_model.cpp
     src/analysis_adapters.cpp
     src/authoring.cpp
+    src/box_tree.cpp
+    src/box_tree.hpp
     src/building_edit.cpp
     src/building_requests.cpp
     src/request_shapes.cpp
@@ -135,6 +180,8 @@ add_library(spark3d_bim STATIC
     src/roof_shape.cpp
     src/roofs.cpp
     src/schedules.cpp
+    src/room_envelope.cpp
+    src/room_light.cpp
     src/room_outline.cpp
     src/special_shapes.cpp
     src/special_shapes.hpp
@@ -155,7 +202,8 @@ add_library(spark3d_bim STATIC
     src/solid_primitives.cpp
     src/visualization.cpp
     src/worksets.cpp
-    src/worksharing_sync.cpp
+    src/building_merge.cpp
+    src/shared_building.cpp
     src/engineering_checks.cpp
     src/advanced_geometry.cpp
     src/spatial_index.cpp

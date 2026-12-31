@@ -3,9 +3,14 @@
 #include "desktop_test_fixture.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QAction>
 #include <QMouseEvent>
+#include <QLabel>
+#include <QTabWidget>
+#include <QTreeWidget>
 
 #include <vtkRenderWindow.h>
 
@@ -109,6 +114,21 @@ protected:
     spark3d::viewport::ColoredParts shown;
 };
 
+TEST_F(BuildingViewTest, AnEmptyBuildingShowsRoomForAHouse) {
+    auto camera = view->CaptureCameraState();
+    camera.position = {180, -180, 140}; // Of a small part
+    camera.focalPoint = {0, 0, 0};
+    camera.viewUp = {0, 0, 1};
+    camera.parallelScale = 100;
+    view->RestoreCameraState(camera);
+    Answer(QMessageBox::Yes);
+    ClickAndAccept(QStringLiteral("newBuildingButton"), {{"start", 0}, {"levels", 2}});
+    const auto now = view->CaptureCameraState();
+    EXPECT_GT(now.parallelScale, 5000.0);
+    EXPECT_GT(std::hypot(now.position[0], now.position[1], now.position[2]), 20000.0);
+    EXPECT_NEAR(now.position[0] / now.position[2], 180.0 / 140.0, 1e-3) << "from the same side";
+}
+
 TEST_F(BuildingViewTest, AHouseIsDrawnByClicks) {
     const auto before = session.Record(spark3d::bim::kBuildingRecord);
     DrawRoom();
@@ -156,7 +176,9 @@ TEST_F(BuildingViewTest, AHouseIsDrawnByClicks) {
         ClickAt(6.0, 6.0);
         Accept(panel);
     });
-    EXPECT_EQ(All(IfcElementType::Duct).size(), 3U) << refusal;
+    const auto ducts = All(IfcElementType::Duct);
+    EXPECT_EQ(std::count_if(ducts.begin(), ducts.end(), [](const auto& part) { return !IsDetail(part); }), 3) << refusal;
+    EXPECT_EQ(ducts.size(), 4U) << "and the bend between the first two";
 }
 
 TEST_F(BuildingViewTest, ClicksCanBeTakenBackAndCanceled) {
@@ -259,6 +281,49 @@ TEST_F(BuildingViewTest, AWallReachesUpToALevel) {
     ASSERT_EQ(refusal, "");
     EXPECT_EQ(spark3d::bim::TopLevelOf(All(IfcElementType::Wall).at(0)), "");
     EXPECT_NEAR(All(IfcElementType::Wall).at(0).bounds.max.z, 2.5, 1e-9);
+}
+
+TEST_F(BuildingViewTest, TheDeleteKeyTakesTheSelectedPart) {
+    DrawRoom();
+    Controller().Select(Id("Wall 1"));
+    workspace.findChild<QAction*>(QStringLiteral("model.delete_heal"))->trigger();
+    QCoreApplication::processEvents();
+    EXPECT_EQ(refusal, "");
+    EXPECT_EQ(Building().Elements().size(), 3U);
+    // With nothing selected it asks for a part of the building and not for a body.
+    workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"))->setCurrentIndex(Controller().Index());
+    Controller().Select({});
+    workspace.findChild<QAction*>(QStringLiteral("model.delete_heal"))->trigger();
+    QCoreApplication::processEvents();
+    const auto told = workspace.findChild<QLabel*>(QStringLiteral("errorLabel"))->text();
+    EXPECT_TRUE(told.contains(QStringLiteral("part of the building"))) << told.toStdString();
+}
+
+TEST_F(BuildingViewTest, AHiddenWallHasNoGrips) {
+    DrawRoom();
+    std::size_t grips = 0;
+    QObject::connect(view, &ViewportWidget::GuidesShown, view, [&](const auto& guides) { grips = guides.points.size(); });
+    Controller().Select(Id("Wall 1"));
+    EXPECT_EQ(grips, 2U);
+    auto* tree = workspace.findChild<QTreeWidget*>(QStringLiteral("buildingTree"));
+    ASSERT_NE(tree, nullptr);
+    tree->topLevelItem(0)->setCheckState(0, Qt::Unchecked);
+    EXPECT_EQ(grips, 0U);
+    tree->topLevelItem(0)->setCheckState(0, Qt::Checked);
+    EXPECT_EQ(grips, 2U);
+}
+
+TEST_F(BuildingViewTest, AnotherBuildingIsShownWhole) {
+    DrawRoom();
+    ClickAndAccept(QStringLiteral("newBuildingButton"), {{"start", 1}});
+    ASSERT_EQ(refusal, "");
+    const auto box = view->VisibleBox();
+    ASSERT_TRUE(box);
+    for (const auto& corner : {box->min, box->max}) {
+        const auto at = view->PixelOf(corner);
+        ASSERT_TRUE(at);
+        EXPECT_TRUE(QRectF(view->rect()).contains(*at));
+    }
 }
 
 TEST_F(BuildingViewTest, ThePlanIsCutOpenAndGoesBack) {

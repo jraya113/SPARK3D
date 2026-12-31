@@ -31,7 +31,7 @@ UI = ("/ui",
       re.compile(r"\bspark3d(?:::|_)ui_"))
 DESKTOP = ("/ui/desktop",
            re.compile(r"(?:^|/)ui/desktop/|(?:^|/)\.\./desktop/"),
-           re.compile(r"\bspark3d(?:::|_)ui_desktop\b"))
+           re.compile(r"\bspark3d(?:::|_)ui_(?:desktop|widgets|vault_windows)\b"))
 
 RULES = {
     "core": (QT, UI),

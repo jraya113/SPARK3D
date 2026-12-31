@@ -7,13 +7,20 @@
 #include "formula_reader.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
+#include "render_building.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/bim/building_edit.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/shared_building.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
+#ifdef SPARK3D_HAS_PDM
+#include "building_team.hpp"
+#include "pdm_page.hpp"
+#endif
 
 #include <QCheckBox>
 #include <QDockWidget>
@@ -37,17 +44,54 @@ namespace {
 
 constexpr IfcDiscipline kTrades[] = {IfcDiscipline::Architecture, IfcDiscipline::Structure, IfcDiscipline::MEP, IfcDiscipline::Site};
 
+/// Looks at the origin from the same side, from so far away that a house fits into the view
+viewport::CameraState ForFirstWalls(viewport::CameraState camera) {
+    constexpr double kAway = 40000.0; // Millimeters
+    const auto [x, y, z] = camera.position;
+    const auto [fx, fy, fz] = camera.focalPoint;
+    const double away = std::hypot(x - fx, y - fy, z - fz);
+    if (away > 0.0) {
+        const double scale = kAway / away;
+        camera.position = {(x - fx) * scale, (y - fy) * scale, (z - fz) * scale};
+        camera.focalPoint = {0.0, 0.0, 0.0};
+        camera.parallelScale = kAway / 4.0;
+    }
+    return camera;
+}
+
 } // namespace
 
 BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&workspace), workspace_(workspace) {
     setObjectName(QStringLiteral("buildingController"));
     BuildTab();
     BuildPanel();
-    drag_ = new BuildingDrag({[this]() { return workspace_.ribbon_->currentIndex() == index_ ? Building() : nullptr; }, [this]() { return selected_; },
+    drag_ = new BuildingDrag({[this]() { return IsTabOpen() ? Building() : nullptr; }, [this]() { return ShownSelection(); },
                               [this]() { return workspace_.Unit(); }, [this](IfcDocument building, const QString& message) { Store(std::move(building), message); },
                               [this](const QString& text) { emit workspace_.StatusMessage(text); }},
                              this);
     coordination_ = new BuildingCoordination(CoordinationHost(), this);
+#ifdef SPARK3D_HAS_PDM
+    BuildingTeam::Host team;
+    const auto shared = CoordinationHost();
+    team.window = shared.window;
+    team.building = shared.building;
+    team.store = shared.store;
+    team.storeFromVault = [this](IfcDocument building, const QString& message) {
+        const bool isStored = StoreFreely(std::move(building), message);
+        Refresh();
+        return isStored;
+    };
+    team.selected = shared.selected;
+    team.refuse = shared.refuse;
+    team.vault = [this]() -> PdmPage& {
+        if (!workspace_.pdmPage_) {
+            workspace_.MakePdmPage(); // The Spark Vault tab was not opened yet.
+            workspace_.pdmPage_->hide();
+        }
+        return *workspace_.pdmPage_;
+    };
+    team_ = new BuildingTeam(std::move(team), this);
+#endif
     connect(workspace_.ribbon_, &QTabWidget::currentChanged, this, &BuildingController::ShowPanel);
     connect(&workspace_, &DesktopWorkspace::DocumentMutated, this, &BuildingController::Refresh);
 }
@@ -56,6 +100,10 @@ BuildingController::~BuildingController() = default;
 
 BuildingController* BuildingController::Of(const DesktopWorkspace& workspace) {
     return workspace.findChild<BuildingController*>(QStringLiteral("buildingController"), Qt::FindDirectChildrenOnly);
+}
+
+bool BuildingController::IsTabOpen() const {
+    return workspace_.ribbon_->currentIndex() == index_;
 }
 
 bool BuildingController::IsPlanShown() const {
@@ -98,16 +146,30 @@ void BuildingController::BuildTab() {
                                               item("deleteBuildingPartButton", tr("Delete Part"), "bim.delete", tr("Deletes the selected parts or the selected level of the building"))}),
                large("buildingPlanButton", tr("Plan\nView"), "bim.plan", tr("Shows the selected level from above, cut open, or the view from before")),
                large("showBuildingButton", tr("Show"), "bim.show", tr("Which levels and trades of the building are in the picture"))}},
+             {tr("Structure"),
+              {large("frameCheckButton", tr("Frame\nCheck"), "bim.frame", tr("Calculates the forces, the bending and the use of all beams and columns")),
+               MakeSmallButtons(&workspace_, {item("reinforcementButton", tr("Reinforcement"), "bim.reinforcement", tr("Puts steel bars into the selected beams, columns, floors and footings")),
+                                              item("steelJointButton", tr("Steel Joint"), "bim.joint", tr("Adds a plate with bolts to the ends of a beam or the foot of a column"))})}},
+             {tr("Services"),
+              {large("equipmentButton", tr("Equipment"), "bim.equipment", tr("Adds air outlets, radiators, washbasins, sockets, lights and what feeds them")),
+               MakeSmallButtons(&workspace_, {item("runSizesButton", tr("Sizes"), "bim.sizes", tr("Finds the sizes of ducts and pipes from what flows through them")),
+                                              item("circuitsButton", tr("Circuits"), "bim.circuits", tr("Puts sockets, lights and machines on circuits with breakers and cables"))})}},
+             {tr("Site"),
+              {MakeSmallButtons(&workspace_, {item("terrainButton", tr("Terrain"), "bim.terrain", tr("The ground around the building, from four heights or from measured points")),
+                                              item("propertyLineButton", tr("Property Line"), "bim.propertyline", tr("The border of the property, and how far walls must stay away from it")),
+                                              item("locationButton", tr("Location"), "bim.location", tr("Where the building stands on the earth, for the sun and the climate"))})}},
              {tr("Results"),
               {large("buildingDrawingButton", tr("Building\nDrawing"), "bim.drawing", tr("Makes a drawing with dimensioned plans, elevations and sections of the building")),
                MakeSmallButtons(&workspace_, {item("schedulesButton", tr("Schedules"), "bim.schedules", tr("Lists of parts, doors, rooms, materials and types, to change them or save them for Excel")),
                                               item("checkBuildingButton", tr("Check"), "bim.check", tr("Lists faults in the model, and doors and stairs that are too small")),
-                                              item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))})}},
+                                              item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))}),
+               large("energyButton", tr("Energy"), "bim.energy", tr("Heat that each room needs, its daylight and the heat of the sun"))}},
              {tr("Coordination"),
               {large("collisionsButton", tr("Collisions"), "bim.collisions", tr("Finds parts of different trades that run into each other or are too close")),
                MakeSmallButtons(&workspace_, {item("linkedBuildingsButton", tr("Linked Buildings"), "bim.links", tr("Shows the buildings of other files beside this one, such as the plan of the structural engineer")),
                                               item("designOptionsButton", tr("Design Options"), "bim.options", tr("Different solutions for one place, such as two plans of a kitchen")),
                                               item("compareBuildingButton", tr("Compare"), "bim.compare", tr("Shows what was added, changed and removed since an older version"))}),
+               large("workTogetherButton", tr("Work\nTogether"), "bim.team", tr("Several people change one building, which is shared through Spark Vault")),
                MakeSmallButtons(&workspace_, {item("buildingIssuesButton", tr("Issues"), "bim.issues", tr("Notes about parts that have to be changed or decided, also as BCF files for other programs")),
                                               item("requirementsButton", tr("Requirements"), "bim.requirements", tr("Checks the building with an IDS file, which says what a customer wants to know about its parts"))})},
               true}}),
@@ -202,6 +264,17 @@ void BuildingController::Draw() {
     ShowInView();
 }
 
+std::shared_ptr<const RenderBuilding> BuildingController::ForPictures() {
+    Refresh();
+    if (!record_.Building()) {
+        forPictures_.reset();
+    } else if (!forPictures_ || picturedParts_ != parts_) { // The parts are drawn again after each change.
+        forPictures_ = MakeRenderBuilding(coordination_->Shown(*record_.Building()), {hiddenLevels_, hiddenTrades_});
+        picturedParts_ = parts_;
+    }
+    return forPictures_;
+}
+
 void BuildingController::ShowTrial(const IfcDocument& building, std::optional<std::map<std::string, bim::PartColor>> colors) {
     if (workspace_.viewport_) {
         parts_ = picture_.Draw(building, {hiddenLevels_, hiddenTrades_, {}, std::move(colors)}); // To look for collisions takes too long here.
@@ -240,6 +313,14 @@ void BuildingController::ShowInView() {
         workspace_.viewport_->SetColoredParts({parts_, selected_});
         drag_->ShowEnds();
     }
+}
+
+std::vector<std::string> BuildingController::ShownSelection() const {
+    std::vector<std::string> out;
+    std::copy_if(selected_.begin(), selected_.end(), std::back_inserter(out), [this](const auto& id) {
+        return parts_ && std::any_of(parts_->begin(), parts_->end(), [&](const auto& part) { return part->id == id; });
+    });
+    return out;
 }
 
 void BuildingController::SelectAll(std::vector<std::string> ids) {
@@ -289,6 +370,21 @@ void BuildingController::BodySelected(const viewport::SelectionInfo& item) {
 
 bool BuildingController::Store(IfcDocument building, const QString& message) {
     bim::UpdateShapes(building);
+    if (const auto* before = Building()) {
+        const auto place = bim::SharedPlaceOf(*before);
+        const auto problem = place ? bim::ProblemOfChange(*before, building, place->person) : std::string();
+        if (!problem.empty()) {
+            workspace_.Refuse(QString::fromStdString(problem));
+            if (showsTrial_) {
+                Draw();
+            }
+            return false;
+        }
+    }
+    return StoreFreely(std::move(building), message);
+}
+
+bool BuildingController::StoreFreely(IfcDocument building, const QString& message) {
     const bool isStored = workspace_.Report(workspace_.session_.SetRecord(bim::kBuildingRecord, record_.Write(std::move(building))), message);
     if (showsTrial_) {
         Draw(); // Nothing has changed.
@@ -299,6 +395,7 @@ bool BuildingController::Store(IfcDocument building, const QString& message) {
 BuildingForms BuildingController::Forms() {
     BuildingForms::Host host{&workspace_, workspace_.FormulaEvaluator()};
     host.refuse = [this](const QString& reason) { workspace_.Refuse(reason); };
+    host.byTouch = workspace_.byTouch_;
     if (workspace_.viewport_) {
         host.view = workspace_.viewport_;
         host.show = [this](const IfcDocument* trial) {
@@ -356,6 +453,10 @@ void BuildingController::Run(const std::string& id) {
         Open();
         return;
     }
+    if (id == "bim.team") { // One can join a building without having one.
+        WorkTogether();
+        return;
+    }
     if (!record_.Building()) {
         workspace_.Refuse(tr("There is no building yet. Choose New Building or Open Building first."));
         return;
@@ -364,10 +465,13 @@ void BuildingController::Run(const std::string& id) {
         {"bim.save", &BuildingController::Save},           {"bim.edit", &BuildingController::Edit},
         {"bim.copy", &BuildingController::Copy},           {"bim.delete", &BuildingController::Delete},
         {"bim.move", &BuildingController::Move},           {"bim.plan", &BuildingController::ShowPlan},
-        {"bim.show", &BuildingController::ShowWhat},
+        {"bim.show", &BuildingController::ShowWhat},       {"bim.location", &BuildingController::EditLocation},
         {"bim.check", &BuildingController::ShowChecks},    {"bim.schedules", &BuildingController::ShowSchedules},
         {"bim.stress", &BuildingController::CalculateStress}, {"bim.types", &BuildingController::EditTypes},
-        {"bim.drawing", &BuildingController::MakeDrawing},
+        {"bim.drawing", &BuildingController::MakeDrawing}, {"bim.frame", &BuildingController::CheckFrame},
+        {"bim.reinforcement", &BuildingController::EditReinforcement}, {"bim.joint", &BuildingController::EditJoint},
+        {"bim.sizes", &BuildingController::SizeRuns},      {"bim.circuits", &BuildingController::MakeCircuits},
+        {"bim.energy", &BuildingController::ShowEnergy},
         {"bim.issues", &BuildingController::ShowIssues},   {"bim.requirements", &BuildingController::CheckRequirements}};
     static const std::map<std::string, void (BuildingCoordination::*)()> kTogether{{"bim.collisions", &BuildingCoordination::ShowCollisions},
                                                                                    {"bim.links", &BuildingCoordination::ShowLinks},
@@ -382,11 +486,23 @@ void BuildingController::Run(const std::string& id) {
     }
 }
 
+bool BuildingController::Replace(IfcDocument building, const QString& message) {
+    hiddenLevels_.clear();
+    const bool isStored = Store(std::move(building), message);
+    if (isStored && workspace_.viewport_) {
+        Refresh();
+        workspace_.viewport_->FitAll();
+        if (!workspace_.viewport_->VisibleBox()) { // Room for the first walls
+            workspace_.viewport_->RestoreCameraState(ForFirstWalls(workspace_.viewport_->CaptureCameraState()));
+        }
+    }
+    return isStored;
+}
+
 void BuildingController::New() {
     IfcDocument building;
     if (Forms().AskNew(building, record_.Building().has_value())) {
-        hiddenLevels_.clear();
-        Store(std::move(building), tr("Started a building. Wall, Door or Window and the others add its parts."));
+        Replace(std::move(building), tr("Started a building. Wall, Door or Window and the others add its parts."));
     }
 }
 
@@ -416,8 +532,7 @@ void BuildingController::Open() {
         workspace_.Refuse(tr("%1 could not be opened: %2").arg(ShownFile(file), QString::fromStdString(read.error)));
         return;
     }
-    hiddenLevels_.clear();
-    if (Store(read.value, tr("Opened a building with %1 parts.").arg(read.value.Elements().size())) && !read.value.ImportNotes().empty()) {
+    if (Replace(read.value, tr("Opened a building with %1 parts.").arg(read.value.Elements().size())) && !read.value.ImportNotes().empty()) {
         QStringList notes;
         for (const auto& note : read.value.ImportNotes()) {
             notes << QString::fromStdString(note);
@@ -459,13 +574,19 @@ void BuildingController::Add(const std::string& command) {
                                                    {"bim.stair", &BuildingForms::AskStair}, {"bim.duct", &BuildingForms::AskDuct},
                                                    {"bim.roof", &BuildingForms::AskRoof},   {"bim.ramp", &BuildingForms::AskRamp},
                                                    {"bim.railing", &BuildingForms::AskRailing}, {"bim.glasswall", &BuildingForms::AskGlassWall},
-                                                   {"bim.part", &BuildingForms::AskPlacedPart}};
+                                                   {"bim.part", &BuildingForms::AskPlacedPart}, {"bim.equipment", &BuildingForms::AskEquipment}};
     auto building = *record_.Building();
+    const auto count = [&building]() { return std::count_if(building.Elements().begin(), building.Elements().end(), [](const auto& each) { return !bim::IsDetail(each); }); };
+    const auto before = count();
     auto forms = Forms();
     std::string id;
     bool isAdded = false;
     if (command == "bim.level") {
         isAdded = forms.AskLevel(building, id);
+    } else if (command == "bim.terrain") {
+        isAdded = forms.AskTerrain(building, id);
+    } else if (command == "bim.propertyline") {
+        isAdded = forms.AskPropertyLine(building, id);
     } else if (building.Levels().empty()) {
         workspace_.Refuse(tr("Add a level first."));
     } else if (command == "bim.opening") {
@@ -481,7 +602,9 @@ void BuildingController::Add(const std::string& command) {
     if (isAdded) {
         const auto level = building.FindLevel(id);
         const auto part = building.FindElement(id);
-        if (Store(std::move(building), tr("Added %1.").arg(QString::fromStdString(level ? level->name : part ? part->name : std::string())))) {
+        const auto name = QString::fromStdString(level ? level->name : part ? part->name : std::string());
+        const auto more = count() - before;
+        if (Store(std::move(building), more > 1 ? tr("Added %1 parts. The last one is %2.").arg(more).arg(name) : tr("Added %1.").arg(name))) {
             Select(id);
         }
     }
@@ -493,6 +616,23 @@ std::vector<std::string> BuildingController::PartsToChange() {
         return {};
     }
     return selected_;
+}
+
+void BuildingController::WorkTogether() {
+    if (team_) {
+#ifdef SPARK3D_HAS_PDM
+        team_->Show();
+#endif
+    } else {
+        workspace_.Refuse(tr("Working together needs Spark Vault, which this version of SPARK3D does not have."));
+    }
+}
+
+void BuildingController::EditLocation() {
+    auto building = *record_.Building();
+    if (Forms().AskLocation(building)) {
+        Store(std::move(building), tr("Changed the location."));
+    }
 }
 
 void BuildingController::Edit() {

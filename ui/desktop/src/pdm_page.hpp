@@ -89,6 +89,12 @@ public:
     /// was saved, even when the vault did not take it.
     bool SaveNew(QWidget* parent);
     [[nodiscard]] QString VaultName() const { return QString::fromStdString(vault_.name); }
+    [[nodiscard]] const std::string& VaultId() const { return vault_.id; }
+    [[nodiscard]] const std::string& UserName() const { return me_.name; }
+    /// Runs the work and waits for it. Returns why it did not work, or nothing. The user is told.
+    std::optional<QString> Wait(const QString& title, std::function<void(PdmSession::Access&)> work);
+    /// Gets the selected file and its parts, and hands `use` the copy on this computer.
+    void UseSelected(std::function<void(const QString& file)> use);
     /// Gets the file and its parts, and opens it.
     void OpenFromVault(services::pdm::Id file, const QString& path);
     /// Hands the shapes of all files with these endings to `done`. Files whose shape the vault does not know are
@@ -167,8 +173,6 @@ private:
     void Fetch(const QString& title, std::function<services::pdm::Workspace::Fetched(services::pdm::Workspace&)> work, const QString& done,
                std::function<void()> after = {}, bool dropChanges = false);
     void Took(const services::pdm::Workspace::Fetched& fetched, const QString& done, bool dropChanges);
-    /// Runs the work and waits for it. Returns why it did not work, or nothing.
-    std::optional<QString> Wait(const QString& title, std::function<void(PdmSession::Access&)> work);
     void AddFiles(const std::vector<std::filesystem::path>& files, const QString& document);
     void CheckIn();
     void ShareView();

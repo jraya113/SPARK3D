@@ -1,8 +1,10 @@
+#include "spark3d/bim/site_parts.hpp"
 #include "spark3d/bim/ifc_document.hpp"
 
 #include "shape_distance.hpp"
 #include "shape_overlap.hpp"
 #include "spark3d/bim/coordination.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/spatial_index.hpp"
 
 #include <algorithm>
@@ -49,6 +51,11 @@ double PartInside(const Aabb3& region, const Aabb3& box) {
 
 /// True when no overlap of the two parts can be a mistake, so that nothing has to be calculated
 bool AreAlwaysJoined(const IfcElement& a, const IfcElement& b) {
+    // Bars lie within a part that is looked at itself, and bolts go through what they hold.
+    const auto isWithin = [](const IfcElement& each) { return IsDetail(each) && (each.type == IfcElementType::Rebar || each.ifcClass == "IFCMECHANICALFASTENER"); };
+    if (isWithin(a) || isWithin(b) || (!a.hostGlobalId.empty() && a.hostGlobalId == b.hostGlobalId && IsDetail(a) && IsDetail(b))) {
+        return true;
+    }
     return a.hostGlobalId == b.globalId || b.hostGlobalId == a.globalId || (a.type != b.type && IsFabric(a.type) && IsFabric(b.type));
 }
 
@@ -96,6 +103,9 @@ ClashIssue IssueFor(const IfcElement& a, const IfcElement& b, const Aabb3& regio
 
 /// What is torn down is gone before the new parts come.
 bool AreNeverTogether(const IfcElement& a, const IfcElement& b) {
+    if (IsSitePart(a) || IsSitePart(b)) {
+        return true; // The ground is dug out for the building.
+    }
     return (a.phase == BimPhase::Demolished && b.phase == BimPhase::NewConstruction) || (b.phase == BimPhase::Demolished && a.phase == BimPhase::NewConstruction);
 }
 

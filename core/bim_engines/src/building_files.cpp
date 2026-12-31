@@ -4,10 +4,12 @@
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/dxf_exporter.hpp"
 #include "spark3d/bim/export_formats.hpp"
+#include "spark3d/bim/gbxml_writer.hpp"
 #include "spark3d/bim/gltf_exporter.hpp"
 #include "spark3d/bim/project_report.hpp"
 #include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/sheet_composer.hpp"
+#include "spark3d/bim/shared_building.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -60,7 +62,7 @@ Result<bool> SaveSheets(const bim::IfcDocument& building, const Path& file) {
 const std::vector<BuildingFormat>& BuildingFormats() {
     static const std::vector<BuildingFormat> formats{
         {".ifc", "Building (IFC4)"},  {".pdf", "All sheets (PDF)"},   {".dxf", "Floor plan (DXF)"}, {".step", "Exact 3D model (STEP)"}, {".gltf", "3D model (glTF)"},
-        {".obj", "3D model (OBJ)"},   {".stl", "3D model (STL)"},     {".html", "Report (HTML)"},
+        {".obj", "3D model (OBJ)"},   {".stl", "3D model (STL)"},     {".html", "Report (HTML)"},     {".xml", "Rooms for energy programs (gbXML)"},
     };
     return formats;
 }
@@ -68,7 +70,7 @@ const std::vector<BuildingFormat>& BuildingFormats() {
 Result<bool> SaveBuilding(const bim::IfcDocument& building, const Path& file) {
     const std::string extension = ExtensionOf(file);
     if (extension == ".ifc") {
-        return building.ExportIfc4(file);
+        return bim::WithoutTeam(building, true).ExportIfc4(file); // Who works on what is not for other programs.
     }
     if (extension == ".pdf") {
         return SaveSheets(building, file);
@@ -81,6 +83,9 @@ Result<bool> SaveBuilding(const bim::IfcDocument& building, const Path& file) {
     }
     if (extension == ".html") {
         return bim::BimProjectReport::WriteHtmlFile(bim::BimProjectReport::GenerateHtmlReport(building), file);
+    }
+    if (extension == ".xml") {
+        return bim::GbXmlWriter::Write(building, file);
     }
     if (extension == ".obj") {
         return bim::BimViewerSession::ExportSceneObj(SceneOf(building), file);

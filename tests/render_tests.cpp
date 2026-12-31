@@ -1,5 +1,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/render/building_looks.hpp"
 #include "spark3d/render/renderer.hpp"
+#include "spark3d/render/trees.hpp"
 #include "spark3d/render/shape_mesh.hpp"
 
 #include "denoiser.hpp"
@@ -294,7 +296,7 @@ TEST(RenderSurface, NoMaterialAddsLight) {
             double sum = 0.0;
             constexpr int kCount = 3000;
             for (int i = 0; i < kCount; ++i) {
-                Surface surface = SurfaceAt(material, {50.0F * unit(random), 50.0F * unit(random), 0.0F}, up, unit(random));
+                Surface surface = SurfaceAt(material, {50.0F * unit(random), 50.0F * unit(random), 0.0F}, up, up, unit(random));
                 surface.normal = up;
                 surface.coatNormal = up;
                 const Bounce bounce = SampleReflection(surface, out, unit(random), {unit(random), unit(random)});
@@ -322,6 +324,62 @@ TEST(RenderPicture, WhiteBallDisappearsInEvenWhiteLight) {
     for (std::size_t i = 0; i < 3; ++i) {
         EXPECT_NEAR(middle[i], corner[i], 6);
     }
+}
+
+/// The same scene in dim light gets as bright as in strong light, as for the eye.
+TEST(RenderPicture, AutomaticBrightnessEvensOutTheLight) {
+    const auto brightness = [](float strength, bool automatic) {
+        Scene scene;
+        scene.objects.push_back({Box(), {}, {}});
+        scene.lightStrength = strength;
+        ToneSettings tone;
+        tone.automatic = automatic;
+        const auto prepared = std::make_shared<const PreparedScene>(std::move(scene));
+        Camera camera;
+        camera.position = {60.0F, -60.0F, 50.0F};
+        const auto picture = RenderPicture(prepared, camera, {48, 32}, 8, tone);
+        double sum = 0.0;
+        for (std::size_t i = 0; i < picture->rgba.size(); i += 4) {
+            sum += picture->rgba[i];
+        }
+        return sum / static_cast<double>(picture->rgba.size() / 4);
+    };
+    EXPECT_LT(brightness(0.02F, false), 0.5 * brightness(1.0F, false));
+    EXPECT_NEAR(brightness(0.02F, true), brightness(1.0F, true), 6.0);
+}
+
+TEST(RenderBuildings, NamesOfMaterialsGiveLooks) {
+    const auto look = [](const char* name, BuildingSide side = BuildingSide::Any) {
+        const auto* found = LookOfBuildingMaterial(name, side);
+        return found ? found->id : std::string();
+    };
+    EXPECT_EQ(look("Brick, Fired Clay"), "brick_wall");
+    EXPECT_EQ(look("Clay tiles", BuildingSide::Roof), "roof_tiles_red");
+    EXPECT_EQ(look("Beton C30/37"), "concrete");
+    EXPECT_EQ(look("Oak"), "wood_oak");
+    EXPECT_EQ(look("Oak", BuildingSide::Floor), "wood_floor");
+    EXPECT_EQ(look("Gipskarton"), "plaster");
+    EXPECT_EQ(look("Something"), "");
+}
+
+TEST(RenderBuildings, TreesStandAroundTheHouseAndNotInTheWay) {
+    TreePlaces places{{0.0F, 0.0F, 0.0F}, {10000.0F, 8000.0F, 6000.0F}, {{5000.0F, -20000.0F, 1600.0F}}, 12};
+    const auto trees = MakeTrees(places, -150.0F);
+    ASSERT_EQ(trees.size(), 24U);
+    for (const auto& tree : trees) {
+        float x = 0.0F;
+        float y = 0.0F;
+        for (const auto& p : tree.mesh->positions) {
+            EXPECT_GE(p.z, -400.0F);
+            x += p.x / static_cast<float>(tree.mesh->positions.size());
+            y += p.y / static_cast<float>(tree.mesh->positions.size());
+        }
+        EXPECT_FALSE(x > 0.0F && x < 10000.0F && y > 0.0F && y < 8000.0F) << "inside the house";
+        EXPECT_FALSE(std::abs(x - 5000.0F) < 2000.0F && y < 0.0F) << "before the camera";
+    }
+    places.cameras.clear();
+    places.count = 1000000;
+    EXPECT_LE(MakeTrees(places, 0.0F).size(), 2U * kMostTrees);
 }
 
 TEST(RenderPicture, IsTheSameEachTime) {

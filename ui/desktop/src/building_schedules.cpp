@@ -7,6 +7,7 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "spark3d/bim/schedules.hpp"
+#include "spark3d/bim_engines/cutting_plan.hpp"
 #include "spark3d/document/table_file.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
@@ -26,7 +27,10 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-constexpr std::array kKinds{bim::ScheduleKind::Parts, bim::ScheduleKind::Openings, bim::ScheduleKind::Rooms, bim::ScheduleKind::Materials, bim::ScheduleKind::Types};
+constexpr std::array kKinds{bim::ScheduleKind::Parts, bim::ScheduleKind::Openings, bim::ScheduleKind::Rooms, bim::ScheduleKind::Materials, bim::ScheduleKind::Types,
+                             bim::ScheduleKind::Steel, bim::ScheduleKind::Bars,     bim::ScheduleKind::Runs,  bim::ScheduleKind::Equipment, bim::ScheduleKind::Circuits};
+
+constexpr double kBlade = 3.0; // Millimeters that each cut takes away
 
 QString UnitText(const std::string& unit) {
     if (unit == "m2") {
@@ -96,17 +100,28 @@ void BuildingController::SaveSchedule(const bim::Schedule& list, const QString& 
 void BuildingController::ShowSchedules() {
     ParameterDialog panel(tr("Schedules"), ParameterDialog::HostOr(&workspace_));
     auto* which = panel.AddChoice(QStringLiteral("schedule"), tr("List:"),
-                                  {tr("Parts by material"), tr("Doors and windows"), tr("Rooms"), tr("Materials with their layers"), tr("Types")});
+                                  {tr("Parts by material"), tr("Doors and windows"), tr("Rooms"), tr("Materials with their layers"), tr("Types"),
+                                   tr("Steel parts"), tr("Reinforcement"), tr("Ducts and pipes"), tr("Equipment"), tr("Circuits"), tr("Cutting plan for steel and bars")});
+    auto* stock = panel.AddLength(QStringLiteral("stockLength"), tr("Length of the bars to buy:"), 12000.0, 100.0, 100000.0);
     auto* table = AddTable(panel, "schedule", {tr("Part"), tr("Level"), tr("Material"), tr("Number"), tr("Volume"), tr("Weight")});
     auto* delegate = new ColumnDelegate(table);
     table->setItemDelegate(delegate);
     table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked);
     auto* save = panel.AddButton(QStringLiteral("saveSchedule"), tr("Save for Excel..."));
     bim::Schedule shown;
-    const auto kind = [&]() { return kKinds.at(static_cast<std::size_t>(std::max(0, which->currentIndex()))); };
+    const auto kind = [&]() { return kKinds[std::min(kKinds.size() - 1, static_cast<std::size_t>(std::max(0, which->currentIndex())))]; };
     const auto list = [&]() {
         const QSignalBlocker quiet(table);
-        shown = bim::ScheduleOf(coordination_->Counted(*record_.Building()), kind());
+        const bool isCutting = which->currentIndex() == static_cast<int>(kKinds.size());
+        panel.SetShown(stock, isCutting);
+        std::vector<std::string> tooLong;
+        if (isCutting) {
+            auto plan = bim_engines::CuttingPlanOf(coordination_->Counted(*record_.Building()), stock->value() / 1000.0, kBlade);
+            shown = std::move(plan.bars);
+            tooLong = std::move(plan.tooLong);
+        } else {
+            shown = bim::ScheduleOf(coordination_->Counted(*record_.Building()), kind());
+        }
         table->clear();
         table->setColumnCount(static_cast<int>(shown.columns.size()));
         QStringList headings;
@@ -127,11 +142,16 @@ void BuildingController::ShowSchedules() {
             }
         }
         FitColumns(table);
-        panel.SetMessage({});
+        QStringList names;
+        for (const auto& each : tooLong) {
+            names << QString::fromStdString(each);
+        }
+        panel.SetMessage(names.isEmpty() ? QString() : tr("Longer than the bars to buy: %1").arg(names.join(QStringLiteral("; "))));
         const bool canChange = std::find(delegate->editable.begin(), delegate->editable.end(), true) != delegate->editable.end();
         panel.SetHint(canChange ? tr("Double-click a name, a mark, a material or a size to change it in the building.") : QString());
     };
     connect(which, &QComboBox::currentIndexChanged, &panel, list);
+    connect(stock, &QDoubleSpinBox::valueChanged, &panel, list);
     connect(table, &QTreeWidget::itemChanged, &panel, [&](QTreeWidgetItem* row, int column) {
         const auto& line = shown.lines.at(static_cast<std::size_t>(table->indexOfTopLevelItem(row)));
         const auto& kindOfColumn = shown.columns.at(static_cast<std::size_t>(column));

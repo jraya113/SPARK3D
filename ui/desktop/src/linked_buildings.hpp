@@ -33,6 +33,8 @@ public:
     void SetDocument(const QString& document);
     /// Starts to read the file when it is not known yet.
     const Entry& Get(const std::string& file);
+    /// False when the file is gone or has another name now, also after it was read
+    [[nodiscard]] bool IsThere(const std::string& file) const;
     /// Reads all files again when they are asked for.
     void Forget();
     /// How the document names a file: from its own folder, so that both can be moved together
@@ -51,6 +53,7 @@ private:
         std::shared_ptr<const bim::IfcDocument> from;
         bim::IfcDocument parts;
     };
+    [[nodiscard]] QString PlaceOf(const std::string& file) const;
     void Read(const std::string& file);
 
     std::function<std::filesystem::path()> dwgProgram_;

@@ -118,7 +118,7 @@ TEST_F(DesktopBuildingTest, EveryKindOfPartIsAdded) {
     EXPECT_NEAR(Last(IfcElementType::Stair).bounds.SizeZ(), 3.0, 1e-6);
     ClickAndAccept(QStringLiteral("ductButton"), {{"kind", 1}});
     ASSERT_EQ(refusal, "");
-    EXPECT_NEAR(Last(IfcElementType::Pipe).bounds.SizeZ(), 0.06, 1e-6);
+    EXPECT_NEAR(Last(IfcElementType::Pipe).bounds.SizeZ(), 0.06, 0.002); // Round, drawn with twelve sides
     EXPECT_EQ(Building().Elements().size(), 13U);
     ClickAndAccept(QStringLiteral("levelButton"), {});
     EXPECT_NEAR(Building().Levels().back().elevationMeters, 6.0, 1e-9);

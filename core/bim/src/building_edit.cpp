@@ -1,7 +1,11 @@
 #include "spark3d/bim/building_edit.hpp"
 
+#include "run_joints.hpp"
+#include "service_moves.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/site_parts.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -16,6 +20,8 @@
 namespace spark3d::bim {
 
 namespace {
+
+constexpr const char* kSiteStays = "The terrain and the property line stay where they are. Edit Part changes them.";
 
 Aabb3 Moved(Aabb3 box, const Vec3& by) {
     for (Vec3* corner : {&box.min, &box.max}) {
@@ -150,6 +156,9 @@ Result<bool> MovePart(IfcDocument& building, std::string_view id, const Vec3& by
     if (!part) {
         return Result<bool>::Failure("This part is no longer in the building.");
     }
+    if (IsSitePart(*part)) {
+        return Result<bool>::Failure(kSiteStays);
+    }
     const auto host = part->hostGlobalId.empty() ? std::nullopt : building.FindElement(part->hostGlobalId);
     auto place = host ? PlaceIn(*host, *part) : std::nullopt;
     if (place) {
@@ -178,6 +187,9 @@ Result<std::string> CopyPart(IfcDocument& building, std::string_view id, const V
     const auto part = building.FindElement(id);
     if (!part) {
         return Result<std::string>::Failure("This part is no longer in the building.");
+    }
+    if (IsSitePart(*part)) {
+        return Result<std::string>::Failure(kSiteStays);
     }
     Vec3 way = by;
     std::string to = part->levelGlobalId;
@@ -246,7 +258,7 @@ bool HasEnds(const IfcElement& part) {
 
 /// The two ends of a part that has them
 std::optional<PartForm> RunOf(const IfcElement& part) {
-    auto form = HasEnds(part) ? FormOf(part) : std::nullopt;
+    auto form = HasEnds(part) && !IsDetail(part) ? FormOf(part) : std::nullopt;
     return form && form->line.size() == 2 ? form : std::nullopt;
 }
 
@@ -290,7 +302,8 @@ Result<bool> MoveEnd(IfcDocument& building, std::string_view id, std::size_t end
     const Vec3 from = form->line[end];
     IfcDocument moved = building;
     for (const auto& each : building.Elements()) {
-        auto own = each.type == part->type && each.levelGlobalId == part->levelGlobalId ? RunOf(each) : std::nullopt;
+        const bool isJoined = each.type == part->type && (each.levelGlobalId == part->levelGlobalId || IsServiceRun(each));
+        auto own = isJoined ? RunOf(each) : std::nullopt;
         if (!own) {
             continue;
         }
@@ -325,7 +338,7 @@ Result<bool> MoveJoined(IfcDocument& building, const std::vector<std::string>& i
     std::vector<Line> lines;
     for (const auto& id : ids) {
         const auto part = building.FindElement(id);
-        if (auto form = part ? RunOf(*part) : std::nullopt) {
+        if (auto form = part && !IsServiceRun(*part) ? RunOf(*part) : std::nullopt) {
             lines.push_back({part->type, part->levelGlobalId, std::move(form->line)});
         }
     }
@@ -353,11 +366,19 @@ Result<bool> MoveJoined(IfcDocument& building, const std::vector<std::string>& i
             }
         }
     }
+    if (auto done = FollowServices(building, moved, ids, by); !done) {
+        return done;
+    }
     building = std::move(moved);
     return Result<bool>::Success(true);
 }
 
 Result<bool> TurnParts(IfcDocument& building, const std::vector<std::string>& ids, const Vec3& middle, double degrees) {
+    for (const auto& id : ids) {
+        if (const auto part = building.FindElement(id); part && IsSitePart(*part)) {
+            return Result<bool>::Failure(kSiteStays);
+        }
+    }
     const double angle = std::remainder(degrees, 360.0) * std::numbers::pi / 180.0;
     // Exact for quarter turns, so that walls along the axes stay plain boxes
     const double quarters = std::remainder(degrees, 360.0) / 90.0;
@@ -383,6 +404,9 @@ Result<bool> TurnParts(IfcDocument& building, const std::vector<std::string>& id
             std::for_each(form->line.begin(), form->line.end(), turn);
             for (auto& edge : form->outline) {
                 std::for_each(edge.begin(), edge.end(), turn);
+            }
+            if (!form->section.IsEmpty() && form->line.empty()) {
+                form->turn = std::remainder(form->turn + degrees, 360.0);
             }
             if (auto changed = ChangeForm(turned, id, std::move(*form)); !changed) {
                 return changed;

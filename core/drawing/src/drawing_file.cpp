@@ -262,7 +262,7 @@ OwnTitleBlock BlockFrom(const json& j) {
 }
 
 json BuildingJson(const BuildingView& b) {
-    return {{"kind", NameOf(kBuildingViews, b.kind)}, {"level", b.level}, {"cutHeight", b.cutHeight}, {"at", ToJson(b.at)}, {"direction", b.direction}, {"depth", b.depth}, {"rooms", b.rooms}, {"marks", b.marks}, {"axes", b.axes}, {"hatch", b.hatch}, {"phase", NameOf(kBuildingPhases, b.phase)}};
+    return {{"kind", NameOf(kBuildingViews, b.kind)}, {"level", b.level}, {"cutHeight", b.cutHeight}, {"at", ToJson(b.at)}, {"direction", b.direction}, {"depth", b.depth}, {"rooms", b.rooms}, {"marks", b.marks}, {"axes", b.axes}, {"hatch", b.hatch}, {"site", b.site}, {"phase", NameOf(kBuildingPhases, b.phase)}};
 }
 
 BuildingView BuildingFrom(const json& j) {
@@ -277,6 +277,7 @@ BuildingView BuildingFrom(const json& j) {
     b.marks = Switch(j, "marks");
     b.axes = Switch(j, "axes");
     b.hatch = Switch(j, "hatch");
+    b.site = j.contains("site") && Switch(j, "site");
     if (const auto phase = j.find("phase"); phase != j.end()) { // The first drawings of buildings had none.
         b.phase = ValueOf(kBuildingPhases, *phase);
     }

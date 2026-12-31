@@ -2,12 +2,17 @@ find_package(Threads REQUIRED)
 
 # Makes photorealistic pictures by following light through the scene, on the processor.
 add_library(spark3d_render STATIC
+    include/spark3d/render/building_looks.hpp
     include/spark3d/render/image.hpp
     include/spark3d/render/material.hpp
     include/spark3d/render/renderer.hpp
     include/spark3d/render/scene.hpp
     include/spark3d/render/shape_mesh.hpp
+    include/spark3d/render/trees.hpp
     include/spark3d/render/vec.hpp
+    src/building_looks.cpp
+    src/building_patterns.cpp
+    src/building_patterns.hpp
     src/denoiser.cpp
     src/denoiser.hpp
     src/environment.cpp
@@ -17,6 +22,8 @@ add_library(spark3d_render STATIC
     src/geometry.hpp
     src/image.cpp
     src/material_library.cpp
+    src/noise.cpp
+    src/noise.hpp
     src/ray_tree.cpp
     src/ray_tree.hpp
     src/reflection.cpp
@@ -26,6 +33,7 @@ add_library(spark3d_render STATIC
     src/smoothing.cpp
     src/surface.cpp
     src/surface.hpp
+    src/trees.cpp
 )
 add_library(spark3d::render ALIAS spark3d_render)
 

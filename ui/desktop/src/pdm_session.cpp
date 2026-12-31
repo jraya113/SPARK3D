@@ -35,7 +35,7 @@ void RunProgram(const LocalPdmServer& server, const QStringList& arguments, cons
     process.setStandardOutputFile(QProcess::nullDevice());
     process.start(Text(server.program), QStringList{QStringLiteral("--vault"), Text(server.vault)} + arguments);
     if (!process.waitForStarted()) {
-        throw VaultError("The Spark Vault server is missing. Install SPARK3D again. " + process.errorString().toStdString());
+        throw VaultError("The Spark Vault server is missing. Install this program again. " + process.errorString().toStdString());
     }
     process.write(QByteArray::fromStdString(input));
     process.closeWriteChannel();
@@ -100,7 +100,7 @@ void LocalPdmServer::Start() const {
     });
 #endif
     if (!process.startDetached()) {
-        throw VaultError("The Spark Vault server could not be started. Install SPARK3D again.");
+        throw VaultError("The Spark Vault server could not be started. Install this program again.");
     }
     for (int i = 0; i < 100; ++i) {
         if (answers()) {

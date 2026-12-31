@@ -33,6 +33,8 @@ class ViewportWidget;
 namespace spark3d::bim {
 struct BuildingIssue;
 struct Schedule;
+struct SizePlan;
+struct StructureLoads;
 }
 
 namespace spark3d::bim_engines {
@@ -42,9 +44,11 @@ struct RequirementResult;
 namespace spark3d::ui::desktop {
 
 class BuildingPanel;
+class BuildingTeam;
 class DesktopWorkspace;
 class FileLimits;
 class ParameterDialog;
+struct RenderBuilding;
 
 /// The Building tab. The building is kept in the document, so that each change is one undo step, and it is drawn
 /// beside the bodies. What is hidden belongs to the window and is not saved.
@@ -65,6 +69,7 @@ public:
     /// Runs a command whose ID begins with "bim."
     void Run(const std::string& id);
     [[nodiscard]] int Index() const { return index_; }
+    [[nodiscard]] bool IsTabOpen() const;
     /// Null when the document has none.
     [[nodiscard]] const bim::IfcDocument* Building();
     /// The last one of the selected parts, or the selected level
@@ -76,6 +81,8 @@ public:
     void SelectAll(std::vector<std::string> ids);
     /// Reads the building of the document again and draws it.
     void Refresh();
+    /// For photorealistic pictures, with what the view shows of the building. Null without one.
+    [[nodiscard]] std::shared_ptr<const RenderBuilding> ForPictures();
 
     // --- Drawings, in building_drawings.cpp ---
     /// Puts a plan, a section or an elevation on the open sheet.
@@ -100,12 +107,18 @@ private:
     void Read();
     void Draw();
     void ShowInView();
+    /// Without the parts of hidden levels, trades and phases
+    [[nodiscard]] std::vector<std::string> ShownSelection() const;
+    /// Puts another building into the document and shows the whole of it.
+    bool Replace(bim::IfcDocument building, const QString& message);
     void ConnectView();
     void ClickedInView(const std::string& id, bool add);
     void DraggedWindow(const std::vector<std::string>& ids, bool add);
     void BodySelected(const viewport::SelectionInfo& item);
     /// Joins the walls and gives the document this building, as one undo step.
     bool Store(bim::IfcDocument building, const QString& message);
+    /// The same without a look at who has taken the changed parts
+    bool StoreFreely(bim::IfcDocument building, const QString& message);
     [[nodiscard]] BuildingForms Forms();
     /// The level that new parts go to: the selected one, or that of the selected part
     [[nodiscard]] std::string LevelInUse() const;
@@ -125,10 +138,22 @@ private:
     /// What the view shows of a building, without colliding parts in red
     void ShowTrial(const bim::IfcDocument& building, std::optional<std::map<std::string, bim::PartColor>> colors);
     void ShowPlan();
+    void EditLocation();
+    void WorkTogether();
     // These are in building_results.cpp.
     void ShowChecks();
     void EditTypes(); // Starts with the type of the selected part
     void CalculateStress();
+    // These are in building_structure.cpp.
+    [[nodiscard]] bool AskFrameLoads(bim::StructureLoads& loads);
+    void CheckFrame();
+    void EditReinforcement();
+    void EditJoint();
+    // These are in building_services.cpp.
+    void SizeRuns();
+    void ListSizes(QTreeWidget* table, const bim::SizePlan& plan);
+    void MakeCircuits();
+    void ShowEnergy(); // In building_energy.cpp
     // These are in building_issue_panels.cpp.
     enum class IssueStep { Close, New, Edit };
     void ShowIssues();
@@ -163,10 +188,13 @@ private:
     bool isShown_ = true; // False when the panel and the picture are behind
     BuildingPicture picture_;
     std::shared_ptr<const viewport::ColoredPartList> parts_;
+    std::shared_ptr<const RenderBuilding> forPictures_;
+    std::shared_ptr<const viewport::ColoredPartList> picturedParts_; // Those that belong to forPictures_
     bool showsTrial_ = false; // The picture is of a building that a panel tries out.
     std::vector<std::string> selected_;
     BuildingDrag* drag_ = nullptr;
     BuildingCoordination* coordination_ = nullptr;
+    BuildingTeam* team_ = nullptr; // Null without Spark Vault
     BuildingPlan plan_;
     std::set<std::string> hiddenLevels_;
     std::set<bim::IfcDiscipline> hiddenTrades_;

@@ -36,6 +36,17 @@ struct RenderLamp {
 };
 inline constexpr std::size_t kMostLamps = 16;
 
+/// The moment of the sun over a building whose place is known
+struct RenderSun {
+    bool isByPlace = false;
+    int month = 6;
+    int day = 21;
+    double hour = 15.0;           // On the clocks of the place
+    std::optional<double> zone{}; // Hours ahead of UTC, with summer time. Empty: by the longitude
+
+    friend bool operator==(const RenderSun&, const RenderSun&) = default;
+};
+
 /// Everything the user chooses in the Render tab, except for the camera's place. A document keeps it.
 struct RenderSettings {
     // Materials, by their IDs. An ID that starts with kFolderMaterial names a folder of pictures.
@@ -52,6 +63,8 @@ struct RenderSettings {
     double sunHeight = 40.0;
     bool lightsFollowCamera = true;
     std::vector<RenderLamp> lamps;
+    RenderSun sun;
+    int trees = 0; // Around a building
 
     render::Ground ground = render::Ground::Surface;
     std::string groundMaterial = "paper";

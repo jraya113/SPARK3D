@@ -2,14 +2,18 @@
 #include "building_forms.hpp"
 
 #include "building_clicks.hpp"
+#include "building_device_fields.hpp"
 #include "building_fields.hpp"
+#include "building_section_fields.hpp"
 #include "building_shape_fields.hpp"
 #include "building_type_fields.hpp"
 #include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/part_marks.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/part_amounts.hpp"
+#include "spark3d/bim/heat_loss.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/site_parts.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -73,10 +77,15 @@ Change RunFields(ParameterDialog& panel, const bim::IfcElement& part, const bim:
     panel.SetShown(toZ, !isWall);
     auto* width = panel.AddLength(QStringLiteral("width"), isWall ? tr("Thickness:") : tr("Width:"), old.width * kMm, 5.0, kFar);
     auto* height = panel.AddLength(QStringLiteral("height"), tr("Height:"), old.height * kMm, 5.0, kFar);
+    auto* round = panel.AddCheck(QStringLiteral("round"), tr("Round"), old.isRound);
+    panel.SetShown(round, part.type == IfcElementType::Duct);
     return [=, id = part.globalId](IfcDocument& made) {
         const double z = Kept(fromZ, a.z);
-        auto form = bim::RunForm({Kept(from.x, a.x), Kept(from.y, a.y), z}, {Kept(to.x, b.x), Kept(to.y, b.y), isWall ? z : Kept(toZ, b.z)}, Kept(width, old.width),
-                                 Kept(height, old.height));
+        auto form = old;
+        form.isRound = round->isChecked();
+        form.line = {{Kept(from.x, a.x), Kept(from.y, a.y), z}, {Kept(to.x, b.x), Kept(to.y, b.y), isWall ? z : Kept(toZ, b.z)}};
+        form.width = Kept(width, old.width);
+        form.height = form.isRound ? form.width : Kept(height, old.height);
         return bim::ChangeForm(made, id, std::move(form));
     };
 }
@@ -201,6 +210,10 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     if (!old) {
         return false;
     }
+    if (bim::IsSitePart(*old)) {
+        std::string same = id;
+        return old->properties.contains(bim::kTerrain) ? AskTerrain(building, same) : AskPropertyLine(building, same);
+    }
     ParameterDialog panel(QString::fromStdString(old->name), host_.window);
     Prepare(panel);
     auto* name = panel.AddText(QStringLiteral("partName"), Tr("Name:"), QString::fromStdString(old->name));
@@ -212,6 +225,16 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     auto* phase = panel.AddChoice(QStringLiteral("phase"), Tr("Phase:"), {Tr("Existing"), Tr("New"), Tr("Demolished")});
     phase->setCurrentIndex(static_cast<int>(old->phase));
     const auto change = SizeFields(panel, building, *old);
+    std::optional<DeviceFields> device;
+    if (const auto* kind = bim::EquipmentKindOf(*old)) {
+        device.emplace(panel, *kind);
+        device->Fill(*old);
+    }
+    QDoubleSpinBox* warm = nullptr; // Rooms
+    if (old->type == IfcElementType::Space) {
+        constexpr double kUsual = 20.0;
+        warm = panel.AddNumber(QStringLiteral("roomTemperature"), Tr("Temperature in winter:"), QStringLiteral(" °C"), bim::RoomTemperatureOf(*old, kUsual), 0.0, 40.0, 1);
+    }
     std::optional<SwingFields> swing;
     if (old->type == IfcElementType::Door) {
         swing.emplace(panel, *old);
@@ -220,17 +243,32 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     if (TakesOpenings(*old)) {
         top.emplace(panel, building, *old);
     }
-    const auto show = [&]() { // Another type brings its own sizes.
+    std::optional<SectionFields> section;
+    const auto oldForm = old->type == IfcElementType::Beam || old->type == IfcElementType::Column ? bim::FormOf(*old) : std::nullopt;
+    if (oldForm) {
+        section.emplace(panel);
+        section->Select(oldForm->section, oldForm->turn);
+    }
+    const auto show = [&]() { // Another type brings its own sizes, and so does a section.
         const bool isOther = type.IsChosen() && type.Id() != oldType;
         const bool isLayered = bim::HasLayers(old->type);
         panel.SetShown(material, !isOther);
+        std::vector<QWidget*> sizes;
         for (const char* field : {"width", isLayered ? "sizeZ" : "height", isLayered ? "sizeZ" : "sizeX", isLayered ? "sizeZ" : "sizeY"}) {
             if (auto* box = panel.findChild<ValueBox*>(QString::fromLatin1(field))) {
                 panel.SetShown(box, !isOther);
+                sizes.push_back(box);
             }
+        }
+        if (section) {
+            section->ShowFor(!isOther, sizes);
         }
     };
     QObject::connect(type.Box(), &QComboBox::currentIndexChanged, &panel, show);
+    if (section) {
+        QObject::connect(section->Box(), &QComboBox::currentIndexChanged, &panel, show);
+        show();
+    }
     panel.SetHint(Tr("%1, %2 m³").arg(Tr(bim::KindName(old->type))).arg(VolumeText(bim::PartAmounts(building).VolumeOf(*old))));
     std::string same;
     return Run(panel, building, same, [&](IfcDocument& made) {
@@ -247,8 +285,17 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
         if (swing) {
             swing->Apply(part);
         }
+        if (device) {
+            device->Apply(part);
+        }
+        if (warm && std::abs(warm->value() - bim::RoomTemperatureOf(*old, 20.0)) > 1e-6) {
+            part.properties[bim::kRoomTemperature] = QString::number(warm->value(), 'g', 6).toStdString();
+        }
         made.UpdateElement(part);
-        const auto done = top ? top->Apply(made, id) : Made::Success(id);
+        auto done = top ? top->Apply(made, id) : Made::Success(id);
+        if (section && section->IsChanged(*oldForm)) {
+            done = section->Apply(made, {id}, done);
+        }
         if (!done || (type.IsChosen() && type.Id() != oldType)) {
             return type.Apply(made, {id}, done);
         }
@@ -324,7 +371,7 @@ bool BuildingForms::AskMove(IfcDocument& building, const std::vector<std::string
     Prepare(panel);
     auto* way = panel.AddChoice(QStringLiteral("way"), Tr("What:"), {Tr("Move"), Tr("Turn")});
     WayFields by(panel, host_.view);
-    auto* joined = panel.AddCheck(QStringLiteral("joined"), Tr("Keep joined walls joined"), true);
+    auto* joined = panel.AddCheck(QStringLiteral("joined"), Tr("Keep joined parts joined"), true);
     auto* angle = panel.AddAngle(QStringLiteral("angle"), Tr("Angle, counterclockwise:"), 90.0, -360.0, 360.0);
     const auto show = [&]() {
         const bool turns = way->currentIndex() == 1;

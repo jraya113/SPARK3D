@@ -22,10 +22,15 @@
 #include <QProcess>
 #include <QSslSocket>
 #include <QTemporaryDir>
+#include <QLockFile>
 #include <QThread>
 
 #include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <future>
 #include <memory>
+#include <thread>
 
 using namespace spark3d::services::pdm;
 namespace fs = std::filesystem;
@@ -1034,6 +1039,73 @@ TEST_F(ServerTest, AFolderBelongsToOneVault) {
     VaultClient::About other = ed.about;
     other.id = "another";
     EXPECT_REFUSED(Workspace(ed.client, other, Root("Ed"), "PC"), "another vault");
+}
+
+TEST_F(ServerTest, TwoProgramsShareOneFolder) {
+    auto one = Join("Ed");
+    auto two = Join("Ed");
+    const fs::path first = ToPath(folder.filePath(QStringLiteral("first.txt")));
+    const fs::path second = ToPath(folder.filePath(QStringLiteral("second.txt")));
+    Write(first, "one");
+    Write(second, "two");
+    one.files->Add(one.files->PlanAdd({first}, {}), {}, false);
+    two.files->Add(two.files->PlanAdd({second}, {}), {}, false);
+    // Neither forgets what the other one did.
+    const fs::path copy = Root("Ed") / "first.txt";
+    EXPECT_TRUE(Workspace::Find(copy));
+    EXPECT_TRUE(Workspace::Find(Root("Ed") / "second.txt"));
+    EXPECT_EQ(one.State("second.txt"), LocalState::Current);
+    EXPECT_EQ(two.State("first.txt"), LocalState::Current);
+
+    const Id file = one.At("first.txt").id;
+    one.files->CheckOut({file});
+    Write(copy, "changed");
+    EXPECT_EQ(two.State("first.txt"), LocalState::Changed);
+    two.files->CheckIn({file}, "From the other program", false);
+    EXPECT_EQ(one.State("first.txt"), LocalState::Current);
+    EXPECT_FALSE(IsWritable(copy));
+    one.files->CheckOut({file});
+    EXPECT_EQ(two.State("first.txt"), LocalState::Current);
+    two.files->UndoCheckOut({file});
+    EXPECT_EQ(Contents(copy), "changed");
+}
+
+/// Windows replaces no file that is open elsewhere, as by a virus scanner that looks at the list for a moment.
+TEST_F(ServerTest, AListThatIsOpenElsewhereForAMomentCanBeSaved) {
+    auto ed = Join("Ed");
+    const fs::path source = ToPath(folder.filePath(QStringLiteral("part.txt")));
+    Write(source, "one");
+    ed.files->Add(ed.files->PlanAdd({source}, {}), {}, false);
+    const Id file = ed.At("part.txt").id;
+    std::ifstream open(Root("Ed") / ".spark3d-pdm.json");
+    ASSERT_TRUE(open.is_open());
+    auto closes = std::async(std::launch::async, [&open]() {
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        open.close();
+    });
+    ed.files->CheckOut({file});
+    closes.get();
+    EXPECT_TRUE(Workspace::Find(Root("Ed") / "part.txt")->checkedOut);
+}
+
+TEST_F(ServerTest, OnlyOneProgramAtATimeChangesTheFiles) {
+    auto ed = Join("Ed");
+    const fs::path source = ToPath(folder.filePath(QStringLiteral("part.txt")));
+    Write(source, "one");
+    ed.files->Add(ed.files->PlanAdd({source}, {}), {}, false);
+    const FileInfo file = ed.At("part.txt");
+    {
+        QLockFile other(QString::fromStdU16String((Root("Ed") / ".spark3d-pdm.lock").u16string()));
+        ASSERT_TRUE(other.tryLock(0));
+        EXPECT_REFUSED(ed.files->CheckOut({file.id}), "Another program is working");
+        EXPECT_TRUE(ed.At("part.txt").checkedOutBy.empty());
+        EXPECT_EQ(ed.files->StateOf(file), LocalState::Current); // Looking still works.
+        ed.client.CheckOut({file.id}, "PC of Ed");               // As the other program does in the middle of its work
+        EXPECT_EQ(ed.State("part.txt"), LocalState::Current);
+        EXPECT_FALSE(Workspace::Find(Root("Ed") / "part.txt")->checkedOut);
+    }
+    EXPECT_EQ(ed.State("part.txt"), LocalState::Current);
+    EXPECT_TRUE(Workspace::Find(Root("Ed") / "part.txt")->checkedOut);
 }
 
 TEST_F(ServerTest, LargeFilesArriveWhole) {

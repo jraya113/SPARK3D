@@ -36,6 +36,7 @@ struct ToneSettings {
     Tone tone = Tone::Natural;
     float exposure = 0.0F; // In stops: each one doubles the brightness
     bool smooth = true;    // Averages the grain away where that loses no detail
+    bool automatic = false; // Finds the brightness by itself, as the eye does. `exposure` is added to it
 
     friend bool operator==(const ToneSettings&, const ToneSettings&) = default;
 };

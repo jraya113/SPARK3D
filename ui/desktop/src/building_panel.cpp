@@ -3,6 +3,7 @@
 #include "building_forms.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/bim/building_edit.hpp"
+#include "spark3d/bim/part_details.hpp"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -45,7 +46,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent) {
     remove_ = add("buildingDelete", tr("Delete"), "delete");
     bar->addStretch();
     layout->addLayout(bar);
-    empty_ = new QLabel(tr("No building yet. New Building starts one, and Open Building reads IFC and DXF files."), this);
+    empty_ = new QLabel(tr("No building yet. New Building starts one, and Open Building reads IFC files and floor plans."), this);
     empty_->setObjectName(QStringLiteral("buildingEmpty"));
     empty_->setWordWrap(true);
     layout->addWidget(empty_);
@@ -83,6 +84,7 @@ void BuildingPanel::ShowLevels(const bim::IfcDocument& building) {
     }
     tree_->clear();
     parts_.clear();
+    details_.clear();
     levels_ = building.Levels();
     for (const auto& level : levels_) {
         auto* item = new QTreeWidgetItem(tree_, {QString::fromStdString(level.name)});
@@ -94,6 +96,45 @@ void BuildingPanel::ShowLevels(const bim::IfcDocument& building) {
     others->setExpanded(!closed.contains(QString()));
 }
 
+std::vector<BuildingPanel::Detail> BuildingPanel::DetailsOf(const bim::IfcDocument& building) {
+    std::unordered_map<std::string_view, const bim::IfcElement*> hosts;
+    for (const auto& part : building.Elements()) {
+        if (!bim::IsDetail(part)) {
+            hosts[part.globalId] = &part;
+        }
+    }
+    std::vector<Detail> out;
+    for (const auto& part : building.Elements()) {
+        if (const auto host = bim::IsDetail(part) ? hosts.find(part.hostGlobalId) : hosts.end(); host != hosts.end()) {
+            out.push_back({part.hostGlobalId, part.globalId, part.name, host->second->levelGlobalId});
+        }
+    }
+    return out;
+}
+
+void BuildingPanel::DropDetails() {
+    for (const auto& each : details_) {
+        if (const auto known = parts_.find(each.id); known != parts_.end()) {
+            delete known->second.item;
+            parts_.erase(known);
+        }
+    }
+    details_.clear();
+}
+
+void BuildingPanel::ShowDetails(std::vector<Detail> details) {
+    details_ = std::move(details);
+    for (const auto& each : details_) {
+        const auto host = parts_.find(each.host);
+        auto* above = host == parts_.end() ? nullptr : host->second.item;
+        auto& known = parts_[each.id];
+        if (above && !known.item) {
+            known = {new QTreeWidgetItem(above, {QString::fromStdString(each.name)}), 0, each.name};
+            known.item->setData(0, kId, QString::fromStdString(each.id));
+        }
+    }
+}
+
 void BuildingPanel::Show(const bim::IfcDocument* building, const std::set<std::string>& hiddenLevels) {
     const auto before = Current();
     const QSignalBlocker quiet(tree_);
@@ -102,6 +143,7 @@ void BuildingPanel::Show(const bim::IfcDocument* building, const std::set<std::s
     if (!building) {
         tree_->clear();
         parts_.clear();
+        details_.clear();
         levels_.clear();
         Select({});
         return;
@@ -113,6 +155,14 @@ void BuildingPanel::Show(const bim::IfcDocument* building, const std::set<std::s
     for (std::size_t i = 0; i < levels_.size(); ++i) {
         rows[levels_[i].globalId] = static_cast<int>(i);
         tree_->topLevelItem(static_cast<int>(i))->setCheckState(0, hiddenLevels.contains(levels_[i].globalId) ? Qt::Unchecked : Qt::Checked);
+    }
+    const auto details = DetailsOf(*building);
+    if (details != details_) {
+        DropDetails(); // Before their hosts go, which would take them along.
+    }
+    std::unordered_set<std::string_view> below;
+    for (const auto& each : details) {
+        below.insert(each.id);
     }
     // Only the parts that changed get another row. A large building has thousands of them.
     std::unordered_set<std::string_view> there;
@@ -129,6 +179,9 @@ void BuildingPanel::Show(const bim::IfcDocument* building, const std::set<std::s
     }
     std::vector<int> next(levels_.size() + 1, 0);
     for (const auto& part : building->Elements()) {
+        if (below.contains(part.globalId)) {
+            continue;
+        }
         const auto level = rows.find(part.levelGlobalId);
         const int row = level == rows.end() ? static_cast<int>(levels_.size()) : level->second;
         const int place = next[static_cast<std::size_t>(row)]++;
@@ -146,6 +199,9 @@ void BuildingPanel::Show(const bim::IfcDocument* building, const std::set<std::s
             known.name = part.name;
             known.item->setText(0, QString::fromStdString(part.name));
         }
+    }
+    if (details_.empty()) {
+        ShowDetails(details); // Else they are still right.
     }
     tree_->topLevelItem(static_cast<int>(levels_.size()))->setHidden(next.back() == 0);
     Select(before);

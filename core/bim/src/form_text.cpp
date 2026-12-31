@@ -1,6 +1,7 @@
 #include "spark3d/bim/part_form.hpp"
 
 #include "spark3d/bim/plain_text.hpp"
+#include "spark3d/bim/steel_sections.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -62,6 +63,41 @@ std::optional<std::vector<Vec3>> PointsFrom(const std::string& text) {
 
 } // namespace
 
+std::map<std::string, std::string> TextOf(const SteelSection& section) {
+    if (section.IsEmpty()) {
+        return {};
+    }
+    std::string edges;
+    for (const auto& loop : section.edges) {
+        edges += edges.empty() ? "" : ";";
+        for (const auto& p : loop) {
+            edges += " " + NumberText(std::round(p.x * 1e6) / 1e6) + " " + NumberText(std::round(p.y * 1e6) / 1e6);
+        }
+    }
+    return {{"Profile", section.name}, {"Section", edges.substr(1)}};
+}
+
+SteelSection SectionFrom(const std::map<std::string, std::string>& texts) {
+    const auto name = texts.find("Profile");
+    const auto edges = texts.find("Section");
+    if (name == texts.end() || edges == texts.end()) {
+        return {};
+    }
+    SteelSection section{name->second, {}};
+    std::istringstream in(edges->second);
+    for (std::string text; std::getline(in, text, ';');) {
+        const auto values = NumbersFrom(text);
+        if (!values || values->size() % 2 != 0) {
+            return {};
+        }
+        auto& loop = section.edges.emplace_back();
+        for (std::size_t i = 0; i < values->size(); i += 2) {
+            loop.push_back({(*values)[i], (*values)[i + 1], 0.0});
+        }
+    }
+    return ProblemOf(section).empty() ? section : SteelSection{};
+}
+
 std::map<std::string, std::string> TextOf(const PartForm& form) {
     std::map<std::string, std::string> out{{"Height", NumberText(form.height)}};
     for (const auto& [key, value] : {std::pair{"Frame", form.frame}, std::pair{"Across", form.across}, std::pair{"Up", form.up}, std::pair{"Steps", static_cast<double>(form.steps)}}) {
@@ -72,6 +108,15 @@ std::map<std::string, std::string> TextOf(const PartForm& form) {
     for (const double slope : form.slopes) {
         auto& text = out["Slopes"];
         text += (text.empty() ? "" : " ") + NumberText(slope);
+    }
+    if (!form.section.IsEmpty()) {
+        out.merge(TextOf(form.section));
+        if (form.turn != 0.0) {
+            out["Turn"] = NumberText(form.turn);
+        }
+    }
+    if (form.isRound) {
+        out["Round"] = "1";
     }
     if (!form.line.empty()) {
         out["Line"] = PointsText(form.line);
@@ -98,6 +143,9 @@ std::optional<PartForm> FormFrom(const std::map<std::string, std::string>& texts
     form.frame = std::max(0.0, number("Frame"));
     form.across = std::max(0.0, number("Across"));
     form.up = std::max(0.0, number("Up"));
+    form.section = SectionFrom(texts);
+    form.turn = form.section.IsEmpty() ? 0.0 : number("Turn");
+    form.isRound = number("Round") != 0.0;
     form.steps = static_cast<int>(std::clamp(number("Steps"), 0.0, 200.0));
     if (form.height <= 0.0) {
         return std::nullopt;

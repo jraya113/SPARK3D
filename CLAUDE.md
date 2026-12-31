@@ -111,7 +111,7 @@ When refactoring existing code:
 | `/core/package` | ZIP container of SPARK3D files with one or several documents (`FILE_FORMAT.md`), addresses of documents inside a file (`documents.hpp`), revisions, safe saving, safe whole numbers from JSON (`json_numbers.hpp`), elements of XML texts (`xml_reader.hpp`) | Headless; zero Qt and OCCT headers |
 | `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/kernel` | Open CASCADE (OCCT) adapter & B-Rep modeling operations | Headless; zero Qt headers |
-| `/core/bim` | Buildings (BIM): the model, the lines and outlines that parts are made from (`part_form.hpp`; `UpdateShapes` after each change), IFC2x3/IFC4/IFC4.3 reading and IFC4 writing, editing, collisions, schedules, checks, and sheets | Headless; zero Qt, zero third-party libraries except nlohmann_json |
+| `/core/bim` | Buildings (BIM): the model, the lines and outlines that parts are made from (`part_form.hpp`; `UpdateShapes` after each change), joining the changes of several people (`shared_building.hpp`), IFC2x3/IFC4/IFC4.3 reading and IFC4 writing, editing, collisions, schedules, checks, and sheets | Headless; zero Qt, zero third-party libraries except nlohmann_json |
 | `/core/bim_engines` | Connects buildings with DXF/DWG plans, PDF sheets, OCCT, libslvs, and CalculiX; the program `spark3d-bim` for the command line | Headless; zero Qt headers |
 | `/core/machining` | Milling and flat cutting: toolpaths, nesting, G-code programs, and the simulator that reads each program back | Headless; zero Qt and OCCT headers |
 | `/core/meshedit` | Mesh booleans, hollowing, smoothing, repair, and sections | Headless; zero Qt and OCCT headers |
@@ -144,7 +144,8 @@ When refactoring existing code:
 | `/ui/icons` | Original SVG command icons and light/dark themes | Qt 6 Gui/Svg only; shared by desktop and tablet |
 | `/ui/help` | User manual, icon help pop-ups, and About window | Qt 6 UI library; shared by desktop and tablet |
 | `/ui/vault` | Spark Vault browser QML/C++ UI | Qt 6 UI library; depends on `services/pdm` |
-| `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks | Qt 6 desktop UI layer; zero direct OCCT headers |
+| `/ui/vault_app` | Spark Vault as a program of its own for Windows, Linux and Android; opens files in SPARK3D or Instructor (`programs.cpp`) | Qt 6 UI; uses `spark3d::ui_vault_windows`, never `spark3d::ui_desktop` |
+| `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks. Two libraries of its files are shared with `/ui/vault_app`: `spark3d_ui_widgets` (theme, ribbon parts, lists, files) and `spark3d_ui_vault_windows` (`pdm_*`) | Qt 6 desktop UI layer; zero direct OCCT headers; the two shared libraries never use the rest of it |
 | `/ui/tablet` | Shapr3D-style minimalist touch/stylus QML interface | Qt 6 tablet UI layer; never depends on `/ui/desktop` |
 | `/ui/phone` | Viewer for models, assemblies, and drawings on phones/foldables | Reuses `/ui/tablet` & `/ui/sheets`; never `/ui/desktop` |
 | `/ui/shell` | Shared Qt 6 host with live Desktop <-> Tablet switch & command registry; command search words (`command_matching.cpp`) and what each workspace and level shows (`ribbon_presets.cpp`) | Qt 6 host shell; those two files stay Qt-free |
@@ -159,7 +160,7 @@ When refactoring existing code:
 | `/services/pdm` | Spark Vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
 | `/addon-kit` | What people need to write an add-on that is a program of its own: the messages (`README.md`), a C++ and a Python part, and a sample of each. SPARK3D starts the program in `AddonProcess` and answers it in `AddonHost` (`ui/desktop`) | Nothing but the standard libraries of C++ and Python; MIT license, so no code from other parts of SPARK3D |
 | `/designs` | Starter aircraft/drone designs with authors and licenses | Unchanged design files and `design.json` only |
-| `/android`, `/ios` | Mobile platform manifests, icons, and packaging glue | Platform wrappers only; no business logic |
+| `/android`, `/ios` | Mobile platform manifests, icons, and packaging glue; `/android/vault` holds what differs for Spark Vault | Platform wrappers only; no business logic |
 | `/packaging` | Windows & Linux installers and app icons | Built by `scripts/make_installer.py`; tools pinned |
 | `/external` | Git submodules ONLY for small unaltered libs not in vcpkg (`libslvs`, `simavr`) | No raw vendored dumps |
 | `/tests` | GoogleTest headless geometry, mesh, solver, and UI regression tests | Automated regression suite |

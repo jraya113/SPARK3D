@@ -2,6 +2,7 @@
 
 #include "spark3d/bim/ifc_document.hpp"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,9 +24,16 @@ void SetLayers(IfcFamilyType& type, std::vector<TypeLayer> layers);
 /// How well the layers keep the heat, in m2 K/W, without the air on both sides. 0 when a material is not in the library of
 /// materials or has no value there.
 [[nodiscard]] double HeatResistanceOf(const std::vector<TypeLayer>& layers);
+/// W/(m K) from the library of materials. Plain words such as "Masonry" or "Insulation" count as a usual material of that kind.
+[[nodiscard]] std::optional<double> ConductivityOf(const std::string& material);
 
 /// What is wrong with the type, or nothing
 [[nodiscard]] std::string ProblemOf(const IfcFamilyType& type);
+
+/// Gives beams or columns this steel section, turned around their line by `turn` degrees, and the plain type for it, such as
+/// "Beam IPE 200, Steel S235". Beams keep their upper side and columns their middle. An empty section makes them rectangles
+/// again. Fails for other parts, and then nothing has changed.
+Result<bool> GiveSection(IfcDocument& building, const std::vector<std::string>& ids, const SteelSection& section, double turn);
 
 [[nodiscard]] std::string NewTypeId(const IfcDocument& building);
 [[nodiscard]] int PartsOfType(const IfcDocument& building, std::string_view typeId);
