@@ -66,6 +66,38 @@ protected:
         return solid.value;
     }
 
+    /// A corner that some program put `off` beside the edge from `a` to `b`, inside the flat face with
+    /// this normal. A triangle as narrow as that remains between the corner and the edge.
+    static Triangles WithCornerBeside(Triangles mesh, const kernel::Vec3& a, const kernel::Vec3& b, const kernel::Vec3& inward,
+                                      double off) {
+        const auto isAt = [&mesh](std::uint32_t p, const kernel::Vec3& place) {
+            const auto& q = mesh.points[p];
+            return std::hypot(q.x - place.x, q.y - place.y, q.z - place.z) < 1.0e-3;
+        };
+        const auto besideAt = [&](double t) {
+            return kernel::Vec3{a.x + t * (b.x - a.x) + off * inward.x, a.y + t * (b.y - a.y) + off * inward.y,
+                                a.z + t * (b.z - a.z) + off * inward.z};
+        };
+        for (std::size_t t = 0; t < mesh.corners.size(); ++t) {
+            for (std::size_t s = 0; s < 3; ++s) {
+                const auto i = mesh.corners[t][s];
+                const auto j = mesh.corners[t][(s + 1) % 3];
+                const auto k = mesh.corners[t][(s + 2) % 3];
+                if (!isAt(i, a) || !isAt(j, b)) {
+                    continue;
+                }
+                const auto p = static_cast<std::uint32_t>(mesh.points.size());
+                mesh.points.push_back(besideAt(0.12));
+                mesh.corners[t] = {i, p, k};
+                mesh.corners.push_back({p, j, k});
+                mesh.corners.push_back({i, j, p});
+                return mesh;
+            }
+        }
+        ADD_FAILURE() << "no triangle has this side";
+        return mesh;
+    }
+
     static Kinds KindsOf(const Shape& shape) {
         Kinds kinds;
         for (const auto& face : KernelAdapter::EnumerateFaces(shape)) {
@@ -78,6 +110,36 @@ protected:
 
     std::filesystem::path file;
 };
+
+// Some programs write such corners into their files. They tilted the wall by a millionth and divided
+// its edge, so that Find Features no longer saw a pocket.
+TEST_F(MeshRoundTest, ACornerJustBesideAnEdgeChangesNothing) {
+    const auto box = KernelAdapter::MakeBox(72.0, 52.0, 28.0, {90.0, 100.0, 2.0});
+    ASSERT_TRUE(box.ok) << box.error;
+    std::vector<int> corner;
+    for (const auto& edge : KernelAdapter::EnumerateEdges(box.value)) {
+        if (edge.midpoint.x > 161.0 && edge.midpoint.y > 151.0) {
+            corner.push_back(edge.index);
+        }
+    }
+    const auto rounded = KernelAdapter::FilletEdges(box.value, corner, 4.0);
+    ASSERT_TRUE(rounded.ok) << rounded.error;
+    for (const Shape& shape : {box.value, rounded.value}) {
+        // Seen from below, the outline of the bottom runs against the direction of X here.
+        const Triangles mesh = WithCornerBeside(MeshOf(shape), {162.0, 100.0, 2.0}, {90.0, 100.0, 2.0}, {0.0, 1.0, 0.0}, 0.0003);
+        const auto solid = kernel::SolidFromMesh(mesh);
+        ASSERT_TRUE(solid.ok) << solid.error;
+        EXPECT_TRUE(KernelAdapter::Validate(solid.value).isValid);
+        EXPECT_EQ(KindsOf(solid.value), KindsOf(shape));
+        EXPECT_EQ(KernelAdapter::EnumerateEdges(solid.value).size(), KernelAdapter::EnumerateEdges(shape).size());
+        for (const auto& face : KernelAdapter::EnumerateFaces(solid.value)) {
+            if (face.surfaceType == FaceSurfaceType::Plane) {
+                const double most = std::max({std::abs(face.normal.x), std::abs(face.normal.y), std::abs(face.normal.z)});
+                EXPECT_LT(std::abs(face.normal.x) + std::abs(face.normal.y) + std::abs(face.normal.z) - most, 1.0e-8) << "a wall leans";
+            }
+        }
+    }
+}
 
 TEST_F(MeshRoundTest, SimpleRoundBodies) {
     ExpectSameFaces(KernelAdapter::MakeCylinder(10, 30).value);

@@ -385,7 +385,7 @@ private:
         for (const auto& p : points) {
             const gp_Vec part(points.front(), p);
             const double along = part.Dot(whole) / length;
-            if (part.Crossed(whole).Magnitude() > mesh_.tolerance * length || along < before) {
+            if (part.Crossed(whole).Magnitude() > mesh_.Flatness() * length || along < before) {
                 return false;
             }
             before = along;
