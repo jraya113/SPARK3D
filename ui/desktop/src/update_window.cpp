@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -31,7 +32,13 @@ constexpr int kPermille = 1000;
 
 /// Setups stay where only SPARK3D looks. Folders to unpack go where people look for downloads.
 QString FolderFor(Kind kind) {
-    const bool isInstalled = kind == Kind::WindowsSetup || kind == Kind::LinuxPackage;
+    if (kind == Kind::AppImage) { // Beside the old file, when that is possible
+        const QFileInfo folder(QFileInfo(qEnvironmentVariable("APPIMAGE")).absolutePath());
+        if (folder.isWritable()) {
+            return folder.filePath();
+        }
+    }
+    const bool isInstalled = kind == Kind::WindowsSetup || IsSystemPackage(kind);
     return isInstalled ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/updates")
                        : QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
 }
@@ -190,8 +197,13 @@ void UpdateWindow::Get() {
         if (kind_ == Kind::WindowsSetup) {
             Say(checked + QLatin1Char(' ') + tr("SPARK3D closes, is replaced, and opens your documents again. This takes a minute or two."),
                 tr("Install and Restart"));
-        } else if (kind_ == Kind::LinuxPackage) {
+        } else if (IsSystemPackage(kind_)) {
             Say(checked + QLatin1Char(' ') + tr("Your system asks for your password before it installs it."), tr("Install"));
+        } else if (kind_ == Kind::AppImage) {
+            QFile file(download_->file);
+            file.setPermissions(file.permissions() | QFileDevice::ExeOwner);
+            Say(checked + QLatin1Char(' ') + tr("Close this window of SPARK3D and start %1 in its place. Then you can delete the old file.").arg(QFileInfo(file).fileName()),
+                tr("Show in Folder"));
         } else {
             Say(checked + QLatin1Char(' ') + tr("Unpack %1, and use the new folder in place of the old one.").arg(QFileInfo(download_->file).fileName()),
                 tr("Show in Folder"));
@@ -202,7 +214,7 @@ void UpdateWindow::Get() {
 void UpdateWindow::Install() {
     if (kind_ == Kind::WindowsSetup) {
         static_cast<void>(controller_.Replace(*download_, release_->version)); // When it works, this window is closed.
-    } else if (kind_ == Kind::LinuxPackage) {
+    } else if (IsSystemPackage(kind_)) {
         InstallPackage();
     } else {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(download_->file).absolutePath()));
@@ -216,8 +228,13 @@ void UpdateWindow::InstallPackage() {
         return;
     }
     const QString pkexec = QStandardPaths::findExecutable(QStringLiteral("pkexec"));
-    const QString apt = QStandardPaths::findExecutable(QStringLiteral("apt-get"));
-    if (pkexec.isEmpty() || apt.isEmpty()) {
+    QStringList command;
+    for (QStringList next : InstallCommands(kind_, download_->file)) {
+        if (const QString program = QStandardPaths::findExecutable(next.takeFirst()); command.isEmpty() && !program.isEmpty()) {
+            command = QStringList{program} + next;
+        }
+    }
+    if (pkexec.isEmpty() || command.isEmpty()) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(download_->file).absolutePath()));
         Say(tr("This system has no window that asks for the password. Install the file %1 yourself.").arg(QFileInfo(download_->file).fileName()), {});
         return;
@@ -235,7 +252,7 @@ void UpdateWindow::InstallPackage() {
         const QString last = QString::fromLocal8Bit(installing_->readAll()).trimmed().section(QLatin1Char('\n'), -1);
         Say(code == kPkexecRefused ? tr("Nothing was installed.") : tr("The system did not install it: %1").arg(last), tr("Install"));
     });
-    installing_->start(pkexec, {apt, QStringLiteral("install"), QStringLiteral("--yes"), download_->file});
+    installing_->start(pkexec, command);
 }
 
 } // namespace spark3d::ui::desktop

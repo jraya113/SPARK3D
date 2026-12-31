@@ -32,7 +32,10 @@ struct Release {
 /// How this copy of SPARK3D came onto the computer, which says what can replace it
 enum class Kind { WindowsSetup,
                   WindowsFolder,
-                  LinuxPackage,
+                  DebPackage,  // Debian and Ubuntu
+                  RpmPackage,  // Fedora, openSUSE and Red Hat
+                  ArchPackage, // Arch and its relatives
+                  AppImage,    // One file that nobody installs
                   LinuxFolder,
                   Other };
 

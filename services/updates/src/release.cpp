@@ -55,8 +55,14 @@ std::string PackageName(Kind kind, std::string_view tag) {
         return start + "-windows-x64-setup.exe";
     case Kind::WindowsFolder:
         return start + "-windows-x64.zip";
-    case Kind::LinuxPackage:
+    case Kind::DebPackage:
         return start + "-linux-x64.deb";
+    case Kind::RpmPackage:
+        return start + "-linux-x64.rpm";
+    case Kind::ArchPackage:
+        return start + "-linux-x64.pkg.tar.zst";
+    case Kind::AppImage:
+        return start + "-linux-x64.AppImage";
     case Kind::LinuxFolder:
         return start + "-linux-x64.tar.gz";
     case Kind::Other:
