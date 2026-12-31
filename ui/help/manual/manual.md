@@ -7294,6 +7294,8 @@ Shows the PDF, DXF and STEP files that were made when a file was released.
 
 A drawing gives a PDF file with all its sheets and a DXF file for each sheet. A part or an assembly gives a STEP file. A file with several parts and drawings in it gives files of each of them. The names end with the revision, such as `Bracket Rev A.step`, and the title block shows it too, unless the drawing has a revision of its own.
 
+The files show the parts in the versions that belong to the release, not older copies that an assembly keeps. When a part is missing, or a constraint no longer works with its new shape, no file is made and this window says why. Correct the assembly, and release a new revision.
+
 - **Open** shows a file in the program that your computer uses for it.
 - **Save As** saves one file, and **Save All** saves all files of the newest release to a folder.
 - **Make Again** makes the files of the newest release once more, also for a file that was released before the vault did this.

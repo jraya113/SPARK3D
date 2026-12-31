@@ -1,5 +1,7 @@
 #include "read_model.hpp"
 
+#include "spark3d/document/component.hpp"
+
 #ifdef SPARK3D_HAS_SKETCH
 #include "spark3d/sketch/sketch_editor.hpp"
 #include "spark3d/sketch/space_solver.hpp"
@@ -7,8 +9,10 @@
 
 namespace spark3d::ui::desktop {
 
-kernel::Result<document::DocumentState> ReadModel(const std::filesystem::path& file, document::DocumentSession& session) {
-    auto state = document::LoadDocument(file);
+kernel::Result<document::DocumentState> ReadModel(const std::filesystem::path& file, document::DocumentSession& session,
+                                                   const std::filesystem::path& released) {
+    auto library = released.empty() ? document::ComponentLibrary() : document::ComponentLibrary::OnlyFrom(released);
+    auto state = document::LoadDocument(file, &library);
     if (!state) {
         return state;
     }
@@ -17,6 +21,9 @@ kernel::Result<document::DocumentState> ReadModel(const std::filesystem::path& f
 #endif
     if (const auto loaded = session.LoadState(state.value); !loaded.ok) {
         return kernel::Result<document::DocumentState>::Failure(loaded.error);
+    }
+    if (const auto fault = library.IsStrict() ? document::FirstFault(session.ListFeatures()) : std::string(); !fault.empty()) {
+        return kernel::Result<document::DocumentState>::Failure(fault);
     }
     return state;
 }

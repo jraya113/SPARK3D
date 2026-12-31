@@ -113,6 +113,13 @@ struct ComponentPart {
 /// Reads the files that an assembly uses, each one once until it changes on the disk. Copies share what was read.
 class ComponentLibrary {
 public:
+    /// Takes parts only from the files in this folder, such as those of a release: never from the copies that assemblies keep,
+    /// which can be older, and never from another place. A part that uses one that does not work cannot be used either.
+    [[nodiscard]] static ComponentLibrary OnlyFrom(const std::filesystem::path& folder);
+    [[nodiscard]] bool IsStrict() const { return store_->only.has_value(); }
+    /// False for a file outside of the folder of `OnlyFrom`
+    [[nodiscard]] bool Takes(const std::filesystem::path& file) const;
+
     /// Never null. A part that cannot be used has no shape and says why.
     /// `configuration` is as in FeatureNode::componentConfiguration.
     /// With `copy`, that file is read in its place.
@@ -149,9 +156,13 @@ private:
     struct Store {
         std::map<Key, Entry> entries;
         std::vector<std::string> loading; // From the outer assembly to the file being read
+        std::optional<std::filesystem::path> only{}; // See OnlyFrom
     };
     std::shared_ptr<Store> store_ = std::make_shared<Store>();
 };
+
+/// Why a feature of an open document does not work, for example because its part is missing. Empty when all of them do.
+[[nodiscard]] std::string FirstFault(std::span<const FeatureNode> features);
 
 /// The way a file name is written in FeatureNode::componentFile: absolute, UTF-8, with "/".
 [[nodiscard]] std::string ComponentFileName(const std::filesystem::path& path);

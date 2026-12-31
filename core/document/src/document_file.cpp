@@ -1219,6 +1219,9 @@ kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::pa
     }
     FindPointClouds(state.value.records, path);
     for (auto& f : state.value.features) {
+        if (library.IsStrict()) {
+            f.componentCopy.clear();
+        }
         if (!f.componentFile.empty()) {
             f.component = f.type == FeatureType::Component && !generators::IsLibraryKey(f.componentFile) ? library.StandIn(f)
                                                                                                          : library.Load(f);
