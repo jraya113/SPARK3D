@@ -39,6 +39,11 @@ add_library(spark3d_kernel STATIC
     src/shell_bodies.cpp
     src/shell_bodies.hpp
     src/time_limit.hpp
+    src/weld_beads.cpp
+    src/weld_seam.cpp
+    src/weld_seam.hpp
+    src/weld_sweep.cpp
+    src/weld_sweep.hpp
     src/wall_check.cpp
     src/wall_check.hpp
     src/kernel_surfaces.cpp
