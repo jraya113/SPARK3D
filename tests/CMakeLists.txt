@@ -83,6 +83,9 @@ add_executable(spark3d_core_tests
     weld_groove_tests.cpp
     weld_other_tests.cpp
     weld_feature_tests.cpp
+    weld_symbol_tests.cpp
+    weld_base_tests.cpp
+    weld_document_fixture.hpp
     weld_test_shapes.hpp
     weld_tests.cpp
 )
@@ -613,6 +616,7 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_step_annotation_tests
         step_annotation_tests.cpp
+        weld_file_tests.cpp
     )
     target_link_libraries(spark3d_step_annotation_tests
         PRIVATE
@@ -1029,6 +1033,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_feature_tests.cpp
         desktop_part_command_tests.cpp
         desktop_print_feature_tests.cpp
+        desktop_weld_tests.cpp
         desktop_frame_tests.cpp
         desktop_calculator_tests.cpp
         desktop_generator_tests.cpp

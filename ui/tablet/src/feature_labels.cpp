@@ -105,6 +105,7 @@ const std::map<std::string, const char*>& Switches() {
         {param::kThroat, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Size is the throat")},
         {param::kAllAround, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "All around")},
         {param::kStaggered, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Staggered")},
+        {param::kSymbol, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Weld symbol")},
         {param::kCutsParts, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Cuts the groove")},
         {param::kFlanges, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Flanges")},
         {param::kTees, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Tees")},

@@ -11,7 +11,10 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QCheckBox>
 #include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QSignalBlocker>
 
 #include <algorithm>
@@ -68,18 +71,30 @@ QString WeldCommands::LineOf(const document::FeatureNode& weld) const {
     return Tr("%1: %2 and %3").arg(how, workspace_.NameOfPart(weld.targetBodyId), workspace_.NameOfPart(weld.toolBodyId));
 }
 
-void WeldCommands::Add(const std::vector<document::FeatureNode>& welds) {
+void WeldCommands::Add(const std::vector<mbd::ProposedWeld>& welds, std::set<int> keptSymbols) {
     // One after the other, so that a weld that fails does not take the others with it.
     const auto next = workspace_.session_.Copy();
     std::size_t made = 0;
     QStringList problems;
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    for (const auto& weld : welds) {
+    std::vector<int> symbols;
+    for (const auto& [weld, symbol] : welds) {
         const auto added = next->AddFeature(weld);
         if (added.ok) {
             ++made;
+            if (symbol != 0) {
+                symbols.push_back(symbol);
+            }
         } else {
+            keptSymbols.insert(symbol);
             problems << LineOf(weld) + QStringLiteral(". ") + QString::fromStdString(added.error);
+        }
+    }
+    std::erase_if(symbols, [&](int symbol) { return keptSymbols.contains(symbol); });
+    if (const auto set = mbd::Parse(next->Record(mbd::kAnnotationsRecord)); set && !symbols.empty()) {
+        // The solid welds have symbols of their own.
+        if (const auto stored = next->SetRecord(mbd::kAnnotationsRecord, mbd::Serialize(mbd::WithoutSymbols(set.value, symbols))); !stored.ok) {
+            problems << QString::fromStdString(stored.error);
         }
     }
     QApplication::restoreOverrideCursor();
@@ -89,6 +104,29 @@ void WeldCommands::Add(const std::vector<document::FeatureNode>& welds) {
     if (!problems.empty()) {
         workspace_.Refuse(Tr("Could not make these welds:") + QLatin1Char('\n') + problems.join(QLatin1Char('\n')));
     }
+}
+
+std::optional<std::vector<std::string>> WeldCommands::BodiesToExport() {
+    const auto& session = workspace_.session_;
+    std::vector<std::string> others;
+    const auto bodies = session.ListBodies();
+    for (const auto& body : bodies) {
+        if (!document::WeldOf(session, body.id)) {
+            others.push_back(body.id);
+        }
+    }
+    if (others.empty() || others.size() == bodies.size()) {
+        return std::vector<std::string>{};
+    }
+    QMessageBox question(QMessageBox::Question, Tr("Export"), Tr("This model has solid welds. Put them into the file?"), QMessageBox::Cancel, &workspace_);
+    question.setObjectName(QStringLiteral("weldsInFile"));
+    const auto* with = question.addButton(Tr("With welds"), QMessageBox::AcceptRole);
+    const auto* without = question.addButton(Tr("Without welds"), QMessageBox::ActionRole);
+    question.exec();
+    if (question.clickedButton() == without) {
+        return others;
+    }
+    return question.clickedButton() == with ? std::optional(std::vector<std::string>{}) : std::nullopt;
 }
 
 void WeldCommands::WeldAll() {
@@ -115,10 +153,11 @@ void WeldCommands::WeldAll() {
     auto* share = panel.AddRatio(QStringLiteral("legShare"), Tr("Fillet leg by thickness:"), document::WeldRule{}.legShare, 0.1, 2.0);
     auto* text = panel.AddText(QStringLiteral("text"), Tr("Filler:"), {});
     text->setPlaceholderText(Tr("Such as ER70S-6"));
+    auto* symbols = panel.AddCheck(QStringLiteral("symbols"), Tr("Show a weld symbol for each"), false);
     auto* list = panel.AddList(QStringLiteral("welds"), Tr("Welds:"), false);
     auto* note = panel.AddNote(QStringLiteral("facts"));
 
-    std::vector<document::FeatureNode> welds;
+    std::vector<mbd::ProposedWeld> welds;
     struct Asked {
         int where = -1;
         double gap = 0.0;
@@ -135,13 +174,13 @@ void WeldCommands::WeldAll() {
         rule.mostGap = now.gap;
         rule.legShare = now.share;
         QApplication::setOverrideCursor(Qt::WaitCursor);
-        auto found = document::ProposeWelds(session, now.where == 1 ? chosen : all, rule);
+        auto found = mbd::ProposeSolidWelds(session, now.where == 1 ? chosen : all, rule);
         QApplication::restoreOverrideCursor();
         welds = std::move(found.value);
         const QSignalBlocker quiet(list);
         list->clear();
-        for (const auto& weld : welds) {
-            auto* item = new QListWidgetItem(LineOf(weld), list);
+        for (const auto& [weld, symbol] : welds) {
+            auto* item = new QListWidgetItem(symbol != 0 ? Tr("%1 (from its symbol)").arg(LineOf(weld)) : LineOf(weld), list);
             item->setCheckState(Qt::Checked);
         }
         note->setText(!found.ok       ? QString::fromStdString(found.error)
@@ -153,15 +192,23 @@ void WeldCommands::WeldAll() {
     if (!panel.Run()) {
         return;
     }
-    std::vector<document::FeatureNode> kept;
+    std::vector<mbd::ProposedWeld> kept;
+    std::set<int> keptSymbols; // They still stand for a place that gets no solid weld.
     for (int i = 0; i < list->count(); ++i) {
-        if (list->item(i)->checkState() == Qt::Checked) {
-            kept.push_back(welds.at(static_cast<std::size_t>(i)));
-            kept.back().text = text->text().trimmed().toStdString();
+        const auto& proposed = welds.at(static_cast<std::size_t>(i));
+        if (list->item(i)->checkState() != Qt::Checked) {
+            keptSymbols.insert(proposed.symbol);
+        } else {
+            kept.push_back(proposed);
+            auto& [weld, symbol] = kept.back();
+            weld.parameters[document::param::kSymbol] = symbols->isChecked() || symbol != 0 ? 1.0 : 0.0;
+            if (const QString filler = text->text().trimmed(); !filler.isEmpty()) {
+                weld.text = filler.toStdString();
+            }
         }
     }
     if (!kept.empty()) {
-        Add(kept);
+        Add(kept, std::move(keptSymbols));
     }
 }
 

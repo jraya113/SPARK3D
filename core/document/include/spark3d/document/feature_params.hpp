@@ -394,6 +394,7 @@ inline constexpr char kStaggered[] = "staggered";
 inline constexpr char kRootGap[] = "rootGap";
 inline constexpr char kRootFace[] = "rootFace";
 inline constexpr char kRootRadius[] = "rootRadius";
+inline constexpr char kSymbol[] = "symbol"; // 0 hides the weld symbol until the user moves or shows it
 inline constexpr char kCutsParts[] = "cutsParts"; // 0 leaves the parts as they are
 
 inline constexpr char kClearAbove[] = "clearAbove"; // 1 takes away what the body has over a Rest

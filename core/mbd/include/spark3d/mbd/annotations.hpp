@@ -52,6 +52,8 @@ struct Annotation {
     Vec3 offset{};             // From the tip to the text or sign
     bool hidden = false;
     std::variant<Size, drawing::Sign, Note> content;
+    std::string weld{}; // The ID of the Weld feature that this is the symbol of. See weld_symbols.hpp
+    std::optional<drawing::ModelWeld> solid{}; // What that weld comes to. Not saved
 };
 
 /// All annotations of a document. The document keeps them as the record kAnnotationsRecord.
@@ -104,7 +106,7 @@ void Place(Annotation& annotation, const PartFeatures& part, const Sight& sight,
 [[nodiscard]] std::string GeneralNote(const AnnotationSet& set, double unit);
 
 /// What to draw. A size that is lost becomes a note with a question mark. Leaves out hidden ones
-/// unless `withHidden`.
+/// unless `withHidden`, but a hidden weld stays as one that is only listed.
 [[nodiscard]] std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const PartFeatures& part, bool withHidden = false);
 /// What an annotation says, on one line for a list.
 [[nodiscard]] std::string Describe(const Annotation& annotation, const PartFeatures& part,

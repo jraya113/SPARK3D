@@ -21,6 +21,7 @@
 #include "screen_select.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/mbd/annotations.hpp"
+#include "spark3d/mbd/weld_symbols.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
 
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -2722,9 +2723,15 @@ void PrepareForDisplay(std::vector<BodyGeometry>& bodies) {
 }
 
 std::vector<drawing::ModelAnnotation> CaptureAnnotations(const document::ICommandSession& session) {
-    const auto set = mbd::Parse(session.Record(mbd::kAnnotationsRecord));
-    auto out = !set || !set.value.shown || set.value.items.empty() ? std::vector<drawing::ModelAnnotation>{}
-                                                                   : mbd::Shown(set.value, mbd::PartFeatures(session));
+    const auto features = session.ListFeatures();
+    const bool hasWelds = std::any_of(features.begin(), features.end(), [](const auto& f) { return f.type == document::FeatureType::Weld; });
+    std::vector<drawing::ModelAnnotation> out;
+    if (hasWelds || !session.Record(mbd::kAnnotationsRecord).empty()) {
+        const mbd::PartFeatures part(session);
+        if (const auto set = mbd::AnnotationsOf(session, part); set && set.value.shown) {
+            out = mbd::Shown(set.value, part);
+        }
+    }
     const auto sizes = mbd::SketchSizes(session);
     out.insert(out.end(), sizes.begin(), sizes.end());
     return out;

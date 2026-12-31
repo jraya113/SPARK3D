@@ -473,6 +473,7 @@ bool IsSwitch(std::string_view parameter) {
         param::kStaggered,
         param::kStaysOn,
         param::kSurface,
+        param::kSymbol,
         param::kSymmetric,
         param::kTangent,
         param::kTaperThread,

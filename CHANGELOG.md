@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Solid welds**: Weld on the Assemble tab makes real welds between two parts: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The bill of materials adds up the weld metal by filler.
+- **Weld All Joints**: Finds every place where parts meet and proposes a weld for each. It also turns the weld symbols of a model into solid welds, at all of their places.
 - **KiCad in SPARK3D**: KiCad 10 comes with SPARK3D for Windows and Linux, with its libraries of symbols, footprints and 3D models. New Circuit on the Electronics tab starts a schematic and a board, Edit Circuit opens the ones of a device, and KiCad Tools has the footprint editor, Gerber viewer, image converter, calculator and drawing sheet editor. SPARK3D says when a board was saved in KiCad. It makes the downloads larger: the Windows setup by about 0.6 GB, the Linux ones by about 0.5 GB.
 - **Check for Updates**: SPARK3D looks once a day whether there is a new version, shows what is new, and opens its download page. You choose between stable and review versions, or turn it off. It sends nothing about you or your computer.
 - **Add-ons that come with SPARK3D**: Switch them on in the Add-On Manager. They make cabinets and whole kitchens, Gridfinity bins and baseplates, building bricks and models of them, guards, openings and wheels for fans, and base, end and fin plates for steel frames. In an assembly, every piece becomes a part of its own.

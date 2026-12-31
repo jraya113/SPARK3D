@@ -76,6 +76,7 @@ void FeatureForm::Weld() {
     panel_.FoldRareInputs({"leg2", "rootRadius", "corner", "mostGap", "count"});
     auto* text = panel_.AddText(QStringLiteral("text"), Tr("Filler:"), QString::fromStdString(start_.text));
     text->setPlaceholderText(Tr("Such as ER70S-6"));
+    Check(param::kSymbol, "symbol", Tr("Show the weld symbol"), true);
     auto* note = panel_.AddNote(QStringLiteral("facts"));
 
     const std::vector<Row> rows{

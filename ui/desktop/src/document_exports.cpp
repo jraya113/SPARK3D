@@ -4,6 +4,7 @@
 #include "spark3d/document/copy_names.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/mbd/step_annotations.hpp"
+#include "spark3d/mbd/weld_symbols.hpp"
 #include "text_outlines.hpp"
 
 #include <algorithm>
@@ -73,7 +74,8 @@ io::AssemblyDocument AnnotatedAssemblyOf(const document::ICommandSession& sessio
     if (!bodies.empty()) {
         return assembly; // The annotations are about the whole model.
     }
-    const auto set = mbd::Parse(session.Record(mbd::kAnnotationsRecord));
+    const mbd::PartFeatures part(session);
+    const auto set = mbd::AnnotationsOf(session, part);
     if (!set || (set.value.items.empty() && set.value.general == mbd::GeneralTolerance::None)) {
         return assembly;
     }
@@ -88,7 +90,7 @@ io::AssemblyDocument AnnotatedAssemblyOf(const document::ICommandSession& sessio
         }
         return out;
     };
-    mbd::AddToFile(set.value, mbd::PartFeatures(session), lines, assembly);
+    mbd::AddToFile(set.value, part, lines, assembly);
     return assembly;
 }
 

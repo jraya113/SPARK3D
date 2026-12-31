@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/assembly/clearance.hpp"
 #include "spark3d/document/command_session.hpp"
 
 #include <optional>
@@ -33,6 +34,10 @@ struct WeldFacts {
 
 /// For a feature of the document or one that is not in it yet.
 [[nodiscard]] kernel::Result<WeldFacts> DescribeWeld(const ICommandSession& session, const FeatureNode& weld);
+
+/// Takes the pairs of welds out that run into each other, as at the end of two beads that meet in a corner. Returns how
+/// many. Welds that lie on top of each other stay.
+int LeaveOutMeetingWelds(assembly::ClearanceReport& report, const ICommandSession& session);
 
 /// How Weld All Joints chooses its welds.
 struct WeldRule {

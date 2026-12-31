@@ -1,11 +1,15 @@
 #include "spark3d/document/welds.hpp"
 
 #include "feature_support.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/kernel/weld_joints.hpp"
 #include "weld_features.hpp"
 
+#include <map>
 #include <algorithm>
 #include <cmath>
+#include <list>
+#include <mutex>
 
 namespace spark3d::document {
 
@@ -82,6 +86,102 @@ FeatureNode WeldFor(const Pair& pair, const WeldJoint& joint, const WeldRule& ru
     return f;
 }
 
+kernel::Result<WeldFacts> WorkOut(const ICommandSession& session, const FeatureNode& weld) {
+    using Out = kernel::Result<WeldFacts>;
+    WeldFacts facts;
+    facts.featureId = weld.id;
+    facts.kind = static_cast<WeldKind>(GetInt(weld, param::kKind, 0));
+    facts.filler = weld.text;
+    const auto sketch = session.GetFeature(weld.referenceFeatureId);
+    // In the document, spots and seams have taken their place out of the parts already.
+    if (!weld.id.empty() && !TakesFiller(facts.kind)) {
+        const auto body = session.GetBodyShape(weld.outputBodyId);
+        if (!body) {
+            return Out::Failure(body.error);
+        }
+        facts.volume = Volume(body.value);
+        facts.pieces = SolidCount(body.value);
+        if (facts.kind == WeldKind::Seam && sketch && sketch->sketch) {
+            for (const auto& line : ProfileOf(*sketch->sketch)) {
+                facts.length += std::hypot(line.points.back().u - line.points.front().u, line.points.back().v - line.points.front().v);
+            }
+        }
+        return Out::Success(std::move(facts));
+    }
+    const auto first = FacesNow(session, weld.targetBodyId, weld.targetFaceIds);
+    if (!first) {
+        return Out::Failure(first.error);
+    }
+    WeldFaces second;
+    if (!weld.toolBodyId.empty()) {
+        const auto found = FacesNow(session, weld.toolBodyId, weld.toolFaceId.empty() ? std::vector<std::string>() : std::vector{weld.toolFaceId});
+        if (!found) {
+            return Out::Failure(found.error);
+        }
+        second = found.value;
+    }
+    const auto made = MakeWeld(weld, first.value, second, sketch ? &*sketch : nullptr);
+    if (!made) {
+        return Out::Failure(made.error);
+    }
+    const auto& bead = made.value.bead;
+    // A groove that this weld has cut is there when one looks again, and so are the changes of later steps.
+    const auto body = weld.id.empty() ? kernel::Result<Shape>::Success(bead.shape) : session.GetBodyShape(weld.outputBodyId);
+    const Shape& shape = body ? body.value : bead.shape;
+    facts.length = bead.length;
+    facts.gap = bead.gap;
+    facts.isClosed = bead.isClosed;
+    facts.standsOver = bead.standsOver;
+    facts.middle = bead.middle;
+    facts.thickness = made.value.thickness;
+    facts.wasPrepared = made.value.wasPrepared;
+    facts.volume = Volume(shape);
+    facts.pieces = SolidCount(shape);
+    return Out::Success(std::move(facts));
+}
+
+/// The facts of welds whose parts have not changed since. Symbols and lists ask for them after each change of the document.
+class KnownWelds {
+public:
+    kernel::Result<WeldFacts> Of(const ICommandSession& session, const FeatureNode& weld) {
+        Entry wanted{weld, {}, kernel::Result<WeldFacts>::Failure("")};
+        for (const auto& id : {weld.targetBodyId, weld.toolBodyId, weld.outputBodyId}) {
+            auto shape = id.empty() ? kernel::Result<Shape>::Failure("") : session.GetBodyShape(id);
+            wanted.shapes.push_back(shape ? std::move(shape.value) : Shape());
+        }
+        {
+            const std::lock_guard lock(guard_);
+            const auto found = std::find_if(entries_.begin(), entries_.end(), [&](const Entry& e) { return e.IsFor(wanted); });
+            if (found != entries_.end()) {
+                return found->facts;
+            }
+        }
+        wanted.facts = WorkOut(session, weld);
+        const std::lock_guard lock(guard_);
+        entries_.push_front(wanted);
+        if (entries_.size() > kMost) {
+            entries_.pop_back();
+        }
+        return wanted.facts;
+    }
+
+private:
+    static constexpr std::size_t kMost = 500;
+    struct Entry {
+        FeatureNode weld;
+        std::vector<Shape> shapes; // Kept, so that no other shape gets their place in memory
+        kernel::Result<WeldFacts> facts;
+
+        [[nodiscard]] bool IsFor(const Entry& other) const {
+            return weld == other.weld && std::equal(shapes.begin(), shapes.end(), other.shapes.begin(), other.shapes.end(), [](const Shape& a, const Shape& b) {
+                       return a.IsNull() ? b.IsNull() : !b.IsNull() && kernel::OcctShape(a).IsSame(kernel::OcctShape(b));
+                   });
+        }
+    };
+    std::mutex guard_;
+    std::list<Entry> entries_;
+};
+
 bool IsGroove(const FeatureNode& weld) {
     const int kind = GetInt(weld, param::kKind, 0);
     return kind >= static_cast<int>(WeldKind::Square) && kind <= static_cast<int>(WeldKind::J);
@@ -148,57 +248,28 @@ std::optional<FeatureNode> WeldOf(const ICommandSession& session, std::string_vi
 }
 
 kernel::Result<WeldFacts> DescribeWeld(const ICommandSession& session, const FeatureNode& weld) {
-    using Out = kernel::Result<WeldFacts>;
-    WeldFacts facts;
-    facts.featureId = weld.id;
-    facts.kind = static_cast<WeldKind>(GetInt(weld, param::kKind, 0));
-    facts.filler = weld.text;
-    const auto sketch = session.GetFeature(weld.referenceFeatureId);
-    // In the document, spots and seams have taken their place out of the parts already.
-    if (!weld.id.empty() && !TakesFiller(facts.kind)) {
-        const auto body = session.GetBodyShape(weld.outputBodyId);
-        if (!body) {
-            return Out::Failure(body.error);
+    if (weld.id.empty()) {
+        return WorkOut(session, weld);
+    }
+    static KnownWelds known;
+    return known.Of(session, weld);
+}
+
+int LeaveOutMeetingWelds(assembly::ClearanceReport& report, const ICommandSession& session) {
+    constexpr double kMostShare = 0.2; // Of the smaller weld
+    std::map<std::string, double> volumes;
+    for (const auto& f : session.ListFeatures()) {
+        const auto volume = f.type == FeatureType::Weld ? session.GetBodyVolume(f.outputBodyId) : kernel::Result<double>::Failure("");
+        if (volume) {
+            volumes[f.outputBodyId] = volume.value;
         }
-        facts.volume = Volume(body.value);
-        facts.pieces = SolidCount(body.value);
-        if (facts.kind == WeldKind::Seam && sketch && sketch->sketch) {
-            for (const auto& line : ProfileOf(*sketch->sketch)) {
-                facts.length += std::hypot(line.points.back().u - line.points.front().u, line.points.back().v - line.points.front().v);
-            }
-        }
-        return Out::Success(std::move(facts));
     }
-    const auto first = FacesNow(session, weld.targetBodyId, weld.targetFaceIds);
-    if (!first) {
-        return Out::Failure(first.error);
-    }
-    WeldFaces second;
-    if (!weld.toolBodyId.empty()) {
-        const auto found = FacesNow(session, weld.toolBodyId, weld.toolFaceId.empty() ? std::vector<std::string>() : std::vector{weld.toolFaceId});
-        if (!found) {
-            return Out::Failure(found.error);
-        }
-        second = found.value;
-    }
-    const auto made = MakeWeld(weld, first.value, second, sketch ? &*sketch : nullptr);
-    if (!made) {
-        return Out::Failure(made.error);
-    }
-    const auto& bead = made.value.bead;
-    // A groove that this weld has cut is there when one looks again, and so are the changes of later steps.
-    const auto body = weld.id.empty() ? kernel::Result<Shape>::Success(bead.shape) : session.GetBodyShape(weld.outputBodyId);
-    const Shape& shape = body ? body.value : bead.shape;
-    facts.length = bead.length;
-    facts.gap = bead.gap;
-    facts.isClosed = bead.isClosed;
-    facts.standsOver = bead.standsOver;
-    facts.middle = bead.middle;
-    facts.thickness = made.value.thickness;
-    facts.wasPrepared = made.value.wasPrepared;
-    facts.volume = Volume(shape);
-    facts.pieces = SolidCount(shape);
-    return Out::Success(std::move(facts));
+    return static_cast<int>(std::erase_if(report.pairs, [&](const assembly::PairCheck& pair) {
+        const auto a = volumes.find(pair.a);
+        const auto b = volumes.find(pair.b);
+        return a != volumes.end() && b != volumes.end() && pair.state == assembly::PairState::Overlap && pair.volume > 0.0 &&
+               pair.volume < kMostShare * std::min(a->second, b->second);
+    }));
 }
 
 kernel::Result<std::vector<FeatureNode>> ProposeWelds(const ICommandSession& session, const std::vector<std::string>& bodyIds, const WeldRule& rule) {

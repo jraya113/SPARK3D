@@ -3469,7 +3469,7 @@ To show the annotations on a drawing, check **Annotations of the model** in [Bas
 
 - Hidden annotations are in the file as well.
 - A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
-- Weld beads are not in the file.
+- Beads that come from a weld symbol alone are not in the file. [Solid welds](#weldButton) are parts of their own and can be in it.
 - A size without a number gets the one of the model. A note without a face stands where the file puts it.
 - SPARK3D leaves out what it cannot find the face or the words of, and sizes that do not fit the model. It says how many annotations that were.
 - When a part of a file stands in several places, only the first one gets the annotations.
@@ -3522,7 +3522,7 @@ Pick **both faces of the joint** to get the weld itself. The faces must form an 
 - **Length:** leave it empty to weld the whole joint. `30` is one piece in the middle, `30-60` a piece of 30 every 60, and `3x30 (60)` three pieces with gaps of 60.
 - **Other side** is the back of the same wall. **All around** welds every wall of the part that meets the larger face.
 
-Fillets appear as solid beads in the 3D view and in the views of a drawing. They are not part of the bodies, so they do not change the weight or the export of the model. Grooves have a length, and a weight for square, V and bevel grooves with a depth, but no bead. At corners, beads end square.
+Fillets appear as beads in the 3D view and in the views of a drawing. They are only a picture: they do not change the weight or the export of the model, and they end square at corners. Grooves have a length, and a weight for square, V and bevel grooves with a depth, but no bead. For welds that are really there, with grooves, clean corners, weight and strength, use [Weld](#weldButton). [Weld All Joints](#weldAllButton) turns the weld symbols of a model into such welds.
 
 See it done step by step: [Weld Symbol - fillet welds on a frame](#example-023).
 
@@ -4049,7 +4049,7 @@ While the parts are apart, you can select their faces, but not their edges.
 
 Checks all visible parts against each other. Lists the ones that overlap, and those that are closer than the smallest gap.
 
-Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on. The thread of a screw from the [Content Center](#fastenerButton) in its nut or tapped hole is not an overlap, and the panel only counts such screws. The document keeps the gap and the accepted pairs.
+Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on. The thread of a screw from the [Content Center](#fastenerButton) in its nut or tapped hole is not an overlap, and the panel only counts such screws. The document keeps the gap and the accepted pairs. [Welds](#weldButton) that run into each other in a corner are no overlap either.
 
 See it done step by step: [Interference - find overlaps and tight gaps](#example-009).
 
@@ -4058,6 +4058,53 @@ See it done step by step: [Interference - find overlaps and tight gaps](#example
 Takes parts out of a large assembly to make it faster, or loads them again. The bill of materials still counts them.
 
 Uncheck the parts that you don't need now. What holds on to them rests until they are back. To open a large file without waiting for all of its parts, choose **File > Open Partly**. A plain **Open** always loads everything.
+
+#### Weld {#weldButton asm.weld icon=weld}
+
+Joins two parts with a solid weld that has a weight, goes into files and can carry loads in a study.
+
+Select a face of the first part beside the weld, then the face of the second part beside it. The panel shows the length and the volume of the weld. The weld is a row and a body of its own in the browser, and it follows the parts when they change.
+
+**Weld** says which kind it is:
+
+| Kind | Where it goes |
+| --- | --- |
+| Fillet | Into the inside corner between two parts |
+| Square, V, bevel, U and J groove | Between the edges of two plates or pipes, or where a plate stands on another part. A bevel and a J slope only the first part |
+| Flare V, flare bevel | Between two round parts, or a round part and a flat one |
+| Plug or slot | Into a hole of the first part, down to the second one |
+| Spot, seam | Through two sheets, at the points or along the straight lines of a sketch. They melt the parts and need no filler |
+| Back or backing | On the back of a joint |
+| Surfacing | As a layer on a face |
+| Edge | On the edges of two sheets that lie on each other |
+
+- **Leg** is the size of a fillet along the parts. Check **The size is the throat (a)** when your drawing gives the thickness from the root to the face instead.
+- **Outward curve** makes the weld round to the outside, and a negative value makes it hollow.
+- **Angle of the groove**, **Root gap**, **Root face** and **Depth** are those of the groove. SPARK3D cuts the groove into both parts. Uncheck **Cut the groove into the parts** when they must stay as they are. A groove that is there already is filled.
+- **All around** goes around the whole part. **On both sides** also welds the back of the wall.
+- **Length of a piece** makes a weld in pieces. **From middle to middle** is their distance, and **Staggered** shifts those on the other side by half of it.
+- **At corners**, a fillet is mitered or rounded.
+- **Largest gap** is how far apart the parts may be. The weld fills the gap. Further apart, there is no weld.
+- **Filler** is the wire or electrode, such as `ER70S-6`. The bill of materials adds up the weld metal of each filler in one line, and does not list the welds as parts to buy.
+- **Show the weld symbol** writes the [weld symbol](#modelWeldButton) on the model. It always says what the weld is. Drag it to another place, or double-click it to change the weld.
+
+A cut groove also changes the drawings and the weight of the parts, so draw the parts after the welds. Placed parts keep their own files as they are. When you export the whole model, SPARK3D asks whether the welds go into the file.
+
+The welds are smooth, without ripples. Heat, warping and cracks are not calculated.
+
+#### Weld All Joints {#weldAllButton asm.weld_all icon=weld-all}
+
+Finds all places where parts meet, and welds them in one go.
+
+1. Select the parts, or nothing for all of them, and click **Weld All Joints**.
+2. The list shows a weld for each joint: a fillet in an inside corner, and a groove where edges meet. Uncheck the ones that you don't want.
+3. Enter the filler if you like, and click **OK**. One Undo takes all of them back.
+
+**Fillet leg by thickness** sets the size of the fillets from the thinner part of each joint, from 3 to 12 mm. **Largest gap between the parts** says how far apart parts may be to count as a joint. Joints that have a weld already are left out.
+
+Weld symbols that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint come first, with their own size. A symbol for several places, such as TYP 4 PLACES, also welds the other joints of the same length. The solid welds then take the place of the symbol.
+
+The sizes are a start for the design, not a proof that the welds hold.
 
 #### Glue Joint {#glueJointButton asm.glue_joint icon=glue-joint}
 
@@ -6592,7 +6639,7 @@ See it done step by step: [Drawing - assembly with section, parts list and ballo
 
 Lists the welds of the model with their type, size, length, process and weight.
 
-It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. **QTY** is the number of places of each symbol. **LENGTH** is that of one weld, and the weights and the total count all places. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
+It lists the solid [welds](#weldButton), also those whose symbol is hidden, and the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. **QTY** is the number of places of each symbol. **LENGTH** is that of one weld, and the weights and the total count all places. The table follows the model. The weight of a solid weld is that of its body. The others use the density of the document's material, and leave out what stands proud of a groove.
 
 #### Cut List on a drawing {#cutTableButton icon=cut-list}
 

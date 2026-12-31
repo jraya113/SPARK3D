@@ -197,7 +197,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kLeg, param::kLeg2, param::kThroat, param::kBulge, param::kCorner, param::kMostGap,
                                   param::kAllAround, param::kBothSides, param::kPieceLength, param::kPitch, param::kCount, param::kStaggered,
                                   param::kDepth, param::kAngleDeg, param::kRootGap, param::kRootFace, param::kRootRadius, param::kCutsParts,
-                                  param::kWidth, param::kHeight, param::kThickness};
+                                  param::kWidth, param::kHeight, param::kThickness, param::kSymbol};
         return kNames;
     }
     case FeatureType::GlueJoint: {
