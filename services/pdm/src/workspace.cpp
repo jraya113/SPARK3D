@@ -1,7 +1,7 @@
 #include "spark3d/services/pdm/workspace.hpp"
 
-#include "content_hash.hpp"
 #include "part_counts.hpp"
+#include "workspace_files.hpp"
 
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
@@ -25,74 +25,13 @@ namespace spark3d::services::pdm {
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
+using namespace files;
 
 namespace {
 
 constexpr const char* kIndexFile = ".spark3d-pdm.json";
 constexpr const char* kLockFile = ".spark3d-pdm.lock";
 constexpr int kWaitForOthers = 5000; // Milliseconds
-
-std::string Utf8(const fs::path& path) {
-    const auto text = path.generic_u8string();
-    return {text.begin(), text.end()};
-}
-
-fs::path FromUtf8(const std::string& text) {
-    return fs::path(std::u8string(text.begin(), text.end()));
-}
-
-QString Name(const fs::path& path) {
-    return QString::fromStdU16String(path.u16string());
-}
-
-std::string KeyOf(const std::string& text) {
-    return QString::fromStdString(text).normalized(QString::NormalizationForm_C).toCaseFolded().toStdString();
-}
-
-std::string HashOf(const fs::path& path) {
-    const auto hash = TryHashOf(path);
-    if (!hash) {
-        QFile file(Name(path)); // Knows the reason
-        static_cast<void>(file.open(QIODevice::ReadOnly));
-        throw VaultError(Utf8(path) + " cannot be read. " + file.errorString().toStdString());
-    }
-    return *hash;
-}
-
-/// Read-only reminds every program, also those that know nothing of the vault.
-void SetWritable(const fs::path& path, bool writable) {
-    std::error_code failed;
-    fs::permissions(path, writable ? fs::perms::owner_write : fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write,
-                    writable ? fs::perm_options::add : fs::perm_options::remove, failed);
-}
-
-void Remove(const fs::path& path) {
-    std::error_code failed;
-    SetWritable(path, true); // Windows does not delete a read-only file.
-    fs::remove(path, failed);
-}
-
-/// Puts `from` in the place of `to`.
-void Replace(const fs::path& from, const fs::path& to) {
-    std::error_code failed;
-    if (fs::exists(to, failed)) {
-        SetWritable(to, true);
-    }
-    fs::rename(from, to, failed);
-    if (failed) {
-        const std::string reason = failed.message();
-        Remove(from);
-        throw VaultError(Utf8(to) + " cannot be replaced. Close other programs that use it. " + reason);
-    }
-}
-
-void MakeFolder(const fs::path& folder) {
-    std::error_code failed;
-    fs::create_directories(folder, failed);
-    if (!fs::is_directory(folder, failed)) {
-        throw VaultError("The folder " + Utf8(folder) + " could not be made.");
-    }
-}
 
 /// A text of the JSON object, or nothing.
 std::string TextIn(const json& object, const char* name) {
@@ -101,16 +40,6 @@ std::string TextIn(const json& object, const char* name) {
     }
     const auto found = object.find(name);
     return found != object.end() && found->is_string() ? found->get<std::string>() : std::string();
-}
-
-bool IsInside(const fs::path& path, const fs::path& folder) {
-    const fs::path relative = path.lexically_relative(folder);
-    return !relative.empty() && *relative.begin() != fs::path("..");
-}
-
-std::pair<std::int64_t, std::int64_t> StampOf(const fs::path& file) {
-    const QFileInfo info(Name(file));
-    return info.exists() ? std::pair<std::int64_t, std::int64_t>{info.lastModified().toMSecsSinceEpoch(), info.size()} : std::pair<std::int64_t, std::int64_t>{};
 }
 
 } // namespace

@@ -21,6 +21,8 @@ add_library(spark3d_pdm_client STATIC
     src/vault_types.cpp
     src/wire.hpp
     src/workspace.cpp
+    src/workspace_files.cpp
+    src/workspace_files.hpp
 )
 add_library(spark3d::pdm_client ALIAS spark3d_pdm_client)
 target_include_directories(spark3d_pdm_client PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
