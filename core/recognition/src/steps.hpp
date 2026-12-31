@@ -7,6 +7,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <optional>
@@ -78,6 +79,11 @@ public:
         : cancelled_(cancelled),
           end_(std::chrono::steady_clock::now() +
                std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(seconds))) {}
+    /// One that ends after a part of the time that is left.
+    [[nodiscard]] Deadline Share(double part) const {
+        const std::chrono::duration<double> left = end_ - std::chrono::steady_clock::now();
+        return Deadline(part * std::max(left.count(), 0.0), cancelled_);
+    }
     [[nodiscard]] bool Cancelled() const { return cancelled_ != nullptr && *cancelled_; }
     [[nodiscard]] bool Passed() const { return Cancelled() || std::chrono::steady_clock::now() > end_; }
 
@@ -90,6 +96,8 @@ private:
 // putting it back gives the same part. They return the steps in the order in which they came off,
 // or nothing. `slack` is how far measured surfaces may be off, in mm, or 0.
 [[nodiscard]] std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadline, double slack);
+/// The ones beside freely formed faces, which take much longer.
+[[nodiscard]] std::vector<Peeled> PeelBlendsAtFreeForms(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 [[nodiscard]] std::vector<Peeled> PeelHoles(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 [[nodiscard]] std::vector<Peeled> PeelPockets(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 

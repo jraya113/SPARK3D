@@ -301,6 +301,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Fixed
 - **Check of the files in a vault**: It reads every file again even when the clock of the computer was set back since the last check. Before, it could skip files and miss damage.
 - **Empty documents on tablets**: The grid shows at once after New Building, and in a new part after a building.
+- **Find Features on more parts**: Gears with rounded teeth are rebuilt with all their teeth. Pipe elbows give their bolt holes and knobs their pockets, where the search ran out of time before. All sizes of turned parts with bevels can be changed, and round outlines come back as arcs.
 - **Saving over the changes of another program**: SPARK3D asks before it saves a document whose file was changed since it was opened, for example by Spark Vault as a program of its own.
 - **Assemblies that you add to a vault**: They no longer say that their parts have changed right after the vault gave the parts their numbers. An assembly in a vault always uses its parts as they are in the vault, not older copies that it brought along, and so do its pictures, What Changed and the checks before a release.
 - **Edit Properties on a tablet**: Save stays visible above the keyboard.

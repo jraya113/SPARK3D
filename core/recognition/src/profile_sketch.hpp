@@ -8,6 +8,8 @@
 
 namespace spark3d::recognition {
 
+inline constexpr double kSameEnd = 1.0e-4; // Other programs leave gaps like this between the curves of an outline.
+
 /// Draws the outlines of flat faces and the marks for holes, and gives them dimensions from the
 /// origin of the sketch.
 class ProfileSketch {
@@ -29,6 +31,8 @@ private:
     int PointAt(const kernel::Vec2& at);
     int AddCurve(kernel::SketchCurveKind kind, std::vector<int> points, double radius = 0.0);
     int AddEdge(const TopoDS_Edge& edge);
+    /// Where an arc ends on its neighbor, that end can be a little off its circle. Moves the center to fit both ends.
+    void CenterArcs();
 
     kernel::Plane3 plane_;
     SizeRule rule_;

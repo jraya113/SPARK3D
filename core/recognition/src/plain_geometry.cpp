@@ -64,7 +64,7 @@ occ::handle<Geom_Surface> PlainSurfaceOf(const TopoDS_Face& face, const Bounds& 
 
 /// An edge with a line, circle or ellipse in place of a spline that has the same shape. It only
 /// has its curve in space, so that it fits on every surface.
-TopoDS_Edge PlainEdgeOf(const TopoDS_Edge& edge, bool& changed) {
+TopoDS_Edge PlainEdgeOf(const TopoDS_Edge& edge, bool& changed, double deviation = kDeviation) {
     double first = 0.0;
     double last = 0.0;
     occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
@@ -74,7 +74,7 @@ TopoDS_Edge PlainEdgeOf(const TopoDS_Edge& edge, bool& changed) {
     occ::handle<Geom_Curve> plain;
     double from = 0.0;
     double to = 0.0;
-    if (!plainAlready && Try(false, [&] { return convert.ConvertToAnalytical(kDeviation, plain, first, last, from, to); }) &&
+    if (!plainAlready && Try(false, [&] { return convert.ConvertToAnalytical(deviation, plain, first, last, from, to); }) &&
         !plain.IsNull() && to > from) {
         curve = plain;
         first = from;
@@ -154,6 +154,13 @@ TopoDS_Face PlainFaceOf(const TopoDS_Face& face, EdgeMap& edges, bool& changed) 
 }
 
 } // namespace
+
+TopoDS_Edge WithPlainCurve(const TopoDS_Edge& edge) {
+    constexpr double kSectionDeviation = 1.0e-5;
+    bool changed = false;
+    const TopoDS_Edge plain = Try(edge, [&] { return PlainEdgeOf(edge, changed, kSectionDeviation); });
+    return changed ? TopoDS::Edge(plain.Oriented(edge.Orientation())) : edge;
+}
 
 TopoDS_Shape WithPlainGeometry(const TopoDS_Shape& solid) {
     const TopoDS_Shape made = Try(TopoDS_Shape(), [&]() -> TopoDS_Shape {
