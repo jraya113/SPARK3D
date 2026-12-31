@@ -290,6 +290,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Find Features on more parts**: Gears with rounded teeth are rebuilt with all their teeth. Pipe elbows give their bolt holes and knobs their pockets, where the search ran out of time before. All sizes of turned parts with bevels can be changed, and round outlines come back as arcs.
 - **Saving over the changes of another program**: SPARK3D asks before it saves a document whose file was changed since it was opened, for example by Spark Vault as a program of its own.
 - **Small things in Spark Vault**: Open in SPARK3D uses a tab of the window that is open. Messages no longer move the list, so a click hits the row that you aimed at. On Android, the search filters while you type, a copy that may not be changed says so and names Save As, and on a phone Back from a file returns to Spark Vault.
 - **Flicking a list on a tablet**: After a quick flick, a list glides on the way that your finger went, and a list pulled past its end springs back there. Sometimes it jumped to its other end or stayed past its end.
