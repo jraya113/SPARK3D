@@ -72,9 +72,7 @@ using namespace services::pdm;
 namespace {
 
 constexpr int kLookEvery = 20'000; // Milliseconds
-constexpr Id kCheckedOutView = -1;
-constexpr Id kDeletedView = -2;
-constexpr int kIdRole = Qt::UserRole + 1;
+constexpr int kIdRole = PdmFolders::kIdRole;
 constexpr int kRest = 350; // Milliseconds that the pointer stays on a file before its preview comes
 constexpr std::int64_t kMostForPreview = 100 * 1024 * 1024; // Bytes, of a file and all its parts
 
@@ -371,7 +369,7 @@ void PdmPage::Build() {
             return;
         }
         const Id id = item->data(0, kIdRole).toLongLong();
-        view_ = id == kCheckedOutView ? View::CheckedOut : id == kDeletedView ? View::Deleted : id <= PdmFinder::kFound ? View::Found : View::Folder;
+        view_ = id == PdmFolders::kCheckedOut ? View::CheckedOut : id == PdmFolders::kDeleted ? View::Deleted : id <= PdmFinder::kFound ? View::Found : View::Folder;
         if (view_ == View::Found) {
             finder_->Choose(id);
         }
@@ -704,7 +702,7 @@ void PdmPage::Disconnect(const QString& reason) {
     tasks_->Clear();
     timer_->stop();
     root_.clear();
-    folders_.clear();
+    folders_.Clear();
     rows_.clear();
     ++listing_;
     ++asked_;
@@ -905,50 +903,13 @@ void PdmPage::Show(const Listing& listing) {
         tasks_->Look();
     }
     change_ = listing.change;
-    folders_ = listing.folders;
-    if (folder_ != 0 && std::ranges::none_of(folders_, [this](const auto& other) { return other.id == folder_; })) {
+    folders_.Set(listing.folders);
+    if (!folders_.Has(folder_)) {
         folder_ = 0; // Someone deleted it.
         ReloadSoon();
     }
-    {
-        const QSignalBlocker quiet(tree_);
-        std::set<Id> closed;
-        for (QTreeWidgetItemIterator it(tree_); *it; ++it) {
-            if (!(*it)->isExpanded()) {
-                closed.insert((*it)->data(0, kIdRole).toLongLong());
-            }
-        }
-        tree_->clear();
-        std::map<Id, QTreeWidgetItem*> items;
-        const auto add = [&](QTreeWidgetItem* parent, const QString& text, Id id) {
-            auto* item = parent ? new QTreeWidgetItem(parent, {text}) : new QTreeWidgetItem(tree_, {text});
-            item->setData(0, kIdRole, QVariant::fromValue(id));
-            items[id] = item;
-        };
-        add(nullptr, Q(vault_.name), 0);
-        // Parents can come after their folders.
-        for (bool more = true; more;) {
-            more = false;
-            for (const auto& folder : folders_) {
-                if (!items.contains(folder.id) && items.contains(folder.parent)) {
-                    add(items[folder.parent], Q(folder.name), folder.id);
-                    more = true;
-                }
-            }
-        }
-        add(nullptr, tr("Checked Out"), kCheckedOutView);
-        add(nullptr, tr("Deleted Files"), kDeletedView);
-        for (const auto& [line, text] : finder_->Lines()) {
-            add(nullptr, text, line);
-        }
-        items[0]->sortChildren(0, Qt::AscendingOrder);
-        for (const auto& [id, item] : items) {
-            item->setExpanded(!closed.contains(id) || item->childCount() == 0);
-        }
-        if (view_ != View::Search) {
-            tree_->setCurrentItem(items[view_ == View::CheckedOut ? kCheckedOutView : view_ == View::Deleted ? kDeletedView : view_ == View::Found ? finder_->Line() : folder_]);
-        }
-    }
+    const Id line = view_ == View::CheckedOut ? PdmFolders::kCheckedOut : view_ == View::Deleted ? PdmFolders::kDeleted : view_ == View::Found ? finder_->Line() : folder_;
+    folders_.Fill(*tree_, Q(vault_.name), finder_->Lines(), view_ == View::Search ? nullptr : &line);
 
     const auto selected = SelectedIds();
     {
@@ -1677,7 +1638,7 @@ void PdmPage::AddFiles(const std::vector<std::filesystem::path>& files, const QS
     using Plan = std::vector<Workspace::NewFile>;
     session_.Run<Plan>(
         tr("Looking for the parts"),
-        [files, folder = FolderPath(folder_).toStdString()](PdmSession::Access& access) { return access.files->PlanAdd(files, folder); },
+        [files, folder = folders_.Path(folder_).toStdString()](PdmSession::Access& access) { return access.files->PlanAdd(files, folder); },
         [this, document](const Plan& plan) {
             std::vector<PdmCheckInDialog::Row> rows;
             for (const auto& file : plan) {
@@ -1863,24 +1824,11 @@ void PdmPage::PickVersion(bool rollBack) {
         [this](const Problem& problem) { Fail(problem); });
 }
 
-QString PdmPage::FolderPath(Id folder) const {
-    QStringList path;
-    while (folder != 0) {
-        const auto found = std::ranges::find_if(folders_, [folder](const auto& other) { return other.id == folder; });
-        if (found == folders_.end()) {
-            break;
-        }
-        path.prepend(Q(found->name));
-        folder = found->parent;
-    }
-    return path.join(QLatin1Char('/'));
-}
-
 void PdmPage::Rename() {
     const auto selected = Selected();
     bool ok = false;
     if (selected.empty()) {
-        const QString old = FolderPath(folder_).section(QLatin1Char('/'), -1);
+        const QString old = folders_.Path(folder_).section(QLatin1Char('/'), -1);
         const QString name = QInputDialog::getText(this, tr("Rename Folder"), tr("New name"), QLineEdit::Normal, old, &ok).trimmed();
         if (ok && !name.isEmpty() && name != old) {
             Send(tr("Renaming"), [id = folder_, text = name.toStdString()](PdmSession::Access& access) { access.client->RenameFolder(id, text); },
@@ -1901,13 +1849,10 @@ void PdmPage::Move() {
     const auto file = Selected().front()->file;
     QStringList list{tr("(top of the vault)")};
     std::map<QString, Id> ids{{list.front(), 0}};
-    QStringList paths;
-    for (const auto& folder : folders_) {
-        paths << FolderPath(folder.id);
-        ids[paths.back()] = folder.id;
+    for (const auto& [folder, path] : folders_.Choices()) {
+        list << path;
+        ids[path] = folder;
     }
-    paths.sort(Qt::CaseInsensitive);
-    list += paths;
     bool ok = false;
     const QString target = QInputDialog::getItem(this, tr("Move File"), tr("Move %1 to the folder").arg(Q(file.name)), list, 0, false, &ok);
     if (ok) {
@@ -2010,7 +1955,7 @@ void PdmPage::GoTo(Id folder) {
 void PdmPage::Delete() {
     const auto ids = SelectedIds();
     if (ids.empty()) {
-        const QString path = FolderPath(folder_);
+        const QString path = folders_.Path(folder_);
         if (QMessageBox::question(this, tr("Delete Folder"), tr("Delete the empty folder %1?").arg(path)) == QMessageBox::Yes) {
             Send(tr("Deleting"), [id = folder_](PdmSession::Access& access) { access.client->DeleteFolder(id); }, tr("Deleted the folder %1.").arg(path));
         }
@@ -2088,12 +2033,10 @@ void PdmPage::ConnectFor(std::function<void()> then) {
 }
 
 bool PdmPage::SaveNew(QWidget* parent) {
-    std::vector<PdmNewFileDialog::Folder> folders;
-    for (const auto& folder : folders_) {
-        folders.push_back({folder.id, FolderPath(folder.id)});
+    std::vector<PdmNewFileDialog::Folder> folders{{0, QString()}};
+    for (const auto& [folder, path] : folders_.Choices()) {
+        folders.push_back({folder, path});
     }
-    std::ranges::sort(folders, [](const auto& a, const auto& b) { return a.path.compare(b.path, Qt::CaseInsensitive) < 0; });
-    folders.insert(folders.begin(), {0, QString()});
     const auto placeOf = [this](const QString& name, const QString& folder) {
         const QString file = host_.withEnding(name);
         if (folder.isEmpty()) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pdm_folders.hpp"
 #include "pdm_preview.hpp"
 #include "pdm_session.hpp"
 
@@ -178,7 +179,6 @@ private:
     // Commands
     [[nodiscard]] std::vector<const Row*> Selected() const;
     [[nodiscard]] std::vector<Id> SelectedIds() const;
-    [[nodiscard]] QString FolderPath(Id folder) const;
     [[nodiscard]] bool MayEdit() const { return connected_ && me_.role >= services::pdm::Role::Editor; }
     /// The open files that have unsaved changes, without those at these places in the vault.
     [[nodiscard]] std::set<std::filesystem::path> OpenChanges(const std::set<QString>& except = {}) const;
@@ -220,7 +220,7 @@ private:
 
     View view_ = View::Folder;
     Id folder_ = 0;
-    std::vector<services::pdm::FolderInfo> folders_;
+    PdmFolders folders_;
     std::vector<Row> rows_;
     std::optional<services::pdm::FileDetails> details_;
     Id change_ = 0;
