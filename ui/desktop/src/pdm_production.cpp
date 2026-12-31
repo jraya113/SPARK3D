@@ -36,11 +36,13 @@ constexpr const char* kUsualPattern = "P-#####";
 
 QString Q(const std::string& text) { return QString::fromStdString(text); }
 
+#ifndef Q_OS_ANDROID // Nothing is opened there.
 /// Others put these files into the vault, so only kinds that no computer runs are opened.
 bool IsHarmless(const QString& name) {
     static const QStringList kEndings{QStringLiteral("pdf"), QStringLiteral("dxf"), QStringLiteral("step")};
     return kEndings.contains(QFileInfo(name).suffix().toLower());
 }
+#endif
 
 } // namespace
 
