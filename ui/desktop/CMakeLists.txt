@@ -65,6 +65,11 @@ if(TARGET spark3d::mbd_step) # Models with their annotations, for STEP files
     target_sources(spark3d_ui_widgets PRIVATE src/document_exports.cpp src/document_exports.hpp)
     target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::io PRIVATE spark3d::mbd_step)
 endif()
+if(TARGET spark3d::recognition AND TARGET spark3d::io) # Shapes to compare
+    target_sources(spark3d_ui_widgets PRIVATE src/shape_file.cpp src/shape_file.hpp)
+    target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::recognition PRIVATE spark3d::io)
+    target_compile_definitions(spark3d_ui_widgets PUBLIC SPARK3D_HAS_SHAPE_FILES=1)
+endif()
 target_compile_features(spark3d_ui_widgets PUBLIC cxx_std_20)
 
 # The page and the windows of Spark Vault, for the tab in SPARK3D and for the program of its own (ui/vault_app).
