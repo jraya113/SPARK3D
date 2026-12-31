@@ -7397,6 +7397,12 @@ It has the same commands and works with the same vaults as the **Spark Vault** t
 
 **On a tablet:** a part that you checked out can be changed in SPARK3D and saved, and then checked in here. An assembly goes to SPARK3D as a copy with all its parts, to look at. To change it, use the vault [inside SPARK3D](#pdm-tablet). **On a phone,** you can find and look at files, but not change them. There is no Android app of Instructor yet.
 
+**Light or dark:** on a computer, open the **View** tab and click **Light** or **Dark**. SPARK3D on the same computer has the same colors after its next start. On a tablet, tap **More**, then **Dark Colors**. On a phone, tap the moon at the top right, and the sun to go back.
+
+#### Dark Colors {#vaultDarkButton icon=dark-theme}
+
+Shows Spark Vault in dark colors on a tablet or phone. Choose it again to go back to light colors. Spark Vault remembers the choice.
+
 #### Open in SPARK3D {#openInSpark3dButton icon=part}
 
 Gets the selected file with its parts from the vault and opens it in SPARK3D.

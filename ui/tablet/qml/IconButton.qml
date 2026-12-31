@@ -40,7 +40,7 @@ Rectangle {
         textFormat: Text.PlainText
         id: label
         text: button.text
-        color: button.strong ? "#ffffff" : button.active ? Theme.accent : Theme.ink
+        color: button.strong ? Theme.accentText : button.active ? Theme.accent : Theme.ink
         font.pixelSize: button.wide ? 14 : 10
         font.weight: button.strong || button.active ? Font.DemiBold : Font.Normal
         elide: button.elide

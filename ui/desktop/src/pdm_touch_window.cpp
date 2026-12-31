@@ -161,6 +161,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmStorageButton", tr("Storage"), C::Storage);
     item("pdmRefreshButton", tr("Refresh"), C::Refresh);
     more->setMenu(menu);
+    more_ = menu;
 
     bar->addStretch(1);
     if (hasDocument) {

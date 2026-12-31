@@ -1,5 +1,6 @@
 #include "vault_window.hpp"
 
+#include "colors.hpp"
 #include "file_dialogs.hpp"
 #include "pdm_commands.hpp"
 #include "ribbon_builder.hpp"
@@ -7,11 +8,8 @@
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
-#include "spark3d/ui/icons/icon_library.hpp"
-#include "theme.hpp"
 #include "vault_host.hpp"
 
-#include <QApplication>
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QDir>
@@ -36,8 +34,7 @@ using desktop::Settings;
 namespace {
 
 constexpr const char* kPlace = "vaultApp/window";
-constexpr const char* kDark = "darkTheme"; // The same as in SPARK3D
-constexpr int kErrorTime = 12000;          // Milliseconds
+constexpr int kErrorTime = 12000; // Milliseconds
 
 } // namespace
 
@@ -73,7 +70,7 @@ VaultWindow::VaultWindow(Starter start) : start_(std::move(start)) {
     connect(page_, &desktop::PdmPage::Message, statusBar(), [this](const QString& text) { statusBar()->showMessage(text); });
     connect(page_, &desktop::PdmPage::Refused, this, &VaultWindow::ShowError);
     help::HelpPopup::Install(this);
-    SetTheme(Settings().value(QLatin1String(kDark), false).toBool());
+    ApplyColors(*this, WantsDark());
     UpdateButtons();
     if (!restoreGeometry(Settings().value(QLatin1String(kPlace)).toByteArray())) {
         resize(1280, 800);
@@ -107,8 +104,8 @@ void VaultWindow::BuildRibbon() {
 QWidget* VaultWindow::MakeProgramTab() {
     const auto theme = [this](bool dark) {
         return [this, dark]() {
-            Settings().setValue(QLatin1String(kDark), dark);
-            SetTheme(dark);
+            RememberDark(dark);
+            ApplyColors(*this, dark);
         };
     };
     auto* colors = desktop::MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(false), {}},
@@ -138,14 +135,6 @@ void VaultWindow::ShowError(const QString& reason) {
     error_->setText(reason);
     error_->setVisible(!reason.isEmpty());
     errorTime_->start();
-}
-
-void VaultWindow::SetTheme(bool dark) {
-    desktop::SetCurrentTheme(dark);
-    icons::SetDesktopIconTheme(dark ? icons::IconTheme::DesktopDark : icons::IconTheme::DesktopLight);
-    QApplication::setPalette(desktop::PaletteOf(desktop::CurrentTheme()));
-    setStyleSheet(desktop::WorkspaceStyle(desktop::CurrentTheme()));
-    desktop::RefreshThemedIcons(this);
 }
 
 void VaultWindow::Open(const QString& file) {

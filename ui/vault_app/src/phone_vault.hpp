@@ -45,7 +45,12 @@ signals:
     /// The user is done with the vault. The app should go into the background.
     void Left();
 
+private slots:
+    void SetDark(bool dark);
+
 private:
+    void ShowColors(bool dark);
+
     vault::VaultViewer viewer_;
     QQuickWidget* view_ = nullptr;
 };

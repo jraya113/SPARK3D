@@ -6,7 +6,8 @@ import "qrc:/spark3d/ui/tablet/qml"
 Rectangle {
     id: page
     signal closed()
-    color: "#f4f6f9"
+    property alias corner: corner.sourceComponent // At the right end of the bar
+    color: Theme.page
 
     // What the back gesture does. False when the page itself should go.
     function goBack() {
@@ -32,7 +33,7 @@ Rectangle {
         inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
         background: Rectangle {
             radius: Theme.radius
-            color: "#ffffff"
+            color: Theme.field
             border.color: parent.activeFocus ? Theme.accent : Theme.line
         }
     }
@@ -63,7 +64,7 @@ Rectangle {
             objectName: "vaultTitle"
             anchors.left: back.right
             anchors.leftMargin: 8
-            anchors.right: out.visible ? out.left : parent.right
+            anchors.right: out.visible ? out.left : corner.left
             anchors.verticalCenter: parent.verticalCenter
             wrapMode: Text.NoWrap
             elide: Text.ElideRight
@@ -75,11 +76,16 @@ Rectangle {
             id: out
             objectName: "vaultSignOut"
             visible: vault.step === "files"
-            anchors.right: parent.right
+            anchors.right: corner.left
             anchors.verticalCenter: parent.verticalCenter
             wide: true
             text: qsTr("Sign Out")
             onClicked: vault.drive ? vault.signOutOfGoogle() : vault.leave()
+        }
+        Loader {
+            id: corner
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
         }
     }
 
@@ -94,7 +100,7 @@ Rectangle {
             objectName: "vaultError"
             visible: vault.error.length > 0
             text: vault.error
-            color: "#b3261e"
+            color: Theme.problem
             bottomPadding: 8
         }
         Rectangle {
@@ -168,7 +174,7 @@ Rectangle {
                 width: parent.width
                 height: 52
                 wide: true
-                color: "#ffffff"
+                color: Theme.field
                 border.color: Theme.line
                 usable: !vault.busy
                 text: vault.hasClient ? qsTr("Change the Google Client File") : qsTr("Choose the Google Client File")
@@ -248,7 +254,7 @@ Rectangle {
             width: parent.width
             height: 84
             radius: Theme.radius
-            color: "#ffffff"
+            color: Theme.field
             border.color: Theme.line
             Words {
                 objectName: "vaultCode"
@@ -290,7 +296,7 @@ Rectangle {
                 width: parent.width
                 height: 52
                 wide: true
-                color: "#ffffff"
+                color: Theme.field
                 border.color: Theme.line
                 usable: !vault.busy
                 text: modelData
@@ -314,7 +320,7 @@ Rectangle {
             Words {
                 font.pixelSize: 19
                 font.weight: Font.DemiBold
-                color: vault.changedServer ? "#b3261e" : Theme.ink
+                color: vault.changedServer ? Theme.problem : Theme.ink
                 text: vault.changedServer ? qsTr("This is not the server that you used before.") : qsTr("Is this the right server?")
             }
             Words {
@@ -326,7 +332,7 @@ Rectangle {
                 width: parent.width
                 height: fingerprintLabel.height + 24
                 radius: Theme.radius
-                color: "#ffffff"
+                color: Theme.field
                 border.color: Theme.line
                 Words {
                     id: fingerprintLabel
@@ -354,7 +360,7 @@ Rectangle {
                     width: (parent.width - 10) / 2
                     height: 52
                     wide: true
-                    color: "#ffffff"
+                    color: Theme.field
                     border.color: Theme.line
                     text: qsTr("Cancel")
                     onClicked: vault.leave()
@@ -412,7 +418,7 @@ Rectangle {
                 height: 64
                 radius: Theme.radius
                 opacity: modelData.canOpen ? 1.0 : 0.5
-                color: area.pressed ? Theme.pressed : "#ffffff"
+                color: area.pressed ? Theme.pressed : Theme.field
                 border.color: Theme.line
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.name

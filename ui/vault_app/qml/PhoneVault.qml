@@ -6,7 +6,12 @@ import "qrc:/spark3d/ui/vault/qml"
 Item {
     id: root
     property string message: ""
+    property bool dark: false
+    readonly property color behind: Theme.page
     signal finished()
+    signal darkWanted(bool on)
+
+    Binding { target: Theme; property: "dark"; value: root.dark }
 
     function goBack() {
         if (message.length > 0) {
@@ -21,6 +26,14 @@ Item {
         objectName: "vaultPage"
         anchors.fill: parent
         onClosed: root.finished()
+        corner: IconButton {
+            objectName: "vaultDarkButton"
+            width: Theme.touch
+            height: Theme.touch
+            icon: root.dark ? "light-theme" : "dark-theme"
+            Accessible.name: root.dark ? qsTr("Light colors") : qsTr("Dark colors")
+            onClicked: root.darkWanted(!root.dark)
+        }
     }
     Rectangle {
         objectName: "vaultMessage"
@@ -29,7 +42,7 @@ Item {
         width: Math.min(parent.width - 24, 560)
         height: words.height + 28
         radius: Theme.radius
-        color: Theme.ink
+        color: Theme.note
         Text {
             id: words
             anchors.centerIn: parent
