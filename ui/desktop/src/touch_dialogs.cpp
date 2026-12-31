@@ -16,6 +16,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
+#include <QScrollArea>
 #include <QTextEdit>
 #include <QTimer>
 #include <QVariant>
@@ -113,20 +114,25 @@ void OpenSoon(QComboBox& choice) {
     });
 }
 
-void MakeRoom(QWidget* dialog) {
-    if (!dialog->isVisible() || dialog->isMaximized() || dialog->isFullScreen() || !TakesText(dialog->focusWidget())) {
-        return;
-    }
-    QRect place = dialog->geometry();
-    const int top = dialog->screen()->availableGeometry().top() + place.top() - dialog->frameGeometry().top(); // Below a title bar
-    // Android does not always tell where its keyboard is.
-    if (const QRect keyboard = QGuiApplication::inputMethod()->keyboardRectangle().toRect(); !keyboard.isEmpty()) {
-        place = AboveKeyboard(place, top, keyboard.top());
-    } else {
-        place.moveTop(std::min(place.top(), top));
-    }
-    if (place != dialog->geometry()) {
-        dialog->setGeometry(place);
+/// Where the keyboard is, in the units of windows. Empty when it is closed, and sometimes also when Android does not tell.
+QRect KeyboardPlace() {
+    const QRectF place = QGuiApplication::inputMethod()->keyboardRectangle();
+#ifdef Q_OS_ANDROID
+    const auto* window = QGuiApplication::focusWindow();
+    return FromPixels(place, window ? window->devicePixelRatio() : qGuiApp->devicePixelRatio());
+#else
+    return place.toRect();
+#endif
+}
+
+/// Shows the field again that someone types in, after its list or area has become lower.
+void ShowField(QWidget* field) {
+    for (auto* above = field ? field->parentWidget() : nullptr; above && !above->isWindow(); above = above->parentWidget()) {
+        if (auto* list = qobject_cast<QAbstractItemView*>(above)) {
+            list->scrollTo(list->currentIndex());
+        } else if (auto* area = qobject_cast<QScrollArea*>(above)) {
+            area->ensureWidgetVisible(field);
+        }
     }
 }
 
@@ -135,6 +141,10 @@ void MakeRoom(QWidget* dialog) {
 QRect AboveKeyboard(const QRect& dialog, int screenTop, int keyboardTop) {
     const int height = std::min(dialog.height(), std::max(keyboardTop - screenTop, 1));
     return {dialog.x(), std::min(dialog.y(), keyboardTop - height), dialog.width(), height};
+}
+
+QRect FromPixels(const QRectF& place, double scale) {
+    return QRectF(place.topLeft() / scale, place.size() / scale).toRect();
 }
 
 bool PressBack() {
@@ -161,15 +171,21 @@ bool PressBack() {
     return release.isAccepted();
 }
 
-TouchDialogs::TouchDialogs(QApplication& app, std::function<bool()> goBack, std::function<bool()> isTyping)
-    : QObject(&app), goBack_(std::move(goBack)), isTyping_(std::move(isTyping)) {
+TouchDialogs::TouchDialogs(QApplication& app, std::function<bool()> goBack, std::function<bool()> isTyping, std::function<QRect()> keyboard)
+    : QObject(&app), goBack_(std::move(goBack)), isTyping_(std::move(isTyping)), keyboard_(std::move(keyboard)) {
     if (!isTyping_) {
         isTyping_ = []() { return QGuiApplication::inputMethod()->isVisible(); };
+    }
+    if (!keyboard_) {
+        keyboard_ = KeyboardPlace;
     }
     app.installEventFilter(this);
     connect(QGuiApplication::inputMethod(), &QInputMethod::keyboardRectangleChanged, this, [this]() {
         if (auto* window = QApplication::activeWindow(); IsDialog(window)) {
             MakeRoomSoon(window);
+        }
+        if (lowered_ && keyboard_().isEmpty()) {
+            QTimer::singleShot(kUntilClosed, this, &TouchDialogs::GiveHeightBack); // It may only go from one field to the next.
         }
     });
 }
@@ -183,6 +199,38 @@ void TouchDialogs::MakeRoomSoon(QWidget* dialog) {
                 MakeRoom(now);
             }
         });
+    }
+}
+
+void TouchDialogs::MakeRoom(QWidget* dialog) {
+    if (!dialog->isVisible() || dialog->isMaximized() || dialog->isFullScreen() || !TakesText(dialog->focusWidget())) {
+        return;
+    }
+    QRect place = dialog->geometry();
+    const int top = dialog->screen()->availableGeometry().top() + place.top() - dialog->frameGeometry().top(); // Below a title bar
+    if (const QRect keyboard = keyboard_(); !keyboard.isEmpty()) {
+        const int whole = lowered_ == dialog ? std::max(wholeHeight_, place.height()) : place.height();
+        place.setHeight(whole);
+        place = AboveKeyboard(place, top, keyboard.top());
+        if (place.height() < whole) {
+            lowered_ = dialog;
+            wholeHeight_ = whole;
+        }
+    } else {
+        place.moveTop(std::min(place.top(), top));
+    }
+    if (place != dialog->geometry()) {
+        dialog->setGeometry(place);
+        ShowField(dialog->focusWidget());
+    }
+}
+
+void TouchDialogs::GiveHeightBack() {
+    if (!lowered_ || !keyboard_().isEmpty()) {
+        return;
+    }
+    if (const QPointer<QWidget> dialog = std::exchange(lowered_, nullptr); dialog->isVisible()) {
+        dialog->resize(dialog->width(), std::max(wholeHeight_, dialog->height()));
     }
 }
 
