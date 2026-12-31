@@ -140,6 +140,8 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmRollBackButton", tr("Roll Back"), C::RollBack);
     menu->addSeparator();
     item("pdmPartsListButton", tr("Parts List"), C::PartsList);
+    item("pdmManufacturingButton", tr("Manufacturing List"), C::ManufacturingList);
+    item("pdmItemsButton", tr("Items"), C::Items);
     item("pdmWhereUsedButton", tr("Where Used"), C::WhereUsed);
     item("pdmPartVersionsButton", tr("Part Versions"), C::PartVersions);
     menu->addSeparator();

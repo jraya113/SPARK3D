@@ -41,7 +41,8 @@ enum class PdmCommand {
     Orders, ProductionFiles,
     Branches, CopyDesign,
     Find, SameShape, EditProperties,
-    Comments, Waiting
+    Comments, Waiting,
+    Items, ManufacturingList
 };
 
 /// What the page needs from the window around it.

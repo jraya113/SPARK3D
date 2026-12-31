@@ -684,7 +684,7 @@ TEST_F(HelpTest, ButtonsOfThePdmWindowInTabletModeAreDescribed) {
             ++entries;
         }
     }
-    EXPECT_EQ(entries, 33);
+    EXPECT_EQ(entries, 35);
 
     // A finger holds the button. The command does not run, and the pop-up stays when the finger is gone.
     auto* close = window->findChild<QToolButton*>(QStringLiteral("pdmTouchClose"));

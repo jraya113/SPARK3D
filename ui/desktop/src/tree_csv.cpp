@@ -23,13 +23,13 @@ QString Quoted(QString text) {
 } // namespace
 
 QByteArray AsCsv(const QTreeWidget& tree) {
-    QStringList lines;
+    QList<QStringList> rows;
     const auto line = [&](const std::function<QString(int)>& text) {
         QStringList cells;
         for (int c = 0; c < tree.columnCount(); ++c) {
-            cells << Quoted(text(c));
+            cells << text(c);
         }
-        lines << cells.join(QLatin1Char(','));
+        rows << cells;
     };
     line([&](int c) { return tree.headerItem()->text(c); });
     const std::function<void(const QTreeWidgetItem*)> add = [&](const QTreeWidgetItem* item) {
@@ -40,6 +40,18 @@ QByteArray AsCsv(const QTreeWidget& tree) {
     };
     for (int i = 0; i < tree.topLevelItemCount(); ++i) {
         add(tree.topLevelItem(i));
+    }
+    return AsCsv(rows);
+}
+
+QByteArray AsCsv(const QList<QStringList>& rows) {
+    QStringList lines;
+    for (const auto& row : rows) {
+        QStringList cells;
+        for (const auto& text : row) {
+            cells << Quoted(text);
+        }
+        lines << cells.join(QLatin1Char(','));
     }
     // Excel only reads UTF-8 when the file starts with this mark.
     return "\xEF\xBB\xBF" + lines.join(QStringLiteral("\r\n")).toUtf8() + "\r\n";

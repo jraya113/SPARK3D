@@ -3,6 +3,7 @@
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/design_copy.hpp"
+#include "spark3d/services/pdm/items.hpp"
 #include "spark3d/services/pdm/reviews.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
@@ -21,7 +22,8 @@ namespace spark3d::services::pdm {
 /// 2: The vault refuses both.
 /// 6: A file that others use can get another name or folder.
 /// 7: Versions have comments, and the settings have rules for reviews.
-inline constexpr int kRules = 7;
+/// 8: Part numbers have records, and lists for the workshop differ from the designs.
+inline constexpr int kRules = 8;
 
 /// The vault itself: a folder with a database and the contents of every version. Only the server
 /// uses it. Each call either does everything it was asked for or changes nothing, and throws
@@ -137,6 +139,16 @@ public:
     void FinishNote(const User& by, Id note, bool done);
     /// What waits for this user, newest first.
     [[nodiscard]] std::vector<Task> TasksOf(const User& user) const;
+
+    // --- Items ---
+    /// The records of these part numbers, how the lists of these assemblies differ, and the records of what was added
+    /// there. Without numbers, everything.
+    [[nodiscard]] ItemBook Items(const std::vector<std::string>& numbers) const;
+    /// Writes new records, or puts these in the place of those with the same number.
+    void StoreItems(const User& by, const std::vector<Item>& items);
+    void RemoveItems(const User& by, const std::vector<std::string>& numbers);
+    /// Puts these in the place of all changes of this assembly's list. Without any, the list is that of the design.
+    void ChangeList(const User& by, const std::string& parent, const std::vector<ListChange>& changes);
 
     // --- Branches ---
     [[nodiscard]] std::vector<Branch> Branches() const; // The open ones first

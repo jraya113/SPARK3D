@@ -85,6 +85,9 @@ std::vector<std::string> Vault::TakeNumbers(const User& by, int count) {
          rows.Next();) {
         AddNumbers(rows.Text(0), used);
     }
+    for (auto rows = impl_->db.Query("SELECT number FROM items"); rows.Next();) {
+        used.insert(rows.Text(0));
+    }
     std::vector<std::string> numbers;
     while (static_cast<int>(numbers.size()) < count) {
         std::string number = NumberFor(settings.numbers.pattern, settings.numbers.next++);

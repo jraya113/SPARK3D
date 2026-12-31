@@ -429,7 +429,7 @@ kernel::Result<SheetCells> ReadCells(const std::filesystem::path& file, [[maybe_
 }
 
 kernel::Result<bool> WriteCells(const std::vector<std::vector<std::string>>& rows, const std::filesystem::path& file,
-                                [[maybe_unused]] const std::string& sheet) {
+                                [[maybe_unused]] const std::string& sheet, [[maybe_unused]] const std::set<std::size_t>& texts) {
     using Out = kernel::Result<bool>;
     if (IsExcel(file)) {
 #ifdef SPARK3D_HAS_EXCEL
@@ -437,7 +437,7 @@ kernel::Result<bool> WriteCells(const std::vector<std::vector<std::string>>& row
         for (const auto& row : rows) {
             auto& to = cells.emplace_back();
             for (const auto& text : row) {
-                const auto number = ParseNumber(text);
+                const auto number = texts.contains(to.size()) ? std::nullopt : ParseNumber(text);
                 to.push_back({text, number.has_value(), number.value_or(0.0)});
             }
         }

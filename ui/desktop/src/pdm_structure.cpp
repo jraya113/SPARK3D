@@ -1,11 +1,10 @@
 // The parts list, Where Used and Part Versions of the Spark Vault tab.
 #include "pdm_structure.hpp"
 
-#include "file_dialogs.hpp"
-#include "picked_file.hpp"
+#include "pdm_compare.hpp"
+#include "pdm_export.hpp"
 #include "spark3d/generators/library.hpp"
 #include "theme.hpp"
-#include "tree_csv.hpp"
 
 #include <QComboBox>
 #include <QFormLayout>
@@ -63,6 +62,11 @@ QString FollowText(const Link& link) {
     return {};
 }
 
+QString StandardPartName(const std::string& key) {
+    const auto part = generators::ReadLibraryKey(key);
+    return Q(part ? generators::LibraryPartName(*part) : key);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Parts List and Where Used
 
@@ -74,9 +78,21 @@ PdmStructureDialog::PdmStructureDialog(PdmSession& session, const FileInfo& file
     levels_ = AddList("pdmStructureLevels", tr("Levels"), true);
     list_ = AddList("pdmStructureList", kind == Kind::Parts ? tr("Totals") : tr("All Assemblies"), false);
     connect(levels_, &QTreeWidget::itemExpanded, this, &PdmStructureDialog::Open);
+    if (kind == Kind::Parts) {
+        auto* compare = new PdmCompareList(session, file.id, mayStore, tabs_);
+        tabs_->addTab(compare, tr("Compare Versions"));
+        connect(tabs_, &QTabWidget::currentChanged, this, [this, compare]() {
+            const bool isComparing = tabs_->currentWidget() == compare;
+            export_->setVisible(!isComparing); // It has a button of its own.
+            state_->setVisible(!isComparing);
+            if (isComparing) {
+                compare->Start();
+            }
+        });
+    }
     form_->addRow(tabs_);
     auto* row = new QHBoxLayout;
-    export_ = new QPushButton(tr("Export CSV..."), this);
+    export_ = new QPushButton(tr("Export..."), this);
     export_->setObjectName(QStringLiteral("pdmStructureExport"));
     export_->setAutoDefault(false);
     export_->setEnabled(false);
@@ -178,8 +194,7 @@ QTreeWidgetItem* PdmStructureDialog::LineFor(int item, std::int64_t quantity) co
     line->setData(kName, kItemRole, item);
     line->setText(kQuantity, QuantityText(quantity));
     if (shown.file == 0) {
-        const auto part = generators::ReadLibraryKey(shown.path);
-        line->setText(kName, Q(part ? generators::LibraryPartName(*part) : shown.path));
+        line->setText(kName, StandardPartName(shown.path));
         line->setText(kState, tr("Standard part"));
     } else {
         const QString path = Q(shown.path);
@@ -223,14 +238,8 @@ void PdmStructureDialog::ShowWholeColumns() {
 }
 
 void PdmStructureDialog::Export() {
-    const QString file = files::SaveFileName(this, windowTitle(), windowTitle() + QStringLiteral(".csv"), tr("CSV Files (*.csv)"));
-    if (file.isEmpty()) {
-        return;
-    }
-    if (const auto written = WritePickedText(file, AsCsv(*list_)); written) {
-        state_->setText(tr("Exported %1").arg(ShownFile(file)));
-    } else {
-        state_->setText(tr("%1 was not written. %2").arg(ShownFile(file), QString::fromStdString(written.error)));
+    if (const QString said = SaveTable(*this, windowTitle(), RowsOf(*list_), {kQuantity, kVersion, kLatest}); !said.isEmpty()) {
+        state_->setText(said);
     }
 }
 

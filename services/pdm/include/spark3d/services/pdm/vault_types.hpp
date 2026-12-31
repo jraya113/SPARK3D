@@ -122,6 +122,7 @@ struct StructureItem {
     std::string revision;
     std::string type;                 // See kTypeProperty
     std::int64_t total = kNotCounted; // In one of the whole assembly
+    Properties properties{};          // Of this version, only in a parts list
 };
 /// Says that one item holds another. Both are places in the list of items.
 struct StructureLink {

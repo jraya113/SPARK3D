@@ -7247,9 +7247,35 @@ Places the selected part into the open document, like Place Component.
 
 Lists all parts of the selected assembly at all levels, with how many it needs of each.
 
-**Levels** shows what is inside each assembly. **Totals** has each part once, with its quantity in the whole assembly, and **Export CSV** saves it for a spreadsheet. Standard parts, such as screws, are listed too. Suppressed parts count as 0.
+**Levels** shows what is inside each assembly. **Totals** has each part once, with its quantity in the whole assembly, and **Export** saves it for Excel or another spreadsheet. Standard parts, such as screws, are listed too. Suppressed parts count as 0.
 
 A question mark stands for a file that an older version of SPARK3D checked in. SPARK3D counts its parts when someone who may change files opens its **Parts List**.
+
+**Compare Versions** shows which parts are new, gone, or there in another quantity or version. Choose the two versions of the assembly at the top. It starts with the last released version and the newest one.
+
+#### Manufacturing List {#pdmManufacturingButton icon=pdm-manufacturing}
+
+Lists what the workshop makes and buys for the selected assembly, with suppliers and costs.
+
+It starts with the parts of the design. Select a line under **Levels** to change the list without changing the design:
+
+- **Edit Item** enters the supplier, the cost and more for the part number. See [Items](#pdmItemsButton).
+- **Add Part** adds something that the design does not have, such as glue or packaging, to the selected assembly.
+- **Quantity** sets another quantity, for example for spare screws.
+- **Leave Out** takes a part off the list. It stays there with a line through it, so that you can bring it back.
+- **As in the Design** takes back what you changed about a part.
+
+Changed lines are bold. They belong to the part number of the assembly, so they stay when the design gets a new version. The assembly and the part both need a part number.
+
+The parts of an assembly that you buy are not listed, because they come with it. Below the list is the cost of one whole assembly. An assembly that you make costs its own cost, such as the work, plus that of its parts. **Totals** has each part once, and **Export** saves the list that you see for Excel.
+
+#### Items {#pdmItemsButton icon=pdm-items}
+
+Shows who sells each part number, what it costs, and whether you make or buy it.
+
+Click **New** for an item. It needs no file, so glue, paint and packaging can be items too. When the vault gives part numbers, leave the number empty to get the next one. Select several items and click **Edit** to change them together: what you leave empty stays as it is.
+
+A file with the same part number uses the item in the [Manufacturing List](#pdmManufacturingButton). Without an item, the list takes the **Description**, **Vendor** and **Cost** that you entered as [properties](#pdmEditPropertiesButton) of the file. Costs in different currencies are added up separately.
 
 #### Where Used {#pdmWhereUsedButton icon=pdm-where-used}
 

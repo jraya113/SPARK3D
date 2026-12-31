@@ -300,6 +300,10 @@ Id VaultClient::AddNote(Id file, int version, const std::string& text, const std
     return Field<Id>(Call("add-note", {{"file", file}, {"version", version}, {"text", text}, {"marks", marks}}), "id");
 }
 void VaultClient::FinishNote(Id note, bool done) { Call("finish-note", {{"note", note}, {"done", done}}); }
+ItemBook VaultClient::Items(const std::vector<std::string>& numbers) { return As<ItemBook>(Call("items", {{"numbers", numbers}})); }
+void VaultClient::StoreItems(const std::vector<Item>& items) { Call("store-items", {{"items", items}}); }
+void VaultClient::RemoveItems(const std::vector<std::string>& numbers) { Call("remove-items", {{"numbers", numbers}}); }
+void VaultClient::ChangeList(const std::string& parent, const std::vector<ListChange>& changes) { Call("change-list", {{"parent", parent}, {"changes", changes}}); }
 std::vector<Task> VaultClient::Tasks() { return As<std::vector<Task>>(Call("tasks", json::object())); }
 
 StorageReport VaultClient::Storage() { return As<StorageReport>(Call("storage", json::object())); }

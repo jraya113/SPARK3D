@@ -89,6 +89,10 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
                                                    Tr("Lists every assembly that a file ends up in, at all levels")),
                                               item("pdmPartVersionsButton", Tr("Part Versions"), "pdm-part-versions", C::PartVersions,
                                                    Tr("Sets which version of each part an assembly takes"))});
+    auto* workshop = MakeSmallButtons(parent, {item("pdmManufacturingButton", Tr("Manufacturing List"), "pdm-manufacturing", C::ManufacturingList,
+                                                  Tr("Lists what the workshop makes and buys for an assembly, with suppliers and costs")),
+                                             item("pdmItemsButton", Tr("Items"), "pdm-items", C::Items,
+                                                  Tr("Shows who sells each part number, what it costs, and whether you make or buy it"))});
     auto* find = MakeSmallButtons(parent, {item("pdmFindButton", Tr("Find"), "pdm-find", C::Find,
                                               Tr("Looks for files in the whole vault by type, state, person and properties, and saves searches")),
                                          item("pdmSameShapeButton", Tr("Same Shape"), "pdm-same-shape", C::SameShape,
@@ -113,7 +117,7 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
     PdmRibbon ribbon{{{Tr("Vault"), {connectButton, server}, true},
                       {Tr("Add"), Only({document, add})},
                       {Tr("Work"), {checkOut, checkIn, work, branches}, true},
-                      {Tr("Use"), Only({open, programs, place, structure})},
+                      {Tr("Use"), Only({open, programs, place, structure, workshop})},
                       {Tr("Release"), {release, revision, states, orders, reviews, production}},
                       {Tr("Share"), Only({share, views})},
                       {Tr("Find"), {find}},

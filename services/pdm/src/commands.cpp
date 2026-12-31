@@ -90,6 +90,10 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"add-note",
          [&] { return json{{"id", vault.AddNote(user, number("file"), package::WholeNumber(request, "version", 0), text("text"), text("marks"))}}; }},
         {"finish-note", [&] { return done([&] { vault.FinishNote(user, number("note"), request.value("done", true)); }); }},
+        {"items", [&] { return json(vault.Items(request.value("numbers", std::vector<std::string>{}))); }},
+        {"store-items", [&] { return done([&] { vault.StoreItems(user, request.value("items", std::vector<Item>{})); }); }},
+        {"remove-items", [&] { return done([&] { vault.RemoveItems(user, request.value("numbers", std::vector<std::string>{})); }); }},
+        {"change-list", [&] { return done([&] { vault.ChangeList(user, text("parent"), request.value("changes", std::vector<ListChange>{})); }); }},
         {"tasks", [&] { return json(vault.TasksOf(user)); }},
         {"branches", [&] { return json(vault.Branches()); }},
         {"branch-files", [&] { return json(vault.FilesOfBranch(number("branch"))); }},
@@ -146,18 +150,23 @@ bool IsChange(const std::string& command) {
                                                 "revise",     "follow",       "give-up",        "replace-contents",
                                                 "add-order",  "rewrite-order", "add-to-order",  "take-from-order", "keep-old-version", "move-order",
                                                 "start-branch", "take-over",    "drop-branch",     "add-to-branch",
-                                                "change-settings", "take-numbers", "store-release-files", "add-note", "finish-note"};
+                                                "change-settings", "take-numbers", "store-release-files", "add-note", "finish-note",
+                                                "store-items", "remove-items", "change-list"};
     return kChanges.contains(command);
 }
 
 int RulesFor(const Vault& vault, const std::string& command, const json& request) {
     constexpr int kBeforeReviews = 6;
-    if (command == "add-note" || command == "finish-note") {
+    constexpr int kReviews = 7;
+    if (command == "store-items" || command == "remove-items" || command == "change-list") {
         return kRules;
+    }
+    if (command == "add-note" || command == "finish-note") {
+        return kReviews;
     }
     const ReviewRules none;
     if (command == "change-settings" && (request.value("settings", VaultSettings{}).reviews != none || vault.Settings().reviews != none)) {
-        return kRules;
+        return kReviews;
     }
     return kBeforeReviews;
 }

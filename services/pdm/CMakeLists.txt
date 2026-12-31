@@ -10,6 +10,7 @@ add_library(spark3d_pdm_client STATIC
     include/spark3d/services/pdm/google_account.hpp
     include/spark3d/services/pdm/google_drive.hpp
     include/spark3d/services/pdm/release_files.hpp
+    include/spark3d/services/pdm/items.hpp
     include/spark3d/services/pdm/reviews.hpp
     include/spark3d/services/pdm/vault_settings.hpp
     include/spark3d/services/pdm/vault_types.hpp
@@ -20,6 +21,7 @@ add_library(spark3d_pdm_client STATIC
     src/file_search.cpp
     src/google_account.cpp
     src/google_drive.cpp
+    src/items.cpp
     src/model_facts.cpp
     src/part_counts.cpp
     src/part_counts.hpp
@@ -81,6 +83,7 @@ add_library(spark3d_pdm_vault STATIC
     src/vault_orders.cpp
     src/vault_pictures.cpp
     src/vault_release_files.cpp
+    src/vault_items.cpp
     src/vault_reviews.cpp
     src/vault_settings.cpp
     src/vault_storage.cpp

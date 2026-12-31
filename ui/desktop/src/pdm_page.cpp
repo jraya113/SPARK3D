@@ -10,6 +10,8 @@
 #include "pdm_comments.hpp"
 #include "pdm_design_copy.hpp"
 #include "pdm_finder.hpp"
+#include "pdm_items.hpp"
+#include "pdm_manufacturing.hpp"
 #include "pdm_orders.hpp"
 #include "pdm_pictures.hpp"
 #include "pdm_production.hpp"
@@ -1246,6 +1248,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::Branches:
     case PdmCommand::Find:
     case PdmCommand::Waiting:
+    case PdmCommand::Items:
     case PdmCommand::Refresh: return true;
     case PdmCommand::Users: return me_.role == Role::Administrator && !vault_.isCloud;
     case PdmCommand::VaultSettings:
@@ -1281,6 +1284,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::ShareView: return MayEdit() && !vault_.isCloud;
     case PdmCommand::SharedViews: return !vault_.isCloud;
     case PdmCommand::RollBack: return MayEdit() && one && !deleted && inState(State::InWork);
+    case PdmCommand::ManufacturingList:
     case PdmCommand::PartsList: return one && !deleted && selected.front()->file.usesModels;
     case PdmCommand::Comments:
     case PdmCommand::WhereUsed: return one && !deleted;
@@ -1378,6 +1382,8 @@ void PdmPage::Do(PdmCommand command) {
     case PdmCommand::EditProperties: EditProperties(); break;
     case PdmCommand::Comments: ShowComments(Selected().front()->file); break;
     case PdmCommand::Waiting: ShowTasks(); break;
+    case PdmCommand::Items: PdmItemsDialog(session_, MayEdit(), this).exec(); break;
+    case PdmCommand::ManufacturingList: PdmManufacturingDialog(session_, Selected().front()->file, MayEdit(), this).exec(); break;
     case PdmCommand::Find:
         if (finder_->Ask(this)) {
             ShowFound();

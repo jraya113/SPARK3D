@@ -118,6 +118,13 @@ CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER NOT NULL REFERENCES versions (id), author TEXT NOT NULL, time INTEGER NOT NULL,
     text TEXT NOT NULL, marks TEXT NOT NULL, done_by TEXT NOT NULL DEFAULT '', done_at INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS note_versions ON notes (version);
+CREATE TABLE IF NOT EXISTS items (
+    key TEXT PRIMARY KEY, number TEXT NOT NULL, description TEXT NOT NULL, source INTEGER NOT NULL, unit TEXT NOT NULL, supplier TEXT NOT NULL,
+    supplier_number TEXT NOT NULL, cost TEXT NOT NULL, currency TEXT NOT NULL, notes TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS list_changes (
+    parent_key TEXT NOT NULL, part_key TEXT NOT NULL, parent TEXT NOT NULL, part TEXT NOT NULL, kind INTEGER NOT NULL, quantity TEXT NOT NULL,
+    PRIMARY KEY (parent_key, part_key)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS list_parts ON list_changes (part_key);
 )";
 
 /// Takes the same time wherever the texts differ.
