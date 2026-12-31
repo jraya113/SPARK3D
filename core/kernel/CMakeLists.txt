@@ -30,6 +30,8 @@ add_library(spark3d_kernel STATIC
     src/kernel_queries.cpp
     src/kernel_shape.cpp
     src/kernel_shell_draft.cpp
+    src/shell_bodies.cpp
+    src/shell_bodies.hpp
     src/kernel_surfaces.cpp
     src/kernel_sweeps.cpp
     src/topology_tracker.cpp

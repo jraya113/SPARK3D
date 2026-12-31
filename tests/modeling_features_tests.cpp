@@ -572,6 +572,98 @@ TEST_F(ModelingFeaturesTest, AShellSaysThatItsWallIsTooThick) {
     EXPECT_NEAR(Volume(box), 24000.0 - 12.0 * 2.0 * 6.0, 1.0e-3);
 }
 
+/// Joining two boxes to an L leaves its flat sides in pieces, and the library refuses to hollow that.
+TEST_F(ModelingFeaturesTest, AShellWorksOnABodyThatWasJoined) {
+    const auto foot = AddBox(60, 50, 6, {-30, -50, 0});
+    const auto back = AddBox(60, 6, 50, {-30, -6, 0});
+    auto join = On(Feature(FeatureType::Boolean), foot);
+    join.toolBodyId = back;
+    Add(join);
+    const double solid = 60.0 * (50.0 * 6.0 + 6.0 * 44.0);
+    ASSERT_NEAR(Volume(foot), solid, 1.0e-3);
+    ASSERT_GT(session.ListFaces(foot).size(), 8U) << "the sides are no longer in pieces, so this tests nothing";
+
+    const auto shellWith = [&](auto opens) {
+        auto shell = On(Feature(FeatureType::Shell, {{"thickness", -2}}), foot);
+        for (const auto& face : session.ListFaces(foot)) {
+            if (opens(face.info)) {
+                shell.targetFaceIds.push_back(face.id);
+            }
+        }
+        return shell;
+    };
+    // A 2 mm wall along the outline of the L. It is round at the inner corner.
+    const double inner = 46.0 * 2.0 + 2.0 * 44.0 + (4.0 - kPi);
+    const auto isEnd = [](const auto& face) { return std::abs(face.normal.x) > 0.999; };
+    Add(shellWith(isEnd));
+    EXPECT_NEAR(Volume(foot), solid - 60.0 * inner, 1.0e-2);
+    EXPECT_TRUE(session.ValidateBody(foot).isValid);
+    ASSERT_TRUE(session.Undo().ok);
+
+    // Without an open face, the ends have a wall too.
+    Add(shellWith([](const auto&) { return false; }));
+    EXPECT_NEAR(Volume(foot), solid - 56.0 * inner, 1.0e-2);
+    EXPECT_TRUE(session.ValidateBody(foot).isValid);
+    ASSERT_TRUE(session.Undo().ok);
+
+    // Walls of another thickness at the bottom
+    auto two = shellWith(isEnd);
+    two.targetFaceIds.push_back(Face(foot, {0, 0, -1}));
+    two.parameters["otherWalls"] = 1;
+    two.parameters["otherThickness"] = 3;
+    Add(two);
+    EXPECT_GT(Volume(foot), solid - 60.0 * inner + 0.9 * 60.0 * 46.0);
+    EXPECT_TRUE(session.ValidateBody(foot).isValid);
+}
+
+/// Opening one piece of a divided side must not open the rest of that side.
+TEST_F(ModelingFeaturesTest, AShellOpensOnlyTheChosenPieceOfASide) {
+    const auto foot = AddBox(60, 50, 6, {-30, -50, 0});
+    const auto back = AddBox(60, 6, 50, {-30, -6, 0});
+    auto join = On(Feature(FeatureType::Boolean), foot);
+    join.toolBodyId = back;
+    Add(join);
+    auto shell = On(Feature(FeatureType::Shell, {{"thickness", -2}}), foot);
+    for (const auto& face : session.ListFaces(foot)) {
+        if (std::abs(face.info.normal.x) > 0.999 && face.info.centroid.z > 10.0) {
+            shell.targetFaceIds.push_back(face.id);
+        }
+    }
+    ASSERT_EQ(shell.targetFaceIds.size(), 2U);
+    const auto result = session.AddFeature(shell);
+    if (result.ok) { // The ends of the foot stay closed, so there is more left than with open ends.
+        EXPECT_GT(Volume(foot), 22988.5 + 1.0);
+        EXPECT_TRUE(session.ValidateBody(foot).isValid);
+    } else {
+        EXPECT_NEAR(Volume(foot), 60.0 * (50.0 * 6.0 + 6.0 * 44.0), 1.0e-3);
+    }
+}
+
+TEST_F(ModelingFeaturesTest, AShellWithoutAnOpenFaceIsHollowInside) {
+    const auto box = AddBox(80, 60, 30);
+    const auto shellOf = [&](double thickness) { return On(Feature(FeatureType::Shell, {{"thickness", thickness}}), box); };
+    Add(shellOf(-2));
+    EXPECT_NEAR(Volume(box), 144000.0 - 76.0 * 56.0 * 26.0, 1.0e-3);
+    EXPECT_TRUE(session.ValidateBody(box).isValid);
+    EXPECT_EQ(session.ListFaces(box).size(), 12U);
+    ASSERT_TRUE(session.Undo().ok);
+
+    Add(shellOf(2)); // Walls around the body, with round edges
+    EXPECT_GT(Volume(box), 2.0 * (2.0 * 80.0 * 60.0 + 2.0 * 80.0 * 30.0 + 2.0 * 60.0 * 30.0));
+    EXPECT_LT(Volume(box), 84.0 * 64.0 * 34.0 - 144000.0);
+    ASSERT_TRUE(session.Undo().ok);
+
+    for (const double thickness : {-15.0, -16.0, -29.0, -31.0, -35.0, -100.0}) {
+        const auto result = session.AddFeature(shellOf(thickness));
+        EXPECT_FALSE(result.ok) << thickness;
+        EXPECT_NE(result.error.find("too thick"), std::string::npos) << thickness << ": " << result.error;
+    }
+    // Two sizes that turn inside out look like a body again.
+    const auto bar = AddBox(80, 30, 30, {0, 100, 0});
+    EXPECT_FALSE(session.AddFeature(On(Feature(FeatureType::Shell, {{"thickness", -20}}), bar)).ok);
+    EXPECT_NEAR(Volume(bar), 72000.0, 1.0e-6);
+}
+
 TEST_F(ModelingFeaturesTest, AChamferCoversAPartOfAnEdge) {
     const auto box = AddBox(40, 30, 20);
     std::string edge;
