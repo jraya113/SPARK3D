@@ -108,6 +108,7 @@ add_library(spark3d_document STATIC
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp
+    src/shown_bodies.cpp
     src/stored_bodies.cpp
     src/thread_holes.cpp
     src/surface_operations.cpp

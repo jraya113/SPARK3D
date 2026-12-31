@@ -1164,7 +1164,9 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
     }
     std::vector<package::Entry> entries{{std::string(package::kDocumentEntry), text.value, kDocumentFileVersion}};
     if (state.finished && SameFeatures(state.finished->features, state.features)) {
-        auto shapes = StoreBodies(*state.finished, HistoryOf(j.value));
+        const std::string history = HistoryOf(j.value);
+        auto shapes = state.finished->displayOnly ? StoreShownBodies(*state.finished, history, written.features, path)
+                                                  : StoreBodies(*state.finished, history);
         std::move(shapes.begin(), shapes.end(), std::back_inserter(entries));
     }
     std::move(linked.begin(), linked.end(), std::back_inserter(entries));

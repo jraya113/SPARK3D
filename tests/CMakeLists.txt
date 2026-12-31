@@ -19,6 +19,7 @@ add_executable(spark3d_core_tests
     document_schema_tests.cpp
     file_contents_tests.cpp
     presentation_file_tests.cpp
+    shown_bodies_tests.cpp
     sheet_file_tests.cpp
     file_names_tests.cpp
     feature_history_tests.cpp

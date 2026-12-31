@@ -33,8 +33,8 @@ struct DocumentState {
     /// Settings that the document keeps for the user interface, such as the material.
     std::map<std::string, std::string> properties;
     /// The bodies that the features made, so that opening the document does not have to make them again.
-    /// Null for a document that was not in a session or that has parts in other files. Whoever changes
-    /// the features can leave it, because it is only used with the features it was made from.
+    /// Null for a document that was not in a session. Those of an assembly only go into its file, for programs that show
+    /// it. Whoever changes the features can leave it, because it is only used with the features it was made from.
     std::shared_ptr<const FinishedBodies> finished;
 };
 

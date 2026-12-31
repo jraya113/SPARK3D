@@ -3378,9 +3378,7 @@ DocumentState DocumentSession::ExportState() const {
             state.bodyVolumes[b.id] = volume.value;
         }
     }
-    if (FinishedBodies finished{whole.features, whole.bodies}; CanKeepBodies(finished)) {
-        state.finished = std::make_shared<const FinishedBodies>(std::move(finished));
-    }
+    state.finished = BodiesToKeep(whole.features, whole.bodies);
     return state;
 }
 
@@ -3437,7 +3435,7 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
             // A dimension that no longer fits to a changed file is no reason to keep the document closed.
             static_cast<void>(loaded->TakeAllSources());
         }
-        if (state.finished && SameFeatures(state.finished->features, state.features)) {
+        if (state.finished && !state.finished->displayOnly && SameFeatures(state.finished->features, state.features)) {
             loaded->bodies = state.finished->bodies;
             result = CommandResult::Success(name);
             for (const auto& f : loaded->features) {
