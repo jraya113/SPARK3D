@@ -82,6 +82,13 @@ struct Vault::Impl {
     /// Moves files to another state, also those of a change order.
     void SetStates(const User& by, const std::vector<Id>& files, State state, const std::string& comment);
 
+    [[nodiscard]] VaultSettings Settings() const;
+    void Store(const VaultSettings& settings);
+    /// The latest versions of these files, which were just released, wait for the files that a release makes.
+    void NoteDue(const User& by, const std::vector<Id>& files);
+    [[nodiscard]] std::vector<ReleaseSet> ReleaseSets(Id file) const;
+    void StorePicture(const std::string& content, const std::string& picture);
+
     [[nodiscard]] ChangeOrder Order(Id order) const;
     /// Refuses an order that is no draft any more.
     [[nodiscard]] ChangeOrder Draft(Id order) const;

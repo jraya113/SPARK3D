@@ -7,6 +7,8 @@ add_library(spark3d_pdm_client STATIC
     include/spark3d/services/pdm/change_orders.hpp
     include/spark3d/services/pdm/google_account.hpp
     include/spark3d/services/pdm/google_drive.hpp
+    include/spark3d/services/pdm/release_files.hpp
+    include/spark3d/services/pdm/vault_settings.hpp
     include/spark3d/services/pdm/vault_types.hpp
     include/spark3d/services/pdm/vault_client.hpp
     include/spark3d/services/pdm/workspace.hpp
@@ -16,12 +18,15 @@ add_library(spark3d_pdm_client STATIC
     src/model_facts.cpp
     src/part_counts.cpp
     src/part_counts.hpp
+    src/part_numbers.cpp
     src/repair.cpp
     src/vault_client.cpp
     src/vault_types.cpp
     src/wire.hpp
     src/workspace.cpp
     src/workspace_files.cpp
+    src/workspace_numbers.cpp
+    src/workspace_numbers.hpp
     src/workspace_files.hpp
 )
 add_library(spark3d::pdm_client ALIAS spark3d_pdm_client)
@@ -65,6 +70,9 @@ add_library(spark3d_pdm_vault STATIC
     src/vault_impl.cpp
     src/vault_impl.hpp
     src/vault_orders.cpp
+    src/vault_pictures.cpp
+    src/vault_release_files.cpp
+    src/vault_settings.cpp
     src/vault_storage.cpp
     src/vault_structure.cpp
     src/vault_views.cpp

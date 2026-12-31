@@ -103,6 +103,14 @@ CREATE TABLE IF NOT EXISTS branch_files (
     branch INTEGER NOT NULL REFERENCES branches (id), file INTEGER NOT NULL REFERENCES files (id), origin INTEGER NOT NULL REFERENCES files (id),
     base INTEGER NOT NULL, PRIMARY KEY (branch, file)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS shapes (content TEXT PRIMARY KEY, shape TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS pictures (content TEXT PRIMARY KEY, picture TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS release_due (version INTEGER PRIMARY KEY REFERENCES versions (id), user TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS release_sets (
+    version INTEGER PRIMARY KEY REFERENCES versions (id), time INTEGER NOT NULL, author TEXT NOT NULL, problem TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS release_files (
+    version INTEGER NOT NULL REFERENCES versions (id), name TEXT NOT NULL, content TEXT NOT NULL, size INTEGER NOT NULL,
+    PRIMARY KEY (version, name)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS release_contents ON release_files (content);
 )";
 
 /// Takes the same time wherever the texts differ.
@@ -332,6 +340,7 @@ FileDetails Vault::Details(Id file) const {
     while (events.Next()) {
         details.history.push_back({events.Number(0), events.Text(1), events.Text(2), events.Text(3)});
     }
+    details.releases = impl_->ReleaseSets(file);
     return details;
 }
 
@@ -654,7 +663,7 @@ void Vault::BackUp(const fs::path& folder) const {
     {
         Database copy(Utf8(fresh));
         std::vector<std::string> hashes;
-        for (auto rows = copy.Query("SELECT content FROM versions UNION SELECT content FROM shared_views"); rows.Next();) {
+        for (auto rows = copy.Query("SELECT content FROM versions UNION SELECT content FROM shared_views UNION SELECT content FROM release_files"); rows.Next();) {
             hashes.push_back(rows.Text(0));
         }
         copy.Script("PRAGMA journal_mode = DELETE"); // Everything in one file

@@ -110,6 +110,9 @@ std::vector<Id> Vault::CommitFiles(const User& by, const Commit& commit) {
                 impl_->db.Run("INSERT INTO properties VALUES (?, ?, ?)", row, name, value);
             }
         }
+        if (!item.picture.empty()) {
+            impl_->StorePicture(item.content, item.picture);
+        }
         ids.push_back(file);
         rows.push_back(row);
     }
@@ -197,6 +200,7 @@ void Vault::Impl::SetStates(const User& by, const std::vector<Id>& files, State 
         Log(file, by, "Changed to " + NameOf(state), "Revision " + f.revision + (comment.empty() ? "" : ": " + comment));
     }
     FixParts(by, released);
+    NoteDue(by, released);
 }
 
 void Vault::SetState(const User& by, const std::vector<Id>& files, State state, const std::string& comment) {

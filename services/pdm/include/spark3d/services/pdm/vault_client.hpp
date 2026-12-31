@@ -2,6 +2,7 @@
 
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
+#include "spark3d/services/pdm/vault_settings.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
 #include <QString>
@@ -136,6 +137,16 @@ public:
     std::vector<SharedView> SharedViews();
     void DeleteSharedView(Id view);
     void DeleteViewComment(Id comment);
+
+    VaultSettings Settings();
+    void ChangeSettings(const VaultSettings& settings);
+    std::vector<std::string> TakeNumbers(int count);
+    std::vector<std::string> UsedNumbers(const std::vector<std::string>& numbers);
+    std::vector<DueRelease> DueReleases();
+    /// The contents have to be sent before.
+    void StoreReleaseFiles(Id file, const ReleaseSet& set, bool again);
+    std::map<Id, std::string> Pictures(const std::vector<Id>& files);
+    void StorePictures(const std::map<std::string, std::string>& pictures); // By the contents that they show
 
     std::vector<ShapeInfo> Shapes(const std::vector<std::string>& endings);
     void StoreShapes(const std::map<std::string, std::string>& shapes);

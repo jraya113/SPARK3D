@@ -440,7 +440,7 @@ TEST_F(DriveVaultTest, ANewerFormatIsNotTouched) {
     google.Change([](auto& files) {
         for (auto& [id, file] : files) {
             if (file.about.value("name", std::string()) == "00000002.json") {
-                file.contents.replace("\"format\":5", "\"format\":6");
+                file.contents.replace("\"format\":6", "\"format\":7");
             }
         }
     });
@@ -456,7 +456,7 @@ TEST_F(DriveVaultTest, OldEntriesKeepTheirRules) {
         for (auto& [id, file] : files) {
             const auto name = file.about.value("name", std::string());
             if (name.ends_with(".json")) {
-                file.contents.replace("\"format\":5", "\"format\":1");
+                file.contents.replace("\"format\":6", "\"format\":1");
                 if (name == "00000002.json") {
                     // As if both had come in together
                     auto entry = nlohmann::json::parse(file.contents.toStdString());
@@ -484,7 +484,7 @@ TEST_F(DriveVaultTest, OldEntriesKeepTheirRules) {
     laptop.client->AddFolder(0, "New");
     int newer = 0;
     for (const auto& [id, file] : google.Files()) {
-        newer += file.contents.contains("\"format\":5") ? 1 : 0;
+        newer += file.contents.contains("\"format\":6") ? 1 : 0;
     }
     EXPECT_EQ(newer, 1);
 }
