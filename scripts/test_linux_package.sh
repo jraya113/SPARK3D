@@ -24,15 +24,13 @@ if command -v apt-get > /dev/null; then
     add_file() { add "$@"; }
     remove() { apt-get remove -y -qq "$1" > /dev/null; }
     tools=(xvfb desktop-file-utils shared-mime-info libglib2.0-bin python3)
-    screen=(libxcb-cursor0 libxcb-xinput0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xkb1
-        libxkbcommon-x11-0 libsm6 libgl1 libegl1 libopengl0 libgomp1 libx11-xcb1 libxcb-shape0)
+    screen=(libcairo2 libsm6 libgl1 libegl1 libopengl0 libgomp1 libx11-xcb1)
 elif command -v dnf > /dev/null; then
     add() { dnf install -y -q --setopt=install_weak_deps=False "$@" > /dev/null; }
     add_file() { dnf install -y -q --setopt=install_weak_deps=False --nogpgcheck "$@" > /dev/null; }
     remove() { dnf remove -y -q "$1" > /dev/null; }
     tools=(xorg-x11-server-Xvfb desktop-file-utils shared-mime-info glib2 python3)
-    screen=(xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm libxkbcommon-x11 libSM
-        libglvnd-glx libglvnd-egl libglvnd-opengl libgomp libX11-xcb)
+    screen=(libSM libglvnd-glx libglvnd-egl libglvnd-opengl libgomp libX11-xcb)
     if grep -q "^PLATFORM_ID=.*el10" /etc/os-release; then
         # Red Hat 10 and its relatives have no Xvfb, and a part of what takes its place only in this extra collection.
         prepare() { dnf install -y -q epel-release > /dev/null && dnf config-manager --set-enabled crb; }
@@ -44,16 +42,14 @@ elif command -v zypper > /dev/null; then
     add_file() { zypper -q --non-interactive install --no-recommends --allow-unsigned-rpm "$@" > /dev/null; }
     remove() { zypper -q --non-interactive remove "$1" > /dev/null; }
     tools=(xorg-x11-server-Xvfb desktop-file-utils shared-mime-info glib2-tools python3)
-    screen=(libxcb-cursor0 libxcb-xinput0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xkb1
-        libxcb-shape0 libxkbcommon-x11-0 libSM6 Mesa-libGL1 Mesa-libEGL1 libglvnd libgomp1 libX11-xcb1)
+    screen=(libcairo2 libSM6 Mesa-libGL1 Mesa-libEGL1 libglvnd libgomp1 libX11-xcb1)
 elif command -v pacman > /dev/null; then
     prepare() { pacman -Syu --noconfirm > /dev/null 2>&1; }
     add() { pacman -S --noconfirm --needed "$@" > /dev/null 2>&1; }
     add_file() { pacman -U --noconfirm "$@" > /tmp/pacman.txt 2>&1 || { cat /tmp/pacman.txt; return 1; }; }
     remove() { pacman -R --noconfirm "$1" > /dev/null; }
     tools=(xorg-server-xvfb desktop-file-utils shared-mime-info glib2 python)
-    screen=(xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm libxkbcommon-x11 libsm
-        libglvnd mesa libgomp)
+    screen=(libsm libglvnd mesa libgomp)
 else
     echo "[ERROR] this system has no installer that the test knows"
     exit 1
@@ -89,7 +85,8 @@ self_test() {
 echo "$PRETTY_NAME, $(basename "$package")"
 prepare
 if [[ "$package" == *.AppImage ]]; then
-    add "${tools[@]}" "${screen[@]}" # A desktop has the second ones.
+    # A desktop has the second ones. The libraries that the AppImage brings along are not among them.
+    add "${tools[@]}" "${screen[@]}"
     # Containers can't open files as folders unless they are told to, so the AppImage unpacks itself.
     [ -e /dev/fuse ] || export APPIMAGE_EXTRACT_AND_RUN=1
     start_screen
