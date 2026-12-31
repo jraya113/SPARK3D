@@ -345,8 +345,6 @@ private:
     void OnEveryView(Change change);
     void StartEdit(EditKind kind);
     void StartDefaultEdit();
-    /// True when every selected face can be moved along its normal.
-    [[nodiscard]] bool CanOffset() const;
     /// Shows the value that the last drag asked for. False when the document refused it.
     bool ShowPendingValue();
     /// Keeps the current value.
