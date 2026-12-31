@@ -80,7 +80,7 @@ AssistantConnection::~AssistantConnection() {
     End();
 }
 
-bool AssistantConnection::Start(int port) {
+void AssistantConnection::MakeServer() {
     End();
     stop_ = false;
     paused_ = false;
@@ -105,17 +105,46 @@ bool AssistantConnection::Start(int port) {
         emit ToolUsed(QString::fromStdString(tool), ok ? QString() : QString::fromStdString(error));
     });
     AddTools(*server_);
-    AddJobTools(*server_);
     if (moreTools_) {
         const Host host{[this](const std::function<void()>& action) { return OnDocumentThread(action); }, [this]() { return IsCallStopped(); },
                         [this](const QString& script, const services::scripting::ScriptOptions& options, const std::string& name) {
                             return RunScript(script, options, name);
-                        }};
+                        },
+                        [this](const document::ICommandSession& changed, std::uint64_t before, const std::string& name) { return TakeOver(changed, before, name); },
+                        [this]() { TellChange(); }};
         for (auto& tool : moreTools_(host)) {
             server_->AddTool(std::move(tool));
         }
     }
+}
 
+// The chat begins and ends its jobs itself, so its server has no tools for them.
+void AssistantConnection::StartInside() {
+    MakeServer();
+    thread_ = std::make_unique<QThread>();
+    thread_->setStackSize(kStackSize);
+    inside_ = new QObject;
+    inside_->moveToThread(thread_.get());
+    connect(thread_.get(), &QThread::finished, inside_, &QObject::deleteLater);
+    thread_->start();
+}
+
+void AssistantConnection::Call(const QString& method, const QJsonObject& params, std::function<void(const QJsonObject&, const QString&)> done) {
+    const QJsonObject request{{"jsonrpc", "2.0"}, {"id", 1}, {"method", method}, {"params", params}};
+    QMetaObject::invokeMethod(inside_, [this, request, done = std::move(done)]() {
+        const auto reply = Parse(server_->HandleJsonRpc(QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString()));
+        QMetaObject::invokeMethod(this, [reply, done]() { done(reply["result"].toObject(), reply["error"].toObject()["message"].toString()); }, Qt::QueuedConnection);
+    });
+}
+
+void AssistantConnection::BeginJob(const QString& name) {
+    EndJob();
+    job_.Begin(name.toStdString());
+}
+
+bool AssistantConnection::Start(int port) {
+    MakeServer();
+    AddJobTools(*server_);
     std::promise<int> listening;
     auto started = listening.get_future();
     thread_.reset(QThread::create([this, port, &listening]() {
@@ -166,11 +195,7 @@ void AssistantConnection::Stop() {
 void AssistantConnection::Pause() {
     ++pauses_;
     paused_ = true;
-    if (busy_().isEmpty()) {
-        EndJob();
-    } else {
-        job_.Forget();
-    }
+    EndJob();
     emit StateChanged();
 }
 
@@ -188,8 +213,10 @@ void AssistantConnection::End() {
         return;
     }
     stop_ = true;
+    thread_->quit(); // For the one of StartInside()
     thread_->wait();
     thread_.reset();
+    inside_ = nullptr;
     server_.reset();
     painter_.reset();
     job_.Forget();
@@ -260,6 +287,10 @@ void AssistantConnection::TellChange() {
 }
 
 AssistantJob::Outcome AssistantConnection::EndJob() {
+    if (job_.IsOpen() && !busy_().isEmpty()) { // Undo would pull the document away from under an open command.
+        job_.Forget();
+        return AssistantJob::Outcome::KeptApart;
+    }
     const auto before = session_.ContentId();
     const auto outcome = job_.End();
     if (outcome == AssistantJob::Outcome::Joined) {

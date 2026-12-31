@@ -58,6 +58,16 @@ void StaleDocuments::Show(QToolButton* tab) {
     CheckSoon();
 }
 
+StaleDocuments::Parts StaleDocuments::AllParts() const {
+    Parts out;
+    for (const auto& document : documents_) {
+        if (document.tab) {
+            out.insert(out.end(), document.parts.begin(), document.parts.end());
+        }
+    }
+    return out;
+}
+
 void StaleDocuments::CheckSoon() { wait_.start(); }
 
 void StaleDocuments::Check() {

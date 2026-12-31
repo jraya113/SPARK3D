@@ -35,6 +35,7 @@
 - **Android 9 or newer (tablets and phones with ARM, 64-bit)**: Open `SPARK3D-{TAG}-android-arm64.apk` on the device and allow the installation.
   - Remove an older SPARK3D app first, because Android does not install this one over it. **That deletes the models that are only inside the app**, so save them to another place first: export them or check them in to your vault.
   - On phones, SPARK3D only shows models and drawings.
+- **Checking a download**: `SHA256SUMS` lists the checksums of all files, and `SHA256SUMS.minisig` is its signature. SPARK3D checks both itself when it updates. On Linux, `sha256sum --ignore-missing -c SHA256SUMS` checks the files in the same folder.
 - **Spark Vault as a program of its own**: you only need it to work with a vault without opening SPARK3D first. Its files start with `Spark-Vault-{TAG}` and are installed in the same way.
 
 ## New since v0.8.0-review.13

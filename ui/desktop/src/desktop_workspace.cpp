@@ -1,8 +1,15 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "assemble_tool.hpp"
+#ifdef SPARK3D_HAS_CHAT
+#include "chat_controller.hpp"
+#endif
 #include "live_readout.hpp"
 #include "machining_controller.hpp"
+#ifdef SPARK3D_HAS_MOTION
+#include "free_mode_controller.hpp"
+#include "motion_controller.hpp"
+#endif
 #include "move_tool.hpp"
 #include "numbered_name.hpp"
 #include "parameter_dialog.hpp"
@@ -14,6 +21,9 @@
 #include "server_question.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
+#ifdef SPARK3D_HAS_UPDATES
+#include "spark3d/ui/desktop/update_controller.hpp"
+#endif
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
@@ -144,11 +154,21 @@ void DesktopWorkspace::BuildRibbon() {
     BuildPresentationTab();
     BuildEnvironmentsTab();
     new MachiningController(*this);
+#ifdef SPARK3D_HAS_MOTION
+    new MotionController(*this);
+    new FreeModeController(*this);
+#endif
+#ifdef SPARK3D_HAS_CHAT
+    new ChatController(*this);
+#endif
 #ifdef SPARK3D_HAS_BUILDINGS
     new BuildingController(*this);
 #endif
 #ifdef SPARK3D_HAS_PLUGINS
     new PluginController(*this);
+#endif
+#ifdef SPARK3D_HAS_UPDATES
+    new UpdateController(*this);
 #endif
 #ifdef SPARK3D_HAS_PDM
     BuildPdmTab();

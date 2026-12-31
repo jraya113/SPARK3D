@@ -304,7 +304,7 @@ TEST_F(DesktopPresentationTest, ACrashLosesNoViews) {
     QTimer::singleShot(0, []() {
         auto* dialog = QApplication::activeModalWidget();
         ASSERT_NE(dialog, nullptr);
-        dialog->findChild<QPushButton*>(QStringLiteral("recoveryOpen"))->click();
+        dialog->findChild<QPushButton*>(QStringLiteral("recoveryRestore"))->click();
     });
     workspace.OfferRecovery();
     EXPECT_EQ(Views().views.size(), 3u) << status;

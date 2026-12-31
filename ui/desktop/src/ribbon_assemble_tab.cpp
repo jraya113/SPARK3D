@@ -41,7 +41,12 @@ void DesktopWorkspace::BuildAssembleTab() {
                       CommandItem("surroundingsButton", tr("Show Assembly"), "asm.surroundings",
                                   tr("Shows or hides the assembly around the part that you edit in place"))})}},
              {tr("Position"),
-              {small({CommandItem("freeMoveButton", tr("Free Move"), "asm.free_move",
+              {
+#ifdef SPARK3D_HAS_MOTION
+               large(CommandItem("freeModeButton", tr("Free\nMode"), "asm.free_mode",
+                                 tr("Lets all parts go: they fall and swing on their joints, and you can pull them with the mouse"))),
+#endif
+               small({CommandItem("freeMoveButton", tr("Free Move"), "asm.free_move",
                                   tr("Takes a part out of the way, whatever holds it, until the next update")),
                       CommandItem("freeRotateButton", tr("Free Rotate"), "asm.free_rotate",
                                   tr("Turns a part by hand, whatever holds it, until the next update")),

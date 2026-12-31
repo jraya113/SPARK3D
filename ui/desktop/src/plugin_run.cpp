@@ -1,35 +1,31 @@
 #include "plugin_run.hpp"
 
-#include "plugin_controller.hpp"
-
 #include <QThread>
 
-#include <chrono>
 #include <utility>
 
 namespace spark3d::ui::desktop {
 
 namespace {
 
-constexpr std::chrono::seconds kLongest{120};
 constexpr qsizetype kMostPrinted = 600;
 constexpr uint kStackSize = 16U * 1024U * 1024U; // Open CASCADE needs more than a thread gets on Windows
 
 } // namespace
 
-PluginRun::PluginRun(const document::ICommandSession& session, QString script, QObject* parent)
+PluginRun::PluginRun(const document::ICommandSession& session, Maker makeWork, QObject* parent)
     : QObject(parent),
       session_(session),
-      script_(std::move(script)) {
-    // More than once, because a script that has not begun yet cannot be stopped.
+      makeWork_(std::move(makeWork)) {
+    // More than once, because work that has not begun yet cannot be stopped.
     stopping_.setInterval(20);
-    connect(&stopping_, &QTimer::timeout, this, [this]() { job_->runner.Stop(); });
+    connect(&stopping_, &QTimer::timeout, this, [this]() { job_->work->Stop(); });
 }
 
 PluginRun::~PluginRun() {
     if (thread_) {
         do {
-            job_->runner.Stop();
+            job_->work->Stop();
         } while (!thread_->wait(20));
     }
 }
@@ -61,12 +57,13 @@ bool PluginRun::IsDone(const QString& answers) const {
 
 void PluginRun::Launch(const QString& answers) {
     job_ = std::make_unique<Job>();
+    job_->work = makeWork_();
     job_->copy = session_.Copy();
     job_->start = job_->copy->ContentId();
     job_->answers = answers;
-    thread_.reset(QThread::create([job = job_.get(), script = script_]() {
+    thread_.reset(QThread::create([job = job_.get()]() {
         const auto print = [job](const QString& text) { job->printed = (job->printed + text + QLatin1Char('\n')).right(kMostPrinted); };
-        job->result = job->runner.Run(script, *job->copy, print, {job->answers, kLongest, PluginController::kMostFeatures});
+        job->result = job->work->Run(*job->copy, job->answers, print);
     }));
     connect(thread_.get(), &QThread::finished, this, &PluginRun::End);
     thread_->setStackSize(kStackSize);

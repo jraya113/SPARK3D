@@ -166,6 +166,8 @@ const char* TitleOf(Quantity quantity) {
     case Quantity::FlowSpeed: return "Speed";
     case Quantity::FlowPressure: return "Pressure";
     case Quantity::AirTemperature: return "Air temperature";
+    case Quantity::Life: return "Life (powers of ten)";
+    case Quantity::FatigueReserve: return "Fatigue safety factor";
     }
     return "";
 }
@@ -179,7 +181,9 @@ const char* UnitOf(Quantity quantity) {
     case Quantity::DisplacementX:
     case Quantity::DisplacementY:
     case Quantity::DisplacementZ: return "mm";
-    case Quantity::Safety: return "";
+    case Quantity::Safety:
+    case Quantity::Life:
+    case Quantity::FatigueReserve: return "";
     case Quantity::Stretch:
     case Quantity::LayerLoad: return "%";
     case Quantity::Temperature:
@@ -203,6 +207,9 @@ std::vector<Quantity> QuantitiesOf(const StudyResult& result, std::size_t step) 
         return {Quantity::Temperature, Quantity::AirTemperature, Quantity::FlowSpeed};
     }
     const auto& s = result.steps[step];
+    if (result.fatigue) {
+        out = {Quantity::FatigueReserve, Quantity::Life};
+    }
     if (!s.stress.empty()) {
         out.push_back(Quantity::VonMises);
         bool known = result.study.material.yieldMPa > 0.0;
@@ -286,6 +293,16 @@ std::vector<double> ValuesOf(const StudyResult& result, std::size_t step, Quanti
     case Quantity::FlowPressure:
         if (result.flow) {
             out = result.flow->pressure;
+        }
+        break;
+    case Quantity::Life:
+        if (result.fatigue) {
+            collect(result.fatigue->cycles, [](double v) { return std::log10(std::max(v, 1.0)); });
+        }
+        break;
+    case Quantity::FatigueReserve:
+        if (result.fatigue) {
+            out = result.fatigue->reserve;
         }
         break;
     case Quantity::AirTemperature: break; // Not at nodes. SliceAir and AirLines show it

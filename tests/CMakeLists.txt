@@ -9,6 +9,7 @@ add_executable(spark3d_core_tests
     linked_copies_tests.cpp
     linked_parts_tests.cpp
     assembly_reuse_tests.cpp
+    part_parameters_tests.cpp
     document_changes_tests.cpp
     saved_feature_tests.cpp
     derive_tests.cpp
@@ -205,6 +206,21 @@ target_link_libraries(spark3d_generator_tests
 )
 gtest_discover_tests(spark3d_generator_tests DISCOVERY_TIMEOUT 60)
 
+if(TARGET spark3d::trade)
+    add_executable(spark3d_trade_tests trade_tests.cpp)
+    target_link_libraries(spark3d_trade_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::document
+            spark3d::trade
+            nlohmann_json::nlohmann_json
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_trade_tests DISCOVERY_TIMEOUT 60)
+endif()
+
 add_executable(spark3d_aircraft_tests
     aerodynamics_tests.cpp
     aircraft_tests.cpp
@@ -223,6 +239,21 @@ if(TARGET spark3d_aerodynamics_program)
         PRIVATE SPARK3D_AERODYNAMICS_PROGRAM="$<TARGET_FILE:spark3d_aerodynamics_program>")
 endif()
 gtest_discover_tests(spark3d_aircraft_tests DISCOVERY_TIMEOUT 60)
+
+if(TARGET spark3d::motion)
+    add_executable(spark3d_motion_tests
+        motion_engine_tests.cpp
+        motion_study_tests.cpp
+    )
+    target_link_libraries(spark3d_motion_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::motion
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_motion_tests DISCOVERY_TIMEOUT 60)
+endif()
 
 if(TARGET spark3d::flight)
     add_executable(spark3d_flight_tests
@@ -951,9 +982,10 @@ if(TARGET spark3d::ui_desktop)
         desktop_properties_tests.cpp
         $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
-        $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::plugins>>:desktop_plugin_tests.cpp>
+        $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::plugins>,$<TARGET_EXISTS:spark3d::trade>>:desktop_plugin_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::plugins>>:desktop_addon_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
+        $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>,$<TARGET_EXISTS:spark3d::ai>,$<TARGET_EXISTS:spark3d::cloud>>:desktop_chat_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_browser_tests.cpp
         desktop_component_tests.cpp
@@ -1001,6 +1033,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_service_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_structure_tests.cpp>
         desktop_machining_tests.cpp
+        $<$<AND:$<TARGET_EXISTS:spark3d::motion>,$<TARGET_EXISTS:spark3d::io>>:desktop_motion_tests.cpp>
         desktop_press_pull_tests.cpp
         desktop_rocket_tests.cpp
         desktop_view_cube_tests.cpp
@@ -1023,6 +1056,7 @@ if(TARGET spark3d::ui_desktop)
             spark3d_compile_options
             $<TARGET_NAME_IF_EXISTS:spark3d::bim>
             spark3d::machining
+            $<TARGET_NAME_IF_EXISTS:spark3d::motion>
             spark3d::rocketry
             $<TARGET_NAME_IF_EXISTS:spark3d::rocket_flight>
             spark3d::ui_desktop
@@ -1031,6 +1065,9 @@ if(TARGET spark3d::ui_desktop)
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>
             $<TARGET_NAME_IF_EXISTS:spark3d::voice>
             $<TARGET_NAME_IF_EXISTS:spark3d::plugins>
+            $<TARGET_NAME_IF_EXISTS:spark3d::trade>
+            $<TARGET_NAME_IF_EXISTS:spark3d::ai>
+            $<TARGET_NAME_IF_EXISTS:spark3d::cloud>
             GTest::gtest
             Qt6::Network
             Qt6::Test
@@ -1039,7 +1076,7 @@ if(TARGET spark3d::ui_desktop)
     # keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_keys_tests.cpp desktop_panel_place_tests.cpp desktop_presets_tests.cpp desktop_quick_tests.cpp desktop_select_tests.cpp desktop_sketch_repair_tests.cpp desktop_sketch_tests.cpp desktop_stale_tests.cpp)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_keys_tests.cpp desktop_panel_place_tests.cpp desktop_part_parameter_tests.cpp desktop_presets_tests.cpp desktop_quick_tests.cpp desktop_select_tests.cpp desktop_sketch_repair_tests.cpp desktop_sketch_tests.cpp desktop_stale_tests.cpp)
     endif()
     if(TARGET spark3d::presentation AND TARGET spark3d::io)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::io)
@@ -1156,6 +1193,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME ReleaseFilesTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/release_files_tests.py"
     )
+    add_test(NAME SignReleaseTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/sign_release_tests.py"
+    )
     add_test(NAME CalculixPackageTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/calculix_package_tests.py"
     )
@@ -1202,6 +1242,7 @@ if(TARGET spark3d::simulation_run)
     add_executable(spark3d_simulation_tests
         flow_tests.cpp
         cooling_tests.cpp
+        fatigue_tests.cpp
         impact_tests.cpp
         optimize_shape_tests.cpp
         simulation_tests.cpp
@@ -1326,6 +1367,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
     target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
     if(TARGET spark3d::ai)
         target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_HAS_AI=1)
+        target_sources(spark3d_services_tests PRIVATE chat_tests.cpp)
         target_link_libraries(spark3d_services_tests PRIVATE spark3d::ai)
     endif()
     if(TARGET spark3d::cloud)
@@ -1377,6 +1419,16 @@ if(TARGET spark3d::pdm AND TARGET spark3d::ui_vault AND TARGET spark3d::ui_table
     gtest_discover_tests(spark3d_vault_viewer_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ${_spark3d_qml_test_properties}
     )
+endif()
+
+if(TARGET spark3d::updates)
+    if(TARGET spark3d_desktop_workspace_tests)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_update_tests.cpp fake_github.hpp)
+        target_link_libraries(spark3d_desktop_workspace_tests PRIVATE OpenSSL::Crypto)
+    endif()
+    add_executable(spark3d_update_tests update_tests.cpp fake_github.hpp)
+    target_link_libraries(spark3d_update_tests PRIVATE spark3d_compile_options spark3d::updates OpenSSL::Crypto GTest::gtest_main)
+    gtest_discover_tests(spark3d_update_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::bim)

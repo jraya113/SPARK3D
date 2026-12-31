@@ -1,0 +1,45 @@
+{
+    "api": 1,
+    "id": "cabinets",
+    "name": "Cabinet & Kitchen Builder",
+    "version": "1.0",
+    "author": "SPARK3D",
+    "description": "Makes cabinets and whole rows of kitchen units from a few sizes. In an assembly, each panel becomes a part, ready for the bill of materials, the cut list and drawings.",
+    "commands": [
+        {
+            "id": "cabinet",
+            "title": "Cabinet",
+            "tip": "Makes a cabinet with shelves from its outside sizes",
+            "builder": "cabinet.box",
+            "icon_name": "trade-cabinet",
+            "where": "anywhere",
+            "fields": [
+                { "name": "width", "label": "Width", "kind": "length", "value": 600, "min": 50, "max": 3000 },
+                { "name": "height", "label": "Height", "kind": "length", "value": 720, "min": 50, "max": 3000 },
+                { "name": "depth", "label": "Depth", "kind": "length", "value": 560, "min": 50, "max": 2000 },
+                { "name": "board", "label": "Board thickness", "kind": "length", "value": 18, "min": 3, "max": 60 },
+                { "name": "back", "label": "Back thickness", "kind": "length", "value": 6, "min": 2, "max": 60 },
+                { "name": "shelves", "label": "Shelves", "kind": "count", "value": 1, "min": 0, "max": 30 },
+                { "name": "tabs", "label": "Tabs and slots", "kind": "yes_no", "value": false },
+                { "name": "material", "label": "Material", "kind": "choice", "value": "Birch Plywood", "choices": ["Birch Plywood", "Plywood", "Oak, Imported"] }
+            ]
+        },
+        {
+            "id": "kitchen",
+            "title": "Kitchen",
+            "tip": "Makes a row of kitchen units with doors, drawers, worktop, sink and hob",
+            "builder": "cabinet.kitchen",
+            "icon_name": "trade-kitchen",
+            "where": "anywhere",
+            "fields": [
+                { "name": "units", "label": "Widths (d drawers, s sink)", "kind": "text", "value": "600d, 600, 800s, 600" },
+                { "name": "height", "label": "Height of the units", "kind": "length", "value": 720, "min": 300, "max": 1200 },
+                { "name": "depth", "label": "Depth of the units", "kind": "length", "value": 560, "min": 520, "max": 900 },
+                { "name": "plinth", "label": "Plinth height", "kind": "length", "value": 150, "min": 30, "max": 300 },
+                { "name": "board", "label": "Board thickness", "kind": "length", "value": 18, "min": 10, "max": 40 },
+                { "name": "wall_units", "label": "Wall units", "kind": "yes_no", "value": true },
+                { "name": "hob", "label": "Hob over the drawers", "kind": "yes_no", "value": true }
+            ]
+        }
+    ]
+}

@@ -29,6 +29,11 @@ void AnimationPlayer::SetAnimation(document::Animation animation) {
     copy_.reset();
 }
 
+void AnimationPlayer::SetMotion(double seconds, std::function<std::vector<viewport::BodyShift>(double)> shiftsAt) {
+    motionSeconds_ = seconds;
+    shiftsAt_ = std::move(shiftsAt);
+}
+
 QImage AnimationPlayer::At(double seconds, int width, int height) {
     error_.clear();
     const bool movesModel = std::any_of(animation_.actions.begin(), animation_.actions.end(),
@@ -70,6 +75,11 @@ QImage AnimationPlayer::At(double seconds, int width, int height) {
         if (!PlaceParts(seconds, options)) {
             return {};
         }
+    }
+
+    if (shiftsAt_) {
+        options.exploded = shiftsAt_(seconds);
+        options.trails = false;
     }
 
     // The painter has an OpenGL context of its own. Afterwards Qt expects its own one again.
@@ -131,7 +141,7 @@ QString AnimationPlayer::Save(const QString& file, int width, int height, int fr
     const auto text = [](const char* source) { return QCoreApplication::translate("AnimationPlayer", source); };
     const QFileInfo info(file);
     const bool pictures = info.suffix().compare(QLatin1String("png"), Qt::CaseInsensitive) == 0;
-    const int count = static_cast<int>(std::ceil(document::DurationOf(animation_) * framesPerSecond)) + 1;
+    const int count = static_cast<int>(std::ceil((shiftsAt_ ? motionSeconds_ : document::DurationOf(animation_)) * framesPerSecond)) + 1;
     copy_.reset(); // Every video of the same animation then comes out the same.
 
     // Until everything is written, a video has another name, so that an older one stays if this fails.

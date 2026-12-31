@@ -3,17 +3,21 @@
 #include "addon_host.hpp"
 #include "command_catalog.hpp"
 #include "file_path.hpp"
+#include "new_parts.hpp"
 #include "parameter_dialog.hpp"
 #include "plugin_panel.hpp"
 #include "plugin_run.hpp"
 #include "plugin_window.hpp"
+#include "plugin_work.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/document_changes.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QEventLoop>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QPixmap>
 #include <QProgressDialog>
@@ -21,6 +25,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
@@ -108,6 +113,9 @@ void PluginController::SetOn(const std::string& id, bool on) {
 }
 
 kernel::Result<bool> PluginController::Add(const Plugin& plugin) {
+    if (const Plugin* old = Find(plugin.id); old && old->isBuiltIn) {
+        return kernel::Result<bool>::Failure("An add-on that comes with SPARK3D has the same ID, " + plugin.id);
+    }
     SetOn(plugin.id, false);
     auto added = Copies().Add(plugin);
     Refresh();
@@ -121,19 +129,42 @@ kernel::Result<bool> PluginController::Remove(const std::string& id) {
     return removed;
 }
 
+kernel::Result<std::string> PluginController::MakeNew(const std::string& name) {
+    using Out = kernel::Result<std::string>;
+    const auto plugin = services::plugins::NewPlugin(name);
+    if (!plugin) {
+        return Out::Failure(plugin.error);
+    }
+    if (std::any_of(all_.begin(), all_.end(), [&](const auto& entry) { return entry.id == plugin.value.id; })) {
+        return Out::Failure("There is an add-on with this name already");
+    }
+    if (const auto added = Add(plugin.value); !added) {
+        return Out::Failure(added.error);
+    }
+    SetOn(plugin.value.id, true);
+    return Out::Success(plugin.value.id);
+}
+
 void PluginController::Refresh() {
-    all_ = Copies().All();
+    all_ = BundledPlugins();
+    const auto bundled = static_cast<std::ptrdiff_t>(all_.size());
+    for (auto& entry : Copies().All()) {
+        if (std::none_of(all_.begin(), all_.begin() + bundled, [&](const auto& other) { return other.id == entry.id; })) {
+            all_.push_back(std::move(entry));
+        }
+    }
     ShowCommands();
     emit Changed();
 }
 
 QWidget* PluginController::ButtonFor(const Plugin& plugin, const Command& command) {
     const QString id = CommandId(plugin, command);
-    auto* button = MakeLargeButton(&workspace_, {id, ButtonText(command.title), QStringLiteral("plugins"),
+    const QString icon = command.iconName.empty() ? QStringLiteral("plugins") : QString::fromStdString(command.iconName);
+    auto* button = MakeLargeButton(&workspace_, {id, ButtonText(command.title), icon,
                                                  [this, plugin = plugin.id, command = command.id]() { Run(plugin, command); },
                                                  PlainText(command.tip)});
     UseOwnIcon(button, command.icon);
-    workspace_.catalog_->Add({id, PlainText(command.title), DesktopWorkspace::tr("Addons"), QStringLiteral("plugins"),
+    workspace_.catalog_->Add({id, PlainText(command.title), DesktopWorkspace::tr("Addons"), icon,
                               command.place == Place::Anywhere ? CommandPlace::Everywhere : CommandPlace::Model, {}});
     workspace_.commandControls_[id] = {button};
     shown_ << id;
@@ -157,7 +188,7 @@ void PluginController::ShowCommands() {
         const Plugin& plugin = entry.plugin.value;
         const auto first = static_cast<std::ptrdiff_t>(groups.size());
         for (const auto& command : plugin.commands) {
-            const QString caption = ButtonText(command.group.empty() ? plugin.name : command.group);
+            const QString caption = PlainText(command.group.empty() ? plugin.name : command.group);
             auto group = std::find_if(groups.begin() + first, groups.end(), [&](const auto& each) { return each.caption == caption; });
             if (group == groups.end()) {
                 group = groups.insert(group, RibbonGroup{caption, {}});
@@ -189,8 +220,15 @@ std::optional<Command> PluginController::ScriptOf(const std::string& plugin, con
     return found && !found->HasProgram() ? CommandOf(plugin, command) : std::nullopt;
 }
 
-QString PluginController::WhyNotHere() const {
-    return workspace_.IsAssembly() || workspace_.presentation_ || workspace_.drawingFile_ ? tr("This add-on works on parts. Open the part first.") : QString();
+QString PluginController::WhyNotHere(Place place) const {
+    const bool isModel = !workspace_.presentation_ && !workspace_.drawingFile_;
+    if (place == Place::Assembly) {
+        return isModel && workspace_.IsAssembly() ? QString() : tr("This command works in assemblies. Open or make one first.");
+    }
+    if (place == Place::Anywhere) {
+        return isModel ? QString() : tr("This command works in parts and assemblies. Open one first.");
+    }
+    return isModel && !workspace_.IsAssembly() ? QString() : tr("This add-on works on parts. Open the part first.");
 }
 
 void PluginController::Run(const std::string& plugin, const std::string& command) {
@@ -200,9 +238,9 @@ void PluginController::Run(const std::string& plugin, const std::string& command
     }
     if (const Plugin addon = *Find(plugin); addon.HasProgram()) { // A copy, because the add-on can lead to a new list
         host_->Run(addon, *wanted, Copies().ProgramOf(addon));
-    } else if (const QString reason = workspace_.atHome_ ? tr("Open a part first.") : WhyNotHere(); !reason.isEmpty()) {
+    } else if (const QString reason = workspace_.atHome_ ? tr("Open a part first.") : WhyNotHere(wanted->place); !reason.isEmpty()) {
         workspace_.Refuse(reason);
-    } else {
+    } else if (!workspace_.IsAssembly() || workspace_.HasPlaceForParts()) {
         Ask(*wanted);
     }
 }
@@ -211,7 +249,7 @@ void PluginController::Ask(const Command& command) {
     const QString title = PlainText(command.title);
     auto& session = workspace_.session_;
     const auto selected = workspace_.selectedItems_;
-    PluginRun run(session, QString::fromStdString(command.script));
+    PluginRun run(session, [&command, isAssembly = workspace_.IsAssembly()]() { return MakeWork(command, isAssembly); });
     {
         ParameterDialog panel(title, &workspace_);
         panel.SetEvaluator(workspace_.FormulaEvaluator());
@@ -226,6 +264,7 @@ void PluginController::Ask(const Command& command) {
                 view->ClearPreview();
             }
         };
+        bool fitsView = session.ListBodies().empty(); // The first shape in an empty document is seen whole.
         QTimer timer;
         timer.setSingleShot(true);
         timer.setInterval(150);
@@ -246,7 +285,14 @@ void PluginController::Ask(const Command& command) {
             panel.SetMessage(result.ok ? QString() : PlainText(result.error.toStdString()));
             printed->setText(run.Printed().trimmed());
             printed->setVisible(!printed->text().isEmpty());
-            result.ok && view ? view->ShowPreview(document::PreviewOfChanges(session, run.Copy())) : clear();
+            if (!result.ok || !view) {
+                clear();
+                return;
+            }
+            view->ShowPreview(document::PreviewOfChanges(session, run.Copy()));
+            if (std::exchange(fitsView, false)) {
+                view->FitAll();
+            }
         });
         connect(&panel, &ParameterDialog::ValueChanged, &timer, qOverload<>(&QTimer::start));
         connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
@@ -295,8 +341,30 @@ void PluginController::TakeOver(const PluginRun& run, const QString& title) {
         emit workspace_.StatusMessage(tr("%1 has finished. The part is as it was.").arg(title));
         return;
     }
+    if (const auto* builder = dynamic_cast<const BuilderWork*>(&run.Work()); builder && !builder->Parts().empty()) {
+        PlaceParts(*builder, title);
+        return;
+    }
     const auto taken = workspace_.session_.Adopt(title.toStdString(), run.Copy());
     workspace_.Report(taken, tr("%1 has finished. Undo takes back all of it.").arg(title));
+}
+
+void PluginController::PlaceParts(const BuilderWork& work, const QString& title) {
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto saved = SaveParts(work, workspace_.documentPath_, workspace_.Unit());
+    std::vector<std::string> names;
+    for (const auto& file : saved.files) {
+        names.push_back(document::ComponentFileName(ToPath(file)));
+    }
+    const auto placed = saved.error.empty() ? trade::PlaceParts(work.Design(), names, workspace_.components_, workspace_.session_)
+                                            : document::CommandResult::Failure(title.toStdString(), saved.error);
+    QGuiApplication::restoreOverrideCursor();
+    if (!placed.ok) {
+        RemoveParts(saved.files);
+        workspace_.Refuse(QString::fromStdString(placed.error));
+        return;
+    }
+    workspace_.Report(placed, tr("%1 has made %n part(s) and placed them. Undo takes them out of the assembly.", nullptr, static_cast<int>(names.size())).arg(title));
 }
 
 } // namespace spark3d::ui::desktop

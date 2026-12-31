@@ -4,6 +4,7 @@
 #include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/part_parameters.hpp"
 #include "spark3d/generators/library.hpp"
 
 #include <nlohmann/json.hpp>
@@ -164,6 +165,9 @@ std::vector<AdaptiveChange> ChangesToAdapt(const ICommandSession& session) {
 
 kernel::Result<bool> AdaptFile(const AdaptiveChange& change, ComponentLibrary& library) {
     using Out = kernel::Result<bool>;
+    if (library.Drafts().Find(change.file)) {
+        return ChangeDraft({change.file, change.parameters, {}}, library); // The file is not the newest.
+    }
     const auto path = PresentPath(change.file);
     const auto state = LoadDocument(path, &library);
     if (!state) {

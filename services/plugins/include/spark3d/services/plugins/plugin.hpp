@@ -61,7 +61,10 @@ struct Command {
     std::string tip;
     std::string group;  // The panel of the ribbon. Empty for the one with the name of the plugin
     Place place = Place::Part;
-    std::string script; // The JavaScript itself. Empty when the plugin has a program
+    std::string script; // The JavaScript itself. Empty when the plugin has a program, or the command a builder
+    /// What makes the geometry in place of a script, by its name in core/trade. Only for a plugin that is part of SPARK3D
+    std::string builder;
+    std::string iconName; // The same: an icon of SPARK3D
     std::string icon;   // The PNG file itself, or empty
     std::string scriptFile;
     std::string iconFile;
@@ -85,6 +88,7 @@ struct Plugin {
     std::string windowsProgram; // Names of files, or empty
     std::string linuxProgram;
     std::string runsWith; // What starts the file, such as "python", or empty when the file starts by itself
+    bool isBuiltIn = false; // It is part of SPARK3D, and not in a folder of the person
     std::vector<PackedFile> files; // All files of a plugin with a program. Only OpenPlugin fills them in.
 
     /// Whether it is code that can do whatever the person can do
@@ -97,7 +101,11 @@ struct Plugin {
 using FileSource = std::function<std::optional<std::string>(const std::string& name, std::size_t most)>;
 
 /// Reads and checks a plugin. The error says what is wrong with it in plain words.
-[[nodiscard]] kernel::Result<Plugin> ReadPlugin(const FileSource& files);
+/// `isBuiltIn` only for files that are part of SPARK3D.
+[[nodiscard]] kernel::Result<Plugin> ReadPlugin(const FileSource& files, bool isBuiltIn = false);
+
+/// A small plugin with a script that explains itself, for whoever wants to write one. Its ID is made from the name.
+[[nodiscard]] kernel::Result<Plugin> NewPlugin(const std::string& name);
 
 /// Reads fields that a running plugin asks for, a JSON list as in addon.json.
 [[nodiscard]] kernel::Result<std::vector<Field>> ReadFields(const std::string& list);

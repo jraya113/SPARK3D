@@ -3,6 +3,10 @@
 
 #include "app_options.hpp"
 #include "assemble_tool.hpp"
+#ifdef SPARK3D_HAS_MOTION
+#include "free_mode_controller.hpp"
+#include "motion_controller.hpp"
+#endif
 #include "move_tool.hpp"
 #include "parameter_dialog.hpp"
 #include "place_tool.hpp"
@@ -80,6 +84,12 @@ void DesktopWorkspace::FinishTools() {
     placeTool_->Finish();
     moveTool_->Finish();
     assembleTool_->Finish();
+#ifdef SPARK3D_HAS_MOTION
+    if (auto* motion = MotionController::Of(*this)) {
+        motion->Rest();
+        FreeModeController::Of(*this)->PutBack();
+    }
+#endif
 }
 
 void DesktopWorkspace::HangOnPointer(const FeatureNode& component) {

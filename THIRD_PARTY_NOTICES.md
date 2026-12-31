@@ -26,9 +26,16 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | Expat (used by JSBSim and VTK) | MIT | https://libexpat.github.io |
 | Embree | Apache-2.0 | https://github.com/RenderKit/embree |
 | Open Image Denoise (`oidn`), as published by Intel | Apache-2.0 | https://github.com/RenderKit/oidn |
-| oneTBB (part of Open Image Denoise) | Apache-2.0 | https://github.com/uxlfoundation/oneTBB |
+| oneTBB (part of Open Image Denoise, and used by Project Chrono) | Apache-2.0 | https://github.com/uxlfoundation/oneTBB |
 | libharu | Zlib | https://github.com/libharu/libharu |
 | OpenSSL | Apache-2.0 | https://www.openssl.org |
+| sentry-native (writes crash reports, sends nothing) | MIT | https://github.com/getsentry/sentry-native |
+| Crashpad and mini_chromium (part of sentry-native) | Apache-2.0, BSD-3-Clause | https://chromium.googlesource.com/crashpad/crashpad |
+| curl and libunwind (used by sentry-native on Linux) | curl, MIT | https://curl.se, https://github.com/libunwind/libunwind |
+| Project Chrono (`chronoengine`), for motion studies and Free Mode | BSD-3-Clause | https://github.com/projectchrono/chrono |
+| Bullet, the parts of it that are in Project Chrono | Zlib | https://github.com/bulletphysics/bullet3 |
+| Eigen (used by Project Chrono) | MPL-2.0 | https://gitlab.com/libeigen/eigen |
+| V-HACD (`v-hacd`) | BSD-3-Clause | https://github.com/kmammou/v-hacd |
 | SQLite (`sqlite3`) | Public domain | https://sqlite.org |
 | ExprTk | MIT | https://github.com/ArashPartow/exprtk |
 | JSON for Modern C++ | MIT | https://github.com/nlohmann/json |
@@ -52,6 +59,8 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | Software | License | Source |
 | --- | --- | --- |
 | OpenRocket (rocket stability and drag in `core/rocketry`, reading of its designs in `core/document`), Copyright (C) 2007-2025 Sampo Niskanen and others | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
+| InventCraft (layout of kitchen units and cabinets, sizes of fans, in `core/trade`), Copyright (c) 2026 SIA IITEG | MIT | https://github.com/Artis-98/inventcraft |
+| Gridfinity (the sizes of its grid, bins and baseplates, in `core/trade`), by Zack Freedman | MIT | https://gridfinity.xyz |
 
 ## Data that comes with the application
 

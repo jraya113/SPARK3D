@@ -9,6 +9,10 @@
 
 namespace spark3d::ui::desktop {
 
+// Settings that the updates read too
+inline constexpr const char* kLookForUpdates = "updates/look";
+inline constexpr const char* kUpdateReviews = "updates/reviews";
+
 /// What Place Component does with a part from another file
 enum class Placing { Ask,
                      Copy, // Into the file of the assembly
@@ -24,9 +28,11 @@ struct AppOptions {
     int pickReach = 2;          // Pixels beside a line that still pick it
     int recentFiles = 12;
     bool startAtHome = true; // The Home page instead of an empty part
+    bool lookForUpdates = true; // Once a day
+    bool reviewVersions = false; // Hear of review versions too
     // Save
     bool copyUnsaved = true;
-    int copyMinutes = 5;
+    int copyMinutes = 1;
     // Colors
     bool dark = false;
     // Display

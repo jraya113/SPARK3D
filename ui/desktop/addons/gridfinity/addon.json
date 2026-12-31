@@ -1,0 +1,42 @@
+{
+    "api": 1,
+    "id": "gridfinity",
+    "name": "Gridfinity",
+    "version": "1.0",
+    "author": "SPARK3D",
+    "description": "Bins and baseplates for drawers on the open Gridfinity grid by Zack Freedman, with squares of 42 mm.",
+    "commands": [
+        {
+            "id": "bin",
+            "title": "Bin",
+            "tip": "Makes a bin for a Gridfinity baseplate",
+            "builder": "gridfinity.bin",
+            "icon_name": "trade-bin",
+            "where": "anywhere",
+            "fields": [
+                { "name": "width", "label": "Width in squares", "kind": "count", "value": 2, "min": 1, "max": 12 },
+                { "name": "depth", "label": "Depth in squares", "kind": "count", "value": 1, "min": 1, "max": 12 },
+                { "name": "height", "label": "Height in steps of 7 mm", "kind": "count", "value": 6, "min": 2, "max": 40 },
+                { "name": "columns", "label": "Compartments side by side", "kind": "count", "value": 1, "min": 1, "max": 20 },
+                { "name": "rows", "label": "Compartments in depth", "kind": "count", "value": 1, "min": 1, "max": 20 },
+                { "name": "lip", "label": "Lip for stacking", "kind": "yes_no", "value": true },
+                { "name": "label", "label": "Shelf for a label", "kind": "yes_no", "value": true },
+                { "name": "scoop", "label": "Round floor at the front", "kind": "yes_no", "value": true },
+                { "name": "magnets", "label": "Holes for 6 x 2 mm magnets", "kind": "yes_no", "value": false }
+            ]
+        },
+        {
+            "id": "baseplate",
+            "title": "Baseplate",
+            "tip": "Fills a drawer with a Gridfinity baseplate",
+            "builder": "gridfinity.baseplate",
+            "icon_name": "trade-baseplate",
+            "where": "anywhere",
+            "fields": [
+                { "name": "width", "label": "Width of the drawer", "kind": "length", "value": 210, "min": 42, "max": 1500 },
+                { "name": "depth", "label": "Depth of the drawer", "kind": "length", "value": 168, "min": 42, "max": 1500 },
+                { "name": "magnets", "label": "Holes for 6 x 2 mm magnets", "kind": "yes_no", "value": false }
+            ]
+        }
+    ]
+}

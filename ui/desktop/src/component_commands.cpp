@@ -8,6 +8,7 @@
 #include "file_path.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
+#include "part_parameter_controller.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/generators/library.hpp"
@@ -103,6 +104,11 @@ void DesktopWorkspace::OnUpdateComponents() {
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     const auto result = session_.ReloadComponents(components_);
     QGuiApplication::restoreOverrideCursor();
+    if (const auto followed = result.ok ? findChild<PartParameterController*>()->Follow(true) : result; result.ok && !followed.ok) {
+        emit DocumentMutated();
+        Refuse(QString::fromStdString(followed.error));
+        return;
+    }
     const auto adapted = result.ok ? AdaptParts() : Adapted{};
     if (!adapted.problem.isEmpty()) {
         emit DocumentMutated();
@@ -225,6 +231,7 @@ void DesktopWorkspace::OnReturnToAssembly() {
     if (!OpenInTab(assembly)) {
         return;
     }
+    GoToTab(FirstTab()); // The tabs of a part exist in an assembly too, but the work goes on with its own.
     if (wasOpen) {
         OnUpdateComponents(); // The part can have changed.
     } else {

@@ -264,7 +264,7 @@ void RibbonPage::AddPanel(const RibbonGroup& group) {
     foldedBox->setObjectName(QStringLiteral("ribbonPanel"));
     auto* foldedRow = new QHBoxLayout(foldedBox);
     foldedRow->setContentsMargins(3, 0, 3, 0);
-    panel.folded = MakeLargeButton(foldedBox, group.caption + QStringLiteral("\n▾"), icon);
+    panel.folded = MakeLargeButton(foldedBox, QString(group.caption).replace(QLatin1Char('&'), QLatin1String("&&")) + QStringLiteral("\n▾"), icon);
     panel.folded->setToolTip(group.caption);
     foldedRow->addWidget(panel.folded);
     slotRow->addWidget(foldedBox);

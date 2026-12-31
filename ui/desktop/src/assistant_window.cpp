@@ -2,16 +2,8 @@
 
 #include "assistant_badge.hpp"
 #include "assistant_connection.hpp"
-#include "assistant_files.hpp"
 #include "assistant_folders.hpp"
-#include "assistant_selection.hpp"
-#ifdef SPARK3D_HAS_PDM
-#include "assistant_vault.hpp"
-#endif
-#ifdef SPARK3D_HAS_PLUGINS
-#include "assistant_plugins.hpp"
-#include "plugin_controller.hpp"
-#endif
+#include "assistant_tools.hpp"
 #include "parameter_dialog.hpp"
 #include "settings.hpp"
 #include "theme.hpp"
@@ -59,32 +51,8 @@ QString DesktopWorkspace::BusyReason() const {
 
 AssistantConnection& DesktopWorkspace::Assistant() {
     if (!assistant_) {
-        assistant_ = new AssistantConnection(session_, [this]() { return BusyReason(); }, this);
-        assistant_->SetMoreTools([this](const AssistantConnection::Host& host) {
-            auto tools = AssistantFiles::Tools(*this, host);
-            tools.push_back(SelectionTool([this]() { return selectedItems_; }, host.run));
-#ifdef SPARK3D_HAS_PDM
-            for (auto& tool : VaultTools([this]() { return pdmPage_; }, host.run)) {
-                tools.push_back(std::move(tool));
-            }
-#endif
-#ifdef SPARK3D_HAS_PLUGINS
-            for (auto& tool : PluginTools(*findChild<PluginController*>(QStringLiteral("pluginController")), host)) {
-                tools.push_back(std::move(tool));
-            }
-#endif
-            return tools;
-        });
+        assistant_ = AssistantTools::Connect(*this);
         assistant_->SetReadOnly(Settings().value(kReadOnlySetting, false).toBool());
-        connect(assistant_, &AssistantConnection::DocumentChanged, this, [this]() {
-            ClearError();
-            emit DocumentMutated();
-        });
-        connect(assistant_, &AssistantConnection::StepsJoined, this, [this](std::uint64_t before, std::uint64_t after) {
-            if (savedContentId_ == before) { // Saved as the last thing of the job
-                savedContentId_ = after;
-            }
-        });
         statusBar()->insertPermanentWidget(0, new AssistantBadge(*assistant_, statusBar()));
     }
     return *assistant_;

@@ -5,6 +5,7 @@
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 #include "spark3d/ui/shell/startup_options.hpp"
 #include "running_window.hpp"
+#include "spark3d/ui/desktop/crash_reports.hpp"
 
 #ifdef SPARK3D_HAS_PHONE
 #include "spark3d/ui/phone/phone_model.hpp"
@@ -87,7 +88,7 @@ int main(int argc, char* argv[]) {
     spark3d::ui::shell::PrepareSurroundings();
 #endif
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
-    app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
+    app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION)); // With the name of a review version
 #ifdef Q_OS_LINUX
     app.setDesktopFileName(QStringLiteral("spark3d")); // Links the window to its icon in the menu.
 #endif
@@ -148,6 +149,11 @@ int main(int argc, char* argv[]) {
 #ifdef Q_OS_ANDROID
     spark3d::ui::shell::KeepWide();
 #endif
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    if (!selfTest && spark3d::ui::desktop::StartCrashReports(spark3d::ui::desktop::CrashReportFolder())) {
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, []() { spark3d::ui::desktop::StopCrashReports(); });
+    }
+#endif
     spark3d::ui::shell::SparkShellWindow window;
 #ifdef Q_OS_ANDROID
     const spark3d::ui::desktop::TouchDialogs touchDialogs(app, [&window]() { return window.GoBack(); });
@@ -171,7 +177,10 @@ int main(int argc, char* argv[]) {
 #endif
 
     if (!selfTest) {
-        QTimer::singleShot(0, &window, [&window]() { window.OfferRecovery(); });
+        QTimer::singleShot(0, &window, [&window]() {
+            window.OfferRecovery();
+            window.StartUpdates();
+        });
     }
 
     QString startFile;

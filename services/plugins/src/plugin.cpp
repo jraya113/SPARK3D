@@ -273,7 +273,28 @@ void ReadProgram(Plugin& plugin, const json& root, const std::string& where) {
     }
 }
 
-Command ReadCommand(const json& entry, const FileSource& files, bool hasProgram) {
+/// Takes the script of a command, or what stands in its place.
+void ReadWork(Command& command, const json& entry, const FileSource& files, const Plugin& plugin, const std::string& where) {
+    const bool hasBuilder = entry.contains("builder");
+    if (hasBuilder && !plugin.isBuiltIn) {
+        throw PluginError(where + ": only add-ons that come with SPARK3D can have a \"builder\"");
+    }
+    if (plugin.HasProgram() || hasBuilder) {
+        command.place = ReadPlace(entry, where);
+        if (entry.contains("script")) {
+            throw PluginError(where + ": an add-on has either a \"program\" or scripts");
+        }
+        command.builder = Line(entry, "builder", kLongestName, hasBuilder, where);
+        return;
+    }
+    if (entry.contains("where")) {
+        throw PluginError(where + ": scripts work on parts, so \"where\" is only for add-ons with a \"program\"");
+    }
+    command.scriptFile = FileName(entry, "script", ".js", true, where);
+    command.script = Content(files, command.scriptFile, kLargestScript);
+}
+
+Command ReadCommand(const json& entry, const FileSource& files, const Plugin& plugin) {
     if (!entry.is_object()) {
         throw PluginError("Each command has to be an object");
     }
@@ -283,24 +304,14 @@ Command ReadCommand(const json& entry, const FileSource& files, bool hasProgram)
     command.title = Line(entry, "title", kLongestLabel, true, where);
     command.tip = Line(entry, "tip", kLongestText, false, where);
     command.group = Line(entry, "group", kLongestLabel, false, where);
-    if (hasProgram) {
-        command.place = ReadPlace(entry, where);
-        if (entry.contains("script")) {
-            throw PluginError(where + ": an add-on has either a \"program\" or scripts");
-        }
-    } else {
-        if (entry.contains("where")) {
-            throw PluginError(where + ": scripts work on parts, so \"where\" is only for add-ons with a \"program\"");
-        }
-        command.scriptFile = FileName(entry, "script", ".js", true, where);
+    if (plugin.isBuiltIn) {
+        command.iconName = Line(entry, "icon_name", kLongestName, false, where);
     }
     command.iconFile = FileName(entry, "icon", ".png", false, where);
     if (entry.contains("fields")) {
         command.fields = Fields(entry, where);
     }
-    if (!hasProgram) {
-        command.script = Content(files, command.scriptFile, kLargestScript);
-    }
+    ReadWork(command, entry, files, plugin, where);
     if (!command.iconFile.empty()) {
         command.icon = Content(files, command.iconFile, kLargestIcon);
         constexpr std::string_view kPng = "\x89PNG\r\n\x1a\n";
@@ -311,8 +322,9 @@ Command ReadCommand(const json& entry, const FileSource& files, bool hasProgram)
     return command;
 }
 
-Plugin Read(const FileSource& files) {
+Plugin Read(const FileSource& files, bool isBuiltIn) {
     Plugin plugin;
+    plugin.isBuiltIn = isBuiltIn;
     plugin.manifest = Content(files, kManifestFile, kLargestManifest);
     const auto root = package::IsTooDeep(plugin.manifest) ? json() : json::parse(plugin.manifest, nullptr, false);
     if (!root.is_object()) {
@@ -334,7 +346,7 @@ Plugin Read(const FileSource& files) {
     ReadProgram(plugin, root, where);
     std::set<std::string> ids;
     for (const auto& each : List(root, "commands", 1, kMostCommands, where)) {
-        plugin.commands.push_back(ReadCommand(each, files, plugin.HasProgram()));
+        plugin.commands.push_back(ReadCommand(each, files, plugin));
         if (!ids.insert(plugin.commands.back().id).second) {
             throw PluginError("There are two commands called " + plugin.commands.back().id);
         }
@@ -391,9 +403,9 @@ const std::string& Plugin::Program() const {
 #endif
 }
 
-kernel::Result<Plugin> ReadPlugin(const FileSource& files) {
+kernel::Result<Plugin> ReadPlugin(const FileSource& files, bool isBuiltIn) {
     try {
-        return kernel::Result<Plugin>::Success(Read(files));
+        return kernel::Result<Plugin>::Success(Read(files, isBuiltIn));
     } catch (const PluginError& problem) {
         return kernel::Result<Plugin>::Failure(problem.what());
     } catch (const json::exception& problem) { // Such as a text that is not UTF-8

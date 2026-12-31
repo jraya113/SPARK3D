@@ -98,6 +98,11 @@ if(WIN32)
     endif()
 endif()
 
+# The program that writes crash reports, which the app starts from its own folder.
+if(SPARK3D_CRASH_HANDLER)
+    install(PROGRAMS "${SPARK3D_CRASH_HANDLER}" DESTINATION "${SPARK3D_APP_DIR}")
+endif()
+
 # cadmpeg, which reads parts of SolidWorks and Inventor. The app starts it from its own folder.
 set(_cadmpeg "${CMAKE_SOURCE_DIR}/toolchains/cadmpeg/0.7.15")
 if(NOT WIN32)

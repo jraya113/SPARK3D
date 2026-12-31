@@ -43,10 +43,25 @@ constexpr double kUsualAngle = 45.0;
 constexpr QLatin1String kFolderStart("SPARK3D-print-");
 constexpr qint64 kDaysToKeep = 7; // The project can stay open in the other program for a while.
 
-/// Removes what earlier parts left in the folder for temporary files.
-void RemoveOldFolders() {
+/// Where Flatpak puts the starters of its programs, for everyone and for one person
+QStringList FlatpakFolders() {
+    return {QStringLiteral("/var/lib/flatpak/exports/bin/"),
+            QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/flatpak/exports/bin/")};
+}
+
+/// Where the project for this program goes. One from Flatpak cannot see the folder for temporary files.
+QString ProjectFolder(const QString& program) {
+    const auto flatpaks = FlatpakFolders();
+    const bool isFlatpak = std::any_of(flatpaks.begin(), flatpaks.end(), [&](const auto& folder) { return program.startsWith(folder); });
+    const QString place = isFlatpak ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) : QDir::tempPath();
+    QDir().mkpath(place);
+    return place;
+}
+
+/// Removes what earlier parts left in this folder.
+void RemoveOldFolders(const QString& place) {
     const QDateTime oldest = QDateTime::currentDateTime().addDays(-kDaysToKeep);
-    const auto folders = QDir::temp().entryInfoList({kFolderStart + QLatin1Char('*')}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+    const auto folders = QDir(place).entryInfoList({kFolderStart + QLatin1Char('*')}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
     for (const auto& folder : folders) {
         if (folder.lastModified() < oldest) {
             QDir(folder.absoluteFilePath()).removeRecursively();
@@ -146,6 +161,13 @@ std::vector<PrintProgram> FindPrintPrograms() {
                 add(QString::fromLatin1(name), path);
                 break;
             }
+        }
+    }
+    for (const auto& [name, id] : {std::pair{"PrusaSlicer", "com.prusa3d.PrusaSlicer"}, std::pair{"OrcaSlicer", "com.orcaslicer.OrcaSlicer"},
+                                   std::pair{"OrcaSlicer", "io.github.softfever.OrcaSlicer"}, std::pair{"Bambu Studio", "com.bambulab.BambuStudio"},
+                                   std::pair{"Cura", "com.ultimaker.cura"}}) {
+        for (const auto& folder : FlatpakFolders()) {
+            add(QString::fromLatin1(name), folder + QLatin1String(id));
         }
     }
 #endif
@@ -287,9 +309,10 @@ void DesktopWorkspace::OnSendToPrinter() {
         p = {Dot(p, first), Dot(p, second), Dot(p, up)};
     }
 
-    // The other program reads the file after this command has ended, so it stays in the folder for temporary files.
-    RemoveOldFolders();
-    QTemporaryDir folder(QDir::tempPath() + QLatin1Char('/') + kFolderStart + QStringLiteral("XXXXXX"));
+    // The other program reads the file after this command has ended, so it stays there for some days.
+    const QString place = ProjectFolder(chosen.path);
+    RemoveOldFolders(place);
+    QTemporaryDir folder(place + QLatin1Char('/') + kFolderStart + QStringLiteral("XXXXXX"));
     folder.setAutoRemove(false);
     static const QRegularExpression kUnsafe(QStringLiteral("[^\\w .-]"), QRegularExpression::UseUnicodePropertiesOption);
     QString name = QString::fromStdString(project.name).replace(kUnsafe, QStringLiteral("_")).trimmed();

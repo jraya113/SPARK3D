@@ -37,6 +37,7 @@ std::vector<ComparedValue> Compare(const std::vector<const StudyResult*>& result
                                  Wanted{Quantity::MaxPrincipal, "Highest tension", false},
                                  Wanted{Quantity::MinPrincipal, "Highest compression", true},
                                  Wanted{Quantity::Safety, "Lowest safety factor", true},
+                                 Wanted{Quantity::FatigueReserve, "Lowest fatigue safety factor", true},
                                  Wanted{Quantity::LayerLoad, "Highest load between layers", false},
                                  Wanted{Quantity::Stretch, "Highest permanent stretch", false},
                                  Wanted{Quantity::Displacement, "Largest movement", false},
@@ -61,6 +62,7 @@ std::vector<ComparedValue> Compare(const std::vector<const StudyResult*>& result
         }
         return RangeOf(ValuesOf(r, 1, Quantity::Displacement)).high.value;
     });
+    add("Shortest life", "cycles", [](const StudyResult& r) { return r.fatigue ? std::optional(r.fatigue->shortest) : std::nullopt; });
     add("Highest force of the impact", "N", [](const StudyResult& r) { return r.impact ? std::optional(r.impact->force) : std::nullopt; });
     add("Time that the parts touch", "ms", [](const StudyResult& r) { return r.impact ? std::optional(r.impact->lastsMs) : std::nullopt; });
     for (const auto kind : {StudyKind::Vibration, StudyKind::Buckling}) {

@@ -244,6 +244,16 @@ add_library(spark3d_ui_desktop STATIC
     src/recovery_commands.cpp
     src/recovery_store.cpp
     src/recovery_store.hpp
+    src/recovery_window.cpp
+    src/recovery_window.hpp
+    src/crash_reports.cpp
+    src/part_parameter_controller.cpp
+    src/part_parameter_controller.hpp
+    src/part_parameter_host.cpp
+    src/part_parameter_host.hpp
+    src/part_parameter_page.cpp
+    src/part_parameter_page.hpp
+    include/spark3d/ui/desktop/crash_reports.hpp
     src/board_update.cpp
     src/electronics_commands.cpp
     src/harness_dialog.cpp
@@ -474,6 +484,7 @@ add_library(spark3d_ui_desktop STATIC
     src/touch_keys.hpp
     src/value_box.cpp
     src/value_box.hpp
+    src/wrapped_button.hpp
     include/spark3d/ui/desktop/view_settings.hpp
     src/view_cube_commands.cpp
     src/view_settings.cpp
@@ -525,6 +536,24 @@ target_link_libraries(spark3d_ui_desktop
         Qt6::Widgets
 )
 
+# Looks for new versions.
+if(TARGET spark3d::updates)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_UPDATES=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        include/spark3d/ui/desktop/update_controller.hpp
+        src/update_controller.cpp
+        src/update_window.cpp
+        src/update_window.hpp
+    )
+    target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::updates)
+endif()
+
+# Writes a report when the program crashes.
+if(TARGET sentry::sentry)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_CRASH_REPORTS=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE sentry::sentry)
+endif()
+
 if(TARGET spark3d::motors)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MOTOR_LOOKUP=1)
     target_sources(spark3d_ui_desktop PRIVATE src/motor_lookup.cpp src/motor_lookup.hpp)
@@ -537,9 +566,10 @@ if(TARGET spark3d::scripting)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::automation spark3d::scripting)
 endif()
 
-if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
+if(TARGET spark3d::scripting AND TARGET spark3d::plugins AND TARGET spark3d::trade)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_PLUGINS=1)
     target_sources(spark3d_ui_desktop PRIVATE
+        addons/bundled_addons.qrc
         plugins/plugin_samples.qrc
         src/addon_edit.cpp
         src/addon_edit.hpp
@@ -550,6 +580,8 @@ if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
         src/addon_panel.hpp
         src/addon_process.cpp
         src/addon_process.hpp
+        src/new_parts.cpp
+        src/new_parts.hpp
         src/plugin_controller.cpp
         src/plugin_controller.hpp
         src/plugin_panel.cpp
@@ -558,8 +590,10 @@ if(TARGET spark3d::scripting AND TARGET spark3d::plugins)
         src/plugin_run.hpp
         src/plugin_window.cpp
         src/plugin_window.hpp
+        src/plugin_work.cpp
+        src/plugin_work.hpp
     )
-    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::plugins)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::plugins spark3d::trade)
 endif()
 
 if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
@@ -581,14 +615,30 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_selection.hpp
         $<$<TARGET_EXISTS:spark3d::ui_vault_windows>:src/assistant_vault.cpp>
         $<$<TARGET_EXISTS:spark3d::ui_vault_windows>:src/assistant_vault.hpp>
+        src/assistant_tools.cpp
+        src/assistant_tools.hpp
         src/assistant_window.cpp
     )
-    if(TARGET spark3d::plugins)
+    if(TARGET spark3d::plugins AND TARGET spark3d::trade)
         target_sources(spark3d_ui_desktop PRIVATE src/assistant_plugins.cpp src/assistant_plugins.hpp)
     endif()
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>)
     if(TARGET spark3d::mcp_bridge)
         target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MCP_BRIDGE=1)
+    endif()
+    if(TARGET spark3d::ai AND TARGET spark3d::cloud) # AI Chat uses the same tools as AI programs.
+        target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_CHAT=1)
+        target_sources(spark3d_ui_desktop PRIVATE
+            src/chat_controller.cpp
+            src/chat_controller.hpp
+            src/chat_panel.cpp
+            src/chat_panel.hpp
+            src/chat_settings.cpp
+            src/chat_settings.hpp
+            src/chat_text.cpp
+            src/chat_text.hpp
+        )
+        target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::ai spark3d::cloud)
     endif()
 endif()
 
@@ -621,6 +671,28 @@ if(TARGET spark3d::ui_vault_windows)
         src/ribbon_pdm_tab.cpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::ui_vault_windows)
+endif()
+
+# The Motion tab and Free Mode
+if(TARGET spark3d::motion AND TARGET spark3d::io)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_MOTION=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/free_mode_controller.cpp
+        src/free_mode_controller.hpp
+        src/motion_controller.cpp
+        src/motion_controller.hpp
+        src/motion_files.cpp
+        src/motion_forms.cpp
+        src/motion_forms.hpp
+        src/motion_graph.cpp
+        src/motion_graph.hpp
+        src/motion_panel.cpp
+        src/motion_panel.hpp
+    )
+    if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
+        target_sources(spark3d_ui_desktop PRIVATE src/assistant_motion.cpp src/assistant_motion.hpp)
+    endif()
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::motion)
 endif()
 
 # The Building tab
@@ -752,20 +824,39 @@ endif()
 
 if(TARGET spark3d::simulation_run)
     target_sources(spark3d_ui_desktop PRIVATE
+        src/fatigue_fields.cpp
+        src/fatigue_fields.hpp
         src/simulation.cpp
         src/simulation.hpp
         src/simulation_board.cpp
         src/simulation_compare.cpp
-        src/simulation_impact.cpp
-        src/simulation_shapes.cpp
         src/simulation_contacts.cpp
         src/simulation_cooling.cpp
+        src/simulation_guide.cpp
+        src/simulation_impact.cpp
+        src/simulation_names.hpp
         src/simulation_panels.cpp
         src/simulation_printing.cpp
+        src/simulation_refine.cpp
+        src/simulation_ribbon.cpp
+        src/simulation_shapes.cpp
+        src/simulation_solve.cpp
+        src/simulation_studies.cpp
         src/simulation_view.cpp
+        src/study_choices.cpp
+        src/study_choices.hpp
+        src/study_guide.cpp
+        src/study_guide.hpp
     )
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SIMULATION=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::simulation_run)
+    if(TARGET spark3d::io) # Lighter shapes as STL files
+        target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_IO=1)
+        target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::io)
+    endif()
+    if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
+        target_sources(spark3d_ui_desktop PRIVATE src/assistant_studies.cpp src/assistant_studies.hpp)
+    endif()
 endif()
 
 if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)

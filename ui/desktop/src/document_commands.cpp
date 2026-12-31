@@ -1,3 +1,7 @@
+#include "spark3d/ui/desktop/crash_reports.hpp"
+#ifdef SPARK3D_HAS_UPDATES
+#include "spark3d/ui/desktop/update_controller.hpp"
+#endif
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "command_catalog.hpp"
@@ -8,6 +12,10 @@
 #include "file_dialogs.hpp"
 #include "last_command.hpp"
 #include "machining_controller.hpp"
+#ifdef SPARK3D_HAS_MOTION
+#include "free_mode_controller.hpp"
+#include "motion_controller.hpp"
+#endif
 #include "model_files.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
@@ -74,6 +82,10 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("saveAsPresentationAction", tr("Save as Presentation..."), "new-presentation", [this]() { OnSaveAsPresentation(); });
     add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
     add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
+    add("crashReportsAction", tr("Crash Reports..."), "crash-reports", [this]() { ExecuteRegistryCommand(QStringLiteral("help.crash_reports")); });
+#ifdef SPARK3D_HAS_UPDATES
+    add("updatesAction", tr("Check for Updates..."), "check-updates", [this]() { ExecuteRegistryCommand(QStringLiteral("help.updates")); });
+#endif
     menu->addSeparator();
     add("importAction", tr("Import..."), "import-model", [this]() { OnImport(); });
     add("importHereAction", tr("Import into This Document..."), "import-model",
@@ -217,6 +229,16 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
         help::OpenAbout();
         return;
     }
+#ifdef SPARK3D_HAS_UPDATES
+    if (id == "help.updates") {
+        UpdateController::Of(*this)->ShowWindow();
+        return;
+    }
+#endif
+    if (id == "help.crash_reports") {
+        ShowCrashReports(this);
+        return;
+    }
     if (drawingShown_ && (id == "view.fit_all" || id == "view.iso")) {
         drawingCanvas_->FitAll();
         return;
@@ -243,7 +265,8 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
 
 void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     miniToolbar_->hide();
-    if (!id.starts_with("tools.") && !id.starts_with("edit.") && !id.starts_with("file.save")) {
+    // The Motion tab decides itself, as some of its commands are about what the player shows.
+    if (!id.starts_with("tools.") && !id.starts_with("edit.") && !id.starts_with("file.save") && !id.starts_with("motion.")) {
         FinishTools();
     }
     if (id != "sketch.on_face" && !sectionTool_->IsRunning()) {
@@ -317,6 +340,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"rocket.flight", &DesktopWorkspace::OnRocketFlight},
+        {"doc.parameters", &DesktopWorkspace::OnShowParameterTable},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
         {"select.bodies", &DesktopWorkspace::OnSelectBodies},
     };
@@ -377,11 +401,11 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     }
     static const std::set<std::string> kForPresentations{"asm.explode", "asm.open_part", "asm.return"};
     if (presentation_ && !kForPresentations.contains(id) &&
-        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id.starts_with("cam.") || id.starts_with("bim.") || addsParts)) {
+        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id.starts_with("cam.") || id.starts_with("motion.") || id.starts_with("bim.") || addsParts)) {
         Refuse(tr("A presentation cannot change its model. Choose Open Model on the Presentation tab."));
         return;
     }
-    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id.starts_with("cam.") || id.starts_with("bim.") || addsParts)) {
+    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id.starts_with("cam.") || id.starts_with("motion.") || id.starts_with("bim.") || addsParts)) {
         Refuse(tr("A drawing cannot change its models. Right-click a model in the browser and choose Open."));
         return;
     }
@@ -441,6 +465,16 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         MachiningController::Of(*this)->Run(id);
         return;
     }
+#ifdef SPARK3D_HAS_MOTION
+    if (id.starts_with("motion.")) {
+        MotionController::Of(*this)->Run(id);
+        return;
+    }
+    if (id == "asm.free_mode") {
+        FreeModeController::Of(*this)->Start();
+        return;
+    }
+#endif
 #ifdef SPARK3D_HAS_BUILDINGS
     if (id.starts_with("bim.")) {
         BuildingController::Of(*this)->Run(id);

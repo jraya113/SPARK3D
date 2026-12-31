@@ -148,6 +148,21 @@ std::string Quoted(const std::string& field) {
     return out + '"';
 }
 
+/// Points such as "10000:350;1000000:200". Nothing when they do not describe a curve that falls.
+std::vector<std::array<double, 2>> ToFatigue(const std::string& field) {
+    std::vector<std::array<double, 2>> points;
+    for (const auto& pair : Split(field, ';')) {
+        const auto parts = Split(pair, ':');
+        const auto cycles = parts.size() == 2 ? ToNumber(parts[0]) : std::nullopt;
+        const auto stress = parts.size() == 2 ? ToNumber(parts[1]) : std::nullopt;
+        if (!cycles || !stress || !(*cycles >= 1.0) || !(*stress > 0.0) || (!points.empty() && (*cycles <= points.back()[0] || *stress >= points.back()[1]))) {
+            return {};
+        }
+        points.push_back({*cycles, *stress});
+    }
+    return points;
+}
+
 /// Fills one material from the fields of a row.
 class RowReader {
 public:
@@ -190,6 +205,9 @@ private:
         }
         if (name == "aliases") {
             return [](Material& m, const std::string& field) { m.aliases = Split(field, ';'); };
+        }
+        if (name == "fatigue") {
+            return [](Material& m, const std::string& field) { m.fatigue = ToFatigue(field); };
         }
         return {};
     }
@@ -329,7 +347,7 @@ std::string WriteCsv(std::span<const Material> materials) {
         out += ',';
         out += property.key;
     }
-    out += ",aliases\n";
+    out += ",aliases,fatigue\n";
     for (const auto& m : materials) {
         for (const auto& text : kTexts) {
             out += Quoted(m.*text.value) + ',';
@@ -343,7 +361,11 @@ std::string WriteCsv(std::span<const Material> materials) {
         for (const auto& alias : m.aliases) {
             aliases += (aliases.empty() ? "" : ";") + alias;
         }
-        out += ',' + Quoted(aliases) + '\n';
+        std::string fatigue;
+        for (const auto& [cycles, stress] : m.fatigue) {
+            fatigue += (fatigue.empty() ? "" : ";") + ToText(cycles) + ':' + ToText(stress);
+        }
+        out += ',' + Quoted(aliases) + ',' + fatigue + '\n';
     }
     return out;
 }

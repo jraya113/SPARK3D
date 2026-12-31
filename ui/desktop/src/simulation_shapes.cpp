@@ -8,6 +8,11 @@
 #include "spark3d/simulation/optimize_shape.hpp"
 #include "spark3d/viewport/compare_view.hpp"
 #include "theme.hpp"
+#ifdef SPARK3D_HAS_IO
+#include "file_dialogs.hpp"
+#include "picked_file.hpp"
+#include "spark3d/io/io_pipeline.hpp"
+#endif
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -27,6 +32,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <filesystem>
 #include <future>
 #include <set>
 #include <string>
@@ -53,6 +59,19 @@ viewport::ResultSurface Plain(const kernel::Triangles& mesh) {
     }
     return out;
 }
+
+#ifdef SPARK3D_HAS_IO
+void SaveShape(QWidget& window, const QString& name, const kernel::Triangles& surface, QLabel& message) {
+    const QString file = files::SaveFileName(&window, Simulation::tr("Save Lighter Shape"), name + QStringLiteral(".stl"), Simulation::tr("STL Files (*.stl)"));
+    if (file.isEmpty()) {
+        return;
+    }
+    const auto mesh = kernel::MakeMeshShape(surface);
+    const auto saved = mesh ? WritePickedFile(file, [&mesh](const std::filesystem::path& path) { return io::IoPipeline::ExportStl(mesh.value, path); })
+                            : kernel::Result<bool>::Failure(mesh.error);
+    message.setText(saved ? Simulation::tr("Saved %1.").arg(ShownFile(file)) : Simulation::tr("%1 could not be written: %2").arg(ShownFile(file), QString::fromStdString(saved.error)));
+}
+#endif
 
 } // namespace
 
@@ -215,12 +234,24 @@ void Simulation::ShowLighterShapes(const Study& study, const simulation::Lighter
     hide->setChecked(true);
     auto* add = new QPushButton(tr("Add to Document"), &window);
     add->setObjectName(QStringLiteral("addShapeButton"));
+#ifdef SPARK3D_HAS_IO
+    auto* save = new QPushButton(tr("Save as STL…"), &window);
+    save->setObjectName(QStringLiteral("saveShapeButton"));
+#endif
     auto* message = new QLabel(&window);
     message->setObjectName(QStringLiteral("shapesMessage"));
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &window);
     connect(buttons, &QDialogButtonBox::rejected, &window, &QDialog::reject);
     line->addWidget(choice);
     line->addWidget(add);
+#ifdef SPARK3D_HAS_IO
+    line->addWidget(save);
+    connect(save, &QPushButton::clicked, &window, [&]() {
+        const int chosen = choice->currentIndex();
+        const auto& shape = found.shapes.at(static_cast<std::size_t>(chosen));
+        SaveShape(window, tr("%1, %2").arg(name, titles[chosen + 2]), shape.surface, *message);
+    });
+#endif
     line->addWidget(hide);
     line->addWidget(message, 1);
     line->addWidget(buttons);

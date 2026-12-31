@@ -118,6 +118,8 @@ AppOptions LoadAppOptions() {
     number(kPickReach, out.pickReach, 1, kLargestReach);
     flag(kStartAtHome, out.startAtHome);
     number(kRecentCount, out.recentFiles, 0, kMostFiles);
+    flag(kLookForUpdates, out.lookForUpdates);
+    flag(kUpdateReviews, out.reviewVersions);
     flag(kCopyUnsaved, out.copyUnsaved);
     number(kCopyMinutes, out.copyMinutes, 1, 60);
     flag(kDark, out.dark);
@@ -146,6 +148,8 @@ void SaveAppOptions(const AppOptions& options) {
     save(kPickReach, options.pickReach);
     save(kStartAtHome, options.startAtHome);
     save(kRecentCount, options.recentFiles);
+    save(kLookForUpdates, options.lookForUpdates);
+    save(kUpdateReviews, options.reviewVersions);
     save(kCopyUnsaved, options.copyUnsaved);
     save(kCopyMinutes, options.copyMinutes);
     save(kDark, options.dark);
@@ -181,6 +185,11 @@ OptionsWindow::OptionsWindow(const AppOptions& options, const QStringList& style
     general.Number("pickReach", tr("Click this close to select a line:"), tr(" pixels"), options_.pickReach, 1, kLargestReach);
     general.Check("startAtHome", tr("Start with the Home page"), options_.startAtHome);
     general.Number("recentFiles", tr("Files to remember on the Home page:"), {}, options_.recentFiles, 0, kMostFiles);
+#ifdef SPARK3D_HAS_UPDATES
+    general.Check("lookForUpdates", tr("Look for a new version of SPARK3D once a day"), options_.lookForUpdates);
+    general.Choice("updateChannel", tr("Offer:"), {tr("Stable versions"), tr("Review versions too")}, options_.reviewVersions ? 1 : 0,
+                   [this](int at) { options_.reviewVersions = at == 1; });
+#endif
 
     Page save(tabs, tr("Save"));
     save.Check("copyUnsaved", tr("Keep copies of unsaved changes"), options_.copyUnsaved);

@@ -18,3 +18,4 @@ solidcraft,"solidcraft material cards, values from data sheets",MIT or Apache-2.
 mendeleev,"mendeleev, table of the elements",MIT,https://github.com/lmmentel/mendeleev
 boltgrades,"Strength classes of ISO 898-1, ISO 3506-1, SAE J429 and ASTM F3125, as makers of bolts publish them",Facts from the standards,https://www.portlandbolt.com/technical/strength-requirements-by-grade
 nds,"National Design Specification for Wood Construction, design values of the American Wood Council",Facts from the standard,https://awc.org
+mmpds,"Metallic Materials Properties Development and Standardization (MMPDS), equations of the fatigue curves of smooth samples, U.S. Federal Aviation Administration, 2003 to 2008",Published data,https://www.faa.gov

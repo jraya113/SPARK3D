@@ -47,6 +47,15 @@ class MakeInstallerTest(unittest.TestCase):
                 'RMDir "$INSTDIR\\qml"',
             ])
 
+    def test_the_program_knows_its_release(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(SystemExit):
+                make.check_release(Path(folder), "v1.2.3")
+            Path(folder, "SPARK3D.exe").write_bytes(b"\0v1.2.3-review.2\0")
+            make.check_release(Path(folder), "v1.2.3-review.2")
+            with self.assertRaises(SystemExit):
+                make.check_release(Path(folder), "v1.2.4")
+
     def test_every_app_has_its_files(self):
         for app in make.APPS.values():
             for name in (f"{app.icon}.ico", f"{app.icon}.svg", f"windows/{app.script}", f"windows/{app.side_picture}",

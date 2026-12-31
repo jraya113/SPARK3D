@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <optional>
 #include <span>
 #include <string>
@@ -36,6 +37,9 @@ struct Material {
     std::string source;                        // Keys of Sources(), separated by spaces, or free text
     std::string note;
     std::vector<std::string> aliases; // Other names that find it, such as those in older documents
+    /// From fatigue tests of smooth samples: how often a load can go back and forth, and its stress in MPa to
+    /// each side. The cycles grow and the stress falls. Empty for most materials.
+    std::vector<std::array<double, 2>> fatigue;
 
     bool operator==(const Material&) const = default;
 };

@@ -163,6 +163,8 @@ TEST_F(DesktopKeysTest, LettersStartCommands) {
     EXPECT_TRUE(Box()->isHidden());
     EXPECT_EQ(Opens([this]() { Type("SH"); }), QStringLiteral("Shell")) << status;
     EXPECT_EQ(Opens([this]() { Type("H"); }), QStringLiteral("Hole")) << status;
+    Activate();
+    EXPECT_EQ(Opens([this]() { QTest::keyClick(&workspace, Qt::Key_P, Qt::ControlModifier); }), QStringLiteral("Parameters"));
 }
 
 TEST_F(DesktopKeysTest, TheBoxListsWhatFits) {

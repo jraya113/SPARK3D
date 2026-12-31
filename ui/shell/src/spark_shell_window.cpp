@@ -1,6 +1,9 @@
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#ifdef SPARK3D_HAS_UPDATES
+#include "spark3d/ui/desktop/update_controller.hpp"
+#endif
 #include "spark3d/ui/shell/command_registry.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 
@@ -108,6 +111,12 @@ bool SparkShellWindow::GoBack() { return mode_ == UiMode::Tablet && tablet_->GoB
 
 void SparkShellWindow::OfferRecovery() {
     desktop_->OfferRecovery();
+}
+
+void SparkShellWindow::StartUpdates() {
+#ifdef SPARK3D_HAS_UPDATES
+    desktop::UpdateController::Of(*desktop_)->Start();
+#endif
 }
 
 void SparkShellWindow::ShowStartPage() {

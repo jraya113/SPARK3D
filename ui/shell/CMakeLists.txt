@@ -36,7 +36,11 @@ target_link_libraries(spark3d_app
 )
 
 target_compile_features(spark3d_app PRIVATE cxx_std_20)
-target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
+string(REGEX REPLACE "^v" "" _shown_version "${SPARK3D_RELEASE}")
+if(_shown_version STREQUAL "")
+    set(_shown_version "${PROJECT_VERSION}")
+endif()
+target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${_shown_version}")
 
 if(WIN32)
     set(SPARK3D_ICON "${CMAKE_SOURCE_DIR}/packaging/app-icon.ico")
@@ -46,6 +50,20 @@ if(WIN32)
     target_sources(spark3d_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc")
     # Without this, a build in an existing folder keeps the old icon in the program.
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" PROPERTIES OBJECT_DEPENDS "${SPARK3D_ICON}")
+endif()
+
+# Watches the app from a process of its own, and writes the report when it crashes.
+if(TARGET sentry::sentry)
+    find_program(SPARK3D_CRASH_HANDLER NAMES crashpad_handler
+        HINTS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native" "${sentry_DIR}/../../../bin"
+        NO_DEFAULT_PATH)
+    if(SPARK3D_CRASH_HANDLER)
+        add_custom_command(TARGET spark3d_app POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SPARK3D_CRASH_HANDLER}" "$<TARGET_FILE_DIR:spark3d_app>"
+            VERBATIM)
+    elseif(SPARK3D_REQUIRE_DEPS)
+        message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but crashpad_handler of sentry-native is missing.")
+    endif()
 endif()
 
 if(TARGET spark3d::ui_phone)

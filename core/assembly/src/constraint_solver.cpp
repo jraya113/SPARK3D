@@ -960,6 +960,17 @@ void ConstraintSolver::PrepareLinks() {
     }
 }
 
+std::optional<Coupling> ConstraintSolver::CouplingOf(std::size_t index) const {
+    const auto& c = constraints_[index];
+    const auto& link = links_[index];
+    if (!IsLink(c.kind) || !errors_[index].empty() || link.first.joint < 0 || link.second.joint < 0) {
+        return std::nullopt;
+    }
+    const auto [a, b] = FactorsOf(c, link);
+    return Coupling{static_cast<std::size_t>(link.first.joint), static_cast<std::size_t>(link.second.joint), c.kind != ConstraintKind::Gear,
+                    a * link.first.sign, b * link.second.sign};
+}
+
 std::vector<ConstraintSolver::Group> ConstraintSolver::Groups() const {
     std::vector<int> root(parts_.size());
     std::iota(root.begin(), root.end(), 0);

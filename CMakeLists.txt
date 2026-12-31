@@ -57,6 +57,11 @@ endif()
 # ------------------------------------------------------------------------------
 # Build options
 # ------------------------------------------------------------------------------
+set(SPARK3D_RELEASE "" CACHE STRING
+    "The tag of the release that this build becomes, such as v1.2.3-review.1. Updates and About need it. Empty for all other builds")
+if(NOT SPARK3D_RELEASE STREQUAL "" AND NOT SPARK3D_RELEASE MATCHES "^v${PROJECT_VERSION}(-[0-9A-Za-z.-]+)?$")
+    message(FATAL_ERROR "SPARK3D_RELEASE is ${SPARK3D_RELEASE}, but the version in this file is ${PROJECT_VERSION}.")
+endif()
 option(SPARK3D_BUILD_UI "Build Qt 6 viewport and desktop/tablet/shell targets" ON)
 option(SPARK3D_DEFAULT_TABLET_MODE
     "Launch Tablet (Shapr3D QML) mode by default instead of Desktop (Inventor) mode"
@@ -127,6 +132,12 @@ if(NOT SPARK3D_MOBILE)
         message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but the headers of CGAL and Boost were not found")
     endif()
     find_package(JSBSim CONFIG ${_spark3d_find_mode})
+    # Moves the parts of assemblies under forces. V-HACD is one header; it divides parts into convex pieces.
+    find_package(Chrono CONFIG ${_spark3d_find_mode})
+    find_path(SPARK3D_VHACD_INCLUDE_DIR VHACD.h)
+    if(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_VHACD_INCLUDE_DIR)
+        message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but the header of V-HACD was not found")
+    endif()
     find_package(flow5 CONFIG ${_spark3d_find_mode})
     # Reads and writes Excel files. Its package names these libraries but does not look for them.
     find_package(pugixml CONFIG ${_spark3d_find_mode})
@@ -176,6 +187,9 @@ if(SPARK3D_BUILD_UI)
         qt_policy(SET QTP0002 NEW) # Paths for the packaging tool may be generator expressions
     endif()
     find_package(Qt6Keychain CONFIG QUIET)
+    if(NOT SPARK3D_MOBILE) # Writes crash reports.
+        find_package(sentry CONFIG ${_spark3d_find_mode})
+    endif()
 
     # Without these three, microphone input, live solver logs and secret storage are left out of
     # the build. All are in vcpkg.json, so say when one was not found.
@@ -333,6 +347,11 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
         elseif(CMAKE_TOOLCHAIN_FILE)
             list(APPEND _libslvs_extra_args "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
         endif()
+        if(UNIX AND NOT APPLE AND NOT ANDROID)
+            list(APPEND _libslvs_extra_args
+                "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--version-script=${CMAKE_SOURCE_DIR}/cmake/libslvs_exports.map"
+            )
+        endif()
         ExternalProject_Add(
             spark3d_ext_libslvs
             SOURCE_DIR "${_libslvs_src}"
@@ -474,6 +493,7 @@ if(NOT ANDROID)
     message(STATUS "  OpenSSL / SQLite      : ${OpenSSL_FOUND} / ${SQLite3_FOUND}")
     message(STATUS "  JSBSim                : ${JSBSim_FOUND}")
     message(STATUS "  flow5                 : ${flow5_FOUND}")
+    message(STATUS "  Project Chrono        : ${Chrono_FOUND}")
     message(STATUS "  Embree                : ${embree_FOUND}")
     message(STATUS "  Open Image Denoise    : ${OpenImageDenoise_FOUND}")
 endif()

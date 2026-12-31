@@ -1,5 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#ifdef SPARK3D_HAS_CHAT
+#include "chat_controller.hpp"
+#endif
 #include "material_catalog.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
@@ -30,8 +33,7 @@ void DesktopWorkspace::BuildManageTab() {
               {MakeLargeButton(this, {QStringLiteral("unitsButton"), tr("Document\nUnits"), QStringLiteral("units"),
                                       [this]() { OnDocumentUnits(); }, tr("Millimeters or inches")})}},
              {tr("Parameters"),
-              {MakeLargeButton(this, {QStringLiteral("parametersButton"), tr("Parameters"), QStringLiteral("parameters"),
-                                      [this]() { OnShowParameterTable(); }, tr("Named values and formulas of the document")}),
+              {MakeLargeButton(this, CommandItem("parametersButton", tr("Parameters"), "doc.parameters", tr("Named values and formulas of the document"))),
                MakeLargeButton(this, {QStringLiteral("linkSheetButton"), tr("Link\nSpreadsheet"), QStringLiteral("parameter-sheet"),
                                       [this]() { OnLinkSheet(); }, tr("Take the parameters from an Excel or CSV file")})}},
              {tr("Configurations"),
@@ -55,6 +57,10 @@ void DesktopWorkspace::BuildManageTab() {
 #ifdef SPARK3D_HAS_SCRIPTING
                MakeLargeButton(this, {QStringLiteral("scriptsButton"), tr("Scripts"), QStringLiteral("script"),
                                       [this]() { OnShowScripts(); }, tr("Build and change the part with your own scripts")}),
+#endif
+#ifdef SPARK3D_HAS_CHAT
+               MakeLargeButton(this, {QStringLiteral("chatButton"), tr("AI\nChat"), QStringLiteral("ai-chat"),
+                                      [this]() { ChatController::Of(*this)->Show(); }, tr("Say what to build or change, and it happens in this window")}),
 #endif
 #ifdef SPARK3D_HAS_ASSISTANT
                MakeLargeButton(this, {QStringLiteral("assistantButton"), tr("AI\nAssistant"), QStringLiteral("assistant"),

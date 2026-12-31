@@ -119,12 +119,14 @@ When refactoring existing code:
 | `/core/freeform` | Subdivision / cage editing and freeform sections | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D sketch editor & SolveSpace (`libslvs`) constraint solver adapter | Headless; zero Qt headers |
 | `/core/generators` | Gears, shafts, springs, bearings, bolts, frames, pipes, standard parts library | Headless; zero Qt headers; needs `/core/kernel` only, because other programs use the library of standard parts |
+| `/core/trade` | Builders of cabinets, kitchens, Gridfinity, bricks, fans, and steel connections: bodies in a part, or parts of an assembly. The add-ons in `/ui/desktop/addons` ask the questions | Headless; zero Qt headers |
 | `/core/inspection` | Draft, undercut, and wall-thickness surface analysis | Headless; zero Qt headers |
 | `/core/scan` | 3D scan region detection (CGAL), alignment, and model comparison | Headless; zero Qt and OCCT headers |
 | `/core/connect` | Automatic connecting solids joining chosen faces around obstacles | Headless; zero Qt headers |
 | `/core/document` | Parametric feature tree, OCAF/document session, commands, & undo/redo | Headless; zero Qt headers |
 | `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title blocks, DXF | Headless; zero Qt headers |
 | `/core/mbd` | Model-Based Definition: GD&T, tolerances, datums, welds, STEP MBD | Headless; zero Qt headers |
+| `/core/motion` | Motion studies and Free Mode: assemblies as moving bodies, the engine behind `IMotionEngine` (Project Chrono), curves and answers in words | Headless; zero Qt headers; Chrono headers only in its `chrono_*` files |
 | `/core/calculators` | Machine-element strength and life calculators | Headless; zero Qt headers |
 | `/core/assembly` | Assembly engine, mate constraint solver, and clearance/contact checks | Headless; zero Qt headers |
 | `/core/sheetmetal` | Sheet-metal flanges, bends, folds, punches, flat patterns | Headless; zero Qt headers |
@@ -154,9 +156,10 @@ When refactoring existing code:
 | `/services/automation` | Design rules and parametric trade-study sweeps (`ICommandSession`) | Clean interface; zero Qt headers |
 | `/services/scripting` | JavaScript part-modeling runner backed by `ModelApi` | Qt QJSEngine adapter; no `/core` leakage |
 | `/services/plugins` | Reads, checks and keeps add-ons (called plugins in the code): commands with questions as data, and scripts or a program of their own | Clean interface; zero Qt headers |
-| `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |
+| `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp), and the conversations of AI Chat: `ChatClient` streams answers, `ChatSession` runs the loop between the model and the tools of `/services/mcp` | Clean interface boundary |
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface; zero Qt headers |
 | `/services/motors` | Rocket motor lookup on ThrustCurve.org | Clean interface boundary |
+| `/services/updates` | New versions of SPARK3D on GitHub: their order, signatures (`scripts/sign_release.py`), and downloads | Clean interface boundary; Windows and Linux only |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
 | `/services/pdm` | Spark Vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
 | `/addon-kit` | What people need to write an add-on that is a program of its own: the messages (`README.md`), a C++ and a Python part, and a sample of each. SPARK3D starts the program in `AddonProcess` and answers it in `AddonHost` (`ui/desktop`). `vault` describes the interface of the Spark Vault server for business systems; keep it right when commands change | Nothing but the standard libraries of C++ and Python; MIT license, so no code from other parts of SPARK3D |
