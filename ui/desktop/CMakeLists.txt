@@ -225,6 +225,12 @@ add_library(spark3d_ui_desktop STATIC
     src/linked_files.cpp
     src/document_commands.cpp
     src/drawing_canvas.cpp
+    src/drawing_canvas_prompts.cpp
+    src/drawing_canvas_picking.cpp
+    src/drawing_canvas_items.cpp
+    src/drawing_canvas_input.cpp
+    src/drawing_canvas_paint.cpp
+    src/drawing_canvas_parts.hpp
     src/drawing_canvas.hpp
     src/drawing_browser.cpp
     src/drawing_file_models.hpp
@@ -785,6 +791,11 @@ target_sources(spark3d_ui_desktop PRIVATE src/picture_file.cpp src/picture_file.
 if(TARGET spark3d::sketch)
     target_sources(spark3d_ui_desktop PRIVATE
         src/sketch_canvas.cpp
+        src/sketch_canvas_camera.cpp
+        src/sketch_canvas_picking.cpp
+        src/sketch_canvas_input.cpp
+        src/sketch_canvas_paint.cpp
+        src/sketch_canvas_parts.hpp
         src/sketch_canvas_dimensions.cpp
         src/sketch_canvas_marks.cpp
         src/sketch_canvas_shapes.cpp

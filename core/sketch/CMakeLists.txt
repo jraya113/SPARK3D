@@ -5,6 +5,12 @@ add_library(spark3d_sketch STATIC
     src/sketch_auto_dimension.cpp
     src/sketch_conflict.cpp
     src/sketch_editor.cpp
+    src/sketch_editor_insert.cpp
+    src/sketch_editor_constraints.cpp
+    src/sketch_editor_dimensions.cpp
+    src/sketch_editor_trim.cpp
+    src/sketch_editor_copies.cpp
+    src/sketch_editor_parts.hpp
     src/sketch_geometry.cpp
     src/sketch_edit_shapes.cpp
     src/sketch_relations.cpp

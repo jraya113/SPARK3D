@@ -53,6 +53,11 @@ add_library(spark3d_drawing STATIC
     src/shading.cpp
     src/shading.hpp
     src/sheet_graphics.cpp
+    src/draw_views.cpp
+    src/draw_dimensions.cpp
+    src/line_gaps.cpp
+    src/view_placing.cpp
+    src/sheet_parts.hpp
     src/sheet_items.cpp
     src/styles.cpp
     src/symbols.cpp
