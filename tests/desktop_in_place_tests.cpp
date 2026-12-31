@@ -5,6 +5,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/package/documents.hpp"
 
+#include <QCheckBox>
 #include <QListWidget>
 #include <QLineEdit>
 #include <QTabWidget>
@@ -158,6 +159,12 @@ TEST_F(DesktopInPlaceTest, BodiesBecomeLinkedPartsInAnAssembly) {
     make([](QDialog& panel) {
         auto* bodies = panel.findChild<QListWidget*>(QStringLiteral("bodies"));
         ASSERT_EQ(bodies->count(), 2);
+        auto* all = panel.findChild<QCheckBox*>(QStringLiteral("allBodies"));
+        ASSERT_NE(all, nullptr);
+        all->setChecked(false);
+        EXPECT_EQ(bodies->item(1)->checkState(), Qt::Unchecked);
+        all->setChecked(true);
+        EXPECT_EQ(bodies->item(1)->checkState(), Qt::Checked);
         bodies->item(0)->setText(QStringLiteral("Base"));
         bodies->item(1)->setText(QStringLiteral("base"));
         auto* ok = panel.findChild<QPushButton*>(QStringLiteral("okButton"));

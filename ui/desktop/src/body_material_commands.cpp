@@ -103,6 +103,7 @@ void DesktopWorkspace::OnBodyMaterial() {
     choices.append(QStringList(names.begin(), names.end()));
     auto* choice = panel.AddChoice(QStringLiteral("material"), tr("Material:"), choices);
     SearchWhileTyping(*choice);
+    choice->setToolTip(tr("Type a part of a name, such as PETG, to search all materials"));
     choice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     choice->setMinimumContentsLength(18);
 

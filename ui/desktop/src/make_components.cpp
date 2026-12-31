@@ -76,6 +76,12 @@ void DesktopWorkspace::OnMakeComponents() {
             item->setFlags(item->flags() | Qt::ItemIsEditable);
         }
         bodies->setToolTip(tr("Double-click a body to give its part another name"));
+        auto* all = panel.AddCheck(QStringLiteral("allBodies"), tr("All bodies"), selected.empty());
+        connect(all, &QCheckBox::toggled, bodies, [bodies](bool on) {
+            for (int i = 0; i < bodies->count(); ++i) {
+                bodies->item(i)->setCheckState(on ? Qt::Checked : Qt::Unchecked);
+            }
+        });
         auto* sketches = panel.AddList(QStringLiteral("sketches"), tr("Sketches:"), false);
         for (const auto& sketch : source->sketches) {
             AddRow(sketches, sketch.id, QString::fromStdString(sketch.name.empty() ? sketch.id : sketch.name), false);
@@ -107,14 +113,14 @@ void DesktopWorkspace::OnMakeComponents() {
                 return tr("Tick the bodies that become parts.");
             }
             std::set<QString> names;
-            QStringList all;
+            QStringList given;
             for (const auto& each : wanted) {
-                all << each.second;
+                given << each.second;
             }
             if (makes->isChecked()) {
-                all << assembly;
+                given << assembly;
             }
-            for (const auto& each : all) {
+            for (const auto& each : given) {
                 if (const QString problem = ProblemOfName(each, documentPath_); !problem.isEmpty()) {
                     return problem;
                 }

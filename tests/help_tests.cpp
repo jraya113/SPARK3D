@@ -178,6 +178,22 @@ protected:
     HelpPopup* popup = nullptr;
 };
 
+TEST_F(HelpTest, ThePopUpOfAPanelLeavesItsButtonsFree) {
+    QDialog panel(&desktop);
+    panel.setGeometry(600, 300, 260, 200);
+    auto* column = new QVBoxLayout(&panel);
+    auto* choice = new QToolButton(&panel);
+    choice->setObjectName(QStringLiteral("extrudeButton"));
+    column->addWidget(choice);
+    column->addStretch();
+    panel.show();
+    QApplication::processEvents();
+    Rest(choice);
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return popup->isVisible(); }));
+    const QRect shown(popup->mapToGlobal(QPoint()), popup->size());
+    EXPECT_FALSE(shown.intersects(QRect(panel.mapToGlobal(QPoint()), panel.size())));
+}
+
 TEST(PlainLabelsTest, NamesWithTagsOpenNoPictures) {
     const QTemporaryDir folder;
     const QString file = folder.filePath(QStringLiteral("picture.png"));
