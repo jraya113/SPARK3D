@@ -2,6 +2,8 @@ find_package(Qt6 COMPONENTS Core Gui Network Widgets REQUIRED)
 
 # What the windows of SPARK3D and of the program Spark Vault both use: colors, ribbon, lists, files and their previews.
 add_library(spark3d_ui_widgets STATIC
+    src/app_image.cpp
+    include/spark3d/ui/desktop/app_image.hpp
     src/beside.cpp
     src/beside.hpp
     src/choice_search.cpp

@@ -197,7 +197,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build pkg-config curl zip unzip tar clang calculix-ccx openfoam dpkg-dev \
+            ninja-build pkg-config curl zip unzip tar clang openfoam dpkg-dev rpm libarchive-tools zstd squashfs-tools patchelf \
             bison flex gperf gfortran \
             autoconf autoconf-archive automake libtool libltdl-dev linux-libc-dev \
             libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
@@ -219,8 +219,8 @@ jobs:
       - name: Install GPIO Zero
         run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
 
-      - name: Install Open Image Denoise
-        run: ./scripts/setup_tools.sh --tools oidn
+      - name: Install Open Image Denoise and CalculiX
+        run: ./scripts/setup_tools.sh --tools oidn,calculix
 
       - name: Build dependencies
         run: |
@@ -333,7 +333,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build pkg-config curl zip unzip tar clang calculix-ccx openfoam dpkg-dev \
+            ninja-build pkg-config curl zip unzip tar clang openfoam dpkg-dev rpm libarchive-tools zstd squashfs-tools patchelf \
             bison flex gperf gfortran \
             autoconf autoconf-archive automake libtool libltdl-dev linux-libc-dev \
             libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
@@ -355,8 +355,8 @@ jobs:
       - name: Install GPIO Zero
         run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
 
-      - name: Install Open Image Denoise
-        run: ./scripts/setup_tools.sh --tools oidn
+      - name: Install Open Image Denoise and CalculiX
+        run: ./scripts/setup_tools.sh --tools oidn,calculix
 
       - name: Get the speech model and the chip simulators
         run: ./scripts/setup_tools.sh --tools cadmpeg,speech,rp2040js,esp32sim,renode

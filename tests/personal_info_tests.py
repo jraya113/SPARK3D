@@ -92,6 +92,31 @@ class PackageTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             list(check.check_package(path))
 
+    @unittest.skipUnless(shutil.which("bsdtar") and shutil.which("zstd"), "needs libarchive-tools and zstd")
+    def test_reads_packages_of_arch(self):
+        (self.folder / "a").write_bytes(LINUX_HOME.encode() + b"/x")
+        for owner, extra in (("root", []), ("jsmith", ["records the user name of an owner, 6 letters long"])):
+            package = self.folder / f"{owner}.pkg.tar.zst"
+            subprocess.run(["bsdtar", "--uname", owner, "--gname", "root", "--zstd", "-cf", str(package),
+                            "-C", str(self.folder), "a"], check=True)
+            self.assertEqual([problem for _, problem in check.check_package(package)],
+                             [*extra, "holds the path of someone's home folder"])
+
+    @unittest.skipUnless(shutil.which("mksquashfs"), "needs squashfs-tools")
+    def test_reads_appimages(self):
+        files = self.folder / "files"
+        files.mkdir()
+        (files / "a").write_bytes(LINUX_HOME.encode() + b"/x")
+        subprocess.run(["mksquashfs", str(files), str(self.folder / "packed"), "-quiet", "-no-progress", "-comp", "zstd"],
+                       check=True, stdout=subprocess.DEVNULL)
+        # The start program: a header of 64 bytes, and a table of one entry with 64 bytes behind it
+        header = bytearray(128)
+        header[40:48], header[58:60], header[60:62] = (n.to_bytes(k, "little") for n, k in ((64, 8), (64, 2), (1, 2)))
+        package = self.folder / "app.AppImage"
+        package.write_bytes(header + (self.folder / "packed").read_bytes())
+        self.assertEqual(list(check.check_package(package)),
+                         [("app.AppImage/a", "holds the path of someone's home folder")])
+
     @unittest.skipUnless(shutil.which("7z"), "needs 7-Zip")
     def test_reads_installers(self):
         # 7-Zip goes by the content, so any archive will do.

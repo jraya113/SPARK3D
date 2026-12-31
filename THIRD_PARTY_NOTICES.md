@@ -83,9 +83,11 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | Node.js, installed by the user, which runs rp2040js | MIT, with parts under other licenses | https://nodejs.org |
 | esp32sim, in the library `spark3d-esp32` that `spark3d-circuit` loads | MIT | https://github.com/mikroverk/esp32sim |
 | Start programs of the ESP32 chips (esp-rom-elfs), unchanged, which come with SPARK3D. Copyright Espressif Systems | Apache-2.0 | https://github.com/espressif/esp-rom-elfs |
-| CalculiX CrunchiX (`ccx`), which comes with SPARK3D for Windows, built by this project. On Linux it comes from the system. Copyright (C) 1998-2026 Guido Dhondt | GPL-2.0-only | https://github.com/Dhondtguido/CalculiX |
-| SPOOLES, arpack-ng and LAPACK, parts of that `ccx` for Windows | Public domain (SPOOLES) and BSD-3-Clause (arpack-ng and LAPACK) | https://github.com/opencollab/arpack-ng and https://github.com/Reference-LAPACK/lapack |
-| Runtime libraries of GCC and MinGW-w64, parts of that `ccx` for Windows | GPL-3.0-or-later with the GCC Runtime Library Exception, LGPL-2.1-or-later (libquadmath), and the licenses in `licenses/calculix` | https://gcc.gnu.org and https://www.mingw-w64.org |
+| CalculiX CrunchiX (`ccx`), which comes with SPARK3D for Windows and Linux, built by this project. Copyright (C) 1998-2026 Guido Dhondt | GPL-2.0-only | https://github.com/Dhondtguido/CalculiX |
+| SPOOLES, arpack-ng and LAPACK, parts of that `ccx` | Public domain (SPOOLES) and BSD-3-Clause (arpack-ng and LAPACK) | https://github.com/opencollab/arpack-ng and https://github.com/Reference-LAPACK/lapack |
+| Runtime libraries of GCC, and on Windows of MinGW-w64, parts of that `ccx` | GPL-3.0-or-later with the GCC Runtime Library Exception, LGPL-2.1-or-later (libquadmath, only on Windows), and the licenses in `licenses/calculix` | https://gcc.gnu.org and https://www.mingw-w64.org |
+| type2-runtime of the AppImage project, unchanged, which starts the AppImages of SPARK3D and Spark Vault, with libfuse, squashfuse, musl, zlib, zstd and mimalloc in it. Their licenses are in `licenses/appimage-runtime.txt` | MIT, LGPL-2.1-only (libfuse), BSD-2-Clause (squashfuse), and others | https://github.com/AppImage/type2-runtime |
+| xcb-util with its parts cursor, image, keysyms, renderutil and wm, libxkbcommon, and the parts xinput, xkb and shape of libxcb, from Ubuntu 24.04, only in the AppImages. Their licenses are in `licenses/appimage-libraries` | MIT and similar | https://xcb.freedesktop.org and https://xkbcommon.org |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | LibreDWG (`libredwg`), in the program `spark3d-dwg` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/LibreDWG/libredwg |
 | cadmpeg, unchanged, which comes with SPARK3D and reads parts of SolidWorks and Inventor. The licenses of its libraries are in `licenses/cadmpeg-parts.txt` | Apache-2.0 | https://github.com/cadmpeg/cadmpeg |

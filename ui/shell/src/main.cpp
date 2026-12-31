@@ -1,5 +1,6 @@
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/drawing/view_store.hpp"
+#include "spark3d/ui/desktop/app_image.hpp"
 #include "spark3d/ui/help/plain_labels.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/spark_shell_window.hpp"
@@ -179,6 +180,7 @@ int main(int argc, char* argv[]) {
     if (!selfTest) {
         QTimer::singleShot(0, &window, [&window]() {
             window.OfferRecovery();
+            spark3d::ui::desktop::OfferMenuEntry(&window);
             window.StartUpdates();
         });
     }

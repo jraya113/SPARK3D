@@ -1137,6 +1137,12 @@ if(TARGET spark3d::ui_desktop)
         PROPERTIES TIMEOUT 900 ${_desktop_environment})
 endif()
 
+if(TARGET spark3d::ui_widgets)
+    add_executable(spark3d_app_image_tests app_image_tests.cpp)
+    target_link_libraries(spark3d_app_image_tests PRIVATE spark3d_compile_options spark3d::ui_widgets GTest::gtest_main)
+    gtest_discover_tests(spark3d_app_image_tests DISCOVERY_TIMEOUT 60)
+endif()
+
 if(TARGET spark3d::vault_app AND TARGET spark3d::pdm AND TARGET spark3d::io)
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_vault_app_tests vault_app_tests.cpp)

@@ -12,11 +12,17 @@
 | --- | --- | --- | --- | --- |
 | SPARK3D | Windows 10 or 11 | Intel or AMD, 64-bit (x64) | Setup (.exe) | `SPARK3D-{TAG}-windows-x64-setup.exe` |
 | SPARK3D | Windows 10 or 11 | Intel or AMD, 64-bit (x64) | Without installing (.zip) | `SPARK3D-{TAG}-windows-x64.zip` |
-| SPARK3D | Ubuntu 24.04 or newer, Linux Mint 22 or newer | Intel or AMD, 64-bit (x64) | Package (.deb) | `SPARK3D-{TAG}-linux-x64.deb` |
+| SPARK3D | Ubuntu 24.04, Debian 13, Linux Mint 22, or newer | Intel or AMD, 64-bit (x64) | Package (.deb) | `SPARK3D-{TAG}-linux-x64.deb` |
+| SPARK3D | Fedora 44 or newer, openSUSE Leap 16 or Tumbleweed, Red Hat 10 and its relatives | Intel or AMD, 64-bit (x64) | Package (.rpm) | `SPARK3D-{TAG}-linux-x64.rpm` |
+| SPARK3D | Arch Linux and its relatives, such as Manjaro | Intel or AMD, 64-bit (x64) | Package (.pkg.tar.zst) | `SPARK3D-{TAG}-linux-x64.pkg.tar.zst` |
+| SPARK3D | other Linux systems, at least as new as Ubuntu 24.04 | Intel or AMD, 64-bit (x64) | One file, without installing (.AppImage) | `SPARK3D-{TAG}-linux-x64.AppImage` |
 | SPARK3D | other Linux systems, at least as new as Ubuntu 24.04 | Intel or AMD, 64-bit (x64) | Without installing (.tar.gz) | `SPARK3D-{TAG}-linux-x64.tar.gz` |
 | SPARK3D | Android 9 or newer, tablets and phones | ARM, 64-bit (arm64) | App (.apk) | `SPARK3D-{TAG}-android-arm64.apk` |
 | Spark Vault | Windows 10 or 11 | Intel or AMD, 64-bit (x64) | Setup (.exe) | `Spark-Vault-{TAG}-windows-x64-setup.exe` |
-| Spark Vault | Ubuntu 24.04 or newer, Linux Mint 22 or newer | Intel or AMD, 64-bit (x64) | Package (.deb) | `Spark-Vault-{TAG}-linux-x64.deb` |
+| Spark Vault | Ubuntu 24.04, Debian 13, Linux Mint 22, or newer | Intel or AMD, 64-bit (x64) | Package (.deb) | `Spark-Vault-{TAG}-linux-x64.deb` |
+| Spark Vault | Fedora 44 or newer, openSUSE Leap 16 or Tumbleweed, Red Hat 10 and its relatives | Intel or AMD, 64-bit (x64) | Package (.rpm) | `Spark-Vault-{TAG}-linux-x64.rpm` |
+| Spark Vault | Arch Linux and its relatives, such as Manjaro | Intel or AMD, 64-bit (x64) | Package (.pkg.tar.zst) | `Spark-Vault-{TAG}-linux-x64.pkg.tar.zst` |
+| Spark Vault | other Linux systems, at least as new as Ubuntu 24.04 | Intel or AMD, 64-bit (x64) | One file, without installing (.AppImage) | `Spark-Vault-{TAG}-linux-x64.AppImage` |
 | Spark Vault | Android 9 or newer, tablets and phones | ARM, 64-bit (arm64) | App (.apk) | `Spark-Vault-{TAG}-android-arm64.apk` |
 | Source code of CalculiX | programmers | Not needed to use SPARK3D | Archive (.tar) | `SPARK3D-{TAG}-calculix-source.tar` |
 
@@ -31,7 +37,13 @@
   - If Microsoft's Visual C++ runtime is missing, the setup downloads it from Microsoft. If that fails, install the free [Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) (the X64 file) yourself.
   - To remove SPARK3D, use **Installed apps** in the Windows settings.
   - Without installing: extract `SPARK3D-{TAG}-windows-x64.zip` to a folder of your own and start `SPARK3D.exe`.
-- **Linux (Intel or AMD, 64-bit)**: On Ubuntu 24.04 or newer, or Linux Mint 22 or newer, run `sudo apt install ./SPARK3D-{TAG}-linux-x64.deb` in the folder of the file. On other systems, extract the `.tar.gz` file and start `bin/SPARK3D`.
+- **Linux (Intel or AMD, 64-bit)**: Run the line for your system in the folder of the file.
+  - Ubuntu, Debian, Linux Mint: `sudo apt install ./SPARK3D-{TAG}-linux-x64.deb`
+  - Fedora, Red Hat 10 and its relatives: `sudo dnf install --nogpgcheck ./SPARK3D-{TAG}-linux-x64.rpm`
+  - openSUSE: `sudo zypper install --allow-unsigned-rpm ./SPARK3D-{TAG}-linux-x64.rpm`
+  - Arch Linux, Manjaro: `sudo pacman -U ./SPARK3D-{TAG}-linux-x64.pkg.tar.zst`
+  - Other systems: allow `SPARK3D-{TAG}-linux-x64.AppImage` to run as a program (`chmod +x`), then start it. Or extract the `.tar.gz` file and start `bin/SPARK3D`.
+  - The packages are not signed yet, so your system may warn you.
 - **Android 9 or newer (tablets and phones with ARM, 64-bit)**: Open `SPARK3D-{TAG}-android-arm64.apk` on the device and allow the installation.
   - Remove an older SPARK3D app first, because Android does not install this one over it. **That deletes the models that are only inside the app**, so save them to another place first: export them or check them in to your vault.
   - On phones, SPARK3D only shows models and drawings.
@@ -62,7 +74,7 @@
 - Some pictures in the manual still show the old name PDM, the old ribbon and the old Home page.
 - Some damaged IGES files can still keep SPARK3D busy without an end.
 - [CHANGELOG.md](https://github.com/jraya113/SPARK3D/blob/{COMMIT}/CHANGELOG.md) lists what changed.
-- Most simulations use CalculiX. It is in the Windows download, and the `.deb` file installs it on Ubuntu. With the `.tar.gz` file, install the package `calculix-ccx` or the program `ccx` yourself. `SPARK3D-{TAG}-calculix-source.tar` holds the source code of the CalculiX for Windows. You don't need it to use SPARK3D.
+- Most simulations use CalculiX. It is in every download for Windows and Linux. `SPARK3D-{TAG}-calculix-source.tar` holds its source code, and that of the small program that starts the AppImage. You don't need it to use SPARK3D.
 - Air and water flow needs OpenFOAM, which is not in the download.
 
 ## License

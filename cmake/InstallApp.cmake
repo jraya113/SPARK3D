@@ -85,17 +85,19 @@ else()
     install(FILES "${SPARK3D_SPEECH_MODEL}" DESTINATION "${SPARK3D_APP_DIR}/speech")
 endif()
 
-# CalculiX, which calculates most studies. The app looks for it in this folder. On Linux it comes from
-# the system: the Debian package asks for it.
+# CalculiX, which calculates most studies. The app looks for it in the folder "toolchains" beside itself.
 if(WIN32)
-    set(_calculix "${CMAKE_SOURCE_DIR}/toolchains/calculix/2.24.0-spark3d.1/CalculiX-2.24.0-spark3d.1-win-x64")
-    if(EXISTS "${_calculix}/bin/ccx.exe")
-        install(FILES "${_calculix}/bin/ccx.exe" DESTINATION "toolchains/calculix")
-        install(DIRECTORY "${_calculix}/doc/licenses/" DESTINATION "licenses/calculix")
-        install(FILES "${_calculix}/doc/THIRD_PARTY_NOTICES.md" DESTINATION "licenses/calculix")
-    elseif(SPARK3D_REQUIRE_DEPS)
-        message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but CalculiX is missing. Run scripts/setup_tools.ps1 with the tool \"calculix\".")
-    endif()
+    set(_calculix "win-x64")
+else()
+    set(_calculix "linux-x64")
+endif()
+set(_calculix "${CMAKE_SOURCE_DIR}/toolchains/calculix/2.24.0-spark3d.1/CalculiX-2.24.0-spark3d.1-${_calculix}")
+if(EXISTS "${_calculix}/bin/ccx${CMAKE_EXECUTABLE_SUFFIX}")
+    install(PROGRAMS "${_calculix}/bin/ccx${CMAKE_EXECUTABLE_SUFFIX}" DESTINATION "${SPARK3D_APP_DIR}/toolchains/calculix")
+    install(DIRECTORY "${_calculix}/doc/licenses/" DESTINATION "licenses/calculix")
+    install(FILES "${_calculix}/doc/THIRD_PARTY_NOTICES.md" DESTINATION "licenses/calculix")
+elseif(SPARK3D_REQUIRE_DEPS)
+    message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but CalculiX is missing. Run scripts/setup_tools with the tool \"calculix\".")
 endif()
 
 # The program that writes crash reports, which the app starts from its own folder.
