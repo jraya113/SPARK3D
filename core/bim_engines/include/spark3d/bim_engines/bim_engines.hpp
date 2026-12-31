@@ -8,7 +8,7 @@
 namespace spark3d::bim_engines {
 
 /// Reads plans from DXF and DWG files, and writes sheets as PDF.
-/// `dwgConverter`: the program dwg2dxf. Empty looks for it on PATH.
+/// `dwgConverter`: the program spark3d-dwg. Empty looks for it on PATH.
 [[nodiscard]] std::unique_ptr<bim::ICadInteropBridge> MakeCadBridge(std::filesystem::path dwgConverter = {});
 
 /// Exact walls with openings, and sketches with constraints.

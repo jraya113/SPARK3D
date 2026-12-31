@@ -1,6 +1,6 @@
 #include "spark3d/bim/advanced_geometry.hpp"
 
-#include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_form.hpp"
 
 #include "spark3d/bim/plain_text.hpp"
 
@@ -160,7 +160,6 @@ Result<std::string> AdvancedGeometryBuilder::AddAngledWall(
         return Result<std::string>::Failure("Angled wall length must be at least 0.05 m.");
     }
     const double angleDeg = std::atan2(endXY.y - startXY.y, endXY.x - startXY.x) * (180.0 / std::numbers::pi);
-    const double halfT = std::max(0.01, thicknessM * 0.5);
 
     IfcElement el;
     el.globalId = globalId;
@@ -169,10 +168,6 @@ Result<std::string> AdvancedGeometryBuilder::AddAngledWall(
     el.discipline = IfcDiscipline::Architecture;
     el.levelGlobalId = levelGlobalId;
     el.materialName = materialName;
-    el.bounds = {
-        {std::min(startXY.x, endXY.x) - halfT, std::min(startXY.y, endXY.y) - halfT, lvl->elevationMeters},
-        {std::max(startXY.x, endXY.x) + halfT, std::max(startXY.y, endXY.y) + halfT, lvl->elevationMeters + heightM},
-    };
     el.properties["AngleDeg"] = NumberText(angleDeg);
     el.properties["LengthM"] = NumberText(len);
     el.properties["ThicknessM"] = NumberText(thicknessM);
@@ -181,15 +176,8 @@ Result<std::string> AdvancedGeometryBuilder::AddAngledWall(
     el.properties["StartY"] = NumberText(startXY.y);
     el.properties["EndX"] = NumberText(endXY.x);
     el.properties["EndY"] = NumberText(endXY.y);
-    const RenderMeshNode wall = BuildAngledWallMesh(globalId, name, startXY, endXY, thicknessM, heightM, lvl->elevationMeters);
-    ElementMesh mesh;
-    for (const auto& vertex : wall.vertices) {
-        mesh.points.push_back(vertex.position);
-    }
-    for (std::size_t i = 0; i + 2 < wall.indices.size(); i += 3) {
-        mesh.triangles.push_back({wall.indices[i], wall.indices[i + 1], wall.indices[i + 2]});
-    }
-    SetShape(el, std::move(mesh));
+    const double z = lvl->elevationMeters;
+    SetForm(el, RunForm({startXY.x, startXY.y, z}, {endXY.x, endXY.y, z}, std::max(0.02, thicknessM), heightM));
     doc.AddElement(el);
     return Result<std::string>::Success(globalId);
 }

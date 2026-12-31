@@ -2,11 +2,16 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QMouseEvent>
+#include <QScrollBar>
+#include <QScrollEvent>
 #include <QScroller>
 #include <QScrollerProperties>
 
+#include <deque>
 #include <memory>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
@@ -15,6 +20,77 @@ namespace {
 constexpr const char* kTaps = "tapsOnly";
 /// In seconds. QScroller keeps a press back until the finger is lifted or scrolls, but no longer than this.
 constexpr double kPressKeptBack = 60.0;
+constexpr const char* kGlide = "glideWithFinger";
+constexpr qint64 kLastMoment = 100; // In milliseconds. The way of the finger just before it was lifted
+constexpr int kGlideTime = 400;     // In milliseconds
+constexpr double kGlideFactor = 2;  // How far the area glides on, against its way in the last moment
+
+/// Corrects QScroller where it glides against the finger.
+///
+/// QScroller takes the speed of the very last movement when it turns back, however short it was. Android reports a
+/// moving finger slightly ahead of its place, so the report of the lifted finger often lies a pixel behind the one
+/// before. That pixel, a moment later, counts as a fast flick the other way.
+class GlideWithFinger final : public QObject {
+public:
+    explicit GlideWithFinger(QAbstractScrollArea& area)
+        : QObject(area.viewport()),
+          area_(area),
+          scroller_(*QScroller::scroller(area.viewport())) {
+        setObjectName(QLatin1String(kGlide));
+        clock_.start();
+        area.viewport()->installEventFilter(this);
+        connect(&scroller_, &QScroller::stateChanged, this, &GlideWithFinger::Follow);
+    }
+
+    bool eventFilter(QObject* /*watched*/, QEvent* event) override {
+        if (event->type() == QEvent::Scroll && state_ == QScroller::Dragging) {
+            const auto& scroll = static_cast<const QScrollEvent&>(*event);
+            way_.push_back({clock_.elapsed(), scroll.contentPos()});
+            isPastEnd_ = !scroll.overshootDistance().isNull();
+        }
+        return false;
+    }
+
+private:
+    struct Place {
+        qint64 time;
+        QPointF at;
+    };
+
+    void Follow(QScroller::State state) {
+        const auto before = std::exchange(state_, state);
+        if (state == QScroller::Dragging) {
+            way_.assign({{clock_.elapsed(), QPointF(area_.horizontalScrollBar()->value(), area_.verticalScrollBar()->value())}});
+            isPastEnd_ = false;
+        } else if (state == QScroller::Scrolling && before == QScroller::Dragging && way_.size() > 1 && !isPastEnd_) {
+            Correct();
+        }
+    }
+
+    void Correct() {
+        const QPointF now = way_.back().at;
+        const qint64 since = clock_.elapsed() - kLastMoment;
+        // The place where the last moment began is the last one before it.
+        while (way_.size() > 1 && way_[1].time <= since) {
+            way_.pop_front();
+        }
+        const QPointF moved = now - way_.front().at;
+        const QPointF glide = scroller_.finalPosition() - now;
+        const auto isAgainst = [](double way, double finger) { return way * finger < 0 || (finger == 0 && way != 0); };
+        if (!isAgainst(glide.x(), moved.x()) && !isAgainst(glide.y(), moved.y())) {
+            return;
+        }
+        scroller_.stop();
+        scroller_.scrollTo(now + kGlideFactor * moved, kGlideTime);
+    }
+
+    QAbstractScrollArea& area_;
+    QScroller& scroller_;
+    QScroller::State state_ = QScroller::Inactive;
+    QElapsedTimer clock_;
+    std::deque<Place> way_;
+    bool isPastEnd_ = false;
+};
 
 /// Lets a press through once the finger has been lifted at the same place, and no movement at all.
 class TapsOnly final : public QObject {
@@ -74,18 +150,24 @@ void UseByFinger(QAbstractItemView& list, bool on) {
     auto* taps = viewport->findChild<QObject*>(QLatin1String(kTaps), Qt::FindDirectChildrenOnly);
     if (!on) {
         QScroller::ungrabGesture(viewport);
+        delete viewport->findChild<QObject*>(QLatin1String(kGlide), Qt::FindDirectChildrenOnly);
         delete taps;
         return;
     }
     if (taps) {
         return;
     }
-    QScroller::grabGesture(viewport, QScroller::LeftMouseButtonGesture);
+    ScrollByFinger(list);
     auto* scroller = QScroller::scroller(viewport);
     auto properties = scroller->scrollerProperties();
     properties.setScrollMetric(QScrollerProperties::MousePressEventDelay, kPressKeptBack);
     scroller->setScrollerProperties(properties);
     new TapsOnly(list); // The viewport owns it.
+}
+
+void ScrollByFinger(QAbstractScrollArea& area) {
+    QScroller::grabGesture(area.viewport(), QScroller::LeftMouseButtonGesture);
+    new GlideWithFinger(area); // The viewport owns it.
 }
 
 } // namespace spark3d::ui::desktop

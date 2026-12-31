@@ -1,8 +1,11 @@
 // Writes a DWG file from a DXF file that SPARK3D made: spark3d-dwg <in.dxf> <out.dwg>
+// Reads the lines of a DWG file into a DXF file: spark3d-dwg <in.dwg> <out.dxf>, see dwg_reading.cpp
 //
 // This is a program of its own, so that an error in LibreDWG cannot harm the open document. It reads
-// only what dxf_export.cpp writes. LibreDWG has its own reader for DXF files, but that one leaves
+// only those DXF files that dxf_export.cpp writes. LibreDWG has its own reader for DXF files, but that one leaves
 // everything out of a file in the old version that dxf_export.cpp uses.
+
+#include "dwg_reading.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -254,8 +257,13 @@ private:
 
 int main(int count, char** arguments) {
     if (count != 3) {
-        std::cerr << "Usage: spark3d-dwg <in.dxf> <out.dwg>\n";
+        std::cerr << "Usage: spark3d-dwg <in.dxf> <out.dwg>, or spark3d-dwg <in.dwg> <out.dxf>\n";
         return 2;
+    }
+    if (std::string(arguments[1]).ends_with(".dwg")) {
+        const char* problem = WriteDwgAsDxf(arguments[1], arguments[2]);
+        std::cerr << (problem ? problem : "") << '\n';
+        return problem ? 1 : 0;
     }
     std::ifstream in(arguments[1], std::ios::binary);
     const auto records = Read(in);

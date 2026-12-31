@@ -1,6 +1,7 @@
 #include "spark3d/bim/plain_text.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
 
+#include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim/dxf_exporter.hpp"
 #include "spark3d/bim/export_formats.hpp"
 #include "spark3d/bim/gltf_exporter.hpp"
@@ -8,6 +9,10 @@
 #include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/sheet_composer.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/document_file.hpp"
+#include "spark3d/package/file_names.hpp"
+#include "exact_shapes.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -54,7 +59,7 @@ Result<bool> SaveSheets(const bim::IfcDocument& building, const Path& file) {
 
 const std::vector<BuildingFormat>& BuildingFormats() {
     static const std::vector<BuildingFormat> formats{
-        {".ifc", "Building (IFC4)"},  {".pdf", "All sheets (PDF)"},   {".dxf", "Floor plan (DXF)"}, {".gltf", "3D model (glTF)"},
+        {".ifc", "Building (IFC4)"},  {".pdf", "All sheets (PDF)"},   {".dxf", "Floor plan (DXF)"}, {".step", "Exact 3D model (STEP)"}, {".gltf", "3D model (glTF)"},
         {".obj", "3D model (OBJ)"},   {".stl", "3D model (STL)"},     {".html", "Report (HTML)"},
     };
     return formats;
@@ -70,6 +75,9 @@ Result<bool> SaveBuilding(const bim::IfcDocument& building, const Path& file) {
     }
     if (extension == ".dxf") {
         return SavePlan(building, file);
+    }
+    if (extension == ".step") {
+        return SaveStep(building, file);
     }
     if (extension == ".html") {
         return bim::BimProjectReport::WriteHtmlFile(bim::BimProjectReport::GenerateHtmlReport(building), file);
@@ -94,6 +102,15 @@ Result<bim::IfcDocument> OpenBuilding(const Path& file, const Path& dwgConverter
         bim::IfcDocument building("Building from a plan");
         const auto added = MakeCadBridge(dwgConverter)->ImportDwgOrDxf(building, file);
         return added ? Answer::Success(std::move(building)) : Answer::Failure(added.error);
+    }
+    if (package::IsModel(package::OwnFileOf(bim::PathText(file.filename())))) {
+        document::ComponentLibrary library;
+        const auto state = document::LoadDocumentWithoutParts(file, library);
+        if (!state) {
+            return Answer::Failure(state.error);
+        }
+        const auto record = state.value.records.find(bim::kBuildingRecord);
+        return record == state.value.records.end() ? Answer::Failure("The document has no building.") : bim::IfcDocument::ParseIfc4(record->second);
     }
     return bim::IfcDocument::ImportIfc4(file);
 }

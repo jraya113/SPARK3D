@@ -233,6 +233,8 @@ public:
                 }
                 if (out.kind == StepValue::Kind::List) {
                     out.text = type;
+                } else {
+                    out.measure = type;
                 }
             }
         } else {
@@ -286,6 +288,13 @@ Result<StepFile> StepFile::Read(std::string text) {
             value = StepValue(std::move(value.items.front()));
         }
         file.schema_ = value.text;
+    }
+    if (const auto name = all.find("FILE_NAME"); name < data) {
+        Scanner scanner(all, name + 9);
+        const StepValue values = scanner.Value(); // Name, time, authors, organizations, converter, program, permission
+        if (values.items.size() > 5) {
+            file.program_ = values.items[5].text;
+        }
     }
 
     Scanner scanner(all, data + 5);

@@ -3,6 +3,7 @@
 #include "spark3d/bim/bim_types.hpp"
 
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,6 +39,7 @@ public:
     // --- Families & Types (Revit-style Parametric Type Registry) ---
     void AddFamilyType(const IfcFamilyType& familyType);
     bool UpdateFamilyType(const IfcFamilyType& updated, bool propagateToInstances = true);
+    bool RemoveFamilyType(std::string_view typeId);
     [[nodiscard]] const std::vector<IfcFamilyType>& FamilyTypes() const noexcept { return familyTypes_; }
     [[nodiscard]] std::optional<IfcFamilyType> FindFamilyType(std::string_view typeId) const;
     /// Propagates material and type metadata from a FamilyType to all matching instances.
@@ -45,11 +47,23 @@ public:
     int PropagateFamilyType(std::string_view typeId);
 
     // --- Elements ---
+    /// When the bounds were moved or resized, the lines and outlines of the part go along. The same for UpdateElement.
     void AddElement(const IfcElement& element);
     bool UpdateElement(const IfcElement& updated);
     bool RemoveElement(std::string_view globalId, bool cascadeHosted = true);
     [[nodiscard]] const std::vector<IfcElement>& Elements() const noexcept { return elements_; }
+    /// To change all parts at once. The IDs have to stay.
+    [[nodiscard]] std::vector<IfcElement>& EditElements() noexcept { return elements_; }
     [[nodiscard]] std::optional<IfcElement> FindElement(std::string_view globalId) const;
+
+    // --- Systems, and the sets that the properties of the parts come from ---
+    [[nodiscard]] const std::vector<BuildingSystem>& Systems() const noexcept { return systems_; }
+    [[nodiscard]] std::vector<BuildingSystem>& EditSystems() noexcept { return systems_; }
+    /// Such as "steel", by the name of the material. Only materials from other programs have them.
+    [[nodiscard]] const std::map<std::string, std::string>& MaterialCategories() const noexcept { return materialCategories_; }
+    [[nodiscard]] std::map<std::string, std::string>& EditMaterialCategories() noexcept { return materialCategories_; }
+    [[nodiscard]] const PropertyHomes& Homes() const noexcept { return homes_; }
+    [[nodiscard]] PropertyHomes& EditHomes() noexcept { return homes_; }
 
     // --- Filtering & Section Box ---
     [[nodiscard]] std::vector<IfcElement> FilterElements(
@@ -104,6 +118,9 @@ private:
     std::vector<IfcGridLine> grids_;
     std::vector<IfcFamilyType> familyTypes_;
     std::vector<IfcElement> elements_;
+    std::vector<BuildingSystem> systems_;
+    PropertyHomes homes_;
+    std::map<std::string, std::string> materialCategories_;
     std::vector<std::string> importNotes_;
 };
 

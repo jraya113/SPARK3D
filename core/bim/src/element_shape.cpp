@@ -1,5 +1,7 @@
 #include "spark3d/bim/element_shape.hpp"
 
+#include "spark3d/bim/part_form.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -123,6 +125,9 @@ void SetShape(IfcElement& element, ElementMesh mesh) {
     if (mesh.triangles.empty()) {
         return;
     }
+    if (!std::all_of(mesh.points.begin(), mesh.points.end(), [](const Vec3& p) { return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z); })) {
+        return;
+    }
     // Only the points that the triangles use, so that a stray one does not make the bounds larger
     const Vec3& start = mesh.points[mesh.triangles.front()[0]];
     Aabb3 box{start, start};
@@ -147,6 +152,7 @@ void SetShape(IfcElement& element, ElementMesh mesh) {
 }
 
 void MirrorShape(IfcElement& element, bool frontToBack) {
+    MirrorForm(element, frontToBack);
     if (!element.shape) {
         return;
     }

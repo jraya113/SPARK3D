@@ -19,14 +19,18 @@ using nlohmann::json;
 // and reference sizes, and the annotations of the model. 5 added cable harnesses, and parts that are
 // drawn apart. 6 added ordinates, arc lengths, centers by hand, flat patterns, shading, sketches,
 // pictures, custom tables and the standard of the dimensions. 8 added views of some of the bodies.
-constexpr int kVersion = 8;
+constexpr int kVersion = 9;
 
-/// Version 7 would show all bodies and not say so. It still reads the drawings that need nothing newer.
+/// Version 7 would show all bodies and not say so, and version 8 would show bodies in place of a building. They still
+/// read the drawings that need nothing newer.
 int VersionFor(const Drawing& drawing) {
-    const bool isLimited = std::any_of(drawing.sheets.begin(), drawing.sheets.end(), [](const Sheet& sheet) {
-        return std::any_of(sheet.views.begin(), sheet.views.end(), [](const View& view) { return !view.bodies.empty(); });
-    });
-    return isLimited ? kVersion : 7;
+    int version = 7;
+    for (const auto& sheet : drawing.sheets) {
+        for (const auto& view : sheet.views) {
+            version = std::max(version, view.building ? 9 : view.bodies.empty() ? 7 : 8);
+        }
+    }
+    return version;
 }
 
 template <typename Enum>
@@ -39,6 +43,12 @@ struct NamedValue {
 constexpr std::array kOverlayKinds{
     NamedValue<Overlay::Kind>{Overlay::Kind::Arrangement, "arrangement"}, NamedValue<Overlay::Kind>{Overlay::Kind::Turn, "turn"},
     NamedValue<Overlay::Kind>{Overlay::Kind::Slide, "slide"}, NamedValue<Overlay::Kind>{Overlay::Kind::Parameter, "parameter"}};
+constexpr std::array kBuildingViews{
+    NamedValue<BuildingView::Kind>{BuildingView::Kind::Plan, "plan"}, NamedValue<BuildingView::Kind>{BuildingView::Kind::Ceiling, "ceiling"},
+    NamedValue<BuildingView::Kind>{BuildingView::Kind::Section, "section"}, NamedValue<BuildingView::Kind>{BuildingView::Kind::Elevation, "elevation"}};
+constexpr std::array kBuildingPhases{
+    NamedValue<BuildingView::Phase>{BuildingView::Phase::After, "after"}, NamedValue<BuildingView::Phase>{BuildingView::Phase::Before, "before"},
+    NamedValue<BuildingView::Phase>{BuildingView::Phase::Demolition, "demolition"}, NamedValue<BuildingView::Phase>{BuildingView::Phase::Everything, "everything"}};
 constexpr std::array kBalloonShapes{
     NamedValue<BalloonShape>{BalloonShape::Circle, "circle"}, NamedValue<BalloonShape>{BalloonShape::Split, "split"},
     NamedValue<BalloonShape>{BalloonShape::Hexagon, "hexagon"}, NamedValue<BalloonShape>{BalloonShape::Square, "square"},
@@ -251,6 +261,28 @@ OwnTitleBlock BlockFrom(const json& j) {
     return block;
 }
 
+json BuildingJson(const BuildingView& b) {
+    return {{"kind", NameOf(kBuildingViews, b.kind)}, {"level", b.level}, {"cutHeight", b.cutHeight}, {"at", ToJson(b.at)}, {"direction", b.direction}, {"depth", b.depth}, {"rooms", b.rooms}, {"marks", b.marks}, {"axes", b.axes}, {"hatch", b.hatch}, {"phase", NameOf(kBuildingPhases, b.phase)}};
+}
+
+BuildingView BuildingFrom(const json& j) {
+    BuildingView b;
+    b.kind = ValueOf(kBuildingViews, j.at("kind"));
+    b.level = j.at("level").get<std::string>();
+    b.cutHeight = Number(j.at("cutHeight"));
+    b.at = Vec3From(j.at("at"));
+    b.direction = Number(j.at("direction"));
+    b.depth = std::max(0.0, Number(j.at("depth")));
+    b.rooms = Switch(j, "rooms");
+    b.marks = Switch(j, "marks");
+    b.axes = Switch(j, "axes");
+    b.hatch = Switch(j, "hatch");
+    if (const auto phase = j.find("phase"); phase != j.end()) { // The first drawings of buildings had none.
+        b.phase = ValueOf(kBuildingPhases, *phase);
+    }
+    return b;
+}
+
 json ToJson(const View& v) {
     json breaks = json::array();
     for (const auto& part : v.breaks) {
@@ -310,6 +342,9 @@ json ToJson(const View& v) {
     if (!v.bodies.empty()) {
         out["bodies"] = v.bodies;
     }
+    if (v.building) {
+        out["building"] = BuildingJson(*v.building);
+    }
     if (!v.threads) {
         out["threads"] = false;
     }
@@ -358,6 +393,10 @@ View ViewFrom(const json& j) {
     }
     for (const auto& body : ListIn(j, "bodies")) {
         v.bodies.push_back(body.get<std::string>());
+    }
+    if (const auto it = j.find("building"); it != j.end()) {
+        v.building = BuildingFrom(*it);
+        v.frame = FrameOf(*v.building);
     }
     v.threads = !j.contains("threads") || Switch(j, "threads");
     v.arrangement = package::WholeNumber(j, "arrangement", 0);
@@ -854,6 +893,9 @@ void Check(const Drawing& drawing) {
             take(view.id);
             if ((view.kind == ViewKind::Base || view.kind == ViewKind::Draft) != (view.parent == 0) || (view.parent != 0 && !views.contains(view.parent))) {
                 throw std::runtime_error("a view has no parent");
+            }
+            if (view.building && view.kind != ViewKind::Base) {
+                throw std::runtime_error("a view of a building has a parent");
             }
             views.insert(view.id);
         }

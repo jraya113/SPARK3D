@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/bim/exchange_types.hpp"
+
 #include <array>
 #include <cstdint>
 #include <map>
@@ -14,11 +16,15 @@ struct Vec3 {
     double x = 0.0;
     double y = 0.0;
     double z = 0.0;
+
+    bool operator==(const Vec3&) const = default;
 };
 
 struct Aabb3 {
     Vec3 min{};
     Vec3 max{};
+
+    bool operator==(const Aabb3&) const = default;
 
     [[nodiscard]] double SizeX() const noexcept { return max.x - min.x; }
     [[nodiscard]] double SizeY() const noexcept { return max.y - min.y; }
@@ -59,6 +65,12 @@ enum class IfcElementType {
     Pipe,
     Space,
     Generic,
+    // Files keep the numbers, so new kinds come at the end.
+    Railing,
+    Ramp,
+    Ceiling,
+    CurtainWall,
+    Rebar,
 };
 
 enum class BimPhase {
@@ -79,6 +91,14 @@ enum class UnitSystem {
     Imperial,
 };
 
+/// One layer of a wall, a floor or a roof
+struct TypeLayer {
+    std::string material;
+    double thickness = 0.0; // In meters. 0 for a membrane
+
+    bool operator==(const TypeLayer&) const = default;
+};
+
 struct IfcFamilyType {
     std::string typeId;
     std::string familyName;
@@ -90,12 +110,21 @@ struct IfcFamilyType {
     double unitCostPerM3 = 0.0;
     std::string fireRating;
     double thermalRValue = 0.0;
+    /// Of walls from their left side to their right one, seen along their line, and of floors and roofs from the top down.
+    /// Their sum is the thickness. Empty for parts of one material. See building_types.hpp.
+    std::vector<TypeLayer> layers{};
+    std::string ifcClass{}; // The kind of its parts in IFC when another program made it, see IfcElement
+    std::map<std::string, std::string> properties{};
+
+    bool operator==(const IfcFamilyType&) const = default;
 };
 
 struct IfcLevel {
     std::string globalId;
     std::string name;
     double elevationMeters = 0.0;
+
+    bool operator==(const IfcLevel&) const = default;
 };
 
 struct IfcGridLine {
@@ -107,6 +136,31 @@ struct IfcGridLine {
 struct ElementMesh {
     std::vector<Vec3> points;
     std::vector<std::array<std::uint32_t, 3>> triangles; // Counterclockwise from outside
+    std::vector<ColorRun> colors{};                      // Empty when all triangles have the color of the part
+};
+
+/// What a part was drawn from, in meters. Its shape and its bounds are made from it, see part_form.hpp.
+struct PartForm {
+    /// Walls, beams, ducts, doors and windows: where the middle starts and ends. For walls, doors and windows this is
+    /// at the bottom, for beams, ducts and pipes in the middle of their height. Stairs, ramps and railings have a corner
+    /// wherever they turn. Reinforcement bars have their middle.
+    std::vector<Vec3> line;
+    /// Floors, roofs, ceilings, rooms, columns and footings: the outer edge at the bottom, and after it the edges of holes.
+    std::vector<std::vector<Vec3>> outline;
+    double width = 0.0; // Across the line
+    double height = 0.0;
+    /// Sloped roofs: the angle in degrees of each side of the outer edge, 90 for a gable. Empty for flat roofs.
+    std::vector<double> slopes{};
+    int steps = 0;       // Stairs: how many times one steps up
+    double frame = 0.0;  // Stairs and ramps: thickness of the slab. Railings and glass walls: width of posts and frames
+    double across = 0.0; // Railings: from post to post at most. Glass walls: width of a pane at most
+    double up = 0.0;     // Railings: from bar to bar at most, 0 without bars. Glass walls: height of a pane at most
+    /// Made from the rest: what the part covers seen from above, with its joints to other walls. Empty when it does not
+    /// stand upright, such as a duct that rises.
+    std::vector<std::vector<Vec3>> footprint{};
+    Aabb3 box{}; // The bounds that go with the values above
+
+    bool operator==(const PartForm&) const = default;
 };
 
 struct IfcElement {
@@ -124,6 +178,15 @@ struct IfcElement {
     /// Its points go from 0 to 1 within the bounds, so the shape follows when these move or change.
     /// Empty for a plain box. See element_shape.hpp.
     std::shared_ptr<const ElementMesh> shape{};
+    /// Missing for parts from other programs, which have only their shape
+    std::optional<PartForm> form{};
+
+    std::optional<PartColor> color{};   // From another program. Without it, the kind of the part gives the color.
+    std::string ifcClass{};             // Its kind in IFC when `type` does not say it all, such as "IFCVALVE.ISOLATING"
+    std::vector<std::string> systems{}; // The IDs of the systems that it belongs to
+
+    /// Shapes are the same only when they are the same object.
+    bool operator==(const IfcElement&) const = default;
 };
 
 struct SectionBox3D {
@@ -200,6 +263,11 @@ struct Result {
     case IfcElementType::Duct:    return "IFCDUCTSEGMENT";
     case IfcElementType::Pipe:    return "IFCPIPESEGMENT";
     case IfcElementType::Space:   return "IFCSPACE";
+    case IfcElementType::Railing: return "IFCRAILING";
+    case IfcElementType::Ramp:    return "IFCRAMP";
+    case IfcElementType::Ceiling: return "IFCCOVERING";
+    case IfcElementType::CurtainWall: return "IFCCURTAINWALL";
+    case IfcElementType::Rebar:   return "IFCREINFORCINGBAR";
     case IfcElementType::Generic:
     default:                      return "IFCBUILDINGELEMENTPROXY";
     }

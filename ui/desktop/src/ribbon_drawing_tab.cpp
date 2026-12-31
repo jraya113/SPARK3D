@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "building_controller.hpp"
 #include "drawing_canvas.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
@@ -78,6 +79,8 @@ void DesktopWorkspace::BuildDrawingTab() {
     auto* otherViews = MakeSmallButtons(
         this, {tool("overlayViewButton", tr("Overlay"), "overlay-view", tr("Shows moving parts in another position too, in thin lines")),
                command("draftViewButton", tr("Draft"), "draft-view", tr("Makes an empty view with its own scale, to draw in"), [this]() { OnDraftView(); }),
+               command("buildingViewButton", tr("Building"), "building-view", tr("Puts a plan, a section or an elevation of a building on the sheet"),
+                       [this]() { BuildingController::Of(*this)->AddDrawnView(); }),
                command("autoDrawingButton", tr("Automatic"), "auto-drawing", tr("Fills a sheet by itself: views, sizes, notes at holes and, for an assembly, the parts list"),
                        [this]() { OnAutoDrawing(); })});
     auto* changes = MakeSmallButtons(

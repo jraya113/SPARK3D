@@ -52,5 +52,8 @@ using Folder = std::filesystem::path;
 [[nodiscard]] Files RaspMotors(const Folder& folder);
 [[nodiscard]] Files RockSimMotors(const Folder& folder);
 [[nodiscard]] Files Airfoil(const Folder& folder);
+[[nodiscard]] Files Building(const Folder& folder);
+[[nodiscard]] Files Requirements(const Folder& folder);
+[[nodiscard]] Files Issues(const Folder& folder);
 
 } // namespace spark3d::tests::samples

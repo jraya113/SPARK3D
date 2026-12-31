@@ -5484,26 +5484,26 @@ Open it with [Building](#openBuildingTabButton) in the Environments tab. The **B
 The building is drawn beside the bodies of the model but is not made of bodies, so commands such as Fillet or Combine do not work on it.
 
 1. Click **New Building**. Start with empty levels, or with an example.
-2. Add walls, and put doors and windows into them.
+2. Click **Plan View** and draw the walls, then put doors and windows into them.
 3. Add floors, columns, stairs and ducts.
 4. Click **Collisions** and **Check**.
 5. Click **Save Building As** for the drawings as PDF or for IFC.
 
 ### The Building panel {#building-panel}
 
-Click a part in the list or in the 3D view to select it. Clear the check mark of a level to hide it.
+Click a part in the list or in the 3D view to select it. Ctrl+click adds another part or takes it out again. Drag a window in the view to select all parts in it. Clear the check mark of a level to hide it.
 
 #### Edit {#buildingEdit icon=edit-feature}
 
-Changes the selected part or level. A double-click does the same.
+Changes the selected parts or the selected level. A double-click does the same.
 
 #### Copy {#buildingCopy icon=copy-object}
 
-Copies the selected part.
+Copies the selected parts.
 
 #### Delete {#buildingDelete icon=delete}
 
-Deletes the selected part, with the doors and windows in it. A level must be empty first.
+Deletes the selected parts, with the doors and windows in them. A level must be empty first.
 
 ### Start, open and save {#building-files}
 
@@ -5513,13 +5513,13 @@ Starts a building with as many levels as you want, or with an example. A buildin
 
 #### Open Building {#openBuildingButton bim.open icon=open-building}
 
-Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF file. SPARK3D says what it could not read.
+Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF or DWG file. SPARK3D says what it could not read.
 
-Save a DWG plan as DXF first, in the program that made it.
+DWG plans can be read on Windows and Linux. On Android, save the plan as DXF first, in the program that made it.
 
 #### Save Building As {#saveBuildingButton bim.save icon=save-building}
 
-Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, or a 3D model.
+Saves the building for other programs: IFC, all sheets as PDF, a floor plan as DXF, an exact 3D model as STEP, or a 3D model of triangles.
 
 The document itself is saved with [Save](#saveButton) as always.
 
@@ -5527,19 +5527,51 @@ The document itself is saved with [Save](#saveButton) as always.
 
 Adds a level at a height. Parts stand on their level.
 
+### Draw in the view {#building-drawing}
+
+**By clicking in the view** is the first choice under **Where** in the panels for walls, doors, windows, floors, columns, beams and ducts. The parts appear while you click. OK keeps them all as one step for Undo.
+
+- Clicks land on the level that the panel names. They snap to ends, corners, crossings and middles of what is there, and to lines straight on, at 45 degrees, or in line with another end. Other places are rounded, the finer the closer you zoom in.
+- **Next length** gives the next line an exact length. The click only says the direction.
+- Backspace takes back the last click. Esc ends a line, and pressed again it closes the panel.
+
+To change a part, select it and drag it. The marked ends of a wall, a beam, a duct or a pipe can be dragged too. Walls that were joined stay joined. A door or a window goes along its wall.
+
 ### Parts {#building-parts}
 
 #### Wall {#buildingWallButton bim.wall icon=building-wall}
 
-Adds a wall between two points, or a wall along each line of a sketch. So you can draw the plan as a sketch first.
+Adds walls from click to click, a wall between two typed points, or a wall along each line of a sketch.
+
+**Up to** ends the wall at a level instead of at a height of its own, for example 250 mm below it. When the level moves, the wall follows.
+
+Walls that meet are joined, at any angle. A wall that ends at the side of another one stops there.
 
 #### Door or Window {#openingButton bim.opening icon=building-opening}
 
-Cuts an opening into a wall and puts a door or a window into it. **From the start of the wall** says where. The opening moves with its wall.
+Cuts an opening into a wall and puts a door or a window into it, where you click or at a typed distance **from the start of the wall**.
+
+Every straight wall takes doors and windows, also a slanted one. They move with their wall.
 
 #### Floor, Roof or Room {#floorButton bim.floor icon=building-floor}
 
-Adds a rectangular floor, a flat roof or a room between two corners. Rooms are not solid. They are used for the list of rooms and for checks.
+Adds a floor, a flat roof, a ceiling or a room: a rectangle, an outline with any number of corners, or the outline of a sketch.
+
+A rectangle goes between two corners. A closed outline inside another one becomes a hole. Rooms are not solid. They are used for the list of rooms and for checks.
+
+**Room between walls** needs only one click inside the room. It finds the walls around that place and follows them when they move. [Check](#checkBuildingButton) lists rooms whose walls leave a gap.
+
+A **ceiling** hangs at a height above the floor of its level.
+
+#### Sloped Roof {#slopedRoofButton bim.roof icon=building-roof}
+
+Adds a roof over the outer edge of the walls on a level, over the outline of a sketch, or over corners that you click.
+
+The outline can have any number of corners.
+
+- **Hip roof** slopes on all sides. **Gable roof** leaves the short ends upright. **Shed roof** rises from its longest side.
+- **Overhang** is how far the roof reaches past the outline.
+- **The walls go up to the roof** lets the walls below end at the underside of the roof, also under a gable. A single wall can be tied to a roof, or freed again, with **Up to** in [Edit Part](#editBuildingPartButton).
 
 #### Columns {#columnButton bim.column icon=building-column}
 
@@ -5551,39 +5583,157 @@ Adds a beam between two points.
 
 #### Stair {#stairButton bim.stair icon=building-stair}
 
-Adds a straight stair from one level to another.
+Adds a stair from one level to another: straight, with a quarter turn, or with a half turn.
+
+Stairs that turn have a landing. In the view, the first click is the middle of the first step, and the second one says which way the stair goes. The number of steps follows the height, and you can change it.
+
+**Railings on both sides** adds railings that follow the stair when it changes.
+
+#### Ramp {#rampButton bim.ramp icon=building-ramp}
+
+Adds a ramp along a line, with its width and its rise. [Check](#checkBuildingButton) lists ramps that are too steep.
+
+#### Railing {#railingButton bim.railing icon=building-railing}
+
+Adds a railing along a line, or on both sides of a stair. You choose its height, the distance of the posts, and the distance of the bars.
+
+#### Glass Wall {#glassWallButton bim.glasswall icon=building-glass-wall}
+
+Adds a wall of glass panes in frames. You give the largest size of a pane, and SPARK3D divides the wall evenly. Rooms end at glass walls as at other walls.
 
 #### Duct or Pipe {#ductButton bim.duct icon=building-duct}
 
 Adds a duct or a pipe between two points at a height above the level.
 
+#### Place Part {#placedPartButton bim.part icon=building-place-part}
+
+Puts a part from a SPARK3D file or a STEP file into the building, for example a railing or a special column that you designed.
+
+Choose what kind of building part it is, click its places, and turn it by an angle. The building keeps the shape. When you change the file later, place the part again.
+
+#### Types {#buildingTypesButton bim.types icon=building-types}
+
+Adds a type or changes one. All parts of a type change with it, also in the lists.
+
+The panels for walls, floors, roofs, doors, windows, columns, beams and ducts offer the types under **Type**.
+
+- Walls, floors and roofs have **layers**, each with a material and a thickness. For a wall, the first layer is on its left, seen from its start. For a floor or a roof, it is on top. The panel shows the thickness and the thermal resistance of all layers together.
+- The material fields find the names of the [materials library](#materialsButton) while you type. The weight and the thermal resistance come from there.
+- Other parts have a width and a height.
+
+Parts added by size get a plain type by themselves, such as "200 mm, Masonry". A part whose size or material you change with **Edit Part** gets the plain type for it, and the other parts of its old type stay as they are.
+
 ### Change parts {#building-change}
 
 #### Edit Part {#editBuildingPartButton bim.edit icon=edit-feature}
 
-Changes the place, the size, the name and the material of the selected part.
+Changes the type, the place, the size, the name and the material of the selected part.
+
+For a wall, a beam or a duct, these are its two ends. For a door or a window, it is the place in the wall. A door also has the side of its hinges and the side that it opens to, as plans show it. Start, end, left and right are seen along the wall from its start.
+
+When several parts are selected, it changes what they have in common: type, material, phase, and the thickness and height of walls.
+
+#### Move or Turn {#moveBuildingPartButton bim.move icon=building-move}
+
+Moves the selected parts by typed distances or by the way between two clicks, or turns them around their middle.
+
+**Keep joined walls joined** stretches the walls that end at a moved one.
 
 #### Copy Part {#copyBuildingPartButton bim.copy icon=copy-object}
 
-Copies the selected part to another place or to another level.
+Copies the selected parts to another place or to another level. **Copies** and **Rows** make several at once, each at the same distance from the one before.
 
 #### Delete Part {#deleteBuildingPartButton bim.delete icon=delete}
 
-Deletes the selected part or level.
+Deletes the selected parts or the selected level.
+
+#### Plan View {#buildingPlanButton bim.plan icon=building-plan}
+
+Shows the level of the selected part, or the selected level, straight from above and cut open 1.2 m above its floor.
+
+Click it again to go back to the view from before.
 
 #### Show {#showBuildingButton bim.show icon=building-show}
 
-Chooses which levels and trades are in the picture, and whether collisions are red.
+Chooses which levels, trades and phase are in the picture, and whether collisions are red.
+
+**Phase** shows a conversion as it was, with what is torn down, or when it is finished. [Edit Part](#editBuildingPartButton) says for each part whether it is there already, new, or torn down. Walls close where a door or a window is not there in that phase. The views of a [drawing](#buildingDrawingButton) have the same choice, and lines of parts that are torn down are dashed.
 
 ### Results {#building-results}
 
 #### Collisions {#collisionsButton bim.collisions icon=building-collisions}
 
-Lists ducts and pipes that run through walls, floors, beams and other parts. **Lead It Below** lowers the selected one until it is free.
+Lists parts that run into each other or are closer than your rules allow, also those of [linked buildings](#linkedBuildingsButton).
+
+- **Lead It Below** lowers the selected duct or pipe until it is free.
+- **Accept** takes a collision off the list that is all right, with a note that says why. It comes back when it gets worse.
+- **Make Issue** turns the selected one into an [issue](#buildingIssuesButton).
+- **Rules** says which parts must not meet, and how much room must be between them. A rule is about two trades, two kinds of parts, or every part. At first there is one rule: parts of different trades must not run into each other.
+
+#### Linked Buildings {#linkedBuildingsButton bim.links icon=building-links}
+
+Shows the buildings of other files beside yours, such as the plan of the structural engineer.
+
+**Add File** takes IFC files, SPARK3D files with a building, and DXF or DWG plans. Move and turn a linked building until it fits. It appears in the 3D view and in the list of collisions, but not in drawings and lists. Only its own file can change it.
+
+SPARK3D reads the files when you open the document. **Read Again** takes over newer versions. Keep the files in the folder of the document or below it, so that they are found when you move the folder.
+
+#### Design Options {#designOptionsButton bim.options icon=building-options}
+
+Keeps different solutions for one place in the building, such as two plans of a kitchen.
+
+1. Type the place and a name, and choose **Add Option**. Do this for each solution.
+2. Select parts in the view and choose **Put Selected Parts In**. Doors and windows go with their walls.
+3. **Show** switches to the selected option.
+
+Parts that are in no option are always there. Lists, checks and saved files count the options that are shown. Drawings use the main ones.
+
+#### Compare {#compareBuildingButton bim.compare icon=building-compare}
+
+Compares the building with an older version in an IFC or SPARK3D file, and shows what is different.
+
+Added parts are green, changed ones orange, and removed ones red. The list says what changed, such as the place, the shape or the material. Click a row to select its part.
+
+Only parts that come from the same building can be compared, because SPARK3D finds them by their IDs.
+
+#### Issues {#buildingIssuesButton bim.issues icon=building-issues}
+
+Lists what has to be changed or decided in the building, and exchanges it with other programs as BCF files.
+
+**New for Selected Parts** writes an issue about the selected parts and keeps the view and a picture of it. Click an issue to select its parts and to see them as its author did.
+
+- **Edit or Comment** changes the title, the status or who is responsible, and adds a comment.
+- **Save BCF** writes all issues for other programs such as Revit, Archicad and Solibri. **Open BCF** takes over the issues and comments of others.
+
+The issues are saved in the document. Your name only stands in them when you type it.
+
+#### Requirements {#requirementsButton bim.requirements icon=building-requirements}
+
+Checks the building with an IDS file and lists the parts that do not fit.
+
+Customers and authorities use such files to say what they want to know about the parts, such as the fire rating of each wall.
+
+Click a requirement to select the parts that do not fit, or open it to see why. **Make Issue** keeps them as an [issue](#buildingIssuesButton). SPARK3D says so when it cannot check a requirement, for example one about classifications.
 
 #### Schedules {#schedulesButton bim.schedules icon=building-schedules}
 
-Lists the material with its volume, the doors and windows, or the rooms with their area.
+Lists the parts by material, the doors and windows, the rooms, the materials or the types, with volumes, areas and weights.
+
+The list of materials also has the carbon footprint. In the list of materials, each layer counts for its own material.
+
+Double-click a name, a mark, a material, a size or a cost to change it. The change goes into the building, and Undo takes it back. Click a row to select its parts. **Save for Excel** writes the list as an Excel or a CSV file.
+
+#### Building Drawing {#buildingDrawingButton bim.drawing icon=building-drawing}
+
+Makes a [drawing](#drawings) of the building: a plan of each level with its dimensions, the four sides and two sections.
+
+Ceiling plans are a choice too. Pick the paper and the scale, or leave the scale to SPARK3D.
+
+The drawing is a file of its own, so save the building first. Its views and dimensions follow the building. On a tablet, the drawing stays in the document of the building.
+
+- Double-click a view to change its level, its cut, its scale and what it shows.
+- [Building](#buildingViewButton) in the Drawing tab adds more views.
+- Add dimensions, texts, tables and symbols as in any other drawing, and double-click the title block to fill it in.
 
 #### Check {#checkBuildingButton bim.check icon=building-check}
 
@@ -5600,9 +5750,9 @@ The loads are their own weight, a load on the floors and a push from the side. A
 ### What the Building tab cannot do {#building-limits}
 
 - Replace an architect, a structural engineer or a building permit. All checks and calculations are first estimates.
-- Round walls, sloped roofs and turning stairs.
+- Round walls, round stairs and dormers.
 - Read every shape of an IFC file. Shapes that are turned or swept along a curve are left out, and SPARK3D lists them.
-- Make bodies from the building. Save it as a 3D model and import that instead.
+- Make bodies from the building. Save it as STEP and import that instead.
 
 ## Drawing tab {#drawings}
 
@@ -5750,6 +5900,16 @@ Use the command again to add more positions to the same view. The model itself s
 Makes an empty view with its own scale, for something that has no model, such as a clip or a wiring sketch.
 
 Choose the scale, then draw inside the dashed frame with [Line](#sheetLineButton), [Rectangle](#sheetRectangleButton), [Circle](#sheetCircleButton) or [Arc](#sheetArcButton). What you draw there moves with the view, and dimensions measure it at the scale of the view.
+
+#### Building {#buildingViewButton icon=building-view}
+
+Adds a view of a building: a plan or a ceiling plan of a level, a section or an elevation. A plan can get its dimensions at once.
+
+- **Cut above the floor** says at which height a plan is cut open.
+- **Looks** says to which side a section or an elevation looks, or at which angle.
+- Names of rooms, marks of doors and windows, axes with levels, and hatching can be turned off.
+
+[Building Drawing](#buildingDrawingButton) in the Building tab makes a whole set of sheets.
 
 #### Break {#breakViewButton icon=break-view}
 
@@ -7662,7 +7822,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 - Turn the free curves of a mesh into exact faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Save a drawing as a DWG file on Android. Save it as DXF there.
-- Open a DWG file. Save it as DXF in the program that made it.
+- Open a DWG file, except as a floor plan in the **Building** tab. Save it as DXF in the program that made it.
 - Keep the pictures and shaded faces of a drawing in a DXF or DWG file.
 - Model the threads of bolts and screws.
 - Simulate how a material breaks, or flows and warping with several bodies.

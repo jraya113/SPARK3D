@@ -68,4 +68,41 @@ TEST(BuildingRequests, EveryCheckAnswers) {
     EXPECT_FALSE(CheckBuilding(building, "bim_export_ifc")) << "no check writes a file";
 }
 
+/// The IDs of new parts end with random signs.
+const IfcElement& PartNamed(const IfcDocument& building, const char* name) {
+    const auto& parts = building.Elements();
+    const auto found = std::find_if(parts.begin(), parts.end(), [name](const auto& each) { return each.name == name; });
+    static const IfcElement none;
+    EXPECT_NE(found, parts.end()) << name;
+    return found == parts.end() ? none : *found;
+}
+
+TEST(BuildingRequests, RoofsStairsAndRailings) {
+    auto building = EmptyBuilding("House", 2);
+    const auto done = ChangeBuilding(building, R"([
+        {"do": "wall", "from": [0, 0], "to": [8000, 0]}, {"do": "wall", "from": [8000, 0], "to": [8000, 6000]},
+        {"do": "wall", "from": [8000, 6000], "to": [0, 6000]}, {"do": "wall", "from": [0, 6000], "to": [0, 0]},
+        {"do": "roof", "name": "Main roof", "slope": 45, "shape": "gable", "overhang": 0},
+        {"do": "stair", "name": "Main stair", "start": [1000, 1000], "plan": "half", "turn": "right", "width": 1000, "railings": true},
+        {"do": "ramp", "points": [[0, -2000], [6000, -2000], [6000, -5000]], "rise": 500},
+        {"do": "railing", "from": [0, -1000], "to": [3000, -1000], "height": 1100},
+        {"do": "ceiling", "from": [0, 0], "to": [8000, 6000], "height": 2400},
+        {"do": "glass_wall", "from": [0, 9000], "to": [5000, 9000], "height": 2500}])");
+    ASSERT_TRUE(done) << done.error;
+    const auto count = [&](IfcElementType type) { return std::count_if(building.Elements().begin(), building.Elements().end(), [&](const auto& part) { return part.type == type; }); };
+    EXPECT_EQ(count(IfcElementType::Railing), 3);
+    EXPECT_EQ(count(IfcElementType::Ramp) + count(IfcElementType::Ceiling) + count(IfcElementType::CurtainWall), 3);
+    EXPECT_NEAR(PartNamed(building, "Wall 2").bounds.max.z, 3.0 + 3.1, 0.02) << "up to the gable";
+    EXPECT_NE(DescribeBuilding(building, "Main stair").find("\"points\""), std::string::npos);
+
+    ASSERT_TRUE(ChangeBuilding(building, R"([{"do": "set", "part": "Main roof", "shape": "hip", "slope": 30}])"));
+    EXPECT_LT(PartNamed(building, "Wall 2").bounds.max.z, 3.5);
+    ASSERT_TRUE(ChangeBuilding(building, R"([{"do": "set", "part": "Main roof", "outline": [[0, 0], [8000, 0], [8000, 9000], [4000, 9000], [4000, 6000], [0, 6000]]}])"));
+    EXPECT_EQ(PartNamed(building, "Main roof").form->slopes.size(), 6U);
+    const auto wrong = [&](const char* steps) { return ChangeBuilding(building, steps).error; };
+    EXPECT_NE(wrong(R"([{"do": "roof", "shape": "round"}])").find("gable, hip, shed"), std::string::npos);
+    EXPECT_NE(wrong(R"([{"do": "roof", "slope": 95}])").find("89"), std::string::npos);
+    EXPECT_NE(wrong(R"([{"do": "set", "part": "Main stair", "to": [0, 0]}])").find("corners"), std::string::npos);
+}
+
 } // namespace

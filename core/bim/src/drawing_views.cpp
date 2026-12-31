@@ -355,7 +355,11 @@ Result<std::string> Drawing2DGenerator::GenerateElevationSvg(
         case IfcElementType::Door:    fill = "#78350f"; break;
         case IfcElementType::Duct:    fill = "#38bdf8"; opacity = "0.85"; break;
         case IfcElementType::Pipe:    fill = "#2dd4bf"; opacity = "0.85"; break;
-        case IfcElementType::Stair:   fill = "#cbd5e1"; break;
+        case IfcElementType::Stair:
+        case IfcElementType::Ramp:    fill = "#cbd5e1"; break;
+        case IfcElementType::Railing: fill = "#475569"; break;
+        case IfcElementType::Ceiling: fill = "#e2e8f0"; break;
+        case IfcElementType::CurtainWall: fill = "#7dd3fc"; opacity = "0.72"; break;
         default: break;
         }
         WritePart(out, *el, SeenFrom(ShapeOf(*el), across, fromAbove), onSheet, {fill, opacity, "#0f172a", "1.0"});

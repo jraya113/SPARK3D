@@ -1,7 +1,15 @@
 #include "ifc_file.hpp"
+#include "ifc_classes.hpp"
 #include "ifc_shapes.hpp"
+#include "ifc_text.hpp"
+#include "ifc_values.hpp"
+#include "mesh_cut.hpp"
+#include "special_shapes.hpp"
+#include "spark3d/bim/building_edit.hpp"
+#include "spark3d/bim/building_types.hpp"
+#include "spark3d/bim/design_options.hpp"
 #include "spark3d/bim/element_shape.hpp"
-
+#include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/plain_text.hpp"
 
 #include <algorithm>
@@ -20,28 +28,8 @@ namespace spark3d::bim {
 
 namespace {
 
-using Properties = std::map<std::string, std::string>;
+using Properties = Texts;
 constexpr int kDeepest = 16; // Parts in parts, or storeys in buildings
-
-/// The kinds of object that the model knows. Every other object becomes a generic one.
-const std::map<std::string_view, IfcElementType>& KnownTypes() {
-    using enum IfcElementType;
-    static const std::map<std::string_view, IfcElementType> types{
-        {"IFCWALL", Wall},           {"IFCWALLSTANDARDCASE", Wall},     {"IFCWALLELEMENTEDCASE", Wall}, {"IFCCURTAINWALL", Wall},
-        {"IFCSLAB", Slab},           {"IFCSLABSTANDARDCASE", Slab},     {"IFCSLABELEMENTEDCASE", Slab}, {"IFCCOLUMN", Column},
-        {"IFCCOLUMNSTANDARDCASE", Column}, {"IFCBEAM", Beam},           {"IFCBEAMSTANDARDCASE", Beam},  {"IFCMEMBER", Beam},
-        {"IFCMEMBERSTANDARDCASE", Beam},   {"IFCFOOTING", Footing},     {"IFCPILE", Footing},           {"IFCDOOR", Door},
-        {"IFCDOORSTANDARDCASE", Door},     {"IFCWINDOW", Window},       {"IFCWINDOWSTANDARDCASE", Window}, {"IFCROOF", Roof},
-        {"IFCSTAIR", Stair},         {"IFCSTAIRFLIGHT", Stair},         {"IFCDUCTSEGMENT", Duct},       {"IFCDUCTFITTING", Duct},
-        {"IFCPIPESEGMENT", Pipe},    {"IFCPIPEFITTING", Pipe},          {"IFCSPACE", Space},            {"IFCBUILDINGELEMENTPROXY", Generic},
-    };
-    return types;
-}
-
-IfcElementType TypeFor(std::string_view entity) {
-    const auto found = KnownTypes().find(entity);
-    return found == KnownTypes().end() ? IfcElementType::Generic : found->second;
-}
 
 /// Not an object of the building, although it is in a storey
 bool IsNoElement(std::string_view entity) {
@@ -56,6 +44,7 @@ IfcDiscipline DisciplineFor(std::string_view entity, IfcElementType type) {
     case IfcElementType::Column:
     case IfcElementType::Beam:
     case IfcElementType::Footing:
+    case IfcElementType::Rebar:
         return IfcDiscipline::Structure;
     case IfcElementType::Duct:
     case IfcElementType::Pipe:
@@ -70,29 +59,6 @@ IfcDiscipline DisciplineFor(std::string_view entity, IfcElementType type) {
         }
     }
     return IfcDiscipline::Architecture;
-}
-
-std::string TextOf(const StepValue& value) {
-    switch (value.kind) {
-    case StepValue::Kind::Number: {
-        std::array<char, 40> buffer{};
-        const auto [end, error] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value.number);
-        return std::string(buffer.data(), error == std::errc{} ? end : buffer.data());
-    }
-    case StepValue::Kind::Text:
-        return value.text;
-    case StepValue::Kind::Word:
-        return value.text == "T" ? "true" : value.text == "F" ? "false" : value.text;
-    case StepValue::Kind::List: {
-        std::string out;
-        for (const auto& item : value.items) {
-            out += (out.empty() ? "" : ", ") + TextOf(item);
-        }
-        return out;
-    }
-    default:
-        return {};
-    }
 }
 
 double ToNumber(const std::string& text, double instead) {
@@ -130,7 +96,7 @@ bool LooksTheSame(const IfcElement& element) {
 
 class Reader {
 public:
-    explicit Reader(const StepFile& step) : step_(step), shapes_(step) {}
+    explicit Reader(const StepFile& step) : step_(step), units_(step), shapes_(step, units_.Meter(), units_.Radian()), meter_(units_.Meter()) {}
 
     IfcDocument Run() {
         ReadProject();
@@ -143,7 +109,14 @@ public:
                 ReadGrid(id);
             } else if (IsType(id, entity)) {
                 ReadType(id, entity);
-            } else if (KnownTypes().contains(entity) || (objects_.contains(id) && !IsNoElement(entity))) {
+            } else if (IsAssembly(id, entity) || (entity == "IFCGROUP" && !parts_.contains(id))) {
+                groups_.push_back(id);
+            } else if (entity == "IFCMATERIAL") {
+                const auto values = step_.ValuesOf(id); // Name, Description, Category
+                if (values.size() > 2 && !values[2].text.empty()) {
+                    document_.EditMaterialCategories().emplace(values[0].text, values[2].text);
+                }
+            } else if (IsKnownEntity(entity) || (objects_.contains(id) && !IsNoElement(entity))) {
                 found_.push_back(id);
                 names_[id] = NameFor(id, OwnOf(id));
             }
@@ -153,12 +126,38 @@ public:
                 ReadElement(id);
             }
         }
+        ReadGroups();
+        MakeForms();
         AddNotes();
         return std::move(document_);
     }
 
 private:
-    // --- Project, units and relations ---
+    /// Makes the shapes from the lines and outlines that SPARK3D wrote. Another program may have moved or changed a part
+    /// since then without knowing them, and then the shape in the file counts.
+    void MakeForms() {
+        const auto& elements = document_.Elements();
+        if (std::none_of(elements.begin(), elements.end(), [](const auto& each) { return each.form.has_value(); })) {
+            return;
+        }
+        const auto read = elements;
+        UpdateShapes(document_);
+        const auto apart = [](const Vec3& a, const Vec3& b) { return std::max({std::abs(a.x - b.x), std::abs(a.y - b.y), std::abs(a.z - b.z)}) > 0.001; };
+        bool isChanged = false;
+        for (std::size_t i = 0; i < read.size(); ++i) {
+            auto& each = document_.EditElements()[i];
+            if (each.form && (apart(each.bounds.min, read[i].bounds.min) || apart(each.bounds.max, read[i].bounds.max))) {
+                each = read[i];
+                each.form.reset();
+                isChanged = true;
+            }
+        }
+        if (isChanged) {
+            UpdateShapes(document_);
+        }
+    }
+
+    // --- Project and relations ---
 
     void ReadProject() {
         for (const int id : step_.Ids()) {
@@ -169,35 +168,8 @@ private:
             if (values.size() > 2 && !values[2].text.empty()) {
                 document_.SetProjectName(values[2].text);
             }
-            for (const auto& unit : step_.ValueOf(IdAt(values, 8), 0).items) {
-                const std::string kind = step_.ValueOf(unit.id, 1).text;
-                if (kind == "LENGTHUNIT") {
-                    meter_ = UnitSize(unit.id, 0);
-                } else if (kind == "PLANEANGLEUNIT") {
-                    radian_ = UnitSize(unit.id, 0);
-                }
-            }
             break;
         }
-        shapes_.SetAngleUnit(radian_);
-    }
-
-    /// In meters or radians
-    double UnitSize(int id, int depth) const {
-        const auto values = step_.ValuesOf(id);
-        if (step_.TypeOf(id) == "IFCSIUNIT" && values.size() > 2) {
-            static const std::map<std::string_view, double> prefixes{
-                {"KILO", 1e3}, {"HECTO", 1e2}, {"DECA", 1e1}, {"DECI", 1e-1}, {"CENTI", 1e-2}, {"MILLI", 1e-3}, {"MICRO", 1e-6}};
-            const auto found = prefixes.find(values[2].text);
-            return found == prefixes.end() ? 1.0 : found->second;
-        }
-        if (step_.TypeOf(id).starts_with("IFCCONVERSIONBASEDUNIT") && depth < kDeepest) {
-            const auto measure = step_.ValuesOf(IdAt(values, 3)); // Value, Unit
-            if (measure.size() > 1 && measure[0].number > 0.0) {
-                return measure[0].number * UnitSize(measure[1].id, depth + 1);
-            }
-        }
-        return 1.0;
     }
 
     void ReadRelations() {
@@ -217,6 +189,7 @@ private:
                 }
             } else if (entity == "IFCRELVOIDSELEMENT") {
                 hostOf_[other] = one; // Opening to wall
+                openingsIn_[one].push_back(other);
             } else if (entity == "IFCRELFILLSELEMENT") {
                 openingOf_[other] = one;
             } else {
@@ -229,6 +202,8 @@ private:
                         usedTypes_.insert(other);
                     } else if (entity == "IFCRELASSOCIATESMATERIAL") {
                         materialOf_[object.id] = other;
+                    } else if (entity == "IFCRELASSIGNSTOGROUP" && values.size() > 6) {
+                        AddToGroup(object.id, values[6].id);
                     } else if (entity == "IFCRELDEFINESBYPROPERTIES") {
                         AddSets(object.id, values.size() > 5 ? values[5] : StepValue{});
                     }
@@ -254,41 +229,10 @@ private:
 
     // --- Properties, names and materials ---
 
-    /// Fills `own` with what SPARK3D noted itself, and `other` with all other properties
-    void ReadSets(const std::vector<int>& sets, Properties& own, Properties* other) const {
-        for (const int id : sets) {
-            if (step_.TypeOf(id) != "IFCPROPERTYSET") {
-                continue;
-            }
-            const auto values = step_.ValuesOf(id);
-            const std::string set = values.size() > 2 ? values[2].text : "";
-            const bool ours = set == kOwnSet || set == "SPARK3D_Host";
-            for (const auto& reference : ListAt(values, 4)) {
-                const auto entity = step_.TypeOf(reference.id);
-                if (entity != "IFCPROPERTYSINGLEVALUE" && entity != "IFCPROPERTYENUMERATEDVALUE") {
-                    continue;
-                }
-                const auto property = step_.ValuesOf(reference.id); // Name, Description, Value
-                const std::string value = property.size() > 2 ? TextOf(property[2]) : "";
-                if (value.empty()) {
-                    continue;
-                }
-                if (ours) {
-                    own[property[0].text] = value;
-                } else if (other != nullptr) {
-                    const auto [place, added] = other->emplace(property[0].text, value);
-                    if (!added && place->second != value) {
-                        (*other)[set + "." + property[0].text] = value;
-                    }
-                }
-            }
-        }
-    }
-
-    Properties OwnOf(int object, Properties* other = nullptr) const {
+    Properties OwnOf(int object, Properties* other = nullptr, std::map<std::string, PropertyHome>* homes = nullptr) const {
         Properties own;
         if (const auto sets = setsOf_.find(object); sets != setsOf_.end()) {
-            ReadSets(sets->second, own, other);
+            units_.ReadSets(sets->second, own, other, homes);
         }
         return own;
     }
@@ -346,6 +290,34 @@ private:
         return out;
     }
 
+    /// The layers of a set, or of the use of one, with their order as SPARK3D keeps it
+    std::vector<TypeLayer> LayersOf(int object) const {
+        int set = Find(materialOf_, object);
+        bool isUpward = false;
+        if (step_.TypeOf(set) == "IFCMATERIALLAYERSETUSAGE") { // Set, Axis, Direction, Offset
+            const auto use = step_.ValuesOf(set);
+            isUpward = use.size() > 2 && use[1].text == "AXIS3" && use[2].text == "POSITIVE";
+            set = IdAt(use, 0);
+        }
+        if (step_.TypeOf(set) != "IFCMATERIALLAYERSET") {
+            return {};
+        }
+        std::vector<TypeLayer> out;
+        const auto values = step_.ValuesOf(set);
+        for (const auto& each : ListAt(values, 0)) {
+            const auto layer = step_.ValuesOf(each.id); // Material, Thickness
+            const auto material = step_.ValuesOf(IdAt(layer, 0));
+            const double thickness = layer.size() > 1 && layer[1].IsNumber() ? layer[1].number * meter_ : 0.0;
+            if (layer.size() > 1 && std::isfinite(thickness) && thickness >= 0.0) {
+                out.push_back({material.empty() || material[0].text.empty() ? "Air" : material[0].text, thickness}); // A layer without a material is a gap.
+            }
+        }
+        if (isUpward) {
+            std::reverse(out.begin(), out.end());
+        }
+        return out;
+    }
+
     // --- Levels, grids and types ---
 
     void ReadLevel(int id) {
@@ -391,8 +363,14 @@ private:
         return {};
     }
 
+    /// Coverings are ceilings, floor finishes and claddings. `at` is where their kind is.
+    bool IsCeiling(int id, std::size_t at) const {
+        const auto values = step_.ValuesOf(id);
+        return values.size() > at && values[at].text == "CEILING";
+    }
+
     bool IsType(int id, std::string_view entity) const {
-        return usedTypes_.contains(id) || KnownTypes().contains(ObjectOf(entity));
+        return usedTypes_.contains(id) || IsKnownEntity(ObjectOf(entity)) || (entity == "IFCCOVERINGTYPE" && IsCeiling(id, 9));
     }
 
     void ReadType(int id, std::string_view entity) {
@@ -401,22 +379,32 @@ private:
         for (const auto& set : ListAt(values, 5)) {
             sets.push_back(set.id);
         }
-        Properties other;
-        Properties own;
-        ReadSets(sets, own, &other);
         IfcFamilyType type;
+        type.category = entity == "IFCCOVERINGTYPE" && IsCeiling(id, 9) ? IfcElementType::Ceiling : TypeFor(ObjectOf(entity));
+        type.ifcClass = TypeClassOf(ObjectOf(entity), entity.ends_with("TYPE") ? values : std::vector<StepValue>{}, type.category);
+        Properties own;
+        Properties& other = type.properties;
+        units_.ReadSets(sets, own, &other, &document_.EditHomes()[kTypeHomes]);
+        type.ifcClass = own.contains("Class") ? own["Class"] : type.ifcClass;
         type.typeId = NameFor(id, own);
-        type.category = TypeFor(ObjectOf(entity));
         const std::string name = values.size() > 2 ? values[2].text : "";
         const auto colon = name.find(':');
         type.familyName = own.contains("Family") ? own["Family"] : name.substr(0, colon);
         type.typeName = own.contains("Type") ? own["Type"] : colon == std::string::npos ? "" : name.substr(colon + 1);
         type.materialName = own.contains("Material") ? own["Material"] : MaterialOf(id);
-        type.fireRating = own.contains("FireRating") ? own["FireRating"] : Take(other, "FireRating");
-        type.defaultWidthOrThicknessM = ToNumber(Take(own, "Width"), type.defaultWidthOrThicknessM);
+        const std::string rating = Take(other, "FireRating");
+        type.fireRating = own.contains("FireRating") ? own["FireRating"] : rating;
+        other.erase("FireRating"); // It has a field of its own.
+        type.defaultWidthOrThicknessM = ToNumber(Take(own, "Width"), 0.0);
         type.defaultHeightOrDepthM = ToNumber(Take(own, "Height"), type.defaultHeightOrDepthM);
+        if (HasLayers(type.category)) {
+            type.layers = LayersOf(id);
+        }
         type.unitCostPerM3 = ToNumber(Take(own, "CostPerM3"), 0.0);
         type.thermalRValue = ToNumber(Take(own, "ThermalRValue"), 0.0);
+        if (type.defaultWidthOrThicknessM <= 0.0) {
+            type.defaultWidthOrThicknessM = type.layers.empty() ? 0.20 : ThicknessOf(type.layers);
+        }
         names_[id] = type.typeId;
         document_.AddFamilyType(type);
     }
@@ -446,14 +434,23 @@ private:
         const auto values = step_.ValuesOf(id);
         if (const int shape = IdAt(values, 6); shape != 0) {
             const Frame frame = shapes_.PlacementOf(IdAt(values, 5));
-            const ElementMesh read = shapes_.MeshOf(shape);
-            const auto first = static_cast<std::uint32_t>(mesh.points.size());
-            for (const auto& p : read.points) {
+            ElementMesh read = shapes_.MeshOf(shape);
+            for (auto& p : read.points) {
                 const Vec3 moved = frame.Point(p);
-                mesh.points.push_back({moved.x * meter_, moved.y * meter_, moved.z * meter_});
+                p = {moved.x * meter_, moved.y * meter_, moved.z * meter_};
             }
+            CutOpenings(id, read);
+            const auto first = static_cast<std::uint32_t>(mesh.points.size());
+            mesh.points.insert(mesh.points.end(), read.points.begin(), read.points.end());
+            const auto before = static_cast<std::uint32_t>(mesh.triangles.size());
             for (const auto& t : read.triangles) {
                 mesh.triangles.push_back({first + t[0], first + t[1], first + t[2]});
+            }
+            std::vector<std::string> materials;
+            AddMaterials(Find(materialOf_, id), materials, 0);
+            FillColors(read, materials.empty() ? std::nullopt : shapes_.Styles().OfMaterial(materials.front()));
+            for (const auto& run : read.colors) {
+                mesh.colors.push_back({before + run.first, run.color});
             }
             return;
         }
@@ -462,6 +459,28 @@ private:
                 if (names_.contains(part)) {
                     AddShape(part, mesh, depth + 1);
                 }
+            }
+            CutOpenings(id, mesh);
+        }
+    }
+
+    /// Other programs give a wall without its openings, and each opening as a shape of its own. SPARK3D gives the
+    /// walls as they are, so that every part comes back unchanged.
+    void CutOpenings(int id, ElementMesh& mesh) {
+        const auto openings = openingsIn_.find(id);
+        if (openings == openingsIn_.end() || mesh.triangles.empty() || step_.Program() == "SPARK3D") {
+            return;
+        }
+        for (const int opening : openings->second) {
+            ElementMesh hole;
+            if (opening != id && !openingsIn_.contains(opening)) {
+                AddShape(opening, hole, 0);
+            }
+            const double work = static_cast<double>(mesh.triangles.size()) * static_cast<double>(hole.triangles.size());
+            if (work > cutsLeft_ || !CutHole(mesh, hole)) {
+                ++withoutOpening_;
+            } else {
+                cutsLeft_ -= work;
             }
         }
     }
@@ -474,14 +493,67 @@ private:
         return TypeFor(ObjectOf(step_.TypeOf(type)));
     }
 
+    /// The type for parts that have layers and no type. Parts with the same layers share it.
+    std::string TypeWith(const IfcElement& element, std::vector<TypeLayer> layers) {
+        std::string key = std::to_string(static_cast<int>(element.type));
+        for (const auto& layer : layers) {
+            key += "|" + layer.material + "|" + StepReal(layer.thickness);
+        }
+        auto& id = madeTypes_[key];
+        if (id.empty()) {
+            IfcFamilyType type;
+            const std::string kind = KindName(element.type);
+            for (int i = static_cast<int>(madeTypes_.size()); id.empty() || !taken_.insert(id).second; ++i) {
+                id = kind + "_Layers_" + std::to_string(i);
+            }
+            type.typeId = id;
+            type.familyName = kind;
+            type.typeName = std::to_string(std::lround(ThicknessOf(layers) * 1000.0)) + " mm, " + bim::MaterialOf(layers);
+            type.category = element.type;
+            SetLayers(type, std::move(layers));
+            document_.AddFamilyType(type);
+        }
+        return id;
+    }
+
+    /// The kind of object for the element. Flow segments and others of IFC2x3 are what their type is.
+    std::string ClassFor(std::string_view entity, const std::vector<StepValue>& values, int type, IfcElementType kind) const {
+        if (entity.starts_with("IFCFLOW") && type != 0) {
+            const auto object = ObjectOf(step_.TypeOf(type));
+            if (!object.empty() && TypeFor(object) == kind) {
+                return TypeClassOf(object, step_.ValuesOf(type), kind);
+            }
+        }
+        return ClassOf(entity, values, kind);
+    }
+
+    /// Many programs name the layers only at the walls and not at their type.
+    void GiveLayers(IfcElement& element, std::vector<TypeLayer> layers) {
+        if (element.familyTypeId.empty() && !layers.empty()) {
+            element.familyTypeId = TypeWith(element, std::move(layers));
+            return;
+        }
+        if (layers.empty() || !layeredTypes_.insert(element.familyTypeId).second) {
+            return;
+        }
+        if (auto type = document_.FindFamilyType(element.familyTypeId); type && type->layers.empty() && type->category == element.type) {
+            SetLayers(*type, std::move(layers));
+            document_.UpdateFamilyType(*type, false);
+        }
+    }
+
     void ReadElement(int id) {
         const auto entity = step_.TypeOf(id);
         const auto values = step_.ValuesOf(id);
         IfcElement element;
-        const Properties own = OwnOf(id, &element.properties);
         element.globalId = names_[id];
         const int type = Find(typeOf_, id);
-        element.type = KindOf(entity, type);
+        element.type = entity == "IFCCOVERING" && (IsCeiling(id, 8) || (type != 0 && IsCeiling(type, 9))) ? IfcElementType::Ceiling : KindOf(entity, type);
+        element.ifcClass = ClassFor(entity, values, type, element.type);
+        const Properties own = OwnOf(id, &element.properties, &document_.EditHomes()[ClassOf(element)]);
+        if (own.contains("Class")) {
+            element.ifcClass = Take(own, "Class");
+        }
         element.name = values.size() > 2 ? values[2].text : "";
         if (element.type == IfcElementType::Space && values.size() > 7 && !values[7].text.empty()) {
             element.name = values[7].text;
@@ -507,16 +579,99 @@ private:
         if (element.materialName.empty()) {
             element.materialName = own.contains("Material") ? Take(own, "Material") : MaterialOf(type);
         }
+        if (HasLayers(element.type)) {
+            GiveLayers(element, LayersOf(id));
+        }
         PutShape(id, own, IdAt(values, 5), element);
+        if (!element.form) {
+            element.form = FormFrom(own);
+        }
+        if (element.form && !ProblemOfForm(element.type, *element.form).empty()) {
+            element.form.reset(); // The shape in the file stays.
+        }
+        if (element.form) {
+            element.form->box = element.bounds;
+        }
         document_.AddElement(element);
+        read_.push_back(id);
+    }
+
+    /// A bar that is given by its line
+    bool PutBar(int placement, IfcElement& element) const {
+        if (shapes_.Rods().size() != 1) {
+            return false;
+        }
+        const auto& rod = shapes_.Rods().front();
+        const Frame frame = shapes_.PlacementOf(placement);
+        PartForm form;
+        for (const auto& p : rod.line) {
+            const Vec3 moved = frame.Point(p);
+            form.line.push_back({moved.x * meter_, moved.y * meter_, moved.z * meter_});
+        }
+        form.width = form.height = 2.0 * rod.radius * meter_;
+        if (!ProblemOfForm(element.type, form).empty()) {
+            return false;
+        }
+        SetForm(element, std::move(form));
+        return element.shape != nullptr;
+    }
+
+    // --- Systems and other groups ---
+
+    void AddToGroup(int object, int group) {
+        if (parts_[group].empty()) {
+            groups_.push_back(group);
+        }
+        parts_[group].push_back(object);
+    }
+
+    /// Parts that are put together, such as a cage of bars. Each of them stays a part, and the assembly becomes a group.
+    bool IsAssembly(int id, std::string_view entity) const {
+        return entity == "IFCELEMENTASSEMBLY" && step_.ValueOf(id, 6).id == 0 && parts_.contains(id);
+    }
+
+    void ReadGroups() {
+        std::unordered_map<int, std::size_t> places; // Of the elements
+        for (std::size_t i = 0; i < read_.size(); ++i) {
+            places.emplace(read_[i], i);
+        }
+        for (const int id : groups_) {
+            std::vector<std::size_t> members;
+            for (int each : parts_[id]) {
+                for (int i = 0; i < kDeepest && each != 0 && !places.contains(each); ++i) {
+                    each = Find(whole_, each); // A part that gave its shape to a larger one
+                }
+                if (const auto place = places.find(each); place != places.end()) {
+                    members.push_back(place->second);
+                }
+            }
+            const auto values = step_.ValuesOf(id);
+            const std::string purpose = values.size() > 4 ? values[4].text : "";
+            if (members.empty() && !IsOptionPurpose(purpose)) {
+                continue;
+            }
+            BuildingSystem system{NameFor(id, OwnOf(id)), values.size() > 2 ? values[2].text : "", GroupClassOf(step_.TypeOf(id), values), purpose};
+            for (const auto place : members) {
+                auto& systems = document_.EditElements()[place].systems;
+                if (std::find(systems.begin(), systems.end(), system.id) == systems.end()) {
+                    systems.push_back(system.id);
+                }
+            }
+            document_.EditSystems().push_back(std::move(system));
+        }
     }
 
     void PutShape(int id, const Properties& own, int placement, IfcElement& element) {
         ElementMesh mesh;
         AddShape(id, mesh, 0);
+        element.color = SettleColors(mesh);
+        if (element.type == IfcElementType::Rebar && PutBar(placement, element)) {
+            return;
+        }
         if (!mesh.triangles.empty()) {
+            const bool isOneColor = mesh.colors.empty();
             SetShape(element, std::move(mesh));
-            if (LooksTheSame(element)) {
+            if (isOneColor && LooksTheSame(element)) {
                 element.shape = nullptr;
             }
             return;
@@ -544,18 +699,26 @@ private:
         if (shapes_.NotCut() > 0) {
             document_.AddImportNote("Shapes that are shown without the parts cut off them: " + std::to_string(shapes_.NotCut()) + ".");
         }
+        if (withoutOpening_ > 0) {
+            document_.AddImportNote("Openings that were not cut because their shapes are too complex or too far away: " + std::to_string(withoutOpening_) + ".");
+        }
         if (withoutShape_ > 0) {
             document_.AddImportNote("Objects without a shape: " + std::to_string(withoutShape_) + ".");
         }
     }
 
     const StepFile& step_;
+    IfcValues units_;
     IfcShapes shapes_;
     IfcDocument document_;
     double meter_ = 1.0;
-    double radian_ = 1.0;
     int withoutShape_ = 0;
+    int withoutOpening_ = 0;
+    double cutsLeft_ = 5.0e7; // Pairs of triangles, so that a damaged file can't take forever
     std::vector<int> found_;
+    std::vector<int> read_;   // In the order of the elements
+    std::vector<int> groups_; // Their members are in parts_.
+    std::map<std::string, std::string> madeTypes_; // By their layers
     std::unordered_set<int> objects_;
     std::unordered_set<int> usedTypes_;
     std::unordered_set<int> levels_;
@@ -565,8 +728,10 @@ private:
     std::unordered_map<int, int> placeOf_;
     std::unordered_map<int, int> hostOf_;
     std::unordered_map<int, int> openingOf_;
+    std::unordered_map<int, std::vector<int>> openingsIn_; // Of a wall, floor or roof
     std::unordered_map<int, int> typeOf_;
     std::unordered_map<int, int> materialOf_;
+    std::unordered_set<std::string> layeredTypes_; // That were given the layers of a part
     std::unordered_map<int, std::vector<int>> parts_;
     std::unordered_map<int, std::vector<int>> setsOf_;
 };

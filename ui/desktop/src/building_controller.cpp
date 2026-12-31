@@ -9,8 +9,7 @@
 #include "picked_file.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/bim/building_edit.hpp"
-#include "spark3d/bim/element_shape.hpp"
-#include "spark3d/bim/scene_model.hpp"
+#include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/model_scene.hpp"
@@ -19,11 +18,13 @@
 #include <QCheckBox>
 #include <QDockWidget>
 #include <QListWidget>
+#include <QComboBox>
 #include <QMessageBox>
 #include <QTabWidget>
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <utility>
 
@@ -34,49 +35,7 @@ using bim::IfcDiscipline;
 
 namespace {
 
-constexpr float kMm = 1000.0F; // In a meter
-
-std::vector<viewport::ColoredPart> PartsOf(const bim::RenderScene& scene) {
-    std::vector<viewport::ColoredPart> out;
-    out.reserve(scene.nodes.size());
-    for (const auto& node : scene.nodes) {
-        viewport::ColoredPart part;
-        part.id = node.globalId;
-        const auto shade = [](float value) { return static_cast<std::uint8_t>(std::lround(255.0F * std::clamp(value, 0.0F, 1.0F))); };
-        part.color = {shade(node.color.r), shade(node.color.g), shade(node.color.b)};
-        part.opacity = node.color.a;
-        part.points.reserve(node.vertices.size());
-        // The sides of a door or a window would lie in the sides of its opening. A gap keeps them from flickering.
-        const bool fillsOpening = node.type == bim::IfcElementType::Door || node.type == bim::IfcElementType::Window;
-        const auto inside = [fillsOpening](double at, double low, double high) {
-            constexpr double kGap = 0.001;
-            return fillsOpening && high - low > 4.0 * kGap ? std::clamp(at, low + kGap, high - kGap) : at;
-        };
-        const auto& box = node.clippedBounds;
-        for (const auto& vertex : node.vertices) {
-            const bim::Vec3 p{inside(vertex.position.x, box.min.x, box.max.x), inside(vertex.position.y, box.min.y, box.max.y),
-                              inside(vertex.position.z, box.min.z, box.max.z)};
-            part.points.push_back({static_cast<float>(p.x) * kMm, static_cast<float>(p.y) * kMm, static_cast<float>(p.z) * kMm});
-        }
-        for (std::size_t i = 0; i + 2 < node.indices.size(); i += 3) {
-            part.triangles.push_back({node.indices[i], node.indices[i + 1], node.indices[i + 2]});
-        }
-        out.push_back(std::move(part));
-    }
-    return out;
-}
-
 constexpr IfcDiscipline kTrades[] = {IfcDiscipline::Architecture, IfcDiscipline::Structure, IfcDiscipline::MEP, IfcDiscipline::Site};
-
-QString NameOf(IfcDiscipline trade) {
-    switch (trade) {
-    case IfcDiscipline::Architecture: return BuildingForms::Tr("Architecture");
-    case IfcDiscipline::Structure: return BuildingForms::Tr("Structure");
-    case IfcDiscipline::MEP: return BuildingForms::Tr("Ducts and pipes");
-    case IfcDiscipline::Site: return BuildingForms::Tr("Site");
-    }
-    return {};
-}
 
 } // namespace
 
@@ -84,6 +43,11 @@ BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&w
     setObjectName(QStringLiteral("buildingController"));
     BuildTab();
     BuildPanel();
+    drag_ = new BuildingDrag({[this]() { return workspace_.ribbon_->currentIndex() == index_ ? Building() : nullptr; }, [this]() { return selected_; },
+                              [this]() { return workspace_.Unit(); }, [this](IfcDocument building, const QString& message) { Store(std::move(building), message); },
+                              [this](const QString& text) { emit workspace_.StatusMessage(text); }},
+                             this);
+    coordination_ = new BuildingCoordination(CoordinationHost(), this);
     connect(workspace_.ribbon_, &QTabWidget::currentChanged, this, &BuildingController::ShowPanel);
     connect(&workspace_, &DesktopWorkspace::DocumentMutated, this, &BuildingController::Refresh);
 }
@@ -92,6 +56,10 @@ BuildingController::~BuildingController() = default;
 
 BuildingController* BuildingController::Of(const DesktopWorkspace& workspace) {
     return workspace.findChild<BuildingController*>(QStringLiteral("buildingController"), Qt::FindDirectChildrenOnly);
+}
+
+bool BuildingController::IsPlanShown() const {
+    return workspace_.viewport_ && plan_.IsShown(*workspace_.viewport_);
 }
 
 void BuildingController::BuildTab() {
@@ -112,21 +80,36 @@ void BuildingController::BuildTab() {
              {tr("Parts"),
               {large("buildingWallButton", tr("Wall"), "bim.wall", tr("Adds a wall between two points, or walls along the lines of a sketch")),
                large("openingButton", tr("Door or\nWindow"), "bim.opening", tr("Puts a door or a window into a wall")),
-               large("floorButton", tr("Floor, Roof\nor Room"), "bim.floor", tr("Adds a rectangular floor, flat roof or room")),
+               large("floorButton", tr("Floor, Roof\nor Room"), "bim.floor", tr("Adds a floor, a flat roof, a ceiling or a room, as a rectangle or with the outline of a sketch")),
+               large("slopedRoofButton", tr("Sloped\nRoof"), "bim.roof", tr("Adds a hip, gable or shed roof over the walls of a level or over an outline")),
                MakeSmallButtons(&workspace_, {item("columnButton", tr("Columns"), "bim.column", tr("Adds columns or footings, one or a grid of them")),
                                               item("buildingBeamButton", tr("Beam"), "bim.beam", tr("Adds a beam between two points")),
-                                              item("stairButton", tr("Stair"), "bim.stair", tr("Adds a straight stair between two levels"))}),
-               large("ductButton", tr("Duct or\nPipe"), "bim.duct", tr("Adds a duct or a pipe between two points"))}},
+                                              item("stairButton", tr("Stair"), "bim.stair", tr("Adds a stair between two levels, straight or with a landing"))}),
+               MakeSmallButtons(&workspace_, {item("rampButton", tr("Ramp"), "bim.ramp", tr("Adds a ramp along a line")),
+                                              item("railingButton", tr("Railing"), "bim.railing", tr("Adds a railing along a line or on both sides of a stair")),
+                                              item("glassWallButton", tr("Glass Wall"), "bim.glasswall", tr("Adds a wall of glass panes in frames"))}),
+               large("ductButton", tr("Duct or\nPipe"), "bim.duct", tr("Adds a duct or a pipe between two points")),
+               large("placedPartButton", tr("Place\nPart"), "bim.part", tr("Puts a part from a SPARK3D file or a STEP file into the building")),
+               large("buildingTypesButton", tr("Types"), "bim.types", tr("Layers and sizes that many walls, floors, doors or other parts have in common"))}},
              {tr("Change"),
-              {MakeSmallButtons(&workspace_, {item("editBuildingPartButton", tr("Edit Part"), "bim.edit", tr("Changes the selected part or level of the building")),
-                                              item("copyBuildingPartButton", tr("Copy Part"), "bim.copy", tr("Copies the selected part, also to another level")),
-                                              item("deleteBuildingPartButton", tr("Delete Part"), "bim.delete", tr("Deletes the selected part or level of the building"))}),
+              {large("moveBuildingPartButton", tr("Move or\nTurn"), "bim.move", tr("Moves or turns the selected parts. They can also be dragged in the view")),
+               MakeSmallButtons(&workspace_, {item("editBuildingPartButton", tr("Edit Part"), "bim.edit", tr("Changes the selected parts or the selected level of the building")),
+                                              item("copyBuildingPartButton", tr("Copy Part"), "bim.copy", tr("Copies the selected parts, also in rows and to another level")),
+                                              item("deleteBuildingPartButton", tr("Delete Part"), "bim.delete", tr("Deletes the selected parts or the selected level of the building"))}),
+               large("buildingPlanButton", tr("Plan\nView"), "bim.plan", tr("Shows the selected level from above, cut open, or the view from before")),
                large("showBuildingButton", tr("Show"), "bim.show", tr("Which levels and trades of the building are in the picture"))}},
              {tr("Results"),
-              {large("collisionsButton", tr("Collisions"), "bim.collisions", tr("Finds ducts and pipes that run through walls, floors and beams")),
-               MakeSmallButtons(&workspace_, {item("schedulesButton", tr("Schedules"), "bim.schedules", tr("Lists what the building is made of, with volumes")),
+              {large("buildingDrawingButton", tr("Building\nDrawing"), "bim.drawing", tr("Makes a drawing with dimensioned plans, elevations and sections of the building")),
+               MakeSmallButtons(&workspace_, {item("schedulesButton", tr("Schedules"), "bim.schedules", tr("Lists of parts, doors, rooms, materials and types, to change them or save them for Excel")),
                                               item("checkBuildingButton", tr("Check"), "bim.check", tr("Lists faults in the model, and doors and stairs that are too small")),
-                                              item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))})},
+                                              item("buildingStressButton", tr("Stress"), "bim.stress", tr("Calculates a first estimate of stress and bending in the structure"))})}},
+             {tr("Coordination"),
+              {large("collisionsButton", tr("Collisions"), "bim.collisions", tr("Finds parts of different trades that run into each other or are too close")),
+               MakeSmallButtons(&workspace_, {item("linkedBuildingsButton", tr("Linked Buildings"), "bim.links", tr("Shows the buildings of other files beside this one, such as the plan of the structural engineer")),
+                                              item("designOptionsButton", tr("Design Options"), "bim.options", tr("Different solutions for one place, such as two plans of a kitchen")),
+                                              item("compareBuildingButton", tr("Compare"), "bim.compare", tr("Shows what was added, changed and removed since an older version"))}),
+               MakeSmallButtons(&workspace_, {item("buildingIssuesButton", tr("Issues"), "bim.issues", tr("Notes about parts that have to be changed or decided, also as BCF files for other programs")),
+                                              item("requirementsButton", tr("Requirements"), "bim.requirements", tr("Checks the building with an IDS file, which says what a customer wants to know about its parts"))})},
               true}}),
         DesktopWorkspace::tr("Building"));
 }
@@ -146,7 +129,7 @@ void BuildingController::BuildPanel() {
     connect(panel_, &BuildingPanel::EditWanted, this, later("bim.edit"));
     connect(panel_, &BuildingPanel::CopyWanted, this, later("bim.copy"));
     connect(panel_, &BuildingPanel::DeleteWanted, this, later("bim.delete"));
-    connect(panel_, &BuildingPanel::Selected, this, &BuildingController::Select);
+    connect(panel_, &BuildingPanel::Selected, this, &BuildingController::SelectAll);
     connect(panel_, &BuildingPanel::LevelShown, this, [this](const std::string& id, bool isShown) {
         if (isShown) {
             hiddenLevels_.erase(id);
@@ -159,86 +142,142 @@ void BuildingController::BuildPanel() {
 
 void BuildingController::ShowPanel() {
     dock_->setVisible(workspace_.ribbon_->currentIndex() == index_);
+    drag_->ShowEnds();
 }
 
 void BuildingController::Read() {
-    auto text = workspace_.session_.Record(bim::kBuildingRecord);
-    if (text == text_) {
+    if (!record_.Read(workspace_.session_.Record(bim::kBuildingRecord))) {
         return;
     }
-    text_ = std::move(text);
     isShown_ = false;
-    building_.reset();
-    if (!text_.empty()) {
-        auto read = IfcDocument::ParseIfc4(text_);
-        if (read) {
-            building_ = std::move(read.value);
-        } else {
-            workspace_.Refuse(tr("The building in this document could not be read: %1").arg(QString::fromStdString(read.error)));
-        }
+    if (!record_.Error().empty()) {
+        workspace_.Refuse(tr("The building in this document could not be read: %1").arg(QString::fromStdString(record_.Error())));
     }
-    if (!building_ || (!building_->FindElement(selected_) && !building_->FindLevel(selected_))) {
-        selected_.clear();
-    }
+    const auto& building = record_.Building();
+    std::erase_if(selected_, [&](const auto& id) { return !building || (!building->FindElement(id) && !building->FindLevel(id)); });
 }
 
 const IfcDocument* BuildingController::Building() {
     Read();
-    return building_ ? &*building_ : nullptr;
+    return record_.Building() ? &*record_.Building() : nullptr;
 }
 
 void BuildingController::Refresh() {
-    const std::string before = text_;
     const bool isNewView = view_ != workspace_.viewport_;
     Read();
-    if (isNewView && workspace_.viewport_) {
-        view_ = workspace_.viewport_;
-        connect(view_, &viewport::ViewportWidget::ColoredPartClicked, this, &BuildingController::ClickedInView, Qt::UniqueConnection);
-        connect(view_, &viewport::ViewportWidget::SelectionChanged, this, &BuildingController::BodySelected, Qt::UniqueConnection);
+    if (isNewView) {
+        ConnectView();
     }
-    if (!isShown_ || (isNewView && building_)) {
+    if (!isShown_ || showsTrial_ || (record_.Building() && coordination_->IsNew()) || (isNewView && record_.Building())) {
         isShown_ = true;
-        panel_->Show(building_ ? &*building_ : nullptr, hiddenLevels_);
+        panel_->Show(record_.Building() ? &*record_.Building() : nullptr, hiddenLevels_);
         panel_->Select(selected_);
         Draw();
     }
 }
 
+void BuildingController::ConnectView() {
+    view_ = workspace_.viewport_;
+    drag_->SetView(view_);
+    if (view_) {
+        connect(view_, &viewport::ViewportWidget::ColoredPartClicked, this, &BuildingController::ClickedInView, Qt::UniqueConnection);
+        connect(view_, &viewport::ViewportWidget::ColoredPartsInWindow, this, &BuildingController::DraggedWindow, Qt::UniqueConnection);
+        connect(view_, &viewport::ViewportWidget::SelectionChanged, this, &BuildingController::BodySelected, Qt::UniqueConnection);
+    }
+}
+
 void BuildingController::Draw() {
-    if (building_) {
-        bim::BimViewerSession session(*building_);
-        for (const auto& level : hiddenLevels_) {
-            session.SetLevelVisible(level, false);
+    showsTrial_ = false;
+    if (const auto& building = record_.Building()) {
+        const auto shown = coordination_->Shown(*building);
+        BuildingPicture::Filter filter{hiddenLevels_, hiddenTrades_};
+        if (showsCollisions_) {
+            filter.collisions = coordination_->OpenCollisions(shown);
         }
-        for (const auto trade : hiddenTrades_) {
-            session.SetDisciplineVisible(trade, false);
-        }
-        session.SetHighlightClashes(showsCollisions_);
-        parts_ = std::make_shared<const std::vector<viewport::ColoredPart>>(PartsOf(session.BuildRenderScene()));
+        parts_ = picture_.Draw(shown, filter);
     } else {
         parts_.reset();
+        picture_.Clear();
     }
     ShowInView();
 }
 
-void BuildingController::ShowInView() {
+void BuildingController::ShowTrial(const IfcDocument& building, std::optional<std::map<std::string, bim::PartColor>> colors) {
     if (workspace_.viewport_) {
-        workspace_.viewport_->SetColoredParts({parts_, selected_.empty() ? std::vector<std::string>{} : std::vector{selected_}});
+        parts_ = picture_.Draw(building, {hiddenLevels_, hiddenTrades_, {}, std::move(colors)}); // To look for collisions takes too long here.
+        showsTrial_ = true;
+        workspace_.viewport_->SetColoredParts({parts_, selected_});
     }
 }
 
-void BuildingController::Select(const std::string& id) {
-    if (selected_ != id) {
-        selected_ = id;
-        panel_->Select(id);
+BuildingCoordination::Host BuildingController::CoordinationHost() {
+    BuildingCoordination::Host host;
+    host.window = &workspace_;
+    host.building = [this]() { return Building(); };
+    host.store = [this](IfcDocument building, const QString& message) {
+        const bool isStored = Store(std::move(building), message);
+        Refresh();
+        return isStored;
+    };
+    host.record = [this]() { return workspace_.session_.Record(bim::kCoordinationRecord); };
+    host.setRecord = [this](std::string text, const QString& message) {
+        return workspace_.Report(workspace_.session_.SetRecord(bim::kCoordinationRecord, std::move(text)), message);
+    };
+    host.selected = [this]() { return selected_; };
+    host.select = [this](std::vector<std::string> ids) { SelectAll(std::move(ids)); };
+    host.redraw = [this]() { Draw(); };
+    host.showCompared = [this](const IfcDocument& building, std::map<std::string, bim::PartColor> colors) { ShowTrial(building, std::move(colors)); };
+    host.addIssue = [this](const QString& title, const QString& text, std::vector<std::string> parts) { return AddIssue(title, "Clash", text, std::move(parts)); };
+    host.document = [this]() { return workspace_.documentPath_; };
+    host.dwgProgram = [this]() { return workspace_.DwgProgram(); };
+    host.evaluator = [this]() { return workspace_.FormulaEvaluator(); };
+    host.refuse = [this](const QString& reason) { workspace_.Refuse(reason); };
+    return host;
+}
+
+void BuildingController::ShowInView() {
+    if (workspace_.viewport_) {
+        workspace_.viewport_->SetColoredParts({parts_, selected_});
+        drag_->ShowEnds();
+    }
+}
+
+void BuildingController::SelectAll(std::vector<std::string> ids) {
+    const auto* building = Building();
+    if (ids.size() > 1 && building) { // A level is only selected alone.
+        std::erase_if(ids, [&](const auto& id) { return building->FindLevel(id).has_value(); });
+    }
+    if (selected_ != ids) {
+        selected_ = std::move(ids);
+        panel_->Select(selected_);
         ShowInView();
     }
 }
 
-void BuildingController::ClickedInView(const std::string& id) {
-    Select(id);
-    if (const auto part = building_ ? building_->FindElement(id) : std::nullopt) {
+void BuildingController::ClickedInView(const std::string& id, bool add) {
+    if (bim::IsLinkedPart(id)) {
+        emit workspace_.StatusMessage(tr("This part is in the linked building %1. Open that file to change it.").arg(coordination_->FileOf(id)));
+        return;
+    }
+    auto ids = add ? selected_ : std::vector<std::string>{};
+    if (!id.empty() && std::erase(ids, id) == 0) {
+        ids.push_back(id);
+    }
+    SelectAll(std::move(ids));
+    if (selected_.size() > 1) {
+        emit workspace_.StatusMessage(tr("%1 parts are selected.").arg(selected_.size()));
+    } else if (const auto part = record_.Building() ? record_.Building()->FindElement(SelectedPart()) : std::nullopt) {
         emit workspace_.StatusMessage(tr("%1 (%2)").arg(QString::fromStdString(part->name), BuildingForms::Tr(bim::KindName(part->type))));
+    }
+}
+
+void BuildingController::DraggedWindow(const std::vector<std::string>& ids, bool add) {
+    auto all = add ? selected_ : std::vector<std::string>{};
+    const std::set<std::string> known(all.begin(), all.end());
+    std::copy_if(ids.begin(), ids.end(), std::back_inserter(all), [&](const auto& id) { return !known.contains(id) && !bim::IsLinkedPart(id); });
+    SelectAll(std::move(all));
+    if (!selected_.empty()) {
+        emit workspace_.StatusMessage(tr("%1 parts are selected.").arg(selected_.size()));
     }
 }
 
@@ -248,32 +287,46 @@ void BuildingController::BodySelected(const viewport::SelectionInfo& item) {
     }
 }
 
-bool BuildingController::Store(const IfcDocument& building, const QString& message) {
-    auto text = building.SerializeIfc4();
-    if (!text) {
-        workspace_.Refuse(QString::fromStdString(text.error));
-        return false;
+bool BuildingController::Store(IfcDocument building, const QString& message) {
+    bim::UpdateShapes(building);
+    const bool isStored = workspace_.Report(workspace_.session_.SetRecord(bim::kBuildingRecord, record_.Write(std::move(building))), message);
+    if (showsTrial_) {
+        Draw(); // Nothing has changed.
     }
-    return workspace_.Report(workspace_.session_.SetRecord(bim::kBuildingRecord, std::move(text.value)), message);
+    return isStored;
 }
 
 BuildingForms BuildingController::Forms() {
-    BuildingForms::Host host{&workspace_, workspace_.FormulaEvaluator(), {}};
+    BuildingForms::Host host{&workspace_, workspace_.FormulaEvaluator()};
+    host.refuse = [this](const QString& reason) { workspace_.Refuse(reason); };
+    if (workspace_.viewport_) {
+        host.view = workspace_.viewport_;
+        host.show = [this](const IfcDocument* trial) {
+            if (trial) {
+                ShowTrial(coordination_->Shown(*trial), {});
+            } else {
+                Draw();
+            }
+        };
+    }
     const auto features = workspace_.session_.ListFeatures();
     for (const auto& sketch : viewport::CaptureSketches(workspace_.session_)) {
         BuildingForms::Sketch out;
         const auto feature = std::find_if(features.begin(), features.end(), [&](const auto& each) { return each.id == sketch.id; });
         out.name = feature == features.end() ? QString::fromStdString(sketch.id) : QString::fromStdString(feature->name);
+        std::vector<bim::FlatLine> all; // Those of a curve are short.
         for (const auto& line : sketch.lines) {
             for (std::size_t i = 1; i < line.size(); ++i) {
                 const bim::Vec3 from{line[i - 1].x / 1000.0, line[i - 1].y / 1000.0, 0.0};
                 const bim::Vec3 to{line[i].x / 1000.0, line[i].y / 1000.0, 0.0};
+                all.push_back({from, to});
                 if (std::hypot(to.x - from.x, to.y - from.y) > 0.05) { // Not those that stand upright
                     out.lines.push_back({from, to});
                 }
             }
         }
-        if (!out.lines.empty()) {
+        out.outline = bim::OutlinesFrom(all);
+        if (!out.lines.empty() || !out.outline.empty()) {
             host.sketches.push_back(std::move(out));
         }
     }
@@ -281,14 +334,14 @@ BuildingForms BuildingController::Forms() {
 }
 
 std::string BuildingController::LevelInUse() const {
-    const auto part = building_ ? building_->FindElement(selected_) : std::nullopt;
-    return part ? part->levelGlobalId : selected_;
+    const auto part = record_.Building() ? record_.Building()->FindElement(SelectedPart()) : std::nullopt;
+    return part ? part->levelGlobalId : SelectedPart();
 }
 
 void BuildingController::Run(const std::string& id) {
     workspace_.FinishTools();
     Refresh();
-    if (!building_ && !text_.empty()) {
+    if (!record_.Building() && record_.HasText()) {
         workspace_.Refuse(tr("The building in this document could not be read, so it stays as it is."));
         return;
     }
@@ -303,17 +356,26 @@ void BuildingController::Run(const std::string& id) {
         Open();
         return;
     }
-    if (!building_) {
+    if (!record_.Building()) {
         workspace_.Refuse(tr("There is no building yet. Choose New Building or Open Building first."));
         return;
     }
     static const std::map<std::string, void (BuildingController::*)()> kCommands{
         {"bim.save", &BuildingController::Save},           {"bim.edit", &BuildingController::Edit},
         {"bim.copy", &BuildingController::Copy},           {"bim.delete", &BuildingController::Delete},
-        {"bim.show", &BuildingController::ShowWhat},       {"bim.collisions", &BuildingController::ShowCollisions},
+        {"bim.move", &BuildingController::Move},           {"bim.plan", &BuildingController::ShowPlan},
+        {"bim.show", &BuildingController::ShowWhat},
         {"bim.check", &BuildingController::ShowChecks},    {"bim.schedules", &BuildingController::ShowSchedules},
-        {"bim.stress", &BuildingController::CalculateStress}};
-    if (const auto command = kCommands.find(id); command != kCommands.end()) {
+        {"bim.stress", &BuildingController::CalculateStress}, {"bim.types", &BuildingController::EditTypes},
+        {"bim.drawing", &BuildingController::MakeDrawing},
+        {"bim.issues", &BuildingController::ShowIssues},   {"bim.requirements", &BuildingController::CheckRequirements}};
+    static const std::map<std::string, void (BuildingCoordination::*)()> kTogether{{"bim.collisions", &BuildingCoordination::ShowCollisions},
+                                                                                   {"bim.links", &BuildingCoordination::ShowLinks},
+                                                                                   {"bim.options", &BuildingCoordination::ShowOptions},
+                                                                                   {"bim.compare", &BuildingCoordination::Compare}};
+    if (const auto together = kTogether.find(id); together != kTogether.end()) {
+        (coordination_->*together->second)();
+    } else if (const auto command = kCommands.find(id); command != kCommands.end()) {
         (this->*command->second)();
     } else {
         Add(id);
@@ -322,18 +384,20 @@ void BuildingController::Run(const std::string& id) {
 
 void BuildingController::New() {
     IfcDocument building;
-    if (Forms().AskNew(building, building_.has_value())) {
+    if (Forms().AskNew(building, record_.Building().has_value())) {
         hiddenLevels_.clear();
-        Store(building, tr("Started a building. Wall, Door or Window and the others add its parts."));
+        Store(std::move(building), tr("Started a building. Wall, Door or Window and the others add its parts."));
     }
 }
 
 void BuildingController::Open() {
-    const QString file = files::OpenFileName(ParameterDialog::HostOr(&workspace_), tr("Open Building"), {}, tr("Buildings and plans (*.ifc *.dxf)"));
+    const auto program = workspace_.DwgProgram();
+    const QString kinds = program.empty() ? tr("Buildings and plans (*.ifc *.dxf)") : tr("Buildings and plans (*.ifc *.dxf *.dwg)");
+    const QString file = files::OpenFileName(ParameterDialog::HostOr(&workspace_), tr("Open Building"), {}, kinds);
     if (file.isEmpty()) {
         return;
     }
-    if (building_ && QMessageBox::question(ParameterDialog::HostOr(&workspace_), tr("Open Building"),
+    if (record_.Building() && QMessageBox::question(ParameterDialog::HostOr(&workspace_), tr("Open Building"),
                                            tr("This takes the place of the building in this document. Undo brings it back.")) != QMessageBox::Yes) {
         return;
     }
@@ -345,7 +409,7 @@ void BuildingController::Open() {
     const std::filesystem::path path(picked.ReadablePath().toStdU16String());
     bim::Result<IfcDocument> read;
     if (!RunInBackground(&workspace_, tr("Open Building"), tr("Reading %1…").arg(ShownFile(file)), QStringLiteral("buildingProgress"),
-                         [&](const std::atomic<bool>&) { read = bim_engines::OpenBuilding(path); })) {
+                         [&](const std::atomic<bool>&) { read = bim_engines::OpenBuilding(path, program); })) {
         return;
     }
     if (!read) {
@@ -371,13 +435,14 @@ void BuildingController::Save() {
     for (const auto& format : bim_engines::BuildingFormats()) {
         filters << QStringLiteral("%1 (*%2)").arg(QString::fromStdString(format.title), QString::fromStdString(format.extension));
     }
-    const QString name = building_->ProjectName().empty() ? tr("Building") : QString::fromStdString(building_->ProjectName());
+    const QString name = record_.Building()->ProjectName().empty() ? tr("Building") : QString::fromStdString(record_.Building()->ProjectName());
     const QString file = files::SaveFileName(ParameterDialog::HostOr(&workspace_), tr("Save Building As"), name + QStringLiteral(".ifc"), filters.join(QStringLiteral(";;")));
     if (file.isEmpty()) {
         return;
     }
-    const auto written = WritePickedFile(file, [this](const std::filesystem::path& path) {
-        const auto saved = bim_engines::SaveBuilding(*building_, path);
+    const auto building = coordination_->Counted(*record_.Building());
+    const auto written = WritePickedFile(file, [&building](const std::filesystem::path& path) {
+        const auto saved = bim_engines::SaveBuilding(building, path);
         return saved ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(saved.error);
     });
     if (!written) {
@@ -391,8 +456,11 @@ void BuildingController::Add(const std::string& command) {
     using Ask = bool (BuildingForms::*)(IfcDocument&, const std::string&, std::string&);
     static const std::map<std::string, Ask> kParts{{"bim.wall", &BuildingForms::AskWall},   {"bim.floor", &BuildingForms::AskFloor},
                                                    {"bim.column", &BuildingForms::AskColumn}, {"bim.beam", &BuildingForms::AskBeam},
-                                                   {"bim.stair", &BuildingForms::AskStair}, {"bim.duct", &BuildingForms::AskDuct}};
-    auto building = *building_;
+                                                   {"bim.stair", &BuildingForms::AskStair}, {"bim.duct", &BuildingForms::AskDuct},
+                                                   {"bim.roof", &BuildingForms::AskRoof},   {"bim.ramp", &BuildingForms::AskRamp},
+                                                   {"bim.railing", &BuildingForms::AskRailing}, {"bim.glasswall", &BuildingForms::AskGlassWall},
+                                                   {"bim.part", &BuildingForms::AskPlacedPart}};
+    auto building = *record_.Building();
     auto forms = Forms();
     std::string id;
     bool isAdded = false;
@@ -401,11 +469,11 @@ void BuildingController::Add(const std::string& command) {
     } else if (building.Levels().empty()) {
         workspace_.Refuse(tr("Add a level first."));
     } else if (command == "bim.opening") {
-        if (std::none_of(building.Elements().begin(), building.Elements().end(), [](const auto& each) { return each.type == bim::IfcElementType::Wall && bim::IsPlainBox(each); })) {
-            workspace_.Refuse(tr("Add a wall along X or Y first. Other walls can't take a door or a window yet."));
+        if (std::none_of(building.Elements().begin(), building.Elements().end(), BuildingForms::TakesOpenings)) {
+            workspace_.Refuse(tr("Add a straight wall first."));
             return;
         }
-        id = selected_;
+        id = SelectedPart();
         isAdded = forms.AskOpening(building, id);
     } else if (const auto part = kParts.find(command); part != kParts.end()) {
         isAdded = (forms.*part->second)(building, LevelInUse(), id);
@@ -413,61 +481,94 @@ void BuildingController::Add(const std::string& command) {
     if (isAdded) {
         const auto level = building.FindLevel(id);
         const auto part = building.FindElement(id);
-        if (Store(building, tr("Added %1.").arg(QString::fromStdString(level ? level->name : part ? part->name : std::string())))) {
+        if (Store(std::move(building), tr("Added %1.").arg(QString::fromStdString(level ? level->name : part ? part->name : std::string())))) {
             Select(id);
         }
     }
 }
 
-void BuildingController::Edit() {
-    auto building = *building_;
-    auto forms = Forms();
-    std::string id = selected_;
-    if (id.empty()) {
+std::vector<std::string> BuildingController::PartsToChange() {
+    if (selected_.empty() || !record_.Building()->FindElement(selected_.front())) {
         workspace_.Refuse(tr("Click a part of the building first."));
-    } else if (building.FindLevel(id) ? forms.AskLevel(building, id) : forms.AskEdit(building, id)) {
-        Store(building, tr("Changed the building."));
+        return {};
+    }
+    return selected_;
+}
+
+void BuildingController::Edit() {
+    auto building = *record_.Building();
+    std::string id = SelectedPart();
+    const bool isLevel = building.FindLevel(id).has_value();
+    if (!isLevel && PartsToChange().empty()) {
+        return;
+    }
+    auto forms = Forms();
+    if (isLevel ? forms.AskLevel(building, id) : selected_.size() > 1 ? forms.AskEditAll(building, selected_) : forms.AskEdit(building, id)) {
+        Store(std::move(building), tr("Changed the building."));
+    }
+}
+
+void BuildingController::Move() {
+    auto building = *record_.Building();
+    if (const auto ids = PartsToChange(); !ids.empty() && Forms().AskMove(building, ids)) {
+        Store(std::move(building), tr("Moved it."));
     }
 }
 
 void BuildingController::Copy() {
-    auto building = *building_;
-    std::string id = selected_;
-    if (!building.FindElement(id)) {
-        workspace_.Refuse(tr("Click a part of the building first."));
-    } else if (Forms().AskCopy(building, id) && Store(building, tr("Copied the part."))) {
-        Select(id);
+    auto building = *record_.Building();
+    if (auto ids = PartsToChange(); !ids.empty() && Forms().AskCopy(building, ids) && Store(std::move(building), tr("Made %1 copies.").arg(ids.size()))) {
+        SelectAll(std::move(ids));
     }
 }
 
 void BuildingController::Delete() {
-    auto building = *building_;
-    if (const auto level = building.FindLevel(selected_)) {
-        const auto parts = std::count_if(building.Elements().begin(), building.Elements().end(), [&](const auto& each) { return each.levelGlobalId == selected_; });
+    auto building = *record_.Building();
+    if (const auto level = building.FindLevel(SelectedPart())) {
+        const auto parts = std::count_if(building.Elements().begin(), building.Elements().end(), [&](const auto& each) { return each.levelGlobalId == level->globalId; });
         if (parts > 0) {
             workspace_.Refuse(tr("%1 still has %2 parts. Delete them first, or move them to another level.").arg(QString::fromStdString(level->name)).arg(parts));
             return;
         }
-        building.RemoveLevel(selected_);
-    } else if (!building.RemoveElement(selected_)) {
-        workspace_.Refuse(tr("Click a part of the building first."));
-        return;
+        building.RemoveLevel(level->globalId);
+    } else {
+        const auto ids = PartsToChange();
+        if (ids.empty()) {
+            return;
+        }
+        for (const auto& id : ids) {
+            building.RemoveElement(id); // A door may be gone with its wall already.
+        }
     }
-    Store(building, tr("Deleted it. Undo brings it back."));
+    Store(std::move(building), tr("Deleted it. Undo brings it back."));
+}
+
+void BuildingController::ShowPlan() {
+    auto level = record_.Building()->FindLevel(LevelInUse());
+    if (!level && !record_.Building()->Levels().empty()) {
+        level = record_.Building()->Levels().front();
+    }
+    if (!level || !workspace_.viewport_) {
+        workspace_.Refuse(tr("Add a level first."));
+    } else if (plan_.Toggle(*workspace_.viewport_, level->elevationMeters)) {
+        emit workspace_.StatusMessage(tr("Plan of %1. Plan View again goes back.").arg(QString::fromStdString(level->name)));
+    }
 }
 
 void BuildingController::ShowWhat() {
     ParameterDialog panel(tr("Show"), ParameterDialog::HostOr(&workspace_));
     auto* levels = panel.AddList(QStringLiteral("levels"), tr("Levels:"), false);
-    for (const auto& level : building_->Levels()) {
+    for (const auto& level : record_.Building()->Levels()) {
         auto* item = new QListWidgetItem(QString::fromStdString(level.name), levels);
         item->setCheckState(hiddenLevels_.contains(level.globalId) ? Qt::Unchecked : Qt::Checked);
     }
     auto* trades = panel.AddList(QStringLiteral("trades"), tr("Trades:"), false);
     for (const auto trade : kTrades) {
-        auto* item = new QListWidgetItem(NameOf(trade), trades);
+        auto* item = new QListWidgetItem(BuildingForms::TradeName(trade), trades);
         item->setCheckState(hiddenTrades_.contains(trade) ? Qt::Unchecked : Qt::Checked);
     }
+    auto* phase = panel.AddChoice(QStringLiteral("phase"), tr("Phase:"), {tr("All parts"), tr("As it was"), tr("As it was, with what is torn down"), tr("When finished")});
+    phase->setCurrentIndex(static_cast<int>(coordination_->Phase()));
     auto* collisions = panel.AddCheck(QStringLiteral("collisions"), tr("Collisions in red"), showsCollisions_);
     if (!panel.Run()) {
         return;
@@ -475,7 +576,7 @@ void BuildingController::ShowWhat() {
     hiddenLevels_.clear();
     for (int i = 0; i < levels->count(); ++i) {
         if (levels->item(i)->checkState() != Qt::Checked) {
-            hiddenLevels_.insert(building_->Levels()[static_cast<std::size_t>(i)].globalId);
+            hiddenLevels_.insert(record_.Building()->Levels()[static_cast<std::size_t>(i)].globalId);
         }
     }
     hiddenTrades_.clear();
@@ -484,8 +585,9 @@ void BuildingController::ShowWhat() {
             hiddenTrades_.insert(kTrades[static_cast<std::size_t>(i)]);
         }
     }
+    coordination_->SetPhase(static_cast<bim::PhaseView>(phase->currentIndex()));
     showsCollisions_ = collisions->isChecked();
-    panel_->Show(&*building_, hiddenLevels_);
+    panel_->Show(&*record_.Building(), hiddenLevels_);
     Draw();
 }
 

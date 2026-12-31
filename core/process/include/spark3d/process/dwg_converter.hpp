@@ -17,6 +17,12 @@ namespace spark3d::process {
                                      const std::filesystem::path& output,
                                      std::chrono::milliseconds timeLimit);
 
+/// Reads the lines and curves of a DWG file into a DXF file with the program `spark3d-dwg`, in the same way.
+[[nodiscard]] std::string RunReadDwg(const std::filesystem::path& program,
+                                     const std::filesystem::path& input,
+                                     const std::filesystem::path& output,
+                                     std::chrono::milliseconds timeLimit);
+
 /// Converts a DXF file that SPARK3D wrote to DWG with the program `spark3d-dwg`, in the same way.
 [[nodiscard]] std::string RunDxf2Dwg(const std::filesystem::path& program,
                                      const std::filesystem::path& input,

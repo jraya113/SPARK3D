@@ -82,8 +82,8 @@ TEST(BimRevitParityTest, StairGeneratesSteppedTreadsAndAuthoringHelpersWork) {
     for (const auto& n : scene.nodes) {
         if (n.globalId == "S1") {
             foundStair = true;
-            // 12 stepped treads + 2x6 sloped steel stringer segments = 288 triangles
-            EXPECT_EQ(n.indices.size() / 3, 288u);
+            // Two faces of 27 corners, and a side for each of them
+            EXPECT_EQ(n.indices.size() / 3, 2u * 25u + 2u * 27u);
         }
     }
     EXPECT_TRUE(foundStair);

@@ -7,6 +7,7 @@ add_executable(spark3d_bim_tests
     bim_tablet_contract_tests.cpp
     bim_bridge_tests.cpp
     bim_drawing_tests.cpp
+    coordination_tests.cpp
     bim_engineering_tests.cpp
     bim_revit_parity_tests.cpp
     bim_audit_tests.cpp
@@ -36,8 +37,15 @@ add_executable(spark3d_bim_tests
     bim_detailing_tests.cpp
     bim_ifc_exchange_tests.cpp
     building_edit_tests.cpp
+    damaged_forms_tests.cpp
     building_requests_tests.cpp
     building_results_tests.cpp
+    building_types_tests.cpp
+    building_view_tests.cpp
+    schedules_tests.cpp
+    part_form_tests.cpp
+    roofs_and_stairs_tests.cpp
+    plan_snap_tests.cpp
     plain_text_tests.cpp
 )
 
@@ -53,26 +61,33 @@ include(GoogleTest)
 gtest_discover_tests(spark3d_bim_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::bim_engines)
-    add_executable(spark3d_bim_engines_tests bim_engines_tests.cpp)
+    add_executable(spark3d_bim_engines_tests bim_engines_tests.cpp building_drawing_tests.cpp issue_files_tests.cpp requirements_tests.cpp
+        xml_pattern_tests.cpp)
+    target_include_directories(spark3d_bim_engines_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/bim_engines/src) # xml_pattern.hpp
     target_link_libraries(spark3d_bim_engines_tests
         PRIVATE
             spark3d_compile_options
             spark3d::bim_engines
             spark3d::io
+            spark3d::kernel
+            spark3d::package
             spark3d::process
+            TKernel
+            TKTopAlgo
+            TKBRep
             GTest::gtest
             GTest::gtest_main
     )
+    target_include_directories(spark3d_bim_engines_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+    target_link_directories(spark3d_bim_engines_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
     if(TARGET spark3d::simulation_run)
         target_link_libraries(spark3d_bim_engines_tests PRIVATE spark3d::simulation_run)
     else()
         target_link_libraries(spark3d_bim_engines_tests PRIVATE spark3d::simulation)
     endif()
-    if(TARGET spark3d_dwg_program AND SPARK3D_DWG2DXF_EXECUTABLE)
+    if(TARGET spark3d_dwg_program)
         add_dependencies(spark3d_bim_engines_tests spark3d_dwg_program)
-        target_compile_definitions(spark3d_bim_engines_tests PRIVATE
-            SPARK3D_DWG_PROGRAM="$<TARGET_FILE:spark3d_dwg_program>"
-            SPARK3D_DWG2DXF_EXECUTABLE="${SPARK3D_DWG2DXF_EXECUTABLE}")
+        target_compile_definitions(spark3d_bim_engines_tests PRIVATE SPARK3D_DWG_PROGRAM="$<TARGET_FILE:spark3d_dwg_program>")
     endif()
     # vcpkg copies its own DLLs, but doesn't know this one. The copy in tests/ is out of reach from here.
     if(WIN32 AND SPARK3D_LIBSLVS_DLL)

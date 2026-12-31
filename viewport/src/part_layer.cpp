@@ -20,6 +20,9 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <set>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -31,6 +34,7 @@ constexpr std::array<std::uint8_t, 3> kSelected{255, 140, 0};
 constexpr double kSharp = 0.94; // Cosine of the smallest angle between faces that has a line
 
 using Point = std::array<float, 3>;
+using Edges = std::vector<std::pair<Point, Point>>;
 
 std::array<double, 3> NormalOf(const Point& a, const Point& b, const Point& c) {
     const std::array<double, 3> u{b[0] - a[0], b[1] - a[1], b[2] - a[2]};
@@ -46,7 +50,7 @@ std::array<double, 3> NormalOf(const Point& a, const Point& b, const Point& c) {
 }
 
 /// The lines along the bends and the borders of a part. Its faces may have corners of their own at the same place.
-std::vector<std::pair<Point, Point>> EdgesOf(const ColoredPart& part) {
+Edges EdgesOf(const ColoredPart& part) {
     struct Seen {
         std::array<double, 3> normal{};
         bool isLine = true; // Until a second face goes on flat
@@ -64,7 +68,7 @@ std::vector<std::pair<Point, Point>> EdgesOf(const ColoredPart& part) {
             }
         }
     }
-    std::vector<std::pair<Point, Point>> out;
+    Edges out;
     for (const auto& [ends, seen] : edges) {
         if (seen.isLine) {
             out.push_back(ends);
@@ -85,6 +89,7 @@ struct PartLayer::Impl {
     ColoredParts shown;
     std::array<Faces, 2> faces;
     vtkSmartPointer<vtkActor> lines;
+    std::unordered_map<const ColoredPart*, Edges> edges; // Of the parts in `shown`. They take the longest to find.
     std::vector<vtkSmartPointer<vtkPlane>> planes;
     bool either = false;
 
@@ -117,7 +122,7 @@ struct PartLayer::Impl {
         vtkNew<vtkPoints> points;
         vtkNew<vtkCellArray> cells;
         for (std::size_t i = 0; i < shown.parts->size(); ++i) {
-            const auto& part = (*shown.parts)[i];
+            const auto& part = *(*shown.parts)[i];
             if ((part.opacity < 1.0) != seeThrough) {
                 continue;
             }
@@ -156,12 +161,17 @@ struct PartLayer::Impl {
     void BuildLines() {
         vtkNew<vtkPoints> points;
         vtkNew<vtkCellArray> cells;
+        std::unordered_map<const ColoredPart*, Edges> kept;
+        kept.reserve(shown.parts->size());
         for (const auto& part : *shown.parts) {
-            for (const auto& [from, to] : EdgesOf(part)) {
+            auto known = edges.extract(part.get());
+            const auto& own = known ? kept.insert(std::move(known)).position->second : kept.try_emplace(part.get(), EdgesOf(*part)).first->second;
+            for (const auto& [from, to] : own) {
                 const vtkIdType first = points->InsertNextPoint(from.data());
                 cells->InsertNextCell({first, points->InsertNextPoint(to.data())});
             }
         }
+        edges = std::move(kept);
         vtkNew<vtkPolyData> data;
         data->SetPoints(points);
         data->SetLines(cells);
@@ -176,9 +186,10 @@ struct PartLayer::Impl {
     }
 
     void Color() {
+        const std::set<std::string_view> selected(shown.selected.begin(), shown.selected.end());
         std::vector<bool> isSelected(shown.parts ? shown.parts->size() : 0);
         for (std::size_t i = 0; i < isSelected.size(); ++i) {
-            isSelected[i] = std::find(shown.selected.begin(), shown.selected.end(), (*shown.parts)[i].id) != shown.selected.end();
+            isSelected[i] = selected.contains((*shown.parts)[i]->id);
         }
         for (auto& each : faces) {
             if (!each.actor) {
@@ -187,7 +198,7 @@ struct PartLayer::Impl {
             vtkNew<vtkUnsignedCharArray> colors;
             colors->SetNumberOfComponents(4);
             for (const std::size_t i : each.partOf) {
-                const auto& part = (*shown.parts)[i];
+                const auto& part = *(*shown.parts)[i];
                 const auto& color = isSelected[i] ? kSelected : part.color;
                 const double opacity = isSelected[i] ? std::max(part.opacity, 0.6) : part.opacity;
                 const std::array<unsigned char, 4> value{color[0], color[1], color[2], static_cast<unsigned char>(std::lround(255.0 * std::clamp(opacity, 0.0, 1.0)))};
@@ -208,7 +219,7 @@ PartLayer::~PartLayer() {
 
 void PartLayer::Set(const ColoredParts& parts) {
     const bool isSame = impl_->shown.parts == parts.parts;
-    impl_->shown = parts;
+    const auto before = std::exchange(impl_->shown, parts); // Keeps the old parts, so that no new one takes the address of one in `edges`
     if (!isSame) {
         impl_->Clear();
         if (parts.parts && !parts.parts->empty()) {
@@ -216,6 +227,8 @@ void PartLayer::Set(const ColoredParts& parts) {
             impl_->Build(true);
             impl_->BuildLines();
             impl_->ApplyCut();
+        } else {
+            impl_->edges.clear();
         }
     }
     impl_->Color();
@@ -242,7 +255,7 @@ std::string PartLayer::PartAt(double x, double y) const {
     for (const auto& each : impl_->faces) {
         const auto cell = static_cast<std::size_t>(std::max<vtkIdType>(0, picker->GetCellId()));
         if (each.actor && picker->GetActor() == each.actor && cell < each.partOf.size()) {
-            return (*impl_->shown.parts)[each.partOf[cell]].id;
+            return (*impl_->shown.parts)[each.partOf[cell]]->id;
         }
     }
     return {};

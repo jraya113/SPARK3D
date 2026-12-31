@@ -61,6 +61,16 @@ struct CalculatorHost {
     QStringList materials;
 };
 
+/// Never narrower than its longest name.
+class NameList final : public QListWidget {
+public:
+    using QListWidget::QListWidget;
+
+    QSize minimumSizeHint() const override {
+        return {sizeHintForColumn(0) + verticalScrollBar()->sizeHint().width() + 2 * frameWidth(), QListWidget::minimumSizeHint().height()};
+    }
+};
+
 /// Never narrower than its fields, so that the results beside it cannot cut them off.
 class FieldArea final : public QScrollArea {
 public:
@@ -93,7 +103,7 @@ public:
         auto* parts = new QSplitter(this);
         layout->addWidget(parts, 1);
 
-        list_ = new QListWidget(parts);
+        list_ = new NameList(parts);
         list_->setObjectName(QStringLiteral("calculatorList"));
         for (const auto& calculator : calculators::Calculators()) {
             auto* item = new QListWidgetItem(Tr(calculator.name.c_str()), list_);

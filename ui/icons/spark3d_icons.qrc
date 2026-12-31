@@ -508,8 +508,23 @@
         <file>svg/building-beam.svg</file>
         <file>svg/building-stair.svg</file>
         <file>svg/building-duct.svg</file>
+        <file>svg/building-move.svg</file>
+        <file>svg/building-drawing.svg</file>
+        <file>svg/building-plan.svg</file>
+        <file>svg/building-view.svg</file>
+        <file>svg/building-types.svg</file>
+        <file>svg/building-roof.svg</file>
+        <file>svg/building-ramp.svg</file>
+        <file>svg/building-railing.svg</file>
+        <file>svg/building-glass-wall.svg</file>
+        <file>svg/building-place-part.svg</file>
         <file>svg/building-show.svg</file>
         <file>svg/building-collisions.svg</file>
+        <file>svg/building-compare.svg</file>
+        <file>svg/building-issues.svg</file>
+        <file>svg/building-links.svg</file>
+        <file>svg/building-options.svg</file>
+        <file>svg/building-requirements.svg</file>
         <file>svg/building-schedules.svg</file>
         <file>svg/building-check.svg</file>
         <file>svg/building-copy.svg</file>

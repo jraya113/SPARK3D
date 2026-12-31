@@ -42,9 +42,12 @@ struct ColoredPart {
     double opacity = 1.0;
 };
 
-/// They are not copied. Another selection of the same parts is quick to show.
+using ColoredPartList = std::vector<std::shared_ptr<const ColoredPart>>;
+
+/// They are not copied. Another selection of the same parts is quick to show, and so is a list with mostly the same
+/// objects as the last one.
 struct ColoredParts {
-    std::shared_ptr<const std::vector<ColoredPart>> parts;
+    std::shared_ptr<const ColoredPartList> parts;
     std::vector<std::string> selected; // Their IDs
 };
 

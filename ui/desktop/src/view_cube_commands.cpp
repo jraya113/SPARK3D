@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "building_controller.hpp"
 #include "move_tool.hpp"
 #include "parameter_dialog.hpp"
 #include "relation_marks.hpp"
@@ -118,7 +119,8 @@ CameraState DesktopWorkspace::InProjection(const CameraState& camera) const {
         return camera; // The tablet does not change the projection while the view turns.
     }
     // In perspective, what lies in front of an open sketch would not line up with it.
-    const bool flat = viewOptions_.projection == Projection::Orthographic || FacesOpenSketch(camera) ||
+    const auto* building = BuildingController::Of(*this); // Null while the window is being built
+    const bool flat = viewOptions_.projection == Projection::Orthographic || FacesOpenSketch(camera) || (building && building->IsPlanShown()) ||
                       (viewOptions_.projection == Projection::PerspectiveOrthoFaces &&
                        !viewport::FaceInView(camera, documentView_.frame).IsNone());
     return viewport::WithPerspective(camera, !flat);

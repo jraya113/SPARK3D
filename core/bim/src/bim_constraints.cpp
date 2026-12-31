@@ -46,8 +46,10 @@ int BimConstraints::AdjustLevelElevation(
     const std::vector<IfcElement> snapshot = doc.Elements();
     for (auto el : snapshot) {
         if (el.levelGlobalId == levelGlobalId) {
+            const auto top = el.properties.find("TopLevel");
+            const bool isTied = top != el.properties.end() && top->second != levelGlobalId && doc.FindLevel(top->second);
             el.bounds.min.z += delta;
-            el.bounds.max.z += delta;
+            el.bounds.max.z += isTied ? 0.0 : delta; // The top stays at its own level.
             doc.UpdateElement(el);
             ++count;
         } else if (auto it = el.properties.find("TopLevel");
@@ -146,14 +148,15 @@ std::vector<MaterialCarbonRow> BimConstraints::ComputeMaterialCarbonTakeoff(cons
     const PartAmounts amounts(doc);
     for (const auto& el : doc.Elements()) {
         if (el.type == IfcElementType::Space) continue;
-        const std::string mat = el.materialName.empty() ? "Unspecified" : el.materialName;
-        auto& row = agg[mat];
-        row.materialName = mat;
-        const double vol = amounts.VolumeOf(el);
-        const auto [density, ef] = FactorsOf(mat);
-        row.volumeM3 += vol;
-        row.estimatedMassKg += vol * density;
-        row.embodiedCarbonKgCO2e += vol * density * ef;
+        for (const auto& share : amounts.SharesOf(el)) {
+            const std::string mat = share.material.empty() ? "Unspecified" : share.material;
+            auto& row = agg[mat];
+            row.materialName = mat;
+            const auto [density, ef] = FactorsOf(mat);
+            row.volumeM3 += share.volume;
+            row.estimatedMassKg += share.volume * density;
+            row.embodiedCarbonKgCO2e += share.volume * density * ef;
+        }
     }
     std::vector<MaterialCarbonRow> out;
     out.reserve(agg.size());

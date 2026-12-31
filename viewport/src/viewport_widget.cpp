@@ -1,5 +1,6 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 #include "handle_layer.hpp"
+#include "part_window.hpp"
 
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/model_scene.hpp"
@@ -113,7 +114,7 @@ struct ViewportWidget::Impl {
     bool annotationsPickable = true;
     bool datumsPickable = false; // Also when annotations are not
     bool placeClicks = false; // Of SetPlaceClicks
-    bool hasColoredParts = false;
+    std::shared_ptr<const ColoredPartList> coloredParts; // Null or not empty
     bool annotationMoved = false;
     std::optional<kernel::Plane3> sectionPlane; // Of the handle
     kernel::Plane3 sectionFrom{};               // Where it was when the mouse was pressed
@@ -347,20 +348,24 @@ void ViewportWidget::SetPointClouds(const std::vector<PointCloudGeometry>& cloud
 void ViewportWidget::SetColoredParts(const ColoredParts& parts) {
     const bool wasEmpty = !VisibleBox();
     impl_->scene->SetColoredParts(parts);
-    impl_->hasColoredParts = parts.parts && !parts.parts->empty();
+    impl_->coloredParts = parts.parts && !parts.parts->empty() ? parts.parts : nullptr;
     emit ColoredPartsShown(parts);
-    if (wasEmpty && impl_->hasColoredParts) {
+    if (wasEmpty && impl_->coloredParts) {
         FitAll();
     }
     RefreshView();
 }
 
-void ViewportWidget::ClickColoredPart(double x, double y) {
-    if (impl_->hasColoredParts) {
-        PrepareToPick();
-        const QPointF at = ToFramebuffer({x, y});
-        emit ColoredPartClicked(impl_->scene->ColoredPartAt(at.x(), at.y()));
+void ViewportWidget::ClickColoredPart(double x, double y, bool add) {
+    if (impl_->coloredParts) {
+        emit ColoredPartClicked(ColoredPartAt({x, y}), add);
     }
+}
+
+std::string ViewportWidget::ColoredPartAt(const QPointF& at) {
+    PrepareToPick();
+    const QPointF pixel = ToFramebuffer(at);
+    return impl_->scene->ColoredPartAt(pixel.x(), pixel.y());
 }
 
 void ViewportWidget::SetGuides(const Guides& guides) {
@@ -632,6 +637,10 @@ void ViewportWidget::SelectInWindow(const QPointF& to, bool add) {
     const bool touching = to.x() < impl_->pressPos.x();
     std::vector<SelectionInfo> picked =
         impl_->scene->ItemsInWindow(from.x(), from.y(), at.x(), at.y(), touching, impl_->scene->CurrentSelectionFilter());
+    if (picked.empty() && impl_->coloredParts) {
+        const QPointF start = impl_->pressPos;
+        emit ColoredPartsInWindow(PartsInWindow(*impl_->coloredParts, CaptureCameraState(), width(), height(), {{start.x(), start.y()}, {to.x(), to.y()}, touching}, Section()), add);
+    }
     if (add) {
         // What is selected already stays selected.
         std::vector<SelectionInfo> all = impl_->scene->SelectedItems();
@@ -1281,6 +1290,9 @@ void ViewportWidget::PickUnderPointer(const QPointF& at, bool add) {
     }
     const SelectionInfo item = ItemAt(at.x(), at.y(), impl_->scene->CurrentSelectionFilter());
     NoteClick(at);
+    if (item.kind == SelectionKind::None) {
+        ClickColoredPart(at.x(), at.y(), true);
+    }
     ToggleSelection(item);
 }
 

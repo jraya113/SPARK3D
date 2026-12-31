@@ -1,6 +1,7 @@
 #include "spark3d/bim/model_audit.hpp"
 
 #include "spark3d/bim/engineering_checks.hpp"
+#include "spark3d/bim/rooms.hpp"
 
 #include <set>
 #include <sstream>
@@ -28,6 +29,11 @@ ModelAuditReport BimModelAudit::RunAudit(const IfcDocument& doc) {
         else ++report.infoCount;
         report.issues.push_back({sev, std::move(code), std::move(gid), std::move(msg)});
     };
+
+    for (const auto& id : OpenRooms(doc)) {
+        const auto room = doc.FindElement(id);
+        push(AuditSeverity::Warning, "AUD-OPEN-ROOM", id, room->name + " no longer follows its walls, because they leave a gap.");
+    }
 
     std::set<std::string> seenIds;
     for (const auto& el : doc.Elements()) {

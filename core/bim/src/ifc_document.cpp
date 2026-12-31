@@ -1,7 +1,10 @@
 #include "spark3d/bim/ifc_document.hpp"
 
 #include "ifc_file.hpp"
+#include "ifc_quantities.hpp"
+#include "spark3d/bim/coordination.hpp"
 #include "spark3d/bim/part_amounts.hpp"
+#include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/plain_text.hpp"
 
 #include <nlohmann/json.hpp>
@@ -12,6 +15,7 @@
 #include <iomanip>
 #include <map>
 #include <sstream>
+#include <utility>
 
 namespace spark3d::bim {
 
@@ -95,6 +99,10 @@ bool IfcDocument::UpdateFamilyType(const IfcFamilyType& updated, bool propagateT
     return false;
 }
 
+bool IfcDocument::RemoveFamilyType(std::string_view typeId) {
+    return std::erase_if(familyTypes_, [&](const IfcFamilyType& each) { return each.typeId == typeId; }) > 0;
+}
+
 std::optional<IfcFamilyType> IfcDocument::FindFamilyType(std::string_view typeId) const {
     for (const auto& ft : familyTypes_) {
         if (ft.typeId == typeId) return ft;
@@ -109,6 +117,9 @@ int IfcDocument::PropagateFamilyType(std::string_view typeId) {
     for (auto& el : elements_) {
         if (el.familyTypeId == typeId) {
             if (!ft->materialName.empty()) {
+                if (el.materialName != ft->materialName) {
+                    ForgetColors(el);
+                }
                 el.materialName = ft->materialName;
             }
             if (!ft->fireRating.empty()) {
@@ -129,12 +140,15 @@ int IfcDocument::PropagateFamilyType(std::string_view typeId) {
 
 void IfcDocument::AddElement(const IfcElement& element) {
     elements_.push_back(element);
+    FitForm(elements_.back());
 }
 
 bool IfcDocument::UpdateElement(const IfcElement& updated) {
     for (auto& el : elements_) {
         if (el.globalId == updated.globalId) {
-            el = updated;
+            const IfcElement before = std::exchange(el, updated);
+            FitForm(el);
+            DropOutdated(before, el, homes_);
             return true;
         }
     }
@@ -178,21 +192,27 @@ bool IfcDocument::AutoFixClash(std::string_view clashId, double extraClearanceMe
         const auto elB = FindElement(c.elementBGlobalId);
         if (!elA || !elB) return false;
 
-        // Only a duct or a pipe gives way, below the other part.
-        const bool moveB = elB->discipline == IfcDiscipline::MEP;
-        if (!moveB && elA->discipline != IfcDiscipline::MEP) return false;
-        const IfcElement& fixed = moveB ? *elA : *elB;
-        IfcElement moved = moveB ? *elB : *elA;
-        const double drop = (moved.bounds.max.z - fixed.bounds.min.z) + extraClearanceMeters;
-        if (drop <= 0.0) return false;
-        moved.bounds.min.z -= drop;
-        moved.bounds.max.z -= drop;
-        // Below a wall it would lie under the floor.
-        const auto floor = FindLevel(moved.levelGlobalId);
-        if (floor && moved.bounds.min.z < floor->elevationMeters) return false;
-        return UpdateElement(moved);
+        return LeadBelow(*this, *elA, *elB, extraClearanceMeters);
     }
     return false;
+}
+
+bool LeadBelow(IfcDocument& building, const IfcElement& a, const IfcElement& b, double clearance) {
+    const auto canMove = [&](const IfcElement& part) { return part.discipline == IfcDiscipline::MEP && building.FindElement(part.globalId); };
+    if (!canMove(a) && !canMove(b)) {
+        return false;
+    }
+    const IfcElement& fixed = canMove(b) ? a : b;
+    IfcElement moved = canMove(b) ? b : a;
+    const double drop = (moved.bounds.max.z - fixed.bounds.min.z) + clearance;
+    if (drop <= 0.0) {
+        return false;
+    }
+    moved.bounds.min.z -= drop;
+    moved.bounds.max.z -= drop;
+    // Below a wall it would lie under the floor.
+    const auto floor = building.FindLevel(moved.levelGlobalId);
+    return (!floor || moved.bounds.min.z >= floor->elevationMeters) && building.UpdateElement(moved);
 }
 
 std::vector<BcfTopic> IfcDocument::BuildBcfTopicsFromClashes(

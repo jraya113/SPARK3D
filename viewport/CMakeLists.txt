@@ -90,6 +90,8 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/cloud_layer.hpp
         src/part_layer.cpp
         src/part_layer.hpp
+        src/part_window.cpp
+        src/part_window.hpp
         src/ground_layer.cpp
         src/ground_layer.hpp
         src/line_layer.cpp

@@ -1,5 +1,7 @@
 #include "choice_search.hpp"
 
+#include "finger_lists.hpp"
+
 #include <QComboBox>
 #include <QCompleter>
 #include <QInputMethodEvent>
@@ -8,7 +10,6 @@
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPointer>
-#include <QScroller>
 
 #include <algorithm>
 #include <functional>
@@ -171,7 +172,7 @@ private:
         list_->parentWidget()->installEventFilter(this);
         list_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
         list_->setAutoScroll(false); // Near its border, it would run against the finger.
-        QScroller::grabGesture(list_->viewport(), QScroller::LeftMouseButtonGesture);
+        ScrollByFinger(*list_);
         connect(list_, &QListWidget::itemClicked, this, &FoundEntries::Take);
     }
 

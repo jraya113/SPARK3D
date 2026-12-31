@@ -77,6 +77,11 @@ drawing::Drawing FullDrawing() {
     drawing::View view;
     view.scale = 2.0;
     const int id = drawing::AddView(drawing, sheet, view);
+    drawing::View plan;
+    plan.building = drawing::BuildingView{};
+    plan.building->level = "LVL_1";
+    plan.frame = drawing::FrameOf(*plan.building);
+    drawing::AddView(drawing, sheet, plan);
     drawing::Note note;
     note.view = id;
     note.tip = kernel::Vec2{60.0, 10.0};

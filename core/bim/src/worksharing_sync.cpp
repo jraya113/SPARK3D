@@ -1,5 +1,7 @@
 #include "spark3d/bim/worksharing_sync.hpp"
 
+#include "spark3d/bim/part_form.hpp"
+
 #include "spark3d/bim/plain_text.hpp"
 
 #include <nlohmann/json.hpp>
@@ -51,6 +53,9 @@ json ElementToJson(const IfcElement& el) {
     j["boundsMin"] = {el.bounds.min.x, el.bounds.min.y, el.bounds.min.z};
     j["boundsMax"] = {el.bounds.max.x, el.bounds.max.y, el.bounds.max.z};
     j["properties"] = el.properties;
+    if (el.form) {
+        j["form"] = TextOf(*el.form);
+    }
     if (el.shape) {
         auto points = json::array();
         for (const auto& p : el.shape->points) {
@@ -104,6 +109,15 @@ IfcElement ElementFromJson(const json& j) {
     }
     if (j.contains("shape")) {
         el.shape = ShapeFromJson(j["shape"]);
+    }
+    if (j.contains("form")) {
+        el.form = FormFrom(j["form"].get<std::map<std::string, std::string>>());
+        if (el.form && !ProblemOfForm(el.type, *el.form).empty()) {
+            el.form.reset();
+        }
+        if (el.form) {
+            el.form->box = el.bounds;
+        }
     }
     return el;
 }

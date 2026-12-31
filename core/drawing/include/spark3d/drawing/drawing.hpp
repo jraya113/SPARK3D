@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/drawing/building_view.hpp"
 #include "spark3d/drawing/paper.hpp"
 #include "spark3d/drawing/styles.hpp"
 
@@ -156,10 +157,11 @@ struct View {
     bool isFree = false;      // Can be moved out of line with its parent
     std::vector<Overlay> overlays{};
     CenterOptions centers{}; // Only counts with `centerMarks`
+    std::optional<BuildingView> building{}; // A base view of the building instead of the bodies. Its frame is FrameOf this
 };
 
 /// Whether other views can be made from the sides of this one.
-[[nodiscard]] inline bool HasSides(const View& view) { return view.flat.empty() && !view.pictorial && view.kind != ViewKind::Draft; }
+[[nodiscard]] inline bool HasSides(const View& view) { return view.flat.empty() && !view.building && !view.pictorial && view.kind != ViewKind::Draft; }
 /// The cutting line of a section view, with its bends.
 [[nodiscard]] std::vector<Vec2> CutLineOf(const View& view);
 /// Whether a section view turns parts of its line flat, so that not everything in it is where it is in the model.

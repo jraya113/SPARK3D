@@ -6,6 +6,8 @@
 
 #include <set>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 class QLabel;
 class QToolButton;
@@ -23,12 +25,12 @@ public:
 
     /// Null when the document has no building.
     void Show(const bim::IfcDocument* building, const std::set<std::string>& hiddenLevels);
-    /// Selects a part or a level without a signal. Empty selects nothing.
-    void Select(const std::string& id);
-    [[nodiscard]] std::string Current() const;
+    /// Selects parts or a level without a signal.
+    void Select(const std::vector<std::string>& ids);
+    [[nodiscard]] std::vector<std::string> Current() const;
 
 signals:
-    void Selected(const std::string& id);
+    void Selected(const std::vector<std::string>& ids);
     void EditWanted();
     void CopyWanted();
     void DeleteWanted();
@@ -38,7 +40,18 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    /// The row of a part, and what it was made from
+    struct Row {
+        QTreeWidgetItem* item = nullptr;
+        int row = 0; // Of its level
+        std::string name;
+    };
+    void ShowLevels(const bim::IfcDocument& building);
+    [[nodiscard]] QTreeWidgetItem* ItemOf(const std::string& id) const;
     void UpdateButtons();
+
+    std::vector<bim::IfcLevel> levels_;
+    std::unordered_map<std::string, Row> parts_;
 
     QTreeWidget* tree_ = nullptr;
     QLabel* empty_ = nullptr;

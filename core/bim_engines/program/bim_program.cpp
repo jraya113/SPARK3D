@@ -16,7 +16,7 @@ using namespace spark3d;
 
 constexpr const char* kUsage = R"(Usage:
   spark3d-bim info <building.ifc>               What is in the building, and which parts collide
-  spark3d-bim convert <in> <out>                From .ifc or .dxf to .ifc, .pdf, .dxf, .gltf, .obj, .stl or .html
+  spark3d-bim convert <in> <out>                From .ifc, .dxf or .dwg to .ifc, .pdf, .dxf, .step, .gltf, .obj, .stl or .html
   spark3d-bim sheets <building.ifc> <out.pdf> <number>...   Chosen sheets, such as A101 S101
   spark3d-bim compare <old.ifc> <new.ifc>       What has changed
   spark3d-bim stress <building.ifc> <kN from the side> <kPa on the floors>
@@ -69,7 +69,14 @@ std::filesystem::path File(const std::string& utf8) {
     return std::u8string(utf8.begin(), utf8.end());
 }
 
-int Run(const std::vector<std::string>& words) {
+/// The program for DWG files is in the same folder. Empty when it is not.
+std::filesystem::path DwgProgram(const std::filesystem::path& self) {
+    const auto program = self.parent_path() / std::filesystem::path("spark3d-dwg").replace_extension(self.extension());
+    std::error_code ec;
+    return std::filesystem::is_regular_file(program, ec) ? program : std::filesystem::path();
+}
+
+int Run(const std::vector<std::string>& words, const std::filesystem::path& self) {
     const std::string command = words.empty() ? "" : words[0];
     const std::size_t count = words.size();
     if (command == "example" && count == 2) {
@@ -82,7 +89,7 @@ int Run(const std::vector<std::string>& words) {
         std::cerr << kUsage;
         return 2;
     }
-    const auto building = bim_engines::OpenBuilding(File(words[1]));
+    const auto building = bim_engines::OpenBuilding(File(words[1]), DwgProgram(self));
     if (!building) {
         return Fail(building.error);
     }
@@ -93,7 +100,7 @@ int Run(const std::vector<std::string>& words) {
         return Stress(building.value, words[2], words[3]);
     }
     if (command == "compare") {
-        const auto other = bim_engines::OpenBuilding(File(words[2]));
+        const auto other = bim_engines::OpenBuilding(File(words[2]), DwgProgram(self));
         if (!other) {
             return Fail(other.error);
         }
@@ -118,7 +125,7 @@ int main(int count, char** arguments) {
         for (int i = 1; i < count; ++i) {
             words.push_back(bim::PathText(arguments[i]));
         }
-        return Run(words);
+        return Run(words, count > 0 ? std::filesystem::path(arguments[0]) : std::filesystem::path());
     } catch (const std::exception& error) {
         return Fail(error.what());
     }

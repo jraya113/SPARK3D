@@ -94,6 +94,8 @@ TEST_F(DesktopCalculatorTest, FieldsStayInsideWithATabletsLargeText) {
     window->setStyleSheet("* { font-size: 20px; }");
     window->resize(980, 680);
     window->show();
+    QTest::qWait(20);
+    EXPECT_LE(list->sizeHintForColumn(0), list->viewport()->width()) << "the longest name of a calculator";
     for (int row = 0; row < list->count(); ++row) {
         list->setCurrentRow(row);
         QTest::qWait(20);
