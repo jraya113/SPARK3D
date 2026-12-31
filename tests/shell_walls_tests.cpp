@@ -111,6 +111,7 @@ TEST(ShellWallsTest, OpensThePointedEndOfAPin) {
     const auto pin = KernelAdapter::ChamferEdges(rod, ends, 0.5);
     ASSERT_TRUE(pin) << pin.error;
     ExpectWalls(pin.value, FlatFacesAt(pin.value, 0.0, -1.0), 1.0, 760.5, 2.0e-3);
+    ExpectWalls(pin.value, {}, 1.0, 765.0, 2.0e-3);
 }
 
 TEST(ShellWallsTest, WallsOfAShaftGoAroundItsKeyway) {

@@ -73,7 +73,12 @@ Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices
             open.Add(faceMap.FindKey(idx + 1));
         }
         if (open.IsEmpty()) {
-            return HollowWithoutOpening(UnwrapShape(solid), thickness, history);
+            auto all = HollowWithoutOpening(UnwrapShape(solid), thickness, history);
+            if (!all && thickness < 0.0) {
+                auto layered = HollowThrough(UnwrapShape(solid), open, thickness, history, limit);
+                return layered ? layered : all;
+            }
+            return all;
         }
         if (open.Extent() == faceMap.Extent()) {
             return Result<Shape>::Failure("Every face is open, so no wall is left. Leave at least one face closed");

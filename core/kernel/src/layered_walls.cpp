@@ -4,26 +4,31 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 
+#include <BOPTools_AlgoTools3D.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepTools.hxx>
+#include <BRepTools_ReShape.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <ElCLib.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_Surface.hxx>
+#include <IntTools_Context.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_Orientation.hxx>
 #include <TopAbs_ShapeEnum.hxx>
+#include <TopAbs_State.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -214,6 +219,24 @@ TopoDS_Shape TurnedLayer(const TopoDS_Face& face, double thickness) {
     return FacingOutwards(BRepPrimAPI_MakeRevol(profile, *axis).Shape());
 }
 
+/// Whether a layer is on the side of the face where the body is.
+bool LiesBehind(const TopoDS_Shape& layer, const TopoDS_Face& face, double thickness) {
+    gp_Pnt at;
+    gp_Pnt2d onSurface;
+    if (BOPTools_AlgoTools3D::PointInFace(face, at, onSurface, new IntTools_Context) != 0) {
+        return false;
+    }
+    gp_Vec u;
+    gp_Vec v;
+    BRepAdaptor_Surface(face).D1(onSurface.X(), onSurface.Y(), at, u, v);
+    gp_Vec inwards = face.Orientation() == TopAbs_REVERSED ? u.Crossed(v) : v.Crossed(u);
+    if (inwards.Magnitude() < gp::Resolution()) {
+        return false;
+    }
+    const gp_Pnt middle = at.Translated(inwards.Normalized() * (0.5 * thickness));
+    return BRepClass3d_SolidClassifier(layer, middle, 1.0e-7).State() == TopAbs_IN;
+}
+
 TopoDS_Shape LayerOf(const TopoDS_Face& face, double thickness) {
     const BRepAdaptor_Surface surface(face);
     if (surface.GetType() == GeomAbs_Plane) {
@@ -228,8 +251,14 @@ TopoDS_Shape LayerOf(const TopoDS_Face& face, double thickness) {
     BRep_Builder shells;
     shells.MakeShell(alone);
     shells.Add(alone, face);
-    const auto thick = KernelAdapter::ThickenSurface(WrapShape(alone), -thickness);
-    return thick ? UnwrapShape(thick.value) : TurnedLayer(face, thickness);
+    // The library thickens some cones to the wrong side.
+    for (const double way : {-thickness, thickness}) {
+        const auto thick = KernelAdapter::ThickenSurface(WrapShape(alone), way);
+        if (thick && LiesBehind(UnwrapShape(thick.value), face, thickness)) {
+            return UnwrapShape(thick.value);
+        }
+    }
+    return TurnedLayer(face, thickness);
 }
 
 /// Fills the gap between two layers with a slice of a round bar along their edge. `from` and `to` are directions across
@@ -370,6 +399,27 @@ TopoDS_Shape InsideOf(const TopoDS_Shape& body, const ShapeMap& open, double thi
     return FillCorners(body, open, corners, thickness, pieces) ? pieces.CutFrom(body, order, limit) : TopoDS_Shape();
 }
 
+/// The seam of a round layer can stay behind as a line inside a flat face.
+TopoDS_Shape WithoutLooseLines(const TopoDS_Shape& walls, TopologyTracker& tracker) {
+    const Handle(BRepTools_ReShape) lines = new BRepTools_ReShape;
+    bool any = false;
+    for (TopExp_Explorer edge(walls, TopAbs_EDGE); edge.More(); edge.Next()) {
+        if (edge.Current().Orientation() == TopAbs_INTERNAL) {
+            lines->Remove(edge.Current());
+            any = true;
+        }
+    }
+    if (!any) {
+        return walls;
+    }
+    const TopoDS_Shape clean = lines->Apply(walls);
+    if (!IsValidTopology(clean)) {
+        return walls;
+    }
+    tracker.Apply(*lines->History());
+    return clean;
+}
+
 } // namespace
 
 TopoDS_Shape LayeredWalls(
@@ -388,7 +438,7 @@ TopoDS_Shape LayeredWalls(
         if (walls.IsNull() || CountSolids(walls) != 1) {
             return walls;
         }
-        walls = UnifyFaces(walls, tracker);
+        walls = WithoutLooseLines(UnifyFaces(walls, tracker), tracker);
         return TopExp_Explorer(walls, TopAbs_SOLID).Current();
     } catch (const Standard_Failure&) {
         return {};
