@@ -20,9 +20,15 @@ public:
     /// `save` stores the changes in the vault and waits. Gives what went wrong, or nothing.
     using Store = std::function<QString(const Changes&, const std::string& comment)>;
     PdmPropertyDialog(PdmSession& session, const std::vector<Id>& files, Store save, QWidget* parent);
+    ~PdmPropertyDialog() override;
+
+    /// Closing also comes from Esc and from Android's back button, so it asks before texts get lost.
+    void reject() override;
 
 private:
     void AddFill();
+    void StartTyping(QTableWidgetItem& item);
+    [[nodiscard]] bool IsTyping() const;
     void Show(const std::vector<services::pdm::Workspace::PropertyFile>& files);
     int ColumnFor(const QString& property); // Adds it if it is new
     void AddCell(int row, int column);

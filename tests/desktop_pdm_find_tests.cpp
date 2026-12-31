@@ -129,6 +129,52 @@ TEST_F(DesktopPdmFindTest, PropertiesOfManyFilesAndSavedSearches) {
     EXPECT_EQ(tree->currentItem(), Line(QStringLiteral("Found Files")));
 }
 
+TEST_F(DesktopPdmFindTest, OneClickStartsTypingAndClosingAsks) {
+    Connect();
+    AddBoxFile(QStringLiteral("bolt.SPARK"), 5, 5, 40);
+    AddBoxFile(QStringLiteral("nut.SPARK"), 9, 9, 5);
+    Table()->selectAll();
+    Settle();
+    Next<QDialog>([this](QDialog& dialog) {
+        auto* files = dialog.findChild<QTableWidget*>(QStringLiteral("pdmPropertyFiles"));
+        ASSERT_TRUE(QTest::qWaitFor([&]() { return files->rowCount() == 2 && files->isEnabled(); }, 20000));
+        dialog.activateWindow();
+        ASSERT_TRUE(QTest::qWaitForWindowActive(&dialog));
+        const auto click = [&](int row, int column, Qt::KeyboardModifiers keys = Qt::NoModifier) {
+            const auto at = files->visualItemRect(files->item(row, column)).center();
+            QTest::mouseClick(files->viewport(), Qt::LeftButton, keys, at);
+        };
+        const auto cell = [&]() { return files->viewport()->findChild<QLineEdit*>(); };
+        auto* save = dialog.findChild<QPushButton*>(QStringLiteral("pdmPropertySave"));
+        click(0, 0);
+        EXPECT_EQ(cell(), nullptr) << "names of files are no properties";
+        click(0, 1);
+        ASSERT_NE(cell(), nullptr);
+        EXPECT_TRUE(save->isEnabled()) << "the open cell counts";
+        QTest::keyClicks(cell(), QStringLiteral("P-7"));
+        click(1, 1, Qt::ControlModifier); // Chooses both for Fill In
+        EXPECT_EQ(files->selectedItems().size(), 2);
+        EXPECT_EQ(files->item(0, 1)->text(), QStringLiteral("P-7"));
+
+        for (const auto button : {QMessageBox::Cancel, QMessageBox::Discard}) {
+            Next<QMessageBox>([button](QMessageBox& box) { box.button(button)->click(); });
+            dialog.close();
+            EXPECT_EQ(dialog.isVisible(), button == QMessageBox::Cancel);
+        }
+    });
+    Click("pdmEditPropertiesButton");
+    Settle();
+    EXPECT_EQ(File("bolt.SPARK").version, 1);
+
+    // Nothing typed, so nothing to ask
+    Next<QDialog>([](QDialog& dialog) {
+        dialog.close();
+        EXPECT_FALSE(dialog.isVisible());
+    });
+    Click("pdmEditPropertiesButton");
+    Settle();
+}
+
 TEST_F(DesktopPdmFindTest, SameShape) {
     Connect();
     AddBoxFile(QStringLiteral("block.SPARK"), 10, 20, 30);

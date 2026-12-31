@@ -3,12 +3,15 @@
 
 #include "spark3d/package/property_texts.hpp"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputMethod>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QSignalBlocker>
 #include <QTableWidget>
 
@@ -41,20 +44,21 @@ PdmPropertyDialog::PdmPropertyDialog(PdmSession& session, const std::vector<Id>&
     form_->addRow(about);
     AddFill();
     files_ = AddTable("pdmPropertyFiles", {tr("File")});
-    files_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed |
-                            QAbstractItemView::SelectedClicked);
+    files_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
     files_->setSelectionBehavior(QAbstractItemView::SelectItems);
     files_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     files_->setWordWrap(false);
     files_->setMinimumHeight(260);
     form_->addRow(files_);
+    connect(files_, &QTableWidget::itemClicked, this, [this](QTableWidgetItem* item) { StartTyping(*item); });
+    connect(qApp, &QApplication::focusChanged, this, [this]() { UpdateButtons(); }); // See IsTyping
     connect(files_, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item) { Edited(*item); });
     comment_ = new QLineEdit(this);
     comment_->setObjectName(QStringLiteral("pdmPropertyComment"));
     comment_->setText(tr("Changed properties"));
     form_->addRow(tr("Comment"), comment_);
     auto* row = new QHBoxLayout;
-    AddButton(*row, "pdmPropertySave", tr("Save"), [this]() { return !Changed().empty(); }, [this]() { SaveAll(); });
+    AddButton(*row, "pdmPropertySave", tr("Save"), [this]() { return IsTyping() || !Changed().empty(); }, [this]() { SaveAll(); });
     row->addStretch();
     form_->addRow(row);
     AddState("pdmPropertyState");
@@ -62,6 +66,10 @@ PdmPropertyDialog::PdmPropertyDialog(PdmSession& session, const std::vector<Id>&
     resize(1040, 600);
     Load<std::vector<Workspace::PropertyFile>>([files](PdmSession::Access& access) { return access.files->PropertiesIn(files); },
                                                [this](const auto& found) { Show(found); }, {});
+}
+
+PdmPropertyDialog::~PdmPropertyDialog() {
+    disconnect(qApp, nullptr, this, nullptr); // The focus also changes while the cells are deleted.
 }
 
 void PdmPropertyDialog::AddFill() {
@@ -155,6 +163,34 @@ void PdmPropertyDialog::Edited(QTableWidgetItem& item) {
     UpdateButtons();
 }
 
+/// A click with Ctrl or Shift, or one that ends a drag, chooses files for Fill In.
+void PdmPropertyDialog::StartTyping(QTableWidgetItem& item) {
+    constexpr auto kNeeded = Qt::ItemIsEditable | Qt::ItemIsEnabled;
+    if ((item.flags() & kNeeded) != kNeeded || files_->selectedItems().size() != 1 || QGuiApplication::keyboardModifiers() != Qt::NoModifier) {
+        return;
+    }
+    files_->editItem(&item);
+#ifdef Q_OS_ANDROID
+    QGuiApplication::inputMethod()->show(); // It comes by itself only for a tap into a field that is there already.
+#endif
+}
+
+/// Whether a cell is open. Its text counts only when it closes, so Save has to work before.
+bool PdmPropertyDialog::IsTyping() const {
+    const auto* field = qobject_cast<const QLineEdit*>(QApplication::focusWidget());
+    return field && files_ && files_->viewport()->isAncestorOf(field);
+}
+
+void PdmPropertyDialog::reject() {
+    files_->setCurrentItem(nullptr); // Ends typing
+    if (!Changed().empty() &&
+        QMessageBox::question(this, windowTitle(), tr("Close without saving what you typed?"), QMessageBox::Discard | QMessageBox::Cancel,
+                              QMessageBox::Cancel) != QMessageBox::Discard) {
+        return;
+    }
+    PdmListDialog::reject();
+}
+
 void PdmPropertyDialog::Fill() {
     const int column = ColumnFor(property_->currentText().trimmed());
     std::set<int> rows;
@@ -185,6 +221,10 @@ PdmPropertyDialog::Changes PdmPropertyDialog::Changed() const {
 
 void PdmPropertyDialog::SaveAll() {
     files_->setCurrentItem(nullptr); // Ends typing
+    if (Changed().empty()) {
+        Say(tr("Nothing has changed."), false);
+        return;
+    }
     if (const QString problem = store_(Changed(), comment_->text().trimmed().toStdString()); !problem.isEmpty()) {
         Say(problem, true); // What was typed stays.
         return;
