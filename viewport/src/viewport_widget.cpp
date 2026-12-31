@@ -371,10 +371,18 @@ std::string ViewportWidget::ColoredPartAt(const QPointF& at) {
 void ViewportWidget::SetGuides(const Guides& guides) {
     impl_->scene->SetGuides(guides);
     RefreshView();
+    emit GuidesShown(guides);
 }
 
 void ViewportWidget::SetPlaceClicks(bool on) {
     impl_->placeClicks = on;
+}
+
+bool ViewportWidget::ClickPlace(double x, double y) {
+    if (impl_->placeClicks) {
+        emit PlaceClicked(x, y);
+    }
+    return impl_->placeClicks;
 }
 
 std::optional<kernel::Vec3> ViewportWidget::SurfacePoint(double x, double y) {
@@ -537,8 +545,13 @@ void ViewportWidget::SizePicture() const {
     const double dpr = devicePixelRatioF();
     const int fbW = static_cast<int>(std::lround(width() * dpr));
     const int fbH = static_cast<int>(std::lround(height() * dpr));
-    if (impl_->renderWindow && (impl_->renderWindow->GetSize()[0] == 0 ||
-                                impl_->renderWindow->GetSize()[1] == 0)) {
+    if (!impl_->renderWindow) {
+        return;
+    }
+    const int* size = impl_->renderWindow->GetSize();
+    // While another view draws the model, as on Android, Qt does not tell the picture about a new size.
+    const bool isOld = !isVisible() && (size[0] != fbW || size[1] != fbH);
+    if (size[0] == 0 || size[1] == 0 || isOld) {
         impl_->renderWindow->SetSize(fbW, fbH);
     }
 }
@@ -1280,8 +1293,7 @@ void ViewportWidget::Drag(NavigationTool tool, const QPointF& to) {
 }
 
 void ViewportWidget::PickUnderPointer(const QPointF& at, bool add) {
-    if (impl_->placeClicks) {
-        emit PlaceClicked(at.x(), at.y());
+    if (ClickPlace(at.x(), at.y())) {
         return;
     }
     if (!add) {

@@ -49,7 +49,7 @@ BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&w
     setObjectName(QStringLiteral("buildingController"));
     BuildTab();
     BuildPanel();
-    drag_ = new BuildingDrag({[this]() { return workspace_.ribbon_->currentIndex() == index_ ? Building() : nullptr; }, [this]() { return selected_; },
+    drag_ = new BuildingDrag({[this]() { return workspace_.ribbon_->currentIndex() == index_ ? Building() : nullptr; }, [this]() { return ShownSelection(); },
                               [this]() { return workspace_.Unit(); }, [this](IfcDocument building, const QString& message) { Store(std::move(building), message); },
                               [this](const QString& text) { emit workspace_.StatusMessage(text); }},
                              this);
@@ -295,6 +295,14 @@ void BuildingController::ShowInView() {
     }
 }
 
+std::vector<std::string> BuildingController::ShownSelection() const {
+    std::vector<std::string> out;
+    std::copy_if(selected_.begin(), selected_.end(), std::back_inserter(out), [this](const auto& id) {
+        return parts_ && std::any_of(parts_->begin(), parts_->end(), [&](const auto& part) { return part->id == id; });
+    });
+    return out;
+}
+
 void BuildingController::SelectAll(std::vector<std::string> ids) {
     const auto* building = Building();
     if (ids.size() > 1 && building) { // A level is only selected alone.
@@ -457,11 +465,20 @@ void BuildingController::Run(const std::string& id) {
     }
 }
 
+bool BuildingController::Replace(IfcDocument building, const QString& message) {
+    hiddenLevels_.clear();
+    const bool isStored = Store(std::move(building), message);
+    if (isStored && workspace_.viewport_) {
+        Refresh();
+        workspace_.viewport_->FitAll();
+    }
+    return isStored;
+}
+
 void BuildingController::New() {
     IfcDocument building;
     if (Forms().AskNew(building, record_.Building().has_value())) {
-        hiddenLevels_.clear();
-        Store(std::move(building), tr("Started a building. Wall, Door or Window and the others add its parts."));
+        Replace(std::move(building), tr("Started a building. Wall, Door or Window and the others add its parts."));
     }
 }
 
@@ -491,8 +508,7 @@ void BuildingController::Open() {
         workspace_.Refuse(tr("%1 could not be opened: %2").arg(ShownFile(file), QString::fromStdString(read.error)));
         return;
     }
-    hiddenLevels_.clear();
-    if (Store(read.value, tr("Opened a building with %1 parts.").arg(read.value.Elements().size())) && !read.value.ImportNotes().empty()) {
+    if (Replace(read.value, tr("Opened a building with %1 parts.").arg(read.value.Elements().size())) && !read.value.ImportNotes().empty()) {
         QStringList notes;
         for (const auto& note : read.value.ImportNotes()) {
             notes << QString::fromStdString(note);

@@ -142,7 +142,7 @@ void BuildingCoordination::ShowLinks() {
         table->clear();
         for (const auto& link : all) {
             const auto& known = links_.Get(link.file);
-            const QString state = known.building ? QString::number(known.building->Elements().size()) : known.isReading ? tr("Reading…") : known.error;
+            const QString state = !links_.IsThere(link.file) ? tr("The file is not there") : known.building ? QString::number(known.building->Elements().size()) : known.isReading ? tr("Reading…") : known.error;
             auto* row = new QTreeWidgetItem(table, {FileNameOf(link), state});
             row->setToolTip(0, TextFrom(link.file));
             row->setToolTip(1, state);

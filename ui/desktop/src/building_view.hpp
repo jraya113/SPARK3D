@@ -25,7 +25,7 @@ class BuildingDrag final : public QObject {
 public:
     struct Host {
         std::function<const bim::IfcDocument*()> building; // Null when nothing can be dragged now
-        std::function<std::vector<std::string>()> selected;
+        std::function<std::vector<std::string>()> selected; // Only parts that are in the picture
         std::function<document::LengthUnit()> unit;
         std::function<void(bim::IfcDocument, const QString&)> store; // With what to tell the user
         std::function<void(const QString&)> tell;

@@ -42,6 +42,8 @@ public:
     void MoveStandIn(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
     /// See ModelScene::SetColoredParts.
     void SetColoredParts(const viewport::ColoredParts& parts);
+    /// See ModelScene::SetGuides.
+    void SetGuides(const viewport::Guides& guides);
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
     /// See ModelScene::SetOpenSketch.
@@ -110,6 +112,7 @@ private:
     std::vector<viewport::BodyShift> exploded_;
     std::optional<viewport::StandIn> standIn_;
     viewport::ColoredParts parts_;
+    viewport::Guides guides_;
     std::optional<document::FeaturePreview> preview_;
     std::optional<viewport::CameraState> camera_;
     double pickRadius_ = kFingerRadius;

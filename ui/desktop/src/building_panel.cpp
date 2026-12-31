@@ -45,7 +45,7 @@ BuildingPanel::BuildingPanel(QWidget* parent) : QWidget(parent) {
     remove_ = add("buildingDelete", tr("Delete"), "delete");
     bar->addStretch();
     layout->addLayout(bar);
-    empty_ = new QLabel(tr("No building yet. New Building starts one, and Open Building reads IFC and DXF files."), this);
+    empty_ = new QLabel(tr("No building yet. New Building starts one, and Open Building reads IFC files and floor plans."), this);
     empty_->setObjectName(QStringLiteral("buildingEmpty"));
     empty_->setWordWrap(true);
     layout->addWidget(empty_);

@@ -175,10 +175,12 @@ public:
         QObject::connect(material_, &QLineEdit::textChanged, &context, [this]() {
             layers_[At()].material = TextOf(material_);
             ShowAll(At());
+            emit panel_.ValueChanged(); // The one from the field came before the layer had the new value.
         });
         QObject::connect(thickness_, &ValueBox::valueChanged, &context, [this]() {
             layers_[At()].thickness = Meters(thickness_);
             ShowAll(At());
+            emit panel_.ValueChanged();
         });
     }
 

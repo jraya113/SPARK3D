@@ -106,6 +106,10 @@ private:
     void Read();
     void Draw();
     void ShowInView();
+    /// Without the parts of hidden levels, trades and phases
+    [[nodiscard]] std::vector<std::string> ShownSelection() const;
+    /// Puts another building into the document and shows the whole of it.
+    bool Replace(bim::IfcDocument building, const QString& message);
     void ConnectView();
     void ClickedInView(const std::string& id, bool add);
     void DraggedWindow(const std::vector<std::string>& ids, bool add);

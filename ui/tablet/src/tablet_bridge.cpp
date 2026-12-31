@@ -22,6 +22,7 @@
 #include <QApplication>
 #include <QColor>
 #include <QGuiApplication>
+#include <QInputMethod>
 #include <QLocale>
 #include <QPainter>
 #include <QRegion>
@@ -1796,6 +1797,11 @@ void TabletBridge::PickAt(double x, double y, bool twice) {
     using viewport::SelectionFilter;
     SelectionFilter filter = SelectionFilter::FacesAndEdges;
     if (PanelOpen()) {
+        // Of two quick taps at one place, the second one ends a line, as with the mouse.
+        if (viewport_ && viewport_->ClickPlace(x, y)) {
+            QGuiApplication::inputMethod()->hide(); // The first field of the panel has the keyboard.
+            return;
+        }
         filter = viewport_ ? viewport_->CurrentSelectionFilter() : filter;
     } else {
         ShowPendingValue();

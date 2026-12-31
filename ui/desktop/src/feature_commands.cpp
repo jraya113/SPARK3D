@@ -1,3 +1,4 @@
+#include "building_controller.hpp"
 #include "feature_form.hpp"
 #include "numbered_name.hpp"
 #include "parameter_units.hpp"
@@ -611,6 +612,10 @@ void DesktopWorkspace::OnRib() {
 }
 
 void DesktopWorkspace::OnDeleteFaceHeal() {
+    if (auto* building = BuildingController::Of(*this); selection_.kind == viewport::SelectionKind::None && building && !building->SelectedPart().empty()) {
+        building->Run("bim.delete"); // The Delete key is for what is selected.
+        return;
+    }
     if (selection_.kind != viewport::SelectionKind::Face) {
         CreateFeature(FeatureType::DeleteFaces, "Delete Face");
         return;
