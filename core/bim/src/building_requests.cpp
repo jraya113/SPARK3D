@@ -324,17 +324,18 @@ std::string DescribeBuilding(const IfcDocument& building, const std::string& fin
         if (!part.hostGlobalId.empty()) {
             each["in"] = part.hostGlobalId;
         }
-        if (part.form && !part.form->line.empty()) {
-            each["from"] = corner(part.form->line.front());
-            each["to"] = corner(part.form->line.back());
-            each["thickness"] = part.form->width * kMm;
-            if (part.form->line.size() > 2) {
-                for (const auto& p : part.form->line) {
+        const auto form = SimpleFormOf(part);
+        if (form && !form->line.empty()) {
+            each["from"] = corner(form->line.front());
+            each["to"] = corner(form->line.back());
+            each["thickness"] = form->width * kMm;
+            if (form->line.size() > 2) {
+                for (const auto& p : form->line) {
                     each["points"].push_back(corner(p));
                 }
             }
-        } else if (part.form) {
-            for (const auto& loop : part.form->outline) {
+        } else if (form) {
+            for (const auto& loop : form->outline) {
                 json points = json::array();
                 for (const auto& p : loop) {
                     points.push_back(json::array({p.x * kMm, p.y * kMm}));
@@ -342,8 +343,8 @@ std::string DescribeBuilding(const IfcDocument& building, const std::string& fin
                 (each.contains("outline") ? each["holes"].emplace_back() : each["outline"]) = std::move(points);
             }
         }
-        if (part.form && !part.form->slopes.empty()) {
-            each["slopes"] = part.form->slopes;
+        if (form && !form->slopes.empty()) {
+            each["slopes"] = form->slopes;
         }
         parts.push_back(std::move(each));
     }

@@ -92,4 +92,7 @@ struct BuildingPicture {
 
 [[nodiscard]] BuildingPicture PictureOf(const IfcDocument& building, const ViewOfBuilding& view);
 
+/// How far the names of the levels go beyond the right side of an elevation or a section at 1 to `scale`, in mm on the paper
+[[nodiscard]] double LevelNamesReach(const IfcDocument& building, double scale, bool imperial);
+
 } // namespace spark3d::bim

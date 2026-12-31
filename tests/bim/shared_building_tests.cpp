@@ -90,10 +90,14 @@ TEST(SharedBuilding, ConflictsAreDecided) {
     EXPECT_EQ(merged.building.FindElement("SLAB_1")->materialName, "Timber");
     EXPECT_FALSE(merged.building.FindElement("WALL_IN"));
     EXPECT_FALSE(merged.building.FindElement("DOOR_BEN")); // No door without its wall
+    EXPECT_EQ(merged.received, 0) << "nothing of theirs was taken";
+    EXPECT_EQ(merged.sent, 4) << "the slab, and the wall without its two doors";
     const auto other = MergeBuildings(base, mine, theirs, {"SLAB_1", "WALL_IN"});
     EXPECT_EQ(other.building.FindElement("SLAB_1")->materialName, "Steel");
     EXPECT_TRUE(other.building.FindElement("WALL_IN"));
     EXPECT_TRUE(other.building.FindElement("DOOR_BEN"));
+    EXPECT_EQ(other.sent, 1) << "only the door that they did not touch stays deleted";
+    EXPECT_EQ(other.received, 3);
 }
 
 TEST(SharedBuilding, AMovedWallNamesBothPlaces) {

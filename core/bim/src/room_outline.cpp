@@ -90,6 +90,14 @@ struct WallNet::Impl {
     std::vector<std::vector<int>> next; // From each point, counterclockwise
     std::vector<int> group;             // Points that hang together have the same one
 
+    void AddPlan(std::vector<Loop> plan) {
+        for (auto& loop : plan) {
+            if (loop.size() >= 3) {
+                walls.push_back(std::move(loop));
+            }
+        }
+    }
+
     void Build() {
         std::vector<Line> lines;
         for (const auto& loop : walls) {
@@ -284,6 +292,18 @@ struct WallNet::Impl {
         return std::nullopt;
     }
 
+    /// Clockwise around the group whose lowest point this is
+    [[nodiscard]] Loop EdgeFrom(int lowest) const {
+        // Below the lowest point is free space. The last line counterclockwise has it on its left.
+        return LoopOf(Trace(lowest, next[static_cast<std::size_t>(lowest)].back()));
+    }
+
+    [[nodiscard]] bool IsLower(std::size_t point, int than) const {
+        const Point2& a = points[point];
+        const Point2& b = points[static_cast<std::size_t>(than)];
+        return a.y < b.y || (a.y == b.y && a.x < b.x);
+    }
+
     /// The outer edges of everything that stands free in the space
     [[nodiscard]] std::vector<Loop> Islands(const Loop& edge, int own) const {
         std::map<int, int> lowest; // The lowest point of each group inside
@@ -292,15 +312,13 @@ struct WallNet::Impl {
                 continue;
             }
             const auto [found, isNew] = lowest.emplace(group[i], static_cast<int>(i));
-            const Point2& before = points[static_cast<std::size_t>(found->second)];
-            if (!isNew && (points[i].y < before.y || (points[i].y == before.y && points[i].x < before.x))) {
+            if (!isNew && IsLower(i, found->second)) {
                 found->second = static_cast<int>(i);
             }
         }
         std::vector<Loop> out;
         for (const auto& [name, start] : lowest) {
-            // Below the lowest point is free space. The last line counterclockwise has it on its left.
-            Loop loop = LoopOf(Trace(start, next[static_cast<std::size_t>(start)].back()));
+            Loop loop = EdgeFrom(start);
             if (loop.size() >= 3 && AreaOf(loop) < -1e-4) {
                 out.push_back(std::move(loop));
             }
@@ -315,11 +333,14 @@ struct WallNet::Impl {
 
 WallNet::WallNet(const std::vector<IfcElement>& elements, double height) : impl_(std::make_unique<Impl>()) {
     for (const auto& each : elements) {
-        for (auto& loop : PlanOf(each, height)) {
-            if (loop.size() >= 3) {
-                impl_->walls.push_back(std::move(loop));
-            }
-        }
+        impl_->AddPlan(PlanOf(each, height));
+    }
+    impl_->Build();
+}
+
+WallNet::WallNet(const std::vector<IfcElement>& elements) : impl_(std::make_unique<Impl>()) {
+    for (const auto& each : elements) {
+        impl_->AddPlan(PlanOf(each, each.bounds.Center().z));
     }
     impl_->Build();
 }
@@ -327,6 +348,28 @@ WallNet::WallNet(const std::vector<IfcElement>& elements, double height) : impl_
 WallNet::~WallNet() = default;
 WallNet::WallNet(WallNet&&) noexcept = default;
 WallNet& WallNet::operator=(WallNet&&) noexcept = default;
+
+Loop WallNet::OuterEdge() const {
+    std::map<int, int> lowest; // The lowest point of each group
+    for (std::size_t i = 0; i < impl_->points.size(); ++i) {
+        if (impl_->next[i].empty()) {
+            continue;
+        }
+        const auto [found, isNew] = lowest.emplace(impl_->group[i], static_cast<int>(i));
+        if (!isNew && impl_->IsLower(i, found->second)) {
+            found->second = static_cast<int>(i);
+        }
+    }
+    Loop best;
+    for (const auto& [name, start] : lowest) {
+        Loop loop = impl_->EdgeFrom(start);
+        if (loop.size() >= 3 && (best.empty() || AreaOf(loop) < AreaOf(best))) {
+            best = std::move(loop);
+        }
+    }
+    std::reverse(best.begin(), best.end());
+    return best;
+}
 
 Result<Outline> WallNet::Around(const Point2& at, double z) const {
     using Answer = Result<Outline>;
