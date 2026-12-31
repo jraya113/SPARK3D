@@ -612,7 +612,7 @@ void DesktopWorkspace::OnRib() {
 }
 
 void DesktopWorkspace::OnDeleteFaceHeal() {
-    if (auto* building = BuildingController::Of(*this); selection_.kind == viewport::SelectionKind::None && building && !building->SelectedPart().empty()) {
+    if (auto* building = BuildingController::Of(*this); selection_.kind == viewport::SelectionKind::None && building && (building->IsTabOpen() || !building->SelectedPart().empty())) {
         building->Run("bim.delete"); // The Delete key is for what is selected.
         return;
     }

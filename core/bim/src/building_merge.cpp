@@ -3,6 +3,7 @@
 
 #include "spark3d/bim/part_details.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/bim/plain_text.hpp"
 #include "spark3d/bim/site_parts.hpp"
 
 #include <algorithm>
@@ -57,6 +58,22 @@ bool IsSamePlace(const IfcElement& a, const IfcElement& b) {
         return true; // Made from its properties
     }
     return IsNear(a.bounds.min, b.bounds.min) && IsNear(a.bounds.max, b.bounds.max) && IsSameShape(a.shape, b.shape);
+}
+
+/// The size and the place in meters, as far as they differ from those of the other copy
+std::string PlaceText(const IfcElement& part, const IfcElement& other) {
+    const auto text = [](double value) { return NumberText(std::round(value * 1000.0) / 1000.0); };
+    const auto sizeOf = [](const Aabb3& box) { return Vec3{box.SizeX(), box.SizeY(), box.SizeZ()}; };
+    const Vec3 size = sizeOf(part.bounds);
+    const Vec3& at = part.bounds.min;
+    std::string out;
+    if (!IsNear(size, sizeOf(other.bounds))) {
+        out = text(size.x) + " x " + text(size.y) + " x " + text(size.z) + " m";
+    }
+    if (!IsNear(at, other.bounds.min)) {
+        out += (out.empty() ? "at " : ", at ") + text(at.x) + " / " + text(at.y) + " / " + text(at.z) + " m";
+    }
+    return out.empty() ? kChanged : out;
 }
 
 std::set<std::string> SystemsOf(const IfcElement& part) {
@@ -128,7 +145,7 @@ private:
         if (IsSamePlace(base_, mine_) || IsSamePlace(mine_, theirs_)) {
             return;
         }
-        if (IsSamePlace(base_, theirs_) || Chooses("place or size", kChanged, kChanged)) {
+        if (IsSamePlace(base_, theirs_) || Chooses("place or size", PlaceText(mine_, theirs_), PlaceText(theirs_, mine_))) {
             out_.bounds = mine_.bounds;
             out_.shape = mine_.shape;
             out_.form = mine_.form;

@@ -164,6 +164,24 @@ TEST(BuildingViews, LevelNamesDoNotOverlapAtASmallScale) {
     }
 }
 
+TEST(BuildingViews, LongLevelNamesBeginBehindTheTriangle) {
+    auto house = SampleHouse();
+    house.AddLevel({"LONG", "Level 3 (Roof and Terrace)", 9.0});
+    auto view = Upright(Kind::Section, 180.0, {2.0, 0.0, 0.0});
+    view.scale = 500.0;
+    const auto picture = PictureOf(house, view);
+    double wide = 0.0;
+    double middle = 0.0;
+    for (const auto& text : picture.texts) {
+        if (text.part == kLevelPart) {
+            wide = std::max(wide, 1.5 * static_cast<double>(text.lines.front().size()));
+            middle = text.at.x;
+        }
+    }
+    EXPECT_GT(wide, 40.0);
+    EXPECT_GT((middle - picture.high.x) * 1000.0 / 500.0 - wide * 0.5, 10.0) << "mm on the paper";
+}
+
 TEST(BuildingViews, HoldsFollowAMovedWall) {
     auto house = SampleHouse();
     const auto before = PictureOf(house, Plan());

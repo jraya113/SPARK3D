@@ -96,6 +96,23 @@ TEST(SharedBuilding, ConflictsAreDecided) {
     EXPECT_TRUE(other.building.FindElement("DOOR_BEN"));
 }
 
+TEST(SharedBuilding, AMovedWallNamesBothPlaces) {
+    const auto base = Saved(SampleHouse());
+    auto mine = base;
+    auto theirs = base;
+    ASSERT_TRUE(MoveParts(mine, {"WALL_IN"}, {0.5, 0.0, 0.0}));
+    ASSERT_TRUE(MoveParts(theirs, {"WALL_IN"}, {1.25, 0.0, 0.0}));
+    UpdateShapes(mine);
+    UpdateShapes(theirs);
+    const auto merged = MergeBuildings(base, mine, theirs);
+    const auto wall = std::find_if(merged.conflicts.begin(), merged.conflicts.end(), [](const auto& each) { return each.id == "WALL_IN"; });
+    ASSERT_NE(wall, merged.conflicts.end());
+    EXPECT_EQ(wall->what, "place or size");
+    EXPECT_EQ(wall->mine.find("at "), 0U) << wall->mine; // Its size is the same
+    EXPECT_EQ(wall->theirs.find("at "), 0U) << wall->theirs;
+    EXPECT_NE(wall->mine, wall->theirs);
+}
+
 TEST(SharedBuilding, WhatPartsNeedStays) {
     const auto base = Saved(SampleHouse());
     auto mine = base;

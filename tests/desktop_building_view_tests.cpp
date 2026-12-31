@@ -8,6 +8,8 @@
 
 #include <QAction>
 #include <QMouseEvent>
+#include <QLabel>
+#include <QTabWidget>
 #include <QTreeWidget>
 
 #include <vtkRenderWindow.h>
@@ -273,6 +275,13 @@ TEST_F(BuildingViewTest, TheDeleteKeyTakesTheSelectedPart) {
     QCoreApplication::processEvents();
     EXPECT_EQ(refusal, "");
     EXPECT_EQ(Building().Elements().size(), 3U);
+    // With nothing selected it asks for a part of the building and not for a body.
+    workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"))->setCurrentIndex(Controller().Index());
+    Controller().Select({});
+    workspace.findChild<QAction*>(QStringLiteral("model.delete_heal"))->trigger();
+    QCoreApplication::processEvents();
+    const auto told = workspace.findChild<QLabel*>(QStringLiteral("errorLabel"))->text();
+    EXPECT_TRUE(told.contains(QStringLiteral("part of the building"))) << told.toStdString();
 }
 
 TEST_F(BuildingViewTest, AHiddenWallHasNoGrips) {

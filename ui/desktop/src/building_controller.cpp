@@ -50,7 +50,7 @@ BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&w
     setObjectName(QStringLiteral("buildingController"));
     BuildTab();
     BuildPanel();
-    drag_ = new BuildingDrag({[this]() { return workspace_.ribbon_->currentIndex() == index_ ? Building() : nullptr; }, [this]() { return ShownSelection(); },
+    drag_ = new BuildingDrag({[this]() { return IsTabOpen() ? Building() : nullptr; }, [this]() { return ShownSelection(); },
                               [this]() { return workspace_.Unit(); }, [this](IfcDocument building, const QString& message) { Store(std::move(building), message); },
                               [this](const QString& text) { emit workspace_.StatusMessage(text); }},
                              this);
@@ -85,6 +85,10 @@ BuildingController::~BuildingController() = default;
 
 BuildingController* BuildingController::Of(const DesktopWorkspace& workspace) {
     return workspace.findChild<BuildingController*>(QStringLiteral("buildingController"), Qt::FindDirectChildrenOnly);
+}
+
+bool BuildingController::IsTabOpen() const {
+    return workspace_.ribbon_->currentIndex() == index_;
 }
 
 bool BuildingController::IsPlanShown() const {

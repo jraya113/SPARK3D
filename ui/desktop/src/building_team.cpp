@@ -176,7 +176,8 @@ BuildingTeam::Outcome BuildingTeam::Synchronize(const Edit& edit) {
         }
         bim::SetSharedPlace(merged.building, bim::SharedPlace{place->vault, place->file, version, vault.UserName()});
         const bool isAny = merged.received + merged.sent > 0;
-        const QString message = isAny ? tr("%1 changes came from the others, and %2 went to them.").arg(merged.received).arg(merged.sent)
+        const QString came = merged.received == 1 ? tr("1 change came from the others, and %2 went to them.") : tr("%1 changes came from the others, and %2 went to them.").arg(merged.received);
+        const QString message = isAny ? came.arg(merged.sent)
                                       : isEdited ? tr("The others can see this now.") : tr("Everything is up to date.");
         if (!isAny && !isEdited && version == place->version && vault.UserName() == place->person) {
             return {message, refusal};
@@ -208,6 +209,7 @@ bool BuildingTeam::Decide(const std::vector<bim::MergeConflict>& conflicts, std:
         auto*& part = parts[each.id];
         if (!part) {
             part = new QTreeWidgetItem(table, {TextFrom(each.name)});
+            part->setFirstColumnSpanned(true); // The whole name
             part->setCheckState(0, Qt::Unchecked);
             part->setData(0, kId, TextFrom(each.id));
         }
