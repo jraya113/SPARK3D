@@ -12,6 +12,8 @@ protected:
     void AddBoxFile(const QString& name, double x, double y, double z) {
         Run("file.new");
         AddBox(x, y, z);
+        // The space at the end is no change that Edit Properties would save.
+        ASSERT_TRUE(session.SetRecord("project", R"({"own":[{"name":"Shelf","value":"A1 "}]})").ok);
         NextNewFile(name, QStringLiteral("First"), false);
         Click("pdmAddDocumentButton");
         Settle();

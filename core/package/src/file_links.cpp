@@ -3,6 +3,7 @@
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/json_texts.hpp"
+#include "spark3d/package/package.hpp"
 #include "spark3d/package/revisions.hpp"
 
 #include <nlohmann/json.hpp>
@@ -89,7 +90,11 @@ void ForLinks(Kind kind, json& document, const Each& each) {
         each(*render, "photo");
         return;
     }
-    json unfolded = json::parse(render->get_ref<const std::string&>(), nullptr, false); // Older files have it as a text.
+    const auto& text = render->get_ref<const std::string&>(); // Older files have it as a text.
+    json unfolded = IsTooDeep(text) ? json() : json::parse(text, nullptr, false);
+    if (!unfolded.is_object()) {
+        return;
+    }
     const json before = unfolded;
     each(unfolded, "photo");
     if (unfolded != before) {

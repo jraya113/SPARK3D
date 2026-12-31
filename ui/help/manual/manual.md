@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.13. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.14. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -87,21 +87,17 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.13, after v0.8.0-review.12:
+These came with v0.8.0-review.14, after v0.8.0-review.13:
 
-- **Update all devices together:** older versions can't open files that this version saves. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs this version too.
-- **One file:** an assembly, its parts, drawings and presentations can be [in one file](#fileContentsAction), and every part has [its own revision](#file-revisions).
-- **New tabs:** [CAM](#cam) makes programs for mills, routers, lasers and plasma tables. [Building](#building) plans buildings. [Addons](#addons) adds commands from other people.
-- **Modeling:** [Press Pull](#pressPullButton), [parts for 3D printing](#printing-features), threads in the 3D view, and a larger [Content Center](#fastenerButton) with materials and your own parts.
-- **Sketches:** [Fix Conflict](#sketch.fix_conflict) and [Check Profile](#sketch.check_profile) find what is wrong, and the first size scales the sketch.
-- **Units:** when you change the [document's unit](#unitsButton), the numbers change everywhere and the model keeps its size.
-- **Finding commands:** the [Workspace](#workspaceButton) button fits the ribbon to your work, and the [command search](#commandSearch) knows other words for a command.
-- **Assemblies:** [Local Update](#localUpdateButton) shows which parts changed, and [Assembly Manual](#assemblyManualButton) makes a PDF with a picture for each step.
-- **Spark Vault, before called PDM:** [Parts List](#pdmPartsListButton), [Where Used](#pdmWhereUsedButton), [Part Versions](#pdmPartVersionsButton), [Change Orders](#pdmOrdersButton), [Branches](#pdmBranchesButton) and [Storage](#pdmStorageButton).
-- **AI programs:** you see and stop what a program does through [AI Assistant](#assistantButton), and choose the folders that it may write into.
-- **Android:** saving into the Downloads folder works, and several crashes are corrected.
+- **Update all devices together:** older versions can't read everything that this version saves, and don't find parts that were renamed in a vault. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs this version too.
+- **Spark Vault:** it is also [a program of its own](#spark-vault-app), which opens files in SPARK3D or Instructor.
+- **Working with a vault:** part numbers from the vault, pictures in the lists, and [files for production](#pdmProductionButton) that are made at a release. [Find](#pdmFindButton) looks by properties and keeps your searches.
+- **Drawing buildings:** [draw in the view](#building-drawing), with [types](#buildingTypesButton) and layers, sloped roofs and stairs. [Building Drawing](#buildingDrawingButton) makes plans, elevations and sections.
+- **Planning buildings:** [structure](#building-structure), [ducts, pipes and electricity](#building-services), the [site](#building-site), and work by several people in one building.
+- **Pictures of buildings:** the Render tab shows [materials, rooms and the sun](#building-pictures) of any place and time.
+- **STEP files:** more kinds of [tolerances](#annotations-step) are read.
 
-New in the version before: sketch sizes that [follow another one](#sketch.dimension), and command panels as [a window of their own](#panel).
+New in the version before: [one file](#one-file) for an assembly with its parts and drawings, and the tabs [CAM](#cam), [Building](#building) and [Addons](#addons).
 
 ## The window {#window}
 

@@ -137,7 +137,7 @@ void PdmPropertyDialog::AddCell(int row, int column) {
     const auto& [file, problem, texts] = found_.at(static_cast<std::size_t>(row));
     const auto text = texts.find(files_->horizontalHeaderItem(column)->text().toStdString());
     auto* cell = new QTableWidgetItem(text == texts.end() ? QString() : Q(text->second));
-    cell->setData(kBeforeRole, cell->text());
+    cell->setData(kBeforeRole, cell->text().trimmed()); // Spaces at the ends alone are no change by the user.
     if (!problem.empty()) {
         cell->setFlags(Qt::ItemIsSelectable);
     }
