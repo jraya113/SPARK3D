@@ -48,6 +48,7 @@ the rules of its own `format` (`kRules` in `vault.hpp`).
 | 6 | `change-settings` sets how part numbers look and which files a release makes, and `take-numbers` gives part numbers. A release waits for its PDF, DXF and STEP files, which `store-release-files` names. `commit` can hold a small picture of each file |
 | 7 | Comments on versions: `add-note` and `finish-note`. `change-settings` can also set rules for reviews. An entry has this format only when it is about one of these, so a vault without them stays readable for older versions |
 | 8 | Records of part numbers and changed lists for the workshop: `store-items`, `remove-items` and `change-list`. Again only entries with these commands have this format |
+| 9 | Archived folders and states with names of the vault: `set-archived` and `set-stage`. `change-settings` can hold these states and more patterns for part numbers, and `take-numbers` the `pattern` to use. Again only entries with one of these have this format |
 
 A device with an older version of SPARK3D stops at the first entry of a format that it does not know, and asks for an update.
 

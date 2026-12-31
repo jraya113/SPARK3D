@@ -68,5 +68,7 @@ struct VaultSettings {
 
     bool operator==(const VaultSettings&) const = default;
 };
+/// Why a vault cannot have these settings, or nothing.
+[[nodiscard]] std::optional<std::string> SettingsProblem(const VaultSettings& settings);
 
 } // namespace spark3d::services::pdm

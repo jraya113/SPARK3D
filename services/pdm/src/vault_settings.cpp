@@ -13,7 +13,6 @@ namespace {
 
 constexpr const char* kSettings = "settings"; // In the table meta
 constexpr int kMostNumbers = 10000;           // At once
-constexpr std::size_t kMostRules = 50;
 
 /// The patterns for some files and the states with own names
 std::string More(const VaultSettings& settings) {
@@ -40,46 +39,6 @@ std::string Described(const VaultSettings& settings) {
     }
     return text + ". Files at a release: " + (kinds.empty() ? "none" : kinds) + (settings.reviews.secondPerson ? ". A second person approves" : "") +
            (settings.reviews.notesDone ? ". Comments are done before a release" : "") + More(settings);
-}
-
-/// Refuses numbers that nobody can count on.
-void CheckNumbers(const NumberScheme& numbers) {
-    if (const auto problem = PatternProblem(numbers.pattern)) {
-        throw VaultError(*problem);
-    }
-    if (numbers.next < 1 || numbers.next > 999'999'999'999) {
-        throw VaultError("The next number has to be 1 or more.");
-    }
-}
-
-void CheckRules(const VaultSettings& settings) {
-    if (settings.numberRules.size() > kMostRules || settings.stages.size() > kMostRules) {
-        throw VaultError("These are too many patterns or states.");
-    }
-    std::set<std::string> patterns{settings.numbers.pattern};
-    for (const auto& rule : settings.numberRules) {
-        CheckNumbers(rule.numbers);
-        if (rule.numbers.pattern.empty() || !patterns.insert(rule.numbers.pattern).second) {
-            throw VaultError("Each pattern for part numbers has to be a different one.");
-        }
-        if (!rule.type.empty() && rule.type != kPartType && rule.type != kAssemblyType) {
-            throw VaultError("There is no such type of a file.");
-        }
-    }
-    std::set<std::string> names;
-    for (const State state : {State::InWork, State::InReview, State::Released, State::Obsolete}) {
-        names.insert(KeyOf(NameOf(state)));
-    }
-    for (const auto& stage : settings.stages) {
-        const bool isClean = !stage.name.empty() && stage.name.size() <= 60 && stage.name.front() != ' ' && stage.name.back() != ' ' &&
-                             std::ranges::none_of(stage.name, [](unsigned char c) { return c < 0x20 || c == 0x7F; });
-        if (!isClean || !names.insert(KeyOf(stage.name)).second) {
-            throw VaultError("Each state needs a short name of its own.");
-        }
-        if (stage.state < State::InWork || stage.state > State::Obsolete || stage.role < Role::Editor || stage.role > Role::Administrator) {
-            throw VaultError("There is no such state or role.");
-        }
-    }
 }
 
 /// The one with this pattern
@@ -121,8 +80,9 @@ VaultSettings Vault::Settings() const {
 
 void Vault::ChangeSettings(const User& by, const VaultSettings& settings) {
     Need(by, Role::Administrator);
-    CheckNumbers(settings.numbers);
-    CheckRules(settings);
+    if (const auto problem = SettingsProblem(settings)) {
+        throw VaultError(*problem);
+    }
     if (settings == Settings()) {
         return;
     }

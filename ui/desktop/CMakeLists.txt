@@ -117,6 +117,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_property_edit.hpp
         src/pdm_release_files.cpp
         src/pdm_release_files.hpp
+        src/pdm_rules.cpp
+        src/pdm_rules.hpp
         src/pdm_search.cpp
         src/pdm_search.hpp
         src/pdm_session.cpp

@@ -43,7 +43,8 @@ enum class PdmCommand {
     Branches, CopyDesign,
     Find, SameShape, EditProperties,
     Comments, Waiting,
-    Items, ManufacturingList
+    Items, ManufacturingList,
+    FolderRights, Archive, OwnState
 };
 
 /// What the page needs from the window around it.
@@ -164,6 +165,8 @@ private:
     void Disconnect(const QString& reason);
     void ShowServerInfo();
     void ShowSettings();
+    void ArchiveFolder();
+    void SetOwnState();
 
     // Lists
     void Reload();
@@ -179,7 +182,11 @@ private:
     // Commands
     [[nodiscard]] std::vector<const Row*> Selected() const;
     [[nodiscard]] std::vector<Id> SelectedIds() const;
-    [[nodiscard]] bool MayEdit() const { return connected_ && me_.role >= services::pdm::Role::Editor; }
+    /// What the user may do with all selected files, or in the folder that is shown.
+    [[nodiscard]] services::pdm::Role RoleHere() const;
+    [[nodiscard]] bool MayEdit() const { return connected_ && RoleHere() >= services::pdm::Role::Editor; }
+    /// Whether the user may change files in some folder.
+    [[nodiscard]] bool MayEditSome() const { return connected_ && folders_.HighestRole() >= services::pdm::Role::Editor; }
     /// The open files that have unsaved changes, without those at these places in the vault.
     [[nodiscard]] std::set<std::filesystem::path> OpenChanges(const std::set<QString>& except = {}) const;
     [[nodiscard]] QString HerePath(const std::string& vaultPath) const { return root_ + QLatin1Char('/') + QString::fromStdString(vaultPath); }

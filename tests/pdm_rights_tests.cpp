@@ -315,10 +315,10 @@ class SharedRulesTest : public SharedVaultTest {};
 
 TEST_F(SharedRulesTest, FilesGetTheNumbersOfTheirKindAndFolder) {
     auto office = Open("Office");
-    const Id folder = office.client->AddFolder(0, "Motors");
+    const Id motors = office.client->AddFolder(0, "Motors");
     auto settings = office.client->Settings();
     settings.numbers = {"P-##", 1};
-    settings.numberRules = {{{"M-##", 1}, {}, folder}, {{"A-##", 1}, kAssemblyType, 0}};
+    settings.numberRules = {{{"M-##", 1}, {}, motors}, {{"A-##", 1}, kAssemblyType, 0}};
     office.client->ChangeSettings(settings);
     const fs::path own = Home("own");
     SaveModel(own / "screw.SPARK", Model(1));
@@ -333,15 +333,15 @@ TEST_F(SharedRulesTest, FilesGetTheNumbersOfTheirKindAndFolder) {
 
 TEST_F(SharedRulesTest, AnArchivedFolderIsClosedOnEveryDevice) {
     auto office = Open("Office");
-    const Id folder = office.client->AddFolder(0, "Old");
-    office.client->SetArchived(folder, true);
+    const Id motors = office.client->AddFolder(0, "Old");
+    office.client->SetArchived(motors, true);
     auto laptop = Open("Laptop");
     ASSERT_EQ(laptop.client->Archive().size(), 1U);
-    EXPECT_NE(ErrorOf([&] { static_cast<void>(laptop.client->AddFolder(folder, "New")); }), "");
-    EXPECT_NE(ErrorOf([&] { laptop.client->RenameFolder(folder, "Older"); }), "");
-    EXPECT_NE(ErrorOf([&] { laptop.client->DeleteFolder(folder); }), "");
-    laptop.client->SetArchived(folder, false);
-    static_cast<void>(laptop.client->AddFolder(folder, "New"));
+    EXPECT_NE(ErrorOf([&] { static_cast<void>(laptop.client->AddFolder(motors, "New")); }), "");
+    EXPECT_NE(ErrorOf([&] { laptop.client->RenameFolder(motors, "Older"); }), "");
+    EXPECT_NE(ErrorOf([&] { laptop.client->DeleteFolder(motors); }), "");
+    laptop.client->SetArchived(motors, false);
+    static_cast<void>(laptop.client->AddFolder(motors, "New"));
 }
 
 } // namespace

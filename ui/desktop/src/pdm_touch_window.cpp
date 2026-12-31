@@ -150,6 +150,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmReleaseButton", tr("Release"), C::Release);
     item("pdmNewRevisionButton", tr("New Revision"), C::NewRevision);
     item("pdmObsoleteButton", tr("Make Obsolete"), C::Obsolete);
+    item("pdmOwnStateButton", tr("Own State"), C::OwnState);
     item("pdmOrdersButton", tr("Change Orders"), C::Orders);
     item("pdmCommentsButton", tr("Comments"), C::Comments);
     item("pdmWaitingButton", tr("Waiting for You"), C::Waiting);
@@ -170,6 +171,8 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmServerInfoButton", tr("Server Info"), C::ServerInfo);
     item("pdmStorageButton", tr("Storage"), C::Storage);
     item("pdmVaultSettingsButton", tr("Vault Settings"), C::VaultSettings);
+    item("pdmFolderRightsButton", tr("Folder Rights"), C::FolderRights);
+    item("pdmArchiveButton", tr("Archive"), C::Archive);
     item("pdmRefreshButton", tr("Refresh"), C::Refresh);
     more->setMenu(menu);
     more_ = menu;

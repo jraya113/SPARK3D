@@ -22,21 +22,32 @@ public:
     /// Lines of the tree that are no folders, and where a line keeps its number.
     static constexpr Id kCheckedOut = -1;
     static constexpr Id kDeleted = -2;
+    static constexpr Id kArchive = -3;
     static constexpr int kIdRole = Qt::UserRole + 1;
 
-    void Set(std::vector<services::pdm::FolderInfo> folders) { folders_ = std::move(folders); }
+    /// `role` is that of the user in the whole vault.
+    void Set(std::vector<services::pdm::FolderInfo> folders, services::pdm::Role role);
     void Clear() { folders_.clear(); }
     [[nodiscard]] bool Has(Id folder) const { return folder == 0 || Find(folder) != nullptr; }
     [[nodiscard]] QString Path(Id folder) const;
-    /// All folders with their paths, by name.
+    /// What the user may do there. In an archived folder, everyone may only look.
+    [[nodiscard]] services::pdm::Role RoleIn(Id folder) const;
+    /// The highest one anywhere
+    [[nodiscard]] services::pdm::Role HighestRole() const;
+    /// The archived folder that this one is, or is in. 0 for none.
+    [[nodiscard]] Id ArchivedWith(Id folder) const;
+    [[nodiscard]] bool MayArchive(Id folder) const { return folder != 0 && SetRole(folder) >= services::pdm::Role::Approver; }
+    /// All folders that are not archived with their paths, by name.
     [[nodiscard]] std::vector<std::pair<Id, QString>> Choices() const;
     /// Writes the tree again. `more` are lines below the others, and `current` is the chosen line, or nothing for none.
     void Fill(QTreeWidget& tree, const QString& vault, const std::vector<std::pair<Id, QString>>& more, const Id* current) const;
 
 private:
+    [[nodiscard]] services::pdm::Role SetRole(Id folder) const; // Also of an archived one
     [[nodiscard]] const services::pdm::FolderInfo* Find(Id folder) const;
 
     std::vector<services::pdm::FolderInfo> folders_;
+    services::pdm::Role role_ = services::pdm::Role::Viewer;
 };
 
 } // namespace spark3d::ui::desktop

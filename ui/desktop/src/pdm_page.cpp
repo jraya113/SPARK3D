@@ -15,6 +15,7 @@
 #include "pdm_orders.hpp"
 #include "pdm_pictures.hpp"
 #include "pdm_production.hpp"
+#include "pdm_rules.hpp"
 #include "pdm_property_edit.hpp"
 #include "pdm_release_files.hpp"
 #include "pdm_storage.hpp"
@@ -369,6 +370,9 @@ void PdmPage::Build() {
             return;
         }
         const Id id = item->data(0, kIdRole).toLongLong();
+        if (id == PdmFolders::kArchive) {
+            return; // Only its folders have files.
+        }
         view_ = id == PdmFolders::kCheckedOut ? View::CheckedOut : id == PdmFolders::kDeleted ? View::Deleted : id <= PdmFinder::kFound ? View::Found : View::Folder;
         if (view_ == View::Found) {
             finder_->Choose(id);
@@ -903,7 +907,7 @@ void PdmPage::Show(const Listing& listing) {
         tasks_->Look();
     }
     change_ = listing.change;
-    folders_.Set(listing.folders);
+    folders_.Set(listing.folders, me_.role);
     if (!folders_.Has(folder_)) {
         folder_ = 0; // Someone deleted it.
         ReloadSoon();
@@ -931,7 +935,7 @@ void PdmPage::Show(const Listing& listing) {
             auto* revision = Cell(Q(file.revision));
             revision->setTextAlignment(Qt::AlignCenter);
             table_->setItem(i, kRevision, revision);
-            table_->setItem(i, kState, Cell(StateText(file.state)));
+            table_->setItem(i, kState, Cell(file.stage.empty() ? StateText(file.state) : Q(file.stage)));
             // The same user can have it on another device, where the changes are then.
             const bool isElsewhere = file.checkedOutBy == me_.name && !file.checkedOutBy.empty() && file.checkedOutOn != ThisComputer();
             auto* user = Cell(isElsewhere ? tr("%1 on %2").arg(Q(file.checkedOutBy), Q(file.checkedOutOn)) : Q(file.checkedOutBy));
@@ -958,7 +962,7 @@ void PdmPage::Show(const Listing& listing) {
     for (const auto& row : rows_) {
         files.push_back(row.file);
     }
-    pictures_->Show(files, MayEdit());
+    pictures_->Show(files, MayEditSome());
     Changed();
     if (whenConnected_) {
         QTimer::singleShot(0, this, std::exchange(whenConnected_, nullptr)); // It can ask questions of its own.
@@ -975,6 +979,18 @@ std::vector<const PdmPage::Row*> PdmPage::Selected() const {
         }
     }
     return selected;
+}
+
+Role PdmPage::RoleHere() const {
+    const auto selected = Selected();
+    if (selected.empty()) {
+        return view_ == View::Folder ? folders_.RoleIn(folder_) : me_.role;
+    }
+    Role role = Role::Administrator;
+    for (const auto* row : selected) {
+        role = std::min(role, folders_.RoleIn(row->file.folder));
+    }
+    return role;
 }
 
 std::vector<Id> PdmPage::SelectedIds() const {
@@ -1199,8 +1215,8 @@ bool PdmPage::Can(PdmCommand command) const {
     const auto all = [&](const auto& test) { return any && !deleted && std::ranges::all_of(selected, test); };
     const auto isMine = [this](const Row* row) { return row->file.checkedOutBy == me_.name; };
     const auto inState = [&](State state) { return all([state](const Row* row) { return row->file.state == state && row->file.checkedOutBy.empty(); }); };
-    const auto mayMove = [&](State to) {
-        return all([&](const Row* row) { return row->file.checkedOutBy.empty() && Vault::MayMove(row->file.state, to, me_.role); });
+    const auto mayMove = [&, role = RoleHere()](State to) {
+        return all([&](const Row* row) { return row->file.checkedOutBy.empty() && Vault::MayMove(row->file.state, to, role); });
     };
     switch (command) {
     case PdmCommand::Connect:
@@ -1212,6 +1228,9 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::Items:
     case PdmCommand::Refresh: return true;
     case PdmCommand::Users: return me_.role == Role::Administrator && !vault_.isCloud;
+    case PdmCommand::FolderRights: return me_.role == Role::Administrator && !vault_.isCloud && view_ == View::Folder && folder_ != 0;
+    case PdmCommand::Archive: return view_ == View::Folder && folders_.MayArchive(folder_);
+    case PdmCommand::OwnState: return MayEdit() && all([](const Row* row) { return row->file.checkedOutBy.empty(); });
     case PdmCommand::VaultSettings:
     case PdmCommand::Storage: return me_.role == Role::Administrator;
     case PdmCommand::ProductionFiles: return one && !deleted && services::pdm::KindOf(selected.front()->file) != package::OwnFile::None;
@@ -1343,8 +1362,8 @@ void PdmPage::Do(PdmCommand command) {
     case PdmCommand::EditProperties: EditProperties(); break;
     case PdmCommand::Comments: ShowComments(Selected().front()->file); break;
     case PdmCommand::Waiting: ShowTasks(); break;
-    case PdmCommand::Items: PdmItemsDialog(session_, MayEdit(), this).exec(); break;
-    case PdmCommand::ManufacturingList: PdmManufacturingDialog(session_, Selected().front()->file, MayEdit(), this).exec(); break;
+    case PdmCommand::Items: PdmItemsDialog(session_, MayEditSome(), this).exec(); break;
+    case PdmCommand::ManufacturingList: PdmManufacturingDialog(session_, Selected().front()->file, MayEditSome(), this).exec(); break;
     case PdmCommand::Find:
         if (finder_->Ask(this)) {
             ShowFound();
@@ -1382,7 +1401,7 @@ void PdmPage::Do(PdmCommand command) {
             }
         }
         if (command == PdmCommand::Branches) {
-            PdmBranchesDialog dialog(session_, MayEdit(), std::move(files), this);
+            PdmBranchesDialog dialog(session_, MayEditSome(), std::move(files), this);
             dialog.exec();
             if (dialog.FolderToShow() != 0) {
                 GoTo(dialog.FolderToShow());
@@ -1391,18 +1410,24 @@ void PdmPage::Do(PdmCommand command) {
             }
             break;
         }
-        PdmOrdersDialog dialog(session_, me_.role, std::move(files), this);
+        PdmOrdersDialog dialog(session_, folders_.HighestRole(), std::move(files), this);
         dialog.exec();
         Reload();
         releases_->Look(vault_.id);
         break;
     }
     case PdmCommand::ProductionFiles: {
-        PdmProductionDialog dialog(session_, *releases_, Selected().front()->file, me_.role >= Role::Approver, this);
+        PdmProductionDialog dialog(session_, *releases_, Selected().front()->file, RoleHere() >= Role::Approver, this);
         dialog.exec();
         break;
     }
     case PdmCommand::VaultSettings: ShowSettings(); break;
+    case PdmCommand::FolderRights:
+        PdmFolderRightsDialog(session_, folder_, folders_.Path(folder_), this).exec();
+        Reload();
+        break;
+    case PdmCommand::Archive: ArchiveFolder(); break;
+    case PdmCommand::OwnState: SetOwnState(); break;
     case PdmCommand::Storage: {
         PdmStorageDialog dialog(session_, vault_.isCloud, this);
         dialog.exec();
@@ -1432,7 +1457,7 @@ void PdmPage::DescribeShapes(const std::vector<std::string>& endings, std::funct
                              std::function<void(const QString&)> failed) {
     session_.Run<std::vector<ShapeInfo>>(
         tr("Looking at the shapes in the vault"),
-        [this, endings, describe = std::move(describe), isKnown = std::move(isKnown), mayStore = MayEdit()](PdmSession::Access& access) {
+        [this, endings, describe = std::move(describe), isKnown = std::move(isKnown), mayStore = MayEditSome()](PdmSession::Access& access) {
             auto shapes = access.client->Shapes(endings);
             std::map<std::string, std::string> fresh; // By contents, because copies of a file have the same
             std::map<std::string, std::string> unsaved;
@@ -1531,7 +1556,7 @@ void PdmPage::ShowSettings() {
     session_.Run<VaultSettings>(
         tr("Reading the settings"), [](PdmSession::Access& access) { return access.client->Settings(); },
         [this](const VaultSettings& settings) {
-            PdmVaultSettingsDialog dialog(settings, this);
+            PdmVaultSettingsDialog dialog(settings, folders_.Choices(), this);
             if (dialog.exec() == QDialog::Accepted) {
                 Send(tr("Saving the settings"), [wanted = dialog.Settings()](PdmSession::Access& access) { access.client->ChangeSettings(wanted); },
                      tr("Saved the settings of the vault."));
@@ -1777,6 +1802,38 @@ void PdmPage::ChangeState(State state) {
     }
 }
 
+void PdmPage::SetOwnState() {
+    const auto ids = SelectedIds();
+    session_.Run<VaultSettings>(
+        tr("Reading the settings"), [](PdmSession::Access& access) { return access.client->Settings(); },
+        [this, ids](const VaultSettings& settings) {
+            if (settings.stages.empty()) {
+                emit Refused(tr("This vault has only the usual states. An administrator adds others under Vault Settings."));
+                return;
+            }
+            const QString count = CountText(static_cast<int>(ids.size()));
+            PdmStageDialog dialog(settings.stages, tr("Sets the state of %1.").arg(count), this);
+            if (dialog.exec() == QDialog::Accepted) {
+                Send(tr("Changing the state"), [ids, stage = dialog.Stage(), text = dialog.Comment()](PdmSession::Access& access) { access.client->SetStage(ids, stage, text); },
+                     tr("Changed the state of %1.").arg(count));
+                releases_->Look(vault_.id);
+            }
+        },
+        [this](const Problem& problem) { Fail(problem); });
+}
+
+void PdmPage::ArchiveFolder() {
+    const Id archived = folders_.ArchivedWith(folder_);
+    const Id folder = archived != 0 ? archived : folder_;
+    const QString path = folders_.Path(folder);
+    const QString question = archived != 0 ? tr("Bring the folder %1 back from the archive?").arg(path)
+                                           : tr("Archive the folder %1? Nobody can change its files until it is brought back, and searches leave them out.").arg(path);
+    if (QMessageBox::question(this, tr("Archive"), question) == QMessageBox::Yes) {
+        Send(tr("Moving the folder"), [folder, on = archived == 0](PdmSession::Access& access) { access.client->SetArchived(folder, on); },
+             archived != 0 ? tr("Brought %1 back.").arg(path) : tr("Archived %1. It is under Archive at the left.").arg(path));
+    }
+}
+
 void PdmPage::PickVersion(bool rollBack) {
     const auto file = Selected().front()->file;
     const int marked = versions_->currentRow() >= 0 && !versions_->selectedItems().isEmpty()
@@ -1917,7 +1974,7 @@ void PdmPage::ShowTasks() {
         return;
     }
     if (task->order != 0) {
-        PdmOrdersDialog dialog(session_, me_.role, {}, this, task->order);
+        PdmOrdersDialog dialog(session_, folders_.HighestRole(), {}, this, task->order);
         dialog.exec();
         Reload();
         releases_->Look(vault_.id);

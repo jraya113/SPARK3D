@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pdm_list_dialog.hpp"
+#include "pdm_rules.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
 
 #include <memory>
@@ -50,12 +51,14 @@ private:
 /// What an administrator sets for everyone: part numbers, the files that a release makes, and the rules for reviews.
 class PdmVaultSettingsDialog final : public PdmDialog {
 public:
-    PdmVaultSettingsDialog(const services::pdm::VaultSettings& settings, QWidget* parent);
+    PdmVaultSettingsDialog(const services::pdm::VaultSettings& settings, FolderChoices folders, QWidget* parent);
     [[nodiscard]] services::pdm::VaultSettings Settings() const;
 
 private:
     [[nodiscard]] QString Problem() const override;
     void ShowExample();
+
+    services::pdm::VaultSettings settings_; // With what the other window sets
 
     QCheckBox* gives_ = nullptr;
     QLineEdit* pattern_ = nullptr;

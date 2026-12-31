@@ -18,6 +18,7 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -231,8 +232,8 @@ void PdmProductionDialog::MakeAgain() {
 // ---------------------------------------------------------------------------------------------
 // Settings
 
-PdmVaultSettingsDialog::PdmVaultSettingsDialog(const VaultSettings& settings, QWidget* parent)
-    : PdmDialog("pdmVaultSettingsDialog", tr("Vault Settings"), tr("Save"), parent) {
+PdmVaultSettingsDialog::PdmVaultSettingsDialog(const VaultSettings& settings, FolderChoices folders, QWidget* parent)
+    : PdmDialog("pdmVaultSettingsDialog", tr("Vault Settings"), tr("Save"), parent), settings_(settings) {
     gives_ = new QCheckBox(tr("Give each new part and assembly a part number"), this);
     gives_->setObjectName(QStringLiteral("pdmGivesNumbers"));
     gives_->setChecked(!settings.numbers.pattern.empty());
@@ -264,6 +265,16 @@ PdmVaultSettingsDialog::PdmVaultSettingsDialog(const VaultSettings& settings, QW
     form_->addRow(new QLabel(tr("Before a release:"), this));
     secondPerson_ = kind("pdmSecondPerson", tr("Someone else approves, never the person who made the change"), settings.reviews.secondPerson);
     notesDone_ = kind("pdmNotesDone", tr("All comments on the files are marked as done"), settings.reviews.notesDone);
+    auto* more = new QPushButton(tr("More Patterns and States..."), this);
+    more->setObjectName(QStringLiteral("pdmMoreRules"));
+    more->setAutoDefault(false);
+    form_->addRow(more);
+    connect(more, &QPushButton::clicked, this, [this, folders = std::move(folders)]() {
+        PdmVaultRulesDialog dialog(Settings(), folders, this);
+        if (dialog.exec() == QDialog::Accepted) {
+            settings_ = dialog.Settings();
+        }
+    });
     connect(gives_, &QCheckBox::toggled, this, [this]() { ShowExample(); });
     connect(pattern_, &QLineEdit::textChanged, this, [this]() { ShowExample(); });
     connect(next_, &QSpinBox::valueChanged, this, [this]() { ShowExample(); });
@@ -281,7 +292,7 @@ void PdmVaultSettingsDialog::ShowExample() {
 }
 
 VaultSettings PdmVaultSettingsDialog::Settings() const {
-    VaultSettings settings;
+    auto settings = settings_;
     settings.numbers = {gives_->isChecked() ? pattern_->text().trimmed().toStdString() : std::string(), next_->value()};
     settings.releases = {pdf_->isChecked(), dxf_->isChecked(), step_->isChecked()};
     settings.reviews = {secondPerson_->isChecked(), notesDone_->isChecked()};
@@ -296,7 +307,7 @@ QString PdmVaultSettingsDialog::Problem() const {
     if (pattern.empty()) {
         return tr("Enter a pattern such as %1.").arg(QString::fromLatin1(kUsualPattern));
     }
-    const auto problem = PatternProblem(pattern);
+    const auto problem = SettingsProblem(Settings());
     return problem ? Q(*problem) : QString();
 }
 

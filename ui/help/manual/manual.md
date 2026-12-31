@@ -7166,8 +7166,31 @@ Sets what holds for everyone in the vault.
 - **Files that each release makes** chooses the [files for production](#pdmProductionButton).
 - **Someone else approves** stops people from approving their own work. Nobody can approve a file whose latest version they made, or a [change order](#pdmOrdersButton) that they started or sent to review. This needs at least two people who may release files. In a Google Drive vault, it goes by the name that each person signs in with.
 - **All comments on the files are marked as done** refuses a release while a [comment](#pdmCommentsButton) is open.
+- **More Patterns and States** opens a window with two lists:
+  - **Patterns for some files only**, for example `A-#####` for assemblies, or `M-####` for the parts in one folder. The first line that fits a new file counts. All other files get the usual pattern.
+  - **States with names of your own**, such as "Waiting for a Quote". Choose the usual state that each one works like, and who may set it. [Own State](#pdmOwnStateButton) gives them to files.
 
 Only administrators can use it. In a Google Drive vault, everyone can. After someone changes a Google Drive vault with this version of SPARK3D, everyone needs this version or a newer one to open it.
+
+#### Folder Rights {#pdmFolderRightsButton icon=pdm-folder-rights}
+
+Sets who may see, change or release the files of one folder and all folders in it.
+
+Choose the folder at the left first. Each choice counts at once:
+
+- **Everyone else** is for all users that have no choice of their own here.
+- **No access** hides the files everywhere, also in searches. An assembly that uses hidden files still opens its parts list, but without their names, and it cannot be opened itself.
+- The other choices are the same as under [Users](#pdmUsersButton). They count in place of the one for the whole vault, so a user can have more or less rights in a folder.
+
+A folder without choices is like the folder around it. Administrators may do everything everywhere, and only they can set rights. In a Google Drive vault, everyone can do everything, so there are no rights to set.
+
+#### Archive {#pdmArchiveButton icon=pdm-archive}
+
+Puts the folder of a finished project away, or brings it back.
+
+Choose the folder at the left and click **Archive**. It moves to **Archive** at the left, with all folders in it. Its files can still be opened, also as parts of other assemblies, but nobody can change them, and searches leave them out. [Same Shape](#pdmSameShapeButton) still finds them.
+
+A folder cannot be archived while a file in it is checked out or in an open [change order](#pdmOrdersButton). To bring it back, choose it under **Archive** and click **Archive** again. This needs the right to release files.
 
 #### Share View {#pdmShareViewButton icon=pdm-share-view}
 
@@ -7350,6 +7373,12 @@ Lists what goes on in the vault only when you do something.
 These are files and change orders that you can approve or release, your change orders that came back from the review, and open comments on files that you changed last.
 
 Select a line and click **Show** to go on with it. While something waits, a button above the list shows how much it is, and Spark Vault tells you when something new comes.
+
+#### Own State {#pdmOwnStateButton icon=pdm-own-state}
+
+Gives files a state that your vault has besides the usual ones, such as "Waiting for a Quote".
+
+An administrator adds these states under [Vault Settings](#pdmVaultSettingsButton). Each works like one of the usual states: a file in a state that works like Released is locked like any released file, and the same rules hold for getting there. The list of files shows the name of your state. It goes away when the file gets another state, or when you choose **None, only the usual state**.
 
 #### Change Orders {#pdmOrdersButton icon=pdm-orders}
 
