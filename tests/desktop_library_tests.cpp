@@ -132,8 +132,8 @@ TEST_F(DesktopLibraryTest, ALargerPartIsShownAsAWhole) {
         QTest::qWait(300);
         EXPECT_EQ(view->CaptureCameraState(), before) << "another length leaves the view alone";
         Choose(panel, "group", static_cast<int>(spark3d::generators::LibraryGroup::Steel));
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return view->CaptureCameraState() != before; }, 10000));
         QTest::qWait(500);
-        EXPECT_NE(view->CaptureCameraState(), before);
         const auto shown = view->CaptureCameraState();
         panel.findChild<QDoubleSpinBox*>(QStringLiteral("cutLength"))->setValue(1100.0);
         QTest::qWait(500);
