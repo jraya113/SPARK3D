@@ -885,7 +885,7 @@ if(TARGET spark3d::ui_registry AND TARGET spark3d::viewport)
     gtest_discover_tests(spark3d_ui_registry_tests DISCOVERY_TIMEOUT 60)
 endif()
 
-if(TARGET spark3d::ui_tablet)
+if(TARGET spark3d::ui_tablet AND TARGET spark3d::mcp AND TARGET spark3d::bim_engines)
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_tablet_controls_tests
         tablet_controls_tests.cpp
