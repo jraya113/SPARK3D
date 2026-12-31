@@ -1,4 +1,4 @@
-#include "spark3d/generators/rocket_shapes.hpp"
+#include "spark3d/rocketry/rocket_shapes.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/outline_solids.hpp"
@@ -8,7 +8,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace spark3d::generators {
+namespace spark3d::rocketry {
 
 namespace {
 
@@ -266,4 +266,4 @@ Made MakeRocketFin(const rocketry::FinSet& fins, double bodyRadius, double angle
                                               out});
 }
 
-} // namespace spark3d::generators
+} // namespace spark3d::rocketry

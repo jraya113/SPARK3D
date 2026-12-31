@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 
+#include <optional>
 #include <vector>
 
 namespace spark3d::kernel {
@@ -36,6 +37,10 @@ struct CopyToPlace {
 };
 /// Many copies at once, on all processors.
 [[nodiscard]] std::vector<Result<Shape>> PlaceCopies(const std::vector<CopyToPlace>& wanted);
+
+/// Where the origin and the axes of the model go when `shape` moves to where `copy` is. Empty unless PlaceCopy made
+/// `copy` from this shape, or both of them from the same one, and nothing has changed them since.
+[[nodiscard]] std::optional<Plane3> WayToCopy(const Shape& shape, const Shape& copy);
 
 /// Unites every solid in `shapes`. Overlapping or touching solids become one, separate ones stay
 /// separate, so the volume of the result never counts shared space twice.

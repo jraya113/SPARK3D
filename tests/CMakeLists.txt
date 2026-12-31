@@ -19,6 +19,7 @@ add_executable(spark3d_core_tests
     document_schema_tests.cpp
     file_contents_tests.cpp
     presentation_file_tests.cpp
+    shown_bodies_tests.cpp
     sheet_file_tests.cpp
     file_names_tests.cpp
     feature_history_tests.cpp
@@ -298,7 +299,7 @@ target_link_libraries(spark3d_rocket_part_tests
         spark3d_compile_options
         spark3d::kernel
         spark3d::document
-        spark3d::generators
+        spark3d::rocket_shapes
         spark3d::rocketry
         GTest::gtest
         GTest::gtest_main
@@ -1205,7 +1206,7 @@ if(TARGET spark3d::simulation_run)
         PRIVATE
             spark3d_compile_options
             spark3d::simulation_run
-            spark3d::generators
+            spark3d::rocket_shapes
             GTest::gtest
             GTest::gtest_main
     )

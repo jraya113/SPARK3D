@@ -140,6 +140,7 @@ MadeManual MakeAssemblyManual(QWidget* parent, const ManualSource& source) {
     for (const auto& step : dialog.Steps()) {
         made.steps.push_back({step.title, step.bodies});
     }
+    made.steps = document::WithInstructions(source.steps, std::move(made.steps));
     made.file = files::SaveFileName(parent, Tr("Save Assembly Manual"), source.title + QStringLiteral(" Manual.pdf"), Tr("PDF Files (*.pdf)"));
     if (made.file.isEmpty()) {
         return made;

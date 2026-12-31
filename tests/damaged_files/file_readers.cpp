@@ -118,6 +118,7 @@ std::vector<FileReader> MakeReaders() {
         {"threemf", ".3mf", samples::ThreeMf, mesh},
         {"svg", ".svg", samples::Svg, FromFile([](const fs::path& f) { return io::IoPipeline::ImportSvg(f); })},
         {"dxf", ".dxf", samples::Dxf, FromFile([](const fs::path& f) { return io::IoPipeline::ImportDxf(f); })},
+        {"dxf_notes", ".dxf", samples::Dxf, FromFile([](const fs::path& f) { return io::IoPipeline::ImportDxf(f, io::DrawingNotes::Read); })},
         {"title_block", ".dxf", samples::Dxf, FromFile([](const fs::path& f) { return drawing::ReadTitleBlockDxf(f); })},
         {"pdf", ".pdf", samples::Pdf, FromFile([](const fs::path& f) { return io::IoPipeline::ImportPdf(f); })},
         {"points_xyz", ".xyz", samples::Xyz, points},

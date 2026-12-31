@@ -1,6 +1,6 @@
 #include "spark3d/document/rocket_parts.hpp"
-#include "spark3d/generators/rocket_shapes.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/rocketry/rocket_shapes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -30,7 +30,7 @@ std::string AddSolids(const rocketry::RocketDesign& design, std::vector<kernel::
     double start = 0.0;
     for (auto section : design.body) {
         section.wallThickness = std::max(section.foreRadius, section.aftRadius); // Solid
-        if (auto error = add(generators::MakeRocketSection(section), start); !error.empty()) {
+        if (auto error = add(rocketry::MakeRocketSection(section), start); !error.empty()) {
             return error;
         }
         start += section.length;
@@ -39,7 +39,7 @@ std::string AddSolids(const rocketry::RocketDesign& design, std::vector<kernel::
         const double radius = design.RadiusAt(fins.position + 0.5 * fins.RootChord());
         for (int i = 0; i < fins.count; ++i) {
             const double angle = fins.turn * kDegrees + 360.0 * i / fins.count;
-            if (auto error = add(generators::MakeRocketFin(fins, radius, angle), fins.position); !error.empty()) {
+            if (auto error = add(rocketry::MakeRocketFin(fins, radius, angle), fins.position); !error.empty()) {
                 return error;
             }
         }

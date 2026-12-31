@@ -2,7 +2,6 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/rocket_parts.hpp"
-#include "spark3d/generators/rocket_shapes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/flight_setup.hpp"
@@ -10,6 +9,7 @@
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/materials.hpp"
 #include "spark3d/rocketry/recovery.hpp"
+#include "spark3d/rocketry/rocket_shapes.hpp"
 
 #include <gtest/gtest.h>
 
@@ -108,7 +108,7 @@ TEST(RocketShapes, EveryNoseHasTheVolumeThatItsWeightIsCalculatedFrom) {
             s.density = 1.0;
             s.shape = shape;
             s.shapeParameter = document::UsualShapeParameter(shape);
-            const auto solid = generators::MakeRocketSection(s);
+            const auto solid = rocketry::MakeRocketSection(s);
             ASSERT_TRUE(solid) << solid.error;
             ASSERT_TRUE(KernelAdapter::Validate(solid.value).isValid);
             rocketry::RocketDesign design;
@@ -126,7 +126,7 @@ TEST(RocketShapes, TransitionKeepsShouldersOnBothSides) {
     s.foreRadius = 0.0125;
     s.aftRadius = 0.02;
     s.wallThickness = 0.001;
-    const auto solid = generators::MakeRocketSection(s, {0.015, 0.0119}, {0.01, 0.0194});
+    const auto solid = rocketry::MakeRocketSection(s, {0.015, 0.0119}, {0.01, 0.0194});
     ASSERT_TRUE(solid) << solid.error;
     const auto box = KernelAdapter::ComputeBoundingBox(solid.value).value;
     EXPECT_NEAR(box.max.z, 15.0, 1e-3);
@@ -145,14 +145,14 @@ TEST(RocketShapes, ShortAndSolidPiecesAreMade) {
     s.aftRadius = 0.01;
     for (const double wall : {0.001, 0.02}) {
         s.wallThickness = wall;
-        const auto solid = generators::MakeRocketSection(s);
+        const auto solid = rocketry::MakeRocketSection(s);
         ASSERT_TRUE(solid) << solid.error;
         EXPECT_TRUE(KernelAdapter::Validate(solid.value).isValid);
     }
     s.aftRadius = 0.0; // Closed at the back
     s.length = 0.03;
     s.wallThickness = 0.002;
-    const auto closed = generators::MakeRocketSection(s);
+    const auto closed = rocketry::MakeRocketSection(s);
     ASSERT_TRUE(closed) << closed.error;
     EXPECT_NEAR(KernelAdapter::ComputeBoundingBox(closed.value).value.min.z, -30.0, 1e-3);
 }

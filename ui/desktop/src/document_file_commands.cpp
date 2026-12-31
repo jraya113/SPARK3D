@@ -329,7 +329,7 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
 QString DesktopWorkspace::WriteDocument(const QString& file) {
     QStringList left;
     const auto saved = WritePickedFile(file, [&](const std::filesystem::path& path) {
-        return presentation_  ? document::SavePresentation(PresentationToSave(file, &left), path)
+        return presentation_  ? document::SavePresentation(PresentationToSave(file, &left), path, &presentation_->unusedMedia)
                : drawingFile_ ? document::SaveSheetFile(DrawingFileToSave(file, &left), path)
                              : document::SaveDocument(WholeState(file, &left), path, FileContents(*this).CopiesFor(file));
     });

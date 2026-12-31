@@ -1,4 +1,4 @@
-#include "spark3d/generators/rocket_shapes.hpp"
+#include "spark3d/rocketry/rocket_shapes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/meshing/gmsh_mesher.hpp"
@@ -100,14 +100,14 @@ Shape RocketShape(const rocketry::RocketDesign& design) {
     std::vector<Shape> parts;
     double from = 0.0;
     for (const auto& section : design.body) {
-        const auto part = generators::MakeRocketSection(section);
+        const auto part = rocketry::MakeRocketSection(section);
         EXPECT_TRUE(part) << part.error;
         parts.push_back(kernel::TranslateShape(part.value, {0.0, 0.0, -1000.0 * from}).value);
         from += section.length;
     }
     for (const auto& fins : design.fins) {
         for (int i = 0; i < fins.count; ++i) {
-            const auto fin = generators::MakeRocketFin(fins, design.body.back().aftRadius, 360.0 * i / fins.count);
+            const auto fin = rocketry::MakeRocketFin(fins, design.body.back().aftRadius, 360.0 * i / fins.count);
             EXPECT_TRUE(fin) << fin.error;
             parts.push_back(kernel::TranslateShape(fin.value, {0.0, 0.0, -1000.0 * fins.position}).value);
         }

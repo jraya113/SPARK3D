@@ -117,7 +117,7 @@ When refactoring existing code:
 | `/core/meshedit` | Mesh booleans, hollowing, smoothing, repair, and sections | Headless; zero Qt and OCCT headers |
 | `/core/freeform` | Subdivision / cage editing and freeform sections | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D sketch editor & SolveSpace (`libslvs`) constraint solver adapter | Headless; zero Qt headers |
-| `/core/generators` | Gears, shafts, springs, bearings, bolts, frames, pipes, standard parts library | Headless; zero Qt headers |
+| `/core/generators` | Gears, shafts, springs, bearings, bolts, frames, pipes, standard parts library | Headless; zero Qt headers; needs `/core/kernel` only, because other programs use the library of standard parts |
 | `/core/inspection` | Draft, undercut, and wall-thickness surface analysis | Headless; zero Qt headers |
 | `/core/scan` | 3D scan region detection (CGAL), alignment, and model comparison | Headless; zero Qt and OCCT headers |
 | `/core/connect` | Automatic connecting solids joining chosen faces around obstacles | Headless; zero Qt headers |
@@ -134,7 +134,7 @@ When refactoring existing code:
 | `/core/simulation` | FEA/CFD studies: loads, supports, solver decks, results, and reports | Headless; zero Qt headers |
 | `/core/electronics` | Electronic devices, KiCad boards, AVR/ESP32/Pico/Pi/PLC simulation & wiring | Headless; zero Qt headers |
 | `/core/aircraft` | Airfoils, wings, flow5 aerodynamics, drone frames, electric propulsion, flight | Headless; zero Qt headers |
-| `/core/rocketry` | Model rockets: mass/CG, stability, drag, motor files, altitude & flight | Headless; zero Qt headers |
+| `/core/rocketry` | Model rockets: mass/CG, stability, drag, motor files, altitude & flight; their solids in `/core/rocketry/shapes` | Headless; zero Qt headers |
 | `/core/flight` | JSBSim 6-DOF flight dynamics and flight recording | Headless; zero Qt headers |
 | `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP, assembly manual with pictures | Headless; zero Qt headers |
 | `/viewport` | Unified VTK + OCCT IVtk rendering, overlays, picking, & ParaView filters | Depends on `/core`; zero `/ui` deps |

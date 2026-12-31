@@ -47,6 +47,7 @@ add_library(spark3d_io STATIC
     src/file_formats.cpp
     src/drawing_io.cpp
     src/dxf_reader.cpp
+    src/dxf_words.cpp
     src/flat_curves.cpp
     src/flat_curves.hpp
     src/pdf_reader.cpp

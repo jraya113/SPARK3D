@@ -160,8 +160,10 @@ Files Svg(const Folder&) {
 
 Files Dxf(const Folder&) {
     return {DxfText("0 SECTION\n2 HEADER\n9 $INSUNITS\n70 1\n0 ENDSEC\n"
-                    "0 SECTION\n2 BLOCKS\n0 BLOCK\n8 0\n2 HOLE\n10 1\n20 1\n0 CIRCLE\n8 0\n10 1\n20 1\n40 2\n0 ENDBLK\n0 ENDSEC\n"
-                    "0 SECTION\n2 ENTITIES\n0 LINE\n8 CUT\n10 0\n20 0\n11 5\n21 5\n"
+                    "0 SECTION\n2 BLOCKS\n0 BLOCK\n8 0\n2 HOLE\n10 1\n20 1\n0 CIRCLE\n8 0\n10 1\n20 1\n40 2\n0 ENDBLK\n"
+                    "0 BLOCK\n2 *D1\n10 0\n20 0\n0 LINE\n10 0\n20 9\n11 5\n21 9\n0 SOLID\n10 0\n20 9\n11 1\n21 9.2\n12 1\n22 8.8\n"
+                    "0 MTEXT\n10 2\n20 9\n40 3\n71 5\n3 {\\fArial|b0;%%c5\\S+0.1^\n1 -0.2;}\\P\\U+2300x\n0 ENDBLK\n0 ENDSEC\n"
+                    "0 SECTION\n2 ENTITIES\n0 DIMENSION\n2 *D1\n10 0\n20 9\n0 LINE\n8 CUT\n10 0\n20 0\n11 5\n21 5\n"
                     "0 LWPOLYLINE\n8 CUT\n90 3\n70 1\n10 0\n20 0\n10 10\n20 0\n42 1\n10 10\n20 10\n"
                     "0 ARC\n8 CUT\n10 0\n20 0\n40 5\n50 0\n51 90\n230 -1\n0 ELLIPSE\n8 CUT\n10 0\n20 0\n11 8\n21 0\n40 0.5\n41 0\n42 6.28\n"
                     "0 INSERT\n8 HOLES\n2 HOLE\n10 20\n20 30\n41 2\n42 2\n50 90\n70 2\n71 2\n44 10\n45 10\n"
