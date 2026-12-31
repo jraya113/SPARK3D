@@ -105,6 +105,7 @@ if(TARGET spark3d::pdm_client)
         src/pdm_dialogs.hpp
         src/pdm_export.cpp
         src/pdm_export.hpp
+        src/pdm_file_menu.cpp
         src/pdm_finder.cpp
         src/pdm_finder.hpp
         src/pdm_folders.cpp

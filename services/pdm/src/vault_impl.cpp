@@ -218,7 +218,7 @@ std::optional<std::string> Vault::Impl::UserOf(Id file, bool latestOnly, const s
 
 void Vault::Impl::NotCheckedOut(const FileInfo& f) const {
     if (!f.checkedOutBy.empty()) {
-        throw VaultError(f.path + " is checked out by " + f.checkedOutBy + ".");
+        throw VaultError(f.path + " is checked out by " + f.checkedOutBy + ". It has to be checked in first.");
     }
 }
 

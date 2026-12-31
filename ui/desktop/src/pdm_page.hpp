@@ -199,6 +199,8 @@ private:
     void Took(const services::pdm::Workspace::Fetched& fetched, const QString& done, bool dropChanges);
     /// Reads open documents again that got a part number in their files.
     void TakeNumbers(PdmSession::Access& access);
+    /// Where a new document most likely belongs
+    [[nodiscard]] Id FolderForNew() const;
     void AddFiles(const std::vector<std::filesystem::path>& files, const QString& document);
     void CheckIn();
     void ShareView();
@@ -230,6 +232,7 @@ private:
 
     View view_ = View::Folder;
     Id folder_ = 0;
+    std::optional<QString> lastSaved_; // The folder of the last new file, as a path in the vault
     PdmFolders folders_;
     std::vector<Row> rows_;
     std::optional<services::pdm::FileDetails> details_;
