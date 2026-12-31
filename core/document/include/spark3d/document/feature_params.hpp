@@ -249,8 +249,8 @@ inline constexpr char kAlignU[] = "alignU"; // -1, 0 or 1
 inline constexpr char kAlignV[] = "alignV";
 inline constexpr char kMargin[] = "margin";
 inline constexpr char kShorten[] = "shorten"; // 1 takes the thickness of an EndCap off the member
-inline constexpr char kLeg[] = "leg";         // Of a Gusset, along each of its faces
-inline constexpr char kLeg2[] = "leg2";
+inline constexpr char kLeg[] = "leg";         // Of a Gusset or a weld, along each of its faces
+inline constexpr char kLeg2[] = "leg2";     // In a weld, 0 takes the first one
 inline constexpr char kNotch[] = "notch"; // Cut off the inner corner, for the weld
 
 // Pipes and cable harnesses. `kKind` is the PipeKind of a Pipe, and `kSize` the place in its list.
@@ -382,6 +382,19 @@ inline constexpr char kMirrored[] = "mirrored";         // 1 to 3 change the mir
 // A GlueJoint. `kThickness` is the thickness of the layer.
 inline constexpr char kShearStrength[] = "shearStrength"; // In MPa. 0 is not known
 inline constexpr char kSurplus[] = "surplus";             // Of glue, in %
+
+// A Weld. `kDepth`, `kAngleDeg` and the values of the root are those of a groove, `kWidth` and `kHeight` of a bead on
+// top of the parts, `kThickness` of a layer. `kPitch` and `kCount` are for its pieces, and `kCorner` is a kernel::WeldCorner.
+inline constexpr char kThroat[] = "throat"; // 1 makes `kLeg` the throat of the weld
+inline constexpr char kBulge[] = "bulge";   // How far its face stands out
+inline constexpr char kMostGap[] = "mostGap";
+inline constexpr char kAllAround[] = "allAround";
+inline constexpr char kPieceLength[] = "pieceLength"; // 0 welds all along
+inline constexpr char kStaggered[] = "staggered";
+inline constexpr char kRootGap[] = "rootGap";
+inline constexpr char kRootFace[] = "rootFace";
+inline constexpr char kRootRadius[] = "rootRadius";
+inline constexpr char kCutsParts[] = "cutsParts"; // 0 leaves the parts as they are
 
 inline constexpr char kClearAbove[] = "clearAbove"; // 1 takes away what the body has over a Rest
 

@@ -22,7 +22,12 @@ void Add(std::vector<BomLine>& lines, BomLine line) {
         lines.push_back(std::move(line));
         return;
     }
-    same->count += line.count;
+    if (line.isWeld) { // Not pieces that someone counts, but metal that someone weighs
+        same->volume = same->ownVolume += line.volume;
+        same->massKg = same->ownMassKg += line.massKg;
+    } else {
+        same->count += line.count;
+    }
     same->bodies.insert(same->bodies.end(), line.bodies.begin(), line.bodies.end());
 }
 
@@ -86,6 +91,9 @@ void AddParts(std::vector<BomLine>& out, const std::vector<BomLine>& lines, int 
 } // namespace
 
 bool IsSamePart(const BomLine& a, const BomLine& b) {
+    if (a.isWeld || b.isWeld) {
+        return a.isWeld && b.isWeld && a.name == b.name && a.material == b.material;
+    }
     if (a.file != b.file || a.configuration != b.configuration || a.mirrored != b.mirrored) {
         return false;
     }
@@ -103,7 +111,16 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
     for (const auto& body : session.ListBodies()) {
         const auto placed = ComponentOfBody(features, body.id);
         BomLine line;
-        if (placed.component && placed.component->component) {
+        const auto weld = std::find_if(features.begin(), features.end(), [&](const FeatureNode& f) { return f.type == FeatureType::Weld && f.outputBodyId == body.id; });
+        if (weld != features.end()) {
+            const auto own = materials.find(body.id);
+            line.name = weld->text.empty() ? "Weld metal" : "Weld metal " + weld->text;
+            line.material = own == materials.end() ? material : own->second;
+            line.isWeld = true;
+            line.count = 1;
+            line.volume = line.ownVolume = body.volume;
+            line.massKg = line.ownMassKg = body.volume * kCubicMetersPerCubicMillimeter * density(line.material, nullptr);
+        } else if (placed.component && placed.component->component) {
             line = LineOf(*placed.component->component, placed.mirrored, fallback, density);
         } else {
             const auto named = notes.bodyNames.find(body.id);

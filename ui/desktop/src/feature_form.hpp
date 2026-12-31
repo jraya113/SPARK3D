@@ -241,6 +241,7 @@ private:
     void Mark();
     void Finish();
     void GlueJoint();
+    void Weld();
     void CompositeLayup();
     void Decal();
     void Shell();

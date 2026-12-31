@@ -185,8 +185,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::PrintHinge, "A hinge of two bodies that a 3D printer makes in one go, on a face or at the origin point. count is the number of knuckles, an odd one. innerDiameter is that of the pin, width that of a leaf", "body face at origin"},
     TypeText{FeatureType::SplitForBed, "Cuts a body into even pieces that fit a 3D printer with room for width x length x height, where axis is up. Pins of diameter line up the pieces and are bodies of their own. diameter 0 leaves them out", "body"},
     TypeText{FeatureType::FitCoupon, "A plate that shows which fit a 3D printer makes. It has count holes or pegs around diameter, each with its difference beside it. shift is the difference of the first one, spacing the step", "body face at origin"},
+    TypeText{FeatureType::Weld, "A weld as a body of its own, between faces of body and toolFace of toolBody. A Fillet has the size leg, or two with leg2, and throat makes leg its throat. Square, V, Bevel, U and J weld plates side by side, whose tops are the two faces. They cut the groove into both, unless cutsParts is false: angleDeg is the whole angle, rootGap the space at the bottom, rootFace the part without a slope, and depth 0 goes through. FlareV and FlareBevel fill the space beside round faces. A Plug fills the hole whose wall is the face of body. Spot and Seam melt points or lines of a sketch, width wide. Back and Edge put a bead of width and height on top, and Surfacing a layer of thickness on faces. pieceLength, pitch, count and staggered weld in pieces. text names the filler", "body faces toolBody toolFace sketch text"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::FitCoupon) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Weld) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -329,6 +330,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kFitting) {
         return {"None", "G1/8", "G1/4", "G3/8", "G1/2"};
     }
+    if (parameter == param::kCorner && type == FeatureType::Weld) {
+        return {"Miter", "Round"};
+    }
     if (parameter == param::kCorner) {
         return {"Miter", "FirstRuns", "SecondRuns", "None"};
     }
@@ -371,6 +375,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::EdgeJoint: return {"Tabs", "Dovetail", "Fingers"};
         case FeatureType::BodyJoint: return {"Fingers", "Tabs", "Dovetails", "TwistLock"};
         case FeatureType::FitCoupon: return {"Holes", "Pegs"};
+        case FeatureType::Weld:
+            return {"Fillet", "Square", "V", "Bevel", "U", "J", "FlareV", "FlareBevel", "Plug", "Spot", "Seam", "Back", "Surfacing", "Edge"};
         case FeatureType::FittedSurface: return {"Plane", "Cylinder", "Cone", "Ball", "Ring"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
@@ -415,6 +421,7 @@ bool IsSwitch(std::string_view parameter) {
     constexpr std::array kSwitches{
         // clang-format off
         param::kAcrossBends,
+        param::kAllAround,
         param::kAllFillets,
         param::kAllRounds,
         param::kAsBuilt,
@@ -425,6 +432,7 @@ bool IsSwitch(std::string_view parameter) {
         param::kClearAbove,
         param::kClosed,
         param::kCutObjects,
+        param::kCutsParts,
         param::kDriven,
         param::kEach,
         param::kEngrave,
@@ -462,12 +470,14 @@ bool IsSwitch(std::string_view parameter) {
         param::kSleeves,
         param::kSlideLimited,
         param::kSmooth,
+        param::kStaggered,
         param::kStaysOn,
         param::kSurface,
         param::kSymmetric,
         param::kTangent,
         param::kTaperThread,
         param::kTees,
+        param::kThroat,
         param::kThroughAll,
         param::kTotal,
         param::kTotal2,
@@ -880,7 +890,7 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
         }
         if (key == "name") {
             f.name = TextIn(value, key);
-        } else if (key == "text" && (f.type == FeatureType::Finish || f.type == FeatureType::GlueJoint)) {
+        } else if (key == "text" && (f.type == FeatureType::Finish || f.type == FeatureType::GlueJoint || f.type == FeatureType::Weld)) {
             f.text = TextIn(value, key);
         } else if (key == "face") {
             std::string bodyId = f.targetBodyId;

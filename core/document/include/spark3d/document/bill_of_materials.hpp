@@ -28,6 +28,7 @@ struct BomLine {
     std::string configuration{}; // Of the part in the file, when it has several
     PropertyTexts properties{};  // Of the file of the part
     bool isFastener = false;     // A bolt, washer or nut that was made in the document
+    bool isWeld = false;         // All welds with the same filler together. `volume` and `massKg` are their sum
 };
 
 /// Two lines that belong together.

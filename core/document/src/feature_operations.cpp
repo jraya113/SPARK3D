@@ -17,6 +17,7 @@
 #include "sheet_metal_features.hpp"
 #include "space_sketch_features.hpp"
 #include "surface_operations.hpp"
+#include "weld_features.hpp"
 
 #include "spark3d/document/component.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -313,6 +314,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Mark:
     case FeatureType::Finish:
     case FeatureType::GlueJoint: return EvaluatePartCommand(f, context);
+    case FeatureType::Weld: return EvaluateWeld(f, context);
     case FeatureType::CompositeLayup: return EvaluateLayup(f, context);
     case FeatureType::Decal: return EvaluatePartCommand(f, context);
     case FeatureType::EditFaces: return EvaluateFaceEdit(f, context);

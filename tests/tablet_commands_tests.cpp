@@ -24,7 +24,7 @@ namespace {
 /// Every kind of feature, from the first to the last
 std::vector<FeatureType> AllTypes() {
     std::vector<FeatureType> out;
-    for (int i = 0; i <= static_cast<int>(FeatureType::FitCoupon); ++i) {
+    for (int i = 0; i <= static_cast<int>(FeatureType::Weld); ++i) {
         out.push_back(static_cast<FeatureType>(i));
     }
     return out;

@@ -169,6 +169,8 @@ constexpr Place kPlaces[] = {
     {"splitForBedButton", "split-for-bed", "More"},
     {"fitCouponButton", "fit-coupon", "More"},
     {"moldedPartButton", "molded-part", "More"},
+    {"weldButton", "weld", "More"},
+    {"weldAllButton", "weld-all", "More", QT_TRANSLATE_NOOP("TabletMenu", "Weld All Joints")},
     {"glueJointButton", "glue-joint", "More"},
     {"moldedElementButton", "molded-element", "More"},
     {"compositeButton", "composite-layup", "More"},
