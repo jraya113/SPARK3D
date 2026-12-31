@@ -59,10 +59,9 @@ using ShouldStop = std::function<bool()>;
 /// A part of the design as a document of its own, with its material and appearance.
 [[nodiscard]] kernel::Result<document::DocumentState> BuildAlone(const Part& part);
 
-/// Components for all that is placed, beside what the assembly has already. `files` are the documents of the parts, which
-/// `library` has to know. They are grounded, because a design has no joints.
-[[nodiscard]] kernel::Result<std::vector<document::FeatureNode>> Components(const Design& design, const std::vector<std::string>& files,
-                                                                          document::ComponentLibrary& library,
-                                                                          const document::ICommandSession& session);
+/// Puts the parts into an assembly as components, beside what it has already, in one step to undo. `files` are the
+/// documents of the parts, which `library` has to know. They are grounded, because a design has no joints.
+document::CommandResult PlaceParts(const Design& design, const std::vector<std::string>& files, document::ComponentLibrary& library,
+                                   document::ICommandSession& session);
 
 } // namespace spark3d::trade

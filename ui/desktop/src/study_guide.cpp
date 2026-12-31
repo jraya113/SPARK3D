@@ -2,11 +2,12 @@
 
 #include "settings.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
-#include "theme.hpp"
+#include "wrapped_button.hpp"
 
 #include <QDockWidget>
 #include <QEvent>
 #include <QLabel>
+#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -52,16 +53,11 @@ void StudyGuide::Show(const std::vector<simulation::StudyStep>& steps, const sim
     }
     const auto next = std::ranges::find_if(steps, [](const auto& step) { return !step.done && !step.optional; });
     for (auto step = steps.begin(); step != steps.end(); ++step) {
-        auto* line = new QToolButton(this);
-        line->setObjectName(NameOf(step->kind));
+        const QString text = QString::fromStdString(step->text);
         const QString mark = step->done ? QStringLiteral("\u2713") : step == next ? QStringLiteral("\u2794") : QStringLiteral("\u25CB");
-        line->setText(mark + QStringLiteral("  ") + QString::fromStdString(step->text));
-        line->setAccessibleName(step->done ? tr("Done: %1").arg(QString::fromStdString(step->text)) : step == next ? tr("Next: %1").arg(QString::fromStdString(step->text)) : QString::fromStdString(step->text));
-        line->setToolTip(line->text().mid(3));
-        line->setAutoRaise(true);
-        line->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        line->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        line->setStyleSheet(QStringLiteral("text-align: left; padding: 3px;%1").arg(step == next ? QStringLiteral(" font-weight: bold;") : QString()));
+        auto* line = new WrappedButton(mark, text, step == next, this);
+        line->setObjectName(NameOf(step->kind));
+        line->setAccessibleName(step->done ? tr("Done: %1").arg(text) : step == next ? tr("Next: %1").arg(text) : text);
         connect(line, &QToolButton::clicked, this, [this, kind = step->kind]() { emit StepPicked(kind); });
         steps_->addWidget(line);
     }
@@ -74,8 +70,9 @@ void StudyGuide::Show(const std::vector<simulation::StudyStep>& steps, const sim
     }
     answer_->setText(sentences.join(QLatin1Char(' ')));
     answer_->setVisible(!sentences.isEmpty());
-    const bool bad = answer.verdict == simulation::Verdict::Bad;
-    answer_->setStyleSheet(bad && !outOfDate ? QStringLiteral("color: %1;").arg(CurrentTheme().error.name()) : QString());
+    answer_->setProperty("bad", answer.verdict == simulation::Verdict::Bad && !outOfDate);
+    answer_->style()->unpolish(answer_);
+    answer_->style()->polish(answer_);
 }
 
 void StudyGuide::SetTabOpen(bool open) {

@@ -1,5 +1,6 @@
 // Cabinets, storage bins, bricks, fan parts and steel connections: valid solids, the right number of parts, no two parts
 // in one place, and the same result each time.
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -199,6 +200,20 @@ TEST(TradeTest, ABinFollowsTheGrid) {
     EXPECT_NEAR(b.max.z, 21.0 + 3.8, 0.05);
 }
 
+TEST(TradeTest, NothingStandsOutAtTheRoundCornersOfABin) {
+    DocumentSession session;
+    ASSERT_TRUE(trade::BuildInPart(Planned("gridfinity.bin", With(kBin, {{"height", 6}, {"columns", 1}})), session));
+    const auto bin = session.ListBodies().front();
+    const auto shape = session.GetBodyShape(bin.id).value;
+    for (const double x : {bin.bounds.min.x, bin.bounds.max.x - 0.8}) {
+        for (const double y : {bin.bounds.min.y, bin.bounds.max.y - 1.4}) {
+            const auto corner = KernelAdapter::MakeBox(0.8, 1.4, 40.0, {x, y, 0.0}); // The round corner leaves this out.
+            const auto shared = KernelAdapter::Boolean(shape, corner.value, kernel::BooleanOp::Common);
+            EXPECT_LT(shared ? VolumeOf(shared.value) : 0.0, 1.0e-3) << x << ", " << y;
+        }
+    }
+}
+
 TEST(TradeTest, BinsOfManyShapesAreSolid) {
     for (const auto& changes : {json{{"lip", false}, {"label", false}, {"scoop", false}, {"magnets", false}}, json{{"width", 1}, {"columns", 1}},
                                 json{{"width", 3}, {"depth", 2}, {"height", 6}, {"columns", 3}, {"rows", 2}}, json{{"height", 2}}}) {
@@ -376,10 +391,15 @@ TEST(TradeTest, PartsOfAnAssemblyAreDocumentsOfTheirOwn) {
         library.Drafts().Put(files.back(), std::move(state.value));
     }
     DocumentSession session;
-    const auto components = trade::Components(design, files, library, session);
-    ASSERT_TRUE(components) << components.error;
-    ASSERT_EQ(components.value.size(), design.placed.size());
-    ASSERT_TRUE(session.AddFeatures(components.value).ok);
+    for (const char* number : {"1", "2"}) { // The second one stands beside the first.
+        const auto placed = trade::PlaceParts(design, files, library, session);
+        ASSERT_TRUE(placed.ok) << placed.error;
+        EXPECT_EQ(session.ListFeatures().back().name, design.placed.back().name + ":" + number);
+    }
+    EXPECT_EQ(session.ListBodies().size(), 12u);
+    EXPECT_EQ(document::ReadBrowserNotes(session).bodyColors.size(), 12u);
+    EXPECT_LT(LargestOverlap(session), 1.0e-2);
+    ASSERT_TRUE(session.Undo().ok);
     EXPECT_EQ(session.ListBodies().size(), 6u);
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_TRUE(session.ListBodies().empty());

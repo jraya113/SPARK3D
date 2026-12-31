@@ -25,6 +25,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
@@ -187,7 +188,7 @@ void PluginController::ShowCommands() {
         const Plugin& plugin = entry.plugin.value;
         const auto first = static_cast<std::ptrdiff_t>(groups.size());
         for (const auto& command : plugin.commands) {
-            const QString caption = ButtonText(command.group.empty() ? plugin.name : command.group);
+            const QString caption = PlainText(command.group.empty() ? plugin.name : command.group);
             auto group = std::find_if(groups.begin() + first, groups.end(), [&](const auto& each) { return each.caption == caption; });
             if (group == groups.end()) {
                 group = groups.insert(group, RibbonGroup{caption, {}});
@@ -263,6 +264,7 @@ void PluginController::Ask(const Command& command) {
                 view->ClearPreview();
             }
         };
+        bool fitsView = session.ListBodies().empty(); // The first shape in an empty document is seen whole.
         QTimer timer;
         timer.setSingleShot(true);
         timer.setInterval(150);
@@ -283,7 +285,14 @@ void PluginController::Ask(const Command& command) {
             panel.SetMessage(result.ok ? QString() : PlainText(result.error.toStdString()));
             printed->setText(run.Printed().trimmed());
             printed->setVisible(!printed->text().isEmpty());
-            result.ok && view ? view->ShowPreview(document::PreviewOfChanges(session, run.Copy())) : clear();
+            if (!result.ok || !view) {
+                clear();
+                return;
+            }
+            view->ShowPreview(document::PreviewOfChanges(session, run.Copy()));
+            if (std::exchange(fitsView, false)) {
+                view->FitAll();
+            }
         });
         connect(&panel, &ParameterDialog::ValueChanged, &timer, qOverload<>(&QTimer::start));
         connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
@@ -347,16 +356,15 @@ void PluginController::PlaceParts(const BuilderWork& work, const QString& title)
     for (const auto& file : saved.files) {
         names.push_back(document::ComponentFileName(ToPath(file)));
     }
-    auto placed = saved.error.empty() ? trade::Components(work.Design(), names, workspace_.components_, workspace_.session_)
-                                      : kernel::Result<std::vector<document::FeatureNode>>::Failure(saved.error);
-    const auto added = placed ? workspace_.session_.AddFeatures(placed.value) : document::CommandResult{};
+    const auto placed = saved.error.empty() ? trade::PlaceParts(work.Design(), names, workspace_.components_, workspace_.session_)
+                                            : document::CommandResult::Failure(title.toStdString(), saved.error);
     QGuiApplication::restoreOverrideCursor();
-    if (!placed || !added.ok) {
+    if (!placed.ok) {
         RemoveParts(saved.files);
-        workspace_.Refuse(QString::fromStdString(placed ? added.error : placed.error));
+        workspace_.Refuse(QString::fromStdString(placed.error));
         return;
     }
-    workspace_.Report(added, tr("%1 has made %n part(s) and placed them. Undo takes them out of the assembly.", nullptr, static_cast<int>(names.size())).arg(title));
+    workspace_.Report(placed, tr("%1 has made %n part(s) and placed them. Undo takes them out of the assembly.", nullptr, static_cast<int>(names.size())).arg(title));
 }
 
 } // namespace spark3d::ui::desktop

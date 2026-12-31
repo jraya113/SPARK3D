@@ -127,6 +127,12 @@ TEST_F(DesktopPluginTest, TheTabIsThereAlwaysAndHasTheCommandsOfThoseThatAreOn) 
     EXPECT_EQ(Added(), 0u);
 }
 
+TEST_F(DesktopPluginTest, TheNameUnderAGroupIsAsItIsWritten) {
+    Plugins().SetOn("cabinets", true);
+    const auto captions = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"))->findChildren<QLabel*>(QStringLiteral("ribbonCaption"));
+    EXPECT_TRUE(std::any_of(captions.begin(), captions.end(), [](const QLabel* each) { return each->text() == QStringLiteral("Cabinet & Kitchen Builder"); }));
+}
+
 TEST_F(DesktopPluginTest, ATrayIsOneStep) {
     Use(Sample("divided-tray"));
     ClickAndAccept(QStringLiteral("plugin.divided-tray.make"), {{"answer_columns", 4}});

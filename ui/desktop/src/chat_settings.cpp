@@ -127,7 +127,7 @@ bool ChatSettings::NeedsKey(LlmProvider provider) {
 ChatSettingsDialog::ChatSettingsDialog(ChatSettings& settings, QWidget* parent) : QDialog(parent), settings_(settings) {
     setObjectName(QStringLiteral("chatSettings"));
     setWindowTitle(tr("AI Chat Settings"));
-    resize(480, 0);
+    setMinimumWidth(480);
     auto* layout = new QVBoxLayout(this);
     auto* intro = new QLabel(tr("The chat sends what you write, and what it looks at in the open document, to the service that you choose here. "
                                 "Services on the internet are paid with your own key. A model on this computer costs nothing and sends nothing away."),
@@ -169,6 +169,7 @@ ChatSettingsDialog::ChatSettingsDialog(ChatSettings& settings, QWidget* parent) 
     message_ = new QLabel(this);
     message_->setObjectName(QStringLiteral("chatSettingsMessage"));
     message_->setWordWrap(true);
+    message_->setTextFormat(Qt::RichText);
     message_->setOpenExternalLinks(true);
     layout->addWidget(message_);
     layout->addStretch();
@@ -209,14 +210,18 @@ void ChatSettingsDialog::ShowProvider() {
     auto usual = config;
     usual.endpointUrl.clear();
     address_->setPlaceholderText(QString::fromStdString(services::ai::HttpLlmClient::ResolveEndpoint(usual)));
-    message_->setStyleSheet({});
-    message_->setText((info.needsKey ? tr("You get a key at %1.") : tr("The program is at %1. Start it with a model that can use tools."))
+    Say((info.needsKey ? tr("You get a key at %1.") : tr("The program is at %1. Start it with a model that can use tools."))
                           .arg(QStringLiteral("<a href=\"%1\">%1</a>").arg(QLatin1String(info.address))));
 }
 
+void ChatSettingsDialog::Say(const QString& text, bool isError) {
+    message_->setStyleSheet(isError ? QStringLiteral("color: %1;").arg(CurrentTheme().error.name()) : QString());
+    message_->setText(text);
+    adjustSize();
+}
+
 void ChatSettingsDialog::ReadModels() {
-    message_->setStyleSheet({});
-    message_->setText(tr("Asking the service..."));
+    Say(tr("Asking the service..."));
     auto* client = new services::ai::HttpChatClient(Typed(), this);
     client->ListModels([this, client, asked = Chosen()](const std::vector<std::string>& models, const std::string& error) {
         client->deleteLater();
@@ -224,8 +229,7 @@ void ChatSettingsDialog::ReadModels() {
             return;
         }
         if (!error.empty()) {
-            message_->setStyleSheet(QStringLiteral("color: %1;").arg(CurrentTheme().error.name()));
-            message_->setText(QString::fromStdString(error).toHtmlEscaped());
+            Say(QString::fromStdString(error).toHtmlEscaped(), true);
             return;
         }
         const QString chosen = model_->currentText();
@@ -234,15 +238,14 @@ void ChatSettingsDialog::ReadModels() {
             model_->addItem(QString::fromStdString(model));
         }
         model_->setEditText(chosen.isEmpty() ? model_->itemText(0) : chosen);
-        message_->setText(tr("The service answers. It has %n model(s).", nullptr, static_cast<int>(models.size())));
+        Say(models.size() == 1 ? tr("The service answers. It has one model.") : tr("The service answers. It has %1 models.").arg(models.size()));
     });
 }
 
 void ChatSettingsDialog::Save() {
     const auto typed = Typed();
     if (const auto problem = services::ai::HttpChatClient::AddressProblem(typed); !problem.empty()) {
-        message_->setStyleSheet(QStringLiteral("color: %1;").arg(CurrentTheme().error.name()));
-        message_->setText(QString::fromStdString(problem));
+        Say(QString::fromStdString(problem).toHtmlEscaped(), true);
         return;
     }
     settings_.SetProvider(typed.provider);

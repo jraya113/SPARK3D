@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <exception>
 #include <map>
+#include <set>
 #include <utility>
 
 namespace spark3d::trade {
@@ -156,32 +157,52 @@ kernel::Result<document::DocumentState> BuildAlone(const Part& part) {
     return Out::Success(std::move(state));
 }
 
-kernel::Result<std::vector<FeatureNode>> Components(const Design& design, const std::vector<std::string>& files, document::ComponentLibrary& library,
-                                                    const ICommandSession& session) {
-    using Out = kernel::Result<std::vector<FeatureNode>>;
+document::CommandResult PlaceParts(const Design& design, const std::vector<std::string>& files, document::ComponentLibrary& library,
+                                   ICommandSession& session) {
+    const auto failure = [&design](std::string why) { return document::CommandResult::Failure(design.name, std::move(why)); };
     if (files.size() != design.parts.size()) {
-        return Out::Failure("Each part needs a file");
+        return failure("Each part needs a file");
     }
     if (design.isInPlace || design.change) {
-        return Out::Failure("This works on a part, not in an assembly");
+        return failure("This works on a part, not in an assembly");
     }
     const Vec3 free = FreePlace(session);
-    std::vector<FeatureNode> out;
+    std::set<std::string> names;
+    for (const auto& feature : session.ListFeatures()) {
+        names.insert(feature.name);
+    }
+    std::vector<FeatureNode> components;
     for (const auto& placed : design.placed) {
         FeatureNode component;
         component.type = document::FeatureType::Component;
         component.componentFile = files[placed.part];
         component.component = library.Load(component.componentFile);
         if (!document::IsUsable(*component.component)) {
-            return Out::Failure(component.component->error);
+            return failure(component.component->error);
         }
-        component.name = placed.name + ":"; // The document adds the number.
+        for (int number = 1; component.name.empty() || !names.insert(component.name).second; ++number) {
+            component.name = placed.name + ":" + std::to_string(number);
+        }
         component.plane = placed.place;
         component.plane.origin = component.plane.origin + free;
         component.parameters[document::param::kGrounded] = 1.0;
-        out.push_back(std::move(component));
+        components.push_back(std::move(component));
     }
-    return Out::Success(std::move(out));
+    const std::size_t before = session.ListFeatures().size();
+    const auto changed = session.Copy(); // So that placing and coloring them are one step to undo
+    auto done = changed->AddFeatures(components);
+    if (done.ok) {
+        auto notes = document::ReadBrowserNotes(*changed);
+        const auto features = changed->ListFeatures();
+        for (std::size_t i = 0; i < design.placed.size(); ++i) {
+            notes.bodyColors[features.at(before + i).outputBodyId] = design.parts[design.placed[i].part].color;
+        }
+        done = document::StoreBrowserNotes(*changed, notes);
+    }
+    if (done.ok) {
+        done = session.Adopt(design.name, *changed);
+    }
+    return done;
 }
 
 } // namespace spark3d::trade

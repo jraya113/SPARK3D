@@ -132,6 +132,9 @@ void MakeBin(PartMaker& maker, const Bin& b) {
     maker.Add("Feet 3", body, Below(kFootLow), Squares(b.nx, b.ny, narrow, narrowCorner, true), kFootLow, kSlant);
     CutCompartments(maker, body, b);
     AddComforts(maker, body, b);
+    if (b.label || b.scoop) { // Their ends are straight, and the corners of the bin are round.
+        maker.Keep("Round corners", body, LevelAt(0.0), Outline().Rectangle(b.Middle(), b.Width(), b.Depth(), kCorner), b.Top() + lip);
+    }
     if (b.magnets) {
         maker.Cut("Magnet holes", body, LevelAt(0.0), Magnets(b.nx, b.ny), kMagnetDeep);
     }

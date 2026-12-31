@@ -85,6 +85,7 @@ PluginWindow::PluginWindow(PluginController& plugins, QWidget* parent)
     auto* middle = new QHBoxLayout;
     list_ = new QListWidget(this);
     list_->setObjectName(QStringLiteral("pluginList"));
+    list_->setSpacing(2);
     details_ = new QLabel(this);
     details_->setObjectName(QStringLiteral("pluginDetails"));
     details_->setTextFormat(Qt::PlainText); // The texts come from the plugin.

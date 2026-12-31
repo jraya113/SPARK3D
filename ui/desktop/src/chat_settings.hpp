@@ -58,6 +58,7 @@ private:
     /// What is typed now, also before it is saved
     [[nodiscard]] services::ai::LlmConfig Typed() const;
     void ShowProvider();
+    void Say(const QString& text, bool isError = false);
     void ReadModels();
     void Save();
 

@@ -61,8 +61,7 @@ std::string BuilderWork::Place(document::ICommandSession& copy, const trade::Sho
         files.push_back(part.name);
         library.Drafts().Put(files.back(), std::move(state.value));
     }
-    const auto placed = trade::Components(design_, files, library, copy);
-    return placed ? copy.AddFeatures(placed.value).error : placed.error;
+    return trade::PlaceParts(design_, files, library, copy).error;
 }
 
 std::unique_ptr<PluginWork> MakeWork(const services::plugins::Command& command, bool isAssembly) {

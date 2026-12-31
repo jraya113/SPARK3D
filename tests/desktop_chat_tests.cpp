@@ -204,6 +204,17 @@ TEST_F(DesktopChatTest, TheKeyIsInNoFile) {
     EXPECT_GT(files, 0);
 }
 
+TEST_F(DesktopChatTest, LongExamplesGoOnInTheNextLine) {
+    // Colors come from the style sheet, so that they follow a change of the theme.
+    for (const auto* label : chat->Panel().findChildren<QLabel*>()) {
+        EXPECT_TRUE(label->styleSheet().isEmpty()) << label->objectName().toStdString();
+    }
+    const auto buttons = chat->Panel().findChildren<QToolButton*>();
+    const auto wrapped = std::find_if(buttons.begin(), buttons.end(), [](const auto* each) { return each->hasHeightForWidth(); });
+    ASSERT_NE(wrapped, buttons.end());
+    EXPECT_GT((*wrapped)->heightForWidth(120), (*wrapped)->heightForWidth(2000));
+}
+
 TEST_F(DesktopChatTest, WithoutAPasswordStoreTheKeyIsKeptInMemory) {
     ChatSettings settings(std::make_unique<FakeStore>(false));
     EXPECT_FALSE(settings.Missing().isEmpty());

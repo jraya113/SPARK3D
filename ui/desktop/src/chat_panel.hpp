@@ -56,7 +56,7 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    QLabel* AddLine(const QString& text, const QString& style);
+    QLabel* AddLine(const QString& text, const char* name);
     void AddWidget(QWidget* widget);
     void ShowAnswer();
     void ShowWelcome();

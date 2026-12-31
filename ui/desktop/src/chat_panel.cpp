@@ -2,7 +2,7 @@
 
 #include "chat_text.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
-#include "theme.hpp"
+#include "wrapped_button.hpp"
 
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -109,11 +109,7 @@ void ChatPanel::ShowWelcome() {
     text->setWordWrap(true);
     layout->addWidget(text);
     for (const char* example : kExamples) {
-        auto* pick = new QToolButton(welcome_);
-        pick->setText(tr(example));
-        pick->setAutoRaise(true);
-        pick->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        pick->setStyleSheet(QStringLiteral("text-align: left; padding: 4px;"));
+        auto* pick = new WrappedButton({}, tr(example), false, welcome_);
         connect(pick, &QToolButton::clicked, this, [this, example]() {
             input_->setPlainText(tr(example));
             FocusInput();
@@ -145,7 +141,7 @@ void ChatPanel::AddWidget(QWidget* widget) {
     ScrollDown();
 }
 
-QLabel* ChatPanel::AddLine(const QString& text, const QString& style) {
+QLabel* ChatPanel::AddLine(const QString& text, const char* name) {
     if (answer_) { // What was written before this line is finished.
         show_.stop();
         ShowAnswer();
@@ -156,15 +152,13 @@ QLabel* ChatPanel::AddLine(const QString& text, const QString& style) {
     line->setTextFormat(Qt::PlainText);
     line->setWordWrap(true);
     line->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    line->setStyleSheet(style);
+    line->setObjectName(QLatin1String(name)); // The theme gives each kind of line its color.
     AddWidget(line);
     return line;
 }
 
 void ChatPanel::AddQuestion(const QString& text) {
-    const auto& theme = CurrentTheme();
-    AddLine(text, QStringLiteral("background: %1; color: %2; border-radius: 6px; padding: 6px; margin-top: 6px;").arg(theme.pressed.name(), theme.text.name()))
-        ->setObjectName(QStringLiteral("chatQuestion"));
+    AddLine(text, "chatQuestion");
 }
 
 void ChatPanel::AddAnswer(const QString& piece) {
@@ -186,16 +180,15 @@ void ChatPanel::ShowAnswer() {
 }
 
 void ChatPanel::AddNote(const QString& text) {
-    AddLine(text, QStringLiteral("color: %1;").arg(CurrentTheme().faintText.name()))->setObjectName(QStringLiteral("chatNote"));
+    AddLine(text, "chatNote");
 }
 
 void ChatPanel::AddProblem(const QString& text) {
-    AddLine(text, QStringLiteral("color: %1;").arg(CurrentTheme().error.name()))->setObjectName(QStringLiteral("chatProblem"));
+    AddLine(text, "chatProblem");
 }
 
 void ChatPanel::AddTool(const QString& id, const QString& text) {
-    auto* line = AddLine(QStringLiteral("\u2026 ") + text, QStringLiteral("color: %1;").arg(CurrentTheme().faintText.name()));
-    line->setObjectName(QStringLiteral("chatTool"));
+    auto* line = AddLine(QStringLiteral("\u2026 ") + text, "chatTool");
     line->setProperty("what", text);
     tools_[id] = line;
 }

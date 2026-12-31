@@ -447,6 +447,7 @@ add_library(spark3d_ui_desktop STATIC
     src/touch_keys.hpp
     src/value_box.cpp
     src/value_box.hpp
+    src/wrapped_button.hpp
     include/spark3d/ui/desktop/view_settings.hpp
     src/view_cube_commands.cpp
     src/view_settings.cpp
