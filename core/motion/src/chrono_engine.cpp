@@ -24,8 +24,12 @@ namespace {
 using chrono::ChVector;
 using kernel::Result;
 
-constexpr double kStep = 0.0005;        // Seconds, without collisions
-constexpr double kStepTouching = 0.002; // The rounds of the solver cost more there.
+constexpr double kStep = 0.0005;           // Seconds, without collisions
+constexpr double kStepTouching = 0.002;    // The rounds of the solver cost more there.
+constexpr double kShortestStep = 0.00001; // However fast something spins
+constexpr double kTurnPerStep = 0.035;    // 2 degrees. With more, a part that spins gets faster by itself.
+constexpr double kTurnTouching = 0.1;
+constexpr double kFarAway = 1.0e6;        // In sizes of a part
 constexpr int kRounds = 200;
 constexpr double kRampSeconds = 0.05; // A motor needs this long to its full speed
 
@@ -451,19 +455,28 @@ void ChronoEngine::PushAll() {
 }
 
 double ChronoEngine::StepLength() const {
-    const double usual = Touches() ? kStepTouching : kStep;
-    return fastest_ > 0.0 ? std::min(usual, 0.035 / fastest_) : usual; // At most 2 degrees
+    double step = Touches() ? kStepTouching : kStep;
+    if (fastest_ > 0.0) {
+        step = std::min(step, kTurnPerStep / fastest_);
+    }
+    double spin = 0.0;
+    for (const auto& body : bodies_) {
+        spin = std::max(spin, body->GetWvel_loc().Length());
+    }
+    const double most = Touches() ? kTurnTouching : kTurnPerStep;
+    return spin * step > most ? std::max(most / spin, kShortestStep) : step;
 }
 
 Result<bool> ChronoEngine::Advance(double seconds) {
-    const int count = std::max(1, static_cast<int>(std::ceil(seconds / StepLength() - 1.0e-9)));
     try {
-        for (int i = 0; i < count; ++i) {
+        for (double left = seconds; left > 0.0;) {
+            const double count = std::max(1.0, std::ceil(left / StepLength() - 1.0e-9)); // Equal steps, unless the spin changes
             for (auto& joint : joints_) {
                 joint.Update();
             }
             PushAll();
-            system_.DoStepDynamics(seconds / count);
+            system_.DoStepDynamics(left / count);
+            left = count > 1.0 ? left - left / count : 0.0;
         }
         for (auto& joint : joints_) {
             joint.Update();
@@ -471,11 +484,16 @@ Result<bool> ChronoEngine::Advance(double seconds) {
     } catch (const std::exception& ex) {
         return Result<bool>::Failure(std::string("The motion cannot go on: ") + ex.what());
     }
-    const bool isLost = std::any_of(bodies_.begin(), bodies_.end(), [](const auto& body) {
-        const auto& p = body->GetPos();
-        return !std::isfinite(p.x()) || !std::isfinite(p.y()) || !std::isfinite(p.z()) || p.Length() > 1.0e6;
-    });
-    return isLost ? Result<bool>::Failure("The parts jammed or flew apart. Check the joints and the forces") : Result<bool>::Success(true);
+    double farthest = 0.0;
+    for (const auto& body : bodies_) {
+        const double away = body->GetPos().Length();
+        if (!std::isfinite(away)) {
+            return Result<bool>::Failure("The parts jammed. Check the joints and the forces");
+        }
+        farthest = std::max(farthest, away);
+    }
+    return farthest > kFarAway ? Result<bool>::Failure("Parts flew far away. Ground a part, turn the floor on, or check the joints and the forces")
+                               : Result<bool>::Success(true);
 }
 
 Moment ChronoEngine::Now() const {

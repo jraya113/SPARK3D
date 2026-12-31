@@ -144,7 +144,7 @@ TEST(MotionEngineTest, ACantileverCarriesItsMoment) {
     Scene scene;
     scene.bodies = {Block({}, {10, 10, 10}, 1.0, true), Block({100, 0, 0}, {200, 10, 10}, 0.5)};
     scene.holds = {Joined(scene, ConstraintKind::Rigid, 0, 1, {0, 0, 0}, {0, 0, 1})};
-    scene.pushes = {{1, {200, 0, 0}, {0, 0, -10}}};
+    scene.pushes = {{1, {200, 0, 0}, {0, 0, -10}, false, 0.0, 0.0}};
     const auto engine = Start(scene);
     EXPECT_EQ(engine->Freedom(), 0);
     Go(*engine, 0.05);
@@ -275,4 +275,23 @@ TEST(MotionEngineTest, AMotorOnAHeldJointIsRefused) {
     scene.holds[0].held[5] = true;
     scene.motors = {{0, false, Motor::Drive::Speed, 60.0}};
     EXPECT_FALSE(MakeMotionEngine(scene));
+}
+
+/// A part that tumbles faster and faster needs short steps. With long ones it gets energy from nowhere, until the study breaks off.
+TEST(MotionEngineTest, TwoLoosePartsOnASpringStayTogether) {
+    Scene scene;
+    const Body plate = Block({59.0, 85.0, 32.0}, {200, 120, 10}, 0.24);
+    Body post = Block({36.0, 75.0, 48.0}, {80, 50, 60}, 0.15);
+    post.inertia = {142.0, 168.0, 67.0, 0.0, 0.0, 0.0};
+    scene.bodies = {plate, post};
+    scene.springs = {{0, 1, {59.0, 85.0, 37.0}, {36.0, 75.0, 119.0}, 1.0, 0.0, {}}};
+    scene.pushes = {{1, {36.0, 75.0, 119.0}, {0, 0, -10}, false, 0.0, 0.0}};
+    const auto engine = Start(scene);
+    for (int i = 0; i < 300; ++i) {
+        Go(*engine, 1.0 / 60.0);
+        const auto now = engine->Now();
+        const Vec3 a = now.bodies[0].center;
+        const Vec3 b = now.bodies[1].center;
+        ASSERT_LT(std::hypot(a.x - b.x, a.y - b.y, a.z - b.z), 600.0) << now.seconds;
+    }
 }

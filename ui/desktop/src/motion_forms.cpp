@@ -288,7 +288,7 @@ bool MotionForms::AskForce(Driver& driver) {
     auto* place = AddPlace(panel, "place", Tr("Acts on:"), driver.bodyId, driver.itemId, false);
     panel.SetSection(ParameterDialog::Section::Behavior);
     auto* newton = panel.AddNumber(QStringLiteral("newton"), Tr("Force:"), QStringLiteral(" N"), driver.value, -kStrongest, kStrongest, 3);
-    auto* direction = panel.AddChoice(QStringLiteral("direction"), Tr("Direction:"), QStringList{Tr("Into the face, or along the edge")} + Directions());
+    auto* direction = panel.AddChoice(QStringLiteral("direction"), Tr("Direction:"), QStringList{Tr("Along the pick")} + Directions());
     if (driver.alongFace) {
         direction->setCurrentIndex(0);
     } else if (const int index = IndexOf(driver.direction); index >= 0) {
