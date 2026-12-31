@@ -872,6 +872,21 @@ if(TARGET spark3d::ui_tablet)
     gtest_discover_tests(spark3d_tablet_controls_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ${_spark3d_qml_test_properties}
     )
+
+    add_executable(spark3d_tablet_commands_tests
+        tablet_commands_tests.cpp
+    )
+    target_link_libraries(spark3d_tablet_commands_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_tablet
+            spark3d::ui_icons
+            spark3d::document
+            GTest::gtest
+            GTest::gtest_main
+    )
+    target_include_directories(spark3d_tablet_commands_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/tablet/src)
+    gtest_discover_tests(spark3d_tablet_commands_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::ui_help AND TARGET spark3d::ui_tablet)
