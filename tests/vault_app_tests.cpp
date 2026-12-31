@@ -4,6 +4,7 @@
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 #include "spark3d/services/pdm/vault_server.hpp"
+#include "spark3d/ui/desktop/open_handover.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "vault_window.hpp"
 
@@ -14,6 +15,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QInputMethodEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -24,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextBrowser>
+#include <QThread>
 #include <QTimer>
 #include <QToolButton>
 
@@ -37,6 +40,7 @@ namespace {
 
 namespace pdm = spark3d::services::pdm;
 namespace fs = std::filesystem;
+namespace ui = spark3d::ui;
 using namespace spark3d::ui::vault_app;
 using Programs = std::vector<Program>;
 
@@ -267,6 +271,90 @@ TEST_F(VaultAppTest, AsksWhereAMissingProgramIs) {
     EXPECT_EQ(FindProgram(Program::Instructor), path);
     QFile::remove(path); // It was uninstalled.
     EXPECT_TRUE(FindProgram(Program::Instructor).isEmpty());
+}
+
+TEST_F(VaultAppTest, SearchesWhileAWordIsUnfinished) {
+    Fill({"Bracket.step", "Shaft.step"});
+    ASSERT_NO_FATAL_FAILURE(Connect());
+    auto* table = window->findChild<QTableWidget*>(QStringLiteral("pdmTable"));
+    ASSERT_EQ(table->rowCount(), 2);
+    auto* search = window->findChild<QLineEdit*>(QStringLiteral("pdmSearch"));
+    search->setFocus();
+    QInputMethodEvent typed(QStringLiteral("shaf"), {}); // Android's keyboard underlines the word and keeps it.
+    QApplication::sendEvent(search, &typed);
+    EXPECT_TRUE(search->text().isEmpty());
+    ASSERT_TRUE(QTest::qWaitFor([table]() { return table->rowCount() == 1; }, 20000));
+    EXPECT_EQ(table->item(0, 0)->text(), "Shaft.step");
+    QInputMethodEvent none;
+    QApplication::sendEvent(search, &none);
+    EXPECT_TRUE(QTest::qWaitFor([table]() { return table->rowCount() == 2; }, 20000));
+}
+
+TEST_F(VaultAppTest, AMessageMovesNoRowOfTheList) {
+    Fill({"Bracket.step"});
+    ASSERT_NO_FATAL_FAILURE(Connect());
+    const auto* table = window->findChild<QTableWidget*>(QStringLiteral("pdmTable"));
+    const QPoint before = table->mapTo(window.get(), QPoint());
+    emit window->Page().Refused(QStringLiteral("This is not possible."));
+    QTest::qWait(50);
+    EXPECT_EQ(Error(), "This is not possible.");
+    EXPECT_EQ(table->mapTo(window.get(), QPoint()), before);
+}
+
+/// Listens in a thread of its own, as another program does.
+class Listening {
+public:
+    Listening(const QString& program, const QString& place, bool takes) {
+        thread_.start();
+        context_.moveToThread(&thread_);
+        QMetaObject::invokeMethod(&context_, [&]() {
+            listener_ = new ui::desktop::OpenListener(program, [this, takes](const QString& file) {
+                files.append(file);
+                return takes;
+            }, nullptr, place);
+            listener_->Listen();
+            isListening = listener_->IsListening();
+        }, Qt::BlockingQueuedConnection);
+    }
+    ~Listening() {
+        QMetaObject::invokeMethod(&context_, [this]() { delete listener_; }, Qt::BlockingQueuedConnection);
+        thread_.quit();
+        thread_.wait();
+    }
+    QStringList files; // Read it only after an answer.
+    bool isListening = false;
+
+private:
+    QThread thread_;
+    QObject context_;
+    ui::desktop::OpenListener* listener_ = nullptr;
+};
+
+TEST(OpenHandoverTest, AFileGoesToTheOpenWindow) {
+    using ui::desktop::OpenInRunning;
+    const QTemporaryDir folder;
+    const QString program = folder.filePath(QStringLiteral("SPARK3D"));
+    const QString other = folder.filePath(QStringLiteral("older"));
+    const QString file = folder.filePath(QStringLiteral("M\u00fchle 1.SPARK"));
+    for (const auto& path : {program, other, file}) {
+        Write(path, "contents");
+    }
+    const QString place = QStringLiteral("spark3d-test-%1").arg(QCoreApplication::applicationPid());
+    EXPECT_FALSE(OpenInRunning(program, file, place)) << "No window is open";
+    {
+        const Listening window(program, place, true);
+        ASSERT_TRUE(window.isListening);
+        EXPECT_TRUE(OpenInRunning(program, file, place));
+        EXPECT_EQ(window.files, QStringList{file});
+        EXPECT_FALSE(OpenInRunning(other, file, place)) << "Another version is wanted";
+        EXPECT_FALSE(OpenInRunning(program, folder.filePath(QStringLiteral("missing.SPARK")), place));
+        EXPECT_EQ(window.files.size(), 1);
+        EXPECT_FALSE(Listening(program, place, true).isListening) << "The first window goes on";
+        EXPECT_TRUE(OpenInRunning(program, file, place));
+    }
+    const Listening busy(program, place, false);
+    ASSERT_TRUE(busy.isListening);
+    EXPECT_FALSE(OpenInRunning(program, file, place));
 }
 
 TEST_F(VaultAppTest, KeepsTheThemeOfSpark3d) {

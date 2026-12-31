@@ -74,6 +74,11 @@ PhoneWindow::PhoneWindow(const QString& folder, QWidget* parent)
     });
     connect(model_, &PhoneModel::loaded, this, &PhoneWindow::Show);
     connect(model_, &PhoneModel::Closed, this, [this]() { Show({}, {}, {}); });
+    connect(model_, &PhoneModel::Changed, this, [this]() {
+        if (!model_->Busy() && !model_->Opened()) {
+            isForOtherApp_ = false;
+        }
+    });
     connect(model_, &PhoneModel::Message, bridge_, &TabletBridge::ShowToast);
 }
 
@@ -101,6 +106,7 @@ void PhoneWindow::OpenUrl(const QUrl& url) {
         return;
     }
     model_->Open({url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded)});
+    isForOtherApp_ = true;
 }
 
 bool PhoneWindow::StepBack() {
@@ -113,10 +119,11 @@ bool PhoneWindow::GoBack() {
     if (model_->Busy()) {
         return false;
     }
+    const bool wasForOther = isForOtherApp_ && model_->Opened();
     if (!StepBack()) {
         close();
     }
-    return true;
+    return !wasForOther || model_->Opened();
 }
 
 bool PhoneWindow::eventFilter(QObject* watched, QEvent* event) {

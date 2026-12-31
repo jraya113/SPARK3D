@@ -15,6 +15,7 @@
 #include "pdm_structure.hpp"
 #include "pdm_views.hpp"
 #include "settings.hpp"
+#include "typed_text.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/services/pdm/google_account.hpp"
 #include "spark3d/services/pdm/vault.hpp"
@@ -335,9 +336,10 @@ void PdmPage::Build() {
     auto* typing = new QTimer(this);
     typing->setSingleShot(true);
     typing->setInterval(300);
-    connect(search_, &QLineEdit::textChanged, typing, qOverload<>(&QTimer::start));
+    typed_ = new TypedText(*search_);
+    connect(typed_, &TypedText::Changed, typing, qOverload<>(&QTimer::start));
     connect(typing, &QTimer::timeout, this, [this]() {
-        const bool any = !search_->text().trimmed().isEmpty();
+        const bool any = !typed_->Text().trimmed().isEmpty();
         if (any) {
             view_ = View::Search;
         } else if (view_ == View::Search) {
@@ -840,7 +842,7 @@ void PdmPage::Reload() {
     const int number = ++listing_;
     session_.Run<Listing>(
         {},
-        [view = view_, folder = folder_, text = search_->text().trimmed().toStdString()](PdmSession::Access& access) {
+        [view = view_, folder = folder_, text = typed_->Text().trimmed().toStdString()](PdmSession::Access& access) {
             Listing listing;
             auto& client = *access.client;
             listing.change = client.LastChange(); // First, so that nothing between the calls is missed

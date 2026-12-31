@@ -191,7 +191,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
 
 void PdmTouchWindow::Open() {
     if (page_.parentWidget() != this) {
-        column_->addWidget(&page_, 1); // Also makes it a child of this window
+        column_->insertWidget(column_->indexOf(message_), &page_, 1); // Above the message, so that no row of the list moves under the finger
         page_.UseByTouch(kRow);
         page_.show();
     }

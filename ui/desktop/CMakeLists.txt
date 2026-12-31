@@ -1,4 +1,4 @@
-find_package(Qt6 COMPONENTS Core Gui Widgets REQUIRED)
+find_package(Qt6 COMPONENTS Core Gui Network Widgets REQUIRED)
 
 # What the windows of SPARK3D and of the program Spark Vault both use: colors, ribbon, lists, files and their previews.
 add_library(spark3d_ui_widgets STATIC
@@ -14,6 +14,8 @@ add_library(spark3d_ui_widgets STATIC
     src/finger_lists.hpp
     src/material_catalog.cpp
     src/material_catalog.hpp
+    src/open_handover.cpp
+    include/spark3d/ui/desktop/open_handover.hpp
     src/own_files.cpp
     src/own_files.hpp
     src/picked_file.cpp
@@ -31,6 +33,8 @@ add_library(spark3d_ui_widgets STATIC
     include/spark3d/ui/desktop/touch_dialogs.hpp
     src/tree_csv.cpp
     src/tree_csv.hpp
+    src/typed_text.cpp
+    src/typed_text.hpp
 )
 add_library(spark3d::ui_widgets ALIAS spark3d_ui_widgets)
 set_target_properties(spark3d_ui_widgets PROPERTIES AUTOMOC ON)
@@ -51,6 +55,7 @@ target_link_libraries(spark3d_ui_widgets
         spark3d::postproc
         spark3d::render
         spark3d::ui_sheets
+        Qt6::Network
 )
 if(TARGET spark3d::sketch)
     target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::sketch)

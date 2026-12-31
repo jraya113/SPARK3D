@@ -70,6 +70,21 @@ private:
 };
 #endif
 
+TEST_F(PickedFileTest, SaysWhatToDoWhenAFileMayNotBeChanged) {
+    // A folder in its place stands for another app that refuses.
+    ASSERT_TRUE(QDir(folder.path()).mkdir(QStringLiteral("arm.txt")));
+    const auto saved = WritePickedFile(
+        Path(QStringLiteral("arm.txt")),
+        [](const std::filesystem::path& to) {
+            std::ofstream(to) << "changed";
+            return Result<bool>::Success(true);
+        },
+        kThroughACopy);
+    ASSERT_FALSE(saved);
+    EXPECT_NE(saved.error.find("arm.txt"), std::string::npos);
+    EXPECT_NE(saved.error.find("Save As"), std::string::npos) << saved.error;
+}
+
 TEST_F(PickedFileTest, ADocumentLinksToACopyThatStays) {
     using spark3d::ui::desktop::FileToLink;
     QStandardPaths::setTestModeEnabled(true);

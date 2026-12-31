@@ -31,7 +31,7 @@ void RememberProgram(Program program, const QString& path);
 /// The program in a command as Windows keeps it for file types, such as "C:\Programs\SPARK3D.exe" "%1".
 [[nodiscard]] QString ProgramInCommand(const QString& command);
 
-/// Opens the file in a new window of the program. Returns whether the program started.
+/// Opens the file in the open window of SPARK3D, or starts the program with it. Returns whether that worked.
 [[nodiscard]] bool StartProgram(const QString& program, const QString& file);
 
 } // namespace spark3d::ui::vault_app

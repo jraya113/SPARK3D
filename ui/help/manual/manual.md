@@ -7430,7 +7430,7 @@ Shows Spark Vault in dark colors on a tablet or phone. Choose it again to go bac
 
 Gets the selected file with its parts from the vault and opens it in SPARK3D.
 
-SPARK3D opens parts, assemblies, drawings, presentations and models of other programs, such as STEP. Each file opens in a new window.
+SPARK3D opens parts, assemblies, drawings, presentations and models of other programs, such as STEP. On a computer, the file gets a tab in the window of SPARK3D that is open. A new window opens when there is none, or when it waits for an answer.
 
 #### Open in Instructor {#openInInstructorButton icon=presentation}
 

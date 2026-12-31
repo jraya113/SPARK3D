@@ -24,6 +24,7 @@ namespace spark3d::ui::desktop {
 
 class PdmListPictures;
 class PdmReleaseFiles;
+class TypedText;
 
 enum class PdmCommand {
     Connect, Users, ServerInfo,
@@ -227,6 +228,7 @@ private:
     QTimer* timer_ = nullptr;
     QLabel* title_ = nullptr;
     QLineEdit* search_ = nullptr;
+    TypedText* typed_ = nullptr; // What is in it, with the word that is still being typed
     QToolButton* showsPictures_ = nullptr;
     QLabel* welcome_ = nullptr;
     QWidget* content_ = nullptr;

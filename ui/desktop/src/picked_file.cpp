@@ -148,6 +148,13 @@ kernel::Result<bool> BringBack(const QString& path, const QString& file) {
     picked::File target(file);
     if (!CopyContents(copy, target)) {
         HalfWritten().insert(file);
+        if (copy.isOpen() && !target.isOpen()) { // Android says only "Unknown error" when the other app refuses.
+            return kernel::Result<bool>::Failure(
+                QCoreApplication::translate("PickedFile", "%1 may not be changed here. It can be a copy to look at, such as an assembly from "
+                                                          "Spark Vault. Use Save As to keep your changes in a file of your own.")
+                    .arg(picked::NameOf(file))
+                    .toStdString());
+        }
         const QString reason = QCoreApplication::translate("PickedFile", "%1 could not be written completely. %2")
                                    .arg(picked::NameOf(file), target.errorString());
         return kernel::Result<bool>::Failure(reason.toStdString());
