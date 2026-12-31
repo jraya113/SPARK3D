@@ -27,6 +27,17 @@ TEST(CompareTest, EqualBodiesMatchCompletely) {
     EXPECT_NEAR(result.value.Match(), 1.0, 1.0e-9);
 }
 
+TEST(CompareTest, SeesASmallChangeOfALikeBody) {
+    // As many faces, edges and corners, and the same volume.
+    const auto result = CompareShapes(Box(10, 20, 30), Box(20, 10, 30));
+    ASSERT_TRUE(result) << result.error;
+    EXPECT_EQ(result.value.missing.size(), 1U);
+    EXPECT_EQ(result.value.extra.size(), 1U);
+    const auto moved = CompareShapes(Box(10, 20, 30), Box(10, 20, 30, {0.01, 0, 0}));
+    ASSERT_TRUE(moved) << moved.error;
+    EXPECT_FALSE(moved.value.missing.empty());
+}
+
 TEST(CompareTest, FindsWhereMaterialIsMissingOrTooMuch) {
     // The rebuilt block is 1 mm too long and lacks the two feet, of which one is larger.
     const auto feet = Join(BooleanOp::Fuse, Box(2, 20, 5, {0, 0, -5}), Box(3, 20, 5, {7, 0, -5}));

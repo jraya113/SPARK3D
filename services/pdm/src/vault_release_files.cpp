@@ -41,8 +41,14 @@ std::vector<ReleaseSet> Vault::Impl::ReleaseSets(Id file) const {
 
 std::vector<DueRelease> Vault::DueReleases(const std::string& user) const {
     std::vector<DueRelease> due;
+    const std::string maker = Settings().maker;
+    // One who can no longer sign in would never make them.
+    const bool isShared = !maker.empty() && (Users().empty() || FindUser(maker));
+    if (isShared && user != maker) {
+        return due;
+    }
     auto rows = impl_->db.Query("SELECT v.file, v.number, v.revision FROM release_due d JOIN versions v ON v.id = d.version JOIN files f ON f.id = v.file "
-                                "WHERE d.user = ? AND f.deleted = 0 ORDER BY v.id", user);
+                                "WHERE (? OR d.user = ?) AND f.deleted = 0 ORDER BY v.id", static_cast<Id>(isShared), user);
     while (rows.Next()) {
         due.push_back({rows.Number(0), impl_->File(rows.Number(0)).path, rows.Int(1), rows.Text(2)});
     }
@@ -58,7 +64,7 @@ void Vault::StoreReleaseFiles(const User& by, Id file, const ReleaseSet& set, bo
         throw VaultError("Version " + std::to_string(set.version) + " of " + f.path + " was not released.");
     }
     if (!again && !impl_->db.Query("SELECT 1 FROM release_due WHERE version = ?", row).Next()) {
-        return; // Another device of the same user was faster.
+        return; // Another device was faster.
     }
     if (set.files.size() > kMostFiles || set.problem.size() > 2000) {
         throw VaultError("These are too many files for one release.");

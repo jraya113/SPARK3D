@@ -257,6 +257,7 @@ std::vector<FileInfo> VaultClient::CheckedOutFiles() { return As<std::vector<Fil
 std::vector<FileInfo> VaultClient::DeletedFiles() { return As<std::vector<FileInfo>>(Call("deleted", json::object())); }
 FileDetails VaultClient::Details(Id file) { return As<FileDetails>(Call("details", {{"file", file}})); }
 Id VaultClient::LastChange() { return Field<Id>(Call("last-change", json::object()), "id"); }
+VaultChanges VaultClient::ChangesAfter(Id change, int count) { return As<VaultChanges>(Call("changes", {{"after", change}, {"count", count}})); }
 Design VaultClient::DesignOf(const std::vector<Id>& files) {
     return As<Design>(Call("design", {{"files", files}}));
 }
@@ -294,6 +295,21 @@ void VaultClient::KeepOldVersion(Id order, const std::vector<Id>& assemblies, co
     Call("keep-old-version", {{"order", order}, {"files", assemblies}, {"reason", reason}});
 }
 void VaultClient::MoveOrder(Id order, OrderState to, const std::string& reason) { Call("move-order", {{"order", order}, {"state", to}, {"reason", reason}}); }
+
+std::vector<Note> VaultClient::Notes(const std::vector<Id>& files) { return As<std::vector<Note>>(Call("notes", {{"files", files}})); }
+Id VaultClient::AddNote(Id file, int version, const std::string& text, const std::string& marks) {
+    return Field<Id>(Call("add-note", {{"file", file}, {"version", version}, {"text", text}, {"marks", marks}}), "id");
+}
+void VaultClient::FinishNote(Id note, bool done) { Call("finish-note", {{"note", note}, {"done", done}}); }
+ItemBook VaultClient::Items(const std::vector<std::string>& numbers) { return As<ItemBook>(Call("items", {{"numbers", numbers}})); }
+void VaultClient::StoreItems(const std::vector<Item>& items) { Call("store-items", {{"items", items}}); }
+void VaultClient::RemoveItems(const std::vector<std::string>& numbers) { Call("remove-items", {{"numbers", numbers}}); }
+void VaultClient::ChangeList(const std::string& parent, const std::vector<ListChange>& changes) { Call("change-list", {{"parent", parent}, {"changes", changes}}); }
+std::vector<Task> VaultClient::Tasks() { return As<std::vector<Task>>(Call("tasks", json::object())); }
+MailState VaultClient::Mail() { return As<MailState>(Call("mail", json::object())); }
+void VaultClient::SetMailAddress(const std::string& address) { Call("set-mail-address", {{"address", address}}); }
+void VaultClient::SetMailAccount(const MailAccount& account) { Call("set-mail-account", {{"account", account}}); }
+void VaultClient::TestMail() { Call("test-mail", json::object()); }
 
 StorageReport VaultClient::Storage() { return As<StorageReport>(Call("storage", json::object())); }
 StorageReport VaultClient::CheckStorage(const Progress& progress) {
@@ -337,6 +353,13 @@ void VaultClient::RollBack(Id file, int version, const std::string& comment) {
 void VaultClient::SetState(const std::vector<Id>& files, State state, const std::string& comment) {
     Call("set-state", {{"files", files}, {"state", state}, {"comment", comment}});
 }
+void VaultClient::SetStage(const std::vector<Id>& files, const std::string& name, const std::string& comment) {
+    Call("set-stage", {{"files", files}, {"stage", name}, {"comment", comment}});
+}
+std::vector<ArchivedFolder> VaultClient::Archive() { return As<std::vector<ArchivedFolder>>(Call("archive", json::object())); }
+void VaultClient::SetArchived(Id folder, bool on) { Call("set-archived", {{"folder", folder}, {"on", on}}); }
+std::vector<FolderRight> VaultClient::RightsOfFolder(Id folder) { return As<std::vector<FolderRight>>(Call("folder-rights", {{"folder", folder}})); }
+void VaultClient::SetRightsOfFolder(Id folder, const std::vector<FolderRight>& rights) { Call("set-folder-rights", {{"folder", folder}, {"rights", rights}}); }
 void VaultClient::Revise(const std::vector<Id>& files, const std::string& comment) { Call("revise", {{"files", files}, {"comment", comment}}); }
 
 std::vector<UserInfo> VaultClient::Users() { return As<std::vector<UserInfo>>(Call("users", json::object())); }
@@ -356,7 +379,13 @@ void VaultClient::DeleteViewComment(Id comment) { Call("delete-view-comment", {{
 
 VaultSettings VaultClient::Settings() { return As<VaultSettings>(Call("settings", json::object())); }
 void VaultClient::ChangeSettings(const VaultSettings& settings) { Call("change-settings", {{"settings", settings}}); }
-std::vector<std::string> VaultClient::TakeNumbers(int count) { return As<std::vector<std::string>>(Call("take-numbers", {{"count", count}})); }
+std::vector<std::string> VaultClient::TakeNumbers(int count, const std::string& pattern) {
+    json request{{"count", count}};
+    if (!pattern.empty()) {
+        request["pattern"] = pattern; // Without it, older versions of SPARK3D can still follow a vault in Google Drive.
+    }
+    return As<std::vector<std::string>>(Call("take-numbers", request));
+}
 std::vector<std::string> VaultClient::UsedNumbers(const std::vector<std::string>& numbers) {
     return As<std::vector<std::string>>(Call("used-numbers", {{"numbers", numbers}}));
 }

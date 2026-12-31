@@ -52,6 +52,19 @@ TEST(TableFile, WritesNumbersForExcel) {
     read.close();
     std::filesystem::remove(file);
 }
+
+TEST(TableFile, KeepsPartNumbersAsTexts) {
+    const auto file = Place("spark3d_part_numbers.xlsx");
+    ASSERT_TRUE(WriteTable({{"Number", "Quantity"}, {"0012", "4"}, {"1E5", ""}}, file, "Parts", {0}));
+    OpenXLSX::XLDocument read;
+    read.open(file.string());
+    const auto sheet = read.workbook().worksheet("Parts");
+    EXPECT_EQ(sheet.cell("A2").value().get<std::string>(), "0012");
+    EXPECT_EQ(sheet.cell("A3").value().get<std::string>(), "1E5");
+    EXPECT_DOUBLE_EQ(sheet.cell("B2").value().get<double>(), 4.0);
+    read.close();
+    std::filesystem::remove(file);
+}
 #endif
 
 } // namespace

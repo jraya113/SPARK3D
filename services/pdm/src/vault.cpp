@@ -114,6 +114,22 @@ CREATE INDEX IF NOT EXISTS release_contents ON release_files (content);
 CREATE TABLE IF NOT EXISTS link_names (
     version INTEGER NOT NULL REFERENCES versions (id), target INTEGER NOT NULL REFERENCES files (id), name TEXT NOT NULL,
     PRIMARY KEY (version, target)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER NOT NULL REFERENCES versions (id), author TEXT NOT NULL, time INTEGER NOT NULL,
+    text TEXT NOT NULL, marks TEXT NOT NULL, done_by TEXT NOT NULL DEFAULT '', done_at INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS note_versions ON notes (version);
+CREATE TABLE IF NOT EXISTS items (
+    key TEXT PRIMARY KEY, number TEXT NOT NULL, description TEXT NOT NULL, source INTEGER NOT NULL, unit TEXT NOT NULL, supplier TEXT NOT NULL,
+    supplier_number TEXT NOT NULL, cost TEXT NOT NULL, currency TEXT NOT NULL, notes TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS list_changes (
+    parent_key TEXT NOT NULL, part_key TEXT NOT NULL, parent TEXT NOT NULL, part TEXT NOT NULL, kind INTEGER NOT NULL, quantity TEXT NOT NULL,
+    PRIMARY KEY (parent_key, part_key)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS list_parts ON list_changes (part_key);
+CREATE TABLE IF NOT EXISTS folder_rights (
+    folder INTEGER NOT NULL REFERENCES folders (id), user_key TEXT NOT NULL, user TEXT NOT NULL, role INTEGER NOT NULL,
+    PRIMARY KEY (folder, user_key)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS archived_folders (folder INTEGER PRIMARY KEY REFERENCES folders (id), user TEXT NOT NULL, time INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS file_stages (file INTEGER PRIMARY KEY REFERENCES files (id), stage TEXT NOT NULL);
 )";
 
 /// Takes the same time wherever the texts differ.
@@ -270,9 +286,10 @@ std::vector<FolderInfo> Vault::Folders() const {
     std::vector<FolderInfo> folders;
     auto rows = impl_->db.Query("SELECT id, parent, name FROM folders ORDER BY key");
     const auto closed = impl_->ClosedFolders();
+    const auto archived = impl_->ArchivedFolders();
     while (rows.Next()) {
         if (!closed.contains(rows.Number(0))) {
-            folders.push_back({rows.Number(0), rows.Number(1), rows.Text(2)});
+            folders.push_back({rows.Number(0), rows.Number(1), rows.Text(2), kAsElsewhere, archived.contains(rows.Number(0))});
         }
     }
     return folders;
@@ -299,8 +316,11 @@ std::vector<FileInfo> Vault::Search(const std::string& text) const {
         words.push_back(word.toStdString());
     }
     auto files = impl_->Read(impl_->db.Query(std::string(kFileColumns) + "WHERE f.deleted = 0 ORDER BY f.key"));
-    std::erase_if(files, [&words](const FileInfo& f) {
-        std::string all = f.path + "\n" + f.changedBy + "\n" + f.checkedOutBy + "\n" + NameOf(f.state) + "\nrevision " + f.revision;
+    std::erase_if(files, [&words, archived = impl_->ArchivedFolders()](const FileInfo& f) {
+        if (archived.contains(f.folder)) {
+            return true;
+        }
+        std::string all = f.path + "\n" + f.changedBy + "\n" + f.checkedOutBy + "\n" + (f.stage.empty() ? "" : f.stage + "\n") + NameOf(f.state) + "\nrevision " + f.revision;
         for (const auto& [name, value] : f.properties) {
             all += "\n" + value;
         }
@@ -378,6 +398,7 @@ void Vault::DeleteFolder(const User& by, Id folder) {
     if (impl_->db.Query("SELECT id FROM files WHERE folder = ?", folder).Next()) {
         throw VaultError(path + " still holds deleted files that can be restored, so it stays.");
     }
+    impl_->db.Run("DELETE FROM folder_rights WHERE folder = ?", folder);
     impl_->db.Run("DELETE FROM folders WHERE id = ?", folder);
     impl_->Log(0, by, "Deleted folder", path);
     all.Commit();

@@ -140,15 +140,21 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmRollBackButton", tr("Roll Back"), C::RollBack);
     menu->addSeparator();
     item("pdmPartsListButton", tr("Parts List"), C::PartsList);
+    item("pdmManufacturingButton", tr("Manufacturing List"), C::ManufacturingList);
+    item("pdmItemsButton", tr("Items"), C::Items);
     item("pdmWhereUsedButton", tr("Where Used"), C::WhereUsed);
     item("pdmPartVersionsButton", tr("Part Versions"), C::PartVersions);
+    item("pdmWhatChangedButton", tr("What Changed"), C::WhatChanged);
     menu->addSeparator();
     item("pdmToReviewButton", tr("Send to Review"), C::ToReview);
     item("pdmToWorkButton", tr("Back to Work"), C::ToInWork);
     item("pdmReleaseButton", tr("Release"), C::Release);
     item("pdmNewRevisionButton", tr("New Revision"), C::NewRevision);
     item("pdmObsoleteButton", tr("Make Obsolete"), C::Obsolete);
+    item("pdmOwnStateButton", tr("Own State"), C::OwnState);
     item("pdmOrdersButton", tr("Change Orders"), C::Orders);
+    item("pdmCommentsButton", tr("Comments"), C::Comments);
+    item("pdmWaitingButton", tr("Waiting for You"), C::Waiting);
     item("pdmProductionButton", tr("Production Files"), C::ProductionFiles);
     item("pdmBranchesButton", tr("Branches"), C::Branches);
     menu->addSeparator();
@@ -162,10 +168,13 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
         item("pdmShareViewButton", tr("Share View"), C::ShareView);
     }
     item("pdmSharedViewsButton", tr("Shared Views"), C::SharedViews);
+    item("pdmMailButton", tr("E-Mail Notices"), C::Mail);
     item("pdmUsersButton", tr("Users"), C::Users);
     item("pdmServerInfoButton", tr("Server Info"), C::ServerInfo);
     item("pdmStorageButton", tr("Storage"), C::Storage);
     item("pdmVaultSettingsButton", tr("Vault Settings"), C::VaultSettings);
+    item("pdmFolderRightsButton", tr("Folder Rights"), C::FolderRights);
+    item("pdmArchiveButton", tr("Archive"), C::Archive);
     item("pdmRefreshButton", tr("Refresh"), C::Refresh);
     more->setMenu(menu);
     more_ = menu;

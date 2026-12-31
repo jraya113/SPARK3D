@@ -48,7 +48,7 @@ PdmPropertyDialog::PdmPropertyDialog(PdmSession& session, const std::vector<Id>&
     files_->setSelectionBehavior(QAbstractItemView::SelectItems);
     files_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     files_->setWordWrap(false);
-    files_->setMinimumHeight(260);
+    files_->setMinimumHeight(120); // Leaves room for Save above the keyboard of a tablet.
     form_->addRow(files_);
     connect(files_, &QTableWidget::itemClicked, this, [this](QTableWidgetItem* item) { StartTyping(*item); });
     connect(qApp, &QApplication::focusChanged, this, [this]() { UpdateButtons(); }); // See IsTyping
@@ -56,11 +56,10 @@ PdmPropertyDialog::PdmPropertyDialog(PdmSession& session, const std::vector<Id>&
     comment_ = new QLineEdit(this);
     comment_->setObjectName(QStringLiteral("pdmPropertyComment"));
     comment_->setText(tr("Changed properties"));
-    form_->addRow(tr("Comment"), comment_);
     auto* row = new QHBoxLayout;
+    row->addWidget(comment_, 1);
     AddButton(*row, "pdmPropertySave", tr("Save"), [this]() { return IsTyping() || !Changed().empty(); }, [this]() { SaveAll(); });
-    row->addStretch();
-    form_->addRow(row);
+    form_->addRow(tr("Comment"), row);
     AddState("pdmPropertyState");
     Finish();
     resize(1040, 600);

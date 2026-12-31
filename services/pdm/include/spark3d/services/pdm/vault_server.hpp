@@ -15,6 +15,8 @@ class QTcpSocket;
 
 namespace spark3d::services::pdm {
 
+class MailNotices;
+
 /// The certificate that the server shows, with its private key. Made once and kept with the vault.
 struct ServerIdentity {
     QSslCertificate certificate;
@@ -53,6 +55,7 @@ private:
     struct Sessions;
     void Accept();
     void DeleteOldViews();
+    void SendNotices();
     /// Reads a part of the stored files, so that each is read once a month and damage is found early.
     void CheckSomeContents();
 
@@ -60,7 +63,9 @@ private:
     ServerIdentity identity_;
     std::unique_ptr<Sessions> sessions_;
     QTcpServer* server_ = nullptr;
+    MailNotices* mail_ = nullptr;
     int connections_ = 0;
+    qint64 lastNotices_ = 0;
     qint64 lastUse_ = 0;
 };
 

@@ -7,6 +7,7 @@
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "pdm_commands.hpp"
+#include "pdm_copies.hpp"
 #include "pdm_page.hpp"
 #include "pdm_touch_window.hpp"
 #include "ribbon_builder.hpp"
@@ -33,6 +34,7 @@ namespace spark3d::ui::desktop {
 using services::pdm::Workspace;
 
 void DesktopWorkspace::BuildPdmTab() {
+    TakeVaultPartsFromFiles(); // Also for documents that are opened without the page
     const auto ribbon = MakePdmRibbon(this, [this](PdmCommand command) { RunPdm(static_cast<int>(command)); });
     pdmTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, ribbon.groups), tr("Spark Vault"));
     for (const auto& [button, command] : ribbon.buttons) {

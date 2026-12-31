@@ -1,6 +1,7 @@
 #include "spark3d/package/json_numbers.hpp"
 #include "commands.hpp"
 
+#include "command_rights.hpp"
 #include "wire.hpp"
 
 #include <QDateTime>
@@ -13,7 +14,17 @@ namespace spark3d::services::pdm {
 
 using json = nlohmann::json;
 
+namespace {
+
+/// The computer that released files can still be making their PDF, DXF and STEP files.
+const std::set<std::string> kFineInArchive{"set-archived", "store-release-files"};
+
+} // namespace
+
 std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std::string& command, const json& request) {
+    if (IsChange(command) && !kFineInArchive.contains(command) && !vault.Archive().empty()) {
+        vault.NeedNoArchive(FoldersOfCommand(vault, command, request));
+    }
     const auto number = [&request](const char* name) { return request.value(name, Id{0}); };
     const auto text = [&request](const char* name) { return request.value(name, std::string()); };
     const auto files = [&request]() { return request.value("files", std::vector<Id>{}); };
@@ -31,6 +42,7 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"deleted", [&] { return json(vault.DeletedFiles()); }},
         {"details", [&] { return json(vault.Details(number("file"))); }},
         {"last-change", [&] { return json{{"id", vault.LastChange()}}; }},
+        {"changes", [&] { return json(vault.ChangesAfter(number("after"), package::WholeNumber(request, "count", 1000))); }},
         {"fetch-list", [&] { return json(vault.FetchList(files(), package::WholeNumber(request, "version", 0))); }},
         {"design", [&] { return json(vault.DesignOf(files())); }},
         {"parts-list", [&] { return json(vault.PartsList(number("file"), package::WholeNumber(request, "version", 0))); }},
@@ -86,6 +98,18 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
              return done([&] { vault.SetState(user, files(), static_cast<State>(state), text("comment")); });
          }},
         {"revise", [&] { return done([&] { vault.Revise(user, files(), text("comment")); }); }},
+        {"set-stage", [&] { return done([&] { vault.SetStage(user, files(), text("stage"), text("comment")); }); }},
+        {"archive", [&] { return json(vault.Archive()); }},
+        {"set-archived", [&] { return done([&] { vault.SetArchived(user, number("folder"), request.value("on", true)); }); }},
+        {"notes", [&] { return json(vault.Notes(files())); }},
+        {"add-note",
+         [&] { return json{{"id", vault.AddNote(user, number("file"), package::WholeNumber(request, "version", 0), text("text"), text("marks"))}}; }},
+        {"finish-note", [&] { return done([&] { vault.FinishNote(user, number("note"), request.value("done", true)); }); }},
+        {"items", [&] { return json(vault.Items(request.value("numbers", std::vector<std::string>{}))); }},
+        {"store-items", [&] { return done([&] { vault.StoreItems(user, request.value("items", std::vector<Item>{})); }); }},
+        {"remove-items", [&] { return done([&] { vault.RemoveItems(user, request.value("numbers", std::vector<std::string>{})); }); }},
+        {"change-list", [&] { return done([&] { vault.ChangeList(user, text("parent"), request.value("changes", std::vector<ListChange>{})); }); }},
+        {"tasks", [&] { return json(vault.TasksOf(user)); }},
         {"branches", [&] { return json(vault.Branches()); }},
         {"branch-files", [&] { return json(vault.FilesOfBranch(number("branch"))); }},
         {"start-branch", [&] { return json{{"id", vault.StartBranch(user, text("name"), files())}}; }},
@@ -121,7 +145,7 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"delete-view-comment", [&] { return done([&] { vault.DeleteViewComment(user, number("comment")); }); }},
         {"settings", [&] { return json(vault.Settings()); }},
         {"change-settings", [&] { return done([&] { vault.ChangeSettings(user, request.value("settings", VaultSettings{})); }); }},
-        {"take-numbers", [&] { return json(vault.TakeNumbers(user, package::WholeNumber(request, "count", 1))); }},
+        {"take-numbers", [&] { return json(vault.TakeNumbers(user, package::WholeNumber(request, "count", 1), text("pattern"))); }},
         {"used-numbers", [&] { return json(vault.UsedNumbers(request.value("numbers", std::vector<std::string>{}))); }},
         {"due-releases", [&] { return json(vault.DueReleases(user.name)); }},
         {"store-release-files",
@@ -141,8 +165,34 @@ bool IsChange(const std::string& command) {
                                                 "revise",     "follow",       "give-up",        "replace-contents",
                                                 "add-order",  "rewrite-order", "add-to-order",  "take-from-order", "keep-old-version", "move-order",
                                                 "start-branch", "take-over",    "drop-branch",     "add-to-branch",
-                                                "change-settings", "take-numbers", "store-release-files"};
+                                                "change-settings", "take-numbers", "store-release-files", "add-note", "finish-note",
+                                                "store-items", "remove-items", "change-list", "set-stage", "set-archived"};
     return kChanges.contains(command);
+}
+
+int RulesFor(const Vault& vault, const std::string& command, const json& request) {
+    constexpr int kBeforeReviews = 6;
+    constexpr int kReviews = 7;
+    constexpr int kItems = 8;
+    if (command == "set-stage" || command == "set-archived" || (command == "take-numbers" && !request.value("pattern", std::string()).empty())) {
+        return kRules;
+    }
+    if (command == "store-items" || command == "remove-items" || command == "change-list") {
+        return kItems;
+    }
+    if (command == "add-note" || command == "finish-note") {
+        return kReviews;
+    }
+    if (command == "change-settings") {
+        const auto next = request.value("settings", VaultSettings{});
+        const auto now = vault.Settings();
+        const auto isNewer = [](const VaultSettings& settings) { return !settings.numberRules.empty() || !settings.stages.empty() || !settings.maker.empty(); };
+        if (isNewer(next) || isNewer(now)) {
+            return kRules;
+        }
+        return next.reviews != ReviewRules{} || now.reviews != ReviewRules{} ? kReviews : kBeforeReviews;
+    }
+    return kBeforeReviews;
 }
 
 } // namespace spark3d::services::pdm

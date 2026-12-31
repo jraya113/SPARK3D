@@ -1,5 +1,6 @@
 #include "spark3d/ui/vault/vault_viewer.hpp"
 
+#include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/services/pdm/google_account.hpp"
 #include "spark3d/services/pdm/google_drive.hpp"
@@ -293,6 +294,8 @@ VaultViewer::VaultViewer(const QString& copies, QObject* parent) : QObject(paren
     state_->thread.setStackSize(16 * 1024 * 1024); // Some systems give a thread little.
     state_->thread.start();
 }
+
+bool VaultViewer::IsFromVault(const std::filesystem::path& file) { return Workspace::Find(package::FileOf(file)).has_value(); }
 
 VaultViewer::~VaultViewer() {
     state_->stopped = state_->visit;

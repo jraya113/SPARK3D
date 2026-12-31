@@ -16,10 +16,23 @@ ServerQuestion& Question() {
     return question;
 }
 
+FilesQuestion& AboutFiles() {
+    static FilesQuestion question;
+    return question;
+}
+
 } // namespace
 
 void SetServerQuestion(ServerQuestion question) {
     Question() = std::move(question);
+}
+
+void SetFilesQuestion(FilesQuestion question) {
+    AboutFiles() = std::move(question);
+}
+
+bool TakesPartsFromFiles(const std::filesystem::path& document) {
+    return AboutFiles() && AboutFiles()(document);
 }
 
 std::string LinkedFile(const std::filesystem::path& document, std::string_view file) {

@@ -2913,6 +2913,7 @@ The assistant can also finish the job, for example "Save the plate, make an A3 d
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it, and it cannot write files.
 - While the connection is on, the status bar at the bottom shows the name of the AI program and whether it is working. **Stop** ends what it is doing, such as a script that runs too long. After that it can look at the part but change nothing, until you click **Continue**. What was finished before stays, and **Undo** takes it back.
 - Select a face, an edge or a body and say "this face" or "the edges that I selected". The assistant can ask SPARK3D what you mean.
+- While you are connected to a [vault](#pdm), you can ask about it: "Which brackets are in review?", "What does the pump cost, and which parts have no supplier?" or "Open the shaft from the vault". The assistant sees what you may see. It can also write a comment there, but it never checks in, approves or releases anything.
 - The assistant has to wait while you have a sketch, a command or a window open.
 - Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when SPARK3D starts, unless **Turn on when SPARK3D starts** is set.
 - If another program uses the port, choose another number.
@@ -7010,6 +7011,29 @@ The phone does not store your password, so it asks again after each start. It ke
 
 **Without the app**, or for someone who has no name in the vault, use [Share View](#pdmShareViewButton). It makes a link that shows one model in the web browser of any phone, tablet or computer in your network.
 
+### Open the vault in a web browser {#pdm-browser}
+
+Everyone with a user name can open the vault in a web browser, also on an iPhone, an iPad or a Mac. Nothing has to be installed.
+
+1. An administrator turns on **Users may open the vault in a web browser** under [Vault Settings](#pdmVaultSettingsButton). It is off at first.
+2. On the other device, type the address of the server into the browser, with `https://` in front and the port behind, such as `https://192.168.1.20:47820`. [Server Info](#pdmServerInfoButton) shows it on the computer with the vault.
+3. The first time, the browser warns that it does not know the certificate, because the server made it itself. Compare its SHA-256 fingerprint with the one under **Server Info**, then choose to go on.
+4. Sign in with your user name and password.
+
+You see the folders, files and their pictures, properties, versions, parts lists and [files for production](#pdmProductionButton), and can download them. You can write comments, send files to review, and approve or release files and [change orders](#pdmOrdersButton), as far as your rights go. **My Tasks** shows what waits for you.
+
+Checking files in and out, settings and users need SPARK3D or Spark Vault. The PDF, DXF and STEP files of a release are made once the person who released it opens the vault there. A vault in Google Drive has no server, so it does not open in a browser.
+
+Click **Sign Out** on a computer that others use. Closing the tab signs you out too.
+
+### Connect a business system {#pdm-business}
+
+A program for purchasing, stock or planning (ERP) can read the vault: released files, parts lists, suppliers, costs, and the PDF, DXF and STEP files. It can also store suppliers and costs in the [items](#pdmItemsButton) of the vault. This needs a Spark Vault server.
+
+The folder `addon-kit/vault` beside SPARK3D has a description of all commands for the person who writes the connection, a file for Python, and a sample that writes a table of what was released since the last time.
+
+Give the program a user name of its own under [Users](#pdmUsersButton), so that you see what it did and can turn it off. Such a program needs no web page and no change in your router.
+
 ### Keep the server running {#pdm-keep-running}
 
 A vault for you alone needs nothing: its server starts by itself, and stops when it was not used for 10 minutes.
@@ -7160,8 +7184,35 @@ Sets what holds for everyone in the vault.
 
 - **Give each new part and assembly a part number** turns on numbers that the vault counts itself. In the pattern, each `#` stands for a digit: `P-#####` makes P-00001, P-00002 and so on. **Next number** is where it goes on. A new file gets its number when you add it or check it in, also for the parts inside it. A part that has a number keeps it, and no number is given twice.
 - **Files that each release makes** chooses the [files for production](#pdmProductionButton).
+- **Whose computer makes them** can name one user in place of the person who releases. Sign in with that name on a computer of its own and leave SPARK3D or Spark Vault open there. It makes the files of all releases a short time after each one. The user needs the right to release files. If the name can no longer sign in, each computer makes the files of its own releases again.
+- **Someone else approves** stops people from approving their own work. Nobody can approve a file whose latest version they made, or a [change order](#pdmOrdersButton) that they started or sent to review. This needs at least two people who may release files. In a Google Drive vault, it goes by the name that each person signs in with.
+- **All comments on the files are marked as done** refuses a release while a [comment](#pdmCommentsButton) is open.
+- **Users may open the vault in a web browser** turns on the [pages of the vault](#pdm-browser). It is only there with a Spark Vault server.
+- **More Patterns and States** opens a window with two lists:
+  - **Patterns for some files only**, for example `A-#####` for assemblies, or `M-####` for the parts in one folder. The first line that fits a new file counts. All other files get the usual pattern.
+  - **States with names of your own**, such as "Waiting for a Quote". Choose the usual state that each one works like, and who may set it. [Own State](#pdmOwnStateButton) gives them to files.
 
 Only administrators can use it. In a Google Drive vault, everyone can. After someone changes a Google Drive vault with this version of SPARK3D, everyone needs this version or a newer one to open it.
+
+#### Folder Rights {#pdmFolderRightsButton icon=pdm-folder-rights}
+
+Sets who may see, change or release the files of one folder and all folders in it.
+
+Choose the folder at the left first. Each choice counts at once:
+
+- **Everyone else** is for all users that have no choice of their own here.
+- **No access** hides the files everywhere, also in searches. An assembly that uses hidden files still opens its parts list, but without their names, and it cannot be opened itself.
+- The other choices are the same as under [Users](#pdmUsersButton). They count in place of the one for the whole vault, so a user can have more or less rights in a folder.
+
+A folder without choices is like the folder around it. Administrators may do everything everywhere, and only they can set rights. In a Google Drive vault, everyone can do everything, so there are no rights to set.
+
+#### Archive {#pdmArchiveButton icon=pdm-archive}
+
+Puts the folder of a finished project away, or brings it back.
+
+Choose the folder at the left and click **Archive**. It moves to **Archive** at the left, with all folders in it. Its files can still be opened, also as parts of other assemblies, but nobody can change them, and searches leave them out. [Same Shape](#pdmSameShapeButton) still finds them.
+
+A folder cannot be archived while a file in it is checked out or in an open [change order](#pdmOrdersButton). To bring it back, choose it under **Archive** and click **Archive** again. This needs the right to release files.
 
 #### Share View {#pdmShareViewButton icon=pdm-share-view}
 
@@ -7241,9 +7292,35 @@ Places the selected part into the open document, like Place Component.
 
 Lists all parts of the selected assembly at all levels, with how many it needs of each.
 
-**Levels** shows what is inside each assembly. **Totals** has each part once, with its quantity in the whole assembly, and **Export CSV** saves it for a spreadsheet. Standard parts, such as screws, are listed too. Suppressed parts count as 0.
+**Levels** shows what is inside each assembly. **Totals** has each part once, with its quantity in the whole assembly, and **Export** saves it for Excel or another spreadsheet. Standard parts, such as screws, are listed too. Suppressed parts count as 0.
 
 A question mark stands for a file that an older version of SPARK3D checked in. SPARK3D counts its parts when someone who may change files opens its **Parts List**.
+
+**Compare Versions** shows which parts are new, gone, or there in another quantity or version. Choose the two versions of the assembly at the top. It starts with the last released version and the newest one.
+
+#### Manufacturing List {#pdmManufacturingButton icon=pdm-manufacturing}
+
+Lists what the workshop makes and buys for the selected assembly, with suppliers and costs.
+
+It starts with the parts of the design. Select a line under **Levels** to change the list without changing the design:
+
+- **Edit Item** enters the supplier, the cost and more for the part number. See [Items](#pdmItemsButton).
+- **Add Part** adds something that the design does not have, such as glue or packaging, to the selected assembly.
+- **Quantity** sets another quantity, for example for spare screws.
+- **Leave Out** takes a part off the list. It stays there with a line through it, so that you can bring it back.
+- **As in the Design** takes back what you changed about a part.
+
+Changed lines are bold. They belong to the part number of the assembly, so they stay when the design gets a new version. The assembly and the part both need a part number.
+
+The parts of an assembly that you buy are not listed, because they come with it. Below the list is the cost of one whole assembly. An assembly that you make costs its own cost, such as the work, plus that of its parts. **Totals** has each part once, and **Export** saves the list that you see for Excel.
+
+#### Items {#pdmItemsButton icon=pdm-items}
+
+Shows who sells each part number, what it costs, and whether you make or buy it.
+
+Click **New** for an item. It needs no file, so glue, paint and packaging can be items too. When the vault gives part numbers, leave the number empty to get the next one. Select several items and click **Edit** to change them together: what you leave empty stays as it is.
+
+A file with the same part number uses the item in the [Manufacturing List](#pdmManufacturingButton). Without an item, the list takes the **Description**, **Vendor** and **Cost** that you entered as [properties](#pdmEditPropertiesButton) of the file. Costs in different currencies are added up separately.
 
 #### Where Used {#pdmWhereUsedButton icon=pdm-where-used}
 
@@ -7302,6 +7379,59 @@ The files show the parts in the versions that belong to the release, not older c
 
 The computer that releases a file makes its files in the background. If you close the program before they are done, it goes on when you connect again. An administrator chooses the kinds under [Vault Settings](#pdmVaultSettingsButton).
 
+#### Comments {#pdmCommentsButton icon=pdm-comments}
+
+Shows what people wrote about a file, beside a picture of it.
+
+1. Select a file, and click **Comments**.
+2. Choose the version, and for a drawing the sheet, or for a model the side to look at.
+3. To show what you mean, click **Draw** and draw on the picture. **Take Back Line** removes the last line.
+4. Type your comment, and click **Add Comment**.
+
+Click a comment in the list to see the version that it is about and what was drawn. **Mark as Done** closes a comment, and **Open Again** opens it. Comments stay in the vault, also for old versions. Everyone who can sign in may write them.
+
+#### What Changed {#pdmWhatChangedButton icon=pdm-what-changed}
+
+Shows in color what is different between two versions of a part or an assembly.
+
+1. Select a file that has more than one version, and click **What Changed**.
+2. Choose the two versions. It starts with the last released version and the newest one.
+3. Drag in the picture to turn the model. Turn the mouse wheel or pinch to enlarge it, and drag with the right mouse button to move it. Double-click it, or click **Show All**, to see all of it again.
+
+Green was added and red was taken away. The rest is gray, and changes inside the model show through it. Click a body in the list to see only what changed there. Below are the sizes and features that changed. **Show** switches between the changes, the version before and the version after.
+
+The same window opens from [Comments](#pdmCommentsButton) for the version on show, and from a [change order](#pdmOrdersButton) for the selected file. For the parts that came, went or changed in an assembly, see also the page **Compare Versions** of the [Parts List](#pdmPartsListButton).
+
+#### Waiting for You {#pdmWaitingButton pdmWaitingCount icon=pdm-waiting}
+
+Lists what goes on in the vault only when you do something.
+
+These are files and change orders that you can approve or release, your change orders that came back from the review, and open comments on files that you changed last.
+
+Select a line and click **Show** to go on with it. While something waits, a button above the list shows how much it is, and Spark Vault tells you when something new comes.
+
+#### E-Mail Notices {#pdmMailButton icon=pdm-mail}
+
+Sends you an e-mail when something in the vault waits for you.
+
+Type your e-mail address and click **Save My Address**. From then on, you get a message within a few minutes when something new comes into [Waiting for You](#pdmWaitingButton). Several things that come at the same time are in one message. To end the messages, delete the address and save again.
+
+This needs a Spark Vault server, and an administrator turns it on first in the same window:
+
+1. Get an e-mail account that the server can send with. Best is one of its own, not the one of a person.
+2. Turn on **This server sends e-mail**. Enter the mail server, the kind of encryption, the user name, the password and the sender's address. Your mail provider lists these under "SMTP" or "outgoing mail".
+3. Click **Save Account**. Then save your own address and click **Send a Test**.
+
+Some providers, such as Gmail, want an app password, which you make in the settings of the account, in place of its usual one. Others no longer let programs sign in with a password at all. Then use another account.
+
+The messages name files, change orders, people and comments, and they pass through your mail provider. Turn on **Leave out names and comments** to say only that something waits. The connection to the mail server is always encrypted. The server keeps the password and the addresses in the file `mail.json` in the folder of the vault, which only the user account of the server can read. They are not in a [backup](#pdm-backup), so enter them again after you bring a vault back from one.
+
+#### Own State {#pdmOwnStateButton icon=pdm-own-state}
+
+Gives files a state that your vault has besides the usual ones, such as "Waiting for a Quote".
+
+An administrator adds these states under [Vault Settings](#pdmVaultSettingsButton). Each works like one of the usual states: a file in a state that works like Released is locked like any released file, and the same rules hold for getting there. The list of files shows the name of your state. It goes away when the file gets another state, or when you choose **None, only the usual state**.
+
 #### Change Orders {#pdmOrdersButton icon=pdm-orders}
 
 Reviews, approves and releases several files as one change.
@@ -7311,7 +7441,7 @@ Reviews, approves and releases several files as one change.
 3. To add files to an order that you made before, click **Add Selected Files**. The files must be in work, so click [New Revision](#pdmNewRevisionButton) first for a released one. **Make Selected Files Obsolete** adds released files that should no longer be used.
 4. Look at **Affected Assemblies**. It lists every assembly that uses the files, also through other assemblies.
 5. For an assembly that holds the old version, select it and click **Keep Old Version**, or add the assembly to the order.
-6. Click **Send to Review**. The files are locked from then on.
+6. Open **Checks** to see what is still missing in the files, and click **Send to Review**. The files are locked from then on.
 7. Someone who may release files clicks **Approve**, then **Release**. All files are released together.
 
 | What happens | What it means |
@@ -7325,6 +7455,18 @@ Reviews, approves and releases several files as one change.
 When a new assembly uses one of the files after the review began, the order can't be released. Click **Back to Draft** and send it to review again, so that the reviewers see it.
 
 A file can be in one open order at a time, and can't be released, revised or deleted outside it. **Cancel Order** sets the files free. **Release** still releases a single file without an order.
+
+**What Changed** shows the selected file beside its last released version, [in color](#pdmWhatChangedButton).
+
+**Checks** looks through the files of the order when you open the page:
+
+- bodies without a material, damaged bodies, surfaces and features with errors
+- parts of an assembly that overlap. Screws in their threads and pairs that you accepted in [Interference](#interferenceButton) are left out
+- sketches that are open and that nothing uses
+- drawings that miss a file or have nothing on them
+- the [Model Rules](#modelRulesButton) that are set on your computer, such as the smallest hole
+
+The findings are a help and stop nobody. The questions of **Send to Review**, **Approve** and **Release** repeat how many there are. They are not stored, so everyone who opens the page gets them for the versions as they are now.
 
 **Record** shows who did what, when and why, with the versions before and after. Nobody can change it in SPARK3D. If someone changes it with another program, a warning appears.
 
@@ -7515,7 +7657,7 @@ One file can hold an assembly with all its parts, their drawings and presentatio
 
 **Link a part that several assemblies use**, such as a standard bracket. It keeps its own file and its own revision, and each assembly takes over its changes when you choose [Update Parts](#updateComponentsButton). A copy in a file does not follow the original.
 
-An assembly keeps a copy of its linked parts in its file. It then stays as you saved it when a linked file changes, and can be opened when one is missing. To save space, clear **Keep a copy of linked parts in the file of the assembly** in [Application Options](#optionsButton). The assembly then always shows the newest parts. Remember that a file that you send also has the copies in it.
+An assembly keeps a copy of its linked parts in its file. It then stays as you saved it when a linked file changes, and can be opened when one is missing. To save space, clear **Keep a copy of linked parts in the file of the assembly** in [Application Options](#optionsButton). The assembly then always shows the newest parts. An assembly in a [Spark Vault](#pdm) does so too, because the vault keeps the versions of all parts. Remember that a file that you send also has the copies in it.
 
 ### Revisions in a file {#file-revisions}
 

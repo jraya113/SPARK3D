@@ -673,7 +673,7 @@ TEST_F(ServerTest, StrangeRequestsDoNoHarm) {
         }
         return answer.left(12).toStdString();
     };
-    EXPECT_EQ(ask("GET / HTTP/1.1\r\n\r\n"), "HTTP/1.1 404");
+    EXPECT_EQ(ask("GET /other HTTP/1.1\r\n\r\n"), "HTTP/1.1 404");
     EXPECT_EQ(ask("nonsense\r\n\r\n"), "HTTP/1.1 400");
     EXPECT_EQ(ask("POST /api/about HTTP/1.1\r\nContent-Length: 0\r\n\r\n"), "HTTP/1.1 200");
     EXPECT_EQ(ask("POST /api/about HTTP/1.1\r\nContent-Length: 0\r\ncontent-length: 2\r\n\r\n{}"), "HTTP/1.1 400");
@@ -752,6 +752,97 @@ TEST_F(ServerTest, AWebBrowserSeesOnlySharedViews) {
     EXPECT_TRUE(ask("GET " + place).starts_with("HTTP/1.1 404"));
     EXPECT_TRUE(ask("GET " + place + "/model", own).starts_with("HTTP/1.1 404"));
 }
+
+TEST_F(ServerTest, AWebBrowserUsesTheVaultOnlyWhenItMay) {
+    auto ed = Join("Ed");
+    const fs::path file = Root("Ed") / "note.txt";
+    Write(file, "the contents");
+    ed.files->Add(ed.files->PlanAdd({file}, {}), {}, false);
+    const auto stored = ed.At("note.txt");
+    const auto own = QByteArray("Origin: https://127.0.0.1:" + QByteArray::number(address.port) + "\r\nSec-Fetch-Site: same-origin\r\n");
+    const auto ask = [&](const QByteArray& first, const QByteArray& fields, const QByteArray& body = {}) {
+        QSslSocket socket;
+        socket.setPeerVerifyMode(QSslSocket::VerifyNone);
+        socket.connectToHostEncrypted(address.host, static_cast<quint16>(address.port));
+        EXPECT_TRUE(socket.waitForEncrypted(10000)) << socket.errorString().toStdString();
+        socket.write(first + " HTTP/1.1\r\nConnection: close\r\nHost: 127.0.0.1:" + QByteArray::number(address.port) + "\r\n" + fields + "Content-Length: " +
+                     QByteArray::number(body.size()) + "\r\n\r\n" + body);
+        QByteArray answer;
+        while (socket.state() == QAbstractSocket::ConnectedState && socket.waitForReadyRead(10000)) {
+            answer += socket.readAll();
+        }
+        return (answer + socket.readAll()).toStdString();
+    };
+    const auto starts = [](const std::string& answer, const char* status) { return answer.starts_with(std::string("HTTP/1.1 ") + status); };
+    const QByteArray login = R"({"user":"Vera","password":"password of Vera"})";
+
+    EXPECT_TRUE(ask("GET /", "Sec-Fetch-Site: none\r\nSec-Fetch-Mode: navigate\r\n").find("/vault-files/vault.js") != std::string::npos);
+    EXPECT_TRUE(starts(ask("GET /vault-files/vault.js", own), "200"));
+    EXPECT_TRUE(starts(ask("GET /vault-files/vault.db", own), "404"));
+    EXPECT_TRUE(starts(ask("POST /vault-api/sign-in", own, login), "403")) << "nobody has allowed it";
+
+    VaultClient admin(address);
+    static_cast<void>(admin.Connect());
+    admin.SignIn("Admin", "long password");
+    auto settings = admin.Settings();
+    settings.browser = true;
+    admin.ChangeSettings(settings);
+    EXPECT_TRUE(admin.Settings().browser);
+
+    EXPECT_TRUE(starts(ask("POST /vault-api/sign-in", own, R"({"user":"Vera","password":"wrong"})"), "401"));
+    EXPECT_TRUE(starts(ask("POST /vault-api/folders", own, "{}"), "401"));
+    EXPECT_TRUE(starts(ask("POST /vault-api/sign-in", "Origin: https://example.com\r\nSec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: cors\r\n", login), "403"));
+    const auto welcome = ask("POST /vault-api/sign-in", own, login);
+    ASSERT_TRUE(starts(welcome, "200")) << welcome;
+    const auto at = welcome.find("\"token\":\"");
+    ASSERT_NE(at, std::string::npos);
+    const QByteArray signedIn = own + "Authorization: Bearer " + QByteArray::fromStdString(welcome.substr(at + 9, 64)) + "\r\n";
+    EXPECT_TRUE(ask("POST /vault-api/files-in", signedIn, R"({"folder":0})").find("note.txt") != std::string::npos);
+    const QByteArray content = "GET /vault-content/" + QByteArray::fromStdString(stored.content);
+    EXPECT_TRUE(ask(content, signedIn).ends_with("the contents"));
+    EXPECT_TRUE(starts(ask(content, own), "401"));
+    EXPECT_TRUE(starts(ask("GET /vault-api/folders", signedIn), "404"));
+    for (const char* command : {"users", "add-user", "set-password", "change-settings", "commit", "delete-files", "stop"}) {
+        EXPECT_TRUE(starts(ask(QByteArray("POST /vault-api/") + command, signedIn, "{}"), "404")) << command;
+    }
+    const QByteArray review = "{\"files\":[" + QByteArray::number(stored.id) + "],\"state\":1,\"comment\":\"\"}";
+    EXPECT_TRUE(starts(ask("POST /vault-api/set-state", signedIn, review), "409")) << "Vera only looks";
+
+    settings.browser = false;
+    admin.ChangeSettings(settings);
+    EXPECT_TRUE(starts(ask("POST /vault-api/folders", signedIn, "{}"), "403")) << "also for those who are signed in";
+}
+
+#ifdef SPARK3D_PYTHON
+TEST_F(ServerTest, TheSampleForBusinessSystemsWritesATable) {
+    auto ed = Join("Ed");
+    const fs::path file = Root("Ed") / "arm.stl";
+    Write(file, "an arm");
+    ed.files->Add(ed.files->PlanAdd({file}, {}), {}, false);
+    VaultClient admin(address);
+    static_cast<void>(admin.Connect());
+    admin.SignIn("Admin", "long password");
+    const QString table = folder.filePath(QStringLiteral("table.csv"));
+    const auto run = [&]() {
+        QProcess python;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("SPARK_VAULT_PASSWORD"), QStringLiteral("password of Vera"));
+        environment.insert(QStringLiteral("PYTHONDONTWRITEBYTECODE"), QStringLiteral("1"));
+        python.setProcessEnvironment(environment);
+        python.start(QStringLiteral(SPARK3D_PYTHON), {QStringLiteral(SPARK3D_VAULT_KIT "/released_parts.py"), QStringLiteral("--server"),
+                                                      QStringLiteral("127.0.0.1:%1").arg(address.port), QStringLiteral("--fingerprint"), address.fingerprint,
+                                                      QStringLiteral("--user"), QStringLiteral("Vera"), QStringLiteral("--table"), table});
+        EXPECT_TRUE(python.waitForFinished(60000)) << python.errorString().toStdString();
+        EXPECT_EQ(python.exitCode(), 0) << python.readAllStandardError().toStdString();
+        QFile written(table);
+        return written.open(QIODevice::ReadOnly) ? written.readAll().count('\n') : -1;
+    };
+    EXPECT_EQ(run(), 1) << "only the names of the columns";
+    admin.SetState({ed.At("arm.stl").id}, State::Released, {});
+    EXPECT_EQ(run(), 2);
+    EXPECT_EQ(run(), 1) << "nothing new";
+}
+#endif
 
 TEST_F(ServerTest, TwoPeopleWorkOnAnAssembly) {
     auto ed = Join("Ed");

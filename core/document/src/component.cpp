@@ -246,9 +246,10 @@ std::filesystem::path PresentPath(std::string_view file) {
     return package::PresentFile(ComponentPath(file));
 }
 
-ComponentLibrary ComponentLibrary::OnlyFrom(const std::filesystem::path& folder) {
+ComponentLibrary ComponentLibrary::OnlyFrom(const std::filesystem::path& folder, bool keepsFaults) {
     ComponentLibrary library;
     library.store_->only = ComponentPath(ComponentFileName(folder));
+    library.store_->keepsFaults = keepsFaults;
     return library;
 }
 
@@ -346,7 +347,7 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         }
         table.active = configuration;
     }
-    if (const auto fault = IsStrict() ? FirstFault(session.ListFeatures()) : std::string(); !fault.empty()) {
+    if (const auto fault = RefusesFaults() ? FirstFault(session.ListFeatures()) : std::string(); !fault.empty()) {
         return Unusable(std::move(part), shown + " cannot be used: " + fault);
     }
     if (const auto* row = table.Find(table.active)) {

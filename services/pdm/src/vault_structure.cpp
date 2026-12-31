@@ -1,6 +1,8 @@
 #include "vault_impl.hpp"
 
 #include <algorithm>
+#include <map>
+#include <set>
 #include <utility>
 
 /// What holds what: the parts list, Where Used, and the versions that an assembly takes of its parts.
@@ -261,7 +263,7 @@ namespace {
 
 StructureItem ItemOf(const FileInfo& f, int version) {
     const auto type = f.properties.find(kTypeProperty);
-    return {f.id, f.path, version, f.version, f.state, f.revision, type == f.properties.end() ? std::string() : type->second, kNotCounted};
+    return {f.id, f.path, version, f.version, f.state, f.revision, type == f.properties.end() ? std::string() : type->second, kNotCounted, {}};
 }
 
 } // namespace
@@ -289,6 +291,10 @@ Structure Vault::PartsList(Id file, int version) const {
         item.revision = row.Text(1);
         if (row.Int(2) == 0 && (hasParts[i] || item.type == kAssemblyType)) {
             list.notCounted.push_back(static_cast<int>(i));
+        }
+        auto properties = impl_->db.Query("SELECT name, value FROM properties WHERE version = ?", row.Number(0));
+        while (properties.Next()) {
+            item.properties.emplace(properties.Text(0), properties.Text(1));
         }
         list.items.push_back(std::move(item));
         auto parts = impl_->db.Query("SELECT key, quantity FROM standard_parts WHERE version = ?", row.Number(0));

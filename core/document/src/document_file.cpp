@@ -1205,7 +1205,7 @@ kernel::Result<DocumentState> ReadState(const std::filesystem::path& path) {
         }
     }
     if (entries) {
-        UseCopies(state.value.features, *entries);
+        UseCopies(state.value.features, *entries, path);
     }
     return state;
 }
@@ -1219,7 +1219,7 @@ kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::pa
     }
     FindPointClouds(state.value.records, path);
     for (auto& f : state.value.features) {
-        if (library.IsStrict()) {
+        if (!library.TakesCopies()) {
             f.componentCopy.clear();
         }
         if (!f.componentFile.empty()) {
