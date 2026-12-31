@@ -113,12 +113,33 @@ struct Sketch2DPoint {
     std::string layer;
 };
 
+enum class TextAcross { Left, Center, Right };
+enum class TextUp { Baseline, Bottom, Middle, Top };
+
+/// Words of a drawing file, also of a dimension
+struct Sketch2DText {
+    std::string words; // UTF-8 without formatting. Lines end with "\n"
+    kernel::Vec2 at{};
+    double height = 0.0;       // Of a capital letter
+    double angleDegrees = 0.0; // Of the lines, counterclockwise from X
+    TextAcross across = TextAcross::Left; // Which point of the text `at` is
+    TextUp up = TextUp::Baseline;
+    std::string layer;
+};
+
+/// Texts and dimensions of a drawing file
+enum class DrawingNotes {
+    LeaveOut, // For a sketch, whose lines are all to be cut or extruded
+    Read,     // To show the drawing as it looks: fills `texts`, and the lines and arrows of dimensions are among the others
+};
+
 /// What a 2D drawing file holds, in the units of the file.
 struct Sketch2DData {
     std::vector<Sketch2DSegment> segments;
     std::vector<Polyline2D> polylines;
     std::vector<Sketch2DCurve> curves;
     std::vector<Sketch2DPoint> points;
+    std::vector<Sketch2DText> texts; // Only with DrawingNotes::Read
     double millimetersPerUnit = 0.0;    // 0 when the file does not say
     std::map<std::string, int> skipped; // How many of what else is in the file, such as TEXT
 };

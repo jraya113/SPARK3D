@@ -1,5 +1,6 @@
 #include "spark3d/io/io_pipeline.hpp"
 
+#include "dxf_words.hpp"
 #include "flat_curves.hpp"
 #include "text_parsing.hpp"
 
@@ -26,11 +27,13 @@ using kernel::Vec2;
 constexpr int kDeepest = 12;               // Blocks inside blocks
 constexpr std::size_t kMostSteps = 10000000; // Blocks can also hold only what is left out.
 constexpr std::size_t kMostCurves = 200000; // A small file with nested blocks could ask for billions.
+constexpr std::size_t kMostLetters = 20000000; // The same for texts in blocks
 
 struct Entity {
     std::string type;
     std::string layer;
-    std::string block; // Of an INSERT
+    std::string block; // Of an INSERT or a DIMENSION
+    std::string words; // Of a text, as they are in the file
     std::vector<std::pair<int, double>> numbers;
     std::vector<Entity> vertices; // Of a POLYLINE
 
@@ -79,6 +82,10 @@ bool IsMeasure(int code) {
     return (code >= 10 && code <= 59) || (code >= 210 && code <= 239);
 }
 
+bool IsText(const std::string& type) {
+    return type == "TEXT" || type == "MTEXT" || type == "ATTRIB";
+}
+
 double MillimetersOf(int unit) {
     static const std::map<int, double> kUnits{{1, 25.4},   {2, 304.8},   {3, 1609344.0}, {4, 1.0},    {5, 10.0},
                                               {6, 1000.0}, {7, 1.0e6},   {8, 2.54e-5},   {9, 0.0254}, {10, 914.4},
@@ -99,6 +106,7 @@ std::string Read(std::istream& in, DxfFile& file) {
     std::string blockName;
     Entity current;
     bool inPolyline = false;
+    bool inEmbedded = false;
     const auto flush = [&]() {
         if (current.type.empty()) {
             return;
@@ -128,6 +136,7 @@ std::string Read(std::istream& in, DxfFile& file) {
         }
         if (*code == 0) {
             flush();
+            inEmbedded = false;
             namesSection = value == "SECTION";
             if (value == "ENDSEC") {
                 section.clear();
@@ -150,15 +159,21 @@ std::string Read(std::istream& in, DxfFile& file) {
             }
             continue;
         }
-        if (current.type.empty()) {
+        inEmbedded = inEmbedded || *code == 101; // The columns of a text, which use the same codes for other values
+        if (current.type.empty() || inEmbedded) {
             continue;
         }
         if (*code == 8) {
             current.layer = value;
         } else if (*code == 2 && current.type == "BLOCK") {
             blockName = value;
-        } else if (*code == 2 && current.type == "INSERT") {
+        } else if (*code == 2 && (current.type == "INSERT" || current.type == "DIMENSION")) {
             current.block = value;
+        } else if ((*code == 1 || *code == 3) && IsText(current.type)) {
+            current.words += valueLine; // In pieces when it is long. A space at the end counts.
+            if (current.words.ends_with('\r')) {
+                current.words.pop_back();
+            }
         } else if (IsMeasure(*code) || (*code >= 60 && *code <= 79)) {
             const auto number = detail::ParseDouble(value);
             if (number) {
@@ -250,11 +265,11 @@ std::optional<ProfileCurve> SplineOf(const Entity& e) {
 
 class Collector {
 public:
-    explicit Collector(const DxfFile& file) : file_(file) {}
+    Collector(const DxfFile& file, DrawingNotes notes) : file_(file), withNotes_(notes == DrawingNotes::Read) {}
 
     void Add(const std::vector<Entity>& entities, const FlatMove& move, const std::string& layer, int depth) {
         for (const auto& e : entities) {
-            if (++steps_ > kMostSteps || out.curves.size() + out.segments.size() + out.points.size() > kMostCurves) {
+            if (++steps_ > kMostSteps || out.curves.size() + out.segments.size() + out.points.size() + out.texts.size() > kMostCurves) {
                 out.skipped["Too many curves"] = 1;
                 return;
             }
@@ -321,9 +336,83 @@ private:
             }
         } else if (e.type == "INSERT") {
             AddBlock(e, move, layer, depth);
+        } else if (withNotes_ && IsText(e.type)) {
+            AddText(e, move, layer);
+        } else if (withNotes_ && e.type == "DIMENSION") {
+            AddDimension(e, world, layer, depth);
+        } else if (withNotes_ && e.type == "SOLID") { // The head of an arrow. Its corners go from side to side.
+            const Vec2 last{e.Get(13, e.Get(12)), e.Get(23, e.Get(22))}; // Missing in a triangle
+            AddOutline({e.At(10), e.At(11), last, e.At(12)}, move, layer);
         } else if (e.type != "VIEWPORT" && e.type != "ATTRIB" && e.type != "ATTDEF") {
             ++out.skipped[e.type];
         }
+    }
+
+    void AddOutline(const std::array<Vec2, 4>& corners, const FlatMove& move, const std::string& layer) {
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            const Vec2& a = corners[i];
+            const Vec2& b = corners[(i + 1) % corners.size()];
+            if (std::hypot(b.u - a.u, b.v - a.v) > 1.0e-9) {
+                Put({SketchCurveKind::Line, {a, b}, 0.0}, move, layer);
+            }
+        }
+    }
+
+    void AddText(const Entity& e, const FlatMove& move, const std::string& layer) {
+        const bool isLong = e.type == "MTEXT";
+        if (e.type == "ATTRIB" && (e.Flags() & 1) != 0) {
+            return; // It is hidden.
+        }
+        Sketch2DText text;
+        text.words = isLong ? detail::WordsOfLongText(e.words) : detail::WordsOfText(e.words);
+        letters_ += text.words.size();
+        if (text.words.empty() || letters_ > kMostLetters) {
+            return;
+        }
+        Vec2 at = e.At(10);
+        double angle = e.Get(50) * std::numbers::pi / 180.0;
+        if (isLong) {
+            const int place = static_cast<int>(std::clamp(e.Get(71, 1.0), 1.0, 9.0)) - 1; // From the top left, line by line
+            text.across = static_cast<TextAcross>(place % 3);
+            text.up = std::array{TextUp::Top, TextUp::Middle, TextUp::Bottom}.at(static_cast<std::size_t>(place / 3));
+            if (e.Get(11) != 0.0 || e.Get(21) != 0.0) {
+                angle = std::atan2(e.Get(21), e.Get(11));
+            }
+        } else {
+            const int across = static_cast<int>(std::clamp(e.Get(72), 0.0, 5.0));
+            const int up = static_cast<int>(std::clamp(e.Get(e.type == "ATTRIB" ? 74 : 73), 0.0, 3.0));
+            if (across == 3 || across == 5) { // Between two points
+                angle = std::atan2(e.Get(21) - at.v, e.Get(11) - at.u);
+            } else if (across != 0 || up != 0) {
+                at = e.At(11);
+                text.across = across == 2 ? TextAcross::Right : across == 0 ? TextAcross::Left : TextAcross::Center;
+                text.up = across == 4 ? TextUp::Middle : static_cast<TextUp>(up);
+            }
+        }
+        // In a mirrored block, the text can still be read.
+        const Vec2 along{move.a * std::cos(angle) + move.c * std::sin(angle), move.b * std::cos(angle) + move.d * std::sin(angle)};
+        const double stretch = std::hypot(along.u, along.v);
+        if (stretch < 1.0e-12) {
+            return;
+        }
+        text.at = move(at);
+        text.height = e.Get(40) * std::abs(move.a * move.d - move.b * move.c) / stretch;
+        text.angleDegrees = std::atan2(along.v, along.u) * 180.0 / std::numbers::pi;
+        text.layer = layer;
+        out.texts.push_back(std::move(text));
+    }
+
+    /// A dimension has a block with its picture, which is where it belongs already.
+    void AddDimension(const Entity& e, const FlatMove& world, const std::string& layer, int depth) {
+        const auto found = file_.blocks.find(e.block);
+        if (found == file_.blocks.end() || depth >= kDeepest) {
+            ++out.skipped[e.type];
+            return;
+        }
+        const Vec2 by = e.At(12); // Of a copy
+        const std::size_t before = out.points.size();
+        Add(found->second.entities, world.After({1.0, 0.0, 0.0, 1.0, by.u, by.v}), layer, depth + 1);
+        out.points.resize(std::min(before, out.points.size())); // The points that it measures are not drawn.
     }
 
     void AddPolyline(const Entity& e, const FlatMove& move, const std::string& layer) {
@@ -383,12 +472,14 @@ private:
     }
 
     const DxfFile& file_;
+    bool withNotes_ = false;
     std::size_t steps_ = 0;
+    std::size_t letters_ = 0;
 };
 
 } // namespace
 
-kernel::Result<Sketch2DData> IoPipeline::ImportDxf(const std::filesystem::path& path) {
+kernel::Result<Sketch2DData> IoPipeline::ImportDxf(const std::filesystem::path& path, DrawingNotes notes) {
     using Out = kernel::Result<Sketch2DData>;
     std::ifstream in(path, std::ios::binary);
     if (!in || !std::filesystem::is_regular_file(path)) {
@@ -405,7 +496,7 @@ kernel::Result<Sketch2DData> IoPipeline::ImportDxf(const std::filesystem::path& 
     if (const auto error = Read(in, file); !error.empty()) {
         return Out::Failure("The file could not be read: " + error);
     }
-    Collector collector(file);
+    Collector collector(file, notes);
     collector.Add(file.entities, {}, "0", 0);
     collector.out.millimetersPerUnit = MillimetersOf(file.unit);
     return Out::Success(std::move(collector.out));
