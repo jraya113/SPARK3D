@@ -68,10 +68,13 @@ PdmProductionDialog::PdmProductionDialog(PdmSession& session, PdmReleaseFiles& m
     resize(720, sizeHint().height());
     connect(&maker_, &PdmReleaseFiles::Made, this, [this](Id made) {
         if (made == file_.id) {
-            Read({});
+            Read(said_); // Reading the list again would wipe the message.
         }
     });
-    connect(&maker_, &PdmReleaseFiles::Message, this, [this](const QString& text) { Say(text, false); });
+    connect(&maker_, &PdmReleaseFiles::Message, this, [this](const QString& text) {
+        said_ = text;
+        Say(text, false);
+    });
     Read({});
 }
 
@@ -104,6 +107,9 @@ void PdmProductionDialog::Show(const FileDetails& details) {
     QStringList problems;
     for (const auto& set : details.releases) {
         for (const auto& file : set.files) {
+            if (NameProblem(file.name)) {
+                continue; // Such a name could lead out of the folder that the user chooses.
+            }
             AddLine(*table_,
                     {Q(file.name), Q(set.revision), QString::number(set.version), QLocale().formattedDataSize(file.size),
                      QLocale().toString(QDateTime::fromSecsSinceEpoch(set.time), QLocale::ShortFormat), Q(set.author)},

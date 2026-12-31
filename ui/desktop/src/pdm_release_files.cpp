@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <exception>
 #include <system_error>
 #include <utility>
 
@@ -157,7 +158,12 @@ void PdmReleaseFiles::Make(const Job& job, const PdmCopies& copies) {
         const auto folder = ToPath(copies.folder->filePath(QStringLiteral(".production")));
         std::error_code failed;
         std::filesystem::create_directory(folder, failed);
-        const auto made = MakeReleaseFiles(copies.file, Q(job.release.revision), job.kinds, folder, [&stopped]() { return stopped->load(); });
+        MadeFiles made;
+        try {
+            made = MakeReleaseFiles(copies.file, Q(job.release.revision), job.kinds, folder, [&stopped]() { return stopped->load(); });
+        } catch (const std::exception& error) { // Leaving this thread with it would end the program.
+            made.problems << QString::fromUtf8(error.what());
+        }
         QMetaObject::invokeMethod(this, [this, job, copies, made, visit]() {
             if (visit == visit_) {
                 Settings().remove(QLatin1String(kMaking));

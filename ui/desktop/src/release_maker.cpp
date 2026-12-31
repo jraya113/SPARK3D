@@ -188,7 +188,7 @@ MadeFiles MakeReleaseFiles(const fs::path& file, const QString& revision, const 
         maker.Make(file, name);
     }
     for (const auto& each : documents) {
-        maker.Make(package::AddressOf({file, each.inside}), each.inside.empty() ? name : Q(each.name));
+        maker.Make(package::AddressOf({file, each.inside}), each.inside.empty() ? name : Q(package::FitName(each.name)));
     }
     return maker.Take();
 }

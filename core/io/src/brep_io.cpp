@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -50,6 +51,13 @@
 namespace spark3d::io {
 
 namespace {
+
+/// Open CASCADE keeps its settings for STEP and IGES files and its list of documents once for the whole program. Spark Vault
+/// writes STEP files in the background, so only one file at a time is read or written.
+std::mutex& ExchangeMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
 
 TopoDS_Shape ToOcct(const kernel::Shape& shape) {
     const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
@@ -281,6 +289,7 @@ kernel::Result<bool> IoPipeline::ExportStep(
     const AssemblyDocument& doc,
     const std::filesystem::path& path,
     StepSchema schema) {
+    const std::lock_guard oneAtATime(ExchangeMutex());
     try {
         if (!path.parent_path().empty()) {
             std::filesystem::create_directories(path.parent_path());
@@ -379,6 +388,7 @@ std::string ForeignServer(const opencascade::handle<XSControl_WorkSession>& sess
 } // namespace
 
 kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::path& path) {
+    const std::lock_guard oneAtATime(ExchangeMutex());
     if (!std::filesystem::exists(path)) {
         return kernel::Result<AssemblyDocument>::Failure("The file was not found");
     }
@@ -440,6 +450,7 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
 kernel::Result<bool> IoPipeline::ExportIges(
     const AssemblyDocument& doc,
     const std::filesystem::path& path) {
+    const std::lock_guard oneAtATime(ExchangeMutex());
     try {
         if (!path.parent_path().empty()) {
             std::filesystem::create_directories(path.parent_path());
@@ -475,6 +486,7 @@ kernel::Result<bool> IoPipeline::ExportIges(
 }
 
 kernel::Result<AssemblyDocument> IoPipeline::ImportIges(const std::filesystem::path& path) {
+    const std::lock_guard oneAtATime(ExchangeMutex());
     if (!std::filesystem::exists(path)) {
         return kernel::Result<AssemblyDocument>::Failure("The file was not found");
     }

@@ -15,6 +15,7 @@
 #include <numbers>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -163,6 +164,39 @@ TEST(IoTest, StepRoundTripPreservesBoundsVolumeAndAssemblyMetadata) {
     const auto origBb = KernelAdapter::ComputeBoundingBox(base.value).value;
     const auto loadedBb = KernelAdapter::ComputeBoundingBox(singleLoaded.value.roots[0].shape).value;
     ExpectBoundsNear(origBb, loadedBb, kBboxTol);
+}
+
+TEST(IoTest, SeveralThreadsWriteAndReadStepFiles) {
+    TempDir tmp("spark3d_io_step_threads");
+    constexpr std::size_t kThreads = 4;
+    std::array<std::string, kThreads> problems;
+    std::vector<std::thread> threads;
+    for (std::size_t i = 0; i < kThreads; ++i) {
+        threads.emplace_back([&tmp, &problem = problems[i], i]() {
+            const double height = 10.0 + static_cast<double>(i);
+            const auto file = tmp.File(("part" + std::to_string(i) + ".step").c_str());
+            for (int round = 0; round < 5 && problem.empty(); ++round) {
+                AssemblyDocument doc;
+                AssemblyNode node;
+                node.name = "Box";
+                node.shape = KernelAdapter::MakeBox(20.0, 30.0, height).value;
+                doc.roots.push_back(node);
+                const auto written = IoPipeline::ExportStep(doc, file, i % 2 == 0 ? StepSchema::AP242 : StepSchema::AP214);
+                const auto read = IoPipeline::ImportStep(file);
+                if (!written.ok || !read.ok || read.value.roots.size() != 1U) {
+                    problem = "failed: " + written.error + read.error;
+                } else if (std::abs(KernelAdapter::ComputeBoundingBox(read.value.roots[0].shape).value.max.z - height) > kBboxTol) {
+                    problem = "the file has the part of another thread";
+                }
+            }
+        });
+    }
+    for (auto& thread : threads) {
+        thread.join();
+    }
+    for (const auto& problem : problems) {
+        EXPECT_EQ(problem, "");
+    }
 }
 
 TEST(IoTest, BrepAndIgesRoundTrip) {

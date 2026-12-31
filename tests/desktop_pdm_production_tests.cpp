@@ -173,7 +173,8 @@ TEST_F(DesktopPdmProductionTest, AReleaseMakesFiles) {
 
         // They can be made once more.
         dialog.findChild<QPushButton*>(QStringLiteral("pdmProductionMake"))->click();
-        EXPECT_TRUE(QTest::qWaitFor([&]() { return state->text().startsWith(QStringLiteral("Made 1")); }, 30000) || table->rowCount() == 1);
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return state->text().startsWith(QStringLiteral("Made 1")); }, 30000)) << state->text().toStdString();
+        EXPECT_EQ(table->rowCount(), 1);
         dialog.reject();
     });
     Click("pdmProductionButton");

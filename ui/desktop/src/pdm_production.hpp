@@ -39,6 +39,7 @@ private:
     PdmReleaseFiles& maker_;
     services::pdm::FileInfo file_;
     bool mayMake_ = false;
+    QString said_; // The last message about files being made
     services::pdm::DueRelease newest_; // The last released version. The version is 0 when there is none.
     std::vector<Line> lines_;
     std::shared_ptr<QTemporaryDir> opened_; // Other programs show the files in here.
