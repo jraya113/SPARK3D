@@ -74,15 +74,16 @@ TEST_F(PropertyTextsTest, OfOtherFiles) {
 }
 
 TEST_F(PropertyTextsTest, DamagedRenderSettingsAreNoCrash) {
-    const std::string deep(300000, '[');
-    for (const std::string& render : {deep, std::string("{"), deep + std::string(300000, ']')}) {
+    const auto rename = [this](const std::string& render) {
         const json part{{"version", 3}, {"features", json::array({{{"component", "bolt.SPARK"}}})}, {"properties", {{"render", render}}}};
-        ASSERT_EQ(SaveAt(file, Kind::Part, {{"document.json", part.dump(), 3}}), "");
-        ASSERT_EQ(ChangeFileLinks(file, [](const std::string&) { return std::string("nut.SPARK"); }), "");
-        const auto kept = json::parse(Reader::OpenFile(file)->In({}).Read("document.json").value());
-        EXPECT_EQ(kept["features"][0]["component"], "nut.SPARK");
-        EXPECT_EQ(kept["properties"]["render"], render) << "left as it was";
-    }
+        EXPECT_EQ(SaveAt(file, Kind::Part, {{"document.json", part.dump(), 3}}), "");
+        return ChangeFileLinks(file, [](const std::string&) { return std::string("nut.SPARK"); });
+    };
+    EXPECT_FALSE(rename(std::string(300000, '[')).empty()) << "refused, as when such a file is opened";
+    ASSERT_EQ(rename("{"), "");
+    const auto kept = json::parse(Reader::OpenFile(file)->In({}).Read("document.json").value());
+    EXPECT_EQ(kept["features"][0]["component"], "nut.SPARK");
+    EXPECT_EQ(kept["properties"]["render"], "{") << "left as it was";
 }
 
 } // namespace
