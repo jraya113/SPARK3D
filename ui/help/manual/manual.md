@@ -32,7 +32,7 @@ You can also use SPARK3D without installing it: unpack the whole zip file into a
 - **Fedora, Red Hat 10 and its relatives:** `sudo dnf install --nogpgcheck ./` and the name of the `.rpm` file.
 - **openSUSE:** `sudo zypper install --allow-unsigned-rpm ./` and the name of the `.rpm` file.
 - **Arch Linux and Manjaro:** `sudo pacman -U ./` and the name of the `.pkg.tar.zst` file.
-- **Others:** the `.AppImage` file runs without installing. Allow it to run as a program in its properties, then open it. If it doesn't start, unpack the `.tar.gz` file and start `bin/SPARK3D`.
+- **Others:** the `.AppImage` file runs without installing. Allow it to run as a program in its properties, then open it. The first time, it asks whether it should be in the menu and open its files with a double-click. Keep the file in one place after that, for example in a folder `Applications` of your own. If you delete it, the entry in the menu disappears too. If it doesn't start, unpack the `.tar.gz` file and start `bin/SPARK3D`.
 
 **On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. If Android refuses because an older SPARK3D is installed, remove that one first. This also deletes the files that are kept inside the app, so save them elsewhere before. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
 

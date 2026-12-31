@@ -82,6 +82,25 @@ TEST(VaultProgramsTest, ReadsTheCommandOfAFileType) {
     EXPECT_TRUE(ProgramInCommand(QStringLiteral("\"broken")).isEmpty());
 }
 
+#ifdef Q_OS_LINUX
+TEST(VaultProgramsTest, FindsTheAppImageThatTheMenuStarts) {
+    const QTemporaryDir home;
+    const QString program = home.filePath(QStringLiteral("SPARK3D new.AppImage"));
+    Write(program, "x", true);
+    Write(home.filePath(QStringLiteral("applications/spark3d.desktop")), "[Desktop Entry]\nExec=\"" + program.toUtf8() + "\" %f\n");
+    const QByteArray before = qgetenv("XDG_DATA_HOME");
+    qputenv("XDG_DATA_HOME", home.path().toUtf8());
+    const QString found = FindProgram(Program::Spark3d);
+    QFile::remove(program);
+    const QString afterwards = FindProgram(Program::Spark3d);
+    before.isNull() ? qunsetenv("XDG_DATA_HOME") : qputenv("XDG_DATA_HOME", before);
+    if (!afterwards.isEmpty()) {
+        GTEST_SKIP() << "SPARK3D is installed here, and comes first";
+    }
+    EXPECT_EQ(found, program);
+}
+#endif
+
 /// The file manager, which must open no real window here.
 class Folders final : public QTextBrowser {
 public:
