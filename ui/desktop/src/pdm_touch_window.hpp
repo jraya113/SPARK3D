@@ -10,6 +10,7 @@
 class QAction;
 class QDialog;
 class QLabel;
+class QMenu;
 class QToolButton;
 class QVBoxLayout;
 
@@ -32,6 +33,8 @@ public:
     /// Gives the page back to `owner` and hides.
     void GiveBack(QWidget* owner);
     void Say(const QString& text, bool problem);
+    /// The menu of the button More, for what a program adds to it.
+    [[nodiscard]] QMenu& More() { return *more_; }
 
 private:
     void UpdateCommands();
@@ -39,6 +42,7 @@ private:
     PdmPage& page_;
     QVBoxLayout* column_ = nullptr;
     QLabel* message_ = nullptr;
+    QMenu* more_ = nullptr;
     std::vector<std::pair<QToolButton*, PdmCommand>> buttons_;
     std::vector<std::pair<QAction*, PdmCommand>> actions_;
 };

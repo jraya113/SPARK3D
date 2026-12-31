@@ -15,7 +15,8 @@ namespace spark3d::document {
 
 /// Saves the entries of one document, see package::SaveAt. `what` names it in a message, such as "document".
 [[nodiscard]] kernel::Result<bool> SaveEntries(
-    const std::filesystem::path& path, package::Kind kind, const std::vector<package::Entry>& entries, const std::string& what);
+    const std::filesystem::path& path, package::Kind kind, const std::vector<package::Entry>& entries, const std::string& what,
+    std::vector<package::PackedEntry> packed = {});
 
 /// The oldest documents are a text without a package. This makes one of the file, so that others fit beside the document.
 /// Does nothing to a package. Gives what went wrong, or nothing.

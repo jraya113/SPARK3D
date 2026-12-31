@@ -1,6 +1,7 @@
 // Plans, sections and elevations of a building
 #include "sample_house.hpp"
 #include "spark3d/bim/building_view.hpp"
+#include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/part_marks.hpp"
 
 #include <algorithm>
@@ -140,6 +141,16 @@ TEST(BuildingViews, DoorsSwingAndRoomsHaveTheirArea) {
     auto view = Plan();
     view.imperial = true;
     EXPECT_TRUE(TextWith(PictureOf(house, view), "233 sq ft"));
+}
+
+/// The doors of the examples are plain boxes.
+TEST(BuildingViews, DoorsThatAreBoxesSwingToo) {
+    const auto house = BimViewerSession::BuildGableHouseTemplate();
+    ASSERT_FALSE(house.FindElement("DOOR_H")->form);
+    const auto picture = PictureOf(house, Plan());
+    ASSERT_EQ(picture.arcs.size(), 1U);
+    EXPECT_EQ(picture.arcs.front().part, "DOOR_H");
+    EXPECT_NEAR(picture.arcs.front().radius, 0.9, 1e-9);
 }
 
 TEST(BuildingViews, LevelNamesDoNotOverlapAtASmallScale) {

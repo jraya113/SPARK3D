@@ -6,6 +6,7 @@
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/json_texts.hpp"
+#include "spark3d/package/property_texts.hpp"
 
 #include <QFile>
 
@@ -131,6 +132,13 @@ bool IsAssembly(const json& document) {
     return hasParts || (properties != document.end() && !TextIn(*properties, "assembly").empty()); // One that has no parts yet
 }
 
+/// The part number in the properties of the document. A formula is none, because only SPARK3D itself can calculate it.
+std::string NumberIn(const json& content) {
+    const auto records = content.find("records");
+    std::string number = records == content.end() || !records->is_object() ? std::string() : TextIn(SettingIn(*records, "project"), "partNumber");
+    return number.starts_with('=') ? std::string() : number;
+}
+
 Properties PropertiesOf(const Document& document) {
     Properties out;
     const auto add = [&out](const char* name, const std::string& value) {
@@ -138,13 +146,19 @@ Properties PropertiesOf(const Document& document) {
             out[name] = value;
         }
     };
+    if (document.kind != Kind::Presentation) {
+        for (const auto& [name, text] : package::PropertyTextsIn(document.content, document.kind)) {
+            if (!text.starts_with('=')) { // Only SPARK3D itself can calculate a formula.
+                add(name == "Part Number" ? kNumberProperty : name.c_str(), text);
+            }
+        }
+    }
+    // After the user's own ones, which can have these names too
+    out.erase("Contents");
+    out.erase(kInnerNumbersProperty);
+    out.erase("Material");
     if (const auto properties = document.content.find("properties"); properties != document.content.end() && properties->is_object()) {
         add("Material", TextIn(*properties, "material"));
-        const json drawing = SettingIn(*properties, "drawing");
-        if (drawing.is_object() && drawing.contains("titleBlock")) {
-            add("Title", TextIn(drawing["titleBlock"], "title"));
-            add("Part number", TextIn(drawing["titleBlock"], "number"));
-        }
     }
     out[kTypeProperty] = document.kind == Kind::Presentation   ? kPresentationType
                          : document.kind == Kind::Drawing      ? kDrawingType
@@ -183,6 +197,17 @@ std::string ContentsOf(const Documents& documents) {
     return out;
 }
 
+/// The numbers of the parts that ContentsOf names
+std::string InnerNumbersOf(const Documents& documents) {
+    std::string out;
+    for (const auto& [inside, document] : documents) {
+        if (const std::string number = NumberIn(document.content); !inside.empty() && !number.empty()) {
+            out += (out.empty() ? "" : ", ") + number;
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 ModelFacts ReadFacts(const fs::path& path) {
@@ -194,6 +219,9 @@ ModelFacts ReadFacts(const fs::path& path) {
     facts.properties = PropertiesOf(documents.at(""));
     if (auto contents = ContentsOf(documents); !contents.empty()) {
         facts.properties["Contents"] = std::move(contents);
+    }
+    if (auto numbers = InnerNumbersOf(documents); !numbers.empty()) {
+        facts.properties[kInnerNumbersProperty] = std::move(numbers);
     }
     std::set<std::string> uses;
     for (const auto& [inside, document] : documents) {

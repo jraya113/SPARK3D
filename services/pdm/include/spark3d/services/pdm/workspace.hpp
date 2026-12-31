@@ -53,6 +53,11 @@ public:
     /// that version.
     std::filesystem::path CopyTo(const FetchItem& item, const std::filesystem::path& folder);
     void SetProgress(Progress progress) { progress_ = std::move(progress); }
+    /// Makes a small PNG file of what a file shows, as Base64, or an empty text. Whoever knows shapes gives it to the workspace.
+    using Painter = std::function<std::string(const std::filesystem::path& file)>;
+    void SetPainter(Painter painter) { painter_ = std::move(painter); }
+    /// The files that CheckIn and Add wrote part numbers into since the last call, so that open documents can be read again.
+    [[nodiscard]] std::vector<std::filesystem::path> TakeNumbered() { return std::exchange(numbered_, {}); }
 
     struct Fetched {
         std::vector<std::filesystem::path> changed; // Files that were written
@@ -66,6 +71,21 @@ public:
 
     /// Makes a new version that is the same as an older one, and gets it.
     Fetched RollBack(Id file, int version, const std::string& comment);
+
+    /// Gives the file another name or folder in the vault, and to the copy here with what uses it.
+    Fetched Rename(Id file, const std::string& name);
+    Fetched Move(Id file, Id folder);
+
+    /// The properties that a file has now, also those that the vault does not know because an older version stored it.
+    struct PropertyFile {
+        FileInfo file;
+        std::string problem; // Why they cannot be changed, such as "is Released", or empty
+        std::map<std::string, std::string> texts; // As in package::PropertyTexts
+    };
+    [[nodiscard]] std::vector<PropertyFile> PropertiesIn(const std::vector<Id>& files);
+    /// Writes these texts into the files, and stores new versions of them. Those that are checked out here only change on
+    /// this computer. Refuses all when one of them cannot be changed.
+    Fetched ChangeProperties(const std::map<Id, Properties>& changes, const std::string& comment);
 
     /// Reserves the files for this user and gets their latest version.
     Fetched CheckOut(const std::vector<Id>& files);
@@ -134,15 +154,33 @@ private:
     /// Empty when the file is not there.
     [[nodiscard]] std::string ContentOf(const std::filesystem::path& file, Entry* entry);
     [[nodiscard]] bool IsMine(const FileInfo& file) const;
+    [[nodiscard]] std::string WhyNoProperties(const FileInfo& file) const;
+    void WriteProperties(const FileInfo& file, const Properties& texts, Fetched& result);
     /// Someone may have given the file back for this user, or the list here is older.
     void LearnCheckOut(const FileInfo& file);
     /// Get, right after the server gave the `reserved` files to this user.
     Fetched Take(const std::vector<Id>& files, int version, bool replace, const std::set<Id>& reserved);
     void Fetch(const FetchItem& item, bool replace, Fetched& result);
+    /// Gives the parts in this copy of the item the names that they have in the vault now.
+    static void CorrectLinks(const std::filesystem::path& file, const FetchItem& item);
+    void CorrectCopy(const FetchItem& item, Fetched& result);
+    void NoteCorrected(Entry& entry, const std::filesystem::path& file);
+    /// Refuses to move files that an open model with unsaved changes uses.
+    void NeedNoOpenUsers(const std::vector<FetchItem>& list);
+    /// Refuses a part that is only here still at the place where `model` finds it.
+    void NeedSamePlace(const std::string& model, const std::string& part);
+    /// Corrects the other copies here that use the files that were moved.
+    void FollowMoves(Fetched& result);
     void Track(Id file, const std::string& path, int version, const std::string& content, bool checkedOut);
     [[nodiscard]] CommitItem ItemFor(const std::filesystem::path& file, const std::string& path);
     /// Notes the released revision in a file that is checked out, so that its parts count on from there.
     void NoteReleased(Id file, Entry& entry);
+    /// The last steps before files go into the vault: part numbers for those that are new or changed, and pictures.
+    /// `numbers` has those that the vault knows, by file.
+    void Finish(Commit& commit, std::vector<std::pair<std::filesystem::path, std::string>>& contents, const std::set<Id>& unchanged,
+                const std::map<Id, std::string>& numbers);
+    /// Whether the vault has the same contents, or the same with part numbers that it gave
+    [[nodiscard]] bool IsSame(const std::filesystem::path& source, const FileInfo& file);
     void Send(const std::vector<std::pair<std::filesystem::path, std::string>>& contents);
     void Report(const std::string& file, int number, int count) const;
 
@@ -152,6 +190,8 @@ private:
     std::string computer_;
     std::map<Id, Entry> entries_;
     Progress progress_;
+    Painter painter_;
+    std::vector<std::filesystem::path> numbered_;
     std::set<std::filesystem::path> protected_;
     std::pair<std::int64_t, std::int64_t> read_{}; // Time and size of the list when it was last read or written
     int held_ = 0;

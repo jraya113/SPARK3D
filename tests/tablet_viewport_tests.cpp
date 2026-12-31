@@ -451,6 +451,52 @@ TEST_F(TabletViewportTest, FollowsATurnOfTheSharedView) {
     EXPECT_GT(viewport::DirectionToCamera(shared_->CaptureCameraState()).z, 0.999);
 }
 
+TEST_F(TabletViewportTest, ANewCameraIsKeptWhileTheDocumentIsDrawn) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    auto far = shared_->CaptureCameraState(); // As for a building
+    for (auto& value : far.position) {
+        value *= 200.0;
+    }
+    shared_->RestoreCameraState(far);
+    static_cast<void>(ShowsModel()); // Draws
+    QApplication::processEvents();
+    // As New Part does it: the empty document and then the camera for it, before anything is drawn
+    session_.Reset();
+    SyncAll();
+    shared_->SetStandardView(viewport::StandardView::Isometric);
+    const auto wanted = shared_->CaptureCameraState();
+    for (int i = 0; i < 5; ++i) {
+        static_cast<void>(ShowsModel());
+        QApplication::processEvents();
+    }
+    const auto now = shared_->CaptureCameraState();
+    EXPECT_NEAR(now.position[0], wanted.position[0], 1.0);
+    EXPECT_NEAR(now.position[2], wanted.position[2], 1.0);
+}
+
+TEST_F(TabletViewportTest, WhatIsDrawnAfterTheCameraWasSetIsNotCutOff) {
+    session_.Reset();
+    SyncAll();
+    auto* view = workspace_->QuickViewport();
+    // As New Building does while nothing is drawn yet
+    viewport::CameraState camera;
+    camera.position = {0.0, -40000.0, 0.0};
+    view->RestoreCameraState(camera);
+    for (int i = 0; i < 5; ++i) {
+        ASSERT_FALSE(ShowsModel());
+        QApplication::processEvents();
+    }
+    viewport::ColoredPart wall;
+    wall.id = "wall";
+    wall.color = {60, 60, 60};
+    wall.points = {{-6000.0F, -10000.0F, -5000.0F}, {6000.0F, -10000.0F, -5000.0F}, {6000.0F, -10000.0F, 5000.0F}, {-6000.0F, -10000.0F, 5000.0F}};
+    wall.triangles = {{0, 1, 2}, {0, 2, 3}};
+    const viewport::ColoredPartList parts{std::make_shared<const viewport::ColoredPart>(std::move(wall))};
+    view->SetColoredParts({std::make_shared<const viewport::ColoredPartList>(parts), {}});
+    EXPECT_TRUE(WaitFor([this]() { return ShowsModel(); }, 3000));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {

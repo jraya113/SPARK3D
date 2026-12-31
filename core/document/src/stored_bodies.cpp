@@ -26,7 +26,6 @@ constexpr int kVersion = 2;
 constexpr int kWithSignatures = 2;
 /// Threads that were cut before are built again, because many of them were drawn wrong.
 constexpr int kThreads = 2;
-constexpr const char* kFolder = "shapes/";
 constexpr std::array kRoles{"generated", "modified", "split"}; // In the order of TopoRole
 
 /// `signatures` are those of the same shape in the file that it came from, or null.
@@ -111,13 +110,31 @@ bool HasCutThread(const std::vector<FeatureNode>& features) {
 
 } // namespace
 
-bool CanKeepBodies(const FinishedBodies& finished) {
-    return std::none_of(finished.features.begin(), finished.features.end(),
-                        [](const FeatureNode& f) {
-                            return !f.componentFile.empty() || f.type == FeatureType::Constraint;
-                        }) &&
-           std::none_of(finished.bodies.begin(), finished.bodies.end(),
-                        [](const BodyRecord& b) { return b.openBends != nullptr || b.molded != nullptr; });
+std::string ShapeEntry(std::size_t number) {
+    return "shapes/" + std::to_string(number) + ".brep";
+}
+
+json ItemOf(const BodyRecord& body, const std::string& file, const json& signatures) {
+    std::set<std::string> lost = body.usedIds;
+    for (const auto& f : body.faces) {
+        lost.erase(f.id);
+    }
+    for (const auto& e : body.edges) {
+        lost.erase(e.id);
+    }
+    json item{{"id", body.id},
+              {"name", body.name},
+              {"file", file},
+              {"faces", ToJson(body.faces, signatures.value("faces", json()))},
+              {"edges", ToJson(body.edges, signatures.value("edges", json()))}};
+    if (!lost.empty()) {
+        item["lostIds"] = lost;
+    }
+    return item;
+}
+
+json SignaturesOf(const json& item) {
+    return {{"faces", SignaturesIn(item.at("faces"))}, {"edges", SignaturesIn(item.at("edges"))}};
 }
 
 std::vector<package::Entry> StoreBodies(const FinishedBodies& finished, const std::string& history) {
@@ -134,24 +151,8 @@ std::vector<package::Entry> StoreBodies(const FinishedBodies& finished, const st
         if (!shape) {
             return {};
         }
-        const std::string file = kFolder + std::to_string(bodies.size() + 1) + ".brep";
-        std::set<std::string> lost = body.usedIds;
-        for (const auto& f : body.faces) {
-            lost.erase(f.id);
-        }
-        for (const auto& e : body.edges) {
-            lost.erase(e.id);
-        }
-        const json signatures = unchanged ? json::parse(body.stored->signatures) : json::object();
-        json item{{"id", body.id},
-                  {"name", body.name},
-                  {"file", file},
-                  {"faces", ToJson(body.faces, signatures.value("faces", json()))},
-                  {"edges", ToJson(body.edges, signatures.value("edges", json()))}};
-        if (!lost.empty()) {
-            item["lostIds"] = lost;
-        }
-        bodies.push_back(std::move(item));
+        const std::string file = ShapeEntry(bodies.size() + 1);
+        bodies.push_back(ItemOf(body, file, unchanged ? json::parse(body.stored->signatures) : json::object()));
         entries.push_back({file, std::move(shape.value)});
     }
     json shapes{{"version", kVersion}, {"history", history}, {"bodies", std::move(bodies)}};
@@ -202,7 +203,7 @@ std::shared_ptr<const FinishedBodies> ReadBodies(
             if (volume != state.bodyVolumes.end()) {
                 body.stored = std::make_shared<const BodyRecord::Stored>(
                     BodyRecord::Stored{body.shape.Impl(), std::move(*data), volume->second,
-                                       json{{"faces", SignaturesIn(item.at("faces"))}, {"edges", SignaturesIn(item.at("edges"))}}.dump()});
+                                       SignaturesOf(item).dump()});
             }
             finished->bodies.push_back(std::move(body));
         }

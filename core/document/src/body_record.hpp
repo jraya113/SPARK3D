@@ -49,11 +49,15 @@ struct BodyRecord {
 struct FinishedBodies {
     std::vector<FeatureNode> features;
     std::vector<BodyRecord> bodies;
+    /// They only show the model to other programs and cannot stand in for a rebuild: in an assembly, whose parts have
+    /// files of their own that may have changed, while a sheet lies flat, and in a molded part, because what these need
+    /// is not in the shape. Of an assembly, only the bodies are here that its own features made or changed.
+    bool displayOnly = false;
+    std::vector<std::string> removed{}; // Bodies of placed or imported parts that later features used up
 };
 
-/// The finished bodies can stand in for a rebuild. Not in an assembly, whose parts have files of their
-/// own that may have changed, and not while a sheet lies flat, because its bends are not saved.
-[[nodiscard]] bool CanKeepBodies(const FinishedBodies& finished);
+/// The bodies to save with these features. Null when an assembly only places parts.
+[[nodiscard]] std::shared_ptr<const FinishedBodies> BodiesToKeep(const std::vector<FeatureNode>& features, const std::vector<BodyRecord>& bodies);
 
 /// True when both lists make the same model.
 [[nodiscard]] bool SameFeatures(const std::vector<FeatureNode>& a, const std::vector<FeatureNode>& b);

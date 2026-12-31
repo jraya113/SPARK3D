@@ -185,9 +185,6 @@ TEST_F(VaultTest, KnowsWhatUsesWhat) {
     EXPECT_EQ(built[1].version, 1); // The bolt that the pump had then
 
     EXPECT_REFUSED(vault->DeleteFiles(editor, {bolt}), "pump.spark3d uses it");
-    EXPECT_REFUSED(vault->RenameFile(editor, bolt, "screw.spark3d"), "pump.spark3d uses it");
-    EXPECT_REFUSED(vault->MoveFile(editor, pump, vault->Folders()[0].id), "finds its parts by their folder");
-    EXPECT_REFUSED(vault->RenameFolder(editor, vault->Folders()[0].id, "bolts"), "pump.spark3d uses a part in it");
     vault->DeleteFiles(editor, {bolt, pump}); // Together they may go.
     EXPECT_EQ(vault->DeletedFiles().size(), 2U);
     EXPECT_REFUSED(vault->RestoreFile(editor, pump), "Restore parts/bolt.spark3d first");

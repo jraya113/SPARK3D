@@ -395,3 +395,53 @@ TEST_F(DesktopPresentationTest, TheManualOfAViewKeepsItsSteps) {
     });
     EXPECT_EQ(Views().Find(2)->steps, kept) << "Cancel changes nothing";
 }
+
+TEST_F(DesktopPresentationTest, KeepsWhatAnotherProgramAdded) {
+    MakePresentation();
+    const auto show = Show().toStdString();
+    Run("file.close");
+    auto read = LoadPresentation(show);
+    ASSERT_TRUE(read) << read.error;
+    auto& step = read.value.views.views[1].steps.emplace_back();
+    step.title = "Press it in";
+    step.bodies = {session.ListBodies().empty() ? "body_1" : session.ListBodies().front().id};
+    step.id = "s1";
+    step.text = "Slowly.";
+    step.attachments = {{"picture", "press.png", ""}};
+    read.value.others["author"] = "[1,2]";
+    read.value.properties["planner"] = "{\"a\":1}";
+    ASSERT_EQ(spark3d::package::SaveAt(show, spark3d::package::Kind::Presentation,
+                                       {{"presentation.json", spark3d::package::OpenAt(show)->Read("presentation.json").value(), 2},
+                                        {"media/press.png", "a picture"}}),
+              "");
+    ASSERT_TRUE(SavePresentation(read.value, show)); // Takes the picture along
+
+    ASSERT_TRUE(workspace.OpenInTab(Show())) << status << Error();
+    Row("Assembled")->setText(0, QStringLiteral("Together"));
+    QApplication::processEvents();
+    Run("file.save");
+    const auto kept = LoadPresentation(show);
+    ASSERT_TRUE(kept) << kept.error;
+    EXPECT_EQ(kept.value.views.views[0].name, "Together") << status << Error();
+    EXPECT_EQ(kept.value.views.views[1].steps, read.value.views.views[1].steps);
+    EXPECT_EQ(kept.value.others, read.value.others);
+    EXPECT_EQ(kept.value.properties.at("planner"), "{\"a\":1}");
+    const auto picture = [&]() { return spark3d::package::OpenAt(show)->Read("media/press.png").value_or(std::string()); };
+    EXPECT_EQ(picture(), "a picture");
+
+    // The view with the picture is deleted, and comes back with it.
+    auto* browser = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"));
+    workspace.show();
+    workspace.activateWindow();
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&workspace));
+    browser->setFocus();
+    browser->setCurrentItem(Row("Exploded"));
+    workspace.findChild<QAction*>(QStringLiteral("model.delete_heal"))->trigger();
+    ASSERT_EQ(Views().views.size(), 1U) << status << Error();
+    Run("file.save");
+    EXPECT_EQ(picture(), "");
+    Run("edit.undo");
+    ASSERT_EQ(Views().views.size(), 2U);
+    Run("file.save");
+    EXPECT_EQ(picture(), "a picture");
+}

@@ -177,6 +177,16 @@ TEST_F(RevisionsTest, TheContentOfALinkedPartCountsOnlyWhenItIsInTheFile) {
     Save("", Document(40.0, {"#parts/Drive", "#parts/Cover", "Bolt.SPARK"})); // Moved to another folder
     EXPECT_EQ(ContentAt(file), linked);
     EXPECT_EQ(ContentAt(folder / "Other.SPARK"), "");
+
+    // The same for a file in memory
+    std::ifstream in(file, std::ios::binary);
+    const std::string bytes(std::istreambuf_iterator<char>(in), {});
+    const auto whole = spark3d::package::Reader::Open(bytes);
+    ASSERT_TRUE(whole);
+    EXPECT_EQ(ContentIn(*whole, ""), linked);
+    EXPECT_EQ(ContentIn(*whole, "parts/Shaft"), ContentAt(file / "parts" / "Shaft.SPARK"));
+    EXPECT_EQ(ContentIn(*whole, "parts/Shaft").size(), 64U);
+    EXPECT_EQ(ContentIn(*whole, "parts/None"), "");
 }
 
 TEST(NextRevisionTest, SkipsLettersThatLookLikeNumbers) {

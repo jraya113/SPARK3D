@@ -155,7 +155,8 @@ void Vault::RemoveUnwanted() {
     }
     for (const auto& content : contents) {
         const bool isNeeded =
-            impl_->db.Query("SELECT 1 FROM shared_views WHERE content = ? UNION SELECT 1 FROM versions WHERE content = ?", content, content).Next();
+            impl_->db.Query("SELECT 1 FROM shared_views WHERE content = ? UNION SELECT 1 FROM versions WHERE content = ? "
+                             "UNION SELECT 1 FROM release_files WHERE content = ?", content, content, content).Next();
         std::error_code failed;
         if (!isNeeded) {
             fs::remove(ContentPath(content), failed);

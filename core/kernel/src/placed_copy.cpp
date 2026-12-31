@@ -25,6 +25,7 @@
 #include <atomic>
 #include <cmath>
 #include <mutex>
+#include <optional>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -302,6 +303,23 @@ std::vector<Result<Shape>> PlaceCopies(const std::vector<CopyToPlace>& wanted) {
         thread.join();
     }
     return made;
+}
+
+std::optional<Plane3> WayToCopy(const Shape& shape, const Shape& copy) {
+    if (shape.IsNull() || copy.IsNull()) {
+        return std::nullopt;
+    }
+    const auto originalOf = [](const Shape& s) { return s.Impl()->origin ? s.Impl()->origin->original.Impl() : s.Impl(); };
+    if (originalOf(shape) != originalOf(copy)) {
+        return std::nullopt;
+    }
+    try {
+        const auto placeOf = [](const Shape& s) { return s.Impl()->origin ? s.Impl()->origin->place : gp_Trsf(); };
+        const gp_Trsf way = placeOf(copy).Multiplied(placeOf(shape).Inverted());
+        return Plane3{Moved(way, {}), Turned(way, {0.0, 0.0, 1.0}), Turned(way, {1.0, 0.0, 0.0})};
+    } catch (const Standard_Failure&) {
+        return std::nullopt;
+    }
 }
 
 const CopyOrigin* OriginOf(const Shape& shape) noexcept {

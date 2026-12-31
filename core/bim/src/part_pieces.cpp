@@ -280,10 +280,10 @@ std::optional<std::pair<std::string, std::string>> OuterLayers(const IfcElement&
     return std::pair{first->material, last->material};
 }
 
-std::vector<PartPiece> PiecesByLayer(const IfcElement& part, const ElementMesh& mesh, const std::pair<std::string, std::string>& layers) {
+std::vector<PartPiece> PiecesByLayer(const IfcElement& part, const ElementMesh& mesh, const std::pair<std::string, std::string>& layers, bool isCeiling) {
     // Layers run from the left side of a wall, or from the top of a floor.
     Vec3 toFirst{0.0, 0.0, 1.0};
-    double least = 0.2; // Of the way to that side. A roof can be steep.
+    double least = isCeiling ? -0.2 : 0.2; // Of the way to that side. A roof can be steep, and its upright ends are seen from outside.
     if (part.type == IfcElementType::Wall) {
         const auto line = PlanLineOf(*part.form);
         if (!line) {
@@ -331,12 +331,14 @@ std::vector<PartPiece> PiecesOf(const IfcElement& part, const IfcFamilyType* typ
         return PiecesByShape(part, mesh);
     }
     auto layers = OuterLayers(part, type);
-    if (part.type == IfcElementType::Roof && part.form && !part.form->slopes.empty() && (!layers || layers->first == layers->second)) {
+    const bool isSloped = part.type == IfcElementType::Roof && ((part.form && !part.form->slopes.empty()) || IsGableRoof(part));
+    const bool isCeiling = isSloped && (!layers || layers->first == layers->second);
+    if (isCeiling) {
         const std::string outside = layers ? layers->first : part.materialName;
         layers.emplace(outside, "Gypsum Plaster"); // Nobody sees the tiles from the room below.
     }
     if (layers) {
-        return PiecesByLayer(part, mesh, *layers);
+        return PiecesByLayer(part, mesh, *layers, isCeiling);
     }
     return {{PieceUse::Material, part.materialName, part.color, mesh}};
 }

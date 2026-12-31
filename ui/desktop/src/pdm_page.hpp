@@ -8,6 +8,7 @@
 #include <QWidget>
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <set>
 #include <vector>
@@ -18,8 +19,14 @@ class QTableWidget;
 class QTabWidget;
 class QTimer;
 class QTreeWidget;
+class QToolButton;
 
 namespace spark3d::ui::desktop {
+
+class PdmFinder;
+class PdmListPictures;
+class PdmReleaseFiles;
+class TypedText;
 
 enum class PdmCommand {
     Connect, Users, ServerInfo,
@@ -29,9 +36,10 @@ enum class PdmCommand {
     Refresh, Rename, Move, Delete, Restore, RollBack,
     ShareView, SharedViews,
     PartsList, WhereUsed, PartVersions,
-    Storage,
-    Orders,
-    Branches
+    Storage, VaultSettings,
+    Orders, ProductionFiles,
+    Branches, CopyDesign,
+    Find, SameShape, EditProperties
 };
 
 /// What the page needs from the window around it.
@@ -61,11 +69,13 @@ class PdmPage final : public QWidget {
 
 public:
     PdmPage(PdmHost host, QWidget* parent);
+    ~PdmPage() override;
 
     void Do(PdmCommand command);
     [[nodiscard]] bool Can(PdmCommand command) const;
     [[nodiscard]] bool IsConnected() const { return connected_; }
     [[nodiscard]] bool IsIdle() const { return session_.IsIdle() && !reloadSoon_; }
+    [[nodiscard]] const PdmReleaseFiles& ReleaseFiles() const { return *releases_; }
     /// The folder with the copies. Empty while not connected.
     [[nodiscard]] QString Root() const { return root_; }
     /// Reserves a file that has changes in the open document, and waits. Refuses when the vault has
@@ -120,7 +130,7 @@ signals:
 private:
     using Id = services::pdm::Id;
     using Problem = services::pdm::VaultError;
-    enum class View { Folder, Search, CheckedOut, Deleted };
+    enum class View { Folder, Search, Found, CheckedOut, Deleted };
     struct Row {
         services::pdm::FileInfo file;
         services::pdm::LocalState here = services::pdm::LocalState::Missing;
@@ -149,6 +159,7 @@ private:
                    const QString& root);
     void Disconnect(const QString& reason);
     void ShowServerInfo();
+    void ShowSettings();
 
     // Lists
     void Reload();
@@ -173,6 +184,8 @@ private:
     void Fetch(const QString& title, std::function<services::pdm::Workspace::Fetched(services::pdm::Workspace&)> work, const QString& done,
                std::function<void()> after = {}, bool dropChanges = false);
     void Took(const services::pdm::Workspace::Fetched& fetched, const QString& done, bool dropChanges);
+    /// Reads open documents again that got a part number in their files.
+    void TakeNumbers(PdmSession::Access& access);
     void AddFiles(const std::vector<std::filesystem::path>& files, const QString& document);
     void CheckIn();
     void ShareView();
@@ -182,6 +195,10 @@ private:
     void PickVersion(bool rollBack);
     void Rename();
     void Move();
+    void CopyDesign();
+    void EditProperties();
+    void ShowFound();
+    void GoTo(Id folder);
     void Delete();
     /// Asks for a comment. Nothing when the user changed their mind.
     [[nodiscard]] std::optional<QString> AskComment(const QString& title, const QString& text);
@@ -204,6 +221,7 @@ private:
     Id change_ = 0;
     bool looking_ = false;
     bool reloadSoon_ = false;
+    int rowHeight_ = 0; // For fingers, or 0
     int listing_ = 0; // Number of the newest question, so that late answers are dropped
     int asked_ = 0;
     int previewed_ = 0;   // The same for the preview
@@ -211,11 +229,16 @@ private:
     Id pointed_ = 0;      // The file under the pointer
     QTimer* resting_ = nullptr;
     PdmPreview* preview_ = nullptr;
+    PdmListPictures* pictures_ = nullptr;
+    PdmReleaseFiles* releases_ = nullptr;
+    std::unique_ptr<PdmFinder> finder_;
 
     QPointer<QDialog> code_; // While the user signs in at Google with a code
     QTimer* timer_ = nullptr;
     QLabel* title_ = nullptr;
     QLineEdit* search_ = nullptr;
+    TypedText* typed_ = nullptr; // What is in it, with the word that is still being typed
+    QToolButton* showsPictures_ = nullptr;
     QLabel* welcome_ = nullptr;
     QWidget* content_ = nullptr;
     QTreeWidget* tree_ = nullptr;

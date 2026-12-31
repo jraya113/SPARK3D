@@ -257,6 +257,10 @@ std::vector<FileInfo> VaultClient::CheckedOutFiles() { return As<std::vector<Fil
 std::vector<FileInfo> VaultClient::DeletedFiles() { return As<std::vector<FileInfo>>(Call("deleted", json::object())); }
 FileDetails VaultClient::Details(Id file) { return As<FileDetails>(Call("details", {{"file", file}})); }
 Id VaultClient::LastChange() { return Field<Id>(Call("last-change", json::object()), "id"); }
+Design VaultClient::DesignOf(const std::vector<Id>& files) {
+    return As<Design>(Call("design", {{"files", files}}));
+}
+
 std::vector<FetchItem> VaultClient::FetchList(const std::vector<Id>& files, int version) {
     return As<std::vector<FetchItem>>(Call("fetch-list", {{"files", files}, {"version", version}}));
 }
@@ -349,6 +353,21 @@ SharedView VaultClient::ShareView(const std::string& name, const std::string& co
 std::vector<SharedView> VaultClient::SharedViews() { return As<std::vector<SharedView>>(Call("shared-views", json::object())); }
 void VaultClient::DeleteSharedView(Id view) { Call("delete-shared-view", {{"view", view}}); }
 void VaultClient::DeleteViewComment(Id comment) { Call("delete-view-comment", {{"comment", comment}}); }
+
+VaultSettings VaultClient::Settings() { return As<VaultSettings>(Call("settings", json::object())); }
+void VaultClient::ChangeSettings(const VaultSettings& settings) { Call("change-settings", {{"settings", settings}}); }
+std::vector<std::string> VaultClient::TakeNumbers(int count) { return As<std::vector<std::string>>(Call("take-numbers", {{"count", count}})); }
+std::vector<std::string> VaultClient::UsedNumbers(const std::vector<std::string>& numbers) {
+    return As<std::vector<std::string>>(Call("used-numbers", {{"numbers", numbers}}));
+}
+std::vector<DueRelease> VaultClient::DueReleases() { return As<std::vector<DueRelease>>(Call("due-releases", json::object())); }
+void VaultClient::StoreReleaseFiles(Id file, const ReleaseSet& set, bool again) {
+    Call("store-release-files", {{"file", file}, {"set", set}, {"again", again}});
+}
+std::map<Id, std::string> VaultClient::Pictures(const std::vector<Id>& files) {
+    return As<std::map<Id, std::string>>(Call("pictures", {{"files", files}}));
+}
+void VaultClient::StorePictures(const std::map<std::string, std::string>& pictures) { Call("store-pictures", {{"pictures", pictures}}); }
 
 std::vector<ShapeInfo> VaultClient::Shapes(const std::vector<std::string>& endings) {
     return As<std::vector<ShapeInfo>>(Call("shapes", {{"endings", endings}}));

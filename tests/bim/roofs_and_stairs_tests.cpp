@@ -8,12 +8,14 @@
 #include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/roofs.hpp"
 #include "spark3d/bim/rooms.hpp"
+#include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/stairs.hpp"
 
 #include <gtest/gtest.h>
 
 #include <cmath>
 #include <map>
+#include <string>
 #include <tuple>
 
 using namespace spark3d::bim;
@@ -229,6 +231,47 @@ TEST(WallsUnderRoofs, FollowTheRoofAndStayInTheFile) {
     ASSERT_TRUE(wall);
     EXPECT_NEAR(SolidVolume(*wall), SolidVolume(*building.FindElement("WALL_2")), 1e-6);
     EXPECT_EQ(again.value.FindElement("ROOF_1")->form->slopes, form.slopes);
+}
+
+/// The walls of the examples and of older files are plain boxes.
+TEST(WallsUnderRoofs, BoxesCarryARoofToo) {
+    auto building = BimViewerSession::BuildGableHouseTemplate();
+    ASSERT_TRUE(building.RemoveElement("ROOF_GABLE"));
+    ASSERT_FALSE(building.FindElement("WALL_HE")->form);
+    EXPECT_NEAR(WallTopOn(building, "LVL_1"), 3.0, 1e-9);
+    const auto edge = OuterEdgeOf(building, "LVL_1");
+    ASSERT_EQ(edge.size(), 4U);
+    ASSERT_TRUE(AddSlopedRoof(building, "ROOF_1", "Roof", "LVL_1", {edge, SlopesFor(edge, RoofKind::Gable, 45.0), 0.0, 0.25, WallTopOn(building, "LVL_1")}, "Wood"));
+    EXPECT_NEAR(building.FindElement("ROOF_1")->bounds.min.z, 3.0, 1e-6);
+    const auto attached = AttachWalls(building, "ROOF_1");
+    ASSERT_TRUE(attached);
+    EXPECT_EQ(attached.value, 4);
+    for (const char* id : {"WALL_HE", "WALL_HW"}) {
+        const auto gable = *building.FindElement(id);
+        EXPECT_NEAR(gable.bounds.max.z, 7.0, 0.01) << id;
+        EXPECT_TRUE(IsClosed(ShapeOf(gable))) << id;
+    }
+    const auto eaves = *building.FindElement("WALL_HS");
+    EXPECT_NEAR(eaves.bounds.max.z, 3.0, 1e-6);
+    EXPECT_NEAR(SolidVolume(eaves), (10.0 * 3.0 - 0.9 * 2.1 - 2.0 * 1.7 * 1.2) * 0.2, 1e-6) << "without its door and windows";
+    EXPECT_NEAR(WallTopOn(building, "LVL_1"), 3.0, 1e-9) << "not the top of the gable";
+}
+
+TEST(WallsUnderRoofs, TheOuterEdgeGoesAroundWallsThatOverlapInTheCorners) {
+    auto building = TwoLevels();
+    int count = 0;
+    for (const auto& box : {Aabb3{{0, 0, 0}, {10, 0.2, 3}}, Aabb3{{0, 7.8, 0}, {10, 8, 3}}, Aabb3{{0, 0, 0}, {0.2, 8, 3}}, Aabb3{{9.8, 0, 0}, {10, 8, 3}}}) {
+        IfcElement wall;
+        wall.globalId = "BOX_" + std::to_string(++count);
+        wall.type = IfcElementType::Wall;
+        wall.levelGlobalId = "LVL_1";
+        wall.bounds = box;
+        building.AddElement(wall);
+    }
+    const auto edge = OuterEdgeOf(building, "LVL_1");
+    ASSERT_EQ(edge.size(), 4U);
+    EXPECT_NEAR(std::abs((edge[2].x - edge[0].x) * (edge[2].y - edge[0].y)), 80.0, 1e-6);
+    EXPECT_TRUE(OuterEdgeOf(building, "LVL_2").empty());
 }
 
 TEST(Stairs, AStraightOneHasTheVolumeWorkedOutByHand) {

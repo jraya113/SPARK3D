@@ -1,6 +1,7 @@
 #ifdef SPARK3D_HAS_ASSISTANT
 #include "assistant_files.hpp"
 #endif
+#include "disk_changes.hpp"
 #include "document_address.hpp"
 #include "document_window.hpp"
 #include "drawing_canvas.hpp"
@@ -246,6 +247,7 @@ void DesktopWorkspace::BuildDocumentTabs() {
         return StaleDocuments::Parts(parts.begin(), parts.end());
     };
     auto* stale = new StaleDocuments(components_, partsOfShown, *findChild<QToolButton*>(QStringLiteral("localUpdateButton")), this);
+    new DiskChanges(this);
     connect(this, &DesktopWorkspace::DocumentMutated, stale, &StaleDocuments::CheckSoon);
     AddDocumentTab();
     shown_ = documents_.front();

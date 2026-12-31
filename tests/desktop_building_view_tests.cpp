@@ -326,6 +326,17 @@ TEST_F(BuildingViewTest, AnotherBuildingIsShownWhole) {
     }
 }
 
+TEST_F(BuildingViewTest, ThePlanOfAnEmptyBuildingHasRoomForTheFirstWalls) {
+    ASSERT_FALSE(view->VisibleBox());
+    const double before = view->CaptureCameraState().parallelScale;
+    Click(QStringLiteral("buildingPlanButton"));
+    ASSERT_TRUE(view->Section());
+    const auto camera = view->CaptureCameraState();
+    EXPECT_TRUE(camera.parallelProjection);
+    EXPECT_GT(camera.parallelScale, 5000.0) << "mm from the middle to the edge, " << before << " before";
+    EXPECT_LT(camera.parallelScale, 50000.0);
+}
+
 TEST_F(BuildingViewTest, ThePlanIsCutOpenAndGoesBack) {
     DrawRoom();
     view->SetStandardView(spark3d::viewport::StandardView::Isometric);

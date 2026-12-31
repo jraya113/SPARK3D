@@ -4,6 +4,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // Every part and assembly of a file has a revision of its own. Once one was released, the file remembers the revision and
 // what the document was like. As long as the document differs from that, it has the next revision. An assembly differs
@@ -36,10 +37,17 @@ struct Revision {
 /// Stands for a part or assembly with everything of its own file that belongs to it. Not for how it is looked at, and
 /// not for its revision. Empty when there is no such document.
 [[nodiscard]] std::string ContentAt(const std::filesystem::path& address);
+/// The same for a file that is in memory. `whole` is the reader of all of it, and `inside` as Place::inside.
+[[nodiscard]] std::string ContentIn(const Reader& whole, std::string_view inside);
 
 /// Gives the changed parts and assemblies of the file the next revision, and the others the one that was released.
 /// One that somebody typed in stays. False when the memory is not enough.
 [[nodiscard]] bool RaiseRevisions(Container& container);
+
+/// The documents that are as they were released. Pass them to KeepUnchanged after a change that is none of the design, such as
+/// another name for the file of a part. They then still count as released. False when the memory is not enough.
+[[nodiscard]] std::vector<std::string> UnchangedIn(const Container& container);
+[[nodiscard]] bool KeepUnchanged(Container& container, const std::vector<std::string>& documents);
 
 /// Releases a part or assembly with everything of its file that it uses. One without a revision gets "A".
 /// With a drawing, what it shows is released. `revision` is for the document itself when somebody else decides on it, such as

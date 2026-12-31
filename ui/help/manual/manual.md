@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.13. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.14. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -87,21 +87,17 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.13, after v0.8.0-review.12:
+These came with v0.8.0-review.14, after v0.8.0-review.13:
 
-- **Update all devices together:** older versions can't open files that this version saves. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs this version too.
-- **One file:** an assembly, its parts, drawings and presentations can be [in one file](#fileContentsAction), and every part has [its own revision](#file-revisions).
-- **New tabs:** [CAM](#cam) makes programs for mills, routers, lasers and plasma tables. [Building](#building) plans buildings. [Addons](#addons) adds commands from other people.
-- **Modeling:** [Press Pull](#pressPullButton), [parts for 3D printing](#printing-features), threads in the 3D view, and a larger [Content Center](#fastenerButton) with materials and your own parts.
-- **Sketches:** [Fix Conflict](#sketch.fix_conflict) and [Check Profile](#sketch.check_profile) find what is wrong, and the first size scales the sketch.
-- **Units:** when you change the [document's unit](#unitsButton), the numbers change everywhere and the model keeps its size.
-- **Finding commands:** the [Workspace](#workspaceButton) button fits the ribbon to your work, and the [command search](#commandSearch) knows other words for a command.
-- **Assemblies:** [Local Update](#localUpdateButton) shows which parts changed, and [Assembly Manual](#assemblyManualButton) makes a PDF with a picture for each step.
-- **Spark Vault, before called PDM:** [Parts List](#pdmPartsListButton), [Where Used](#pdmWhereUsedButton), [Part Versions](#pdmPartVersionsButton), [Change Orders](#pdmOrdersButton), [Branches](#pdmBranchesButton) and [Storage](#pdmStorageButton).
-- **AI programs:** you see and stop what a program does through [AI Assistant](#assistantButton), and choose the folders that it may write into.
-- **Android:** saving into the Downloads folder works, and several crashes are corrected.
+- **Update all devices together:** older versions can't read everything that this version saves, and don't find parts that were renamed in a vault. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs this version too.
+- **Spark Vault:** it is also [a program of its own](#spark-vault-app), which opens files in SPARK3D or Instructor.
+- **Working with a vault:** part numbers from the vault, pictures in the lists, and [files for production](#pdmProductionButton) that are made at a release. [Find](#pdmFindButton) looks by properties and keeps your searches.
+- **Drawing buildings:** [draw in the view](#building-drawing), with [types](#buildingTypesButton) and layers, sloped roofs and stairs. [Building Drawing](#buildingDrawingButton) makes plans, elevations and sections.
+- **Planning buildings:** [structure](#building-structure), [ducts, pipes and electricity](#building-services), the [site](#building-site), and work by several people in one building.
+- **Pictures of buildings:** the Render tab shows [materials, rooms and the sun](#building-pictures) of any place and time.
+- **STEP files:** more kinds of [tolerances](#annotations-step) are read.
 
-New in the version before: sketch sizes that [follow another one](#sketch.dimension), and command panels as [a window of their own](#panel).
+New in the version before: [one file](#one-file) for an assembly with its parts and drawings, and the tabs [CAM](#cam), [Building](#building) and [Addons](#addons).
 
 ## The window {#window}
 
@@ -6813,9 +6809,11 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 **Type** in the list tells parts, assemblies, drawings and presentations apart. All of them end in `.SPARK`. Files that are in the vault keep the endings of older versions. A file with [several documents](#one-file) is checked in and out as a whole.
 
+**Small pictures** beside the names show what each file looks like. A file that an older version checked in gets its picture when you see it in the list. **Pictures** beside the search field turns them off, which makes room for more files. **Part number** is a column of its own as soon as a file in the list has one, see [Vault Settings](#pdmVaultSettingsButton).
+
 **The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
 
-**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties.
+**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
 
 ### Set up a vault {#pdm-set-up}
 
@@ -7156,6 +7154,15 @@ Checks whether the files in the vault are all there and undamaged, and deletes u
 
 Only administrators can use it. In a Google Drive vault, everyone can.
 
+#### Vault Settings {#pdmVaultSettingsButton icon=pdm-vault-settings}
+
+Sets what holds for everyone in the vault.
+
+- **Give each new part and assembly a part number** turns on numbers that the vault counts itself. In the pattern, each `#` stands for a digit: `P-#####` makes P-00001, P-00002 and so on. **Next number** is where it goes on. A new file gets its number when you add it or check it in, also for the parts inside it. A part that has a number keeps it, and no number is given twice.
+- **Files that each release makes** chooses the [files for production](#pdmProductionButton).
+
+Only administrators can use it. In a Google Drive vault, everyone can. After someone changes a Google Drive vault with this version of SPARK3D, everyone needs this version or a newer one to open it.
+
 #### Share View {#pdmShareViewButton icon=pdm-share-view}
 
 Makes a link that shows the open model in a web browser, as the 3D view shows it now.
@@ -7261,7 +7268,7 @@ A released assembly keeps the exact versions that it was released with. The **Us
 
 Approves files for production and locks them.
 
-This needs the right to release files. See [Versions and revisions](#pdm-states).
+This needs the right to release files. See [Versions and revisions](#pdm-states). A release also makes [PDF, DXF and STEP files](#pdmProductionButton).
 
 #### New Revision {#pdmNewRevisionButton icon=pdm-new-revision}
 
@@ -7280,6 +7287,20 @@ Ends the review without a release, so that the files can be changed.
 #### Make Obsolete {#pdmObsoleteButton icon=pdm-obsolete}
 
 Marks files that should no longer be used. They stay in the vault.
+
+#### Production Files {#pdmProductionButton icon=pdm-production}
+
+Shows the PDF, DXF and STEP files that were made when a file was released.
+
+A drawing gives a PDF file with all its sheets and a DXF file for each sheet. A part or an assembly gives a STEP file. A file with several parts and drawings in it gives files of each of them. The names end with the revision, such as `Bracket Rev A.step`, and the title block shows it too, unless the drawing has a revision of its own.
+
+The files show the parts in the versions that belong to the release, not older copies that an assembly keeps. When a part is missing, or a constraint no longer works with its new shape, no file is made and this window says why. Correct the assembly, and release a new revision.
+
+- **Open** shows a file in the program that your computer uses for it.
+- **Save As** saves one file, and **Save All** saves all files of the newest release to a folder.
+- **Make Again** makes the files of the newest release once more, also for a file that was released before the vault did this.
+
+The computer that releases a file makes its files in the background. If you close the program before they are done, it goes on when you connect again. An administrator chooses the kinds under [Vault Settings](#pdmVaultSettingsButton).
 
 #### Change Orders {#pdmOrdersButton icon=pdm-orders}
 
@@ -7332,17 +7353,63 @@ Main files must be in work, and not checked out. Either the whole branch is take
 
 Files in a branch can't be released. Take the branch over first. The contents of a file are stored only once, so a branch needs hardly any space until you change something.
 
+#### Copy Design {#pdmCopyDesignButton icon=pdm-copy-design}
+
+Makes a new design from an old one: an assembly with its parts, and with the drawings and presentations of all of them.
+
+1. Select an assembly, and click **Copy Design**.
+2. Type the **New folder**. Parts in folders below the assembly go into the same folders there.
+3. To change the names, fill in **Find in the names** and **Replace with**. Double-click a name in the list to change only that one.
+4. Clear the check mark of each file that both designs should use, such as a bought part. Checking a part also checks the assemblies above it.
+5. Click **Copy**.
+
+The copies are in work and begin with version 1 and revision A. Their part numbers are empty, or new ones when the vault [gives numbers](#pdmVaultSettingsButton). The old design stays as it is, and changes of one design never reach the other, except in the files that both use.
+
+#### Find {#pdmFindButton icon=pdm-find}
+
+Looks for files in the whole vault, and shows them in the list.
+
+1. Click **Find**.
+2. Fill in what you know: words, the type, the state, who changed the file last or has it checked out, and how long ago it changed. Everything that you fill in has to fit.
+3. Under **Property**, choose up to three properties, such as Vendor or Cost. **Is at least** and **is at most** compare numbers. **Is empty** finds files where a property is missing.
+4. The number of files below shows at once how many fit. Click **Find**.
+
+To use a search again, type a name in **Save as** and click **Save**. It is then in the list at the left, and a click shows the files that fit now. Saved searches stay on this computer.
+
+Files that an older version checked in only have their part number, title and material in the vault. The other properties follow when the file changes the next time.
+
+#### Same Shape {#pdmSameShapeButton icon=pdm-same-shape}
+
+Finds parts that are in the vault already, before you draw or buy them again.
+
+- With a part selected, it lists the files with a similar shape, also when they are larger, smaller, turned or mirrored. **Show from** sets how similar they have to be.
+- With no file selected, it lists all parts that are in the vault more than once in the same size.
+
+**Show in the List** shows the selected files, or all of them, in the list of the vault. The first search in a large vault takes a while, because it looks at every part once. Assemblies are not compared.
+
+#### Edit Properties {#pdmEditPropertiesButton icon=pdm-edit-properties}
+
+Changes the part number, title, vendor, cost and other properties of many files at once.
+
+1. Select the files, and click **Edit Properties**.
+2. Click a cell and type. To give all files the same text, choose the property at the top, type the text and click **Fill In**. Type another name there for a property of your own. With cells of several files selected, only those files get the text.
+3. Texts in bold are new. Type a comment, and click **Save**.
+
+Each file that changes gets a new version, and title blocks and parts lists show the new texts. Files that you have checked out are changed on this computer, and go into the vault when you check them in. Files that are released, or that someone else has checked out, can't be changed.
+
 #### Rename {#pdmRenameButton icon=pdm-rename}
 
 Renames the selected file, or the folder at the left when no file is selected.
 
-A file that an assembly uses keeps its name, because the assembly finds it by its name.
+Assemblies and drawings that use the file find it under its new name, also the released ones and all older versions. They get no new version for it. Your copies on this computer follow at once, and those of others with the next [Get Latest](#pdmGetLatestButton).
+
+A file that is checked out keeps its name until it is checked in, and so does a file that a checked-out assembly or drawing uses. A released file gets a new name in its next revision.
 
 #### Move {#pdmMoveButton icon=pdm-move}
 
 Moves a file to another folder of the vault.
 
-Assemblies, and files that an assembly uses, stay where they are, because they find each other by their folders.
+Assemblies and drawings find the file in its new folder, as after [Rename](#pdmRenameButton). The same rules apply.
 
 #### Refresh {#pdmRefreshButton icon=pdm-refresh}
 
@@ -7397,11 +7464,17 @@ It has the same commands and works with the same vaults as the **Spark Vault** t
 
 **On a tablet:** a part that you checked out can be changed in SPARK3D and saved, and then checked in here. An assembly goes to SPARK3D as a copy with all its parts, to look at. To change it, use the vault [inside SPARK3D](#pdm-tablet). **On a phone,** you can find and look at files, but not change them. There is no Android app of Instructor yet.
 
+**Light or dark:** on a computer, open the **View** tab and click **Light** or **Dark**. SPARK3D on the same computer has the same colors after its next start. On a tablet, tap **More**, then **Dark Colors**. On a phone, tap the moon at the top right, and the sun to go back.
+
+#### Dark Colors {#vaultDarkButton icon=dark-theme}
+
+Shows Spark Vault in dark colors on a tablet or phone. Choose it again to go back to light colors. Spark Vault remembers the choice.
+
 #### Open in SPARK3D {#openInSpark3dButton icon=part}
 
 Gets the selected file with its parts from the vault and opens it in SPARK3D.
 
-SPARK3D opens parts, assemblies, drawings, presentations and models of other programs, such as STEP. Each file opens in a new window.
+SPARK3D opens parts, assemblies, drawings, presentations and models of other programs, such as STEP. On a computer, the file gets a tab in the window of SPARK3D that is open. A new window opens when there is none, or when it waits for an answer.
 
 #### Open in Instructor {#openInInstructorButton icon=presentation}
 
@@ -8006,4 +8079,4 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 - Change a model on a phone.
 - Undo a change after you close the document.
 - Keep a Spark Vault on an Android device, or check files out and in on a phone.
-- Rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.
+- Keep folders of your own materials for the Render tab in Spark Vault.

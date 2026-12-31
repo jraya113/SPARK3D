@@ -2,6 +2,7 @@
 
 #include "part_shape.hpp"
 #include "spark3d/bim/element_shape.hpp"
+#include "spark3d/bim/part_form.hpp"
 #include "special_shapes.hpp"
 
 #include <algorithm>
@@ -142,16 +143,17 @@ ElementMesh ViewTurn::Mesh(ElementMesh mesh) const {
 ElementMesh DrawnShape(const IfcElement& part, bool isPlan) {
     constexpr double kWide = 0.06; // Of a frame
     const bool isDoor = part.type == IfcElementType::Door;
-    if ((!isDoor && part.type != IfcElementType::Window) || !part.form) {
+    const auto form = isDoor || part.type == IfcElementType::Window ? SimpleFormOf(part) : std::nullopt;
+    if (!form) {
         return ShapeOf(part);
     }
-    const auto line = PlanLineOf(*part.form);
-    const double height = part.form->height;
-    if (!line || !IsLevel(*part.form) || line->length < 4.0 * kWide || height < 4.0 * kWide) {
+    const auto line = PlanLineOf(*form);
+    const double height = form->height;
+    if (!line || !IsLevel(*form) || line->length < 4.0 * kWide || height < 4.0 * kWide) {
         return ShapeOf(part);
     }
-    FrameMaker maker(*line, BottomOf(part.type, *part.form), height);
-    const double deep = std::min(part.form->width, 0.08);
+    FrameMaker maker(*line, BottomOf(part.type, *form), height);
+    const double deep = std::min(form->width, 0.08);
     maker.AddFrame(kWide, deep, !isDoor);
     if (isDoor) {
         if (!isPlan) {

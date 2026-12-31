@@ -7,6 +7,7 @@
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "assembly_manual_command.hpp"
 #include "document_exports.hpp"
+#include "work_instructions.hpp"
 #include "background_work.hpp"
 #include "spark3d/presentation/presentation_engine.hpp"
 #endif

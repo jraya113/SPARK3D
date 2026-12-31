@@ -108,6 +108,7 @@ add_library(spark3d_document STATIC
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp
+    src/shown_bodies.cpp
     src/stored_bodies.cpp
     src/thread_holes.cpp
     src/surface_operations.cpp
@@ -120,6 +121,7 @@ add_library(spark3d_document STATIC
     src/parameter_sheet_text.hpp
     src/parameter_table.cpp
     src/presentation_file.cpp
+    src/presentation_step.cpp
     src/sheet_file.cpp
     src/input_form.cpp
     src/parameter_counts.cpp
@@ -166,6 +168,7 @@ target_link_libraries(spark3d_document
         spark3d::freeform
         spark3d::meshedit
         spark3d::rocketry
+        spark3d::rocket_shapes
         spark3d::scan
         spark3d::sheetmetal
         spark3d::package

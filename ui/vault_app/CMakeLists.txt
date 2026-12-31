@@ -1,6 +1,8 @@
 # Spark Vault as a program of its own: the page of the Spark Vault tab in SPARK3D without a model beside it. It opens the
 # files in SPARK3D or in Instructor.
 add_library(spark3d_vault_app STATIC
+    src/colors.cpp
+    src/colors.hpp
     src/programs.cpp
     src/programs.hpp
     src/vault_host.cpp

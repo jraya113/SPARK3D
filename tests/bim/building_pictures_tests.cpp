@@ -4,6 +4,7 @@
 #include "spark3d/bim/part_pieces.hpp"
 #include "spark3d/bim/picture_places.hpp"
 #include "spark3d/bim/roofs.hpp"
+#include "spark3d/bim/scene_model.hpp"
 #include "spark3d/bim/sun_position.hpp"
 
 #include <algorithm>
@@ -166,6 +167,24 @@ TEST(BuildingPictures, TheFileKeepsThePlaceOfTheBuilding) {
     EXPECT_NEAR(read.value.Site()->latitude, -33.856784, 1e-7);
     EXPECT_NEAR(read.value.Site()->longitude, 151.215297, 1e-7);
     EXPECT_NEAR(read.value.Site()->north, 12.5, 1e-6);
+}
+
+TEST(BuildingPictures, TheRoofOfTheExampleHouseHasACeiling) {
+    const auto saved = BimViewerSession::BuildGableHouseTemplate().SerializeIfc4();
+    ASSERT_TRUE(saved) << saved.error;
+    const auto house = IfcDocument::ParseIfc4(saved.value);
+    ASSERT_TRUE(house) << house.error;
+    for (const auto& building : {BimViewerSession::BuildGableHouseTemplate(), house.value}) {
+        const auto roof = std::find_if(building.Elements().begin(), building.Elements().end(), [](const auto& part) { return part.type == IfcElementType::Roof; });
+        ASSERT_NE(roof, building.Elements().end());
+        const auto type = building.FindFamilyType(roof->familyTypeId);
+        const auto pieces = PiecesOf(*roof, type ? &*type : nullptr, {});
+        ASSERT_EQ(pieces.size(), 2U);
+        EXPECT_EQ(pieces[0].material, "Wood Truss + Shingle");
+        EXPECT_EQ(pieces[0].mesh.triangles.size(), 6U) << "both slopes and both upright ends";
+        EXPECT_EQ(pieces[1].material, "Gypsum Plaster");
+        EXPECT_EQ(pieces[1].mesh.triangles.size(), 2U);
+    }
 }
 
 TEST(BuildingPictures, TheTilesOfASlopedRoofAreOnlyOutside) {

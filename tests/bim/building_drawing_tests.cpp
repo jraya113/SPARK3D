@@ -132,6 +132,41 @@ TEST(BuildingDrawingTest, DimensionsFollowAMovedWall) {
     EXPECT_EQ(sizes["6300"], 1);
 }
 
+TEST(BuildingDrawingTest, ViewsSideBySideKeepClearOfEachOther) {
+    auto house = SampleHouse();
+    house.AddLevel({"LONG", "Level 3 (Roof and Terrace)", 6.0});
+    BuildingSheets wish;
+    wish.width = 841.0;
+    wish.height = 594.0;
+    wish.plans = false;
+    wish.scale = 0.002;
+    const auto made = bim_engines::DrawingOf(house, wish);
+    ASSERT_TRUE(made) << made.error;
+    const auto model = ModelOf(house);
+    int compared = 0;
+    for (std::size_t i = 0; i < made.value.sheets.size(); ++i) {
+        const auto& page = made.value.sheets[i];
+        std::map<int, int> viewOf;
+        for (const auto& view : page.views) {
+            viewOf[view.id] = view.id;
+        }
+        for (const auto& dimension : page.dimensions) {
+            viewOf[dimension.id] = dimension.view;
+        }
+        const auto areas = drawing::TakenAreas(made.value, i, *model, {});
+        for (const auto& a : areas) {
+            for (const auto& b : areas) {
+                if (!viewOf.contains(a.owner) || !viewOf.contains(b.owner) || viewOf[a.owner] >= viewOf[b.owner]) {
+                    continue;
+                }
+                ++compared;
+                EXPECT_FALSE(a.low.u < b.high.u && b.low.u < a.high.u && a.low.v < b.high.v && b.low.v < a.high.v) << page.name << ": " << a.owner << " and " << b.owner;
+            }
+        }
+    }
+    EXPECT_GT(compared, 0);
+}
+
 TEST(BuildingDrawingTest, ChoosesAUsualScaleThatFits) {
     const auto house = SampleHouse();
     BuildingSheets wish = PlansOnly();

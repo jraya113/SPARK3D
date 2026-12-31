@@ -1,4 +1,4 @@
-find_package(Qt6 COMPONENTS Core Gui Widgets REQUIRED)
+find_package(Qt6 COMPONENTS Core Gui Network Widgets REQUIRED)
 
 # What the windows of SPARK3D and of the program Spark Vault both use: colors, ribbon, lists, files and their previews.
 add_library(spark3d_ui_widgets STATIC
@@ -6,25 +6,37 @@ add_library(spark3d_ui_widgets STATIC
     src/choice_search.hpp
     src/command_runner.cpp
     src/command_runner.hpp
+    src/disk_changes.cpp
+    src/disk_changes.hpp
     src/file_dialogs.hpp
     src/file_path.hpp
     src/file_preview.cpp
     src/file_preview.hpp
     src/finger_lists.cpp
     src/finger_lists.hpp
+    src/material_catalog.cpp
+    src/material_catalog.hpp
+    src/open_handover.cpp
+    include/spark3d/ui/desktop/open_handover.hpp
     src/own_files.cpp
     src/own_files.hpp
     src/picked_file.cpp
     src/picked_file.hpp
+    src/read_model.cpp
+    src/read_model.hpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
     src/settings.hpp
+    src/text_outlines.cpp
+    src/text_outlines.hpp
     src/theme.cpp
     src/theme.hpp
     src/touch_dialogs.cpp
     include/spark3d/ui/desktop/touch_dialogs.hpp
     src/tree_csv.cpp
     src/tree_csv.hpp
+    src/typed_text.cpp
+    src/typed_text.hpp
 )
 add_library(spark3d::ui_widgets ALIAS spark3d_ui_widgets)
 set_target_properties(spark3d_ui_widgets PROPERTIES AUTOMOC ON)
@@ -45,10 +57,20 @@ target_link_libraries(spark3d_ui_widgets
         spark3d::postproc
         spark3d::render
         spark3d::ui_sheets
+        Qt6::Network
 )
 if(TARGET spark3d::sketch)
     target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::sketch)
     target_compile_definitions(spark3d_ui_widgets PRIVATE SPARK3D_HAS_SKETCH=1)
+endif()
+if(TARGET spark3d::mbd_step) # Models with their annotations, for STEP files
+    target_sources(spark3d_ui_widgets PRIVATE src/document_exports.cpp src/document_exports.hpp)
+    target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::io PRIVATE spark3d::mbd_step)
+endif()
+if(TARGET spark3d::recognition AND TARGET spark3d::io) # Shapes to compare
+    target_sources(spark3d_ui_widgets PRIVATE src/shape_file.cpp src/shape_file.hpp)
+    target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::recognition PRIVATE spark3d::io)
+    target_compile_definitions(spark3d_ui_widgets PUBLIC SPARK3D_HAS_SHAPE_FILES=1)
 endif()
 target_compile_features(spark3d_ui_widgets PUBLIC cxx_std_20)
 
@@ -59,16 +81,32 @@ if(TARGET spark3d::pdm_client)
         src/pdm_branches.hpp
         src/pdm_commands.cpp
         src/pdm_commands.hpp
+        src/pdm_copies.cpp
+        src/pdm_copies.hpp
+        src/pdm_design_copy.cpp
+        src/pdm_design_copy.hpp
         src/pdm_dialogs.cpp
         src/pdm_dialogs.hpp
+        src/pdm_finder.cpp
+        src/pdm_finder.hpp
         src/pdm_list_dialog.cpp
         src/pdm_list_dialog.hpp
         src/pdm_orders.cpp
         src/pdm_orders.hpp
         src/pdm_page.cpp
         src/pdm_page.hpp
+        src/pdm_pictures.cpp
+        src/pdm_pictures.hpp
         src/pdm_preview.cpp
         src/pdm_preview.hpp
+        src/pdm_production.cpp
+        src/pdm_production.hpp
+        src/pdm_property_edit.cpp
+        src/pdm_property_edit.hpp
+        src/pdm_release_files.cpp
+        src/pdm_release_files.hpp
+        src/pdm_search.cpp
+        src/pdm_search.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
         src/pdm_storage.cpp
@@ -79,6 +117,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_touch_window.hpp
         src/pdm_views.cpp
         src/pdm_views.hpp
+        src/release_maker.cpp
+        src/release_maker.hpp
     )
     add_library(spark3d::ui_vault_windows ALIAS spark3d_ui_vault_windows)
     set_target_properties(spark3d_ui_vault_windows PROPERTIES AUTOMOC ON)
@@ -89,7 +129,14 @@ if(TARGET spark3d::pdm_client)
         PRIVATE
             spark3d::generators
             spark3d::ui_help
+            spark3d::ui_sheets
     )
+    if(TARGET spark3d::recognition AND TARGET spark3d::io)
+        target_sources(spark3d_ui_vault_windows PRIVATE src/pdm_same_shape.cpp src/pdm_same_shape.hpp)
+    endif()
+    if(TARGET spark3d::mbd_step)
+        target_compile_definitions(spark3d_ui_vault_windows PRIVATE SPARK3D_HAS_MODEL_EXPORT=1)
+    endif()
     if(TARGET spark3d::pdm) # This device can also keep a vault for others.
         target_compile_definitions(spark3d_ui_vault_windows PRIVATE SPARK3D_HAS_PDM_SERVER=1)
         target_link_libraries(spark3d_ui_vault_windows PRIVATE spark3d::pdm)
@@ -270,8 +317,6 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_loft.cpp
     src/feature_form_points.cpp
     src/feature_form_space.cpp
-    src/material_catalog.cpp
-    src/material_catalog.hpp
     src/material_commands.cpp
     src/material_form.cpp
     src/materials_window.cpp
@@ -401,8 +446,6 @@ add_library(spark3d_ui_desktop STATIC
     src/code_editor.hpp
     src/configuration_window.cpp
     src/desktop_workspace.cpp
-    src/text_outlines.cpp
-    src/text_outlines.hpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
 
@@ -616,7 +659,8 @@ if(TARGET spark3d::presentation)
         src/assembly_manual_command.hpp
         src/assembly_manual_dialog.cpp
         src/assembly_manual_dialog.hpp
-        src/document_exports.cpp
+        src/work_instructions.cpp
+        src/work_instructions.hpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::presentation spark3d::io spark3d::mbd_step)
 endif()

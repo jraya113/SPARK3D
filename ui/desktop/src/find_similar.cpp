@@ -2,10 +2,8 @@
 
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
-#include "own_files.hpp"
 #include "settings.hpp"
-#include "spark3d/document/document_file.hpp"
-#include "spark3d/io/file_formats.hpp"
+#include "shape_file.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/recognition/shape_signature.hpp"
 #include "theme.hpp"
@@ -50,38 +48,12 @@ namespace {
 
 constexpr const char* kFolderSetting = "findSimilar/folder";
 constexpr uint kStackSize = 64 * 1024 * 1024; // Reading a model can go deep.
-const char* const kNoShape = "shape1 none";   // For a file that cannot be compared, such as an assembly
 
 struct Candidate {
     QString place;             // The path to show
     std::int64_t vaultFile = 0;
     ShapeSignature signature;
 };
-
-/// The kinds of files that have exact shapes, in small letters.
-QStringList Endings() {
-    return {QStringLiteral(".spark"), QStringLiteral(".sparks"), QStringLiteral(".spark3d"), QStringLiteral(".step"), QStringLiteral(".stp"), QStringLiteral(".iges"), QStringLiteral(".igs"), QStringLiteral(".brep")};
-}
-
-/// Runs on a thread of its own. Reads nothing but this file.
-std::string DescribeFile(const std::filesystem::path& path) {
-    kernel::Result<kernel::Shape> shape;
-    const QString name = QString::fromStdU16String(path.filename().u16string());
-    if (IsModelFile(name)) {
-        shape = document::ReadPartShape(path);
-    } else if (const auto read = io::ReadExactFile(path)) {
-        std::vector<kernel::Shape> parts;
-        for (const auto& part : read.value.roots) {
-            parts.push_back(part.shape);
-        }
-        shape = kernel::MakeCompound(parts);
-    }
-    if (!shape) {
-        return kNoShape;
-    }
-    const auto made = recognition::DescribeShape(shape.value);
-    return made ? recognition::ToText(made.value) : std::string(kNoShape);
-}
 
 class SimilarDialog final : public QDialog {
 public:
@@ -276,7 +248,7 @@ private:
         const auto work = std::make_shared<Work>();
         thread_.reset(QThread::create([this, folder, work]() {
             QStringList files;
-            const QStringList endings = Endings();
+            const QStringList endings = ShapeFileEndings();
             for (QDirIterator it(folder, QDir::Files | QDir::Readable, QDirIterator::Subdirectories); it.hasNext() && !stop_;) {
                 const QString file = it.next();
                 if (std::ranges::any_of(endings, [&](const QString& ending) { return file.endsWith(ending, Qt::CaseInsensitive); })) {
@@ -285,7 +257,7 @@ private:
             }
             for (qsizetype i = 0; i < files.size() && !stop_; ++i) {
                 QMetaObject::invokeMethod(this, [this, done = static_cast<int>(i), all = static_cast<int>(files.size())]() { Tell(done, all); }, Qt::QueuedConnection);
-                work->found.emplace_back(files[i], DescribeFile(ToPath(files[i])));
+                work->found.emplace_back(files[i], DescribeShapeFile(ToPath(files[i])));
             }
         }));
         thread_->setStackSize(kStackSize);
@@ -303,12 +275,12 @@ private:
     void SearchVault() {
 #ifdef SPARK3D_HAS_PDM
         std::vector<std::string> endings;
-        for (const auto& ending : Endings()) {
+        for (const auto& ending : ShapeFileEndings()) {
             endings.push_back(ending.toStdString());
         }
         const auto isKnown = [](const std::string& text) { return text == kNoShape || recognition::SignatureFrom(text).has_value(); };
         const QPointer<SimilarDialog> self(this);
-        page_->DescribeShapes(endings, DescribeFile, isKnown,
+        page_->DescribeShapes(endings, DescribeShapeFile, isKnown,
                               [self](const std::vector<services::pdm::ShapeInfo>& shapes) {
                                   if (!self) {
                                       return;

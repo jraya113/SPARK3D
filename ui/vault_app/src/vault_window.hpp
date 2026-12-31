@@ -38,7 +38,6 @@ private:
     [[nodiscard]] QWidget* MakeProgramTab();
     void UpdateButtons();
     void ShowError(const QString& reason);
-    void SetTheme(bool dark);
 
     /// Opens the file in the program that it belongs to.
     void Open(const QString& file);

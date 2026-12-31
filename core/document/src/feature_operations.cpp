@@ -306,7 +306,8 @@ Outcome RepeatShapes(const FeatureNode& f, const FeatureContext& context, const 
                 outcome.copies.emplace_back();
                 continue;
             }
-            const auto copy = motion(*body.shape);
+            // A copy that knows its original is measured and drawn faster, and is saved as a copy.
+            const auto copy = motion.to ? kernel::PlaceCopy(*body.shape, *motion.to) : motion(*body.shape);
             if (!copy) {
                 return Fail(copy.error);
             }

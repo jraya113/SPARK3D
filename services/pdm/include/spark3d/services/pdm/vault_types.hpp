@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/services/pdm/release_files.hpp"
 
 #include <cstdint>
 #include <map>
@@ -42,6 +43,9 @@ struct FolderInfo {
 };
 
 using Properties = std::map<std::string, std::string>; // Such as "Material"
+inline constexpr const char* kNumberProperty = "Part number";
+/// Of the other parts in the same file, with ", " between them
+inline constexpr const char* kInnerNumbersProperty = "Part numbers inside";
 /// The property that says what a file of SPARK3D is, with its values. Drawings and presentations that an older version
 /// stored do not have it.
 inline constexpr const char* kTypeProperty = "Type";
@@ -185,6 +189,7 @@ struct FileDetails {
     std::vector<Link> uses;
     std::vector<Link> usedIn;
     std::vector<Event> history; // Newest first
+    std::vector<ReleaseSet> releases{}; // Newest first
 };
 
 struct UserInfo {
@@ -204,6 +209,7 @@ struct CommitItem {
     bool isCounted = false;                     // False from an older version of SPARK3D
     std::map<std::string, int> counts{};        // How often it holds each of the files that it uses
     std::map<std::string, int> standardParts{}; // By key in the library
+    std::string picture{};                      // For the lists: a small PNG file as Base64, or nothing
 };
 
 struct Commit {
@@ -213,6 +219,13 @@ struct Commit {
     std::string computer;
 };
 
+/// A model names its parts by their files. When one of them, or the model itself, got another name or folder since, the
+/// contents still say `name`, and the part is at `path` in the vault now.
+struct OldLink {
+    std::string name; // Relative to the folder of the model, with "/"
+    std::string path;
+};
+
 /// One file to fetch, so that a model can be opened.
 struct FetchItem {
     Id file = 0;
@@ -220,6 +233,7 @@ struct FetchItem {
     int version = 0;
     std::string content;
     std::int64_t size = 0;
+    std::vector<OldLink> links{}; // Those that have to be corrected in the copy
 };
 
 /// What someone wrote about a shared view in the web browser. Anyone with the link can, under any name.

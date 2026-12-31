@@ -268,12 +268,13 @@ Items ItemsOf(const Container& container) {
     return Items(container.Documents(), [&](const std::string& inside, std::string_view entry) { return container.Read(inside, entry); });
 }
 
+Items ItemsOf(const Reader& whole) {
+    return Items(DocumentsIn(whole), [&](const std::string& inside, std::string_view entry) { return whole.In(inside).Read(entry); });
+}
+
 std::optional<Items> ItemsOf(const std::filesystem::path& file) {
     const auto whole = Reader::OpenFile(file);
-    if (!whole) {
-        return std::nullopt;
-    }
-    return Items(DocumentsIn(file), [&](const std::string& inside, std::string_view entry) { return whole->In(inside).Read(entry); });
+    return whole ? std::optional(ItemsOf(*whole)) : std::nullopt;
 }
 
 bool IsDigit(char c) { return c >= '0' && c <= '9'; }
@@ -391,6 +392,13 @@ std::string ContentAt(const std::filesystem::path& address) {
     return found == known.contents.end() ? std::string() : found->second;
 }
 
+std::string ContentIn(const Reader& whole, std::string_view inside) {
+    Items items = ItemsOf(whole);
+    const auto places = items.Places();
+    const auto place = std::ranges::find(places, inside);
+    return place == places.end() ? std::string() : items.ContentOf(*place);
+}
+
 bool RaiseRevisions(Container& container) {
     const auto documents = container.Documents();
     if (std::ranges::none_of(documents, [&](const auto& document) { return container.Read(document.inside, kReleasedEntry).has_value(); })) {
@@ -410,6 +418,26 @@ bool RaiseRevisions(Container& container) {
         }
     }
     return true;
+}
+
+std::vector<std::string> UnchangedIn(const Container& container) {
+    std::vector<std::string> out;
+    Items items = ItemsOf(container);
+    for (const auto& inside : items.Places()) {
+        if (const auto& released = items.ReleasedOf(inside); released && released->content == items.ContentOf(inside)) {
+            out.push_back(inside);
+        }
+    }
+    return out;
+}
+
+bool KeepUnchanged(Container& container, const std::vector<std::string>& documents) {
+    Items items = ItemsOf(container);
+    return std::ranges::all_of(documents, [&](const std::string& inside) {
+        Released released = items.ReleasedOf(inside).value();
+        released.content = items.ContentOf(inside);
+        return container.SetEntry(inside, EntryOf(released));
+    });
 }
 
 std::string Release(const std::filesystem::path& address, const std::string& revision) {

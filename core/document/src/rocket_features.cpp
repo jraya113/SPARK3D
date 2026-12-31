@@ -2,9 +2,9 @@
 
 #include "feature_support.hpp"
 #include "spark3d/document/rocket_parts.hpp"
-#include "spark3d/generators/rocket_shapes.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/materials.hpp"
+#include "spark3d/rocketry/rocket_shapes.hpp"
 
 #include <algorithm>
 #include <map>
@@ -15,7 +15,7 @@ namespace spark3d::document {
 namespace {
 
 using namespace support;
-using generators::RocketShoulder;
+using rocketry::RocketShoulder;
 using rocketry::BodySection;
 using rocketry::NoseShape;
 using kernel::Vec2;
@@ -489,7 +489,7 @@ private:
         if (tubes < 1 || tubes > kMostMotors) {
             return Added::Failure("A motor mount can hold 1 to " + std::to_string(kMostMotors) + " motors");
         }
-        part.tubes = generators::TubePlaces(tubes, part.outerRadius);
+        part.tubes = rocketry::TubePlaces(tubes, part.outerRadius);
         const double away = std::hypot(part.tubes.front().u, part.tubes.front().v);
         const double widest = away + part.outerRadius;
         if (widest > host.innerRadius + 1.0e-9) {
@@ -677,7 +677,7 @@ Outcome MakeSolids(const FeatureNode& f, const Part& part, const Vec3& tip) {
         FeatureOutcome outcome;
         const double turn = Get(f, param::kTurnDeg, 0.0);
         for (int i = 0; i < part.fins.count; ++i) {
-            const auto fin = place(generators::MakeRocketFin(part.fins, part.bodyRadius,
+            const auto fin = place(rocketry::MakeRocketFin(part.fins, part.bodyRadius,
                                                              turn + 360.0 * i / part.fins.count),
                                    part.start);
             if (!fin) {
@@ -694,7 +694,7 @@ Outcome MakeSolids(const FeatureNode& f, const Part& part, const Vec3& tip) {
         return Outcome::Success(std::move(outcome));
     }
     case FeatureType::RocketMotorMount: {
-        const auto tube = generators::MakeRocketTube(part.length, part.outerRadius, part.innerRadius);
+        const auto tube = rocketry::MakeRocketTube(part.length, part.outerRadius, part.innerRadius);
         const auto tubeAt = [&](const Vec2& at) { return place(tube, part.start, {at.u / kMm, at.v / kMm, 0.0}); };
         auto outcome = Done(tubeAt(part.tubes.front()));
         for (std::size_t i = 1; outcome && i < part.tubes.size(); ++i) {
@@ -707,7 +707,7 @@ Outcome MakeSolids(const FeatureNode& f, const Part& part, const Vec3& tip) {
         }
         for (std::size_t i = 0; outcome && i < part.rings.size(); ++i) {
             const Ring& r = part.rings[i];
-            const auto ring = place(generators::MakeCenteringRing(r.thickness, r.outerRadius, part.outerRadius, part.tubes),
+            const auto ring = place(rocketry::MakeCenteringRing(r.thickness, r.outerRadius, part.outerRadius, part.tubes),
                                     r.start);
             if (!ring) {
                 return Fail(ring.error);
@@ -720,10 +720,10 @@ Outcome MakeSolids(const FeatureNode& f, const Part& part, const Vec3& tip) {
     case FeatureType::RocketLug: {
         const double turn = Get(f, param::kTurnDeg, 60.0) / kDegrees;
         const double away = (part.bodyRadius + part.outerRadius) / kMm;
-        return Done(place(generators::MakeRocketTube(part.length, part.outerRadius, part.innerRadius), part.start,
+        return Done(place(rocketry::MakeRocketTube(part.length, part.outerRadius, part.innerRadius), part.start,
                           {away * std::cos(turn), away * std::sin(turn), 0.0}));
     }
-    default: return Done(place(generators::MakeRocketSection(part.section, part.front, part.rear), part.start));
+    default: return Done(place(rocketry::MakeRocketSection(part.section, part.front, part.rear), part.start));
     }
 }
 

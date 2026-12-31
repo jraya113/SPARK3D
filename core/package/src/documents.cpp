@@ -249,7 +249,38 @@ std::optional<Reader> OpenAt(const fs::path& address, std::string* problem) {
 
 std::vector<DocumentInFile> DocumentsIn(const fs::path& file) {
     const auto whole = Reader::OpenFile(file);
-    return whole ? DocumentsOf(*whole) : std::vector<DocumentInFile>();
+    return whole ? DocumentsIn(*whole) : std::vector<DocumentInFile>();
+}
+
+std::vector<DocumentInFile> DocumentsIn(const Reader& whole) { return DocumentsOf(whole); }
+
+std::optional<std::vector<PackedEntry>> EntriesAt(
+    const fs::path& address, const std::function<bool(std::string_view name)>& isWanted, std::string& problem) {
+    const auto place = PlaceOf(address);
+    if (HoldsNoDocuments(place.file)) {
+        return std::vector<PackedEntry>();
+    }
+    const auto whole = Reader::OpenFile(place.file, &problem);
+    if (!whole) {
+        return std::nullopt;
+    }
+    const auto reader = whole->In(place.inside);
+    auto names = reader.Names();
+    std::ranges::sort(names);
+    std::vector<PackedEntry> out;
+    for (const auto& name : names) {
+        // The main document sees the entries of the others as well.
+        if (name == kManifestEntry || (place.IsMain() && !PlaceOfEntry(name).empty()) || !isWanted(name)) {
+            continue;
+        }
+        auto entry = reader.ReadPacked(name);
+        if (!entry) {
+            problem = "The file is damaged: a part of it is missing";
+            return std::nullopt;
+        }
+        out.push_back(std::move(*entry));
+    }
+    return out;
 }
 
 std::string FitName(std::string_view wanted) {
@@ -323,15 +354,16 @@ std::string Container::FreePlace(Kind kind, std::string_view wanted) const {
     return place;
 }
 
-bool Container::Put(const std::string& inside, Kind kind, const std::vector<Entry>& entries) {
+bool Container::Put(const std::string& inside, Kind kind, const std::vector<Entry>& entries, std::vector<PackedEntry> packed) {
     Document document{inside, kind, {}};
     for (const auto& entry : entries) {
-        auto packed = PackListed(entry);
-        if (!packed) {
+        auto listed = PackListed(entry);
+        if (!listed) {
             return false;
         }
-        document.entries.push_back(std::move(*packed));
+        document.entries.push_back(std::move(*listed));
     }
+    std::ranges::move(packed, std::back_inserter(document.entries));
     Remove(inside);
     documents_.push_back(std::move(document));
     return true;
@@ -432,7 +464,7 @@ std::string Container::Save(const fs::path& file, Backup backup) const {
     return bytes ? WriteSafely(file, *bytes, backup) : std::string("There is not enough memory to pack the file");
 }
 
-std::string SaveAt(const fs::path& address, Kind kind, const std::vector<Entry>& entries) {
+std::string SaveAt(const fs::path& address, Kind kind, const std::vector<Entry>& entries, std::vector<PackedEntry> packed) {
     static std::mutex mutex;
     static std::set<fs::path> kept; // The files that have their backup
     const auto place = PlaceOf(address);
@@ -447,7 +479,7 @@ std::string SaveAt(const fs::path& address, Kind kind, const std::vector<Entry>&
     Container container = loaded ? std::move(*loaded) : Container();
     // Whoever saves a document does not know that it was released.
     const auto released = container.Read(place.inside, kReleasedEntry);
-    if (!container.Put(place.inside, kind, entries) || (released && !container.SetEntry(place.inside, {std::string(kReleasedEntry), *released, 1})) ||
+    if (!container.Put(place.inside, kind, entries, std::move(packed)) || (released && !container.SetEntry(place.inside, {std::string(kReleasedEntry), *released, 1})) ||
         !RaiseRevisions(container)) {
         return "There is not enough memory to pack the file";
     }

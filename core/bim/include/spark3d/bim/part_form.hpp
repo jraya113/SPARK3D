@@ -21,6 +21,10 @@ void SetForm(IfcElement& element, PartForm form);
 /// at any angle, or a plate with any outline. Nothing for other shapes.
 [[nodiscard]] std::optional<PartForm> FormOf(const IfcElement& element);
 
+/// The same only for parts with a form and for plain boxes, such as those of the examples and of older files. Parts
+/// with a shape of their own have none, so that nothing simpler takes its place.
+[[nodiscard]] std::optional<PartForm> SimpleFormOf(const IfcElement& element);
+
 /// Moves or stretches the form after the bounds were changed by hand.
 void FitForm(IfcElement& element);
 

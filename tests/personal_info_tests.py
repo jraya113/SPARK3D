@@ -102,6 +102,17 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(list(check.check_package(path)),
                          [("app-setup.exe/lib/a.dll", "holds the path of someone's home folder")])
 
+    @unittest.skipUnless(shutil.which("7z"), "needs 7-Zip")
+    def test_knows_the_programs_of_installers(self):
+        path = self.folder / "app-setup.exe"
+        for program, is_known in (("SparkVault.exe", True), ("other.exe", False)):
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr(program, "fine")
+            if is_known:
+                self.assertEqual(list(check.check_package(path)), [])
+            else:
+                self.assertRaises(SystemExit, lambda: list(check.check_package(path)))
+
     def test_private_words_are_found_and_not_repeated(self):
         with mock.patch.dict(os.environ, SPARK3D_PRIVATE_WORDS="Ann\n\nSample Street\n"):
             found = self.problems("readme.txt", b"Made by ANN.")

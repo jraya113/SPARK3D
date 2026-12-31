@@ -19,6 +19,7 @@ add_executable(spark3d_core_tests
     document_schema_tests.cpp
     file_contents_tests.cpp
     presentation_file_tests.cpp
+    shown_bodies_tests.cpp
     sheet_file_tests.cpp
     file_names_tests.cpp
     feature_history_tests.cpp
@@ -145,6 +146,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_executable(spark3d_package_tests
     documents_in_file_tests.cpp
     package_tests.cpp
+    property_texts_tests.cpp
     revisions_tests.cpp
 )
 target_link_libraries(spark3d_package_tests
@@ -298,7 +300,7 @@ target_link_libraries(spark3d_rocket_part_tests
         spark3d_compile_options
         spark3d::kernel
         spark3d::document
-        spark3d::generators
+        spark3d::rocket_shapes
         spark3d::rocketry
         GTest::gtest
         GTest::gtest_main
@@ -1044,7 +1046,7 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
     endif()
     if(TARGET spark3d::pdm)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_find_tests.cpp desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
             $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_team_tests.cpp>)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm)
         target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
@@ -1205,7 +1207,7 @@ if(TARGET spark3d::simulation_run)
         PRIVATE
             spark3d_compile_options
             spark3d::simulation_run
-            spark3d::generators
+            spark3d::rocket_shapes
             GTest::gtest
             GTest::gtest_main
     )
@@ -1346,7 +1348,7 @@ if(TARGET spark3d::pdm)
     target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PDM_SERVER="$<TARGET_FILE:spark3d_pdm_server>")
     gtest_discover_tests(spark3d_pdm_tests DISCOVERY_TIMEOUT 60)
 
-    add_executable(spark3d_drive_vault_tests drive_vault_tests.cpp google_stand_in.hpp)
+    add_executable(spark3d_drive_vault_tests drive_vault_tests.cpp google_stand_in.hpp pdm_find_tests.cpp pdm_names_tests.cpp pdm_production_tests.cpp shared_vault.hpp)
     target_link_libraries(spark3d_drive_vault_tests PRIVATE spark3d_compile_options spark3d::pdm GTest::gtest)
     gtest_discover_tests(spark3d_drive_vault_tests DISCOVERY_TIMEOUT 60)
 endif()

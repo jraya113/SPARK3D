@@ -246,16 +246,34 @@ std::filesystem::path PresentPath(std::string_view file) {
     return package::PresentFile(ComponentPath(file));
 }
 
+ComponentLibrary ComponentLibrary::OnlyFrom(const std::filesystem::path& folder) {
+    ComponentLibrary library;
+    library.store_->only = ComponentPath(ComponentFileName(folder));
+    return library;
+}
+
+bool ComponentLibrary::Takes(const std::filesystem::path& file) const {
+    if (!store_->only) {
+        return true;
+    }
+    const auto inside = ComponentPath(ComponentFileName(file)).lexically_relative(*store_->only);
+    return !inside.empty() && *inside.begin() != ".." && *inside.begin() != ".";
+}
+
+std::string FirstFault(std::span<const FeatureNode> features) {
+    const auto fault = std::find_if(features.begin(), features.end(), [](const auto& f) { return !f.suppressed && !f.rolledBack && !f.error.empty(); });
+    return fault == features.end() ? std::string() : fault->name.empty() ? fault->error : fault->name + ": " + fault->error;
+}
+
 bool ComponentLibrary::IsCurrent(const Key& key) const {
-    const auto& file = key.first;
     const auto entry = store_->entries.find(key);
     if (entry == store_->entries.end()) {
         return false;
     }
-    if (generators::IsLibraryKey(file)) {
+    if (generators::IsLibraryKey(key.file)) {
         return true;
     }
-    if (package::StampOf(PresentPath(file)) != entry->second.stamp) {
+    if (package::StampOf(PresentPath(key.ReadFrom())) != entry->second.stamp) {
         return false;
     }
     const auto isCurrent = [this](const std::shared_ptr<const ComponentPart>& used) {
@@ -272,7 +290,7 @@ bool ComponentLibrary::IsCurrent(const Key& key) const {
 }
 
 std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& file, const std::string& configuration, const std::string& copy) {
-    const Key key{copy.empty() ? file : copy, configuration};
+    const Key key{file, copy, configuration};
     if (IsCurrent(key)) {
         return store_->entries.at(key).part;
     }
@@ -291,8 +309,11 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
     const auto fileName = path.filename().u8string();
     const std::string shown(fileName.begin(), fileName.end());
 
-    if (std::find(store_->loading.begin(), store_->loading.end(), key.first) != store_->loading.end()) {
+    if (std::find(store_->loading.begin(), store_->loading.end(), key.ReadFrom()) != store_->loading.end()) {
         return Unusable(std::move(part), shown + " contains itself");
+    }
+    if (!Takes(path)) {
+        return Unusable(std::move(part), shown + " does not belong to these files");
     }
     Entry entry;
     entry.stamp = package::StampOf(path);
@@ -300,7 +321,7 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         return Unusable(std::move(part), shown + " was not found");
     }
 
-    store_->loading.push_back(key.first);
+    store_->loading.push_back(key.ReadFrom());
     const auto state = LoadDocument(path, this);
     store_->loading.pop_back();
     if (!state) {
@@ -324,6 +345,9 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
             return Unusable(std::move(part), shown + " cannot be used: " + changed.error);
         }
         table.active = configuration;
+    }
+    if (const auto fault = IsStrict() ? FirstFault(session.ListFeatures()) : std::string(); !fault.empty()) {
+        return Unusable(std::move(part), shown + " cannot be used: " + fault);
     }
     if (const auto* row = table.Find(table.active)) {
         part.shownConfiguration = row->name;

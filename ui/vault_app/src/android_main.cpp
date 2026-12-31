@@ -80,7 +80,6 @@ int RunOnPhone(QApplication& app) {
     });
     shown = &window;
     const desktop::TouchDialogs touchDialogs(app, [&window]() { return window.GoBack(); });
-    QObject::connect(&window, &vault_app::PhoneVault::Left, &window, []() { shell::PutIntoBackground(); });
     window.show();
     return QApplication::exec();
 }

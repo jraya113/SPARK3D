@@ -36,12 +36,6 @@ struct Box {
     Vec2 high{};
 };
 
-/// Room for dimensions, axes and the name on each side of a view, in mm on the paper
-Box RoomAround(const BuildingView& view) {
-    const bool isPlan = view.kind == BuildingView::Kind::Plan || view.kind == BuildingView::Kind::Ceiling;
-    return isPlan ? Box{{47.0, 47.0}, {14.0, 32.0}} : Box{{16.0, 10.0}, {40.0, 34.0}};
-}
-
 std::string InCapitals(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(c < 0x80 ? std::toupper(c) : c); });
     return text;
@@ -258,6 +252,15 @@ private:
         return out;
     }
 
+    /// Room for dimensions, axes and names on each side of a view, in mm on the paper
+    [[nodiscard]] Box RoomAround(const BuildingView& view, double scale) const {
+        if (view.kind == BuildingView::Kind::Plan || view.kind == BuildingView::Kind::Ceiling) {
+            return {{47.0, 47.0}, {14.0, 32.0}};
+        }
+        constexpr double kClear = 6.0; // From the names of the levels to the next view
+        return {{16.0, 10.0}, {bim::LevelNamesReach(building_, 1.0 / scale, wish_.imperial) + kClear, 34.0}};
+    }
+
     /// Room for one view with what is around it, in mm on the paper
     [[nodiscard]] static Vec2 RoomFor(const Box& extent, const Box& around, double scale) {
         return {(extent.high.u - extent.low.u) * scale + around.low.u + around.high.u, (extent.high.v - extent.low.v) * scale + around.low.v + around.high.v};
@@ -273,7 +276,7 @@ private:
         const Vec2 paper = Paper();
         const auto fits = [&](double scale) {
             return std::all_of(views.begin(), views.end(), [&](const BuildingView& view) {
-                const Vec2 room = RoomFor(ExtentOf(building_, view), RoomAround(view), scale);
+                const Vec2 room = RoomFor(ExtentOf(building_, view), RoomAround(view, scale), scale);
                 return room.u <= paper.u && room.v <= paper.v;
             });
         };
@@ -299,7 +302,7 @@ private:
         double tall = 0.0;
         const auto views = SideViews();
         for (std::size_t i = 0; i < 2; ++i) {
-            const Vec2 room = RoomFor(ExtentOf(building_, views[i]), RoomAround(views[i]), scale_);
+            const Vec2 room = RoomFor(ExtentOf(building_, views[i]), RoomAround(views[i], scale_), scale_);
             both += room.u;
             tall += room.v;
         }
@@ -347,7 +350,7 @@ private:
     /// `center`: the middle of the view with the room around it
     View Place(Sheet& sheet, const BuildingView& shown, const std::string& name, const Vec2& center) {
         const Box extent = ExtentOf(building_, shown);
-        const Box around = RoomAround(shown);
+        const Box around = RoomAround(shown, scale_);
         View view;
         view.building = shown;
         view.frame = drawing::FrameOf(shown);
@@ -435,7 +438,7 @@ private:
         double row = 0.0;  // The height of the row
         int count = 0;
         for (const auto& [view, title] : views) {
-            const Vec2 room = RoomFor(ExtentOf(building_, view), RoomAround(view), scale_);
+            const Vec2 room = RoomFor(ExtentOf(building_, view), RoomAround(view, scale_), scale_);
             if (sheet && left + room.u > paper.u) {
                 left = 0.0;
                 top += std::exchange(row, 0.0);

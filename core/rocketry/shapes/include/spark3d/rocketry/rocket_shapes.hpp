@@ -5,7 +5,7 @@
 
 #include <vector>
 
-namespace spark3d::generators {
+namespace spark3d::rocketry {
 
 // The solids of model rockets. The designs are in meters, as everywhere in `rocketry`, and the
 // solids in millimeters. The rocket stands upright around the Z axis with its nose at the top, and
@@ -38,4 +38,4 @@ struct RocketShoulder {
 [[nodiscard]] kernel::Result<kernel::Shape> MakeRocketFin(const rocketry::FinSet& fins, double bodyRadius,
                                                           double angleDegrees);
 
-} // namespace spark3d::generators
+} // namespace spark3d::rocketry

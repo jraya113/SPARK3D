@@ -2,6 +2,7 @@
 
 #include "spark3d/ui/tablet/touch_sizes.hpp"
 
+#include <vtkCommand.h>
 #include <vtkRenderWindow.h>
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
@@ -23,6 +24,9 @@ struct QuickVtkState : public vtkObject {
         obj->InitializeObjectBase();
         return obj;
     }
+    /// The model can have grown since the camera was set, and what lies outside the old depth would be cut off.
+    void FitDepth() { renderer->ResetCameraClippingRange(); }
+
     vtkSmartPointer<vtkRenderer> renderer;
     std::unique_ptr<viewport::ModelScene> scene;
     std::optional<std::pair<std::string, kernel::Vec3>> grabbed; // The body that follows the finger
@@ -50,6 +54,7 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     state->renderer = vtkSmartPointer<vtkRenderer>::New();
     viewport::UseDirectBlending(state->renderer);
     renderWindow->AddRenderer(state->renderer);
+    state->renderer->AddObserver(vtkCommand::StartEvent, state.Get(), &QuickVtkState::FitDepth); // Before the scene does its own work
 
     state->scene = std::make_unique<viewport::ModelScene>(state->renderer);
     state->scene->SetFinishLight(lighting_);
@@ -100,8 +105,10 @@ void QuickVtkViewport::SyncDocument(const document::ICommandSession& session, st
 void QuickVtkViewport::OnScene(std::function<void(viewport::ModelScene&)> change, bool movesCamera) {
     dispatch_async([this, change = std::move(change), movesCamera](vtkRenderWindow*, vtkUserData userData) {
         if (auto* scene = SceneOf(userData)) {
+            const viewport::CameraState before = scene->Camera();
             change(*scene);
-            if (movesCamera) {
+            // A camera that stayed is no news. A newer one can wait behind this change, and the old one must not replace it.
+            if (movesCamera && scene->Camera() != before) {
                 ReportCamera(*scene);
             }
         }

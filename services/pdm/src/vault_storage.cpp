@@ -53,6 +53,13 @@ std::vector<Vault::NeededContent> Vault::NeededContents() const {
         known.insert(rows.Text(0));
         needed.push_back({rows.Text(0), rows.Number(1), rows.Int(2), rows.Number(3), rows.Text(4)});
     }
+    auto made = impl_->db.Query("SELECT m.content, v.file, v.number, m.size, COALESCE(r.id, '') FROM release_files m JOIN versions v ON v.id = m.version "
+                                "LEFT JOIN remote_contents r ON r.content = m.content ORDER BY m.content");
+    while (made.Next()) {
+        if (known.insert(made.Text(0)).second) {
+            needed.push_back({made.Text(0), made.Number(1), made.Int(2), made.Number(3), made.Text(4)});
+        }
+    }
     for (auto views = impl_->db.Query("SELECT content, size FROM shared_views"); views.Next();) {
         if (known.insert(views.Text(0)).second) {
             needed.push_back({views.Text(0), 0, 0, views.Number(1), {}});
@@ -152,6 +159,7 @@ Cleaned Vault::CleanUp(const User& by) {
             const std::string content = file.filename().string();
             impl_->db.Run("DELETE FROM content_checks WHERE content = ?", content);
             impl_->db.Run("DELETE FROM shapes WHERE content = ?", content);
+            impl_->db.Run("DELETE FROM pictures WHERE content = ?", content);
         }
     }
     if (cleaned.files > 0) {
@@ -187,7 +195,8 @@ void Vault::GiveUp(const User& by, const std::vector<std::string>& ids) {
     Need(by, Role::Administrator);
     Transaction all(impl_->db);
     for (const auto& id : ids) {
-        if (impl_->db.Query("SELECT 1 FROM remote_contents r WHERE r.id = ? AND EXISTS (SELECT 1 FROM versions v WHERE v.content = r.content)", id).Next()) {
+        if (impl_->db.Query("SELECT 1 FROM remote_contents r WHERE r.id = ? AND (EXISTS (SELECT 1 FROM versions v WHERE v.content = r.content) "
+                             "OR EXISTS (SELECT 1 FROM release_files m WHERE m.content = r.content))", id).Next()) {
             throw VaultError("The vault needs one of these files now.");
         }
         impl_->db.Run("DELETE FROM remote_contents WHERE id = ?", id);

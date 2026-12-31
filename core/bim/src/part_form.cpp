@@ -219,6 +219,10 @@ std::optional<PartForm> FormOf(const IfcElement& element) {
     return element.shape ? FormOfShape(element) : std::nullopt;
 }
 
+std::optional<PartForm> SimpleFormOf(const IfcElement& element) {
+    return element.form || IsPlainBox(element) ? FormOf(element) : std::nullopt;
+}
+
 void FitForm(IfcElement& element) {
     if (!element.form) {
         return;

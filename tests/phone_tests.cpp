@@ -611,6 +611,18 @@ TEST_F(PhoneWindowTest, TheBackButtonGoesBackStepByStep) {
     EXPECT_TRUE(Find("startScreen")->isVisible());
 }
 
+TEST_F(PhoneWindowTest, TheBackButtonReturnsToTheAppThatOpenedTheFile) {
+    window_->OpenUrl(QUrl::fromLocalFile(Write(At("sent.SPARK"), {Box(30.0)})));
+    ASSERT_TRUE(WaitFor([this]() { return window_->Model()->Opened() && !window_->Model()->Busy(); }));
+    EXPECT_FALSE(window_->GoBack()) << "Android puts the app into the background";
+    EXPECT_FALSE(window_->Model()->Opened());
+    EXPECT_TRUE(window_->isVisible());
+
+    OpenExample(); // The user's own choice
+    EXPECT_TRUE(window_->GoBack());
+    EXPECT_FALSE(window_->Model()->Opened());
+}
+
 TEST_F(PhoneWindowTest, OpensAFileThatArrivesOnAnotherThread) {
     // As on Android, where the system's own thread hands over a file from another app
     const auto file = QUrl::fromLocalFile(Write(At("arm.spark3d"), {Box(30.0)}));
