@@ -5153,9 +5153,32 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 ## Electronics tab {#electronics}
 
-An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer. A PLC can be made without KiCad, with [New PLC](#newPlcButton).
+An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program with windows of its own, and open the board here. A PLC can be made without it, with [New PLC](#newPlcButton).
+
+KiCad 10 comes with SPARK3D for Windows and Linux, with its libraries of symbols, footprints and 3D models. They have thousands of parts, among them resistors, connectors, voltage regulators, ESP32 modules and other microcontrollers. KiCad does not run on Android, but finished devices open there.
+
+- **At its first start**, KiCad asks a few questions. The answers that it suggests are fine.
+- **On Windows**, KiCad is a choice in the setup of SPARK3D. If you left it out, start the setup again and choose it, or install KiCad 7 or newer yourself.
+- **On Linux**, KiCad needs the system's package `fuse3`. The packages of SPARK3D install it. With the AppImage or the `.tar.gz` file, install it yourself if KiCad does not start.
 
 Click **Electronics** in the [Environments tab](#environments) to open it.
+
+#### New Circuit {#newCircuitButton icon=circuit-new}
+
+Starts a schematic and a circuit board in KiCad.
+
+1. Enter the length and width of the board, and click **OK**. You can change its outline in KiCad later.
+2. Choose a name and a folder. The project gets a folder of its own there, because KiCad saves several files.
+3. KiCad opens with the new project. Double-click the schematic, the file that ends in `.kicad_sch`.
+4. Press **A** to choose a component from the libraries, such as `ESP32-WROOM-32E`, and click where it belongs. Press **W** to draw a wire between two pins.
+5. Save, then choose **Tools > Update PCB from Schematic**. Place the components on the board and draw the tracks between them.
+6. Save the board. SPARK3D notices it, and [Open Board](#openKicadBoardButton) makes a 3D device from it.
+
+#### Edit Circuit {#editCircuitButton icon=circuit-edit}
+
+Opens the schematic and the board of this device in KiCad. If the document is not a device, or its board has moved, choose the KiCad file.
+
+After you save the board in KiCad, [Update Board](#updateBoardButton) brings the changes in.
 
 #### Open Board {#openKicadBoardButton icon=circuit-board}
 
@@ -5178,6 +5201,32 @@ Brings in what has changed in KiCad since the board was opened.
 3. Look at the list of changes and click **Update**.
 
 What did not change on the board stays where it is, with everything that you added to it here. **Undo** brings the old board back.
+
+#### KiCad {#kicadButton icon=kicad-project}
+
+Opens KiCad's own start window, with all of its tools.
+
+The editor for symbols, KiCad's add-ons and the projects that you opened last are only there. It is under **KiCad Tools**, like the next five commands.
+
+#### Footprint Editor {#footprintEditorButton icon=kicad-footprint}
+
+Draws footprints, the pads on a board that a component is soldered to. Use it for a component that the libraries don't have.
+
+#### Gerber Viewer {#gerberViewerButton icon=kicad-gerber}
+
+Shows Gerber and drill files, which a board is manufactured from. Check them here before you order a board.
+
+#### Image Converter {#imageConverterButton icon=kicad-image}
+
+Makes a symbol or a footprint of a picture, such as a logo to print on the board.
+
+#### Circuit Calculator {#circuitCalculatorButton icon=kicad-calculator}
+
+Calculates values for circuits, such as the width of a track for a current, resistors for a voltage regulator, and distances between tracks.
+
+#### Drawing Sheet Editor {#circuitSheetButton icon=kicad-sheet}
+
+Changes the frame and the title block around a schematic or a board in KiCad. [Drawings](#drawings) of SPARK3D do not use it.
 
 #### New PLC {#newPlcButton icon=plc}
 
@@ -8115,7 +8164,7 @@ Looks on GitHub for a newer version and shows what is new in it. You find it in 
 | PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
 | glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
 | OpenRocket design | .ork | A model rocket, see [Rocket tab](#rockets) | Open only | No |
-| KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, with KiCad installed | No |
+| KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, on Windows and Linux | No |
 
 Colors, textures and materials are not imported from mesh files.
 
@@ -8497,7 +8546,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | New features appear in the middle of the history | Right-click **End of Part** and choose **Move to the End** |
 | “Pick a straight edge where the sheet ends” | A fold needs a straight edge between the large face of a sheet and its narrow side. An edge that already has a fold does not work |
 | “Part of the body is not a sheet of the same thickness” | Remove what is not sheet metal, such as a block or a rib, before you unfold the part |
-| “Opening a KiCad board needs KiCad 7 or newer” | Install KiCad from [kicad.org](https://www.kicad.org), then open the board again |
+| “Opening a KiCad board needs KiCad 7 or newer” | KiCad comes with SPARK3D for Windows and Linux. Run the setup of SPARK3D again and choose KiCad, or install it from [kicad.org](https://www.kicad.org), then open the board again |
 | “CalculiX, which does the calculation, is not installed” | Get it as described in [CalculiX](#calculix) |
 | “OpenFOAM, which calculates flows, is not installed” | Install it as described in [New Study](#newStudyButton) |
 | Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |

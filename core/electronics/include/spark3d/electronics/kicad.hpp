@@ -23,8 +23,9 @@ struct KicadBoard {
 /// Also refuses a board with 3D models on another computer than its own, because KiCad would sign in there.
 [[nodiscard]] kernel::Result<KicadBoard> ReadKicadBoard(const std::filesystem::path& path);
 
-/// KiCad's command line program: on PATH, or where the KiCad installer puts it. The newest
-/// version wins. Empty when KiCad is not installed.
+/// KiCad's command line program: the one that comes with SPARK3D, otherwise the newest that the user installed, or
+/// the one on PATH. On Linux, the one that comes with SPARK3D is an AppImage with all programs of KiCad in it. Empty
+/// when there is no KiCad.
 [[nodiscard]] std::filesystem::path FindKicadCli();
 
 /// Lets KiCad 7 or newer write the board and the 3D models of its components as a STEP file with

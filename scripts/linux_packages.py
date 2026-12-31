@@ -45,8 +45,15 @@ def is_program(path):
 
 
 def programs_in(folder):
-    """The programs and libraries below a folder."""
-    return [p for p in sorted(folder.rglob("*")) if p.is_file() and not p.is_symlink() and is_program(p)]
+    """The programs and libraries below a folder. The AppImage of KiCad brings what it needs itself."""
+    return [p for p in sorted(folder.rglob("*"))
+            if p.is_file() and not p.is_symlink() and p.suffix != ".AppImage" and is_program(p)]
+
+
+def extra_packages(folder):
+    """What no library asks for: an AppImage inside, which is KiCad, starts with the help of fuse3. The package has
+    this name in all of these systems."""
+    return ["fuse3"] if any(folder.rglob("*.AppImage")) else []
 
 
 def read_needs(headers):
@@ -144,7 +151,7 @@ def debian_packages(root, package):
 def make_deb(app, root, output, version):
     size = size_of(root)
     (root / "DEBIAN").mkdir(mode=0o755)  # dpkg-shlibdeps looks for it to find the top of the package.
-    needs = f"{debian_packages(root, app.package)}, libgl1, libegl1"
+    needs = ", ".join([debian_packages(root, app.package), "libgl1", "libegl1", *extra_packages(root)])
     (root / "DEBIAN/control").write_text(
         f"Package: {app.package}\n"
         f"Version: {tilde_version(version)}\n"
@@ -200,7 +207,7 @@ def rpm_spec(app, version, needs, files):
 def make_rpm(app, root, output, version):
     files = [f"/opt/{app.package}"]  # With everything in it
     files += sorted(f"/{p.relative_to(root)}" for p in (root / "usr").rglob("*") if p.is_symlink() or p.is_file())
-    needs = rpm_needs(system_libraries(root / "opt" / app.package))
+    needs = rpm_needs(system_libraries(root / "opt" / app.package)) + extra_packages(root)
     with tempfile.TemporaryDirectory() as work:
         spec = Path(work, f"{app.package}.spec")
         spec.write_text(rpm_spec(app, version, needs, files), encoding="utf-8")
@@ -223,7 +230,7 @@ def arch_needs(libraries):
 
 def make_arch(app, root, output, version):
     size = size_of(root)
-    needs = arch_needs(system_libraries(root / "opt" / app.package))
+    needs = arch_needs(system_libraries(root / "opt" / app.package)) + extra_packages(root)
     date = os.environ.get("SOURCE_DATE_EPOCH") or str(int(output.parent.stat().st_mtime))
     (root / ".PKGINFO").write_text("\n".join([
         f"pkgname = {app.package}",

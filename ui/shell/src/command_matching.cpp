@@ -111,6 +111,8 @@ constexpr OtherWords kOtherWords[] = {
     {"Output Grapher", "plot chart graph results reaction force speed motion"},
     {"Free Mode", "physics gravity fall swing drag play collisions"},
     {"Add-On Manager", "plugins plug-ins extensions macros scripts"},
+    {"New Circuit", "schematic wiring diagram electronics kicad pcb esp32 microcontroller resistor connector library symbol"},
+    {"Edit Circuit", "schematic wiring diagram electronics kicad pcb"},
     {"Cabinet", "cupboard shelf carcass furniture woodworking"},
     {"Kitchen", "cabinets worktop base units furniture"},
     {"Bin", "gridfinity box storage tray drawer organizer"},

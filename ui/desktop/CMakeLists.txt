@@ -266,6 +266,8 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/crash_reports.hpp
     src/board_update.cpp
     src/electronics_commands.cpp
+    src/kicad_controller.cpp
+    src/kicad_controller.hpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
     src/wiring_dialog.cpp

@@ -51,6 +51,15 @@ class PackageTest(unittest.TestCase):
     def test_rejects_debug_files(self):
         self.assertEqual(self.problems("plugin.pdb", b""), [("plugin.pdb", "is a debug file")])
 
+    def test_the_files_of_kicad_may_name_folders_of_its_authors(self):
+        folder = self.folder / "package/toolchains/kicad"
+        folder.mkdir(parents=True)
+        (folder / "part.step").write_text(LINUX_HOME + "/part")
+        (folder / "test.zip").write_bytes(b"no archive")
+        self.assertEqual(list(check.check_package(self.folder / "package")), [])
+        with mock.patch.dict("os.environ", {"SPARK3D_PRIVATE_WORDS": "part"}):
+            self.assertEqual(len(list(check.check_package(self.folder / "package"))), 1)
+
     def test_looks_inside_archives(self):
         inner = io.BytesIO()
         with zipfile.ZipFile(inner, "w") as archive:

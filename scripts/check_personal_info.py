@@ -39,6 +39,9 @@ SHARED_EMAILS = re.compile(
 DEBUG_FILES = re.compile(r"\.(?:pdb|ilk|debug)$|\.dSYM(?:/|$)", re.I)
 ARCHIVES = (".zip", ".apk", ".aab", ".ipa", ".jar")
 TAR_ARCHIVES = (".tar", ".tar.gz", ".tgz", ".tar.xz")
+# KiCad as its project publishes it, with a checksum in tools-manifest.json. The folders named in it are those of its
+# own authors, who made the 3D models, and one of its files is a zip archive with a password.
+FROM_OTHERS = re.compile(r"(?:^|/)toolchains/kicad/")
 PROGRAMS = {"SPARK3D.exe", "SparkVault.exe"}  # An installer without one of them was not opened right.
 
 
@@ -105,6 +108,10 @@ def check_source(root):
 
 
 def check_member(name, data, words):
+    if FROM_OTHERS.search(name):
+        if any(word.search(text) for text in (data, data.replace(b"\0", b"")) for word in words):
+            yield name, "holds a word from the private list"
+        return
     if DEBUG_FILES.search(name):
         yield name, "is a debug file"
         return

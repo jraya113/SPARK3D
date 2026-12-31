@@ -330,13 +330,13 @@ std::filesystem::path SearchDirForExe(
     if (dir.empty() || !std::filesystem::exists(dir, ec)) {
         return {};
     }
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(
-             dir, std::filesystem::directory_options::skip_permission_denied, ec)) {
-        if (ec) {
-            break;
-        }
-        if (entry.is_regular_file(ec) && entry.path().filename() == name) {
-            return entry.path();
+    std::filesystem::recursive_directory_iterator it(dir, std::filesystem::directory_options::skip_permission_denied, ec);
+    for (const std::filesystem::recursive_directory_iterator end; !ec && it != end; it.increment(ec)) {
+        std::error_code unreadable;
+        if (it->path().filename() == "kicad" && it->is_directory(unreadable)) {
+            it.disable_recursion_pending(); // 30,000 files, and none of them is a solver
+        } else if (it->path().filename() == name && it->is_regular_file(unreadable)) {
+            return it->path();
         }
     }
     return {};
