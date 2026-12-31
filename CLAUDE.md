@@ -38,7 +38,8 @@ Enforce a strictly unidirectional dependency architecture:
 ## 5. C++20, Formatting, Zero Warnings, and Unit Tests
 
 - **C++20 strictly**: All C++ targets must compile with `CMAKE_CXX_STANDARD 20`, `CMAKE_CXX_STANDARD_REQUIRED ON`, and `CMAKE_CXX_EXTENSIONS OFF`.
-- **Formatting**: Format all modified C++ source and header files with **`clang-format`** using the repository's `.clang-format` before committing. While the repository has no `.clang-format`, match the style of the surrounding code by hand: the tool's defaults would reformat whole files to another style.
+- **Formatting**: Format only the lines you changed, with **`git clang-format`** (version 18) and the repository's `.clang-format`, before committing. Until the whole code has been reformatted in one step of its own, **NEVER** run `clang-format` on a whole file: that hides the change and conflicts with other open branches. Tables of values that are set in columns by hand stay as they are.
+- **Checks for faults**: Run **`clang-tidy -p <build directory>`** with the repository's `.clang-tidy` on the files you changed, and correct what it finds in your lines.
 - **Zero compiler warnings**: Treat warnings as errors in project code (`/W4 /WX /permissive-` on MSVC; `-Wall -Wextra -Wpedantic -Werror` on GCC/Clang). Include third-party headers as `SYSTEM` so upstream warnings never mask project warnings.
 - **Unit tests**: Every feature, bug fix, geometry operation, mesh bridge, solver runner, and service adapter must include **GoogleTest** unit tests in `/tests`.
 
@@ -176,6 +177,6 @@ When refactoring existing code:
    - Zero Qt or VTK headers in `/viewport/render`; zero `/ui` includes in `/viewport`; zero `/ui/desktop` includes in `/ui/tablet` or `/ui/phone`.
    - Zero Qt headers in `/services/mcp`, `/services/automation`, `/services/plugins`, or `/services/voice`.
 3. **Manifest hygiene**: Any dependency change is recorded strictly in `vcpkg.json` (with `builtin-baseline`), `tools-manifest.json`, or as an unaltered Git submodule in `/external`.
-4. **Code quality & size**: Modified C++20 files are formatted as section 5 says, compile with zero warnings, and did not grow frozen hotspot classes (`DesktopWorkspace`, `TabletBridge`, `ModelScene`, `DocumentSession`, `KernelAdapter`).
+4. **Code quality & size**: Modified C++20 files are formatted and checked as section 5 says, compile with zero warnings, and did not grow frozen hotspot classes (`DesktopWorkspace`, `TabletBridge`, `ModelScene`, `DocumentSession`, `KernelAdapter`).
 5. **Tests pass**: Relevant GoogleTest suites in `/tests` (and `ctest --preset <preset>`) pass; new or refactored code has test coverage. A change to a file reader also passes `spark3d_damaged_files_tests`, best with the memory checks of the preset `linux-clang-asan` (`tests/README.md`).
 6. **Privacy check**: `python3 scripts/check_personal_info.py source` (and `python3 tests/personal_info_tests.py`) finds nothing.

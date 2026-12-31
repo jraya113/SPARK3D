@@ -1,0 +1,16 @@
+# Format only the lines you changed: git clang-format (CLAUDE.md, section 5).
+# Written for clang-format 18. ColumnLimit 0 keeps the line breaks that the author chose.
+BasedOnStyle: Google
+Language: Cpp
+Standard: c++20
+IndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 0
+DerivePointerAlignment: false
+PointerAlignment: Left
+SortIncludes: Never
+IndentCaseLabels: false
+SpacesBeforeTrailingComments: 1
+AlignTrailingComments:
+  Kind: Leave
+AllowShortCaseLabelsOnASingleLine: true
