@@ -184,4 +184,35 @@ Drafts on GitHub cannot be seen without signing in, so only published releases a
 
 ## Order of the branches
 
-Each branch contains the ones before it: `claude/gap-plan`, `claude/crash-recovery`, `claude/part-parameters`, `claude/motion`, `claude/more-studies`, `claude/ai-chat`, `claude/trade-addons`, `claude/updates`.
+Each branch contains the ones before it: `claude/gap-plan`, `claude/crash-recovery`, `claude/part-parameters`, `claude/motion`, `claude/more-studies`, `claude/ai-chat`, `claude/trade-addons`, `claude/updates`, `claude/inventcraft-trials`. The last one holds the corrections of the trials.
+
+## What the trials showed
+
+Everything was tried in the running program on Linux, in the order 7, 6, 1, 2, 3, 4, 5, in the light and the dark theme.
+
+| Item | Tried | Corrected on the way |
+| --- | --- | --- |
+| 7 Crash recovery | Program killed with a part and an assembly open, both restored with their studies | Restored documents open on the right ribbon tab |
+| 6 Parameters across the assembly | A height that follows the length of another part, saved and opened again | *Parameters* had no shortcut in assemblies |
+| 1 Motion | Motor, spring, force, grapher, Keep Position, Free Mode | *Keep Position* did nothing. Loose parts that tumbled fast broke the study off |
+| 2 Studies | Fatigue, bending for good, Refine, Lighter Shapes | Long lines in the Study Guide were cut off |
+| 3 AI chat | A plate with a post, Undo All of This, Stop, with a stand-in for a local model | Colors did not follow the theme. The chat was squeezed beside other panels |
+| 4 Add-ons | All five sets, New Add-On, Reload; a kitchen of 30 different parts in 69 places | Bins bulged at two corners. Kitchen parts had no color and no number |
+| 5 Updates | Stable and Review, download, a changed file, a signature of another version, with a stand-in for GitHub | Nothing |
+
+Not tried: installing on Windows, a cloud model with a real key, a printer program from Flatpak, bolted joints by hand (tests cover them), and dragging parts in Free Mode with a real mouse.
+
+## SPARK3D and InventCraft now
+
+| | InventCraft | SPARK3D before | SPARK3D now |
+| --- | --- | --- | --- |
+| **1 Motion** | Studies with gravity, motors, springs and dampers; speeds and forces | Drive and a player, no forces | The same, with Project Chrono, and the load in every joint, forces on faces, a table, a video, and tools for AI programs |
+| **Free Mode** | One button, grab parts with the mouse | None | The same, with collisions, any direction of gravity, Keep Position and Put Everything Back |
+| **2 Studies** | Fatigue, staying bent, bolts and contact, lighter shapes, answers in words | Yielding and contact only as settings, no fatigue | All of them as entries of New Study, load histories (ASTM E1049), bolt preload, Refine, Study Guide |
+| **3 AI chat** | Claude with a key of one's own | Only from outside, through MCP | Claude, OpenAI, Gemini and services like them, and local models through Ollama or llama.cpp |
+| **4 Add-ons** | Cabinet, Gridfinity, bricks, fans, steel, slicers | Two samples | The five sets, switched on in the Add-On Manager, New Add-On and Reload; four slicers, also from Flatpak |
+| **5 Updates** | Updates itself | None | Windows installs and restarts, Linux gives the package to the system. Every download is checked for its signature. It works once the release key is made |
+| **6 In the assembly** | Ctrl+P lists the parameters of all parts, formulas across parts | Edit in Place, Adapt Size, Local Update | The same page *Parts*, formulas across parts, and circles are refused |
+| **7 Recovery** | A copy every minute, offered after a crash | A copy every five minutes | Every minute, with pictures, Restore, Save As and Discard, and crash reports that stay on the computer |
+
+**What is still missing:** joints in a motion study have no friction, which InventCraft has. The tablet and phone versions of SPARK3D have no motion studies, Free Mode or AI Chat yet. A cabinet changes by its features or by running the command again, not in a form of its own. The AI chat forgets its conversation when SPARK3D closes.
