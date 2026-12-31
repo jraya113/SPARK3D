@@ -2,6 +2,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/mbd/checks.hpp"
 #include "spark3d/mbd/step_annotations.hpp"
 
 #include <gtest/gtest.h>
@@ -197,7 +198,9 @@ TEST_F(StepAnnotations, TolerancesKeepTheirDatums) {
     flat.tolerance = {ToleranceKind::Flatness, false, 0.05, MaterialCondition::None, {}};
 
     const auto back = There({position, a, flat, b, c});
-    ASSERT_EQ(back.annotations.size(), 5u) << FileText();
+    // The last one says that Open CASCADE gives C the sign of B.
+    ASSERT_EQ(back.annotations.size(), 6u) << FileText();
+    EXPECT_TRUE(back.annotations[5].kind == StepAnnotation::Kind::Text && back.annotations[5].text.empty());
     for (std::size_t i = 0; i < 3; ++i) {
         const auto& datum = back.annotations[i];
         EXPECT_EQ(datum.kind, StepAnnotation::Kind::Datum);
@@ -312,6 +315,147 @@ TEST_F(StepAnnotations, SizesFindTheFacesThatFit) {
     EXPECT_EQ(again.value.items.size(), 4u);
 }
 
+/// Signs beside the number and the letters, each way.
+TEST_F(StepAnnotations, TolerancesKeepTheirSigns) {
+    const mbd::PartFeatures part(session);
+    const auto hole = part.ShapeOf(HoleFace());
+    const auto top = part.ShapeOf(Flat({0.0, 0.0, 1.0}));
+    const auto a = Start(StepAnnotation::Kind::Datum, "A", {part.ShapeOf(Flat({0.0, 0.0, -1.0}))});
+    const auto start = [&](const char* name, const kernel::Shape& on, ToleranceKind kind) {
+        auto out = Start(StepAnnotation::Kind::Tolerance, name, {on});
+        out.tolerance.kind = kind;
+        out.tolerance.value = 0.1;
+        out.tolerance.datums = {{{"A", {}}}};
+        return out;
+    };
+    auto position = start("position", hole, ToleranceKind::Position);
+    position.tolerance.diameter = true;
+    position.tolerance.condition = MaterialCondition::Maximum;
+    position.tolerance.signs = {"(F)", "(ST)", "SEP REQT"};
+    position.tolerance.datums = {{{"A", MaterialCondition::Least, {"(F)", "[z]"}}}};
+    auto profile = start("profile", top, ToleranceKind::SurfaceProfile);
+    profile.tolerance.signs = {"CZ"};
+    auto ball = start("ball", hole, ToleranceKind::Position);
+    ball.tolerance.diameter = true;
+    ball.tolerance.sphere = true;
+    const auto back = There({a, position, profile, ball});
+    ASSERT_EQ(back.annotations.size(), 4u) << FileText();
+    const auto& hold = back.annotations[1].tolerance;
+    EXPECT_EQ(hold.condition, MaterialCondition::Maximum);
+    EXPECT_EQ(hold.signs, position.tolerance.signs);
+    EXPECT_FALSE(hold.allAround || hold.allOver || hold.sphere || hold.projected || hold.largest || hold.runoutAngle);
+    ASSERT_EQ(hold.datums.size(), 1u);
+    const auto& datum = hold.datums[0].at(0);
+    EXPECT_EQ(datum.condition, MaterialCondition::Least);
+    EXPECT_EQ(datum.signs, (std::vector<std::string>{"(F)", "[z]"}));
+    EXPECT_EQ(back.annotations[2].tolerance.signs, (std::vector<std::string>{"CZ"}));
+    EXPECT_TRUE(back.annotations[3].tolerance.sphere);
+}
+
+/// What Open CASCADE does not read may not disappear without a word.
+TEST_F(StepAnnotations, UnreadTolerancesAreCounted) {
+    const mbd::PartFeatures part(session);
+    const auto top = part.ShapeOf(Flat({0.0, 0.0, 1.0}));
+    const auto datum = Start(StepAnnotation::Kind::Datum, "A", {part.ShapeOf(Flat({0.0, 0.0, -1.0}))});
+    auto parallel = Start(StepAnnotation::Kind::Tolerance, "parallel", {top});
+    parallel.tolerance = {ToleranceKind::Parallelism, false, 0.05, MaterialCondition::None, {{{"A", {}}}}};
+    const auto leftOut = [&](const AssemblyDocument& read) { return mbd::ReadFromFile(read, {}, session, {}).leftOut - static_cast<int>(read.annotations.size()); };
+    const auto before = There({datum, parallel});
+    ASSERT_EQ(before.annotations.size(), 2u);
+    EXPECT_EQ(leftOut(before), 0);
+
+    std::string text = FileText();
+    const auto numberOf = [&text](const std::string& entity) {
+        std::smatch found;
+        EXPECT_TRUE(std::regex_search(text, found, std::regex("#(\\d+)\\s*=\\s*" + entity))) << entity;
+        return found.empty() ? std::string("0") : found[1].str();
+    };
+    std::smatch magnitude;
+    ASSERT_TRUE(std::regex_search(text, magnitude, std::regex("GEOMETRIC_TOLERANCE\\(\\s*'[^']*',\\s*'[^']*',\\s*(#\\d+),\\s*(#\\d+)\\)"))) << text;
+    // A flatness for each 25 mm, and a datum target with a free outline
+    const std::string added = "#90001=(FLATNESS_TOLERANCE()GEOMETRIC_TOLERANCE('Flatness.1',''," + magnitude[1].str() + "," + magnitude[2].str() +
+                              ")GEOMETRIC_TOLERANCE_WITH_DEFINED_UNIT(" + magnitude[1].str() + "));\n" +
+                              "#90002=DATUM_TARGET('','area',#" + numberOf("PRODUCT_DEFINITION_SHAPE\\(") + ",.T.,'1');\n";
+    text.insert(text.rfind("ENDSEC;"), added);
+    std::ofstream(file, std::ios::binary) << text;
+    const auto read = ReadExactFile(file);
+    ASSERT_TRUE(read) << read.error;
+    ASSERT_EQ(read.value.annotations.size(), 4u);
+    for (const std::size_t i : {2u, 3u}) {
+        EXPECT_EQ(read.value.annotations[i].kind, StepAnnotation::Kind::Text);
+        EXPECT_TRUE(read.value.annotations[i].text.empty());
+    }
+}
+
+/// Open CASCADE cannot write such a zone, but other programs do.
+TEST_F(StepAnnotations, ProjectedZonesAreRead) {
+    const mbd::PartFeatures part(session);
+    auto position = Start(StepAnnotation::Kind::Tolerance, "position", {part.ShapeOf(HoleFace())});
+    position.tolerance = {ToleranceKind::Position, true, 0.2, MaterialCondition::Maximum, {}};
+    static_cast<void>(There({position}));
+    std::string text = FileText();
+    std::smatch length;
+    ASSERT_TRUE(std::regex_search(text, length, std::regex("GEOMETRIC_TOLERANCE\\(\\s*'[^']*',\\s*'[^']*',\\s*(#\\d+),\\s*(#\\d+)\\)")));
+    const std::string projected = "PROJECTED_ZONE_DEFINITION($1,()," + length[2].str() + "," + length[1].str() + ")";
+    text = std::regex_replace(text, std::regex("RUNOUT_ZONE_DEFINITION\\(\\s*(#\\d+)[^;]*\\)"), projected);
+    std::ofstream(file, std::ios::binary) << text;
+
+    const auto read = ReadExactFile(file);
+    ASSERT_TRUE(read) << read.error;
+    ASSERT_EQ(read.value.annotations.size(), 1u);
+    EXPECT_NEAR(read.value.annotations[0].tolerance.projected.value_or(0.0), 0.2, 1.0e-9) << text;
+
+    AssemblyDocument out;
+    out.roots.push_back({body, session.GetBodyShape(body).value, {}, false, {}, {}});
+    position.tolerance.projected = 20.0;
+    position.tolerance.largest = 0.5;
+    position.tolerance.signs = {"(F)", "CZ"};
+    position.tolerance.datums = {{{"A", MaterialCondition::Least, {"[z]"}, StepSignValue{"(P)", 15.0}}, {"B", {}}}};
+    out.annotations = {position};
+    const auto taken = mbd::ReadFromFile(out, {body}, session, {});
+    ASSERT_EQ(taken.set.items.size(), 1u);
+    EXPECT_EQ(mbd::Describe(taken.set.items[0], part), "\u00d80.2(M)(F)(P)20 CZ 0.5 MAX | A(L)[z](P)15-B");
+}
+
+/// A target keeps its number and size, and its arrow points at it.
+TEST_F(StepAnnotations, DatumTargetsBecomeNotes) {
+    const mbd::PartFeatures part(session);
+    AssemblyDocument out;
+    out.roots.push_back({body, session.GetBodyShape(body).value, {}, false, {}, {}});
+    const auto target = [&](StepTarget::Kind kind, int number, const Vec3& at, double length, double width) {
+        StepAnnotation one;
+        one.kind = StepAnnotation::Kind::Target;
+        one.target = {kind, "A", number, length, width, at};
+        out.annotations.push_back(std::move(one));
+    };
+    target(StepTarget::Kind::Circle, 1, {60.0, 10.0, 0.0}, 8.0, 0.0);
+    target(StepTarget::Kind::Line, 2, {60.0, 40.0, 0.0}, 12.5, 0.0);
+    target(StepTarget::Kind::Rectangle, 3, {5.0, 40.0, 0.0}, 4.0, 6.0);
+    target(StepTarget::Kind::Point, 4, {5.0, 40.0, 90.0}, 0.0, 0.0); // Not on the part
+    StepAnnotation flat;
+    flat.kind = StepAnnotation::Kind::Tolerance;
+    flat.on = {part.ShapeOf(Flat({0.0, 0.0, 1.0}))};
+    flat.tolerance = {ToleranceKind::Parallelism, false, 0.05, MaterialCondition::None, {{{"A", {}}}}};
+    out.annotations.push_back(flat);
+
+    const auto taken = mbd::ReadFromFile(out, {body}, session, {});
+    EXPECT_EQ(taken.leftOut, 1);
+    ASSERT_EQ(taken.set.items.size(), 4u);
+    const std::vector<std::string> texts{"DATUM TARGET A1, \u00d88", "DATUM TARGET A2, 12.5 LONG", "DATUM TARGET A3, 4 X 6"};
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+        const auto& item = taken.set.items[i];
+        EXPECT_EQ(std::get<mbd::Note>(item.content).text, texts[i]);
+        ASSERT_EQ(item.on.size(), 1u);
+        EXPECT_EQ(item.on[0], Flat({0.0, 0.0, -1.0}));
+        const auto tip = mbd::TipOf(item, part);
+        const auto& at = *out.annotations[i].target.middle;
+        EXPECT_NEAR(std::hypot(tip.x - at.x, tip.y - at.y, tip.z - at.z), 0.0, 1.0e-6);
+    }
+    for (const auto& finding : mbd::Check(taken.set, part)) {
+        EXPECT_EQ(finding.text.find("No face is named"), std::string::npos) << finding.text;
+    }
+}
+
 /// Everything that can be written on a model, there and back.
 TEST_F(StepAnnotations, ADocumentReadsItsOwnFile) {
     using drawing::Characteristic;
@@ -359,6 +503,8 @@ TEST_F(StepAnnotations, ADocumentReadsItsOwnFile) {
     add({bottom, top}, size(SizeKind::Distance, SizeTolerance::Deviation, 0.0, -0.05));
     add({HoleFace()}, Sign(drawing::GeometricTolerance{Characteristic::Position, true, "0.2(M)", {"A", "B"}}));
     add({top}, Sign(drawing::GeometricTolerance{Characteristic::Parallelism, false, "0.05", {"A"}}));
+    add({HoleFace()}, Sign(drawing::GeometricTolerance{Characteristic::Position, true, "0.1(M)(F)", {"A(M)[z]", "B(L)"}}));
+    add({top}, Sign(drawing::GeometricTolerance{Characteristic::SurfaceProfile, false, "0.3 CZ", {"A"}}));
     add({top}, mbd::Note{"Break all edges\n0.5 mm"});
     add({top}, Sign(drawing::SurfaceTexture{drawing::SurfaceProcess::Machined, "Ra 1.6"}));
     {

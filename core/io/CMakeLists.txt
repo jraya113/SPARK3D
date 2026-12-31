@@ -36,6 +36,8 @@ add_library(spark3d_io STATIC
     src/step_callouts.hpp
     src/step_cycles.cpp
     src/step_cycles.hpp
+    src/tolerance_signs.cpp
+    src/tolerance_signs.hpp
     src/mesh_io.cpp
     src/obj_io.cpp
     src/ply_io.cpp

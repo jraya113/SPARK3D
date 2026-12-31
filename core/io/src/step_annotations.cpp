@@ -1,6 +1,7 @@
 #include "step_annotations.hpp"
 
 #include "step_callouts.hpp"
+#include "tolerance_signs.hpp"
 
 #include "spark3d/kernel/occt_shape.hpp"
 
@@ -42,6 +43,7 @@
 #include <cstdio>
 #include <map>
 #include <optional>
+#include <set>
 #include <string_view>
 #include <utility>
 
@@ -355,6 +357,7 @@ void AddTolerance(const StepAnnotation& from, const Labels& on, const std::map<s
         object->SetMaterialRequirementModifier(tolerance.condition == MaterialCondition::Maximum ? XCAFDimTolObjects_GeomToleranceMatReqModif_M
                                                                                                 : XCAFDimTolObjects_GeomToleranceMatReqModif_L);
     }
+    WriteSigns(tolerance, *object);
     SetLook(*object, from);
     const TDF_Label label = tool.AddGeomTolerance();
     tool.SetGeomTolerance(on, label);
@@ -370,6 +373,7 @@ void AddTolerance(const StepAnnotation& from, const Labels& on, const std::map<s
                 used->AddModifier(datum.condition == MaterialCondition::Maximum ? XCAFDimTolObjects_DatumSingleModif_MaximumMaterialRequirement
                                                                                 : XCAFDimTolObjects_DatumSingleModif_LeastMaterialRequirement);
             }
+            WriteSigns(datum, *used);
             tool.SetDatumToGeomTol(AddDatum(used, datums.at(datum.letter), tool), label);
         }
     }
@@ -389,7 +393,7 @@ std::vector<kernel::Shape> ItemsOf(const Labels& labels, const Topology& topolog
     return out;
 }
 
-std::optional<StepAnnotation> ReadSize(const XCAFDimTolObjects_DimensionObject& object, StepAnnotation out) {
+StepAnnotation ReadSize(const XCAFDimTolObjects_DimensionObject& object, StepAnnotation out) {
     const auto type = object.GetType();
     if (type == XCAFDimTolObjects_DimensionType_CommonLabel || type == XCAFDimTolObjects_DimensionType_DimensionPresentation) {
         out.kind = StepAnnotation::Kind::Text;
@@ -402,7 +406,7 @@ std::optional<StepAnnotation> ReadSize(const XCAFDimTolObjects_DimensionObject& 
     } else if (XCAFDimTolObjects_DimensionObject::IsDimensionalLocation(type)) {
         size.kind = StepSize::Kind::Distance; // Such as the one from an outer to an inner side
     } else {
-        return std::nullopt;
+        size.kind = StepSize::Kind::Other;
     }
     out.kind = StepAnnotation::Kind::Size;
     size.value = object.GetValue();
@@ -435,6 +439,9 @@ std::optional<StepAnnotation> ReadSize(const XCAFDimTolObjects_DimensionObject& 
         } else if (!text.empty()) {
             size.notes.push_back(text);
         }
+    }
+    for (auto& sign : SizeSigns(object)) {
+        size.notes.push_back(std::move(sign));
     }
     return out;
 }
@@ -507,6 +514,24 @@ void JoinPictures(std::vector<StepAnnotation>& all, const std::map<std::string, 
     all = std::move(data);
 }
 
+void PlaceTarget(const TopLoc_Location& place, StepTarget& target) {
+    if (target.middle) {
+        target.middle = From(Point(*target.middle).Transformed(place.Transformation()).XYZ());
+    }
+}
+
+/// Adds a text without words, which counts as left out, for each tolerance and datum target of the file
+/// that Open CASCADE did not read or read only in part. A picture that is alone already counts for one.
+void AddMissing(std::vector<StepAnnotation>& all, const std::map<std::string, Callout>& callouts, const InFile& there, int tolerances, int targets) {
+    const auto alone = std::count_if(all.begin(), all.end(), [&](const auto& one) {
+        const auto means = one.kind == StepAnnotation::Kind::Text ? callouts.find(one.text) : callouts.end();
+        return means != callouts.end() && (means->second.kind == Callout::Kind::Tolerance || means->second.kind == Callout::Kind::Unknown);
+    });
+    const int unread = std::max(0, there.tolerances - tolerances) + std::max(0, there.targets - targets);
+    const int missing = std::max(0, unread - static_cast<int>(alone)) + there.partly;
+    all.insert(all.end(), static_cast<std::size_t>(missing), StepAnnotation{});
+}
+
 } // namespace
 
 std::vector<std::string> AddAnnotations(const std::vector<StepAnnotation>& annotations, const std::vector<PartInFile>& parts,
@@ -550,7 +575,7 @@ std::vector<std::string> AddAnnotations(const std::vector<StepAnnotation>& annot
         case StepAnnotation::Kind::Size: {
             const bool twoEnds = annotation.size.kind == StepSize::Kind::Distance || annotation.size.kind == StepSize::Kind::Angle;
             const auto to = LabelsOf(annotation.to, topology, *shapes);
-            if (on.IsEmpty() || twoEnds == to.IsEmpty()) {
+            if (on.IsEmpty() || twoEnds == to.IsEmpty() || annotation.size.kind == StepSize::Kind::Other) {
                 AddText(annotation, on, *tool);
             } else {
                 AddSize(annotation, on, to, *tool, grades);
@@ -569,6 +594,7 @@ std::vector<std::string> AddAnnotations(const std::vector<StepAnnotation>& annot
             }
             break;
         }
+        case StepAnnotation::Kind::Target:
         case StepAnnotation::Kind::Text:
             AddText(annotation, on, *tool);
             break;
@@ -639,15 +665,26 @@ std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts
     Labels labels;
     tool->GetDatumLabels(labels);
     std::map<std::string, std::size_t> datums;
+    std::set<std::pair<std::string, int>> targets;
     for (const auto& label : labels) {
         handle<XCAFDoc_Datum> attribute;
         const auto object = label.FindAttribute(XCAFDoc_Datum::GetID(), attribute) ? attribute->GetObject() : nullptr;
-        if (object.IsNull() || object->GetName().IsNull() || object->IsDatumTarget()) {
+        if (object.IsNull() || object->GetName().IsNull()) {
             continue;
         }
         // Every tolerance has a copy of its datums, and only one of them may have a look.
         TopLoc_Location place;
         auto datum = start(label, place);
+        if (object->IsDatumTarget()) {
+            datum.kind = StepAnnotation::Kind::Target;
+            datum.target = ReadTarget(*object);
+            if (targets.emplace(datum.target.letter, datum.target.number).second) {
+                ReadLook(*object, place, datum);
+                PlaceTarget(place, datum.target);
+                out.push_back(std::move(datum));
+            }
+            continue;
+        }
         datum.kind = StepAnnotation::Kind::Datum;
         datum.text = FromText(object->GetName());
         ReadLook(*object, place, datum);
@@ -668,14 +705,14 @@ std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts
             continue;
         }
         TopLoc_Location place;
-        if (auto size = ReadSize(*object, start(label, place))) {
-            ReadLook(*object, place, *size);
-            out.push_back(std::move(*size));
-        }
+        auto size = ReadSize(*object, start(label, place));
+        ReadLook(*object, place, size);
+        out.push_back(std::move(size));
     }
 
     labels.Clear();
     tool->GetGeomToleranceLabels(labels);
+    int tolerances = 0;
     for (const auto& label : labels) {
         handle<XCAFDoc_GeomTolerance> attribute;
         const auto object = label.FindAttribute(XCAFDoc_GeomTolerance::GetID(), attribute) ? attribute->GetObject() : nullptr;
@@ -696,6 +733,7 @@ std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts
         tolerance.condition = condition == XCAFDimTolObjects_GeomToleranceMatReqModif_M   ? MaterialCondition::Maximum
                               : condition == XCAFDimTolObjects_GeomToleranceMatReqModif_L ? MaterialCondition::Least
                                                                                          : MaterialCondition::None;
+        ReadSigns(*object, tolerance);
         Labels used;
         XCAFDoc_DimTolTool::GetDatumWithObjectOfTolerLabels(label, used);
         std::map<int, std::vector<StepDatum>> inOrder;
@@ -706,11 +744,7 @@ std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts
                 continue;
             }
             StepDatum one{FromText(datum->GetName()), MaterialCondition::None};
-            for (const auto modifier : datum->GetModifiers()) {
-                one.condition = modifier == XCAFDimTolObjects_DatumSingleModif_MaximumMaterialRequirement ? MaterialCondition::Maximum
-                                : modifier == XCAFDimTolObjects_DatumSingleModif_LeastMaterialRequirement ? MaterialCondition::Least
-                                                                                                         : one.condition;
-            }
+            ReadSigns(*datum, one);
             auto& together = inOrder[datum->GetPosition()];
             if (std::none_of(together.begin(), together.end(), [&](const auto& other) { return other.letter == one.letter; })) {
                 together.push_back(std::move(one));
@@ -721,8 +755,11 @@ std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts
         }
         ReadLook(*object, place, annotation);
         out.push_back(std::move(annotation));
+        ++tolerances;
     }
-    JoinPictures(out, ReadCallouts(file));
+    const auto callouts = ReadCallouts(file);
+    JoinPictures(out, callouts);
+    AddMissing(out, callouts, CountInFile(file), tolerances, static_cast<int>(targets.size()));
     return out;
 }
 

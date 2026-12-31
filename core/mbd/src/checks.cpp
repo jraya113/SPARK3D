@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <string_view>
 
 namespace spark3d::mbd {
 
@@ -52,6 +53,12 @@ public:
             const auto* sign = std::get_if<drawing::Sign>(&item.content);
             if (const auto* datum = sign ? std::get_if<drawing::Datum>(sign) : nullptr) {
                 datums_[datum->letter].push_back(&item);
+            }
+            // Written by the import of a STEP file, such as "DATUM TARGET A1".
+            constexpr std::string_view kTarget = "DATUM TARGET ";
+            if (const auto* note = std::get_if<Note>(&item.content); note && note->text.starts_with(kTarget)) {
+                const auto end = note->text.find_first_of("0123456789", kTarget.size());
+                targets_.insert(note->text.substr(kTarget.size(), end == std::string::npos ? end : end - kTarget.size()));
             }
         }
     }
@@ -277,7 +284,11 @@ private:
         std::set<std::string> letters;
         for (const auto& name : tolerance.datums) {
             const auto letter = DatumLetter(name);
-            if (!datums_.contains(letter)) {
+            if (!datums_.contains(letter) && targets_.contains(letter)) {
+                if (!letters.insert(letter).second) {
+                    Add(Level::Error, "Datum " + letter + " is named twice.");
+                }
+            } else if (!datums_.contains(letter)) {
                 Add(Level::Error, "No face is named datum " + letter + ".");
             } else if (!letters.insert(letter).second) {
                 Add(Level::Error, "Datum " + letter + " is named twice.");
@@ -488,6 +499,7 @@ private:
     const PartFeatures& part_;
     const Annotation* item_ = nullptr;
     std::map<std::string, std::vector<const Annotation*>> datums_;
+    std::set<std::string> targets_; // Datums that only their targets name
     std::vector<Finding> found_;
 };
 
@@ -515,7 +527,7 @@ std::optional<double> ToleranceValue(const std::string& text, double unit) {
 }
 
 std::string DatumLetter(const std::string& text) {
-    std::string out = text.substr(0, text.find('('));
+    std::string out = text.substr(0, text.find_first_of("(["));
     std::erase(out, ' ');
     return out;
 }

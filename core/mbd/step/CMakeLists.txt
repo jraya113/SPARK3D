@@ -1,6 +1,8 @@
 # Separate from spark3d_mbd, because it needs the files of spark3d::io.
 add_library(spark3d_mbd_step STATIC
     src/step_annotations.cpp
+    src/tolerance_text.cpp
+    src/tolerance_text.hpp
 )
 add_library(spark3d::mbd_step ALIAS spark3d_mbd_step)
 
