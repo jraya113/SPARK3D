@@ -1,4 +1,5 @@
 #include "spark3d/assembly/contact.hpp"
+#include "spark3d/document/project_properties.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/representations.hpp"
@@ -381,12 +382,12 @@ TEST_F(ComponentTest, TheBillOfMaterialsCountsRepeats) {
     FeatureNode mirror;
     mirror.type = FeatureType::Mirror;
     mirror.targetBodyId = session.ListBodies()[2].id;
-    ASSERT_TRUE(session.AddFeature(mirror).ok);
+    ASSERT_TRUE(session.AddFeature(mirror).ok); // A plate has no hands, so this is one plate more.
     AddBox(session, 1, 1, 1, {0, 500, 0});
 
     const auto density = [](const std::string& material, const auto*) { return material == "Heavy" ? 10000.0 : 1000.0; };
     const auto lines = BillOfMaterials(session, "Heavy", "Plain", density);
-    ASSERT_EQ(lines.size(), 4u);
+    ASSERT_EQ(lines.size(), 3u);
     EXPECT_EQ(lines[0].name, "stack");
     EXPECT_EQ(lines[0].count, 2);
     EXPECT_EQ(lines[0].bodies.size(), 2u);
@@ -395,16 +396,38 @@ TEST_F(ComponentTest, TheBillOfMaterialsCountsRepeats) {
     EXPECT_NEAR(lines[0].volume, 13000, 1e-6);
     EXPECT_NEAR(lines[0].massKg, 0.012 + 0.01, 1e-9); // Two plain plates and a heavy block
     EXPECT_EQ(lines[1].material, "Plain");
+    EXPECT_EQ(lines[1].count, 2);
     EXPECT_FALSE(lines[1].mirrored);
-    EXPECT_TRUE(lines[2].mirrored);
-    EXPECT_EQ(lines[3].material, "Heavy");
+    EXPECT_EQ(lines[2].material, "Heavy");
 
     const auto parts = spark3d::document::PartsOnly(lines);
-    ASSERT_EQ(parts.size(), 4u); // Block of the stack, plate, its opposite hand, small box
+    ASSERT_EQ(parts.size(), 3u); // Block of the stack, plate, small box
     EXPECT_NEAR(parts[0].volume, 1000, 1e-6);
     EXPECT_EQ(parts[1].name, "plate");
-    EXPECT_EQ(parts[1].count, 5);
+    EXPECT_EQ(parts[1].count, 6);
     EXPECT_NEAR(spark3d::document::TotalMassKg(parts), spark3d::document::TotalMassKg(lines), 1e-12);
+}
+
+TEST_F(ComponentTest, AnOppositeHandHasItsOwnPartNumber) {
+    DocumentSession bracket;
+    AddBox(bracket, 30, 20, 10);
+    AddBox(bracket, 5, 5, 5, {0, 0, 10}); // In a corner, so the mirror image is another part.
+    const auto path = folder / "bracket.spark3d";
+    spark3d::document::ProjectProperties properties;
+    properties.partNumber = "B-7";
+    ASSERT_TRUE(StoreProjectProperties(bracket, properties).ok);
+    ASSERT_TRUE(spark3d::document::SaveDocument(bracket.ExportState(), path).ok);
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Component(path)).ok);
+    FeatureNode mirror;
+    mirror.type = FeatureType::Mirror;
+    mirror.targetBodyId = session.ListBodies()[0].id;
+    ASSERT_TRUE(session.AddFeature(mirror).ok);
+    const auto lines = spark3d::document::BillOfMaterials(session, "", "Plain", [](const std::string&, const auto*) { return 1000.0; });
+    ASSERT_EQ(lines.size(), 2U);
+    EXPECT_EQ(lines[0].partNumber, "B-7");
+    EXPECT_TRUE(lines[1].mirrored);
+    EXPECT_EQ(lines[1].partNumber, "B-7-MIR");
 }
 
 TEST_F(ComponentTest, TheBillOfMaterialsFollowsItsSettings) {

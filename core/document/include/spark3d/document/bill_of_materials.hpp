@@ -30,6 +30,9 @@ struct BomLine {
     bool isFastener = false;     // A bolt, washer or nut that was made in the document
 };
 
+/// Ends the part number of an opposite hand, so that nobody makes or orders the wrong one.
+inline constexpr char kOppositeHand[] = "-MIR";
+
 /// Two lines that belong together.
 [[nodiscard]] bool IsSamePart(const BomLine& a, const BomLine& b);
 

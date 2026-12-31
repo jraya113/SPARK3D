@@ -291,7 +291,8 @@ QString PartNumberOf(const document::BomLine& line) {
         return QString::fromStdString(line.partNumber);
     }
     const bool hasOwnName = !line.file.empty() || line.isFastener; // Such as Hex bolt M16 x 55, which is all one needs to order it
-    return QString::fromStdString(hasOwnName ? line.name : PartNumberOfBody(line.bodies.front()));
+    const std::string number = hasOwnName ? line.name : PartNumberOfBody(line.bodies.front());
+    return QString::fromStdString(line.mirrored ? number + document::kOppositeHand : number);
 }
 
 QString PartNameOf(const document::BomLine& line) {

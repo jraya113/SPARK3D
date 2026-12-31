@@ -3,7 +3,10 @@
 
 #include "bom_dialog.hpp"
 #include "material_catalog.hpp"
+#include "picked_file.hpp"
 #include "spark3d/ui/sheets/drawn_document.hpp"
+
+#include <QFileInfo>
 
 #include <string>
 #include <vector>
@@ -38,7 +41,8 @@ void DesktopWorkspace::OnShowBom() {
                       .refuse = [this](const QString& reason) { Refuse(reason); },
                       .tell = [this](const QString& text) { emit StatusMessage(text); },
                       .unit = Unit(),
-                      .documentName = documentName_},
+                      .documentName = documentName_,
+                      .folder = documentPath_.isEmpty() || IsFileAddress(documentPath_) ? QString() : QFileInfo(documentPath_).path()},
                      this);
     dialog.exec();
 }

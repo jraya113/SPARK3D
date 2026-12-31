@@ -32,6 +32,7 @@ struct BomPart {
 inline constexpr char kPartNumberCell[] = "#partNumber";
 inline constexpr char kDescriptionCell[] = "#description";
 inline constexpr char kRevisionCell[] = "#revision";
+inline constexpr char kMassCell[] = "#mass"; // Of one piece, see MassKgIn. For what the solid does not weigh, such as a battery
 
 struct BomSettings {
     std::vector<std::string> columns;            // That the user added
