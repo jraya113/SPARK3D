@@ -39,6 +39,7 @@ SHARED_EMAILS = re.compile(
 DEBUG_FILES = re.compile(r"\.(?:pdb|ilk|debug)$|\.dSYM(?:/|$)", re.I)
 ARCHIVES = (".zip", ".apk", ".aab", ".ipa", ".jar")
 TAR_ARCHIVES = (".tar", ".tar.gz", ".tgz", ".tar.xz")
+PROGRAMS = {"SPARK3D.exe", "SparkVault.exe"}  # An installer without one of them was not opened right.
 
 
 def private_words():
@@ -161,8 +162,8 @@ def check_setup(path, words):
     with tempfile.TemporaryDirectory() as folder:
         subprocess.run(["7z", "x", "-y", f"-o{folder}", str(path)], check=True, stdout=subprocess.DEVNULL)
         files = [p for p in sorted(Path(folder).rglob("*")) if p.is_file()]
-        if not any(p.name == "SPARK3D.exe" for p in files):
-            raise SystemExit(f"{path} has no SPARK3D.exe inside")
+        if not any(p.name in PROGRAMS for p in files):
+            raise SystemExit(f"{path} has none of the programs inside: {', '.join(sorted(PROGRAMS))}")
         for file in files:
             yield from check_member(f"{path.name}/{file.relative_to(folder).as_posix()}", file.read_bytes(), words)
 
