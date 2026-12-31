@@ -5,7 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Check for Updates**: SPARK3D looks once a day whether there is a new version, shows what is new, and downloads it. On Windows it installs the new version and opens your documents again, and on Linux it hands the package to the system. A download that is damaged or was changed is refused. You choose between stable and review versions, or turn it off. It sends nothing about you or your computer.
+- **Check for Updates**: SPARK3D looks once a day whether there is a new version, shows what is new, and opens its download page. You choose between stable and review versions, or turn it off. It sends nothing about you or your computer.
 - **Add-ons that come with SPARK3D**: Switch them on in the Add-On Manager. They make cabinets and whole kitchens, Gridfinity bins and baseplates, building bricks and models of them, guards, openings and wheels for fans, and base, end and fin plates for steel frames. In an assembly, every piece becomes a part of its own.
 - **New Add-On and Reload**: The Add-On Manager writes a small add-on that you can change to what you need, and reads it again after each change.
 - **Send to 3D Printing on Linux**: It also finds PrusaSlicer, OrcaSlicer, Bambu Studio and Cura when they come from Flatpak.

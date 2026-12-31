@@ -8076,14 +8076,10 @@ A report helps to find the fault that made SPARK3D stop. SPARK3D keeps the last 
 
 #### Check for Updates {#help.updates updatesAction icon=check-updates}
 
-Looks on GitHub for a newer version, shows what is new in it, and installs it. You find it in the **File** menu and in the search for commands.
+Looks on GitHub for a newer version and shows what is new in it. You find it in the **File** menu and in the search for commands.
 
-1. Click **Download**. You can go on working meanwhile. SPARK3D checks the signature and the checksum, and refuses a download that is damaged or was changed.
-2. On Windows, click **Install and Restart**. SPARK3D asks about unsaved changes, closes, and comes back as the new version with the same documents. On Linux with a package that you installed, click **Install**, type your password, and start SPARK3D again.
-
-- When you use the `.AppImage` file, the new one is stored beside it. Close SPARK3D, start the new file, and delete the old one. The entry in the menu follows by itself.
-- When you use SPARK3D from a folder that you unpacked, it downloads the new folder for you, and you unpack that one.
-- When a version has no signature, **Open Download Page** shows it on GitHub, and you install it yourself.
+- **Open Download Page** shows the new version on GitHub. Download the file for your system there, close SPARK3D, and install it over the old version.
+- When you use SPARK3D from a folder that you unpacked, or as an `.AppImage` file, use the new one in place of the old one.
 - **Skip This Version** hides it until the next one comes.
 - Once a day, SPARK3D looks by itself after it has started, and a button at the bottom of the window says when there is something new. It sends nothing about you, your computer or your version. GitHub only sees that a computer with your network address asks for the list. You can turn this off in the [Application Options](#optionsButton), on the page **General**.
 - **Stable versions** is the usual choice there. **Review versions too** also offers versions that are still being tried out.
