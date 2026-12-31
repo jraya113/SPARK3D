@@ -89,6 +89,83 @@ The record `machining` has the setups of the CAM tab. It changes no shape, and a
 
 Feeds are in millimeters per minute, spindle speeds in turns per minute, and `pierceTime` in seconds. The programs themselves are not in the file, because they are made again from the setups.
 
+## Annotations
+
+The record `annotations` has what is written on the model: sizes, geometric tolerances, datums, surface textures, welds and notes. It changes no shape, and a program that does not know it can keep it as it is. `version` is 1, and `nextId` is the number of the next annotation.
+
+- `items` has an `id` for each annotation. `on` names the faces and edges that it is about, as `{"body": ..., "face": ...}` or `{"body": ..., "edge": ...}`, with the names from [the finished bodies](#the-finished-bodies). A distance or an angle can have two, and a note can have none. A name that no longer exists stays, and SPARK3D shows that the face or edge is gone.
+- `right` and `up` are the directions of the plane that the text lies in, `tip` is the point where the arrow was put, and `offset` leads from there to the text. `hidden` is true when the annotation is not shown.
+- An item has one of `size`, `sign` and `note`. A `note` is a text.
+- `size` has `kind` (`distance`, `diameter`, `radius`, `angle`) and `tolerance` (`general`, `symmetric`, `deviation`, `limits`, `fit`, `exact`, `reference`). The size itself is not in the file, because the model has it. `upper` and `lower` are added to it, and a symmetric tolerance uses only `upper`. `fit` is a class such as `H7`, and counts only for the tolerance `fit`. `decimals`, `prefix` and `suffix` are about the text.
+- A `sign` has a `kind`:
+  - `datum` has its `letter`.
+  - `tolerance` has the `characteristic` (`straightness`, `flatness`, `roundness`, `cylindricity`, `lineProfile`, `surfaceProfile`, `angularity`, `perpendicularity`, `parallelism`, `position`, `concentricity`, `symmetry`, `runout`, `totalRunout`), `diameter` for a round zone, the `value`, and up to three `datums`, the most important one first. `more` has further rows of the same frame, and `reach` is `allAround` or `allOver`.
+  - `surface` has a `process` (`any`, `machined`, `notMachined`) and a `value` such as `Ra 1.6`.
+  - `weld` has the sides `arrow` and `other`, each with `weld` for its form, `size`, `length`, `angle`, `root`, `contour` and `finish`, and for both sides `tail`, `allAround`, `onSite`, `staggered` and `standard`.
+- `standard` is `asme` or `iso`; without it, `iso`. `general` is the general tolerance of the part: `none`, `fine`, `medium`, `coarse` or `veryCoarse` of ISO 2768, `weldedA` to `weldedD` of ISO 13920, or `decimals`, which takes the tolerance from the number of decimals as `byDecimals` says. `textHeight` is in millimeters of the model, and `shown` is false when the 3D view shows no annotations.
+
+The `value` of a tolerance and its `datums` are texts, as they stand in the frame, in the unit of the document. Letters in a circle are written in parentheses: `0.2(M)` holds at maximum material, and `(L)`, `(F)`, `(T)`, `(ST)` and others work the same way. `0.2(M)(P)20` has a zone that stands out of the part by 20, and `0.2(M) 0.5 MAX` never grows beyond 0.5. A datum can have such signs too, and others in brackets, such as `A(M)[z]`. Two letters with `-` between them are one common datum. Datum targets of a STEP file are notes, such as `DATUM TARGET A1, Ø10`.
+
+```json
+{"version": 1, "nextId": 3, "textHeight": 3.5, "general": "medium", "standard": "iso", "shown": true, "items": [
+  {"id": 1, "on": [{"body": "body-1", "face": "face-6"}], "right": [1, 0, 0], "up": [0, 0, 1], "tip": [40, 0, 0], "offset": [0, -10, 8], "hidden": false,
+   "sign": {"kind": "datum", "letter": "A"}},
+  {"id": 2, "on": [{"body": "body-1", "face": "face-9"}], "right": [1, 0, 0], "up": [0, 0, 1], "tip": [20, 15, 12], "offset": [12, 0, 14], "hidden": false,
+   "sign": {"kind": "tolerance", "characteristic": "position", "diameter": true, "value": "0.2(M)", "datums": ["A"]}}]}
+```
+
+The record `stackUps` has the distances whose tolerances are added up. Each of its `items` has a `name`, the places `from` and `to`, named like those in `on`, the `spread` of the sizes (`normal`, `triangle`, `even`), and the `capability` of the production. `lowest` and `highest` are what the distance must keep to, and `tried` has tolerances that were only tried out.
+
+## Studies
+
+The property `simulation` has the studies of the Simulate tab. They change no shape and do not count for the revision. The results are not in the file, because they are calculated again from the study, and a program needs no solver to read this. `version` is 1, `active` is the `id` of the study that is shown, and `nextId` is the next free number for a study, support, load, contact or local size.
+
+Each of the `studies` has:
+
+- `name`, `kind` (`stress`, `vibration`, `buckling`, `heat`, `heatStress`, `flow`, `warping`, `impact`, `cooling`) and the `body` that it is about.
+- `material` with the values that the study uses, so that it does not change with the library: `young`, `yield` in MPa, `poisson`, `density` in kg/m³, `conductivity` in W/(m K) and `expansion` in 1/K. `breaks` has the tensile strength in MPa and the stretch at which it breaks, and `across` the conductivity through the thickness of a plate. A value of 0 is not known.
+- `supports` with their `kind` (`fixed`, `frictionless`, `pin`, `displacement`) and `faces`. `holds` says whether a pin holds the part around it, along it, and against turning. `move` is the displacement along x, y and z, and an axis with `null` is free.
+- `loads` with their `kind`, `faces` and `magnitude`. `along` is `face` for a load against the face or around its axis, or `vector` for one along `direction`, which can have any length.
+- `elementSize` for the mesh, where 0 lets SPARK3D choose, and `localSizes` with a finer `size` on some `faces`. The mesh is not in the file.
+- `modes`, the number of shapes to find in a vibration or buckling study, and `freeTemperature`, at which the part has no stress.
+
+A face of the main body has its own name in `faces`. One of another body has the name of the body and `#` before it, such as `body-2#face-4`.
+
+The unit of a `magnitude` depends on the `kind` of the load:
+
+| Kind | Unit |
+| --- | --- |
+| `force`, `bearing` | N in total |
+| `pressure` | MPa |
+| `moment` | N m in total |
+| `gravity` | m/s² |
+| `spin` | turns per minute |
+| `warming` | K |
+| `temperature` | °C |
+| `heatFlow`, `heatSource`, `heatSpot` | W in total |
+| `convection` | W/(m² K), to surroundings at `ambient` in °C |
+| `wind`, `flowSpeed`, `speed` | m/s |
+| `flowVolume` | liters per minute in total |
+| `flowPressure` | kPa |
+| `fan` | m³/h |
+
+These keys are only there when a study needs them:
+
+- `others` has further bodies with a `material` of their own, and `contacts` says how two `bodies` act on each other (`glued`, `sliding`, `touching`, `none`), with `friction`. `contact` and `friction` of the study count where `contacts` has nothing. Parts that are not further apart than `contactGap` count as touching.
+- `at` and `diameter` of a heat spot or fan, `body` of a load on one part, and `hitsFloor` with `friction` for a fall on the floor.
+- `leftOutHoles` is the size up to which holes are filled before the study is solved.
+- `largeMovement` and `yields` in a stress study, and `impactMs`, the time to follow an impact in milliseconds.
+- `fluid` with `name`, `density` and `viscosity` in mPa s, `rocket` with the nose cone of a rocket, and `air` in a cooling study with `celsius`, `up`, `emissivity` and the `limit` for hot parts.
+- `printing` for a 3D printed part: `up`, `layerStiffness`, `layerStrength` and `layerShear` compared with the solid material, `infill`, `pattern`, `infillAngle`, `wall`, `topAndBottom`, `heat`, and `denser` for regions with more infill.
+
+```json
+{"version": 1, "active": 1, "nextId": 4, "studies": [
+  {"id": 1, "name": "Bracket", "kind": "stress", "body": "body-1", "elementSize": 0, "localSizes": [], "modes": 6, "freeTemperature": 20,
+   "material": {"name": "Steel", "young": 210000, "poisson": 0.3, "density": 7850, "yield": 235, "conductivity": 50, "expansion": 1.2e-05},
+   "supports": [{"id": 2, "name": "Fixed 1", "kind": "fixed", "faces": ["face-1"]}],
+   "loads": [{"id": 3, "name": "Force 1", "kind": "force", "faces": ["face-6"], "magnitude": 100, "along": "vector", "direction": [0, 0, -1], "ambient": 20}]}]}
+```
+
 ## Links to other files
 
 `component` can name a file that also belongs to other assemblies. `componentContent` then stands for what that part was like when the assembly took it over: a SHA-256 checksum of its content, which does not change when the part is only saved again, looked at in another way or released.

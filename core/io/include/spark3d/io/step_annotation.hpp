@@ -37,7 +37,8 @@ struct StepSize {
                       SphereDiameter,
                       Radius,
                       SphereRadius,
-                      Angle }; // Between `on` and `to`, in degrees
+                      Angle,   // Between `on` and `to`, in degrees
+                      Other }; // Something that SPARK3D has no size for
     Kind kind = Kind::Distance;
     double value = 0.0;
     std::optional<double> upper; // Added to the value. A size has both or neither
@@ -50,9 +51,17 @@ struct StepSize {
     std::vector<std::string> notes; // Such as "4x"
 };
 
+/// A sign with a number, such as "(P)" for a zone that stands out of the part.
+struct StepSignValue {
+    std::string sign;
+    double value = 0.0;
+};
+
 struct StepDatum {
     std::string letter;
     MaterialCondition condition = MaterialCondition::None;
+    std::vector<std::string> signs{}; // Of `DatumSigns`
+    std::optional<StepSignValue> measured{};
 };
 
 struct StepTolerance {
@@ -62,7 +71,34 @@ struct StepTolerance {
     MaterialCondition condition = MaterialCondition::None;
     /// The most important one first. Several datums in one place form a common datum.
     std::vector<std::vector<StepDatum>> datums;
+    bool sphere = false;                // The zone is a ball
+    std::vector<std::string> signs{};   // Of `ToleranceSigns`
+    std::optional<double> projected{};  // How far the zone stands out of the part
+    std::optional<double> largest{};    // What the tolerance may grow to with (M) or (L)
+    std::optional<double> runoutAngle{}; // In degrees
+    bool allAround = false;
+    bool allOver = false;
 };
+
+/// A place where a fixture touches a datum, such as A1.
+struct StepTarget {
+    enum class Kind { Point,
+                      Line,
+                      Rectangle,
+                      Circle,
+                      Area };
+    Kind kind = Kind::Point;
+    std::string letter;
+    int number = 0;
+    double length = 0.0; // The diameter of a circle
+    double width = 0.0;
+    std::optional<kernel::Vec3> middle{};
+};
+
+/// The signs that can follow a tolerance or a datum, such as "(F)" and "CZ", beside (M), (L) and those
+/// with a number, which are only read.
+[[nodiscard]] std::vector<std::string> ToleranceSigns();
+[[nodiscard]] std::vector<std::string> DatumSigns();
 
 /// How the text of a note starts, to tell its words from the name of a picture.
 inline constexpr std::string_view kNoteText = "Note: ";
@@ -73,6 +109,7 @@ struct StepAnnotation {
     enum class Kind { Size,
                       Tolerance,
                       Datum,
+                      Target,   // Only for reading
                       Text };
     Kind kind = Kind::Text;
     std::string text;               // What it says, on one line. The letter of a datum
@@ -80,6 +117,7 @@ struct StepAnnotation {
     std::vector<kernel::Shape> to;  // The other end of a distance or an angle
     StepSize size;
     StepTolerance tolerance;
+    StepTarget target;
 
     // How it looks. A file from another program may leave out the plane.
     bool hasPlane = false;
