@@ -140,6 +140,7 @@ Item {
         TextField {
             id: searchField
             visible: panel.listsMaterials
+            onVisibleChanged: if (!visible) focus = false // Or the next tap would open the keyboard for it again.
             x: 12
             anchors.top: scroll.bottom
             anchors.topMargin: 4

@@ -5535,7 +5535,7 @@ Adds a level at a height. Parts stand on their level.
 
 - Clicks land on the level that the panel names. They snap to ends, corners, crossings and middles of what is there, and to lines straight on, at 45 degrees, or in line with another end. Other places are rounded, the finer the closer you zoom in.
 - **Next length** gives the next line an exact length. The click only says the direction.
-- Backspace takes back the last click. Esc ends a line, and pressed again it closes the panel.
+- Backspace takes back the last click. Esc ends a line, and pressed again it closes the panel. On a tablet, two quick taps end a line.
 
 To change a part, select it and drag it. The marked ends of a wall, a beam, a duct or a pipe can be dragged too. Walls that were joined stay joined. A door or a window goes along its wall.
 

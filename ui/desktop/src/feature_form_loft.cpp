@@ -116,7 +116,7 @@ QString FeatureForm::LoftPoints::Tr(const char* text) const {
 }
 
 viewport::ViewportWidget* FeatureForm::LoftPoints::View() const {
-    return form_.OnDesktop() ? form_.workspace_.viewport_ : nullptr;
+    return form_.workspace_.viewport_;
 }
 
 double FeatureForm::LoftPoints::PlaceIn(const std::map<std::string, double>& set, const Outline& outline) const {
@@ -315,7 +315,7 @@ void FeatureForm::LoftPoints::Click(double x, double y) {
     const auto camera = view->CaptureCameraState();
     const Outline* hit = nullptr;
     double place = 0.0;
-    double least = kReachOfClick;
+    double least = kReachOfClick * form_.workspace_.PointerReach();
     for (const auto& outline : outlines_) {
         for (const auto& point : outline.points) {
             const auto at = outline.isPoint ? std::nullopt : viewport::ProjectToScreen(camera, view->width(), view->height(), point.at);

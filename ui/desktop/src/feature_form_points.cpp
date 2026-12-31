@@ -45,7 +45,7 @@ public:
 
 private:
     [[nodiscard]] QString Tr(const char* text) const { return DesktopWorkspace::tr(text); }
-    [[nodiscard]] viewport::ViewportWidget* View() const { return form_.OnDesktop() ? form_.workspace_.viewport_ : nullptr; }
+    [[nodiscard]] viewport::ViewportWidget* View() const { return form_.workspace_.viewport_; }
     [[nodiscard]] kernel::PointNet Net() const;
     [[nodiscard]] bool ByAxes() const { return way_->currentIndex() == 1; }
     [[nodiscard]] Vec3 PlaceOf(int index) const { return Along(net_.points[Index(index)].at, offsets_[Index(index)], 1.0); }
@@ -323,7 +323,8 @@ void FeatureForm::PointNetEditing::Click(double x, double y) {
     const auto* view = View();
     const auto camera = view->CaptureCameraState();
     std::optional<int> hit;
-    double least = kNearPoint;
+    const double reach = kNearPoint * form_.workspace_.PointerReach();
+    double least = reach;
     double nearest = 0.0; // Of points that lie behind each other, the front one
     for (int i = 0; i < static_cast<int>(net_.points.size()); ++i) {
         const Vec3 place = PlaceOf(i);
@@ -333,7 +334,7 @@ void FeatureForm::PointNetEditing::Click(double x, double y) {
         }
         const double distance = std::hypot(at->x - x, at->y - y);
         const double depth = std::hypot(place.x - camera.position[0], place.y - camera.position[1], place.z - camera.position[2]);
-        if (distance < least - 2.0 || (distance < least + 2.0 && distance < kNearPoint && hit && depth < nearest)) {
+        if (distance < least - 2.0 || (distance < least + 2.0 && distance < reach && hit && depth < nearest)) {
             least = distance;
             nearest = depth;
             hit = i;

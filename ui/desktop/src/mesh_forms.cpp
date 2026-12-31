@@ -94,7 +94,7 @@ public:
     [[nodiscard]] std::size_t Count() const { return places_.size(); }
 
 private:
-    [[nodiscard]] viewport::ViewportWidget* View() const { return form_.OnDesktop() ? form_.workspace_.viewport_ : nullptr; }
+    [[nodiscard]] viewport::ViewportWidget* View() const { return form_.workspace_.viewport_; }
 
     void Click(double x, double y) {
         const auto at = View()->SurfacePoint(x, y);

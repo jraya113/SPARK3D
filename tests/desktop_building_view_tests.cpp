@@ -114,6 +114,21 @@ protected:
     spark3d::viewport::ColoredParts shown;
 };
 
+TEST_F(BuildingViewTest, AnEmptyBuildingShowsRoomForAHouse) {
+    auto camera = view->CaptureCameraState();
+    camera.position = {180, -180, 140}; // Of a small part
+    camera.focalPoint = {0, 0, 0};
+    camera.viewUp = {0, 0, 1};
+    camera.parallelScale = 100;
+    view->RestoreCameraState(camera);
+    Answer(QMessageBox::Yes);
+    ClickAndAccept(QStringLiteral("newBuildingButton"), {{"start", 0}, {"levels", 2}});
+    const auto now = view->CaptureCameraState();
+    EXPECT_GT(now.parallelScale, 5000.0);
+    EXPECT_GT(std::hypot(now.position[0], now.position[1], now.position[2]), 20000.0);
+    EXPECT_NEAR(now.position[0] / now.position[2], 180.0 / 140.0, 1e-3) << "from the same side";
+}
+
 TEST_F(BuildingViewTest, AHouseIsDrawnByClicks) {
     const auto before = session.Record(spark3d::bim::kBuildingRecord);
     DrawRoom();

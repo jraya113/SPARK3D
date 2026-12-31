@@ -321,6 +321,15 @@ QString BuildingClicks::Hint(const std::optional<bim::SnapPoint>& pointed) const
         const double angle = std::atan2(pointed->at.y - from.y, pointed->at.x - from.x) * 180.0 / std::numbers::pi;
         return BuildingForms::Tr("Length %1, angle %2°").arg(viewport::LengthText(Away(from, pointed->at) * kMm, unit_, 0)).arg(angle < -0.05 ? angle + 360.0 : std::abs(angle), 0, 'f', 1);
     }
+    if (byTouch_) {
+        switch (kind_) {
+        case Kind::Chains: return BuildingForms::Tr("Tap from corner to corner. Two quick taps, or a tap on the last corner, end the line.");
+        case Kind::Pairs: return BuildingForms::Tr("Tap the start and the end.");
+        case Kind::Points: return BuildingForms::Tr("Tap each place.");
+        case Kind::Outlines: return BuildingForms::Tr("Tap the corners, and then the first one again. Two opposite corners make a rectangle. An outline inside another one is a hole.");
+        case Kind::Walls: return BuildingForms::Tr("Tap each place in a wall.");
+        }
+    }
     switch (kind_) {
     case Kind::Chains: return BuildingForms::Tr("Click from corner to corner. Esc or a click on the last corner ends the line, and Backspace takes back a corner.");
     case Kind::Pairs: return BuildingForms::Tr("Click the start and the end. Backspace takes back a click.");
