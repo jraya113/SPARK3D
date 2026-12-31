@@ -334,8 +334,12 @@ TEST(FreeformTest, AFormCanBeDrilledAndRounded) {
     shell.targetBodyId = "body_1";
     shell.targetFaceIds = top;
     shell.parameters = {{"thickness", -2}};
-    const auto sharp = session.AddFeature(shell);
-    EXPECT_FALSE(sharp.ok) << "it has a sharp edge at the other end, and must not stay solid without a word";
+    // The other end has a sharp edge, so this only works once the pieces of the ends are merged.
+    const auto cup = session.AddFeature(shell);
+    ASSERT_TRUE(cup.ok) << cup.error;
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, whole - 28.0 * std::numbers::pi * 18.0 * 18.0, 0.01 * whole);
+    EXPECT_TRUE(session.ValidateAll());
+    ASSERT_TRUE(session.Undo().ok);
 
     document::FeatureNode fillet;
     fillet.type = document::FeatureType::Fillet;
