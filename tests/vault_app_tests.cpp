@@ -5,7 +5,10 @@
 #include "spark3d/services/pdm/vault.hpp"
 #include "spark3d/services/pdm/vault_server.hpp"
 #include "spark3d/ui/desktop/open_handover.hpp"
+#include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/manual.hpp"
+#include "spark3d/ui/help/manual_window.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
 #include "vault_window.hpp"
 
 #include <gtest/gtest.h>
@@ -20,7 +23,9 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSettings>
+#include <QSplitter>
 #include <QStatusBar>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -33,6 +38,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -223,6 +229,112 @@ TEST_F(VaultAppTest, EveryButtonIsDescribed) {
     }
     EXPECT_GT(buttons, 30);
     EXPECT_NE(spark3d::ui::help::Manual::Instance().Find(QStringLiteral("spark-vault-app")), nullptr);
+}
+
+QString TextOf(const QString& path) {
+    QFile file(path);
+    EXPECT_TRUE(file.open(QIODevice::ReadOnly | QIODevice::Text)) << path.toStdString();
+    return QString::fromUtf8(file.readAll());
+}
+
+TEST_F(VaultAppTest, HasAManualOfItsOwn) {
+    const auto& manual = spark3d::ui::help::Manual::Instance();
+    ASSERT_GT(manual.Topics().size(), 60);
+    EXPECT_EQ(manual.Topics().front().title, QStringLiteral("Spark Vault user manual"));
+    std::set<QString> ids;
+    for (const auto& topic : manual.Topics()) {
+        for (const auto& id : topic.ids) {
+            EXPECT_TRUE(ids.insert(id).second) << id.toStdString() << " is used twice";
+        }
+        if (topic.level == 4) {
+            EXPECT_LE(topic.summary.size(), 160) << topic.title.toStdString();
+            EXPECT_FALSE(spark3d::ui::icons::FindIcon(topic.icon).isEmpty()) << topic.title.toStdString();
+        }
+    }
+    const QString text = manual.Markdown();
+    EXPECT_FALSE(text.contains(QRegularExpression(QStringLiteral("\\{(app|either|include|key)"))));
+    EXPECT_TRUE(text.contains(QStringLiteral("Spark Vault signs in to Google Drive itself.")));
+    EXPECT_EQ(manual.Find(QStringLiteral("extrudeButton")), nullptr); // It is not the manual of SPARK3D.
+    // Every link that was written for it leads somewhere. Those in the chapters from the other manual can become words.
+    static const QRegularExpression kLink(QStringLiteral("\\]\\(([^)]+)\\)"));
+    for (const auto& page : {text, TextOf(QStringLiteral(":/spark3d/ui/help/vault_manual.md"))}) {
+        for (auto it = kLink.globalMatch(page); it.hasNext();) {
+            const QString target = it.next().captured(1);
+            if (target.startsWith(QLatin1Char('#'))) {
+                EXPECT_NE(manual.Find(target.sliced(1)), nullptr) << target.toStdString();
+            } else if (!target.startsWith(QStringLiteral("https://"))) {
+                EXPECT_TRUE(QFile::exists(QStringLiteral(":/spark3d/ui/help/") + target)) << target.toStdString();
+            }
+        }
+    }
+    // No command of the vault is missing, except those for an open document.
+    static const QRegularExpression kCommand(QStringLiteral("^#### .*\\{#(pdm\\w+Button)\\b"), QRegularExpression::MultilineOption);
+    int commands = 0;
+    for (auto it = kCommand.globalMatch(TextOf(QStringLiteral(":/spark3d/ui/help/manual.md"))); it.hasNext(); ++commands) {
+        const QString id = it.next().captured(1);
+        if (id != QLatin1String("pdmAddDocumentButton") && id != QLatin1String("pdmPlaceButton") && id != QLatin1String("pdmShareViewButton")) {
+            EXPECT_NE(manual.Find(id), nullptr) << id.toStdString() << " is missing in vault_manual.md";
+        }
+    }
+    EXPECT_GT(commands, 30);
+}
+
+TEST_F(VaultAppTest, OpensItsManualAndAbout) {
+    const auto shown = [](const char* name) -> QWidget* {
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            if (widget->isVisible() && widget->objectName() == QLatin1String(name)) {
+                return widget;
+            }
+        }
+        return nullptr;
+    };
+    const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES");
+    Button("vaultManualButton")->click();
+    auto* manual = qobject_cast<spark3d::ui::help::ManualWindow*>(shown("manualWindow"));
+    ASSERT_NE(manual, nullptr);
+    EXPECT_EQ(manual->windowTitle(), QStringLiteral("Spark Vault User Manual"));
+    EXPECT_EQ(manual->CurrentTopic(), QStringLiteral("start"));
+    QTest::qWait(100);
+    if (!pictures.isEmpty()) {
+        manual->grab().save(pictures + QStringLiteral("/vault-manual.png"));
+    }
+    auto* split = manual->findChild<QSplitter*>(QStringLiteral("manualSplit"));
+    EXPECT_EQ(split->orientation(), Qt::Horizontal);
+    manual->resize(400, 800); // A phone
+    QTest::qWait(100);
+    EXPECT_EQ(split->orientation(), Qt::Vertical);
+    if (!pictures.isEmpty()) {
+        manual->grab().save(pictures + QStringLiteral("/vault-manual-phone.png"));
+    }
+    manual->close();
+
+    Button("vaultAboutButton")->click();
+    auto* about = shown("aboutWindow");
+    ASSERT_NE(about, nullptr);
+    EXPECT_EQ(about->windowTitle(), QStringLiteral("About Spark Vault"));
+    const QString text = about->findChild<QTextBrowser*>(QStringLiteral("aboutText"))->toPlainText();
+    for (const auto* there : {"Open source software in Spark Vault", "Open CASCADE Technology", "Qt 6", "SQLite", "OpenSSL", "VTK", "FreeType"}) {
+        EXPECT_TRUE(text.contains(QLatin1String(there))) << there;
+    }
+    for (const auto* absent : {"whisper.cpp", "OpenFOAM", "JSBSim-Team", "GoogleTest", "Peregrine", "In Spark Vault\n"}) {
+        EXPECT_FALSE(text.contains(QLatin1String(absent))) << absent;
+    }
+    if (!pictures.isEmpty()) {
+        about->grab().save(pictures + QStringLiteral("/vault-about.png"));
+    }
+    about->close();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+/// Each name that THIRD_PARTY_NOTICES.md lists for Spark Vault is in one of its tables.
+TEST_F(VaultAppTest, NamesOnlySoftwareThatIsListed) {
+    ASSERT_FALSE(spark3d::ui::help::AboutMarkdown().isEmpty()); // Loads the texts
+    const QString notices = TextOf(QStringLiteral(":/spark3d/about/THIRD_PARTY_NOTICES.md"));
+    const auto names = notices.section(QLatin1Char('\n'), -1, -1, QString::SectionSkipEmpty).split(QLatin1Char(';'));
+    EXPECT_GT(names.size(), 20);
+    for (const auto& name : names) {
+        EXPECT_TRUE(notices.contains(QStringLiteral("\n| ") + name.trimmed())) << name.toStdString();
+    }
 }
 
 TEST_F(VaultAppTest, OpensFilesInBothPrograms) {

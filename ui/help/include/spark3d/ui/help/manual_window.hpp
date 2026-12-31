@@ -4,6 +4,7 @@
 #include <QWidget>
 
 class QLineEdit;
+class QSplitter;
 class QTextBrowser;
 class QTreeWidget;
 
@@ -24,6 +25,9 @@ public:
     /// Takes the colors of the current desktop theme.
     void UpdateColors();
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
 private:
     void FillContents();
     void FillText();
@@ -33,6 +37,7 @@ private:
     void OpenRecording(const QString& number);
 
     QLineEdit* search_ = nullptr;
+    QSplitter* split_ = nullptr;
     QTreeWidget* contents_ = nullptr;
     QTextBrowser* text_ = nullptr;
     QString current_;

@@ -144,3 +144,9 @@ Creative Commons allows using CC-BY-SA-4.0 material under GPL-3.0.
 ## Corresponding source
 
 The exact versions are pinned in `vcpkg.json` (through its `builtin-baseline`), in the submodule under `external/`, and in `tools-manifest.json`. The source of a SPARK3D release is the repository at that release's tag.
+
+## In Spark Vault
+
+The program Spark Vault has fewer functions than SPARK3D. Of the software and methods above, it contains these, together with the values of the materials. Its About window reads this list.
+
+Open CASCADE Technology; Qt 6; VTK; Gmsh; SolveSpace libslvs; QtKeychain; lib3mf; OpenXLSX; pugixml; miniz; Manifold; Clipper2; CGAL; Boost; Expat; Embree; Open Image Denoise; oneTBB; libharu; OpenSSL; SQLite; ExprTk; JSON for Modern C++; zlib; OpenRocket (rocket; android-openssl; type2-runtime; xcb-util

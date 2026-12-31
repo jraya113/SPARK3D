@@ -1,6 +1,9 @@
 <RCC>
     <qresource prefix="/spark3d/ui/help">
         <file alias="manual.md">manual/manual.md</file>
+        <file alias="vault_manual.md">manual/vault_manual.md</file>
+        <file alias="images/vault-window.png">manual/images/vault-window.png</file>
+        <file alias="images/vault-instructions.png">manual/images/vault-instructions.png</file>
         <file alias="videos.csv">manual/videos.csv</file>
         <file alias="images/desktop-window.png">manual/images/desktop-window.png</file>
         <file alias="images/extrude-panel.png">manual/images/extrude-panel.png</file>

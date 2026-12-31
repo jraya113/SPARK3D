@@ -1,6 +1,9 @@
 #include "touch_vault.hpp"
 
 #include "colors.hpp"
+#include "spark3d/ui/help/about_window.hpp"
+#include "spark3d/ui/help/manual_window.hpp"
+#include "spark3d/ui/help/program.hpp"
 #include "vault_host.hpp"
 
 #include <QAction>
@@ -11,6 +14,7 @@
 namespace spark3d::ui::vault_app {
 
 TouchVault::TouchVault(std::function<void(const QString& file)> open) {
+    help::SetProgram(help::Program::SparkVault);
     auto page = std::make_unique<desktop::PdmPage>(HostWithoutDocument(std::move(open)), nullptr);
     window_ = std::make_unique<desktop::PdmTouchWindow>(*page, nullptr, false);
     auto& menu = window_->More();
@@ -24,6 +28,8 @@ TouchVault::TouchVault(std::function<void(const QString& file)> open) {
         ApplyColors(*window_, on);
         window_->Say({}, false); // It keeps the color that it was written with.
     });
+    menu.addAction(tr("Manual"), this, []() { help::OpenManual(); })->setObjectName(QStringLiteral("vaultManualButton"));
+    menu.addAction(tr("About Spark Vault"), this, []() { help::OpenAbout(); })->setObjectName(QStringLiteral("vaultAboutButton"));
     ApplyColors(*window_, dark->isChecked());
     window_->Open(); // Takes the page.
     page_ = page.release();

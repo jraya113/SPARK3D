@@ -8,6 +8,7 @@
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
+#include "spark3d/ui/help/program.hpp"
 #include "vault_host.hpp"
 
 #include <QCloseEvent>
@@ -65,6 +66,7 @@ VaultWindow::VaultWindow(Starter start) : start_(std::move(start)) {
     errorTime_->setInterval(kErrorTime);
     connect(errorTime_, &QTimer::timeout, error_, &QWidget::hide);
 
+    help::SetProgram(help::Program::SparkVault);
     BuildRibbon();
     connect(page_, &desktop::PdmPage::StateChanged, this, &VaultWindow::UpdateButtons);
     connect(page_, &desktop::PdmPage::Message, statusBar(), [this](const QString& text) { statusBar()->showMessage(text); });
@@ -118,10 +120,10 @@ QWidget* VaultWindow::MakeProgramTab() {
         this, {{QStringLiteral("chooseSpark3dButton"), NameOf(Program::Spark3d), QStringLiteral("part"), choose(Program::Spark3d), tip},
                {QStringLiteral("chooseInstructorButton"), NameOf(Program::Instructor), QStringLiteral("presentation"), choose(Program::Instructor), tip}});
     auto* about = desktop::MakeSmallButtons(
-        this, {{QStringLiteral("vaultManualButton"), tr("Manual"), QStringLiteral("help"), []() { help::OpenManual(QStringLiteral("spark-vault-app")); },
-                tr("Opens the user manual at the chapter about this program")},
+        this, {{QStringLiteral("vaultManualButton"), tr("Manual"), QStringLiteral("help"), []() { help::OpenManual(); },
+                tr("Opens the user manual of Spark Vault")},
                {QStringLiteral("vaultAboutButton"), tr("About"), QStringLiteral("about"), []() { help::OpenAbout(); },
-                tr("Shows the version, the license and the software inside")}});
+                tr("Shows the version, the license and the open source software in Spark Vault")}});
     return desktop::MakeRibbonTab(ribbon_, {{tr("Colors"), {colors}}, {tr("Programs"), {programs}}, {tr("Help"), {about}}});
 }
 

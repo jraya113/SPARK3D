@@ -36,6 +36,7 @@ namespace {
 
 constexpr int kPictureWidth = 680;
 constexpr int kIconSize = 24;
+constexpr int kNarrow = 600;
 
 /// Draws icons and pictures from the program itself, sharp at the scale of the screen.
 class ManualText : public QTextBrowser {
@@ -49,12 +50,13 @@ protected:
         }
         const qreal scale = devicePixelRatioF();
         const auto pixels = [scale](int size) { return qRound(size * scale); };
+        const int width = window()->width() < kNarrow ? std::max(window()->width() - 72, 120) : kPictureWidth;
         QImage image;
         if (name.scheme() == QLatin1String("icon")) {
             image = icons::RenderIcon(name.path(), icons::DesktopIconTheme(), pixels(kIconSize));
         } else {
             image = QImage(QStringLiteral(":/spark3d/ui/help/") + name.path())
-                        .scaledToWidth(pixels(kPictureWidth), Qt::SmoothTransformation);
+                        .scaledToWidth(pixels(width), Qt::SmoothTransformation);
         }
         image.setDevicePixelRatio(scale);
         return QPixmap::fromImage(image);
@@ -65,7 +67,7 @@ protected:
 
 ManualWindow::ManualWindow() {
     setObjectName(QStringLiteral("manualWindow"));
-    setWindowTitle(tr("SPARK3D User Manual"));
+    setWindowTitle(tr("%1 User Manual").arg(ProgramName()));
     setWindowIcon(icons::MakeIcon(QStringLiteral("help"), icons::IconTheme::DesktopLight));
     setAttribute(Qt::WA_QuitOnClose, false); // Closing the main window ends the program.
     setAttribute(Qt::WA_DeleteOnClose);
@@ -91,14 +93,15 @@ ManualWindow::ManualWindow() {
     column->setContentsMargins(8, 8, 8, 8);
     column->addWidget(search_);
     column->addWidget(contents_);
-    auto* split = new QSplitter(this);
-    split->addWidget(side);
-    split->addWidget(text_);
-    split->setStretchFactor(1, 1);
-    split->setSizes({270, 760});
+    split_ = new QSplitter(this);
+    split_->setObjectName(QStringLiteral("manualSplit"));
+    split_->addWidget(side);
+    split_->addWidget(text_);
+    split_->setStretchFactor(1, 1);
+    split_->setSizes({270, 760});
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(0, 0, 0, 0);
-    row->addWidget(split);
+    row->addWidget(split_);
     resize(1040, 760);
 
     connect(search_, &QLineEdit::textChanged, this, &ManualWindow::Filter);
@@ -141,6 +144,18 @@ ManualWindow::ManualWindow() {
     });
 
     UpdateColors();
+}
+
+void ManualWindow::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    // On a phone, the contents are above the text, because both do not fit side by side.
+    const auto now = width() < kNarrow ? Qt::Vertical : Qt::Horizontal;
+    if (now != split_->orientation()) {
+        split_->setOrientation(now);
+        split_->setSizes(now == Qt::Vertical ? QList{height() / 3, height() * 2 / 3} : QList{270, width() - 270});
+        FillText(); // The pictures get another size.
+        GoTo(current_);
+    }
 }
 
 void ManualWindow::UpdateColors() {
