@@ -43,6 +43,7 @@ public:
         /// Draws a building that is only tried out, or with null the real one again
         std::function<void(const bim::IfcDocument*)> show{};
         std::function<void(const QString& reason)> refuse{};
+        bool byTouch = false; // On a tablet
     };
 
     explicit BuildingForms(Host host) : host_(std::move(host)) {}

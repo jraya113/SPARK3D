@@ -4,6 +4,7 @@
 #include "aircraft.hpp"
 #endif
 #include "browser_rows.hpp"
+#include "building_controller.hpp"
 #include "parameter_dialog.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
@@ -462,6 +463,9 @@ void DesktopWorkspace::RefreshFromDocument() {
 
     RefreshBrowser();
     ShowRelations();
+    if (auto* building = BuildingController::Of(*this)) { // Null while the window is being built
+        building->Refresh();
+    }
 #ifdef SPARK3D_HAS_SIMULATION
     if (!presentation_) {
         simulation_->ModelChanged();

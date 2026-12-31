@@ -44,6 +44,21 @@ namespace {
 
 constexpr IfcDiscipline kTrades[] = {IfcDiscipline::Architecture, IfcDiscipline::Structure, IfcDiscipline::MEP, IfcDiscipline::Site};
 
+/// Looks at the origin from the same side, from so far away that a house fits into the view
+viewport::CameraState ForFirstWalls(viewport::CameraState camera) {
+    constexpr double kAway = 40000.0; // Millimeters
+    const auto [x, y, z] = camera.position;
+    const auto [fx, fy, fz] = camera.focalPoint;
+    const double away = std::hypot(x - fx, y - fy, z - fz);
+    if (away > 0.0) {
+        const double scale = kAway / away;
+        camera.position = {(x - fx) * scale, (y - fy) * scale, (z - fz) * scale};
+        camera.focalPoint = {0.0, 0.0, 0.0};
+        camera.parallelScale = kAway / 4.0;
+    }
+    return camera;
+}
+
 } // namespace
 
 BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&workspace), workspace_(workspace) {
@@ -380,6 +395,7 @@ bool BuildingController::StoreFreely(IfcDocument building, const QString& messag
 BuildingForms BuildingController::Forms() {
     BuildingForms::Host host{&workspace_, workspace_.FormulaEvaluator()};
     host.refuse = [this](const QString& reason) { workspace_.Refuse(reason); };
+    host.byTouch = workspace_.byTouch_;
     if (workspace_.viewport_) {
         host.view = workspace_.viewport_;
         host.show = [this](const IfcDocument* trial) {
@@ -476,6 +492,9 @@ bool BuildingController::Replace(IfcDocument building, const QString& message) {
     if (isStored && workspace_.viewport_) {
         Refresh();
         workspace_.viewport_->FitAll();
+        if (!workspace_.viewport_->VisibleBox()) { // Room for the first walls
+            workspace_.viewport_->RestoreCameraState(ForFirstWalls(workspace_.viewport_->CaptureCameraState()));
+        }
     }
     return isStored;
 }

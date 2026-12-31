@@ -54,6 +54,8 @@ public:
 
     [[nodiscard]] bool HasView() const { return view_ != nullptr; }
     void SetOn(bool on);
+    /// Tells what to do in the words of a tablet, which has no keys.
+    void UseByTouch(bool on) { byTouch_ = on; }
     /// Starts again with another kind of click.
     void SetKind(Kind kind);
     [[nodiscard]] bool IsOn() const { return isOn_; }
@@ -92,6 +94,7 @@ private:
     Kind kind_;
     document::LengthUnit unit_;
     bool isOn_ = false;
+    bool byTouch_ = false;
     bool isOpen_ = false; // The last line goes on.
     std::vector<std::vector<bim::Vec3>> lines_;
     std::vector<WallPlace> walls_;

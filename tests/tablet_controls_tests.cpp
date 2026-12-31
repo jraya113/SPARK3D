@@ -740,7 +740,12 @@ TEST_F(TabletControlsTest, WallsAreDrawnAndSelectedByTaps) {
     };
     int guides = 0;
     QObject::connect(viewport_, &viewport::ViewportWidget::GuidesShown, workspace_.get(), [&](const auto& shown) { guides += shown.chosenLines.empty() ? 0 : 1; });
+    std::size_t drawn = 0;
+    QObject::connect(viewport_, &viewport::ViewportWidget::ColoredPartsShown, workspace_.get(), [&](const auto& shown) { drawn = shown.parts ? shown.parts->size() : 0U; });
     WhenPanelOpens([&](QDialog& panel) {
+        const auto labels = panel.findChildren<QLabel*>();
+        EXPECT_TRUE(std::any_of(labels.begin(), labels.end(), [](const auto* label) { return label->text().contains("Two quick taps"); }));
+        EXPECT_FALSE(std::any_of(labels.begin(), labels.end(), [](const auto* label) { return label->text().contains("Backspace"); }));
         tap(2000, 3000);
         tap(8000, 3000);
         tap(8000, 6000);
@@ -765,6 +770,61 @@ TEST_F(TabletControlsTest, WallsAreDrawnAndSelectedByTaps) {
     QApplication::processEvents();
     EXPECT_FALSE(building->SelectedPart().empty());
     EXPECT_NE(building->SelectedPart(), first);
+    EXPECT_EQ(drawn, 2U);
+    Bridge()->undo();
+    EXPECT_EQ(drawn, 0U) << "the picture follows Undo";
+    Bridge()->redo();
+    EXPECT_EQ(drawn, 2U);
+}
+
+TEST_F(TabletControlsTest, PointsOfA3DSketchAreTapped) {
+    viewport::CameraState camera; // From above, so that a pixel is about 0.4 mm
+    camera.position = {50, 30, 1000};
+    camera.focalPoint = {50, 30, 0};
+    camera.viewUp = {0, 1, 0};
+    camera.parallelProjection = true;
+    camera.parallelScale = 150;
+    viewport_->RestoreCameraState(camera);
+    const auto tap = [this](double x, double y, double z) {
+        const auto at = viewport_->PixelOf({x, y, z}).value_or(QPointF());
+        Bridge()->tap(at.x(), at.y());
+        QApplication::processEvents();
+    };
+    std::size_t dots = 0;
+    QObject::connect(viewport_, &viewport::ViewportWidget::GuidesShown, workspace_.get(), [&](const auto& shown) { dots = std::max(dots, shown.points.size() + shown.chosenPoints.size()); });
+    WhenPanelOpens([&](QDialog& panel) {
+        const auto* plane = panel.findChild<QComboBox*>("clickPlane");
+        ASSERT_NE(plane, nullptr);
+        EXPECT_FALSE(plane->isHidden());
+        tap(50, 30, 40); // On the top of the block
+        tap(100, 60, 40); // Its corner
+        tap(130, 60, 40); // Beside it
+        panel.accept();
+    });
+    Bridge()->run("sketch3dButton");
+    QTest::qWait(600);
+    const auto features = session_.ListFeatures();
+    ASSERT_EQ(features.size(), 2U) << Toast();
+    ASSERT_NE(features.back().space, nullptr);
+    const auto& points = features.back().space->points;
+    ASSERT_EQ(points.size(), 3U);
+    EXPECT_NEAR(points[0].at.z, 40.0, 0.01);
+    EXPECT_TRUE(points[1].anchor);
+    EXPECT_NEAR(points[1].at.x, 100.0, 0.01);
+    EXPECT_NEAR(points[2].at.x, 130.0, 2.0);
+    EXPECT_GE(dots, 3U) << "for the view of Android, which draws them itself";
+}
+
+TEST_F(TabletControlsTest, TheClosedSearchBoxLetsGoOfTheKeyboard) {
+    const auto wantsKeyboard = [this]() {
+        const auto* item = overlay_->quickWindow()->activeFocusItem();
+        return item && item->flags().testFlag(QQuickItem::ItemAcceptsInputMethod);
+    };
+    overlay_->setFocus();
+    Click("Search");
+    EXPECT_TRUE(wantsKeyboard());
+    Click("Search");
+    EXPECT_FALSE(wantsKeyboard()) << "the next tap would open it";
 }
 
 TEST_F(TabletControlsTest, AddMenuCreatesBodiesNextToEachOther) {

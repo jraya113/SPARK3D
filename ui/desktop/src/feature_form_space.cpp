@@ -82,7 +82,7 @@ private:
     using Error = sketch::SpaceEditor::Error;
 
     [[nodiscard]] QString Tr(const char* text) const { return DesktopWorkspace::tr(text); }
-    [[nodiscard]] viewport::ViewportWidget* View() const { return form_.OnDesktop() ? form_.workspace_.viewport_ : nullptr; }
+    [[nodiscard]] viewport::ViewportWidget* View() const { return form_.workspace_.viewport_; }
     [[nodiscard]] SpaceCurveKind Kind() const { return tool_->currentIndex() == kSpline ? SpaceCurveKind::Spline : SpaceCurveKind::Line; }
     [[nodiscard]] const document::SpacePoint* ChosenPoint() const;
     [[nodiscard]] const document::SpaceConstraint* ChosenSize() const;
@@ -475,7 +475,7 @@ std::optional<ScreenPoint> FeatureForm::SpaceDrawing::OnScreen(const Vec3& p) co
 
 int FeatureForm::SpaceDrawing::PointAt(const ScreenPoint& at) const {
     int best = 0;
-    double least = kNearPoint;
+    double least = kNearPoint * form_.workspace_.PointerReach();
     for (const auto& p : editor_.Sketch().points) {
         if (const auto place = OnScreen(p.at); place && Distance(at, *place) < least) {
             least = Distance(at, *place);
@@ -487,7 +487,7 @@ int FeatureForm::SpaceDrawing::PointAt(const ScreenPoint& at) const {
 
 int FeatureForm::SpaceDrawing::CurveAt(const ScreenPoint& at) const {
     int best = 0;
-    double least = kNearLine;
+    double least = kNearLine * form_.workspace_.PointerReach();
     for (const auto& c : editor_.Sketch().curves) {
         for (const auto& line : Drawn(editor_.Sketch(), c.id)) {
             for (std::size_t i = 1; i < line.size(); ++i) {
