@@ -15,6 +15,8 @@ export LC_ALL=C.UTF-8
 # ---- What is different in each system ----
 
 prepare() { :; }
+# Xvfb chooses a free number and writes it into the file.
+screen_program=(sh -c 'exec Xvfb -displayfd 3 -screen 0 1600x1000x24 3> /tmp/display.txt')
 if command -v apt-get > /dev/null; then
     export DEBIAN_FRONTEND=noninteractive
     prepare() { apt-get update -qq; }
@@ -32,8 +34,10 @@ elif command -v dnf > /dev/null; then
     screen=(xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm libxkbcommon-x11 libSM
         libglvnd-glx libglvnd-egl libglvnd-opengl libgomp libX11-xcb)
     if grep -q "^PLATFORM_ID=.*el10" /etc/os-release; then
-        # Red Hat 10 and its relatives have the screen for tests only in this extra collection.
+        # Red Hat 10 and its relatives have no Xvfb, and a part of what takes its place only in this extra collection.
         prepare() { dnf install -y -q epel-release > /dev/null && dnf config-manager --set-enabled crb; }
+        tools=(xwayland-run weston mesa-dri-drivers desktop-file-utils shared-mime-info glib2 python3)
+        screen_program=(xwfb-run -c weston -- sh -c 'cp "$XAUTHORITY" /tmp/screen-key; echo "${DISPLAY#:}" > /tmp/display.txt; exec sleep infinity')
     fi
 elif command -v zypper > /dev/null; then
     add() { zypper -q --non-interactive install --no-recommends "$@" > /dev/null; }
@@ -61,10 +65,13 @@ fail() {
 }
 
 start_screen() {
-    Xvfb :77 -screen 0 1600x1000x24 > /dev/null 2>&1 &
-    export DISPLAY=:77
-    for _ in $(seq 100); do
-        [ ! -e /tmp/.X11-unix/X77 ] || return 0
+    "${screen_program[@]}" > /dev/null 2>&1 &
+    for _ in $(seq 200); do
+        if [ -s /tmp/display.txt ]; then
+            DISPLAY=":$(cat /tmp/display.txt)"
+            export DISPLAY XAUTHORITY=/tmp/screen-key # Only xwfb-run makes a key.
+            return
+        fi
         sleep 0.1
     done
     fail "the screen for the test did not start"
@@ -110,6 +117,7 @@ if [ -n "$update" ]; then
 fi
 app=spark3d
 [ ! -e /opt/spark-vault ] || app=spark-vault
+command -v find > /dev/null || add findutils
 missing=$(find "/opt/$app" -type f \( -name '*.so*' -o -perm -100 \) -exec ldd {} \; 2>&1 | grep "not found" | sort -u || true)
 [ -z "$missing" ] || fail "the package does not ask for: $missing"
 echo "[OK] every library is there"
@@ -128,14 +136,16 @@ else
     update-desktop-database -q
     has_type() {
         echo test > "/tmp/$1"
-        gio info -a standard::content-type "/tmp/$1" | grep -q "content-type: application/$2\$" || fail "$1 is not $2"
+        gio info -a standard::content-type "/tmp/$1" > /tmp/type.txt
+        grep -q "content-type: application/$2\$" /tmp/type.txt || fail "$1 is not $2"
     }
     for ending in SPARK spark spark3d; do has_type "part.$ending" x-spark3d; done
     has_type assembly.SPARKS x-spark3d-assembly
     for ending in SPARKD spark3ddraw; do has_type "sheet.$ending" x-spark3d-drawing; done
     for ending in SPARKP spark3dshow; do has_type "show.$ending" x-spark3d-presentation; done
     for type in "" -assembly -presentation -drawing; do
-        gio mime "application/x-spark3d$type" | grep -q '^Default application.*spark3d.desktop$' || fail "no program for x-spark3d$type"
+        gio mime "application/x-spark3d$type" > /tmp/program.txt
+        grep -q '^Default application.*spark3d.desktop$' /tmp/program.txt || fail "no program for x-spark3d$type"
     done
     echo "[OK] a double-click on a .SPARK file starts SPARK3D"
 
