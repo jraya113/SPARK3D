@@ -1,6 +1,7 @@
 #include "spark3d/services/pdm/vault_server.hpp"
 
 #include "command_rights.hpp"
+#include "mail_notices.hpp"
 #include "web_pages.hpp"
 #include "wire.hpp"
 
@@ -43,6 +44,7 @@ constexpr int kCommentsPerMinute = 10;     // Of one address
 constexpr int kFreeTries = 5;
 constexpr int kFreeTriesOfName = 20; // From all addresses. More, so that nobody is locked out by someone else's typing errors
 constexpr qint64 kWaitSeconds = 60;
+constexpr std::chrono::minutes kNoticesEvery{2}; // What comes within this time goes into one mail.
 
 qint64 Now() {
     return QDateTime::currentSecsSinceEpoch();
@@ -389,6 +391,9 @@ private:
             return SignIn(request);
         }
         const Vault::User user = SignedIn();
+        if (auto answer = server_.mail_->Run(user, command, request)) {
+            return std::move(*answer);
+        }
         if (auto answer = RunWithRights(vault, user, command, request)) {
             return std::move(*answer);
         }
@@ -539,6 +544,10 @@ VaultServer::VaultServer(const std::filesystem::path& folder, QObject* parent)
     auto* often = new QTimer(this);
     connect(often, &QTimer::timeout, this, &VaultServer::CheckSomeContents);
     often->start(std::chrono::minutes(10));
+    mail_ = new MailNotices(vault_, folder, this);
+    auto* notices = new QTimer(this);
+    connect(notices, &QTimer::timeout, this, &VaultServer::SendNotices);
+    notices->start(kNoticesEvery);
 }
 
 VaultServer::~VaultServer() {
@@ -547,6 +556,19 @@ VaultServer::~VaultServer() {
         if (auto* connection = dynamic_cast<Connection*>(child)) {
             delete connection;
         }
+    }
+}
+
+void VaultServer::SendNotices() {
+    if (lastUse_ < lastNotices_ && !mail_->IsBehind()) {
+        return; // Nobody can have changed anything.
+    }
+    const qint64 started = Now();
+    try {
+        mail_->Look();
+        lastNotices_ = started;
+    } catch (const std::exception& problem) {
+        qWarning("The notices could not be sent: %s", problem.what());
     }
 }
 

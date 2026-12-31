@@ -4,6 +4,7 @@
 #include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/folder_rights.hpp"
 #include "spark3d/services/pdm/items.hpp"
+#include "spark3d/services/pdm/mail.hpp"
 #include "spark3d/services/pdm/reviews.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
@@ -56,6 +57,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Task, kind, order, file, name, b
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Item, number, description, source, unit, supplier, supplierNumber, cost, currency, notes)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ListChange, parent, part, kind, quantity)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ItemBook, items, changes)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MailAccount, isOn, host, port, isDirect, user, password, sender, isBrief)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MailState, isOn, address, account, hasPassword, isSending, problem, lastSent)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FileDetails, file, versions, uses, usedIn, history, releases)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UserInfo, name, role, active)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CommitItem, file, baseVersion, path, content, uses, isCounted, counts, standardParts, properties, picture)

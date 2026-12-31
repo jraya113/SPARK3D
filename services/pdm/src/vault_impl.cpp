@@ -71,6 +71,12 @@ void Vault::Impl::Log(Id file, const User& by, const std::string& action, const 
     db.Run("INSERT INTO events (file, time, user, action, detail) VALUES (?, ?, ?, ?, ?)", file, Clock(), by.name, action, detail);
 }
 
+void Vault::Record(const User& by, const std::string& action, const std::string& detail) {
+    Transaction all(impl_->db);
+    impl_->Log(0, by, action, detail);
+    all.Commit();
+}
+
 std::string Vault::Impl::FolderPath(Id folder) const {
     std::string path;
     while (folder != 0) {

@@ -171,6 +171,9 @@ public:
     /// What waits for this user, newest first.
     [[nodiscard]] std::vector<Task> TasksOf(const User& user) const;
 
+    /// Writes something into the history that the server did beside the vault itself.
+    void Record(const User& by, const std::string& action, const std::string& detail);
+
     // --- Items ---
     /// The records of these part numbers, how the lists of these assemblies differ, and the records of what was added
     /// there. Without numbers, everything.

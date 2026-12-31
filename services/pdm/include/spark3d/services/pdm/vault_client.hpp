@@ -5,6 +5,7 @@
 #include "spark3d/services/pdm/design_copy.hpp"
 #include "spark3d/services/pdm/folder_rights.hpp"
 #include "spark3d/services/pdm/items.hpp"
+#include "spark3d/services/pdm/mail.hpp"
 #include "spark3d/services/pdm/reviews.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
@@ -114,6 +115,12 @@ public:
     void FinishNote(Id note, bool done);
     /// What waits for this user.
     std::vector<Task> Tasks();
+    /// E-mail about these. Only for a vault with a server.
+    MailState Mail();
+    void SetMailAddress(const std::string& address); // Empty ends it
+    /// Without a password, the server keeps the one that it has. For administrators, as the test.
+    void SetMailAccount(const MailAccount& account);
+    void TestMail(); // To the user's own address. Mail() then says how it went
     /// The records of these numbers and what their lists change, or everything without any.
     ItemBook Items(const std::vector<std::string>& numbers);
     void StoreItems(const std::vector<Item>& items);

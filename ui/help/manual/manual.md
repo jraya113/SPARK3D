@@ -7410,6 +7410,22 @@ These are files and change orders that you can approve or release, your change o
 
 Select a line and click **Show** to go on with it. While something waits, a button above the list shows how much it is, and Spark Vault tells you when something new comes.
 
+#### E-Mail Notices {#pdmMailButton icon=pdm-mail}
+
+Sends you an e-mail when something in the vault waits for you.
+
+Type your e-mail address and click **Save My Address**. From then on, you get a message within a few minutes when something new comes into [Waiting for You](#pdmWaitingButton). Several things that come at the same time are in one message. To end the messages, delete the address and save again.
+
+This needs a Spark Vault server, and an administrator turns it on first in the same window:
+
+1. Get an e-mail account that the server can send with. Best is one of its own, not the one of a person.
+2. Turn on **This server sends e-mail**. Enter the mail server, the kind of encryption, the user name, the password and the sender's address. Your mail provider lists these under "SMTP" or "outgoing mail".
+3. Click **Save Account**. Then save your own address and click **Send a Test**.
+
+Some providers, such as Gmail, want an app password, which you make in the settings of the account, in place of its usual one. Others no longer let programs sign in with a password at all. Then use another account.
+
+The messages name files, change orders, people and comments, and they pass through your mail provider. Turn on **Leave out names and comments** to say only that something waits. The connection to the mail server is always encrypted. The server keeps the password and the addresses in the file `mail.json` in the folder of the vault, which only the user account of the server can read. They are not in a [backup](#pdm-backup), so enter them again after you bring a vault back from one.
+
 #### Own State {#pdmOwnStateButton icon=pdm-own-state}
 
 Gives files a state that your vault has besides the usual ones, such as "Waiting for a Quote".

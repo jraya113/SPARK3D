@@ -141,6 +141,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_storage.hpp
         src/pdm_structure.cpp
         src/pdm_structure.hpp
+        src/pdm_mail.cpp
+        src/pdm_mail.hpp
         src/pdm_tasks.cpp
         src/pdm_tasks.hpp
         src/pdm_touch_window.cpp

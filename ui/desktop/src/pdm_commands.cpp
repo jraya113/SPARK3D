@@ -121,13 +121,14 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
                                        Tr("Makes a link that shows the open model in a web browser, where others can write comments"));
     auto* views = large("pdmSharedViewsButton", Tr("Shared\nViews"), "pdm-shared-views", C::SharedViews,
                         Tr("Lists the shared views with their links and comments, and ends sharing"));
+    auto* mail = large("pdmMailButton", Tr("E-Mail\nNotices"), "pdm-mail", C::Mail, Tr("Sends you an e-mail when something in the vault waits for you"));
     auto* programs = openWith.empty() ? nullptr : MakeSmallButtons(parent, openWith);
     PdmRibbon ribbon{{{Tr("Vault"), {connectButton, server}, true},
                       {Tr("Add"), Only({document, add})},
                       {Tr("Work"), {checkOut, checkIn, work, branches}, true},
                       {Tr("Use"), Only({open, programs, place, structure, workshop})},
                       {Tr("Release"), {release, revision, states, orders, reviews, production}},
-                      {Tr("Share"), Only({share, views})},
+                      {Tr("Share"), Only({share, views, mail})},
                       {Tr("Find"), {find}},
                       {Tr("Manage"), {copy, names, removal, settings}}},
                      {}};

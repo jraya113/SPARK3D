@@ -22,6 +22,7 @@ add_library(spark3d_pdm_client STATIC
     src/google_account.cpp
     src/google_drive.cpp
     src/items.cpp
+    src/mail.cpp
     src/model_facts.cpp
     src/part_counts.cpp
     src/part_counts.hpp
@@ -118,6 +119,10 @@ endif()
 add_library(spark3d_pdm STATIC
     include/spark3d/services/pdm/vault_server.hpp
     src/identity.cpp
+    src/mail_notices.cpp
+    src/mail_notices.hpp
+    src/mail_sender.cpp
+    src/mail_sender.hpp
     src/vault_server.cpp
     src/web_pages.cpp
     src/web_pages.hpp

@@ -306,6 +306,10 @@ void VaultClient::StoreItems(const std::vector<Item>& items) { Call("store-items
 void VaultClient::RemoveItems(const std::vector<std::string>& numbers) { Call("remove-items", {{"numbers", numbers}}); }
 void VaultClient::ChangeList(const std::string& parent, const std::vector<ListChange>& changes) { Call("change-list", {{"parent", parent}, {"changes", changes}}); }
 std::vector<Task> VaultClient::Tasks() { return As<std::vector<Task>>(Call("tasks", json::object())); }
+MailState VaultClient::Mail() { return As<MailState>(Call("mail", json::object())); }
+void VaultClient::SetMailAddress(const std::string& address) { Call("set-mail-address", {{"address", address}}); }
+void VaultClient::SetMailAccount(const MailAccount& account) { Call("set-mail-account", {{"account", account}}); }
+void VaultClient::TestMail() { Call("test-mail", json::object()); }
 
 StorageReport VaultClient::Storage() { return As<StorageReport>(Call("storage", json::object())); }
 StorageReport VaultClient::CheckStorage(const Progress& progress) {

@@ -13,6 +13,7 @@
 #include "pdm_design_copy.hpp"
 #include "pdm_finder.hpp"
 #include "pdm_items.hpp"
+#include "pdm_mail.hpp"
 #include "pdm_manufacturing.hpp"
 #include "pdm_orders.hpp"
 #include "pdm_pictures.hpp"
@@ -1267,6 +1268,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::Delete: return MayEdit() && (any || folder_ != 0) && !deleted;
     case PdmCommand::Restore: return MayEdit() && one && deleted;
     case PdmCommand::ShareView: return MayEdit() && !vault_.isCloud;
+    case PdmCommand::Mail:
     case PdmCommand::SharedViews: return !vault_.isCloud;
     case PdmCommand::RollBack: return MayEdit() && one && !deleted && inState(State::InWork);
     case PdmCommand::ManufacturingList:
@@ -1429,6 +1431,7 @@ void PdmPage::Do(PdmCommand command) {
         break;
     }
     case PdmCommand::VaultSettings: ShowSettings(); break;
+    case PdmCommand::Mail: PdmMailDialog(session_, me_.role == Role::Administrator, this).exec(); break;
     case PdmCommand::FolderRights:
         PdmFolderRightsDialog(session_, folder_, folders_.Path(folder_), this).exec();
         Reload();

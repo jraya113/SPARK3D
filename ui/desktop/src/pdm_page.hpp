@@ -44,7 +44,7 @@ enum class PdmCommand {
     Find, SameShape, EditProperties,
     Comments, Waiting, WhatChanged,
     Items, ManufacturingList,
-    FolderRights, Archive, OwnState
+    FolderRights, Archive, OwnState, Mail
 };
 
 /// What the page needs from the window around it.

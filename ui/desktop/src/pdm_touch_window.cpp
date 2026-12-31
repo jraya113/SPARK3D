@@ -168,6 +168,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
         item("pdmShareViewButton", tr("Share View"), C::ShareView);
     }
     item("pdmSharedViewsButton", tr("Shared Views"), C::SharedViews);
+    item("pdmMailButton", tr("E-Mail Notices"), C::Mail);
     item("pdmUsersButton", tr("Users"), C::Users);
     item("pdmServerInfoButton", tr("Server Info"), C::ServerInfo);
     item("pdmStorageButton", tr("Storage"), C::Storage);
