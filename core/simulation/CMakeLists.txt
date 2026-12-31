@@ -45,6 +45,8 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/cooling_results.cpp
         src/contact_answers.cpp
         src/contact_answers.hpp
+        src/contact_forces.cpp
+        src/contact_forces.hpp
         src/contact_search.cpp
         src/contact_search.hpp
         src/deck.cpp

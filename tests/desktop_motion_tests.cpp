@@ -5,6 +5,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/component_copy.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QDockWidget>
 #include <QListWidget>
@@ -71,7 +72,7 @@ protected:
     }
 
     spark3d::document::ComponentLibrary library;
-    spark3d::kernel::Plane start;
+    spark3d::kernel::Plane3 start;
 };
 
 } // namespace
@@ -109,6 +110,8 @@ TEST_F(DesktopMotionTest, WithoutAnAssemblyThereIsNothingToMove) {
 TEST_F(DesktopMotionTest, FreeModePutsEverythingBackOrKeepsIt) {
     auto* free = FreeModeController::Of(workspace);
     ASSERT_NE(free, nullptr);
+    auto* view = new spark3d::viewport::ViewportWidget(&workspace);
+    workspace.AttachViewport(view);
     Click(QStringLiteral("freeModeButton"));
     ASSERT_TRUE(free->IsRunning()) << status << Error();
     QTest::qWait(300);
@@ -126,4 +129,6 @@ TEST_F(DesktopMotionTest, FreeModePutsEverythingBackOrKeepsIt) {
     EXPECT_FALSE(IsAtStart()) << "the bar has fallen";
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_TRUE(IsAtStart());
+    workspace.AttachViewport(nullptr);
+    delete view;
 }

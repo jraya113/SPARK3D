@@ -175,8 +175,8 @@ TEST(FatigueTest, TestsOfTheMaterialWinOverTheEstimate) {
         const auto curve = CurveOf(FromLibrary(*aluminum), Polished(LoadCycle::BackAndForth));
         ASSERT_TRUE(curve) << curve.error;
         EXPECT_FALSE(curve.value.estimated);
-        // MMPDS: log N = 20.68 - 9.84 log S, with S in ksi
-        const double ksi = std::pow(10.0, (20.68 - 6.0) / 9.84);
+        // MMPDS: log N = 20.68 - 9.84 log Seq, with Seq = Smax (1 - R)^0.63 in ksi. Back and forth, R is -1.
+        const double ksi = std::pow(10.0, (20.68 - 6.0) / 9.84) / std::pow(2.0, 0.63);
         EXPECT_NEAR(curve.value.CyclesAt(ksi * 6.894757), 1.0e6, 1.0e5);
     }
 }
@@ -310,7 +310,7 @@ TEST_F(SolveFatigueTest, RefiningFindsTheStressAtAHole) {
     EXPECT_EQ(refined.value.end, RefineEnd::Settled) << InWords(refined.value);
     // Three times the stress of the whole plate, as a hole that is small against the plate has
     EXPECT_NEAR(refined.value.rounds.back().stress, 303.0, 15.0);
-    EXPECT_GT(refined.value.rounds.back().elements, refined.value.rounds.front().elements);
+    EXPECT_LT(refined.value.rounds.back().size, refined.value.rounds.front().size) << "at the hole";
     EXPECT_NE(InWords(refined.value).find("real peak"), std::string::npos);
 }
 

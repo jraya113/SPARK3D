@@ -229,7 +229,10 @@ TEST_F(DesktopAddonTest, OnlyAPersonWhoTrustsItSwitchesItOn) {
                 EXPECT_EQ(question->defaultButton(), question->button(QMessageBox::Cancel));
                 answer ? question->findChild<QPushButton*>(QString::fromLatin1(answer))->click() : question->reject();
             });
-            auto* item = window->findChild<QListWidget*>(QStringLiteral("pluginList"))->item(0);
+            auto* list = window->findChild<QListWidget*>(QStringLiteral("pluginList"));
+            const auto found = list->findItems(QStringLiteral("Example"), Qt::MatchStartsWith); // Those of SPARK3D are there too.
+            ASSERT_EQ(found.size(), 1);
+            auto* item = found.front();
             item->setCheckState(Qt::Checked);
             EXPECT_EQ(item->checkState() == Qt::Checked, answer != nullptr);
             window->findChild<QPushButton*>(QStringLiteral("closePlugins"))->click();

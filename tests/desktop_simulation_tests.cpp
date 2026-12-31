@@ -126,6 +126,10 @@ TEST_F(DesktopSimulationTest, AFatigueStudyKeepsItsSettings) {
 }
 
 TEST_F(DesktopSimulationTest, TheStudyGuideSaysWhatComesNext) {
+    auto* view = new spark3d::viewport::ViewportWidget(&workspace);
+    workspace.AttachViewport(view);
+    OpenTab(QStringLiteral("3D Model")); // The guide opens with the tab.
+    OpenTab(QStringLiteral("Simulate"));
     auto& guide = Button("studyGuideButton");
     guide.setChecked(true);
     const auto next = [&]() {
@@ -146,6 +150,8 @@ TEST_F(DesktopSimulationTest, TheStudyGuideSaysWhatComesNext) {
         EXPECT_TRUE(workspace.findChild<QLabel*>(QStringLiteral("studyAnswer"))->text().startsWith("It holds"));
         EXPECT_TRUE(next().isEmpty()) << next().toStdString();
     }
+    workspace.AttachViewport(nullptr);
+    delete view;
 }
 
 TEST_F(DesktopSimulationTest, HeatSpotStartsInTheMiddleOfItsFaceAndShowsItsTemperature) {

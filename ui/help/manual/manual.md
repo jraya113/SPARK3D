@@ -2734,7 +2734,9 @@ The window also helps with larger parts:
 
 #### Sizes of parts in an assembly {#partParameters icon=parameters}
 
-In an assembly, the page **Parts** of the Parameters window lists every parameter and every size of every placed part. The name of the part comes first, such as `Box_width`. Press **Ctrl+P** to open the window.
+Shows and changes the sizes of all placed parts from the assembly.
+
+The page **Parts** of the Parameters window lists every parameter and every size of every placed part. The name of the part comes first, such as `Box_width`. Press **Ctrl+P** to open the window.
 
 - Type a number, and the part changes at once, with all its copies.
 - Type a formula with names of other parts or of the assembly, such as `Plate_width / 2`. The assembly keeps the formula, shown in bold, and the part follows the other part from now on. The part itself only gets the number, so it still opens on its own. Type a number to end this.
@@ -5598,6 +5600,18 @@ Adds a second study with the same values, for example to try another motor.
 #### Delete {#motionDelete icon=delete}
 
 Deletes the selected motor, load or study. Undo brings it back.
+
+#### Back to the beginning {#motionToStart icon=drive-start}
+
+Ends the playback and puts the parts back where the study begins.
+
+#### Play or pause {#motionPlay icon=play}
+
+Shows the solved motion in the view. The list beside it makes it slower, and the slider goes to any moment.
+
+#### Play again and again {#motionRepeat icon=drive-reverse}
+
+Starts the motion again when it has come to its end.
 
 ### Study
 

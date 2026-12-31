@@ -6,6 +6,7 @@
 #include "spark3d/simulation/deck.hpp"
 #include "spark3d/solvers/solver_runner.hpp"
 #include "contact_answers.hpp"
+#include "contact_forces.hpp"
 #include "impact.hpp"
 #include "integrate.hpp"
 #include "print_warping.hpp"
@@ -177,8 +178,8 @@ kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, std::ve
     return kernel::Result<meshing::VolumeMesh>::Success(std::move(all));
 }
 
-/// The forces of contacts that CalculiX solved. The stress in the surfaces gives an estimate, and the
-/// forces on each part must add up to zero. `reactions` holds what the supports do to each node.
+/// The forces of contacts that CalculiX solved. Where the elements don't give them, the stress in the surfaces gives an
+/// estimate, and the forces on each part must add up to zero. `reactions` holds what the supports do to each node.
 void FindContactForces(StudyResult& result, const Deck& deck, const std::vector<Vec3>& reactions) {
     const auto& stress = result.steps.front().stress;
     if (stress.empty() || std::none_of(deck.pairs.begin(), deck.pairs.end(), [](const auto& p) { return p.solved; })) {
@@ -189,6 +190,10 @@ void FindContactForces(StudyResult& result, const Deck& deck, const std::vector<
             continue;
         }
         auto& sum = result.contacts[i].force;
+        if (const auto force = ForceOnFaces(result, deck, deck.pairs[i].follower, deck.pairs[i].followerFaces)) {
+            sum = *force;
+            continue;
+        }
         ForEachPoint(result.mesh, deck.pairs[i].followerFaces, [&](const SurfacePoint& p) {
             Stress s{};
             for (std::size_t n = 0; n < 6; ++n) {

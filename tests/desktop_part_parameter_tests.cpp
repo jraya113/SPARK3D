@@ -129,8 +129,11 @@ TEST_F(DesktopPartParameterTest, AFormulaDrivesAPartAndIsSavedWithTheAssembly) {
 TEST_F(DesktopPartParameterTest, ACircleIsRefused) {
     MakeAssembly();
     Type(QStringLiteral("Box_width"), QStringLiteral("Plate_width / 2"));
-    Type(QStringLiteral("Plate_width"), QStringLiteral("Box_width * 3"));
-    EXPECT_NE(Error(), "");
+    UsePage([&](QDialog& dialog, QTableWidget& page) {
+        page.item(Row(page, QStringLiteral("Plate_width")), 1)->setText(QStringLiteral("Box_width * 3"));
+        QCoreApplication::processEvents();
+        EXPECT_NE(dialog.findChild<QLabel*>(QStringLiteral("parameterProblem"))->text(), QString());
+    });
     EXPECT_NEAR(Width(1), 60.0, 1e-6);
 }
 

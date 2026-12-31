@@ -347,6 +347,11 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
         elseif(CMAKE_TOOLCHAIN_FILE)
             list(APPEND _libslvs_extra_args "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
         endif()
+        if(UNIX AND NOT APPLE AND NOT ANDROID)
+            list(APPEND _libslvs_extra_args
+                "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--version-script=${CMAKE_SOURCE_DIR}/cmake/libslvs_exports.map"
+            )
+        endif()
         ExternalProject_Add(
             spark3d_ext_libslvs
             SOURCE_DIR "${_libslvs_src}"

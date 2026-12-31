@@ -26,7 +26,7 @@ struct Material {
     double breakStretch = 0.0;        // How much longer it is when it breaks, 0.2 for 20 %. 0 when unknown
     double acrossWmK = 0.0;           // Heat conduction through the thickness of a plate, such as a circuit board. 0 when it is no different
     /// From fatigue tests: how often a load can go back and forth, and its stress in MPa to each side. Often empty
-    std::vector<std::array<double, 2>> fatigue;
+    std::vector<std::array<double, 2>> fatigue{};
 
     friend bool operator==(const Material&, const Material&) = default;
 };

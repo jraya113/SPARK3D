@@ -3,6 +3,7 @@
 #include "command_search.hpp"
 #include "desktop_test_fixture.hpp"
 #include "live_readout.hpp"
+#include "plugin_window.hpp"
 #include "spark3d/ui/shell/command_matching.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -142,6 +143,11 @@ TEST_F(DesktopQuickTest, EveryCommandWithOtherWordsExists) {
     }
     for (const auto& command : spark3d::ui::shell::CommandRegistry::Instance().AllCommands()) {
         labels.insert(command.label);
+    }
+    for (const auto& addon : spark3d::ui::desktop::BundledPlugins()) { // Their commands are there once they are switched on.
+        for (const auto& command : addon.plugin.value.commands) {
+            labels.insert(command.title);
+        }
     }
     for (const auto label : spark3d::ui::shell::CommandsWithOtherWords()) {
         EXPECT_TRUE(labels.contains(std::string(label))) << label;

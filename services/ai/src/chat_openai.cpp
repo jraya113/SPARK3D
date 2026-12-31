@@ -33,7 +33,8 @@ void AddResults(json& messages, const ChatTurn& turn) {
         messages.push_back({{"role", "tool"}, {"tool_call_id", result.callId}, {"content", text.empty() ? "Done" : text}});
     }
     if (!pictures.empty()) {
-        pictures.insert(pictures.begin(), {{"type", "text"}, {"text", "The pictures that the tools have made:"}});
+        // Bare braces would add two lists in place of one object.
+        pictures.insert(pictures.begin(), json::object({{"type", "text"}, {"text", "The pictures that the tools have made:"}}));
         messages.push_back({{"role", "user"}, {"content", std::move(pictures)}});
     }
 }

@@ -503,7 +503,8 @@ TEST_F(DesktopDrawingTest, DrawingIsSavedInTheDocument) {
     Drag(At(top, 30, 20), At(top, 50, 20));
     EXPECT_TRUE(workspace.IsModified());
     EXPECT_EQ(title, "plate *");
-    Run("file.new");
+    Answer(QMessageBox::Discard); // An open document would be shown as it is, and not as it was saved.
+    Run("file.close");
     OpenTab(QStringLiteral("Drawing"));
     EXPECT_TRUE(TheSheet().views.empty());
     EXPECT_FALSE(workspace.IsModified());

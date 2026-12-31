@@ -333,7 +333,7 @@ TEST_F(DesktopRocketTest, FinStrengthMatchesAHandCalculation) {
     const int own = static_cast<int>(spark3d::materials::Library().size());
     ClickAndAccept("studyMaterialButton", {{"studyMaterial", own}, {"poissonRatio", 0.3}});
     Click("solveButton");
-    ASSERT_NE(status.find("Solved"), std::string::npos) << status;
+    ASSERT_TRUE(status.starts_with("It holds")) << status;
     const QString path = folder.filePath("strength.html");
     PickFile(path);
     Click("reportButton");

@@ -96,7 +96,7 @@ Chrono turns on every instruction that the processor of the building computer ha
 | Motion panel (dock at the right) | The studies, with the folders Joints, and Motors and Loads. Below them what is done and what comes next, the answer in words, and the player |
 | AI programs | `list_motion_studies`, `set_motion_study`, `run_motion_study` |
 
-**Known differences:** joints have no friction. The load on the teeth of gears is not in the loads of joints. Hinges that hold the same part twice share its load in no certain way. Motors reach their speed within 0.05 seconds. Constraints that a study releases bring the parts back after *Keep Position*. Android has no motion studies, because Chrono is not built for it.
+**Known differences:** joints have no friction. The load on the teeth of gears is not in the loads of joints. Hinges that hold the same part twice share its load in no certain way. Motors reach their speed within 0.05 seconds. Constraints that a study releases bring the parts back after *Keep Position*. The tablet has neither Free Mode nor motion studies yet. Android has no motion studies, because Chrono is not built for it.
 
 **Tests:** time of a pendulum, a spring with a weight, free fall, a four-bar linkage, the load in a joint of a hanging bar, and *Stop* gives back the exact places.
 

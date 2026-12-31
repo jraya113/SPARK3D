@@ -35,7 +35,8 @@ json ToolsOf(const LlmConfig& config, const ChatRequest& request) {
         tools.push_back(std::move(item));
     }
     if (isSearching) {
-        tools.insert(tools.begin(), {{"type", "tool_search_tool_bm25_20251119"}, {"name", "tool_search_tool_bm25"}});
+        // Bare braces would add two lists in place of one object.
+        tools.insert(tools.begin(), json::object({{"type", "tool_search_tool_bm25_20251119"}, {"name", "tool_search_tool_bm25"}}));
     }
     return tools;
 }
