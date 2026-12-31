@@ -475,6 +475,28 @@ TEST_F(TabletViewportTest, ANewCameraIsKeptWhileTheDocumentIsDrawn) {
     EXPECT_NEAR(now.position[2], wanted.position[2], 1.0);
 }
 
+TEST_F(TabletViewportTest, WhatIsDrawnAfterTheCameraWasSetIsNotCutOff) {
+    session_.Reset();
+    SyncAll();
+    auto* view = workspace_->QuickViewport();
+    // As New Building does while nothing is drawn yet
+    viewport::CameraState camera;
+    camera.position = {0.0, -40000.0, 0.0};
+    view->RestoreCameraState(camera);
+    for (int i = 0; i < 5; ++i) {
+        ASSERT_FALSE(ShowsModel());
+        QApplication::processEvents();
+    }
+    viewport::ColoredPart wall;
+    wall.id = "wall";
+    wall.color = {60, 60, 60};
+    wall.points = {{-6000.0F, -10000.0F, -5000.0F}, {6000.0F, -10000.0F, -5000.0F}, {6000.0F, -10000.0F, 5000.0F}, {-6000.0F, -10000.0F, 5000.0F}};
+    wall.triangles = {{0, 1, 2}, {0, 2, 3}};
+    const viewport::ColoredPartList parts{std::make_shared<const viewport::ColoredPart>(std::move(wall))};
+    view->SetColoredParts({std::make_shared<const viewport::ColoredPartList>(parts), {}});
+    EXPECT_TRUE(WaitFor([this]() { return ShowsModel(); }, 3000));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
