@@ -37,7 +37,7 @@ bool PdmFinder::AskSameShape(std::optional<FileInfo> wanted, QWidget* parent) {
     title_ = tr("Same Shape");
     question_ = [files = dialog.Found()](VaultClient& client) {
         auto found = client.Files(files);
-        std::erase_if(found, &FileInfo::deleted);
+        std::erase_if(found, [](const FileInfo& file) { return file.deleted; });
         return found;
     };
     return true;
