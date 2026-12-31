@@ -264,6 +264,14 @@ def appimage_runtime():
     return data
 
 
+# Not a link to the program: Qt takes the name that a program was started by for its place, and the start program of the
+# AppImage passes on its own. The app then would not find the programs and files beside it.
+APP_RUN = """#!/bin/sh
+folder="${{APPDIR:-$(dirname "$(readlink -f "$0")")}}"
+exec "$folder/bin/{program}" "$@"
+"""
+
+
 def make_appimage(app, root, output, version):
     runtime = appimage_runtime()
     inside = root / "opt" / app.package
@@ -274,7 +282,8 @@ def make_appimage(app, root, output, version):
     (inside / f"{app.package}.desktop").write_text(f"{menu}X-AppImage-Version={version}\n", encoding="utf-8")
     shutil.copy(PACKAGING / f"{app.icon}.svg", inside / f"{app.package}.svg")
     (inside / ".DirIcon").symlink_to(f"{app.package}.svg")
-    (inside / "AppRun").symlink_to(f"bin/{app.program}")
+    (inside / "AppRun").write_text(APP_RUN.format(program=app.program))
+    (inside / "AppRun").chmod(0o755)
     shutil.copy(PACKAGING / "linux/appimage-runtime.txt", inside / "licenses")
     with tempfile.TemporaryDirectory() as work:
         packed = Path(work, "files")

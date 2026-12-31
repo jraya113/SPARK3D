@@ -1,6 +1,8 @@
 """Tests scripts/make_installer.py."""
 
 import importlib.util
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -73,6 +75,19 @@ class MakeInstallerTest(unittest.TestCase):
                                  Path("/opt", app.package, "bin", app.program))
                 self.assertTrue((root / f"usr/share/applications/{app.package}.desktop").is_file())
                 self.assertTrue((root / f"usr/share/icons/hicolor/scalable/apps/{app.package}.svg").is_file())
+
+    @unittest.skipIf(os.name == "nt", "needs a shell")
+    def test_an_appimage_starts_the_program_by_its_own_place(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder, "bin", "SPARK3D")
+            program.parent.mkdir()
+            program.write_text("#!/bin/sh\necho \"$0\" \"$1\"\n")
+            program.chmod(0o755)
+            run = Path(folder, "AppRun")
+            run.write_text(linux.APP_RUN.format(program="SPARK3D"))
+            answer = subprocess.run(["sh", str(run), "a file.SPARK"], capture_output=True, text=True,
+                                    env={**os.environ, "APPDIR": folder}).stdout
+            self.assertEqual(answer, f"{program} a file.SPARK\n")
 
     def test_unknown_kind_of_package(self):
         with self.assertRaisesRegex(SystemExit, "AppImage"):

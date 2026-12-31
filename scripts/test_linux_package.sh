@@ -45,7 +45,7 @@ elif command -v zypper > /dev/null; then
     remove() { zypper -q --non-interactive remove "$1" > /dev/null; }
     tools=(xorg-x11-server-Xvfb desktop-file-utils shared-mime-info glib2-tools python3)
     screen=(libxcb-cursor0 libxcb-xinput0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xkb1
-        libxkbcommon-x11-0 libSM6 Mesa-libGL1 Mesa-libEGL1 libglvnd libgomp1 libX11-xcb1)
+        libxcb-shape0 libxkbcommon-x11-0 libSM6 Mesa-libGL1 Mesa-libEGL1 libglvnd libgomp1 libX11-xcb1)
 elif command -v pacman > /dev/null; then
     prepare() { pacman -Syu --noconfirm > /dev/null 2>&1; }
     add() { pacman -S --noconfirm --needed "$@" > /dev/null 2>&1; }
