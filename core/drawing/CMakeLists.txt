@@ -46,6 +46,8 @@ add_library(spark3d_drawing STATIC
     src/magnetic_lines.cpp
     src/model.cpp
     src/model_annotations.cpp
+    src/model_sizes.cpp
+    src/model_sizes.hpp
     src/own_symbols.cpp
     src/painter.hpp
     src/shading.cpp
@@ -59,6 +61,13 @@ add_library(spark3d_drawing STATIC
     src/title_block.cpp
     src/title_block_dxf.cpp
     src/vec.hpp
+    src/view_compute.cpp
+    src/view_compute.hpp
+    src/view_cuts.cpp
+    src/view_edges.cpp
+    src/view_holes.cpp
+    src/view_lines.cpp
+    src/view_parts.hpp
     src/view_geometry.cpp
     src/view_print.cpp
     src/view_print.hpp
