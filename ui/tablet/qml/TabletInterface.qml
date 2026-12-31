@@ -389,7 +389,7 @@ Item {
         y: documentBar.y + documentBar.height + 8
         maximumHeight: root.height - 90
         width: 260
-        groups: visible ? [{ title: "", commands: tabletBridge.search(searchField.text) }] : []
+        groups: visible ? [{ title: "", commands: tabletBridge.search(searchField.displayText) }] : []
         onVisibleChanged: {
             if (visible) {
                 searchField.text = ""
@@ -405,9 +405,11 @@ Item {
         }
         TextField {
             id: searchField
+            objectName: "commandSearch"
             width: parent.width
             height: Theme.touch
             placeholderText: qsTr("Search commands")
+            inputMethodHints: Qt.ImhNoPredictiveText // The keyboard holds back a word that is not finished, and displayText has it already.
             // The desktop's dark theme must not reach the tablet
             color: Theme.ink
             placeholderTextColor: Theme.quiet

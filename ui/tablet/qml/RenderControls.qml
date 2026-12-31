@@ -139,6 +139,7 @@ Item {
         }
         TextField {
             id: searchField
+            objectName: "renderMaterialSearch"
             visible: panel.listsMaterials
             onVisibleChanged: if (!visible) focus = false // Or the next tap would open the keyboard for it again.
             x: 12
@@ -148,6 +149,7 @@ Item {
             height: Theme.touch
             leftPadding: 10
             placeholderText: qsTr("Search materials")
+            inputMethodHints: Qt.ImhNoPredictiveText // As in the search for commands
             color: Theme.ink
             placeholderTextColor: Theme.quiet
             background: Rectangle {
@@ -155,7 +157,7 @@ Item {
                 color: Theme.panel
                 border.color: searchField.activeFocus ? Theme.accent : Theme.line
             }
-            onTextChanged: tabletBridge.searchMaterials(text)
+            onDisplayTextChanged: tabletBridge.searchMaterials(displayText)
             Component.onCompleted: tabletBridge.searchMaterials("")
         }
         GridView {
