@@ -5609,7 +5609,7 @@ Ends the playback and puts the parts back where the study begins.
 
 Shows the solved motion in the view. The list beside it makes it slower, and the slider goes to any moment.
 
-#### Play again and again {#motionRepeat icon=drive-reverse}
+#### Play again and again {#motionRepeat icon=play-repeat}
 
 Starts the motion again when it has come to its end.
 

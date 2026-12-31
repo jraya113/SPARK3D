@@ -8,8 +8,9 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QDockWidget>
-#include <QListWidget>
+#include <QSlider>
 #include <QTabWidget>
+#include <QTreeWidget>
 
 namespace {
 
@@ -89,7 +90,7 @@ TEST_F(DesktopMotionTest, AStudyRunsAndTheDocumentStaysAsItIs) {
     EXPECT_TRUE(IsAtStart());
     Click(QStringLiteral("motionGraphButton"));
     EXPECT_TRUE(workspace.findChild<QDockWidget*>(QStringLiteral("motionGraphDock"))->isVisibleTo(&workspace));
-    EXPECT_GT(workspace.findChild<QListWidget*>(QStringLiteral("motionCurves"))->count(), 2);
+    EXPECT_GT(workspace.findChild<QTreeWidget*>(QStringLiteral("motionCurves"))->topLevelItemCount(), 2);
     const auto table = Export(QStringLiteral("motionTableButton"), QStringLiteral("motion.csv"));
     EXPECT_GT(table.count('\n'), 15);
     ASSERT_TRUE(session.Undo().ok);
@@ -131,4 +132,17 @@ TEST_F(DesktopMotionTest, FreeModePutsEverythingBackOrKeepsIt) {
     EXPECT_TRUE(IsAtStart());
     workspace.AttachViewport(nullptr);
     delete view;
+}
+
+TEST_F(DesktopMotionTest, KeepPositionLeavesThePartsWhereThePlayerShowsThem) {
+    AddStudy(0.2);
+    Click(QStringLiteral("motionKeepButton"));
+    EXPECT_NE((status + Error()).find("Run the study"), std::string::npos) << status;
+    Click(QStringLiteral("motionRunButton"));
+    workspace.findChild<QSlider*>(QStringLiteral("motionSlider"))->setValue(100);
+    EXPECT_TRUE(IsAtStart());
+    Click(QStringLiteral("motionKeepButton"));
+    EXPECT_FALSE(IsAtStart()) << status << Error();
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(IsAtStart());
 }

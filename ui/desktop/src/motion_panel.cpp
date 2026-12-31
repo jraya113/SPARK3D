@@ -135,7 +135,7 @@ void MotionPanel::BuildPlayer() {
     auto* start = button("motionToStart", "drive-start", tr("Back to the beginning"));
     play_ = button("motionPlay", "play", tr("Play or pause"));
     play_->setCheckable(true);
-    repeat_ = button("motionRepeat", "drive-reverse", tr("Play again and again"));
+    repeat_ = button("motionRepeat", "play-repeat", tr("Play again and again"));
     repeat_->setCheckable(true);
     pace_ = new QComboBox(player_);
     pace_->setObjectName(QStringLiteral("motionPace"));

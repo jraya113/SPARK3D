@@ -265,7 +265,8 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
 
 void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     miniToolbar_->hide();
-    if (!id.starts_with("tools.") && !id.starts_with("edit.") && !id.starts_with("file.save")) {
+    // The Motion tab decides itself, as some of its commands are about what the player shows.
+    if (!id.starts_with("tools.") && !id.starts_with("edit.") && !id.starts_with("file.save") && !id.starts_with("motion.")) {
         FinishTools();
     }
     if (id != "sketch.on_face" && !sectionTool_->IsRunning()) {
