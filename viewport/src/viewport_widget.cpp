@@ -549,8 +549,10 @@ void ViewportWidget::SizePicture() const {
         return;
     }
     const int* size = impl_->renderWindow->GetSize();
-    // While another view draws the model, as on Android, Qt does not tell the picture about a new size.
-    const bool isOld = !isVisible() && (size[0] != fbW || size[1] != fbH);
+    // While nothing is drawn here, Qt does not tell the picture about a new size: on Android, where another view draws the
+    // model, and on a computer without OpenGL.
+    const bool isDrawn = isVisible() && context() && context()->isValid();
+    const bool isOld = !isDrawn && (size[0] != fbW || size[1] != fbH);
     if (size[0] == 0 || size[1] == 0 || isOld) {
         impl_->renderWindow->SetSize(fbW, fbH);
     }

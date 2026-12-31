@@ -295,6 +295,13 @@ if(EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/include/slvs.h" AND
     endif()
 endif()
 
+# On Windows, libslvs installs its import library but leaves the DLL in its build folder.
+# InstallApp.cmake and InstallVaultApp.cmake look for it there.
+set(SPARK3D_LIBSLVS_DLL_DIR "${SPARK3D_LIBSLVS_INSTALL_DIR}/bin")
+if(SPARK3D_LIBSLVS_DLL)
+    get_filename_component(SPARK3D_LIBSLVS_DLL_DIR "${SPARK3D_LIBSLVS_DLL}" DIRECTORY)
+endif()
+
 if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
     include(ExternalProject)
 

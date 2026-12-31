@@ -99,7 +99,7 @@ protected:
         server = std::make_unique<pdm::VaultServer>(place);
         server->Listen(0, false);
         window = std::make_unique<VaultWindow>([this](const QString& program, const QString& file) {
-            started.emplace_back(program, file);
+            started.emplace_back(program, QDir::fromNativeSeparators(file)); // StartProgram turns them for Windows.
             return starts;
         });
         window->show();
