@@ -3,8 +3,8 @@
     .deb            Debian, Ubuntu, Linux Mint. Needs the package dpkg-dev
     .rpm            Fedora, openSUSE, Red Hat and its relatives. Needs the package rpm
     .pkg.tar.zst    Arch and its relatives. Needs libarchive-tools and zstd
-    .AppImage       One file that starts without installing. Needs squashfs-tools and the tool "appimage"
-                    of scripts/setup_tools.sh
+    .AppImage       One file that starts without installing. Needs squashfs-tools, patchelf and the tool
+                    "appimage" of scripts/setup_tools.sh
 
 All of them hold the same files. All can be made on Ubuntu.
 """
@@ -252,16 +252,33 @@ def make_arch(app, root, output, version):
 
 # ---- AppImage ----
 
-def appimage_runtime():
-    """The small program at the start of an AppImage, which opens the rest of the file. Its checksum is checked."""
-    platform = json.loads((ROOT / "tools-manifest.json").read_text(encoding="utf-8"))["tools"]["appimage"]["platforms"]["linux-x64"]
-    path = ROOT / "toolchains" / platform["expectedSubdir"] / platform["verifyFile"]
+def checked(path, checksum):
+    """What scripts/setup_tools.sh stored. Only the file that tools-manifest.json names gets into a package."""
     if not path.is_file():
-        raise SystemExit("The start program of an AppImage is missing. Run scripts/setup_tools.sh --tools appimage")
+        raise SystemExit(f"{path} is missing. Run scripts/setup_tools.sh --tools appimage")
     data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != platform["checksum"]["value"]:
+    if hashlib.sha256(data).hexdigest() != checksum:
         raise SystemExit(f"{path} is not the file that tools-manifest.json names")
     return data
+
+
+def add_libraries(tool, folder, inside):
+    """Puts in the libraries that Qt needs and that some systems don't have. The other packages ask the system for them."""
+    licenses = inside / "licenses/appimage-libraries"
+    licenses.mkdir(parents=True)
+    for library in tool["libraries"]:
+        package = folder / "libraries" / Path(library["url"]).name
+        checked(package, library["sha256"])
+        with tempfile.TemporaryDirectory() as work:
+            subprocess.run(["dpkg-deb", "-x", str(package), work], check=True)
+            for link in Path(work, "usr/lib/x86_64-linux-gnu").glob("*.so.?"):
+                target = inside / "lib" / link.name
+                shutil.copyfile(link, target)
+                target.chmod(0o755)
+                # They need each other, and look for that in the system only.
+                subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", str(target)], check=True)
+            name = package.name.split("_")[0]
+            shutil.copyfile(Path(work, "usr/share/doc", name, "copyright"), licenses / f"{name}.txt")
 
 
 # Not a link to the program: Qt takes the name that a program was started by for its place, and the start program of the
@@ -273,7 +290,10 @@ exec "$folder/bin/{program}" "$@"
 
 
 def make_appimage(app, root, output, version):
-    runtime = appimage_runtime()
+    tool = json.loads((ROOT / "tools-manifest.json").read_text(encoding="utf-8"))["tools"]["appimage"]
+    platform = tool["platforms"]["linux-x64"]
+    folder = ROOT / "toolchains" / platform["expectedSubdir"]
+    runtime = checked(folder / platform["verifyFile"], platform["checksum"]["value"])
     inside = root / "opt" / app.package
     shutil.move(root / "usr/share", inside / "share")  # So that the app can add itself to the menu from here.
     menu = (inside / "share/applications" / f"{app.package}.desktop").read_text(encoding="utf-8")
@@ -285,6 +305,7 @@ def make_appimage(app, root, output, version):
     (inside / "AppRun").write_text(APP_RUN.format(program=app.program))
     (inside / "AppRun").chmod(0o755)
     shutil.copy(PACKAGING / "linux/appimage-runtime.txt", inside / "licenses")
+    add_libraries(tool, folder, inside)
     with tempfile.TemporaryDirectory() as work:
         packed = Path(work, "files")
         subprocess.run(["mksquashfs", str(inside), str(packed), "-quiet", "-no-progress", "-all-root", "-comp", "zstd",

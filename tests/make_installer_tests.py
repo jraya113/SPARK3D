@@ -1,6 +1,8 @@
 """Tests scripts/make_installer.py."""
 
+import hashlib
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -88,6 +90,21 @@ class MakeInstallerTest(unittest.TestCase):
             answer = subprocess.run(["sh", str(run), "a file.SPARK"], capture_output=True, text=True,
                                     env={**os.environ, "APPDIR": folder}).stdout
             self.assertEqual(answer, f"{program} a file.SPARK\n")
+
+    def test_only_the_named_files_get_into_an_appimage(self):
+        tool = json.loads((SCRIPT.parent.parent / "tools-manifest.json").read_text(encoding="utf-8"))["tools"]["appimage"]
+        for library in tool["libraries"]:
+            with self.subTest(library=library["url"]):
+                self.assertRegex(library["url"], r"^https://.*_amd64\.deb$")
+                self.assertRegex(library["sha256"], r"^[0-9a-f]{64}$")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "file")
+            with self.assertRaisesRegex(SystemExit, "setup_tools"):
+                linux.checked(path, "")
+            path.write_bytes(b"abc")
+            self.assertEqual(linux.checked(path, hashlib.sha256(b"abc").hexdigest()), b"abc")
+            with self.assertRaisesRegex(SystemExit, "is not the file"):
+                linux.checked(path, hashlib.sha256(b"abd").hexdigest())
 
     def test_unknown_kind_of_package(self):
         with self.assertRaisesRegex(SystemExit, "AppImage"):

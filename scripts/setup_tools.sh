@@ -338,6 +338,22 @@ if [[ ",${TOOLS}," == *",appimage,"* ]]; then
       "$(json_get 'tools.appimage.platforms.linux-x64.checksum.value')"
     mv "${AI_FILE}.part" "${AI_FILE}"
   fi
+  # The small libraries that go into every AppImage, as packages of Ubuntu
+  while read -r AI_URL AI_SUM; do
+    AI_LIBRARY="${AI_DIR}/libraries/${AI_URL##*/}"
+    if [[ -f "${AI_LIBRARY}" ]]; then
+      continue
+    elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+      echo "  [MISSING] ${AI_LIBRARY}"
+      FAILURES=$((FAILURES + 1))
+    else
+      mkdir -p "${AI_DIR}/libraries"
+      curl -fsSL --retry 3 -o "${AI_LIBRARY}.part" "${AI_URL}"
+      verify_checksum "${AI_LIBRARY}.part" sha256 "${AI_SUM}"
+      mv "${AI_LIBRARY}.part" "${AI_LIBRARY}"
+    fi
+  done < <(python3 -c 'import json,sys
+for l in json.load(open(sys.argv[1]))["tools"]["appimage"]["libraries"]: print(l["url"], l["sha256"])' "${MANIFEST}")
 fi
 
 echo ""

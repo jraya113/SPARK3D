@@ -2,7 +2,7 @@
 # Makes every Linux download of a version, on Ubuntu 24.04:
 #   scripts/make_linux_packages.sh v1.2.3 package/SPARK3D package/SparkVault release
 # The two folders in the middle are the ones that `cmake --install` filled (packaging/README.md).
-# It needs the packages dpkg-dev, rpm, libarchive-tools, zstd and squashfs-tools.
+# It needs the packages dpkg-dev, rpm, libarchive-tools, zstd, squashfs-tools and patchelf.
 set -euo pipefail
 
 [ $# = 4 ] || { sed -n '2,5s/^# //p' "$0"; exit 1; }
