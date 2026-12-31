@@ -158,6 +158,8 @@ private:
             MarkFolders(answer);
         } else if (kFileLists.contains(command) || command == "branches") {
             Remove(answer, [this](const json& item) { return roles_.In(item.at("folder").get<Id>()) == kNoAccess; });
+        } else if (command == "archive") {
+            Remove(answer, [this](const json& item) { return roles_.In(item.at("folder").get<Id>()) == kNoAccess; });
         } else if (command == "shapes") {
             Remove(answer, [this](const json& item) { return IsHidden(item.at("file").get<Id>()); });
         } else if (command == "orders") {

@@ -71,11 +71,11 @@ void MailSender::Send(const MailAccount& account, const Mail& mail, Done done) {
     const auto port = static_cast<quint16>(account.port);
     quiet_.start();
     socket_.setSslConfiguration(QSslConfiguration::defaultConfiguration()); // Nothing is left of the connection before.
+    socket_.setPeerVerifyName(host); // Always, or the name of the server before would count.
     if (account.isDirect) {
         socket_.connectToHostEncrypted(host, port);
     } else {
         socket_.connectToHost(host, port);
-        socket_.setPeerVerifyName(host);
     }
 }
 

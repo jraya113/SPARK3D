@@ -37,7 +37,14 @@ gio mime application/x-spark3d-presentation | grep -q '^Default application.*spa
 gio mime application/x-spark3d-drawing | grep -q '^Default application.*spark3d.desktop$'
 echo "[OK] a double-click on a .SPARK file starts SPARK3D"
 
-xvfb-run -a timeout 120 spark3d --self-test /opt/spark3d/designs/openframe-5f/Top.step
+# Without these modules the app starts, but its tablet interface stays empty.
+controls=$(find /opt/spark3d -path '*/QtQuick/Controls/Basic/qmldir')
+[ -n "$controls" ] || { echo "[ERROR] the package has no QML modules"; exit 1; }
+xvfb-run -a timeout 120 spark3d --self-test /opt/spark3d/designs/openframe-5f/Top.step 2>&1 | tee /tmp/self-test.txt
+if grep -q "is not installed" /tmp/self-test.txt; then
+    echo "[ERROR] a QML module is missing"
+    exit 1
+fi
 echo "[OK] the installed app starts and opens a file"
 
 /opt/spark3d/bin/spark3d-bim example /tmp/office.ifc

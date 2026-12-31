@@ -200,6 +200,14 @@ TEST_F(FolderRightsTest, HiddenFilesAreNowhere) {
     EXPECT_EQ(admin->Search("rotor").size(), 2U) << "an administrator sees everything";
 }
 
+TEST_F(FolderRightsTest, TheArchiveNamesNoHiddenFolder) {
+    admin->SetArchived(inside, true);
+    EXPECT_EQ(vera->Archive().size(), 1U);
+    admin->SetRightsOfFolder(secret, {{"", kNoAccess}});
+    EXPECT_TRUE(vera->Archive().empty());
+    EXPECT_EQ(admin->Archive().size(), 1U);
+}
+
 TEST_F(FolderRightsTest, OnlyAnAdministratorSetsThem) {
     EXPECT_NE(ErrorOf([&] { ed->SetRightsOfFolder(open, {}); }), "");
     EXPECT_NE(ErrorOf([&] { static_cast<void>(ed->RightsOfFolder(open)); }), "");

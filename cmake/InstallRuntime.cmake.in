@@ -22,7 +22,8 @@ foreach(_type IN ITEMS @SPARK3D_INSTALL_PLUGINS@)
 endforeach()
 
 set(_qml "")
-if(@SPARK3D_INSTALL_QML@)
+# Not if(ON): an install script has no policy CMP0012, so CMake looks for a variable with the name ON.
+if("@SPARK3D_INSTALL_QML@" STREQUAL "ON")
     # Debug files and compiler output hold the folders of the computer that built them.
     file(INSTALL "${_qt}/@SPARK3D_QT_QML@/" DESTINATION "${_prefix}/@SPARK3D_QT_QML@"
         PATTERN "*.debug" EXCLUDE
