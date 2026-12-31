@@ -8079,8 +8079,9 @@ A report helps to find the fault that made SPARK3D stop. SPARK3D keeps the last 
 Looks on GitHub for a newer version, shows what is new in it, and installs it. You find it in the **File** menu and in the search for commands.
 
 1. Click **Download**. You can go on working meanwhile. SPARK3D checks the signature and the checksum, and refuses a download that is damaged or was changed.
-2. On Windows, click **Install and Restart**. SPARK3D asks about unsaved changes, closes, and comes back as the new version with the same documents. On Linux with the `.deb` package, click **Install**, type your password, and start SPARK3D again.
+2. On Windows, click **Install and Restart**. SPARK3D asks about unsaved changes, closes, and comes back as the new version with the same documents. On Linux with a package that you installed, click **Install**, type your password, and start SPARK3D again.
 
+- When you use the `.AppImage` file, the new one is stored beside it. Close SPARK3D, start the new file, and delete the old one. The entry in the menu follows by itself.
 - When you use SPARK3D from a folder that you unpacked, it downloads the new folder for you, and you unpack that one.
 - When a version has no signature, **Open Download Page** shows it on GitHub, and you install it yourself.
 - **Skip This Version** hides it until the next one comes.
