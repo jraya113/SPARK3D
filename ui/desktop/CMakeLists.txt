@@ -6,6 +6,8 @@ add_library(spark3d_ui_widgets STATIC
     src/choice_search.hpp
     src/command_runner.cpp
     src/command_runner.hpp
+    src/disk_changes.cpp
+    src/disk_changes.hpp
     src/file_dialogs.hpp
     src/file_path.hpp
     src/file_preview.cpp

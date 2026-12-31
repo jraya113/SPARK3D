@@ -1,3 +1,4 @@
+#include "disk_changes.hpp"
 #include "document_address.hpp"
 #include "section_tool.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -311,6 +312,9 @@ QString DesktopWorkspace::WhyNotOver(const QString& file) const {
 
 bool DesktopWorkspace::SaveTo(const QString& file) {
     QString reason = WhyNotOver(file);
+    if (reason.isEmpty() && file == documentPath_ && !findChild<DiskChanges*>()->MayReplace(file, this)) {
+        return false;
+    }
 #ifdef SPARK3D_HAS_PDM
     if (reason.isEmpty() && !MayWriteTo(file)) {
         return false;
@@ -337,6 +341,7 @@ QString DesktopWorkspace::WriteDocument(const QString& file) {
         return saved.error.empty() ? tr("The file could not be written.") : QString::fromStdString(saved.error);
     }
     documentPath_ = file;
+    findChild<DiskChanges*>()->Note(file);
     documentName_ = QFileInfo(NameWithEnding(file)).completeBaseName();
     AddRecentFile(FileWith(LastingPlaceOf(file).file));
     if (!IsInsideFile(file)) {
@@ -561,6 +566,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     LeaveExplodedView();
     isReplaceable_ = false;
     documentPath_ = isOwn || isPresentation || isDrawing ? place : QString(); // Saving never overwrites an imported file.
+    findChild<DiskChanges*>()->Note(documentPath_);
     SetSheet({});
     if (const QString sheet = QDir::cleanPath(property(kSheet)); !property(kSheet).isEmpty() && !place.isEmpty()) {
         // Never follows a document to another folder or computer.

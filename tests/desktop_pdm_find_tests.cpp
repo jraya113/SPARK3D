@@ -1,9 +1,13 @@
 // Find, Same Shape and Edit Properties in the Spark Vault tab.
 #include "desktop_pdm_fixture.hpp"
 #include "pdm_same_shape.hpp"
+#include "spark3d/package/part_numbers.hpp"
 #include "spark3d/services/pdm/file_search.hpp"
 
+#include <QMessageBox>
 #include <QSpinBox>
+
+#include <filesystem>
 
 namespace {
 
@@ -159,6 +163,39 @@ TEST_F(DesktopPdmFindTest, SameShape) {
     Click("pdmSameShapeButton");
     Settle();
     EXPECT_EQ(Listed(), QStringList({QStringLiteral("block.SPARK"), QStringLiteral("turned.SPARK")})) << "the larger one is another part";
+}
+
+TEST_F(DesktopPdmFindTest, SavingDoesNotUndoWhatAnotherProgramChanged) {
+    Connect();
+    AddPart(QStringLiteral("arm"), true);
+    const auto file = std::filesystem::path(Copy("arm.SPARK").toStdU16String());
+    const auto partNumber = [&file]() { return spark3d::package::PartNumbersIn(file)[""]; };
+    ASSERT_EQ(spark3d::package::SetPartNumbers(file, {{"", "P-9"}}), ""); // As Spark Vault does as a program of its own
+    ASSERT_EQ(partNumber(), "P-9");
+
+    Edit();
+    Next<QMessageBox>([](QMessageBox& box) {
+        ASSERT_EQ(box.objectName(), QStringLiteral("diskChangesGuard"));
+        box.button(QMessageBox::Cancel)->click();
+    });
+    Run("file.save");
+    EXPECT_EQ(partNumber(), "P-9");
+    EXPECT_TRUE(title.ends_with("*")) << title << " the work is still there";
+
+    Next<QMessageBox>([](QMessageBox& box) {
+        ASSERT_EQ(box.objectName(), QStringLiteral("diskChangesGuard"));
+        for (auto* button : box.buttons()) {
+            if (box.buttonRole(button) == QMessageBox::DestructiveRole) {
+                button->click();
+                return;
+            }
+        }
+    });
+    Run("file.save");
+    EXPECT_EQ(partNumber(), "") << "as the user chose";
+    Edit();
+    Run("file.save"); // Its own changes are no reason to ask.
+    EXPECT_FALSE(title.ends_with("*")) << title << Error();
 }
 
 } // namespace

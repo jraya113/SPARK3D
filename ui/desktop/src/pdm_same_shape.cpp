@@ -190,7 +190,7 @@ void PdmSameShapeDialog::Show() {
         ShowRepeated();
     }
     show_->setEnabled(files_->rowCount() > 0);
-    QString text = files_->rowCount() == 0 ? wanted_ ? tr("No other file is similar enough.") : tr("No part is there twice.") : tr("%1 files").arg(files_->rowCount());
+    QString text = files_->rowCount() == 0 ? wanted_ ? tr("No other file is similar enough.") : tr("No part is there twice.") : tr("%1 files.").arg(files_->rowCount());
     if (others_ > 0) {
         text += QLatin1Char(' ') + tr("%1 files are assemblies or cannot be compared.").arg(others_);
     }
