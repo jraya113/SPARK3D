@@ -216,6 +216,8 @@ add_library(spark3d_ui_desktop STATIC
     src/joint_forms.cpp
     src/body_material_commands.cpp
     src/bom_commands.cpp
+    src/bom_dialog.cpp
+    src/bom_dialog.hpp
     src/constraint_commands.cpp
     src/explode_commands.cpp
     src/document_address.cpp
