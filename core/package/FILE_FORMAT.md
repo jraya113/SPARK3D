@@ -208,6 +208,7 @@ Patterns, mirrors and cuts that are made in an assembly are in no part. A part w
 For sheet metal and molded parts, `bodies` has all bodies of the part. For an assembly there is more:
 
 - `bodies` has only the bodies that the assembly made or changed, and the parts with a `configuration`, in their place in the assembly. Imported bodies of the assembly itself are among them.
+- A copy of a part that a pattern or a mirror made has the name of that part with the next free number as its `name`, such as `Coupler:2`. Files of earlier versions have the name of the pattern there, such as `Mirror1`.
 - `removed` lists the bodies that a part or an import brought in and that the assembly used up, for example by joining them to another one. It is missing when there are none.
 - `parts` has each `component` of the features that count, exactly as the feature writes it, with the checksum of the content that the bodies were made from. It is made like `componentContent`. Standard parts are left out, because their name says all.
 - A body can have `copyOf` and `place` instead of a `file`: an assembly can hold hundreds of copies of a large part. `copyOf` is the `id` of a body as it stands in the assembly: that of a part, or an earlier one in `bodies` with a `file`. `place` says where the origin of the model (`origin`), its Z axis (`normal`) and its X axis (`xDir`) go when that body moves to where the copy is.

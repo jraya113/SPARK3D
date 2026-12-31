@@ -35,6 +35,7 @@ add_library(spark3d_document STATIC
     src/browser_notes.cpp
     src/bom_settings.cpp
     src/bom_totals.cpp
+    src/copy_names.cpp
     src/representations.cpp
     src/point_clouds.cpp
     src/scan_regions.cpp

@@ -1,4 +1,5 @@
 #include "desktop_test_fixture.hpp"
+#include "document_exports.hpp"
 #include "spark3d/document/point_clouds.hpp"
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/clearance_settings.hpp"
@@ -177,6 +178,19 @@ TEST_F(DesktopComponentTest, AnAssemblySaysThatAPartHasChanged) {
     EXPECT_TRUE(Error().empty()) << Error();
 }
 
+TEST_F(DesktopComponentTest, UpdatePartsTakesChangesThatAreNotSaved) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    PickFile(folder.filePath(QStringLiteral("frame.SPARK")));
+    Run("file.save_as");
+    ASSERT_TRUE(workspace.OpenInTab(block));
+    AddBox(5, 5, 5, {100, 0, 0}); // Not saved
+    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("frame.SPARK"))));
+    const double before = Volume(LastBody());
+    Click(QStringLiteral("updateComponentsButton"));
+    EXPECT_NEAR(Volume(LastBody()), before + 125.0, 1e-6) << status;
+}
+
 TEST_F(DesktopComponentTest, OpeningNamesTheMissingParts) {
     const QString block = SaveBlock("block", 10);
     const QString assembly = folder.filePath(QStringLiteral("assembly.SPARK"));
@@ -334,6 +348,11 @@ TEST_F(DesktopComponentTest, PatternsKeepPlacedPartsApart) {
     ASSERT_EQ(session.ListBodies().size(), 3u);
     EXPECT_NEAR(session.ListBodies()[2].bounds.min.x, 120.0, 1e-3);
     EXPECT_NE(Row("block:1, copy 2 in Rectangular Pattern1"), nullptr);
+    // Other programs get the names of the parts.
+    const auto file = spark3d::ui::desktop::AssemblyOf(session, "machine");
+    ASSERT_EQ(file.roots.size(), 3u);
+    EXPECT_EQ(file.roots[1].name, "block:2");
+    EXPECT_EQ(file.roots[2].name, "block:3");
 }
 
 TEST_F(DesktopComponentTest, AnotherPartIsPutInTheSamePlace) {
@@ -566,9 +585,8 @@ TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
     ClickAndUse(QStringLiteral("bomButton"), [&](QDialog& dialog) {
         auto* table = dialog.findChild<QTreeWidget*>(QStringLiteral("bomTable"));
         ASSERT_NE(table, nullptr);
-        ASSERT_EQ(table->topLevelItemCount(), 2);
-        EXPECT_EQ(table->topLevelItem(0)->text(1), QStringLiteral("2"));
-        EXPECT_EQ(table->topLevelItem(1)->text(3), QStringLiteral("block (opposite hand)"));
+        ASSERT_EQ(table->topLevelItemCount(), 1); // The mirror image of a block is a block.
+        EXPECT_EQ(table->topLevelItem(0)->text(1), QStringLiteral("3"));
         table->topLevelItem(0)->setText(9, QStringLiteral("=1+1")); // A spreadsheet must not run it.
         QCoreApplication::processEvents();
         PickFile(csv);
@@ -578,7 +596,7 @@ TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
     QFile file(csv);
     ASSERT_TRUE(file.open(QIODevice::ReadOnly));
     const QByteArray text = file.readAll();
-    EXPECT_TRUE(text.contains("\"1\",\"2\",\"block\",\"block\"")) << text.toStdString();
+    EXPECT_TRUE(text.contains("\"1\",\"3\",\"block\",\"block\"")) << text.toStdString();
     EXPECT_TRUE(text.contains(",\"'=1+1\"")) << text.toStdString();
 }
 
