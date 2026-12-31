@@ -118,6 +118,8 @@ add_library(spark3d_pdm STATIC
     include/spark3d/services/pdm/vault_server.hpp
     src/identity.cpp
     src/vault_server.cpp
+    src/web_pages.cpp
+    src/web_pages.hpp
     web/web.qrc
 )
 add_library(spark3d::pdm ALIAS spark3d_pdm)

@@ -1,6 +1,7 @@
 #include "spark3d/services/pdm/vault_server.hpp"
 
 #include "command_rights.hpp"
+#include "web_pages.hpp"
 #include "wire.hpp"
 
 #include <QCryptographicHash>
@@ -23,11 +24,6 @@
 #include <chrono>
 #include <functional>
 #include <map>
-
-// Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
-static void LoadWebPage() {
-    Q_INIT_RESOURCE(web);
-}
 
 namespace spark3d::services::pdm {
 
@@ -143,11 +139,6 @@ public:
     }
 
 private:
-    struct Refusal {
-        int status = 400;
-        QString text;
-    };
-
     void Read() {
         quiet_.start(kQuietMs);
         try {
@@ -202,7 +193,7 @@ private:
             }
         }
         // Only the pages of shared views are for web browsers.
-        isWeb_ = target_.startsWith("/view/") || target_.startsWith("/view-files/");
+        isWeb_ = IsForBrowser(target_);
         if (isWeb_) {
             CheckBrowser(fields);
         } else if (fields.contains("origin") || fields.contains("sec-fetch-site")) {
@@ -235,72 +226,15 @@ private:
         Take(early);
     }
 
-    /// Another web site may lead here with a link, but it may not read or send anything.
-    static void CheckBrowser(const QHash<QByteArray, QByteArray>& fields) {
-        const QByteArray site = fields.value("sec-fetch-site", "none");
-        const bool isPage = fields.value("sec-fetch-mode") == "navigate";
-        const QByteArray origin = fields.value("origin");
-        if ((site != "none" && site != "same-origin" && !isPage) || (!origin.isEmpty() && origin != "https://" + fields.value("host"))) {
-            throw Refusal{403, QStringLiteral("Open the view with its own link.")};
-        }
-    }
-
-    /// The part of the server that needs no password: only views that someone has shared, by their secret links.
     void HandleWeb() {
-        if (method_ == "GET" && target_.startsWith("/view-files/")) {
-            const QByteArray name = target_.mid(12);
-            if (name != "viewer.js" && name != "viewer.css") {
-                throw Refusal{404, QStringLiteral("There is no such page.")};
-            }
-            SendPage(name, name.endsWith("js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8");
+        const QString sender = socket_->peerAddress().toString();
+        const auto answer = AnswerSharedView(server_.vault_, {method_, target_, body_}, [&]() { return server_.sessions_->MayComment(sender); });
+        if (!answer.file.empty()) {
+            SendFile(FileName(answer.file));
             return;
         }
-        const QList<QByteArray> parts = target_.split('/'); // "", "view", the secret, and what of it
-        const std::string token = parts.value(2).toStdString();
-        const auto view = token.size() == 64 ? server_.vault_.FindSharedView(token) : std::nullopt;
-        const QByteArray what = parts.size() == 3 ? QByteArray("page") : parts.size() == 4 ? parts[3] : QByteArray();
-        if (!view) {
-            if (method_ == "GET" && what == "page") {
-                SendPage("gone.html", "text/html; charset=utf-8", 404);
-                return;
-            }
-            throw Refusal{404, QStringLiteral("This view is no longer shared.")};
-        }
-        if (method_ == "GET" && what == "page") {
-            SendPage("viewer.html", "text/html; charset=utf-8");
-        } else if (method_ == "GET" && what == "model") {
-            SendFile(FileName(server_.vault_.SharedViewPath(token)));
-        } else if (method_ == "GET" && what == "comments") {
-            Answer(200, Comments(*view));
-        } else if (method_ == "POST" && what == "comments") {
-            if (!server_.sessions_->MayComment(socket_->peerAddress().toString())) {
-                throw Refusal{429, QStringLiteral("That was a lot of comments. Wait a minute and try again.")};
-            }
-            const json request = json::parse(body_.constBegin(), body_.constEnd());
-            ViewComment comment;
-            comment.name = request.value("name", "");
-            comment.text = request.value("text", "");
-            comment.mark = request.value("mark", "");
-            server_.vault_.AddViewComment(token, comment);
-            Answer(200, Comments(server_.vault_.FindSharedView(token).value_or(*view)));
-        } else {
-            throw Refusal{404, QStringLiteral("There is no such page.")};
-        }
-    }
-
-    static json Comments(const SharedView& view) {
-        return {{"name", view.name}, {"author", view.author}, {"time", view.time}, {"comments", view.comments}};
-    }
-
-    void SendPage(const QByteArray& name, const QByteArray& type, int status = 200) {
-        LoadWebPage();
-        QFile file(QStringLiteral(":/spark3d/pdm/web/") + QString::fromLatin1(name));
-        if (!file.open(QIODevice::ReadOnly)) {
-            throw VaultError("The page is missing in this version of the server.");
-        }
-        const QByteArray text = file.readAll();
-        StartAnswer(status, type, text.size());
-        socket_->write(text);
+        StartAnswer(answer.status, answer.type, answer.text.size());
+        socket_->write(answer.text);
         Send();
     }
 
