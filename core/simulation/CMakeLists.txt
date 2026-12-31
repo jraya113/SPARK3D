@@ -34,6 +34,8 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/air_solver.hpp
         src/air_system.cpp
         src/air_system.hpp
+        src/bolt_cut.cpp
+        src/bolt_cut.hpp
         src/cell_body.cpp
         src/cell_body.hpp
         src/cell_solver.cpp
@@ -41,9 +43,12 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/cooling_grid.cpp
         src/cooling_grid.hpp
         src/cooling_results.cpp
+        src/contact_answers.cpp
+        src/contact_answers.hpp
         src/contact_search.cpp
         src/contact_search.hpp
         src/deck.cpp
+        src/fatigue.cpp
         src/flow_case.cpp
         src/flow_mesh.cpp
         src/flow_results.cpp
@@ -57,8 +62,10 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/compare.cpp
         src/optimize_shape.cpp
         src/print_mesh.cpp
+        src/refine.cpp
         src/print_warping.cpp
         src/print_warping.hpp
+        src/rainflow.cpp
         src/recovery.cpp
         src/recovery.hpp
         src/report.cpp
@@ -66,6 +73,8 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/run_cooling.cpp
         src/run_flow.cpp
         src/run_study.cpp
+        src/study_answers.cpp
+        src/study_steps.cpp
         src/vec.hpp
         src/work_folder.hpp
     )

@@ -5,6 +5,7 @@
 #include "spark3d/meshing/gmsh_mesher.hpp"
 #include "spark3d/simulation/deck.hpp"
 #include "spark3d/solvers/solver_runner.hpp"
+#include "contact_answers.hpp"
 #include "impact.hpp"
 #include "integrate.hpp"
 #include "print_warping.hpp"
@@ -41,21 +42,25 @@ std::string ReasonIn(const std::string& log) {
     return text;
 }
 
-/// Elements that are small enough for the heat spots, and that grow away from them.
-std::function<double(const Vec3&)> SizeAroundSpots(const Study& study) {
+/// Elements that are small enough for the heat spots and for the places that need finer ones, and that grow away from them.
+std::function<double(const Vec3&)> SizeAroundSpots(const RunRequest& request) {
+    const Study& study = request.study;
     std::vector<std::pair<Vec3, double>> spots; // The middle and the radius
     for (const auto& load : study.loads) {
         if (load.kind == LoadKind::HeatSpot && Accepts(study.kind, load.kind)) {
             spots.emplace_back(load.at, 0.5 * load.diameter);
         }
     }
-    if (spots.empty()) {
+    if (spots.empty() && request.finer.empty()) {
         return {};
     }
-    return [spots](const Vec3& p) {
+    return [spots, finer = request.finer](const Vec3& p) {
         double size = std::numeric_limits<double>::max();
         for (const auto& [middle, radius] : spots) {
             size = std::min(size, 0.6 * radius + 0.4 * std::max(0.0, Length(Minus(p, middle)) - radius));
+        }
+        for (const auto& place : finer) {
+            size = std::min(size, place.size + 0.35 * std::max(0.0, Length(Minus(p, place.at)) - 2.0 * place.size));
         }
         return size;
     };
@@ -132,7 +137,10 @@ kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, std::ve
                 options.faceSizes.push_back(std::move(faces));
             }
         }
-        options.sizeAt = SizeAroundSpots(request.study);
+        for (const auto& place : request.finer) {
+            options.minSize = std::min(options.minSize > 0.0 ? options.minSize : 0.1 * options.size, 0.5 * place.size);
+        }
+        options.sizeAt = SizeAroundSpots(request);
         auto mesh = meshing::GmshMesher::MeshSolid(shape, options);
         if (!mesh) {
             mesh.error = bodies.size() > 1 ? name + ": " + mesh.error : mesh.error;
@@ -255,6 +263,11 @@ void AddForces(StudyResult& result, const Deck& deck) {
         for (const auto& term : tie.terms) {
             auto& other = left[static_cast<std::size_t>(term.node)];
             (term.axis == 0 ? other.x : term.axis == 1 ? other.y : other.z) += force * term.factor;
+        }
+    }
+    for (const auto& bolt : deck.bolts) { // What the two sides of the cut do to each other
+        for (const int n : bolt.nodes) {
+            left[static_cast<std::size_t>(n)] = {};
         }
     }
     FindContactForces(result, deck, left);
@@ -389,6 +402,9 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
     const auto cancelled = [&request]() { return request.cancel && request.cancel->load(); };
     if (auto missing = MissingInput(request.study); !missing.empty()) {
         return Out::Failure(std::move(missing));
+    }
+    if (request.study.kind == StudyKind::Fatigue) {
+        request.study = StressStudyOf(request.study);
     }
     if (request.study.kind == StudyKind::Flow) {
         return RunFlow(request);
@@ -528,6 +544,15 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
     if (request.study.kind == StudyKind::Stress || request.study.kind == StudyKind::HeatStress) {
         AddForces(result, deck.value);
         result.appliedForce = deck.value.totalForce;
+        AddContactAnswers(result, deck.value);
+        AddBoltForces(result, deck.value);
+    }
+    if (given.study.kind == StudyKind::Fatigue) {
+        auto fatigue = FindFatigue(result);
+        if (!fatigue) {
+            return Out::Failure(fatigue.error);
+        }
+        result.fatigue = std::move(fatigue.value);
     }
     result.massKg = deck.value.massKg;
     result.spots = TemperaturesOfSpots(result, request.study, lookup);

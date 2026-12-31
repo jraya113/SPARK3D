@@ -15,6 +15,12 @@ namespace spark3d::simulation {
 
 enum class RunStage { Meshing, Solving, Reading };
 
+/// Smaller elements around a place, which grow away from it.
+struct FinePlace {
+    kernel::Vec3 at;
+    double size = 1.0; // mm
+};
+
 /// Everything a run needs, copied out of the document, so that it can go on in another thread.
 struct RunRequest {
     Study study;
@@ -22,6 +28,7 @@ struct RunRequest {
     std::map<std::string, int> faceIndices;  // By FaceKey, in the body that the face belongs to
     std::vector<kernel::Shape> others;       // The shapes of Study::others
     std::vector<std::string> names;          // Of the bodies, for messages, in the order of BodiesOf. Empty uses their IDs
+    std::vector<FinePlace> finer;            // On top of the sizes of the study
     std::filesystem::path solver;            // Empty looks beside the application and on PATH
     std::function<void(RunStage)> onStage;   // Called from the thread of the run
     std::function<void(int done, int most)> onIteration; // The same, in a flow study

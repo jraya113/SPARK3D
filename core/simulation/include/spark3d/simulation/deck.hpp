@@ -70,6 +70,14 @@ struct Deck {
         std::vector<Term> terms;
     };
     std::vector<Tie> ties; // In an order in which forces can be passed on from one to the next
+    /// Where a tightened bolt is cut across. Both sides move alike, but for one distance along the axis.
+    struct Tightened {
+        int loadId = 0;
+        std::vector<int> nodes; // Of the lower side
+        kernel::Vec3 axis;      // From the lower side to the upper one
+        double force = 0.0;     // N
+    };
+    std::vector<Tightened> bolts;
     std::vector<std::string> warnings;
     std::optional<PrintMesh> printed; // The elements that the input has, when the body is printed
 };

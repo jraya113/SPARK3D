@@ -1,4 +1,5 @@
 #include "spark3d/simulation/report.hpp"
+#include "spark3d/simulation/study_answers.hpp"
 
 #include "vec.hpp"
 
@@ -307,6 +308,29 @@ void AddResults(Page& page, const StudyResult& result) {
     }
 }
 
+void AddFatigue(Page& page, const StudyResult& result) {
+    if (!result.fatigue) {
+        return;
+    }
+    const auto& f = result.study.fatigue;
+    page.Heading("Fatigue");
+    std::vector<std::vector<std::string>> rows{{"The loads change", TitleOf(f.cycle)}};
+    if (f.cycle == LoadCycle::Ratio) {
+        rows.push_back({"Lowest load, compared with the highest", NumberText(f.ratio)});
+    }
+    if (f.cycle == LoadCycle::History) {
+        rows.push_back({"Values in the load history", std::to_string(f.history.size())});
+    }
+    rows.push_back({f.cycle == LoadCycle::History ? "Wanted runs through the history" : "Wanted cycles", NumberText(f.wantedCycles)});
+    rows.push_back({"Correction for the steady part", TitleOf(f.mean)});
+    rows.push_back({"Surface", TitleOf(f.finish)});
+    rows.push_back({"Share of parts that last that long", WithUnit(100.0 * f.survive, "%")});
+    rows.push_back({"Shortest life", CyclesText(result.fatigue->shortest)});
+    rows.push_back({"By how much the loads can grow", NumberText(result.fatigue->lowestReserve)});
+    page.Table(rows, false);
+    page.Text(result.fatigue->estimated ? "The curve of the material is estimated from its tensile strength, not measured." : "The curve of the material comes from fatigue tests of smooth samples.");
+}
+
 void AddReactions(Page& page, const StudyResult& result) {
     if (result.reactions.empty()) {
         return;
@@ -351,6 +375,13 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
     if (!result.flow && !result.cooling && study.leftOutHoles > 0.0) {
         page.Text("Holes of up to " + WithUnit(study.leftOutHoles, "mm") + " were left out.");
     }
+    std::string answer;
+    for (const auto& sentence : InWords(result).sentences) {
+        answer += (answer.empty() ? "" : " ") + sentence;
+    }
+    if (!answer.empty()) {
+        page.html += "<p><b>" + Escaped(answer) + "</b></p>\n";
+    }
     for (const auto& warning : result.warnings) {
         page.html += "<p><b>Warning:</b> " + Escaped(warning) + ".</p>\n";
     }
@@ -359,6 +390,7 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
     } else {
         AddResults(page, result);
     }
+    AddFatigue(page, result);
     for (const auto& picture : pictures) {
         page.html += "<p><b>" + Escaped(picture.title) + "</b></p>\n<p><img width=\"520\" alt=\"" + Escaped(picture.title) +
                      "\" src=\"data:image/png;base64," + picture.pngBase64 + "\"></p>\n";
