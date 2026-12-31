@@ -298,6 +298,9 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Fixed
 - **Saving over the changes of another program**: SPARK3D asks before it saves a document whose file was changed since it was opened, for example by Spark Vault as a program of its own.
+- **Assemblies that you add to a vault**: They no longer say that their parts have changed right after the vault gave the parts their numbers. An assembly in a vault always uses its parts as they are in the vault, not older copies that it brought along, and so do its pictures, What Changed and the checks before a release.
+- **Edit Properties on a tablet**: Save stays visible above the keyboard.
+- **Search in a vault on a phone**: The list follows while you type, without Enter.
 - **Small things in Spark Vault**: Open in SPARK3D uses a tab of the window that is open. Messages no longer move the list, so a click hits the row that you aimed at. On Android, the search filters while you type, a copy that may not be changed says so and names Save As, and on a phone Back from a file returns to Spark Vault.
 - **Flicking a list on a tablet**: After a quick flick, a list glides on the way that your finger went, and a list pulled past its end springs back there. Sometimes it jumped to its other end or stayed past its end.
 - **Names of the calculators**: The list in Calculators is wide enough for its longest name, also with a tablet's large text.

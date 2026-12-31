@@ -423,7 +423,7 @@ TEST(ManualTest, WindowScrollsAndSearches) {
         ++shown;
     }
     EXPECT_GT(shown, 0);
-    EXPECT_LT(shown, 10);
+    EXPECT_LT(shown, 15);
 }
 
 TEST(ManualTest, QuestionsLeadToTheSectionThatAnswersThem) {

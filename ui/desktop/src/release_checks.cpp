@@ -111,6 +111,17 @@ public:
 #endif
     }
 
+    /// A fault inside of a part can keep the files for others from being made, and shows nowhere else.
+    void Refused(const fs::path& address, const fs::path& released) {
+        if (std::ranges::any_of(found_, &ReleaseFinding::isError) || std::ranges::none_of(features_, [](const auto& f) { return f.component != nullptr; })) {
+            return;
+        }
+        document::DocumentSession strict;
+        if (const auto state = ReadModel(address, strict, released); !state) {
+            Add(Q(state.error), true);
+        }
+    }
+
     [[nodiscard]] std::vector<ReleaseFinding> Take() { return std::move(found_); }
 
 private:
@@ -145,8 +156,9 @@ private:
     std::vector<ReleaseFinding> found_;
 };
 
-std::vector<ReleaseFinding> CheckDrawing(const fs::path& address, bool mustHaveSheets) {
-    const auto read = sheets::LoadDrawing(address);
+std::vector<ReleaseFinding> CheckDrawing(const fs::path& address, const fs::path& released, bool mustHaveSheets) {
+    // With a drawing inside of a model, the faults of the model are known already.
+    const auto read = sheets::LoadDrawing(address, released, !mustHaveSheets);
     if (!read) {
         return {{Q(read.error), true}};
     }
@@ -160,14 +172,18 @@ std::vector<ReleaseFinding> CheckDrawing(const fs::path& address, bool mustHaveS
     return found;
 }
 
-std::vector<ReleaseFinding> CheckModel(const fs::path& address, const std::vector<document::ModelCheck>& rules, const std::function<bool()>& goesOn) {
+std::vector<ReleaseFinding> CheckModel(const fs::path& address, const std::vector<document::ModelCheck>& rules, const std::function<bool()>& goesOn,
+                                       const fs::path& released) {
     document::DocumentSession session;
-    const auto state = ReadModel(address, session);
+    const auto state = ReadModel(address, session, released, true);
     if (!state) {
         return {{Q(state.error), true}};
     }
     ModelChecker checker(session, state.value.properties);
     if (session.ListBodies().empty()) {
+        if (const auto fault = document::FirstFault(session.ListFeatures()); !fault.empty()) {
+            return {{Q(fault), true}};
+        }
         return {{Say("There is no body in this model yet"), false}};
     }
     checker.Rules(rules);
@@ -175,24 +191,28 @@ std::vector<ReleaseFinding> CheckModel(const fs::path& address, const std::vecto
         checker.Overlaps(goesOn);
     }
     checker.OpenSketches();
+    if (!released.empty() && goesOn()) {
+        checker.Refused(address, released);
+    }
     auto found = checker.Take();
     if (goesOn() && sheets::HasDrawing(state.value.properties)) {
-        std::ranges::move(CheckDrawing(address, false), std::back_inserter(found));
+        std::ranges::move(CheckDrawing(address, released, false), std::back_inserter(found));
     }
     return found;
 }
 
-std::vector<ReleaseFinding> CheckDocument(const fs::path& address, const std::vector<document::ModelCheck>& rules, const std::function<bool()>& goesOn) {
+std::vector<ReleaseFinding> CheckDocument(const fs::path& address, const std::vector<document::ModelCheck>& rules, const std::function<bool()>& goesOn,
+                                          const fs::path& released) {
     try {
         const auto kind = package::OwnFileAt(address);
         if (kind == OwnFile::Drawing) {
-            return CheckDrawing(address, true);
+            return CheckDrawing(address, released, true);
         }
         if (kind == OwnFile::Presentation) {
             const auto presentation = document::LoadPresentation(address);
             return presentation ? std::vector<ReleaseFinding>{} : std::vector<ReleaseFinding>{{Q(presentation.error), true}};
         }
-        return package::IsModel(kind) ? CheckModel(address, rules, goesOn) : std::vector<ReleaseFinding>{};
+        return package::IsModel(kind) ? CheckModel(address, rules, goesOn, released) : std::vector<ReleaseFinding>{};
     } catch (const std::exception& error) { // Such as too little memory. The other documents may still work.
         return {{QString::fromUtf8(error.what()), true}};
     }
@@ -200,7 +220,8 @@ std::vector<ReleaseFinding> CheckDocument(const fs::path& address, const std::ve
 
 } // namespace
 
-std::vector<ReleaseFinding> CheckForRelease(const fs::path& file, const std::vector<document::ModelCheck>& rules, const std::function<bool()>& goesOn) {
+std::vector<ReleaseFinding> CheckForRelease(const fs::path& file, const std::vector<document::ModelCheck>& rules, const std::function<bool()>& goesOn,
+                                            const fs::path& released) {
     std::vector<ReleaseFinding> all;
     const auto take = [&all](std::vector<ReleaseFinding> found, const QString& name) {
         std::ranges::stable_partition(found, &ReleaseFinding::isError);
@@ -215,11 +236,11 @@ std::vector<ReleaseFinding> CheckForRelease(const fs::path& file, const std::vec
     };
     const auto documents = package::DocumentsIn(file);
     if (documents.empty()) { // An old file, which holds one document as text, or a file of another program
-        take(CheckDocument(file, rules, goesOn), {});
+        take(CheckDocument(file, rules, goesOn, released), {});
     }
     for (const auto& each : documents) {
         if (goesOn()) {
-            take(CheckDocument(package::AddressOf({file, each.inside}), rules, goesOn), documents.size() == 1 ? QString() : Q(each.name));
+            take(CheckDocument(package::AddressOf({file, each.inside}), rules, goesOn, released), documents.size() == 1 ? QString() : Q(each.name));
         }
     }
     return all;

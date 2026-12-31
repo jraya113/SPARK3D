@@ -19,6 +19,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QInputMethodEvent>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlError>
@@ -365,6 +366,28 @@ TEST_F(VaultViewerTest, WorksByTouch) {
     QSignalSpy closed(page->rootObject(), SIGNAL(closed()));
     Tap(QStringLiteral("vaultBack"));
     EXPECT_EQ(closed.size(), 1);
+}
+
+TEST_F(VaultViewerTest, SearchesWhileTheUserTypes) {
+    Connect();
+    viewer->trust();
+    Wait();
+    ShowPage();
+    auto* box = Find(page->rootObject(), QStringLiteral("vaultSearch"));
+    ASSERT_NE(box, nullptr);
+    // Android's keyboard keeps the word that it is still putting together.
+    QInputMethodEvent typed(QStringLiteral("Bloc"), {});
+    box->forceActiveFocus();
+    QCoreApplication::sendEvent(box, &typed);
+    EXPECT_EQ(box->property("text").toString(), QString());
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return !viewer->AtTop() && !viewer->Busy(); }, 20000));
+    EXPECT_NE(IdOf(QStringLiteral("Block.SPARK")), -1);
+    EXPECT_TRUE(box->hasActiveFocus()) << "the user goes on";
+
+    QInputMethodEvent gone;
+    QCoreApplication::sendEvent(box, &gone);
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return viewer->AtTop() && !viewer->Busy(); }, 20000)) << "without a text, all files are back";
+    EXPECT_NE(IdOf(QStringLiteral("Machines")), -1);
 }
 
 TEST_F(VaultViewerTest, TheSearchBoxIsEmptyAfterGoingBackAndAfterLeaving) {

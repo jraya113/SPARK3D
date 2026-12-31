@@ -2,6 +2,8 @@
 
 #include "read_model.hpp"
 #include "shape_painter.hpp"
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/document_session.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/version_compare.hpp"
 #include "spark3d/render/shape_mesh.hpp"
@@ -118,18 +120,25 @@ struct ModelVersions::Impl {
         summary = areSame ? Say("The two versions are the same.")
                           : Say("Added (green): %1. Taken away (red): %2.").arg(viewport::VolumeText(changes.added, unit), viewport::VolumeText(changes.removed, unit));
     }
+
+    /// What is missing for this reason looks as if someone had taken it away.
+    void AddFault(const QString& text, const document::DocumentSession& session) {
+        if (const auto fault = document::FirstFault(session.ListFeatures()); !fault.empty()) {
+            summary += QLatin1Char('\n') + text.arg(QString::fromStdString(fault));
+        }
+    }
 };
 
 ModelVersions::ModelVersions(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 ModelVersions::~ModelVersions() = default;
 
-std::shared_ptr<const ModelVersions> ModelVersions::Read(const std::filesystem::path& before, const std::filesystem::path& after, QString& problem,
+std::shared_ptr<const ModelVersions> ModelVersions::Read(const Version& before, const Version& after, QString& problem,
                                                          const std::function<bool()>& goesOn) {
     const auto stopped = [&goesOn]() { return goesOn && !goesOn(); };
     document::DocumentSession older;
     document::DocumentSession newer;
-    for (const auto& [file, session] : {std::pair{&before, &older}, std::pair{&after, &newer}}) {
-        if (const auto state = ReadModel(*file, *session); !state) {
+    for (const auto& [version, session] : {std::pair{&before, &older}, std::pair{&after, &newer}}) {
+        if (const auto state = ReadModel(version->file, *session, version->from, true); !state) {
             problem = QString::fromStdString(state.error);
             return nullptr;
         }
@@ -144,6 +153,8 @@ std::shared_ptr<const ModelVersions> ModelVersions::Read(const std::filesystem::
     }
     auto impl = std::make_unique<Impl>();
     impl->Take(changes, unit);
+    impl->AddFault(Say("The first version has a fault, so it may not be whole: %1"), older);
+    impl->AddFault(Say("The second version has a fault, so it may not be whole: %1"), newer);
     impl->before = MeshesOf(older);
     impl->after = MeshesOf(newer);
     if (impl->before.empty() && impl->after.empty()) {

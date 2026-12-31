@@ -1,5 +1,6 @@
 #include "pdm_pictures.hpp"
 
+#include "file_path.hpp"
 #include "file_preview.hpp"
 #include "pdm_copies.hpp"
 #include "settings.hpp"
@@ -10,6 +11,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QTableWidget>
+#include <QTemporaryDir>
 
 #include <algorithm>
 #include <exception>
@@ -40,7 +42,7 @@ QIcon IconOf(const QPixmap& picture) {
 
 } // namespace
 
-std::string SmallPicture(const std::filesystem::path& file) {
+std::string SmallPicture(const std::filesystem::path& file, const std::filesystem::path& from) {
     std::error_code failed;
     const auto size = std::filesystem::file_size(file, failed);
     if (failed || size > kLargestFile || !HasPreview(QString::fromStdU16String(file.filename().u16string()))) {
@@ -49,7 +51,7 @@ std::string SmallPicture(const std::filesystem::path& file) {
     QByteArray bytes;
     try {
         QString problem;
-        const QImage picture = PreviewOf(file, kSize, problem);
+        const QImage picture = PreviewOf(file, kSize, problem, kBestPage, from);
         QBuffer buffer(&bytes);
         if (picture.isNull() || !buffer.open(QIODevice::WriteOnly) || !picture.save(&buffer, "PNG")) {
             return {};
@@ -224,7 +226,7 @@ void PdmListPictures::Paint(const FileInfo& file, int visit) {
                 return;
             }
             painter_.start([this, copies, done]() {
-                const std::string picture = SmallPicture(copies.file);
+                const std::string picture = SmallPicture(copies.file, ToPath(copies.folder->path()));
                 QMetaObject::invokeMethod(this, [done, picture]() { done(picture); }, Qt::QueuedConnection);
             });
         },

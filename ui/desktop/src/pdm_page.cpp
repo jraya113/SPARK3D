@@ -8,6 +8,7 @@
 #include "pdm_dialogs.hpp"
 #include "pdm_branches.hpp"
 #include "pdm_comments.hpp"
+#include "pdm_copies.hpp"
 #include "pdm_model_compare.hpp"
 #include "pdm_design_copy.hpp"
 #include "pdm_finder.hpp"
@@ -194,6 +195,7 @@ bool IsCopyOf(const QString& file, const std::filesystem::path& other) {
 } // namespace
 
 PdmPage::PdmPage(PdmHost host, QWidget* parent) : QWidget(parent), host_(std::move(host)) {
+    TakeVaultPartsFromFiles();
     setObjectName(QStringLiteral("pdmPage"));
     setAttribute(Qt::WA_StyledBackground);
     Build();
@@ -1589,8 +1591,11 @@ void PdmPage::TakeNumbers(PdmSession::Access& access) {
     if (!numbered.empty()) {
         QMetaObject::invokeMethod(this, [this, numbered]() {
             const auto modified = OpenChanges();
+            // Even with a number of its own, an assembly on show holds parts that just got theirs.
+            const QString shown = host_.documentFile();
+            const bool usesParts = !shown.isEmpty() && package::OwnFileAt(ToPath(shown)) == package::OwnFile::Assembly && Workspace::Find(ToPath(shown));
             for (const auto& open : host_.openFiles(false)) {
-                if (std::ranges::any_of(numbered, [&](const auto& file) { return IsCopyOf(open, file); }) &&
+                if (((usesParts && open == shown) || std::ranges::any_of(numbered, [&](const auto& file) { return IsCopyOf(open, file); })) &&
                     !modified.contains(std::filesystem::weakly_canonical(ToPath(open)))) {
                     host_.reload(open, open);
                 }

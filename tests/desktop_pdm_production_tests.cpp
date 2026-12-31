@@ -108,6 +108,46 @@ TEST_F(DesktopPdmProductionTest, GivesNumbersThatTheOpenDocumentKnows) {
     EXPECT_EQ(vault->Settings().numbers.next, 8);
 }
 
+TEST_F(DesktopPdmProductionTest, NewNumbersInPartsAreNoChangeForTheAssembly) {
+    Connect();
+    Number(QStringLiteral("P-####"));
+    for (const bool hasNumber : {false, true}) {
+        const QString name = hasNumber ? QStringLiteral("second") : QStringLiteral("first");
+        const auto bolt = std::filesystem::path(Copy("").toStdU16String()) / (name.toStdString() + " bolt.SPARK");
+        spark3d::document::DocumentSession part;
+        spark3d::document::FeatureNode box;
+        box.type = spark3d::document::FeatureType::Box;
+        box.parameters = {{"dx", 10}, {"dy", 10}, {"dz", 20}};
+        ASSERT_TRUE(part.AddFeature(box).ok);
+        std::filesystem::create_directories(bolt.parent_path());
+        ASSERT_TRUE(spark3d::document::SaveDocument(part.ExportState(), bolt));
+
+        Run("file.new");
+        spark3d::document::ComponentLibrary library;
+        spark3d::document::FeatureNode placed;
+        placed.type = spark3d::document::FeatureType::Component;
+        placed.name = "Bolt";
+        placed.componentFile = spark3d::document::ComponentFileName(bolt);
+        placed.component = library.Load(placed);
+        ASSERT_TRUE(session.AddFeature(placed).ok);
+        if (hasNumber) {
+            ASSERT_TRUE(session.SetRecord("project", R"({"partNumber":"MY-1"})").ok);
+        }
+        NextNewFile(name, QStringLiteral("Assembly"), true);
+        Click("pdmAddDocumentButton");
+        SettleFiles();
+        QCoreApplication::processEvents();
+        EXPECT_EQ(FileAt((name.toStdString() + " bolt.SPARK").c_str()).properties.at("Part number").substr(0, 2), "P-");
+        EXPECT_FALSE(QString::fromStdString(Error()).contains(QStringLiteral("hanged"))) << Error();
+        EXPECT_FALSE(workspace.findChild<QToolButton*>(QStringLiteral("localUpdateButton"))->isEnabled());
+        const auto features = session.ListFeatures();
+        ASSERT_EQ(features.size(), 1U);
+        EXPECT_TRUE(features[0].component->copy.empty());
+        EXPECT_NE(features[0].component->records.at("project").find("P-"), std::string::npos) << "the assembly knows the number";
+        EXPECT_FALSE(title.ends_with("*")) << title;
+    }
+}
+
 TEST_F(DesktopPdmProductionTest, TheListHasPictures) {
     Connect();
     AddPart(QStringLiteral("bracket"), false);

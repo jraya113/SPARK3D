@@ -3,6 +3,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/file_contents.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/package/file_links.hpp"
 #include "spark3d/package/revisions.hpp"
 
@@ -190,6 +191,36 @@ TEST_F(LinkedCopiesTest, WithoutCopiesTheFileIsAlwaysRead) {
     EXPECT_NEAR(pump.Volume(), 800.0, 1e-6);
     ASSERT_TRUE(SaveDocument(pump.session.ExportState(), At("pump")));
     EXPECT_EQ(Copies("pump"), 0U) << "saving does not start with copies";
+}
+
+TEST_F(LinkedCopiesTest, AVaultUsesTheFilesAsLongAsTheyAreThere) {
+    SaveBox("bolt", 8);
+    SetFilesQuestion([this](const fs::path& document) { return document == At("pump"); });
+    {
+        Opened pump(At("pump"));
+        EXPECT_NEAR(pump.Volume(), 800.0, 1e-6);
+        EXPECT_TRUE(pump.Part().copy.empty());
+        EXPECT_FALSE(pump.library.HasChanged(pump.Part())) << "nothing waits to be taken over";
+        fs::copy_file(At("pump"), At("other"));
+        EXPECT_NEAR(Opened(At("other")).Volume(), 500.0, 1e-6) << "this one is in no vault";
+        fs::remove(At("bolt"));
+        EXPECT_NEAR(Opened(At("pump")).Volume(), 500.0, 1e-6) << "the copy is better than nothing";
+    }
+    SetFilesQuestion({});
+}
+
+TEST_F(LinkedCopiesTest, FaultsAreRefusedOrLeftOut) {
+    SaveBox("bolt", 8);
+    fs::create_directories(folder / "set");
+    fs::copy_file(At("pump"), folder / "set" / "pump.SPARK");
+    for (const bool keepsFaults : {false, true}) {
+        auto library = ComponentLibrary::OnlyFrom(folder / "set", keepsFaults);
+        EXPECT_FALSE(library.TakesCopies());
+        EXPECT_EQ(library.RefusesFaults(), !keepsFaults);
+        const auto pump = library.Load(ComponentFileName(folder / "set" / "pump.SPARK"));
+        EXPECT_NE(pump->error, "") << "its bolt is not in the folder, and its copy is an old one";
+        EXPECT_EQ(IsUsable(*pump), keepsFaults) << pump->error;
+    }
 }
 
 TEST_F(LinkedCopiesTest, SavingAgainGivesTheSameBytes) {

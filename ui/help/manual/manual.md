@@ -7641,7 +7641,7 @@ One file can hold an assembly with all its parts, their drawings and presentatio
 
 **Link a part that several assemblies use**, such as a standard bracket. It keeps its own file and its own revision, and each assembly takes over its changes when you choose [Update Parts](#updateComponentsButton). A copy in a file does not follow the original.
 
-An assembly keeps a copy of its linked parts in its file. It then stays as you saved it when a linked file changes, and can be opened when one is missing. To save space, clear **Keep a copy of linked parts in the file of the assembly** in [Application Options](#optionsButton). The assembly then always shows the newest parts. Remember that a file that you send also has the copies in it.
+An assembly keeps a copy of its linked parts in its file. It then stays as you saved it when a linked file changes, and can be opened when one is missing. To save space, clear **Keep a copy of linked parts in the file of the assembly** in [Application Options](#optionsButton). The assembly then always shows the newest parts. An assembly in a [Spark Vault](#pdm) does so too, because the vault keeps the versions of all parts. Remember that a file that you send also has the copies in it.
 
 ### Revisions in a file {#file-revisions}
 

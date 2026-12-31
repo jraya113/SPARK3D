@@ -1,6 +1,8 @@
 #include "pdm_copies.hpp"
 
 #include "file_path.hpp"
+#include "spark3d/document/linked_file.hpp"
+#include "spark3d/package/documents.hpp"
 
 #include <QTemporaryDir>
 
@@ -18,6 +20,10 @@ PdmCopies CopyAside(services::pdm::Workspace& files, const std::vector<services:
         }
     }
     return copies;
+}
+
+void TakeVaultPartsFromFiles() {
+    document::SetFilesQuestion([](const std::filesystem::path& document) { return services::pdm::Workspace::Find(package::FileOf(document)).has_value(); });
 }
 
 } // namespace spark3d::ui::desktop

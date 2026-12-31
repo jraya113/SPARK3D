@@ -2,6 +2,7 @@
 #include "pdm_model_compare.hpp"
 
 #include "beside.hpp"
+#include "file_path.hpp"
 
 #include <QComboBox>
 #include <QFormLayout>
@@ -17,6 +18,7 @@
 #include <QScreen>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QTemporaryDir>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -331,7 +333,8 @@ void PdmModelCompareDialog::Compare(const Copies& copies) {
             const auto goesOn = [&]() { return number == *asked; };
             Compared out;
             try {
-                out.model = goesOn() ? ModelVersions::Read(copies.before.file, copies.after.file, out.problem, goesOn) : nullptr;
+                const auto in = [](const PdmCopies& version) { return ModelVersions::Version{version.file, ToPath(version.folder->path())}; };
+                out.model = goesOn() ? ModelVersions::Read(in(copies.before), in(copies.after), out.problem, goesOn) : nullptr;
             } catch (const std::exception& error) {
                 out.problem = QString::fromUtf8(error.what());
             }

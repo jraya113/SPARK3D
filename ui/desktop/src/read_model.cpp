@@ -10,8 +10,8 @@
 namespace spark3d::ui::desktop {
 
 kernel::Result<document::DocumentState> ReadModel(const std::filesystem::path& file, document::DocumentSession& session,
-                                                   const std::filesystem::path& released) {
-    auto library = released.empty() ? document::ComponentLibrary() : document::ComponentLibrary::OnlyFrom(released);
+                                                   const std::filesystem::path& released, bool keepsFaults) {
+    auto library = released.empty() ? document::ComponentLibrary() : document::ComponentLibrary::OnlyFrom(released, keepsFaults);
     auto state = document::LoadDocument(file, &library);
     if (!state) {
         return state;
@@ -22,7 +22,7 @@ kernel::Result<document::DocumentState> ReadModel(const std::filesystem::path& f
     if (const auto loaded = session.LoadState(state.value); !loaded.ok) {
         return kernel::Result<document::DocumentState>::Failure(loaded.error);
     }
-    if (const auto fault = library.IsStrict() ? document::FirstFault(session.ListFeatures()) : std::string(); !fault.empty()) {
+    if (const auto fault = library.RefusesFaults() ? document::FirstFault(session.ListFeatures()) : std::string(); !fault.empty()) {
         return kernel::Result<document::DocumentState>::Failure(fault);
     }
     return state;

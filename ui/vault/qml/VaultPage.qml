@@ -15,7 +15,7 @@ Rectangle {
     function goBack() {
         if (vault.step === "files" && !vault.top) {
             vault.goUp()
-            find.clear()
+            find.forget()
             return true
         }
         if (vault.step === "code" || vault.step === "vaults") {
@@ -376,7 +376,7 @@ Rectangle {
     Item {
         readonly property bool isOpen: vault.step === "files"
         visible: isOpen
-        onIsOpenChanged: if (!isOpen) find.clear() // The next visit starts with all files.
+        onIsOpenChanged: if (!isOpen) find.forget() // The next visit starts with all files.
         anchors { top: notes.bottom; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
         width: bar.width
         Field {
@@ -384,8 +384,28 @@ Rectangle {
             objectName: "vaultSearch"
             placeholderText: qsTr("Search the vault")
             inputMethodHints: Qt.ImhNoPredictiveText
-            onAccepted: vault.search(text)
-            onTextChanged: if (text.length === 0 && !vault.top) vault.search("")
+            /// What the list shows. The keyboard holds back a word that is not finished, and displayText has it already.
+            property string searched: ""
+            function look(again) {
+                if (vault.busy) {
+                    soon.restart()
+                } else if (parent.isOpen && (again || displayText.trim() !== searched)) {
+                    searched = displayText.trim()
+                    vault.search(searched)
+                }
+            }
+            function forget() {
+                clear()
+                searched = ""
+            }
+            onAccepted: look(true)
+            onDisplayTextChanged: soon.restart()
+            onPreeditTextChanged: soon.restart()
+        }
+        Timer {
+            id: soon
+            interval: 400
+            onTriggered: find.look(false)
         }
         Words {
             id: place

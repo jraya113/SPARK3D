@@ -1,6 +1,7 @@
 // What Changed, and the checks of the files of a change order in the Spark Vault tab.
 #include "desktop_pdm_fixture.hpp"
 
+#include "file_preview.hpp"
 #include "model_versions.hpp"
 #include "pdm_model_compare.hpp"
 #include "release_checks.hpp"
@@ -21,8 +22,10 @@ namespace {
 
 namespace document = spark3d::document;
 using spark3d::ui::desktop::CheckForRelease;
+using spark3d::ui::desktop::kBestPage;
 using spark3d::ui::desktop::ModelVersions;
 using spark3d::ui::desktop::PdmTurnedPicture;
+using spark3d::ui::desktop::PreviewOf;
 using spark3d::ui::desktop::ReleaseFinding;
 
 /// How many pixels are more green, or more red, than anything gray.
@@ -90,7 +93,7 @@ TEST_F(DesktopPdmChangesTest, VersionsAreComparedInColor) {
     AddBox(10, 10, 10, {60, 0, 0});
     const auto after = Save("after.SPARK");
     QString problem;
-    const auto changes = ModelVersions::Read(before, after, problem);
+    const auto changes = ModelVersions::Read({before}, {after}, problem);
     ASSERT_TRUE(changes) << problem.toStdString();
     EXPECT_FALSE(changes->AreSame());
     EXPECT_EQ(changes->Bodies().size(), 2) << changes->Bodies().join(QLatin1Char('\n')).toStdString();
@@ -105,12 +108,12 @@ TEST_F(DesktopPdmChangesTest, VersionsAreComparedInColor) {
     }
     EXPECT_NE(changes->Picture(100, {}), changes->Picture(100, {-45.0F, 80.0F}));
 
-    const auto same = ModelVersions::Read(after, after, problem);
+    const auto same = ModelVersions::Read({after}, {after}, problem);
     ASSERT_TRUE(same);
     EXPECT_TRUE(same->AreSame()) << same->Summary().toStdString();
-    EXPECT_FALSE(ModelVersions::Read(before, after, problem, []() { return false; }));
+    EXPECT_FALSE(ModelVersions::Read({before}, {after}, problem, []() { return false; }));
     EXPECT_TRUE(problem.isEmpty());
-    EXPECT_FALSE(ModelVersions::Read(before, PathIn("none.SPARK"), problem));
+    EXPECT_FALSE(ModelVersions::Read({before}, {PathIn("none.SPARK")}, problem));
     EXPECT_FALSE(problem.isEmpty());
 }
 
@@ -202,6 +205,51 @@ TEST_F(DesktopPdmChangesTest, ChecksFindPartsThatOverlap) {
     ASSERT_EQ(found.size(), 1U) << TextOf(found);
     EXPECT_TRUE(found[0].isError);
     EXPECT_TRUE(found[0].text.contains(QStringLiteral("overlap"))) << TextOf(found);
+}
+
+/// An assembly that brought a copy of its part along. The part itself is another one by now.
+TEST_F(DesktopPdmChangesTest, OldCopiesInAnAssemblyDoNotCount) {
+    const auto version = [this](const char* name, double height, bool withAssembly) {
+        const auto place = PathIn(name);
+        std::filesystem::create_directories(place);
+        EXPECT_TRUE(session.LoadState({}).ok);
+        AddBox(40, 20, withAssembly ? 10 : height);
+        auto state = session.ExportState();
+        state.properties["material"] = "Aluminum 6061-T6";
+        EXPECT_TRUE(document::SaveDocument(state, place / "block.SPARK"));
+        if (withAssembly) {
+            EXPECT_TRUE(session.LoadState({}).ok);
+            document::ComponentLibrary library;
+            document::FeatureNode placed;
+            placed.type = document::FeatureType::Component;
+            placed.name = "Block";
+            placed.componentFile = document::ComponentFileName(place / "block.SPARK");
+            placed.component = library.Load(placed.componentFile);
+            EXPECT_TRUE(session.AddFeature(placed).ok);
+            EXPECT_TRUE(document::SaveDocument(session.ExportState(), place / "frame.SPARK", document::LinkedCopies::Keep));
+        }
+        return place;
+    };
+    const auto before = version("before", 10, true);
+    const auto after = version("after", 10, true);
+    static_cast<void>(version("after", 30, false));
+
+    QString problem;
+    const auto changes = ModelVersions::Read({before / "frame.SPARK", before}, {after / "frame.SPARK", after}, problem);
+    ASSERT_TRUE(changes) << problem.toStdString();
+    EXPECT_FALSE(changes->AreSame()) << "its part grew";
+    const auto kept = ModelVersions::Read({before / "frame.SPARK"}, {after / "frame.SPARK"}, problem);
+    ASSERT_TRUE(kept);
+    EXPECT_TRUE(kept->AreSame()) << "without the folder, the kept copy counts";
+    EXPECT_NE(PreviewOf(after / "frame.SPARK", 100, problem, kBestPage, after), PreviewOf(after / "frame.SPARK", 100, problem));
+
+    std::filesystem::remove(after / "block.SPARK");
+    const auto broken = ModelVersions::Read({before / "frame.SPARK", before}, {after / "frame.SPARK", after}, problem);
+    ASSERT_TRUE(broken) << problem.toStdString();
+    EXPECT_TRUE(broken->Summary().contains(QStringLiteral("may not be whole"))) << broken->Summary().toStdString();
+    const auto found = CheckForRelease(after / "frame.SPARK", document::UsualChecks(), Goes, after);
+    EXPECT_TRUE(std::ranges::any_of(found, &ReleaseFinding::isError)) << TextOf(found);
+    EXPECT_TRUE(CheckForRelease(before / "frame.SPARK", document::UsualChecks(), Goes, before).empty());
 }
 
 TEST_F(DesktopPdmChangesTest, AChangeOrderChecksItsFiles) {

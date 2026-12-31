@@ -1,5 +1,6 @@
 #include "pdm_comments.hpp"
 
+#include "file_path.hpp"
 #include "file_preview.hpp"
 #include "pdm_marks.hpp"
 #include "pdm_model_compare.hpp"
@@ -17,6 +18,7 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QTableWidget>
+#include <QTemporaryDir>
 
 #include <algorithm>
 #include <exception>
@@ -257,7 +259,7 @@ void PdmCommentsDialog::Paint() {
         QStringList pages;
         try {
             pages = PreviewPages(copies.file);
-            picture = PreviewOf(copies.file, kSize, problem, page);
+            picture = PreviewOf(copies.file, kSize, problem, page, ToPath(copies.folder->path()));
         } catch (const std::exception& error) {
             problem = QString::fromUtf8(error.what());
         }

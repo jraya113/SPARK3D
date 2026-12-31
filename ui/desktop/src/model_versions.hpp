@@ -26,9 +26,14 @@ public:
         float y = 0.0F;
     };
 
+    struct Version {
+        std::filesystem::path file;
+        std::filesystem::path from{}; // The folder that all its parts come from, or nothing to take them from where they are
+    };
+
     /// Reads and compares both files. Takes long for large models. Returns nothing with a `problem` for the user, or when
     /// `goesOn` said false.
-    [[nodiscard]] static std::shared_ptr<const ModelVersions> Read(const std::filesystem::path& before, const std::filesystem::path& after, QString& problem,
+    [[nodiscard]] static std::shared_ptr<const ModelVersions> Read(const Version& before, const Version& after, QString& problem,
                                                                    const std::function<bool()>& goesOn = {});
     ~ModelVersions();
 

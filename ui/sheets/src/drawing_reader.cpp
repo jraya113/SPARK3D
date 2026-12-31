@@ -96,7 +96,7 @@ kernel::Result<Document> Read(const fs::path& file, document::ComponentLibrary& 
     if (const auto loaded = out.session.LoadState(state.value); !loaded.ok) {
         return Out::Failure(loaded.error);
     }
-    if (const auto fault = library.IsStrict() ? document::FirstFault(out.session.ListFeatures()) : std::string(); !fault.empty()) {
+    if (const auto fault = library.RefusesFaults() ? document::FirstFault(out.session.ListFeatures()) : std::string(); !fault.empty()) {
         return Out::Failure(fault);
     }
     return Out::Success(std::move(out));
@@ -208,9 +208,9 @@ bool HasDrawing(const Properties& properties) {
     return drawing && std::any_of(drawing.value.sheets.begin(), drawing.value.sheets.end(), HasContent);
 }
 
-kernel::Result<ReadDrawing> LoadDrawing(const fs::path& file, const fs::path& released) {
+kernel::Result<ReadDrawing> LoadDrawing(const fs::path& file, const fs::path& released, bool keepsFaults) {
     using Out = kernel::Result<ReadDrawing>;
-    auto library = released.empty() ? document::ComponentLibrary() : document::ComponentLibrary::OnlyFrom(released);
+    auto library = released.empty() ? document::ComponentLibrary() : document::ComponentLibrary::OnlyFrom(released, keepsFaults);
     if (IsDrawingFile(file)) {
         return ReadSheetFile(file, library);
     }

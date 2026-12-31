@@ -2,6 +2,7 @@
 #include "pdm_order_checks.hpp"
 
 #include "beside.hpp"
+#include "file_path.hpp"
 #include "model_rules.hpp"
 #include "pdm_copies.hpp"
 #include "theme.hpp"
@@ -12,6 +13,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTemporaryDir>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -124,7 +126,7 @@ void PdmOrderChecks::Check(const Checked& file, int number) {
             }
             DoBeside(
                 *self,
-                [copies, number, asked = self->asked_, rules = KeptModelRules()]() { return CheckForRelease(copies.file, rules, [&]() { return number == *asked; }); },
+                [copies, number, asked = self->asked_, rules = KeptModelRules()]() { return CheckForRelease(copies.file, rules, [&]() { return number == *asked; }, ToPath(copies.folder->path())); },
                 [self, file, number](const std::vector<ReleaseFinding>& found) {
                     if (self && number == *self->asked_) {
                         self->Took(file, found);

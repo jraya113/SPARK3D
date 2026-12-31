@@ -58,9 +58,9 @@ Vec3f ColorOf(const std::array<double, 3>& color) {
     return {static_cast<float>(color[0]), static_cast<float>(color[1]), static_cast<float>(color[2])};
 }
 
-QImage PreviewOfModel(const std::filesystem::path& file, int size, QString& problem, int page) {
+QImage PreviewOfModel(const std::filesystem::path& file, int size, QString& problem, int page, const std::filesystem::path& from) {
     document::DocumentSession session;
-    const auto state = ReadModel(file, session);
+    const auto state = ReadModel(file, session, from, true);
     if (!state) {
         problem = QString::fromStdString(state.error);
         return {};
@@ -99,8 +99,8 @@ QImage PreviewOfModel(const std::filesystem::path& file, int size, QString& prob
     return ShapePainter(size * ShapePainter::kFiner, kDirections[direction].toEye).Paint(bodies).scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
 }
 
-QImage PreviewOfDrawing(const std::filesystem::path& file, int size, QString& problem, int page) {
-    const auto read = sheets::LoadDrawing(file);
+QImage PreviewOfDrawing(const std::filesystem::path& file, int size, QString& problem, int page, const std::filesystem::path& from) {
+    const auto read = sheets::LoadDrawing(file, from, true);
     if (!read) {
         problem = QString::fromStdString(read.error);
         return {};
@@ -149,11 +149,11 @@ bool HasPreview(const QString& name) {
     return OwnFileOf(name) != package::OwnFile::None || IsPicture(ending);
 }
 
-QImage PreviewOf(const std::filesystem::path& file, int size, QString& problem, int page) {
+QImage PreviewOf(const std::filesystem::path& file, int size, QString& problem, int page, const std::filesystem::path& from) {
     const QString ending = EndingOf(QString::fromStdU16String(file.filename().u16string()));
     const auto kind = package::OwnFileAt(file);
     if (kind == package::OwnFile::Drawing) {
-        return PreviewOfDrawing(file, size, problem, page);
+        return PreviewOfDrawing(file, size, problem, page, from);
     }
     if (kind == package::OwnFile::Presentation) {
         const auto presentation = document::LoadPresentation(file);
@@ -161,10 +161,10 @@ QImage PreviewOf(const std::filesystem::path& file, int size, QString& problem, 
             problem = QString::fromStdString(presentation.error);
             return {};
         }
-        return PreviewOfModel(document::ComponentPath(presentation.value.model), size, problem, page);
+        return PreviewOfModel(document::ComponentPath(presentation.value.model), size, problem, page, from);
     }
     if (package::IsModel(kind)) {
-        return PreviewOfModel(file, size, problem, page);
+        return PreviewOfModel(file, size, problem, page, from);
     }
     if (IsPicture(ending)) {
         return PreviewOfPicture(file, size, problem);
