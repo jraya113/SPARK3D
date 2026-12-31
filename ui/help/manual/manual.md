@@ -6813,6 +6813,8 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 **Type** in the list tells parts, assemblies, drawings and presentations apart. All of them end in `.SPARK`. Files that are in the vault keep the endings of older versions. A file with [several documents](#one-file) is checked in and out as a whole.
 
+**Small pictures** beside the names show what each file looks like. A file that an older version checked in gets its picture when you see it in the list. **Pictures** beside the search field turns them off, which makes room for more files. **Part number** is a column of its own as soon as a file in the list has one, see [Vault Settings](#pdmVaultSettingsButton).
+
 **The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
 
 **Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties.
@@ -7156,6 +7158,15 @@ Checks whether the files in the vault are all there and undamaged, and deletes u
 
 Only administrators can use it. In a Google Drive vault, everyone can.
 
+#### Vault Settings {#pdmVaultSettingsButton icon=pdm-vault-settings}
+
+Sets what holds for everyone in the vault.
+
+- **Give each new part and assembly a part number** turns on numbers that the vault counts itself. In the pattern, each `#` stands for a digit: `P-#####` makes P-00001, P-00002 and so on. **Next number** is where it goes on. A new file gets its number when you add it or check it in, also for the parts inside it. A part that has a number keeps it, and no number is given twice.
+- **Files that each release makes** chooses the [files for production](#pdmProductionButton).
+
+Only administrators can use it. In a Google Drive vault, everyone can. After someone changes a Google Drive vault with this version of SPARK3D, everyone needs this version or a newer one to open it.
+
 #### Share View {#pdmShareViewButton icon=pdm-share-view}
 
 Makes a link that shows the open model in a web browser, as the 3D view shows it now.
@@ -7261,7 +7272,7 @@ A released assembly keeps the exact versions that it was released with. The **Us
 
 Approves files for production and locks them.
 
-This needs the right to release files. See [Versions and revisions](#pdm-states).
+This needs the right to release files. See [Versions and revisions](#pdm-states). A release also makes [PDF, DXF and STEP files](#pdmProductionButton).
 
 #### New Revision {#pdmNewRevisionButton icon=pdm-new-revision}
 
@@ -7280,6 +7291,18 @@ Ends the review without a release, so that the files can be changed.
 #### Make Obsolete {#pdmObsoleteButton icon=pdm-obsolete}
 
 Marks files that should no longer be used. They stay in the vault.
+
+#### Production Files {#pdmProductionButton icon=pdm-production}
+
+Shows the PDF, DXF and STEP files that were made when a file was released.
+
+A drawing gives a PDF file with all its sheets and a DXF file for each sheet. A part or an assembly gives a STEP file. A file with several parts and drawings in it gives files of each of them. The names end with the revision, such as `Bracket Rev A.step`, and the title block shows it too, unless the drawing has a revision of its own.
+
+- **Open** shows a file in the program that your computer uses for it.
+- **Save As** saves one file, and **Save All** saves all files of the newest release to a folder.
+- **Make Again** makes the files of the newest release once more, also for a file that was released before the vault did this.
+
+The computer that releases a file makes its files in the background. If you close the program before they are done, it goes on when you connect again. An administrator chooses the kinds under [Vault Settings](#pdmVaultSettingsButton).
 
 #### Change Orders {#pdmOrdersButton icon=pdm-orders}
 
@@ -7396,6 +7419,12 @@ It has the same commands and works with the same vaults as the **Spark Vault** t
 **If a program is not found:** Spark Vault asks where it is and remembers the answer. The **View** tab changes it later.
 
 **On a tablet:** a part that you checked out can be changed in SPARK3D and saved, and then checked in here. An assembly goes to SPARK3D as a copy with all its parts, to look at. To change it, use the vault [inside SPARK3D](#pdm-tablet). **On a phone,** you can find and look at files, but not change them. There is no Android app of Instructor yet.
+
+**Light or dark:** on a computer, open the **View** tab and click **Light** or **Dark**. SPARK3D on the same computer has the same colors after its next start. On a tablet, tap **More**, then **Dark Colors**. On a phone, tap the moon at the top right, and the sun to go back.
+
+#### Dark Colors {#vaultDarkButton icon=dark-theme}
+
+Shows Spark Vault in dark colors on a tablet or phone. Choose it again to go back to light colors. Spark Vault remembers the choice.
 
 #### Open in SPARK3D {#openInSpark3dButton icon=part}
 

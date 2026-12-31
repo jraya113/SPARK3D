@@ -5,7 +5,10 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Spark Vault as a program of its own**: It has the commands of the Spark Vault tab, which stays in SPARK3D, and opens files in SPARK3D or in Instructor, the program for work instructions. It runs on Windows, Linux and Android and has downloads of its own. On one computer, both programs can use the same folder with checked-out files at the same time.
+- **Spark Vault as a program of its own**: It has the commands of the Spark Vault tab, which stays in SPARK3D, and opens files in SPARK3D or in Instructor, the program for work instructions. It runs on Windows, Linux and Android and has downloads of its own. On one computer, both programs can use the same folder with checked-out files at the same time. It can be light or dark on every device.
+- **Part numbers from the vault**: Spark Vault can give each new part and assembly a part number after a pattern such as P-00001. No number is given twice, and the title block and the parts list show it. An administrator turns this on under Vault Settings.
+- **Pictures in the lists of the vault**: Each part, assembly and drawing shows a small picture beside its name, on computers, tablets and phones.
+- **Files for production**: Releasing a file in Spark Vault makes a PDF and DXF files of its drawings and STEP files of its parts and assemblies, with the revision in their names. Production Files opens and saves them. After this version changes a Google Drive vault, older versions can no longer open that vault.
 - **A larger Content Center**: Aluminum extrusions with T-slots and V-slots and their hardware, needle, tapered, spherical and insert bearings, pillow blocks, bushings, linear bearings, shafts and rails, keys, O-rings, more pins and retaining rings, and construction lumber, in metric and inch sizes. Find goes to any part by its name or standard.
 - **Materials of standard parts**: Every standard part has a material with its properties, and the panel offers the usual ones for it. Mass and bill of materials follow. Bolts are no longer all of mild steel, so the mass of old assemblies can change a little.
 - **Custom parts**: Add your own parts to the Content Center, sorted by the process that makes them, with part number, supplier, material and notes. The folder can be shared.

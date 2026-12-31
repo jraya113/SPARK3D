@@ -62,7 +62,7 @@ bool PdmPreview::ShowKnown(const QString& name, const QString& key) {
     return picture != nullptr;
 }
 
-void PdmPreview::Make(const QString& name, const QString& key, const Copies& copies) {
+void PdmPreview::Make(const QString& name, const QString& key, const PdmCopies& copies) {
     Show(name, {}, tr("Making the preview..."));
     const int number = wanted_;
     QMetaObject::invokeMethod(worker_, [this, number, name, key, copies]() {

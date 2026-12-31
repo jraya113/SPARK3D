@@ -15,8 +15,10 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QBuffer>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlError>
@@ -331,8 +333,26 @@ TEST_F(VaultViewerTest, WorksByTouch) {
     Picture("vault-fingerprint");
     Tap(QStringLiteral("vaultTrust"));
     ASSERT_TRUE(QTest::qWaitFor([this]() { return viewer->Entries().size() == 1; }, 20000)) << viewer->Error().toStdString();
+    { // The program that checked the part in left a picture of it.
+        VaultClient client(address);
+        static_cast<void>(client.Connect());
+        client.SignIn("Admin", "long password");
+        QImage red(20, 20, QImage::Format_ARGB32);
+        red.fill(Qt::red);
+        QByteArray png;
+        QBuffer buffer(&png);
+        ASSERT_TRUE(buffer.open(QIODevice::WriteOnly) && red.save(&buffer, "PNG"));
+        client.StorePictures({{client.FilesAt({"Machines/Block.SPARK"}).front().content, png.toBase64().toStdString()}});
+    }
     Tap(QStringLiteral("entry Machines"));
     ASSERT_TRUE(QTest::qWaitFor([this]() { return viewer->Entries().size() == 3; }, 20000)) << viewer->Error().toStdString();
+    const auto shows = [this](const char* entry) {
+        auto* row = Find(page->rootObject(), QString::fromLatin1(entry));
+        const auto* picture = row ? Find(row, QStringLiteral("picture")) : nullptr;
+        return picture && picture->property("status").toInt() == 1; // Image.Ready
+    };
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return shows("entry Block.SPARK"); }, 20000));
+    EXPECT_FALSE(shows("entry Machine.SPARKS"));
     Picture("vault-files");
     QSignalSpy ready(viewer.get(), &VaultViewer::FilesReady);
     Tap(QStringLiteral("entry Notes.txt")); // Nothing on the phone can show it.

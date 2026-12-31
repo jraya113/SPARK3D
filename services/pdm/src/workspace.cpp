@@ -1,7 +1,8 @@
 #include "spark3d/services/pdm/workspace.hpp"
 
-#include "content_hash.hpp"
 #include "part_counts.hpp"
+#include "workspace_files.hpp"
+#include "workspace_numbers.hpp"
 
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
@@ -12,8 +13,10 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QLockFile>
+#include <QTemporaryDir>
 
 #include <nlohmann/json.hpp>
 
@@ -25,74 +28,14 @@ namespace spark3d::services::pdm {
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
+using namespace files;
 
 namespace {
 
 constexpr const char* kIndexFile = ".spark3d-pdm.json";
 constexpr const char* kLockFile = ".spark3d-pdm.lock";
 constexpr int kWaitForOthers = 5000; // Milliseconds
-
-std::string Utf8(const fs::path& path) {
-    const auto text = path.generic_u8string();
-    return {text.begin(), text.end()};
-}
-
-fs::path FromUtf8(const std::string& text) {
-    return fs::path(std::u8string(text.begin(), text.end()));
-}
-
-QString Name(const fs::path& path) {
-    return QString::fromStdU16String(path.u16string());
-}
-
-std::string KeyOf(const std::string& text) {
-    return QString::fromStdString(text).normalized(QString::NormalizationForm_C).toCaseFolded().toStdString();
-}
-
-std::string HashOf(const fs::path& path) {
-    const auto hash = TryHashOf(path);
-    if (!hash) {
-        QFile file(Name(path)); // Knows the reason
-        static_cast<void>(file.open(QIODevice::ReadOnly));
-        throw VaultError(Utf8(path) + " cannot be read. " + file.errorString().toStdString());
-    }
-    return *hash;
-}
-
-/// Read-only reminds every program, also those that know nothing of the vault.
-void SetWritable(const fs::path& path, bool writable) {
-    std::error_code failed;
-    fs::permissions(path, writable ? fs::perms::owner_write : fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write,
-                    writable ? fs::perm_options::add : fs::perm_options::remove, failed);
-}
-
-void Remove(const fs::path& path) {
-    std::error_code failed;
-    SetWritable(path, true); // Windows does not delete a read-only file.
-    fs::remove(path, failed);
-}
-
-/// Puts `from` in the place of `to`.
-void Replace(const fs::path& from, const fs::path& to) {
-    std::error_code failed;
-    if (fs::exists(to, failed)) {
-        SetWritable(to, true);
-    }
-    fs::rename(from, to, failed);
-    if (failed) {
-        const std::string reason = failed.message();
-        Remove(from);
-        throw VaultError(Utf8(to) + " cannot be replaced. Close other programs that use it. " + reason);
-    }
-}
-
-void MakeFolder(const fs::path& folder) {
-    std::error_code failed;
-    fs::create_directories(folder, failed);
-    if (!fs::is_directory(folder, failed)) {
-        throw VaultError("The folder " + Utf8(folder) + " could not be made.");
-    }
-}
+constexpr int kPaintFor = 20000;     // Milliseconds. The pictures of the other files are made when a list shows them.
 
 /// A text of the JSON object, or nothing.
 std::string TextIn(const json& object, const char* name) {
@@ -101,16 +44,6 @@ std::string TextIn(const json& object, const char* name) {
     }
     const auto found = object.find(name);
     return found != object.end() && found->is_string() ? found->get<std::string>() : std::string();
-}
-
-bool IsInside(const fs::path& path, const fs::path& folder) {
-    const fs::path relative = path.lexically_relative(folder);
-    return !relative.empty() && *relative.begin() != fs::path("..");
-}
-
-std::pair<std::int64_t, std::int64_t> StampOf(const fs::path& file) {
-    const QFileInfo info(Name(file));
-    return info.exists() ? std::pair<std::int64_t, std::int64_t>{info.lastModified().toMSecsSinceEpoch(), info.size()} : std::pair<std::int64_t, std::int64_t>{};
 }
 
 } // namespace
@@ -590,6 +523,41 @@ CommitItem Workspace::ItemFor(const fs::path& file, const std::string& path) {
     return item;
 }
 
+void Workspace::Finish(Commit& commit, std::vector<std::pair<fs::path, std::string>>& contents, const std::set<Id>& unchanged,
+                       const std::map<Id, std::string>& numbers) {
+    std::vector<FileToNumber> files;
+    for (std::size_t i = 0; i < commit.items.size(); ++i) {
+        auto& item = commit.items[i];
+        if (!unchanged.contains(item.file)) {
+            const auto known = numbers.find(item.file);
+            files.push_back({contents[i].first, &item, known == numbers.end() ? std::string() : known->second, !protected_.contains(contents[i].first)});
+        }
+    }
+    const auto written = GiveNumbers(client_, files);
+    numbered_.insert(numbered_.end(), written.begin(), written.end());
+    QElapsedTimer time;
+    time.start();
+    for (std::size_t i = 0; i < commit.items.size(); ++i) {
+        auto& item = commit.items[i];
+        contents[i].second = item.content;
+        if (painter_ && !unchanged.contains(item.file) && time.elapsed() < kPaintFor) {
+            item.picture = painter_(contents[i].first);
+        }
+    }
+}
+
+bool Workspace::IsSame(const fs::path& source, const FileInfo& file) {
+    if (file.content == HashOf(source)) {
+        return true;
+    }
+    if (package::OwnFileAt(source) == package::OwnFile::None || !file.properties.contains(kNumberProperty)) {
+        return false;
+    }
+    const QTemporaryDir folder;
+    const fs::path place(folder.path().toStdU16String());
+    return folder.isValid() && IsSameWithoutNumbers(source, CopyTo({file.id, file.path, file.version, file.content, file.size}, place / "vault"), place / source.filename());
+}
+
 void Workspace::Send(const std::vector<std::pair<fs::path, std::string>>& contents) {
     std::map<std::string, fs::path> files; // Equal files are sent once.
     std::vector<std::string> hashes;
@@ -620,6 +588,8 @@ std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const 
     std::vector<int> versions;
     std::vector<std::string> added;
     std::set<std::string> listed;
+    std::set<Id> same;
+    std::map<Id, std::string> numbers;
     const auto take = [&](CommitItem item, const fs::path& path) {
         listed.insert(KeyOf(item.path));
         contents.emplace_back(path, item.content);
@@ -645,8 +615,14 @@ std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const 
         }
         const bool changed = item.content != file.content;
         versions.push_back(file.version + (changed ? 1 : 0));
-        if (!changed && unchanged) {
-            unchanged->push_back(file.path);
+        if (!changed) {
+            same.insert(file.id);
+            if (unchanged) {
+                unchanged->push_back(file.path);
+            }
+        }
+        if (const auto number = file.properties.find(kNumberProperty); number != file.properties.end()) {
+            numbers[file.id] = number->second;
         }
         take(std::move(item), path);
     }
@@ -671,6 +647,7 @@ std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const 
             take(ItemFor(path, use), path);
         }
     }
+    Finish(commit, contents, same, numbers);
     Send(contents);
     const auto ids = client_.CommitFiles(commit);
     for (std::size_t i = 0; i < ids.size() && i < commit.items.size(); ++i) {
@@ -732,15 +709,15 @@ std::vector<Workspace::NewFile> Workspace::PlanAdd(const std::vector<fs::path>& 
     for (const auto& item : plan) {
         paths.push_back(item.path);
     }
-    std::map<std::string, std::string> there;
+    std::map<std::string, FileInfo> there;
     for (const auto& file : client_.FilesAt(paths)) {
-        there[KeyOf(file.path)] = file.content;
+        there[KeyOf(file.path)] = file;
     }
     for (auto& item : plan) {
         const auto found = there.find(KeyOf(item.path));
         if (found != there.end()) {
             const bool sameFile = IsInside(item.source, root);
-            if (!sameFile && found->second != HashOf(item.source)) {
+            if (!sameFile && !IsSame(item.source, found->second)) {
                 throw VaultError(item.path + " is in the vault already, with other contents. Rename your file or choose another folder.");
             }
             item.known = true;
@@ -786,6 +763,7 @@ void Workspace::Add(const std::vector<NewFile>& plan, const std::string& comment
             contents.emplace_back(target, item.content);
             commit.items.push_back(std::move(item));
         }
+        Finish(commit, contents, {}, {});
         Send(contents);
         const auto ids = client_.CommitFiles(commit);
         for (std::size_t i = 0; i < ids.size() && i < commit.items.size(); ++i) {

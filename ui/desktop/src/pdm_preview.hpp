@@ -1,5 +1,7 @@
 #pragma once
 
+#include "pdm_copies.hpp"
+
 #include <QCache>
 #include <QImage>
 #include <QString>
@@ -7,11 +9,8 @@
 #include <QWidget>
 
 #include <atomic>
-#include <filesystem>
-#include <memory>
 
 class QLabel;
-class QTemporaryDir;
 
 namespace spark3d::ui::desktop {
 
@@ -21,12 +20,6 @@ class PdmPreview final : public QWidget {
     Q_OBJECT
 
 public:
-    /// A file and the ones that it is made of, copied to a folder that goes with this.
-    struct Copies {
-        std::shared_ptr<QTemporaryDir> folder;
-        std::filesystem::path file;
-    };
-
     explicit PdmPreview(QWidget* parent);
     ~PdmPreview() override;
 
@@ -34,7 +27,7 @@ public:
     void Say(const QString& name, const QString& text);
     /// Shows the picture that was made for `key` earlier. False when there is none.
     [[nodiscard]] bool ShowKnown(const QString& name, const QString& key);
-    void Make(const QString& name, const QString& key, const Copies& copies);
+    void Make(const QString& name, const QString& key, const PdmCopies& copies);
 
     [[nodiscard]] QString Name() const;
     [[nodiscard]] QString Text() const { return text_; }

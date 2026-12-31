@@ -19,14 +19,15 @@
 #include <QApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QColor>
 #include <QLabel>
+#include <QPalette>
 #include <QQmlError>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QSettings>
-#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
@@ -192,11 +193,14 @@ TEST_F(VaultTouchTest, APhoneHandsAnAssemblyOver) {
     EXPECT_TRUE(window.GoBack()); // Closes the message.
     EXPECT_EQ(Find(window.View()->rootObject(), QStringLiteral("vaultMessage")), nullptr);
     EXPECT_FALSE(window.GoBack());
-    QSignalSpy left(&window, &PhoneVault::Left);
-    auto* back = Find(window.View()->rootObject(), QStringLiteral("vaultBack"));
-    ASSERT_NE(back, nullptr);
-    QMetaObject::invokeMethod(back, "clicked");
-    EXPECT_EQ(left.size(), 1);
+    const auto back = [&]() { return Find(window.View()->rootObject(), QStringLiteral("vaultBack")); };
+    EXPECT_EQ(back(), nullptr) << "nothing comes before the first page";
+    viewer.search(QStringLiteral("Machine"));
+    wait();
+    ASSERT_NE(back(), nullptr);
+    QMetaObject::invokeMethod(back(), "clicked");
+    wait();
+    EXPECT_TRUE(viewer.AtTop());
 }
 
 TEST_F(VaultTouchTest, ATabletHasOnlyCommandsThatNeedNoOpenDocument) {
@@ -213,6 +217,48 @@ TEST_F(VaultTouchTest, ATabletHasOnlyCommandsThatNeedNoOpenDocument) {
     EXPECT_NE(window.findChild<QToolButton*>(QStringLiteral("pdmTouchCheckOut")), nullptr);
     window.Say(QStringLiteral("SPARK3D is not on this device."), true);
     EXPECT_FALSE(window.findChild<QLabel*>(QStringLiteral("pdmTouchMessage"))->isHidden());
+}
+
+TEST_F(VaultTouchTest, APhoneCanBeDark) {
+    {
+        PhoneVault window(In("phone"), [](const QString&) {});
+        window.show();
+        auto* root = window.View()->rootObject();
+        ASSERT_NE(root, nullptr);
+        const auto behind = [&window]() { return window.palette().color(QPalette::Window); };
+        EXPECT_GT(behind().lightness(), 200);
+        auto* button = Find(root, QStringLiteral("vaultDarkButton"));
+        ASSERT_NE(button, nullptr);
+        QMetaObject::invokeMethod(button, "clicked");
+        EXPECT_LT(behind().lightness(), 60);
+        auto* page = Find(root, QStringLiteral("vaultPage"));
+        ASSERT_NE(page, nullptr);
+        EXPECT_EQ(page->property("color").value<QColor>(), behind());
+        auto* title = Find(root, QStringLiteral("vaultTitle"));
+        ASSERT_NE(title, nullptr);
+        EXPECT_GT(title->property("color").value<QColor>().lightness(), 200);
+    }
+    PhoneVault next(In("phone"), [](const QString&) {}); // The next start
+    EXPECT_LT(next.palette().color(QPalette::Window).lightness(), 60);
+}
+
+TEST_F(VaultTouchTest, ATabletCanBeDark) {
+    const auto behind = []() { return QApplication::palette().color(QPalette::Window).lightness(); };
+    {
+        TouchVault vault([](const QString&) {});
+        EXPECT_GT(behind(), 200);
+        auto* dark = vault.Window().findChild<QAction*>(QStringLiteral("vaultDarkButton"));
+        ASSERT_NE(dark, nullptr);
+        EXPECT_FALSE(dark->isChecked());
+        dark->trigger();
+        EXPECT_LT(behind(), 90);
+    }
+    {
+        TouchVault next([](const QString&) {}); // The next start
+        EXPECT_LT(behind(), 90);
+        next.Window().findChild<QAction*>(QStringLiteral("vaultDarkButton"))->trigger();
+    }
+    EXPECT_GT(behind(), 200);
 }
 
 } // namespace

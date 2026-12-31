@@ -36,8 +36,10 @@ class VaultViewer final : public QObject {
     Q_PROPERTY(QString title READ Title NOTIFY Changed)
     Q_PROPERTY(QString place READ Place NOTIFY Changed)
     Q_PROPERTY(bool top READ AtTop NOTIFY Changed)
-    /// Folders first, then files: id, name, folder (bool), detail and canOpen.
+    /// Folders first, then files: id, name, folder (bool), detail, canOpen and content.
     Q_PROPERTY(QVariantList entries READ Entries NOTIFY Changed)
+    /// Addresses of the small pictures of the files, by their content. They arrive after the entries.
+    Q_PROPERTY(QVariantMap pictures READ Pictures NOTIFY PicturesChanged)
 
 public:
     /// `copies` is the folder for the files that it gets.
@@ -64,6 +66,7 @@ public:
     [[nodiscard]] QString Place() const;
     [[nodiscard]] bool AtTop() const;
     [[nodiscard]] QVariantList Entries() const;
+    [[nodiscard]] QVariantMap Pictures() const;
 
     Q_INVOKABLE void connectTo(const QString& server, const QString& user, const QString& password);
     /// The user compared the fingerprint: it is the right server.
@@ -88,6 +91,7 @@ public:
 
 signals:
     void Changed();
+    void PicturesChanged();
     /// The window should ask for a file and call UseClientFile.
     void ClientFileWanted();
     /// The file to show, followed by the parts that it uses, on this device.

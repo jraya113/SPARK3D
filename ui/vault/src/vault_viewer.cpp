@@ -26,6 +26,7 @@
 #include <atomic>
 #include <deque>
 #include <functional>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -172,6 +173,9 @@ struct VaultViewer::State {
     void OpenPlace(VaultViewer* owner, const Place& place);
 #endif
     void List(VaultViewer* owner);
+    /// Gets the small pictures of the files on show that are not known yet.
+    void AskPictures(VaultViewer* owner);
+    QVariantMap pictures; // By the contents that they show
 };
 
 void VaultViewer::State::SignIn(VaultViewer* owner) {
@@ -223,7 +227,7 @@ void VaultViewer::State::List(VaultViewer* owner) {
             const bool isThere = at == 0 || std::ranges::any_of(all, [at](const auto& other) { return other.id == at; });
             return Listing{std::move(all), !text.empty() ? client->Search(text) : client->FilesIn(isThere ? at : 0)};
         },
-        [this](Listing listing) {
+        [this, owner](Listing listing) {
             folders = std::move(listing.first);
             files = std::move(listing.second);
             if (folder != 0 && std::ranges::none_of(folders, [this](const auto& other) { return other.id == folder; })) {
@@ -232,7 +236,45 @@ void VaultViewer::State::List(VaultViewer* owner) {
             const auto byName = [](const auto& a, const auto& b) { return Q(a.name).compare(Q(b.name), Qt::CaseInsensitive) < 0; };
             std::ranges::sort(folders, byName);
             std::ranges::sort(files, byName);
+            AskPictures(owner);
         });
+}
+
+void VaultViewer::State::AskPictures(VaultViewer* owner) {
+    constexpr std::size_t kAtOnce = 100;
+    std::vector<std::pair<Id, QString>> wanted;
+    for (const auto& file : files) {
+        if (services::pdm::KindOf(file) != package::OwnFile::None && !pictures.contains(Q(file.content))) {
+            wanted.emplace_back(file.id, Q(file.content));
+        }
+    }
+    for (std::size_t from = 0; from < wanted.size(); from += kAtOnce) {
+        const std::vector<std::pair<Id, QString>> some(wanted.begin() + static_cast<std::ptrdiff_t>(from),
+                                                       wanted.begin() + static_cast<std::ptrdiff_t>(std::min(wanted.size(), from + kAtOnce)));
+        Post([this, owner, some, asked = visit]() {
+            QVariantMap found;
+            try {
+                std::vector<Id> ids;
+                for (const auto& file : some) {
+                    ids.push_back(file.first);
+                }
+                const auto known = client ? client->Pictures(ids) : std::map<Id, std::string>{};
+                for (const auto& [id, content] : some) {
+                    if (const auto picture = known.find(id); picture != known.end()) {
+                        found[content] = QString(QStringLiteral("data:image/png;base64,") + Q(picture->second));
+                    }
+                }
+            } catch (const std::exception&) {
+                return; // An older server knows no pictures. The list works without them.
+            }
+            QMetaObject::invokeMethod(owner, [this, owner, asked, found]() {
+                if (asked == visit && !found.isEmpty()) {
+                    pictures.insert(found);
+                    emit owner->PicturesChanged();
+                }
+            }, Qt::QueuedConnection);
+        });
+    }
 }
 
 VaultViewer::VaultViewer(const QString& copies, QObject* parent) : QObject(parent), state_(std::make_unique<State>()) {
@@ -309,10 +351,12 @@ QVariantList VaultViewer::Entries() const {
         const QString name = Q(file.name);
         entries << QVariantMap{{QStringLiteral("id"), QVariant::fromValue<qint64>(file.id)}, {QStringLiteral("name"), name},
                                {QStringLiteral("folder"), false}, {QStringLiteral("detail"), detail.join(QStringLiteral("  ·  "))},
-                               {QStringLiteral("canOpen"), CanShow(file)}};
+                               {QStringLiteral("canOpen"), CanShow(file)}, {QStringLiteral("content"), Q(file.content)}};
     }
     return entries;
 }
+
+QVariantMap VaultViewer::Pictures() const { return state_->pictures; }
 
 void VaultViewer::connectTo(const QString& server, const QString& user, const QString& password) {
     if (state_->busy) {

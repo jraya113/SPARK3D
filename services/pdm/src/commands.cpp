@@ -118,6 +118,15 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"shared-views", [&] { return json(vault.SharedViews(user)); }},
         {"delete-shared-view", [&] { return done([&] { vault.DeleteSharedView(user, number("view")); }); }},
         {"delete-view-comment", [&] { return done([&] { vault.DeleteViewComment(user, number("comment")); }); }},
+        {"settings", [&] { return json(vault.Settings()); }},
+        {"change-settings", [&] { return done([&] { vault.ChangeSettings(user, request.value("settings", VaultSettings{})); }); }},
+        {"take-numbers", [&] { return json(vault.TakeNumbers(user, package::WholeNumber(request, "count", 1))); }},
+        {"used-numbers", [&] { return json(vault.UsedNumbers(request.value("numbers", std::vector<std::string>{}))); }},
+        {"due-releases", [&] { return json(vault.DueReleases(user.name)); }},
+        {"store-release-files",
+         [&] { return done([&] { vault.StoreReleaseFiles(user, number("file"), request.value("set", ReleaseSet{}), request.value("again", false)); }); }},
+        {"pictures", [&] { return json(vault.Pictures(files())); }},
+        {"store-pictures", [&] { return done([&] { vault.StorePictures(user, request.value("pictures", std::map<std::string, std::string>{})); }); }},
         {"shapes", [&] { return json(vault.Shapes(request.value("endings", std::vector<std::string>{}))); }},
         {"store-shapes", [&] { return done([&] { vault.StoreShapes(user, request.value("shapes", std::map<std::string, std::string>{})); }); }},
     };
@@ -130,7 +139,8 @@ bool IsChange(const std::string& command) {
                                                 "restore-file", "check-out",   "undo-check-out", "commit",        "roll-back", "set-state",
                                                 "revise",     "follow",       "give-up",        "replace-contents",
                                                 "add-order",  "rewrite-order", "add-to-order",  "take-from-order", "keep-old-version", "move-order",
-                                                "start-branch", "take-over",    "drop-branch",     "add-to-branch"};
+                                                "start-branch", "take-over",    "drop-branch",     "add-to-branch",
+                                                "change-settings", "take-numbers", "store-release-files"};
     return kChanges.contains(command);
 }
 

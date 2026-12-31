@@ -53,6 +53,11 @@ public:
     /// that version.
     std::filesystem::path CopyTo(const FetchItem& item, const std::filesystem::path& folder);
     void SetProgress(Progress progress) { progress_ = std::move(progress); }
+    /// Makes a small PNG file of what a file shows, as Base64, or an empty text. Whoever knows shapes gives it to the workspace.
+    using Painter = std::function<std::string(const std::filesystem::path& file)>;
+    void SetPainter(Painter painter) { painter_ = std::move(painter); }
+    /// The files that CheckIn and Add wrote part numbers into since the last call, so that open documents can be read again.
+    [[nodiscard]] std::vector<std::filesystem::path> TakeNumbered() { return std::exchange(numbered_, {}); }
 
     struct Fetched {
         std::vector<std::filesystem::path> changed; // Files that were written
@@ -143,6 +148,12 @@ private:
     [[nodiscard]] CommitItem ItemFor(const std::filesystem::path& file, const std::string& path);
     /// Notes the released revision in a file that is checked out, so that its parts count on from there.
     void NoteReleased(Id file, Entry& entry);
+    /// The last steps before files go into the vault: part numbers for those that are new or changed, and pictures.
+    /// `numbers` has those that the vault knows, by file.
+    void Finish(Commit& commit, std::vector<std::pair<std::filesystem::path, std::string>>& contents, const std::set<Id>& unchanged,
+                const std::map<Id, std::string>& numbers);
+    /// Whether the vault has the same contents, or the same with part numbers that it gave
+    [[nodiscard]] bool IsSame(const std::filesystem::path& source, const FileInfo& file);
     void Send(const std::vector<std::pair<std::filesystem::path, std::string>>& contents);
     void Report(const std::string& file, int number, int count) const;
 
@@ -152,6 +163,8 @@ private:
     std::string computer_;
     std::map<Id, Entry> entries_;
     Progress progress_;
+    Painter painter_;
+    std::vector<std::filesystem::path> numbered_;
     std::set<std::filesystem::path> protected_;
     std::pair<std::int64_t, std::int64_t> read_{}; // Time and size of the list when it was last read or written
     int held_ = 0;

@@ -1,5 +1,7 @@
 #include "pdm_session.hpp"
 
+#include "pdm_pictures.hpp"
+
 #ifdef SPARK3D_HAS_DRIVE_VAULT
 #include "spark3d/services/pdm/drive_vault.hpp"
 #endif
@@ -203,6 +205,7 @@ void PdmSession::Access::Open(const Login& with) {
         }
         const std::u8string name(vault.name.begin(), vault.name.end());
         files = std::make_unique<Workspace>(*client, vault, login.folder / name, login.computer);
+        files->SetPainter(SmallPicture);
     } catch (const VaultError&) {
         const std::lock_guard lock(guard);
         client.reset();

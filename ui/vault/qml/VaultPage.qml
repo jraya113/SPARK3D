@@ -6,7 +6,10 @@ import "qrc:/spark3d/ui/tablet/qml"
 Rectangle {
     id: page
     signal closed()
-    color: "#f4f6f9"
+    property alias corner: corner.sourceComponent // At the right end of the bar
+    property bool isProgram: false // The page is the whole program, so there is nothing before its first step.
+    readonly property bool atStart: vault.step !== "files" && vault.step !== "code" && vault.step !== "vaults"
+    color: Theme.page
 
     // What the back gesture does. False when the page itself should go.
     function goBack() {
@@ -32,7 +35,7 @@ Rectangle {
         inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
         background: Rectangle {
             radius: Theme.radius
-            color: "#ffffff"
+            color: Theme.field
             border.color: parent.activeFocus ? Theme.accent : Theme.line
         }
     }
@@ -55,31 +58,37 @@ Rectangle {
             id: back
             objectName: "vaultBack"
             anchors.verticalCenter: parent.verticalCenter
+            visible: !page.isProgram || !(page.atStart || (vault.step === "files" && vault.top))
             wide: true
             text: qsTr("Back")
             onClicked: if (!page.goBack()) page.closed()
         }
         Words {
             objectName: "vaultTitle"
-            anchors.left: back.right
+            anchors.left: back.visible ? back.right : parent.left
             anchors.leftMargin: 8
-            anchors.right: out.visible ? out.left : parent.right
+            anchors.right: out.visible ? out.left : corner.left
             anchors.verticalCenter: parent.verticalCenter
             wrapMode: Text.NoWrap
             elide: Text.ElideRight
             font.pixelSize: 18
             font.weight: Font.DemiBold
-            text: vault.step === "files" ? vault.title : qsTr("Open from Spark Vault")
+            text: vault.step === "files" ? vault.title : page.isProgram ? qsTr("Spark Vault") : qsTr("Open from Spark Vault")
         }
         IconButton {
             id: out
             objectName: "vaultSignOut"
             visible: vault.step === "files"
-            anchors.right: parent.right
+            anchors.right: corner.left
             anchors.verticalCenter: parent.verticalCenter
             wide: true
             text: qsTr("Sign Out")
             onClicked: vault.drive ? vault.signOutOfGoogle() : vault.leave()
+        }
+        Loader {
+            id: corner
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
         }
     }
 
@@ -94,7 +103,7 @@ Rectangle {
             objectName: "vaultError"
             visible: vault.error.length > 0
             text: vault.error
-            color: "#b3261e"
+            color: Theme.problem
             bottomPadding: 8
         }
         Rectangle {
@@ -168,7 +177,7 @@ Rectangle {
                 width: parent.width
                 height: 52
                 wide: true
-                color: "#ffffff"
+                color: Theme.field
                 border.color: Theme.line
                 usable: !vault.busy
                 text: vault.hasClient ? qsTr("Change the Google Client File") : qsTr("Choose the Google Client File")
@@ -248,7 +257,7 @@ Rectangle {
             width: parent.width
             height: 84
             radius: Theme.radius
-            color: "#ffffff"
+            color: Theme.field
             border.color: Theme.line
             Words {
                 objectName: "vaultCode"
@@ -290,7 +299,7 @@ Rectangle {
                 width: parent.width
                 height: 52
                 wide: true
-                color: "#ffffff"
+                color: Theme.field
                 border.color: Theme.line
                 usable: !vault.busy
                 text: modelData
@@ -314,7 +323,7 @@ Rectangle {
             Words {
                 font.pixelSize: 19
                 font.weight: Font.DemiBold
-                color: vault.changedServer ? "#b3261e" : Theme.ink
+                color: vault.changedServer ? Theme.problem : Theme.ink
                 text: vault.changedServer ? qsTr("This is not the server that you used before.") : qsTr("Is this the right server?")
             }
             Words {
@@ -326,7 +335,7 @@ Rectangle {
                 width: parent.width
                 height: fingerprintLabel.height + 24
                 radius: Theme.radius
-                color: "#ffffff"
+                color: Theme.field
                 border.color: Theme.line
                 Words {
                     id: fingerprintLabel
@@ -335,6 +344,7 @@ Rectangle {
                     y: 12
                     width: parent.width - 28
                     font.family: "monospace"
+                    font.weight: Font.Medium // The usual one is hair-thin on some phones.
                     text: vault.fingerprint
                 }
             }
@@ -354,7 +364,7 @@ Rectangle {
                     width: (parent.width - 10) / 2
                     height: 52
                     wide: true
-                    color: "#ffffff"
+                    color: Theme.field
                     border.color: Theme.line
                     text: qsTr("Cancel")
                     onClicked: vault.leave()
@@ -412,7 +422,7 @@ Rectangle {
                 height: 64
                 radius: Theme.radius
                 opacity: modelData.canOpen ? 1.0 : 0.5
-                color: area.pressed ? Theme.pressed : "#ffffff"
+                color: area.pressed ? Theme.pressed : Theme.field
                 border.color: Theme.line
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.name
@@ -422,13 +432,24 @@ Rectangle {
                     enabled: row.modelData.canOpen && !vault.busy
                     onClicked: row.modelData.folder ? vault.openFolder(row.modelData.id) : vault.openFile(row.modelData.id)
                 }
+                Image {
+                    id: picture
+                    objectName: "picture"
+                    x: 8
+                    width: 48
+                    height: 48
+                    anchors.verticalCenter: parent.verticalCenter
+                    fillMode: Image.PreserveAspectFit
+                    source: vault.pictures[row.modelData.content] ?? ""
+                }
                 CommandIcon {
-                    x: 16
+                    visible: picture.status !== Image.Ready
+                    x: 20
                     anchors.verticalCenter: parent.verticalCenter
                     name: row.modelData.folder ? "folder" : /\.(sparkd|spark3ddraw)$/i.test(row.modelData.name) ? "drawing" : "part"
                 }
                 Words {
-                    x: 54
+                    x: 64
                     y: 12
                     width: parent.width - x - 14
                     wrapMode: Text.NoWrap
@@ -437,7 +458,7 @@ Rectangle {
                     text: row.modelData.name
                 }
                 Words {
-                    x: 54
+                    x: 64
                     y: 36
                     width: parent.width - x - 14
                     wrapMode: Text.NoWrap

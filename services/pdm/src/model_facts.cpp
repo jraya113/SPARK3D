@@ -131,6 +131,13 @@ bool IsAssembly(const json& document) {
     return hasParts || (properties != document.end() && !TextIn(*properties, "assembly").empty()); // One that has no parts yet
 }
 
+/// The part number in the properties of the document. A formula is none, because only SPARK3D itself can calculate it.
+std::string NumberIn(const json& content) {
+    const auto records = content.find("records");
+    std::string number = records == content.end() || !records->is_object() ? std::string() : TextIn(SettingIn(*records, "project"), "partNumber");
+    return number.starts_with('=') ? std::string() : number;
+}
+
 Properties PropertiesOf(const Document& document) {
     Properties out;
     const auto add = [&out](const char* name, const std::string& value) {
@@ -143,9 +150,10 @@ Properties PropertiesOf(const Document& document) {
         const json drawing = SettingIn(*properties, "drawing");
         if (drawing.is_object() && drawing.contains("titleBlock")) {
             add("Title", TextIn(drawing["titleBlock"], "title"));
-            add("Part number", TextIn(drawing["titleBlock"], "number"));
+            add(kNumberProperty, TextIn(drawing["titleBlock"], "number"));
         }
     }
+    add(kNumberProperty, NumberIn(document.content));
     out[kTypeProperty] = document.kind == Kind::Presentation   ? kPresentationType
                          : document.kind == Kind::Drawing      ? kDrawingType
                          : IsAssembly(document.content)        ? kAssemblyType
@@ -183,6 +191,17 @@ std::string ContentsOf(const Documents& documents) {
     return out;
 }
 
+/// The numbers of the parts that ContentsOf names
+std::string InnerNumbersOf(const Documents& documents) {
+    std::string out;
+    for (const auto& [inside, document] : documents) {
+        if (const std::string number = NumberIn(document.content); !inside.empty() && !number.empty()) {
+            out += (out.empty() ? "" : ", ") + number;
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 ModelFacts ReadFacts(const fs::path& path) {
@@ -194,6 +213,9 @@ ModelFacts ReadFacts(const fs::path& path) {
     facts.properties = PropertiesOf(documents.at(""));
     if (auto contents = ContentsOf(documents); !contents.empty()) {
         facts.properties["Contents"] = std::move(contents);
+    }
+    if (auto numbers = InnerNumbersOf(documents); !numbers.empty()) {
+        facts.properties[kInnerNumbersProperty] = std::move(numbers);
     }
     std::set<std::string> uses;
     for (const auto& [inside, document] : documents) {

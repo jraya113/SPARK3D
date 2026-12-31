@@ -18,8 +18,12 @@ class QTableWidget;
 class QTabWidget;
 class QTimer;
 class QTreeWidget;
+class QToolButton;
 
 namespace spark3d::ui::desktop {
+
+class PdmListPictures;
+class PdmReleaseFiles;
 
 enum class PdmCommand {
     Connect, Users, ServerInfo,
@@ -29,8 +33,8 @@ enum class PdmCommand {
     Refresh, Rename, Move, Delete, Restore, RollBack,
     ShareView, SharedViews,
     PartsList, WhereUsed, PartVersions,
-    Storage,
-    Orders,
+    Storage, VaultSettings,
+    Orders, ProductionFiles,
     Branches
 };
 
@@ -66,6 +70,7 @@ public:
     [[nodiscard]] bool Can(PdmCommand command) const;
     [[nodiscard]] bool IsConnected() const { return connected_; }
     [[nodiscard]] bool IsIdle() const { return session_.IsIdle() && !reloadSoon_; }
+    [[nodiscard]] const PdmReleaseFiles& ReleaseFiles() const { return *releases_; }
     /// The folder with the copies. Empty while not connected.
     [[nodiscard]] QString Root() const { return root_; }
     /// Reserves a file that has changes in the open document, and waits. Refuses when the vault has
@@ -149,6 +154,7 @@ private:
                    const QString& root);
     void Disconnect(const QString& reason);
     void ShowServerInfo();
+    void ShowSettings();
 
     // Lists
     void Reload();
@@ -173,6 +179,8 @@ private:
     void Fetch(const QString& title, std::function<services::pdm::Workspace::Fetched(services::pdm::Workspace&)> work, const QString& done,
                std::function<void()> after = {}, bool dropChanges = false);
     void Took(const services::pdm::Workspace::Fetched& fetched, const QString& done, bool dropChanges);
+    /// Reads open documents again that got a part number in their files.
+    void TakeNumbers(PdmSession::Access& access);
     void AddFiles(const std::vector<std::filesystem::path>& files, const QString& document);
     void CheckIn();
     void ShareView();
@@ -204,6 +212,7 @@ private:
     Id change_ = 0;
     bool looking_ = false;
     bool reloadSoon_ = false;
+    int rowHeight_ = 0; // For fingers, or 0
     int listing_ = 0; // Number of the newest question, so that late answers are dropped
     int asked_ = 0;
     int previewed_ = 0;   // The same for the preview
@@ -211,11 +220,14 @@ private:
     Id pointed_ = 0;      // The file under the pointer
     QTimer* resting_ = nullptr;
     PdmPreview* preview_ = nullptr;
+    PdmListPictures* pictures_ = nullptr;
+    PdmReleaseFiles* releases_ = nullptr;
 
     QPointer<QDialog> code_; // While the user signs in at Google with a code
     QTimer* timer_ = nullptr;
     QLabel* title_ = nullptr;
     QLineEdit* search_ = nullptr;
+    QToolButton* showsPictures_ = nullptr;
     QLabel* welcome_ = nullptr;
     QWidget* content_ = nullptr;
     QTreeWidget* tree_ = nullptr;

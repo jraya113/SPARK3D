@@ -2,6 +2,7 @@
 
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
+#include "spark3d/services/pdm/vault_settings.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
 #include <filesystem>
@@ -16,7 +17,7 @@ namespace spark3d::services::pdm {
 /// The rules for changes. An older entry of a vault in a cloud storage is repeated with the rules of its time.
 /// 1: Nobody checks whether assemblies contain each other, and a release can change what an earlier one holds.
 /// 2: The vault refuses both.
-inline constexpr int kRules = 5;
+inline constexpr int kRules = 6;
 
 /// The vault itself: a folder with a database and the contents of every version. Only the server
 /// uses it. Each call either does everything it was asked for or changes nothing, and throws
@@ -159,6 +160,26 @@ public:
     [[nodiscard]] std::vector<ShapeInfo> Shapes(const std::vector<std::string>& endings) const;
     /// Keeps the descriptions of shapes, by the contents that they are of.
     void StoreShapes(const User& by, const std::map<std::string, std::string>& shapes);
+
+    // --- Settings and part numbers ---
+    [[nodiscard]] VaultSettings Settings() const;
+    void ChangeSettings(const User& by, const VaultSettings& settings);
+    /// Numbers that no file ever had. Refused when the settings have no pattern.
+    std::vector<std::string> TakeNumbers(const User& by, int count);
+    /// Those of these numbers that a file has now.
+    [[nodiscard]] std::vector<std::string> UsedNumbers(const std::vector<std::string>& numbers) const;
+
+    // --- Files made at a release ---
+    /// Versions that this user released and that nobody has made the files of yet.
+    [[nodiscard]] std::vector<DueRelease> DueReleases(const std::string& user) const;
+    /// Keeps the files of a released version, whose contents were uploaded before. Without `again`, only while it waits for them.
+    void StoreReleaseFiles(const User& by, Id file, const ReleaseSet& set, bool again);
+
+    // --- Pictures for the lists ---
+    /// Of the latest versions, as PNG files in Base64. Files without one are left out.
+    [[nodiscard]] std::map<Id, std::string> Pictures(const std::vector<Id>& files) const;
+    /// Keeps pictures by the contents that they show. One that is too large is left out.
+    void StorePictures(const User& by, const std::map<std::string, std::string>& pictures);
 
     // --- Contents, named by their SHA-256 ---
     /// False for contents that are known to be damaged.

@@ -41,11 +41,12 @@ public:
     /// Android's back button. False when there is nothing to go back to.
     [[nodiscard]] bool GoBack();
 
-signals:
-    /// The user is done with the vault. The app should go into the background.
-    void Left();
+private slots:
+    void SetDark(bool dark);
 
 private:
+    void ShowColors(bool dark);
+
     vault::VaultViewer viewer_;
     QQuickWidget* view_ = nullptr;
 };
