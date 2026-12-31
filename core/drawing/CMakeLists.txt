@@ -34,6 +34,11 @@ add_library(spark3d_drawing STATIC
     src/drawing.cpp
     src/drawing_editor.cpp
     src/drawing_file.cpp
+    src/drawing_json.hpp
+    src/view_json.cpp
+    src/item_json.cpp
+    src/sign_json.cpp
+    src/style_json.cpp
     src/dwg_export.cpp
     src/dxf_export.cpp
     src/feature_notes.cpp
