@@ -5831,7 +5831,7 @@ Makes a [drawing](#drawings) of the building: a plan of each level with its dime
 
 Ceiling plans are a choice too. Pick the paper and the scale, or leave the scale to SPARK3D.
 
-The drawing is a file of its own, so save the building first. Its views and dimensions follow the building. On a tablet, the drawing stays in the document of the building.
+Save the building first. The drawing opens in a tab of its own and is saved in the file of the building. To open it again later, use [File Contents](#fileContentsAction). Its views and dimensions follow the building.
 
 - Double-click a view to change its level, its cut, its scale and what it shows.
 - [Building](#buildingViewButton) in the Drawing tab adds more views.

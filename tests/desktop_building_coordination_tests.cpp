@@ -9,6 +9,7 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QElapsedTimer>
+#include <QFile>
 
 #include <algorithm>
 #include <functional>
@@ -169,6 +170,13 @@ TEST_F(DesktopBuildingCoordinationTest, ALinkedBuildingIsShownAndCollides) {
     });
     ASSERT_EQ(Kept().links.size(), 1U);
     EXPECT_NEAR(Kept().links[0].move.x, 3.0, 1e-9);
+    const QString away = file + QStringLiteral(".old");
+    ASSERT_TRUE(QFile::rename(file, away));
+    ClickAndUse(QStringLiteral("linkedBuildingsButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(Table(panel, "linkedBuildings").topLevelItem(0)->text(1).contains(QStringLiteral("not there")));
+        panel.reject();
+    });
+    ASSERT_TRUE(QFile::rename(away, file));
     EXPECT_EQ(Building().Elements().size(), 3U) << "nothing of the other file";
     const auto parts = Shown();
     const auto post = std::find_if(parts.begin(), parts.end(), [](const auto& part) { return bim::IsLinkedPart(part->id); });

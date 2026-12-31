@@ -142,6 +142,28 @@ TEST(BuildingViews, DoorsSwingAndRoomsHaveTheirArea) {
     EXPECT_TRUE(TextWith(PictureOf(house, view), "233 sq ft"));
 }
 
+TEST(BuildingViews, LevelNamesDoNotOverlapAtASmallScale) {
+    auto view = Upright(Kind::Section, 180.0, {2.0, 0.0, 0.0});
+    const auto heights = [&](double scale) {
+        view.scale = scale;
+        std::vector<double> out;
+        for (const auto& text : PictureOf(SampleHouse(), view).texts) {
+            if (text.part == kLevelPart) {
+                out.push_back(text.at.y);
+                EXPECT_EQ(text.lines.size(), scale < 200.0 ? 2U : 1U);
+            }
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    EXPECT_GE(heights(100.0).size(), 2U);
+    const auto small = heights(500.0);
+    EXPECT_GE(small.size(), 2U);
+    for (std::size_t i = 1; i < small.size(); ++i) {
+        EXPECT_GE((small[i] - small[i - 1]) * 1000.0 / 500.0, 4.0) << "mm on the paper";
+    }
+}
+
 TEST(BuildingViews, HoldsFollowAMovedWall) {
     auto house = SampleHouse();
     const auto before = PictureOf(house, Plan());

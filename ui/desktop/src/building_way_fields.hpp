@@ -36,6 +36,7 @@ public:
             show();
             if (!IsClicked()) {
                 panel.SetHint({});
+                panel.SetMessage({}); // Such as that nothing was clicked
             }
             clicks_.SetOn(IsClicked());
         };

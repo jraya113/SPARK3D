@@ -6,7 +6,9 @@
 #include "spark3d/bim/part_details.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QAction>
 #include <QMouseEvent>
+#include <QTreeWidget>
 
 #include <vtkRenderWindow.h>
 
@@ -262,6 +264,42 @@ TEST_F(BuildingViewTest, AWallReachesUpToALevel) {
     ASSERT_EQ(refusal, "");
     EXPECT_EQ(spark3d::bim::TopLevelOf(All(IfcElementType::Wall).at(0)), "");
     EXPECT_NEAR(All(IfcElementType::Wall).at(0).bounds.max.z, 2.5, 1e-9);
+}
+
+TEST_F(BuildingViewTest, TheDeleteKeyTakesTheSelectedPart) {
+    DrawRoom();
+    Controller().Select(Id("Wall 1"));
+    workspace.findChild<QAction*>(QStringLiteral("model.delete_heal"))->trigger();
+    QCoreApplication::processEvents();
+    EXPECT_EQ(refusal, "");
+    EXPECT_EQ(Building().Elements().size(), 3U);
+}
+
+TEST_F(BuildingViewTest, AHiddenWallHasNoGrips) {
+    DrawRoom();
+    std::size_t grips = 0;
+    QObject::connect(view, &ViewportWidget::GuidesShown, view, [&](const auto& guides) { grips = guides.points.size(); });
+    Controller().Select(Id("Wall 1"));
+    EXPECT_EQ(grips, 2U);
+    auto* tree = workspace.findChild<QTreeWidget*>(QStringLiteral("buildingTree"));
+    ASSERT_NE(tree, nullptr);
+    tree->topLevelItem(0)->setCheckState(0, Qt::Unchecked);
+    EXPECT_EQ(grips, 0U);
+    tree->topLevelItem(0)->setCheckState(0, Qt::Checked);
+    EXPECT_EQ(grips, 2U);
+}
+
+TEST_F(BuildingViewTest, AnotherBuildingIsShownWhole) {
+    DrawRoom();
+    ClickAndAccept(QStringLiteral("newBuildingButton"), {{"start", 1}});
+    ASSERT_EQ(refusal, "");
+    const auto box = view->VisibleBox();
+    ASSERT_TRUE(box);
+    for (const auto& corner : {box->min, box->max}) {
+        const auto at = view->PixelOf(corner);
+        ASSERT_TRUE(at);
+        EXPECT_TRUE(QRectF(view->rect()).contains(*at));
+    }
 }
 
 TEST_F(BuildingViewTest, ThePlanIsCutOpenAndGoesBack) {

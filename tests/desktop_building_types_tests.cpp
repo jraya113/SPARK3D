@@ -5,6 +5,7 @@
 #include "spark3d/bim/building_types.hpp"
 #include "spark3d/bim/part_amounts.hpp"
 
+#include <QLabel>
 #include <QLineEdit>
 #include <QTableWidget>
 #include <QToolButton>
@@ -64,6 +65,7 @@ protected:
             table->setCurrentCell(1, 0);
             Type(panel, "layerMaterial", "Mineral Wool");
             panel.findChild<QDoubleSpinBox*>(QStringLiteral("layerThickness"))->setValue(120);
+            EXPECT_TRUE(panel.findChild<QLabel*>(QStringLiteral("panelMessage"))->text().contains(QStringLiteral("320"))) << "of all layers";
             EXPECT_EQ(table->rowCount(), 3);
             EXPECT_EQ(table->item(1, 0)->text(), QStringLiteral("Mineral Wool"));
             Accept(panel);
