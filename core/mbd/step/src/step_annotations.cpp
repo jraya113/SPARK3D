@@ -1,5 +1,7 @@
 #include "spark3d/mbd/step_annotations.hpp"
 
+#include "tolerance_text.hpp"
+
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
@@ -23,7 +25,6 @@ namespace spark3d::mbd {
 
 namespace {
 
-using io::MaterialCondition;
 using io::StepAnnotation;
 using io::StepSize;
 using Shape = Feature::Shape;
@@ -47,57 +48,6 @@ std::string Trimmed(std::string text) {
     text.erase(0, std::min(text.find_first_not_of(' '), text.size()));
     text.erase(text.find_last_not_of(' ') + 1);
     return text;
-}
-
-/// Takes "(M)" or "(L)" off the end.
-MaterialCondition TakeCondition(std::string& text) {
-    for (const auto& [ending, condition] : {std::pair{"(M)", MaterialCondition::Maximum}, std::pair{"(L)", MaterialCondition::Least}}) {
-        if (text.ends_with(ending)) {
-            text = Trimmed(text.substr(0, text.size() - 3));
-            return condition;
-        }
-    }
-    return MaterialCondition::None;
-}
-
-const char* TextOf(MaterialCondition condition) {
-    return condition == MaterialCondition::Maximum ? "(M)" : condition == MaterialCondition::Least ? "(L)"
-                                                                                                    : "";
-}
-
-/// Nothing when the text says more than a number and a condition, such as "0.1/100".
-std::optional<io::StepTolerance> ToFile(const drawing::GeometricTolerance& from, double unit) {
-    if (!from.more.empty() || from.reach != drawing::ToleranceReach::Feature) {
-        return std::nullopt; // The file still shows it and says it in words.
-    }
-    io::StepTolerance out;
-    out.kind = static_cast<io::ToleranceKind>(from.characteristic);
-    out.diameter = from.diameter;
-    std::string value = Trimmed(from.value);
-    out.condition = TakeCondition(value);
-    std::replace(value.begin(), value.end(), ',', '.');
-    std::istringstream in(value);
-    in.imbue(std::locale::classic());
-    if (!(in >> out.value) || !in.eof() || out.value < 0.0) {
-        return std::nullopt;
-    }
-    out.value *= unit;
-    for (const auto& name : from.datums) {
-        auto& together = out.datums.emplace_back();
-        std::istringstream letters(name);
-        for (std::string letter; std::getline(letters, letter, '-');) {
-            letter = Trimmed(letter);
-            const auto condition = TakeCondition(letter);
-            if (letter.empty()) {
-                return std::nullopt;
-            }
-            together.push_back({letter, condition});
-        }
-        if (together.empty()) {
-            return std::nullopt;
-        }
-    }
-    return out;
 }
 
 std::string WeldText(const drawing::Weld& weld) {
@@ -317,6 +267,7 @@ std::optional<Size> SizeFromFile(const StepSize& from, Annotation& annotation, c
     case StepSize::Kind::Radius:
     case StepSize::Kind::SphereRadius: size.kind = SizeKind::Radius; break;
     case StepSize::Kind::Angle: size.kind = SizeKind::Angle; break;
+    case StepSize::Kind::Other: return std::nullopt;
     }
     size.decimals = std::clamp(from.decimals, 0, 6);
     const auto possible = PossibleSizes(annotation.on, part);
@@ -419,6 +370,38 @@ bool PlaceSize(const StepAnnotation& from, const Bodies& found, const PartFeatur
     return best.has_value();
 }
 
+/// Puts the letter of a datum of the file into the texts of a tolerance.
+drawing::GeometricTolerance ToleranceFromFile(const io::StepTolerance& from, const std::map<std::string, std::string>& letters, const LengthText& length) {
+    drawing::GeometricTolerance out;
+    out.characteristic = static_cast<drawing::Characteristic>(from.kind);
+    out.diameter = from.diameter;
+    out.reach = from.allOver     ? drawing::ToleranceReach::AllOver
+                : from.allAround ? drawing::ToleranceReach::AllAround
+                                 : drawing::ToleranceReach::Feature;
+    out.value = ValueText(from, length);
+    for (const auto& together : from.datums) {
+        std::string name;
+        for (const auto& datum : together) {
+            const auto letter = letters.find(datum.letter);
+            name += (name.empty() ? "" : "-") + DatumText(datum, letter == letters.end() ? datum.letter : letter->second, length);
+        }
+        out.datums.push_back(std::move(name));
+    }
+    return out;
+}
+
+/// The face of these bodies that a point lies on.
+std::optional<Reference> FaceAt(const Vec3& at, const std::vector<std::string>& bodies, const PartFeatures& part) {
+    constexpr double kOn = 0.01;
+    for (const auto& face : part.Faces()) {
+        const Vec3 nearest = part.Nearest(face, at);
+        if (std::find(bodies.begin(), bodies.end(), face.body) != bodies.end() && std::hypot(nearest.x - at.x, nearest.y - at.y, nearest.z - at.z) < kOn) {
+            return face;
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 void AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLines& textLines, io::AssemblyDocument& file) {
@@ -517,6 +500,20 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
         }
     }
 
+    // Datums that are only named by their targets
+    for (const auto& annotation : file.annotations) {
+        const auto& letter = annotation.target.letter;
+        if (annotation.kind == StepAnnotation::Kind::Target && !letters.contains(letter)) {
+            letters.emplace(letter, isTaken(letter) ? NextDatumLetter(named) : letter);
+            Annotation item;
+            item.content = drawing::Sign(drawing::Datum{letters.at(letter)});
+            named.items.push_back(std::move(item));
+        }
+    }
+    const LengthText length = [&](double value) {
+        return drawing::ToleranceNumber(drawing::NumberText(value / part.Unit(), part.Unit() > 1.0 ? 5 : 4), part.Unit(), set.standard);
+    };
+
     for (const auto& from : file.annotations) {
         Annotation item;
         const auto on = found.Find(from.on);
@@ -538,20 +535,16 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
         case StepAnnotation::Kind::Datum:
             item.content = drawing::Sign(drawing::Datum{letters.at(from.text)});
             break;
-        case StepAnnotation::Kind::Tolerance: {
-            drawing::GeometricTolerance tolerance;
-            tolerance.characteristic = static_cast<drawing::Characteristic>(from.tolerance.kind);
-            tolerance.diameter = from.tolerance.diameter;
-            tolerance.value = drawing::ToleranceNumber(drawing::NumberText(from.tolerance.value / part.Unit(), part.Unit() > 1.0 ? 5 : 4), part.Unit(), set.standard) + TextOf(from.tolerance.condition);
-            for (const auto& together : from.tolerance.datums) {
-                std::string name;
-                for (const auto& datum : together) {
-                    const auto letter = letters.find(datum.letter);
-                    name += (name.empty() ? "" : "-") + (letter == letters.end() ? datum.letter : letter->second) + TextOf(datum.condition);
-                }
-                tolerance.datums.push_back(std::move(name));
+        case StepAnnotation::Kind::Tolerance:
+            item.content = drawing::Sign(ToleranceFromFile(from.tolerance, letters, length));
+            break;
+        case StepAnnotation::Kind::Target: {
+            const auto letter = letters.find(from.target.letter);
+            item.content = Note{TargetText(from.target, letter == letters.end() ? from.target.letter : letter->second, length)};
+            if (const auto face = from.target.middle ? FaceAt(*from.target.middle, bodies, part) : std::nullopt) {
+                item.on = {*face};
+                fits = true;
             }
-            item.content = drawing::Sign(std::move(tolerance));
             break;
         }
         case StepAnnotation::Kind::Text: {
@@ -575,6 +568,12 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
         // A plane of another program may lie across the text or its size.
         if (!from.hasPlane || !Same(item.frame.right, from.right) || !Same(item.frame.up, from.up)) {
             Place(item, part, {}, set.textHeight, Shown(set, part));
+        }
+        if (from.kind == StepAnnotation::Kind::Target && from.target.middle && !item.on.empty()) {
+            const Vec3 old = TipOf(item, part); // The arrow points at the target, and the text stays.
+            item.tip = part.Nearest(item.on.front(), *from.target.middle);
+            const Vec3 tip = TipOf(item, part);
+            item.offset = {item.offset.x + old.x - tip.x, item.offset.y + old.y - tip.y, item.offset.z + old.z - tip.z};
         }
         set.items.push_back(std::move(item));
         ++out.added;

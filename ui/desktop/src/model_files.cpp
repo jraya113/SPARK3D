@@ -522,7 +522,7 @@ int DesktopWorkspace::AddFileAnnotations(const ImportedParts& parts, const std::
 }
 
 QString DesktopWorkspace::LeftOutAnnotations(int count) {
-    return tr("%n annotation(s) of the file were left out, because SPARK3D cannot tell what they are about.", nullptr, count);
+    return tr("%n annotation(s) of the file were left out or read only in part, because SPARK3D cannot take over everything that they say.", nullptr, count);
 }
 
 document::CommandResult DesktopWorkspace::AddFileLooks(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session) {

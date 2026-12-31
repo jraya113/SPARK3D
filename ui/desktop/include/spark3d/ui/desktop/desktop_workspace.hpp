@@ -1509,6 +1509,7 @@ private:
         QString savedModel;
         QDateTime modelTime; // See PresentedFileTime
         int shown = 0;       // The ID of the view
+        std::vector<package::PackedEntry> unusedMedia{}; // Left out of the file, in case Undo needs them again
     };
     std::optional<Presentation> presentation_; // Empty for a part or an assembly
     std::shared_ptr<RecoveryStore> recovery_;

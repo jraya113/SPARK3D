@@ -63,7 +63,6 @@ void PhoneVault::SetDark(bool dark) {
 }
 
 void PhoneVault::ShowColors(bool dark) {
-    FitSystemBars(dark);
     auto* root = view_->rootObject();
     if (!root) {
         return;
@@ -71,6 +70,7 @@ void PhoneVault::ShowColors(bool dark) {
     root->setProperty("dark", dark);
     // Shows beside the camera hole and the system bars.
     const auto behind = root->property("behind").value<QColor>();
+    FitSystemBars(dark, behind);
     QPalette colors = palette();
     colors.setColor(QPalette::Window, behind);
     setPalette(colors);

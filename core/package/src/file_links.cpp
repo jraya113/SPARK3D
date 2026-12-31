@@ -90,6 +90,9 @@ void ForLinks(Kind kind, json& document, const Each& each) {
         return;
     }
     json unfolded = json::parse(render->get_ref<const std::string&>(), nullptr, false); // Older files have it as a text.
+    if (!unfolded.is_object()) {
+        return;
+    }
     const json before = unfolded;
     each(unfolded, "photo");
     if (unfolded != before) {

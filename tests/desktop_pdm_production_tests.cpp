@@ -4,9 +4,14 @@
 #include "pdm_pictures.hpp"
 #include "pdm_release_files.hpp"
 #include "release_maker.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/sheet_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
+#include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/package/file_links.hpp"
 #include "spark3d/package/part_numbers.hpp"
 #include "spark3d/services/pdm/vault_client.hpp"
 
@@ -16,10 +21,12 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QRegularExpression>
 #include <QSpinBox>
 
 #include <filesystem>
 #include <fstream>
+#include <functional>
 
 namespace {
 
@@ -237,7 +244,7 @@ TEST_F(DesktopPdmProductionTest, ADrawingGivesAPdfFileAndADxfFileForEachSheet) {
     const QString none = folder.filePath(QStringLiteral("none"));
     ASSERT_TRUE(QDir().mkpath(all) && QDir().mkpath(none));
 
-    const auto made = MakeReleaseFiles(file, QStringLiteral("B"), {}, std::filesystem::path(all.toStdU16String()), []() { return false; });
+    const auto made = MakeReleaseFiles(file, QStringLiteral("B"), {}, file.parent_path(), std::filesystem::path(all.toStdU16String()), []() { return false; });
     EXPECT_TRUE(made.problems.isEmpty()) << made.problems.join(QLatin1Char('\n')).toStdString();
     EXPECT_EQ(made.files.size(), 4U);
     EXPECT_EQ(NamesIn(all), (QStringList{QStringLiteral("arm Rev B.pdf"), QStringLiteral("arm Rev B.step"), QStringLiteral("arm Sheet 1 Rev B.dxf"),
@@ -247,17 +254,157 @@ TEST_F(DesktopPdmProductionTest, ADrawingGivesAPdfFileAndADxfFileForEachSheet) {
                 ContentOf(all + QStringLiteral("/arm Sheet 1 Rev B.dxf")).contains("\nB\r\n"))
         << "the title block has the revision";
 
-    const auto stopped = MakeReleaseFiles(file, QStringLiteral("B"), {}, std::filesystem::path(none.toStdU16String()), []() { return true; });
+    const auto stopped = MakeReleaseFiles(file, QStringLiteral("B"), {}, file.parent_path(), std::filesystem::path(none.toStdU16String()), []() { return true; });
     EXPECT_TRUE(stopped.files.empty());
-    const auto step = MakeReleaseFiles(file, {}, {false, false, true}, std::filesystem::path(none.toStdU16String()), []() { return false; });
+    const auto step = MakeReleaseFiles(file, {}, {false, false, true}, file.parent_path(), std::filesystem::path(none.toStdU16String()), []() { return false; });
     EXPECT_EQ(NamesIn(none), QStringList{QStringLiteral("arm.step")});
     EXPECT_TRUE(step.problems.isEmpty());
 
     std::ofstream(PathIn("broken.SPARK")) << "no model";
-    const auto broken = MakeReleaseFiles(PathIn("broken.SPARK"), {}, {}, std::filesystem::path(none.toStdU16String()), []() { return false; });
+    const auto broken = MakeReleaseFiles(PathIn("broken.SPARK"), {}, {}, file.parent_path(), std::filesystem::path(none.toStdU16String()), []() { return false; });
     EXPECT_EQ(broken.problems.size(), 1);
     EXPECT_EQ(SmallPicture(PathIn("broken.SPARK")), "");
     EXPECT_NE(SmallPicture(file), "");
+}
+
+/// An assembly that kept a copy of its bolt before the bolt got longer, in a file with a drawing of it beside it
+class ProductionOfAnAssemblyTest : public DesktopPdmProductionTest {
+protected:
+    void SetUp() override {
+        DesktopPdmProductionTest::SetUp();
+        ASSERT_TRUE(QDir().mkpath(folder.filePath(QStringLiteral("release"))));
+        SaveBolt(5);
+        SaveUser("group", "bolt");
+        SaveUser("frame", "group");
+        namespace drawing = spark3d::drawing;
+        auto sheets = drawing::NewDrawing();
+        drawing::View view;
+        view.frame = drawing::FrameOf(drawing::StandardView::Front);
+        view.at = {100.0, 150.0};
+        static_cast<void>(drawing::AddView(sheets, sheets.sheets[0], view));
+        spark3d::document::SheetFile file;
+        file.models = {{0, spark3d::document::ComponentFileName(At("frame"))}};
+        file.properties = {{"drawing", drawing::Serialize(sheets)}};
+        ASSERT_TRUE(spark3d::document::SaveSheetFile(file, At("plan")));
+        SaveBolt(8);
+    }
+    std::filesystem::path At(const std::string& name) const { return PathIn("release") / (name + ".SPARK"); }
+
+    void SaveBolt(double height) const {
+        spark3d::document::DocumentSession part;
+        spark3d::document::FeatureNode box;
+        box.type = spark3d::document::FeatureType::Box;
+        box.parameters = {{"dx", 10}, {"dy", 10}, {"dz", height}};
+        ASSERT_TRUE(part.AddFeature(box).ok);
+        ASSERT_TRUE(spark3d::document::SaveDocument(part.ExportState(), At("bolt")));
+    }
+    void SaveUser(const std::string& name, const std::string& used) const {
+        spark3d::document::DocumentSession assembly;
+        spark3d::document::ComponentLibrary library;
+        spark3d::document::FeatureNode f;
+        f.type = spark3d::document::FeatureType::Component;
+        f.componentFile = spark3d::document::ComponentFileName(At(used));
+        f.component = library.Load(f);
+        ASSERT_TRUE(assembly.AddFeature(f).ok);
+        ASSERT_TRUE(spark3d::document::SaveDocument(assembly.ExportState(), At(name), spark3d::document::LinkedCopies::Keep));
+    }
+    spark3d::ui::desktop::MadeFiles Make(const std::string& name, const QString& target) const {
+        EXPECT_TRUE(QDir().mkpath(target));
+        return MakeReleaseFiles(At(name), QStringLiteral("A"), {}, PathIn("release"), std::filesystem::path(target.toStdU16String()), []() { return false; });
+    }
+    static double VolumeIn(const QString& step) {
+        const auto model = spark3d::io::IoPipeline::ImportStep(std::filesystem::path(step.toStdU16String()));
+        EXPECT_TRUE(model) << model.error;
+        double volume = 0.0;
+        const std::function<void(const spark3d::io::AssemblyNode&)> add = [&](const spark3d::io::AssemblyNode& node) {
+            if (node.children.empty()) {
+                volume += spark3d::kernel::KernelAdapter::ComputeVolume(node.shape).value;
+            }
+            for (const auto& child : node.children) {
+                add(child);
+            }
+        };
+        for (const auto& root : model.value.roots) {
+            add(root);
+        }
+        return volume;
+    }
+    /// Without what differs each time: the time and the number of the file
+    static QString PlainPdf(const QString& path) {
+        QString text = QString::fromLatin1(ContentOf(path));
+        static const QRegularExpression kTime(QStringLiteral("D:\\d{14}[^)]*|\\d{4}-\\d\\d-\\d\\dT[^<]*|uuid:[0-9a-f-]+|/ID \\[[^\\]]*\\]"));
+        return text.remove(kTime);
+    }
+    pdm::Id Store(const std::string& name, const std::vector<std::string>& uses) {
+        const auto hash = QCryptographicHash::hash(ContentOf(QString::fromStdU16String(At(name).u16string())), QCryptographicHash::Sha256).toHex().toStdString();
+        const auto upload = vault->IncomingFolder() / name;
+        std::filesystem::copy_file(At(name), upload);
+        vault->AcceptContent(upload, hash);
+        pdm::CommitItem item;
+        item.path = name + ".SPARK";
+        item.content = hash;
+        item.uses = uses;
+        return vault->CommitFiles({"ada", pdm::Role::Administrator}, {{item}, "First", false, "elsewhere"}).front();
+    }
+};
+
+TEST_F(ProductionOfAnAssemblyTest, ShowsTheReleasedPartsAndNotTheCopies) {
+    const pdm::Id bolt = Store("bolt", {});
+    const pdm::Id group = Store("group", {"bolt.SPARK"});
+    const pdm::Id frame = Store("frame", {"group.SPARK"});
+    const pdm::Id plan = Store("plan", {"frame.SPARK"});
+    vault->SetState({"ada", pdm::Role::Administrator}, {bolt, group, frame, plan}, pdm::State::Released, {});
+    Connect();
+    SettleFiles();
+    const auto fetch = [&](pdm::Id file) {
+        const auto releases = vault->Details(file).releases;
+        ASSERT_EQ(releases.size(), 1U);
+        EXPECT_EQ(releases[0].problem, "");
+        for (const auto& made : releases[0].files) {
+            std::filesystem::copy_file(vault->ContentPath(made.content), PathIn("") / made.name);
+        }
+    };
+    fetch(frame);
+    fetch(plan);
+    EXPECT_NEAR(VolumeIn(folder.filePath(QStringLiteral("frame Rev A.step"))), 800.0, 1e-3);
+
+    // The same drawing of an assembly that was saved with the long bolt, and with the short one
+    const QString now = folder.filePath(QStringLiteral("now"));
+    const QString before = folder.filePath(QStringLiteral("before"));
+    SaveUser("group", "bolt");
+    SaveUser("frame", "group");
+    EXPECT_EQ(Make("plan", now).problems, QStringList());
+    SaveBolt(5);
+    EXPECT_EQ(Make("plan", before).problems, QStringList());
+    const QString dxf = QStringLiteral("/plan Rev A.dxf");
+    const QString pdf = QStringLiteral("/plan Rev A.pdf");
+    ASSERT_FALSE(ContentOf(folder.path() + dxf).isEmpty());
+    EXPECT_EQ(ContentOf(folder.path() + dxf), ContentOf(now + dxf));
+    EXPECT_NE(ContentOf(folder.path() + dxf), ContentOf(before + dxf));
+    ASSERT_FALSE(ContentOf(folder.path() + pdf).isEmpty());
+    EXPECT_EQ(PlainPdf(folder.path() + pdf), PlainPdf(now + pdf));
+    EXPECT_NE(PlainPdf(folder.path() + pdf), PlainPdf(before + pdf));
+}
+
+TEST_F(ProductionOfAnAssemblyTest, MakesNothingWhenAPartCannotBeUsed) {
+    const QString target = folder.filePath(QStringLiteral("none"));
+    std::filesystem::remove(At("bolt")); // Deep inside, and both assemblies still have copies.
+    for (const char* name : {"frame", "plan"}) {
+        const auto made = Make(name, target);
+        EXPECT_TRUE(made.files.empty()) << name;
+        ASSERT_EQ(made.problems.size(), 1) << name;
+        EXPECT_TRUE(made.problems.front().contains(QStringLiteral("bolt.SPARK was not found"))) << made.problems.front().toStdString();
+    }
+    EXPECT_EQ(NamesIn(target), QStringList());
+
+    // A file elsewhere on this computer is none of the release.
+    SaveBolt(8);
+    std::filesystem::rename(At("bolt"), PathIn("bolt.SPARK"));
+    ASSERT_EQ(spark3d::package::ChangeFileLinks(At("group"), [](const std::string&) { return std::string("../bolt.SPARK"); }), "");
+    const auto made = Make("frame", target);
+    EXPECT_TRUE(made.files.empty());
+    EXPECT_TRUE(made.problems.join(QLatin1Char(' ')).contains(QStringLiteral("bolt.SPARK does not belong to these files")))
+        << made.problems.join(QLatin1Char(' ')).toStdString();
 }
 
 } // namespace

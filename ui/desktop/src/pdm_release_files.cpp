@@ -160,7 +160,8 @@ void PdmReleaseFiles::Make(const Job& job, const PdmCopies& copies) {
         std::filesystem::create_directory(folder, failed);
         MadeFiles made;
         try {
-            made = MakeReleaseFiles(copies.file, Q(job.release.revision), job.kinds, folder, [&stopped]() { return stopped->load(); });
+            made = MakeReleaseFiles(copies.file, Q(job.release.revision), job.kinds, ToPath(copies.folder->path()), folder,
+                                    [&stopped]() { return stopped->load(); });
         } catch (const std::exception& error) { // Leaving this thread with it would end the program.
             made.problems << QString::fromUtf8(error.what());
         }

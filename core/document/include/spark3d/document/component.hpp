@@ -5,6 +5,7 @@
 #include "spark3d/document/decals.hpp"
 #include "spark3d/document/noted_threads.hpp"
 
+#include <compare>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -14,7 +15,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace spark3d::document {
@@ -113,6 +113,13 @@ struct ComponentPart {
 /// Reads the files that an assembly uses, each one once until it changes on the disk. Copies share what was read.
 class ComponentLibrary {
 public:
+    /// Takes parts only from the files in this folder, such as those of a release: never from the copies that assemblies keep,
+    /// which can be older, and never from another place. A part that uses one that does not work cannot be used either.
+    [[nodiscard]] static ComponentLibrary OnlyFrom(const std::filesystem::path& folder);
+    [[nodiscard]] bool IsStrict() const { return store_->only.has_value(); }
+    /// False for a file outside of the folder of `OnlyFrom`
+    [[nodiscard]] bool Takes(const std::filesystem::path& file) const;
+
     /// Never null. A part that cannot be used has no shape and says why.
     /// `configuration` is as in FeatureNode::componentConfiguration.
     /// With `copy`, that file is read in its place.
@@ -135,16 +142,27 @@ private:
         std::optional<std::uint64_t> stamp; // See package::StampOf. None for a standard part
         std::shared_ptr<const ComponentPart> part;
     };
-    using Key = std::pair<std::string, std::string>; // The file or its copy, and the configuration
-    [[nodiscard]] static Key KeyOf(const ComponentPart& part) { return {part.copy.empty() ? part.file : part.copy, part.configuration}; }
+    /// The same copy can stand for files in different folders, so both belong to it.
+    struct Key {
+        std::string file;
+        std::string copy;
+        std::string configuration;
+        auto operator<=>(const Key&) const = default;
+        [[nodiscard]] const std::string& ReadFrom() const { return copy.empty() ? file : copy; }
+    };
+    [[nodiscard]] static Key KeyOf(const ComponentPart& part) { return {part.file, part.copy, part.configuration}; }
     [[nodiscard]] bool IsCurrent(const Key& key) const;
 
     struct Store {
         std::map<Key, Entry> entries;
         std::vector<std::string> loading; // From the outer assembly to the file being read
+        std::optional<std::filesystem::path> only{}; // See OnlyFrom
     };
     std::shared_ptr<Store> store_ = std::make_shared<Store>();
 };
+
+/// Why a feature of an open document does not work, for example because its part is missing. Empty when all of them do.
+[[nodiscard]] std::string FirstFault(std::span<const FeatureNode> features);
 
 /// The way a file name is written in FeatureNode::componentFile: absolute, UTF-8, with "/".
 [[nodiscard]] std::string ComponentFileName(const std::filesystem::path& path);

@@ -1,9 +1,13 @@
 // Find, Same Shape and Edit Properties in the Spark Vault tab.
 #include "desktop_pdm_fixture.hpp"
 #include "pdm_same_shape.hpp"
+#include "spark3d/package/part_numbers.hpp"
 #include "spark3d/services/pdm/file_search.hpp"
 
+#include <QMessageBox>
 #include <QSpinBox>
+
+#include <filesystem>
 
 namespace {
 
@@ -12,6 +16,8 @@ protected:
     void AddBoxFile(const QString& name, double x, double y, double z) {
         Run("file.new");
         AddBox(x, y, z);
+        // The space at the end is no change that Edit Properties would save.
+        ASSERT_TRUE(session.SetRecord("project", R"({"own":[{"name":"Shelf","value":"A1 "}]})").ok);
         NextNewFile(name, QStringLiteral("First"), false);
         Click("pdmAddDocumentButton");
         Settle();
@@ -123,6 +129,52 @@ TEST_F(DesktopPdmFindTest, PropertiesOfManyFilesAndSavedSearches) {
     EXPECT_EQ(tree->currentItem(), Line(QStringLiteral("Found Files")));
 }
 
+TEST_F(DesktopPdmFindTest, OneClickStartsTypingAndClosingAsks) {
+    Connect();
+    AddBoxFile(QStringLiteral("bolt.SPARK"), 5, 5, 40);
+    AddBoxFile(QStringLiteral("nut.SPARK"), 9, 9, 5);
+    Table()->selectAll();
+    Settle();
+    Next<QDialog>([this](QDialog& dialog) {
+        auto* files = dialog.findChild<QTableWidget*>(QStringLiteral("pdmPropertyFiles"));
+        ASSERT_TRUE(QTest::qWaitFor([&]() { return files->rowCount() == 2 && files->isEnabled(); }, 20000));
+        dialog.activateWindow();
+        ASSERT_TRUE(QTest::qWaitForWindowActive(&dialog));
+        const auto click = [&](int row, int column, Qt::KeyboardModifiers keys = Qt::NoModifier) {
+            const auto at = files->visualItemRect(files->item(row, column)).center();
+            QTest::mouseClick(files->viewport(), Qt::LeftButton, keys, at);
+        };
+        const auto cell = [&]() { return files->viewport()->findChild<QLineEdit*>(); };
+        auto* save = dialog.findChild<QPushButton*>(QStringLiteral("pdmPropertySave"));
+        click(0, 0);
+        EXPECT_EQ(cell(), nullptr) << "names of files are no properties";
+        click(0, 1);
+        ASSERT_NE(cell(), nullptr);
+        EXPECT_TRUE(save->isEnabled()) << "the open cell counts";
+        QTest::keyClicks(cell(), QStringLiteral("P-7"));
+        click(1, 1, Qt::ControlModifier); // Chooses both for Fill In
+        EXPECT_EQ(files->selectedItems().size(), 2);
+        EXPECT_EQ(files->item(0, 1)->text(), QStringLiteral("P-7"));
+
+        for (const auto button : {QMessageBox::Cancel, QMessageBox::Discard}) {
+            Next<QMessageBox>([button](QMessageBox& box) { box.button(button)->click(); });
+            dialog.close();
+            EXPECT_EQ(dialog.isVisible(), button == QMessageBox::Cancel);
+        }
+    });
+    Click("pdmEditPropertiesButton");
+    Settle();
+    EXPECT_EQ(File("bolt.SPARK").version, 1);
+
+    // Nothing typed, so nothing to ask
+    Next<QDialog>([](QDialog& dialog) {
+        dialog.close();
+        EXPECT_FALSE(dialog.isVisible());
+    });
+    Click("pdmEditPropertiesButton");
+    Settle();
+}
+
 TEST_F(DesktopPdmFindTest, SameShape) {
     Connect();
     AddBoxFile(QStringLiteral("block.SPARK"), 10, 20, 30);
@@ -157,6 +209,39 @@ TEST_F(DesktopPdmFindTest, SameShape) {
     Click("pdmSameShapeButton");
     Settle();
     EXPECT_EQ(Listed(), QStringList({QStringLiteral("block.SPARK"), QStringLiteral("turned.SPARK")})) << "the larger one is another part";
+}
+
+TEST_F(DesktopPdmFindTest, SavingDoesNotUndoWhatAnotherProgramChanged) {
+    Connect();
+    AddPart(QStringLiteral("arm"), true);
+    const auto file = std::filesystem::path(Copy("arm.SPARK").toStdU16String());
+    const auto partNumber = [&file]() { return spark3d::package::PartNumbersIn(file)[""]; };
+    ASSERT_EQ(spark3d::package::SetPartNumbers(file, {{"", "P-9"}}), ""); // As Spark Vault does as a program of its own
+    ASSERT_EQ(partNumber(), "P-9");
+
+    Edit();
+    Next<QMessageBox>([](QMessageBox& box) {
+        ASSERT_EQ(box.objectName(), QStringLiteral("diskChangesGuard"));
+        box.button(QMessageBox::Cancel)->click();
+    });
+    Run("file.save");
+    EXPECT_EQ(partNumber(), "P-9");
+    EXPECT_TRUE(title.ends_with("*")) << title << " the work is still there";
+
+    Next<QMessageBox>([](QMessageBox& box) {
+        ASSERT_EQ(box.objectName(), QStringLiteral("diskChangesGuard"));
+        for (auto* button : box.buttons()) {
+            if (box.buttonRole(button) == QMessageBox::DestructiveRole) {
+                button->click();
+                return;
+            }
+        }
+    });
+    Run("file.save");
+    EXPECT_EQ(partNumber(), "") << "as the user chose";
+    Edit();
+    Run("file.save"); // Its own changes are no reason to ask.
+    EXPECT_FALSE(title.ends_with("*")) << title << Error();
 }
 
 } // namespace

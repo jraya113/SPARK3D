@@ -37,6 +37,8 @@ struct Revision {
 /// Stands for a part or assembly with everything of its own file that belongs to it. Not for how it is looked at, and
 /// not for its revision. Empty when there is no such document.
 [[nodiscard]] std::string ContentAt(const std::filesystem::path& address);
+/// The same for a file that is in memory. `whole` is the reader of all of it, and `inside` as Place::inside.
+[[nodiscard]] std::string ContentIn(const Reader& whole, std::string_view inside);
 
 /// Gives the changed parts and assemblies of the file the next revision, and the others the one that was released.
 /// One that somebody typed in stays. False when the memory is not enough.

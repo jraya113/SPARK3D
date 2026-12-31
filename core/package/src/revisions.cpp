@@ -268,12 +268,13 @@ Items ItemsOf(const Container& container) {
     return Items(container.Documents(), [&](const std::string& inside, std::string_view entry) { return container.Read(inside, entry); });
 }
 
+Items ItemsOf(const Reader& whole) {
+    return Items(DocumentsIn(whole), [&](const std::string& inside, std::string_view entry) { return whole.In(inside).Read(entry); });
+}
+
 std::optional<Items> ItemsOf(const std::filesystem::path& file) {
     const auto whole = Reader::OpenFile(file);
-    if (!whole) {
-        return std::nullopt;
-    }
-    return Items(DocumentsIn(file), [&](const std::string& inside, std::string_view entry) { return whole->In(inside).Read(entry); });
+    return whole ? std::optional(ItemsOf(*whole)) : std::nullopt;
 }
 
 bool IsDigit(char c) { return c >= '0' && c <= '9'; }
@@ -389,6 +390,13 @@ std::string ContentAt(const std::filesystem::path& address) {
     }
     const auto found = known.contents.find(place.inside);
     return found == known.contents.end() ? std::string() : found->second;
+}
+
+std::string ContentIn(const Reader& whole, std::string_view inside) {
+    Items items = ItemsOf(whole);
+    const auto places = items.Places();
+    const auto place = std::ranges::find(places, inside);
+    return place == places.end() ? std::string() : items.ContentOf(*place);
 }
 
 bool RaiseRevisions(Container& container) {

@@ -119,7 +119,7 @@ public:
         const std::filesystem::path& path);
     /// Lines, polylines, circles, arcs, ellipses, splines and points of the model, also in blocks.
     [[nodiscard]] static kernel::Result<Sketch2DData> ImportDxf(
-        const std::filesystem::path& path);
+        const std::filesystem::path& path, DrawingNotes notes = DrawingNotes::LeaveOut);
 
     /// Invokes the standalone GPLv2 libdxfrw `dwg2dxf` CLI helper out-of-process
     /// to convert a DWG file into DXF (isolating GPLv2 from /core). The helper can run forever

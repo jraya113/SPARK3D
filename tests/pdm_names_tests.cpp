@@ -5,6 +5,7 @@
 #include "spark3d/services/pdm/design_copy.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <set>
 
 using namespace spark3d::test;

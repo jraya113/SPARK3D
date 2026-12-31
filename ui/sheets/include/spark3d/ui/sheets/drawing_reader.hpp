@@ -32,6 +32,8 @@ struct ReadDrawing {
 /// Reads a drawing in a file of its own, or the one inside a document or a presentation. Also reads the
 /// models that it shows, and works as if they had just been opened. One that cannot be read leaves its
 /// views empty. Takes long for large models, and can run on any thread.
-[[nodiscard]] kernel::Result<ReadDrawing> LoadDrawing(const std::filesystem::path& file);
+/// With `released`, the folder of the files of a release, models and their parts come only from there, and one that does not
+/// work with them counts as one that cannot be read.
+[[nodiscard]] kernel::Result<ReadDrawing> LoadDrawing(const std::filesystem::path& file, const std::filesystem::path& released = {});
 
 } // namespace spark3d::ui::sheets

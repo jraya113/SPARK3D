@@ -2,6 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "constraint_names.hpp"
+#include "disk_changes.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/adaptive_parts.hpp"
 #include "spark3d/document/constraint_items.hpp"
@@ -383,6 +384,7 @@ DesktopWorkspace::Adapted DesktopWorkspace::AdaptParts(const std::string& agreed
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         for (const auto& change : changes) {
             const QString name = QFileInfo(QString::fromStdString(change.file)).completeBaseName();
+            const OwnWrite own(QString::fromStdString(change.file));
             if (const auto done = document::AdaptFile(change, components_); !done) {
                 out.problem = tr("%1 could not change to fit: %2").arg(name, QString::fromStdString(done.error));
                 break;

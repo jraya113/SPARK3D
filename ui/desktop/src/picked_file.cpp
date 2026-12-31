@@ -1,4 +1,5 @@
 #include "picked_file.hpp"
+#include "disk_changes.hpp"
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/sha256.hpp"
@@ -296,6 +297,7 @@ kernel::Result<bool> WritePickedFile(
     const QString& file,
     const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write,
     bool direct) {
+    const OwnWrite own(file);
     if (direct) {
         return write(ToPath(file));
     }

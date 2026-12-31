@@ -38,8 +38,9 @@ QString Q(const std::string& text) { return QString::fromStdString(text); }
 
 class Maker {
 public:
-    Maker(const QString& revision, const services::pdm::ReleaseKinds& kinds, fs::path folder, const std::function<bool()>& isStopped)
-        : revision_(revision), kinds_(kinds), folder_(std::move(folder)), isStopped_(isStopped) {}
+    Maker(const QString& revision, const services::pdm::ReleaseKinds& kinds, fs::path released, fs::path folder,
+          const std::function<bool()>& isStopped)
+        : revision_(revision), kinds_(kinds), released_(std::move(released)), folder_(std::move(folder)), isStopped_(isStopped) {}
 
     /// `address` is the file, or a document in it. `name` is what the user calls it.
     void Make(const fs::path& address, const QString& name) {
@@ -91,13 +92,16 @@ private:
         if (!kinds_.pdf && !kinds_.dxf) {
             return;
         }
-        auto read = sheets::LoadDrawing(address);
+        auto read = sheets::LoadDrawing(address, released_);
         if (!read) {
             Miss(name, Q(read.error));
             return;
         }
         for (const auto& problem : read.value.problems) {
             Miss(name, Q(problem));
+        }
+        if (!read.value.problems.empty()) {
+            return; // A workshop must not get a sheet that lacks a model.
         }
         read.value.info.properties["REVISION"] = revision_.toStdString(); // Only for a drawing that says none itself
         std::vector<std::pair<QString, drawing::SheetGraphics>> composed;
@@ -130,7 +134,7 @@ private:
 
     void MakeModel(const fs::path& address, const QString& name) {
         document::DocumentSession session;
-        const auto state = ReadModel(address, session);
+        const auto state = ReadModel(address, session, released_);
         if (!state) {
             Miss(name, Q(state.error));
             return;
@@ -171,6 +175,7 @@ private:
 
     QString revision_;
     services::pdm::ReleaseKinds kinds_;
+    fs::path released_;
     fs::path folder_;
     const std::function<bool()>& isStopped_;
     std::set<QString> names_;
@@ -179,9 +184,9 @@ private:
 
 } // namespace
 
-MadeFiles MakeReleaseFiles(const fs::path& file, const QString& revision, const services::pdm::ReleaseKinds& kinds, const fs::path& folder,
-                           const std::function<bool()>& isStopped) {
-    Maker maker(revision, kinds, folder, isStopped);
+MadeFiles MakeReleaseFiles(const fs::path& file, const QString& revision, const services::pdm::ReleaseKinds& kinds, const fs::path& released,
+                           const fs::path& folder, const std::function<bool()>& isStopped) {
+    Maker maker(revision, kinds, released, folder, isStopped);
     const QString name = QString::fromStdU16String(file.stem().u16string());
     const auto documents = package::DocumentsIn(file);
     if (documents.empty()) { // An old file, which holds one document as text

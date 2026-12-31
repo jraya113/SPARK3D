@@ -80,7 +80,8 @@ kernel::Result<Document> Read(const fs::path& file, document::ComponentLibrary& 
         out.views = std::move(presentation.value.views);
         out.properties = std::move(presentation.value.properties); // The drawing is that of the presentation.
     }
-    auto state = document::LoadDocument(model, &library);
+    auto state = library.Takes(model) ? document::LoadDocument(model, &library)
+                                      : kernel::Result<DocumentState>::Failure("It does not belong to these files");
     if (!state) {
         return Out::Failure(out.views ? "Its model " + TextOf(model.filename()) + " cannot be used: " + state.error : state.error);
     }
@@ -94,6 +95,9 @@ kernel::Result<Document> Read(const fs::path& file, document::ComponentLibrary& 
     Prepare(out.session);
     if (const auto loaded = out.session.LoadState(state.value); !loaded.ok) {
         return Out::Failure(loaded.error);
+    }
+    if (const auto fault = library.IsStrict() ? document::FirstFault(out.session.ListFeatures()) : std::string(); !fault.empty()) {
+        return Out::Failure(fault);
     }
     return Out::Success(std::move(out));
 }
@@ -129,7 +133,7 @@ Drawn Take(const Document& from, const std::string& name, int source, document::
 }
 
 /// A drawing in a file of its own shows several others.
-kernel::Result<ReadDrawing> ReadSheetFile(const fs::path& file) {
+kernel::Result<ReadDrawing> ReadSheetFile(const fs::path& file, document::ComponentLibrary& library) {
     using Out = kernel::Result<ReadDrawing>;
     auto read = document::LoadSheetFile(file);
     if (!read) {
@@ -153,7 +157,6 @@ kernel::Result<ReadDrawing> ReadSheetFile(const fs::path& file) {
     out.info.title = TextOf(file.stem());
     out.info.date = QDate::currentDate().toString(Qt::ISODate).toStdString();
     out.info.unit = document::MillimetersIn(unit);
-    document::ComponentLibrary library;
     std::map<int, drawing::ModelSource> all;
     bool isFirst = true;
     for (const auto& [id, name] : read.value.models) {
@@ -205,12 +208,12 @@ bool HasDrawing(const Properties& properties) {
     return drawing && std::any_of(drawing.value.sheets.begin(), drawing.value.sheets.end(), HasContent);
 }
 
-kernel::Result<ReadDrawing> LoadDrawing(const fs::path& file) {
+kernel::Result<ReadDrawing> LoadDrawing(const fs::path& file, const fs::path& released) {
     using Out = kernel::Result<ReadDrawing>;
+    auto library = released.empty() ? document::ComponentLibrary() : document::ComponentLibrary::OnlyFrom(released);
     if (IsDrawingFile(file)) {
-        return ReadSheetFile(file);
+        return ReadSheetFile(file, library);
     }
-    document::ComponentLibrary library;
     const auto document = Read(file, library);
     if (!document) {
         return Out::Failure(document.error);

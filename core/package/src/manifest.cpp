@@ -21,6 +21,16 @@ using nlohmann::json;
 constexpr const char* kFormat = "SPARK3D_CONTAINER";
 constexpr std::array<std::string_view, 4> kKinds{"part", "assembly", "drawing", "presentation"}; // In the order of Kind
 
+/// In the main document, or in presentations/<name>/
+bool IsMedia(std::string_view name) {
+    constexpr std::string_view kOthers = "presentations/";
+    if (name.starts_with(kOthers)) {
+        const auto end = name.find('/', kOthers.size());
+        name = end == std::string_view::npos ? std::string_view() : name.substr(end + 1);
+    }
+    return name.starts_with(kMediaFolder);
+}
+
 /// What an entry is for, for people and other programs that look into the file
 std::string_view RoleOf(std::string_view name) {
     if (name.starts_with("linked/") || name.find("/linked/") != std::string_view::npos) {
@@ -39,6 +49,9 @@ std::string_view RoleOf(std::string_view name) {
     }
     if (file == kReleasedEntry) {
         return "released_revision";
+    }
+    if (IsMedia(name)) {
+        return "media";
     }
     if (name.ends_with(kShapesEntry)) {
         return "topology_map";

@@ -1,5 +1,6 @@
 // Properties that Spark Vault reads and writes in the files of SPARK3D.
 #include "spark3d/package/documents.hpp"
+#include "spark3d/package/file_links.hpp"
 #include "spark3d/package/property_texts.hpp"
 #include "spark3d/package/writer.hpp"
 
@@ -70,6 +71,19 @@ TEST_F(PropertyTextsTest, OfOtherFiles) {
     std::filesystem::remove(file);
     ASSERT_EQ(SaveAt(file, Kind::Presentation, {{"presentation.json", "{}", 1}}), "");
     EXPECT_EQ(SetPropertyTexts(file, {{"Title", "Lid"}}), "This file has no properties");
+}
+
+TEST_F(PropertyTextsTest, DamagedRenderSettingsAreNoCrash) {
+    const auto rename = [this](const std::string& render) {
+        const json part{{"version", 3}, {"features", json::array({{{"component", "bolt.SPARK"}}})}, {"properties", {{"render", render}}}};
+        EXPECT_EQ(SaveAt(file, Kind::Part, {{"document.json", part.dump(), 3}}), "");
+        return ChangeFileLinks(file, [](const std::string&) { return std::string("nut.SPARK"); });
+    };
+    EXPECT_FALSE(rename(std::string(300000, '[')).empty()) << "refused, as when such a file is opened";
+    ASSERT_EQ(rename("{"), "");
+    const auto kept = json::parse(Reader::OpenFile(file)->In({}).Read("document.json").value());
+    EXPECT_EQ(kept["features"][0]["component"], "nut.SPARK");
+    EXPECT_EQ(kept["properties"]["render"], "{") << "left as it was";
 }
 
 } // namespace

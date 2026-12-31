@@ -1,6 +1,7 @@
 #include "assistant_files.hpp"
 
 #include "assistant_paths.hpp"
+#include "disk_changes.hpp"
 #include "document_address.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
@@ -355,6 +356,9 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         }
         if (const QString reason = WhyNotInVault(file); !reason.isEmpty()) {
             return Failed(reason);
+        }
+        if (!isOther && w->findChild<DiskChanges*>()->HasChanged(file)) {
+            return Failed(Tr("%1 was changed by something else after it was opened, and saving would undo that. Ask the person to save it").arg(ShownFile(file)));
         }
         const bool isMade = isOther || limits->IsMade(FileWith(file));
         if (const QString reason = w->WriteDocument(file); !reason.isEmpty()) {
