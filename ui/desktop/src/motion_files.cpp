@@ -10,9 +10,11 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 #include "theme.hpp"
 
+#include <QColor>
 #include <QFileInfo>
 #include <QProgressDialog>
 
+#include <array>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -22,6 +24,10 @@ namespace {
 constexpr int kFramesPerSecond = 30;
 constexpr int kWidth = 1280;
 constexpr int kHeight = 720;
+
+std::array<double, 3> Rgb(const QColor& color) {
+    return {color.redF(), color.greenF(), color.blueF()};
+}
 
 } // namespace
 
