@@ -89,7 +89,7 @@ TEST_F(WeldFeatureTest, SpotsTakeNoFiller) {
     sketch.plane = {{0, 0, 4}, {0, 0, 1}, {1, 0, 0}};
     sketch.parameters[param::kPlane] = static_cast<double>(StandardPlane::Free);
     auto data = std::make_shared<SketchData>();
-    data->points = {{1, 20, 20}, {2, 60, 20}};
+    data->points = {{1, {20, 20}}, {2, {60, 20}}};
     data->nextId = 3;
     sketch.sketch = data;
     const auto drawn = Try(sketch);

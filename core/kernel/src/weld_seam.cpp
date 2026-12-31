@@ -271,7 +271,7 @@ std::optional<double> ThicknessBetween(const TopoDS_Face& face, const TopoDS_Fac
         const auto normal = NormalAt(face, at);
         const auto other = NormalAt(back, two.Plane().Location());
         const double thickness = normal ? -gp_Vec(at, two.Plane().Location()).Dot(*normal) : 0.0;
-        return other && normal->Dot(*other) < -0.999 && thickness > kTouch ? std::optional(thickness) : std::nullopt;
+        return other && normal && normal->Dot(*other) < -0.999 && thickness > kTouch ? std::optional(thickness) : std::nullopt;
     }
     if (one.GetType() == GeomAbs_Cylinder && one.Cylinder().Axis().IsCoaxial(two.Cylinder().Axis(), 1.0e-4, kTouch)) {
         const double thickness = std::abs(one.Cylinder().Radius() - two.Cylinder().Radius());

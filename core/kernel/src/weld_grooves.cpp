@@ -147,6 +147,9 @@ std::optional<Across> AcrossAt(const Seam& seam, double parameter, bool isButt) 
             return std::nullopt;
         }
         const auto normal = NormalAt(seam.first, station->root);
+        if (!normal) {
+            return std::nullopt;
+        }
         return Across{station->root.Translated(station->first * seam.gap), station->first.Reversed(), normal->Reversed()};
     }
     const gp_Pnt at = seam.curve->Value(parameter);

@@ -105,8 +105,12 @@ TEST_F(BeadLookTest, RipplesShowInThePicture) {
     const auto plate = Box({-50, -50, -10}, {100, 100, 10});
     const auto wall = Box({-40, 0, 0}, {80, 8, 40});
     const auto weld = Add(Weld(WeldKind::Fillet, wall, {0, -1, 0}, plate, {0, 0, 1}, {{param::kLeg, 8.0}}));
-    auto bodies = viewport::CaptureBodies(session);
-    scene->Sync(bodies);
+    const auto bodies = viewport::CaptureBodies(session);
+    auto smooth = bodies;
+    for (auto& body : smooth) {
+        body.bead.clear();
+    }
+    scene->Sync(smooth);
     viewport::CameraState camera;
     camera.focalPoint = {0.0, -4.0, 4.0};
     camera.position = {-60.0, -150.0, 120.0};
@@ -114,16 +118,13 @@ TEST_F(BeadLookTest, RipplesShowInThePicture) {
     camera.parallelProjection = true;
     camera.parallelScale = 30.0;
     scene->SetCamera(camera);
-    const auto rippled = Draw();
-    for (auto& body : bodies) {
-        if (body.id == weld) {
-            body.bead.clear();
-            body.shape = session.GetBodyShape(wall).value; // Another shape, so that the scene makes the body again
-        }
-    }
-    scene->Sync(bodies);
     EXPECT_EQ(Places(weld), nullptr);
     const auto plain = Draw();
+    scene->Sync({}); // So that the scene makes the bead again
+    scene->Sync(bodies);
+    EXPECT_NE(Places(weld), nullptr);
+    scene->SetCamera(camera);
+    const auto rippled = Draw();
     int changed = 0;
     for (std::size_t i = 0; i < std::min(rippled.size(), plain.size()); i += 3) {
         changed += std::abs(rippled[i] - plain[i]) > 10 ? 1 : 0;
