@@ -33,8 +33,9 @@ private:
 /// The change orders of the vault, with their files, what they affect and who did what.
 class PdmOrdersDialog final : public PdmListDialog {
 public:
-    /// `selected` are the files that the user can add to an order.
-    PdmOrdersDialog(PdmSession& session, services::pdm::Role role, std::vector<services::pdm::FileInfo> selected, QWidget* parent);
+    /// `selected` are the files that the user can add to an order, and `first` is the order to show, or 0 for the newest.
+    PdmOrdersDialog(PdmSession& session, services::pdm::Role role, std::vector<services::pdm::FileInfo> selected, QWidget* parent,
+                    Id first = 0);
 
 private:
     using Details = services::pdm::OrderDetails;

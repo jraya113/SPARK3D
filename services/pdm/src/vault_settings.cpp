@@ -24,7 +24,8 @@ std::string Described(const VaultSettings& settings) {
             kinds += (kinds.empty() ? "" : ", ") + std::string(name);
         }
     }
-    return text + ". Files at a release: " + (kinds.empty() ? "none" : kinds);
+    return text + ". Files at a release: " + (kinds.empty() ? "none" : kinds) + (settings.reviews.secondPerson ? ". A second person approves" : "") +
+           (settings.reviews.notesDone ? ". Comments are done before a release" : "");
 }
 
 /// The numbers of a property, also of kInnerNumbersProperty

@@ -7,6 +7,7 @@
 #include "own_files.hpp"
 #include "pdm_dialogs.hpp"
 #include "pdm_branches.hpp"
+#include "pdm_comments.hpp"
 #include "pdm_design_copy.hpp"
 #include "pdm_finder.hpp"
 #include "pdm_orders.hpp"
@@ -16,6 +17,7 @@
 #include "pdm_release_files.hpp"
 #include "pdm_storage.hpp"
 #include "pdm_structure.hpp"
+#include "pdm_tasks.hpp"
 #include "pdm_views.hpp"
 #include "settings.hpp"
 #include "typed_text.hpp"
@@ -256,6 +258,13 @@ void PdmPage::Build() {
     showsPictures_->setToolTip(tr("Shows a small picture of each file in the list"));
     showsPictures_->setCheckable(true);
     showsPictures_->setChecked(PdmListPictures::IsOn());
+    auto* waiting = new QToolButton(this);
+    waiting->setObjectName(QStringLiteral("pdmWaitingCount"));
+    waiting->setToolTip(tr("Shows what goes on only when you do something"));
+    connect(waiting, &QToolButton::clicked, this, [this]() { Do(PdmCommand::Waiting); });
+    tasks_ = new PdmTasks(session_, *waiting, this);
+    connect(tasks_, &PdmTasks::Message, this, &PdmPage::Tell);
+    top->addWidget(waiting);
     top->addWidget(showsPictures_);
     top->addWidget(search_);
     column->addLayout(top);
@@ -690,6 +699,7 @@ void PdmPage::Disconnect(const QString& reason) {
     pictures_->Clear();
     releases_->Clear();
     finder_->Clear();
+    tasks_->Clear();
     timer_->stop();
     root_.clear();
     folders_.clear();
@@ -889,6 +899,9 @@ void PdmPage::Reload() {
 
 void PdmPage::Show(const Listing& listing) {
     title_->setText(Q(vault_.name));
+    if (change_ != listing.change) {
+        tasks_->Look();
+    }
     change_ = listing.change;
     folders_ = listing.folders;
     if (folder_ != 0 && std::ranges::none_of(folders_, [this](const auto& other) { return other.id == folder_; })) {
@@ -1232,6 +1245,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::Orders:
     case PdmCommand::Branches:
     case PdmCommand::Find:
+    case PdmCommand::Waiting:
     case PdmCommand::Refresh: return true;
     case PdmCommand::Users: return me_.role == Role::Administrator && !vault_.isCloud;
     case PdmCommand::VaultSettings:
@@ -1268,6 +1282,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::SharedViews: return !vault_.isCloud;
     case PdmCommand::RollBack: return MayEdit() && one && !deleted && inState(State::InWork);
     case PdmCommand::PartsList: return one && !deleted && selected.front()->file.usesModels;
+    case PdmCommand::Comments:
     case PdmCommand::WhereUsed: return one && !deleted;
     case PdmCommand::PartVersions:
         return MayEdit() && one && !deleted && selected.front()->file.usesModels && (inState(State::InWork) || isMine(selected.front()));
@@ -1361,6 +1376,8 @@ void PdmPage::Do(PdmCommand command) {
     case PdmCommand::Move: Move(); break;
     case PdmCommand::CopyDesign: CopyDesign(); break;
     case PdmCommand::EditProperties: EditProperties(); break;
+    case PdmCommand::Comments: ShowComments(Selected().front()->file); break;
+    case PdmCommand::Waiting: ShowTasks(); break;
     case PdmCommand::Find:
         if (finder_->Ask(this)) {
             ShowFound();
@@ -1933,6 +1950,47 @@ void PdmPage::ShowFound() {
     view_ = View::Found;
     folder_ = 0;
     Reload();
+}
+
+void PdmPage::ShowComments(const FileInfo& file) {
+    PdmCommentsDialog dialog(session_, file, this);
+    dialog.exec();
+    Reload();
+}
+
+void PdmPage::ShowTasks() {
+    PdmTasksDialog tasks(session_, this);
+    tasks.exec();
+    const auto task = tasks.ToShow();
+    if (!task) {
+        return;
+    }
+    if (task->order != 0) {
+        PdmOrdersDialog dialog(session_, me_.role, {}, this, task->order);
+        dialog.exec();
+        Reload();
+        releases_->Look(vault_.id);
+        return;
+    }
+    session_.Run<std::vector<FileInfo>>(
+        tr("Reading the vault"), [id = task->file](PdmSession::Access& access) { return access.client->Files({id}); },
+        [this, isNote = task->kind == Task::Kind::AnswerNote](const std::vector<FileInfo>& files) {
+            if (files.empty()) {
+                return;
+            }
+            GoTo(files.front().folder);
+            if (isNote) {
+                ShowComments(files.front());
+            }
+            session_.Run<bool>({}, [](PdmSession::Access&) { return true; }, [this, id = files.front().id](bool) { // After the list is there
+                for (int i = 0; i < table_->rowCount(); ++i) {
+                    if (table_->item(i, kName)->data(kIdRole).toLongLong() == id) {
+                        table_->selectRow(i);
+                    }
+                }
+            }, [](const Problem&) {});
+        },
+        [this](const Problem& problem) { Fail(problem); });
 }
 
 void PdmPage::GoTo(Id folder) {

@@ -95,6 +95,14 @@ struct Vault::Impl {
     [[nodiscard]] std::vector<ReleaseSet> ReleaseSets(Id file) const;
     void StorePicture(const std::string& content, const std::string& picture);
 
+    /// Why this user cannot approve files that they changed, or the order, or nothing.
+    [[nodiscard]] std::string NoSecondPerson(const User& by, const std::vector<FileInfo>& files) const;
+    [[nodiscard]] std::string MayNotApprove(const User& by, const ChangeOrder& order) const;
+    /// Refuses the release of files with open comments, when the vault wants that.
+    void NeedNotesDone(const std::vector<Id>& files) const;
+    [[nodiscard]] std::vector<Note> ReadNotes(Statement rows) const;
+    void OrderTasks(const User& user, std::vector<Task>& tasks) const;
+
     [[nodiscard]] ChangeOrder Order(Id order) const;
     /// Refuses an order that is no draft any more.
     [[nodiscard]] ChangeOrder Draft(Id order) const;

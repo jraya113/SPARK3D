@@ -149,6 +149,8 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmNewRevisionButton", tr("New Revision"), C::NewRevision);
     item("pdmObsoleteButton", tr("Make Obsolete"), C::Obsolete);
     item("pdmOrdersButton", tr("Change Orders"), C::Orders);
+    item("pdmCommentsButton", tr("Comments"), C::Comments);
+    item("pdmWaitingButton", tr("Waiting for You"), C::Waiting);
     item("pdmProductionButton", tr("Production Files"), C::ProductionFiles);
     item("pdmBranchesButton", tr("Branches"), C::Branches);
     menu->addSeparator();

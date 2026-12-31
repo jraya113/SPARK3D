@@ -50,12 +50,25 @@ struct PaintedBody {
     Vec3f color;
 };
 
-/// Draws bodies as the 3D view shows them first: from the front, the right and above, without perspective.
+/// Where a model can be looked at from.
+struct Direction {
+    const char* name;
+    Vec3f toEye;
+};
+const std::array<Direction, 7> kDirections{{{QT_TRANSLATE_NOOP("FilePreview", "Corner"), {1.0F, -1.0F, 0.8F}}, // As the 3D view shows it first
+                                            {QT_TRANSLATE_NOOP("FilePreview", "Other Corner"), {-1.0F, 1.0F, -0.8F}},
+                                            {QT_TRANSLATE_NOOP("FilePreview", "Front"), {0.0F, -1.0F, 0.0F}},
+                                            {QT_TRANSLATE_NOOP("FilePreview", "Back"), {0.0F, 1.0F, 0.0F}},
+                                            {QT_TRANSLATE_NOOP("FilePreview", "Left"), {-1.0F, 0.0F, 0.0F}},
+                                            {QT_TRANSLATE_NOOP("FilePreview", "Right"), {1.0F, 0.0F, 0.0F}},
+                                            {QT_TRANSLATE_NOOP("FilePreview", "Top"), {0.0F, 0.0F, 1.0F}}}};
+
+/// Draws bodies without perspective.
 class Painter {
 public:
-    explicit Painter(int size) : size_(size), depth_(Count(), -std::numeric_limits<float>::infinity()), picture_(size, size, QImage::Format_ARGB32) {
+    Painter(int size, const Vec3f& toEye) : size_(size), depth_(Count(), -std::numeric_limits<float>::infinity()), picture_(size, size, QImage::Format_ARGB32), toEye_(Normalized(toEye)) {
         picture_.fill(Qt::transparent);
-        right_ = Normalized(Cross({0.0F, 0.0F, 1.0F}, toEye_));
+        right_ = std::abs(toEye_.z) > 0.999F ? Vec3f{1.0F, 0.0F, 0.0F} : Normalized(Cross({0.0F, 0.0F, 1.0F}, toEye_));
         up_ = Cross(toEye_, right_);
         light_ = Normalized(toEye_ + up_ * 0.9F - right_ * 0.5F);
     }
@@ -165,7 +178,7 @@ private:
     int size_;
     std::vector<float> depth_;
     QImage picture_;
-    Vec3f toEye_ = render::Normalized({1.0F, -1.0F, 0.8F});
+    Vec3f toEye_;
     Vec3f right_;
     Vec3f up_;
     Vec3f light_;
@@ -177,7 +190,7 @@ Vec3f ColorOf(const std::array<double, 3>& color) {
     return {static_cast<float>(color[0]), static_cast<float>(color[1]), static_cast<float>(color[2])};
 }
 
-QImage PreviewOfModel(const std::filesystem::path& file, int size, QString& problem) {
+QImage PreviewOfModel(const std::filesystem::path& file, int size, QString& problem, int page) {
     document::DocumentSession session;
     const auto state = ReadModel(file, session);
     if (!state) {
@@ -214,17 +227,18 @@ QImage PreviewOfModel(const std::filesystem::path& file, int size, QString& prob
         problem = Say("There is no body in this model yet.");
         return {};
     }
-    return Painter(size * kFiner).Paint(bodies).scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    const auto direction = static_cast<std::size_t>(std::clamp(page, 0, static_cast<int>(kDirections.size()) - 1));
+    return Painter(size * kFiner, kDirections[direction].toEye).Paint(bodies).scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
 }
 
-QImage PreviewOfDrawing(const std::filesystem::path& file, int size, QString& problem) {
+QImage PreviewOfDrawing(const std::filesystem::path& file, int size, QString& problem, int page) {
     const auto read = sheets::LoadDrawing(file);
     if (!read) {
         problem = QString::fromStdString(read.error);
         return {};
     }
     const auto& all = read.value.drawing.sheets;
-    const auto used = std::find_if(all.begin(), all.end(), sheets::HasContent);
+    const auto used = page >= 0 && page < static_cast<int>(all.size()) ? all.begin() + page : std::find_if(all.begin(), all.end(), sheets::HasContent);
     if (used == all.end()) {
         problem = Say("There is nothing on this drawing yet.");
         return {};
@@ -267,11 +281,11 @@ bool HasPreview(const QString& name) {
     return OwnFileOf(name) != package::OwnFile::None || IsPicture(ending);
 }
 
-QImage PreviewOf(const std::filesystem::path& file, int size, QString& problem) {
+QImage PreviewOf(const std::filesystem::path& file, int size, QString& problem, int page) {
     const QString ending = EndingOf(QString::fromStdU16String(file.filename().u16string()));
     const auto kind = package::OwnFileAt(file);
     if (kind == package::OwnFile::Drawing) {
-        return PreviewOfDrawing(file, size, problem);
+        return PreviewOfDrawing(file, size, problem, page);
     }
     if (kind == package::OwnFile::Presentation) {
         const auto presentation = document::LoadPresentation(file);
@@ -279,16 +293,33 @@ QImage PreviewOf(const std::filesystem::path& file, int size, QString& problem) 
             problem = QString::fromStdString(presentation.error);
             return {};
         }
-        return PreviewOfModel(document::ComponentPath(presentation.value.model), size, problem);
+        return PreviewOfModel(document::ComponentPath(presentation.value.model), size, problem, page);
     }
     if (package::IsModel(kind)) {
-        return PreviewOfModel(file, size, problem);
+        return PreviewOfModel(file, size, problem, page);
     }
     if (IsPicture(ending)) {
         return PreviewOfPicture(file, size, problem);
     }
     problem = Say("There is no preview for this kind of file.");
     return {};
+}
+
+QStringList PreviewPages(const std::filesystem::path& file) {
+    QStringList names;
+    const auto kind = package::OwnFileAt(file);
+    if (kind == package::OwnFile::Drawing) {
+        if (const auto read = sheets::LoadDrawing(file)) {
+            for (const auto& sheet : read.value.drawing.sheets) {
+                names << (sheet.name.empty() ? Say("Sheet %1").arg(names.size() + 1) : QString::fromStdString(sheet.name));
+            }
+        }
+    } else if (kind != package::OwnFile::None) {
+        for (const auto& direction : kDirections) {
+            names << Say(direction.name);
+        }
+    }
+    return names;
 }
 
 } // namespace spark3d::ui::desktop

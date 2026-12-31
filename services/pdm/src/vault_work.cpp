@@ -212,6 +212,14 @@ void Vault::SetState(const User& by, const std::vector<Id>& files, State state, 
         before.push_back(impl_->LiveFile(file));
         impl_->NotInOrder(before.back());
     }
+    if (state == State::Released) {
+        auto toApprove = before;
+        std::erase_if(toApprove, [](const FileInfo& f) { return f.state != State::InWork && f.state != State::InReview; });
+        if (const auto problem = impl_->NoSecondPerson(by, toApprove); !problem.empty()) {
+            throw VaultError(problem);
+        }
+        impl_->NeedNotesDone(files);
+    }
     impl_->SetStates(by, files, state, comment);
     std::string lines;
     for (const auto& f : before) {

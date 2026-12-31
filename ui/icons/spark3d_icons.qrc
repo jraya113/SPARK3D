@@ -435,6 +435,8 @@
         <file>svg/pdm-branches.svg</file>
         <file>svg/pdm-copy-design.svg</file>
         <file>svg/pdm-find.svg</file>
+        <file>svg/pdm-comments.svg</file>
+        <file>svg/pdm-waiting.svg</file>
         <file>svg/pdm-same-shape.svg</file>
         <file>svg/pdm-edit-properties.svg</file>
         <file>svg/pdm-orders.svg</file>

@@ -261,6 +261,9 @@ PdmVaultSettingsDialog::PdmVaultSettingsDialog(const VaultSettings& settings, QW
     pdf_ = kind("pdmReleasePdf", tr("PDF files of drawings"), settings.releases.pdf);
     dxf_ = kind("pdmReleaseDxf", tr("DXF files of drawings, one for each sheet"), settings.releases.dxf);
     step_ = kind("pdmReleaseStep", tr("STEP files of parts and assemblies"), settings.releases.step);
+    form_->addRow(new QLabel(tr("Before a release:"), this));
+    secondPerson_ = kind("pdmSecondPerson", tr("Someone else approves, never the person who made the change"), settings.reviews.secondPerson);
+    notesDone_ = kind("pdmNotesDone", tr("All comments on the files are marked as done"), settings.reviews.notesDone);
     connect(gives_, &QCheckBox::toggled, this, [this]() { ShowExample(); });
     connect(pattern_, &QLineEdit::textChanged, this, [this]() { ShowExample(); });
     connect(next_, &QSpinBox::valueChanged, this, [this]() { ShowExample(); });
@@ -281,6 +284,7 @@ VaultSettings PdmVaultSettingsDialog::Settings() const {
     VaultSettings settings;
     settings.numbers = {gives_->isChecked() ? pattern_->text().trimmed().toStdString() : std::string(), next_->value()};
     settings.releases = {pdf_->isChecked(), dxf_->isChecked(), step_->isChecked()};
+    settings.reviews = {secondPerson_->isChecked(), notesDone_->isChecked()};
     return settings;
 }
 

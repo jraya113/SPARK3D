@@ -349,6 +349,8 @@ constexpr Place kPlaces[] = {
     {"pdmReleaseButton", "", nullptr},
     {"pdmOrdersButton", "", nullptr},
     {"pdmProductionButton", "", nullptr},
+    {"pdmCommentsButton", "", nullptr},
+    {"pdmWaitingButton", "", nullptr},
     {"pdmBranchesButton", "", nullptr},
     {"pdmCopyDesignButton", "", nullptr},
     {"pdmFindButton", "", nullptr},

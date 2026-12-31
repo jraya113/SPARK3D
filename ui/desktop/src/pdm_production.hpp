@@ -47,7 +47,7 @@ private:
     QLabel* about_ = nullptr;
 };
 
-/// What an administrator sets for everyone: part numbers, and the files that a release makes.
+/// What an administrator sets for everyone: part numbers, the files that a release makes, and the rules for reviews.
 class PdmVaultSettingsDialog final : public PdmDialog {
 public:
     PdmVaultSettingsDialog(const services::pdm::VaultSettings& settings, QWidget* parent);
@@ -64,6 +64,8 @@ private:
     QCheckBox* pdf_ = nullptr;
     QCheckBox* dxf_ = nullptr;
     QCheckBox* step_ = nullptr;
+    QCheckBox* secondPerson_ = nullptr;
+    QCheckBox* notesDone_ = nullptr;
 };
 
 } // namespace spark3d::ui::desktop

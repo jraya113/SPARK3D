@@ -26,6 +26,7 @@ namespace spark3d::ui::desktop {
 class PdmFinder;
 class PdmListPictures;
 class PdmReleaseFiles;
+class PdmTasks;
 class TypedText;
 
 enum class PdmCommand {
@@ -39,7 +40,8 @@ enum class PdmCommand {
     Storage, VaultSettings,
     Orders, ProductionFiles,
     Branches, CopyDesign,
-    Find, SameShape, EditProperties
+    Find, SameShape, EditProperties,
+    Comments, Waiting
 };
 
 /// What the page needs from the window around it.
@@ -199,6 +201,8 @@ private:
     void EditProperties();
     void ShowFound();
     void GoTo(Id folder);
+    void ShowComments(const services::pdm::FileInfo& file);
+    void ShowTasks();
     void Delete();
     /// Asks for a comment. Nothing when the user changed their mind.
     [[nodiscard]] std::optional<QString> AskComment(const QString& title, const QString& text);
@@ -232,6 +236,7 @@ private:
     PdmListPictures* pictures_ = nullptr;
     PdmReleaseFiles* releases_ = nullptr;
     std::unique_ptr<PdmFinder> finder_;
+    PdmTasks* tasks_ = nullptr;
 
     QPointer<QDialog> code_; // While the user signs in at Google with a code
     QTimer* timer_ = nullptr;

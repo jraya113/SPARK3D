@@ -295,6 +295,13 @@ void VaultClient::KeepOldVersion(Id order, const std::vector<Id>& assemblies, co
 }
 void VaultClient::MoveOrder(Id order, OrderState to, const std::string& reason) { Call("move-order", {{"order", order}, {"state", to}, {"reason", reason}}); }
 
+std::vector<Note> VaultClient::Notes(const std::vector<Id>& files) { return As<std::vector<Note>>(Call("notes", {{"files", files}})); }
+Id VaultClient::AddNote(Id file, int version, const std::string& text, const std::string& marks) {
+    return Field<Id>(Call("add-note", {{"file", file}, {"version", version}, {"text", text}, {"marks", marks}}), "id");
+}
+void VaultClient::FinishNote(Id note, bool done) { Call("finish-note", {{"note", note}, {"done", done}}); }
+std::vector<Task> VaultClient::Tasks() { return As<std::vector<Task>>(Call("tasks", json::object())); }
+
 StorageReport VaultClient::Storage() { return As<StorageReport>(Call("storage", json::object())); }
 StorageReport VaultClient::CheckStorage(const Progress& progress) {
     for (StorageStep step;;) {

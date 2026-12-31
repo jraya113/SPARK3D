@@ -17,5 +17,8 @@ namespace spark3d::services::pdm {
 /// Whether the command changes what all users see. A vault in a cloud storage writes these into its history, and every
 /// device repeats them, so what they do must stay the same in later versions of SPARK3D.
 [[nodiscard]] bool IsChange(const std::string& command);
+/// The rules that a change needs, see kRules. As old as possible, so that older versions of SPARK3D can follow a vault in
+/// a cloud storage until someone uses what they do not know.
+[[nodiscard]] int RulesFor(const Vault& vault, const std::string& command, const nlohmann::json& request);
 
 } // namespace spark3d::services::pdm

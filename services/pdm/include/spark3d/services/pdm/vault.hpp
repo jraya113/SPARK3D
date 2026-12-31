@@ -3,6 +3,7 @@
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/design_copy.hpp"
+#include "spark3d/services/pdm/reviews.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
@@ -19,7 +20,8 @@ namespace spark3d::services::pdm {
 /// 1: Nobody checks whether assemblies contain each other, and a release can change what an earlier one holds.
 /// 2: The vault refuses both.
 /// 6: A file that others use can get another name or folder.
-inline constexpr int kRules = 6;
+/// 7: Versions have comments, and the settings have rules for reviews.
+inline constexpr int kRules = 7;
 
 /// The vault itself: a folder with a database and the contents of every version. Only the server
 /// uses it. Each call either does everything it was asked for or changes nothing, and throws
@@ -125,6 +127,16 @@ public:
     /// The review locks the files. A release is refused when it affects something that the reviewers did not see.
     void MoveOrder(const User& by, Id order, OrderState to, const std::string& reason);
     [[nodiscard]] static bool MayMove(OrderState from, OrderState to, Role role);
+
+    // --- Reviews ---
+    /// All comments on the versions of these files, oldest first.
+    [[nodiscard]] std::vector<Note> Notes(const std::vector<Id>& files) const;
+    /// Everyone may write comments. `marks` is what was drawn, or nothing.
+    Id AddNote(const User& by, Id file, int version, const std::string& text, const std::string& marks);
+    /// For whoever wrote it, and for all who may change files.
+    void FinishNote(const User& by, Id note, bool done);
+    /// What waits for this user, newest first.
+    [[nodiscard]] std::vector<Task> TasksOf(const User& user) const;
 
     // --- Branches ---
     [[nodiscard]] std::vector<Branch> Branches() const; // The open ones first

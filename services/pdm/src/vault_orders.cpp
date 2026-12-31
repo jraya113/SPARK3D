@@ -387,6 +387,10 @@ void Vault::MoveOrder(const User& by, Id order, OrderState to, const std::string
             throw VaultError("What " + NumberOf(now) + " affects has changed since it was sent to review. Send it back to draft and to review again.");
         }
         impl_->NeedDecisions(now, impact);
+        if (const auto problem = to == OrderState::Approved ? impl_->MayNotApprove(by, now) : std::string(); !problem.empty()) {
+            throw VaultError(problem);
+        }
+        impl_->NeedNotesDone(reviewed);
         if (to == OrderState::Released) {
             impl_->ReleaseOrder(by, now, files, impact, reason);
         }

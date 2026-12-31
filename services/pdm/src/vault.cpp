@@ -114,6 +114,10 @@ CREATE INDEX IF NOT EXISTS release_contents ON release_files (content);
 CREATE TABLE IF NOT EXISTS link_names (
     version INTEGER NOT NULL REFERENCES versions (id), target INTEGER NOT NULL REFERENCES files (id), name TEXT NOT NULL,
     PRIMARY KEY (version, target)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER NOT NULL REFERENCES versions (id), author TEXT NOT NULL, time INTEGER NOT NULL,
+    text TEXT NOT NULL, marks TEXT NOT NULL, done_by TEXT NOT NULL DEFAULT '', done_at INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS note_versions ON notes (version);
 )";
 
 /// Takes the same time wherever the texts differ.

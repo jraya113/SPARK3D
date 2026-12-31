@@ -27,8 +27,9 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kFormat = 6;          // Of new entries. Its number is also that of the rules, see kRules
+constexpr int kFormat = 7;          // The newest that this version reads. Each entry has the number of the rules that it needs, see kRules
 static_assert(kFormat == kRules);
+constexpr int kFirstFormat = 6;     // Of a new vault
 constexpr const char* kVaultFormat = "1"; // On the folder, so that all versions of SPARK3D find it
 constexpr int kFreshMs = 2000;      // Lists this young are not compared with Google Drive again.
 constexpr int kBehind = 5;          // After so many new entries, the others are looked up and read several at a time.
@@ -65,7 +66,7 @@ QString NameOfFile(const fs::path& path) {
 } // namespace
 
 struct DriveVault::Entry {
-    int format = kFormat;
+    int format = kFirstFormat;
     std::int64_t number = 0;
     std::string next;
     std::string nonce;
@@ -353,6 +354,7 @@ json DriveVault::Change(const std::string& command, const json& request) {
         entry.number = at.number + 1;
         entry.next = copy_->ids.front();
         entry.time = QDateTime::currentSecsSinceEpoch();
+        entry.format = RulesFor(vault, command, request);
         Vault::Attempt attempt(vault);
         json answer = Apply(entry);
         entry.last = vault.LastChange();

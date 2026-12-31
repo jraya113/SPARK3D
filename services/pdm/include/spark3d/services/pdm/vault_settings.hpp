@@ -31,9 +31,18 @@ struct ReleaseKinds {
     bool operator==(const ReleaseKinds&) const = default;
 };
 
+/// What a release needs.
+struct ReviewRules {
+    bool secondPerson = false; // Nobody approves a change of their own
+    bool notesDone = false;    // No comment on the files is open
+
+    bool operator==(const ReviewRules&) const = default;
+};
+
 struct VaultSettings {
     NumberScheme numbers;
     ReleaseKinds releases;
+    ReviewRules reviews{};
 
     bool operator==(const VaultSettings&) const = default;
 };

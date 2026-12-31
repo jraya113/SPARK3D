@@ -96,7 +96,7 @@ QString PdmOrderTextDialog::Problem() const { return Title().isEmpty() ? tr("Ent
 // ---------------------------------------------------------------------------------------------
 // The orders
 
-PdmOrdersDialog::PdmOrdersDialog(PdmSession& session, Role role, std::vector<FileInfo> selected, QWidget* parent)
+PdmOrdersDialog::PdmOrdersDialog(PdmSession& session, Role role, std::vector<FileInfo> selected, QWidget* parent, Id first)
     : PdmListDialog("pdmOrdersDialog", tr("Change Orders"), session, parent), role_(role), selected_(std::move(selected)) {
     orders_ = AddTable("pdmOrders", {tr("Number"), tr("Title"), tr("State"), tr("Files"), tr("Author"), tr("Last change")});
     orders_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -136,7 +136,7 @@ PdmOrdersDialog::PdmOrdersDialog(PdmSession& session, Role role, std::vector<Fil
     AddState("pdmOrderState");
     Finish();
     resize(900, 640);
-    Run({}, {});
+    Run([first](PdmSession::Access&) { return first; }, {});
 }
 
 void PdmOrdersDialog::AddFileButtons() {

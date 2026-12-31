@@ -50,7 +50,7 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
                                            item("pdmStorageButton", Tr("Storage"), "pdm-storage", C::Storage,
                                                 Tr("Checks the files in the vault for damage, repairs them and deletes unused ones"))});
     auto* settings = MakeSmallButtons(parent, {item("pdmVaultSettingsButton", Tr("Vault Settings"), "pdm-vault-settings", C::VaultSettings,
-                                                  Tr("Sets how parts get their numbers, and which files a release makes"))});
+                                                  Tr("Sets how parts get their numbers, which files a release makes, and who may approve"))});
     auto* document = !hasDocument ? nullptr
                                   : large("pdmAddDocumentButton", Tr("Add This\nDocument"), "pdm-add-document", C::AddDocument,
                                           Tr("Puts the open document and its parts into the vault"));
@@ -79,6 +79,10 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
     auto* states = MakeSmallButtons(parent, {item("pdmToReviewButton", Tr("Send to Review"), "pdm-to-review", C::ToReview, Tr("Asks for files to be checked and released")),
                                            item("pdmToWorkButton", Tr("Back to Work"), "pdm-to-work", C::ToInWork, Tr("Lets files be changed again")),
                                            item("pdmObsoleteButton", Tr("Make Obsolete"), "pdm-obsolete", C::Obsolete, Tr("Marks files that should no longer be used"))});
+    auto* reviews = MakeSmallButtons(parent, {item("pdmCommentsButton", Tr("Comments"), "pdm-comments", C::Comments,
+                                                 Tr("Shows what others wrote about a file, and lets you write and draw on a picture of it")),
+                                            item("pdmWaitingButton", Tr("Waiting for You"), "pdm-waiting", C::Waiting,
+                                                 Tr("Lists the approvals, releases and comments that wait for you"))});
     auto* structure = MakeSmallButtons(parent, {item("pdmPartsListButton", Tr("Parts List"), "pdm-parts-list", C::PartsList,
                                                    Tr("Lists all parts of an assembly at all levels, with how many it needs")),
                                               item("pdmWhereUsedButton", Tr("Where Used"), "pdm-where-used", C::WhereUsed,
@@ -110,7 +114,7 @@ PdmRibbon MakePdmRibbon(QWidget* parent, const std::function<void(PdmCommand)>& 
                       {Tr("Add"), Only({document, add})},
                       {Tr("Work"), {checkOut, checkIn, work, branches}, true},
                       {Tr("Use"), Only({open, programs, place, structure})},
-                      {Tr("Release"), {release, revision, states, orders, production}},
+                      {Tr("Release"), {release, revision, states, orders, reviews, production}},
                       {Tr("Share"), Only({share, views})},
                       {Tr("Find"), {find}},
                       {Tr("Manage"), {copy, names, removal, settings}}},

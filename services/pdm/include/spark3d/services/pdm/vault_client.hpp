@@ -3,6 +3,7 @@
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/design_copy.hpp"
+#include "spark3d/services/pdm/reviews.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
@@ -105,6 +106,11 @@ public:
     void TakeFromOrder(Id order, const std::vector<Id>& files);
     void KeepOldVersion(Id order, const std::vector<Id>& assemblies, const std::string& reason);
     void MoveOrder(Id order, OrderState to, const std::string& reason);
+    std::vector<Note> Notes(const std::vector<Id>& files);
+    Id AddNote(Id file, int version, const std::string& text, const std::string& marks);
+    void FinishNote(Id note, bool done);
+    /// What waits for this user.
+    std::vector<Task> Tasks();
     /// Whether all stored files are there and undamaged. A server needs an administrator for this.
     StorageReport Storage();
     /// Reads all files of the vault on the server. `progress` gets how many are done.

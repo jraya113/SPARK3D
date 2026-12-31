@@ -7164,6 +7164,8 @@ Sets what holds for everyone in the vault.
 
 - **Give each new part and assembly a part number** turns on numbers that the vault counts itself. In the pattern, each `#` stands for a digit: `P-#####` makes P-00001, P-00002 and so on. **Next number** is where it goes on. A new file gets its number when you add it or check it in, also for the parts inside it. A part that has a number keeps it, and no number is given twice.
 - **Files that each release makes** chooses the [files for production](#pdmProductionButton).
+- **Someone else approves** stops people from approving their own work. Nobody can approve a file whose latest version they made, or a [change order](#pdmOrdersButton) that they started or sent to review. This needs at least two people who may release files. In a Google Drive vault, it goes by the name that each person signs in with.
+- **All comments on the files are marked as done** refuses a release while a [comment](#pdmCommentsButton) is open.
 
 Only administrators can use it. In a Google Drive vault, everyone can. After someone changes a Google Drive vault with this version of SPARK3D, everyone needs this version or a newer one to open it.
 
@@ -7303,6 +7305,25 @@ A drawing gives a PDF file with all its sheets and a DXF file for each sheet. A 
 - **Make Again** makes the files of the newest release once more, also for a file that was released before the vault did this.
 
 The computer that releases a file makes its files in the background. If you close the program before they are done, it goes on when you connect again. An administrator chooses the kinds under [Vault Settings](#pdmVaultSettingsButton).
+
+#### Comments {#pdmCommentsButton icon=pdm-comments}
+
+Shows what people wrote about a file, beside a picture of it.
+
+1. Select a file, and click **Comments**.
+2. Choose the version, and for a drawing the sheet, or for a model the side to look at.
+3. To show what you mean, click **Draw** and draw on the picture. **Take Back Line** removes the last line.
+4. Type your comment, and click **Add Comment**.
+
+Click a comment in the list to see the version that it is about and what was drawn. **Mark as Done** closes a comment, and **Open Again** opens it. Comments stay in the vault, also for old versions. Everyone who can sign in may write them.
+
+#### Waiting for You {#pdmWaitingButton pdmWaitingCount icon=pdm-waiting}
+
+Lists what goes on in the vault only when you do something.
+
+These are files and change orders that you can approve or release, your change orders that came back from the review, and open comments on files that you changed last.
+
+Select a line and click **Show** to go on with it. While something waits, a button above the list shows how much it is, and Spark Vault tells you when something new comes.
 
 #### Change Orders {#pdmOrdersButton icon=pdm-orders}
 

@@ -81,6 +81,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_commands.hpp
         src/pdm_copies.cpp
         src/pdm_copies.hpp
+        src/pdm_comments.cpp
+        src/pdm_comments.hpp
         src/pdm_design_copy.cpp
         src/pdm_design_copy.hpp
         src/pdm_dialogs.cpp
@@ -89,6 +91,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_finder.hpp
         src/pdm_list_dialog.cpp
         src/pdm_list_dialog.hpp
+        src/pdm_marks.cpp
+        src/pdm_marks.hpp
         src/pdm_orders.cpp
         src/pdm_orders.hpp
         src/pdm_page.cpp
@@ -111,6 +115,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_storage.hpp
         src/pdm_structure.cpp
         src/pdm_structure.hpp
+        src/pdm_tasks.cpp
+        src/pdm_tasks.hpp
         src/pdm_touch_window.cpp
         src/pdm_touch_window.hpp
         src/pdm_views.cpp
