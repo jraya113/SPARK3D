@@ -233,6 +233,12 @@ TEST_F(DrawingToolsTest, OwnTablesAreFilledIn) {
         Accept(panel);
     });
     EXPECT_EQ(TheSheet().tables[0].cells.size(), 3U);
+    const auto area = Canvas().Graphics().areas.front();
+    bool isOpened = false;
+    WithPanel([&]() { DoubleClickAt({0.5 * (area.low.u + area.high.u), 0.5 * (area.low.v + area.high.v)}); }, [&](QDialog& panel) {
+        isOpened = panel.findChild<QTableWidget*>(QStringLiteral("cells")) != nullptr;
+        panel.reject(); });
+    EXPECT_TRUE(isOpened) << "a double-click on the table opens it";
 }
 
 TEST_F(DrawingToolsTest, FlatPatternHasItsBends) {

@@ -69,6 +69,11 @@ protected:
         Mouse(QEvent::MouseButtonPress, at);
         Mouse(QEvent::MouseButtonRelease, at);
     }
+    void DoubleClickAt(const Vec2& at) {
+        ClickAt(at);
+        Mouse(QEvent::MouseButtonDblClick, at);
+        Mouse(QEvent::MouseButtonRelease, at);
+    }
     void Drag(const Vec2& from, const Vec2& to) {
         Move(from);
         Mouse(QEvent::MouseButtonPress, from);

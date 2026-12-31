@@ -57,6 +57,14 @@ std::string Fitted(const std::string& text, double height, double width, bool bo
     return out + "...";
 }
 
+/// The height at which a text fits, down to a size that can still be read on paper. Beyond that, Fitted shortens it.
+double HeightFor(const std::string& text, double height, double width, bool bold = false) {
+    constexpr double kLeastShare = 0.5;
+    constexpr double kLeastHeight = 2.0;
+    const double wide = TextWidth(text, height, bold);
+    return wide <= width ? height : std::max({height * width / wide * 0.999, kLeastShare * height, std::min(height, kLeastHeight)});
+}
+
 /// Gives the value of a name such as "TITLE", or nothing when there is no such name.
 using ValueOfName = std::function<std::optional<std::string>(const std::string&)>;
 
@@ -167,7 +175,10 @@ void DrawStandard(Painter& paint, const Vec2& low, const ValueOfName& valueOf, c
     paint.Line(Pen::Thin, {x3, low.v}, {x3, high.v});
     const auto field = [&](const char* caption, const std::string& text, double x, double top, double right, double height, bool bold = false) {
         paint.Text(caption, {x + 1.5, top - 3.2}, 1.8);
-        paint.Text(Fitted(WithValues(text, valueOf), height, right - x - 3.0, bold), {x + 1.5, top - 5.5 - height}, height, Align::Left, 0.0, bold);
+        const std::string filled = WithValues(text, valueOf);
+        const double room = right - x - 3.0;
+        const double fits = HeightFor(filled, height, room, bold);
+        paint.Text(Fitted(filled, fits, room, bold), {x + 1.5, top - 5.5 - height}, fits, Align::Left, 0.0, bold);
     };
     field("TITLE", "<TITLE>", low.u, high.v, x3, 5.0, true);
     field("DRAWING NO.", "<NUMBER>", x3, high.v, high.u, 3.5);
@@ -276,7 +287,9 @@ void DrawOwn(Painter& paint, const OwnTitleBlock& block, const Vec2& low, const 
         }
         const std::string filled = WithValues(text.text, valueOf);
         const bool mayGrow = filled != text.text && std::abs(text.angle) < 1.0e-6;
-        paint.Text(mayGrow ? Fitted(filled, text.height, std::max(RoomFor(block, text), 5.0)) : filled, at, text.height, text.align, text.angle);
+        const double room = mayGrow ? std::max(RoomFor(block, text), 5.0) : 0.0;
+        const double height = mayGrow ? HeightFor(filled, text.height, room) : text.height;
+        paint.Text(mayGrow ? Fitted(filled, height, room) : filled, at, height, text.align, text.angle);
     }
 }
 
