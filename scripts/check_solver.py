@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Checks that CalculiX, which calculates most studies, works in a finished package.
 
-    python scripts/check_solver.py package/SPARK3D           Windows: the ccx.exe in the package
-    python3 scripts/check_solver.py                          Linux: the ccx of the system
+    python scripts/check_solver.py package/SPARK3D           the CalculiX in the package
+    python3 scripts/check_solver.py                          the ccx of the system
     python scripts/check_solver.py package/SPARK3D --repeat 1000
     python scripts/check_solver.py package/SPARK3D --large
 
@@ -166,8 +166,8 @@ def check_large(solver, folder, threads, solver_threads):
 
 def find_solver(package):
     if package:
-        solver = package / "toolchains" / "calculix" / "ccx.exe"
-        return solver if solver.is_file() else None
+        places = ("toolchains/calculix/ccx.exe", "bin/toolchains/calculix/ccx")  # Windows, Linux
+        return next((package / place for place in places if (package / place).is_file()), None)
     found = shutil.which("ccx")
     return Path(found) if found else None
 

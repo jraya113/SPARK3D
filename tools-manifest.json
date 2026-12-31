@@ -93,15 +93,14 @@
           "verifyExe": "ccx.exe"
         },
         "linux-x64": {
-          "sourceUrl": "https://github.com/Dhondtguido/CalculiX/archive/refs/tags/v2.24.tar.gz",
-          "archiveName": "CalculiX-v2.24.tar.gz",
+          "url": "https://github.com/jraya113/SPARK3D/releases/download/calculix-2.24.0-spark3d.1-linux/CalculiX-2.24.0-spark3d.1-linux-x64.zip",
+          "archiveName": "CalculiX-2.24.0-spark3d.1-linux-x64.zip",
           "checksum": {
             "algorithm": "sha256",
-            "value": "95e93424a464bac4fba4ffe546da62ec4a9d3ea07ff3a0b975a18ef2d5659589"
+            "value": "bfefbe3123ebb43d2da6c80ecebc89146eb5889dfda6ec39168d192375c12afe"
           },
-          "sizeBytes": 24925747,
-          "packageHint": "sudo apt-get install -y calculix-ccx",
-          "expectedSubdir": "calculix/2.24.0",
+          "sizeBytes": 3370993,
+          "expectedSubdir": "calculix/2.24.0-spark3d.1",
           "verifyExe": "ccx"
         }
       },
@@ -154,6 +153,23 @@
             "sha256": "9c82a58713786c95b0594443a1c6190cd986401ed2b03677a90acc470140af28"
           }
         ]
+      },
+      "linuxBuild": {
+        "description": "The same for Linux: scripts/build_calculix.py --system linux. The program has the sources with a \"part\" from above in it, and the runtime libraries of this compiler.",
+        "archiveName": "CalculiX-2.24.0-spark3d.1-linux-x64.zip",
+        "date": 1795305600,
+        "compiler": {
+          "gcc-13": "13.3.0-6ubuntu2~24.04.2",
+          "gfortran-13": "13.3.0-6ubuntu2~24.04.2",
+          "libgfortran-13-dev": "13.3.0-6ubuntu2~24.04.2"
+        },
+        "sources": [
+          {
+            "name": "gcc-13.3.0.tar.gz",
+            "url": "https://codeload.github.com/gcc-mirror/gcc/tar.gz/refs/tags/releases/gcc-13.3.0",
+            "sha256": "bdc80b99f448888bbf33d0432039391634a7210e7c6d014658856ded0347c731"
+          }
+        ]
       }
     },
     "speech": {
@@ -191,6 +207,43 @@
           "verifyFile": "nsis-3.13/makensis.exe"
         }
       }
+    },
+    "appimage": {
+      "version": "20251108",
+      "upstreamTag": "20251108",
+      "description": "The small program at the start of every AppImage, which opens the rest of the file. It is in the AppImages of SPARK3D and Spark Vault only",
+      "homepage": "https://github.com/AppImage/type2-runtime",
+      "license": "MIT",
+      "platforms": {
+        "linux-x64": {
+          "url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64",
+          "archiveName": "appimage-runtime-20251108-x86_64",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
+          },
+          "sizeBytes": 944632,
+          "expectedSubdir": "appimage/20251108",
+          "verifyFile": "runtime-x86_64"
+        }
+      },
+      "sources": [
+        {
+          "name": "appimage-type2-runtime-20251108.tar.gz",
+          "url": "https://codeload.github.com/AppImage/type2-runtime/tar.gz/refs/tags/20251108",
+          "sha256": "4c4f6df4647c9f01f871d7edd3716d8aeeffda9d22ffbebe3fccd95a6ab52c95"
+        },
+        {
+          "name": "fuse-3.15.0.tar.xz",
+          "url": "https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz",
+          "sha256": "70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0"
+        },
+        {
+          "name": "squashfuse-0.5.2.tar.gz",
+          "url": "https://github.com/vasi/squashfuse/archive/0.5.2.tar.gz",
+          "sha256": "db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3"
+        }
+      ]
     },
     "mesa": {
       "version": "26.2.4",

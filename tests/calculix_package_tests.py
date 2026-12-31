@@ -21,7 +21,8 @@ def load(name):
 check = load("check_solver")
 source = load("make_calculix_source")
 build = load("build_calculix")
-MANIFEST = json.loads((ROOT / "tools-manifest.json").read_text(encoding="utf-8"))["tools"]["calculix"]
+TOOLS = json.loads((ROOT / "tools-manifest.json").read_text(encoding="utf-8"))["tools"]
+MANIFEST = TOOLS["calculix"]
 
 
 class CalculixPackageTest(unittest.TestCase):
@@ -57,24 +58,30 @@ class CalculixPackageTest(unittest.TestCase):
     def test_a_package_without_calculix_is_noticed(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertIsNone(check.find_solver(Path(folder)))
-            program = Path(folder, "toolchains", "calculix", "ccx.exe")
-            program.parent.mkdir(parents=True)
-            program.touch()
-            self.assertEqual(check.find_solver(Path(folder)), program)
+        for place in ("toolchains/calculix/ccx.exe", "bin/toolchains/calculix/ccx"):
+            with self.subTest(place=place), tempfile.TemporaryDirectory() as folder:
+                program = Path(folder, place)
+                program.parent.mkdir(parents=True)
+                program.touch()
+                self.assertEqual(check.find_solver(Path(folder)), program)
 
     def test_the_package_gets_calculix(self):
         rules = (ROOT / "cmake" / "InstallApp.cmake").read_text(encoding="utf-8")
-        windows = MANIFEST["platforms"]["windows-x64"]
-        folder = f'toolchains/{windows["expectedSubdir"]}/{Path(windows["archiveName"]).stem}'
-        self.assertEqual(windows["archiveName"], MANIFEST["windowsBuild"]["archiveName"])
-        self.assertIn(folder, rules, "the version in InstallApp.cmake is not the one in tools-manifest.json")
-        self.assertIn('DESTINATION "toolchains/calculix"', rules)
-        self.assertIn("calculix-ccx", (ROOT / "scripts" / "make_installer.py").read_text(encoding="utf-8"))
+        for system, ending in (("windows", "win-x64"), ("linux", "linux-x64")):
+            with self.subTest(system=system):
+                platform = MANIFEST["platforms"][f"{system}-x64"]
+                folder, found = f'toolchains/{platform["expectedSubdir"]}/{Path(platform["archiveName"]).stem}', f"-{ending}"
+                self.assertEqual(platform["archiveName"], MANIFEST[f"{system}Build"]["archiveName"])
+                self.assertTrue(folder.endswith(found))
+                self.assertIn(folder.removesuffix(ending), rules, "InstallApp.cmake has another version than tools-manifest.json")
+                self.assertIn(f'"{ending}"', rules)
+        self.assertIn('/toolchains/calculix"', rules)
 
     def test_every_source_file_has_an_address_and_a_checksum(self):
-        files = list(source.sources(MANIFEST))
+        files = list(source.sources(TOOLS))
         names = [name for name, _, _ in files]
         self.assertIn(f'ccx_{MANIFEST["version"].removesuffix(".0")}.src.tar.bz2', names)
+        self.assertIn("appimage/fuse-3.15.0.tar.xz", names)
         for name in source.RECIPE:
             self.assertTrue((ROOT / name).is_file(), name)
         self.assertEqual(len(names), len(set(names)))
@@ -135,10 +142,18 @@ class CalculixPackageTest(unittest.TestCase):
                 self.assertTrue(listed["url"].startswith("https://"))
                 self.assertRegex(listed["sha256"], r"^[0-9a-f]{64}$")
         self.assertNotIn("arpack96", json.dumps(recipe))
-        self.assertEqual(set(recipe["compiler"]), set(build.COMPILER_PACKAGES))
-        notices = (ROOT / "packaging" / "calculix" / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
-        for name in build.LICENSES:
-            self.assertIn(f"`{name}`", notices)
+        for system in build.SYSTEMS.values():
+            with self.subTest(system=system.build):
+                self.assertEqual(set(MANIFEST[system.build]["compiler"]), set(system.packages))
+                notices = (build.RECIPE / system.notices).read_text(encoding="utf-8")
+                for name in system.licenses:
+                    self.assertIn(f"`{name}`", notices)
+
+    def test_libraries_that_a_computer_may_not_have_are_noticed(self):
+        linux = build.needed_libraries(build.SYSTEMS["linux"], "  NEEDED               libm.so.6\n  NEEDED               libgomp.so.1\n")
+        self.assertEqual(linux - build.SYSTEMS["linux"].libraries, {"libgomp.so.1"})
+        windows = build.needed_libraries(build.SYSTEMS["windows"], "\tDLL Name: KERNEL32.dll\n\tDLL Name: libgfortran-5.dll\n")
+        self.assertEqual(windows - build.SYSTEMS["windows"].libraries, {"libgfortran-5.dll"})
 
     def test_the_same_build_gives_the_same_archive(self):
         files = {"top/doc/a.txt": b"text", "top/bin/ccx.exe": b"program"}
