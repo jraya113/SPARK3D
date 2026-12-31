@@ -6,15 +6,33 @@
 - **If you use a vault**: once this version has changed something in a vault in Google Drive, older versions refuse that vault, and this can't be undone. If you have your own vault server, make a backup of its vault, then update the server too.
 - **If you come from v0.8.0-review.12 or older**: all files now end in `.SPARK`, and older versions can't open any of them. Your old files still open. Keep a copy of them if you may want to go back.
 
+## Which file do I need?
+
+| Program | For | Processor | Kind of file | File |
+| --- | --- | --- | --- | --- |
+| SPARK3D | Windows 10 or 11 | Intel or AMD, 64-bit (x64) | Setup (.exe) | `SPARK3D-{TAG}-windows-x64-setup.exe` |
+| SPARK3D | Windows 10 or 11 | Intel or AMD, 64-bit (x64) | Without installing (.zip) | `SPARK3D-{TAG}-windows-x64.zip` |
+| SPARK3D | Ubuntu 24.04 or newer, Linux Mint 22 or newer | Intel or AMD, 64-bit (x64) | Package (.deb) | `SPARK3D-{TAG}-linux-x64.deb` |
+| SPARK3D | other Linux systems, at least as new as Ubuntu 24.04 | Intel or AMD, 64-bit (x64) | Without installing (.tar.gz) | `SPARK3D-{TAG}-linux-x64.tar.gz` |
+| SPARK3D | Android 9 or newer, tablets and phones | ARM, 64-bit (arm64) | App (.apk) | `SPARK3D-{TAG}-android-arm64.apk` |
+| Spark Vault | Windows 10 or 11 | Intel or AMD, 64-bit (x64) | Setup (.exe) | `Spark-Vault-{TAG}-windows-x64-setup.exe` |
+| Spark Vault | Ubuntu 24.04 or newer, Linux Mint 22 or newer | Intel or AMD, 64-bit (x64) | Package (.deb) | `Spark-Vault-{TAG}-linux-x64.deb` |
+| Spark Vault | Android 9 or newer, tablets and phones | ARM, 64-bit (arm64) | App (.apk) | `Spark-Vault-{TAG}-android-arm64.apk` |
+| Source code of CalculiX | programmers | Not needed to use SPARK3D | Archive (.tar) | `SPARK3D-{TAG}-calculix-source.tar` |
+
+- **Most Windows and Linux computers have an Intel or AMD processor.** On Windows, look at **Settings > System > About > System type**: "x64-based processor" is the right one.
+- **Windows on ARM** (such as computers with a Snapdragon processor): there is no version for it yet. Windows 11 on ARM can run programs for x64, but SPARK3D was never tried there. Windows 10 on ARM can't.
+- There is no version for 32-bit Windows, for Linux on ARM (such as a Raspberry Pi), or for Mac and iPad.
+
 ## Install
 
-- **Windows 10 or 11 (64-bit)**: Start `SPARK3D-{TAG}-windows-x64-setup.exe` and follow its steps.
+- **Windows 10 or 11 (Intel or AMD, 64-bit)**: Start `SPARK3D-{TAG}-windows-x64-setup.exe` and follow its steps.
   - The setup is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
   - If Microsoft's Visual C++ runtime is missing, the setup downloads it from Microsoft. If that fails, install the free [Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) (the X64 file) yourself.
   - To remove SPARK3D, use **Installed apps** in the Windows settings.
   - Without installing: extract `SPARK3D-{TAG}-windows-x64.zip` to a folder of your own and start `SPARK3D.exe`.
-- **Linux (x64)**: On Ubuntu 24.04 or newer, or Linux Mint 22 or newer, run `sudo apt install ./SPARK3D-{TAG}-linux-x64.deb` in the folder of the file. On other systems, extract the `.tar.gz` file and start `bin/SPARK3D`.
-- **Android 9 or newer (64-bit tablets and phones)**: Open `SPARK3D-{TAG}-android-arm64.apk` on the device and allow the installation.
+- **Linux (Intel or AMD, 64-bit)**: On Ubuntu 24.04 or newer, or Linux Mint 22 or newer, run `sudo apt install ./SPARK3D-{TAG}-linux-x64.deb` in the folder of the file. On other systems, extract the `.tar.gz` file and start `bin/SPARK3D`.
+- **Android 9 or newer (tablets and phones with ARM, 64-bit)**: Open `SPARK3D-{TAG}-android-arm64.apk` on the device and allow the installation.
   - Remove an older SPARK3D app first, because Android does not install this one over it. **That deletes the models that are only inside the app**, so save them to another place first: export them or check them in to your vault.
   - On phones, SPARK3D only shows models and drawings.
 - **Spark Vault as a program of its own**: you only need it to work with a vault without opening SPARK3D first. Its files start with `Spark-Vault-{TAG}` and are installed in the same way.
