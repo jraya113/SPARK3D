@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.14. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.15. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -93,18 +93,19 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.14, after v0.8.0-review.13:
+These came with v0.8.0-review.15, after v0.8.0-review.14:
 
+- **Update all devices together:** older versions can't read everything that this version saves. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs the same version as the programs.
+- **AI Chat:** say what to build or change, and [it happens in the window](#chatButton).
 - **Motion:** the new [Motion tab](#motion) moves assemblies with motors, springs and forces and shows the loads, and [Free Mode](#freeModeButton) lets all parts go.
-- **Update all devices together:** older versions can't read everything that this version saves, and don't find parts that were renamed in a vault. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs this version too.
-- **Spark Vault:** it is also [a program of its own](#spark-vault-app), which opens files in SPARK3D or Instructor.
-- **Working with a vault:** part numbers from the vault, pictures in the lists, and [files for production](#pdmProductionButton) that are made at a release. [Find](#pdmFindButton) looks by properties and keeps your searches.
-- **Drawing buildings:** [draw in the view](#building-drawing), with [types](#buildingTypesButton) and layers, sloped roofs and stairs. [Building Drawing](#buildingDrawingButton) makes plans, elevations and sections.
-- **Planning buildings:** [structure](#building-structure), [ducts, pipes and electricity](#building-services), the [site](#building-site), and work by several people in one building.
-- **Pictures of buildings:** the Render tab shows [materials, rooms and the sun](#building-pictures) of any place and time.
-- **STEP files:** more kinds of [tolerances](#annotations-step) are read.
+- **Studies:** [fatigue](#fatigue), [tightened bolts](#preloadButton), [Refine](#refineButton) for reliable highest stresses, and the [Study Guide](#studyGuideButton), which shows what to do next.
+- **KiCad:** it comes with SPARK3D and [opens from the Electronics tab](#kicadButton).
+- **Spark Vault:** [comments](#pdmCommentsButton) and approvals, [items](#pdmItemsButton) with costs, [What Changed](#pdmWhatChangedButton) between two versions, and [e-mail notices](#pdmMailButton).
+- **Assemblies:** [sizes of parts](#partParameters) can be changed from the assembly, and one part can follow another.
+- **Add-ons:** some [come with SPARK3D](#addon-bundled), such as cabinets, Gridfinity bins and bricks.
+- **New versions:** SPARK3D [says when there is one](#updates).
 
-New in the version before: [one file](#one-file) for an assembly with its parts and drawings, and the tabs [CAM](#cam), [Building](#building) and [Addons](#addons).
+New in the version before: [Spark Vault as a program of its own](#spark-vault-app), [drawing buildings in the view](#building-drawing), and [pictures of buildings](#building-pictures).
 
 ## The window {#window}
 
