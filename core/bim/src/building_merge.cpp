@@ -60,6 +60,10 @@ bool IsSamePlace(const IfcElement& a, const IfcElement& b) {
     return IsNear(a.bounds.min, b.bounds.min) && IsNear(a.bounds.max, b.bounds.max) && IsSameShape(a.shape, b.shape);
 }
 
+bool IsSameAxis(const IfcGridLine& a, const IfcGridLine& b) {
+    return IsNear(a.start, b.start) && IsNear(a.end, b.end);
+}
+
 /// The size and the place in meters, as far as they differ from those of the other copy
 std::string PlaceText(const IfcElement& part, const IfcElement& other) {
     const auto text = [](double value) { return NumberText(std::round(value * 1000.0) / 1000.0); };
@@ -206,7 +210,7 @@ struct Kind {
 template <class Each>
 class ListMerger {
 public:
-    ListMerger(Kind<Each> kind, Choices& choices, MergedBuilding& counts) : kind_(std::move(kind)), choices_(choices), counts_(counts) {
+    ListMerger(Kind<Each> kind, Choices& choices) : kind_(std::move(kind)), choices_(choices) {
     }
 
     std::vector<Each> Merge(const std::vector<Each>& base, const std::vector<Each>& mine, const std::vector<Each>& theirs,
@@ -221,16 +225,11 @@ public:
             if (const auto* own = Find(my, id)) {
                 AddBoth(out, before, *own, each);
             } else if (!before) {
-                ++counts_.received;
                 out.push_back(each);
             } else if (const bool isUsed = usedByThem.contains(id); isUsed || !kind_.isSame(*before, each)) {
                 if (choices_.TakesTheirs({id, kind_.name(each), "all", kDeleted, isUsed ? "in use" : kChanged})) {
                     out.push_back(each);
-                } else {
-                    ++counts_.sent;
                 }
-            } else {
-                ++counts_.sent;
             }
         }
         for (const auto& each : mine) {
@@ -240,12 +239,8 @@ public:
             }
             const auto* before = Find(old, id);
             const bool isUsed = usedByMe.contains(id);
-            if (before && !isUsed && kind_.isSame(*before, each)) {
-                ++counts_.received;
-            } else if (before && choices_.TakesTheirs({id, kind_.name(each), "all", isUsed ? "in use" : kChanged, kDeleted})) {
-                ++counts_.received;
-            } else {
-                ++counts_.sent;
+            const bool isGone = before && ((!isUsed && kind_.isSame(*before, each)) || choices_.TakesTheirs({id, kind_.name(each), "all", isUsed ? "in use" : kChanged, kDeleted}));
+            if (!isGone) {
                 out.push_back(each);
             }
         }
@@ -269,8 +264,6 @@ private:
         const bool isMineNew = !base || !kind_.isSame(*base, mine);
         const bool isTheirsNew = !base || !kind_.isSame(*base, theirs);
         const bool isSame = kind_.isSame(mine, theirs);
-        counts_.sent += isMineNew && !isSame ? 1 : 0;
-        counts_.received += isTheirsNew && !isSame ? 1 : 0;
         if (isSame || !isMineNew) {
             out.push_back(theirs);
         } else {
@@ -280,7 +273,6 @@ private:
 
     Kind<Each> kind_;
     Choices& choices_;
-    MergedBuilding& counts_;
 };
 
 template <class Each>
@@ -373,6 +365,38 @@ void Mend(IfcDocument& building, const IfcDocument& mine, const IfcDocument& the
     }
 }
 
+/// How many things of one kind differ between two buildings
+template <class Each, class Id, class Same>
+int Differences(const std::vector<Each>& a, const std::vector<Each>& b, const Id& id, const Same& isSame) {
+    std::map<std::string, const Each*> rest;
+    for (const auto& each : a) {
+        rest.emplace(id(each), &each);
+    }
+    int count = 0;
+    for (const auto& each : b) {
+        const auto found = rest.find(id(each));
+        if (found == rest.end()) {
+            ++count;
+            continue;
+        }
+        count += isSame(*found->second, each) ? 0 : 1;
+        rest.erase(found);
+    }
+    return count + static_cast<int>(rest.size());
+}
+
+int Differences(const IfcDocument& a, const IfcDocument& b) {
+    const auto equal = [](const auto& p, const auto& q) { return p == q; };
+    auto parts = OwnParts(a);
+    const auto others = OwnParts(b);
+    MatchSiteParts(parts, others);
+    return Differences(a.Levels(), b.Levels(), [](const auto& each) { return each.globalId; }, equal) +
+           Differences(a.GridLines(), b.GridLines(), [](const auto& each) { return each.label; }, IsSameAxis) +
+           Differences(a.FamilyTypes(), b.FamilyTypes(), [](const auto& each) { return each.typeId; }, equal) +
+           Differences(a.Systems(), b.Systems(), [](const auto& each) { return each.id; }, equal) +
+           Differences(parts, others, [](const auto& each) { return each.globalId; }, IsSamePart);
+}
+
 /// A value that a building has once
 template <class Value>
 Value OneOf(const Value& base, const Value& mine, const Value& theirs, const char* what, Choices& choices) {
@@ -380,24 +404,23 @@ Value OneOf(const Value& base, const Value& mine, const Value& theirs, const cha
     return isMine ? mine : theirs;
 }
 
-void MergeLists(MergedBuilding& out, const IfcDocument& base, const IfcDocument& mine, const IfcDocument& theirs, Choices& choices) {
-    auto& building = out.building;
+void MergeLists(IfcDocument& building, const IfcDocument& base, const IfcDocument& mine, const IfcDocument& theirs, Choices& choices) {
     const auto usedByMe = UsedSince(base, mine);
     const auto usedByThem = UsedSince(base, theirs);
-    for (const auto& level : ListMerger<IfcLevel>(Whole<IfcLevel>(&IfcLevel::globalId, [](const auto& each) { return each.name; }, "level", choices), choices, out)
+    for (const auto& level : ListMerger<IfcLevel>(Whole<IfcLevel>(&IfcLevel::globalId, [](const auto& each) { return each.name; }, "level", choices), choices)
                                  .Merge(base.Levels(), mine.Levels(), theirs.Levels(), usedByMe, usedByThem)) {
         building.AddLevel(level);
     }
     auto grids = Whole<IfcGridLine>(&IfcGridLine::label, [](const auto& each) { return each.label; }, "axis", choices);
-    grids.isSame = [](const auto& a, const auto& b) { return IsNear(a.start, b.start) && IsNear(a.end, b.end); };
-    for (const auto& grid : ListMerger<IfcGridLine>(grids, choices, out).Merge(base.GridLines(), mine.GridLines(), theirs.GridLines())) {
+    grids.isSame = IsSameAxis;
+    for (const auto& grid : ListMerger<IfcGridLine>(grids, choices).Merge(base.GridLines(), mine.GridLines(), theirs.GridLines())) {
         building.AddGridLine(grid);
     }
-    for (const auto& type : ListMerger<IfcFamilyType>(Whole<IfcFamilyType>(&IfcFamilyType::typeId, [](const auto& each) { return each.typeName; }, "type", choices), choices, out)
+    for (const auto& type : ListMerger<IfcFamilyType>(Whole<IfcFamilyType>(&IfcFamilyType::typeId, [](const auto& each) { return each.typeName; }, "type", choices), choices)
                                 .Merge(base.FamilyTypes(), mine.FamilyTypes(), theirs.FamilyTypes(), usedByMe, usedByThem)) {
         building.AddFamilyType(type);
     }
-    building.EditSystems() = ListMerger<BuildingSystem>(Whole<BuildingSystem>(&BuildingSystem::id, [](const auto& each) { return each.name; }, "group", choices), choices, out)
+    building.EditSystems() = ListMerger<BuildingSystem>(Whole<BuildingSystem>(&BuildingSystem::id, [](const auto& each) { return each.name; }, "group", choices), choices)
                                  .Merge(base.Systems(), mine.Systems(), theirs.Systems());
     Kind<IfcElement> parts{[](const auto& each) { return each.globalId; }, [](const auto& each) { return each.name; }, IsSamePart,
                            [&](const IfcElement* before, const IfcElement& own, const IfcElement& other) {
@@ -410,7 +433,7 @@ void MergeLists(MergedBuilding& out, const IfcDocument& base, const IfcDocument&
     auto own = OwnParts(mine);
     const auto others = OwnParts(theirs);
     MatchSiteParts(own, others);
-    building.EditElements() = ListMerger<IfcElement>(std::move(parts), choices, out).Merge(OwnParts(base), own, others, usedByMe, usedByThem);
+    building.EditElements() = ListMerger<IfcElement>(std::move(parts), choices).Merge(OwnParts(base), own, others, usedByMe, usedByThem);
 }
 
 } // namespace
@@ -427,7 +450,7 @@ MergedBuilding MergeBuildings(const IfcDocument& base, const IfcDocument& mine, 
     auto& building = out.building;
     building.SetProjectName(OneOf(base.ProjectName(), mine.ProjectName(), theirs.ProjectName(), "project name", choices));
     building.SetSite(OneOf(base.Site(), mine.Site(), theirs.Site(), "location", choices));
-    MergeLists(out, base, mine, theirs, choices);
+    MergeLists(building, base, mine, theirs, choices);
     AddDetails(building.EditElements(), mine, theirs);
     building.EditHomes() = theirs.Homes();
     for (const auto& [kind, homes] : mine.Homes()) {
@@ -436,6 +459,9 @@ MergedBuilding MergeBuildings(const IfcDocument& base, const IfcDocument& mine, 
     building.EditMaterialCategories() = theirs.MaterialCategories();
     building.EditMaterialCategories().insert(mine.MaterialCategories().begin(), mine.MaterialCategories().end());
     Mend(building, mine, theirs);
+    // Counted at the end: after a decision for one side, nothing of the other one is taken.
+    out.received = Differences(mine, building);
+    out.sent = Differences(theirs, building);
     UpdateShapes(building);
     return out;
 }

@@ -80,11 +80,6 @@ ElementMesh GableShape(const Aabb3& box) {
     return mesh;
 }
 
-bool IsGableRoof(const IfcElement& element) {
-    const auto style = element.properties.find("RoofStyle");
-    return element.type == IfcElementType::Roof && style != element.properties.end() && style->second == "Gable";
-}
-
 double VolumeOf(const ElementMesh& mesh) {
     double six = 0.0;
     for (const auto& t : mesh.triangles) {
@@ -184,6 +179,11 @@ ElementMesh ShapeOf(const IfcElement& element) {
     ElementMesh mesh;
     AddBox(mesh, box);
     return mesh;
+}
+
+bool IsGableRoof(const IfcElement& element) {
+    const auto style = element.properties.find("RoofStyle");
+    return element.type == IfcElementType::Roof && style != element.properties.end() && style->second == "Gable";
 }
 
 bool IsPlainBox(const IfcElement& element) {

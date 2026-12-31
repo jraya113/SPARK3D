@@ -19,6 +19,9 @@ void MirrorShape(IfcElement& element, bool frontToBack);
 /// True when the element is nothing but its bounds.
 [[nodiscard]] bool IsPlainBox(const IfcElement& element);
 
+/// A roof of older files and of the example house, whose property RoofStyle says that it has two slopes.
+[[nodiscard]] bool IsGableRoof(const IfcElement& element);
+
 /// Of what ShapeOf gives, in m3.
 [[nodiscard]] double SolidVolume(const IfcElement& element);
 

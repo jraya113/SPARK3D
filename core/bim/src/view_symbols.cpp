@@ -4,6 +4,7 @@
 #include "part_shape.hpp"
 #include "polygon.hpp"
 #include "spark3d/bim/drawing_2d.hpp"
+#include "spark3d/bim/part_form.hpp"
 #include "spark3d/bim/part_marks.hpp"
 #include "special_shapes.hpp"
 
@@ -24,6 +25,47 @@ using Style = ViewLine::Style;
 std::string PropertyOf(const IfcElement& part, const char* name) {
     const auto found = part.properties.find(name);
     return found == part.properties.end() ? std::string() : found->second;
+}
+
+constexpr double kTwoLines = 9.0; // Room for the name of a level above its height, in mm on the paper
+
+/// About how wide a text of 2.5 mm is on the paper
+double WidthOf(const std::string& text) {
+    const auto letters = std::count_if(text.begin(), text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
+    return 1.65 * static_cast<double>(letters);
+}
+
+std::string HeightText(double z, bool imperial) {
+    if (imperial) {
+        return (z < 0.0 ? "-" : "+") + Drawing2DGenerator::FormatLength(std::abs(z), DrawingUnitSystem::Imperial);
+    }
+    char text[48];
+    std::snprintf(text, sizeof text, "%+.3f", std::abs(z) < 5e-4 ? 0.0 : z);
+    return text;
+}
+
+/// Beside an elevation or a section
+struct LevelNames {
+    bool inOneLine = false; // Name and height, because the levels are close together on the paper
+    double wide = 0.0;      // The longest one, in mm on the paper
+
+    /// Where the lines of the levels end, in mm on the paper from the building
+    [[nodiscard]] double Reach() const { return std::max(34.0, 12.0 + wide); }
+};
+
+LevelNames NamesOf(const IfcDocument& building, double scale, bool imperial) {
+    std::vector<double> heights;
+    std::transform(building.Levels().begin(), building.Levels().end(), std::back_inserter(heights), [](const auto& level) { return level.elevationMeters; });
+    std::sort(heights.begin(), heights.end());
+    LevelNames out;
+    for (std::size_t i = 1; i < heights.size(); ++i) {
+        out.inOneLine = out.inOneLine || (heights[i] - heights[i - 1]) * 1000.0 / scale < kTwoLines;
+    }
+    for (const auto& level : building.Levels()) {
+        const std::string height = HeightText(level.elevationMeters, imperial);
+        out.wide = std::max(out.wide, out.inOneLine ? WidthOf(level.name + "  " + height) : std::max(WidthOf(level.name), WidthOf(height)));
+    }
+    return out;
 }
 
 class SymbolMaker {
@@ -58,7 +100,8 @@ private:
     void Line(const std::string& part, const Point2& from, const Point2& to, Style style) { picture_.lines.push_back({part, from, to, style}); }
 
     void AddSwing(const IfcElement& door) {
-        const auto line = door.type == IfcElementType::Door && door.form ? PlanLineOf(*door.form) : std::nullopt;
+        const auto form = door.type == IfcElementType::Door ? SimpleFormOf(door) : std::nullopt;
+        const auto line = form ? PlanLineOf(*form) : std::nullopt;
         if (!line) {
             return;
         }
@@ -261,7 +304,8 @@ private:
                 continue;
             }
             const auto frame = part->type == IfcElementType::Door ? ViewText::Frame::Circle : ViewText::Frame::Box;
-            const auto line = part->form ? PlanLineOf(*part->form) : std::nullopt;
+            const auto form = SimpleFormOf(*part);
+            const auto line = form ? PlanLineOf(*form) : std::nullopt;
             Point2 at = facts_.turn.OnSheet({(part->bounds.min.x + part->bounds.max.x) * 0.5, (part->bounds.min.y + part->bounds.max.y) * 0.5,
                                              (part->bounds.min.z + part->bounds.max.z) * 0.5});
             if (facts_.turn.IsUpright()) {
@@ -270,7 +314,7 @@ private:
                 }
             } else if (line) { // On the side where the door does not swing
                 const bool swingsLeft = part->type == IfcElementType::Door && PropertyOf(*part, kOpens) != "right";
-                const double away = part->form->width * 0.5 + Paper(5.5);
+                const double away = form->width * 0.5 + Paper(5.5);
                 at = line->At(line->length * 0.5, swingsLeft ? -away : away);
             }
             picture_.texts.push_back({part->globalId, at, {mark->second}, 2.5, frame});
@@ -329,28 +373,19 @@ private:
         std::vector<double> heights;
         std::transform(facts_.building.Levels().begin(), facts_.building.Levels().end(), std::back_inserter(heights), [](const auto& level) { return level.elevationMeters; });
         std::sort(heights.begin(), heights.end());
-        double nearest = Paper(kTwoLines);
-        for (std::size_t i = 1; i < heights.size(); ++i) {
-            nearest = std::min(nearest, heights[i] - heights[i - 1]);
-        }
-        const bool inOneLine = nearest < Paper(kTwoLines);
+        const LevelNames names = NamesOf(facts_.building, facts_.view.scale, facts_.view.imperial);
         std::set<double> named;
         for (const double z : heights) {
-            if (named.empty() || !inOneLine || z - *named.rbegin() >= Paper(kOneLine)) {
+            if (named.empty() || !names.inOneLine || z - *named.rbegin() >= Paper(kOneLine)) {
                 named.insert(z);
             }
         }
         // All names begin behind the triangles, however long they are.
-        double wide = 0.0;
-        for (const auto& level : facts_.building.Levels()) {
-            const std::string height = HeightText(level.elevationMeters);
-            wide = std::max(wide, inOneLine ? WidthOf(level.name + "  " + height) : std::max(WidthOf(level.name), WidthOf(height)));
-        }
-        const double middle = high.x + Paper(std::max(22.5, 11.0 + wide * 0.5));
+        const double middle = high.x + Paper(std::max(22.5, 11.0 + names.wide * 0.5));
         for (const auto& level : facts_.building.Levels()) {
             const double z = level.elevationMeters;
             picture_.holds.push_back({kLevelPart, level.globalId, {low.x, z}, {high.x, z}});
-            const double end = high.x + Paper(std::max(34.0, 12.0 + wide));
+            const double end = high.x + Paper(names.Reach());
             Line(kLevelPart, {low.x - Paper(6.0), z}, {end, z}, Style::Axis);
             // A small triangle that stands on the line
             const Point2 tip{high.x + Paper(8.0), z};
@@ -358,30 +393,14 @@ private:
             Line(kLevelPart, tip, {tip.x - size, z + size * 1.5}, Style::Fine);
             Line(kLevelPart, {tip.x - size, z + size * 1.5}, {tip.x + size, z + size * 1.5}, Style::Fine);
             Line(kLevelPart, {tip.x + size, z + size * 1.5}, tip, Style::Fine);
-            if (inOneLine && named.contains(z)) {
-                picture_.texts.push_back({kLevelPart, {middle, z + Paper(2.2)}, {level.name + "  " + HeightText(z)}, 2.5, ViewText::Frame::None});
+            if (names.inOneLine && named.contains(z)) {
+                picture_.texts.push_back({kLevelPart, {middle, z + Paper(2.2)}, {level.name + "  " + HeightText(z, facts_.view.imperial)}, 2.5, ViewText::Frame::None});
             } else if (named.contains(z)) {
-                picture_.texts.push_back({kLevelPart, {middle, z + Paper(4.5)}, {level.name, HeightText(z)}, 2.5, ViewText::Frame::None});
+                picture_.texts.push_back({kLevelPart, {middle, z + Paper(4.5)}, {level.name, HeightText(z, facts_.view.imperial)}, 2.5, ViewText::Frame::None});
             }
         }
     }
 
-    /// About how wide a text of 2.5 mm is on the paper
-    static double WidthOf(const std::string& text) {
-        const auto letters = std::count_if(text.begin(), text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
-        return 1.65 * static_cast<double>(letters);
-    }
-
-    [[nodiscard]] std::string HeightText(double z) const {
-        if (facts_.view.imperial) {
-            return (z < 0.0 ? "-" : "+") + Drawing2DGenerator::FormatLength(std::abs(z), DrawingUnitSystem::Imperial);
-        }
-        char text[48];
-        std::snprintf(text, sizeof text, "%+.3f", std::abs(z) < 5e-4 ? 0.0 : z);
-        return text;
-    }
-
-    static constexpr double kTwoLines = 9.0; // Room for the name of a level above its height, in mm on the paper
     static constexpr double kOneLine = 4.2;
     static constexpr double kBubble = 4.5;  // Radius of the circle around the name of an axis, in mm on the paper
     static constexpr double kBeyond = 36.0; // How far axes go beyond a plan, which leaves room for dimensions
@@ -391,6 +410,10 @@ private:
 };
 
 } // namespace
+
+double LevelNamesReach(const IfcDocument& building, double scale, bool imperial) {
+    return NamesOf(building, scale, imperial).Reach();
+}
 
 void AddSymbols(const ViewFacts& facts, BuildingPicture& picture) {
     SymbolMaker(facts, picture).Add();

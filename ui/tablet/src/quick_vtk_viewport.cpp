@@ -100,8 +100,10 @@ void QuickVtkViewport::SyncDocument(const document::ICommandSession& session, st
 void QuickVtkViewport::OnScene(std::function<void(viewport::ModelScene&)> change, bool movesCamera) {
     dispatch_async([this, change = std::move(change), movesCamera](vtkRenderWindow*, vtkUserData userData) {
         if (auto* scene = SceneOf(userData)) {
+            const viewport::CameraState before = scene->Camera();
             change(*scene);
-            if (movesCamera) {
+            // A camera that stayed is no news. A newer one can wait behind this change, and the old one must not replace it.
+            if (movesCamera && scene->Camera() != before) {
                 ReportCamera(*scene);
             }
         }

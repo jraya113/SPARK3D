@@ -1,9 +1,9 @@
 #include "spark3d/bim/roofs.hpp"
 
 #include "default_types.hpp"
-#include "outline.hpp"
 #include "part_shape.hpp"
 #include "polygon.hpp"
+#include "room_outline.hpp"
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/part_form.hpp"
 #include "special_shapes.hpp"
@@ -11,7 +11,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
+#include <optional>
 #include <utility>
 
 namespace spark3d::bim {
@@ -24,20 +26,6 @@ double LengthOf(const std::vector<Vec3>& loop, std::size_t side) {
     const Vec3& a = loop[side];
     const Vec3& b = loop[(side + 1) % loop.size()];
     return std::hypot(b.x - a.x, b.y - a.y);
-}
-
-/// Without corners in the middle of a straight side, counterclockwise
-std::vector<Vec3> Simple(const std::vector<Vec3>& loop) {
-    std::vector<Vec3> out;
-    for (std::size_t i = 0; i < loop.size(); ++i) {
-        const Vec3& a = loop[(i + loop.size() - 1) % loop.size()];
-        const Vec3& p = loop[i];
-        const Vec3& b = loop[(i + 1) % loop.size()];
-        if (std::abs((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x)) > 1e-6) {
-            out.push_back(p);
-        }
-    }
-    return out;
 }
 
 double SignedArea(const std::vector<Vec3>& loop) {
@@ -109,43 +97,15 @@ std::vector<double> SlopesFor(const std::vector<Vec3>& outline, RoofKind kind, d
 }
 
 std::vector<Vec3> OuterEdgeOf(const IfcDocument& building, const std::string& level) {
-    ElementMesh all;
-    double z = 0.0;
-    for (const auto& each : building.Elements()) {
-        if ((each.type != IfcElementType::Wall && each.type != IfcElementType::CurtainWall) || each.levelGlobalId != level || each.phase == BimPhase::Demolished) {
-            continue;
-        }
-        IfcElement wall = each;
-        if (wall.form && !wall.form->footprint.empty()) {
-            wall.shape = nullptr;
-            wall.form->outline = std::exchange(wall.form->footprint, {}); // Its plan without its holes
-            wall.form->line.clear();
-            wall.type = IfcElementType::Slab;
-            wall.form->height = 1.0;
-            SetForm(wall, *wall.form);
-        }
-        const auto mesh = ShapeOf(wall);
-        const auto first = static_cast<std::uint32_t>(all.points.size());
-        all.points.insert(all.points.end(), mesh.points.begin(), mesh.points.end());
-        for (const auto& t : mesh.triangles) {
-            all.triangles.push_back({t[0] + first, t[1] + first, t[2] + first});
-        }
-        z = each.bounds.min.z;
+    std::vector<IfcElement> walls;
+    std::copy_if(building.Elements().begin(), building.Elements().end(), std::back_inserter(walls), [&](const auto& each) {
+        return (each.type == IfcElementType::Wall || each.type == IfcElementType::CurtainWall) && each.levelGlobalId == level && each.phase != BimPhase::Demolished;
+    });
+    std::vector<Vec3> edge;
+    for (const auto& p : WallNet(walls).OuterEdge()) {
+        edge.push_back({p.x, p.y, walls.back().bounds.min.z});
     }
-    if (all.triangles.empty()) {
-        return {};
-    }
-    std::vector<Vec3> best;
-    for (const auto& loop : SeenFrom(all, 2, true)) {
-        std::vector<Vec3> edge;
-        for (const auto& p : loop) {
-            edge.push_back({p.x, p.y, z});
-        }
-        if (best.empty() || SignedArea(edge) > SignedArea(best)) {
-            best = std::move(edge);
-        }
-    }
-    return Simple(best);
+    return edge;
 }
 
 Result<std::string> AddSlopedRoof(IfcDocument& building, const std::string& id, const std::string& name, const std::string& level, const SlopedRoof& roof, const std::string& material) {
@@ -208,9 +168,12 @@ double WallTopOn(const IfcDocument& building, const std::string& level) {
     const auto base = building.FindLevel(level);
     double top = 0.0;
     for (const auto& part : building.Elements()) {
-        if (part.type == IfcElementType::Wall && part.levelGlobalId == level && part.form && !part.form->line.empty()) {
-            top = std::max(top, part.form->line.front().z + part.form->height - (base ? base->elevationMeters : 0.0));
+        if ((part.type != IfcElementType::Wall && part.type != IfcElementType::CurtainWall) || part.levelGlobalId != level || part.phase == BimPhase::Demolished) {
+            continue;
         }
+        // A wall that goes up into a gable has its height from its form. Those of the examples and of other programs may have none.
+        const double end = part.form && !part.form->line.empty() ? part.form->line.front().z + part.form->height : part.bounds.max.z;
+        top = std::max(top, end - (base ? base->elevationMeters : 0.0));
     }
     return top;
 }
@@ -224,13 +187,17 @@ Result<int> AttachWalls(IfcDocument& building, const std::string& roof, const st
     const Aabb3& box = found->bounds;
     int count = 0;
     for (auto& wall : building.EditElements()) {
-        if (wall.type != IfcElementType::Wall || !wall.form) {
+        const auto form = wall.type == IfcElementType::Wall ? FormOf(wall) : std::nullopt;
+        if (!form || form->line.empty()) {
             continue;
         }
         const Vec3 middle = wall.bounds.Center();
         const bool isBelow = middle.x > box.min.x && middle.x < box.max.x && middle.y > box.min.y && middle.y < box.max.y && wall.bounds.min.z < box.min.z &&
-                             std::abs(BottomOf(wall.type, *wall.form) + wall.form->height - box.min.z) < kHalfStory;
+                             std::abs(BottomOf(wall.type, *form) + form->height - box.min.z) < kHalfStory;
         if (walls.empty() ? isBelow : std::find(walls.begin(), walls.end(), wall.globalId) != walls.end()) {
+            if (!wall.form) { // Only a wall with a form can follow a roof.
+                SetForm(wall, *form);
+            }
             wall.properties[kTopRoof] = roof;
             ++count;
         }
