@@ -6,6 +6,7 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Added
 - **Recovery after a crash**: SPARK3D copies unsaved changes every minute instead of every five. After a crash, the window shows a picture of each document, where it was saved and when it was copied, with Restore, Save As and Discard. Old copies that nobody wanted are deleted.
+- **Sizes of parts from the assembly**: In an assembly, the Parameters window has a page with the parameters of all placed parts, such as `Box_width`. Type a number, or a formula such as `Plate_width / 2` that makes one part follow another. The parts are saved with the assembly. An assembly also takes over changes from the tab of a part before they are saved.
 - **Crash reports**: When SPARK3D crashes on Windows or Linux, it writes a report on your computer, which helps to find the fault. It is never sent. Crash Reports in the File menu opens the folder.
 - **Spark Vault as a program of its own**: It has the commands of the Spark Vault tab, which stays in SPARK3D, and opens files in SPARK3D or in Instructor, the program for work instructions. It runs on Windows, Linux and Android and has downloads of its own. On one computer, both programs can use the same folder with checked-out files at the same time. It can be light or dark on every device.
 - **Part numbers from the vault**: Spark Vault can give each new part and assembly a part number after a pattern such as P-00001. No number is given twice, and the title block and the parts list show it. An administrator turns this on under Vault Settings.

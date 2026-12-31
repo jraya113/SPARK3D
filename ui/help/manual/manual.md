@@ -290,7 +290,7 @@ It works until you make a new change.
 
 Takes over parts that were saved after this document read them.
 
-The lightning bolt lights up when a file that the document uses has changed, no matter if you saved it in another tab or someone else did with another program. Point at the bolt to see which parts changed. Nothing changes in your document until you click it or press **Ctrl+U**.
+The lightning bolt lights up when a file that the document uses has changed, no matter if you saved it in another tab or someone else did with another program. It also lights up for changes in another tab that are not saved yet. Point at the bolt to see which parts changed. Nothing changes in your document until you click it or press **Ctrl+U**.
 
 The tabs of other open documents turn amber when their parts have changed. Click the tab, then the bolt.
 
@@ -2724,7 +2724,20 @@ The window also helps with larger parts:
 - **Comment** is for a note, and **Key** marks the values that matter. The search field and the filter beside it find them.
 - **List of Values** lets a parameter have only the values that you name.
 - **Export** makes a parameter a [property](#properties) too, for title blocks and lists.
+- **Parts**, in an assembly, lists the parameters of all placed parts. See [Sizes of parts in an assembly](#partParameters).
 - **Find Sizes** looks for the sizes that meet a goal, such as a weight, a volume or an overall length. Name the goal, check the sizes that may change and how far, and click **Find**. The model only changes when you choose **Use These Sizes**.
+
+#### Sizes of parts in an assembly {#partParameters icon=parameters}
+
+In an assembly, the page **Parts** of the Parameters window lists every parameter and every size of every placed part. The name of the part comes first, such as `Box_width`. Press **Ctrl+P** to open the window.
+
+- Type a number, and the part changes at once, with all its copies.
+- Type a formula with names of other parts or of the assembly, such as `Plate_width / 2`. The assembly keeps the formula, shown in bold, and the part follows the other part from now on. The part itself only gets the number, so it still opens on its own. Type a number to end this.
+- A formula that goes in a circle is refused, and the message names the parameters.
+
+The files of the parts change when you save the assembly. When such a part is also open in a tab, it changes there too, and SPARK3D asks before it saves it. **Undo** in the assembly takes back the formula, but not the number that a part has already got. Type the old number to go back.
+
+Changes in the tab of a part don't have to be saved first: the bolt of [Local Update](#localUpdateButton) lights up in the assembly and takes them over.
 
 #### Link Spreadsheet {#linkSheetButton icon=parameter-sheet}
 

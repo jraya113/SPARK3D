@@ -135,6 +135,7 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     for (const auto& p : session.ListGlobalParameters()) {
         part.parameters[p.name] = p.value;
     }
+    part.sizes = ParametersOfPart(session);
     std::vector<kernel::Shape> shapes;
     const auto threads = NotedThreads(session);
     const auto decals = DecalsOf(session);
@@ -210,6 +211,16 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     return {};
 }
 
+/// With its own parts as they are now
+kernel::Result<DocumentState> OfDraft(DocumentState state, ComponentLibrary& library) {
+    for (auto& f : state.features) {
+        if (!f.componentFile.empty() && !f.notLoaded && f.component) {
+            f.component = library.Load(f);
+        }
+    }
+    return kernel::Result<DocumentState>::Success(std::move(state));
+}
+
 PlacedPart Among(std::span<const FeatureNode> features, std::string_view bodyId) {
     for (std::size_t i = 0; i < features.size(); ++i) {
         const FeatureNode& f = features[i];
@@ -273,7 +284,7 @@ bool ComponentLibrary::IsCurrent(const Key& key) const {
     if (generators::IsLibraryKey(key.file)) {
         return true;
     }
-    if (package::StampOf(PresentPath(key.ReadFrom())) != entry->second.stamp) {
+    if ((key.copy.empty() ? store_->drafts.StampOf(key.file) : package::StampOf(PresentPath(key.copy))) != entry->second.stamp) {
         return false;
     }
     const auto isCurrent = [this](const std::shared_ptr<const ComponentPart>& used) {
@@ -316,13 +327,14 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         return Unusable(std::move(part), shown + " does not belong to these files");
     }
     Entry entry;
-    entry.stamp = package::StampOf(path);
+    const auto draft = copy.empty() ? store_->drafts.Find(file) : nullptr;
+    entry.stamp = draft ? store_->drafts.StampOf(file) : package::StampOf(path);
     if (!entry.stamp) {
         return Unusable(std::move(part), shown + " was not found");
     }
 
     store_->loading.push_back(key.ReadFrom());
-    const auto state = LoadDocument(path, this);
+    const auto state = draft ? OfDraft(*draft, *this) : LoadDocument(path, this);
     store_->loading.pop_back();
     if (!state) {
         return Unusable(std::move(part), shown + " cannot be used: " + state.error);
@@ -395,7 +407,7 @@ bool ComponentLibrary::HasChanged(const ComponentPart& part) const {
     if (!part.copy.empty()) {
         return package::IsThere(PresentPath(part.file));
     }
-    const auto stamp = package::StampOf(PresentPath(part.file));
+    const auto stamp = store_->drafts.StampOf(part.file);
     if (!stamp) {
         return false;
     }
@@ -405,6 +417,24 @@ bool ComponentLibrary::HasChanged(const ComponentPart& part) const {
     }
     return std::any_of(part.children.begin(), part.children.end(), [this](const auto& child) { return child.part && HasChanged(*child.part); }) ||
            std::any_of(part.sources.begin(), part.sources.end(), [this](const auto& source) { return source && HasChanged(*source); });
+}
+
+void ComponentLibrary::DraftWasSaved(const std::string& file) {
+    const auto before = store_->drafts.StampOf(file);
+    store_->drafts.Drop(file);
+    const auto now = store_->drafts.StampOf(file);
+    for (auto& [key, entry] : store_->entries) {
+        if (key.copy.empty() && entry.stamp && entry.stamp == before) {
+            entry.stamp = now;
+        }
+    }
+}
+
+void ComponentLibrary::ReadSavedDrafts() {
+    std::erase_if(store_->entries, [](const auto& each) {
+        const auto& [key, entry] = each;
+        return key.copy.empty() && entry.stamp && entry.part->stamp != entry.stamp;
+    });
 }
 
 std::shared_ptr<const ComponentPart> ComponentLibrary::StandIn(const FeatureNode& f) const {

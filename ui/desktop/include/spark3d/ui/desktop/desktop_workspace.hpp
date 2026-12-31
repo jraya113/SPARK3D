@@ -926,6 +926,9 @@ private:
     void PlanRecovery();
     void ForgetRecovery();
     [[nodiscard]] document::DocumentState StateForRecovery() const;
+    /// Stands for the model and the drawing as they are now.
+    [[nodiscard]] QString ContentText() const;
+    class PartParameterHost; // See part_parameter_host.hpp
     void OnAutomaticSaving();
     /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
     bool StartNewDocument(const QString& name);

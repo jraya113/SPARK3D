@@ -210,6 +210,12 @@ add_library(spark3d_ui_desktop STATIC
     src/recovery_window.cpp
     src/recovery_window.hpp
     src/crash_reports.cpp
+    src/part_parameter_controller.cpp
+    src/part_parameter_controller.hpp
+    src/part_parameter_host.cpp
+    src/part_parameter_host.hpp
+    src/part_parameter_page.cpp
+    src/part_parameter_page.hpp
     include/spark3d/ui/desktop/crash_reports.hpp
     src/board_update.cpp
     src/electronics_commands.cpp

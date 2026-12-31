@@ -32,6 +32,8 @@ public:
     /// Checks a moment later, when nothing else changes in the meantime.
     void CheckSoon();
     void Check();
+    /// Of all open documents, as far as it knows them
+    [[nodiscard]] Parts AllParts() const;
 
 private:
     struct Document {

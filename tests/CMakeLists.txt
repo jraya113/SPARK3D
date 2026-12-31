@@ -9,6 +9,7 @@ add_executable(spark3d_core_tests
     linked_copies_tests.cpp
     linked_parts_tests.cpp
     assembly_reuse_tests.cpp
+    part_parameters_tests.cpp
     document_changes_tests.cpp
     saved_feature_tests.cpp
     derive_tests.cpp
@@ -1039,7 +1040,7 @@ if(TARGET spark3d::ui_desktop)
     # keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_keys_tests.cpp desktop_panel_place_tests.cpp desktop_presets_tests.cpp desktop_quick_tests.cpp desktop_select_tests.cpp desktop_sketch_repair_tests.cpp desktop_sketch_tests.cpp desktop_stale_tests.cpp)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_keys_tests.cpp desktop_panel_place_tests.cpp desktop_part_parameter_tests.cpp desktop_presets_tests.cpp desktop_quick_tests.cpp desktop_select_tests.cpp desktop_sketch_repair_tests.cpp desktop_sketch_tests.cpp desktop_stale_tests.cpp)
     endif()
     if(TARGET spark3d::presentation AND TARGET spark3d::io)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::io)

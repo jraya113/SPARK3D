@@ -58,7 +58,7 @@ Chrono turns on every instruction that the processor of the building computer ha
 **What is added**
 - **Parameters across the assembly:** Ctrl+P in an assembly gets a page *Parts* with every parameter of every placed part, such as `Box_width`. A number, or a formula with names of the same part, goes into the part. A formula that reaches outside is kept by the assembly, which gives the part the number.
 - Circles are refused, and the message names the parameters.
-- A part with unsaved changes in another tab counts for the assembly at once, without saving it first.
+- Changes in the tab of a part reach the assembly with Local Update (Ctrl+U), without saving the part first. A part is never in memory in two versions.
 
 **Module:** new `core/document/part_parameters.*` (headless), new `ui/desktop/src/part_parameter_page.*`.
 

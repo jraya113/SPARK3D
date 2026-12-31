@@ -11,6 +11,8 @@
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "own_files.hpp"
+#include "part_parameter_controller.hpp"
+#include "part_parameter_host.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "recovery_store.hpp"
@@ -248,6 +250,7 @@ void DesktopWorkspace::BuildDocumentTabs() {
     };
     auto* stale = new StaleDocuments(components_, partsOfShown, *findChild<QToolButton*>(QStringLiteral("localUpdateButton")), this);
     new DiskChanges(this);
+    PartParameterHost::Build(*this);
     connect(this, &DesktopWorkspace::DocumentMutated, stale, &StaleDocuments::CheckSoon);
     AddDocumentTab();
     shown_ = documents_.front();
@@ -547,6 +550,9 @@ void DesktopWorkspace::SetDocumentAside() {
     if (shown_->isModified && recoveryTimer_->isActive()) {
         SaveForRecovery(); // It does not change from here on, so this copy stays right.
     }
+    if (const QString file = drawingFile_ || presentation_ ? QString() : documentPath_; !file.isEmpty()) {
+        findChild<PartParameterController*>()->TabLeft(recoveryKey_, file, shown_->isModified, ContentText(), [&]() { return WholeState(file, nullptr); });
+    }
     Select({});
     LeaveExplodedView();
     if (viewport_) {
@@ -799,6 +805,7 @@ void DesktopWorkspace::OnCloseDocument() {
     }
     FinishTools();
     ForgetRecovery();
+    findChild<PartParameterController*>()->TabClosed(recoveryKey_, documentPath_);
     if (documents_.size() == 1) {
         ClearDocument(tr("Part%1"));
         isReplaceable_ = true; // The user did not ask for this one.
@@ -817,6 +824,7 @@ void DesktopWorkspace::OnCloseDocument() {
     TakeDocument(next);
     RemoveDocumentTab(closed);
     ShowTakenDocument();
+    PartParameterHost::DropUnused(*this);
     emit StatusMessage(tr("Closed the document. %1 is shown now.").arg(documentName_));
 }
 

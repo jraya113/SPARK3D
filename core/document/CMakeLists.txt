@@ -26,6 +26,9 @@ add_library(spark3d_document STATIC
     src/body_to_part.cpp
     src/linked_parts.cpp
     src/adaptive_parts.cpp
+    src/part_drafts.cpp
+    src/part_parameter.cpp
+    src/part_parameters.cpp
     src/imates.cpp
     src/saved_feature.cpp
     src/browser_notes.cpp

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/document/part_drafts.hpp"
+#include "spark3d/document/part_parameter.hpp"
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/document_types.hpp"
 #include "spark3d/document/decals.hpp"
@@ -98,6 +100,7 @@ struct ComponentPart {
     std::vector<Pattern> patterns{};
     std::vector<NotedThread> threads{}; // On the faces of `shape`
     std::vector<Decal> decals{};        // The same
+    std::vector<PartParameter> sizes{}; // What an assembly can change, see part_parameters.hpp
     std::optional<std::uint64_t> stamp{}; // Of the file when it was read, see package::StampOf
     std::string copy{}; // As FeatureNode::componentCopy. Then this is the part as the document that uses it took it over
     /// Reads the file. Only a stand-in has it, for a component that is not loaded yet.
@@ -137,6 +140,14 @@ public:
     /// Knows only the name of the part, and reads its file when that is needed.
     [[nodiscard]] std::shared_ptr<const ComponentPart> StandIn(const FeatureNode& f) const;
 
+    /// Parts that are newer in memory than in their files. Load reads them from there.
+    [[nodiscard]] PartDrafts& Drafts() { return store_->drafts; }
+    [[nodiscard]] const PartDrafts& Drafts() const { return store_->drafts; }
+    /// The file has now what the draft had, so whoever uses the part is still up to date.
+    void DraftWasSaved(const std::string& file);
+    /// Lets the next Load read parts from their files that came from drafts, because only those know their file.
+    void ReadSavedDrafts();
+
 private:
     struct Entry {
         std::optional<std::uint64_t> stamp; // See package::StampOf. None for a standard part
@@ -155,6 +166,7 @@ private:
 
     struct Store {
         std::map<Key, Entry> entries;
+        PartDrafts drafts;
         std::vector<std::string> loading; // From the outer assembly to the file being read
         std::optional<std::filesystem::path> only{}; // See OnlyFrom
     };
