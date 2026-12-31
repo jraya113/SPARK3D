@@ -61,6 +61,18 @@ struct EnduranceCurve {
 /// Lives above this one count as endless.
 inline constexpr double kEndlessCycles = 1.0e12;
 
+/// The place at a weld where a crack starts first.
+struct WeldLife {
+    std::string bodyId;    // Of the weld
+    std::string partId;    // Where the crack starts beside the weld. Empty when it starts at the root
+    kernel::Vec3 at;
+    double stress = 0.0;   // MPa, at the full load: beside the weld without the peak of its corner, or in the throat
+    double cycles = 0.0;
+    double reserve = 0.0;  // By how much the loads can grow
+    bool isAtRoot = false; // The crack grows from inside through the weld
+    bool isKnown = false;  // False when the shape of the weld or of the parts gives no place to look at
+};
+
 struct FatigueResult {
     std::vector<double> cycles;  // For each node, at most kEndlessCycles
     std::vector<double> reserve; // For each node: by how much the loads can grow so that it still lasts for the wanted cycles
@@ -69,6 +81,8 @@ struct FatigueResult {
     int node = -1;               // Where a crack starts first
     double stress = 0.0;         // MPa there, at the full load. Negative for a push
     std::size_t part = 0;        // Where that is, in the order of BodiesOf
+    int weld = -1;               // In `welds`, when a crack starts there first
+    std::vector<WeldLife> welds; // Of the bodies that are welds
     bool estimated = true;
 };
 

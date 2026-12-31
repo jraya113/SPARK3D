@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/kernel/weld_beads.hpp"
 #include "spark3d/simulation/results.hpp"
 #include "spark3d/simulation/study.hpp"
 
@@ -21,6 +22,13 @@ struct FinePlace {
     double size = 1.0; // mm
 };
 
+/// A body of the study that is a weld.
+struct WeldedJoint {
+    std::string bodyId;
+    std::vector<std::string> joined;           // The bodies that it holds together. They act on each other through it only
+    std::vector<kernel::WeldSection> sections; // Empty when only its force is wanted
+};
+
 /// Everything a run needs, copied out of the document, so that it can go on in another thread.
 struct RunRequest {
     Study study;
@@ -28,6 +36,7 @@ struct RunRequest {
     std::map<std::string, int> faceIndices;  // By FaceKey, in the body that the face belongs to
     std::vector<kernel::Shape> others;       // The shapes of Study::others
     std::vector<std::string> names;          // Of the bodies, for messages, in the order of BodiesOf. Empty uses their IDs
+    std::vector<WeldedJoint> welds;          // Of the bodies of the study
     std::vector<FinePlace> finer;            // On top of the sizes of the study
     std::filesystem::path solver;            // Empty looks beside the application and on PATH
     std::function<void(RunStage)> onStage;   // Called from the thread of the run

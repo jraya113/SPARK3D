@@ -12,6 +12,8 @@
 #include "print_warping.hpp"
 #include "recovery.hpp"
 #include "vec.hpp"
+#include "weld_fatigue.hpp"
+#include "weld_strength.hpp"
 #include "work_folder.hpp"
 
 #include <algorithm>
@@ -112,8 +114,17 @@ std::string LeaveOutHoles(RunRequest& request) {
     return found;
 }
 
+using SizeByPlace = std::function<double(const Vec3&)>;
+
+SizeByPlace SmallerOf(SizeByPlace a, SizeByPlace b) {
+    if (!a || !b) {
+        return a ? a : b;
+    }
+    return [a = std::move(a), b = std::move(b)](const Vec3& p) { return std::min(a(p), b(p)); };
+}
+
 /// Divides each body into elements and puts them into one mesh.
-kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, std::vector<MeshPart>& parts) {
+kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, bool isAboutCracks, std::vector<MeshPart>& parts) {
     const auto bodies = BodiesOf(request.study);
     meshing::VolumeMesh all;
     for (std::size_t part = 0; part < bodies.size(); ++part) {
@@ -121,6 +132,9 @@ kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, std::ve
         const auto& name = part < request.names.size() ? request.names[part] : bodies[part];
         meshing::VolumeMeshOptions options;
         options.size = request.study.elementSize > 0.0 ? request.study.elementSize : AutomaticElementSize(shape);
+        if (const double most = WeldElementSize(shape, bodies[part], request.welds); most > 0.0) {
+            options.size = std::min(options.size, most);
+        }
         if (request.study.kind == StudyKind::Impact) {
             // The smallest element sets the step in time for all of them, so small rounds get few.
             options.minSize = 0.4 * options.size;
@@ -142,6 +156,9 @@ kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, std::ve
             options.minSize = std::min(options.minSize > 0.0 ? options.minSize : 0.1 * options.size, 0.5 * place.size);
         }
         options.sizeAt = SizeAroundSpots(request);
+        if (isAboutCracks) {
+            options.sizeAt = SmallerOf(std::move(options.sizeAt), SizeAtWelds(request.welds, options.size));
+        }
         auto mesh = meshing::GmshMesher::MeshSolid(shape, options);
         if (!mesh) {
             mesh.error = bodies.size() > 1 ? name + ": " + mesh.error : mesh.error;
@@ -246,11 +263,13 @@ void FindContactForces(StudyResult& result, const Deck& deck, const std::vector<
     }
 }
 
-/// Finds what the parts and the supports do to each other, from the forces that are left at the nodes.
-void AddForces(StudyResult& result, const Deck& deck) {
+/// Finds what the parts and the supports do to each other, from the forces that are left at the nodes. Returns what
+/// passes from node to surface in glued contacts.
+std::vector<GlueForce> AddForces(StudyResult& result, const Deck& deck) {
+    std::vector<GlueForce> glue;
     const auto& step = result.steps.front();
     if (step.force.size() != deck.nodeLoads.size()) {
-        return;
+        return glue;
     }
     for (const auto& pair : deck.pairs) {
         result.contacts.push_back({{result.parts[pair.follower].bodyId, result.parts[pair.leader].bodyId}, pair.kind, {}});
@@ -265,6 +284,7 @@ void AddForces(StudyResult& result, const Deck& deck) {
         own = Minus(own, Times(tie.direction, force));
         auto& sum = result.contacts[tie.pair].force;
         sum = Plus(sum, Times(tie.direction, force));
+        glue.push_back({deck.pairs[tie.pair].follower, deck.pairs[tie.pair].leader, result.mesh.nodes[static_cast<std::size_t>(tie.node)], Times(tie.direction, force)});
         for (const auto& term : tie.terms) {
             auto& other = left[static_cast<std::size_t>(term.node)];
             (term.axis == 0 ? other.x : term.axis == 1 ? other.y : other.z) += force * term.factor;
@@ -283,6 +303,7 @@ void AddForces(StudyResult& result, const Deck& deck) {
         }
         result.reactions.push_back(r);
     }
+    return glue;
 }
 
 template <typename Lookup>
@@ -421,6 +442,7 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
         return Out::Failure("CalculiX, which does the calculation, is not installed");
     }
 
+    PartOnlyAtWelds(request.study, request.welds);
     if (BodiesOf(request.study).size() != request.others.size() + 1) {
         return Out::Failure("One of the bodies of the study no longer exists");
     }
@@ -432,7 +454,7 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
         }
     }
     std::vector<MeshPart> parts;
-    auto mesh = MeshParts(request, parts);
+    auto mesh = MeshParts(request, given.study.kind == StudyKind::Fatigue, parts);
     const auto lookup = [&request, &parts](std::string_view key) {
         const auto it = request.faceIndices.find(std::string(key));
         if (it == request.faceIndices.end() || it->second < 0) {
@@ -547,7 +569,8 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
         result.mesh = std::move(deck.value.printed->mesh);
     }
     if (request.study.kind == StudyKind::Stress || request.study.kind == StudyKind::HeatStress) {
-        AddForces(result, deck.value);
+        const auto glue = AddForces(result, deck.value);
+        result.welds = CheckWelds(result, request.welds, glue);
         result.appliedForce = deck.value.totalForce;
         AddContactAnswers(result, deck.value);
         AddBoltForces(result, deck.value);
@@ -558,6 +581,7 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
             return Out::Failure(fatigue.error);
         }
         result.fatigue = std::move(fatigue.value);
+        AddWeldLives(result, request.welds);
     }
     result.massKg = deck.value.massKg;
     result.spots = TemperaturesOfSpots(result, request.study, lookup);

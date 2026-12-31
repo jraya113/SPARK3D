@@ -133,6 +133,7 @@ kernel::Result<WeldFacts> WorkOut(const ICommandSession& session, const FeatureN
     facts.isClosed = bead.isClosed;
     facts.standsOver = bead.standsOver;
     facts.middle = bead.middle;
+    facts.sections = bead.sections;
     facts.thickness = made.value.thickness;
     facts.wasPrepared = made.value.wasPrepared;
     facts.volume = Volume(shape);
@@ -253,6 +254,28 @@ kernel::Result<WeldFacts> DescribeWeld(const ICommandSession& session, const Fea
     }
     static KnownWelds known;
     return known.Of(session, weld);
+}
+
+std::vector<std::string> JoinedBodies(const FeatureNode& weld) {
+    std::vector<std::string> out{weld.targetBodyId};
+    if (!weld.toolBodyId.empty() && weld.toolBodyId != weld.targetBodyId) {
+        out.push_back(weld.toolBodyId);
+    }
+    return out;
+}
+
+std::vector<std::string> WeldsBetween(const ICommandSession& session, const std::vector<std::string>& bodyIds) {
+    std::vector<std::string> out;
+    for (const auto& f : session.ListFeatures()) {
+        if (f.type != FeatureType::Weld || !session.GetBodyShape(f.outputBodyId)) {
+            continue;
+        }
+        const auto joined = JoinedBodies(f);
+        if (std::ranges::all_of(joined, [&](const auto& id) { return std::ranges::find(bodyIds, id) != bodyIds.end(); })) {
+            out.push_back(f.outputBodyId);
+        }
+    }
+    return out;
 }
 
 int LeaveOutMeetingWelds(assembly::ClearanceReport& report, const ICommandSession& session) {

@@ -1282,6 +1282,8 @@ if(TARGET spark3d::simulation_run)
         impact_tests.cpp
         optimize_shape_tests.cpp
         simulation_tests.cpp
+        weld_strength_tests.cpp
+        weld_test_shapes.hpp
     )
     target_include_directories(spark3d_simulation_tests PRIVATE ${CMAKE_SOURCE_DIR}/core/simulation/src) # For the air solver alone
     target_link_libraries(spark3d_simulation_tests

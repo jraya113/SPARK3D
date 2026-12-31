@@ -96,7 +96,7 @@ Result<WeldBead> Plug(const WeldFaces& first, const WeldFaces& second, double de
         }
         solids.push_back(UnwrapShape(solid.value));
         out.middle = MiddleOf(ring);
-        Measure(ring, out);
+        Measure(ring, {}, 0.0, out);
     }
     out.isClosed = true;
     out.shape = Collected(solids);
@@ -152,7 +152,7 @@ Result<WeldBead> Cap(const WeldFaces& first, const WeldFaces& second, const CapB
             if (out.length == 0.0) {
                 out.middle = MiddleOf(piece);
             }
-            Measure(piece, out);
+            Measure(piece, {}, 0.0, out);
         }
     }
     out.shape = Collected(solids);

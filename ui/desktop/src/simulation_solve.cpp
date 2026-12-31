@@ -1,5 +1,6 @@
 // Solving a study: what it needs, the window that shows the progress, and what is said about the results.
 #include "simulation.hpp"
+#include "study_welds.hpp"
 
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/simulation/run_study.hpp"
@@ -60,6 +61,7 @@ kernel::Result<simulation::RunRequest> Simulation::Prepare(const Study& study) c
             request.faceIndices[simulation::FaceKey(study, id, face.id)] = face.currentIndex;
         }
     }
+    request.welds = WeldsOfStudy(workspace_.session_, study);
     // IDs of faces that a later feature split still lead to one of the parts.
     const auto resolve = [&](const std::vector<std::string>& ids) {
         for (const auto& id : ids) {
@@ -225,6 +227,15 @@ void Simulation::OnSolve() {
     workspace_.ClearError();
     Keep(study->id, std::move(solved.value));
     Tell(*study, results_[study->id].result);
+}
+
+void Simulation::OnWeldStrength() {
+    const auto* solved = CurrentResult();
+    if (!solved || solved->result.welds.empty()) {
+        workspace_.Refuse(tr("Press Simulate in a stress study with welds first."));
+        return;
+    }
+    ShowWeldStrength(workspace_, solved->result, workspace_.Unit());
 }
 
 void Simulation::Tell(const Study& study, const simulation::StudyResult& solved) {

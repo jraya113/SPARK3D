@@ -379,13 +379,37 @@ TopoDS_Shape OutsideOf(TopoDS_Shape solid, const std::vector<TopoDS_Shape>& part
 Vec3 MiddleOf(const Chain& piece) {
     const Seam& seam = piece.seams[piece.seams.size() / 2];
     const gp_Pnt middle = seam.curve->Value(0.5 * (seam.from + seam.to));
-    return {middle.X(), middle.Y(), middle.Z()};
+    return ToVec3(middle);
 }
 
-void Measure(const Chain& piece, WeldBead& out) {
-    out.length += piece.Length();
-    for (const auto& seam : piece.seams) {
+void Measure(const Chain& piece, const SectionAt& sectionAt, double step, WeldBead& out) {
+    constexpr double kMostSections = 400.0; // On a seam
+    const auto& seams = piece.seams;
+    int run = out.sections.empty() ? 0 : out.sections.back().run + 1;
+    bool isRing = piece.isClosed;
+    for (std::size_t i = 0; i < seams.size(); ++i) {
+        isRing = isRing && GoesOn(seams[i], seams[(i + 1) % seams.size()]);
+    }
+    for (std::size_t i = 0; i < seams.size(); ++i) {
+        const Seam& seam = seams[i];
+        const double length = seam.Length();
+        out.length += length;
         out.gap = std::max(out.gap, seam.gap);
+        if (!sectionAt) {
+            continue;
+        }
+        run += i > 0 && !GoesOn(seams[i - 1], seam) ? 1 : 0;
+        const int count = static_cast<int>(std::ceil(std::clamp(length / step, 1.0, kMostSections)));
+        for (int k = 0; k < count; ++k) {
+            const double parameter = seam.At((k + 0.5) / count * length);
+            if (auto section = sectionAt(seam, parameter)) {
+                section->along = ToVec3(seam.WayAt(parameter));
+                section->length = length / count;
+                section->run = run;
+                section->isRing = isRing;
+                out.sections.push_back(*section);
+            }
+        }
     }
 }
 

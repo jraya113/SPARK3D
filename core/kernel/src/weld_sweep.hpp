@@ -37,8 +37,11 @@ using OutlineAt = std::function<std::optional<Outline>(const Seam& seam, double 
 /// What of a weld lies outside the parts. Unless `always`, only when it reaches into them. Keeps the largest piece.
 [[nodiscard]] TopoDS_Shape OutsideOf(TopoDS_Shape solid, const std::vector<TopoDS_Shape>& parts, bool always);
 [[nodiscard]] Vec3 MiddleOf(const Chain& piece);
-/// Adds the length and the gap of a piece.
-void Measure(const Chain& piece, WeldBead& out);
+/// The cut across a weld at a place on a seam, without its place in the weld. Nothing when there is none.
+using SectionAt = std::function<std::optional<WeldSection>(const Seam& seam, double parameter)>;
+/// Adds the length, the gap and the sections of a piece. `step` is the distance between the sections, about.
+/// Without `sectionAt`, there are none.
+void Measure(const Chain& piece, const SectionAt& sectionAt, double step, WeldBead& out);
 /// What is wrong with the pieces of a weld, or null.
 [[nodiscard]] const char* SpansProblem(const WeldSpans& spans);
 

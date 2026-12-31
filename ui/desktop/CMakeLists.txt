@@ -851,6 +851,8 @@ if(TARGET spark3d::simulation_run)
     target_sources(spark3d_ui_desktop PRIVATE
         src/fatigue_fields.cpp
         src/fatigue_fields.hpp
+        src/study_welds.cpp
+        src/study_welds.hpp
         src/simulation.cpp
         src/simulation.hpp
         src/simulation_board.cpp

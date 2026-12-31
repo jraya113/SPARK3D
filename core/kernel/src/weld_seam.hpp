@@ -17,6 +17,12 @@ namespace spark3d::kernel::weld {
 
 inline constexpr double kTouch = 1.0e-4; // Faces that are nearer than this meet, in mm
 
+/// Of a point or a direction.
+template <typename T>
+[[nodiscard]] Vec3 ToVec3(const T& of) {
+    return {of.X(), of.Y(), of.Z()};
+}
+
 /// A part of a curve along which two faces meet. It runs from `from` to `to`, which can be the smaller one.
 struct Seam {
     Handle(Geom_Curve) curve;

@@ -2,6 +2,7 @@
 
 #include "spark3d/assembly/clearance.hpp"
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/kernel/weld_beads.hpp"
 
 #include <optional>
 #include <string>
@@ -24,6 +25,7 @@ struct WeldFacts {
     bool standsOver = false;  // A leg is longer than the face under it
     bool wasPrepared = false; // The parts had a groove already
     kernel::Vec3 middle{};
+    std::vector<kernel::WeldSection> sections{}; // Of fillets and grooves, for their strength
 };
 
 /// Whether filler goes into this weld. Spots and seams melt the parts only.
@@ -34,6 +36,12 @@ struct WeldFacts {
 
 /// For a feature of the document or one that is not in it yet.
 [[nodiscard]] kernel::Result<WeldFacts> DescribeWeld(const ICommandSession& session, const FeatureNode& weld);
+
+/// The bodies that a weld holds together. One when it joins two places of the same body.
+[[nodiscard]] std::vector<std::string> JoinedBodies(const FeatureNode& weld);
+
+/// The bodies that are welds and hold no other bodies than these, in the order of the document.
+[[nodiscard]] std::vector<std::string> WeldsBetween(const ICommandSession& session, const std::vector<std::string>& bodyIds);
 
 /// Takes the pairs of welds out that run into each other, as at the end of two beads that meet in a corner. Returns how
 /// many. Welds that lie on top of each other stay.
