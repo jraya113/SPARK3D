@@ -104,24 +104,78 @@ void FeatureForm::Sweep() {
     });
 }
 
-void FeatureForm::Loft() {
-    panel_.SetSection(ParameterDialog::Section::Input);
-    auto* sections = panel_.AddList(QStringLiteral("sections"), Tr("Sections, in order:"), true);
-    panel_.SetSection(ParameterDialog::Section::Behavior);
-    const auto features = workspace_.session_.ListFeatures();
-    std::vector<std::string> order = start_.referenceFeatureIds;
-    const auto railCount = std::min(order.size(), static_cast<std::size_t>(std::max(0, Whole(param::kRails, 0))));
-    const std::vector<std::string> usedRails(order.end() - static_cast<std::ptrdiff_t>(railCount), order.end());
-    order.resize(order.size() - railCount);
-    std::vector<std::string> used = order;
-    std::vector<std::string> lines; // Open sketches that nothing uses
+/// The questions of a Loft
+class LoftForm final : public QObject {
+public:
+    explicit LoftForm(FeatureForm& form) : QObject(&form.panel_), form_(form) {}
+
+    void Run();
+
+private:
+    void AskSections();
+    void AskRails();
+    void AskEnds();
+    QStringList CheckedRails();
+    /// Whoever starts at a face usually wants to go on smoothly from it.
+    void Follow(const PickField* face, QComboBox* condition);
+    bool IsPlain();
+    void OnInput();
+    void ReadLoft(FeatureNode& f);
+
+    FeatureForm& form_;
+    QListWidget* sections_ = nullptr;
+    std::vector<std::string> order_;
+    std::vector<std::string> usedRails_;
+    std::vector<std::string> used_;
+    std::vector<std::string> lines_; // Open sketches that nothing uses
+    bool onlyOpen_ = false;
+    QListWidget* rails_ = nullptr;
+    PickField* startFace_ = nullptr;
+    PickField* endFace_ = nullptr;
+    QComboBox* center_ = nullptr;
+    QComboBox* ruled_ = nullptr;
+    QComboBox* first_ = nullptr;
+    ValueBox* firstWeight_ = nullptr;
+    QComboBox* last_ = nullptr;
+    ValueBox* lastWeight_ = nullptr;
+    QComboBox* result_ = nullptr;
+};
+
+void LoftForm::Run() {
+    AskSections();
+    // Without closed sketches, the open ones can make a surface.
+    AskRails();
+    AskEnds();
+    Follow(startFace_, first_);
+    Follow(endFace_, last_);
+    form_.OnChange([this] { OnInput(); });
+    form_.OnRead([this](FeatureNode& f) { ReadLoft(f); });
+    form_.panel_.SetSection(ParameterDialog::Section::Behavior);
+    form_.loftPoints_ = std::make_shared<FeatureForm::LoftPoints>(
+        form_, sections_, [this, center = center_]() { return center->currentIndex() <= 0; },
+        [this, result = result_]() { return result->currentIndex() == result->count() - 1; });
+    if (form_.IsNew() && onlyOpen_) {
+        result_->setCurrentIndex(result_->count() - 1);
+    }
+}
+
+void LoftForm::AskSections() {
+    form_.panel_.SetSection(ParameterDialog::Section::Input);
+    sections_ = form_.panel_.AddList(QStringLiteral("sections"), form_.Tr("Sections, in order:"), true);
+    form_.panel_.SetSection(ParameterDialog::Section::Behavior);
+    const auto features = form_.workspace_.session_.ListFeatures();
+    order_ = form_.start_.referenceFeatureIds;
+    const auto railCount = std::min(order_.size(), static_cast<std::size_t>(std::max(0, form_.Whole(param::kRails, 0))));
+    usedRails_ = std::vector<std::string>(order_.end() - static_cast<std::ptrdiff_t>(railCount), order_.end());
+    order_.resize(order_.size() - railCount);
+    used_ = order_;
     for (const auto& f : features) {
-        const bool inSpace = f.type == FeatureType::Sketch3D && !f.curves.IsNull();
-        if ((!inSpace && (f.type != FeatureType::Sketch || !f.sketch)) || !document::IsActive(f) ||
-            std::find(order.begin(), order.end(), f.id) != order.end()) {
+        const bool inSpace = f.type == FeatureForm::FeatureType::Sketch3D && !f.curves.IsNull();
+        if ((!inSpace && (f.type != FeatureForm::FeatureType::Sketch || !f.sketch)) || !document::IsActive(f) ||
+            std::find(order_.begin(), order_.end(), f.id) != order_.end()) {
             continue;
         }
-        order.push_back(f.id);
+        order_.push_back(f.id);
         if (inSpace) {
             continue; // It may be a rail, so the user says what it is for.
         }
@@ -130,30 +184,34 @@ void FeatureForm::Loft() {
             return user.referenceFeatureId == f.id ||
                    std::find(user.referenceFeatureIds.begin(), user.referenceFeatureIds.end(), f.id) != user.referenceFeatureIds.end();
         });
-        if (IsNew() && !isTaken && (isPoint || document::IsClosedProfile(*f.sketch))) {
-            used.push_back(f.id);
-        } else if (IsNew() && !isTaken && !document::ProfileOf(*f.sketch).empty()) {
-            lines.push_back(f.id);
+        if (form_.IsNew() && !isTaken && (isPoint || document::IsClosedProfile(*f.sketch))) {
+            used_.push_back(f.id);
+        } else if (form_.IsNew() && !isTaken && !document::ProfileOf(*f.sketch).empty()) {
+            lines_.push_back(f.id);
         }
     }
-    // Without closed sketches, the open ones can make a surface.
-    const bool onlyOpen = used.empty() && lines.size() > 1;
-    if (onlyOpen) {
-        used = lines;
+}
+
+void LoftForm::AskRails() {
+    onlyOpen_ = used_.empty() && lines_.size() > 1;
+    if (onlyOpen_) {
+        used_ = lines_;
     }
-    panel_.SetSection(ParameterDialog::Section::Input);
-    auto* rails = panel_.AddList(QStringLiteral("rails"), Tr("Guide rails:"), false);
-    rails->setToolTip(Tr("Lines from the first section to the last one that the sides follow. Each must touch every section"));
+    form_.panel_.SetSection(ParameterDialog::Section::Input);
+    rails_ = form_.panel_.AddList(QStringLiteral("rails"), form_.Tr("Guide rails:"), false);
+    rails_->setToolTip(form_.Tr("Lines from the first section to the last one that the sides follow. Each must touch every section"));
     // A bridge between two bodies begins and ends at their faces.
-    auto* startFace = Pick("startFace", Tr("Begin at a face:"), Tr("Select a flat face, or leave this empty"), {Kind::Face}, false, true);
-    auto* endFace = Pick("endFace", Tr("End at a face:"), Tr("Select a flat face, or leave this empty"), {Kind::Face}, false, true);
-    if (!start_.toolFaceId.empty()) {
-        Fill(startFace, Kind::Face, start_.toolBodyId, {start_.toolFaceId});
+    startFace_ = form_.Pick("startFace", form_.Tr("Begin at a face:"), form_.Tr("Select a flat face, or leave this empty"),
+                            {FeatureForm::Kind::Face}, false, true);
+    endFace_ = form_.Pick("endFace", form_.Tr("End at a face:"), form_.Tr("Select a flat face, or leave this empty"),
+                          {FeatureForm::Kind::Face}, false, true);
+    if (!form_.start_.toolFaceId.empty()) {
+        form_.Fill(startFace_, FeatureForm::Kind::Face, form_.start_.toolBodyId, {form_.start_.toolFaceId});
     }
-    if (!start_.targetFaceId.empty() && !start_.toolBodyIds.empty()) {
-        Fill(endFace, Kind::Face, start_.toolBodyIds.front(), {start_.targetFaceId});
+    if (!form_.start_.targetFaceId.empty() && !form_.start_.toolBodyIds.empty()) {
+        form_.Fill(endFace_, FeatureForm::Kind::Face, form_.start_.toolBodyIds.front(), {form_.start_.targetFaceId});
     }
-    OnRead([startFace, endFace](FeatureNode& f) {
+    form_.OnRead([this, startFace = startFace_, endFace = endFace_](FeatureNode& f) {
         f.toolBodyId = startFace->BodyId();
         f.toolFaceId = startFace->FirstId();
         f.toolBodyIds.clear();
@@ -162,35 +220,29 @@ void FeatureForm::Loft() {
         }
         f.targetFaceId = endFace->FirstId();
     });
-    panel_.SetSection(ParameterDialog::Section::Behavior);
-    for (const auto& id : order) {
-        const auto f = workspace_.session_.GetFeature(id);
+    form_.panel_.SetSection(ParameterDialog::Section::Behavior);
+    for (const auto& id : order_) {
+        const auto f = form_.workspace_.session_.GetFeature(id);
         if (!f) {
             continue;
         }
         const bool isLine = f->sketch && !document::ProfileOf(*f->sketch).empty() && !document::IsClosedProfile(*f->sketch);
-        if (isLine || f->type == FeatureType::Sketch3D) {
+        if (isLine || f->type == FeatureForm::FeatureType::Sketch3D) {
             auto* rail = new QListWidgetItem(QString::fromStdString(f->name.empty() ? f->id : f->name));
             rail->setData(Qt::UserRole, QString::fromStdString(id));
-            rail->setCheckState(std::find(usedRails.begin(), usedRails.end(), id) != usedRails.end() ? Qt::Checked : Qt::Unchecked);
-            rails->addItem(rail);
+            rail->setCheckState(std::find(usedRails_.begin(), usedRails_.end(), id) != usedRails_.end() ? Qt::Checked : Qt::Unchecked);
+            rails_->addItem(rail);
         }
         auto* item = new QListWidgetItem(QString::fromStdString(f->name.empty() ? f->id : f->name));
         item->setData(Qt::UserRole, QString::fromStdString(id));
         item->setFlags((item->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsDropEnabled);
-        item->setCheckState(std::find(used.begin(), used.end(), id) != used.end() ? Qt::Checked : Qt::Unchecked);
-        sections->addItem(item);
+        item->setCheckState(std::find(used_.begin(), used_.end(), id) != used_.end() ? Qt::Checked : Qt::Unchecked);
+        sections_->addItem(item);
     }
-    const auto checkedRails = [rails]() {
-        QStringList ids;
-        for (int i = 0; i < rails->count(); ++i) {
-            if (rails->item(i)->checkState() == Qt::Checked) {
-                ids.push_back(rails->item(i)->data(Qt::UserRole).toString());
-            }
-        }
-        return ids;
-    };
-    OnRead([sections](FeatureNode& f) {
+}
+
+void LoftForm::AskEnds() {
+    form_.OnRead([this, sections = sections_](FeatureNode& f) {
         f.referenceFeatureIds.clear();
         for (int i = 0; i < sections->count(); ++i) {
             if (sections->item(i)->checkState() == Qt::Checked) {
@@ -198,83 +250,92 @@ void FeatureForm::Loft() {
             }
         }
     });
-    auto* center = panel_.AddChoice(QStringLiteral("centerline"), Tr("Centerline:"), {Tr("None")});
-    workspace_.AddReferences(center, FeatureType::Sketch);
-    workspace_.AddReferences(center, FeatureType::Sketch3D);
-    if (!start_.referenceFeatureId.empty()) {
-        center->setCurrentIndex(center->findData(QString::fromStdString(start_.referenceFeatureId)));
+    center_ = form_.panel_.AddChoice(QStringLiteral("centerline"), form_.Tr("Centerline:"), {form_.Tr("None")});
+    form_.workspace_.AddReferences(center_, FeatureForm::FeatureType::Sketch);
+    form_.workspace_.AddReferences(center_, FeatureForm::FeatureType::Sketch3D);
+    if (!form_.start_.referenceFeatureId.empty()) {
+        center_->setCurrentIndex(center_->findData(QString::fromStdString(form_.start_.referenceFeatureId)));
     }
-    OnRead([center](FeatureNode& f) { f.referenceFeatureId = center->currentData().toString().toStdString(); });
-    auto* ruled = Choice(param::kRuled, "ruled", Tr("Sides:"), {Tr("Smooth"), Tr("Straight between sections")}, 0);
+    form_.OnRead([this, center = center_](FeatureNode& f) { f.referenceFeatureId = center->currentData().toString().toStdString(); });
+    ruled_ = form_.Choice(param::kRuled, "ruled", form_.Tr("Sides:"), {form_.Tr("Smooth"), form_.Tr("Straight between sections")}, 0);
     const auto end = [this](const char* param, const char* condition, const char* weight, const QString& label) {
-        auto* choice = panel_.AddChoice(QString::fromLatin1(condition), label, {Tr("Free"), Tr("At a right angle")});
-        choice->setToolTip(Tr("At a face, the sides go on smoothly from the faces around it. At a section that is a point, a right angle makes a rounded tip"));
-        choice->setCurrentIndex(Value(param, 0.0) > 0.0 ? 1 : 0);
-        return std::pair(choice, Number(param, weight, Tr("Strength:"), Unit::Ratio, 1.0, 0.01, 10.0));
+        auto* choice = form_.panel_.AddChoice(QString::fromLatin1(condition), label, {form_.Tr("Free"), form_.Tr("At a right angle")});
+        choice->setToolTip(form_.Tr(
+            "At a face, the sides go on smoothly from the faces around it. At a section that is a point, a right angle makes a rounded tip"));
+        choice->setCurrentIndex(form_.Value(param, 0.0) > 0.0 ? 1 : 0);
+        return std::pair(choice, form_.Number(param, weight, form_.Tr("Strength:"), FeatureForm::Unit::Ratio, 1.0, 0.01, 10.0));
     };
-    const auto start = end(param::kStartWeight, "startCondition", "startWeight", Tr("First section:"));
-    const auto finish = end(param::kEndWeight, "endCondition", "endWeight", Tr("Last section:"));
+    const auto start = end(param::kStartWeight, "startCondition", "startWeight", form_.Tr("First section:"));
+    const auto finish = end(param::kEndWeight, "endCondition", "endWeight", form_.Tr("Last section:"));
     // Clang cannot capture the names of a structured binding.
-    auto* first = start.first;
-    auto* firstWeight = start.second;
-    auto* last = finish.first;
-    auto* lastWeight = finish.second;
-    auto* result = ResultInputs(center, nullptr, true);
-    // Whoever starts at a face usually wants to go on smoothly from it.
-    const auto follow = [this](const PickField* face, QComboBox* condition) {
-        OnChange([this, face, condition, was = !face->items.empty()]() mutable {
-            if (!face->items.empty() && !was) {
-                condition->setCurrentIndex(1);
-            }
-            condition->setItemText(1, face->items.empty() ? Tr("At a right angle") : Tr("Smooth from the face"));
-            was = !face->items.empty();
-        });
-    };
-    follow(startFace, first);
-    follow(endFace, last);
-    const auto isPlain = [=]() {
-        return ruled->currentIndex() != 0 || center->currentIndex() > 0 || result->currentIndex() == result->count() - 1;
-    };
-    OnChange([=, this]() {
-        const bool plain = isPlain();
-        panel_.SetShown(rails, !plain && rails->count() > 0);
-        panel_.SetShown(first, !plain);
-        panel_.SetShown(firstWeight, !plain && first->currentIndex() == 1);
-        panel_.SetShown(last, !plain);
-        panel_.SetShown(lastWeight, !plain && last->currentIndex() == 1);
-        const QStringList taken = plain ? QStringList() : checkedRails();
-        for (int i = 0; i < sections->count(); ++i) { // A rail cannot be a section as well.
-            auto* item = sections->item(i);
-            const bool isRail = taken.contains(item->data(Qt::UserRole).toString());
-            item->setFlags(isRail ? item->flags() & ~Qt::ItemIsEnabled : item->flags() | Qt::ItemIsEnabled);
-            if (isRail) {
-                item->setCheckState(Qt::Unchecked);
-            }
+    first_ = start.first;
+    firstWeight_ = start.second;
+    last_ = finish.first;
+    lastWeight_ = finish.second;
+    result_ = form_.ResultInputs(center_, nullptr, true);
+}
+
+QStringList LoftForm::CheckedRails() {
+    QStringList ids;
+    for (int i = 0; i < rails_->count(); ++i) {
+        if (rails_->item(i)->checkState() == Qt::Checked) {
+            ids.push_back(rails_->item(i)->data(Qt::UserRole).toString());
         }
-    });
-    OnRead([=](FeatureNode& f) {
-        const QStringList taken = isPlain() ? QStringList() : checkedRails();
-        for (const auto& id : taken) {
-            f.referenceFeatureIds.push_back(id.toStdString());
-        }
-        f.parameters[param::kRails] = static_cast<double>(taken.size());
-        if (taken.empty()) {
-            Drop(f, {param::kRails});
-        }
-        if (isPlain() || first->currentIndex() == 0) {
-            Drop(f, {param::kStartWeight});
-        }
-        if (isPlain() || last->currentIndex() == 0) {
-            Drop(f, {param::kEndWeight});
-        }
-    });
-    panel_.SetSection(ParameterDialog::Section::Behavior);
-    loftPoints_ = std::make_shared<LoftPoints>(
-        *this, sections, [center]() { return center->currentIndex() <= 0; },
-        [result]() { return result->currentIndex() == result->count() - 1; });
-    if (IsNew() && onlyOpen) {
-        result->setCurrentIndex(result->count() - 1);
     }
+    return ids;
+}
+
+void LoftForm::Follow(const PickField* face, QComboBox* condition) {
+    form_.OnChange([this, face, condition, was = !face->items.empty()]() mutable {
+        if (!face->items.empty() && !was) {
+            condition->setCurrentIndex(1);
+        }
+        condition->setItemText(1, face->items.empty() ? form_.Tr("At a right angle") : form_.Tr("Smooth from the face"));
+        was = !face->items.empty();
+    });
+}
+
+bool LoftForm::IsPlain() {
+    return ruled_->currentIndex() != 0 || center_->currentIndex() > 0 || result_->currentIndex() == result_->count() - 1;
+}
+
+void LoftForm::OnInput() {
+    const bool plain = IsPlain();
+    form_.panel_.SetShown(rails_, !plain && rails_->count() > 0);
+    form_.panel_.SetShown(first_, !plain);
+    form_.panel_.SetShown(firstWeight_, !plain && first_->currentIndex() == 1);
+    form_.panel_.SetShown(last_, !plain);
+    form_.panel_.SetShown(lastWeight_, !plain && last_->currentIndex() == 1);
+    const QStringList taken = plain ? QStringList() : CheckedRails();
+    for (int i = 0; i < sections_->count(); ++i) { // A rail cannot be a section as well.
+        auto* item = sections_->item(i);
+        const bool isRail = taken.contains(item->data(Qt::UserRole).toString());
+        item->setFlags(isRail ? item->flags() & ~Qt::ItemIsEnabled : item->flags() | Qt::ItemIsEnabled);
+        if (isRail) {
+            item->setCheckState(Qt::Unchecked);
+        }
+    }
+}
+
+void LoftForm::ReadLoft(FeatureNode& f) {
+    const QStringList taken = IsPlain() ? QStringList() : CheckedRails();
+    for (const auto& id : taken) {
+        f.referenceFeatureIds.push_back(id.toStdString());
+    }
+    f.parameters[param::kRails] = static_cast<double>(taken.size());
+    if (taken.empty()) {
+        Drop(f, {param::kRails});
+    }
+    if (IsPlain() || first_->currentIndex() == 0) {
+        Drop(f, {param::kStartWeight});
+    }
+    if (IsPlain() || last_->currentIndex() == 0) {
+        Drop(f, {param::kEndWeight});
+    }
+}
+
+void FeatureForm::Loft() {
+    (new LoftForm(*this))->Run();
 }
 
 void FeatureForm::Rib() {

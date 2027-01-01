@@ -100,6 +100,10 @@ public:
 private:
     friend class LoadForm; // The panel of one load of a study
     friend class SimulationRibbon; // Builds the buttons of the Simulate tab
+    friend class BoardHeatPanel; // The panel that makes a study from the heat of a board
+    friend class PrintingPanel; // The panel for how a part is printed
+    friend class MaterialPanel; // The panel for the material of a study
+    friend class SymbolDrawing; // The signs of loads and supports in the 3D view
     using Study = simulation::Study;
 
     void OnNewStudy();

@@ -34,6 +34,7 @@ public:
     void OnRetrieveDimensions();
 
 private:
+    friend class DimensionEditing; // The panel of a dimension of a drawing
     struct SizeInPart {
         double value = 0.0;
         QString formula;

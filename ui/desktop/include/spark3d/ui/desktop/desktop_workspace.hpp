@@ -1300,6 +1300,19 @@ private:
     friend class DrawingInsertion; // Puts the lines of a file into the sketch
     friend class FormStarting; // The questions of a new freeform body
     friend class BaseViewPanel; // The panel of a base view
+    friend class PlyPatternWindow; // The window with the cut patterns of layers
+    friend class LayupForm; // The questions of a composite layup
+    friend class HarnessForm; // The questions of a wire harness
+    friend class LoftForm; // The questions of a Loft
+    friend class DrawingPrinting; // Prints several drawings
+    friend class RulesWindow; // The window for design rules
+    friend class ScanSolidPanel; // The panel that makes a solid from a scan
+    friend class ScriptWindow; // The window for scripts
+    friend class SheetMetalDefaults; // The panel for the rule of sheet metal
+    friend class BoardHeatPanel; // The panel that makes a study from the heat of a board
+    friend class PrintingPanel; // The panel for how a part is printed
+    friend class SymbolDrawing; // The signs of loads and supports in the 3D view
+    friend class DimensionEditing; // The panel of a dimension of a drawing
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

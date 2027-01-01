@@ -60,6 +60,9 @@ private:
     friend class HoleForm; // The questions of a Hole
     friend class FormEditing; // The questions of a change to a freeform body
     friend class FormStarting; // The questions of a new freeform body
+    friend class LayupForm; // The questions of a composite layup
+    friend class HarnessForm; // The questions of a wire harness
+    friend class LoftForm; // The questions of a Loft
     using Kind = viewport::SelectionKind;
     using FeatureType = document::FeatureType;
     enum class Shape { Any, Closed, Open, Lines, Points, Outline }; // Which sketches to offer first

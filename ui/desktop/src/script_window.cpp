@@ -128,174 +128,239 @@ protected:
 
 } // namespace
 
-// A script works on a copy of the document in a thread of its own. When it succeeds, the document
-// takes the copy over as one undo step.
-void DesktopWorkspace::OnShowScripts() {
-    ScriptDialog dialog(this);
-    dialog.setWindowTitle(tr("Scripts"));
-    dialog.setObjectName(QStringLiteral("scriptDialog"));
-    dialog.resize(900, 640);
-    auto* layout = new QVBoxLayout(&dialog);
+/// The window for scripts
+class ScriptWindow {
+public:
+    explicit ScriptWindow(DesktopWorkspace& workspace) : workspace_(workspace) {}
 
-    auto* parts = new QSplitter(Qt::Vertical, &dialog);
-    auto* editor = new CodeEditor(ScriptRunner::Keywords(), ScriptRunner::ModelFunctions(), parts);
-    editor->setObjectName(QStringLiteral("scriptText"));
-    editor->setPlaceholderText(tr("model.box(60, 40, 5);"));
-    editor->setPlainText(Settings().value(kLastScript).toString());
-    auto* output = new QPlainTextEdit(parts);
-    output->setObjectName(QStringLiteral("scriptOutput"));
-    output->setReadOnly(true);
-    output->setMaximumBlockCount(kMostOutputLines);
-    output->setPlaceholderText(tr("What the script prints appears here."));
+    void Run();
+
+private:
+    void BuildEditor();
+    void Say(const QString& text, bool isProblem = false);
+    void BuildButtons();
+    void BuildExamples();
+    void Update();
+    void OnFromPart();
+    void OnOpen();
+    void OnSave();
+    void OnRun();
+
+    DesktopWorkspace& workspace_;
+    ScriptDialog dialog_{&workspace_};
+    QVBoxLayout* layout_ = nullptr;
+    CodeEditor* editor_ = nullptr;
+    QPlainTextEdit* output_ = nullptr;
+    QLabel* message_ = nullptr;
+    QPushButton* createButton_ = nullptr;
+    QPushButton* openButton_ = nullptr;
+    QPushButton* saveButton_ = nullptr;
+    QPushButton* runButton_ = nullptr;
+    QPushButton* stopButton_ = nullptr;
+    QPushButton* close_ = nullptr;
+    QAction* fromPart_ = nullptr;
+    ScriptRunner runner_;
+    QString filter_;
+    std::unique_ptr<document::ICommandSession> copy_;
+    std::unique_ptr<QThread> thread_;
+    ScriptResult result_;
+};
+
+void ScriptWindow::Run() {
+    dialog_.setWindowTitle(DesktopWorkspace::tr("Scripts"));
+    dialog_.setObjectName(QStringLiteral("scriptDialog"));
+    dialog_.resize(900, 640);
+    layout_ = new QVBoxLayout(&dialog_);
+
+    BuildEditor();
+
+    message_ = new QLabel(&dialog_);
+    message_->setObjectName(QStringLiteral("scriptMessage"));
+    message_->setWordWrap(true);
+    layout_->addWidget(message_);
+
+    BuildButtons();
+
+    BuildExamples();
+
+    QObject::connect(editor_, &QPlainTextEdit::textChanged, &dialog_, [this]() { Update(); });
+    QObject::connect(fromPart_, &QAction::triggered, &dialog_, [this] { OnFromPart(); });
+    filter_ = DesktopWorkspace::tr("Scripts (*.js)");
+    QObject::connect(openButton_, &QPushButton::clicked, &dialog_, [this] { OnOpen(); });
+    QObject::connect(saveButton_, &QPushButton::clicked, &dialog_, [this] { OnSave(); });
+
+    QObject::connect(runButton_, &QPushButton::clicked, &dialog_, [this] { OnRun(); });
+    QObject::connect(stopButton_, &QPushButton::clicked, &dialog_, [&]() { runner_.Stop(); });
+    QObject::connect(close_, &QPushButton::clicked, &dialog_, &QDialog::close);
+
+    Update();
+    dialog_.exec();
+    if (thread_) {
+        thread_->wait();
+    }
+    Settings().setValue(kLastScript, editor_->toPlainText());
+}
+
+void ScriptWindow::BuildEditor() {
+    auto* parts = new QSplitter(Qt::Vertical, &dialog_);
+    editor_ = new CodeEditor(ScriptRunner::Keywords(), ScriptRunner::ModelFunctions(), parts);
+    editor_->setObjectName(QStringLiteral("scriptText"));
+    editor_->setPlaceholderText(DesktopWorkspace::tr("model.box(60, 40, 5);"));
+    editor_->setPlainText(Settings().value(kLastScript).toString());
+    output_ = new QPlainTextEdit(parts);
+    output_->setObjectName(QStringLiteral("scriptOutput"));
+    output_->setReadOnly(true);
+    output_->setMaximumBlockCount(kMostOutputLines);
+    output_->setPlaceholderText(DesktopWorkspace::tr("What the script prints appears here."));
     parts->setStretchFactor(0, 4);
     parts->setStretchFactor(1, 1);
-    layout->addWidget(parts, 1);
+    layout_->addWidget(parts, 1);
+}
 
-    auto* message = new QLabel(&dialog);
-    message->setObjectName(QStringLiteral("scriptMessage"));
-    message->setWordWrap(true);
-    layout->addWidget(message);
-    const auto say = [&](const QString& text, bool isProblem = false) {
-        message->setStyleSheet(isProblem ? QStringLiteral("color: %1;").arg(CurrentTheme().error.name()) : QString());
-        message->setText(text);
-    };
+void ScriptWindow::Say(const QString& text, bool isProblem) {
+    message_->setStyleSheet(isProblem ? QStringLiteral("color: %1;").arg(CurrentTheme().error.name()) : QString());
+    message_->setText(text);
+}
 
+void ScriptWindow::BuildButtons() {
     auto* buttons = new QHBoxLayout;
     const auto addButton = [&](const char* name, const QString& text) {
-        auto* button = new QPushButton(text, &dialog);
+        auto* button = new QPushButton(text, &dialog_);
         button->setObjectName(QString::fromLatin1(name));
         button->setAutoDefault(false);
         buttons->addWidget(button);
         return button;
     };
-    auto* create = addButton("newScript", tr("New"));
-    auto* open = addButton("openScript", tr("Open..."));
-    auto* save = addButton("saveScript", tr("Save As..."));
+    createButton_ = addButton("newScript", DesktopWorkspace::tr("New"));
+    openButton_ = addButton("openScript", DesktopWorkspace::tr("Open..."));
+    saveButton_ = addButton("saveScript", DesktopWorkspace::tr("Save As..."));
     buttons->addStretch();
-    auto* run = addButton("runScript", tr("Run"));
-    auto* stop = addButton("stopScript", tr("Stop"));
-    auto* close = addButton("closeScripts", tr("Close"));
-    layout->addLayout(buttons);
+    runButton_ = addButton("runScript", DesktopWorkspace::tr("Run"));
+    stopButton_ = addButton("stopScript", DesktopWorkspace::tr("Stop"));
+    close_ = addButton("closeScripts", DesktopWorkspace::tr("Close"));
+    layout_->addLayout(buttons);
+}
 
-    auto* menu = new QMenu(create);
+void ScriptWindow::BuildExamples() {
+    auto* menu = new QMenu(createButton_);
     const auto addExample = [&](const QString& label, const QString& text) {
         // As an edit, so that undo brings the earlier text back.
-        menu->addAction(label, &dialog, [editor, text]() {
+        menu->addAction(label, &dialog_, [this, editor = editor_, text]() {
             editor->selectAll();
             editor->insertPlainText(text);
             editor->GoToLine(1);
         });
     };
-    addExample(tr("Empty Script"), QString());
-    addExample(tr("Example: Plate with Holes"), QString::fromUtf8(kPlateExample));
-    addExample(tr("Example: Gear"), QString::fromUtf8(kGearExample));
-    addExample(tr("Example: List the Part"), QString::fromUtf8(kListExample));
+    addExample(DesktopWorkspace::tr("Empty Script"), QString());
+    addExample(DesktopWorkspace::tr("Example: Plate with Holes"), QString::fromUtf8(kPlateExample));
+    addExample(DesktopWorkspace::tr("Example: Gear"), QString::fromUtf8(kGearExample));
+    addExample(DesktopWorkspace::tr("Example: List the Part"), QString::fromUtf8(kListExample));
     menu->addSeparator();
-    auto* fromPart = menu->addAction(tr("From This Part"));
-    fromPart->setObjectName(QStringLiteral("scriptFromPart"));
-    create->setMenu(menu);
+    fromPart_ = menu->addAction(DesktopWorkspace::tr("From This Part"));
+    fromPart_->setObjectName(QStringLiteral("scriptFromPart"));
+    createButton_->setMenu(menu);
+}
 
-    ScriptRunner runner;
-    const auto update = [&]() {
-        for (QWidget* part : {static_cast<QWidget*>(create), static_cast<QWidget*>(open), static_cast<QWidget*>(save), static_cast<QWidget*>(close)}) {
-            part->setEnabled(!dialog.running);
-        }
-        editor->setReadOnly(dialog.running);
-        run->setEnabled(!dialog.running && !editor->toPlainText().trimmed().isEmpty());
-        stop->setEnabled(dialog.running);
-    };
-    connect(editor, &QPlainTextEdit::textChanged, &dialog, update);
-    connect(fromPart, &QAction::triggered, &dialog, [&]() {
-        const auto script = services::automation::ModelApi(session_).WriteScript();
-        if (!script) {
-            say(QString::fromStdString(script.error), true);
-            return;
-        }
-        editor->selectAll();
-        editor->insertPlainText(QString::fromStdString(script.value));
-        editor->GoToLine(1);
-    });
-    const QString filter = tr("Scripts (*.js)");
-    connect(open, &QPushButton::clicked, &dialog, [&]() {
-        const QString path = files::OpenFileName(&dialog, tr("Open Script"), {}, filter);
-        if (path.isEmpty()) {
-            return;
-        }
-        picked::File file(path);
-        if (!file.open(QIODevice::ReadOnly) || file.size() > kLargestScript) {
-            say(tr("Cannot open %1").arg(NameWithEnding(path)), true);
-            return;
-        }
-        editor->setPlainText(QString::fromUtf8(file.readAll()));
-        say(NameWithEnding(path));
-    });
-    connect(save, &QPushButton::clicked, &dialog, [&]() {
-        QString path = files::SaveFileName(&dialog, tr("Save Script"), kCoreCanOpenPickedFiles ? QString() : tr("Script") + QStringLiteral(".js"), filter);
-        if (path.isEmpty()) {
-            return;
-        }
-        if (!IsFileAddress(path) && QFileInfo(path).suffix().isEmpty()) {
-            path += QStringLiteral(".js");
-        }
-        const bool saved = WritePickedText(path, editor->toPlainText().toUtf8()).ok;
-        say(saved ? tr("Saved %1").arg(NameWithEnding(path)) : tr("Cannot write %1").arg(NameWithEnding(path)), !saved);
-    });
-
-    std::unique_ptr<document::ICommandSession> copy;
-    std::unique_ptr<QThread> thread;
-    ScriptResult result;
-    connect(run, &QPushButton::clicked, &dialog, [&]() {
-        output->clear();
-        say(tr("The script is running..."));
-        copy = session_.Copy();
-        const auto start = copy->ContentId();
-        dialog.running = true;
-        update();
-        const auto print = [output](const QString& text) {
-            QMetaObject::invokeMethod(output, [output, text]() { output->appendPlainText(text); }, Qt::QueuedConnection);
-        };
-        thread.reset(QThread::create([&runner, &result, &copy, print, script = editor->toPlainText()]() {
-            result = runner.Run(script, *copy, print);
-        }));
-        connect(thread.get(), &QThread::finished, &dialog, [&, start]() {
-            dialog.running = false;
-            update();
-            if (!result.ok) {
-                QString problem = result.line > 0 ? tr("Line %1: %2").arg(result.line).arg(result.error) : result.error;
-                if (!problem.isEmpty() && !QStringLiteral(".!?").contains(problem.back())) {
-                    problem += QLatin1Char('.');
-                }
-                say(result.stopped ? tr("The script was stopped. The part has not changed.") : problem + QLatin1Char(' ') + tr("The part has not changed."),
-                    !result.stopped);
-                if (result.line > 0) {
-                    editor->GoToLine(result.line);
-                }
-                return;
-            }
-            if (copy->ContentId() == start) {
-                say(tr("The script has finished."));
-                return;
-            }
-            const auto taken = session_.Adopt("Script", *copy);
-            if (!taken.ok) {
-                say(QString::fromStdString(taken.error), true);
-                return;
-            }
-            say(tr("The script has finished. Undo takes back all of its changes."));
-            emit DocumentMutated();
-        });
-        thread->setStackSize(kStackSize);
-        thread->start(QThread::NormalPriority);
-    });
-    connect(stop, &QPushButton::clicked, &dialog, [&]() { runner.Stop(); });
-    connect(close, &QPushButton::clicked, &dialog, &QDialog::close);
-
-    update();
-    dialog.exec();
-    if (thread) {
-        thread->wait();
+void ScriptWindow::Update() {
+    for (QWidget* part : {static_cast<QWidget*>(createButton_), static_cast<QWidget*>(openButton_),
+                          static_cast<QWidget*>(saveButton_), static_cast<QWidget*>(close_)}) {
+        part->setEnabled(!dialog_.running);
     }
-    Settings().setValue(kLastScript, editor->toPlainText());
+    editor_->setReadOnly(dialog_.running);
+    runButton_->setEnabled(!dialog_.running && !editor_->toPlainText().trimmed().isEmpty());
+    stopButton_->setEnabled(dialog_.running);
+}
+
+void ScriptWindow::OnFromPart() {
+    const auto script = services::automation::ModelApi(workspace_.session_).WriteScript();
+    if (!script) {
+        Say(QString::fromStdString(script.error), true);
+        return;
+    }
+    editor_->selectAll();
+    editor_->insertPlainText(QString::fromStdString(script.value));
+    editor_->GoToLine(1);
+}
+
+void ScriptWindow::OnOpen() {
+    const QString path = files::OpenFileName(&dialog_, DesktopWorkspace::tr("Open Script"), {}, filter_);
+    if (path.isEmpty()) {
+        return;
+    }
+    picked::File file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > kLargestScript) {
+        Say(DesktopWorkspace::tr("Cannot open %1").arg(NameWithEnding(path)), true);
+        return;
+    }
+    editor_->setPlainText(QString::fromUtf8(file.readAll()));
+    Say(NameWithEnding(path));
+}
+
+void ScriptWindow::OnSave() {
+    QString path = files::SaveFileName(
+        &dialog_, DesktopWorkspace::tr("Save Script"),
+        kCoreCanOpenPickedFiles ? QString() : DesktopWorkspace::tr("Script") + QStringLiteral(".js"), filter_);
+    if (path.isEmpty()) {
+        return;
+    }
+    if (!IsFileAddress(path) && QFileInfo(path).suffix().isEmpty()) {
+        path += QStringLiteral(".js");
+    }
+    const bool saved = WritePickedText(path, editor_->toPlainText().toUtf8()).ok;
+    Say(saved ? DesktopWorkspace::tr("Saved %1").arg(NameWithEnding(path))
+              : DesktopWorkspace::tr("Cannot write %1").arg(NameWithEnding(path)),
+        !saved);
+}
+
+void ScriptWindow::OnRun() {
+    output_->clear();
+    Say(DesktopWorkspace::tr("The script is running..."));
+    copy_ = workspace_.session_.Copy();
+    const auto start = copy_->ContentId();
+    dialog_.running = true;
+    Update();
+    const auto print = [this, output = output_](const QString& text) {
+        QMetaObject::invokeMethod(output, [this, output = output_, text]() { output->appendPlainText(text); }, Qt::QueuedConnection);
+    };
+    thread_.reset(QThread::create([this, print, script = editor_->toPlainText()]() {
+        result_ = runner_.Run(script, *copy_, print);
+    }));
+    QObject::connect(thread_.get(), &QThread::finished, &dialog_, [&, start]() {
+        dialog_.running = false;
+        Update();
+        if (!result_.ok) {
+            QString problem = result_.line > 0 ? DesktopWorkspace::tr("Line %1: %2").arg(result_.line).arg(result_.error) : result_.error;
+            if (!problem.isEmpty() && !QStringLiteral(".!?").contains(problem.back())) {
+                problem += QLatin1Char('.');
+            }
+            Say(result_.stopped ? DesktopWorkspace::tr("The script was stopped. The part has not changed.")
+                                : problem + QLatin1Char(' ') + DesktopWorkspace::tr("The part has not changed."),
+                !result_.stopped);
+            if (result_.line > 0) {
+                editor_->GoToLine(result_.line);
+            }
+            return;
+        }
+        if (copy_->ContentId() == start) {
+            Say(DesktopWorkspace::tr("The script has finished."));
+            return;
+        }
+        const auto taken = workspace_.session_.Adopt("Script", *copy_);
+        if (!taken.ok) {
+            Say(QString::fromStdString(taken.error), true);
+            return;
+        }
+        Say(DesktopWorkspace::tr("The script has finished. Undo takes back all of its changes."));
+        emit workspace_.DocumentMutated();
+    });
+    thread_->setStackSize(kStackSize);
+    thread_->start(QThread::NormalPriority);
+}
+
+// A script works on a copy of the document in a thread of its own. When it succeeds, the document
+// takes the copy over as one undo step.
+void DesktopWorkspace::OnShowScripts() {
+    ScriptWindow(*this).Run();
 }
 
 } // namespace spark3d::ui::desktop

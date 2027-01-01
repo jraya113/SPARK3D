@@ -114,166 +114,225 @@ std::vector<drawing::SheetGraphics> DesktopWorkspace::ComposeSheets() {
     return sheets;
 }
 
-void DesktopWorkspace::OnPrintDrawings() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
+/// Prints several drawings
+class DrawingPrinting {
+public:
+    explicit DrawingPrinting(DesktopWorkspace& workspace) : workspace_(workspace) {}
+
+    void Run();
+
+private:
     enum Target { EachPdf,
                   OnePdf,
                   Printer };
-    ParameterDialog panel(tr("Print Drawings"), this);
-    auto* list = panel.AddList(QStringLiteral("documents"), tr("Drawings of:"), true);
+
+    void Add(const QString& name, const QString& file, int document);
+    void OnFiles();
+    void CollectJobs();
+    void Report(const QString& done);
+    bool WriteEach();
+    bool WriteOne();
+    void Print();
+
+    DesktopWorkspace& workspace_;
+    ParameterDialog panel_{DesktopWorkspace::tr("Print Drawings"), &workspace_};
+    QListWidget* list_ = nullptr;
+    std::vector<std::pair<QString, std::shared_ptr<DesktopWorkspace::OpenDocument>>> open_;
+    QComboBox* target_ = nullptr;
+    std::vector<Job> jobs_;
+    QStringList problems_;
+    std::vector<drawing::SheetGraphics> all_;
+    std::size_t count_ = 0;
+};
+
+void DrawingPrinting::Run() {
+    list_ = panel_.AddList(QStringLiteral("documents"), DesktopWorkspace::tr("Drawings of:"), true);
     // An open document can have changes that its file does not have yet.
-    const auto open = OpenDocuments();
-    const auto add = [list](const QString& name, const QString& file, int document) {
-        const QSignalBlocker quiet(list);
-        auto* item = new QListWidgetItem(name, list);
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(Qt::Checked);
-        item->setData(Qt::UserRole, file);
-        item->setData(Qt::UserRole + 1, document);
-        item->setToolTip(QDir::toNativeSeparators(file));
-    };
-    for (std::size_t i = 0; i < open.size(); ++i) {
-        add(open[i].first, QString(), static_cast<int>(i));
+    open_ = workspace_.OpenDocuments();
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        Add(open_[i].first, QString(), static_cast<int>(i));
     }
-    auto* files = panel.AddButton(QStringLiteral("addFiles"), tr("Add Files..."));
-    connect(files, &QPushButton::clicked, &panel, [&]() {
-        for (const auto& file : files::OpenFileNames(this, tr("Drawings to Print"), QString(), tr("SPARK3D Documents and Drawings (%1)").arg(ModelPatterns() + QLatin1Char(' ') + DrawingPatterns()))) {
-            bool isThere = false;
-            for (int row = 0; row < list->count(); ++row) {
-                isThere = isThere || list->item(row)->data(Qt::UserRole).toString() == file;
-            }
-            if (!isThere) {
-                add(QFileInfo(file).completeBaseName(), file, -1);
-            }
-        }
-        emit panel.ValueChanged();
-    });
-    QStringList targets{tr("A PDF file for each document"), tr("One PDF file with all")};
+    auto* files = panel_.AddButton(QStringLiteral("addFiles"), DesktopWorkspace::tr("Add Files..."));
+    QObject::connect(files, &QPushButton::clicked, &panel_, [this] { OnFiles(); });
+    QStringList targets{DesktopWorkspace::tr("A PDF file for each document"), DesktopWorkspace::tr("One PDF file with all")};
 #ifdef SPARK3D_HAS_PRINTER
-    targets << tr("A printer");
+    targets << DesktopWorkspace::tr("A printer");
 #endif
-    auto* target = panel.AddChoice(QStringLiteral("target"), tr("Print to:"), targets);
-    panel.SetCheck([list]() {
+    target_ = panel_.AddChoice(QStringLiteral("target"), DesktopWorkspace::tr("Print to:"), targets);
+    panel_.SetCheck([this, list = list_]() {
         for (int row = 0; row < list->count(); ++row) {
             if (list->item(row)->checkState() == Qt::Checked) {
                 return QString();
             }
         }
-        return tr("Choose at least one document.");
+        return DesktopWorkspace::tr("Choose at least one document.");
     });
-    if (!panel.Run()) {
+    if (!panel_.Run()) {
         return;
     }
 
-    std::vector<Job> jobs;
-    QStringList problems;
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    for (int row = 0; row < list->count(); ++row) {
-        const auto* item = list->item(row);
+    CollectJobs();
+    QGuiApplication::restoreOverrideCursor();
+    if (jobs_.empty()) {
+        Report({});
+        return;
+    }
+    for (const auto& job : jobs_) {
+        count_ += job.sheets.size();
+        if (target_->currentIndex() != EachPdf) {
+            all_.insert(all_.end(), job.sheets.begin(), job.sheets.end());
+        }
+    }
+
+    if (!WriteEach()) {
+        return;
+    }
+    if (!WriteOne()) {
+        return;
+    }
+#ifdef SPARK3D_HAS_PRINTER
+    Print();
+#endif
+}
+
+void DrawingPrinting::Add(const QString& name, const QString& file, int document) {
+    const QSignalBlocker quiet(list_);
+    auto* item = new QListWidgetItem(name, list_);
+    item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+    item->setCheckState(Qt::Checked);
+    item->setData(Qt::UserRole, file);
+    item->setData(Qt::UserRole + 1, document);
+    item->setToolTip(QDir::toNativeSeparators(file));
+}
+
+void DrawingPrinting::OnFiles() {
+    for (const auto& file : files::OpenFileNames(&workspace_, DesktopWorkspace::tr("Drawings to Print"), QString(),
+                                                 DesktopWorkspace::tr("SPARK3D Documents and Drawings (%1)")
+                                                     .arg(ModelPatterns() + QLatin1Char(' ') + DrawingPatterns()))) {
+        bool isThere = false;
+        for (int row = 0; row < list_->count(); ++row) {
+            isThere = isThere || list_->item(row)->data(Qt::UserRole).toString() == file;
+        }
+        if (!isThere) {
+            Add(QFileInfo(file).completeBaseName(), file, -1);
+        }
+    }
+    emit panel_.ValueChanged();
+}
+
+void DrawingPrinting::CollectJobs() {
+    for (int row = 0; row < list_->count(); ++row) {
+        const auto* item = list_->item(row);
         if (item->checkState() != Qt::Checked) {
             continue;
         }
         Job job{item->text(), {}};
-        const auto compose = [&]() { job.sheets = ComposeSheets(); };
+        const auto compose = [&]() { job.sheets = workspace_.ComposeSheets(); };
         const int document = item->data(Qt::UserRole + 1).toInt();
         QString error;
         if (document >= 0) {
-            WithDocument(*open[static_cast<std::size_t>(document)].second, compose);
+            workspace_.WithDocument(*open_[static_cast<std::size_t>(document)].second, compose);
         } else {
-            error = WithDocumentIn(item->data(Qt::UserRole).toString(), compose);
+            error = workspace_.WithDocumentIn(item->data(Qt::UserRole).toString(), compose);
         }
         const bool isIncomplete = std::any_of(job.sheets.begin(), job.sheets.end(), [](const auto& sheet) { return !sheet.lost.empty() || !sheet.errors.empty(); });
         if (!error.isEmpty()) {
-            problems << tr("%1 was left out: %2").arg(job.name, error);
+            problems_ << DesktopWorkspace::tr("%1 was left out: %2").arg(job.name, error);
         } else if (job.sheets.empty()) {
-            problems << tr("%1 was left out, because it has no drawing to print.").arg(job.name);
+            problems_ << DesktopWorkspace::tr("%1 was left out, because it has no drawing to print.").arg(job.name);
         } else {
             if (isIncomplete) {
-                problems << tr("%1 is incomplete: a view is missing, or a dimension has lost its edge.").arg(job.name);
+                problems_ << DesktopWorkspace::tr("%1 is incomplete: a view is missing, or a dimension has lost its edge.").arg(job.name);
             }
-            jobs.push_back(std::move(job));
+            jobs_.push_back(std::move(job));
         }
     }
-    QGuiApplication::restoreOverrideCursor();
-    const auto report = [&](const QString& done) {
-        if (problems.isEmpty()) {
-            emit StatusMessage(done);
-        } else {
-            Refuse((done.isEmpty() ? QString() : done + QLatin1Char(' ')) + problems.join(QLatin1Char(' ')));
-        }
-    };
-    if (jobs.empty()) {
-        report({});
-        return;
-    }
-    std::vector<drawing::SheetGraphics> all;
-    std::size_t count = 0;
-    for (const auto& job : jobs) {
-        count += job.sheets.size();
-        if (target->currentIndex() != EachPdf) {
-            all.insert(all.end(), job.sheets.begin(), job.sheets.end());
-        }
-    }
+}
 
-    if (target->currentIndex() == EachPdf) {
-        const QString folder = files::ExistingDirectory(this, tr("Folder for the PDF Files"));
+void DrawingPrinting::Report(const QString& done) {
+    if (problems_.isEmpty()) {
+        emit workspace_.StatusMessage(done);
+    } else {
+        workspace_.Refuse((done.isEmpty() ? QString() : done + QLatin1Char(' ')) + problems_.join(QLatin1Char(' ')));
+    }
+}
+
+bool DrawingPrinting::WriteEach() {
+    if (target_->currentIndex() == EachPdf) {
+        const QString folder = files::ExistingDirectory(&workspace_, DesktopWorkspace::tr("Folder for the PDF Files"));
         if (folder.isEmpty()) {
-            return;
+            return false;
         }
-        const auto names = FileNames(jobs);
+        const auto names = FileNames(jobs_);
         QStringList taken;
         for (const auto& name : names) {
             if (QFileInfo::exists(QDir(folder).filePath(name + QStringLiteral(".pdf")))) {
                 taken << name + QStringLiteral(".pdf");
             }
         }
-        if (!taken.isEmpty() && QMessageBox::question(this, tr("Print Drawings"),
-                                                      tr("These files are already in the folder: %1. Replace them?").arg(taken.join(QStringLiteral(", ")))) != QMessageBox::Yes) {
-            return;
+        if (!taken.isEmpty() &&
+            QMessageBox::question(&workspace_, DesktopWorkspace::tr("Print Drawings"),
+                                  DesktopWorkspace::tr("These files are already in the folder: %1. Replace them?")
+                                      .arg(taken.join(QStringLiteral(", ")))) != QMessageBox::Yes) {
+            return false;
         }
         std::size_t written = 0;
-        for (std::size_t i = 0; i < jobs.size(); ++i) {
-            const auto done = WriteSheetsPdf(jobs[i].sheets, QDir(folder).filePath(names[i] + QStringLiteral(".pdf")), jobs[i].name);
+        for (std::size_t i = 0; i < jobs_.size(); ++i) {
+            const auto done = WriteSheetsPdf(jobs_[i].sheets, QDir(folder).filePath(names[i] + QStringLiteral(".pdf")), jobs_[i].name);
             if (done) {
                 ++written;
             } else {
-                problems << tr("%1: %2").arg(jobs[i].name, QString::fromStdString(done.error));
+                problems_ << DesktopWorkspace::tr("%1: %2").arg(jobs_[i].name, QString::fromStdString(done.error));
             }
         }
-        report(tr("Wrote %1 PDF files with %2 sheets.").arg(written).arg(count));
-        return;
+        Report(DesktopWorkspace::tr("Wrote %1 PDF files with %2 sheets.").arg(written).arg(count_));
+        return false;
     }
-    if (target->currentIndex() == OnePdf) {
-        const QString file = files::SaveFileName(this, tr("Print Drawings"), tr("Drawings") + QStringLiteral(".pdf"), tr("PDF Files (*.pdf)"));
+    return true;
+}
+
+bool DrawingPrinting::WriteOne() {
+    if (target_->currentIndex() == OnePdf) {
+        const QString file = files::SaveFileName(&workspace_, DesktopWorkspace::tr("Print Drawings"),
+                                                 DesktopWorkspace::tr("Drawings") + QStringLiteral(".pdf"),
+                                                 DesktopWorkspace::tr("PDF Files (*.pdf)"));
         if (file.isEmpty()) {
-            return;
+            return false;
         }
         const auto written = WritePickedFile(file, [&](const std::filesystem::path& path) {
-            return WriteSheetsPdf(all, QString::fromStdU16String(path.u16string()), QFileInfo(NameWithEnding(file)).completeBaseName());
+            return WriteSheetsPdf(all_, QString::fromStdU16String(path.u16string()), QFileInfo(NameWithEnding(file)).completeBaseName());
         });
         if (!written) {
-            problems.prepend(QString::fromStdString(written.error));
+            problems_.prepend(QString::fromStdString(written.error));
         }
-        report(written ? tr("Wrote %1 sheets of %2 documents.").arg(count).arg(jobs.size()) : QString());
-        return;
+        Report(written ? DesktopWorkspace::tr("Wrote %1 sheets of %2 documents.").arg(count_).arg(jobs_.size()) : QString());
+        return false;
     }
-#ifdef SPARK3D_HAS_PRINTER
+    return true;
+}
+
+void DrawingPrinting::Print() {
     QPrinter printer(QPrinter::HighResolution);
-    printer.setDocName(jobs.size() == 1 ? jobs.front().name : tr("Drawings"));
+    printer.setDocName(jobs_.size() == 1 ? jobs_.front().name : DesktopWorkspace::tr("Drawings"));
     printer.setCreator(QStringLiteral("SPARK3D"));
-    QPrintDialog dialog(&printer, this);
+    QPrintDialog dialog(&printer, &workspace_);
     dialog.setOptions(QAbstractPrintDialog::PrintToFile | QAbstractPrintDialog::PrintShowPageSize);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto printed = PrintSheets(all, printer);
+    const auto printed = PrintSheets(all_, printer);
     QGuiApplication::restoreOverrideCursor();
     if (!printed) {
-        problems.prepend(QString::fromStdString(printed.error) + QLatin1Char('.'));
+        problems_.prepend(QString::fromStdString(printed.error) + QLatin1Char('.'));
     }
-    report(printed ? tr("Sent %1 sheets to the printer.").arg(count) : QString());
-#endif
+    Report(printed ? DesktopWorkspace::tr("Sent %1 sheets to the printer.").arg(count_) : QString());
+}
+
+void DesktopWorkspace::OnPrintDrawings() {
+    ribbon_->setCurrentIndex(drawingTabIndex_);
+    DrawingPrinting(*this).Run();
 }
 
 } // namespace spark3d::ui::desktop

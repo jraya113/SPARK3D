@@ -34,184 +34,248 @@ const QStringList kFunctions{QStringLiteral("include"), QStringLiteral("suppress
 
 } // namespace
 
-// The rules are edited in the window, and go into the document together when the user applies them.
-void DesktopWorkspace::OnShowRules() {
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Rules"));
-    dialog.setObjectName(QStringLiteral("rulesDialog"));
-    dialog.resize(860, 520);
-    auto* layout = new QVBoxLayout(&dialog);
-    auto* hint = new QLabel(tr("Rules run after every change. They can set parameters, switch features on and off, and refuse values."), &dialog);
-    hint->setWordWrap(true);
-    layout->addWidget(hint);
+/// The window for design rules
+class RulesWindow {
+public:
+    explicit RulesWindow(DesktopWorkspace& workspace) : workspace_(workspace) {}
 
-    auto* parts = new QSplitter(&dialog);
-    auto* list = new QListWidget(parts);
-    list->setObjectName(QStringLiteral("ruleList"));
-    auto* editor = new CodeEditor(kKeywords, kFunctions, parts);
-    editor->setObjectName(QStringLiteral("ruleText"));
-    editor->setPlaceholderText(tr("if (width > 100) { holes := 4; } else { holes := 2; }"));
+    void Run();
+
+private:
+    void BuildEditor();
+    void BuildButtons();
+    document::DesignRule* Current();
+    void Update();
+    void ShowCurrent();
+    void Fill(int select);
+    void Say(const QString& text, bool isProblem);
+    void ConnectInputs();
+    void OnAdd();
+    void OnInsertMenuAboutToShow();
+    bool ApplyAll();
+
+    DesktopWorkspace& workspace_;
+    QDialog dialog_{&workspace_};
+    QVBoxLayout* layout_ = nullptr;
+    QListWidget* list_ = nullptr;
+    CodeEditor* editor_ = nullptr;
+    QLabel* message_ = nullptr;
+    QPushButton* addButton__ = nullptr;
+    QPushButton* removeButton_ = nullptr;
+    QPushButton* insertButton_ = nullptr;
+    QMenu* insertMenu_ = nullptr;
+    QPushButton* applyButton_ = nullptr;
+    QPushButton* close_ = nullptr;
+    std::vector<document::DesignRule> rules_;
+    QStringList names_;
+};
+
+void RulesWindow::Run() {
+    dialog_.setWindowTitle(DesktopWorkspace::tr("Rules"));
+    dialog_.setObjectName(QStringLiteral("rulesDialog"));
+    dialog_.resize(860, 520);
+    layout_ = new QVBoxLayout(&dialog_);
+    auto* hint =
+        new QLabel(DesktopWorkspace::tr(
+                       "Rules run after every change. They can set parameters, switch features on and off, and refuse values."),
+                   &dialog_);
+    hint->setWordWrap(true);
+    layout_->addWidget(hint);
+
+    BuildEditor();
+
+    BuildButtons();
+
+    rules_ = workspace_.session_.Rules();
+    for (const auto& p : workspace_.session_.ListGlobalParameters()) {
+        names_ << QString::fromStdString(p.name);
+    }
+    editor_->SetNames(names_);
+
+    ConnectInputs();
+    QObject::connect(addButton__, &QPushButton::clicked, &dialog_, [this] { OnAdd(); });
+    QObject::connect(removeButton_, &QPushButton::clicked, &dialog_, [&]() {
+        if (const int row = list_->currentRow(); Current()) {
+            rules_.erase(rules_.begin() + row);
+            Fill(std::max(0, row - 1));
+        }
+    });
+    QObject::connect(insertMenu_, &QMenu::aboutToShow, &dialog_, [this] { OnInsertMenuAboutToShow(); });
+    QObject::connect(applyButton_, &QPushButton::clicked, &dialog_, [this]() { return ApplyAll(); });
+    QObject::connect(close_, &QPushButton::clicked, &dialog_, &QDialog::close);
+    Fill(0);
+    for (;;) {
+        dialog_.exec();
+        if (rules_ == workspace_.session_.Rules()) {
+            return;
+        }
+        const auto answer = QMessageBox::question(&workspace_, DesktopWorkspace::tr("Rules"), DesktopWorkspace::tr("Use the changed rules?"),
+                                                  QMessageBox::Yes | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Yes);
+        if (answer == QMessageBox::Discard || (answer == QMessageBox::Yes && ApplyAll())) {
+            return;
+        }
+    }
+}
+
+void RulesWindow::BuildEditor() {
+    auto* parts = new QSplitter(&dialog_);
+    list_ = new QListWidget(parts);
+    list_->setObjectName(QStringLiteral("ruleList"));
+    editor_ = new CodeEditor(kKeywords, kFunctions, parts);
+    editor_->setObjectName(QStringLiteral("ruleText"));
+    editor_->setPlaceholderText(DesktopWorkspace::tr("if (width > 100) { holes := 4; } else { holes := 2; }"));
     parts->setStretchFactor(0, 1);
     parts->setStretchFactor(1, 4);
-    layout->addWidget(parts, 1);
+    layout_->addWidget(parts, 1);
 
-    auto* message = new QLabel(&dialog);
-    message->setObjectName(QStringLiteral("ruleMessage"));
-    message->setWordWrap(true);
-    layout->addWidget(message);
+    message_ = new QLabel(&dialog_);
+    message_->setObjectName(QStringLiteral("ruleMessage"));
+    message_->setWordWrap(true);
+    layout_->addWidget(message_);
+}
 
+void RulesWindow::BuildButtons() {
     auto* buttons = new QHBoxLayout;
     const auto addButton = [&](const char* name, const QString& text) {
-        auto* button = new QPushButton(text, &dialog);
+        auto* button = new QPushButton(text, &dialog_);
         button->setObjectName(QString::fromLatin1(name));
         button->setAutoDefault(false);
         buttons->addWidget(button);
         return button;
     };
-    auto* add = addButton("addRule", tr("Add"));
-    auto* remove = addButton("deleteRule", tr("Delete"));
-    auto* insert = addButton("insertInRule", tr("Insert"));
-    auto* insertMenu = new QMenu(insert);
-    insert->setMenu(insertMenu);
+    addButton__ = addButton("addRule", DesktopWorkspace::tr("Add"));
+    removeButton_ = addButton("deleteRule", DesktopWorkspace::tr("Delete"));
+    insertButton_ = addButton("insertInRule", DesktopWorkspace::tr("Insert"));
+    insertMenu_ = new QMenu(insertButton_);
+    insertButton_->setMenu(insertMenu_);
     buttons->addStretch();
-    auto* apply = addButton("applyRules", tr("Apply"));
-    auto* close = addButton("closeRules", tr("Close"));
-    layout->addLayout(buttons);
+    applyButton_ = addButton("applyRules", DesktopWorkspace::tr("Apply"));
+    close_ = addButton("closeRules", DesktopWorkspace::tr("Close"));
+    layout_->addLayout(buttons);
+}
 
-    auto rules = session_.Rules();
-    QStringList names;
-    for (const auto& p : session_.ListGlobalParameters()) {
-        names << QString::fromStdString(p.name);
+document::DesignRule* RulesWindow::Current() {
+    const int row = list_->currentRow();
+    return row >= 0 && row < static_cast<int>(rules_.size()) ? &rules_[static_cast<std::size_t>(row)] : nullptr;
+}
+
+void RulesWindow::Update() {
+    const bool any = Current() != nullptr;
+    for (QWidget* part : {static_cast<QWidget*>(editor_), static_cast<QWidget*>(removeButton_), static_cast<QWidget*>(insertButton_)}) {
+        part->setEnabled(any);
     }
-    editor->SetNames(names);
+    applyButton_->setEnabled(rules_ != workspace_.session_.Rules());
+}
 
-    const auto current = [&]() -> document::DesignRule* {
-        const int row = list->currentRow();
-        return row >= 0 && row < static_cast<int>(rules.size()) ? &rules[static_cast<std::size_t>(row)] : nullptr;
-    };
-    const auto update = [&]() {
-        const bool any = current() != nullptr;
-        for (QWidget* part : {static_cast<QWidget*>(editor), static_cast<QWidget*>(remove), static_cast<QWidget*>(insert)}) {
-            part->setEnabled(any);
-        }
-        apply->setEnabled(rules != session_.Rules());
-    };
-    const auto showCurrent = [&]() {
-        const QSignalBlocker quiet(editor);
-        editor->setPlainText(current() ? QString::fromStdString(current()->text) : QString());
-        update();
-    };
-    const auto fill = [&](int select) {
-        {
-            const QSignalBlocker quiet(list);
-            list->clear();
-            for (const auto& rule : rules) {
-                auto* item = new QListWidgetItem(QString::fromStdString(rule.name), list);
-                item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
-                item->setCheckState(rule.enabled ? Qt::Checked : Qt::Unchecked);
-            }
-            list->setCurrentRow(std::min(select, list->count() - 1));
-        }
-        showCurrent();
-    };
-    const auto say = [&](const QString& text, bool isProblem) {
-        message->setStyleSheet(isProblem ? QStringLiteral("color: %1;").arg(CurrentTheme().error.name()) : QString());
-        message->setText(text);
-    };
+void RulesWindow::ShowCurrent() {
+    const QSignalBlocker quiet(editor_);
+    editor_->setPlainText(Current() ? QString::fromStdString(Current()->text) : QString());
+    Update();
+}
 
-    connect(list, &QListWidget::currentRowChanged, &dialog, [&](int) { showCurrent(); });
-    connect(list, &QListWidget::itemChanged, &dialog, [&](QListWidgetItem* item) {
-        auto& rule = rules.at(static_cast<std::size_t>(list->row(item)));
+void RulesWindow::Fill(int select) {
+    {
+        const QSignalBlocker quiet(list_);
+        list_->clear();
+        for (const auto& rule : rules_) {
+            auto* item = new QListWidgetItem(QString::fromStdString(rule.name), list_);
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
+            item->setCheckState(rule.enabled ? Qt::Checked : Qt::Unchecked);
+        }
+        list_->setCurrentRow(std::min(select, list_->count() - 1));
+    }
+    ShowCurrent();
+}
+
+void RulesWindow::Say(const QString& text, bool isProblem) {
+    message_->setStyleSheet(isProblem ? QStringLiteral("color: %1;").arg(CurrentTheme().error.name()) : QString());
+    message_->setText(text);
+}
+
+void RulesWindow::ConnectInputs() {
+    QObject::connect(list_, &QListWidget::currentRowChanged, &dialog_, [&](int) { ShowCurrent(); });
+    QObject::connect(list_, &QListWidget::itemChanged, &dialog_, [&](QListWidgetItem* item) {
+        auto& rule = rules_.at(static_cast<std::size_t>(list_->row(item)));
         rule.name = item->text().trimmed().toStdString();
         rule.enabled = item->checkState() == Qt::Checked;
-        update();
+        Update();
     });
-    connect(editor, &QPlainTextEdit::textChanged, &dialog, [&]() {
-        if (auto* rule = current()) {
-            rule->text = editor->toPlainText().toStdString();
+    QObject::connect(editor_, &QPlainTextEdit::textChanged, &dialog_, [&]() {
+        if (auto* rule = Current()) {
+            rule->text = editor_->toPlainText().toStdString();
         }
-        update();
+        Update();
     });
-    connect(add, &QPushButton::clicked, &dialog, [&]() {
-        std::string name;
-        for (int number = 1; name.empty(); ++number) {
-            const std::string candidate = tr("Rule%1").arg(number).toStdString();
-            if (std::none_of(rules.begin(), rules.end(), [&](const auto& rule) { return rule.name == candidate; })) {
-                name = candidate;
-            }
-        }
-        rules.push_back({name, {}, true});
-        fill(static_cast<int>(rules.size()) - 1);
-        editor->setFocus();
-    });
-    connect(remove, &QPushButton::clicked, &dialog, [&]() {
-        if (const int row = list->currentRow(); current()) {
-            rules.erase(rules.begin() + row);
-            fill(std::max(0, row - 1));
-        }
-    });
-    connect(insertMenu, &QMenu::aboutToShow, &dialog, [&]() {
-        insertMenu->clear();
-        const auto addText = [&](QMenu* menu, const QString& label, const QString& text) {
-            menu->addAction(label, &dialog, [editor, text]() {
-                editor->insertPlainText(text);
-                editor->setFocus();
-            });
-        };
-        auto* parameters = insertMenu->addMenu(tr("Parameter"));
-        for (const auto& name : names) {
-            addText(parameters, name, name);
-        }
-        parameters->setEnabled(!names.isEmpty());
-        auto* features = insertMenu->addMenu(tr("Switch a Feature"));
-        for (const auto& f : session_.ListFeatures()) {
-            const QString name = QString::fromStdString(f.name.empty() ? f.id : f.name);
-            addText(features, name, QStringLiteral("include('%1', %2);\n").arg(name, names.isEmpty() ? QStringLiteral("true") : names.front() + QStringLiteral(" > 0")));
-        }
-        features->setEnabled(!features->isEmpty());
-        insertMenu->addSeparator();
-        addText(insertMenu, tr("If ... Else"), QStringLiteral("if ( > ) {\n    \n} else {\n    \n}\n"));
-        addText(insertMenu, tr("Refuse a Value"), QStringLiteral("if ( < ) refuse('');\n"));
-        addText(insertMenu, tr("Show a Note"), QStringLiteral("note('');\n"));
-    });
-    const auto applyAll = [&]() {
-        const auto result = session_.SetRules(rules);
-        if (!result.ok) {
-            const QString error = QString::fromStdString(result.error);
-            say(error, true);
-            // "Rule Sizes: line 3: ..." leads to that line.
-            static const QRegularExpression kLine(QStringLiteral("^Rule (.*?): line (\\d+): "));
-            if (const auto match = kLine.match(error); match.hasMatch()) {
-                if (const auto rows = list->findItems(match.captured(1), Qt::MatchExactly); !rows.isEmpty()) {
-                    list->setCurrentItem(rows.front());
-                    editor->GoToLine(match.captured(2).toInt());
-                }
-            }
-            return false;
-        }
-        QStringList notes{tr("The rules are in use.")};
-        for (const auto& note : result.notes) {
-            notes << QString::fromStdString(note);
-        }
-        say(notes.join(QLatin1Char('\n')), false);
-        emit DocumentMutated();
-        update();
-        return true;
-    };
-    connect(apply, &QPushButton::clicked, &dialog, applyAll);
-    connect(close, &QPushButton::clicked, &dialog, &QDialog::close);
-    fill(0);
-    for (;;) {
-        dialog.exec();
-        if (rules == session_.Rules()) {
-            return;
-        }
-        const auto answer = QMessageBox::question(this, tr("Rules"), tr("Use the changed rules?"),
-                                                  QMessageBox::Yes | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Yes);
-        if (answer == QMessageBox::Discard || (answer == QMessageBox::Yes && applyAll())) {
-            return;
+}
+
+void RulesWindow::OnAdd() {
+    std::string name;
+    for (int number = 1; name.empty(); ++number) {
+        const std::string candidate = DesktopWorkspace::tr("Rule%1").arg(number).toStdString();
+        if (std::none_of(rules_.begin(), rules_.end(), [&](const auto& rule) { return rule.name == candidate; })) {
+            name = candidate;
         }
     }
+    rules_.push_back({name, {}, true});
+    Fill(static_cast<int>(rules_.size()) - 1);
+    editor_->setFocus();
+}
+
+void RulesWindow::OnInsertMenuAboutToShow() {
+    insertMenu_->clear();
+    const auto addText = [&](QMenu* menu, const QString& label, const QString& text) {
+        menu->addAction(label, &dialog_, [this, editor = editor_, text]() {
+            editor->insertPlainText(text);
+            editor->setFocus();
+        });
+    };
+    auto* parameters = insertMenu_->addMenu(DesktopWorkspace::tr("Parameter"));
+    for (const auto& name : names_) {
+        addText(parameters, name, name);
+    }
+    parameters->setEnabled(!names_.isEmpty());
+    auto* features = insertMenu_->addMenu(DesktopWorkspace::tr("Switch a Feature"));
+    for (const auto& f : workspace_.session_.ListFeatures()) {
+        const QString name = QString::fromStdString(f.name.empty() ? f.id : f.name);
+        addText(features, name,
+                QStringLiteral("include('%1', %2);\n")
+                    .arg(name, names_.isEmpty() ? QStringLiteral("true") : names_.front() + QStringLiteral(" > 0")));
+    }
+    features->setEnabled(!features->isEmpty());
+    insertMenu_->addSeparator();
+    addText(insertMenu_, DesktopWorkspace::tr("If ... Else"), QStringLiteral("if ( > ) {\n    \n} else {\n    \n}\n"));
+    addText(insertMenu_, DesktopWorkspace::tr("Refuse a Value"), QStringLiteral("if ( < ) refuse('');\n"));
+    addText(insertMenu_, DesktopWorkspace::tr("Show a Note"), QStringLiteral("note('');\n"));
+}
+
+bool RulesWindow::ApplyAll() {
+    const auto result = workspace_.session_.SetRules(rules_);
+    if (!result.ok) {
+        const QString error = QString::fromStdString(result.error);
+        Say(error, true);
+        // "Rule Sizes: line 3: ..." leads to that line.
+        static const QRegularExpression kLine(QStringLiteral("^Rule (.*?): line (\\d+): "));
+        if (const auto match = kLine.match(error); match.hasMatch()) {
+            if (const auto rows = list_->findItems(match.captured(1), Qt::MatchExactly); !rows.isEmpty()) {
+                list_->setCurrentItem(rows.front());
+                editor_->GoToLine(match.captured(2).toInt());
+            }
+        }
+        return false;
+    }
+    QStringList notes{DesktopWorkspace::tr("The rules are in use.")};
+    for (const auto& note : result.notes) {
+        notes << QString::fromStdString(note);
+    }
+    Say(notes.join(QLatin1Char('\n')), false);
+    emit workspace_.DocumentMutated();
+    Update();
+    return true;
+}
+
+// The rules are edited in the window, and go into the document together when the user applies them.
+void DesktopWorkspace::OnShowRules() {
+    RulesWindow(*this).Run();
 }
 
 } // namespace spark3d::ui::desktop

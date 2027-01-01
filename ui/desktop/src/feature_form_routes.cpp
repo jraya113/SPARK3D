@@ -279,179 +279,229 @@ void FeatureForm::Pipe() {
     });
 }
 
-void FeatureForm::Harness() {
-    RouteInputs();
-    auto* count = Number(param::kCount, "count", Tr("Wires:"), Unit::Count, 1.0, 1.0, param::kMostWires);
-    auto* shown = panel_.AddChoice(QStringLiteral("wire"), Tr("Show wire:"), {});
-    for (int i = 1; i <= param::kMostWires; ++i) {
-        shown->addItem(QString::number(i));
-    }
+/// The questions of a wire harness
+class HarnessForm final : public QObject {
+public:
+    explicit HarnessForm(FeatureForm& form) : QObject(&form.panel_), form_(form) {}
+
+    void Run();
+
+private:
     struct Row {
         QComboBox* from;
         QComboBox* to;
         QComboBox* area;
     };
-    QStringList areas;
-    for (const auto& size : generators::WireSizes()) {
-        areas << Tr("%1 mm²").arg(size.area);
+
+    void AskWires();
+    void AskEnds();
+    void PlanPins(const std::shared_ptr<std::shared_ptr<const generators::HarnessPlan>>& plan);
+    int Used();
+    void ReadHarness(FeatureNode& f, const std::vector<Row>& rows, const std::shared_ptr<std::shared_ptr<const generators::HarnessPlan>>& plan);
+    void OnInput();
+
+    FeatureForm& form_;
+    ValueBox* count_ = nullptr;
+    QComboBox* shown_ = nullptr;
+    QStringList areas_;
+    std::vector<Row> rows_;
+    QComboBox* end_ = nullptr;
+    std::vector<QComboBox*> connectors_;
+    ValueBox* pitch_ = nullptr;
+    QPushButton* pins_ = nullptr;
+    QLabel* note_ = nullptr;
+    std::shared_ptr<std::shared_ptr<const generators::HarnessPlan>> plan_;
+};
+
+void HarnessForm::Run() {
+    form_.RouteInputs();
+    count_ = form_.Number(param::kCount, "count", form_.Tr("Wires:"), FeatureForm::Unit::Count, 1.0, 1.0, param::kMostWires);
+    shown_ = form_.panel_.AddChoice(QStringLiteral("wire"), form_.Tr("Show wire:"), {});
+    for (int i = 1; i <= param::kMostWires; ++i) {
+        shown_->addItem(QString::number(i));
     }
-    std::vector<Row> rows;
+    for (const auto& size : generators::WireSizes()) {
+        areas_ << form_.Tr("%1 mm²").arg(size.area);
+    }
+    AskWires();
+    AskEnds();
+    QObject::connect(pins_, &QPushButton::clicked, &form_, [this, plan = plan_] { PlanPins(plan); });
+    form_.OnRead([this, rows = rows_, plan = plan_](FeatureNode& f) { ReadHarness(f, rows, plan); });
+    form_.OnChange([this] { OnInput(); });
+}
+
+void HarnessForm::AskWires() {
     for (int i = 0; i < param::kMostWires; ++i) {
-        Row row{panel_.AddChoice(QString::fromLatin1(param::kWireFrom[i]), Tr("From:"), {}),
-                panel_.AddChoice(QString::fromLatin1(param::kWireTo[i]), Tr("To:"), {}),
-                panel_.AddChoice(QString::fromLatin1(param::kWireArea[i]), Tr("Copper area:"), areas)};
-        const double wanted = Value(param::kWireArea[i], 0.5);
+        Row row{form_.panel_.AddChoice(QString::fromLatin1(param::kWireFrom[i]), form_.Tr("From:"), {}),
+                form_.panel_.AddChoice(QString::fromLatin1(param::kWireTo[i]), form_.Tr("To:"), {}),
+                form_.panel_.AddChoice(QString::fromLatin1(param::kWireArea[i]), form_.Tr("Copper area:"), areas_)};
+        const double wanted = form_.Value(param::kWireArea[i], 0.5);
         const auto& sizes = generators::WireSizes();
         const auto nearest = std::min_element(sizes.begin(), sizes.end(), [&](const auto& a, const auto& b) {
             return std::abs(a.area - wanted) < std::abs(b.area - wanted);
         });
         row.area->setCurrentIndex(static_cast<int>(nearest - sizes.begin()));
-        rows.push_back(row);
+        rows_.push_back(row);
     }
-    Length(param::kThickness, "sleeve", Tr("Thickness of the sleeve:"), 0.5, 0.0, 50.0);
-    Number(param::kFactor, "bendFactor", Tr("Bend radius / diameter:"), Unit::Ratio, 4.0, 1.0, 50.0);
-    Length(param::kSlack, "slack", Tr("Extra length of each wire:"), 0.0, 0.0);
-    auto* end = panel_.AddChoice(QStringLiteral("end"), Tr("Show end:"), {});
-    std::vector<QComboBox*> connectors;
+}
+
+void HarnessForm::AskEnds() {
+    form_.Length(param::kThickness, "sleeve", form_.Tr("Thickness of the sleeve:"), 0.5, 0.0, 50.0);
+    form_.Number(param::kFactor, "bendFactor", form_.Tr("Bend radius / diameter:"), FeatureForm::Unit::Ratio, 4.0, 1.0, 50.0);
+    form_.Length(param::kSlack, "slack", form_.Tr("Extra length of each wire:"), 0.0, 0.0);
+    end_ = form_.panel_.AddChoice(QStringLiteral("end"), form_.Tr("Show end:"), {});
     for (const char* const name : param::kConnector) {
-        connectors.push_back(Choice(name, name, Tr("Connector:"), {Tr("None"), Tr("One row"), Tr("Two rows"), Tr("Round")}, 0));
+        connectors_.push_back(form_.Choice(name, name, form_.Tr("Connector:"),
+                                           {form_.Tr("None"), form_.Tr("One row"), form_.Tr("Two rows"), form_.Tr("Round")}, 0));
     }
-    auto* pitch = Length(param::kPitch, "pitch", Tr("Distance of the contacts:"), 2.54, 0.5, 50.0);
-    OnRead([connectors](FeatureNode& f) {
+    pitch_ = form_.Length(param::kPitch, "pitch", form_.Tr("Distance of the contacts:"), 2.54, 0.5, 50.0);
+    form_.OnRead([this, connectors = connectors_](FeatureNode& f) {
         for (int i = 0; i < param::kMostConnectors; ++i) { // Only the ones that are there go into the file.
             if (connectors[static_cast<std::size_t>(i)]->currentIndex() <= 0) {
                 f.parameters.erase(param::kConnector[i]);
             }
         }
     });
-    auto* pins = panel_.AddButton(QStringLiteral("wiresAndPins"), Tr("Wires and Pins..."));
-    pins->setToolTip(Tr("Gives the connectors names and pins, and says which pins each wire connects. Takes wire lists from spreadsheets"));
-    auto* note = panel_.AddNote(QStringLiteral("facts"));
-    const auto plan = std::make_shared<std::shared_ptr<const generators::HarnessPlan>>(start_.harness);
-    connect(pins, &QPushButton::clicked, this, [this, plan]() {
-        const auto lines = document::RouteLines(Read(), workspace_.session_);
-        if (!lines) {
-            workspace_.Refuse(QString::fromStdString(lines.error) + QLatin1Char('.'));
-            return;
+    pins_ = form_.panel_.AddButton(QStringLiteral("wiresAndPins"), form_.Tr("Wires and Pins..."));
+    pins_->setToolTip(form_.Tr("Gives the connectors names and pins, and says which pins each wire connects. Takes wire lists from spreadsheets"));
+    note_ = form_.panel_.AddNote(QStringLiteral("facts"));
+    plan_ = std::make_shared<std::shared_ptr<const generators::HarnessPlan>>(form_.start_.harness);
+}
+
+void HarnessForm::PlanPins(const std::shared_ptr<std::shared_ptr<const generators::HarnessPlan>>& plan) {
+    const auto lines = document::RouteLines(form_.Read(), form_.workspace_.session_);
+    if (!lines) {
+        form_.workspace_.Refuse(QString::fromStdString(lines.error) + QLatin1Char('.'));
+        return;
+    }
+    auto now = form_.Read();
+    QStringList ends;
+    for (const auto& at : generators::HarnessEnds(lines.value)) {
+        ends << form_.Tr("End %1 (%2)").arg(ends.size() + 1).arg(PlaceText(at, form_.panel_.Unit()));
+    }
+    const auto lengthsOf = [&](const generators::HarnessPlan& wanted) {
+        using Out = kernel::Result<std::vector<double>>;
+        now.harness = std::make_shared<const generators::HarnessPlan>(wanted);
+        const auto harness = generators::DescribeHarness(lines.value, document::HarnessOf(now));
+        return harness ? Out::Success(harness.value.wireLengths) : Out::Failure(harness.error);
+    };
+    HarnessDialog dialog(*plan ? **plan : generators::PlanFor(document::HarnessOf(now), static_cast<int>(ends.size())), ends, lengthsOf,
+                         form_.panel_.Unit(), !*plan, &form_.panel_);
+    if (dialog.exec() == QDialog::Accepted) {
+        *plan = std::make_shared<const generators::HarnessPlan>(dialog.Plan());
+        form_.Changed();
+    }
+}
+
+int HarnessForm::Used() {
+    return std::clamp(static_cast<int>(std::lround(count_->value())), 1, param::kMostWires);
+}
+
+void HarnessForm::ReadHarness(FeatureNode& f, const std::vector<Row>& rows,
+                              const std::shared_ptr<std::shared_ptr<const generators::HarnessPlan>>& plan) {
+    f.harness = *plan;
+    if (*plan) { // It says all of this.
+        f.parameters.erase(param::kCount);
+        f.formulas.erase(param::kCount);
+        for (const char* const name : param::kConnector) {
+            f.parameters.erase(name);
         }
-        auto now = Read();
-        QStringList ends;
+    }
+    for (int i = 0; i < param::kMostWires; ++i) {
+        const auto& row = rows[static_cast<std::size_t>(i)];
+        if (*plan || i >= Used()) { // Keeps wires that are not used out of the file.
+            f.parameters.erase(param::kWireFrom[i]);
+            f.parameters.erase(param::kWireTo[i]);
+            f.parameters.erase(param::kWireArea[i]);
+            continue;
+        }
+        if (row.from->count() > 0) { // Without lines there are no ends to choose from.
+            f.parameters[param::kWireFrom[i]] = row.from->currentIndex();
+            f.parameters[param::kWireTo[i]] = row.to->currentIndex();
+        }
+        const auto area = static_cast<std::size_t>(std::max(0, row.area->currentIndex()));
+        f.parameters[param::kWireArea[i]] = generators::WireSizes()[area].area;
+    }
+}
+
+void HarnessForm::OnInput() {
+    const auto lines = document::RouteLines(form_.Read(), form_.workspace_.session_);
+    QStringList ends;
+    if (lines) {
+        int number = 0;
         for (const auto& at : generators::HarnessEnds(lines.value)) {
-            ends << Tr("End %1 (%2)").arg(ends.size() + 1).arg(PlaceText(at, panel_.Unit()));
+            ends << form_.Tr("End %1 (%2)").arg(++number).arg(PlaceText(at, form_.panel_.Unit()));
         }
-        const auto lengthsOf = [&](const generators::HarnessPlan& wanted) {
-            using Out = kernel::Result<std::vector<double>>;
-            now.harness = std::make_shared<const generators::HarnessPlan>(wanted);
-            const auto harness = generators::DescribeHarness(lines.value, document::HarnessOf(now));
-            return harness ? Out::Success(harness.value.wireLengths) : Out::Failure(harness.error);
-        };
-        HarnessDialog dialog(*plan ? **plan : generators::PlanFor(document::HarnessOf(now), static_cast<int>(ends.size())), ends, lengthsOf,
-                             panel_.Unit(), !*plan, &panel_);
-        if (dialog.exec() == QDialog::Accepted) {
-            *plan = std::make_shared<const generators::HarnessPlan>(dialog.Plan());
-            Changed();
+    }
+    const int places = std::min(static_cast<int>(ends.size()), param::kMostConnectors);
+    if (end_->count() != places) {
+        const int before = std::max(0, end_->currentIndex());
+        const QSignalBlocker quiet(end_);
+        end_->clear();
+        end_->addItems(ends.mid(0, places));
+        end_->setCurrentIndex(std::min(before, places - 1));
+    } else {
+        for (int i = 0; i < places; ++i) {
+            end_->setItemText(i, ends[i]);
         }
-    });
-    const auto used = [count]() { return std::clamp(static_cast<int>(std::lround(count->value())), 1, param::kMostWires); };
-    OnRead([rows, used, plan](FeatureNode& f) {
-        f.harness = *plan;
-        if (*plan) { // It says all of this.
-            f.parameters.erase(param::kCount);
-            f.formulas.erase(param::kCount);
-            for (const char* const name : param::kConnector) {
-                f.parameters.erase(name);
+    }
+    const bool simple = !*plan_;
+    form_.panel_.SetShown(count_, simple);
+    form_.panel_.SetShown(shown_, simple);
+    form_.panel_.SetShown(end_, simple && places > 0);
+    bool any = false;
+    for (int i = 0; i < param::kMostConnectors; ++i) {
+        auto* box = connectors_[static_cast<std::size_t>(i)];
+        form_.panel_.SetShown(box, simple && places > 0 && i == end_->currentIndex());
+        any = any || box->currentIndex() > 0;
+    }
+    if (*plan_) {
+        any = std::ranges::any_of((*plan_)->connectors, [](const auto& c) { return c.kind != generators::ConnectorKind::None; });
+    }
+    form_.panel_.SetShown(pitch_, any);
+    if (shown_->currentIndex() >= Used()) {
+        shown_->setCurrentIndex(Used() - 1);
+    }
+    for (int i = 0; i < param::kMostWires; ++i) {
+        const auto& row = rows_[static_cast<std::size_t>(i)];
+        for (const auto& [box, name, fallback] :
+             {std::tuple{row.from, param::kWireFrom[i], 0}, std::tuple{row.to, param::kWireTo[i], 1}}) {
+            bool same = box->count() == ends.size();
+            for (int k = 0; same && k < box->count(); ++k) {
+                same = box->itemText(k) == ends[k];
             }
-        }
-        for (int i = 0; i < param::kMostWires; ++i) {
-            const auto& row = rows[static_cast<std::size_t>(i)];
-            if (*plan || i >= used()) { // Keeps wires that are not used out of the file.
-                f.parameters.erase(param::kWireFrom[i]);
-                f.parameters.erase(param::kWireTo[i]);
-                f.parameters.erase(param::kWireArea[i]);
-                continue;
+            if (!same) {
+                const int before = box->count() > 0 ? box->currentIndex() : form_.Whole(name, fallback);
+                box->clear();
+                box->addItems(ends);
+                box->setCurrentIndex(std::clamp(before, 0, std::max(0, static_cast<int>(ends.size()) - 1)));
             }
-            if (row.from->count() > 0) { // Without lines there are no ends to choose from.
-                f.parameters[param::kWireFrom[i]] = row.from->currentIndex();
-                f.parameters[param::kWireTo[i]] = row.to->currentIndex();
-            }
-            const auto area = static_cast<std::size_t>(std::max(0, row.area->currentIndex()));
-            f.parameters[param::kWireArea[i]] = generators::WireSizes()[area].area;
+            form_.panel_.SetShown(box, simple && i == shown_->currentIndex());
         }
-    });
-    OnChange([=, this]() {
-        const auto lines = document::RouteLines(Read(), workspace_.session_);
-        QStringList ends;
-        if (lines) {
-            int number = 0;
-            for (const auto& at : generators::HarnessEnds(lines.value)) {
-                ends << Tr("End %1 (%2)").arg(++number).arg(PlaceText(at, panel_.Unit()));
-            }
-        }
-        const int places = std::min(static_cast<int>(ends.size()), param::kMostConnectors);
-        if (end->count() != places) {
-            const int before = std::max(0, end->currentIndex());
-            const QSignalBlocker quiet(end);
-            end->clear();
-            end->addItems(ends.mid(0, places));
-            end->setCurrentIndex(std::min(before, places - 1));
-        } else {
-            for (int i = 0; i < places; ++i) {
-                end->setItemText(i, ends[i]);
-            }
-        }
-        const bool simple = !*plan;
-        panel_.SetShown(count, simple);
-        panel_.SetShown(shown, simple);
-        panel_.SetShown(end, simple && places > 0);
-        bool any = false;
-        for (int i = 0; i < param::kMostConnectors; ++i) {
-            auto* box = connectors[static_cast<std::size_t>(i)];
-            panel_.SetShown(box, simple && places > 0 && i == end->currentIndex());
-            any = any || box->currentIndex() > 0;
-        }
-        if (*plan) {
-            any = std::ranges::any_of((*plan)->connectors, [](const auto& c) { return c.kind != generators::ConnectorKind::None; });
-        }
-        panel_.SetShown(pitch, any);
-        if (shown->currentIndex() >= used()) {
-            shown->setCurrentIndex(used() - 1);
-        }
-        for (int i = 0; i < param::kMostWires; ++i) {
-            const auto& row = rows[static_cast<std::size_t>(i)];
-            for (const auto& [box, name, fallback] :
-                 {std::tuple{row.from, param::kWireFrom[i], 0}, std::tuple{row.to, param::kWireTo[i], 1}}) {
-                bool same = box->count() == ends.size();
-                for (int k = 0; same && k < box->count(); ++k) {
-                    same = box->itemText(k) == ends[k];
-                }
-                if (!same) {
-                    const int before = box->count() > 0 ? box->currentIndex() : Whole(name, fallback);
-                    box->clear();
-                    box->addItems(ends);
-                    box->setCurrentIndex(std::clamp(before, 0, std::max(0, static_cast<int>(ends.size()) - 1)));
-                }
-                panel_.SetShown(box, simple && i == shown->currentIndex());
-            }
-            panel_.SetShown(row.area, simple && i == shown->currentIndex());
-        }
-        const auto harness = lines ? generators::DescribeHarness(lines.value, document::HarnessOf(Read()))
-                                   : kernel::Result<generators::Harness>{};
-        if (harness && *plan) {
-            note->setText(Tr("%1 wires and %2 connectors. The bundle is up to %3 thick.")
-                              .arg((*plan)->wires.size())
-                              .arg((*plan)->connectors.size())
-                              .arg(viewport::LengthText(harness.value.thickest, panel_.Unit(), 1)));
-            return;
-        }
-        const auto wire = static_cast<std::size_t>(std::max(0, shown->currentIndex()));
-        if (!harness || wire >= harness.value.wireLengths.size()) {
-            note->clear(); // The preview says why.
-            return;
-        }
-        note->setText(Tr("Wire %1 is %2 long. The bundle is up to %3 thick.")
-                          .arg(wire + 1)
-                          .arg(viewport::LengthText(harness.value.wireLengths[wire], panel_.Unit(), 1), viewport::LengthText(harness.value.thickest, panel_.Unit(), 1)));
-    });
+        form_.panel_.SetShown(row.area, simple && i == shown_->currentIndex());
+    }
+    const auto harness = lines ? generators::DescribeHarness(lines.value, document::HarnessOf(form_.Read()))
+                               : kernel::Result<generators::Harness>{};
+    if (harness && *plan_) {
+        note_->setText(form_.Tr("%1 wires and %2 connectors. The bundle is up to %3 thick.")
+                           .arg((*plan_)->wires.size())
+                           .arg((*plan_)->connectors.size())
+                           .arg(viewport::LengthText(harness.value.thickest, form_.panel_.Unit(), 1)));
+        return;
+    }
+    const auto wire = static_cast<std::size_t>(std::max(0, shown_->currentIndex()));
+    if (!harness || wire >= harness.value.wireLengths.size()) {
+        note_->clear(); // The preview says why.
+        return;
+    }
+    note_->setText(form_.Tr("Wire %1 is %2 long. The bundle is up to %3 thick.")
+                       .arg(wire + 1)
+                       .arg(viewport::LengthText(harness.value.wireLengths[wire], form_.panel_.Unit(), 1),
+                            viewport::LengthText(harness.value.thickest, form_.panel_.Unit(), 1)));
+}
+
+void FeatureForm::Harness() {
+    (new HarnessForm(*this))->Run();
 }
 
 } // namespace spark3d::ui::desktop
