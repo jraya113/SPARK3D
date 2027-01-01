@@ -25,6 +25,9 @@ AssistantConnection* AssistantTools::Connect(DesktopWorkspace& workspace) {
     auto* connection = new AssistantConnection(workspace.session_, [&workspace]() { return workspace.BusyReason(); }, &workspace);
     connection->SetMoreTools([&workspace](const AssistantConnection::Host& host) {
         auto tools = DesktopWorkspace::AssistantFiles::Tools(workspace, host);
+        for (auto& tool : PartTools(workspace, host)) {
+            tools.push_back(std::move(tool));
+        }
 #ifdef SPARK3D_HAS_MOTION
         for (auto& tool : MotionTools(workspace.session_, [&workspace](const std::string& body) { return workspace.MaterialOfBody(body).density; }, host)) {
             tools.push_back(std::move(tool));

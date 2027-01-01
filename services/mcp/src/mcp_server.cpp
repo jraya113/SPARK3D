@@ -31,7 +31,8 @@ constexpr const char* kInstructions =
     "is one step that undo takes back. For a task with several changes, call begin_job first and end_job last if there are "
     "such tools, so that one undo takes back all of it. When a change fails, the part stays as it was and the error says why. When there "
     "are tools for files and drawings: save the part before make_drawing, look at every sheet before export_drawing, and "
-    "use show_document to go back to the part, because a drawing is a document of its own. Never replace a file unless "
+    "use show_document to go back to the part, because a drawing is a document of its own. Build each part of an "
+    "assembly in a document of its own (new_document, save_document), then place them (place_part) in a new assembly and connect them with Constraint. Never replace a file unless "
     "the person said so.";
 
 constexpr const char* kRemodelSteps =
