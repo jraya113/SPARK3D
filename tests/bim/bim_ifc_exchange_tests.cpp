@@ -160,6 +160,16 @@ TEST(BimIfcExchangeTest, ReadsTrianglesFacesAndRepeatedShapes) {
     EXPECT_NEAR(SolidVolume(repeated), 8.0 / 6.0, 1e-9);
 }
 
+TEST(BimIfcExchangeTest, ReadsAStairWithImpossibleSizes) {
+    std::string text = FileWith(
+        "#30= IFCTRIANGULATEDFACESET(#34,$,.T.,((1,3,2),(1,2,4),(2,3,4),(3,1,4)),$);\n"
+        "#34= IFCCARTESIANPOINTLIST3D(((0.,0.,-1.5E308),(1000.,0.,0.),(0.,1000.,0.),(0.,0.,1.5E308)));\n");
+    const std::string wall = "IFCWALLSTANDARDCASE", milli = ".MILLI.";
+    text.replace(text.find(wall), wall.size(), "IFCSTAIR");
+    text.replace(text.find(milli), milli.size(), "$");
+    EXPECT_EQ(OnlyElement(text).type, IfcElementType::Stair); // Such a size has no shape to compare with.
+}
+
 TEST(BimIfcExchangeTest, SaysWhatItCouldNotRead) {
     const auto read = IfcDocument::ParseIfc4(FileWith("#30= IFCREVOLVEDAREASOLID(#31,$,#32,6.28);\n"));
     ASSERT_TRUE(read.ok);
