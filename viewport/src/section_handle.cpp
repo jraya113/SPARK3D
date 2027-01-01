@@ -40,6 +40,7 @@ Vec3 Cross(const Vec3& a, const Vec3& b) {
 vtkSmartPointer<vtkActor> MakeActor() {
     vtkNew<vtkPolyDataMapper> mapper;
     mapper->ScalarVisibilityOff();
+    mapper->SetVBOShiftScaleMethod(vtkPolyDataMapper::DISABLE_SHIFT_SCALE); // Or Android moves the lines away from the faces.
     auto actor = vtkSmartPointer<vtkActor>::New();
     actor->SetMapper(mapper);
     actor->PickableOff();
