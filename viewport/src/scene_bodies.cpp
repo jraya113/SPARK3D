@@ -1,5 +1,6 @@
 #include "model_scene_impl.hpp"
 
+#include "annotation_layer.hpp"
 #include "bead_look.hpp"
 #include "body_cut.hpp"
 #include "body_looks.hpp"
@@ -193,6 +194,11 @@ void ModelScene::Impl::ApplyVisibility(const std::string& bodyId, BodyRenderEntr
 
 void ModelScene::Impl::UpdateHidden() {
     hidden = askedToHide;
+    for (const auto& shift : exploded) {
+        if (shift.hidden) {
+            hidden.insert(shift.bodyId);
+        }
+    }
     for (const auto& [id, entry] : bodies) {
         if (entry.isSurface && !kinds.surfaces) {
             hidden.insert(id);
@@ -201,6 +207,11 @@ void ModelScene::Impl::UpdateHidden() {
     for (auto& [id, entry] : bodies) {
         ApplyDisplayMode(id, entry);
     }
+}
+
+void ModelScene::Impl::ShowAnnotationKinds() {
+    const bool isExploded = std::any_of(exploded.begin(), exploded.end(), [](const BodyShift& shift) { return shift.exploded; });
+    annotations->SetShown(kinds.annotations, kinds.welds && !isExploded);
 }
 
 SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {

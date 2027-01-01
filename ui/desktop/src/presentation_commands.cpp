@@ -16,6 +16,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/generators/library.hpp"
+#include "spark3d/viewport/exploded_view.hpp"
 
 #include <QComboBox>
 #include <QFileDialog>
@@ -79,7 +80,7 @@ void DesktopWorkspace::OnSaveAsPresentation() {
         together.camera = ToSaved(viewport_->CaptureCameraState());
     }
     int shown = 0;
-    if (session_.ListBodies().size() > 1) {
+    if (viewport::HasPartsToExplode(session_)) {
         views.Add(together);
         PresentationView apart = together;
         apart.name = tr("Exploded").toStdString();

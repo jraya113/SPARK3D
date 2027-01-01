@@ -66,6 +66,17 @@ TEST(AssemblyManual, PartsThatWaitForEachOtherStillGetSteps) {
     EXPECT_EQ(BodiesOf(presentation::PlanSteps(model)), (Bodies{{"base", "b"}, {"a"}}));
 }
 
+TEST(AssemblyManual, AWeldIsMadeInItsPlaceAfterItsParts) {
+    auto model = Case();
+    model.bodies.insert(model.bodies.begin(), Body("weld", BoxAt(100, 0, 40, 2, 60, 2), {}, {"housing", "lid"}));
+    const auto steps = BodiesOf(presentation::PlanSteps(model));
+    const auto stepOf = [&](const std::string& body) {
+        return std::find_if(steps.begin(), steps.end(), [&](const auto& step) { return std::find(step.begin(), step.end(), body) != step.end(); }) - steps.begin();
+    };
+    EXPECT_GT(stepOf("weld"), stepOf("lid"));
+    EXPECT_LT(stepOf("weld"), static_cast<std::ptrdiff_t>(steps.size()));
+}
+
 TEST(AssemblyManual, TheFirstPartIsThereEvenWhenTheViewMovesAll) {
     ManualModel model;
     model.parts = {{"A", {"a"}, false}, {"B", {"b"}, false}, {"C", {"c"}, false}};

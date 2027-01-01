@@ -826,6 +826,7 @@ if(TARGET spark3d::scene)
         actor_cut_tests.cpp
         camera_tests.cpp
         colored_parts_tests.cpp
+        exploded_weld_tests.cpp
         many_bodies_tests.cpp
         model_scene_select_tests.cpp
         model_scene_tests.cpp
