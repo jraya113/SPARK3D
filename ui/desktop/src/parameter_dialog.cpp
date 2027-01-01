@@ -940,6 +940,8 @@ bool ParameterDialog::Run() {
     if (!active_) {
         const auto next = std::find_if(fields_.begin(), fields_.end(), [](const auto& field) { return field->shown; });
         Activate(next == fields_.end() ? nullptr : next->get());
+    } else if (!borrowed_) {
+        emit FieldActivated(); // The command may have begun to listen only after the field was added.
     }
     parentWidget()->installEventFilter(this);
     for (auto* input : scroll_->widget()->findChildren<QWidget*>()) {
