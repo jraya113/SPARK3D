@@ -8,6 +8,7 @@
 #include "shell_bodies.hpp"
 #include "steady_order.hpp"
 #include "topology_tracker.hpp"
+#include "wall_check.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -125,6 +126,29 @@ std::optional<Result<Shape>> OnMergedFaces(const Shape& solid, HollowSpec spec, 
     }
 }
 
+/// The faces, and those next to them on the same plane. The library gives a flat side in pieces one wall.
+ShapeMap WholeSides(const TopoDS_Shape& body, const ShapeMap& faces) {
+    NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> neighbours;
+    TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, neighbours);
+    ShapeMap out = faces;
+    for (int i = 1; i <= out.Extent(); ++i) { // Grows on the way
+        const BRepAdaptor_Surface surface(TopoDS::Face(out.FindKey(i)));
+        if (surface.GetType() != GeomAbs_Plane) {
+            continue;
+        }
+        for (TopExp_Explorer edge(out.FindKey(i), TopAbs_EDGE); edge.More(); edge.Next()) {
+            for (const TopoDS_Shape& next : neighbours.FindFromKey(edge.Current())) {
+                const BRepAdaptor_Surface other(TopoDS::Face(next));
+                if (other.GetType() == GeomAbs_Plane && other.Plane().Axis().IsParallel(surface.Plane().Axis(), 1.0e-6) &&
+                    surface.Plane().Distance(other.Plane().Location()) < 1.0e-5) {
+                    out.Add(next);
+                }
+            }
+        }
+    }
+    return out;
+}
+
 /// Walls of one thickness, and of another one at the other faces of `spec`.
 Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double thickness, TopologyHistory* history) {
     try {
@@ -133,10 +157,14 @@ Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double 
         TopExp::MapShapes(body, TopAbs_FACE, faces);
         BRepOffset_MakeOffset builder;
         builder.Initialize(body, thickness, 1.0e-4, BRepOffset_Skin, false, false, GeomAbs_Arc, true);
+        ShapeMap open;
+        ShapeMap others;
+        const double otherThickness = thickness < 0.0 ? -spec.otherThickness : spec.otherThickness;
         for (const int index : spec.openFaces) {
             if (index < 0 || index >= faces.Extent()) {
                 return Result<Shape>::Failure("HollowSolid: face index out of range");
             }
+            open.Add(faces.FindKey(index + 1));
             builder.AddFace(TopoDS::Face(faces.FindKey(index + 1)));
         }
         for (const int index : spec.otherFaces) {
@@ -146,7 +174,8 @@ Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double 
             if (std::find(spec.openFaces.begin(), spec.openFaces.end(), index) != spec.openFaces.end()) {
                 return Result<Shape>::Failure("An open face has no wall. Take it out of one of the two lists");
             }
-            builder.SetOffsetOnFace(TopoDS::Face(faces.FindKey(index + 1)), thickness < 0.0 ? -spec.otherThickness : spec.otherThickness);
+            others.Add(faces.FindKey(index + 1));
+            builder.SetOffsetOnFace(TopoDS::Face(faces.FindKey(index + 1)), otherThickness);
         }
         try {
             GuardLibrary([&builder] { builder.MakeThickSolid(); });
@@ -162,7 +191,12 @@ Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double 
         if (std::abs(VolumeOf(walls) - before) <= 1.0e-9 * before) {
             return Result<Shape>::Failure("Walls of different thickness do not work at these faces. Choose whole flat sides");
         }
-        return tracker.Finish(CheckResult("HollowSolid", walls));
+        auto checked = CheckResult("HollowSolid", walls);
+        const auto areRight = [&](const ShapeMap& chosen) { return WallsAreRight(body, open, chosen, walls, thickness, otherThickness); };
+        if (checked && !areRight(others) && !areRight(WholeSides(body, others))) {
+            return Result<Shape>::Failure(kNoWalls);
+        }
+        return tracker.Finish(std::move(checked));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }

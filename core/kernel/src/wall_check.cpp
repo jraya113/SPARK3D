@@ -307,88 +307,143 @@ gp_XYZ OnSurface(const TopoDS_Shape& face, const gp_XY& at) {
     return surface->Value(at.X(), at.Y()).Transformed(place.Transformation()).XYZ();
 }
 
-struct Sides {
+/// The faces that get walls of one thickness
+struct Side {
+    Triangles triangles;
     NearestTriangle kept;
-    NearestTriangle opened;
-    NearestTriangle rim; // Lines between the two
+    NearestTriangle rim; // Lines between these faces and the others
+    double thickness = 0.0;
+    [[nodiscard]] double Least() const { return std::abs(thickness); }
 };
 
-/// Whether a wall at this place has nothing else in its way: a little further than the wall, no other wall is near, and the
-/// place there is still on the same side of the body.
-bool HasRoomBehind(const Sides& sides, const Place& place, double thickness) {
-    const double least = std::abs(thickness);
-    const gp_XYZ further = place.at + place.normal * (1.15 * thickness);
-    const auto near = sides.kept.Find(further, 2.0 * least);
-    return near.distance > (1.15 - kSlack) * least && (further - near.at).Dot(near.normal) * thickness > 0.0;
+struct Sides {
+    std::vector<Side> walls;
+    Triangles openTriangles;
+    NearestTriangle opened;
+};
+
+/// Whether a wall at this place of `own` has nothing else in its way: a little further than the wall, no other wall is near, and
+/// the place there is still on the same side of the body.
+bool HasRoomBehind(const Sides& sides, const Side& own, const Place& place) {
+    const gp_XYZ further = place.at + place.normal * (1.15 * own.thickness);
+    bool any = false;
+    double nearest = std::numeric_limits<double>::infinity();
+    bool isOnSide = false;
+    for (const Side& side : sides.walls) {
+        const double most = 2.0 * std::max(own.Least(), side.Least());
+        const auto near = side.kept.Find(further, most);
+        const double free = &side == &own ? (1.15 - kSlack) * own.Least() : (1.0 + 2.0 * kSlack) * side.Least();
+        if (near.distance <= free) {
+            return false;
+        }
+        if (near.distance < nearest) {
+            any = true;
+            nearest = near.distance;
+            isOnSide = (further - near.at).Dot(near.normal) * own.thickness > 0.0;
+        }
+    }
+    return any && isOnSide;
 }
 
-Sides SidesOf(const TopoDS_Shape& body, const ShapeMap& open, double deflection, Triangles& kept, Triangles& opened) {
+/// `others` are the faces whose walls are `otherThickness` thick.
+Sides SidesOf(const TopoDS_Shape& body, const ShapeMap& open, const ShapeMap& others, double thickness, double otherThickness,
+              double deflection) {
     ShapeMap faces;
     TopExp::MapShapes(body, TopAbs_FACE, faces);
+    std::array<Triangles, 2> kept;
+    Sides out{{}, {}, NearestTriangle({})};
     for (const Triangle& t : MeshOf(body, deflection).triangles) {
-        (open.Contains(faces.FindKey(t.face)) ? opened : kept).push_back(t);
+        const TopoDS_Shape& face = faces.FindKey(t.face);
+        (open.Contains(face) ? out.openTriangles : kept[others.Contains(face) ? 1 : 0]).push_back(t);
     }
-    Triangles rim;
-    for (const Line& line : Borders(kept, opened)) {
-        rim.push_back({{line.first, line.second, line.second}, {}, 0});
+    for (std::size_t i = 0; i < 2; ++i) {
+        if (kept[i].empty()) {
+            continue;
+        }
+        Triangles rim;
+        for (const Triangles* beside : {&std::as_const(out.openTriangles), &std::as_const(kept[1 - i])}) {
+            for (const Line& line : Borders(kept[i], *beside)) {
+                rim.push_back({{line.first, line.second, line.second}, {}, 0});
+            }
+        }
+        out.walls.push_back({kept[i], NearestTriangle(kept[i]), NearestTriangle(std::move(rim)), i == 0 ? thickness : otherThickness});
     }
-    return {NearestTriangle(kept), NearestTriangle(opened), NearestTriangle(std::move(rim))};
+    out.opened = NearestTriangle(out.openTriangles);
+    return out;
+}
+
+/// Whether the surface of `result` keeps its distance from the faces of the body, where it does not lie on them. What is left of
+/// the outside may lie on the body.
+bool KeepDistance(const Sides& sides, const Meshed& result, double step) {
+    const std::vector<Place> made = Places(result.triangles, step);
+    return std::all_of(sides.walls.begin(), sides.walls.end(), [&](const Side& side) {
+        const double least = side.Least();
+        const double slack = kSlack * least;
+        const auto isTooThin = [&](const gp_XYZ& at) {
+            const auto near = side.kept.Find(at, least - slack);
+            const auto liesOnBody = [&](const Side& other) { return other.kept.Find(at, slack).distance <= slack; };
+            return near.distance < least - slack && std::none_of(sides.walls.begin(), sides.walls.end(), liesOnBody) &&
+                   sides.opened.Find(at, slack).distance > slack && side.rim.Find(near.at, slack).distance > slack;
+        };
+        // Triangles across small round edges cut corners, so the surface itself decides.
+        return std::none_of(made.begin(), made.end(), [&](const Place& place) {
+            return isTooThin(place.at) && isTooThin(OnSurface(result.faces.FindKey(place.face), place.onSurface));
+        });
+    });
 }
 
 } // namespace
 
 bool HasRoomInside(const TopoDS_Shape& body, const ShapeMap& open, double thickness) {
     const double least = std::abs(thickness);
-    Triangles kept;
-    Triangles opened;
-    const Sides sides = SidesOf(body, open, kDeflection * least, kept, opened);
-    const std::vector<Place> places = Places(kept, std::max(0.25 * least, SizeOf(body) / 160.0));
-    return std::any_of(places.begin(), places.end(), [&](const Place& place) { return HasRoomBehind(sides, place, thickness); });
+    const Sides sides = SidesOf(body, open, {}, thickness, thickness, kDeflection * least);
+    return std::any_of(sides.walls.begin(), sides.walls.end(), [&](const Side& side) {
+        const std::vector<Place> places = Places(side.triangles, std::max(0.25 * least, SizeOf(body) / 160.0));
+        return std::any_of(places.begin(), places.end(), [&](const Place& place) { return HasRoomBehind(sides, side, place); });
+    });
 }
 
 bool WallsAreRight(const TopoDS_Shape& body, const ShapeMap& open, const TopoDS_Shape& walls, double thickness) {
-    const double least = std::abs(thickness);
-    const double deflection = kDeflection * least;
-    const double slack = kSlack * least;
-    const double step = std::max(least, SizeOf(body) / 80.0);
-    Triangles kept;
-    Triangles opened;
-    const Sides sides = SidesOf(body, open, deflection, kept, opened);
-    Meshed result = MeshOf(walls, deflection);
-    if (kept.empty() || result.triangles.empty() || !result.bare.empty()) {
-        return false;
-    }
-    // What is left of the outside may lie on the body, and all else must keep its distance.
-    const std::vector<Place> made = Places(result.triangles, step);
-    const auto isTooThin = [&](const gp_XYZ& at) {
-        const auto near = sides.kept.Find(at, least - slack);
-        return near.distance < least - slack && near.distance > slack && sides.opened.Find(at, slack).distance > slack && sides.rim.Find(near.at, slack).distance > slack;
-    };
-    // Triangles across small round edges cut corners, so the surface itself decides.
-    const bool isThick = std::none_of(made.begin(), made.end(), [&](const Place& place) {
-        return isTooThin(place.at) && isTooThin(OnSurface(result.faces.FindKey(place.face), place.onSurface));
-    });
-    if (!isThick) {
+    return WallsAreRight(body, open, {}, walls, thickness, thickness);
+}
+
+bool WallsAreRight(const TopoDS_Shape& body, const ShapeMap& open, const ShapeMap& others, const TopoDS_Shape& walls,
+                   double thickness, double otherThickness) {
+    const double thinnest = std::min(std::abs(thickness), std::abs(otherThickness));
+    const double step = std::max(thinnest, SizeOf(body) / 80.0);
+    const Sides sides = SidesOf(body, open, others, thickness, otherThickness, kDeflection * thinnest);
+    Meshed result = MeshOf(walls, kDeflection * thinnest);
+    if (sides.walls.empty() || result.triangles.empty() || !result.bare.empty() || !KeepDistance(sides, result, step)) {
         return false;
     }
     const NearestTriangle toWalls(std::move(result.triangles));
     // A wall that runs smoothly into the opening ends in a thin wedge there, which may be wide.
     double closed = 0.0;
     double all = 0.0;
-    for (const Place& place : Places(opened, step)) {
-        if (sides.kept.Find(place.at, 2.0 * least).distance > 2.0 * least) {
+    for (const Place& place : Places(sides.openTriangles, step)) {
+        const bool isFar = std::all_of(sides.walls.begin(), sides.walls.end(), [&](const Side& side) {
+            return side.kept.Find(place.at, 2.0 * side.Least()).distance > 2.0 * side.Least();
+        });
+        if (isFar) {
+            const double slack = kSlack * thinnest;
             all += place.area;
             closed += toWalls.Find(place.at, slack).distance <= slack ? place.area : 0.0;
         }
     }
-    const bool isOpen = closed <= 0.5 * all;
+    if (closed > 0.5 * all) {
+        return false;
+    }
     // The side of the body stays, and the other side of the wall is where nothing else is in the way.
-    const std::vector<Place> keptPlaces = Places(kept, step);
-    return isOpen && std::all_of(keptPlaces.begin(), keptPlaces.end(), [&](const Place& place) {
-               const gp_XYZ across = place.at + place.normal * thickness;
-               const bool isFree = HasRoomBehind(sides, place, thickness) && sides.opened.Find(place.at, least + slack).distance > least + slack;
-               return toWalls.Find(place.at, slack).distance <= slack && (!isFree || toWalls.Find(across, 2.0 * slack).distance <= 2.0 * slack);
-           });
+    return std::all_of(sides.walls.begin(), sides.walls.end(), [&](const Side& side) {
+        const double least = side.Least();
+        const double slack = kSlack * least;
+        const std::vector<Place> places = Places(side.triangles, step);
+        return std::all_of(places.begin(), places.end(), [&](const Place& place) {
+            const gp_XYZ across = place.at + place.normal * side.thickness;
+            const bool isFree = HasRoomBehind(sides, side, place) && sides.opened.Find(place.at, least + slack).distance > least + slack;
+            return toWalls.Find(place.at, slack).distance <= slack && (!isFree || toWalls.Find(across, 2.0 * slack).distance <= 2.0 * slack);
+        });
+    });
 }
 
 } // namespace spark3d::kernel::detail

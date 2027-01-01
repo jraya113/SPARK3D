@@ -38,6 +38,8 @@ add_library(spark3d_kernel STATIC
     src/open_shells.hpp
     src/steady_order.cpp
     src/steady_order.hpp
+    src/slivers.cpp
+    src/slivers.hpp
     src/shell_bodies.cpp
     src/shell_bodies.hpp
     src/time_limit.hpp
