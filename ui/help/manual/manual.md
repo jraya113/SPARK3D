@@ -129,6 +129,8 @@ New in the version before: [Spark Vault as a program of its own](#spark-vault-ap
 
 ### Home page {#home}
 
+While Spark Designer starts, a picture shows its version. Click anywhere to close it early.
+
 Spark Designer starts with the Home page. Click **Home** at the bottom left to come back to it.
 
 ![The Home page with buttons for a new part, sheet metal part, assembly, drawing and presentation, and the recent files below.](images/home-page.png)

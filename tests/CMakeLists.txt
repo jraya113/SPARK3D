@@ -982,6 +982,19 @@ if(TARGET spark3d::ui_help AND TARGET spark3d::ui_tablet)
     )
 endif()
 
+if(TARGET spark3d::ui_help AND NOT SPARK3D_MOBILE)
+    add_executable(spark3d_startup_screen_tests
+        startup_screen_tests.cpp
+    )
+    target_link_libraries(spark3d_startup_screen_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_help
+            GTest::gtest
+    )
+    gtest_discover_tests(spark3d_startup_screen_tests DISCOVERY_TIMEOUT 60)
+endif()
+
 if(TARGET spark3d::ui_icons)
     add_executable(spark3d_icon_tests
         icon_tests.cpp
