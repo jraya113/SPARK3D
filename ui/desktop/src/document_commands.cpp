@@ -492,11 +492,11 @@ bool DesktopWorkspace::RunTabCommand(const std::string& id) {
 #ifdef SPARK3D_HAS_MOTION
     if (id.starts_with("motion.")) {
         MotionController::Of(*this)->Run(id);
-        return;
+        return true;
     }
     if (id == "asm.free_mode") {
         FreeModeController::Of(*this)->Start();
-        return;
+        return true;
     }
 #endif
 #ifdef SPARK3D_HAS_BUILDINGS
