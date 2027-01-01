@@ -435,6 +435,12 @@ add_library(spark3d_ui_desktop STATIC
     src/render_building_inputs.cpp
     src/render_building_inputs.hpp
     src/render_page.cpp
+    src/render_page_controls.cpp
+    src/render_page_panels.cpp
+    src/render_page_parts.hpp
+    src/render_page_saving.cpp
+    src/render_page_selection.cpp
+    src/render_page_settings.cpp
     src/render_page.hpp
     src/render_parts.cpp
     src/render_parts.hpp
