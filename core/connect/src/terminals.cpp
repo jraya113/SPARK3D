@@ -124,125 +124,169 @@ kernel::Result<Vec3> MiddleOf(const FaceToConnect& which) {
     return Out::Success(From(properties.CentreOfMass().XYZ()));
 }
 
-kernel::Result<Terminal> MakeTerminal(const FaceToConnect& which, const Vec3& towards) {
+namespace {
+
+/// Measures a face that a connecting solid starts at
+class TerminalMaking {
+public:
+    TerminalMaking(const FaceToConnect& which, const Vec3& towards) : which_(which), towards_(towards) {}
+
+    kernel::Result<Terminal> Run();
+
+private:
     using Out = kernel::Result<Terminal>;
-    const auto face = FaceOf(which);
-    if (!face) {
+
+    std::string ReadBorder();
+    std::string FindRectangle();
+
+    const FaceToConnect& which_;
+    const Vec3& towards_;
+    std::optional<TopoDS_Face> face_;
+    Terminal t_;
+    std::vector<Vec3> border_;
+    double longest_ = 0.0;
+    int sides_ = 0;
+    bool straight_ = true;
+    Vec3 yDir_;
+    std::vector<Vec2> outline_;
+    double area_ = 0.0;
+};
+
+kernel::Result<Terminal> TerminalMaking::Run() {
+    face_ = FaceOf(which_);
+    if (!face_) {
         return Out::Failure(kWrongFace);
     }
-    Terminal t;
-    if (const auto round = RoundPartOf(*face)) {
-        t.center = round->middle;
-        t.xDir = round->axis;
-        t.out = Unit(Across(towards - round->middle, round->axis));
-        if (Length(t.out) < 0.5) {
-            t.out = AnyAcross(round->axis);
+    if (const auto round = RoundPartOf(*face_)) {
+        t_.center = round->middle;
+        t_.xDir = round->axis;
+        t_.out = Unit(Across(towards_ - round->middle, round->axis));
+        if (Length(t_.out) < 0.5) {
+            t_.out = AnyAcross(round->axis);
         }
-        const double halfHeight = 0.45 * round->height, halfWidth = 0.75 * round->radius;
+        const double halfHeight = 0.45 * round->height;
+        const double halfWidth = 0.75 * round->radius;
         const std::vector<Vec2> outline{{-halfHeight, -halfWidth}, {halfHeight, -halfWidth}, {halfHeight, halfWidth}, {-halfHeight, halfWidth}};
-        SetOutline(t, outline, {}, 0.0);
-        const Vec3 yDir = Cross(t.out, t.xDir);
+        SetOutline(t_, outline, {}, 0.0);
+        const Vec3 yDir = Cross(t_.out, t_.xDir);
         for (std::size_t i = 0; i < 4; ++i) {
-            t.corners[i] = t.center + t.xDir * outline[i].u + yDir * outline[i].v;
+            t_.corners[i] = t_.center + t_.xDir * outline[i].u + yDir * outline[i].v;
         }
-        t.border.assign(t.corners.begin(), t.corners.end());
-        t.sharp = t.border;
-        t.isRectangle = true;
-        t.reach = std::sqrt(4.0 * halfHeight * halfWidth / kPi);
-        t.depth = round->radius;
-        t.height = round->height;
-        return Out::Success(t);
+        t_.border.assign(t_.corners.begin(), t_.corners.end());
+        t_.sharp = t_.border;
+        t_.isRectangle = true;
+        t_.reach = std::sqrt(4.0 * halfHeight * halfWidth / kPi);
+        t_.depth = round->radius;
+        t_.height = round->height;
+        return Out::Success(t_);
     }
 
-    const BRepAdaptor_Surface surface(*face);
+    const BRepAdaptor_Surface surface(*face_);
     if (surface.GetType() != GeomAbs_Plane) {
         return Out::Failure(kWrongFace);
     }
     const gp_Pln plane = surface.Plane();
-    t.out = From(plane.Axis().Direction().XYZ());
-    if ((face->Orientation() == TopAbs_REVERSED) == plane.Direct()) {
-        t.out = t.out * -1.0;
+    t_.out = From(plane.Axis().Direction().XYZ());
+    if ((face_->Orientation() == TopAbs_REVERSED) == plane.Direct()) {
+        t_.out = t_.out * -1.0;
     }
     // The longest straight side sets the directions, so that a rectangle keeps its corners.
-    std::vector<Vec3> border;
-    double longest = 0.0;
-    t.xDir = From(plane.XAxis().Direction().XYZ());
-    int sides = 0;
-    bool straight = true;
-    for (BRepTools_WireExplorer it(BRepTools::OuterWire(*face), *face); it.More(); it.Next()) {
+    t_.xDir = From(plane.XAxis().Direction().XYZ());
+    if (const std::string problem = ReadBorder(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+    if (const std::string problem = FindRectangle(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+    t_.reach = std::sqrt(std::abs(area_) / kPi);
+    return Out::Success(t_);
+}
+
+std::string TerminalMaking::ReadBorder() {
+    for (BRepTools_WireExplorer it(BRepTools::OuterWire(*face_), *face_); it.More(); it.Next()) {
         const BRepAdaptor_Curve curve(it.Current());
         const bool forward = it.Current().Orientation() != TopAbs_REVERSED;
         const bool isLine = curve.GetType() == GeomAbs_Line;
         const int steps = isLine ? 1 : 48;
         for (int i = 0; i < steps; ++i) {
             const double part = static_cast<double>(forward ? i : steps - i) / steps;
-            border.push_back(From(curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * part).XYZ()));
+            border_.push_back(From(curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * part).XYZ()));
         }
-        ++sides;
-        straight = straight && isLine;
+        ++sides_;
+        straight_ = straight_ && isLine;
         if (isLine) {
             const Vec3 side = From(curve.Value(curve.LastParameter()).XYZ()) - From(curve.Value(curve.FirstParameter()).XYZ());
-            if (Length(side) > longest + 1.0e-7) {
-                longest = Length(side);
-                t.xDir = Unit(side);
+            if (Length(side) > longest_ + 1.0e-7) {
+                longest_ = Length(side);
+                t_.xDir = Unit(side);
             }
         }
     }
-    if (border.size() < 3) {
-        return Out::Failure(kWrongFace);
+    if (border_.size() < 3) {
+        return kWrongFace;
     }
     GProp_GProps properties;
-    BRepGProp::SurfaceProperties(*face, properties);
-    t.center = From(properties.CentreOfMass().XYZ());
-    const Vec3 yDir = Cross(t.out, t.xDir);
-    std::vector<Vec2> outline;
-    double area = 0.0;
-    for (const auto& p : border) {
-        outline.push_back({Dot(p - t.center, t.xDir), Dot(p - t.center, yDir)});
+    BRepGProp::SurfaceProperties(*face_, properties);
+    t_.center = From(properties.CentreOfMass().XYZ());
+    yDir_ = Cross(t_.out, t_.xDir);
+    for (const auto& p : border_) {
+        outline_.push_back({Dot(p - t_.center, t_.xDir), Dot(p - t_.center, yDir_)});
     }
-    for (std::size_t i = 0; i < outline.size(); ++i) {
-        const Vec2 &a = outline[i], &b = outline[(i + 1) % outline.size()];
-        area += 0.5 * (a.u * b.v - a.v * b.u);
+    for (std::size_t i = 0; i < outline_.size(); ++i) {
+        const Vec2& a = outline_[i];
+        const Vec2& b = outline_[(i + 1) % outline_.size()];
+        area_ += 0.5 * (a.u * b.v - a.v * b.u);
     }
-    if (area < 0.0) {
-        std::reverse(outline.begin(), outline.end());
+    if (area_ < 0.0) {
+        std::reverse(outline_.begin(), outline_.end());
     }
+    return {};
+}
+
+std::string TerminalMaking::FindRectangle() {
     // One of the measured directions points at the first corner of a rectangle.
     double turn = 0.0;
-    bool isRectangle = straight && sides == 4 && outline.size() == 4;
+    bool isRectangle = straight_ && sides_ == 4 && outline_.size() == 4;
     for (std::size_t i = 0; isRectangle && i < 4; ++i) {
-        const Vec2 &a = outline[i], &b = outline[(i + 1) % 4], &c = outline[(i + 2) % 4];
+        const Vec2& a = outline_[i];
+        const Vec2& b = outline_[(i + 1) % 4];
+        const Vec2& c = outline_[(i + 2) % 4];
         const double along = (b.u - a.u) * (c.u - b.u) + (b.v - a.v) * (c.v - b.v);
         isRectangle = std::abs(along) < 1.0e-6 * std::hypot(b.u - a.u, b.v - a.v) * std::hypot(c.u - b.u, c.v - b.v);
     }
     if (isRectangle) {
-        turn = std::atan2(outline[0].v, outline[0].u);
+        turn = std::atan2(outline_[0].v, outline_[0].u);
     }
-    if (Measure(outline, {}, turn, kDirections).empty()) {
-        return Out::Failure("The middle of a face lies outside of it. Divide the face with Split Face first");
+    if (Measure(outline_, {}, turn, kDirections).empty()) {
+        return "The middle of a face lies outside of it. Divide the face with Split Face first";
     }
-    SetOutline(t, outline, {}, turn);
-    for (const auto& p : outline) {
-        t.border.push_back(t.center + (t.xDir * p.u + yDir * p.v) * kWithin);
+    SetOutline(t_, outline_, {}, turn);
+    for (const auto& p : outline_) {
+        t_.border.push_back(t_.center + (t_.xDir * p.u + yDir_ * p.v) * kWithin);
     }
-    if (straight) {
-        t.sharp = t.border;
+    if (straight_) {
+        t_.sharp = t_.border;
     }
-    t.isRectangle = isRectangle;
+    t_.isRectangle = isRectangle;
     if (isRectangle) {
         for (std::size_t i = 0; i < 4; ++i) {
-            t.corners[i] = t.center + (t.xDir * outline[i].u + yDir * outline[i].v) * kWithin;
+            t_.corners[i] = t_.center + (t_.xDir * outline_[i].u + yDir_ * outline_[i].v) * kWithin;
         }
     } else {
-        const auto distant = Measure(outline, {}, 0.25 * kPi, 4);
+        const auto distant = Measure(outline_, {}, 0.25 * kPi, 4);
         const double most = *std::min_element(distant.begin(), distant.end()) * kWithin;
         for (std::size_t i = 0; i < 4; ++i) {
             const double angle = kPi * (0.25 + 0.5 * static_cast<double>(i));
-            t.corners[i] = t.center + t.xDir * (most * std::cos(angle)) + yDir * (most * std::sin(angle));
+            t_.corners[i] = t_.center + t_.xDir * (most * std::cos(angle)) + yDir_ * (most * std::sin(angle));
         }
     }
-    t.reach = std::sqrt(std::abs(area) / kPi);
-    return Out::Success(t);
+    return {};
+}
+
+} // namespace
+
+kernel::Result<Terminal> MakeTerminal(const FaceToConnect& which, const Vec3& towards) {
+    return TerminalMaking(which, towards).Run();
 }
 
 } // namespace spark3d::connect

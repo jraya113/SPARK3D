@@ -187,6 +187,97 @@ std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin
     return rows;
 }
 
+namespace {
+
+/// The rows of a list of welds
+bool DrawWelds(Cells& cells, const std::vector<ModelAnnotation>& annotations, const DocumentInfo& info) {
+    cells.header = {"WELD", "QTY", "TYPE", "SIZE", "LENGTH", "PROCESS", "WEIGHT"};
+    double length = 0.0;
+    double weight = 0.0;
+    int welds = 0;
+    const auto grams = [](double value) {
+        return value > 0.0 ? value < 1000.0 ? NumberText(value, 1) + " g" : NumberText(0.001 * value, 3) + " kg"
+                           : std::string("-");
+    };
+    for (const auto& annotation : annotations) {
+        const auto* sign = std::get_if<Sign>(&annotation.content);
+        const auto* weld = sign ? std::get_if<Weld>(sign) : nullptr;
+        if (!weld || !annotation.weld || (annotation.weld->length <= 0.0 && annotation.weld->body.empty())) {
+            continue;
+        }
+        std::string kinds;
+        std::string sizes;
+        for (const auto* side : {&weld->arrow, &weld->other}) {
+            if (*side && !(side == &weld->other && weld->arrow == weld->other)) {
+                kinds += (kinds.empty() ? "" : " / ") + WeldKindText((*side)->kind);
+                sizes += (sizes.empty() ? "" : " / ") + (*side)->size;
+            }
+        }
+        const auto tail = SplitTail(weld->tail);
+        const auto metal = info.weldDensities.find(annotation.weld->body);
+        const double own = tail.places * annotation.weld->volume * (metal == info.weldDensities.end() ? info.density : metal->second) * 1.0e-6;
+        length += tail.places * annotation.weld->length;
+        welds += tail.places;
+        weight += own;
+        cells.rows.push_back({"W" + std::to_string(cells.rows.size() + 1), std::to_string(tail.places),
+                              kinds + (weld->arrow && weld->arrow == weld->other ? ", BOTH SIDES" : ""), sizes,
+                              LengthNumber(annotation.weld->length, info.unit, 1, info.standard), tail.text, grams(own)});
+    }
+    if (cells.rows.size() > 1) {
+        cells.rows.push_back({"TOTAL", std::to_string(welds), "", "", LengthNumber(length, info.unit, 1, info.standard), "", grams(weight)});
+    }
+    return false;
+    return true;
+}
+
+/// The rows of a cut list
+bool DrawCuts(Cells& cells, const DocumentInfo& info) {
+    cells.header = {"ITEM", "QTY", "NAME", "LENGTH", "END 1", "END 2", "MASS"};
+    double length = 0.0;
+    double mass = 0.0;
+    const auto lengthText = [&](double value) { return value > 0.0 ? LengthNumber(value, info.unit, 1, info.standard) : std::string(); };
+    const auto massText = [](double value) { return value > 0.0 ? NumberText(value, 3) + " kg" : std::string("-"); };
+    for (const auto& cut : info.cuts) {
+        const auto angle = [&](std::size_t end) { return cut.angles ? NumberText((*cut.angles)[end], 1) + "°" : std::string(); };
+        length += cut.quantity * cut.length;
+        mass += cut.quantity * cut.mass;
+        cells.rows.push_back({std::to_string(cells.rows.size() + 1), std::to_string(cut.quantity), cut.name,
+                              lengthText(cut.length), angle(0), angle(1), massText(cut.quantity * cut.mass)});
+    }
+    if (cells.rows.size() > 1) {
+        cells.rows.push_back({"TOTAL", "", "", lengthText(length), "", "", massText(mass)});
+    }
+    return false;
+    return true;
+}
+
+/// The rows of a table of holes
+bool DrawHoles(Cells& cells, const Sheet& sheet, const Table& table, const ViewGeometry* geometry, Painter& paint, const DocumentInfo& info) {
+    cells.header = {"HOLE", "X", "Y", "SIZE"};
+    const View* view = FindView(sheet, table.view);
+    if (!view || !geometry) {
+        return false;
+    }
+    DrawTableOrigin(paint, ToSheet(*view, table.origin));
+    std::map<std::pair<long long, long long>, double> widest; // A counterbore needs more room for the letter.
+    for (const auto& hole : geometry->holes) {
+        widest[{std::llround(hole.at.u * 1.0e3), std::llround(hole.at.v * 1.0e3)}] = std::max({hole.diameter, hole.boreDiameter, hole.sinkDiameter});
+    }
+    for (const auto& row : HoleRows(geometry->holes, table.origin, info.unit, info.standard)) {
+        cells.rows.push_back({row.tag, LengthNumber(row.distance.u, info.unit, 2, info.standard),
+                              LengthNumber(row.distance.v, info.unit, 2, info.standard), row.size});
+        if (IsLeftOut(*view, row.at)) {
+            continue; // The table still lists it.
+        }
+        const double radius = 0.5 * widest[{std::llround(row.at.u * 1.0e3), std::llround(row.at.v * 1.0e3)}] * view->scale;
+        paint.Text(row.tag, Polar(ToSheet(*view, row.at), radius + 1.0, kPi / 4.0), kCellText);
+    }
+    return false;
+    return true;
+}
+
+} // namespace
+
 void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info, const std::vector<ModelAnnotation>& annotations, SheetGraphics& out) {
     Painter paint(out, table.id);
     Cells cells;
@@ -225,55 +316,14 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         }
         break;
     case TableKind::Welds: {
-        cells.header = {"WELD", "QTY", "TYPE", "SIZE", "LENGTH", "PROCESS", "WEIGHT"};
-        double length = 0.0;
-        double weight = 0.0;
-        int welds = 0;
-        const auto grams = [](double value) { return value > 0.0 ? value < 1000.0 ? NumberText(value, 1) + " g" : NumberText(0.001 * value, 3) + " kg" : std::string("-"); };
-        for (const auto& annotation : annotations) {
-            const auto* sign = std::get_if<Sign>(&annotation.content);
-            const auto* weld = sign ? std::get_if<Weld>(sign) : nullptr;
-            if (!weld || !annotation.weld || (annotation.weld->length <= 0.0 && annotation.weld->body.empty())) {
-                continue;
-            }
-            std::string kinds;
-            std::string sizes;
-            for (const auto* side : {&weld->arrow, &weld->other}) {
-                if (*side && !(side == &weld->other && weld->arrow == weld->other)) {
-                    kinds += (kinds.empty() ? "" : " / ") + WeldKindText((*side)->kind);
-                    sizes += (sizes.empty() ? "" : " / ") + (*side)->size;
-                }
-            }
-            const auto tail = SplitTail(weld->tail);
-            const auto metal = info.weldDensities.find(annotation.weld->body);
-            const double own = tail.places * annotation.weld->volume * (metal == info.weldDensities.end() ? info.density : metal->second) * 1.0e-6;
-            length += tail.places * annotation.weld->length;
-            welds += tail.places;
-            weight += own;
-            cells.rows.push_back({"W" + std::to_string(cells.rows.size() + 1), std::to_string(tail.places), kinds + (weld->arrow && weld->arrow == weld->other ? ", BOTH SIDES" : ""), sizes,
-                                  LengthNumber(annotation.weld->length, info.unit, 1, info.standard), tail.text, grams(own)});
+        if (!DrawWelds(cells, annotations, info)) {
+            break;
         }
-        if (cells.rows.size() > 1) {
-            cells.rows.push_back({"TOTAL", std::to_string(welds), "", "", LengthNumber(length, info.unit, 1, info.standard), "", grams(weight)});
-        }
-        break;
     }
     case TableKind::Cuts: {
-        cells.header = {"ITEM", "QTY", "NAME", "LENGTH", "END 1", "END 2", "MASS"};
-        double length = 0.0;
-        double mass = 0.0;
-        const auto lengthText = [&](double value) { return value > 0.0 ? LengthNumber(value, info.unit, 1, info.standard) : std::string(); };
-        const auto massText = [](double value) { return value > 0.0 ? NumberText(value, 3) + " kg" : std::string("-"); };
-        for (const auto& cut : info.cuts) {
-            const auto angle = [&](std::size_t end) { return cut.angles ? NumberText((*cut.angles)[end], 1) + "°" : std::string(); };
-            length += cut.quantity * cut.length;
-            mass += cut.quantity * cut.mass;
-            cells.rows.push_back({std::to_string(cells.rows.size() + 1), std::to_string(cut.quantity), cut.name, lengthText(cut.length), angle(0), angle(1), massText(cut.quantity * cut.mass)});
+        if (!DrawCuts(cells, info)) {
+            break;
         }
-        if (cells.rows.size() > 1) {
-            cells.rows.push_back({"TOTAL", "", "", lengthText(length), "", "", massText(mass)});
-        }
-        break;
     }
     case TableKind::Custom:
         cells.header = table.cells.front();
@@ -292,25 +342,9 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         DrawHarness(paint, table, info, out);
         return;
     case TableKind::Holes: {
-        cells.header = {"HOLE", "X", "Y", "SIZE"};
-        const View* view = FindView(sheet, table.view);
-        if (!view || !geometry) {
+        if (!DrawHoles(cells, sheet, table, geometry, paint, info)) {
             break;
         }
-        DrawTableOrigin(paint, ToSheet(*view, table.origin));
-        std::map<std::pair<long long, long long>, double> widest; // A counterbore needs more room for the letter.
-        for (const auto& hole : geometry->holes) {
-            widest[{std::llround(hole.at.u * 1.0e3), std::llround(hole.at.v * 1.0e3)}] = std::max({hole.diameter, hole.boreDiameter, hole.sinkDiameter});
-        }
-        for (const auto& row : HoleRows(geometry->holes, table.origin, info.unit, info.standard)) {
-            cells.rows.push_back({row.tag, LengthNumber(row.distance.u, info.unit, 2, info.standard), LengthNumber(row.distance.v, info.unit, 2, info.standard), row.size});
-            if (IsLeftOut(*view, row.at)) {
-                continue; // The table still lists it.
-            }
-            const double radius = 0.5 * widest[{std::llround(row.at.u * 1.0e3), std::llround(row.at.v * 1.0e3)}] * view->scale;
-            paint.Text(row.tag, Polar(ToSheet(*view, row.at), radius + 1.0, kPi / 4.0), kCellText);
-        }
-        break;
     }
     }
     DrawCells(paint, table, cells.header, cells.rows, out, sheet.corner);

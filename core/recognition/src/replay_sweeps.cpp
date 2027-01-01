@@ -45,137 +45,179 @@ kernel::BooleanOp Replay::OperationOf(const Json& output) const {
     throw Problem{"the file does not say whether it adds or removes material"};
 }
 
-void Replay::Extrude(const Json& what) {
-    Refuse(what, {{"draft", "a draft angle"}, {"fit", "a thin wall"}, {"outside", "a cut around its outline"}, {"sheet_cut", "a sheet metal cut"}});
-    const auto picks = Design::PicksOf(At(what, "profile"));
-    const std::string sketchId = SketchOf(picks);
-    const auto op = OperationOf(At(what, "output"));
-    const auto sketch = Sketch(sketchId);
-    FeatureNode base = Step(FeatureType::ExtrudeSketch, op == kernel::BooleanOp::Cut ? "Pocket" : "Extrusion");
-    base.referenceFeatureId = sketch.feature;
-    base.booleanOp = op;
-    base.areas = AreasOf(picks, sketch);
+/// Makes an extrusion of a design history again
+class ExtrusionReplay {
+public:
+    ExtrusionReplay(Replay& replay, const Json& what) : replay_(replay), what_(what) {}
 
-    using document::ExtrudeExtent;
-    using document::ExtrudeSide;
-    const Json& direction = At(what, "direction");
-    const bool knowsSide = !direction.is_null();
-    bool forward = !sketch.IsTurned();
+    void Run();
+
+private:
+    using ExtrudeExtent = document::ExtrudeExtent;
+
+    using ExtrudeSide = document::ExtrudeSide;
+
+    static double Side(bool ahead);
+    void ReadOrigin();
+    void Offer(double which, ExtrudeExtent extent, double distance, double second = 0.0);
+    void OfferAll();
+    void ReadSpan();
+
+    Replay& replay_;
+    const Json& what_;
+    PlacedSketch sketch_;
+    FeatureNode base_;
+    bool knowsSide_ = false;
+    bool forward_ = false;
+    bool offset_ = false;
+    std::vector<Replay::Candidate> candidates_;
+    bool compare_ = false;
+};
+
+void ExtrusionReplay::Run() {
+    Replay::Refuse(what_, {{"draft", "a draft angle"},
+                           {"fit", "a thin wall"},
+                           {"outside", "a cut around its outline"},
+                           {"sheet_cut", "a sheet metal cut"}});
+    const auto picks = Design::PicksOf(At(what_, "profile"));
+    const std::string sketchId = Replay::SketchOf(picks);
+    const auto op = replay_.OperationOf(At(what_, "output"));
+    sketch_ = replay_.Sketch(sketchId);
+    base_ = replay_.Step(FeatureType::ExtrudeSketch, op == kernel::BooleanOp::Cut ? "Pocket" : "Extrusion");
+    base_.referenceFeatureId = sketch_.feature;
+    base_.booleanOp = op;
+    base_.areas = replay_.AreasOf(picks, sketch_);
+
+    const Json& direction = At(what_, "direction");
+    knowsSide_ = !direction.is_null();
+    forward_ = !sketch_.IsTurned();
     if (Kind(direction) == "along") {
         const auto along = Design::DirectionIn(At(direction, {"direction", "resolved"}));
-        if (!along || !AreParallel(*along, sketch.normal)) {
+        if (!along || !AreParallel(*along, sketch_.normal)) {
             throw Problem{"it goes at an angle to its sketch, which is not supported yet"};
         }
-        forward = along->Dot(DirectionOf(sketch.plane.normal)) > 0.0;
-    } else if (design_.IsTrue(At(direction, "reversed"))) {
-        forward = !forward;
+        forward_ = along->Dot(DirectionOf(sketch_.plane.normal)) > 0.0;
+    } else if (replay_.design_.IsTrue(At(direction, "reversed"))) {
+        forward_ = !forward_;
     }
-    const auto side = [&](bool ahead) { return AsNumber(ahead ? ExtrudeSide::AlongNormal : ExtrudeSide::AgainstNormal); };
 
-    bool offset = false;
-    const Json& origin = At(what, "origin");
+    ReadOrigin();
+
+    ReadSpan();
+    if (replay_.isPartlyRead_) {
+        // It may be a draft angle, which slanted faces of the finished part show.
+        const auto straight = candidates_;
+        for (const double angle : replay_.SlantsIn(sketch_)) {
+            for (const auto& candidate : straight) {
+                for (const double turn : {angle, -angle}) {
+                    candidates_.push_back(candidate);
+                    candidates_.back().back().parameters[param::kTaperDeg] = Clean(turn);
+                }
+            }
+        }
+        compare_ = compare_ || candidates_.size() > 1;
+    }
+    try {
+        replay_.AddOneOf(candidates_, compare_, "the extrusion failed");
+    } catch (const Problem&) {
+        // Other programs go on where SPARK3D wants an exact end, so another way to say it is found.
+        candidates_.clear();
+        OfferAll();
+        replay_.AddOneOf(candidates_, true, "the extrusion failed");
+    }
+}
+
+double ExtrusionReplay::Side(bool ahead) {
+    return AsNumber(ahead ? ExtrudeSide::AlongNormal : ExtrudeSide::AgainstNormal);
+}
+
+void ExtrusionReplay::ReadOrigin() {
+    const Json& origin = At(what_, "origin");
     if (Kind(origin) == "offset") {
-        const auto distance = design_.Number(At(origin, "value"));
+        const auto distance = replay_.design_.Number(At(origin, "value"));
         if (!distance) {
             throw Problem{"the file does not say where it starts"};
         }
-        offset = true;
-        base.parameters[param::kStart] = AsNumber(document::ExtrudeStart::Offset);
-        base.parameters[param::kOffset] = Clean(sketch.IsTurned() ? -*distance : *distance);
+        offset_ = true;
+        base_.parameters[param::kStart] = AsNumber(document::ExtrudeStart::Offset);
+        base_.parameters[param::kOffset] = Clean(sketch_.IsTurned() ? -*distance : *distance);
     } else if (!origin.is_null() && Kind(origin) != "profile_plane") {
         throw Problem{"it does not start at its sketch, which is not supported yet"};
     }
+}
 
-    std::vector<Candidate> candidates;
-    bool compare = false;
-    const auto offer = [&](double which, ExtrudeExtent extent, double distance, double second = 0.0) {
-        FeatureNode f = base;
-        f.parameters[param::kSide] = which;
-        f.parameters[param::kExtent] = AsNumber(extent);
-        if (distance > 0.0) {
-            f.parameters[param::kDistance] = Clean(distance);
-        }
-        if (second > 0.0) {
-            f.parameters[param::kDistance2] = Clean(second);
-        }
-        candidates.push_back({f});
-        if (offset) {
-            f.parameters[param::kOffset] = -f.parameters[param::kOffset];
-            candidates.push_back({f});
-            compare = true;
-        }
-    };
+void ExtrusionReplay::Offer(double which, ExtrudeExtent extent, double distance, double second) {
+    FeatureNode f = base_;
+    f.parameters[param::kSide] = which;
+    f.parameters[param::kExtent] = AsNumber(extent);
+    if (distance > 0.0) {
+        f.parameters[param::kDistance] = Clean(distance);
+    }
+    if (second > 0.0) {
+        f.parameters[param::kDistance2] = Clean(second);
+    }
+    candidates_.push_back({f});
+    if (offset_) {
+        f.parameters[param::kOffset] = -f.parameters[param::kOffset];
+        candidates_.push_back({f});
+        compare_ = true;
+    }
+}
 
-    const auto offerAll = [&] {
-        for (const bool ahead : {forward, !forward}) {
-            if (ahead == forward || !knowsSide) {
-                offer(side(ahead), ExtrudeExtent::ThroughAll, 0.0);
-                offer(side(ahead), ExtrudeExtent::ToNext, 0.0);
-                for (const double length : LengthsIn(sketch, ahead)) {
-                    offer(side(ahead), ExtrudeExtent::Distance, length);
-                }
+void ExtrusionReplay::OfferAll() {
+    for (const bool ahead : {forward_, !forward_}) {
+        if (ahead == forward_ || !knowsSide_) {
+            Offer(Side(ahead), ExtrudeExtent::ThroughAll, 0.0);
+            Offer(Side(ahead), ExtrudeExtent::ToNext, 0.0);
+            for (const double length : replay_.LengthsIn(sketch_, ahead)) {
+                Offer(Side(ahead), ExtrudeExtent::Distance, length);
             }
         }
-        if (!knowsSide) {
-            offer(AsNumber(ExtrudeSide::BothSides), ExtrudeExtent::ThroughAll, 0.0);
-        }
-    };
+    }
+    if (!knowsSide_) {
+        Offer(AsNumber(ExtrudeSide::BothSides), ExtrudeExtent::ThroughAll, 0.0);
+    }
+}
 
-    const Json& span = At(what, "span");
+void ExtrusionReplay::ReadSpan() {
+    const Json& span = At(what_, "span");
     const Json& start = At(span, "start");
     const Json& end = At(span, "end");
-    const auto amount = design_.Number(At(end, "value"));
-    const auto back = design_.Number(At(start, "value"));
+    const auto amount = replay_.design_.Number(At(end, "value"));
+    const auto back = replay_.design_.Number(At(start, "value"));
     const std::string from = Kind(start);
     const std::string to = Kind(end);
-    if (Kind(span) == "symmetric" && design_.Number(At(span, "amount"))) {
-        const double length = *design_.Number(At(span, "amount")) * (Text(At(span, "measure")) == "half" ? 2.0 : 1.0);
-        offer(AsNumber(ExtrudeSide::BothSides), ExtrudeExtent::Distance, length);
+    if (Kind(span) == "symmetric" && replay_.design_.Number(At(span, "amount"))) {
+        const double length = *replay_.design_.Number(At(span, "amount")) * (Text(At(span, "measure")) == "half" ? 2.0 : 1.0);
+        Offer(AsNumber(ExtrudeSide::BothSides), ExtrudeExtent::Distance, length);
     } else if (Kind(span) == "symmetric" && Kind(At(span, "limit")) == "through_all") {
-        offer(AsNumber(ExtrudeSide::BothSides), ExtrudeExtent::ThroughAll, 0.0);
+        Offer(AsNumber(ExtrudeSide::BothSides), ExtrudeExtent::ThroughAll, 0.0);
     } else if (to == "amount" && amount && from == "amount" && back && *amount > 0.0 && *back != 0.0) {
-        const bool ahead = forward;
-        offer(AsNumber(ExtrudeSide::TwoDistances), ExtrudeExtent::Distance, ahead ? *amount : std::abs(*back),
+        const bool ahead = forward_;
+        Offer(AsNumber(ExtrudeSide::TwoDistances), ExtrudeExtent::Distance, ahead ? *amount : std::abs(*back),
               ahead ? std::abs(*back) : *amount);
     } else if (to == "amount" && amount && *amount != 0.0 && from == "at_origin") {
-        offer(side(forward == (*amount > 0.0)), ExtrudeExtent::Distance, std::abs(*amount));
-        if (!knowsSide) {
-            compare = true;
-            offer(side(!forward), ExtrudeExtent::Distance, std::abs(*amount));
+        Offer(Side(forward_ == (*amount > 0.0)), ExtrudeExtent::Distance, std::abs(*amount));
+        if (!knowsSide_) {
+            compare_ = true;
+            Offer(Side(!forward_), ExtrudeExtent::Distance, std::abs(*amount));
         }
     } else if (from == "through_all" && to == "through_all") {
-        offer(AsNumber(ExtrudeSide::BothSides), ExtrudeExtent::ThroughAll, 0.0);
-    } else if (to == "through_all" && from == "at_origin" && knowsSide) {
-        offer(side(forward), ExtrudeExtent::ThroughAll, 0.0);
-    } else if (to == "next" && from == "at_origin" && knowsSide) {
-        offer(side(forward), ExtrudeExtent::ToNext, 0.0);
+        Offer(AsNumber(ExtrudeSide::BothSides), ExtrudeExtent::ThroughAll, 0.0);
+    } else if (to == "through_all" && from == "at_origin" && knowsSide_) {
+        Offer(Side(forward_), ExtrudeExtent::ThroughAll, 0.0);
+    } else if (to == "next" && from == "at_origin" && knowsSide_) {
+        Offer(Side(forward_), ExtrudeExtent::ToNext, 0.0);
     }
-    if (candidates.empty()) {
+    if (candidates_.empty()) {
         // The file has no length that can be used, but the finished part shows where it ends.
-        compare = true;
-        offerAll();
+        compare_ = true;
+        OfferAll();
     }
-    if (isPartlyRead_) {
-        // It may be a draft angle, which slanted faces of the finished part show.
-        const auto straight = candidates;
-        for (const double angle : SlantsIn(sketch)) {
-            for (const auto& candidate : straight) {
-                for (const double turn : {angle, -angle}) {
-                    candidates.push_back(candidate);
-                    candidates.back().back().parameters[param::kTaperDeg] = Clean(turn);
-                }
-            }
-        }
-        compare = compare || candidates.size() > 1;
-    }
-    try {
-        AddOneOf(candidates, compare, "the extrusion failed");
-    } catch (const Problem&) {
-        // Other programs go on where SPARK3D wants an exact end, so another way to say it is found.
-        candidates.clear();
-        offerAll();
-        AddOneOf(candidates, true, "the extrusion failed");
-    }
+}
+
+void Replay::Extrude(const Json& what) {
+    ExtrusionReplay(*this, what).Run();
 }
 
 std::vector<double> Replay::SlantsIn(const PlacedSketch& sketch) const {

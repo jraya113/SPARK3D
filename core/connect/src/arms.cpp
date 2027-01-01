@@ -190,138 +190,197 @@ double HeldLength(const Terminal& t, double lift) {
     return 0.6 * t.depth + 0.03 * std::max(lift - t.depth, 0.0);
 }
 
-Stations StationsOf(const Arm& arm, Section section, const std::vector<double>& places, double inset) {
-    const double total = arm.course.Total();
-    const double heldStart = arm.start ? HeldLength(*arm.start, arm.startLift) : 0.0;
-    const double heldEnd = arm.end ? HeldLength(*arm.end, arm.endLift) : 0.0;
-    const auto isFoot = [&](double at) {
-        return (arm.start && at <= heldStart + 1.0e-9) || (arm.end && at >= total - heldEnd - 1.0e-9);
-    };
-    Stations out;
-    Vec3 x = arm.start ? arm.start->xDir : arm.flat ? *arm.flat : AnyAcross(arm.course.Direction(0.0));
-    for (const double at : places) {
+namespace {
+
+/// Makes the stations along an arm
+class StationMaking {
+public:
+    StationMaking(const Arm& arm, Section section, const std::vector<double>& places, double inset)
+        : arm_(arm), section_(section), places_(places), inset_(inset) {}
+
+    Stations Run();
+
+private:
+    bool IsFoot(double at);
+    void PlaceFrames();
+    std::vector<kernel::Vec2> Slim(double radius);
+    void FindReaches();
+    std::vector<kernel::Vec2> FootOf(const Terminal& t, const Frame& f);
+    Stations Widen();
+
+    const Arm& arm_;
+    Section section_;
+    const std::vector<double>& places_;
+    double inset_;
+    double total_ = 0.0;
+    double heldStart_ = 0.0;
+    double heldEnd_ = 0.0;
+    Stations out_;
+    Vec3 x_;
+    double kSpare_ = 0.35;
+    std::vector<double> scales_;
+};
+
+Stations StationMaking::Run() {
+    total_ = arm_.course.Total();
+    heldStart_ = arm_.start ? HeldLength(*arm_.start, arm_.startLift) : 0.0;
+    heldEnd_ = arm_.end ? HeldLength(*arm_.end, arm_.endLift) : 0.0;
+    x_ = arm_.start ? arm_.start->xDir : arm_.flat ? *arm_.flat
+                                                   : AnyAcross(arm_.course.Direction(0.0));
+    PlaceFrames();
+
+    FindReaches();
+
+    // An outline has to stay between its neighbours, or the arm would cross itself on the inside of a bend.
+    // It gets smaller until it does. A foot cannot.
+    scales_ = std::vector<double>(places_.size(), 1.0);
+    return Widen();
+}
+
+bool StationMaking::IsFoot(double at) {
+    return (arm_.start && at <= heldStart_ + 1.0e-9) || (arm_.end && at >= total_ - heldEnd_ - 1.0e-9);
+}
+
+void StationMaking::PlaceFrames() {
+    for (const double at : places_) {
         Frame f;
-        f.at = arm.course.At(at);
-        f.along = arm.start && at <= heldStart + 1.0e-9   ? arm.start->out
-                  : arm.end && at >= total - heldEnd - 1.0e-9 ? arm.end->out * -1.0
-                                                              : arm.course.Direction(at);
-        if (arm.flat) {
-            x = *arm.flat;
+        f.at = arm_.course.At(at);
+        f.along = arm_.start && at <= heldStart_ + 1.0e-9        ? arm_.start->out
+                  : arm_.end && at >= total_ - heldEnd_ - 1.0e-9 ? arm_.end->out * -1.0
+                                                                 : arm_.course.Direction(at);
+        if (arm_.flat) {
+            x_ = *arm_.flat;
         }
-        const Vec3 across = Across(x, f.along);
-        x = Length(across) > 1.0e-6 ? Unit(across) : AnyAcross(f.along);
-        f.x = x;
+        const Vec3 across = Across(x_, f.along);
+        x_ = Length(across) > 1.0e-6 ? Unit(across) : AnyAcross(f.along);
+        f.x = x_;
         f.y = Cross(f.along, f.x);
-        out.frames.push_back(f);
+        out_.frames.push_back(f);
     }
     // An arm with flat sides turns evenly on its way, so that it arrives as the far foot lies.
-    if (section != Section::Round && !arm.flat && arm.end && arm.end->isRectangle) {
-        const Frame& last = out.frames.back();
-        double turn = std::atan2(Dot(arm.end->xDir, last.y), Dot(arm.end->xDir, last.x));
+    if (section_ != Section::Round && !arm_.flat && arm_.end && arm_.end->isRectangle) {
+        const Frame& last = out_.frames.back();
+        double turn = std::atan2(Dot(arm_.end->xDir, last.y), Dot(arm_.end->xDir, last.x));
         turn -= 0.5 * kPi * std::round(turn / (0.5 * kPi));
-        for (std::size_t i = 0; i < places.size(); ++i) {
-            const double part = std::clamp(places[i] / std::max(total, 1.0e-12), 0.0, 1.0);
-            const double angle = turn * (arm.start && arm.start->isRectangle ? part * part * (3.0 - 2.0 * part) : 1.0);
-            Frame& f = out.frames[i];
+        for (std::size_t i = 0; i < places_.size(); ++i) {
+            const double part = std::clamp(places_[i] / std::max(total_, 1.0e-12), 0.0, 1.0);
+            const double angle = turn * (arm_.start && arm_.start->isRectangle ? part * part * (3.0 - 2.0 * part) : 1.0);
+            Frame& f = out_.frames[i];
             f.x = f.x * std::cos(angle) + f.y * std::sin(angle);
             f.y = Cross(f.along, f.x);
         }
     }
+}
 
-    const auto slim = [&](double radius) {
-        if (section == Section::Flat) { // Twice as wide as thick
-            return Rectangle(0.62 * radius, 1.25 * radius);
-        }
-        if (section == Section::Square) {
-            return Rectangle(0.7 * radius, 0.7 * radius);
-        }
-        std::vector<Vec2> ring;
-        for (int k = 0; k < kRingPoints; ++k) {
-            ring.push_back({radius * std::cos(2.0 * kPi * k / kRingPoints), radius * std::sin(2.0 * kPi * k / kRingPoints)});
-        }
-        return ring;
-    };
-    const auto footOf = [&](const Terminal& t, const Frame& f) {
-        if (section == Section::Round) {
-            return RoundFoot(t, f);
-        }
-        auto foot = FlatFoot(t, f);
-        for (auto& p : foot) {
-            const double distant = std::max(std::hypot(p.u, p.v), 1.0e-12), part = std::max(0.3, 1.0 - inset * std::numbers::sqrt2 / distant);
-            p = {p.u * part, p.v * part};
-        }
-        return foot;
-    };
-    const auto first = arm.start ? footOf(*arm.start, out.frames.front()) : std::vector<Vec2>{};
-    const auto last = arm.end ? footOf(*arm.end, out.frames.back()) : std::vector<Vec2>{};
+std::vector<kernel::Vec2> StationMaking::Slim(double radius) {
+    if (section_ == Section::Flat) { // Twice as wide as thick
+        return Rectangle(0.62 * radius, 1.25 * radius);
+    }
+    if (section_ == Section::Square) {
+        return Rectangle(0.7 * radius, 0.7 * radius);
+    }
+    std::vector<Vec2> ring;
+    for (int k = 0; k < kRingPoints; ++k) {
+        ring.push_back({radius * std::cos(2.0 * kPi * k / kRingPoints), radius * std::sin(2.0 * kPi * k / kRingPoints)});
+    }
+    return ring;
+}
+
+void StationMaking::FindReaches() {
+    const auto first = arm_.start ? FootOf(*arm_.start, out_.frames.front()) : std::vector<Vec2>{};
+    const auto last = arm_.end ? FootOf(*arm_.end, out_.frames.back()) : std::vector<Vec2>{};
     // It gets slim while it still runs straight, as a wide one could not follow a bend. The tighter the bend
     // that follows, the more of that is done before it.
     const auto flare = [&](const Terminal& t, double lift, double straight, double bend, double held, double most) {
-        const double hidden = 0.6 * t.depth, usual = 1.2 * (lift - hidden), fast = 1.6 * (straight - hidden);
+        const double hidden = 0.6 * t.depth;
+        const double usual = 1.2 * (lift - hidden);
+        const double fast = 1.6 * (straight - hidden);
         const double length = fast + (usual - fast) * std::clamp((bend / std::max(t.reach, 1.0e-12) - 0.8) / 1.2, 0.0, 1.0);
-        return std::max(std::min({usual, length, most * total - held}), 1.0e-9);
+        return std::max(std::min({usual, length, most * total_ - held}), 1.0e-9);
     };
-    const double firstLength = arm.start ? flare(*arm.start, arm.startLift, arm.startStraight, arm.startBend, heldStart, arm.end ? 0.48 : 0.8) : 1.0;
-    const double lastLength = arm.end ? flare(*arm.end, arm.endLift, arm.endStraight, arm.endBend, heldEnd, arm.start ? 0.48 : 0.8) : 1.0;
-    for (std::size_t i = 0; i < places.size(); ++i) {
-        const Frame& f = out.frames[i];
-        const double at = places[i];
-        const double radius = arm.startRadius + (arm.endRadius - arm.startRadius) * std::clamp(at / std::max(total, 1.0e-12), 0.0, 1.0);
-        const bool nearEnd = arm.end && (at > 0.5 * total || !arm.start);
-        const std::vector<Vec2>* foot = nearEnd ? &last : arm.start ? &first : nullptr;
-        const auto thin = slim(radius);
-        const double part = !foot ? 1.0 : Ease(nearEnd ? (total - at - heldEnd) / lastLength : (at - heldStart) / firstLength);
+    const double firstLength =
+        arm_.start ? flare(*arm_.start, arm_.startLift, arm_.startStraight, arm_.startBend, heldStart_, arm_.end ? 0.48 : 0.8)
+                   : 1.0;
+    const double lastLength = arm_.end ? flare(*arm_.end, arm_.endLift, arm_.endStraight, arm_.endBend, heldEnd_, arm_.start ? 0.48 : 0.8) : 1.0;
+    for (std::size_t i = 0; i < places_.size(); ++i) {
+        const Frame& f = out_.frames[i];
+        const double at = places_[i];
+        const double radius = arm_.startRadius + (arm_.endRadius - arm_.startRadius) * std::clamp(at / std::max(total_, 1.0e-12), 0.0, 1.0);
+        const bool nearEnd = arm_.end && (at > 0.5 * total_ || !arm_.start);
+        const std::vector<Vec2>* foot = nearEnd ? &last : arm_.start ? &first
+                                                                     : nullptr;
+        const auto thin = Slim(radius);
+        const double part = !foot ? 1.0 : Ease(nearEnd ? (total_ - at - heldEnd_) / lastLength : (at - heldStart_) / firstLength);
         std::vector<Vec3> points;
         for (std::size_t k = 0; k < thin.size(); ++k) {
             const Vec2 from = foot ? (*foot)[k] : thin[k];
             points.push_back(f.at + f.x * (from.u + (thin[k].u - from.u) * part) + f.y * (from.v + (thin[k].v - from.v) * part));
         }
-        out.rings.push_back(std::move(points));
+        out_.rings.push_back(std::move(points));
     }
+}
 
-    // An outline has to stay between its neighbours, or the arm would cross itself on the inside of a bend.
-    // It gets smaller until it does. A foot cannot.
-    constexpr double kSpare = 0.35;
-    std::vector<double> scales(places.size(), 1.0);
-    for (std::size_t i = 0; i < places.size(); ++i) {
-        const Frame& f = out.frames[i];
-        double& scale = scales[i];
-        for (const auto& p : out.rings[i]) {
+std::vector<kernel::Vec2> StationMaking::FootOf(const Terminal& t, const Frame& f) {
+    if (section_ == Section::Round) {
+        return RoundFoot(t, f);
+    }
+    auto foot = FlatFoot(t, f);
+    for (auto& p : foot) {
+        const double distant = std::max(std::hypot(p.u, p.v), 1.0e-12);
+        const double part = std::max(0.3, 1.0 - inset_ * std::numbers::sqrt2 / distant);
+        p = {p.u * part, p.v * part};
+    }
+    return foot;
+}
+
+Stations StationMaking::Widen() {
+    for (std::size_t i = 0; i < places_.size(); ++i) {
+        const Frame& f = out_.frames[i];
+        double& scale = scales_[i];
+        for (const auto& p : out_.rings[i]) {
             const Vec3 d = p - f.at;
-            if (i + 1 < places.size()) {
-                const Frame& next = out.frames[i + 1];
-                const double room = Dot(next.at - f.at, next.along), reach = Dot(d, next.along);
+            if (i + 1 < places_.size()) {
+                const Frame& next = out_.frames[i + 1];
+                const double room = Dot(next.at - f.at, next.along);
+                const double reach = Dot(d, next.along);
                 if (room > 0.0 && reach > 1.0e-12) {
-                    scale = std::min(scale, (1.0 - kSpare) * room / reach);
+                    scale = std::min(scale, (1.0 - kSpare_) * room / reach);
                 }
             }
             if (i > 0) {
-                const Frame& before = out.frames[i - 1];
-                const double room = Dot(f.at - before.at, before.along), reach = -Dot(d, before.along);
+                const Frame& before = out_.frames[i - 1];
+                const double room = Dot(f.at - before.at, before.along);
+                const double reach = -Dot(d, before.along);
                 if (room > 0.0 && reach > 1.0e-12) {
-                    scale = std::min(scale, (1.0 - kSpare) * room / reach);
+                    scale = std::min(scale, (1.0 - kSpare_) * room / reach);
                 }
             }
         }
-        if (isFoot(places[i])) {
-            out.fits = out.fits && scale > 0.999;
+        if (IsFoot(places_[i])) {
+            out_.fits = out_.fits && scale > 0.999;
             scale = 1.0;
         }
     }
     // A narrow place widens little by little, so that it does not look pinched.
     constexpr double kWiden = 1.12;
-    for (std::size_t i = 1; i < places.size(); ++i) {
-        scales[i] = isFoot(places[i]) ? 1.0 : std::min(scales[i], scales[i - 1] < 1.0 ? scales[i - 1] * kWiden : 1.0);
+    for (std::size_t i = 1; i < places_.size(); ++i) {
+        scales_[i] = IsFoot(places_[i]) ? 1.0 : std::min(scales_[i], scales_[i - 1] < 1.0 ? scales_[i - 1] * kWiden : 1.0);
     }
-    for (std::size_t i = places.size() - 1; i-- > 0;) {
-        scales[i] = isFoot(places[i]) ? 1.0 : std::min(scales[i], scales[i + 1] < 1.0 ? scales[i + 1] * kWiden : 1.0);
+    for (std::size_t i = places_.size() - 1; i-- > 0;) {
+        scales_[i] = IsFoot(places_[i]) ? 1.0 : std::min(scales_[i], scales_[i + 1] < 1.0 ? scales_[i + 1] * kWiden : 1.0);
     }
-    for (std::size_t i = 0; i < places.size(); ++i) {
-        for (auto& p : out.rings[i]) {
-            p = out.frames[i].at + (p - out.frames[i].at) * scales[i];
+    for (std::size_t i = 0; i < places_.size(); ++i) {
+        for (auto& p : out_.rings[i]) {
+            p = out_.frames[i].at + (p - out_.frames[i].at) * scales_[i];
         }
     }
-    return out;
+    return out_;
+}
+
+} // namespace
+
+Stations StationsOf(const Arm& arm, Section section, const std::vector<double>& places, double inset) {
+    return StationMaking(arm, section, places, inset).Run();
 }
 
 TopoDS_Shape SolidArm(const Arm& arm, Section section) {

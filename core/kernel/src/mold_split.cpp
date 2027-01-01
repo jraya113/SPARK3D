@@ -92,74 +92,138 @@ TopoDS_Solid PartInMoldFrame(const Shape& part, const gp_Trsf& toMold) {
     return solid;
 }
 
-/// Makes the halves once it is known where the faces of the part are divided.
-MoldHalves MakeHalves(const TopoDS_Solid& part, const std::vector<TopoDS_Edge>& silhouettes,
-                      const std::vector<WallCut>& cuts, const MoldSpec& spec, const gp_Trsf& toWorld, Budget& budget) {
-    TopoDS_Solid solid = part;
-    const double partVolume = VolumeOf(solid);
-    if (!silhouettes.empty() || !cuts.empty()) {
-        std::vector<TopoDS_Edge> edges = silhouettes;
-        for (const WallCut& cut : cuts) {
+/// Cuts a block into the halves of a mold
+class HalfMaking {
+public:
+    HalfMaking(const TopoDS_Solid& part, const std::vector<TopoDS_Edge>& silhouettes, const std::vector<WallCut>& cuts,
+               const MoldSpec& spec, const gp_Trsf& toWorld, Budget& budget)
+        : part_(part), silhouettes_(silhouettes), cuts_(cuts), spec_(spec), toWorld_(toWorld), budget_(budget) {}
+
+    MoldHalves Make();
+
+private:
+    // Every piece belongs to the half whose faces of the part it carries.
+    enum Mark { kCavityFace = 1,
+                kCoreFace = 2,
+                kTop = 4,
+                kBottom = 8 };
+
+    void CutBlock();
+    void SortPieces();
+
+    const TopoDS_Solid& part_;
+    const std::vector<TopoDS_Edge>& silhouettes_;
+    const std::vector<WallCut>& cuts_;
+    const MoldSpec& spec_;
+    const gp_Trsf& toWorld_;
+    Budget& budget_;
+    TopoDS_Solid solid_;
+    double partVolume_ = 0.0;
+    Block block_;
+    PartFaces faces_;
+    std::vector<Loop> loops_;
+    bool flat_ = false;
+    TopoDS_Face top_;
+    TopoDS_Face bottom_;
+    double blockVolume_ = 0.0;
+    BRepAlgoAPI_Splitter splitter_;
+    TopoDS_Shape cavity_;
+    TopoDS_Shape core_;
+};
+
+MoldHalves HalfMaking::Make() {
+    solid_ = part_;
+    partVolume_ = VolumeOf(solid_);
+    if (!silhouettes_.empty() || !cuts_.empty()) {
+        std::vector<TopoDS_Edge> edges = silhouettes_;
+        for (const WallCut& cut : cuts_) {
             BRepBuilderAPI_MakeEdge edge(cut.from, cut.to);
             if (!edge.IsDone()) {
                 Fail(kNoOutline);
             }
             edges.push_back(edge.Edge());
         }
-        solid = DivideFaces(solid, edges, budget);
+        solid_ = DivideFaces(solid_, edges, budget_);
     }
 
     Bnd_Box bounds;
-    BRepBndLib::AddOptimal(solid, bounds, false, false);
+    BRepBndLib::AddOptimal(solid_, bounds, false, false);
     const gp_Pnt low = bounds.CornerMin();
     const gp_Pnt high = bounds.CornerMax();
     const double partSize = low.Distance(high);
-    const Block block{low.X() - spec.sideMargin, high.X() + spec.sideMargin, low.Y() - spec.sideMargin,
-                      high.Y() + spec.sideMargin, low.Z() - spec.coreMargin, high.Z() + spec.cavityMargin};
+    block_ = Block{low.X() - spec_.sideMargin, high.X() + spec_.sideMargin, low.Y() - spec_.sideMargin,
+                   high.Y() + spec_.sideMargin, low.Z() - spec_.coreMargin, high.Z() + spec_.cavityMargin};
 
-    const PartFaces faces = AssignHalves(solid, spec.wallsToCore, partSize, cuts);
-    budget.Check();
-    const std::vector<Loop> loops = PartingLoops(solid, faces, partSize);
-    const bool flat = loops.front().zHigh - loops.front().zLow < 1.0e-5 * partSize;
+    faces_ = AssignHalves(solid_, spec_.wallsToCore, partSize, cuts_);
+    budget_.Check();
+    loops_ = PartingLoops(solid_, faces_, partSize);
+    flat_ = loops_.front().zHigh - loops_.front().zLow < 1.0e-5 * partSize;
 
+    CutBlock();
+
+    SortPieces();
+
+    // The proof that the mold opens: neither half may run into the part on its way out.
+    const double height = high.Z() - low.Z();
+    for (const double step : {0.02 * height, 0.5 * height}) {
+        if (HitPart(cavity_, core_, solid_, step, 1.0e-6 * partVolume_, budget_)) {
+            Fail(kUndercut);
+        }
+    }
+
+    MoldHalves halves;
+    halves.cavity = WrapShape(BRepBuilderAPI_Transform(cavity_, toWorld_, true).Shape());
+    halves.core = WrapShape(BRepBuilderAPI_Transform(core_, toWorld_, true).Shape());
+    halves.flat = flat_;
+    for (const Loop& loop : loops_) {
+        std::vector<Vec3> line;
+        for (const gp_Pnt& point : loop.points) {
+            const gp_Pnt world = point.Transformed(toWorld_);
+            line.push_back({world.X(), world.Y(), world.Z()});
+        }
+        halves.partingLines.push_back(std::move(line));
+    }
+    return halves;
+}
+
+void HalfMaking::CutBlock() {
     ShapeList knives;
-    const TopoDS_Face level = flat ? FlatSurround(loops.front(), block) : TopoDS_Face();
+    const TopoDS_Face level = flat_ ? FlatSurround(loops_.front(), block_) : TopoDS_Face();
     if (!level.IsNull()) {
         knives.Append(level);
     } else {
-        for (const TopoDS_Shape& face : FanSurround(loops.front(), block)) {
+        for (const TopoDS_Shape& face : FanSurround(loops_.front(), block_)) {
             knives.Append(face);
         }
     }
-    for (std::size_t i = 1; i < loops.size(); ++i) {
-        knives.Append(ShutOff(loops[i]));
+    for (std::size_t i = 1; i < loops_.size(); ++i) {
+        knives.Append(ShutOff(loops_[i]));
     }
-    budget.Check();
+    budget_.Check();
 
     // The steel: the block with the part as a hollow. No boolean needed, the part lies well inside.
-    BRepPrimAPI_MakeBox box(gp_Pnt(block.xLow, block.yLow, block.zLow), gp_Pnt(block.xHigh, block.yHigh, block.zHigh));
+    BRepPrimAPI_MakeBox box(gp_Pnt(block_.xLow, block_.yLow, block_.zLow), gp_Pnt(block_.xHigh, block_.yHigh, block_.zHigh));
     const TopoDS_Shell skin = box.Shell();
-    const TopoDS_Face top = box.TopFace();
-    const TopoDS_Face bottom = box.BottomFace();
+    top_ = box.TopFace();
+    bottom_ = box.BottomFace();
     TopoDS_Solid steel;
     BRep_Builder builder;
     builder.MakeSolid(steel);
     builder.Add(steel, skin);
-    builder.Add(steel, SubShapes(solid, TopAbs_SHELL).FindKey(1).Reversed());
-    const double blockVolume = (block.xHigh - block.xLow) * (block.yHigh - block.yLow) * (block.zHigh - block.zLow);
+    builder.Add(steel, SubShapes(solid_, TopAbs_SHELL).FindKey(1).Reversed());
+    blockVolume_ = (block_.xHigh - block_.xLow) * (block_.yHigh - block_.yLow) * (block_.zHigh - block_.zLow);
 
     ShapeList objects;
     objects.Append(steel);
-    BRepAlgoAPI_Splitter splitter;
-    if (!Run(splitter, objects, knives, budget)) {
+    if (!Run(splitter_, objects, knives, budget_)) {
         Fail(kNoHalves);
     }
+}
 
-    // Every piece belongs to the half whose faces of the part it carries.
-    enum Mark { kCavityFace = 1, kCoreFace = 2, kTop = 4, kBottom = 8 };
+void HalfMaking::SortPieces() {
     NCollection_IndexedDataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> marks;
     const auto mark = [&](const TopoDS_Shape& face, int value) {
-        const ShapeList& images = splitter.Modified(face);
+        const ShapeList& images = splitter_.Modified(face);
         if (images.IsEmpty()) {
             marks.Add(face, value);
         }
@@ -167,15 +231,15 @@ MoldHalves MakeHalves(const TopoDS_Solid& part, const std::vector<TopoDS_Edge>& 
             marks.Add(image, value);
         }
     };
-    for (int i = 1; i <= faces.faces.Extent(); ++i) {
-        const bool inCavity = faces.half[static_cast<std::size_t>(i - 1)] == Half::Cavity;
-        mark(faces.faces.FindKey(i), inCavity ? kCavityFace : kCoreFace);
+    for (int i = 1; i <= faces_.faces.Extent(); ++i) {
+        const bool inCavity = faces_.half[static_cast<std::size_t>(i - 1)] == Half::Cavity;
+        mark(faces_.faces.FindKey(i), inCavity ? kCavityFace : kCoreFace);
     }
-    mark(top, kTop);
-    mark(bottom, kBottom);
+    mark(top_, kTop);
+    mark(bottom_, kBottom);
     std::vector<TopoDS_Shape> cavityPieces;
     std::vector<TopoDS_Shape> corePieces;
-    for (const TopoDS_Shape& piece : SolidsOf(splitter.Shape())) {
+    for (const TopoDS_Shape& piece : SolidsOf(splitter_.Shape())) {
         int found = 0;
         for (TopExp_Explorer it(piece, TopAbs_FACE); it.More(); it.Next()) {
             if (const int* value = marks.Seek(it.Current())) {
@@ -189,40 +253,24 @@ MoldHalves MakeHalves(const TopoDS_Solid& part, const std::vector<TopoDS_Edge>& 
         }
         (cavity ? cavityPieces : corePieces).push_back(piece);
     }
-    const TopoDS_Shape cavity = Join(cavityPieces, budget);
-    const TopoDS_Shape core = Join(corePieces, budget);
+    cavity_ = Join(cavityPieces, budget_);
+    core_ = Join(corePieces, budget_);
 
-    if (!BRepCheck_Analyzer(cavity).IsValid() || !BRepCheck_Analyzer(core).IsValid()) {
+    if (!BRepCheck_Analyzer(cavity_).IsValid() || !BRepCheck_Analyzer(core_).IsValid()) {
         Fail(kBadHalves);
     }
-    const double cavityVolume = VolumeOf(cavity);
-    const double coreVolume = VolumeOf(core);
+    const double cavityVolume = VolumeOf(cavity_);
+    const double coreVolume = VolumeOf(core_);
     if (!(cavityVolume > 0.0) || !(coreVolume > 0.0) ||
-        std::abs(blockVolume - partVolume - cavityVolume - coreVolume) > 1.0e-6 * blockVolume) {
+        std::abs(blockVolume_ - partVolume_ - cavityVolume - coreVolume) > 1.0e-6 * blockVolume_) {
         Fail(kBadHalves);
     }
+}
 
-    // The proof that the mold opens: neither half may run into the part on its way out.
-    const double height = high.Z() - low.Z();
-    for (const double step : {0.02 * height, 0.5 * height}) {
-        if (HitPart(cavity, core, solid, step, 1.0e-6 * partVolume, budget)) {
-            Fail(kUndercut);
-        }
-    }
-
-    MoldHalves halves;
-    halves.cavity = WrapShape(BRepBuilderAPI_Transform(cavity, toWorld, true).Shape());
-    halves.core = WrapShape(BRepBuilderAPI_Transform(core, toWorld, true).Shape());
-    halves.flat = flat;
-    for (const Loop& loop : loops) {
-        std::vector<Vec3> line;
-        for (const gp_Pnt& point : loop.points) {
-            const gp_Pnt world = point.Transformed(toWorld);
-            line.push_back({world.X(), world.Y(), world.Z()});
-        }
-        halves.partingLines.push_back(std::move(line));
-    }
-    return halves;
+/// Makes the halves once it is known where the faces of the part are divided.
+MoldHalves MakeHalves(const TopoDS_Solid& part, const std::vector<TopoDS_Edge>& silhouettes,
+                      const std::vector<WallCut>& cuts, const MoldSpec& spec, const gp_Trsf& toWorld, Budget& budget) {
+    return HalfMaking(part, silhouettes, cuts, spec, toWorld, budget).Make();
 }
 
 MoldHalves Solve(const Shape& part, const MoldSpec& spec) {

@@ -336,80 +336,122 @@ Result<std::string> Drawing2DGenerator::GenerateSectionSvg(
     return SectionDrawing(doc, cutAxis, cutPositionMeters, opt).Run();
 }
 
-Result<std::string> Drawing2DGenerator::GenerateElevationSvg(
-    const IfcDocument& doc,
-    ElevationDirection direction,
-    const Drawing2DOptions& opt) {
-    if (doc.Elements().empty()) {
+namespace {
+
+/// Draws a side of a building as SVG
+class ElevationDrawing {
+public:
+    ElevationDrawing(const IfcDocument& doc, ElevationDirection direction, const Drawing2DOptions& opt)
+        : doc_(doc), direction_(direction), opt_(opt) {}
+
+    Result<std::string> Run();
+
+private:
+    void FindExtent();
+    double MapH(double v);
+    double MapZ(double z);
+    void DrawElements();
+    void DrawGridAndSizes();
+
+    const IfcDocument& doc_;
+    ElevationDirection direction_;
+    const Drawing2DOptions& opt_;
+    double minH_ = 0.0;
+    double maxH_ = 0.0;
+    double minZ_ = 0.0;
+    double maxZ_ = 4.0;
+    double spanH_ = 0.0;
+    double scale_ = 0.0;
+    bool flipH_ = false;
+    std::ostringstream out_;
+    double gradeY_ = 0.0;
+};
+
+Result<std::string> ElevationDrawing::Run() {
+    if (doc_.Elements().empty()) {
         return Result<std::string>::Failure("Cannot generate elevation: document has no elements.");
     }
 
     const char* dirName = "South";
-    switch (direction) {
+    switch (direction_) {
     case ElevationDirection::North: dirName = "North"; break;
     case ElevationDirection::South: dirName = "South"; break;
     case ElevationDirection::East:  dirName = "East";  break;
     case ElevationDirection::West:  dirName = "West";  break;
     }
 
-    double minH = std::numeric_limits<double>::max();
-    double maxH = std::numeric_limits<double>::lowest();
-    double minZ = 0.0;
-    double maxZ = 4.0;
-    for (const auto& el : doc.Elements()) {
+    FindExtent();
+
+    flipH_ = (direction_ == ElevationDirection::North || direction_ == ElevationDirection::West);
+
+    out_ << std::fixed << std::setprecision(1);
+    WriteSvgHeader(out_, opt_, doc_.ProjectName() + " — " + dirName + " Elevation");
+
+    DrawElements();
+
+    DrawGridAndSizes();
+
+    WriteTitleBlock(out_, opt_, doc_.ProjectName(), std::string(dirName) + " Elevation", scale_);
+    out_ << "</svg>\n";
+    return Result<std::string>::Success(out_.str());
+}
+
+void ElevationDrawing::FindExtent() {
+    minH_ = std::numeric_limits<double>::max();
+    maxH_ = std::numeric_limits<double>::lowest();
+    for (const auto& el : doc_.Elements()) {
         if (el.type == IfcElementType::Space) continue;
-        const bool alongX = (direction == ElevationDirection::South || direction == ElevationDirection::North);
-        minH = std::min(minH, alongX ? el.bounds.min.x : el.bounds.min.y);
-        maxH = std::max(maxH, alongX ? el.bounds.max.x : el.bounds.max.y);
-        minZ = std::min(minZ, el.bounds.min.z);
-        maxZ = std::max(maxZ, el.bounds.max.z);
+        const bool alongX = (direction_ == ElevationDirection::South || direction_ == ElevationDirection::North);
+        minH_ = std::min(minH_, alongX ? el.bounds.min.x : el.bounds.min.y);
+        maxH_ = std::max(maxH_, alongX ? el.bounds.max.x : el.bounds.max.y);
+        minZ_ = std::min(minZ_, el.bounds.min.z);
+        maxZ_ = std::max(maxZ_, el.bounds.max.z);
     }
-    for (const auto& lvl : doc.Levels()) {
-        minZ = std::min(minZ, lvl.elevationMeters);
-        maxZ = std::max(maxZ, lvl.elevationMeters);
+    for (const auto& lvl : doc_.Levels()) {
+        minZ_ = std::min(minZ_, lvl.elevationMeters);
+        maxZ_ = std::max(maxZ_, lvl.elevationMeters);
     }
-    minH -= 1.0; maxH += 1.0;
-    maxZ += 1.0;
+    minH_ -= 1.0;
+    maxH_ += 1.0;
+    maxZ_ += 1.0;
 
-    const double spanH = std::max(1.0, maxH - minH);
-    const double spanZ = std::max(1.0, maxZ - minZ);
-    const double drawW = opt.canvasWidthPx - 2.0 * opt.marginPx - 60.0;
-    const double drawH = opt.canvasHeightPx - 2.0 * opt.marginPx - 90.0;
-    const double scale = std::min(drawW / spanH, drawH / spanZ);
+    spanH_ = std::max(1.0, maxH_ - minH_);
+    const double spanZ = std::max(1.0, maxZ_ - minZ_);
+    const double drawW = opt_.canvasWidthPx - 2.0 * opt_.marginPx - 60.0;
+    const double drawH = opt_.canvasHeightPx - 2.0 * opt_.marginPx - 90.0;
+    scale_ = std::min(drawW / spanH_, drawH / spanZ);
+}
 
-    const bool flipH = (direction == ElevationDirection::North || direction == ElevationDirection::West);
-    auto mapH = [&](double v) {
-        const double u = flipH ? (maxH - v) : (v - minH);
-        return opt.marginPx + 60.0 + u * scale;
-    };
-    auto mapZ = [&](double z) {
-        return opt.marginPx + 30.0 + (maxZ - z) * scale;
-    };
+double ElevationDrawing::MapH(double v) {
+    const double u = flipH_ ? (maxH_ - v) : (v - minH_);
+    return opt_.marginPx + 60.0 + u * scale_;
+}
 
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(1);
-    WriteSvgHeader(out, opt, doc.ProjectName() + " — " + dirName + " Elevation");
+double ElevationDrawing::MapZ(double z) {
+    return opt_.marginPx + 30.0 + (maxZ_ - z) * scale_;
+}
 
+void ElevationDrawing::DrawElements() {
     // Level datum lines & elevation tags
-    for (const auto& lvl : doc.Levels()) {
-        const double zy = mapZ(lvl.elevationMeters);
-        out << "<line x1=\"40\" y1=\"" << zy << "\" x2=\"" << (opt.canvasWidthPx - 40)
-            << "\" y2=\"" << zy << "\" stroke=\"#94a3b8\" stroke-dasharray=\"8,5\" stroke-width=\"1\"/>\n";
-        out << "<text x=\"44\" y=\"" << (zy - 4)
-            << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#334155\">"
-            << EscapeXml(lvl.name) << " (" << EscapeXml(FormatLength(lvl.elevationMeters, opt.units, 1)) << ")</text>\n";
+    for (const auto& lvl : doc_.Levels()) {
+        const double zy = MapZ(lvl.elevationMeters);
+        out_ << "<line x1=\"40\" y1=\"" << zy << "\" x2=\"" << (opt_.canvasWidthPx - 40)
+             << "\" y2=\"" << zy << "\" stroke=\"#94a3b8\" stroke-dasharray=\"8,5\" stroke-width=\"1\"/>\n";
+        out_ << "<text x=\"44\" y=\"" << (zy - 4)
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#334155\">"
+             << EscapeXml(lvl.name) << " (" << EscapeXml(Drawing2DGenerator::FormatLength(lvl.elevationMeters, opt_.units, 1)) << ")</text>\n";
     }
 
     // Ground grade line
-    const double gradeY = mapZ(0.0);
-    out << "<line x1=\"" << mapH(minH) << "\" y1=\"" << gradeY
-        << "\" x2=\"" << mapH(maxH) << "\" y2=\"" << gradeY
-        << "\" stroke=\"#0f172a\" stroke-width=\"2.5\"/>\n";
+    gradeY_ = MapZ(0.0);
+    out_ << "<line x1=\"" << MapH(minH_) << "\" y1=\"" << gradeY_
+         << "\" x2=\"" << MapH(maxH_) << "\" y2=\"" << gradeY_
+         << "\" stroke=\"#0f172a\" stroke-width=\"2.5\"/>\n";
 
-    const int across = direction == ElevationDirection::South || direction == ElevationDirection::North ? 1 : 0;
-    const bool fromAbove = direction == ElevationDirection::North || direction == ElevationDirection::East;
-    const auto onSheet = [&](const Point2& p) { return Point2{mapH(p.x), mapZ(p.y)}; };
-    for (const auto* el : BackToFront(doc, across, fromAbove)) {
+    const int across = direction_ == ElevationDirection::South || direction_ == ElevationDirection::North ? 1 : 0;
+    const bool fromAbove = direction_ == ElevationDirection::North || direction_ == ElevationDirection::East;
+    const auto onSheet = [&](const Point2& p) { return Point2{MapH(p.x), MapZ(p.y)}; };
+    for (const auto* el : BackToFront(doc_, across, fromAbove)) {
         const char* fill = "#e2e8f0";
         const char* opacity = "1.0";
         switch (el->type) {
@@ -430,43 +472,50 @@ Result<std::string> Drawing2DGenerator::GenerateElevationSvg(
         case IfcElementType::CurtainWall: fill = "#7dd3fc"; opacity = "0.72"; break;
         default: break;
         }
-        WritePart(out, *el, SeenFrom(ShapeOf(*el), across, fromAbove), onSheet, {fill, opacity, "#0f172a", "1.0"});
+        WritePart(out_, *el, SeenFrom(ShapeOf(*el), across, fromAbove), onSheet, {fill, opacity, "#0f172a", "1.0"});
     }
+}
 
+void ElevationDrawing::DrawGridAndSizes() {
     // Structural grid bubbles & overall dimension strings on Elevation
-    if (opt.showGridLines) {
-        const bool alongX = (direction == ElevationDirection::South || direction == ElevationDirection::North);
-        for (const auto& g : doc.GridLines()) {
+    if (opt_.showGridLines) {
+        const bool alongX = (direction_ == ElevationDirection::South || direction_ == ElevationDirection::North);
+        for (const auto& g : doc_.GridLines()) {
             const bool relevant = alongX
                 ? (std::abs(g.start.x - g.end.x) < 0.05)
                 : (std::abs(g.start.y - g.end.y) < 0.05);
             if (!relevant) continue;
-            const double gx = mapH(alongX ? g.start.x : g.start.y);
-            const double gyTop = opt.marginPx - 14.0;
-            out << "<line x1=\"" << gx << "\" y1=\"" << (gyTop + 13.0) << "\" x2=\"" << gx
-                << "\" y2=\"" << gradeY
-                << "\" stroke=\"#cbd5e1\" stroke-width=\"0.9\" stroke-dasharray=\"5,4\"/>\n";
-            out << "<circle cx=\"" << gx << "\" cy=\"" << gyTop
-                << "\" r=\"12\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.4\"/>\n";
-            out << "<text x=\"" << gx << "\" y=\"" << (gyTop + 4.0)
-                << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" font-weight=\"bold\" fill=\"#0f172a\">"
-                << EscapeXml(g.label) << "</text>\n";
+            const double gx = MapH(alongX ? g.start.x : g.start.y);
+            const double gyTop = opt_.marginPx - 14.0;
+            out_ << "<line x1=\"" << gx << "\" y1=\"" << (gyTop + 13.0) << "\" x2=\"" << gx
+                 << "\" y2=\"" << gradeY_
+                 << "\" stroke=\"#cbd5e1\" stroke-width=\"0.9\" stroke-dasharray=\"5,4\"/>\n";
+            out_ << "<circle cx=\"" << gx << "\" cy=\"" << gyTop
+                 << "\" r=\"12\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.4\"/>\n";
+            out_ << "<text x=\"" << gx << "\" y=\"" << (gyTop + 4.0)
+                 << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" font-weight=\"bold\" fill=\"#0f172a\">"
+                 << EscapeXml(g.label) << "</text>\n";
         }
     }
-    if (opt.showDimensions) {
-        const double dimY = std::max(gradeY, mapZ(minZ)) + 14.0;
-        const double xA = std::min(mapH(minH + 1.0), mapH(maxH - 1.0));
-        const double xB = std::max(mapH(minH + 1.0), mapH(maxH - 1.0));
-        out << "<line x1=\"" << xA << "\" y1=\"" << dimY << "\" x2=\"" << xB << "\" y2=\"" << dimY
-            << "\" stroke=\"#0f172a\" stroke-width=\"1.0\"/>\n";
-        out << "<text x=\"" << ((xA + xB) * 0.5) << "\" y=\"" << (dimY + 14.0)
-            << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#0f172a\">"
-            << EscapeXml(FormatLength(std::max(0.0, spanH - 2.0), opt.units, 1)) << "</text>\n";
+    if (opt_.showDimensions) {
+        const double dimY = std::max(gradeY_, MapZ(minZ_)) + 14.0;
+        const double xA = std::min(MapH(minH_ + 1.0), MapH(maxH_ - 1.0));
+        const double xB = std::max(MapH(minH_ + 1.0), MapH(maxH_ - 1.0));
+        out_ << "<line x1=\"" << xA << "\" y1=\"" << dimY << "\" x2=\"" << xB << "\" y2=\"" << dimY
+             << "\" stroke=\"#0f172a\" stroke-width=\"1.0\"/>\n";
+        out_ << "<text x=\"" << ((xA + xB) * 0.5) << "\" y=\"" << (dimY + 14.0)
+             << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#0f172a\">"
+             << EscapeXml(Drawing2DGenerator::FormatLength(std::max(0.0, spanH_ - 2.0), opt_.units, 1)) << "</text>\n";
     }
+}
 
-    WriteTitleBlock(out, opt, doc.ProjectName(), std::string(dirName) + " Elevation", scale);
-    out << "</svg>\n";
-    return Result<std::string>::Success(out.str());
+} // namespace
+
+Result<std::string> Drawing2DGenerator::GenerateElevationSvg(
+    const IfcDocument& doc,
+    ElevationDirection direction,
+    const Drawing2DOptions& opt) {
+    return ElevationDrawing(doc, direction, opt).Run();
 }
 
 Result<std::string> Drawing2DGenerator::GenerateRcpSvg(

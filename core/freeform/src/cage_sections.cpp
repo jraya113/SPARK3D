@@ -195,18 +195,9 @@ kernel::Result<std::vector<Section>> SectionsOf(const std::vector<kernel::Shape>
     return Sections::Success(std::move(out));
 }
 
-/// Faces between rows of points. The last row joins the first one again when `isRing`.
-Out FormOf(const std::vector<Section>& rows, bool closed, bool isRing, bool closeEnds) {
-    Cage cage;
-    const std::size_t n = rows.front().points.size();
-    std::map<int, Vec3> places;
-    std::vector<std::vector<int>> index(rows.size(), std::vector<int>(n));
-    double size = 0.0;
-    for (const auto& row : rows) {
-        for (const auto& p : row.points) {
-            size = std::max(size, LengthOf(Minus(p, rows.front().points.front())));
-        }
-    }
+/// Makes the faces between the rows
+std::set<CageEdge> JoinRows(std::size_t n, const std::vector<Section>& rows, double size, std::vector<std::vector<int>>& index,
+                            Cage& cage, std::map<int, Vec3>& places, bool isRing, bool closed) {
     for (std::size_t i = 0; i < n; ++i) {
         // A point that does not move, such as one on the axis of a revolution, is there only once.
         const Vec3& start = rows.front().points[i];
@@ -244,33 +235,12 @@ Out FormOf(const std::vector<Section>& rows, bool closed, bool isRing, bool clos
             }
         }
     }
-    // Points on the axis between two others have no face.
-    std::vector<int> now(cage.points.size(), -1);
-    Cage tidy;
-    std::map<int, Vec3> kept;
-    for (auto& face : cage.faces) {
-        for (int& p : face) {
-            if (now[At(p)] < 0) {
-                now[At(p)] = static_cast<int>(tidy.points.size());
-                kept[now[At(p)]] = places.at(p);
-                tidy.points.push_back(cage.points[At(p)]);
-            }
-            p = now[At(p)];
-        }
-    }
-    tidy.faces = std::move(cage.faces);
-    const auto edges = EdgesOf(tidy);
-    for (const auto& [a, b] : creases) {
-        if (now[At(a)] >= 0 && now[At(b)] >= 0 && std::binary_search(edges.begin(), edges.end(), EdgeOf(now[At(a)], now[At(b)]))) {
-            tidy.creases.push_back(EdgeOf(now[At(a)], now[At(b)]));
-        }
-    }
-    std::sort(tidy.creases.begin(), tidy.creases.end());
-    if (const auto problem = CheckCage(tidy); !problem.empty()) {
-        return Out::Failure(problem);
-    }
-    PullThrough(tidy, kept);
+    return creases;
+}
 
+/// Makes the faces at both ends
+std::optional<Out> CloseEnds(bool closed, bool isRing, bool closeEnds, std::vector<std::vector<int>>& index,
+                             const std::vector<int>& now, Cage& tidy, const std::vector<CageEdge>& edges) {
     if (closed && !isRing && closeEnds) {
         CageEdit fill;
         fill.action = CageAction::Fill;
@@ -301,6 +271,10 @@ Out FormOf(const std::vector<Section>& rows, bool closed, bool isRing, bool clos
             tidy.creases.erase(std::unique(tidy.creases.begin(), tidy.creases.end()), tidy.creases.end());
         }
     }
+    return std::nullopt;
+}
+
+void TurnOutwards(Cage& tidy) {
     if (IsClosed(tidy)) { // Its faces have to look outwards.
         double volume = 0.0;
         for (const auto& face : tidy.faces) {
@@ -314,6 +288,52 @@ Out FormOf(const std::vector<Section>& rows, bool closed, bool isRing, bool clos
             }
         }
     }
+}
+
+/// Faces between rows of points. The last row joins the first one again when `isRing`.
+Out FormOf(const std::vector<Section>& rows, bool closed, bool isRing, bool closeEnds) {
+    Cage cage;
+    const std::size_t n = rows.front().points.size();
+    std::map<int, Vec3> places;
+    std::vector<std::vector<int>> index(rows.size(), std::vector<int>(n));
+    double size = 0.0;
+    for (const auto& row : rows) {
+        for (const auto& p : row.points) {
+            size = std::max(size, LengthOf(Minus(p, rows.front().points.front())));
+        }
+    }
+    auto creases = JoinRows(n, rows, size, index, cage, places, isRing, closed);
+    // Points on the axis between two others have no face.
+    std::vector<int> now(cage.points.size(), -1);
+    Cage tidy;
+    std::map<int, Vec3> kept;
+    for (auto& face : cage.faces) {
+        for (int& p : face) {
+            if (now[At(p)] < 0) {
+                now[At(p)] = static_cast<int>(tidy.points.size());
+                kept[now[At(p)]] = places.at(p);
+                tidy.points.push_back(cage.points[At(p)]);
+            }
+            p = now[At(p)];
+        }
+    }
+    tidy.faces = std::move(cage.faces);
+    const auto edges = EdgesOf(tidy);
+    for (const auto& [a, b] : creases) {
+        if (now[At(a)] >= 0 && now[At(b)] >= 0 && std::binary_search(edges.begin(), edges.end(), EdgeOf(now[At(a)], now[At(b)]))) {
+            tidy.creases.push_back(EdgeOf(now[At(a)], now[At(b)]));
+        }
+    }
+    std::sort(tidy.creases.begin(), tidy.creases.end());
+    if (const auto problem = CheckCage(tidy); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+    PullThrough(tidy, kept);
+
+    if (auto early = CloseEnds(closed, isRing, closeEnds, index, now, tidy, edges)) {
+        return std::move(*early);
+    }
+    TurnOutwards(tidy);
     if (const auto problem = CheckCage(tidy); !problem.empty()) {
         return Out::Failure(problem);
     }

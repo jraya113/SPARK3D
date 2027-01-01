@@ -508,17 +508,38 @@ kernel::Result<MeshStats> GmshMesher::MeshShapeToFile(
     }
 }
 
-kernel::Result<VolumeMesh> GmshMesher::MeshSolid(const kernel::Shape& shape, const VolumeMeshOptions& options) {
+namespace {
+
+/// Makes the mesh of a solid with Gmsh
+class SolidMeshing {
+public:
+    SolidMeshing(const kernel::Shape& shape, const VolumeMeshOptions& options) : shape_(shape), options_(options) {}
+
+    kernel::Result<VolumeMesh> Run();
+
+private:
     using Out = kernel::Result<VolumeMesh>;
-    const TopoDS_Shape occt = ToOcct(shape);
+
+    void RunGmsh(const std::optional<ImportedModel>& model);
+    static std::string ReadMesh(VolumeMesh& mesh, std::unordered_map<std::size_t, int>& numbers);
+    static kernel::Result<VolumeMesh> ReadFaces(VolumeMesh& mesh, std::map<std::array<int, 3>, int>& opposite,
+                                                const std::optional<ImportedModel>& model,
+                                                const std::unordered_map<std::size_t, int>& numbers);
+
+    const kernel::Shape& shape_;
+    const VolumeMeshOptions& options_;
+};
+
+kernel::Result<VolumeMesh> SolidMeshing::Run() {
+    const TopoDS_Shape occt = ToOcct(shape_);
     if (occt.IsNull()) {
         return Out::Failure("There is no body to divide into elements");
     }
-    if (!(options.size > 0.0)) {
+    if (!(options_.size > 0.0)) {
         return Out::Failure("The element size must be more than zero");
     }
-    double smallest = options.minSize > 0.0 ? std::min(options.minSize, options.size) : 0.1 * options.size;
-    for (const auto& local : options.faceSizes) {
+    double smallest = options_.minSize > 0.0 ? std::min(options_.minSize, options_.size) : 0.1 * options_.size;
+    for (const auto& local : options_.faceSizes) {
         if (!(local.size > 0.0)) {
             return Out::Failure("The element size must be more than zero");
         }
@@ -533,98 +554,121 @@ kernel::Result<VolumeMesh> GmshMesher::MeshSolid(const kernel::Shape& shape, con
         }
         gmsh::option::setNumber("Mesh.Algorithm3D", 1); // Delaunay
         gmsh::option::setNumber("Mesh.MeshSizeMin", smallest);
-        gmsh::option::setNumber("Mesh.MeshSizeMax", options.size);
-        gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", options.elementsAroundCircle);
+        gmsh::option::setNumber("Mesh.MeshSizeMax", options_.size);
+        gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", options_.elementsAroundCircle);
         gmsh::option::setNumber("Mesh.SecondOrderIncomplete", 0);
         gmsh::option::setNumber("Mesh.ElementOrder", 2);
 
-        // Sizes on faces and their edges. From there, Gmsh lets the elements grow into the rest.
-        std::map<std::pair<int, int>, double> sizes; // By dimension and tag
-        for (const auto& local : options.faceSizes) {
-            for (const int tag : TagsOf(*model, local.faceIndices)) {
-                gmsh::vectorpair entities;
-                gmsh::model::getBoundary({{2, tag}}, entities, false, false, false);
-                entities.emplace_back(2, tag);
-                for (const auto& entity : entities) {
-                    const auto [it, isNew] = sizes.emplace(entity, local.size);
-                    it->second = std::min(it->second, local.size);
-                }
-            }
-        }
-        if (options.sizeAt) {
-            // The sizes at a place are complete, so the elements inside a face or a solid need not
-            // be as small as those on its rim.
-            gmsh::option::setNumber("Mesh.MeshSizeExtendFromBoundary", 0);
-        }
-        if (!sizes.empty() || options.sizeAt) {
-            const auto& sizeAt = options.sizeAt;
-            gmsh::model::mesh::setSizeCallback([sizes, sizeAt](int dim, int tag, double x, double y, double z, double size) {
-                const auto it = sizes.find({dim, tag});
-                const double limit = it == sizes.end() ? size : std::min(size, it->second);
-                return sizeAt ? std::min(limit, sizeAt({x, y, z})) : limit;
-            });
-        }
-        gmsh::model::mesh::generate(3);
-
-        std::vector<std::size_t> tags;
-        std::vector<std::size_t> ends;
-        gmsh::model::mesh::getElementsByType(11 /* 10-node tetrahedron */, tags, ends);
-        if (ends.empty()) {
-            return Out::Failure("Gmsh could not fill the body with elements. Try another element size");
-        }
-        std::vector<std::size_t> nodeTags;
-        std::vector<double> places;
-        std::vector<double> parameters;
-        gmsh::model::mesh::getNodes(nodeTags, places, parameters, -1, -1, false, false);
-        std::unordered_map<std::size_t, std::size_t> placeOf;
-        for (std::size_t i = 0; i < nodeTags.size(); ++i) {
-            placeOf.emplace(nodeTags[i], 3 * i);
-        }
+        RunGmsh(model);
 
         VolumeMesh mesh;
-        std::unordered_map<std::size_t, int> numbers; // Only the nodes that elements use
-        mesh.elements.reserve(ends.size() / 10);
-        for (std::size_t i = 0; i + 10 <= ends.size(); i += 10) {
-            // Gmsh has the middles of edges 1-3 and 2-3 the other way round.
-            constexpr std::size_t order[10] = {0, 1, 2, 3, 4, 5, 6, 7, 9, 8};
-            VolumeMesh::Tetrahedron e{};
-            for (std::size_t k = 0; k < 10; ++k) {
-                const auto [it, isNew] = numbers.try_emplace(ends[i + order[k]], static_cast<int>(mesh.nodes.size()));
-                if (isNew) {
-                    const std::size_t at = placeOf.at(it->first);
-                    mesh.nodes.push_back({places[at], places[at + 1], places[at + 2]});
-                }
-                e[k] = it->second;
-            }
-            mesh.elements.push_back(e);
+        std::unordered_map<std::size_t, int> numbers;
+        if (const std::string problem = ReadMesh(mesh, numbers); !problem.empty()) {
+            return Out::Failure(problem);
         }
         mesh.straightened = StraightenFolded(mesh);
 
         std::map<std::array<int, 3>, int> opposite;
-        for (const auto& e : mesh.elements) {
-            for (std::size_t skip = 0; skip < 4; ++skip) {
-                std::array<int, 3> key{};
-                for (std::size_t k = 0, n = 0; k < 4; ++k) {
-                    if (k != skip) {
-                        key[n++] = e[k];
-                    }
-                }
-                std::sort(key.begin(), key.end());
-                opposite[key] = e[skip];
-            }
-        }
-        mesh.faces.resize(model->faceTags.size());
-        for (std::size_t i = 0; i < mesh.faces.size(); ++i) {
-            if (model->faceTags[i] > 0) {
-                ReadFace(model->faceTags[i], model->exact, numbers, opposite, mesh, mesh.faces[i]);
-            }
-        }
-        return Out::Success(std::move(mesh));
+        return ReadFaces(mesh, opposite, model, numbers);
     } catch (const std::exception& ex) {
         return Out::Failure(std::string("The body could not be divided into elements: ") + ex.what());
     } catch (const std::string& reason) { // Older parts of Gmsh throw plain texts.
         return Out::Failure("The body could not be divided into elements: " + reason);
     }
+}
+
+void SolidMeshing::RunGmsh(const std::optional<ImportedModel>& model) {
+    // Sizes on faces and their edges. From there, Gmsh lets the elements grow into the rest.
+    std::map<std::pair<int, int>, double> sizes; // By dimension and tag
+    for (const auto& local : options_.faceSizes) {
+        for (const int tag : TagsOf(*model, local.faceIndices)) {
+            gmsh::vectorpair entities;
+            gmsh::model::getBoundary({{2, tag}}, entities, false, false, false);
+            entities.emplace_back(2, tag);
+            for (const auto& entity : entities) {
+                const auto [it, isNew] = sizes.emplace(entity, local.size);
+                it->second = std::min(it->second, local.size);
+            }
+        }
+    }
+    if (options_.sizeAt) {
+        // The sizes at a place are complete, so the elements inside a face or a solid need not
+        // be as small as those on its rim.
+        gmsh::option::setNumber("Mesh.MeshSizeExtendFromBoundary", 0);
+    }
+    if (!sizes.empty() || options_.sizeAt) {
+        const auto& sizeAt = options_.sizeAt;
+        gmsh::model::mesh::setSizeCallback([sizes, sizeAt](int dim, int tag, double x, double y, double z, double size) {
+            const auto it = sizes.find({dim, tag});
+            const double limit = it == sizes.end() ? size : std::min(size, it->second);
+            return sizeAt ? std::min(limit, sizeAt({x, y, z})) : limit;
+        });
+    }
+    gmsh::model::mesh::generate(3);
+}
+
+std::string SolidMeshing::ReadMesh(VolumeMesh& mesh, std::unordered_map<std::size_t, int>& numbers) {
+    std::vector<std::size_t> tags;
+    std::vector<std::size_t> ends;
+    gmsh::model::mesh::getElementsByType(11 /* 10-node tetrahedron */, tags, ends);
+    if (ends.empty()) {
+        return "Gmsh could not fill the body with elements. Try another element size";
+    }
+    std::vector<std::size_t> nodeTags;
+    std::vector<double> places;
+    std::vector<double> parameters;
+    gmsh::model::mesh::getNodes(nodeTags, places, parameters, -1, -1, false, false);
+    std::unordered_map<std::size_t, std::size_t> placeOf;
+    for (std::size_t i = 0; i < nodeTags.size(); ++i) {
+        placeOf.emplace(nodeTags[i], 3 * i);
+    }
+
+    mesh.elements.reserve(ends.size() / 10);
+    for (std::size_t i = 0; i + 10 <= ends.size(); i += 10) {
+        // Gmsh has the middles of edges 1-3 and 2-3 the other way round.
+        constexpr std::size_t order[10] = {0, 1, 2, 3, 4, 5, 6, 7, 9, 8};
+        VolumeMesh::Tetrahedron e{};
+        for (std::size_t k = 0; k < 10; ++k) {
+            const auto [it, isNew] = numbers.try_emplace(ends[i + order[k]], static_cast<int>(mesh.nodes.size()));
+            if (isNew) {
+                const std::size_t at = placeOf.at(it->first);
+                mesh.nodes.push_back({places[at], places[at + 1], places[at + 2]});
+            }
+            e[k] = it->second;
+        }
+        mesh.elements.push_back(e);
+    }
+    return {};
+}
+
+kernel::Result<VolumeMesh> SolidMeshing::ReadFaces(VolumeMesh& mesh, std::map<std::array<int, 3>, int>& opposite,
+                                                   const std::optional<ImportedModel>& model,
+                                                   const std::unordered_map<std::size_t, int>& numbers) {
+    for (const auto& e : mesh.elements) {
+        for (std::size_t skip = 0; skip < 4; ++skip) {
+            std::array<int, 3> key{};
+            for (std::size_t k = 0, n = 0; k < 4; ++k) {
+                if (k != skip) {
+                    key[n++] = e[k];
+                }
+            }
+            std::sort(key.begin(), key.end());
+            opposite[key] = e[skip];
+        }
+    }
+    mesh.faces.resize(model->faceTags.size());
+    for (std::size_t i = 0; i < mesh.faces.size(); ++i) {
+        if (model->faceTags[i] > 0) {
+            ReadFace(model->faceTags[i], model->exact, numbers, opposite, mesh, mesh.faces[i]);
+        }
+    }
+    return Out::Success(std::move(mesh));
+}
+
+} // namespace
+
+kernel::Result<VolumeMesh> GmshMesher::MeshSolid(const kernel::Shape& shape, const VolumeMeshOptions& options) {
+    return SolidMeshing(shape, options).Run();
 }
 
 kernel::Result<MeshStats> GmshMesher::WriteStructuredHexMeshInp(

@@ -93,6 +93,7 @@ public:
     RoundSolid Run();
 
 private:
+    friend class LoopArranging; // Lays the loops of a round face flat
     [[nodiscard]] bool IsRound(Index region) const { return region >= flatCount_; }
     [[nodiscard]] const RoundSurface& SurfaceOf(Index region) const { return regions_.rounds[region - flatCount_].surface; }
     /// Whether the outline between two regions follows the sides of the triangles. Beside a facet it always

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <optional>
 #include <tuple>
 
 namespace spark3d::drawing {
@@ -216,101 +217,148 @@ bool IsSeam(const ViewGeometry& geometry, const SourceEdge& edge) {
     return ends(edge.start) && ends(edge.end);
 }
 
-std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geometry, const std::vector<Dimension>& have,
-                                      const AutoOptions& options) {
-    std::vector<Dimension> out;
-    if (view.pictorial || !geometry.error.empty()) {
-        return out;
-    }
-    const auto isKnown = [&](const Dimension& made) {
-        const auto same = [&](const Dimension& other) { return IsSame(geometry, made, other); };
-        return std::any_of(have.begin(), have.end(), same) || std::any_of(out.begin(), out.end(), same);
-    };
-    const auto add = [&](Dimension made) {
-        if (!isKnown(made)) {
-            out.push_back(std::move(made));
-        }
-    };
+namespace {
 
-    if (options.places) {
+/// Finds dimensions for a view
+class DimensionFinding {
+public:
+    DimensionFinding(const View& view, const ViewGeometry& geometry, const std::vector<Dimension>& have,
+                     const AutoOptions& options)
+        : view_(view), geometry_(geometry), have_(have), options_(options) {}
+
+    std::vector<Dimension> Run();
+
+private:
+    bool IsKnown(const Dimension& made);
+    void Keep(Dimension made);
+    void AddPlaces(bool level);
+    void AddOverall();
+    void AddRounds();
+
+    const View& view_;
+    const ViewGeometry& geometry_;
+    const std::vector<Dimension>& have_;
+    const AutoOptions& options_;
+    std::vector<Dimension> out_;
+};
+
+std::vector<Dimension> DimensionFinding::Run() {
+    if (view_.pictorial || !geometry_.error.empty()) {
+        return out_;
+    }
+
+    if (options_.places) {
         for (const bool level : {true, false}) {
-            std::vector<std::pair<double, Anchor>> holes;
-            std::vector<std::pair<double, Anchor>> steps;
-            const auto collect = [](std::vector<std::pair<double, Anchor>>& into, double at, const Anchor& anchor) {
-                if (std::none_of(into.begin(), into.end(), [at](const auto& each) { return std::abs(each.first - at) < kSame; })) {
-                    into.emplace_back(at, anchor);
-                }
-            };
-            for (const auto& edge : geometry.edges) {
-                if (!edge.visible) {
-                    continue;
-                }
-                if (edge.kind == SourceEdge::Kind::Circle && edge.sweep > 2.0 * kPi - 1.0e-6) {
-                    collect(holes, Along(edge.center, level), {edge.body, edge.edge, AnchorKind::Center, edge.center});
-                } else if (edge.kind == SourceEdge::Kind::Line && std::abs(Along(edge.start, level) - Along(edge.end, level)) < kSame && !IsSeam(geometry, edge)) {
-                    collect(steps, Along(edge.start, level), {edge.body, edge.edge, AnchorKind::Start, edge.start});
-                } else if (edge.kind == SourceEdge::Kind::SideCircle && edge.sweep > 2.0 * kPi - 1.0e-6 && std::abs(Along(edge.low, level) - Along(edge.high, level)) < kSame) {
-                    collect(steps, Along(edge.low, level), {edge.body, edge.edge, AnchorKind::Low, edge.low});
-                }
-            }
-            const double low = Along(geometry.low, level);
-            const double high = Along(geometry.high, level);
-            const auto start = std::find_if(steps.begin(), steps.end(), [&](const auto& each) { return std::abs(each.first - low) < kSame; });
-            if (start == steps.end()) {
-                continue; // Such as a round part. There is no edge to measure from.
-            }
-            const auto end = std::find_if(steps.begin(), steps.end(), [&](const auto& each) { return std::abs(each.first - high) < kSame; });
-            std::vector<Anchor> picked{start->second};
-            std::vector<Anchor> fromEnd; // Steps close to the other end say how thick the part is there.
-            constexpr std::size_t kMost = 14; // More than these would only be a black mass of lines.
-            for (const auto* group : {&holes, &steps}) {
-                for (const auto& [at, anchor] : *group) {
-                    const bool isEnd = std::abs(at - high) < kSame && options.places != SetKind::Ordinate;
-                    if (at <= low + kSame || isEnd || picked.size() + fromEnd.size() >= kMost) {
-                        continue;
-                    }
-                    const bool isNearEnd = group == &steps && options.places == SetKind::Baseline && end != steps.end() && 2.0 * (high - at) < at - low;
-                    if (isNearEnd && fromEnd.empty()) {
-                        fromEnd.push_back(end->second);
-                    }
-                    (isNearEnd ? fromEnd : picked).push_back(anchor);
-                }
-            }
-            const double away = kDimensionStart / view.scale;
-            const Vec2 text = level ? Vec2{geometry.Center().u, geometry.low.v - away} : Vec2{geometry.low.u - away, geometry.Center().v};
-            for (const auto& set : {picked, fromEnd}) {
-                if (set.size() < 2) {
-                    continue;
-                }
-                std::vector<AnchorPlace> places;
-                for (const auto& anchor : set) {
-                    places.push_back(*Locate(geometry, anchor));
-                }
-                for (auto& each : MakeSet(view, geometry, set, places, level, text, *options.places).value) {
-                    add(std::move(each));
-                }
-            }
+            AddPlaces(level);
         }
     }
-    if (options.overall) {
-        const bool covered = options.places == SetKind::Ordinate; // The last number is the overall size.
-        for (auto& each : OverallDimensions(view, geometry)) {
+    AddOverall();
+    AddRounds();
+    std::vector<Dimension> all = have_; // The new ones go around those that are there.
+    std::erase_if(all, [&](const Dimension& d) { return d.view != view_.id; });
+    const auto before = static_cast<std::ptrdiff_t>(all.size());
+    all.insert(all.end(), out_.begin(), out_.end());
+    ArrangeDimensions(all, view_, geometry_, true);
+    return {all.begin() + before, all.end()};
+}
+
+bool DimensionFinding::IsKnown(const Dimension& made) {
+    const auto same = [&](const Dimension& other) { return IsSame(geometry_, made, other); };
+    return std::any_of(have_.begin(), have_.end(), same) || std::any_of(out_.begin(), out_.end(), same);
+}
+
+void DimensionFinding::Keep(Dimension made) {
+    if (!IsKnown(made)) {
+        out_.push_back(std::move(made));
+    }
+}
+
+void DimensionFinding::AddPlaces(bool level) {
+    std::vector<std::pair<double, Anchor>> holes;
+    std::vector<std::pair<double, Anchor>> steps;
+    const auto collect = [](std::vector<std::pair<double, Anchor>>& into, double at, const Anchor& anchor) {
+        if (std::none_of(into.begin(), into.end(), [at](const auto& each) { return std::abs(each.first - at) < kSame; })) {
+            into.emplace_back(at, anchor);
+        }
+    };
+    for (const auto& edge : geometry_.edges) {
+        if (!edge.visible) {
+            continue;
+        }
+        if (edge.kind == SourceEdge::Kind::Circle && edge.sweep > 2.0 * kPi - 1.0e-6) {
+            collect(holes, Along(edge.center, level), {edge.body, edge.edge, AnchorKind::Center, edge.center});
+        } else if (edge.kind == SourceEdge::Kind::Line && std::abs(Along(edge.start, level) - Along(edge.end, level)) < kSame &&
+                   !IsSeam(geometry_, edge)) {
+            collect(steps, Along(edge.start, level), {edge.body, edge.edge, AnchorKind::Start, edge.start});
+        } else if (edge.kind == SourceEdge::Kind::SideCircle && edge.sweep > 2.0 * kPi - 1.0e-6 &&
+                   std::abs(Along(edge.low, level) - Along(edge.high, level)) < kSame) {
+            collect(steps, Along(edge.low, level), {edge.body, edge.edge, AnchorKind::Low, edge.low});
+        }
+    }
+    const double low = Along(geometry_.low, level);
+    const double high = Along(geometry_.high, level);
+    const auto start = std::find_if(steps.begin(), steps.end(), [&](const auto& each) { return std::abs(each.first - low) < kSame; });
+    if (start == steps.end()) {
+        return; // Such as a round part. There is no edge to measure from.
+    }
+    const auto end = std::find_if(steps.begin(), steps.end(), [&](const auto& each) { return std::abs(each.first - high) < kSame; });
+    std::vector<Anchor> picked{start->second};
+    std::vector<Anchor> fromEnd; // Steps close to the other end say how thick the part is there.
+    constexpr std::size_t kMost = 14; // More than these would only be a black mass of lines.
+    for (const auto* group : {&holes, &steps}) {
+        for (const auto& [at, anchor] : *group) {
+            const bool isEnd = std::abs(at - high) < kSame && options_.places != SetKind::Ordinate;
+            if (at <= low + kSame || isEnd || picked.size() + fromEnd.size() >= kMost) {
+                continue;
+            }
+            const bool isNearEnd = group == &steps && options_.places == SetKind::Baseline && end != steps.end() && 2.0 * (high - at) < at - low;
+            if (isNearEnd && fromEnd.empty()) {
+                fromEnd.push_back(end->second);
+            }
+            (isNearEnd ? fromEnd : picked).push_back(anchor);
+        }
+    }
+    const double away = kDimensionStart / view_.scale;
+    const Vec2 text = level ? Vec2{geometry_.Center().u, geometry_.low.v - away} : Vec2{geometry_.low.u - away, geometry_.Center().v};
+    for (const auto& set : {picked, fromEnd}) {
+        if (set.size() < 2) {
+            continue;
+        }
+        std::vector<AnchorPlace> places;
+        for (const auto& anchor : set) {
+            places.push_back(*Locate(geometry_, anchor));
+        }
+        for (auto& each : MakeSet(view_, geometry_, set, places, level, text, *options_.places).value) {
+            Keep(std::move(each));
+        }
+    }
+}
+
+void DimensionFinding::AddOverall() {
+    if (options_.overall) {
+        const bool covered = options_.places == SetKind::Ordinate; // The last number is the overall size.
+        for (auto& each : OverallDimensions(view_, geometry_)) {
             const bool level = each.kind == DimensionKind::Horizontal;
-            const bool hasOrdinates = std::any_of(out.begin(), out.end(), [&](const Dimension& d) { return d.kind == (level ? DimensionKind::OrdinateX : DimensionKind::OrdinateY); });
+            const bool hasOrdinates = std::any_of(out_.begin(), out_.end(), [&](const Dimension& d) {
+                return d.kind == (level ? DimensionKind::OrdinateX : DimensionKind::OrdinateY);
+            });
             if (!covered || !hasOrdinates) {
-                add(std::move(each));
+                Keep(std::move(each));
             }
         }
     }
-    if (options.holes || options.radii) {
+}
+
+void DimensionFinding::AddRounds() {
+    if (options_.holes || options_.radii) {
         // Circles of one size share a dimension that says how many there are.
         std::map<std::pair<bool, long long>, std::vector<const SourceEdge*>> sizes;
-        for (const auto& edge : geometry.edges) {
+        for (const auto& edge : geometry_.edges) {
             if (!edge.visible || edge.kind != SourceEdge::Kind::Circle) {
                 continue;
             }
             const bool whole = edge.sweep > kPi + 1.0e-6;
-            if (whole ? !options.holes : !options.radii) {
+            if (whole ? !options_.holes : !options_.radii) {
                 continue;
             }
             auto& same = sizes[{whole, std::llround(edge.radius * 1.0e4)}];
@@ -333,22 +381,24 @@ std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geom
                 way = Polar({0.0, 0.0}, 1.0, 0.25 * kPi - 0.4 * kPi * turns);
                 centers.push_back(edge->center);
             }
-            const double reach = edge->radius + (size.first ? 11.0 : 9.0) / view.scale;
-            auto made = MakeDimension(view, geometry, {{edge->body, edge->edge, AnchorKind::Whole, edge->center}}, Add(edge->center, Mul(way, reach)));
+            const double reach = edge->radius + (size.first ? 11.0 : 9.0) / view_.scale;
+            auto made = MakeDimension(view_, geometry_, {{edge->body, edge->edge, AnchorKind::Whole, edge->center}},
+                                      Add(edge->center, Mul(way, reach)));
             if (made) {
                 if (edges.size() > 1) {
                     made.value.prefix = std::to_string(edges.size()) + "x " + (made.value.kind == DimensionKind::Radius ? "R" : made.value.prefix);
                 }
-                add(std::move(made.value));
+                Keep(std::move(made.value));
             }
         }
     }
-    std::vector<Dimension> all = have; // The new ones go around those that are there.
-    std::erase_if(all, [&](const Dimension& d) { return d.view != view.id; });
-    const auto before = static_cast<std::ptrdiff_t>(all.size());
-    all.insert(all.end(), out.begin(), out.end());
-    ArrangeDimensions(all, view, geometry, true);
-    return {all.begin() + before, all.end()};
+}
+
+} // namespace
+
+std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geometry, const std::vector<Dimension>& have,
+                                      const AutoOptions& options) {
+    return DimensionFinding(view, geometry, have, options).Run();
 }
 
 } // namespace spark3d::drawing

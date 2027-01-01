@@ -98,128 +98,161 @@ int ParseFixedInt(const std::string& line, std::size_t pos, std::size_t len) {
 
 } // namespace
 
+namespace {
+
+/// Reads a result file of CalculiX
+class ResultReading {
+public:
+    ResultReading(const std::filesystem::path& frdPath, std::string* errorOut) : frdPath_(frdPath), errorOut_(errorOut) {}
+
+    vtkSmartPointer<vtkUnstructuredGrid> Run();
+
+private:
+    enum class Section { None,
+                         Nodes,
+                         Elements,
+                         Disp,
+                         Stress };
+
+    void ReadLine();
+
+    const std::filesystem::path& frdPath_;
+    std::string* errorOut_;
+    vtkSmartPointer<vtkUnstructuredGrid> grid_;
+    vtkNew<vtkPoints> points_;
+    std::unordered_map<int, vtkIdType> nodeIdToIdx_;
+    vtkNew<vtkDoubleArray> disp_;
+    vtkNew<vtkDoubleArray> stress_;
+    Section section_{};
+    std::string line_;
+    int pendingElemType_ = 0;
+};
+
+vtkSmartPointer<vtkUnstructuredGrid> ResultReading::Run() {
+    std::ifstream ifs(frdPath_);
+    if (!ifs) {
+        if (errorOut_) *errorOut_ = "LoadCalculixFrd: unable to open file " + frdPath_.string();
+        return nullptr;
+    }
+
+    grid_ = vtkSmartPointer<vtkUnstructuredGrid>::New();
+
+    disp_->SetName("Displacement");
+    disp_->SetNumberOfComponents(3);
+
+    stress_->SetName("Stress");
+    stress_->SetNumberOfComponents(6);
+
+    section_ = Section::None;
+
+    while (std::getline(ifs, line_)) {
+        if (line_.size() < 3) continue;
+
+        if (line_.rfind("    2C", 0) == 0) {
+            section_ = Section::Nodes;
+            continue;
+        }
+        if (line_.rfind("    3C", 0) == 0) {
+            section_ = Section::Elements;
+            continue;
+        }
+        if (line_.rfind(" -4  DISP", 0) == 0) {
+            section_ = Section::Disp;
+            disp_->SetNumberOfTuples(points_->GetNumberOfPoints());
+            disp_->Fill(0.0);
+            continue;
+        }
+        if (line_.rfind(" -4  STRESS", 0) == 0) {
+            section_ = Section::Stress;
+            stress_->SetNumberOfTuples(points_->GetNumberOfPoints());
+            stress_->Fill(0.0);
+            continue;
+        }
+        if (line_.rfind(" -4", 0) == 0) {
+            section_ = Section::None;
+            continue;
+        }
+        if (line_.rfind(" -3", 0) == 0) {
+            section_ = Section::None;
+            continue;
+        }
+
+        ReadLine();
+    }
+
+    if (points_->GetNumberOfPoints() == 0) {
+        if (errorOut_) *errorOut_ = "LoadCalculixFrd: no nodes parsed from " + frdPath_.string();
+        return nullptr;
+    }
+
+    grid_->SetPoints(points_);
+    if (disp_->GetNumberOfTuples() == points_->GetNumberOfPoints()) {
+        grid_->GetPointData()->AddArray(disp_);
+        grid_->GetPointData()->SetActiveVectors("Displacement");
+    }
+    if (stress_->GetNumberOfTuples() == points_->GetNumberOfPoints()) {
+        grid_->GetPointData()->AddArray(stress_);
+    }
+    return grid_;
+}
+
+void ResultReading::ReadLine() {
+    if (section_ == Section::Nodes && line_.rfind(" -1", 0) == 0) {
+        const int nid = ParseFixedInt(line_, 3, 10);
+        const auto coords = ParseFrdFloats(line_, 13);
+        if (coords.size() >= 3) {
+            const vtkIdType idx = points_->InsertNextPoint(coords[0], coords[1], coords[2]);
+            nodeIdToIdx_[nid] = idx;
+        }
+    } else if (section_ == Section::Elements) {
+        if (line_.rfind(" -1", 0) == 0) {
+            pendingElemType_ = ParseFixedInt(line_, 13, 5);
+        } else if (line_.rfind(" -2", 0) == 0) {
+            std::istringstream iss(line_.substr(3));
+            std::vector<vtkIdType> conn;
+            int nid = 0;
+            while (iss >> nid) {
+                const auto it = nodeIdToIdx_.find(nid);
+                if (it != nodeIdToIdx_.end()) {
+                    conn.push_back(it->second);
+                }
+            }
+            if (pendingElemType_ == 1 && conn.size() >= 8) {
+                grid_->InsertNextCell(VTK_HEXAHEDRON, 8, conn.data());
+            } else if (pendingElemType_ == 3 && conn.size() >= 4) {
+                grid_->InsertNextCell(VTK_TETRA, 4, conn.data());
+            } else if (pendingElemType_ == 6 && conn.size() >= 10) {
+                grid_->InsertNextCell(VTK_QUADRATIC_TETRA, 10, conn.data());
+            }
+        }
+    } else if (section_ == Section::Disp && line_.rfind(" -1", 0) == 0) {
+        const int nid = ParseFixedInt(line_, 3, 10);
+        const auto it = nodeIdToIdx_.find(nid);
+        if (it != nodeIdToIdx_.end()) {
+            const auto v = ParseFrdFloats(line_, 13);
+            if (v.size() >= 3) {
+                disp_->SetTuple3(it->second, v[0], v[1], v[2]);
+            }
+        }
+    } else if (section_ == Section::Stress && line_.rfind(" -1", 0) == 0) {
+        const int nid = ParseFixedInt(line_, 3, 10);
+        const auto it = nodeIdToIdx_.find(nid);
+        if (it != nodeIdToIdx_.end()) {
+            const auto v = ParseFrdFloats(line_, 13);
+            if (v.size() >= 6) {
+                double s[6]{v[0], v[1], v[2], v[3], v[4], v[5]};
+                stress_->SetTuple(it->second, s);
+            }
+        }
+    }
+}
+
+} // namespace
+
 vtkSmartPointer<vtkUnstructuredGrid> PostProcessing::LoadCalculixFrd(
     const std::filesystem::path& frdPath,
     std::string* errorOut) {
-    std::ifstream ifs(frdPath);
-    if (!ifs) {
-        if (errorOut) *errorOut = "LoadCalculixFrd: unable to open file " + frdPath.string();
-        return nullptr;
-    }
-
-    auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
-    vtkNew<vtkPoints> points;
-    std::unordered_map<int, vtkIdType> nodeIdToIdx;
-
-    vtkNew<vtkDoubleArray> disp;
-    disp->SetName("Displacement");
-    disp->SetNumberOfComponents(3);
-
-    vtkNew<vtkDoubleArray> stress;
-    stress->SetName("Stress");
-    stress->SetNumberOfComponents(6);
-
-    enum class Section { None, Nodes, Elements, Disp, Stress };
-    Section section = Section::None;
-    std::string line;
-    int pendingElemType = 0;
-
-    while (std::getline(ifs, line)) {
-        if (line.size() < 3) continue;
-
-        if (line.rfind("    2C", 0) == 0) {
-            section = Section::Nodes;
-            continue;
-        }
-        if (line.rfind("    3C", 0) == 0) {
-            section = Section::Elements;
-            continue;
-        }
-        if (line.rfind(" -4  DISP", 0) == 0) {
-            section = Section::Disp;
-            disp->SetNumberOfTuples(points->GetNumberOfPoints());
-            disp->Fill(0.0);
-            continue;
-        }
-        if (line.rfind(" -4  STRESS", 0) == 0) {
-            section = Section::Stress;
-            stress->SetNumberOfTuples(points->GetNumberOfPoints());
-            stress->Fill(0.0);
-            continue;
-        }
-        if (line.rfind(" -4", 0) == 0) {
-            section = Section::None;
-            continue;
-        }
-        if (line.rfind(" -3", 0) == 0) {
-            section = Section::None;
-            continue;
-        }
-
-        if (section == Section::Nodes && line.rfind(" -1", 0) == 0) {
-            const int nid = ParseFixedInt(line, 3, 10);
-            const auto coords = ParseFrdFloats(line, 13);
-            if (coords.size() >= 3) {
-                const vtkIdType idx = points->InsertNextPoint(coords[0], coords[1], coords[2]);
-                nodeIdToIdx[nid] = idx;
-            }
-        } else if (section == Section::Elements) {
-            if (line.rfind(" -1", 0) == 0) {
-                pendingElemType = ParseFixedInt(line, 13, 5);
-            } else if (line.rfind(" -2", 0) == 0) {
-                std::istringstream iss(line.substr(3));
-                std::vector<vtkIdType> conn;
-                int nid = 0;
-                while (iss >> nid) {
-                    const auto it = nodeIdToIdx.find(nid);
-                    if (it != nodeIdToIdx.end()) {
-                        conn.push_back(it->second);
-                    }
-                }
-                if (pendingElemType == 1 && conn.size() >= 8) {
-                    grid->InsertNextCell(VTK_HEXAHEDRON, 8, conn.data());
-                } else if (pendingElemType == 3 && conn.size() >= 4) {
-                    grid->InsertNextCell(VTK_TETRA, 4, conn.data());
-                } else if (pendingElemType == 6 && conn.size() >= 10) {
-                    grid->InsertNextCell(VTK_QUADRATIC_TETRA, 10, conn.data());
-                }
-            }
-        } else if (section == Section::Disp && line.rfind(" -1", 0) == 0) {
-            const int nid = ParseFixedInt(line, 3, 10);
-            const auto it = nodeIdToIdx.find(nid);
-            if (it != nodeIdToIdx.end()) {
-                const auto v = ParseFrdFloats(line, 13);
-                if (v.size() >= 3) {
-                    disp->SetTuple3(it->second, v[0], v[1], v[2]);
-                }
-            }
-        } else if (section == Section::Stress && line.rfind(" -1", 0) == 0) {
-            const int nid = ParseFixedInt(line, 3, 10);
-            const auto it = nodeIdToIdx.find(nid);
-            if (it != nodeIdToIdx.end()) {
-                const auto v = ParseFrdFloats(line, 13);
-                if (v.size() >= 6) {
-                    double s[6]{v[0], v[1], v[2], v[3], v[4], v[5]};
-                    stress->SetTuple(it->second, s);
-                }
-            }
-        }
-    }
-
-    if (points->GetNumberOfPoints() == 0) {
-        if (errorOut) *errorOut = "LoadCalculixFrd: no nodes parsed from " + frdPath.string();
-        return nullptr;
-    }
-
-    grid->SetPoints(points);
-    if (disp->GetNumberOfTuples() == points->GetNumberOfPoints()) {
-        grid->GetPointData()->AddArray(disp);
-        grid->GetPointData()->SetActiveVectors("Displacement");
-    }
-    if (stress->GetNumberOfTuples() == points->GetNumberOfPoints()) {
-        grid->GetPointData()->AddArray(stress);
-    }
-    return grid;
+    return ResultReading(frdPath, errorOut).Run();
 }
 
 vtkSmartPointer<vtkUnstructuredGrid> PostProcessing::LoadVtu(

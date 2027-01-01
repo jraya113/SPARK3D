@@ -521,6 +521,70 @@ TopoDS_Shape Tidied(const TopoDS_Shape& shape, const TopoDS_Shape& body, BRepToo
     return shape;
 }
 
+/// Finds how far the pieces reach
+std::string MeasurePieces(std::vector<Piece>& pieces, const ShapeMap& solids, const Bend& bend, double end, bool isFull,
+                          double middle, double& top, const Handle(Bender) & bender) {
+    for (Piece& piece : pieces) {
+        piece.solid = solids.FindKey(static_cast<int>(&piece - pieces.data()) + 1);
+        Bnd_Box box;
+        BRepBndLib::AddOptimal(piece.solid.Moved(TopLoc_Location(bend.toLocal)), box, false, false);
+        piece.part = box.CornerMax().X() <= bend.start + kNear ? Part::Before
+                     : box.CornerMin().X() >= end - kNear      ? Part::Behind
+                                                               : Part::Zone;
+        piece.isLate = isFull && box.CornerMin().X() >= middle - kNear;
+        if (piece.part == Part::Zone) {
+            top = std::max(top, box.CornerMax().Z());
+        }
+        bender->Assign(piece.solid, piece.part);
+    }
+    if (top == -1.0e100) {
+        return "Nothing of the body lies where it would bend";
+    }
+    if (top >= bend.radius - kNear) {
+        return "The radius is too small. The body reaches the axis of the bend";
+    }
+    return {};
+}
+
+/// Puts the pieces of each side together
+std::string JoinSides(std::vector<Piece>& pieces, const BRepTools_Modifier& modifier, ShapeList (&halves)[2], bool isLong) {
+    for (Piece& piece : pieces) {
+        piece.solid = modifier.ModifiedShape(piece.solid);
+        BRepBndLib::Add(piece.solid, piece.box);
+        halves[piece.isLate ? 1 : 0].Append(piece.solid);
+        for (const Piece* other = pieces.data(); other != &piece; ++other) {
+            const bool isNear = piece.part == Part::Zone || other->part == Part::Zone;
+            if (piece.part != other->part && (isLong || !isNear) && !piece.box.IsOut(other->box)) {
+                const auto overlap = KernelAdapter::SolidsOverlap(WrapShape(piece.solid), WrapShape(other->solid));
+                if (!overlap || overlap.value) {
+                    return "The bent body would cut into itself";
+                }
+            }
+        }
+    }
+    return {};
+}
+
+void KeepHistory(TopologyHistory* history, const TopoDS_Shape& body, const TopoDS_Shape& joined, const BRepTools_History& steps) {
+    if (history != nullptr) {
+        *history = {};
+        for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE}) {
+            const ShapeMap before = SubShapes(body, type);
+            const ShapeMap after = SubShapes(joined, type);
+            for (int i = 1; i <= before.Extent(); ++i) {
+                std::vector<int>& images = (type == TopAbs_FACE ? history->faces : history->edges).emplace_back();
+                for (const TopoDS_Shape& image : NowOf(steps, before.FindKey(i))) {
+                    if (const int index = after.FindIndex(image); index > 0) {
+                        images.push_back(index - 1);
+                    }
+                }
+                std::sort(images.begin(), images.end());
+                images.erase(std::unique(images.begin(), images.end()), images.end());
+            }
+        }
+    }
+}
+
 Out BendChecked(const TopoDS_Shape& body, const BendSpec& spec, const Bend& bend, TopologyHistory* history) {
     // Divide the body where the bent zone starts and ends. A full turn meets itself, which no solid may
     // do, so its zone gets two halves that are joined like two bodies.
@@ -557,24 +621,8 @@ Out BendChecked(const TopoDS_Shape& body, const BendSpec& spec, const Bend& bend
     const ShapeMap solids = SubShapes(splitter.Shape(), TopAbs_SOLID);
     std::vector<Piece> pieces(static_cast<std::size_t>(solids.Extent()));
     double top = -1.0e100;
-    for (Piece& piece : pieces) {
-        piece.solid = solids.FindKey(static_cast<int>(&piece - pieces.data()) + 1);
-        Bnd_Box box;
-        BRepBndLib::AddOptimal(piece.solid.Moved(TopLoc_Location(bend.toLocal)), box, false, false);
-        piece.part = box.CornerMax().X() <= bend.start + kNear ? Part::Before
-                     : box.CornerMin().X() >= end - kNear      ? Part::Behind
-                                                               : Part::Zone;
-        piece.isLate = isFull && box.CornerMin().X() >= middle - kNear;
-        if (piece.part == Part::Zone) {
-            top = std::max(top, box.CornerMax().Z());
-        }
-        bender->Assign(piece.solid, piece.part);
-    }
-    if (top == -1.0e100) {
-        return Out::Failure("Nothing of the body lies where it would bend");
-    }
-    if (top >= bend.radius - kNear) {
-        return Out::Failure("The radius is too small. The body reaches the axis of the bend");
+    if (const std::string problem = MeasurePieces(pieces, solids, bend, end, isFull, middle, top, bender); !problem.empty()) {
+        return Out::Failure(problem);
     }
 
     // Bend.
@@ -598,19 +646,8 @@ Out BendChecked(const TopoDS_Shape& body, const BendSpec& spec, const Bend& bend
 
     // The parts must not run into each other. Neighbours can only do so behind half a turn.
     ShapeList halves[2];
-    for (Piece& piece : pieces) {
-        piece.solid = modifier.ModifiedShape(piece.solid);
-        BRepBndLib::Add(piece.solid, piece.box);
-        halves[piece.isLate ? 1 : 0].Append(piece.solid);
-        for (const Piece* other = pieces.data(); other != &piece; ++other) {
-            const bool isNear = piece.part == Part::Zone || other->part == Part::Zone;
-            if (piece.part != other->part && (isLong || !isNear) && !piece.box.IsOut(other->box)) {
-                const auto overlap = KernelAdapter::SolidsOverlap(WrapShape(piece.solid), WrapShape(other->solid));
-                if (!overlap || overlap.value) {
-                    return Out::Failure("The bent body would cut into itself");
-                }
-            }
-        }
+    if (const std::string problem = JoinSides(pieces, modifier, halves, isLong); !problem.empty()) {
+        return Out::Failure(problem);
     }
 
     // Join the pieces again.
@@ -630,23 +667,7 @@ Out BendChecked(const TopoDS_Shape& body, const BendSpec& spec, const Bend& bend
         return Out::Failure("The bent body is not a valid solid");
     }
     joined = Tidied(joined, body, steps);
-    if (history != nullptr) {
-        *history = {};
-        for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE}) {
-            const ShapeMap before = SubShapes(body, type);
-            const ShapeMap after = SubShapes(joined, type);
-            for (int i = 1; i <= before.Extent(); ++i) {
-                std::vector<int>& images = (type == TopAbs_FACE ? history->faces : history->edges).emplace_back();
-                for (const TopoDS_Shape& image : NowOf(steps, before.FindKey(i))) {
-                    if (const int index = after.FindIndex(image); index > 0) {
-                        images.push_back(index - 1);
-                    }
-                }
-                std::sort(images.begin(), images.end());
-                images.erase(std::unique(images.begin(), images.end()), images.end());
-            }
-        }
-    }
+    KeepHistory(history, body, joined, steps);
     return Out::Success(WrapShape(joined));
 }
 

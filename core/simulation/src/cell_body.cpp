@@ -5,6 +5,7 @@
 #include "vec.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -260,134 +261,189 @@ CellBody DivideIntoCells(const meshing::VolumeMesh& mesh, double size) {
     return out;
 }
 
-kernel::Triangles SurfaceAbove(const CellBody& body, const std::vector<double>& values, double limit, double reach) {
-    const std::array<int, 3> points{2 * body.count[0] + 1, 2 * body.count[1] + 1, 2 * body.count[2] + 1};
-    const auto nx = static_cast<std::size_t>(points[0]);
-    const auto ny = static_cast<std::size_t>(points[1]);
+namespace {
+
+/// Makes the surface where a field passes a value
+class SurfaceFinding {
+public:
+    SurfaceFinding(const CellBody& body, const std::vector<double>& values, double limit, double reach)
+        : body_(body), values_(values), limit_(limit), reach_(reach) {}
+
+    kernel::Triangles Run();
+
+private:
+    std::size_t CellIndex(int x, int y, int z);
+    void SmoothField();
+    kernel::Vec3 Place(std::size_t i);
+    unsigned int Between(std::size_t a, std::size_t b);
+    void MakeTriangles();
+    void DivideCube(int x, int y, int z);
+
+    const CellBody& body_;
+    const std::vector<double>& values_;
+    double limit_;
+    double reach_;
+    std::array<int, 3> points_;
+    std::size_t nx_ = 0;
+    std::size_t ny_ = 0;
+    std::vector<double> all_;
+    std::vector<float> field_;
+    kernel::Triangles out_;
+    std::unordered_map<std::uint64_t, std::uint32_t> known_; // The point on the line between two others
+    double half_ = 0.0;
+    std::array<std::size_t, 3> next_;
+};
+
+kernel::Triangles SurfaceFinding::Run() {
+    points_ = std::array<int, 3>{2 * body_.count[0] + 1, 2 * body_.count[1] + 1, 2 * body_.count[2] + 1};
+    nx_ = static_cast<std::size_t>(points_[0]);
+    ny_ = static_cast<std::size_t>(points_[1]);
     // The values go on for two cells outside of the body, so that the cut meets the outside cleanly.
-    std::vector<double> all(body.cellAt.size(), -1.0);
-    for (std::size_t c = 0; c < body.cells.size(); ++c) {
-        all[static_cast<std::size_t>(body.cells[c])] = values[c];
+    all_ = std::vector<double>(body_.cellAt.size(), -1.0);
+    for (std::size_t c = 0; c < body_.cells.size(); ++c) {
+        all_[static_cast<std::size_t>(body_.cells[c])] = values_[c];
     }
-    const auto cellIndex = [&body](int x, int y, int z) {
-        return x < 0 || y < 0 || z < 0 || x >= body.count[0] || y >= body.count[1] || z >= body.count[2]
-                   ? kNowhere
-                   : static_cast<std::size_t>(x) + static_cast<std::size_t>(body.count[0]) * (static_cast<std::size_t>(y) + static_cast<std::size_t>(body.count[1]) * static_cast<std::size_t>(z));
-    };
+    SmoothField();
+
+    half_ = 0.5 * body_.size;
+    next_ = std::array<std::size_t, 3>{1, nx_, nx_ * ny_};
+    MakeTriangles();
+    SmoothCuts(body_, out_);
+    return out_;
+}
+
+std::size_t SurfaceFinding::CellIndex(int x, int y, int z) {
+    return x < 0 || y < 0 || z < 0 || x >= body_.count[0] || y >= body_.count[1] || z >= body_.count[2]
+               ? kNowhere
+               : static_cast<std::size_t>(x) +
+                     static_cast<std::size_t>(body_.count[0]) *
+                         (static_cast<std::size_t>(y) + static_cast<std::size_t>(body_.count[1]) * static_cast<std::size_t>(z));
+}
+
+void SurfaceFinding::SmoothField() {
     for (int pass = 0; pass < 2; ++pass) {
-        const auto before = all;
-        ForAll(all.size(), [&](std::size_t i) {
+        const auto before = all_;
+        ForAll(all_.size(), [&](std::size_t i) {
             if (before[i] >= 0.0) {
                 return;
             }
-            const int x = static_cast<int>(i) % body.count[0];
-            const int y = static_cast<int>(i) / body.count[0] % body.count[1];
-            const int z = static_cast<int>(i) / body.count[0] / body.count[1];
+            const int x = static_cast<int>(i) % body_.count[0];
+            const int y = static_cast<int>(i) / body_.count[0] % body_.count[1];
+            const int z = static_cast<int>(i) / body_.count[0] / body_.count[1];
             double sum = 0.0;
             double weight = 0.0;
             for (int k = 0; k < 27; ++k) {
                 const int dx = k % 3 - 1;
                 const int dy = k / 3 % 3 - 1;
                 const int dz = k / 9 - 1;
-                const std::size_t other = cellIndex(x + dx, y + dy, z + dz);
+                const std::size_t other = CellIndex(x + dx, y + dy, z + dz);
                 if (other != kNowhere && before[other] >= 0.0) {
                     const double share = 1.0 / (dx * dx + dy * dy + dz * dz);
                     sum += share * before[other];
                     weight += share;
                 }
             }
-            all[i] = weight > 0.0 ? sum / weight : -1.0;
+            all_[i] = weight > 0.0 ? sum / weight : -1.0;
         });
     }
-    std::vector<float> field(body.depth);
-    ForAll(field.size(), [&](std::size_t i) {
-        if (static_cast<double>(field[i]) <= -0.99 * body.size) {
+    field_ = std::vector<float>(body_.depth);
+    ForAll(field_.size(), [&](std::size_t i) {
+        if (static_cast<double>(field_[i]) <= -0.99 * body_.size) {
             return;
         }
-        const std::array<int, 3> at{static_cast<int>(i % nx), static_cast<int>(i / nx % ny), static_cast<int>(i / nx / ny)};
+        const std::array<int, 3> at{static_cast<int>(i % nx_), static_cast<int>(i / nx_ % ny_), static_cast<int>(i / nx_ / ny_)};
         double sum = 0.0;
         int found = 0;
         for (int k = 0; k < 8; ++k) { // A point between cells takes the mean of them.
-            const std::size_t cell = cellIndex((at[0] - (k & 1)) / 2 - (at[0] == 0 ? 1 : 0), (at[1] - (k >> 1 & 1)) / 2 - (at[1] == 0 ? 1 : 0),
-                                         (at[2] - (k >> 2)) / 2 - (at[2] == 0 ? 1 : 0));
-            if (cell != kNowhere && all[cell] >= 0.0) {
-                sum += all[cell];
+            const std::size_t cell = CellIndex((at[0] - (k & 1)) / 2 - (at[0] == 0 ? 1 : 0), (at[1] - (k >> 1 & 1)) / 2 - (at[1] == 0 ? 1 : 0),
+                                               (at[2] - (k >> 2)) / 2 - (at[2] == 0 ? 1 : 0));
+            if (cell != kNowhere && all_[cell] >= 0.0) {
+                sum += all_[cell];
                 ++found;
             }
         }
-        const double inside = found > 0 ? (sum / found - limit) * reach : -body.size;
-        field[i] = static_cast<float>(std::min(static_cast<double>(field[i]), inside));
+        const double inside = found > 0 ? (sum / found - limit_) * reach_ : -body_.size;
+        field_[i] = static_cast<float>(std::min(static_cast<double>(field_[i]), inside));
     });
+}
 
-    kernel::Triangles out;
-    std::unordered_map<std::uint64_t, std::uint32_t> known; // The point on the line between two others
-    const double half = 0.5 * body.size;
-    const auto place = [&](std::size_t i) {
-        return Plus(body.corner, {half * static_cast<double>(i % nx), half * static_cast<double>(i / nx % ny), half * static_cast<double>(i / nx / ny)});
-    };
-    const auto between = [&](std::size_t a, std::size_t b) {
-        const auto key = static_cast<std::uint64_t>(std::min(a, b)) << 32U | static_cast<std::uint64_t>(std::max(a, b));
-        const auto [it, isNew] = known.try_emplace(key, static_cast<std::uint32_t>(out.points.size()));
-        if (isNew) {
-            const double fa = field[a];
-            const double share = std::clamp(fa / (fa - static_cast<double>(field[b])), 0.01, 0.99);
-            out.points.push_back(Plus(Times(place(a), 1.0 - share), Times(place(b), share)));
-        }
-        return it->second;
-    };
-    const std::array<std::size_t, 3> next{1, nx, nx * ny};
-    for (int z = 0; z + 1 < points[2]; ++z) {
-        for (int y = 0; y + 1 < points[1]; ++y) {
-            for (int x = 0; x + 1 < points[0]; ++x) {
-                const std::size_t first = static_cast<std::size_t>(x) + nx * (static_cast<std::size_t>(y) + ny * static_cast<std::size_t>(z));
-                int inside = 0;
-                for (std::size_t k = 0; k < 8; ++k) {
-                    inside += field[first + (k & 1U) * next[0] + (k >> 1U & 1U) * next[1] + (k >> 2U) * next[2]] > 0.0F ? 1 : 0;
-                }
-                if (inside == 0 || inside == 8) {
-                    continue;
-                }
-                std::array<std::size_t, 3> order{0, 1, 2};
-                do { // Six tetrahedra fill the cube, one for each way along its edges.
-                    std::array<std::size_t, 4> in{};
-                    std::array<std::size_t, 4> away{};
-                    std::size_t ins = 0;
-                    std::size_t outs = 0;
-                    std::size_t corner = first;
-                    for (std::size_t i = 0; i < 4; ++i) {
-                        corner += i > 0 ? next[order[i - 1]] : 0;
-                        (field[corner] > 0.0F ? in[ins++] : away[outs++]) = corner;
-                    }
-                    if (ins == 0 || outs == 0) {
-                        continue;
-                    }
-                    Vec3 outward;
-                    for (std::size_t i = 0; i < 4; ++i) {
-                        outward = i < outs ? Plus(outward, Times(place(away[i]), 1.0 / static_cast<double>(outs))) : outward;
-                        outward = i < ins ? Minus(outward, Times(place(in[i]), 1.0 / static_cast<double>(ins))) : outward;
-                    }
-                    const auto add = [&](std::uint32_t a, std::uint32_t b, std::uint32_t c) {
-                        const Vec3 normal = Cross(Minus(out.points[b], out.points[a]), Minus(out.points[c], out.points[a]));
-                        out.corners.push_back(Dot(normal, outward) < 0.0 ? std::array{a, c, b} : std::array{a, b, c});
-                    };
-                    if (ins == 2) {
-                        const auto a = between(in[0], away[0]);
-                        const auto b = between(in[0], away[1]);
-                        const auto c = between(in[1], away[1]);
-                        const auto d = between(in[1], away[0]);
-                        add(a, b, c);
-                        add(a, c, d);
-                    } else {
-                        const std::size_t alone = ins == 1 ? in[0] : away[0];
-                        const auto& others = ins == 1 ? away : in;
-                        add(between(alone, others[0]), between(alone, others[1]), between(alone, others[2]));
-                    }
-                } while (std::next_permutation(order.begin(), order.end()));
+kernel::Vec3 SurfaceFinding::Place(std::size_t i) {
+    return Plus(body_.corner, {half_ * static_cast<double>(i % nx_), half_ * static_cast<double>(i / nx_ % ny_),
+                               half_ * static_cast<double>(i / nx_ / ny_)});
+}
+
+unsigned int SurfaceFinding::Between(std::size_t a, std::size_t b) {
+    const auto key = static_cast<std::uint64_t>(std::min(a, b)) << 32U | static_cast<std::uint64_t>(std::max(a, b));
+    const auto [it, isNew] = known_.try_emplace(key, static_cast<std::uint32_t>(out_.points.size()));
+    if (isNew) {
+        const double fa = field_[a];
+        const double share = std::clamp(fa / (fa - static_cast<double>(field_[b])), 0.01, 0.99);
+        out_.points.push_back(Plus(Times(Place(a), 1.0 - share), Times(Place(b), share)));
+    }
+    return it->second;
+}
+
+void SurfaceFinding::MakeTriangles() {
+    for (int z = 0; z + 1 < points_[2]; ++z) {
+        for (int y = 0; y + 1 < points_[1]; ++y) {
+            for (int x = 0; x + 1 < points_[0]; ++x) {
+                DivideCube(x, y, z);
             }
         }
     }
-    SmoothCuts(body, out);
-    return out;
+}
+
+void SurfaceFinding::DivideCube(int x, int y, int z) {
+    const std::size_t first = static_cast<std::size_t>(x) + nx_ * (static_cast<std::size_t>(y) + ny_ * static_cast<std::size_t>(z));
+    int inside = 0;
+    for (std::size_t k = 0; k < 8; ++k) {
+        inside += field_[first + (k & 1U) * next_[0] + (k >> 1U & 1U) * next_[1] + (k >> 2U) * next_[2]] > 0.0F ? 1 : 0;
+    }
+    if (inside == 0 || inside == 8) {
+        return;
+    }
+    std::array<std::size_t, 3> order{0, 1, 2};
+    do { // Six tetrahedra fill the cube, one for each way along its edges.
+        std::array<std::size_t, 4> in{};
+        std::array<std::size_t, 4> away{};
+        std::size_t ins = 0;
+        std::size_t outs = 0;
+        std::size_t corner = first;
+        for (std::size_t i = 0; i < 4; ++i) {
+            corner += i > 0 ? next_[order[i - 1]] : 0;
+            (field_[corner] > 0.0F ? in[ins++] : away[outs++]) = corner;
+        }
+        if (ins == 0 || outs == 0) {
+            continue;
+        }
+        Vec3 outward;
+        for (std::size_t i = 0; i < 4; ++i) {
+            outward = i < outs ? Plus(outward, Times(Place(away[i]), 1.0 / static_cast<double>(outs))) : outward;
+            outward = i < ins ? Minus(outward, Times(Place(in[i]), 1.0 / static_cast<double>(ins))) : outward;
+        }
+        const auto add = [&](std::uint32_t a, std::uint32_t b, std::uint32_t c) {
+            const Vec3 normal = Cross(Minus(out_.points[b], out_.points[a]), Minus(out_.points[c], out_.points[a]));
+            out_.corners.push_back(Dot(normal, outward) < 0.0 ? std::array{a, c, b} : std::array{a, b, c});
+        };
+        if (ins == 2) {
+            const auto a = Between(in[0], away[0]);
+            const auto b = Between(in[0], away[1]);
+            const auto c = Between(in[1], away[1]);
+            const auto d = Between(in[1], away[0]);
+            add(a, b, c);
+            add(a, c, d);
+        } else {
+            const std::size_t alone = ins == 1 ? in[0] : away[0];
+            const auto& others = ins == 1 ? away : in;
+            add(Between(alone, others[0]), Between(alone, others[1]), Between(alone, others[2]));
+        }
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
+} // namespace
+
+kernel::Triangles SurfaceAbove(const CellBody& body, const std::vector<double>& values, double limit, double reach) {
+    return SurfaceFinding(body, values, limit, reach).Run();
 }
 
 kernel::Triangles LargestPiece(const kernel::Triangles& surface, double& volume, bool& hollow) {
