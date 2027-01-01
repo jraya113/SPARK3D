@@ -1,5 +1,6 @@
 #pragma once
 
+#include "rocket_studies.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
@@ -10,14 +11,12 @@
 #include <QWidget>
 
 #include <functional>
-#include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
 class QComboBox;
 class QDoubleSpinBox;
-class QFormLayout;
 class QLabel;
 class QPushButton;
 class QScrollArea;
@@ -29,32 +28,7 @@ class ICommandSession;
 
 namespace spark3d::ui::desktop {
 
-/// The load on one fin at the highest speed of the flight.
-struct FinLoad {
-    std::string name;
-    std::string bodyId;
-    kernel::Vec3 axis{};      ///< A point on the axis of the body that the fin stands on, in the model.
-    std::string material;     ///< In the material library. Empty when it has none that fits.
-    double force = 0.0;       ///< To the side, in newton.
-    double speed = 0.0;       ///< In m/s at the launch site
-};
-
-/// The angle between the fin and the air that this load is for, in degrees.
-inline constexpr double kFinLoadAngle = 5.0;
-
-/// The wind for a study of the air around a rocket.
-struct RocketWind {
-    std::string rocketId; ///< Its nose cone feature
-    std::string name;
-    std::string noseBodyId;
-    double speed = 0.0;     ///< In m/s
-    double density = 0.0;   ///< Of the air at the launch site, in kg/m3
-    double viscosity = 0.0; ///< In Pa s
-    double drag = 0.0;      ///< By the quick estimate, in newton
-};
-
-/// Faster air is squeezed together, which such a study leaves out.
-inline constexpr double kFastestStudyWind = 80.0;
+class RocketResults;
 
 /// Stability and expected flight of the document's rocket, kept up to date while it is designed.
 /// Also holds the motor and the launch site, which are saved with the document.
@@ -121,25 +95,16 @@ private:
     [[nodiscard]] int SideCount() const;
     /// The group of side boosters that the motor buttons work on, or -1.
     [[nodiscard]] int Side() const { return Stage() < StageCount() ? -1 : Stage() - StageCount(); }
-    [[nodiscard]] QString StageName(int stage) const;
-    [[nodiscard]] QString SideName(int side) const;
     [[nodiscard]] rocketry::MotorMount MountHere() const;
     /// The settings of the lower stage or the side boosters that are chosen.
     [[nodiscard]] rocketry::FlightSetup::Stage& StageOf(rocketry::FlightSetup& setup) const;
-    /// What keeps the motors from flying this rocket. Empty when all fit.
-    [[nodiscard]] QString MotorProblem(const rocketry::RocketDesign& design) const;
     void AskForMotorFile();
     void ChangeSetup(const std::function<void(rocketry::FlightSetup&)>& change);
     void ShowSetup();
-    /// In the unit of the document
-    [[nodiscard]] QString LengthOf(double meters, int decimals) const;
-    void ShowRocket(const document::Rocket& rocket);
     void BuildWind(QWidget* content, QVBoxLayout* column);
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     [[nodiscard]] rocketry::RocketLaunch Launch() const;
 #endif
-    void AddValue(QFormLayout* form, const char* name, const QString& label, const QString& tip);
-    void SetValue(const char* name, const QString& value);
 
     const document::ICommandSession& session_;
     rocketry::FlightSetup setup_;
@@ -168,10 +133,8 @@ private:
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     std::optional<rocketry::RocketFlight> flight_;
 #endif
-    QWidget* results_ = nullptr;
+    RocketResults* results_ = nullptr;
     QLabel* notes_ = nullptr;
-    QLabel* stagesLabel_ = nullptr;
-    std::map<std::string, QLabel*> values_;
     QScrollArea* scroll_ = nullptr;
     bool inCommandPanel_ = false;
 };

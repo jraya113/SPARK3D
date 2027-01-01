@@ -444,6 +444,12 @@ add_library(spark3d_ui_desktop STATIC
     src/rocket_lists.hpp
     src/rocket_panel.cpp
     src/rocket_panel.hpp
+    src/rocket_results.cpp
+    src/rocket_results.hpp
+    src/rocket_studies.cpp
+    src/rocket_studies.hpp
+    src/rocket_texts.cpp
+    src/rocket_texts.hpp
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
     src/sign_form.cpp
