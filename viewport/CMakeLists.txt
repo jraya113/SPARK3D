@@ -97,6 +97,13 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/line_layer.cpp
         src/line_layer.hpp
         src/model_scene.cpp
+    src/model_scene_impl.hpp
+    src/scene_bodies.cpp
+    src/scene_layers.cpp
+    src/scene_preview.cpp
+    src/scene_camera.cpp
+    src/scene_selection.cpp
+    src/scene_section.cpp
         src/scene_body.hpp
         src/scene_capture.cpp
         src/scene_picker_lists.cpp
