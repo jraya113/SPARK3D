@@ -173,16 +173,16 @@ EditError SketchEditor::Project(const ProjectedEdge2D& edge) {
             }
             return {};
         }
-        std::set<int> onEquations; // Those move when a parameter changes.
+        std::set<int> onEquations; // Those move when a parameter changes, and lines of planes with their plane.
         for (const auto& c : data_.curves) {
-            if (!c.equation.Empty()) {
+            if (!c.equation.Empty() || IsDatumLine(c)) {
                 onEquations.insert(c.points.begin(), c.points.end());
             }
         }
         for (const auto& at : places) {
             // Neighboring edges share their corner, and lines that end there join both.
             const auto shared = std::find_if(data_.points.begin(), data_.points.end(), [&](const auto& p) {
-                return p.fixed && !onEquations.contains(p.id) && Distance(p.at, at) < kTolerance;
+                return p.fixed && p.source.empty() && !onEquations.contains(p.id) && Distance(p.at, at) < kTolerance;
             });
             if (shared != data_.points.end()) {
                 curve.points.push_back(shared->id);

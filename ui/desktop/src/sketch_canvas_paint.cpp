@@ -222,6 +222,9 @@ void SketchCanvas::Paint(QPainter& painter) {
             DrawEdge(painter, edge);
         }
     }
+    if (tool_ == Tool::Project) {
+        DrawDatums(painter);
+    }
     DrawHover(painter);
 
     const auto& drawn = editor_.Data();
@@ -244,6 +247,10 @@ void SketchCanvas::Paint(QPainter& painter) {
         }
         painter.setPen(QPen(isSelected ? selected : curve.fixed ? projected : inkOf(freedom.curves, curve.id), isSelected ? 3.0 : 2.0,
                             curve.centerline ? Qt::DashDotLine : curve.construction ? Qt::DashLine : Qt::SolidLine));
+        if (sketch::SketchEditor::IsDatumLine(curve)) {
+            painter.drawPath(PathThrough(WholeAxis(curve)));
+            continue;
+        }
         DrawCurve(painter, document::GeometryOf(drawn, curve));
         if (curve.kind == SketchCurveKind::ControlSpline) {
             painter.setPen(QPen(theme.faintText, 1.0, Qt::DotLine));

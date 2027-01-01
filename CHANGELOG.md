@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Project planes, axes and the origin into a sketch**: Project Geometry also takes the planes and axes of the origin, the center point, and work planes, work axes and work points. Click them in the sketch, where they show while the tool is on, or in the model browser. They carry dimensions and constraints, and the sketch follows when a work feature moves.
 - **Solid welds**: Weld on the Assemble and Design tabs makes real welds between two parts, or two bodies of a part: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The 3D view draws ripples on them. The bill of materials adds up the weld metal by filler.
 - **Ground vehicles**: Vehicle on the Environments tab calculates the torque, speed, slopes, grip and running time of a vehicle on wheels or tracks, from its mass, motors and battery.
 - **Track**: Makes the track of a tracked vehicle from links with pads and pins, around two toothed wheels. One link alone lies flat for a 3D printer.

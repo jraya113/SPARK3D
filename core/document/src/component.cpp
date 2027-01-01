@@ -110,6 +110,9 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
             for (auto& c : sketch.constraints) {
                 c.formula.clear();
             }
+            for (auto& p : sketch.points) {
+                p.source.clear();
+            }
             for (auto& c : sketch.curves) {
                 c.sourceBodyId.clear();
                 c.sourceEdgeId.clear();

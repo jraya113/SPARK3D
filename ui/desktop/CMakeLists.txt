@@ -872,6 +872,9 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas_paint.cpp
         src/sketch_canvas_parts.hpp
         src/sketch_canvas_dimensions.cpp
+        src/datum_rows.cpp
+        src/datum_rows.hpp
+        src/sketch_canvas_datums.cpp
         src/sketch_canvas_marks.cpp
         src/sketch_canvas_shapes.cpp
         src/sketch_canvas_snaps.cpp

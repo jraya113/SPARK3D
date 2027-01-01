@@ -31,6 +31,7 @@ void SketchCanvas::Open(document::SketchData sketch, const kernel::Plane3& plane
     plane_ = plane;
     fromBehind_ = fromBehind;
     model_ = std::move(model);
+    datums_.clear();
     around_ = std::move(around);
     lensSize_ = {};
     selection_ = {};
@@ -85,7 +86,7 @@ void SketchCanvas::SetTool(Tool tool) {
     case Tool::Text: emit Message(tr("Click where the text starts.")); break;
     case Tool::ControlSpline: emit Message(tr("Click the points that pull the spline towards them. Double-click the last one.")); break;
     case Tool::Spline: emit Message(tr("Click the points of the spline. Double-click the last one.")); break;
-    case Tool::Project: emit Message(tr("Click a face to project all of its edges, or click a single edge.")); break;
+    case Tool::Project: emit Message(tr("Click a face to project all of its edges, or click an edge, an axis, a plane or a point. The model browser has the planes and axes too.")); break;
     case Tool::Trim: emit Message(tr("Click the piece to remove.")); break;
     case Tool::Extend: emit Message(tr("Click near the end to extend.")); break;
     case Tool::Split: emit Message(tr("Click where to split the line or arc.")); break;
@@ -178,11 +179,16 @@ void SketchCanvas::FinishSpline() {
 }
 
 void SketchCanvas::ProjectAt(const QPointF& screen) {
-    const auto edges = EdgesAt(screen);
+    const Hover found = ProjectableAt(screen);
+    const auto& edges = found.edges;
+    if (found.datum) {
+        ProjectDatum(datums_[*found.datum]);
+        return;
+    }
     if (edges.empty()) {
-        const Axis axis = AxisAt(screen);
+        const Axis axis = found.axis;
         if (axis == Axis::None) {
-            emit Message(tr("There is no face or edge of the model here."));
+            emit Message(tr("There is no face, edge, axis or plane of the model here."));
         } else {
             Done(editor_.Edit([&]() -> EditError {
                 axis == Axis::Origin ? editor_.OriginPoint() : editor_.AxisLine(axis == Axis::Second);
