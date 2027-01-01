@@ -49,7 +49,8 @@ void FeatureForm::Track() {
                     Length(param::kHubLength, "hubLength", Tr("Hub length, first:"), 0.0, 0.0), Check(param::kKeyway, "keyway", Tr("Keyway in the first bore"))};
     const Hub second{Length(param::kBore2, "bore2", Tr("Bore, second (0 is none):"), 0.0, 0.0), Length(param::kHubDiameter2, "hubDiameter2", Tr("Hub diameter, second:"), 0.0, 0.0),
                      Length(param::kHubLength2, "hubLength2", Tr("Hub length, second:"), 0.0, 0.0), Check(param::kKeyway2, "keyway2", Tr("Keyway in the second bore"))};
-    forPreview_ = [this](const FeatureNode& f) { // A tablet needs seconds for it.
+    slowPreviewMs_ = 20000; // The window stays alive meanwhile, and a tablet needs about 4 s.
+    forPreview_ = [this](const FeatureNode& f) {
         WorkAside([f]() { viewport::PrepareParts(document::MakeTrackAhead(f)); },
                   [this]() {
                       panel_.SetHint(Tr("Making the track…"));
