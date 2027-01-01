@@ -60,7 +60,7 @@ private:
     QListWidget* list_ = nullptr;
     CodeEditor* editor_ = nullptr;
     QLabel* message_ = nullptr;
-    QPushButton* addButton__ = nullptr;
+    QPushButton* addNew_ = nullptr;
     QPushButton* removeButton_ = nullptr;
     QPushButton* insertButton_ = nullptr;
     QMenu* insertMenu_ = nullptr;
@@ -93,7 +93,7 @@ void RulesWindow::Run() {
     editor_->SetNames(names_);
 
     ConnectInputs();
-    QObject::connect(addButton__, &QPushButton::clicked, &dialog_, [this] { OnAdd(); });
+    QObject::connect(addNew_, &QPushButton::clicked, &dialog_, [this] { OnAdd(); });
     QObject::connect(removeButton_, &QPushButton::clicked, &dialog_, [&]() {
         if (const int row = list_->currentRow(); Current()) {
             rules_.erase(rules_.begin() + row);
@@ -143,7 +143,7 @@ void RulesWindow::BuildButtons() {
         buttons->addWidget(button);
         return button;
     };
-    addButton__ = addButton("addRule", DesktopWorkspace::tr("Add"));
+    addNew_ = addButton("addRule", DesktopWorkspace::tr("Add"));
     removeButton_ = addButton("deleteRule", DesktopWorkspace::tr("Delete"));
     insertButton_ = addButton("insertInRule", DesktopWorkspace::tr("Insert"));
     insertMenu_ = new QMenu(insertButton_);
