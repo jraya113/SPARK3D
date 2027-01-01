@@ -8,6 +8,7 @@
 #include "popup_replay.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
+#include "workspace_commands.hpp"
 
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
@@ -360,7 +361,7 @@ void DesktopWorkspace::RunDelete() {
     } else if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
         ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
     } else if (const int annotation = FocusedAnnotation(); annotation != 0) {
-        ParameterDialog::RunCommand(this, [this, annotation]() { DeleteAnnotation(annotation); });
+        ParameterDialog::RunCommand(this, [this, annotation]() { commands_->annotations.DeleteAnnotation(annotation); });
     } else {
         ExecuteRegistryCommand(QStringLiteral("model.delete_heal"));
     }

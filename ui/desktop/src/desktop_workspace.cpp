@@ -153,7 +153,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildDesignTab();
     rocket_ = new RocketTab(*this);
     BuildInspectTab();
-    BuildAnnotateTab();
+    commands_->annotations.BuildAnnotateTab();
     BuildToolsTab();
     BuildManageTab();
     BuildViewTab();
@@ -259,7 +259,7 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     connect(unitButton_, &QToolButton::clicked, this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnDocumentUnits(); }); });
     connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::FollowBoard);
     connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::ShowUnit);
-    connect(this, &DesktopWorkspace::DocumentMutated, this, [this]() { ShowPointClouds(); });
+    connect(this, &DesktopWorkspace::DocumentMutated, this, [this]() { commands_->clouds.ShowPointClouds(); });
     statusBar()->addPermanentWidget(unitButton_);
     ShowUnit();
     statusBar()->addPermanentWidget(bodyCountLabel_);
@@ -333,11 +333,11 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
             this, &DesktopWorkspace::UpdateNavigationButtons, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::AnnotationClicked,
-            this, &DesktopWorkspace::SelectAnnotation, Qt::UniqueConnection);
+            &commands_->annotations, &AnnotationCommands::SelectAnnotation, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::AnnotationActivated,
-            this, &DesktopWorkspace::OnAnnotationActivated, Qt::UniqueConnection);
+            &commands_->annotations, &AnnotationCommands::OnAnnotationActivated, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::AnnotationDragged,
-            this, &DesktopWorkspace::DragAnnotation, Qt::UniqueConnection);
+            &commands_->annotations, &AnnotationCommands::DragAnnotation, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::BodyDragStarted,
             this, &DesktopWorkspace::StartBodyDrag, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::BodyDragged,

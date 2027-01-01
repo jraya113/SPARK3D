@@ -1,4 +1,6 @@
 // Shows the points of 3D scanners beside the model.
+#include "point_cloud_commands.hpp"
+
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "browser_rows.hpp"
@@ -76,11 +78,11 @@ viewport::PointCloudGeometry GeometryOf(const PointCloudLink& link, const std::s
 
 } // namespace
 
-std::shared_ptr<const io::PointCloud> DesktopWorkspace::PointsOf(const std::string& file) {
+std::shared_ptr<const io::PointCloud> PointCloudCommands::PointsOf(const std::string& file) {
     if (const auto known = loadedClouds_.find(file); known != loadedClouds_.end() && known->second) {
         return known->second;
     }
-    QProgressDialog progress(tr("Reading the points…"), tr("Cancel"), 0, 1000, this);
+    QProgressDialog progress(tr("Reading the points…"), tr("Cancel"), 0, 1000, &workspace_);
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(700);
     io::PointCloudOptions options;
@@ -93,13 +95,13 @@ std::shared_ptr<const io::PointCloud> DesktopWorkspace::PointsOf(const std::stri
     loadedClouds_[file] = cloud;
     if (!read) {
         const QString name = QFileInfo(QString::fromStdString(file)).fileName();
-        Refuse(tr("The points of %1 are not shown. %2.").arg(name, QString::fromStdString(read.error)));
+        workspace_.Refuse(tr("The points of %1 are not shown. %2.").arg(name, QString::fromStdString(read.error)));
     }
     return cloud;
 }
 
-void DesktopWorkspace::ShowPointClouds(const PointCloudLink* draft) {
-    auto clouds = document::ReadPointClouds(session_);
+void PointCloudCommands::ShowPointClouds(const PointCloudLink* draft) {
+    auto clouds = document::ReadPointClouds(workspace_.session_);
     if (draft) {
         std::erase_if(clouds, [&](const auto& cloud) { return cloud.id == draft->id; });
         clouds.push_back(*draft);
@@ -116,8 +118,8 @@ void DesktopWorkspace::ShowPointClouds(const PointCloudLink* draft) {
             shown.push_back(GeometryOf(cloud, points->second));
         }
     }
-    if (viewport_) {
-        viewport_->SetPointClouds(shown);
+    if (workspace_.viewport_) {
+        workspace_.viewport_->SetPointClouds(shown);
     }
     if (missing.empty() || std::exchange(readsClouds_, true)) {
         return;
@@ -132,26 +134,26 @@ void DesktopWorkspace::ShowPointClouds(const PointCloudLink* draft) {
     }, Qt::QueuedConnection);
 }
 
-void DesktopWorkspace::OnAttachPointCloud() {
+void PointCloudCommands::OnAttachPointCloud() {
     QStringList endings;
     for (const auto& ending : io::PointCloudEndings()) {
         endings << QStringLiteral("*") + QString::fromStdString(ending);
     }
-    const QString picked = files::OpenFileName(this, tr("Attach Point Cloud"), FolderWith(documentPath_),
+    const QString picked = files::OpenFileName(&workspace_, tr("Attach Point Cloud"), FolderWith(workspace_.documentPath_),
                                              tr("Point clouds (%1)").arg(endings.join(QLatin1Char(' '))));
     if (picked.isEmpty()) {
         return;
     }
     const auto linked = FileToLink(picked);
     if (!linked) {
-        Refuse(QString::fromStdString(linked.error));
+        workspace_.Refuse(QString::fromStdString(linked.error));
         return;
     }
     const QString& file = linked.value;
     PointCloudLink link;
     link.file = document::ComponentFileName(ToPath(file));
     link.name = QFileInfo(file).completeBaseName().toStdString();
-    for (const auto& cloud : document::ReadPointClouds(session_)) {
+    for (const auto& cloud : document::ReadPointClouds(workspace_.session_)) {
         link.id = std::max(link.id, cloud.id);
     }
     ++link.id;
@@ -162,13 +164,13 @@ void DesktopWorkspace::OnAttachPointCloud() {
     }
 }
 
-void DesktopWorkspace::EditPointCloud(PointCloudLink link, bool isNew) {
+void PointCloudCommands::EditPointCloud(PointCloudLink link, bool isNew) {
     const auto points = PointsOf(link.file);
     if (!points) {
         return;
     }
     const PointCloudLink before = link;
-    ParameterDialog panel(isNew ? tr("Attach Point Cloud") : tr("Point Cloud"), this);
+    ParameterDialog panel(isNew ? tr("Attach Point Cloud") : tr("Point Cloud"), &workspace_);
     QStringList names;
     int current = 0;
     for (std::size_t i = 0; i < kUnits.size(); ++i) {
@@ -205,15 +207,15 @@ void DesktopWorkspace::EditPointCloud(PointCloudLink link, bool isNew) {
                                 ? tr("Shows %1 of %2 points.").arg(locale.toString(count), locale.toString(static_cast<qulonglong>(points->pointsInFile)))
                                 : tr("%1 points.").arg(locale.toString(count));
         const bool wasMoved = link.zero.x != 0.0 || link.zero.y != 0.0 || link.zero.z != 0.0;
-        note->setText(all + QLatin1Char('\n') + viewport::SizeText({(high.x - low.x) * link.unit, (high.y - low.y) * link.unit, (high.z - low.z) * link.unit}, Unit(), 0) +
+        note->setText(all + QLatin1Char('\n') + viewport::SizeText({(high.x - low.x) * link.unit, (high.y - low.y) * link.unit, (high.z - low.z) * link.unit}, workspace_.Unit(), 0) +
                       (wasMoved ? QLatin1Char('\n') + tr("The file counts from far away, so its middle is put on the center point.") : QString()));
         ShowPointClouds(&link);
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, show);
     show();
-    const bool isEmpty = session_.ListBodies().empty() && document::ReadPointClouds(session_).empty();
-    if (isNew && isEmpty && viewport_) {
-        viewport_->FitAll();
+    const bool isEmpty = workspace_.session_.ListBodies().empty() && document::ReadPointClouds(workspace_.session_).empty();
+    if (isNew && isEmpty && workspace_.viewport_) {
+        workspace_.viewport_->FitAll();
     }
     if (!panel.Run()) {
         ShowPointClouds();
@@ -226,18 +228,18 @@ void DesktopWorkspace::EditPointCloud(PointCloudLink link, bool isNew) {
 
 #else
 
-void DesktopWorkspace::ShowPointClouds(const PointCloudLink*) {}
-void DesktopWorkspace::OnAttachPointCloud() {
-    Refuse(tr("This build cannot read point clouds."));
+void PointCloudCommands::ShowPointClouds(const PointCloudLink*) {}
+void PointCloudCommands::OnAttachPointCloud() {
+    workspace_.Refuse(tr("This build cannot read point clouds."));
 }
-void DesktopWorkspace::EditPointCloud(PointCloudLink, bool) {
+void PointCloudCommands::EditPointCloud(PointCloudLink, bool) {
     OnAttachPointCloud();
 }
 
 #endif
 
-void DesktopWorkspace::ChangePointCloud(int id, const std::optional<PointCloudLink>& to, const QString& done) {
-    auto clouds = document::ReadPointClouds(session_);
+void PointCloudCommands::ChangePointCloud(int id, const std::optional<PointCloudLink>& to, const QString& done) {
+    auto clouds = document::ReadPointClouds(workspace_.session_);
     const auto here = std::find_if(clouds.begin(), clouds.end(), [id](const auto& cloud) { return cloud.id == id; });
     const QString name = QString::fromStdString(to ? to->name : here == clouds.end() ? std::string() : here->name);
     if (to && here == clouds.end()) {
@@ -247,13 +249,13 @@ void DesktopWorkspace::ChangePointCloud(int id, const std::optional<PointCloudLi
     } else if (here != clouds.end()) {
         clouds.erase(here);
     }
-    if (!Report(document::StorePointClouds(session_, clouds), done.arg(name))) {
+    if (!workspace_.Report(document::StorePointClouds(workspace_.session_, clouds), done.arg(name))) {
         ShowPointClouds();
     }
 }
 
-void DesktopWorkspace::AddPointCloudRows(QTreeWidgetItem* root) {
-    const auto clouds = document::ReadPointClouds(session_);
+void PointCloudCommands::AddPointCloudRows(QTreeWidgetItem* root) {
+    const auto clouds = document::ReadPointClouds(workspace_.session_);
     if (clouds.empty()) {
         return;
     }
@@ -274,9 +276,9 @@ void DesktopWorkspace::AddPointCloudRows(QTreeWidgetItem* root) {
     }
 }
 
-std::optional<PointCloudLink> DesktopWorkspace::PointCloudOf(const QTreeWidgetItem* item) const {
+std::optional<PointCloudLink> PointCloudCommands::PointCloudOf(const QTreeWidgetItem* item) const {
     const int id = item ? item->data(0, kRoleCloud).toInt() : 0;
-    for (const auto& cloud : document::ReadPointClouds(session_)) {
+    for (const auto& cloud : document::ReadPointClouds(workspace_.session_)) {
         if (cloud.id == id) {
             return cloud;
         }
@@ -284,12 +286,12 @@ std::optional<PointCloudLink> DesktopWorkspace::PointCloudOf(const QTreeWidgetIt
     return std::nullopt;
 }
 
-bool DesktopWorkspace::AddPointCloudActions(QMenu& menu, const QTreeWidgetItem* item) {
+bool PointCloudCommands::AddPointCloudActions(QMenu& menu, const QTreeWidgetItem* item) {
     const auto cloud = PointCloudOf(item);
     if (!cloud) {
         return false;
     }
-    const auto run = [this](auto command) { return [this, command]() { ParameterDialog::RunCommand(this, command); }; };
+    const auto run = [this](auto command) { return [this, command]() { ParameterDialog::RunCommand(&workspace_, command); }; };
     menu.addAction(tr("Edit Point Cloud"), this, run([this, link = *cloud]() { EditPointCloud(link, false); }));
     auto* visible = menu.addAction(tr("Visibility"), this, run([this, link = *cloud]() mutable {
         link.visible = !link.visible;

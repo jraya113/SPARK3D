@@ -211,6 +211,7 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
     src/annotation_commands.cpp
+    src/annotation_commands.hpp
     src/workspace_commands.cpp
     src/workspace_commands.hpp
     src/stack_up_chart.cpp
@@ -227,6 +228,7 @@ add_library(spark3d_ui_desktop STATIC
     src/component_commands.cpp
     src/partial_loading.cpp
     src/point_cloud_commands.cpp
+    src/point_cloud_commands.hpp
     src/part_from_drawing.cpp
     src/composite_commands.cpp
     src/server_question.cpp

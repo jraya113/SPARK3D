@@ -1,11 +1,13 @@
 #pragma once
 
+#include "annotation_commands.hpp"
 #include "drawing_item_commands.hpp"
 #include "drawing_sheet_commands.hpp"
 #include "drawing_style_commands.hpp"
 #include "drawing_symbol_commands.hpp"
 #include "drawing_table_commands.hpp"
 #include "drawing_view_commands.hpp"
+#include "point_cloud_commands.hpp"
 #ifdef SPARK3D_HAS_SKETCH
 #include "sketch_constraint_commands.hpp"
 #include "sketch_shape_commands.hpp"
@@ -26,6 +28,8 @@ private:
     DesktopWorkspace& workspace_; // Before those that it is handed to
 
 public:
+    AnnotationCommands annotations{workspace_};
+    PointCloudCommands clouds{workspace_};
     DrawingViewCommands views{workspace_};
     DrawingItemCommands items{workspace_};
     DrawingSymbolCommands symbols{workspace_};

@@ -249,7 +249,7 @@ std::shared_ptr<drawing::Model> DesktopWorkspace::MakeDrawingModel(int source) {
     if (presentation_) {
         arranged.views = PresentedViews();
     }
-    auto model = sheets::MakeModel(session_, arranged, source, ShownAnnotations());
+    auto model = sheets::MakeModel(session_, arranged, source, commands_->annotations.ShownAnnotations());
     model->WorkInBackground(); // Large models take a while, and the window must not freeze meanwhile.
     return model;
 }

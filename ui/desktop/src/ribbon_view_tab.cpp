@@ -1,4 +1,5 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "workspace_commands.hpp"
 
 #ifdef SPARK3D_HAS_CHAT
 #include "chat_controller.hpp"
@@ -77,7 +78,7 @@ void DesktopWorkspace::BuildManageTab() {
               {MakeLargeButton(this, {QStringLiteral("importButton"), tr("Import"), QStringLiteral("import-model"),
                                       [this]() { OnImport(); }, tr("Opens a file from another program in a new tab")}),
                MakeLargeButton(this, {QStringLiteral("pointCloudButton"), tr("Point\nCloud"), QStringLiteral("point-cloud"),
-                                      [this]() { OnAttachPointCloud(); }, tr("Shows the points of a 3D scanner beside the model")})}},
+                                      [this]() { commands_->clouds.OnAttachPointCloud(); }, tr("Shows the points of a 3D scanner beside the model")})}},
              {tr("Mesh"),
               {MakeLargeButton(this, {QStringLiteral("meshToSolidButton"), tr("Convert\nto Solid"), QStringLiteral("mesh-to-solid"),
                                       [this]() { OnMeshToSolid(); }, tr("Makes a solid from an imported mesh")}),

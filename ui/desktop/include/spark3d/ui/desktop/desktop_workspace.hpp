@@ -68,20 +68,9 @@ namespace spark3d::sheetmetal {
 struct FlatPattern;
 }
 
-namespace spark3d::document {
-struct PointCloudLink;
-}
-
 namespace spark3d::io {
-struct PointCloud;
 struct AssemblyDocument;
 } // namespace spark3d::io
-
-namespace spark3d::mbd {
-struct Annotation;
-struct AnnotationSet;
-struct Reference;
-}
 
 namespace spark3d::ui::help {
 class HelpPopup;
@@ -333,7 +322,6 @@ private:
     /// The files on this computer that the document refers to.
     [[nodiscard]] std::vector<QString> FilesItUses() const;
     void BuildInspectTab();
-    void BuildAnnotateTab();
     void BuildManageTab();
     void BuildViewTab();
     void BuildSimulateTab();
@@ -684,18 +672,6 @@ private:
     void ShowPosition(document::FeatureNode& joint) const;
     void OnAnalyzeInterference();
     void OnRemovalPath();
-    void OnAttachPointCloud();
-    /// Asks where the cloud lies, and stores it.
-    void EditPointCloud(document::PointCloudLink link, bool isNew);
-    /// Puts another cloud in place of the one with this ID, or removes it.
-    void ChangePointCloud(int id, const std::optional<document::PointCloudLink>& to, const QString& done);
-    /// Draws the clouds of the document, with `draft` in place of the one with its ID. Reads those that are missing.
-    void ShowPointClouds(const document::PointCloudLink* draft = nullptr);
-    /// Reads the file unless that was done before. Null when it cannot be used, which the user is told.
-    std::shared_ptr<const io::PointCloud> PointsOf(const std::string& file);
-    void AddPointCloudRows(QTreeWidgetItem* root);
-    [[nodiscard]] std::optional<document::PointCloudLink> PointCloudOf(const QTreeWidgetItem* item) const;
-    bool AddPointCloudActions(QMenu& menu, const QTreeWidgetItem* item);
     void OnFastenerStacks();
     void OnFillHoles();
     void OnSuggestConstraints();
@@ -1189,43 +1165,8 @@ private:
     void OnMeshSection();
     void OnSketchPicture(int imageId);
 
-    // Annotations on the model: sizes, tolerances, datums, signs and notes
-    struct AnnotationModel;
-    struct AnnotationRow {
-        int id = 0;
-        QString kind; // Such as "Datum"
-        QString text;
-        QString icon;
-        bool hidden = false;
-        bool lost = false; // A face or edge that it is about is gone
-    };
-    /// Up to date with the document. Valid until the document changes.
-    [[nodiscard]] AnnotationModel& Annotations();
-    [[nodiscard]] std::vector<drawing::ModelAnnotation> ShownAnnotations();
-    [[nodiscard]] std::vector<AnnotationRow> AnnotationRows();
-    bool StoreAnnotations(const mbd::AnnotationSet& set, const QString& success);
-    void RefreshAnnotations();
-    void ShowOnModel(std::vector<drawing::ModelAnnotation> annotations, int selected);
-    [[nodiscard]] viewport::SelectionInfo ItemOf(const mbd::Reference& reference) const;
-    /// Selects it together with the faces or edges that it is about.
-    void SelectAnnotation(int id);
-    void DragAnnotation(int id, const kernel::Vec3& by, bool done);
-    /// False, with a message, when nothing can be annotated.
-    bool MayAnnotate();
-    void EditAnnotation(int id);
-    /// One without an ID is new.
-    void EditAnnotation(mbd::Annotation item);
-    /// Edits it after a double-click.
-    void OnAnnotationActivated(int id);
-    void DeleteAnnotation(int id);
-    void HideAnnotation(int id, bool hide);
     /// The annotation that has the keyboard focus in the browser or is selected in the view, or 0.
     [[nodiscard]] int FocusedAnnotation() const;
-    void OnAnnotationSettings();
-    void OnCheckAnnotations();
-    void OnSuggestTolerances();
-    void OnStackUp();
-    void OnShowAnnotations();
 
     // Pictures. The render page takes the place of the 3D view while the Render tab is open.
     void ShowRender(bool show);
@@ -1337,13 +1278,13 @@ private:
     friend class DrawingSheetCommands;
     friend class SketchShapeCommands;
     friend class SketchConstraintCommands;
+    friend class AnnotationCommands;
+    friend class PointCloudCommands;
     friend class WeldCommands;        // Many welds at once
     friend class CustomPartsWindow;   // The user's parts in the Content Center
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
-    std::map<std::string, std::shared_ptr<const io::PointCloud>> loadedClouds_; // By file. Null: it cannot be read
-    bool readsClouds_ = false;
     std::set<std::string> leaveOutOnOpen_; // Parts that the document which opens next does without
     std::string lastStandardPart_; // The key of the one that was placed last
     std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
@@ -1434,8 +1375,6 @@ private:
     std::vector<QToolButton*> sketchButtons_;
     std::vector<QWidget*> modelControls_; // Switched off while sketching
 
-    std::shared_ptr<AnnotationModel> annotations_;
-    int selectedAnnotation_ = 0;
     std::string selectedDatum_;
     bool choosingPlane_ = false; // For a new sketch
     QLabel* planeHint_ = nullptr;
