@@ -8,6 +8,7 @@
 #include "spark3d/mbd/product_data.hpp"
 #include "spark3d/mbd/step_product.hpp"
 #include "spark3d/mbd/step_views.hpp"
+#include "step_completion.hpp"
 #include "step_text.hpp"
 
 #include <algorithm>
@@ -91,6 +92,19 @@ TEST_F(StepDefinition, RareTolerancesComeBackAsTheyWere) {
         const auto got = ThereAndBack({one.on}, one.tolerance);
         EXPECT_EQ(got, Texts(set, session)) << one.tolerance.value;
     }
+}
+
+TEST_F(StepDefinition, SignsOfACommonDatumHaveTheirNames) {
+    const GeometricTolerance tolerance{Characteristic::Position, true, "0.3", {"A(M)-B(M)"}};
+    const auto texts = ThereAndBack({HoleFace()}, tolerance);
+    EXPECT_NE(std::find(texts.begin(), texts.end(), "\u00d80.3 | A(M)-B(M)"), texts.end());
+    const auto text = FileText();
+    std::size_t count = 0;
+    for (auto at = text.find("(SIMPLE_DATUM_REFERENCE_MODIFIER(.MAXIMUM_MATERIAL_REQUIREMENT.))"); at != std::string::npos;
+         at = text.find("(SIMPLE_DATUM_REFERENCE_MODIFIER(.MAXIMUM", at + 1)) {
+        ++count;
+    }
+    EXPECT_EQ(count, 2u);
 }
 
 TEST_F(StepDefinition, TargetsTexturesAndNotesStayWhatTheyAre) {
@@ -257,6 +271,14 @@ TEST_F(StepDefinition, EveryCopyOfAPartHasItsOwnDatums) {
     std::sort(texts.begin(), texts.end());
     EXPECT_EQ(texts, (std::vector<std::string>{"1: A", "1: \u00d80.1 | A", "2: B", "2: \u00d80.1 | B"}));
     std::filesystem::remove(part);
+}
+
+TEST(StepText, AFitInOneWordIsDivided) {
+    const auto prepared = io::PrepareStepFile("ISO-10303-21;\nDATA;\n#1=FLATNESS_TOLERANCE('','',#2,#3);\n#4=LIMITS_AND_FITS('G6','hole','','');\n"
+                                              "#5=LIMITS_AND_FITS('H','hole','7','');\nENDSEC;\nEND-ISO-10303-21;\n");
+    ASSERT_TRUE(prepared);
+    EXPECT_NE(prepared->text.find("#4=LIMITS_AND_FITS('G','hole','6','')"), std::string::npos) << prepared->text;
+    EXPECT_NE(prepared->text.find("#5=LIMITS_AND_FITS('H','hole','7','')"), std::string::npos);
 }
 
 TEST(StepText, EntitiesAreChangedByTheirNumbers) {

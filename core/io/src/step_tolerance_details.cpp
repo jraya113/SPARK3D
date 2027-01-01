@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 
@@ -299,9 +300,47 @@ void NameLoneDatums(StepFileText& file, std::map<int, ToleranceInFile>& toleranc
     }
 }
 
+/// Open CASCADE writes the signs of the datums in a common one, such as A(M)-B(M), without the word that says what they are.
+void NameDatumSigns(StepFileText& file) {
+    constexpr const char* kElement = "DATUM_REFERENCE_ELEMENT";
+    for (const int id : file.All(kElement)) {
+        auto fields = file.Fields(id, kElement);
+        if (!fields || fields->size() != 6 || !fields->back().starts_with("(") || fields->back().find("MODIFIER") != std::string::npos) {
+            continue;
+        }
+        std::string out;
+        std::istringstream signs(fields->back().substr(1, fields->back().size() - 2));
+        for (std::string sign; std::getline(signs, sign, ',');) {
+            const auto from = sign.find('.');
+            const auto to = sign.rfind('.');
+            if (from != std::string::npos && to > from) {
+                out += (out.empty() ? "" : ",") + std::string("SIMPLE_DATUM_REFERENCE_MODIFIER(") + sign.substr(from, to - from + 1) + ")";
+            }
+        }
+        fields->back() = out.empty() ? "$" : "(" + out + ")";
+        file.SetFields(id, kElement, *fields);
+    }
+}
+
+/// Some programs write a fit such as 'G6' as one word. It belongs into two.
+void DivideFits(StepFileText& file) {
+    constexpr const char* kFit = "LIMITS_AND_FITS";
+    for (const int id : file.All(kFit)) {
+        auto fields = file.Fields(id, kFit);
+        const auto digits = fields && fields->size() == 4 ? fields->front().find_first_of("0123456789") : std::string::npos;
+        if (digits == std::string::npos || digits < 2 || ((*fields)[2] != "''" && (*fields)[2] != "$")) {
+            continue;
+        }
+        (*fields)[2] = "'" + fields->front().substr(digits);
+        fields->front() = fields->front().substr(0, digits) + "'";
+        file.SetFields(id, kFit, *fields);
+    }
+}
+
 } // namespace
 
 void AddToleranceDetails(StepFileText& file, const std::vector<StepAnnotation>& annotations, const std::vector<WrittenAnnotation>& written) {
+    NameDatumSigns(file);
     for (const int zone : file.All("RUNOUT_ZONE_DEFINITION")) {
         file.Remove(zone);
     }
@@ -366,6 +405,7 @@ std::map<int, ToleranceInFile> TakeToleranceDetails(StepFileText& file) {
         }
     }
     NameLoneDatums(file, out);
+    DivideFits(file);
     return out;
 }
 
