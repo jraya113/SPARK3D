@@ -61,6 +61,9 @@ bool LooksTheSame(const IfcElement& element) {
     }
     IfcElement drawn = plain;
     SetShape(drawn, ShapeOf(plain));
+    if (!drawn.shape || !element.shape) {
+        return false; // A damaged file can have sizes that give no shape.
+    }
     return drawn.shape->triangles.size() == element.shape->triangles.size() &&
            std::abs(SolidVolume(drawn) - SolidVolume(element)) <= 1e-6 * box;
 }
