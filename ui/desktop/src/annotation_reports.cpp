@@ -58,7 +58,8 @@ struct PaintedFaces {
 QString NameFor(const QString& document, const char* ending) { return document + QString::fromLatin1(ending); }
 
 Color ColorOf(mbd::Control control) {
-    return control == mbd::Control::Fully ? kGood : control == mbd::Control::Partly ? kWarning : kBad;
+    return control == mbd::Control::Fully ? kGood : control == mbd::Control::Partly ? kWarning
+                                                                                    : kBad;
 }
 
 } // namespace

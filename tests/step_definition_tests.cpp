@@ -260,8 +260,9 @@ TEST_F(StepDefinition, EveryCopyOfAPartHasItsOwnDatums) {
 }
 
 TEST(StepText, EntitiesAreChangedByTheirNumbers) {
-    io::StepFileText file("ISO-10303-21;\nDATA;\n#1=PRODUCT('A;#2','it''s','',(#3));\n#3=PRODUCT_CONTEXT('',#4,'mechanical');\n"
-                          "#5=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));\nENDSEC;\nEND-ISO-10303-21;\n");
+    io::StepFileText file(
+        "ISO-10303-21;\nDATA;\n#1=PRODUCT('A;#2','it''s','',(#3));\n#3=PRODUCT_CONTEXT('',#4,'mechanical');\n"
+        "#5=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));\nENDSEC;\nEND-ISO-10303-21;\n");
     EXPECT_EQ(file.All("PRODUCT"), std::vector<int>{1});
     auto fields = file.Fields(1, "PRODUCT");
     ASSERT_TRUE(fields);

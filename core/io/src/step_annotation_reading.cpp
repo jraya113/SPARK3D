@@ -380,7 +380,7 @@ void AnnotationReading::ReadTolerances() {
         const auto condition = object->GetMaterialRequirementModifier();
         tolerance.condition = condition == XCAFDimTolObjects_GeomToleranceMatReqModif_M   ? MaterialCondition::Maximum
                               : condition == XCAFDimTolObjects_GeomToleranceMatReqModif_L ? MaterialCondition::Least
-                                                                                         : MaterialCondition::None;
+                                                                                          : MaterialCondition::None;
         ReadSigns(*object, tolerance);
         AddDetails(annotation.number, tolerance);
         if (tolerance.allOver) { // It belongs to the part, so any face of it will do.

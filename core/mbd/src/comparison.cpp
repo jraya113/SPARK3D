@@ -22,10 +22,13 @@ std::string TextOf(const Annotation& item, const PartFeatures& part, drawing::Di
     }
     const auto& sign = std::get<drawing::Sign>(item.content);
     if (const auto* tolerance = std::get_if<drawing::GeometricTolerance>(&sign)) {
-        const char* reach = tolerance->reach == drawing::ToleranceReach::AllAround ? ", all around" : tolerance->reach == drawing::ToleranceReach::AllOver ? ", all over" : "";
+        const char* reach = tolerance->reach == drawing::ToleranceReach::AllAround ? ", all around" : tolerance->reach == drawing::ToleranceReach::AllOver ? ", all over"
+                                                                                                                                                           : "";
         return std::string(ToleranceName(tolerance->characteristic)) + " " + text + reach;
     }
-    return (std::holds_alternative<drawing::Datum>(sign) ? "Datum " : std::holds_alternative<drawing::SurfaceTexture>(sign) ? "Surface texture " : "Weld ") + text;
+    return (std::holds_alternative<drawing::Datum>(sign) ? "Datum " : std::holds_alternative<drawing::SurfaceTexture>(sign) ? "Surface texture "
+                                                                                                                            : "Weld ") +
+           text;
 }
 
 /// Whether both are on faces or edges of one place. Their names can differ after an import.
@@ -55,7 +58,9 @@ std::vector<AnnotationChange> CompareAnnotations(const AnnotationSet& before, co
     std::vector<AnnotationChange> out;
     const auto whole = [&](const std::string& name, const std::string& was, const std::string& is) {
         if (was != is) {
-            out.push_back({was.empty() ? Kind::Added : is.empty() ? Kind::Removed : Kind::Changed, 0, 0, was.empty() ? was : name + ": " + was, is.empty() ? is : name + ": " + is});
+            out.push_back({was.empty() ? Kind::Added : is.empty() ? Kind::Removed
+                                                                  : Kind::Changed,
+                           0, 0, was.empty() ? was : name + ": " + was, is.empty() ? is : name + ": " + is});
         }
     };
     const auto standard = [](const AnnotationSet& set) { return set.items.empty() ? std::string() : std::string(StandardText(set.standard)); };

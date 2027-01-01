@@ -68,7 +68,8 @@ std::string NewUuid() {
 }
 
 const char* ModifierIn(const std::string& text) {
-    return text.find("(M)") != std::string::npos ? "MAXIMUM" : text.find("(L)") != std::string::npos ? "LEAST" : "NONE";
+    return text.find("(M)") != std::string::npos ? "MAXIMUM" : text.find("(L)") != std::string::npos ? "LEAST"
+                                                                                                     : "NONE";
 }
 
 /// What QIF calls a tolerance
@@ -252,9 +253,10 @@ private:
             }
         } else if (const auto* size = std::get_if<Size>(&item->content); size && one.nominal) {
             const bool hasTwo = item->on.size() > 1;
-            kind = size->kind == SizeKind::Diameter ? "Diameter" : size->kind == SizeKind::Radius ? "Radius" : size->kind == SizeKind::Angle ? "AngleBetween"
-                                                                                                         : hasTwo                          ? "DistanceBetween"
-                                                                                                                                           : "Length";
+            kind = size->kind == SizeKind::Diameter ? "Diameter" : size->kind == SizeKind::Radius ? "Radius"
+                                                               : size->kind == SizeKind::Angle    ? "AngleBetween"
+                                                               : hasTwo                           ? "DistanceBetween"
+                                                                                                  : "Length";
             content = Limits(one);
             target = Tag("TargetValue", Number(*one.nominal)) + (kind.ends_with("Between") ? Tag("AnalysisMode", "THREEDIMENSIONAL") : std::string());
         } else if (const auto roughness = RoughnessOf(*item)) {
@@ -305,11 +307,10 @@ private:
         const int partId = NewId();
         const int standardId = NewId();
         const bool isAsme = set_.standard == drawing::DimensionStandard::Asme;
-        const std::string standard = Tag("Standard", standardId, Tag("Organization", Tag("StandardsOrganizationEnum", isAsme ? "ASME" : "ISO")) +
-                                                                     Tag("Designator", isAsme ? "Y14.5" : "8015") + Tag("Year", isAsme ? "2018" : "2011"));
+        const std::string standard = Tag("Standard", standardId, Tag("Organization", Tag("StandardsOrganizationEnum", isAsme ? "ASME" : "ISO")) + Tag("Designator", isAsme ? "Y14.5" : "8015") + Tag("Year", isAsme ? "2018" : "2011"));
         const auto some = [](const std::string& name, const std::string& content) { return content.empty() ? content : Tag(name, content); };
         const std::string unit = Tag("PrimaryUnits", Tag("AngularUnit", Tag("SIUnitName", "radian") + Tag("UnitName", "degree") +
-                                                                           Tag("UnitConversion", Tag("Factor", "0.017453292519943295"))) +
+                                                                            Tag("UnitConversion", Tag("Factor", "0.017453292519943295"))) +
                                                          Tag("LinearUnit", Tag("SIUnitName", "meter") + Tag("UnitName", "mm") + Tag("UnitConversion", Tag("Factor", "0.001"))));
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                "<QIFDocument xmlns=\"http://qifstandards.org/xsd/qif3\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" "

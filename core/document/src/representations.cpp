@@ -235,8 +235,7 @@ std::string Serialize(const Representations& r) {
         json one{{"id", view.id}, {"name", view.name}, {"hidden", view.hiddenBodies}, {"colors", view.bodyColors}, {"locked", view.isLocked}};
         if (view.camera) {
             const auto& c = *view.camera;
-            one["camera"] = {{"position", c.position}, {"focalPoint", c.focalPoint},     {"viewUp", c.viewUp},
-                             {"scale", c.parallelScale}, {"angle", c.viewAngle}, {"parallel", c.parallelProjection}};
+            one["camera"] = {{"position", c.position}, {"focalPoint", c.focalPoint}, {"viewUp", c.viewUp}, {"scale", c.parallelScale}, {"angle", c.viewAngle}, {"parallel", c.parallelProjection}};
         }
         if (view.annotations) {
             one["annotations"] = *view.annotations;

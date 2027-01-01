@@ -167,7 +167,8 @@ std::vector<std::vector<std::string>> InspectionTable(const std::vector<Characte
         out.push_back({name, text});
     }
     const bool isInches = std::abs(unit - 25.4) < 1.0e-9;
-    const std::string length = isInches ? "in" : std::abs(unit - 1.0) < 1.0e-9 ? "mm" : Number(unit) + " mm";
+    const std::string length = isInches ? "in" : std::abs(unit - 1.0) < 1.0e-9 ? "mm"
+                                                                               : Number(unit) + " mm";
     out.emplace_back();
     out.push_back({"Number", "Characteristic", "Requirement", "Places", "Datums", "Nominal", "Lowest", "Highest", "Unit", "Measured", "Accepted", "Tool", "Remarks"});
     for (const auto& one : characteristics) {
@@ -175,7 +176,9 @@ std::vector<std::vector<std::string>> InspectionTable(const std::vector<Characte
         const auto in = [by](std::optional<double> value) { return Number(value ? std::optional(*value / by) : std::nullopt); };
         const bool isMeasured = one.nominal || one.highest;
         out.push_back({one.number, one.kind, one.requirement, std::to_string(one.places), one.datums, in(one.nominal), in(one.lowest), in(one.highest),
-                       !isMeasured ? "" : one.isAngle ? "deg" : length, "", "", "", one.growsWithSize ? "The highest value grows with the size of the feature" : ""});
+                       !isMeasured ? "" : one.isAngle ? "deg"
+                                                      : length,
+                       "", "", "", one.growsWithSize ? "The highest value grows with the size of the feature" : ""});
     }
     return out;
 }

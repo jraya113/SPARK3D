@@ -15,9 +15,7 @@ namespace spark3d::ui::desktop {
 /// The annotations of the document as it is now, and what they are about.
 struct AnnotationModel {
     AnnotationModel(const document::ICommandSession& session)
-        : contentId(session.ContentId())
-        , part(session)
-        , representations(document::ReadRepresentations(session)) {
+        : contentId(session.ContentId()), part(session), representations(document::ReadRepresentations(session)) {
         auto parsed = mbd::AnnotationsOf(session, part);
         if (parsed) {
             set = std::move(parsed.value);

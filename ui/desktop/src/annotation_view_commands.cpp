@@ -26,7 +26,9 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-enum class Which { Readable, Shown, None }; // In the order of the choice
+enum class Which { Readable,
+                   Shown,
+                   None }; // In the order of the choice
 
 QString FreeName(const document::Representations& all) {
     for (int i = 1;; ++i) {

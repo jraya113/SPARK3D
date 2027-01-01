@@ -153,9 +153,9 @@ void VersionComparison::Compare() {
     panel_.SetShown(values_, values_->count() > 0);
     CompareWritten(isOlder);
     summary_->setText(changes_.IsSame() && written_->count() == 0 ? DesktopWorkspace::tr("The two versions are the same.")
-                                        : DesktopWorkspace::tr("Added (green): %1\nTaken away (red): %2")
-                                              .arg(viewport::VolumeText(changes_.added, workspace_.Unit()),
-                                                   viewport::VolumeText(changes_.removed, workspace_.Unit())));
+                                                                  : DesktopWorkspace::tr("Added (green): %1\nTaken away (red): %2")
+                                                                        .arg(viewport::VolumeText(changes_.added, workspace_.Unit()),
+                                                                             viewport::VolumeText(changes_.removed, workspace_.Unit())));
     Paint();
 }
 
