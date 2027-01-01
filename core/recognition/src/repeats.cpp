@@ -39,6 +39,7 @@ bool AreEqual(const PrismStep &a, const PrismStep &b, double slack) {
          AreParallel(a.direction, b.direction) &&
          a.direction.Dot(b.direction) > 0.0 &&
          std::abs(a.length - b.length) < reach &&
+         std::abs(a.taper - b.taper) < kSame &&
          std::abs(LevelOf(a) - LevelOf(b)) < reach;
 }
 

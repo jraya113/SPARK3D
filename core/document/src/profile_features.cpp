@@ -113,7 +113,7 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
             const auto it = std::find_if(body.edges->begin(), body.edges->end(),
                                          [&](const EdgeRef& e) { return e.id == id; });
             if (it == body.edges->end()) {
-                return Fail("Edge not found: '" + id + "'");
+                return Fail(EdgeMissing(id));
             }
             edges.push_back(it->currentIndex);
         }

@@ -185,7 +185,7 @@ kernel::Result<Vec3> PatternDirection(const FeatureNode& f, const FeatureContext
                        : Out::Failure("Select a straight edge for the direction");
         }
     }
-    return Out::Failure("Edge not found: '" + f.targetEdgeIds[which] + "'");
+    return Out::Failure(EdgeMissing(f.targetEdgeIds[which]));
 }
 
 /// How many of the copies in a row lie before the original.

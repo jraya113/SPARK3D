@@ -545,7 +545,7 @@ ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string&
     if (!found) {
         return Failed(IsCallStopped() ? PausedReason() : QString::fromStdString(found.error));
     }
-    if (const auto replaced = scanSolid.empty() ? copy->ReplaceFeature(import, found.value.features) : recognition::UseScanFeatures(*copy, scan); !replaced.ok) {
+    if (const auto replaced = scanSolid.empty() ? recognition::UseFeatures(*copy, import, found.value) : recognition::UseScanFeatures(*copy, scan); !replaced.ok) {
         return Failed(QString::fromStdString(replaced.error));
     }
     if (const QString problem = TakeOver(*copy, before, "Find Features"); !problem.isEmpty()) {

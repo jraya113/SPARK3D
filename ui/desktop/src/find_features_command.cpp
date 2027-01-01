@@ -140,7 +140,7 @@ void DesktopWorkspace::OnFindFeatures() {
     }
     document::CommandResult replaced;
     if (scanSolid.empty()) {
-        replaced = session_.ReplaceFeature(import, result.features);
+        replaced = recognition::UseFeatures(session_, import, result);
     } else {
         const auto changed = session_.Copy();
         replaced = recognition::UseScanFeatures(*changed, fromScan.value);

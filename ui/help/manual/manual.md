@@ -2110,11 +2110,17 @@ Makes a body larger or smaller around a point.
 
 Turns an imported part, or a solid made from a 3D scan, into features that you can edit.
 
-A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them. It also finds even walls around one open face (Shell), bent pipes whose path stays in one plane (Sweep), and smooth shoulders between two round ends (Loft).
+A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them. It also finds even walls around one open face (Shell), bent pipes whose path stays in one plane (Sweep), and smooth shoulders between two round ends (Loft). Walls that all lean by the same angle become one extrusion with a taper.
 
 1. Open the file and start the command. In Tablet mode it is in the **Tools** menu. With several parts, select one first.
 2. A panel shows what was found, and how well the new part matches the original. **Cancel** leaves everything as it was.
 3. Click **OK**. The features take the place of the import in the model browser. Double-click one to change it.
+
+**Sizes that belong together**
+
+- **Patterns**: equal holes, posts, pockets and spokes in rows or circles become one feature and a pattern or a mirror. Change the first one, and the others follow. To get more holes in a circle, change the number in the pattern.
+- **Shared positions**: when holes sit in the middle of posts, both use the same parameter, such as `spacing_x`. Change it in [Parameters](#parametersButton), and both move.
+- **Sketches**: shapes that are the same on both sides of the middle stay so, and one dimension sets the whole width. Equal ribs and fins share their height and thickness.
 
 Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Other free-form surfaces stay as they are, and threads are not recognized. Difficult parts take a minute or longer.
 
@@ -2123,7 +2129,6 @@ Whatever the command can't explain stays as a fixed shape at the start of the hi
 After [Make Solid](#scanSolidButton), this is the last step from a scan to a normal part. The new sketches and features don't need the scan, and their sizes can be changed like those of any other part.
 
 - **Round sizes**: a scan never measures quite right. A size such as 7.98 mm becomes 8 mm when the errors of the scan allow it. With inches, SPARK3D uses fractions. Compare important sizes with a caliper, because the real part may not have been made with round sizes.
-- **Patterns and mirrors**: equal holes and pockets in rows or circles become one feature and a pattern. Change the first one, and the others follow. In imported parts they stay single features.
 - **How well it fits**: the panel says how far 98 % of the scan is from the new part at most. The scan stays in the document, so [Scan Deviation](#scanDeviationButton) can show the differences in color.
 - The surfaces of the scan go away, unless another step needs them. **Undo** brings them back.
 

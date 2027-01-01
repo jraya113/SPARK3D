@@ -226,6 +226,12 @@ bool AreSame(const TopoDS_Shape& a, const TopoDS_Shape& b, double apart) {
                              off(first.inertia[2], second.inertia[2], 1.0e-5)}) /
                    looser;
         };
+        // Most attempts are far off, which shows much faster.
+        constexpr double kRough = 1.0e-4;
+        constexpr double kFarOff = 3000.0;
+        if (measure(kRough) > kFarOff) {
+            return false;
+        }
         const double off = measure(kMassTolerance);
         // A round face whose border is in pieces can alone be off by this much. Then a closer look decides.
         constexpr double kUnsure = 5.0;

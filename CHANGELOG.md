@@ -7,6 +7,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Added
 - **Assemblies for AI programs**: AI programs can start a new part or assembly, place saved parts into an assembly, and import STEP, IGES and BREP files. They can also ask which edges a face has and which faces meet at an edge.
 - **Find Features finds more**: Boxes with even walls come back as a Shell, bent pipes as a Sweep with their bore, and smooth shoulders between two round ends as a Loft. Round grooves that run all the way through a curved body, such as the grips of a knob, become one cut.
+- **Imported parts are easier to resize**: Find Features turns equal holes, posts and spokes of imported parts into patterns, gives walls that lean by the same angle one taper, and ties sizes that belong together. A new length of a box with posts often needs one or two numbers instead of ten.
 - **The same fastener in many places at once**: In the Content Center and in Bolted Joint, click all holes that get the same screws, washers or nuts, on any part, and place them with one OK. Select Equal Holes finds the other holes of the same size on the same level. One Undo takes them all away.
 - **Project planes, axes and the origin into a sketch**: Project Geometry also takes the planes and axes of the origin, the center point, and work planes, work axes and work points. Click them in the sketch, where they show while the tool is on, or in the model browser. They carry dimensions and constraints, and the sketch follows when a work feature moves.
 - **Solid welds**: Weld on the Assemble and Design tabs makes real welds between two parts, or two bodies of a part: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The 3D view draws ripples on them. The bill of materials adds up the weld metal by filler.
@@ -339,6 +340,9 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Comparing parts**: Two parts that match to a few millionths of a millimeter, such as a gear and its imported copy, were shown as completely different.
+- **Messages about missing edges and faces**: When a changed size takes away an edge or a face that a later feature uses, SPARK3D says so and how to choose it again, without an internal number.
+- **Find Features on a busy computer**: It could find nothing on parts with many crossing pipes, because one search used up the time of the others.
 - **Zoom Window in a perspective view**: A window around a part that is nearer than the middle of the model ended in an empty view.
 - **Aircraft Data**: The names under Weights were cut off at the size in which the window opens.
 - **New Circuit**: It says now that you choose where to save the circuit, and that KiCad opens with it.

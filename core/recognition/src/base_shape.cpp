@@ -29,6 +29,7 @@
 #include <iterator>
 #include <numbers>
 #include <optional>
+#include <utility>
 
 namespace spark3d::recognition {
 
@@ -317,7 +318,11 @@ void StartOnBody(PrismStep& step, const TopoDS_Shape& cover) {
     const bool turn = step.through ? step.direction.X() + step.direction.Y() + step.direction.Z() > 0.0
                                    : cut ? before && !after
                                          : after && !before;
-    if (turn) {
+    if (turn && step.taper != 0.0) {
+        std::swap(step.profile, step.end);
+        step.direction.Reverse();
+        step.taper = -step.taper;
+    } else if (turn) {
         step.profile = MovedAlong(step.profile, step.direction, step.length);
         step.direction.Reverse();
     }
@@ -338,7 +343,7 @@ void JoinPrisms(std::vector<Step>& steps) {
             const auto* other = std::get_if<PrismStep>(&steps[j].what);
             if (other != nullptr && other->op == first->op && other->through == first->through &&
                 AreParallel(other->direction, first->direction) && other->direction.Dot(first->direction) > 0.0 &&
-                std::abs(other->length - first->length) < 1.0e-5 &&
+                std::abs(other->length - first->length) < 1.0e-5 && std::abs(other->taper - first->taper) < 1.0e-5 &&
                 std::abs(levelOf(*other) - levelOf(*first)) < 1.0e-5) {
                 profiles.push_back(other->profile);
                 steps.erase(steps.begin() + static_cast<std::ptrdiff_t>(j));
@@ -506,6 +511,12 @@ std::vector<Step> ExplainPiece(const TopoDS_Shape& solid, kernel::BooleanOp op, 
         if (auto turned = AsTurned(piece, graph)) {
             turned->op = op;
             out.push_back({*turned});
+            return out;
+        }
+        if (auto tapered = AsTapered(graph)) {
+            tapered->op = op;
+            StartOnBody(*tapered, cover);
+            out.push_back({std::move(*tapered)});
             return out;
         }
         if (auto round = op == kernel::BooleanOp::Cut ? AsRoundCut(piece, graph, cover, part) : std::nullopt) {
@@ -729,7 +740,7 @@ Explanation ExplainFrom(const Cover& cover, const TopoDS_Shape& part, double vol
             const auto& before = cut ? removed : added;
             if (std::any_of(before.begin(), before.end(), [&](const Step& step) {
                     const auto* prism = std::get_if<PrismStep>(&step.what);
-                    return prism != nullptr && IsWithin(piece, Extruded(prism->profile, prism->direction, prism->length),
+                    return prism != nullptr && IsWithin(piece, SolidOf(*prism),
                                                         1.0e-6 * VolumeOf(piece));
                 })) {
                 continue;

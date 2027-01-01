@@ -41,6 +41,7 @@ add_library(spark3d_recognition STATIC
     src/scan_features.cpp
     src/shape_signature.cpp
     src/sheet_bends.cpp
+    src/shared_sizes.cpp
     src/shells.cpp
     src/sweeps.cpp
 )

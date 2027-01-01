@@ -57,7 +57,7 @@ kernel::Result<std::vector<kernel::EdgeInfo>> EdgesOf(const FeatureNode& f, cons
     for (const auto& id : f.targetEdgeIds) {
         const auto edge = std::find_if(body.edges->begin(), body.edges->end(), [&](const EdgeRef& e) { return e.id == id; });
         if (edge == body.edges->end()) {
-            return Out::Failure("Edge not found: '" + id + "'");
+            return Out::Failure(EdgeMissing(id));
         }
         found.push_back(edge->info);
     }
@@ -217,7 +217,7 @@ Place PlaneAcrossPath(const FeatureNode& f, const FeatureContext& context) {
     for (const auto& id : f.targetEdgeIds) {
         const auto edge = std::find_if(body.edges->begin(), body.edges->end(), [&](const EdgeRef& e) { return e.id == id; });
         if (edge == body.edges->end()) {
-            return Place::Failure("Edge not found: '" + id + "'");
+            return Place::Failure(EdgeMissing(id));
         }
         edges.push_back(edge->currentIndex);
     }

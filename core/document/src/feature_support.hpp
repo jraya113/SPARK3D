@@ -2,6 +2,7 @@
 
 // Small helpers that the features share. Only for the sources of this module.
 
+#include "missing_items.hpp"
 #include "feature_operations.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sketch_data.hpp"
@@ -97,9 +98,6 @@ inline const FaceRef* FindFace(const BodyView& body, std::string_view faceId) {
 
 inline std::string BodyMissing(const std::string& id) {
     return id.empty() ? "Select a body first" : "Body not found: '" + id + "'";
-}
-inline std::string FaceMissing(const std::string& id) {
-    return id.empty() ? "Select a face first" : "Face not found: '" + id + "'";
 }
 
 struct TargetFace {

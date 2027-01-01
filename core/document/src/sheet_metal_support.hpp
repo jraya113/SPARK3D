@@ -1,5 +1,6 @@
 #pragma once
 
+#include "missing_items.hpp"
 #include "sheet_metal_features.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -41,7 +42,6 @@ int IndexOf(const std::vector<Ref>& refs, const std::string& id) {
     return it == refs.end() ? -1 : it->currentIndex;
 }
 
-[[nodiscard]] std::string FaceMissing(const std::string& id);
 /// The values of the sheet, measured when the body was not made as one.
 [[nodiscard]] kernel::Result<SheetMetalRule> RuleFor(const FeatureNode& f, const FeatureContext& context, const Shape& body);
 

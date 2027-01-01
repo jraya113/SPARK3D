@@ -2,6 +2,7 @@
 
 #include "kernel_helpers.hpp"
 #include "occt_helpers.hpp"
+#include "point_inside.hpp"
 #include "steady_order.hpp"
 
 #include "spark3d/kernel/library_faults.hpp"
@@ -12,7 +13,6 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
 #include <Bnd_Box.hxx>
@@ -43,28 +43,6 @@ Bnd_Box BoxOf(const Shape& shape) {
     BRepBndLib::Add(UnwrapShape(shape), box);
     box.Enlarge(1.0e-4);
     return box;
-}
-
-/// A place within the material of a solid, away from its faces.
-std::optional<gp_Pnt> PointInside(const Shape& solid) {
-    constexpr int kRows = 3;
-    std::vector<gp_Pnt> places;
-    for (int face = 0; face < SubShapes(UnwrapShape(solid), TopAbs_FACE).Extent() && places.size() < 60; ++face) {
-        for (const SurfacePlace& place : KernelAdapter::SampleFace(solid, face, kRows)) {
-            places.push_back(ToPoint(place.at));
-        }
-    }
-    BRepClass3d_SolidClassifier classifier(UnwrapShape(solid));
-    for (std::size_t i = 0; i < places.size(); ++i) {
-        for (std::size_t j = places.size(); --j > i;) {
-            const gp_Pnt middle((places[i].XYZ() + places[j].XYZ()) * 0.5);
-            classifier.Perform(middle, 1.0e-4);
-            if (classifier.State() == TopAbs_IN) {
-                return middle;
-            }
-        }
-    }
-    return std::nullopt;
 }
 
 /// The ways that the openings of a part probably go: its main axes, those of its round faces, and some between them.

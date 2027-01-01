@@ -51,6 +51,8 @@ struct PrismStep {
     double length = 0.0;
     kernel::BooleanOp op = kernel::BooleanOp::Fuse;
     bool through = false; // A cut that leaves the body at both ends
+    double taper = 0.0;   // How much the sides lean inwards along the direction, in degrees
+    TopoDS_Shape end{};   // The profile at the other end. Only with a taper
 };
 
 /// A profile that was turned all the way around an axis.
@@ -136,12 +138,15 @@ private:
 
 // Parts of it, for bodies that are neither extruded nor turned
 struct FaceGraph;
+/// The whole part as one extrusion with slanted sides, all at the same angle.
+[[nodiscard]] std::optional<PrismStep> AsTapered(const FaceGraph& graph);
 /// Bent bars and the outsides of bent pipes that the part contains.
 [[nodiscard]] std::vector<SweepStep> SweepsIn(const FaceGraph& graph);
-/// Extrusions and lofts on top of each other, with at least one loft.
+/// Extrusions and lofts on top of each other, with at least one loft or slanted side.
 [[nodiscard]] std::vector<Step> ExplainLayers(const FaceGraph& graph, const Deadline& deadline);
 
 /// What the step adds or cuts off, made just as its feature makes it. Null when that fails.
+[[nodiscard]] TopoDS_Shape SolidOf(const PrismStep& step);
 [[nodiscard]] TopoDS_Shape SolidOf(const SweepStep& step);
 [[nodiscard]] TopoDS_Shape SolidOf(const LoftStep& step);
 

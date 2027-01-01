@@ -1,5 +1,6 @@
 #include "target_bodies.hpp"
 
+#include "missing_items.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "topology_ids.hpp"
 
@@ -65,14 +66,14 @@ kernel::Result<std::vector<int>> EdgesToChange(const FeatureNode& f, const BodyR
     for (const auto& id : f.targetEdgeIds) {
         const auto index = ResolveEdge(body, id);
         if (!index) {
-            return Out::Failure("Edge ID not found: '" + id + "'");
+            return Out::Failure(EdgeMissing(id));
         }
         found.push_back(*index);
     }
     for (const auto& id : f.targetFaceIds) {
         const auto index = ResolveFace(body, id);
         if (!index) {
-            return Out::Failure("Face ID not found: '" + id + "'");
+            return Out::Failure(FaceMissing(id));
         }
         for (const int edge : kernel::EdgesOfFace(body.shape, *index)) {
             if (std::find(found.begin(), found.end(), edge) == found.end()) {
