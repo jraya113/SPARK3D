@@ -335,6 +335,9 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_rocket.cpp
     src/feature_form_construction.cpp
     src/feature_form_types.cpp
+    src/feature_form_sweeps.cpp
+    src/feature_form_values.cpp
+    src/feature_inputs.hpp
     src/feature_form_holes.cpp
     src/feature_form_lightweight.cpp
     src/feature_form_parts.cpp
