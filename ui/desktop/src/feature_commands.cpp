@@ -338,6 +338,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
     FeatureNode made;
     std::string hideAfter;
     std::vector<std::string> alsoFor;
+    std::vector<FeatureNode> together;
     {
         ParameterDialog panel(QString::fromLatin1(name), this);
         auto start = NewFeature(type, name);
@@ -356,18 +357,20 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         made = form.Read();
         hideAfter = form.HideAfter();
         alsoFor = form.AlsoFor();
+        together = form.AlsoMake();
     }
-    if (!alsoFor.empty()) {
+    for (const auto& body : alsoFor) {
+        together.push_back(made);
+        together.back().targetBodyId = body;
+    }
+    if (!together.empty()) {
+        together.insert(together.begin(), made);
         auto all = session_.ListFeatures();
-        std::vector<FeatureNode> added;
-        alsoFor.insert(alsoFor.begin(), made.targetBodyId);
-        for (const auto& body : alsoFor) {
-            made.targetBodyId = body;
-            made.name = NumberedName(name, all);
-            added.push_back(made);
-            all.push_back(made);
+        for (auto& feature : together) {
+            feature.name = NumberedName(name, all);
+            all.push_back(feature);
         }
-        Report(session_.AddFeatures(added), tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
+        Report(session_.AddFeatures(together), tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
         return;
     }
     const bool onlyNoted = type == FeatureType::Thread && made.parameters[document::param::kModeled] == 0.0;
@@ -469,7 +472,7 @@ void DesktopWorkspace::EditFeature(const QString& featureId, bool inSteps) {
             panel.SetUnsaved([&form]() { return form.WasChanged(); });
             if (hasInputs && form.Run() && form.WasChanged()) {
                 edited = form.Read();
-                seat = form.SeatItem();
+                seat = form.SeatItems().empty() ? std::string() : form.SeatItems().front();
                 isTurned = form.IsTurnedOver();
             }
         }

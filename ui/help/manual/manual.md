@@ -3801,9 +3801,12 @@ Adds a standard part from the library, metric or in inches, such as a screw, pin
 
 1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1. Or type a few letters of a name, a standard or the model of a hobby part under **Find** and choose from the list.
 2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
-3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
-4. Choose the **Material**. The first one is what the part is usually made of. The panel shows its density, stiffness and strength, and the mass of the part.
-5. Choose **OK**, or **+** to place another one.
+3. For the same part in several places, click them all, on any part of the assembly. **Select Equal Holes** adds the other holes of the same size on the same level. One **OK** puts a part in each place, and one Undo takes them all away.
+4. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
+5. Choose the **Material**. The first one is what the part is usually made of. The panel shows its density, stiffness and strength, and the mass of the part.
+6. Choose **OK**, or **+** to place another one.
+
+Parts that are placed together are all alike. If the places need screws of different lengths, all get the longest one, and the panel says so. Afterwards each part is changed on its own.
 
 On a hole or shaft, an [Insert constraint](#constrainButton) holds the part there, so it goes along when the hole or the part around it moves. To let go, delete the constraint in the browser. On a flat face, the part only stands in its place.
 
@@ -4281,6 +4284,8 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 2. Check the **Other bodies** that the bolts go through. The bodies below the bolt are filled in for you.
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
+
+For holes that are there already, choose **In holes that are there** under **Place** and click all of them, by their edges under the heads or by their walls. They can be on several faces and bodies. **Select Equal Holes** adds the other holes of the same size on the same level. The size of the bolts follows the narrowest hole, each bolt holds the bodies that lie on each other at its hole, and holes that have a screw already are left out. Each face with heads on it becomes one Bolted Joint in the browser, and one Undo takes them all away. If you select the walls or edges of holes first, the command starts this way.
 
 The bolt length follows the thickness of the bodies and takes the next standard length. On a beam or a channel, the bolt ends at the first flange. Through a tube it goes through both walls, because a nut inside could not be reached. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. The 3D view draws the threads. The solids stay smooth, and a threaded hole has the diameter of its drill. Check **Cut the threads into the solids** to model the threads of the bolts, the nuts and the threaded holes.
 

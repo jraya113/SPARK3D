@@ -317,6 +317,7 @@ void LibraryPicker::Refresh(const Place& place, const LengthFor& lengthFor) {
     }
     const bool isMoved = shownPlace_ != place.at;
     shownPlace_ = place.at;
+    const bool isOtherHole = std::exchange(shownHole_, place.hole) != place.hole;
     if (IsCustom()) {
         ShowCustom();
         return;
@@ -329,7 +330,7 @@ void LibraryPicker::Refresh(const Place& place, const LengthFor& lengthFor) {
         FillMaterials(now);
     }
     // A new hole, or another kind of part for it, asks for the size that fits.
-    if (place.seat && place.seat->diameter > 0.0 && GoesByDiameter(now) && (isMoved || other)) {
+    if (place.seat && place.seat->diameter > 0.0 && GoesByDiameter(now) && (isOtherHole || other)) {
         if (const auto* fits = SizeFor(now, IsFastener(now.group) ? place.seat->innerDiameter : place.seat->diameter)) {
             Choose(size_, Q(fits->name));
         }

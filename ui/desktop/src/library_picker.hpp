@@ -31,8 +31,9 @@ class LibraryPicker final : public QObject {
 public:
     /// Where the part sits now
     struct Place {
-        std::optional<document::Seat> seat;
-        std::string at; // Changes when the user picks another place
+        std::optional<document::Seat> seat; // With several, the narrowest one
+        std::string at;   // Changes when the user picks another place
+        std::string hole; // Changes when that place may need another size
     };
     /// The length that the parts under the head of a screw need, if that can be said
     using LengthFor = std::function<std::optional<double>(const generators::LibraryItem&)>;
@@ -88,6 +89,7 @@ private:
     std::string shownFamily_;
     std::string shownSize_;
     std::string shownPlace_;
+    std::string shownHole_;
     std::string shownProcess_;
     bool lengthChosen_ = false; // By the user
 };

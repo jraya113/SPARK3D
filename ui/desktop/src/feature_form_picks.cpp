@@ -2,6 +2,9 @@
 #include "feature_form.hpp"
 
 #include "spark3d/document/constraint_items.hpp"
+#include "spark3d/document/fastener_places.hpp"
+
+#include <QPushButton>
 
 #include <algorithm>
 #include <iterator>
@@ -53,6 +56,26 @@ void FeatureForm::Fill(PickField* field, Kind kind, const std::string& bodyId, c
         items.push_back(std::move(item));
     }
     panel_.SetItems(field, std::move(items));
+}
+
+void FeatureForm::AddEqualHoles(PickField* field, std::function<bool()> isUsed) {
+    auto* button = panel_.AddButton(QStringLiteral("equalHoles"), Tr("Select Equal Holes"));
+    button->setToolTip(Tr("Adds all holes of the same size that open on the same level"));
+    connect(button, &QPushButton::clicked, this, [this, field]() {
+        const auto picked = field->items;
+        for (const auto& item : picked) {
+            std::vector<std::string> added;
+            for (const auto& equal : document::EqualPlaces(workspace_.session_, {item.bodyId, document::WithoutPoint(item.subId)})) {
+                if (std::ranges::none_of(field->items, [&](const auto& known) { return known.subId == equal.itemId; })) {
+                    added.push_back(equal.itemId);
+                }
+            }
+            Fill(field, item.kind, item.bodyId, added);
+        }
+        panel_.Activate(field); // Shows them in the view, and takes more.
+        emit panel_.ValueChanged();
+    });
+    OnChange([this, button, field, isUsed = std::move(isUsed)]() { panel_.SetShown(button, isUsed() && !field->items.empty()); });
 }
 
 PickField* FeatureForm::TargetFace(const QString& request) {

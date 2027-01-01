@@ -186,9 +186,13 @@ void FeatureForm::ShowPreview() {
     }
     auto preview = problem_.isEmpty() ? (previewWith_ ? previewWith_(feature) : workspace_.session_.PreviewFeature(feature))
                                       : kernel::Result<document::FeaturePreview>::Failure(problem_.toStdString());
-    for (std::size_t i = 0; preview && i < alsoFor_.size(); ++i) {
-        feature.targetBodyId = alsoFor_[i];
-        auto more = workspace_.session_.PreviewFeature(feature);
+    std::vector<FeatureNode> others = alsoMake_;
+    for (const auto& body : alsoFor_) {
+        others.push_back(feature);
+        others.back().targetBodyId = body;
+    }
+    for (std::size_t i = 0; preview && i < others.size(); ++i) {
+        auto more = workspace_.session_.PreviewFeature(others[i]);
         if (!more) {
             preview = std::move(more);
             break;

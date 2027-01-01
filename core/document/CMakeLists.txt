@@ -131,6 +131,7 @@ add_library(spark3d_document STATIC
     src/face_edits.cpp
     src/press_pull.cpp
     src/fastener_fill.cpp
+    src/fastener_places.cpp
     src/hole_walls.cpp
     src/glue_joints.cpp
     src/weld_features.cpp
