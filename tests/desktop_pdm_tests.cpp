@@ -509,6 +509,31 @@ TEST_F(DesktopPdmTest, SaveOffersTheVaultForANewDocument) {
     EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("pair.SPARK")))) << Error();
 }
 
+TEST_F(DesktopPdmTest, TheFirstNewFileBelongsBesideTheOpenOne) {
+    vault->AddFolder({"ada", pdm::Role::Administrator}, 0, "Brackets");
+    Connect();
+    EXPECT_FALSE(Page().Root().contains(QLatin1Char('\\'))) << Page().Root().toStdString(); // Names of files are compared with it.
+    AddBox(10, 20, 30);
+    ASSERT_TRUE(QDir().mkpath(Copy("Brackets")));
+    Next<QMessageBox>([](QMessageBox& box) { box.findChild<QPushButton*>(QStringLiteral("pdmSaveInFolder"))->click(); });
+    Next<QFileDialog>([this](QFileDialog& dialog) {
+        NameFile(dialog, Copy("Brackets/cover.SPARK"));
+        static_cast<QDialog&>(dialog).accept();
+    });
+    Run("file.save");
+    ASSERT_TRUE(QFileInfo::exists(Copy("Brackets/cover.SPARK"))) << Error();
+
+    // Nothing was saved into the vault's folders from its own window yet.
+    Run("file.new");
+    AddBox(1, 2, 3);
+    Next<QMessageBox>([](QMessageBox& box) { box.findChild<QPushButton*>(QStringLiteral("pdmSaveInVault"))->click(); });
+    Next<QDialog>([](QDialog& dialog) {
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("pdmNewFolder"))->currentData().toString(), QStringLiteral("Brackets"));
+        dialog.reject();
+    });
+    Run("file.save");
+}
+
 TEST_F(DesktopPdmTest, SaveConnectsToAVaultThatWasUsedBefore) {
     Connect();
     Next<QMessageBox>([](QMessageBox& box) { box.button(QMessageBox::Yes)->click(); }); // Leave the vault

@@ -318,7 +318,7 @@ void PdmPage::Connected(const PdmSession::Login& login, const VaultClient::About
     }
     vault_ = vault;
     me_ = me;
-    root_ = root;
+    root_ = QDir::fromNativeSeparators(root); // Files are looked for below it by their names.
     view_ = View::Folder;
     folder_ = 0;
     title_->setText(Q(vault.name));
