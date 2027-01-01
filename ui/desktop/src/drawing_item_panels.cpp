@@ -1,4 +1,6 @@
 // The panels for dimensions, notes and symbols of a drawing.
+#include "drawing_item_commands.hpp"
+
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
@@ -6,6 +8,7 @@
 #include "drawing_panel.hpp"
 #include "parameter_dialog.hpp"
 #include "sign_form.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/drawing/dimensions.hpp"
@@ -35,13 +38,13 @@ using drawing::Drawing;
 using drawing::Sheet;
 using drawing::ToleranceKind;
 
-void DesktopWorkspace::OnEditDrawingItem(int id) {
-    ParameterDialog::RunCommand(this, [this, id]() {
-        const auto& sheet = drawingCanvas_->CurrentSheet();
+void DrawingItemCommands::OnEditDrawingItem(int id) {
+    ParameterDialog::RunCommand(&workspace_, [this, id]() {
+        const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
         if (id == 0) {
-            OnSheetSetup();
+            workspace_.commands_->sheets.OnSheetSetup();
         } else if (drawing::FindView(sheet, id)) {
-            EditDrawingView(id);
+            workspace_.commands_->views.EditDrawingView(id);
         } else if (drawing::FindDimension(sheet, id)) {
             EditDrawingDimension(id);
         } else if (const auto* note = drawing::FindNote(sheet, id)) {
@@ -50,43 +53,43 @@ void DesktopWorkspace::OnEditDrawingItem(int id) {
             EditDrawingSymbol(*symbol);
         } else if (const auto* table = drawing::FindTable(sheet, id)) {
             if (table->kind == drawing::TableKind::Revisions) {
-                OnRevisionTable();
+                workspace_.commands_->tables.OnRevisionTable();
             } else if (table->kind == drawing::TableKind::Harness) {
-                EditHarnessScale(id);
+                workspace_.commands_->tables.EditHarnessScale(id);
             } else if (table->kind == drawing::TableKind::Custom) {
-                EditCustomTable(id);
+                workspace_.commands_->tables.EditCustomTable(id);
             } else if (table->kind == drawing::TableKind::Parts) {
-                EditPartsList(id);
+                workspace_.commands_->tables.EditPartsList(id);
             } else {
-                emit StatusMessage(tr("This table follows the model. Drag it to move it."));
+                emit workspace_.StatusMessage(tr("This table follows the model. Drag it to move it."));
             }
         } else if (drawing::FindMagnet(sheet, id)) {
-            EditMagneticLine(id);
+            workspace_.commands_->symbols.EditMagneticLine(id);
         } else if (drawing::FindSketch(sheet, id)) {
             EditDrawingSketch(id);
         } else if (drawing::FindPicture(sheet, id)) {
             EditDrawingPicture(id);
         } else if (drawing::FindCenter(sheet, id)) {
-            emit StatusMessage(tr("This line follows the model. Press Delete to remove it."));
+            emit workspace_.StatusMessage(tr("This line follows the model. Press Delete to remove it."));
         }
     });
 }
 
-void DesktopWorkspace::EditDrawingDimension(int id) {
-    const auto old = *drawing::FindDimension(drawingCanvas_->CurrentSheet(), id);
+void DrawingItemCommands::EditDrawingDimension(int id) {
+    const auto old = *drawing::FindDimension(workspace_.drawingCanvas_->CurrentSheet(), id);
     const auto geometry = [&]() {
-        const auto& sheet = drawingCanvas_->CurrentSheet();
-        return drawingCanvas_->CurrentModel().Geometry(sheet, *drawing::FindView(sheet, old.view));
+        const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
+        return workspace_.drawingCanvas_->CurrentModel().Geometry(sheet, *drawing::FindView(sheet, old.view));
     }();
-    ParameterDialog panel(tr("Edit Dimension"), this);
+    ParameterDialog panel(tr("Edit Dimension"), &workspace_);
     std::vector<std::pair<int, std::string>> styles;
-    for (const auto& style : drawing_.Get().styles.dimensions) {
+    for (const auto& style : workspace_.drawing_.Get().styles.dimensions) {
         styles.emplace_back(style.id, style.name);
     }
     // A size that the part was made with changes the part.
     const std::string sizeId = drawing::ModelSizeOf(old);
     const int source = [&]() {
-        const auto& sheet = drawingCanvas_->CurrentSheet();
+        const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
         return drawing::SourceOf(sheet, *drawing::FindView(sheet, old.view));
     }();
     SizeInPart size;
@@ -98,11 +101,11 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
         if (size.problem.isEmpty()) {
             panel.SetEvaluator({[this, source](const QString& formula) {
                 std::optional<double> value;
-                static_cast<void>(WithDrawnDocument(source, [&]() { value = FormulaEvaluator()(formula); }));
+                static_cast<void>(WithDrawnDocument(source, [&]() { value = workspace_.FormulaEvaluator()(formula); }));
                 return value;
             }, [this, source](std::string_view name) {
                 auto kind = document::ValueKind::Length;
-                static_cast<void>(WithDrawnDocument(source, [&]() { kind = FormulaEvaluator().KindOf()(name); }));
+                static_cast<void>(WithDrawnDocument(source, [&]() { kind = workspace_.FormulaEvaluator().KindOf()(name); }));
                 return kind;
             }});
             const QString label = tr("Size in %1:").arg(size.feature);
@@ -161,7 +164,7 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
     auto* style = AddStyleChoice(panel, styles, old.style);
     auto* decimals = panel.AddCount(QStringLiteral("decimals"), tr("Decimals:"), old.decimals, 0, 6);
     connect(style, &QComboBox::currentIndexChanged, &panel, [&]() {
-        decimals->setValue(drawing::DimensionStyleOf(drawing_.Get().styles, style->currentData().toInt()).decimals);
+        decimals->setValue(drawing::DimensionStyleOf(workspace_.drawing_.Get().styles, style->currentData().toInt()).decimals);
     });
     auto* tolerance = panel.AddChoice(QStringLiteral("tolerance"), tr("Tolerance:"),
                                       {tr("None"), tr("Symmetric (±)"), tr("Upper and lower"), tr("Limits")});
@@ -216,9 +219,9 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
     show();
     connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
         show();
-        Drawing next = drawing_.Get();
-        change(next, next.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())]);
-        drawingCanvas_->SetPreview(std::move(next));
+        Drawing next = workspace_.drawing_.Get();
+        change(next, next.sheets[static_cast<std::size_t>(workspace_.drawingCanvas_->SheetIndex())]);
+        workspace_.drawingCanvas_->SetPreview(std::move(next));
     });
     panel.SetCheck([&]() {
         const auto kind = meaning->currentIndex() == 0 ? static_cast<ToleranceKind>(tolerance->currentIndex()) : ToleranceKind::None;
@@ -227,30 +230,30 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
                : kind == ToleranceKind::Symmetric && upper->value() < 0.0 ? tr("The tolerance must not be negative.")
                                                                           : QString();
     });
-    drawingCanvas_->SetPreview(drawing_.Get()); // Nothing else changes the sheet while the panel is open.
+    workspace_.drawingCanvas_->SetPreview(workspace_.drawing_.Get()); // Nothing else changes the sheet while the panel is open.
     const bool accepted = panel.Run();
-    drawingCanvas_->SetPreview(std::nullopt);
+    workspace_.drawingCanvas_->SetPreview(std::nullopt);
     if (accepted) {
-        drawingCanvas_->Edit(tr("Edit Dimension"), change);
+        workspace_.drawingCanvas_->Edit(tr("Edit Dimension"), change);
         if (inPart && (inPart->Formula() != size.formula || (size.formula.isEmpty() && std::abs(inPart->value() - size.value) > 1.0e-9))) {
             static_cast<void>(ChangeSizeOfPart(source, sizeId, inPart->value(), inPart->Formula()));
         }
     }
 }
 
-void DesktopWorkspace::EditDrawingNote(drawing::Note note) {
+void DrawingItemCommands::EditDrawingNote(drawing::Note note) {
     const bool isMeasured = note.kind != drawing::NoteKind::Text;
-    ParameterDialog panel(note.id == 0 ? tr("Text") : isMeasured ? tr("Edit Note") : tr("Edit Text"), this);
+    ParameterDialog panel(note.id == 0 ? tr("Text") : isMeasured ? tr("Edit Note") : tr("Edit Text"), &workspace_);
     auto* text = panel.AddLines(QStringLiteral("text"), tr("Text:"), QString::fromStdString(note.text));
     if (isMeasured) {
         panel.AddNote(QStringLiteral("measuredHelp"))->setText(tr("%1 stands for the size, which follows the model. Write around it.").arg(QString::fromLatin1(drawing::kMeasuredText)));
     }
     std::vector<std::pair<int, std::string>> styles;
-    for (const auto& each : drawing_.Get().styles.texts) {
+    for (const auto& each : workspace_.drawing_.Get().styles.texts) {
         styles.emplace_back(each.id, each.name);
     }
     auto* style = AddStyleChoice(panel, styles, note.style);
-    const auto heightOfStyle = [&]() { return drawing::TextStyleOf(drawing_.Get().styles, style->currentData().toInt()).height; };
+    const auto heightOfStyle = [&]() { return drawing::TextStyleOf(workspace_.drawing_.Get().styles, style->currentData().toInt()).height; };
     auto* height = panel.AddLength(QStringLiteral("height"), tr("Letter height:"), note.height > 0.0 ? note.height : heightOfStyle(), 1.0, 50.0);
     connect(style, &QComboBox::currentIndexChanged, &panel, [&]() { height->setValue(heightOfStyle()); });
     text->setFocus();
@@ -259,58 +262,58 @@ void DesktopWorkspace::EditDrawingNote(drawing::Note note) {
         note.style = style->currentData().toInt();
         note.height = std::abs(height->value() - heightOfStyle()) < 1.0e-4 ? 0.0 : height->value(); // 0 follows the style from now on.
         if (note.id == 0) {
-            drawingCanvas_->Stick(sheet, drawing::AddNote(drawing, sheet, note));
+            workspace_.drawingCanvas_->Stick(sheet, drawing::AddNote(drawing, sheet, note));
         } else {
             *drawing::FindNote(sheet, note.id) = note;
         }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
-        Drawing next = drawing_.Get();
-        change(next, next.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())]);
-        drawingCanvas_->SetPreview(std::move(next));
+        Drawing next = workspace_.drawing_.Get();
+        change(next, next.sheets[static_cast<std::size_t>(workspace_.drawingCanvas_->SheetIndex())]);
+        workspace_.drawingCanvas_->SetPreview(std::move(next));
     });
     panel.SetCheck([&]() { return text->toPlainText().trimmed().isEmpty() ? tr("Write the text first.") : QString(); });
-    drawingCanvas_->SetPreview(drawing_.Get()); // Nothing else changes the sheet while the panel is open.
+    workspace_.drawingCanvas_->SetPreview(workspace_.drawing_.Get()); // Nothing else changes the sheet while the panel is open.
     const bool accepted = panel.Run();
-    drawingCanvas_->SetPreview(std::nullopt);
+    workspace_.drawingCanvas_->SetPreview(std::nullopt);
     if (accepted) {
-        drawingCanvas_->Edit(tr("Text"), change);
+        workspace_.drawingCanvas_->Edit(tr("Text"), change);
     }
 }
 
-void DesktopWorkspace::EditDrawingSymbol(drawing::Symbol symbol) {
+void DrawingItemCommands::EditDrawingSymbol(drawing::Symbol symbol) {
     if (std::holds_alternative<drawing::Balloon>(symbol.sign)) {
-        EditBalloon(symbol);
+        workspace_.commands_->symbols.EditBalloon(symbol);
         return;
     }
     if (std::holds_alternative<drawing::OwnSign>(symbol.sign)) {
-        EditOwnSign(symbol);
+        workspace_.commands_->symbols.EditOwnSign(symbol);
         return;
     }
     const QString title = SignTitle(symbol.sign);
-    ParameterDialog panel(title, this);
-    const auto form = AddSignFields(panel, symbol.sign, drawing_.Get().standard);
+    ParameterDialog panel(title, &workspace_);
+    const auto form = AddSignFields(panel, symbol.sign, workspace_.drawing_.Get().standard);
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
         symbol.sign = form.read();
         if (symbol.id == 0) {
-            drawingCanvas_->Stick(sheet, drawing::AddSymbol(drawing, sheet, symbol));
+            workspace_.drawingCanvas_->Stick(sheet, drawing::AddSymbol(drawing, sheet, symbol));
         } else {
             *drawing::FindSymbol(sheet, symbol.id) = symbol;
         }
     };
     const auto preview = [&]() {
         form.show();
-        Drawing next = drawing_.Get();
-        change(next, next.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())]);
-        drawingCanvas_->SetPreview(std::move(next)); // Nothing else changes the sheet while the panel is open.
+        Drawing next = workspace_.drawing_.Get();
+        change(next, next.sheets[static_cast<std::size_t>(workspace_.drawingCanvas_->SheetIndex())]);
+        workspace_.drawingCanvas_->SetPreview(std::move(next)); // Nothing else changes the sheet while the panel is open.
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, preview);
     panel.SetCheck(form.check);
     preview();
     const bool accepted = panel.Run();
-    drawingCanvas_->SetPreview(std::nullopt);
+    workspace_.drawingCanvas_->SetPreview(std::nullopt);
     if (accepted) {
-        drawingCanvas_->Edit(title, change);
+        workspace_.drawingCanvas_->Edit(title, change);
     }
 }
 

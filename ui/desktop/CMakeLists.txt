@@ -211,6 +211,8 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
     src/annotation_commands.cpp
+    src/workspace_commands.cpp
+    src/workspace_commands.hpp
     src/stack_up_chart.cpp
     src/stack_up_chart.hpp
     src/stack_up_commands.cpp
@@ -259,9 +261,12 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_files.cpp
     src/drawing_cut_tools.cpp
     src/drawing_view_commands.cpp
+    src/drawing_view_commands.hpp
     src/drawing_model_sizes.cpp
     src/drawing_style_commands.cpp
+    src/drawing_style_commands.hpp
     src/drawing_symbol_commands.cpp
+    src/drawing_symbol_commands.hpp
     src/drawing_placing.cpp
     src/new_drawing_dialog.cpp
     src/new_drawing_dialog.hpp
@@ -270,10 +275,14 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_command_parts.hpp
     src/drawing_item_panels.cpp
     src/drawing_sheet_commands.cpp
+    src/drawing_sheet_commands.hpp
     src/drawing_table_commands.cpp
+    src/drawing_table_commands.hpp
     src/drawing_view_panels.cpp
+    src/drawing_table_panels.cpp
     src/drawing_panel.hpp
     src/drawing_item_commands.cpp
+    src/drawing_item_commands.hpp
     src/print_drawings.cpp
     src/drawing_template_commands.cpp
     src/sheet_painter.hpp

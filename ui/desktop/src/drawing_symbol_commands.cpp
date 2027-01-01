@@ -1,4 +1,6 @@
 // Symbols of the user's own, balloons, magnetic lines, and what the lists on a sheet show
+#include "drawing_symbol_commands.hpp"
+
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
@@ -8,7 +10,6 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/configuration_table.hpp"
-#include "spark3d/document/project_properties.hpp"
 #include "spark3d/drawing/template.hpp"
 #include "spark3d/viewport/measurement.hpp"
 #include "value_box.hpp"
@@ -19,8 +20,6 @@
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
-#include <QPushButton>
 
 #include <algorithm>
 #include <memory>
@@ -36,48 +35,6 @@ using drawing::Sheet;
 
 namespace {
 
-QString NameOfColumn(const std::string& key) {
-    static const std::vector<std::pair<std::string, QString>> kNames{{"item", DesktopWorkspace::tr("Item number")},
-                                                                     {"qty", DesktopWorkspace::tr("Quantity")},
-                                                                     {"number", DesktopWorkspace::tr("Part number")},
-                                                                     {"name", DesktopWorkspace::tr("Name")},
-                                                                     {"description", DesktopWorkspace::tr("Description")},
-                                                                     {"material", DesktopWorkspace::tr("Material")},
-                                                                     {"revision", DesktopWorkspace::tr("Revision")},
-                                                                     {"configuration", DesktopWorkspace::tr("Size of the part, from its table")},
-                                                                     {"mass", DesktopWorkspace::tr("Mass of one")},
-                                                                     {"totalMass", DesktopWorkspace::tr("Mass of all")}};
-    const auto it = std::find_if(kNames.begin(), kNames.end(), [&](const auto& each) { return each.first == key; });
-    if (it == kNames.end() && key.starts_with(drawing::kPropertyColumn)) {
-        const auto name = QString::fromStdString(key.substr(drawing::kPropertyColumn.size()));
-        return DesktopWorkspace::tr("Property: %1").arg(name.left(1) + name.mid(1).toLower());
-    }
-    return it == kNames.end() ? QString::fromStdString(key) : it->second;
-}
-
-/// The columns that a parts list can have: the fixed ones, the usual properties, and the own properties of the parts.
-std::vector<std::string> ColumnKeys(const std::vector<drawing::Part>& parts) {
-    std::vector<std::string> keys{"item", "qty", "number", "name", "description", "material", "revision", "configuration", "mass", "totalMass"};
-    const auto add = [&](const std::string& name) {
-        const auto key = std::string(drawing::kPropertyColumn) + name;
-        // These three have columns already.
-        if (name != "PART NUMBER" && name != "DESCRIPTION" && name != "REVISION" && std::find(keys.begin(), keys.end(), key) == keys.end()) {
-            keys.push_back(key);
-        }
-    };
-    for (const auto& field : document::kPropertyFields) {
-        add(QString::fromUtf8(field.name).toUpper().toStdString());
-    }
-    for (const auto& part : parts) {
-        for (const auto& [key, text] : part.values) {
-            if (key.starts_with(drawing::kPropertyColumn)) {
-                add(key.substr(drawing::kPropertyColumn.size()));
-            }
-        }
-    }
-    return keys;
-}
-
 bool IsUsed(const Drawing& drawing, int symbol) {
     return std::any_of(drawing.sheets.begin(), drawing.sheets.end(), [&](const Sheet& sheet) {
         return std::any_of(sheet.symbols.begin(), sheet.symbols.end(), [&](const drawing::Symbol& each) {
@@ -89,101 +46,14 @@ bool IsUsed(const Drawing& drawing, int symbol) {
 
 } // namespace
 
-void DesktopWorkspace::OnVersionsTable() {
-    GoToSheet();
-    const auto& info = drawingCanvas_->Info();
-    const auto source = info.sources.find(DrawnIdInUse());
-    if (source == info.sources.end() ? info.versions.empty() : source->second.versions.empty()) {
-        Refuse(tr("This part has only one size. Give it more with Table of Sizes in the Manage tab first."));
-        return;
-    }
-    AddModelTable(drawing::TableKind::Versions, tr("Table of Sizes"));
-}
-
-void DesktopWorkspace::EditPartsList(int id) {
-    const auto& table = *drawing::FindTable(drawingCanvas_->CurrentSheet(), id);
-    const auto shown = table.columns.empty() ? drawing::UsualColumns() : table.columns;
-    ParameterDialog panel(tr("Parts List"), this);
-    auto* list = panel.AddList(QStringLiteral("columns"), tr("Columns, from left to right:"), true);
-    const auto add = [&](const drawing::TableColumn& column, bool isShown) {
-        auto* entry = new QListWidgetItem(NameOfColumn(column.key));
-        entry->setData(Qt::UserRole, QString::fromStdString(column.key));
-        entry->setData(Qt::UserRole + 1, QString::fromStdString(drawing::TitleOf(column)));
-        entry->setFlags((entry->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsDropEnabled);
-        entry->setCheckState(isShown ? Qt::Checked : Qt::Unchecked);
-        list->addItem(entry);
-    };
-    for (const auto& column : shown) {
-        add(column, true);
-    }
-    const auto& info = drawingCanvas_->Info();
-    auto parts = info.parts;
-    for (const auto& [source, its] : info.sources) {
-        parts.insert(parts.end(), its.parts.begin(), its.parts.end());
-    }
-    for (const auto& key : ColumnKeys(parts)) {
-        if (std::none_of(shown.begin(), shown.end(), [&](const auto& column) { return column.key == key; })) {
-            add({key, {}}, false);
-        }
-    }
-    auto* title = panel.AddText(QStringLiteral("title"), tr("Heading:"), QString());
-    auto* up = panel.AddButton(QStringLiteral("moveLeft"), tr("Move Left"));
-    auto* down = panel.AddButton(QStringLiteral("moveRight"), tr("Move Right"));
-    panel.AddNote(QStringLiteral("note"))->setText(tr("Click a column to give it another heading."));
-    list->setCurrentRow(0);
-    const auto showTitle = [&]() {
-        if (const auto* entry = list->currentItem()) {
-            title->setText(entry->data(Qt::UserRole + 1).toString());
-        }
-    };
-    showTitle();
-    connect(list, &QListWidget::currentRowChanged, &panel, showTitle);
-    connect(title, &QLineEdit::textEdited, &panel, [&](const QString& typed) {
-        if (auto* entry = list->currentItem()) {
-            entry->setData(Qt::UserRole + 1, typed); // Tells the panel that something changed
-        }
-    });
-    const auto move = [&](int by) {
-        const int from = list->currentRow();
-        const int to = from + by;
-        if (from >= 0 && to >= 0 && to < list->count()) {
-            auto* entry = list->takeItem(from);
-            list->insertItem(to, entry);
-            list->setCurrentItem(entry);
-            emit panel.ValueChanged();
-        }
-    };
-    connect(up, &QPushButton::clicked, &panel, [&]() { move(-1); });
-    connect(down, &QPushButton::clicked, &panel, [&]() { move(1); });
-    const auto columns = [&]() {
-        std::vector<drawing::TableColumn> out;
-        for (int i = 0; i < list->count(); ++i) {
-            const auto* entry = list->item(i);
-            if (entry->checkState() != Qt::Checked) {
-                continue;
-            }
-            drawing::TableColumn column{entry->data(Qt::UserRole).toString().toStdString(), {}};
-            const std::string typed = entry->data(Qt::UserRole + 1).toString().trimmed().toStdString();
-            column.title = typed == drawing::TitleOf(column) ? std::string() : typed;
-            out.push_back(std::move(column));
-        }
-        return out;
-    };
-    panel.SetCheck([&]() { return columns().empty() ? tr("Choose at least one column.") : QString(); });
-    RunDrawingPanel(panel, tr("Parts List"), [&](Drawing&, Sheet& sheet) {
-        auto chosen = columns();
-        drawing::FindTable(sheet, id)->columns = chosen == drawing::UsualColumns() ? std::vector<drawing::TableColumn>{} : std::move(chosen);
-    });
-}
-
-void DesktopWorkspace::EditBalloon(drawing::Symbol symbol) {
-    ParameterDialog panel(tr("Balloon"), this);
+void DrawingSymbolCommands::EditBalloon(drawing::Symbol symbol) {
+    ParameterDialog panel(tr("Balloon"), &workspace_);
     auto* shape = panel.AddChoice(QStringLiteral("shape"), tr("Shape:"), {tr("Circle"), tr("Circle with the quantity"), tr("Hexagon"), tr("Square"), tr("Only a line")});
     shape->setCurrentIndex(static_cast<int>(std::get<drawing::Balloon>(symbol.sign).shape));
     auto* all = panel.AddCheck(QStringLiteral("all"), tr("All balloons of this drawing, and new ones"), false);
     panel.AddNote(QStringLiteral("note"))->setText(tr("The number comes from the parts list. Drag the balloon or its arrow to move it."));
     const auto chosen = [&]() { return static_cast<drawing::BalloonShape>(std::max(0, shape->currentIndex())); };
-    const bool accepted = RunDrawingPanel(panel, tr("Balloon"), [&](Drawing& drawing, Sheet& sheet) {
+    const bool accepted = workspace_.RunDrawingPanel(panel, tr("Balloon"), [&](Drawing& drawing, Sheet& sheet) {
         if (!all->isChecked()) {
             std::get<drawing::Balloon>(drawing::FindSymbol(sheet, symbol.id)->sign).shape = chosen();
             return;
@@ -197,15 +67,15 @@ void DesktopWorkspace::EditBalloon(drawing::Symbol symbol) {
         }
     });
     if (accepted && all->isChecked()) {
-        drawingCanvas_->SetBalloonShape(chosen());
+        workspace_.drawingCanvas_->SetBalloonShape(chosen());
     }
 }
 
-void DesktopWorkspace::EditMagneticLine(int id) {
-    ParameterDialog panel(tr("Magnetic Line"), this);
-    auto* even = panel.AddCheck(QStringLiteral("even"), tr("Even distances"), drawing::FindMagnet(drawingCanvas_->CurrentSheet(), id)->isEven);
+void DrawingSymbolCommands::EditMagneticLine(int id) {
+    ParameterDialog panel(tr("Magnetic Line"), &workspace_);
+    auto* even = panel.AddCheck(QStringLiteral("even"), tr("Even distances"), drawing::FindMagnet(workspace_.drawingCanvas_->CurrentSheet(), id)->isEven);
     panel.AddNote(QStringLiteral("note"))->setText(tr("Drag a note, a balloon or a symbol onto the line, and it sticks. The line is only on the screen, not on paper."));
-    RunDrawingPanel(panel, tr("Magnetic Line"), [&](Drawing&, Sheet& sheet) {
+    workspace_.RunDrawingPanel(panel, tr("Magnetic Line"), [&](Drawing&, Sheet& sheet) {
         drawing::FindMagnet(sheet, id)->isEven = even->isChecked();
         drawing::PutOnMagnets(sheet);
     });
@@ -213,11 +83,11 @@ void DesktopWorkspace::EditMagneticLine(int id) {
 
 // --- Symbols of the user's own ---
 
-void DesktopWorkspace::OnOwnSymbol() {
-    GoToSheet();
-    drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
-    const auto symbols = drawing_.Get().symbols;
-    ParameterDialog panel(tr("My Symbols"), this);
+void DrawingSymbolCommands::OnOwnSymbol() {
+    workspace_.GoToSheet();
+    workspace_.drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
+    const auto symbols = workspace_.drawing_.Get().symbols;
+    ParameterDialog panel(tr("My Symbols"), &workspace_);
     QStringList names;
     for (const auto& symbol : symbols) {
         names << QString::fromStdString(symbol.name);
@@ -240,7 +110,7 @@ void DesktopWorkspace::OnOwnSymbol() {
     explain();
     panel.SetCheck([&]() {
         const int now = which->currentIndex();
-        return now < fromSheet && remove->isChecked() && IsUsed(drawing_.Get(), symbols[static_cast<std::size_t>(now)].id)
+        return now < fromSheet && remove->isChecked() && IsUsed(workspace_.drawing_.Get(), symbols[static_cast<std::size_t>(now)].id)
                    ? tr("This symbol is still on a sheet. Delete it there first.")
                    : QString();
     });
@@ -251,47 +121,47 @@ void DesktopWorkspace::OnOwnSymbol() {
     if (now < fromSheet) {
         const int id = symbols[static_cast<std::size_t>(now)].id;
         if (remove->isChecked()) {
-            drawingCanvas_->Edit(tr("Delete Symbol"), [&](Drawing& drawing, Sheet&) { std::erase_if(drawing.symbols, [&](const auto& each) { return each.id == id; }); });
+            workspace_.drawingCanvas_->Edit(tr("Delete Symbol"), [&](Drawing& drawing, Sheet&) { std::erase_if(drawing.symbols, [&](const auto& each) { return each.id == id; }); });
         } else {
-            drawingCanvas_->PlaceOwnSymbol(id);
+            workspace_.drawingCanvas_->PlaceOwnSymbol(id);
         }
         return;
     }
     if (now == fromSheet) {
-        const auto& sheet = drawingCanvas_->CurrentSheet();
+        const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
         if (sheet.sketches.empty() && sheet.notes.empty()) {
-            Refuse(tr("There is nothing drawn on this sheet. Draw the symbol with Line, Rectangle, Circle, Arc and Text first."));
+            workspace_.Refuse(tr("There is nothing drawn on this sheet. Draw the symbol with Line, Rectangle, Circle, Arc and Text first."));
             return;
         }
-        drawingCanvas_->SetTool(DrawingCanvas::Tool::SymbolFrame);
+        workspace_.drawingCanvas_->SetTool(DrawingCanvas::Tool::SymbolFrame);
         return;
     }
-    const QString file = files::OpenFileName(this, tr("Open Symbol"), QString(), tr("DXF Files (*.dxf)"));
+    const QString file = files::OpenFileName(&workspace_, tr("Open Symbol"), QString(), tr("DXF Files (*.dxf)"));
     if (file.isEmpty()) {
         return;
     }
     auto read = drawing::ReadTitleBlockDxf(ToPath(PickedFile(file).ReadablePath()));
     if (!read) {
-        Refuse(tr("%1 was not opened. %2").arg(QFileInfo(file).fileName(), QString::fromStdString(read.error)));
+        workspace_.Refuse(tr("%1 was not opened. %2").arg(QFileInfo(file).fileName(), QString::fromStdString(read.error)));
         return;
     }
-    if (const auto& sheet = drawingCanvas_->CurrentSheet(); read.value.block.width > sheet.width || read.value.block.height > sheet.height) {
-        Refuse(tr("The symbol is %1 x %2. That is larger than the sheet.").arg(viewport::LengthText(read.value.block.width, Unit(), 0), viewport::LengthText(read.value.block.height, Unit(), 0)));
+    if (const auto& sheet = workspace_.drawingCanvas_->CurrentSheet(); read.value.block.width > sheet.width || read.value.block.height > sheet.height) {
+        workspace_.Refuse(tr("The symbol is %1 x %2. That is larger than the sheet.").arg(viewport::LengthText(read.value.block.width, workspace_.Unit(), 0), viewport::LengthText(read.value.block.height, workspace_.Unit(), 0)));
         return;
     }
     MakeOwnSymbol(std::move(read.value.block));
 }
 
-void DesktopWorkspace::MakeOwnSymbol(std::optional<drawing::OwnTitleBlock> shape) {
+void DrawingSymbolCommands::MakeOwnSymbol(std::optional<drawing::OwnTitleBlock> shape) {
     if (!shape) {
-        Refuse(tr("There are no lines and no texts inside this frame. They have to lie in it completely, and texts with an arrow do not count."));
+        workspace_.Refuse(tr("There are no lines and no texts inside this frame. They have to lie in it completely, and texts with an arrow do not count."));
         return;
     }
     std::vector<std::string> taken;
-    for (const auto& symbol : drawing_.Get().symbols) {
+    for (const auto& symbol : workspace_.drawing_.Get().symbols) {
         taken.push_back(symbol.name);
     }
-    ParameterDialog panel(tr("New Symbol"), this);
+    ParameterDialog panel(tr("New Symbol"), &workspace_);
     auto* name = panel.AddText(QStringLiteral("name"), tr("Name:"), QString::fromStdString(drawing::FreeStyleName(taken, tr("Symbol").toStdString())));
     name->selectAll();
     panel.SetCheck([&]() {
@@ -302,19 +172,19 @@ void DesktopWorkspace::MakeOwnSymbol(std::optional<drawing::OwnTitleBlock> shape
         return;
     }
     int added = 0;
-    drawingCanvas_->Edit(tr("New Symbol"), [&](Drawing& drawing, Sheet&) { added = drawing::AddOwnSymbol(drawing, name->text().trimmed().toStdString(), std::move(*shape)); });
-    drawingCanvas_->PlaceOwnSymbol(added);
+    workspace_.drawingCanvas_->Edit(tr("New Symbol"), [&](Drawing& drawing, Sheet&) { added = drawing::AddOwnSymbol(drawing, name->text().trimmed().toStdString(), std::move(*shape)); });
+    workspace_.drawingCanvas_->PlaceOwnSymbol(added);
 }
 
-void DesktopWorkspace::EditOwnSign(drawing::Symbol symbol) {
+void DrawingSymbolCommands::EditOwnSign(drawing::Symbol symbol) {
     auto sign = std::get<drawing::OwnSign>(symbol.sign);
-    const auto* own = drawing::FindOwnSymbol(drawing_.Get(), sign.symbol);
+    const auto* own = drawing::FindOwnSymbol(workspace_.drawing_.Get(), sign.symbol);
     if (!own) {
-        Refuse(tr("The drawing no longer has this symbol."));
+        workspace_.Refuse(tr("The drawing no longer has this symbol."));
         return;
     }
     const QString title = QString::fromStdString(own->name);
-    ParameterDialog panel(title, this);
+    ParameterDialog panel(title, &workspace_);
     std::vector<std::pair<std::string, QLineEdit*>> values;
     for (const auto& field : drawing::ExtraFields(*own->shape)) {
         const auto known = sign.values.find(field);
@@ -325,7 +195,7 @@ void DesktopWorkspace::EditOwnSign(drawing::Symbol symbol) {
     auto* angle = panel.AddAngle(QStringLiteral("angle"), tr("Turned by:"), sign.angle, -360.0, 360.0);
     auto* leader = panel.AddCheck(QStringLiteral("leader"), tr("With an arrow"), sign.hasLeader);
     panel.SetShown(leader, symbol.id != 0 && symbol.view != 0); // A new one has what was clicked.
-    RunDrawingPanel(panel, title, [&](Drawing& drawing, Sheet& sheet) {
+    workspace_.RunDrawingPanel(panel, title, [&](Drawing& drawing, Sheet& sheet) {
         sign.values.clear();
         for (const auto& [field, line] : values) {
             sign.values[field] = line->text().trimmed().toStdString();
@@ -335,7 +205,7 @@ void DesktopWorkspace::EditOwnSign(drawing::Symbol symbol) {
         sign.hasLeader = leader->isChecked();
         symbol.sign = sign;
         if (symbol.id == 0) {
-            drawingCanvas_->Stick(sheet, drawing::AddSymbol(drawing, sheet, symbol));
+            workspace_.drawingCanvas_->Stick(sheet, drawing::AddSymbol(drawing, sheet, symbol));
         } else {
             *drawing::FindSymbol(sheet, symbol.id) = symbol;
         }

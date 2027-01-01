@@ -5,6 +5,7 @@
 #include "parameter_dialog.hpp"
 #include "render_canvas.hpp"
 #include "render_page.hpp"
+#include "workspace_commands.hpp"
 #ifdef SPARK3D_HAS_SKETCH
 #include "sketch_canvas.hpp"
 #endif
@@ -128,7 +129,7 @@ shell::HostSheetState DesktopWorkspace::SheetState() const {
 void DesktopWorkspace::OnSheet(shell::SheetAction action) {
     ParameterDialog::RunCommand(this, [this, action]() {
         if (action == shell::SheetAction::Open) {
-            if (!IsDrawingUntouched() || StartDrawing()) {
+            if (!commands_->sheets.IsDrawingUntouched() || commands_->sheets.StartDrawing()) {
                 OpenDrawing();
             }
             return;
@@ -142,7 +143,7 @@ void DesktopWorkspace::OnSheet(shell::SheetAction action) {
         case shell::SheetAction::Select: drawingCanvas_->SetTool(DrawingCanvas::Tool::Select); break;
         case shell::SheetAction::Edit:
             if (const int id = drawingCanvas_->Selected(); id != 0) {
-                OnEditDrawingItem(id);
+                commands_->items.OnEditDrawingItem(id);
             }
             break;
         case shell::SheetAction::Delete: drawingCanvas_->DeleteSelected(); break;

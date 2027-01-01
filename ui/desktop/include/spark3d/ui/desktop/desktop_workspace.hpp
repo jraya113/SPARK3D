@@ -108,6 +108,7 @@ class DocumentTiles;
 class PointSnap;
 class RocketTab;
 class SpaceMouseInput;
+class WorkspaceCommands;
 class ViewCubeController;
 class MarkingMenuWidget;
 class ParameterDialog;
@@ -1293,112 +1294,24 @@ private:
     /// Marks what is selected on the sheet.
     void MarkInDrawingBrowser();
     void ShowDrawingBrowserMenu(const QPoint& at);
-    void ShowDrawingMenu(const QPoint& at);
-    /// While a section or a detail view is being made.
-    void ShowDrawingToolMenu(const QPoint& at);
-    /// A view without a model, to draw in.
-    void OnDraftView();
-    struct OverlayChoice;
-    /// What an overlay can move in the model with this drawing::Source.
-    [[nodiscard]] std::vector<OverlayChoice> OverlayChoices(int source = 0) const;
-    void OnOverlayView(int id);
-    void OnAutoCenters();
-    // In drawing_style_commands.cpp
-    /// How dimensions and texts look, under names of their own.
-    void OnDrawingStyles();
-    /// Colors and widths of the lines. With an item, it starts with a new layer for it.
-    void OnDrawingLayers(int item = 0);
-    /// Lets the user choose a layer and a style in the menu of an item.
-    void AddLookMenus(QMenu& menu, int id);
-    // In drawing_symbol_commands.cpp
-    void OnOwnSymbol();
-    /// Asks for the name of a new symbol, and lets the user place it. Refuses when there is no shape.
-    void MakeOwnSymbol(std::optional<drawing::OwnTitleBlock> shape);
-    void EditOwnSign(drawing::Symbol symbol);
-    void EditBalloon(drawing::Symbol symbol);
-    void EditMagneticLine(int id);
-    void EditPartsList(int id);
-    void OnVersionsTable();
-    /// Puts the sizes that the part was made with on the sheet.
-    void OnRetrieveDimensions();
-    /// Lets `use` work on the document that a view shows. Says why when it is not open.
-    [[nodiscard]] QString WithDrawnDocument(int source, const std::function<void()>& use);
-    struct SizeInPart {
-        double value = 0.0;
-        QString formula;
-        QString feature;
-        QString problem; // Why it cannot be changed here
-    };
-    /// A size of the document in the session, by the ID of drawing::ModelDimension.
-    [[nodiscard]] SizeInPart SizeOfPart(const std::string& id) const;
-    /// Changes the part that the view shows. False when it stays as it was.
-    bool ChangeSizeOfPart(int source, const std::string& id, double value, const QString& formula);
     /// Gives a dimension of this sketch another value. Returns why that is not possible, or an empty text.
     [[nodiscard]] static std::string ResizeSketch(document::FeatureNode& sketch, int constraint, double value, const std::string& formula);
-    void OnFreeView(int id, bool isFree);
-    void OnBaseView();
     void OnAutoDrawing();
-    void OnEditDrawingItem(int id);
     /// Runs a panel about the sheet that is shown. The sheet shows what `change` does while the panel is open, and
     /// the change becomes one step when the user accepts. `show` runs first, after every change in the panel.
     bool RunDrawingPanel(ParameterDialog& panel, const QString& step, const std::function<void(drawing::Drawing&, drawing::Sheet&)>& change,
                          const std::function<void()>& show = {});
     /// The straight views that a command works on: the selected one, or else all of them.
     [[nodiscard]] std::vector<int> ViewsToChange(bool pictorial = false) const;
-    void OnFlatView();
-    void OnBendTable();
     /// Waits for the views of the sheet, so that a command can measure them. False when the user cancels.
     bool WaitUntilDrawn();
-    void OnAutoDimension();
-    void OnArrangeDimensions();
-    void OnAutoBalloon();
-    void OnAlignBalloons();
-    void OnInsertSheetPicture();
-    void EditDrawingPicture(int id);
-    void EditDrawingSketch(int id);
-    /// Asks for the cells of a table. 0 makes a new one.
-    void EditCustomTable(int id);
     void OnPrintDrawings();
-    void EditDrawingView(int id);
-    /// Asks how deep a break-out of a view goes. An index past the last one adds it.
-    void EditBreakOut(int viewId, std::size_t index, drawing::BreakOut breakOut);
-    void EditDrawingDimension(int id);
-    /// Asks for the text of a note. One without an ID is new.
-    void EditDrawingNote(drawing::Note note);
-    /// Asks for the texts of a sign. One without an ID is new.
-    void EditDrawingSymbol(drawing::Symbol symbol);
-    void OnPartsList();
-    void OnWeldTable();
-    void OnCutTable();
-    void OnHarnessSheet();
-    void EditHarnessScale(int id);
-    /// A table that follows the model. Selects the one that is there already.
-    void AddModelTable(drawing::TableKind kind, const QString& title);
-    /// Adds a line to the revision table of the sheet, or changes one.
-    void OnRevisionTable();
-    void OnNewSheet();
-    void OnDeleteSheet();
-    void OnSheetSetup();
-    void OnEditSheet();
-    void EditSheet(bool withDrawing);
     enum class DrawingFormat { Pdf,
                                Dxf,
                                Dwg };
     void OnExportDrawing(DrawingFormat format);
     /// The program that writes DWG files. Empty when it is not there.
     [[nodiscard]] std::filesystem::path DwgProgram() const;
-    void OnOpenTemplate();
-    void OnSaveTemplate();
-    void OnTitleBlock();
-    /// The sheet of a new document: the standard one, or from the template that the user chose for it.
-    [[nodiscard]] drawing::Drawing FreshDrawing() const;
-    /// The template that the user starts new drawings with, or nothing.
-    [[nodiscard]] std::optional<drawing::Drawing> StartTemplate() const;
-    /// Nothing was asked about the drawing yet, and nothing is on it.
-    [[nodiscard]] bool IsDrawingUntouched() const;
-    /// Asks for the paper and makes the drawing new. False when the user cancels.
-    bool StartDrawing();
-    std::optional<drawing::Drawing> AskForPaper(bool asksForUnit);
     void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.
@@ -1435,6 +1348,13 @@ private:
     friend class BrowserTree;         // The rows of the model browser
     friend class SpaceMouseInput;     // The SpaceMouse
     friend class ViewCubeController;  // The view cube, and turning the view
+    // Parts of WorkspaceCommands
+    friend class DrawingViewCommands;
+    friend class DrawingItemCommands;
+    friend class DrawingSymbolCommands;
+    friend class DrawingStyleCommands;
+    friend class DrawingTableCommands;
+    friend class DrawingSheetCommands;
     friend class WeldCommands;        // Many welds at once
     friend class CustomPartsWindow;   // The user's parts in the Content Center
 
@@ -1625,6 +1545,7 @@ private:
     std::string redefineSketch_;     // Waits for its new plane
     QTreeWidget* drawingBrowser_ = nullptr; // Sheets and views, in place of the model while a sheet is shown
     QDockWidget* browserDock_ = nullptr;
+    WorkspaceCommands* commands_ = nullptr; // Commands in classes of their own
     RocketTab* rocket_ = nullptr;
     std::string savedRocketSetup_;
     QToolButton* homeTab_ = nullptr;

@@ -3,6 +3,7 @@
 #include "assemble_tool.hpp"
 #include "automatic_saving.hpp"
 #include "document_tiles.hpp"
+#include "workspace_commands.hpp"
 #ifdef SPARK3D_HAS_CHAT
 #include "chat_controller.hpp"
 #endif
@@ -76,6 +77,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowTabbedDocks);
     setContextMenuPolicy(Qt::NoContextMenu); // Otherwise a right-click offers to hide the ribbon.
 
+    commands_ = new WorkspaceCommands(*this);
     SetCommandRunner(&ParameterDialog::RunCommand);
     WholeValueClicks::Install();
     AskAboutServers();
@@ -102,7 +104,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
         statusBar()->showMessage(message);
     });
 
-    drawing_.Reset(FreshDrawing());
+    drawing_.Reset(commands_->sheets.FreshDrawing());
     render_ = savedRender_ = std::make_shared<const RenderSettings>();
 
     help_ = help::HelpPopup::Install(this);
@@ -126,7 +128,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
     automaticSaving_ = new AutomaticSaving(*this);
     UseUnitOfNewDocuments();
-    drawing_.Reset(FreshDrawing()); // The sheet goes with the unit.
+    drawing_.Reset(commands_->sheets.FreshDrawing()); // The sheet goes with the unit.
     MarkSaved();
     statusBar()->showMessage(tr("Ready"));
 }
@@ -186,11 +188,11 @@ void DesktopWorkspace::BuildRibbon() {
     ribbon_->setCurrentIndex(0);
     // Opening the Drawing tab for the first time starts a drawing. This comes before the tab changes.
     connect(ribbon_, &QTabWidget::tabBarClicked, this, [this](int index) {
-        if (index != drawingTabIndex_ || drawingShown_ || !IsDrawingUntouched()) {
+        if (index != drawingTabIndex_ || drawingShown_ || !commands_->sheets.IsDrawingUntouched()) {
             return;
         }
         QTimer::singleShot(0, this, [this, before = ribbon_->currentIndex()]() {
-            if (drawingShown_ && !StartDrawing()) {
+            if (drawingShown_ && !commands_->sheets.StartDrawing()) {
                 ribbon_->setCurrentIndex(before);
             }
         });

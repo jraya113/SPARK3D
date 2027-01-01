@@ -342,4 +342,13 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
     return false;
 }
 
+std::string DesktopWorkspace::ResizeSketch(document::FeatureNode& sketch, int constraint, double value, const std::string& formula) {
+    sketch::SketchEditor editor(*sketch.sketch);
+    if (const std::string error = editor.SetDimension(constraint, value, formula); !error.empty()) {
+        return error;
+    }
+    sketch.sketch = std::make_shared<const document::SketchData>(editor.Data());
+    return {};
+}
+
 } // namespace spark3d::ui::desktop

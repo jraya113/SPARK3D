@@ -10,6 +10,7 @@
 #include "own_files.hpp"
 #include "picked_file.hpp"
 #include "sheet_painter.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/first_drawing.hpp"
@@ -453,7 +454,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         }
         const QString model = w->documentPath_;
         const auto unit = w->Unit();
-        Drawing paper = w->FreshDrawing();
+        Drawing paper = w->commands_->sheets.FreshDrawing();
         if (const QString standard = input["standard"].toString(); !standard.isEmpty()) {
             paper.standard = standard == QLatin1String("ISO") ? drawing::DimensionStandard::Iso : drawing::DimensionStandard::Asme;
         }
