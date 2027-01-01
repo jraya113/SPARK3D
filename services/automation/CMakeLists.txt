@@ -2,6 +2,8 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(spark3d_automation STATIC
     src/draw_shapes.cpp
+    src/feature_choices.cpp
+    src/feature_choices.hpp
     src/feature_schema.cpp
     src/feature_schema.hpp
     src/model_api.cpp
