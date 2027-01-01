@@ -125,6 +125,8 @@ struct ModelScene::Impl : SceneState {
     void ApplyDisplayMode(const std::string& bodyId, BodyRenderEntry& entry);
     void ApplyVisibility(const std::string& bodyId, BodyRenderEntry& entry);
     void UpdateHidden();
+    /// Symbols and beads of welds are left out while the welds are.
+    void ShowAnnotationKinds();
     void UpdateLayers();
     /// The box around the bodies in the picture. Empty without one.
     [[nodiscard]] std::optional<std::array<double, 6>> ModelBox() const;

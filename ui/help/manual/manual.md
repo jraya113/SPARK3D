@@ -4068,7 +4068,7 @@ Copies the selected parts together with the joints, constraints and groups among
 
 Draws the parts apart, to show how they go together. The model itself does not change.
 
-A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. Screws from the [Content Center](#fastenerButton) come out toward their heads, after the parts that they hold, and nuts the other way. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
+A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. Screws from the [Content Center](#fastenerButton) come out toward their heads, after the parts that they hold, and nuts the other way. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part. [Welds](#weldButton) and their symbols are hidden while the parts are apart.
 
 After **OK**, drag a part to move it along the X, Y or Z axis. In Tablet mode, double-tap the part first. Choose **Exploded View** again to put the parts together. The document keeps the spacing and what you moved.
 

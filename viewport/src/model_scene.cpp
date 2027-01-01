@@ -162,7 +162,7 @@ bool ModelScene::SetObjectVisibility(const ObjectVisibility& kinds) {
     impl_->layersChanged = true;
     impl_->DrawSketches();
     impl_->datums->SetKinds(kinds);
-    impl_->annotations->SetShown(kinds.annotations, kinds.welds);
+    impl_->ShowAnnotationKinds();
     const bool lost = impl_->DropLostSketches();
     impl_->UpdateHighlightForSelection();
     return lost;

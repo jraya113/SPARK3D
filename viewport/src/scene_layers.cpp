@@ -305,8 +305,14 @@ std::optional<kernel::Vec3> ModelScene::OnAnnotationPlane(int id, double x, doub
 }
 
 void ModelScene::SetExplodedView(const std::vector<BodyShift>& shifts, bool trails) {
+    const auto hides = [](const std::vector<BodyShift>& of) { return std::any_of(of.begin(), of.end(), [](const BodyShift& shift) { return shift.hidden; }); };
+    const bool changesHidden = hides(shifts) || hides(impl_->exploded);
     impl_->exploded = shifts;
     impl_->showsTrails = trails;
+    if (changesHidden) {
+        impl_->UpdateHidden();
+    }
+    impl_->ShowAnnotationKinds();
     SetBodyShifts({});
 }
 
