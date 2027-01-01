@@ -1,6 +1,7 @@
 #include "document_session_impl.hpp"
 
 #include "basic_features.hpp"
+#include "face_origins.hpp"
 #include "feature_operations.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -242,7 +243,19 @@ CommandResult DocumentSession::Impl::EvaluateShape(FeatureNode& f, TargetBodies&
     if (stepsOut) {
         *stepsOut = outcome.value.steps;
     }
-    return TakeOutcome(f, outcome.value, targets);
+    const auto taken = TakeOutcome(f, outcome.value, targets);
+    if (taken.ok && outcome.value.newFaceIds.empty() && !outcome.value.faceIds) {
+        const auto keep = [&](const std::string& id) {
+            if (BodyRecord* body = targets.Find(id)) {
+                KeepOrigins(f, context.earlierFeatures, outcome.value.steps, *body);
+            }
+        };
+        keep(f.targetBodyId.empty() ? f.outputBodyId : f.targetBodyId);
+        for (const auto& other : outcome.value.others) {
+            keep(other.id);
+        }
+    }
+    return taken;
 }
 
 } // namespace spark3d::document

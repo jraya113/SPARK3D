@@ -20,6 +20,9 @@ struct FaceBehind {
 [[nodiscard]] std::vector<std::vector<FaceBehind>> FacesBehind(const Shape& made, const std::vector<int>& faces, const Shape& from,
                                                                const std::vector<int>& allowed, double reach);
 
+/// The face of `body` on which each place lies, by its index, or -1 for a place that lies on none.
+[[nodiscard]] std::vector<int> FacesAt(const Shape& body, const std::vector<SurfacePlace>& places);
+
 /// The faces at each edge, by their index, sorted.
 [[nodiscard]] std::vector<std::vector<int>> FacesAtEdges(const Shape& shape);
 

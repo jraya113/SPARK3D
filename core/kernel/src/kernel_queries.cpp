@@ -386,6 +386,9 @@ std::vector<SurfacePlace> KernelAdapter::SampleFace(const Shape& shape, int face
     }
     try {
         const TopoDS_Face face = TopoDS::Face(UnwrapShape(sub.value));
+        if (BRep_Tool::Surface(face).IsNull()) {
+            return places; // It has triangles only.
+        }
         double u0 = 0.0;
         double u1 = 0.0;
         double v0 = 0.0;

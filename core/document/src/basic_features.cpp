@@ -1,6 +1,7 @@
 #include "basic_features.hpp"
 
 #include "edge_rounds.hpp"
+#include "face_origins.hpp"
 #include "feature_operations.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -174,7 +175,7 @@ CommandResult EvaluateLoftCircles(const FeatureNode& f, TargetBodies& targets) {
     return CommandResult::Success("LoftCircles", {outId}, {f.id});
 }
 
-CommandResult EvaluateBoolean(const FeatureNode& f, TargetBodies& targets) {
+CommandResult EvaluateBoolean(FeatureNode& f, TargetBodies& targets) {
     const std::string outId = OutputOf(f);
     kernel::TopologyHistory shapeHistory;
     BodyRecord* lhs = targets.Find(f.targetBodyId);
@@ -189,7 +190,11 @@ CommandResult EvaluateBoolean(const FeatureNode& f, TargetBodies& targets) {
     if (!res) {
         return CommandResult::Failure("Boolean", res.error);
     }
-    targets.Put(outId, f.name, res.value, outId == lhs->id ? &shapeHistory : nullptr);
+    const BodyRecord tool = *rhs; // A new body moves the others in memory.
+    BodyRecord& body = targets.Put(outId, f.name, res.value, outId == lhs->id ? &shapeHistory : nullptr);
+    if (outId == f.targetBodyId) {
+        KeepToolNames(f, tool, body);
+    }
     return CommandResult::Success("Boolean", {outId}, {f.id});
 }
 

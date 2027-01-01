@@ -319,7 +319,7 @@ struct PictureFile {
 /// The name of a face or edge that a feature made, and what it belongs to, so that it keeps the name in another size.
 struct MadeName {
     std::string id;
-    std::vector<std::string> from; // Sorted IDs: of the faces behind a wall, or of those at an edge
+    std::vector<std::string> from; // Sorted: what a face comes from, or the IDs of the faces at an edge
     bool isEdge = false;
     friend bool operator==(const MadeName&, const MadeName&) = default;
 };
@@ -413,7 +413,8 @@ struct FeatureNode {
     /// axes of the model, copy by copy. A Mirror of features has one for each of them: the move that
     /// brings a round hole to its other side. Its normal is zero for a feature that is not round.
     std::vector<kernel::Plane3> frames{};
-    /// What a Shell called its walls and their edges. The document fills this in, see wall_names.hpp.
+    /// What a feature called the faces and edges that it made. The document fills this in, see wall_names.hpp and
+    /// face_origins.hpp.
     std::vector<MadeName> madeNames{};
     /// What the user wrote about a Finish, such as "RAL 9005, matte".
     std::string text{};
