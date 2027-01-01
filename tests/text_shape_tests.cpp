@@ -4,7 +4,11 @@
 #include "spark3d/viewport/model_scene.hpp"
 
 #include <gtest/gtest.h>
+#include <vtkActor.h>
+#include <vtkActorCollection.h>
 #include <vtkNew.h>
+#include <vtkPolyData.h>
+#include <vtkPolyDataMapper.h>
 #include <vtkRenderWindow.h>
 #include <vtkRenderer.h>
 #include <vtkUnsignedCharArray.h>
@@ -92,4 +96,34 @@ TEST(TextShapeTest, ATextWithoutLettersHasNoShape) {
 
 TEST(TextShapeTest, TextsOnTheModelAreDrawn) {
     EXPECT_GT(DarkPixels("HHHH"), DarkPixels(" ") + 200);
+}
+
+// VTK keeps one shift of the coordinates for an actor on Android, although it shifts lines and faces by different amounts.
+TEST(TextShapeTest, LinesStayBesideTheShapesOnAndroid) {
+    vtkNew<vtkRenderWindow> window;
+    window->SetOffScreenRendering(1);
+    vtkNew<vtkRenderer> renderer;
+    window->AddRenderer(renderer);
+    viewport::ModelScene scene{renderer};
+    drawing::ModelAnnotation note;
+    note.id = 1;
+    note.frame = {{1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}};
+    note.tip = {20.0, 0.0, 30.0};
+    note.at = {50.0, 0.0, 70.0};
+    note.content = std::string("Debur");
+    scene.SetAnnotations({note});
+    scene.FitAll();
+    window->Render();
+    int mixed = 0;
+    auto* actors = renderer->GetActors();
+    actors->InitTraversal();
+    while (auto* actor = actors->GetNextActor()) {
+        auto* mapper = vtkPolyDataMapper::SafeDownCast(actor->GetMapper());
+        auto* data = mapper ? mapper->GetInput() : nullptr;
+        if (data && data->GetNumberOfLines() > 0 && data->GetNumberOfPolys() > 0) {
+            ++mixed;
+            EXPECT_EQ(mapper->GetVBOShiftScaleMethod(), vtkPolyDataMapper::DISABLE_SHIFT_SCALE);
+        }
+    }
+    EXPECT_EQ(mixed, 1) << "The note";
 }

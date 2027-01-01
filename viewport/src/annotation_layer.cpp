@@ -241,6 +241,7 @@ void AnnotationLayer::Draw(Item& item) {
     data->SetPolys(shapes);
     vtkNew<vtkPolyDataMapper> mapper;
     mapper->SetInputData(data);
+    mapper->SetVBOShiftScaleMethod(vtkPolyDataMapper::DISABLE_SHIFT_SCALE); // Or Android moves the lines away from the shapes.
     // Lines that lie in a face stay visible on it.
     mapper->SetResolveCoincidentTopologyToPolygonOffset();
     mapper->SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -8.0);
