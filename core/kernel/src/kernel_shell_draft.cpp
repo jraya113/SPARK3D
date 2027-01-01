@@ -248,8 +248,7 @@ Result<Shape> WallsInTime(const Shape& solid, TopologyHistory* history, const Ma
         return make(solid, history);
     }
     constexpr int kMostLeftBehind = 3; // More would keep the whole computer busy.
-    // Well over the limits of the steps that can stop by themselves, so that a slow computer still gets its walls.
-    constexpr std::chrono::seconds kLongest{50};
+    constexpr std::chrono::seconds kLongest{50}; // Well over the other limits, for slow computers.
     struct Walls {
         Result<Shape> made;
         TopologyHistory history;
