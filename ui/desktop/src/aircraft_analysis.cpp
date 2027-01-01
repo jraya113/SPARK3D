@@ -119,7 +119,7 @@ kernel::Result<AircraftReport> AnalyzePlane(const aircraft::AirplaneDesign& desi
         out.figures.emplace_back(tr("Throttle at %1").arg(at), Number(100.0 * trim.value.throttle, 0, QStringLiteral("%")));
         out.figures.emplace_back(tr("Elevator at %1").arg(at), Number(trim.value.elevatorDeg, 1, QStringLiteral("°")));
         const auto& drive = trim.value.drive;
-        out.figures.emplace_back(tr("Power from the battery at %1").arg(at), Number(drive.batteryCurrentA * drive.batteryVoltage, 0, QStringLiteral("W")));
+        out.figures.emplace_back(tr("Battery power at %1").arg(at), Number(drive.batteryCurrentA * drive.batteryVoltage, 0, QStringLiteral("W")));
     } else {
         out.advice << tr("The airplane can't fly level at its usual speed of %1. %2.").arg(speedText(design.cruiseMs), Text(trim.error));
     }

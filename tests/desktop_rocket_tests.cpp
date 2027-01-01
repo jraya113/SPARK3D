@@ -545,7 +545,7 @@ TEST_F(DesktopRocketTest, SmallParachuteAtTheTopAndLargeOneLower) {
         panel.findChild<QComboBox*>("type")->setCurrentIndex(2); // Ballast
         EXPECT_FALSE(opens->isVisibleTo(&panel));
         EXPECT_FALSE(height->isVisibleTo(&panel));
-        Accept(panel, {{"type", 0}, {"opensAt", 1}, {"canopy", 100.0}});
+        Accept(panel, {{"type", 0}, {"opensAt", 1}, {"canopy", 100.0}, {"mass", 0.1}});
     });
     EXPECT_DOUBLE_EQ(session.ListFeatures().back().parameters.at("opensAt"), 1.0);
     EXPECT_GT(Value("rocketDrogue"), 2.0 * Value("rocketDescent"));
@@ -576,7 +576,7 @@ TEST_F(DesktopRocketTest, InchDocumentShowsFeetAndMilesPerHour) {
     auto* wind = workspace.findChild<QDoubleSpinBox*>("windSpeed");
     EXPECT_EQ(wind->suffix(), " mph");
     wind->setValue(10.0);
-    EXPECT_NE(workspace.findChild<spark3d::ui::desktop::RocketPanel*>()->SetupText().find("4.4704"), std::string::npos);
+    EXPECT_NE(workspace.findChild<spark3d::ui::desktop::RocketPanel*>()->SetupText().find("wind 4.470"), std::string::npos);
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     workspace.findChild<QPushButton*>("flyRocketButton")->click();
     EXPECT_TRUE(Shown("rocketFlown").contains(" ft after ")) << Shown("rocketFlown").toStdString();

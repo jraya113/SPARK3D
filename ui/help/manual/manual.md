@@ -4588,7 +4588,7 @@ It isn't drawn in the model. A parachute also needs its diameter when open, whic
 
 - **As set in Rocket Flight:** with the charge of the motor, after the seconds that you enter in Rocket Flight, or at the top.
 - **At the top:** at the highest point, as an altimeter does it.
-- **At a height on the way down:** enter the height above the launch site. If the rocket doesn't get that high, the parachute opens at the top.
+- **At a height:** enter the height above the launch site. If the rocket doesn't get that high, the parachute opens at the top.
 
 **Later by** adds some seconds, for example for a second charge as a backup.
 

@@ -487,7 +487,7 @@ void FeatureForm::RocketLoad() {
     auto* canopy = Positive(param::kCanopy, "canopy", Tr("Diameter when open:"), 300.0);
     auto* drag = Number(param::kDragCoefficient, "dragCoefficient", Tr("Drag coefficient:"), Unit::Ratio, 0.8, 0.05, 3.0);
     auto* opens = Choice(param::kOpensAt, "opensAt", Tr("Opens:"),
-                         {Tr("As set in Rocket Flight"), Tr("At the top"), Tr("At a height on the way down")}, 0);
+                         {Tr("As set in Rocket Flight"), Tr("At the top"), Tr("At a height")}, 0);
     opens->setToolTip(Tr(
         "With an altimeter, a small parachute at the top and a large one lower down keep the wind from carrying "
         "the rocket far away"));
