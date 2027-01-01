@@ -72,7 +72,7 @@ std::vector<const MadeName*> Pair(const std::vector<MadeName>& kept, const std::
     // What is left and has only each other goes together: an edge that now ends at another face.
     std::erase_if(candidates, [&](const auto& c) { return names[std::get<2>(c)] != nullptr || taken.contains(std::get<1>(c)); });
     for (const auto& [like, k, item] : candidates) {
-        const auto isOnly = [&, k = k, item = item](const auto& c) { return (std::get<1>(c) == k) == (std::get<2>(c) == item); };
+        const auto isOnly = [name = k, ref = item](const auto& c) { return (std::get<1>(c) == name) == (std::get<2>(c) == ref); };
         if (std::ranges::all_of(candidates, isOnly)) {
             names[item] = &kept[k];
         }
