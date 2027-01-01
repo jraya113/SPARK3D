@@ -402,10 +402,17 @@ add_library(spark3d_ui_desktop STATIC
     src/materials_window.hpp
     src/model_browser.cpp
     src/model_files.cpp
+    src/mesh_conversion.cpp
+    src/mesh_conversion.hpp
+    src/mesh_to_solid.cpp
+    src/model_export.cpp
+    src/model_file_parts.hpp
     src/model_files.hpp
     src/datum_commands.cpp
     src/navigation.cpp
     src/open_documents.cpp
+    src/open_document.hpp
+    src/document_tabs.cpp
     src/title_label.cpp
     src/title_label.hpp
     src/panel_place.cpp
