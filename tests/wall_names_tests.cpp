@@ -213,6 +213,45 @@ TEST_F(WallNamesTest, WallsToBothSidesAreToldApart) {
     }
 }
 
+TEST_F(WallNamesTest, AHoleStaysOnTopBesideTheRoundedEdgesOfWallsOutside) {
+    box_ = Add([&] {
+        FeatureNode box = From(FeatureType::ExtrudeSketch, Sketch(Outline(80, 50)));
+        box.parameters = {{param::kDistance, 20}};
+        return box;
+    }());
+    body_ = BodyOf(box_);
+    FeatureNode round = From(FeatureType::Fillet, {}, body_);
+    for (const auto& edge : session.ListEdges(body_)) {
+        if (std::abs(edge.info.midpoint.z - 10) < 1e-6) {
+            round.targetEdgeIds.push_back(edge.id);
+        }
+    }
+    round.parameters = {{param::kRadius, 6}};
+    Add(round);
+    FeatureNode shell = From(FeatureType::Shell, {}, body_);
+    shell.targetFaceIds = {FaceWhere(body_, [](const auto& f) { return f.normal.z < -0.9; })};
+    shell.parameters = {{param::kThickness, 2}};
+    shell_ = Add(shell);
+    FeatureNode hole = From(FeatureType::Hole, {}, body_);
+    hole.targetFaceId = FaceWhere(body_, [](const auto& f) { return f.normal.z > 0.99 && f.centroid.z > 21; });
+    hole.parameters = {{param::kDiameter, 9}, {param::kThroughAll, 1}}; // 2 mm deep, so its area is what HoleIn looks for
+    Add(hole);
+    // Each rounded strip lies over the edge of two faces.
+    const auto faces = session.ListFaces(body_);
+    const auto feature = session.GetFeature(shell_);
+    for (const auto& name : feature->madeNames) {
+        const auto face = std::ranges::find(faces, name.id, [](const auto& f) { return f.id; });
+        if (face != faces.end() && face->info.surfaceType != kernel::FaceSurfaceType::Plane && face->info.centroid.z > 20.5) {
+            EXPECT_EQ(name.from.size(), 2U) << name.id;
+        }
+    }
+    for (const double height : {30.0, 15.0, 20.0}) {
+        const auto done = session.SetParameter(box_, param::kDistance, height);
+        ASSERT_TRUE(done.ok) << done.error;
+        EXPECT_NEAR(HoleIn(session, body_).z, height + 1, 1e-6);
+    }
+}
+
 TEST_F(WallNamesTest, TheNamesStayWithTheFeatureWhenItChangesAndIsUndone) {
     MakePart();
     HoleInWall({0, 1, 0});
