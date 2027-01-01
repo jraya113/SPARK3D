@@ -177,6 +177,11 @@ add_library(spark3d_bim STATIC
     src/project_sidecar.cpp
     src/model_diff.cpp
     src/mcp_server.cpp
+    src/mcp_edit_tools.cpp
+    src/mcp_check_tools.cpp
+    src/mcp_file_tools.cpp
+    src/mcp_look_tools.cpp
+    src/mcp_tool_list.cpp
     src/bim_constraints.cpp
     src/building_systems.cpp
     src/building_types.cpp
