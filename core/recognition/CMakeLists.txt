@@ -19,6 +19,12 @@ add_library(spark3d_recognition STATIC
     src/blends.cpp
     src/cadir.cpp
     src/design_history.cpp
+    src/replay_sketches.cpp
+    src/replay_sweeps.cpp
+    src/replay_holes.cpp
+    src/replay_edges.cpp
+    src/replay_sheet_metal.cpp
+    src/replay_shells.cpp
     src/face_graph.cpp
     src/feature_list.cpp
     src/feature_recognition.cpp
