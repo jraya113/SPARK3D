@@ -408,6 +408,10 @@ add_library(spark3d_ui_desktop STATIC
     src/panel_place.cpp
     src/panel_place.hpp
     src/parameter_dialog.cpp
+    src/parameter_dialog_parts.hpp
+    src/parameter_inputs.cpp
+    src/parameter_picks.cpp
+    src/parameter_placing.cpp
     src/parameter_sheet_commands.cpp
     src/formula_reader.cpp
     src/formula_reader.hpp
