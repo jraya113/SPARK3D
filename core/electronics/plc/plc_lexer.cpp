@@ -1,6 +1,7 @@
 #include "plc_compiler_parts.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <cmath>
