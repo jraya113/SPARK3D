@@ -1,4 +1,4 @@
-#include "finger_lists.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -13,7 +13,7 @@
 #include <memory>
 #include <utility>
 
-namespace spark3d::ui::desktop {
+namespace spark3d::ui::touch {
 
 namespace {
 
@@ -185,4 +185,4 @@ void ScrollByFinger(QAbstractScrollArea& area) {
     new GlideWithFinger(area); // The viewport owns it.
 }
 
-} // namespace spark3d::ui::desktop
+} // namespace spark3d::ui::touch

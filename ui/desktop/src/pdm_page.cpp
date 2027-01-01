@@ -1,6 +1,5 @@
 #include "pdm_page.hpp"
 
-#include "finger_lists.hpp"
 #include "pdm_copies.hpp"
 #include "pdm_file_menu.hpp"
 #include "pdm_finder.hpp"
@@ -11,6 +10,7 @@
 #include "pdm_tasks.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/instruction_link.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 #include "typed_text.hpp"
 
 #include <QBoxLayout>
@@ -305,7 +305,7 @@ void PdmPage::UseByTouch(int rowHeight) {
         for (int i = 0; i < table->rowCount(); ++i) {
             table->setRowHeight(i, table->verticalHeader()->defaultSectionSize());
         }
-        UseByFinger(*table, touch);
+        ui::touch::UseByFinger(*table, touch);
     }
     pictures_->FitRows();
     showsPictures_->setMinimumHeight(touch ? rowHeight : 0);
@@ -313,7 +313,7 @@ void PdmPage::UseByTouch(int rowHeight) {
     // A finger has no Ctrl key, so each tap adds or takes away one file.
     table_->setSelectionMode(touch ? QAbstractItemView::MultiSelection : QAbstractItemView::ExtendedSelection);
     tree_->setStyleSheet(touch ? QStringLiteral("QTreeView::item { min-height: %1px; }").arg(rowHeight) : QString());
-    UseByFinger(*tree_, touch);
+    ui::touch::UseByFinger(*tree_, touch);
     search_->setMinimumHeight(touch ? rowHeight : 0);
     // Narrower, so that the names, the state and who works on a file fit beside the folders.
     table_->setColumnHidden(kBy, touch);

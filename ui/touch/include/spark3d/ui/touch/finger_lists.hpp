@@ -3,7 +3,7 @@
 class QAbstractItemView;
 class QAbstractScrollArea;
 
-namespace spark3d::ui::desktop {
+namespace spark3d::ui::touch {
 
 /// With `on`, a finger that moves over the list scrolls it, and only a tap selects, opens or folds a row.
 ///
@@ -14,4 +14,4 @@ void UseByFinger(QAbstractItemView& list, bool on = true);
 /// Lets a finger scroll the area. After a flick, it glides on the way that the finger went.
 void ScrollByFinger(QAbstractScrollArea& area);
 
-} // namespace spark3d::ui::desktop
+} // namespace spark3d::ui::touch

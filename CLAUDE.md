@@ -162,6 +162,7 @@ When refactoring existing code:
 | `/ui/files` | Opens and names files by the addresses that Android's file window returns | Qt 6 Core only; shared by desktop and phone |
 | `/ui/sheets` | Reads drawing files and paints sheets | Qt 6 Gui only; shared by desktop, tablet, phone |
 | `/ui/icons` | Original SVG command icons and light/dark themes | Qt 6 Gui/Svg only; shared by desktop and tablet |
+| `/ui/touch` | Lists and texts that a finger scrolls (`finger_lists.hpp`) | Qt 6 UI library; shared by desktop, tablet, phone, and Spark Vault |
 | `/ui/help` | User manuals of SPARK3D and Spark Vault (`manual.md`, `vault_manual.md`), icon help pop-ups, and About window | Qt 6 UI library; shared by desktop and tablet |
 | `/ui/vault` | Spark Vault browser QML/C++ UI | Qt 6 UI library; depends on `services/pdm` |
 | `/ui/vault_app` | Spark Vault as a program of its own for Windows, Linux and Android; opens files in SPARK3D or Instructor (`programs.cpp`) | Qt 6 UI; uses `spark3d::ui_vault_windows`, never `spark3d::ui_desktop` |

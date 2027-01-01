@@ -1,9 +1,9 @@
 // The inputs of a panel.
 #include "parameter_dialog.hpp"
 
-#include "finger_lists.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 
 #include <QAbstractItemView>
 #include <QButtonGroup>
@@ -158,7 +158,7 @@ QListWidget* ParameterDialog::AddList(const QString& name, const QString& label,
         connect(list->model(), &QAbstractItemModel::rowsMoved, this, &ParameterDialog::ValueChanged);
         connect(list->model(), &QAbstractItemModel::rowsRemoved, this, &ParameterDialog::ValueChanged);
     } else if (keys_) {
-        UseByFinger(*list);
+        ui::touch::UseByFinger(*list);
     }
     connect(list, &QListWidget::itemChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(new QLabel(label, this));

@@ -436,6 +436,7 @@ if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND 
     target_compile_features(spark3d_ui_registry PUBLIC cxx_std_20)
 
     add_subdirectory(ui/files)
+    add_subdirectory(ui/touch)
     add_subdirectory(ui/icons)
     add_subdirectory(ui/help)
     add_subdirectory(ui/sheets)

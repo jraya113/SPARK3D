@@ -16,8 +16,6 @@ add_library(spark3d_ui_widgets STATIC
     src/file_path.hpp
     src/file_preview.cpp
     src/file_preview.hpp
-    src/finger_lists.cpp
-    src/finger_lists.hpp
     src/guide_preview.cpp
     src/guide_preview.hpp
     src/material_catalog.cpp
@@ -66,6 +64,7 @@ target_link_libraries(spark3d_ui_widgets
         spark3d::document
         spark3d::ui_files
         spark3d::ui_icons
+        spark3d::ui_touch
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets

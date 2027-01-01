@@ -1,6 +1,6 @@
 #include "choice_search.hpp"
 
-#include "finger_lists.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 
 #include <QComboBox>
 #include <QCompleter>
@@ -177,7 +177,7 @@ private:
         list_->parentWidget()->installEventFilter(this);
         list_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
         list_->setAutoScroll(false); // Near its border, it would run against the finger.
-        ScrollByFinger(*list_);
+        ui::touch::ScrollByFinger(*list_);
         connect(list_, &QListWidget::itemClicked, this, &FoundEntries::Take);
     }
 

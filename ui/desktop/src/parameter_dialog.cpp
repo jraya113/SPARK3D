@@ -1,8 +1,8 @@
 #include "parameter_dialog.hpp"
 
-#include "finger_lists.hpp"
 #include "parameter_dialog_parts.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 #include "theme.hpp"
 #include "touch_keys.hpp"
 #include "whole_value_clicks.hpp"
@@ -157,7 +157,7 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     column->addLayout(footer);
     column->addWidget(message_); // Below the buttons and the fields, so that none of them moves when it comes and goes
     if (byTouch) {
-        ScrollByFinger(*scroll_);
+        ui::touch::ScrollByFinger(*scroll_);
         keys_ = new TouchKeys(this); // Below the buttons, which stay where they are
         keys_->hide();
         column->addWidget(keys_);

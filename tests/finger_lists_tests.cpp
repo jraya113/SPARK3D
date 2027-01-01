@@ -1,4 +1,4 @@
-#include "finger_lists.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 
 #include <gtest/gtest.h>
 
@@ -11,7 +11,7 @@
 #include <cstdlib>
 #include <memory>
 
-using spark3d::ui::desktop::UseByFinger;
+using spark3d::ui::touch::UseByFinger;
 
 namespace {
 
