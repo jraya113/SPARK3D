@@ -3399,7 +3399,7 @@ Checks the model against your own rules, such as the hole sizes that your shop c
 
 Shows what is different between this model and another version of it from a file.
 
-Green was added and red was taken away. The panel also lists the sizes and features that changed, when both files have a history. It is in the **Inspect** tab, on the desktop only.
+Green was added and red was taken away. The panel also lists the sizes and features that changed, when both files have a history, and the annotations that are new, gone, different, or on another face. It is in the **Inspect** tab, on the desktop only.
 
 #### Cost Estimate {#costButton icon=cost-estimate}
 
@@ -3496,15 +3496,18 @@ To show the annotations on a drawing, check **Annotations of the model** in [Bas
 | Annotation | In the STEP file |
 | --- | --- |
 | Size, datum, geometric tolerance | As data that other programs can work with, and as a picture |
-| Note, surface texture, weld symbol | As a picture with a line of text. Spark Designer reads its own ones back as notes |
-| General tolerance | As a property of each part |
+| Two-row tolerances, all around, all over, datum targets | As data, and as a picture |
+| Note, surface texture, weld symbol | As a picture, with its words as text that programs can search |
+| [Annotation views](#newAnnotationViewButton) | With their camera, their annotations, and a flat section |
+| Part number, revision, title, general tolerance, standard and general notes | As data about the part. Names of people and costs are not in the file |
 
 - Hidden annotations are in the file as well.
 - A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
 - Beads that come from a weld symbol alone are not in the file. [Solid welds](#weldButton) are parts of their own and can be in it.
 - A size without a number gets the one of the model. A note without a face stands where the file puts it.
 - Spark Designer leaves out what it cannot find the face or the words of, and sizes that do not fit the model. It says how many annotations that were.
-- When a part of a file stands in several places, only the first one gets the annotations.
+- In an assembly, every copy of a part has the annotations from the part's own file. Each part can have a datum A. When such a file is read as one document, the letters of the other parts change to free ones.
+- When a part of a file from another program stands in several places, only the first one gets the annotations.
 
 #### Size {#modelSizeButton icon=model-size}
 
@@ -3564,6 +3567,44 @@ Looks for annotations that are missing, wrong or in conflict with each other.
 
 It finds, for example, a tolerance that names a datum that does not exist, an exact size without a geometric tolerance, a flatness that allows more than the size does, a tolerance on the wrong kind of face, and faces that nothing says anything about. Click a line to see where it is. It does not replace a review by someone who knows the part.
 
+#### Open Faces {#checkControlButton icon=annotation-control}
+
+Colors the faces by whether the annotations say how large they are and where they are.
+
+- **Green:** size and place are given.
+- **Yellow:** something is missing, such as the place of a hole that has only a diameter.
+- **Red:** nothing is written about the face.
+
+Spark Designer starts at the datums and follows the sizes with a tolerance, positions and profiles from there. A profile of a surface that goes **all over** holds every face, which is a quick way to cover the faces that do not matter much. Exact sizes alone count for nothing, because only a geometric tolerance says how far they may be off. Cones and freeform faces need a profile. Click a line to see its face.
+
+The check does not say whether the tolerances are good ones. [Check Annotations](#checkAnnotationsButton) looks for mistakes in them.
+
+#### New View of annotations {#newAnnotationViewButton icon=annotation-view}
+
+Keeps the camera, an open section, what is hidden, and some of the annotations under a name, such as one view for each side of a part.
+
+Turn the model the way you want it, and choose what the view shows: the annotations that can be read from there, all that are shown now, or none yet. While the view is shown, new annotations belong to it. Right-click an annotation to show it in the view or to leave it out. The views are listed in the browser below **Representations**, where a double-click shows one and **Default** shows everything. STEP files and web pages have them too.
+
+#### Choose for View {#annotationsInViewButton icon=annotation-view-edit}
+
+Lets you check which annotations the view that is shown has.
+
+#### Web Page {#modelWebPageButton icon=model-web-page}
+
+Saves the model with its annotations as one file that every web browser opens, for people who have no CAD program.
+
+The page shows the model, which they can turn, zoom and move, with all annotations, the annotation views, the general notes, and the part number and revision. A click on a face lists what is written on it, and a click on an annotation marks its faces. Nothing has to be installed, and the page works without a connection. Send it by mail or put it on a server.
+
+The page has triangles, and no exact shape, features or sketches. For making the part, send a STEP file with it. Hidden bodies are left out.
+
+#### Inspection List {#inspectionListButton icon=inspection-list}
+
+Lists everything that has to be measured, and saves it as an Excel or CSV table, or as a QIF file for the programs of measuring machines.
+
+Every size, tolerance, surface texture, weld and note gets a number. It keeps that number in later revisions, and the number of one that you delete is not used again, so old reports still fit. Datums, exact sizes and reference sizes are not measured and have none. The table says what may be measured at least and at most, with the general tolerance, and has empty columns for the results, as in a first article inspection.
+
+QIF (version 3.0) has the datums, the faces, and the tolerances as data, and no shape.
+
 #### Suggest {#suggestTolerancesButton icon=tolerance-advice}
 
 Suggests datums and geometric tolerances for a part, each with the reason for it.
@@ -3591,6 +3632,10 @@ Sets the standard, the general tolerance of the part and the height of the lette
 **Standard** is ASME Y14.5-2018 for new parts, or ISO. It decides how numbers and signs are written and what **Check Annotations** looks for.
 
 The general tolerance applies to every size without one of its own. The classes f, m, c and v are from ISO 2768-1, and A to D from ISO 13920 for welded parts. **By the number of decimals** is usual with ASME: a size written as 5.25 gets the tolerance for X.XX. The title block of the drawing shows these tolerances.
+
+**General notes** are about the whole part, such as how to treat edges without a size. STEP files and web pages have them.
+
+**Show what is written on the parts** is there in an assembly whose parts have annotations in their own files. It shows them in the 3D view, on every copy. Change them in the file of the part.
 
 #### Show or Hide Annotations {#showAnnotationsButton icon=annotations-show}
 
@@ -4226,7 +4271,7 @@ Keeps what is visible, the colors and the camera under a name, so that you can c
 
 Views are listed in the browser below **Representations**. Double-click one to show it. **Default** shows every part. While a view is active, parts that you hide and colors that you choose belong to it. Right-click a view for more:
 
-- **Save Camera** lets the view look from where you look now.
+- **Save Camera and Section** lets the view look from where you look now, with the section that is open.
 - **Lock** keeps the view as it is, whatever you hide.
 - **Rename** and **Delete** do what they say.
 

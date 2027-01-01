@@ -53,6 +53,7 @@ struct Annotation {
     Vec3 offset{};             // From the tip to the text or sign
     bool hidden = false;
     std::variant<Size, drawing::Sign, Note> content;
+    int number = 0;     // In the inspection list. 0 until it gets one. See characteristics.hpp
     std::string weld{}; // The ID of the Weld feature that this is the symbol of. See weld_symbols.hpp
     std::optional<drawing::ModelWeld> solid{}; // What that weld comes to. Not saved
 };
@@ -65,6 +66,8 @@ struct AnnotationSet {
     DecimalTolerances byDecimals{};
     drawing::DimensionStandard standard = drawing::DimensionStandard::Asme;
     std::string notes; // About the whole part, one on each line, such as how to handle edges without a size
+    int nextNumber = 1; // For the inspection list. A number that is gone does not come back
+    bool partsShown = false; // In an assembly, the 3D view shows what is written on its parts in their files
     bool shown = true; // In the 3D view. Drawings show them anyway
     std::vector<Annotation> items;
 

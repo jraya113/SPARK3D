@@ -14,8 +14,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <locale>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -74,7 +76,7 @@ std::string WeldText(const drawing::Weld& weld) {
 }
 
 /// All lines of an annotation, in the model.
-std::vector<std::vector<Vec3>> LinesOf(const drawing::ModelAnnotation& annotation, const TextLines& textLines) {
+void Draw(const drawing::ModelAnnotation& annotation, const TextLines& textLines, StepAnnotation& to) {
     const auto graphics = drawing::DrawAnnotation(annotation);
     const auto& [right, up] = annotation.frame;
     const Vec3 toward = drawing::TowardViewer(annotation.frame);
@@ -84,7 +86,7 @@ std::vector<std::vector<Vec3>> LinesOf(const drawing::ModelAnnotation& annotatio
         return Vec3{(p.u * right.x + p.v * up.x) * unit + depth * toward.x, (p.u * right.y + p.v * up.y) * unit + depth * toward.y,
                     (p.u * right.z + p.v * up.z) * unit + depth * toward.z};
     };
-    std::vector<std::vector<Vec3>> out;
+    auto& out = to.lines;
     const auto add = [&](const std::vector<Vec2>& points, bool closed) {
         auto& line = out.emplace_back();
         for (const auto& p : points) {
@@ -110,13 +112,11 @@ std::vector<std::vector<Vec3>> LinesOf(const drawing::ModelAnnotation& annotatio
             }
         }
     }
+    const auto open = out.size();
     for (const auto& fill : graphics.fills) {
         add(fill.points, true);
     }
-    if (!textLines) {
-        return out;
-    }
-    for (const auto& label : graphics.labels) {
+    for (const auto& label : textLines ? graphics.labels : decltype(graphics.labels){}) {
         auto lines = textLines(label.text, label.height, label.bold);
         double width = 0.0;
         for (const auto& line : lines) {
@@ -135,7 +135,7 @@ std::vector<std::vector<Vec3>> LinesOf(const drawing::ModelAnnotation& annotatio
             add(line, false);
         }
     }
-    return out;
+    to.filled = out.size() - open;
 }
 
 StepSize SizeToFile(const Size& size, double nominal, const std::vector<Reference>& on, const PartFeatures& part) {
@@ -469,7 +469,7 @@ std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeature
         out.at = shown.at;
         out.right = shown.frame.right;
         out.up = shown.frame.up;
-        out.lines = LinesOf(shown, textLines);
+        Draw(shown, textLines, out);
         if (!item.on.empty()) {
             out.on = ItemsOf(item.on.front(), part);
         }
@@ -527,6 +527,42 @@ std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeature
         places.emplace(item.id, file.annotations.size());
         file.annotations.push_back(std::move(out));
     }
+    return places;
+}
+
+std::vector<std::size_t> AddPartsToFile(const std::vector<PartAnnotations>& all, const PartFeatures& part, const std::vector<std::string>& bodies,
+                                        const TextLines& textLines, io::AssemblyDocument& file) {
+    const std::size_t start = file.annotations.size();
+    int number = 1; // The assembly itself can have datums too.
+    for (const auto& [body, written] : all) {
+        const auto at = std::find(bodies.begin(), bodies.end(), body);
+        if (at == bodies.end()) {
+            continue;
+        }
+        auto set = written;
+        if (set.general != GeneralTolerance::None) {
+            file.roots.at(static_cast<std::size_t>(at - bodies.begin())).pmi.push_back({std::string(kGeneral), GeneralNote(set, part.Unit())});
+        }
+        io::AssemblyDocument own; // Without parts, so that the general tolerance goes to this one alone
+        AddToFile(set, part, textLines, own);
+        const std::string mark = io::kLetterNumber + std::to_string(++number);
+        const std::function<void(io::StepTolerance&)> numbered = [&](io::StepTolerance& tolerance) {
+            for (auto& together : tolerance.datums) {
+                for (auto& datum : together) {
+                    datum.letter += mark;
+                }
+            }
+            std::for_each(tolerance.more.begin(), tolerance.more.end(), numbered);
+        };
+        for (auto& each : own.annotations) {
+            each.text += each.kind == StepAnnotation::Kind::Datum ? mark : std::string();
+            each.target.letter += each.kind == StepAnnotation::Kind::Target ? mark : std::string();
+            numbered(each.tolerance);
+            file.annotations.push_back(std::move(each));
+        }
+    }
+    std::vector<std::size_t> places(file.annotations.size() - start);
+    std::iota(places.begin(), places.end(), start);
     return places;
 }
 
@@ -647,9 +683,13 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
             return datum && datum->letter == letter;
         });
     };
+    const auto freeLetter = [&](const std::string& wanted) {
+        const auto letter = wanted.substr(0, wanted.find(io::kLetterNumber));
+        return isTaken(letter) ? NextDatumLetter(named) : letter;
+    };
     for (const auto& annotation : file.annotations) {
         if (annotation.kind == StepAnnotation::Kind::Datum) {
-            const std::string letter = isTaken(annotation.text) ? NextDatumLetter(named) : annotation.text;
+            const std::string letter = freeLetter(annotation.text);
             letters.emplace(annotation.text, letter);
             Annotation item;
             item.content = drawing::Sign(drawing::Datum{letter});
@@ -661,7 +701,7 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
     for (const auto& annotation : file.annotations) {
         const auto& letter = annotation.target.letter;
         if (annotation.kind == StepAnnotation::Kind::Target && !letters.contains(letter)) {
-            letters.emplace(letter, isTaken(letter) ? NextDatumLetter(named) : letter);
+            letters.emplace(letter, freeLetter(letter));
             Annotation item;
             item.content = drawing::Sign(drawing::Datum{letters.at(letter)});
             named.items.push_back(std::move(item));

@@ -740,6 +740,7 @@ TEST_F(ServerTest, AWebBrowserSeesOnlySharedViews) {
     EXPECT_TRUE(has(page, "script-src 'self'"));
     EXPECT_FALSE(has(page, "Pump")) << "the name only comes as text";
     EXPECT_TRUE(ask("GET /view-files/viewer.js", "Sec-Fetch-Site: same-origin\r\n").starts_with("HTTP/1.1 200"));
+    EXPECT_TRUE(ask("GET /view-files/scene.js", "Sec-Fetch-Site: same-origin\r\n").starts_with("HTTP/1.1 200"));
     EXPECT_TRUE(ask("GET /view-files/../vault.db").starts_with("HTTP/1.1 404"));
     EXPECT_TRUE(ask("GET " + place + "/model", own).ends_with("the model"));
     EXPECT_TRUE(ask("GET " + place + "/model", other).starts_with("HTTP/1.1 403"));

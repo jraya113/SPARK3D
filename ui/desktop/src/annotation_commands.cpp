@@ -2,6 +2,7 @@
 
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "spark3d/mbd/component_annotations.hpp"
 #include "spark3d/mbd/advice.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
 
@@ -195,7 +196,12 @@ AnnotationModel& AnnotationCommands::Annotations() {
 
 std::vector<drawing::ModelAnnotation> AnnotationCommands::ShownAnnotations() {
     const auto& model = Annotations();
-    return mbd::Shown(model.InView(model.set), model.part);
+    auto shown = mbd::Shown(model.InView(model.set), model.part);
+    if (model.set.partsShown) {
+        const auto onParts = mbd::ShownOnParts(workspace_.session_, model.part);
+        shown.insert(shown.end(), onParts.begin(), onParts.end());
+    }
+    return shown;
 }
 
 std::vector<AnnotationCommands::AnnotationRow> AnnotationCommands::AnnotationRows() {
@@ -614,6 +620,9 @@ void AnnotationCommands::OnAnnotationSettings() {
     auto* height = panel.AddLength(QStringLiteral("textHeight"), tr("Letter height:"), set.textHeight, 0.01, 10000.0);
     auto* notes = panel.AddLines(QStringLiteral("generalNotes"), tr("General notes:"), QString::fromStdString(set.notes));
     notes->setToolTip(tr("About the whole part, such as how to treat edges without a size. STEP files and web pages have them too."));
+    auto* partsShown = panel.AddCheck(QStringLiteral("partsShown"), tr("Show what is written on the parts"), set.partsShown);
+    partsShown->setToolTip(tr("The annotations that the files of the placed parts have. STEP files and web pages always have them."));
+    panel.SetShown(partsShown, set.partsShown || !mbd::ComponentAnnotations(workspace_.session_).empty());
     const auto read = [&]() {
         set.general = mbd::kGeneralTolerances[static_cast<std::size_t>(general->currentIndex())];
         for (std::size_t i = 0; i < lengths.size(); ++i) {
@@ -622,6 +631,7 @@ void AnnotationCommands::OnAnnotationSettings() {
         set.byDecimals.angle = angle->value();
         set.standard = static_cast<drawing::DimensionStandard>(standard->currentIndex());
         set.textHeight = height->value();
+        set.partsShown = partsShown->isChecked();
         set.notes = notes->toPlainText().trimmed().toStdString();
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
@@ -694,11 +704,21 @@ void AnnotationCommands::BuildAnnotateTab() {
     auto* inView = MakeLargeButton(&workspace_, command("annotationsInViewButton", tr("Choose\nfor View"), "annotation-view-edit",
                                                         tr("Chooses which annotations the view that is shown has"),
                                                         [this]() { workspace_.commands_->annotationViews.OnChooseAnnotations(); }));
+    auto* control = MakeLargeButton(&workspace_, command("checkControlButton", tr("Open\nFaces"), "annotation-control",
+                                                         tr("Colors the faces whose size or place no annotation gives"),
+                                                         [this]() { workspace_.commands_->annotationReports.OnCheckControl(); }));
+    auto* webPage = MakeLargeButton(&workspace_, command("modelWebPageButton", tr("Web\nPage"), "model-web-page",
+                                                         tr("Saves the model with its annotations as one file that every web browser opens"),
+                                                         [this]() { workspace_.commands_->annotationReports.OnSaveWebPage(); }));
+    auto* inspection = MakeLargeButton(&workspace_, command("inspectionListButton", tr("Inspection\nList"), "inspection-list",
+                                                            tr("Numbers what has to be measured, and saves it as a table or a QIF file"),
+                                                            [this]() { workspace_.commands_->annotationReports.OnInspectionList(); }));
     workspace_.modelAnnotateTabIndex_ = workspace_.ribbon_->addTab(MakeRibbonTab(workspace_.ribbon_, {{tr("Sizes"), {size, note}, true},
                                                                                                       {tr("Tolerances"), {datum, tolerance, surface}, true},
                                                                                                       {tr("Welding"), {weld}},
-                                                                                                      {tr("Analyze"), {check, stackUp}, true},
+                                                                                                      {tr("Analyze"), {check, control, stackUp}, true},
                                                                                                       {tr("Views"), {newView, inView}},
+                                                                                                      {tr("Publish"), {webPage, inspection}},
                                                                                                       {tr("Manage"), {others}}}),
                                                                    tr("Annotate"));
 }

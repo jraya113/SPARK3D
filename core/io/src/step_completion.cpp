@@ -117,6 +117,50 @@ void PutLimitsLast(StepFileText& file) {
     }
 }
 
+/// Each part of an assembly has its own datum A, and Open CASCADE finds a datum by its letter alone. So those of other parts
+/// have a number behind the letter until the file is done.
+void TakeNumbersOffLetters(StepFileText& file, const std::vector<StepAnnotation>& annotations, const std::vector<WrittenAnnotation>& written) {
+    const auto isNumbered = [](const StepAnnotation& each) { return each.kind == StepAnnotation::Kind::Datum && each.text.find(kLetterNumber) != std::string::npos; };
+    if (std::none_of(annotations.begin(), annotations.end(), isNumbered)) {
+        return;
+    }
+    for (const int id : file.All("DATUM")) {
+        if (auto fields = file.Fields(id, "DATUM"); fields && fields->size() == 5) {
+            const auto letter = FromQuoted(fields->back());
+            fields->back() = Quoted(letter.substr(0, letter.find(kLetterNumber)));
+            file.SetFields(id, "DATUM", *fields);
+        }
+    }
+    for (std::size_t i = 0; i < std::min(annotations.size(), written.size()); ++i) {
+        if (auto fields = file.Fields(written[i].callout, kCallout); isNumbered(annotations[i]) && fields) {
+            fields->front() = Quoted(annotations[i].text.substr(0, annotations[i].text.find(kLetterNumber)));
+            file.SetFields(written[i].callout, kCallout, *fields);
+        }
+    }
+}
+
+/// The other way around: gives numbers to the letters that several parts have.
+void NumberLetters(StepFileText& file) {
+    std::map<std::string, std::vector<std::string>> parts; // That have a datum with this letter
+    for (const int id : file.All("DATUM")) {
+        auto fields = file.Fields(id, "DATUM");
+        if (!fields || fields->size() != 5) {
+            continue;
+        }
+        const auto letter = FromQuoted(fields->back());
+        auto& known = parts[letter];
+        const auto at = std::find(known.begin(), known.end(), (*fields)[2]);
+        const auto number = at - known.begin();
+        if (at == known.end()) {
+            known.push_back((*fields)[2]);
+        }
+        if (number > 0) {
+            fields->back() = Quoted(letter + kLetterNumber + std::to_string(number + 1));
+            file.SetFields(id, "DATUM", *fields);
+        }
+    }
+}
+
 /// Open CASCADE writes other letters as they are, which not every program reads.
 std::string OnlyPlainLetters(const std::string& text) {
     std::string out;
@@ -139,6 +183,7 @@ std::string CompleteStepFile(std::string text, const AssemblyDocument& document)
     StepFileText file(std::move(text));
     const auto written = FindWritten(file, document.annotations.size());
     AddToleranceDetails(file, document.annotations, written);
+    TakeNumbersOffLetters(file, document.annotations, written);
     AddWords(file, document.annotations, written);
     AddViews(file, document.views, written);
     AddProduct(file, document.product);
@@ -152,6 +197,7 @@ std::optional<PreparedStepFile> PrepareStepFile(std::string text) {
     }
     StepFileText file(std::move(text));
     PreparedStepFile out;
+    NumberLetters(file);
     out.tolerances = TakeToleranceDetails(file);
     PutLimitsLast(file);
     for (const int id : file.All(kCallout)) {

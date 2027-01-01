@@ -34,7 +34,7 @@ protected:
         const auto cut = session.AddFeature(hole);
         EXPECT_TRUE(cut.ok) << cut.error;
     }
-    ~PlateWithHole() override { /*KEEP*/ }
+    ~PlateWithHole() override { std::filesystem::remove(file); }
 
     [[nodiscard]] mbd::Reference Flat(const kernel::Vec3& normal) const {
         const mbd::PartFeatures part(session);

@@ -116,7 +116,10 @@
         <file>svg/document-settings.svg</file>
         <file>svg/options.svg</file>
         <file>svg/annotations-show.svg</file>
+        <file>svg/annotation-control.svg</file>
         <file>svg/annotation-view.svg</file>
+        <file>svg/inspection-list.svg</file>
+        <file>svg/model-web-page.svg</file>
         <file>svg/annotation-view-edit.svg</file>
         <file>svg/annotations.svg</file>
         <file>svg/appearance.svg</file>

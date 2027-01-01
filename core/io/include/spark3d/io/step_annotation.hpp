@@ -115,6 +115,10 @@ struct StepTarget {
 /// How the text of a note starts, to tell its words from the name of a picture.
 inline constexpr std::string_view kNoteText = "Note: ";
 
+/// Each part of an assembly can have a datum A. In the list of a file, the letters of the others have this and a number behind
+/// them, such as "A~2". The file itself has the letters alone.
+inline constexpr char kLetterNumber = '~';
+
 /// Something that is written on the model, as a STEP file of AP242 holds it. Programs can work with a
 /// size, tolerance or datum. Of a text they only show the lines.
 struct StepAnnotation {
@@ -137,6 +141,7 @@ struct StepAnnotation {
     kernel::Vec3 right{1.0, 0.0, 0.0};             // The way that the text reads
     kernel::Vec3 up{0.0, 0.0, 1.0};
     std::vector<std::vector<kernel::Vec3>> lines;  // Only for writing
+    std::size_t filled = 0;                        // How many of the last lines are outlines to fill, such as letters
     int number = 0;                                // Of a tolerance, or the one of its picture after reading
     std::vector<std::string> words{};              // The lines of a text, as data on its face. Only for writing
 };

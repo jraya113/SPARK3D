@@ -1,3 +1,4 @@
+#include "spark3d/mbd/component_annotations.hpp"
 #include "spark3d/mbd/stack_up.hpp"
 
 #include "spark3d/mbd/checks.hpp"
@@ -183,41 +184,11 @@ void StackModel::Impl::Read(const document::ICommandSession& session, const Anno
             const auto record = file.records.find(kAnnotationsRecord);
             if (auto own = record == file.records.end() ? kernel::Result<AnnotationSet>::Failure("none") : Parse(record->second)) {
                 layerOf[body.id] = layers.size();
-                layers.push_back({InAssembly(std::move(own.value), file, session, body.id), body.id, false});
+                layers.push_back({OnBody(std::move(own.value), file, session, body.id), body.id, false});
             }
         }
         names[body.id] = name;
     }
-}
-
-AnnotationSet StackModel::Impl::InAssembly(AnnotationSet set, const document::ComponentPart& file, const document::ICommandSession& session, const std::string& body) {
-    const auto match = [](const std::vector<std::string>& ids, const auto& now) {
-        std::map<std::string, std::string> out;
-        if (ids.size() == now.size()) { // Otherwise the assembly has changed the part, for example with a hole.
-            for (const auto& each : now) {
-                if (each.currentIndex >= 0 && static_cast<std::size_t>(each.currentIndex) < ids.size()) {
-                    out.emplace(ids[static_cast<std::size_t>(each.currentIndex)], each.id);
-                }
-            }
-        }
-        return out;
-    };
-    const auto faces = match(file.faceIds, session.ListFaces(body));
-    const auto edges = match(file.edgeIds, session.ListEdges(body));
-    const auto isLost = [&](Reference& on) {
-        const auto& ids = on.edge ? edges : faces;
-        const auto found = ids.find(on.item);
-        if (found == ids.end()) {
-            return true;
-        }
-        on = {body, found->second, on.edge};
-        return false;
-    };
-    std::erase_if(set.items, [&](Annotation& item) {
-        std::erase_if(item.also, isLost);
-        return item.on.empty() || std::any_of(item.on.begin(), item.on.end(), isLost);
-    });
-    return set;
 }
 
 std::string StackModel::Impl::NameOf(const std::string& body) const {

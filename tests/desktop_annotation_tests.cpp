@@ -1,16 +1,19 @@
 #include "desktop_test_fixture.hpp"
 
 #include "drawing_canvas.hpp"
+#include "spark3d/document/representations.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/stack_up.hpp"
 
 #include <QCheckBox>
+#include <QFile>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QSpinBox>
+#include <QTemporaryDir>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkRenderWindowInteractor.h>
 
@@ -126,6 +129,92 @@ TEST_F(DesktopAnnotationTest, SettingsAndHiding) {
     EXPECT_FALSE(Set().shown);
     Click(QStringLiteral("showAnnotationsButton"));
     EXPECT_TRUE(Set().shown);
+}
+
+TEST_F(DesktopAnnotationTest, ViewsKeepTheirAnnotations) {
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    AddOn("modelDatumButton", Face(body, {1, 0, 0}));
+    ClickAndUse(QStringLiteral("newAnnotationViewButton"), [&](QDialog& panel) {
+        panel.findChild<QLineEdit*>(QStringLiteral("name"))->setText(QStringLiteral("Front"));
+        Accept(panel, {{"which", 2}});
+    });
+    auto views = document::ReadRepresentations(session);
+    ASSERT_NE(views.ActiveView(), nullptr);
+    EXPECT_EQ(views.ActiveView()->name, "Front");
+    EXPECT_TRUE(views.ActiveView()->annotations && views.ActiveView()->annotations->empty());
+    EXPECT_TRUE(views.ActiveView()->camera);
+
+    AddOn("modelDatumButton", Face(body, {0, 1, 0}));
+    EXPECT_EQ(document::ReadRepresentations(session).ActiveView()->annotations->size(), 1U) << "A new one belongs to the view that is shown";
+    ClickAndUse(QStringLiteral("annotationsInViewButton"), [&](QDialog& panel) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("annotations"));
+        ASSERT_EQ(list->count(), 3);
+        EXPECT_EQ(list->item(0)->checkState(), Qt::Unchecked);
+        EXPECT_EQ(list->item(2)->checkState(), Qt::Checked);
+        list->item(0)->setCheckState(Qt::Checked);
+        Accept(panel, {});
+    });
+    EXPECT_EQ(document::ReadRepresentations(session).ActiveView()->annotations->size(), 2U);
+}
+
+TEST_F(DesktopAnnotationTest, WebPageHasWhatIsWritten) {
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    Select(Face(body, {0, 0, 1}));
+    ClickAndUse(QStringLiteral("modelNoteButton"), [&](QDialog& panel) {
+        panel.findChild<QPlainTextEdit*>(QStringLiteral("text"))->setPlainText(QStringLiteral("</script>{{model}}"));
+        Accept(panel, {});
+    });
+    ClickAndUse(QStringLiteral("annotationSettingsButton"), [&](QDialog& panel) {
+        panel.findChild<QPlainTextEdit*>(QStringLiteral("generalNotes"))->setPlainText(QStringLiteral("Break sharp edges"));
+        Accept(panel, {});
+    });
+    EXPECT_EQ(Set().notes, "Break sharp edges");
+    const QTemporaryDir folder;
+    const QString path = folder.filePath(QStringLiteral("part.html"));
+    PickFile(path);
+    Click(QStringLiteral("modelWebPageButton"));
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << refusal;
+    const QByteArray page = file.readAll();
+    EXPECT_TRUE(page.contains("\"text\":\"Datum A\""));
+    EXPECT_TRUE(page.contains("\\u003c/script>{{model}}")) << "Texts neither end the script nor get filled";
+    EXPECT_TRUE(page.contains("Break sharp edges"));
+    EXPECT_EQ(page.count("</script>"), 2);
+    EXPECT_FALSE(page.contains("http://") || page.contains("https://")) << "It works without a connection";
+    EXPECT_EQ(page.count("{{"), 1);
+}
+
+TEST_F(DesktopAnnotationTest, InspectionListNumbersAndSaves) {
+    AddOn("modelToleranceButton", Face(body, {0, 0, 1}), {{"value", "0.1"}}, {{"characteristic", 1}});
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    const QTemporaryDir folder;
+    for (const char* name : {"list.csv", "list.qif"}) {
+        const QString path = folder.filePath(QString::fromLatin1(name));
+        ClickAndUse(QStringLiteral("inspectionListButton"), [&](QDialog& panel) {
+            auto* list = panel.findChild<QListWidget*>(QStringLiteral("characteristics"));
+            ASSERT_EQ(list->count(), 1) << "A datum is not measured";
+            EXPECT_TRUE(list->item(0)->text().startsWith(QStringLiteral("1: Flatness"))) << list->item(0)->text().toStdString();
+            list->setCurrentRow(0);
+            PickFile(path);
+            Accept(panel, {});
+        });
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << refusal;
+        EXPECT_TRUE(file.readAll().contains(path.endsWith(QStringLiteral("qif")) ? "<FlatnessCharacteristicDefinition" : "Flatness"));
+    }
+    EXPECT_EQ(Set().items[0].number, 1);
+    EXPECT_EQ(Set().items[1].number, 0);
+}
+
+TEST_F(DesktopAnnotationTest, OpenFacesAreListed) {
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    ClickAndUse(QStringLiteral("checkControlButton"), [&](QDialog& panel) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("faces"));
+        EXPECT_EQ(list->count(), 5);
+        list->setCurrentRow(2);
+        EXPECT_TRUE(panel.findChild<QLabel*>(QStringLiteral("facts"))->text().contains(QStringLiteral("given: 1")));
+        panel.reject();
+    });
 }
 
 TEST_F(DesktopAnnotationTest, ToleranceHasASecondRowAndGoesAllAround) {

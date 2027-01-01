@@ -96,6 +96,9 @@ std::string Serialize(const AnnotationSet& set) {
         if (!item.also.empty()) {
             j["also"] = ToJson(item.also);
         }
+        if (item.number > 0) {
+            j["number"] = item.number;
+        }
         if (!item.weld.empty()) {
             j["weld"] = item.weld;
         }
@@ -105,6 +108,12 @@ std::string Serialize(const AnnotationSet& set) {
     out["standard"] = NameOf(kStandards, set.standard);
     if (!set.notes.empty()) {
         out["notes"] = set.notes;
+    }
+    if (set.nextNumber > 1) {
+        out["nextNumber"] = set.nextNumber;
+    }
+    if (set.partsShown) {
+        out["partsShown"] = true;
     }
     if (set.byDecimals != DecimalTolerances{}) {
         out["byDecimals"] = {{"lengths", set.byDecimals.lengths}, {"angle", set.byDecimals.angle}};
@@ -130,6 +139,7 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
         }
         set.shown = j.value("shown", true);
         set.notes = j.value("notes", std::string());
+        set.partsShown = j.value("partsShown", false);
         const auto general = j.at("general").get<std::string>();
         const auto known = std::find_if(kGeneralTolerances.begin(), kGeneralTolerances.end(), [&](auto value) { return general == GeneralToleranceKey(value); });
         if (known == kGeneralTolerances.end()) {
@@ -175,7 +185,13 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
                 item.content = Note{i.at("note").get<std::string>()};
             }
             item.weld = i.value("weld", std::string());
+            if (const auto number = i.find("number"); number != i.end()) {
+                item.number = std::max(0, package::WholeNumber(*number));
+            }
             set.items.push_back(std::move(item));
+        }
+        if (const auto next = j.find("nextNumber"); next != j.end()) {
+            set.nextNumber = std::max(1, package::WholeNumber(*next));
         }
         return Out::Success(std::move(set));
     } catch (const std::exception& ex) {

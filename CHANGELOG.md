@@ -10,6 +10,13 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 - **Spark Assembler**: The program for work instructions was called Instructor before. Spark Vault calls it by its new name, and finds it under both.
 
 ### Added
+- **Model Based Definition**: The model can now take the place of a drawing.
+  - **Annotation views** keep the camera, a section and some of the annotations under a name.
+  - **Web Page** saves the model with its annotations and views as one file that every web browser opens, without a connection.
+  - **Inspection List** numbers everything that has to be measured, and saves it as an Excel or CSV table or as a QIF 3.0 file. The numbers stay the same in later revisions.
+  - **Open Faces** colors the faces whose size or place no annotation gives.
+  - **Compare Versions** also lists the annotations that are new, gone or different.
+  - **STEP files** have the annotation views, the part number, revision, standard and general notes, two-row tolerances, all around and all over, datum targets, and the words of notes as data. Every copy of a part in an assembly has its annotations, and the 3D view can show them.
 - **Assemblies for AI programs**: AI programs can start a new part or assembly, place saved parts into an assembly, and import STEP, IGES and BREP files. They can also ask which edges a face has and which faces meet at an edge.
 - **Find Features finds more**: Boxes with even walls come back as a Shell, bent pipes as a Sweep with their bore, and smooth shoulders between two round ends as a Loft. Round grooves that run all the way through a curved body, such as the grips of a knob, become one cut.
 - **The same fastener in many places at once**: In the Content Center and in Bolted Joint, click all holes that get the same screws, washers or nuts, on any part, and place them with one OK. Select Equal Holes finds the other holes of the same size on the same level. One Undo takes them all away.

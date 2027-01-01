@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/spark3d/page">
+        <file>model_page.css</file>
+        <file>model_page.html</file>
+        <file>model_page.js</file>
+        <file alias="scene.js">../../../services/pdm/web/scene.js</file>
+    </qresource>
+</RCC>

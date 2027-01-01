@@ -23,7 +23,8 @@ kernel::Plane3 PlaneAt(const kernel::Vec3& at, const kernel::Vec3& normal) {
 
 } // namespace
 
-void AddViewsToFile(const document::Representations& representations, const std::map<int, std::size_t>& places, io::AssemblyDocument& file) {
+void AddViewsToFile(const document::Representations& representations, const std::map<int, std::size_t>& places, const std::vector<std::size_t>& always,
+                    io::AssemblyDocument& file) {
     for (const auto& view : representations.views) {
         if (!view.camera) {
             continue; // Nothing says from where it is seen.
@@ -40,6 +41,7 @@ void AddViewsToFile(const document::Representations& representations, const std:
                 out.annotations.push_back(place);
             }
         }
+        out.annotations.insert(out.annotations.end(), always.begin(), always.end());
         if (view.section && view.section->kind == document::ViewSection::Kind::Half) {
             out.cut = io::StepView::Cut{view.section->first.origin, view.section->first.normal};
         }

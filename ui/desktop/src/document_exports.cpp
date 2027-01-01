@@ -83,31 +83,34 @@ io::AssemblyDocument AssemblyOf(const document::ICommandSession& session, const 
     return assembly;
 }
 
+std::vector<std::vector<kernel::Vec2>> TextAsLines(const std::string& text, double height, bool /*bold*/) {
+    std::vector<std::vector<kernel::Vec2>> out;
+    for (const auto& curve : TextOutlines(QString::fromStdString(text), QStringLiteral("Arial"), height)) {
+        const auto& first = curve.points.front();
+        if (out.empty() || std::hypot(out.back().back().u - first.u, out.back().back().v - first.v) > 1.0e-6 * height) {
+            out.push_back({first});
+        }
+        out.back().insert(out.back().end(), curve.points.begin() + 1, curve.points.end());
+    }
+    return out;
+}
+
 io::AssemblyDocument AnnotatedAssemblyOf(const document::ICommandSession& session, const std::string& name, const std::vector<std::string>& bodies,
                                          const MaterialByBody& materialOf) {
     auto assembly = AssemblyOf(session, name, bodies, materialOf);
     const mbd::PartFeatures part(session);
     const auto set = mbd::AnnotationsOf(session, part);
-    mbd::AddProductToFile(session, set.value, WrittenBodies(session, bodies), assembly);
+    const auto written = WrittenBodies(session, bodies);
+    mbd::AddProductToFile(session, set.value, written, assembly);
     if (!bodies.empty() || !set) {
         return assembly; // The annotations are about the whole model.
     }
-    const auto lines = [](const std::string& text, double height, bool) {
-        std::vector<std::vector<kernel::Vec2>> out;
-        for (const auto& curve : TextOutlines(QString::fromStdString(text), QStringLiteral("Arial"), height)) {
-            const auto& first = curve.points.front();
-            if (out.empty() || std::hypot(out.back().back().u - first.u, out.back().back().v - first.v) > 1.0e-6 * height) {
-                out.push_back({first});
-            }
-            out.back().insert(out.back().end(), curve.points.begin() + 1, curve.points.end());
-        }
-        return out;
-    };
     std::map<int, std::size_t> places;
     if (!set.value.items.empty() || set.value.general != mbd::GeneralTolerance::None) {
-        places = mbd::AddToFile(set.value, part, lines, assembly);
+        places = mbd::AddToFile(set.value, part, TextAsLines, assembly);
     }
-    mbd::AddViewsToFile(document::ReadRepresentations(session), places, assembly);
+    const auto onParts = mbd::AddPartsToFile(mbd::ComponentAnnotations(session), part, written, TextAsLines, assembly);
+    mbd::AddViewsToFile(document::ReadRepresentations(session), places, onParts, assembly);
     return assembly;
 }
 

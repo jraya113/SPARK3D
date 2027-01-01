@@ -1,6 +1,8 @@
 // What a STEP file says besides shapes, sizes, and plain tolerances: views, data about the part, and rarer tolerances.
 #include "plate_with_hole.hpp"
 
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/document_file.hpp"
 #include "spark3d/document/project_properties.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/mbd/product_data.hpp"
@@ -150,7 +152,7 @@ TEST_F(StepDefinition, ViewsKeepCameraAnnotationsAndSection) {
 
     auto out = Parts();
     const auto places = mbd::AddToFile(set, mbd::PartFeatures(session), {}, out);
-    mbd::AddViewsToFile(views, places, out);
+    mbd::AddViewsToFile(views, places, {}, out);
     ASSERT_EQ(out.views.size(), 2u);
     const auto read = Back(out);
     ASSERT_EQ(read.views.size(), 2u);
@@ -215,6 +217,46 @@ TEST_F(StepDefinition, TheFileSaysWhatThePartIs) {
     EXPECT_EQ(got.title, "Plate");
     EXPECT_EQ(taken.notes, set.notes);
     EXPECT_FALSE(mbd::TakeProductFromFile(read, *other, taken)); // What the document says stays.
+}
+
+TEST_F(StepDefinition, EveryCopyOfAPartHasItsOwnDatums) {
+    Write({Flat({0.0, 0.0, -1.0})}, Sign(drawing::Datum{"A"}));
+    Write({HoleFace()}, Sign(GeometricTolerance{Characteristic::Perpendicularity, true, "0.1", {"A"}}));
+    ASSERT_TRUE(session.SetRecord(mbd::kAnnotationsRecord, mbd::Serialize(set)).ok);
+    const auto part = std::filesystem::temp_directory_path() / "spark3d_copies.spark";
+    ASSERT_TRUE(document::SaveDocument(session.ExportState(), part).ok);
+    document::DocumentSession assembly;
+    document::ComponentLibrary library;
+    io::AssemblyDocument out;
+    std::vector<std::string> bodies;
+    for (const double at : {0.0, 200.0}) {
+        document::FeatureNode node;
+        node.type = document::FeatureType::Component;
+        node.componentFile = document::ComponentFileName(part);
+        node.component = library.Load(node.componentFile);
+        node.plane = document::PlaceFromAngles({at, 0.0, 0.0}, {});
+        bodies.push_back(assembly.AddFeature(node).affectedBodyIds.at(0));
+        io::AssemblyNode root;
+        root.name = bodies.back();
+        root.shape = assembly.GetBodyShape(bodies.back()).value;
+        out.roots.push_back(root);
+    }
+    const auto places = mbd::AddPartsToFile(mbd::ComponentAnnotations(assembly), mbd::PartFeatures(assembly), bodies, {}, out);
+    EXPECT_EQ(places, (std::vector<std::size_t>{0, 1, 2, 3}));
+    const auto read = Back(out);
+    EXPECT_NE(FileText().find(",'A')"), std::string::npos);
+    EXPECT_EQ(FileText().find("A~"), std::string::npos) << "The numbers are only for the way through Open CASCADE";
+    const auto taken = mbd::ReadFromFile(read, Import(read), *other, {});
+    EXPECT_EQ(taken.leftOut, 0);
+    const mbd::PartFeatures there(*other);
+    std::vector<std::string> texts;
+    for (const auto& item : taken.set.items) { // Each on its own copy
+        ASSERT_FALSE(item.on.empty());
+        texts.push_back((there.Find(item.on[0])->middle.x > 150.0 ? "2: " : "1: ") + mbd::Describe(item, there));
+    }
+    std::sort(texts.begin(), texts.end());
+    EXPECT_EQ(texts, (std::vector<std::string>{"1: A", "1: \u00d80.1 | A", "2: B", "2: \u00d80.1 | B"}));
+    std::filesystem::remove(part);
 }
 
 TEST(StepText, EntitiesAreChangedByTheirNumbers) {
