@@ -207,6 +207,11 @@ if(SPARK3D_BUILD_UI AND Qt6_FOUND AND _spark3d_has_tkivtk)
         src/compare_view.cpp
         src/measurement.cpp
         src/viewport_widget.cpp
+        src/viewport_widget_camera.cpp
+        src/viewport_widget_content.cpp
+        src/viewport_widget_input.cpp
+        src/viewport_widget_parts.hpp
+        src/viewport_widget_picking.cpp
     )
     add_library(spark3d::viewport ALIAS spark3d_viewport)
 
