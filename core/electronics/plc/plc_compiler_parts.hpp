@@ -20,7 +20,13 @@
 namespace spark3d::plc::compiling {
 
 struct Token {
-    enum class Sort { End, Name, Number, Text, Literal, Address, Sign };
+    enum class Sort { End,
+                      Name,
+                      Number,
+                      Text,
+                      Literal,
+                      Address,
+                      Sign };
     Sort sort = Sort::End;
     std::string text; // Names are in capital letters.
     int line = 0;

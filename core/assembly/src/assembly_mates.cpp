@@ -25,9 +25,9 @@ namespace {
 
 int JointDofCost(JointType type) {
     switch (type) {
-    case JointType::Rigid:       return 6;
-    case JointType::Rotational:  return 5;
-    case JointType::Slider:      return 5;
+    case JointType::Rigid: return 6;
+    case JointType::Rotational: return 5;
+    case JointType::Slider: return 5;
     case JointType::Cylindrical: return 4;
     }
     return 6;
@@ -35,9 +35,9 @@ int JointDofCost(JointType type) {
 
 int MateDofCost(MateType type) {
     switch (type) {
-    case MateType::Mate:    return 3;
-    case MateType::Flush:   return 3;
-    case MateType::Angle:   return 1;
+    case MateType::Mate: return 3;
+    case MateType::Flush: return 3;
+    case MateType::Angle: return 1;
     case MateType::Tangent: return 1;
     }
     return 1;
@@ -174,7 +174,8 @@ void Apply(SolverConstraint& c, Poses& poses) {
     const gp_Ax1 fixed = ToWorld(c.fixedAxis, fixedPose);
     gp_Ax1 moving = ToWorld(c.movingAxis, pose);
     pose = RotateTowards(moving.Location(), moving.Direction(), TargetDirection(c, fixed),
-                         TargetAngle(c)) * pose;
+                         TargetAngle(c)) *
+           pose;
     moving = ToWorld(c.movingAxis, pose);
     pose = Translation(MissingTranslation(c, moving, fixed)) * pose;
     if (c.KeepsRotation() && !c.locked) {

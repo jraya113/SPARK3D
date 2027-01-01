@@ -46,8 +46,7 @@ kernel::BooleanOp Replay::OperationOf(const Json& output) const {
 }
 
 void Replay::Extrude(const Json& what) {
-    Refuse(what, {{"draft", "a draft angle"}, {"fit", "a thin wall"}, {"outside", "a cut around its outline"},
-                  {"sheet_cut", "a sheet metal cut"}});
+    Refuse(what, {{"draft", "a draft angle"}, {"fit", "a thin wall"}, {"outside", "a cut around its outline"}, {"sheet_cut", "a sheet metal cut"}});
     const auto picks = Design::PicksOf(At(what, "profile"));
     const std::string sketchId = SketchOf(picks);
     const auto op = OperationOf(At(what, "output"));

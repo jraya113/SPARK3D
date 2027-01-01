@@ -103,7 +103,7 @@ Mover::Mover(const TopoDS_Shape& body, std::span<const FaceMotion> motions)
 }
 
 std::optional<gp_Pnt> Mover::Settle(gp_Pnt point, const std::set<int>& faces, int seamOf,
-                                           const std::vector<CurveHandle>& lines) const {
+                                    const std::vector<CurveHandle>& lines) const {
     for (int round = 0; round < 60; ++round) {
         std::vector<Limit> limits;
         double worst = 0.0;
@@ -165,7 +165,7 @@ std::optional<gp_Pnt> Mover::Settle(gp_Pnt point, const std::set<int>& faces, in
 }
 
 void Mover::PutOn(TopoDS_Edge& edge, const TopoDS_Edge& old, const Patch& patch, const CurveHandle& curve, double from, double to, double tolerance,
-           bool seam) const {
+                  bool seam) const {
     if (occ::down_cast<Geom_Plane>(patch.now)) {
         return; // Not needed on a plane
     }

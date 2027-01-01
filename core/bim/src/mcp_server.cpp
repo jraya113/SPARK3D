@@ -43,10 +43,10 @@ std::string Initialize(const json& id) {
         {"jsonrpc", "2.0"},
         {"id", id},
         {"result", {
-            {"protocolVersion", "2024-11-05"},
-            {"capabilities", {{"tools", json::object()}}},
-            {"serverInfo", {{"name", "spark3d-bim-mcp"}, {"version", "0.1.0"}}},
-        }},
+                       {"protocolVersion", "2024-11-05"},
+                       {"capabilities", {{"tools", json::object()}}},
+                       {"serverInfo", {{"name", "spark3d-bim-mcp"}, {"version", "0.1.0"}}},
+                   }},
     };
     return resp.dump();
 }
@@ -66,12 +66,9 @@ std::string ListPrompts(const json& id) {
 std::string GetPrompt(const json& id, const json& params) {
     const std::string pname = params.value("name", "clash_review");
     const std::string msg = (pname == "code_audit")
-        ? "Run bim_check_ada_and_stairs, bim_egress_check, bim_check_thermal_ua, and summarize pass/fail items."
-        : "Call bim_detect_clashes, inspect each clash, and suggest bim_route_around_clash or bim_autofix_clash.";
-    return json{{"jsonrpc", "2.0"}, {"id", id}, {"result", {
-        {"description", pname},
-        {"messages", json::array({{{"role", "user"}, {"content", {{"type", "text"}, {"text", msg}}}}})}
-    }}}.dump();
+                                ? "Run bim_check_ada_and_stairs, bim_egress_check, bim_check_thermal_ua, and summarize pass/fail items."
+                                : "Call bim_detect_clashes, inspect each clash, and suggest bim_route_around_clash or bim_autofix_clash.";
+    return json{{"jsonrpc", "2.0"}, {"id", id}, {"result", {{"description", pname}, {"messages", json::array({{{"role", "user"}, {"content", {{"type", "text"}, {"text", msg}}}}})}}}}.dump();
 }
 
 std::string ListResources(const json& id) {

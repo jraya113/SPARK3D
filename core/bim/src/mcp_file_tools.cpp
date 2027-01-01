@@ -132,9 +132,12 @@ std::string ExportSheetSvg(const ToolCall& call) {
         return MakeToolResult(call.id, "Exported sheet P101 to " + path).dump();
     }
     DrawingSheet sheet = SheetComposer::BuildDefaultA101Sheet(doc);
-    if (sname == "A201") sheet = SheetComposer::BuildDefaultA201Sheet(doc);
-    else if (sname == "S101") sheet = SheetComposer::BuildDefaultS101Sheet(doc);
-    else if (sname == "M101") sheet = SheetComposer::BuildDefaultM101Sheet(doc);
+    if (sname == "A201")
+        sheet = SheetComposer::BuildDefaultA201Sheet(doc);
+    else if (sname == "S101")
+        sheet = SheetComposer::BuildDefaultS101Sheet(doc);
+    else if (sname == "M101")
+        sheet = SheetComposer::BuildDefaultM101Sheet(doc);
     const auto svg = SheetComposer::ComposeSheetSvg(doc, sheet);
     if (!svg.ok) return MakeToolResult(call.id, svg.error, true).dump();
     const auto w = SheetComposer::WriteSheetSvg(svg.value, path);

@@ -39,8 +39,10 @@ Node Compiler::Place() {
     if (Peek().sort == Token::Sort::Address) {
         Node out = New(Op::Image, line);
         out.address = ReadAddress();
-        out.type = &Simple(out.address.size == 'X' ? Kind::Bool : out.address.size == 'B' ? Kind::Byte : out.address.size == 'W' ? Kind::Word
-                           : out.address.size == 'D' ? Kind::DWord : Kind::LWord);
+        out.type = &Simple(out.address.size == 'X' ? Kind::Bool : out.address.size == 'B' ? Kind::Byte
+                                                              : out.address.size == 'W'   ? Kind::Word
+                                                              : out.address.size == 'D'   ? Kind::DWord
+                                                                                          : Kind::LWord);
         return out;
     }
     const std::string name = Name("a variable");
@@ -126,7 +128,9 @@ Node Compiler::Literal() {
         if (!read) {
             Fail(t.line, t.text + " is not a time");
         }
-        out.type = &Simple(isDuration ? Kind::Time : isDate ? Kind::Date : isTime ? Kind::TimeOfDay : Kind::DateTime);
+        out.type = &Simple(isDuration ? Kind::Time : isDate ? Kind::Date
+                                                 : isTime   ? Kind::TimeOfDay
+                                                            : Kind::DateTime);
         out.value.i = *read;
         return out;
     }
@@ -266,9 +270,7 @@ Node Compiler::Fixed(Node node) {
 Node Compiler::Expression(int level) {
     // From the one that binds least to the one that binds most
     static const std::vector<std::vector<std::pair<std::string_view, Op>>> levels{
-        {{"OR", Op::Or}}, {{"XOR", Op::Xor}}, {{"AND", Op::And}, {"&", Op::And}}, {{"=", Op::Equal}, {"<>", Op::NotEqual}},
-        {{"<", Op::Less}, {">", Op::Greater}, {"<=", Op::LessEqual}, {">=", Op::GreaterEqual}}, {{"+", Op::Add}, {"-", Op::Subtract}},
-        {{"*", Op::Multiply}, {"/", Op::Divide}, {"MOD", Op::Modulo}}};
+        {{"OR", Op::Or}}, {{"XOR", Op::Xor}}, {{"AND", Op::And}, {"&", Op::And}}, {{"=", Op::Equal}, {"<>", Op::NotEqual}}, {{"<", Op::Less}, {">", Op::Greater}, {"<=", Op::LessEqual}, {">=", Op::GreaterEqual}}, {{"+", Op::Add}, {"-", Op::Subtract}}, {{"*", Op::Multiply}, {"/", Op::Divide}, {"MOD", Op::Modulo}}};
     if (level >= static_cast<int>(levels.size())) {
         return Signed();
     }

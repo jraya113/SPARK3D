@@ -324,7 +324,8 @@ std::vector<int> ScanMesh::FindIn(const std::vector<char>& inside, const FindOpt
             // in more and more of the surface, while a real face ends at its edges.
             auto wide = grow(*shape, 2.0 * kReach * error);
             const bool isBiased = bias(group, *shape) > kLittleBias * error;
-            const double most = shape->kind == RegionKind::Plane ? kMostGrowthOfPlane : isBiased ? kMostGrowth : kMostGrowthOfGood;
+            const double most = shape->kind == RegionKind::Plane ? kMostGrowthOfPlane : isBiased ? kMostGrowth
+                                                                                                 : kMostGrowthOfGood;
             if (static_cast<double>(wide.size()) > most * static_cast<double>(group.size())) {
                 continue;
             }

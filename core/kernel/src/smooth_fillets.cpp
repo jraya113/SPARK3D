@@ -490,7 +490,8 @@ std::vector<Handle(Geom_BSplineSurface)> Swept(const SectionAt& section, double 
         for (std::size_t part = 0; part + 1 < breaks.size(); ++part) {
             for (int i = 0; i < spans; ++i) {
                 knots.push_back(breaks[part] + (breaks[part + 1] - breaks[part]) * i / spans);
-                repeats.push_back(i > 0 || isPeriodic ? 1 : part == 0 ? degree + 1 : degree - 1);
+                repeats.push_back(i > 0 || isPeriodic ? 1 : part == 0 ? degree + 1
+                                                                      : degree - 1);
             }
         }
         knots.push_back(to);
@@ -517,7 +518,9 @@ std::vector<Handle(Geom_BSplineSurface)> Swept(const SectionAt& section, double 
             for (int k = 1; k <= degree; ++k) {
                 sum += flat.Value(i + k);
             }
-            at.push_back(isPeriodic ? knots[static_cast<std::size_t>(i - 1)] : i == 1 ? from : i == count ? to : sum / degree);
+            at.push_back(isPeriodic ? knots[static_cast<std::size_t>(i - 1)] : i == 1   ? from
+                                                                           : i == count ? to
+                                                                                        : sum / degree);
         }
         math_Matrix basis(1, count, 1, count, 0.0);
         std::vector<Section> sections(at.size());
@@ -580,7 +583,7 @@ std::vector<Handle(Geom_BSplineSurface)> Swept(const SectionAt& section, double 
                 return {};
             }
             row = 0;
-            for (const Handle(Geom_BSplineSurface)& surface : surfaces) {
+            for (const Handle(Geom_BSplineSurface) & surface : surfaces) {
                 const Handle(Geom_BSplineCurve) fitted = Handle(Geom_BSplineCurve)::DownCast(surface->VIso(middle));
                 for (int k = 1; k <= fitted->NbPoles(); ++k, ++row) {
                     worst = std::max(worst, fitted->Pole(k).XYZ().Subtracted(between[row].at).Modulus());

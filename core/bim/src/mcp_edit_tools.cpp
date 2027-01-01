@@ -17,7 +17,10 @@ std::string RouteAroundClash(const ToolCall& call) {
     const std::string cid = call.args.value("clash_id", "");
     call.session.PushUndoSnapshot();
     const auto res = BimAuthoring::RouteAroundClash(call.session.Document(), cid, 0.08);
-    if (!res.ok) { (void)call.session.Undo(); return MakeToolResult(call.id, res.error, true).dump(); }
+    if (!res.ok) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, res.error, true).dump();
+    }
     return MakeToolResult(call.id, "Re-routed clash " + cid + " into " + std::to_string(res.value.size()) + " segments.").dump();
 }
 
@@ -26,13 +29,20 @@ std::string AlignElements(const ToolCall& call) {
     const std::string tg = call.args.value("target_id", "");
     const std::string fc = call.args.value("face", "MinX");
     AlignFace face = AlignFace::MinX;
-    if (fc == "MaxX") face = AlignFace::MaxX;
-    else if (fc == "MinY") face = AlignFace::MinY;
-    else if (fc == "MaxY") face = AlignFace::MaxY;
-    else if (fc == "MinZ") face = AlignFace::MinZ;
-    else if (fc == "MaxZ") face = AlignFace::MaxZ;
-    else if (fc == "CenterX") face = AlignFace::CenterX;
-    else if (fc == "CenterY") face = AlignFace::CenterY;
+    if (fc == "MaxX")
+        face = AlignFace::MaxX;
+    else if (fc == "MinY")
+        face = AlignFace::MinY;
+    else if (fc == "MaxY")
+        face = AlignFace::MaxY;
+    else if (fc == "MinZ")
+        face = AlignFace::MinZ;
+    else if (fc == "MaxZ")
+        face = AlignFace::MaxZ;
+    else if (fc == "CenterX")
+        face = AlignFace::CenterX;
+    else if (fc == "CenterY")
+        face = AlignFace::CenterY;
     call.session.PushUndoSnapshot();
     if (!BimConstraints::AlignElements(call.session.Document(), mv, tg, face)) {
         (void)call.session.Undo();
@@ -49,9 +59,12 @@ std::string MoveElement(const ToolCall& call) {
     const double dy = call.args.value("dy", 0.0);
     const double dz = call.args.value("dz", 0.0);
     call.session.PushUndoSnapshot();
-    el->bounds.min.x += dx; el->bounds.max.x += dx;
-    el->bounds.min.y += dy; el->bounds.max.y += dy;
-    el->bounds.min.z += dz; el->bounds.max.z += dz;
+    el->bounds.min.x += dx;
+    el->bounds.max.x += dx;
+    el->bounds.min.y += dy;
+    el->bounds.max.y += dy;
+    el->bounds.min.z += dz;
+    el->bounds.max.z += dz;
     (void)call.session.Document().UpdateElement(*el);
     return MakeToolResult(call.id, "Moved " + eid + " by (" + NumberText(dx) + ", " + NumberText(dy) + ", " + NumberText(dz) + ") m.").dump();
 }
@@ -65,7 +78,10 @@ std::string AddMepFixture(const ToolCall& call) {
         call.args.value("level_id", "LVL_1"),
         call.args.value("fixture_kind", "Diffuser"),
         {call.args.value("x", 3.0), call.args.value("y", 3.0), call.args.value("z", 2.8)});
-    if (!res.ok) { (void)call.session.Undo(); return MakeToolResult(call.id, res.error, true).dump(); }
+    if (!res.ok) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, res.error, true).dump();
+    }
     return MakeToolResult(call.id, "Placed MEP fixture " + res.value).dump();
 }
 
@@ -77,7 +93,10 @@ std::string ArrayRoomFixtures(const ToolCall& call) {
         call.args.value("fixture_kind", "Diffuser"),
         call.args.value("spacing_x", 3.0),
         call.args.value("spacing_y", 3.0));
-    if (!res.ok) { (void)call.session.Undo(); return MakeToolResult(call.id, res.error, true).dump(); }
+    if (!res.ok) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, res.error, true).dump();
+    }
     return MakeToolResult(call.id, "Arrayed " + std::to_string(res.value.size()) + " fixtures.").dump();
 }
 
@@ -86,7 +105,10 @@ std::string GenerateBayGrid(const ToolCall& call) {
     const auto res = BimAuthoring::GenerateBayGrid(
         call.session.Document(), call.args.value("bays_x", 2), call.args.value("bays_y", 2),
         call.args.value("span_x", 6.0), call.args.value("span_y", 6.0), call.args.value("stories", 2));
-    if (!res.ok) { (void)call.session.Undo(); return MakeToolResult(call.id, res.error, true).dump(); }
+    if (!res.ok) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, res.error, true).dump();
+    }
     return MakeToolResult(call.id, "Generated bay grid with " + std::to_string(res.value) + " elements.").dump();
 }
 
@@ -94,7 +116,10 @@ std::string OffsetWall(const ToolCall& call) {
     call.session.PushUndoSnapshot();
     const auto res = BimAuthoring::OffsetWall(
         call.session.Document(), call.args.value("wall_id", ""), call.args.value("new_id", "WALL_OFF"), call.args.value("offset_m", 2.0));
-    if (!res.ok) { (void)call.session.Undo(); return MakeToolResult(call.id, res.error, true).dump(); }
+    if (!res.ok) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, res.error, true).dump();
+    }
     return MakeToolResult(call.id, "Offset wall created: " + res.value).dump();
 }
 
@@ -103,7 +128,10 @@ std::string AddRamp(const ToolCall& call) {
     const auto res = BimAuthoring::AddRamp(
         call.session.Document(), call.args.value("id", "RAMP_1"), "ADA Ramp", call.args.value("level_id", "LVL_1"),
         {0.0, 0.0, 0.0}, call.args.value("length_m", 6.0), call.args.value("width_m", 1.5), call.args.value("rise_m", 0.45));
-    if (!res.ok) { (void)call.session.Undo(); return MakeToolResult(call.id, res.error, true).dump(); }
+    if (!res.ok) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, res.error, true).dump();
+    }
     return MakeToolResult(call.id, "Created ramp: " + res.value).dump();
 }
 
@@ -116,7 +144,10 @@ std::string AddXBrace(const ToolCall& call) {
     call.session.PushUndoSnapshot();
     const auto res = BimAuthoring::AddXBrace(
         call.session.Document(), call.args.value("id_prefix", "XB1"), call.args.value("level_id", "LVL_1"), {0, 0, 0}, {6, 0, 0});
-    if (!res.ok) { (void)call.session.Undo(); return MakeToolResult(call.id, res.error, true).dump(); }
+    if (!res.ok) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, res.error, true).dump();
+    }
     return MakeToolResult(call.id, "Created X-brace pair.").dump();
 }
 
@@ -134,7 +165,8 @@ std::string AutofixClash(const ToolCall& call) {
         return MakeToolResult(call.id, "Clash not found or could not be auto-fixed: " + cid, true).dump();
     }
     return MakeToolResult(call.id, "Auto-fixed clash " + cid + ". Remaining clashes: " +
-                                  std::to_string(call.session.Document().DetectClashes(true, 0.0).size())).dump();
+                                       std::to_string(call.session.Document().DetectClashes(true, 0.0).size()))
+        .dump();
 }
 
 std::string AddWall(const ToolCall& call) {
@@ -163,7 +195,10 @@ std::string AddColumn(const ToolCall& call) {
         call.args.value("top_level", "LVL_3"),
         call.args.value("x", 3.0),
         call.args.value("y", 3.0));
-    if (!res.ok) { (void)call.session.Undo(); return MakeToolResult(call.id, res.error, true).dump(); }
+    if (!res.ok) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, res.error, true).dump();
+    }
     return MakeToolResult(call.id, "Created column " + res.value).dump();
 }
 
@@ -176,7 +211,10 @@ std::string AddBeam(const ToolCall& call) {
         call.args.value("level_id", "LVL_2"),
         {call.args.value("x0", 0.5), call.args.value("y0", 3.0), 0.0},
         {call.args.value("x1", 11.5), call.args.value("y1", 3.0), 0.0});
-    if (!res.ok) { (void)call.session.Undo(); return MakeToolResult(call.id, res.error, true).dump(); }
+    if (!res.ok) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, res.error, true).dump();
+    }
     return MakeToolResult(call.id, "Created beam " + res.value).dump();
 }
 
@@ -191,7 +229,10 @@ std::string AddStair(const ToolCall& call) {
         call.args.value("min_x", 1.0),
         call.args.value("min_y", 7.0),
         1.4, 4.2, call.args.value("steps", 12));
-    if (!res.ok) { (void)call.session.Undo(); return MakeToolResult(call.id, res.error, true).dump(); }
+    if (!res.ok) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, res.error, true).dump();
+    }
     return MakeToolResult(call.id, "Created stair " + res.value).dump();
 }
 
@@ -228,7 +269,10 @@ std::string MirrorElement(const ToolCall& call) {
         call.args.value("element_id", ""),
         ax.empty() ? 'X' : ax[0],
         call.args.value("plane_coord", 6.0));
-    if (mId.empty()) { (void)call.session.Undo(); return MakeToolResult(call.id, "Mirror failed.", true).dump(); }
+    if (mId.empty()) {
+        (void)call.session.Undo();
+        return MakeToolResult(call.id, "Mirror failed.", true).dump();
+    }
     return MakeToolResult(call.id, "Mirrored element -> " + mId).dump();
 }
 
@@ -249,8 +293,7 @@ std::string RouteMep(const ToolCall& call) {
         {call.args.value("x0", 1.0), call.args.value("y0", 1.0), call.args.value("z0", 2.8)},
         {call.args.value("x1", 9.0), call.args.value("y1", 6.0), call.args.value("z1", 2.8)}, 0.25);
     if (!res.ok) return MakeToolResult(call.id, res.error, true).dump();
-    json out = {{"segments", res.value.segmentIds.size()}, {"elbows", res.value.elbowCount},
-                {"lengthM", res.value.totalLengthM}, {"pressureDropPa", res.value.estimatedPressureDropPa}};
+    json out = {{"segments", res.value.segmentIds.size()}, {"elbows", res.value.elbowCount}, {"lengthM", res.value.totalLengthM}, {"pressureDropPa", res.value.estimatedPressureDropPa}};
     return MakeToolResult(call.id, out.dump(2)).dump();
 }
 

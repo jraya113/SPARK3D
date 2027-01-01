@@ -105,7 +105,7 @@ void Finder::DropChanceFinds(std::vector<RoundRegion>& regions) const {
         const bool oneWay = surface.kind == Kind::Cylinder || surface.kind == Kind::Cone;
         constexpr std::size_t kMany = 50;
         strong[r] = regions[r].facets.size() >= kMany ||
-                    (oneWay ? SpanOf(Distinct(around, 0.05 * kDegree)) > 75.0 * kDegree : area > 0.1 * whole)
+                            (oneWay ? SpanOf(Distinct(around, 0.05 * kDegree)) > 75.0 * kDegree : area > 0.1 * whole)
                         ? 1
                         : 0;
     }

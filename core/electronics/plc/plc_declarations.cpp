@@ -21,7 +21,8 @@ void Compiler::FindNames() {
             continue;
         }
         const auto sort = t.text == "PROGRAM" ? std::optional(Unit::Sort::Program) : t.text == "FUNCTION_BLOCK" ? std::optional(Unit::Sort::Block)
-                          : t.text == "FUNCTION" ? std::optional(Unit::Sort::Function) : std::nullopt;
+                                                                                 : t.text == "FUNCTION"         ? std::optional(Unit::Sort::Function)
+                                                                                                                : std::nullopt;
         if (t.text == "CONFIGURATION") {
             while (i + 1 < tokens_.size() && tokens_[i].text != "END_CONFIGURATION") {
                 ++i; // "PROGRAM" has another meaning there.
@@ -207,11 +208,7 @@ const Type& Compiler::TypeName() {
 
 const Type* Compiler::SimpleNamed(const std::string& name) {
     static const std::map<std::string, Kind> names{
-        {"BOOL", Kind::Bool}, {"BYTE", Kind::Byte}, {"WORD", Kind::Word}, {"DWORD", Kind::DWord}, {"LWORD", Kind::LWord}, {"SINT", Kind::SInt},
-        {"INT", Kind::Int}, {"DINT", Kind::DInt}, {"LINT", Kind::LInt}, {"USINT", Kind::USInt}, {"UINT", Kind::UInt}, {"UDINT", Kind::UDInt},
-        {"ULINT", Kind::ULInt}, {"REAL", Kind::Real}, {"LREAL", Kind::LReal}, {"TIME", Kind::Time}, {"LTIME", Kind::Time}, {"DATE", Kind::Date},
-        {"LDATE", Kind::Date}, {"TOD", Kind::TimeOfDay}, {"TIME_OF_DAY", Kind::TimeOfDay}, {"LTOD", Kind::TimeOfDay}, {"DT", Kind::DateTime},
-        {"DATE_AND_TIME", Kind::DateTime}, {"LDT", Kind::DateTime}, {"CHAR", Kind::String}, {"WCHAR", Kind::String}};
+        {"BOOL", Kind::Bool}, {"BYTE", Kind::Byte}, {"WORD", Kind::Word}, {"DWORD", Kind::DWord}, {"LWORD", Kind::LWord}, {"SINT", Kind::SInt}, {"INT", Kind::Int}, {"DINT", Kind::DInt}, {"LINT", Kind::LInt}, {"USINT", Kind::USInt}, {"UINT", Kind::UInt}, {"UDINT", Kind::UDInt}, {"ULINT", Kind::ULInt}, {"REAL", Kind::Real}, {"LREAL", Kind::LReal}, {"TIME", Kind::Time}, {"LTIME", Kind::Time}, {"DATE", Kind::Date}, {"LDATE", Kind::Date}, {"TOD", Kind::TimeOfDay}, {"TIME_OF_DAY", Kind::TimeOfDay}, {"LTOD", Kind::TimeOfDay}, {"DT", Kind::DateTime}, {"DATE_AND_TIME", Kind::DateTime}, {"LDT", Kind::DateTime}, {"CHAR", Kind::String}, {"WCHAR", Kind::String}};
     const auto it = names.find(name);
     return it == names.end() ? nullptr : &Simple(it->second);
 }
@@ -246,8 +243,10 @@ void Compiler::Header(Unit& unit) {
 void Compiler::Variables(std::vector<Member>& members, Unit* unit) {
     const std::string sort = Name();
     Member as;
-    as.role = sort == "VAR_INPUT" ? Member::Role::Input : sort == "VAR_OUTPUT" ? Member::Role::Output : sort == "VAR_IN_OUT" ? Member::Role::InOut
-              : sort == "VAR_TEMP" ? Member::Role::Temporary : Member::Role::Local;
+    as.role = sort == "VAR_INPUT" ? Member::Role::Input : sort == "VAR_OUTPUT" ? Member::Role::Output
+                                                      : sort == "VAR_IN_OUT"   ? Member::Role::InOut
+                                                      : sort == "VAR_TEMP"     ? Member::Role::Temporary
+                                                                               : Member::Role::Local;
     if (sort != "VAR" && sort != "VAR_EXTERNAL" && sort != "VAR_GLOBAL" && as.role == Member::Role::Local) {
         --at_;
         Unexpected("VAR");
@@ -289,7 +288,8 @@ void Compiler::Variable(std::vector<Member>& members, Member as) {
         as.address = ReadAddress();
     }
     if (as.role == Member::Role::Input && as.type->kind == Kind::Bool) {
-        as.edge = Accept("R_EDGE") ? Member::Edge::Rising : Accept("F_EDGE") ? Member::Edge::Falling : Member::Edge::None;
+        as.edge = Accept("R_EDGE") ? Member::Edge::Rising : Accept("F_EDGE") ? Member::Edge::Falling
+                                                                             : Member::Edge::None;
     }
     if (as.address && as.type->kind >= Kind::Real) {
         Fail(as.line, names[0] + " is at a place for inputs and outputs, so it needs a type such as BOOL, INT or WORD");
@@ -311,7 +311,8 @@ void Compiler::Variable(std::vector<Member>& members, Member as) {
 void Compiler::SkipValue() {
     int depth = 0;
     while (Peek().sort != Token::Sort::End && (depth > 0 || !Is(";"))) {
-        depth += Is("(") || Is("[") ? 1 : Is(")") || Is("]") ? -1 : 0;
+        depth += Is("(") || Is("[") ? 1 : Is(")") || Is("]") ? -1
+                                                             : 0;
         ++at_;
     }
 }

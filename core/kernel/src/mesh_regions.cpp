@@ -120,8 +120,9 @@ std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Inde
         const gp_Vec normal = mesh.AreaVector(seed) / areas[seed];
         const auto fits = [&](Index t) {
             return std::all_of(mesh.corners[t].begin(), mesh.corners[t].end(), [&](Index p) {
-                return std::abs(gp_Vec(origin, mesh.points[p]).Dot(normal)) <= flat;
-            }) && (sliver[t] != 0 || mesh.AreaVector(t).Dot(normal) >= kSameDirection * areas[t]);
+                       return std::abs(gp_Vec(origin, mesh.points[p]).Dot(normal)) <= flat;
+                   }) &&
+                   (sliver[t] != 0 || mesh.AreaVector(t).Dot(normal) >= kSameDirection * areas[t]);
         };
         planeOf[seed] = seed;
         open.assign(1, seed);

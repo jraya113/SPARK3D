@@ -27,7 +27,14 @@ using kernel::Vec2;
 inline constexpr double kMostObjects = 1.0e9;                // The highest number of an object
 
 struct Value {
-    enum class Kind { Nothing, Number, Name, Text, List, Dictionary, Reference, Word };
+    enum class Kind { Nothing,
+                      Number,
+                      Name,
+                      Text,
+                      List,
+                      Dictionary,
+                      Reference,
+                      Word };
     Kind kind = Kind::Nothing;
     double number = 0.0; // Also the number of the object that a reference means
     std::string text;    // Without the slash of a name

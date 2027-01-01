@@ -38,7 +38,9 @@ bool IsBreak(char c) {
 bool IsDigit(char c) { return c >= '0' && c <= '9'; }
 
 int HexOf(char c) {
-    return IsDigit(c) ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+    return IsDigit(c) ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                              : c >= 'A' && c <= 'F'   ? c - 'A' + 10
+                                                       : -1;
 }
 
 std::optional<std::string> Inflated(std::string_view packed) {
@@ -274,7 +276,8 @@ std::string Scanner::TextHere() {
             out += text_[++at_]; // Good enough for names of layers
             continue;
         }
-        open += c == '(' ? 1 : c == ')' ? -1 : 0;
+        open += c == '(' ? 1 : c == ')' ? -1
+                                        : 0;
         if (open == 0) {
             ++at_;
             break;
@@ -342,7 +345,8 @@ void File::FindObjects() {
         at = std::max(at, scanner.At());
         if (object.value.Is(Kind::Dictionary) && all.substr(at, 6) == "stream") {
             at += 6;
-            at += all.substr(at, 2) == "\r\n" ? 2 : all.substr(at, 1) == "\n" || all.substr(at, 1) == "\r" ? 1 : 0;
+            at += all.substr(at, 2) == "\r\n" ? 2 : all.substr(at, 1) == "\n" || all.substr(at, 1) == "\r" ? 1
+                                                                                                           : 0;
             const auto length = object.value.entries.find("Length");
             auto end = std::string_view::npos;
             if (length != object.value.entries.end() && length->second.Is(Kind::Number) && length->second.number >= 0.0 &&

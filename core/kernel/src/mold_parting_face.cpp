@@ -37,8 +37,9 @@ namespace spark3d::kernel::mold {
 
 namespace {
 
-const char* const kWindingLine = "The parting line goes up and down and winds too much for an automatic parting "
-                                 "surface. Try another pull direction, or let the other half form the straight walls";
+const char* const kWindingLine =
+    "The parting line goes up and down and winds too much for an automatic parting "
+    "surface. Try another pull direction, or let the other half form the straight walls";
 
 /// How far `center` stays from the outline, seen along the pull. Negative when the outline does not
 /// run around it in one sweep, which a surface that fans out from there needs.
@@ -238,8 +239,9 @@ std::vector<TopoDS_Shape> FanSurround(const Loop& loop, const Block& block) {
 }
 
 TopoDS_Face ShutOff(const Loop& loop) {
-    const char* const failure = "A hole through the part could not be closed off between the two halves. "
-                                "Try another pull direction, or let the other half form the straight walls";
+    const char* const failure =
+        "A hole through the part could not be closed off between the two halves. "
+        "Try another pull direction, or let the other half form the straight walls";
     BRepBuilderAPI_MakeFace flat(WireOf(loop), true);
     if (flat.IsDone() && BRepCheck_Analyzer(flat.Face()).IsValid()) {
         return flat.Face();

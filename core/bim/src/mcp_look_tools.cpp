@@ -124,8 +124,7 @@ std::string CatalogList(const ToolCall& call) {
 std::string ScaleBench(const ToolCall& call) {
     const auto n = static_cast<std::size_t>(std::max(100, call.args.value("element_count", 10000)));
     const auto b = BimSpatialIndex::RunScaleBenchmark(n);
-    json out = {{"n", b.elementCount}, {"buildMs", b.bvhBuildMs},
-                {"aabbMs", b.aabbQueryMs}, {"ray1000Ms", b.raycast1000Ms}, {"clashMs", b.broadphaseClashMs}};
+    json out = {{"n", b.elementCount}, {"buildMs", b.bvhBuildMs}, {"aabbMs", b.aabbQueryMs}, {"ray1000Ms", b.raycast1000Ms}, {"clashMs", b.broadphaseClashMs}};
     return MakeToolResult(call.id, out.dump(2)).dump();
 }
 

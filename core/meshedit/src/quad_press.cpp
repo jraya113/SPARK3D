@@ -16,8 +16,7 @@
 namespace spark3d::meshedit::quad_mesh {
 
 Press::Press(const Triangles& mesh, const std::vector<std::uint64_t>& edges, const Level& fields, double length)
-    : length_(length), points_(fields.corner), weight_(mesh.points.size(), 1.0), place_(fields.place), normal_(fields.normal),
-      corners_(mesh.corners), alive_(mesh.corners.size(), true), around_(mesh.points.size()), kept_(edges.begin(), edges.end()) {
+    : length_(length), points_(fields.corner), weight_(mesh.points.size(), 1.0), place_(fields.place), normal_(fields.normal), corners_(mesh.corners), alive_(mesh.corners.size(), true), around_(mesh.points.size()), kept_(edges.begin(), edges.end()) {
     for (std::size_t t = 0; t < corners_.size(); ++t) {
         for (const auto corner : corners_[t]) {
             around_[corner].push_back(static_cast<Index>(t));
@@ -153,7 +152,8 @@ void Press::Beside(Index a, Index b, std::vector<Index>& out) const {
 
 Index Press::Third(Index t, Index a, Index b) const {
     const auto& c = corners_[t];
-    return c[0] != a && c[0] != b ? c[0] : c[1] != a && c[1] != b ? c[1] : c[2];
+    return c[0] != a && c[0] != b ? c[0] : c[1] != a && c[1] != b ? c[1]
+                                                                  : c[2];
 }
 
 void Press::Neighbors(Index p, std::vector<Index>& out) const {

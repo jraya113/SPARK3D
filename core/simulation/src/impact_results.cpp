@@ -112,7 +112,7 @@ ImpactOutput Impact::Results() {
     }
     if (!impact.finished) {
         out_.warnings.push_back(in_.enough && in_.enough->load() ? "You stopped the calculation early. What happens later is missing"
-                                                                          : "The parts still moved toward each other when the calculation stopped. Set a longer time in Edit Study to go on");
+                                                                 : "The parts still moved toward each other when the calculation stopped. Set a longer time in Edit Study to go on");
     }
     return std::move(out_);
 }

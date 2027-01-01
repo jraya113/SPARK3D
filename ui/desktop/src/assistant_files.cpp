@@ -127,9 +127,9 @@ std::optional<QString> DesktopWorkspace::AssistantFiles::Show(DesktopWorkspace& 
 }
 
 QString DesktopWorkspace::AssistantFiles::FolderOf(const DesktopWorkspace& workspace) {
-    const QString near = !workspace.documentPath_.isEmpty()                             ? workspace.documentPath_
+    const QString near = !workspace.documentPath_.isEmpty()                                    ? workspace.documentPath_
                          : workspace.drawingFile_ && !workspace.drawingFile_->latest.isEmpty() ? workspace.drawingFile_->latest
-                                                                                 : QString();
+                                                                                               : QString();
     return near.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) : FolderWith(near);
 }
 

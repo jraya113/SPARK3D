@@ -79,8 +79,7 @@ void Replay::Hole(const Json& what) {
     if (Kind(shape) != "bore" || !diameter || !HasBody()) {
         throw Problem{"holes of this shape are not supported yet"};
     }
-    Refuse(shape, {{"taper", "a taper"}, {"near_chamfer", "a bevelled end"}, {"neck_chamfer", "a bevelled end"},
-                   {"far_chamfer", "a bevelled end"}});
+    Refuse(shape, {{"taper", "a taper"}, {"near_chamfer", "a bevelled end"}, {"neck_chamfer", "a bevelled end"}, {"far_chamfer", "a bevelled end"}});
 
     // Where the holes are.
     std::vector<gp_Pnt> places;

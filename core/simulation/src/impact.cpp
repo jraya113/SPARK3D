@@ -400,7 +400,8 @@ void Impact::Step() {
         own = Minus(own, Times(tie.direction, f));
         for (const auto& term : tie.terms) {
             auto& other = force_[Index(term.node)];
-            (term.axis == 0 ? other.x : term.axis == 1 ? other.y : other.z) += f * term.factor;
+            (term.axis == 0 ? other.x : term.axis == 1 ? other.y
+                                                       : other.z) += f * term.factor;
         }
     }
     ForAll(force_.size(), [this](std::size_t n) { speeds_[n] = Plus(speeds_[n], Times(force_[n], step_ / mass_[n])); });

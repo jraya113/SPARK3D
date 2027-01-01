@@ -207,7 +207,7 @@ bool RoundBuilder::IsStraight(const SharedRun& run) const {
     return true;
 }
 
-double RoundBuilder::DeviationOf(const SharedRun& run, const Handle(Geom_Curve)& curve, double first, double last) const {
+double RoundBuilder::DeviationOf(const SharedRun& run, const Handle(Geom_Curve) & curve, double first, double last) const {
     const std::size_t count = 8 * run.halves.size() + 8;
     double most = 0.0;
     for (std::size_t i = 0; i <= count; ++i) {
@@ -219,7 +219,7 @@ double RoundBuilder::DeviationOf(const SharedRun& run, const Handle(Geom_Curve)&
 
 bool RoundBuilder::MakeCurve(SharedRun& run) const {
     const auto points = PointsOf(run);
-    const auto keep = [&](const Handle(Geom_Curve)& curve, double first, double last, double limit) {
+    const auto keep = [&](const Handle(Geom_Curve) & curve, double first, double last, double limit) {
         const double deviation = DeviationOf(run, curve, first, last);
         if (!(deviation <= limit)) {
             return false;
@@ -234,7 +234,8 @@ bool RoundBuilder::MakeCurve(SharedRun& run) const {
     if (const gp_Vec along(points.front(), points.back()); !run.closed && (flat ? along.Magnitude() > mesh_.tolerance : IsStraight(run))) {
         const Handle(Geom_Line) line = new Geom_Line(points.front(), gp_Dir(along));
         constexpr double kMostBeside = 8.0; // Times the tolerance
-        if (keep(line, 0.0, along.Magnitude(), flat ? 1.0e100 : run.plain ? kMostBeside * tolerance_ : tolerance_)) {
+        if (keep(line, 0.0, along.Magnitude(), flat ? 1.0e100 : run.plain ? kMostBeside * tolerance_
+                                                                          : tolerance_)) {
             return true;
         }
     }

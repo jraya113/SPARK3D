@@ -166,7 +166,10 @@ void Lexer::String(char quote) {
             at_ += 2;
             continue;
         }
-        out += c == 'N' || c == 'L' ? '\n' : c == 'R' ? '\r' : c == 'T' ? '\t' : c == 'P' ? '\f' : Peek(1);
+        out += c == 'N' || c == 'L' ? '\n' : c == 'R' ? '\r'
+                                         : c == 'T'   ? '\t'
+                                         : c == 'P'   ? '\f'
+                                                      : Peek(1);
         ++at_;
     }
     ++at_;

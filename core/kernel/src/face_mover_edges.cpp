@@ -194,7 +194,8 @@ CurveHandle Mover::NewCurve(int index, const CurveHandle& old, double first, dou
         // The line where a round face begins stays in its place on that face.
         const bool flatA = !occ::down_cast<Geom_Plane>(a.old).IsNull();
         const bool flatB = !occ::down_cast<Geom_Plane>(b.old).IsNull();
-        const Patch& fillet = flatA != flatB ? (flatA ? b : a) : a.follows || (a.changed && !b.follows) ? a : b;
+        const Patch& fillet = flatA != flatB ? (flatA ? b : a) : a.follows || (a.changed && !b.follows) ? a
+                                                                                                        : b;
         if (fillet.moved) {
             return occ::down_cast<Geom_Curve>(old->Transformed(*fillet.moved));
         }

@@ -29,7 +29,7 @@ namespace param = document::param;
 bool Replay::IsNote(const Json& operation) const {
     if (Kind(operation) == "sheet_metal") {
         static const std::set<std::string, std::less<>> kNotes{"sldprt:sheet_metal", "sldprt:bend", "sldprt:sketched_bend",
-                                                              "sldprt:flatten_bend"};
+                                                               "sldprt:flatten_bend"};
         const Json& what = At(operation, {"value", "kind"});
         return Kind(what) == "flat_pattern" || kNotes.contains(Text(At(what, "value")));
     }
@@ -162,8 +162,8 @@ std::vector<gp_Pnt> Replay::WithoutLoosePoints(const std::vector<gp_Pnt>& places
 
 void Replay::SetPlane(FeatureNode& f, const cadir::PlaneAt& plane) {
     const std::pair<document::StandardPlane, gp_Dir> mains[] = {{document::StandardPlane::XY, gp_Dir(0, 0, 1)},
-                                                               {document::StandardPlane::XZ, gp_Dir(0, 1, 0)},
-                                                               {document::StandardPlane::YZ, gp_Dir(1, 0, 0)}};
+                                                                {document::StandardPlane::XZ, gp_Dir(0, 1, 0)},
+                                                                {document::StandardPlane::YZ, gp_Dir(1, 0, 0)}};
     for (const auto& [main, normal] : mains) {
         if (!AreParallel(normal, plane.normal)) {
             continue;

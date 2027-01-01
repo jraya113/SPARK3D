@@ -25,10 +25,13 @@ namespace {
 
 constexpr double kSlack = 5.0e-3;  // What a face may still look the wrong way after it was divided
 
-const char* const kBrokenLine = "The parting line cannot be followed around the part: it forks or stops. "
-                                "Try another pull direction, or let the other half form the straight walls";
+const char* const kBrokenLine =
+    "The parting line cannot be followed around the part: it forks or stops. "
+    "Try another pull direction, or let the other half form the straight walls";
 
-enum class Look { Up, Down, Wall };
+enum class Look { Up,
+                  Down,
+                  Wall };
 
 /// True when something of the part lies in the way of a face that moves up or down.
 bool Blocked(IntCurvesFace_ShapeIntersector& ray, const std::vector<Sample>& samples, bool upwards, double size) {

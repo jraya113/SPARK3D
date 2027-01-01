@@ -33,7 +33,8 @@ using SectionAt = std::function<bool(double, Section&)>;
 double VolumeOf(const TopoDS_Shape& shape);
 
 /// Where the faces and edges of a shape are in a later one. `now` says what each of them became.
-template <typename Now> TopologyHistory Followed(const TopoDS_Shape& before, const TopoDS_Shape& after, const Now& now) {
+template <typename Now>
+TopologyHistory Followed(const TopoDS_Shape& before, const TopoDS_Shape& after, const Now& now) {
     TopologyHistory steps;
     for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE}) {
         const ShapeMap from = SubShapes(before, type);

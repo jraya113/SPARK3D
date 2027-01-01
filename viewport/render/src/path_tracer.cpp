@@ -240,7 +240,7 @@ Vec3f Tracer::LightFrom(const Vec3f& point, const Vec3f& direction, bool through
 }
 
 bool Tracer::Continue(const Surface& surface, const Vec3f& flat, const Vec3f& point, int& bounces, Ray& ray, Vec3f& carried,
-              float& density, bool& bends, Sampler& random, Sight& sight) const {
+                      float& density, bool& bends, Sampler& random, Sight& sight) const {
     const Vec3f out = -ray.direction;
     const Vec3f start = point + flat * offset_;
     const float sharpest = surface.coat > 0.0F ? std::min(surface.coatRoughness, surface.roughness) : surface.roughness;
@@ -303,7 +303,7 @@ bool Tracer::Continue(const Surface& surface, const Vec3f& flat, const Vec3f& po
 }
 
 void Tracer::AddFarLight(const Vec3f& direction, const Vec3f& carried, float density, bool direct, bool seen, int bounces, float pictureY,
-                 Sight& sight) const {
+                         Sight& sight) const {
     if (direct && !seen && s_.scene.backdrop != Backdrop::Surroundings) {
         if (s_.scene.backdrop == Backdrop::Color) {
             sight.backdrop += carried * s_.BackdropAt(pictureY);

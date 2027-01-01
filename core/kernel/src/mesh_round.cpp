@@ -15,8 +15,7 @@
 namespace spark3d::kernel::round_regions {
 
 Finder::Finder(const ClosedMesh& mesh, std::vector<FlatRegion>& flats, std::vector<Index>& flatOf)
-    : mesh_(mesh), flats_(flats), flatOf_(flatOf), tolerance_(RoundTolerance(mesh)), facets_(flats.size()),
-      taken_(flats.size(), 0), seen_(flats.size(), 0) {
+    : mesh_(mesh), flats_(flats), flatOf_(flatOf), tolerance_(RoundTolerance(mesh)), facets_(flats.size()), taken_(flats.size(), 0), seen_(flats.size(), 0) {
     for (Index t = 0; t < mesh.corners.size(); ++t) {
         Facet& facet = facets_[flatOf[t]];
         facet.points.insert(facet.points.end(), mesh.corners[t].begin(), mesh.corners[t].end());
@@ -57,7 +56,9 @@ std::vector<RoundRegion> Finder::Run() {
     // some very large ball. So the large balls and tubes come first, and for the small ones the kind
     // that takes more facets wins.
     constexpr std::size_t kMany = 30;
-    enum class Pass { LargeBothWays, OneWay, BothWays };
+    enum class Pass { LargeBothWays,
+                      OneWay,
+                      BothWays };
     for (const Pass pass : {Pass::LargeBothWays, Pass::OneWay, Pass::BothWays}) {
         int misses = 0;
         for (const Index seed : order) {

@@ -34,14 +34,17 @@ using viewport::ScreenPoint;
 
 namespace {
 
-enum Tool { kSelect, kLine, kSpline };
+enum Tool { kSelect,
+            kLine,
+            kSpline };
 
 constexpr double kNearPoint = 9.0; // Pixels
 constexpr double kNearLine = 6.0;
 constexpr int kEdgeSteps = 200;
 
 double& Part(Vec3& v, int axis) {
-    return axis == 0 ? v.x : axis == 1 ? v.y : v.z;
+    return axis == 0 ? v.x : axis == 1 ? v.y
+                                       : v.z;
 }
 
 double Distance(const ScreenPoint& a, const ScreenPoint& b) {

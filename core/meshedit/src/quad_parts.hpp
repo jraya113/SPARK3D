@@ -16,7 +16,9 @@ namespace spark3d::meshedit::quad_mesh {
 
 using Index = std::uint32_t;
 
-enum class Place : unsigned char { Free, OnEdge, Fixed };
+enum class Place : unsigned char { Free,
+                                   OnEdge,
+                                   Fixed };
 
 /// The points of the mesh, or of a coarser version of it, and what the fields need there.
 struct Level {

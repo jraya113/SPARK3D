@@ -257,8 +257,7 @@ std::string SolarStudy(const ToolCall& call) {
     const auto shadows = SolarStudyAnalyzer::ComputeDocumentShadows(doc, sp, 0.0);
     double area = 0.0;
     for (const auto& s : shadows) area += s.areaM2;
-    json out = {{"altitudeDeg", sp.altitudeDeg}, {"azimuthDeg", sp.azimuthDeg},
-                {"isDaylight", sp.isDaylight}, {"shadedAreaM2", area}};
+    json out = {{"altitudeDeg", sp.altitudeDeg}, {"azimuthDeg", sp.azimuthDeg}, {"isDaylight", sp.isDaylight}, {"shadedAreaM2", area}};
     return MakeToolResult(call.id, out.dump(2)).dump();
 }
 
@@ -266,9 +265,7 @@ std::string RebarSummary(const ToolCall& call) {
     const Aabb3 col{{0.0, 0.0, 0.0}, {0.40, 0.40, 3.60}};
     const auto cage = StructuralDetailer::BuildColumnRebarCage("REB_COL_1", col);
     const auto conn = StructuralDetailer::BuildBoltedGussetConnection("CONN_1", {2.0, 0.0, 3.2});
-    json out = {{"rebarBars", cage.longitudinalBarCount}, {"stirrups", cage.stirrupCount},
-                {"rebarWeightKg", cage.estimatedWeightKg}, {"bolts", conn.boltCount},
-                {"shearCapKn", conn.estimatedShearCapacityKn}};
+    json out = {{"rebarBars", cage.longitudinalBarCount}, {"stirrups", cage.stirrupCount}, {"rebarWeightKg", cage.estimatedWeightKg}, {"bolts", conn.boltCount}, {"shearCapKn", conn.estimatedShearCapacityKn}};
     return MakeToolResult(call.id, out.dump(2)).dump();
 }
 

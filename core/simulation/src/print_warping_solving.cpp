@@ -161,7 +161,9 @@ void Warping::WriteSprings(std::ostream& out, const std::vector<std::size_t>& us
                 out << ++element << ", " << node << '\n';
             }
             // CalculiX rejects a stiffness without a decimal point.
-            out << "*SPRING, ELSET=G" << set << '\n' << direction << '\n' << std::showpoint << stiffness << std::noshowpoint << '\n';
+            out << "*SPRING, ELSET=G" << set << '\n'
+                << direction << '\n'
+                << std::showpoint << stiffness << std::noshowpoint << '\n';
         }
     }
 }
@@ -173,7 +175,9 @@ void Warping::WriteStiffness(std::ostream& out, const Stiffness& c) {
     int written = 0;
     for (std::size_t j = 0; j < 6; ++j) {
         for (std::size_t i = 0; i <= j; ++i) {
-            out << (written == 0 ? "" : written % 8 == 0 ? ",\n" : ", ") << c[order[i]][order[j]];
+            out << (written == 0 ? "" : written % 8 == 0 ? ",\n"
+                                                         : ", ")
+                << c[order[i]][order[j]];
             ++written;
         }
     }
@@ -194,7 +198,9 @@ void Warping::WriteThreePoints(std::ostream& out, const std::vector<int>& number
             }
         }
     }
-    out << number[a] << ", 1, 3\n" << number[b] << ", 2, 3\n" << number[c] << ", 3, 3\n";
+    out << number[a] << ", 1, 3\n"
+        << number[b] << ", 2, 3\n"
+        << number[c] << ", 3, 3\n";
 }
 
 } // namespace spark3d::simulation::warping

@@ -108,7 +108,7 @@ TopoDS_Face RoundBuilder::FlatFace(std::size_t index) {
 }
 
 std::pair<double, double> RoundBuilder::LayOut(const Piece& piece, bool forward, std::pair<double, double> start, const Layout& layout,
-                                 const Handle(Geom_Surface)& surface, std::vector<gp_Pnt2d>& outline) {
+                                               const Handle(Geom_Surface) & surface, std::vector<gp_Pnt2d>& outline) {
     constexpr int kFirstCount = 32;
     constexpr int kMostCount = 256;
     const auto from = start;
@@ -123,7 +123,7 @@ std::pair<double, double> RoundBuilder::LayOut(const Piece& piece, bool forward,
 }
 
 bool RoundBuilder::LayOutWith(int count, bool isLast, const Piece& piece, bool forward, std::pair<double, double>& start, const Layout& layout,
-                const Handle(Geom_Surface)& surface, std::vector<gp_Pnt2d>& outline) {
+                              const Handle(Geom_Surface) & surface, std::vector<gp_Pnt2d>& outline) {
     double first = 0.0;
     double last = 0.0;
     const Handle(Geom_Curve) curve = BRep_Tool::Curve(piece.edge, first, last);
@@ -247,8 +247,8 @@ std::vector<gp_Pnt2d> RoundBuilder::OutlineOf(const Layout& layout, const std::v
     return outline;
 }
 
-bool RoundBuilder::AddOuter(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface)& surface, std::vector<char>& done,
-              std::array<double, 2>& low, std::array<double, 2>& high) {
+bool RoundBuilder::AddOuter(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface) & surface, std::vector<char>& done,
+                            std::array<double, 2>& low, std::array<double, 2>& high) {
     for (std::size_t i = 0; i < layout.loops.size(); ++i) {
         const auto pieces = PiecesOf(layout.loops[i]);
         const auto outline = OutlineOf(layout, pieces);
@@ -279,8 +279,8 @@ bool RoundBuilder::AddOuter(TopoDS_Face& face, const Layout& layout, const Handl
     return false;
 }
 
-void RoundBuilder::AddHole(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface)& surface, const Loop& loop,
-             const std::array<double, 2>& low, const std::array<double, 2>& high) {
+void RoundBuilder::AddHole(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface) & surface, const Loop& loop,
+                           const std::array<double, 2>& low, const std::array<double, 2>& high) {
     const auto pieces = PiecesOf(loop);
     const auto outline = OutlineOf(layout, pieces);
     gp_XY middle;
@@ -299,7 +299,7 @@ void RoundBuilder::AddHole(TopoDS_Face& face, const Layout& layout, const Handle
     AddWire(face, pieces);
 }
 
-void RoundBuilder::AddSeamed(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface)& surface) {
+void RoundBuilder::AddSeamed(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface) & surface) {
     TopoDS_Wire wire;
     builder_.MakeWire(wire);
     const int k = layout.around;

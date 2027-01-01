@@ -34,16 +34,19 @@ namespace spark3d::kernel::mold {
 inline constexpr double kLevel = 1.0e-4;  // A face normal this close to level counts as running along the pull
 inline constexpr double kTimeLimit = 20.0; // Seconds. Far more than any ordinary part needs
 
-inline const char* const kUndercut = "The part has an undercut: it cannot come out of the mold in this direction. "
-                              "Check it with Draft Analysis";
+inline const char* const kUndercut =
+    "The part has an undercut: it cannot come out of the mold in this direction. "
+    "Check it with Draft Analysis";
 
 inline const char* const kTooLong = "The mold took too long to work out. Simplify the part or try another pull direction";
 
-inline const char* const kNoOutline = "A curved face could not be divided where it turns away from the pull direction. "
-                               "Try another pull direction";
+inline const char* const kNoOutline =
+    "A curved face could not be divided where it turns away from the pull direction. "
+    "Try another pull direction";
 
-inline const char* const kNoHalves = "The mold block could not be divided into two halves along the parting line. "
-                              "Try another pull direction, or let the other half form the straight walls";
+inline const char* const kNoHalves =
+    "The mold block could not be divided into two halves along the parting line. "
+    "Try another pull direction, or let the other half form the straight walls";
 
 /// Ends the work with a reason for the user. Caught in SplitMold, so it never leaves this file.
 struct Stop {
@@ -142,7 +145,8 @@ bool IsCutEdge(const TopoDS_Edge& edge, const std::vector<WallCut>& cuts, double
 std::vector<WallCut> WallCuts(const TopoDS_Solid& solid, const ShapeMap& faces, const std::vector<Tilt>& tilts,
                               const std::vector<TopoDS_Edge>& silhouettes, double size);
 
-enum class Half { Cavity, Core };
+enum class Half { Cavity,
+                  Core };
 
 struct PartFaces {
     ShapeMap faces;

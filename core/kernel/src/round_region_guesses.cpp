@@ -413,7 +413,8 @@ bool Finder::Refine(RoundSurface& surface, const std::vector<Index>& points, boo
     for (int round = 0; round < 25; ++round) {
         const double step = 1.0e-6;
         const std::array<double, 7> scales{size, size, slides ? size : 0.0, turns ? 1.0 : 0.0, turns ? 1.0 : 0.0,
-                                           fixRadius ? 0.0 : size, !hasSecond || fixSecond ? 0.0 : surface.kind == Kind::Cone ? 1.0 : size};
+                                           fixRadius ? 0.0 : size, !hasSecond || fixSecond ? 0.0 : surface.kind == Kind::Cone ? 1.0
+                                                                                                                              : size};
         std::array<std::array<double, 7>, 7> a{};
         std::array<double, 7> b{};
         std::array<std::optional<std::pair<RoundSurface, RoundSurface>>, 7> moved;
@@ -504,7 +505,7 @@ bool Finder::Improve(RoundSurface& surface, const std::vector<Index>& region) co
         }
     }
     return surface.radius > 2.0 * tolerance_ && (surface.kind != Kind::Torus || (surface.second > 2.0 * tolerance_ &&
-                                                                                surface.radius > surface.second * 1.0001));
+                                                                                 surface.radius > surface.second * 1.0001));
 }
 
 } // namespace spark3d::kernel::round_regions

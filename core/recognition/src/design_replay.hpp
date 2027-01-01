@@ -77,8 +77,7 @@ class Replay : public FeatureList {
 public:
     /// `sheet` says which of the possible first sheets is taken.
     Replay(const Design& design, TopoDS_Shape original, const RecognitionOptions& options, std::size_t sheet)
-        : FeatureList(options.bodyId, options.firstFeatureNumber), design_(design), original_(std::move(original)),
-          bodyId_(options.bodyId), deadline_(options.secondsAtMost, options.cancelled), sheet_(sheet) {}
+        : FeatureList(options.bodyId, options.firstFeatureNumber), design_(design), original_(std::move(original)), bodyId_(options.bodyId), deadline_(options.secondsAtMost, options.cancelled), sheet_(sheet) {}
 
     RebuiltHistory Run();
 

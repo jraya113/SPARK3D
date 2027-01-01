@@ -370,7 +370,7 @@ Result<Shape> FullRoundFillet(const Shape& solid, const FullRoundSpec& spec, Top
         // surface is found less exactly than on a plane or a cylinder
         double fit = kFit;
         for (Wall& wall : walls) {
-            for (Handle(ShapeAnalysis_Surface)& surface : wall.surfaces) {
+            for (Handle(ShapeAnalysis_Surface) & surface : wall.surfaces) {
                 fit = surface->Surface()->IsKind(STANDARD_TYPE(Geom_ElementarySurface)) ? fit : 20.0 * kFit;
                 Handle(Geom_BoundedSurface) wider = Handle(Geom_BoundedSurface)::DownCast(surface->Surface()->Copy());
                 for (int end = 0; end < 4 && !wider.IsNull(); ++end) {
@@ -411,7 +411,8 @@ Result<Shape> FullRoundFillet(const Shape& solid, const FullRoundSpec& spec, Top
         constexpr int kSteps = 16;
         std::vector<Ball> balls;
         for (int i = 0; i <= kSteps; ++i) { // From the middle outwards, each from the one before
-            const int index = i == 0 ? kSteps / 2 : i <= kSteps / 2 ? kSteps / 2 - i : i;
+            const int index = i == 0 ? kSteps / 2 : i <= kSteps / 2 ? kSteps / 2 - i
+                                                                    : i;
             if (!ballAt(from + (to - from) * index / kSteps, ball)) {
                 return Out::Failure(kNoRound);
             }

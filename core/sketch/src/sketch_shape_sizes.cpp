@@ -63,7 +63,8 @@ Step StepOf(Shape shape, std::size_t click) {
     case Shape::SlotOverall:
     case Shape::SlotCenterPoint: return click == 1 ? polar : beside;
     case Shape::SlotThreePointArc:
-        return click == 1 ? polar : click == 2 ? Step{Measure::Bulge, 1.0, kRadius} : Step{Measure::BesideArc, 2.0, kWidth};
+        return click == 1 ? polar : click == 2 ? Step{Measure::Bulge, 1.0, kRadius}
+                                               : Step{Measure::BesideArc, 2.0, kWidth};
     case Shape::SlotCenterArc:
         return click == 1   ? Step{Measure::Polar, 1.0, kRadius, kAngle}
                : click == 2 ? Step{Measure::Turn, 1.0, kAngle}

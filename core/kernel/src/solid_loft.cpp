@@ -345,7 +345,8 @@ std::string Loft::Leave(Section& section, const LoftEnd& end, bool arrives) cons
             // At an end, the point can lie a little beyond the line.
             const GeomAPI_ProjectPointOnCurve on(section.points[c], line, start, stop);
             const bool atStart = line->Value(start).XYZ().IsEqual(section.points[c], 1.0e-3);
-            const double at = on.NbPoints() > 0 ? on.LowerDistanceParameter() : atStart ? start : stop;
+            const double at = on.NbPoints() > 0 ? on.LowerDistanceParameter() : atStart ? start
+                                                                                        : stop;
             gp_Pnt place;
             gp_Vec tangent;
             curve.D1(at, place, tangent);
@@ -417,7 +418,7 @@ double Loft::PlaceOf(const Section& section, const gp_Pnt& at) const {
 }
 
 Out Loft::Close(const std::vector<std::vector<gp_XYZ>>& rows, const std::vector<double>& along,
-                        const std::vector<gp_XYZ>& starts, const std::vector<gp_XYZ>& ends) const {
+                const std::vector<gp_XYZ>& starts, const std::vector<gp_XYZ>& ends) const {
     const char* failed = "The sections could not be joined. They may cross each other";
     std::vector<double> across;
     for (int i = 0; i <= kAcross; ++i) {

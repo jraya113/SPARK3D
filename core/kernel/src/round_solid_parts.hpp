@@ -88,8 +88,7 @@ struct Layout {
 class RoundBuilder {
 public:
     RoundBuilder(const ClosedMesh& mesh, const MixedRegions& regions, const std::vector<int>& owners, const RoundAccuracy& accuracy)
-        : mesh_(mesh), regions_(regions), owners_(owners), accuracy_(accuracy), tolerance_(accuracy.tolerance), points_(mesh.points),
-          flatCount_(regions.flats.size()), bad_(regions.flats.size() + regions.rounds.size(), 0), vertices_(mesh.points.size()) {}
+        : mesh_(mesh), regions_(regions), owners_(owners), accuracy_(accuracy), tolerance_(accuracy.tolerance), points_(mesh.points), flatCount_(regions.flats.size()), bad_(regions.flats.size() + regions.rounds.size(), 0), vertices_(mesh.points.size()) {}
 
     RoundSolid Run();
 
@@ -134,7 +133,7 @@ private:
     [[nodiscard]] bool IsStraight(const SharedRun& run) const;
 
     /// How far the curve leaves the two surfaces
-    [[nodiscard]] double DeviationOf(const SharedRun& run, const Handle(Geom_Curve)& curve, double first, double last) const;
+    [[nodiscard]] double DeviationOf(const SharedRun& run, const Handle(Geom_Curve) & curve, double first, double last) const;
 
     /// The circle on which all points lie, and the angle of the last one. The first one is at 0.
     [[nodiscard]] std::optional<std::pair<Handle(Geom_Curve), double>> CircleThrough(const std::vector<gp_Pnt>& points, bool closed) const;
@@ -177,11 +176,11 @@ private:
 
     /// Lays an edge out flat on a surface. Returns where it ends.
     std::pair<double, double> LayOut(const Piece& piece, bool forward, std::pair<double, double> start, const Layout& layout,
-                                     const Handle(Geom_Surface)& surface, std::vector<gp_Pnt2d>& outline);
+                                     const Handle(Geom_Surface) & surface, std::vector<gp_Pnt2d>& outline);
 
     /// The same with a number of places along the edge. False when these are too few.
     bool LayOutWith(int count, bool isLast, const Piece& piece, bool forward, std::pair<double, double>& start, const Layout& layout,
-                    const Handle(Geom_Surface)& surface, std::vector<gp_Pnt2d>& outline);
+                    const Handle(Geom_Surface) & surface, std::vector<gp_Pnt2d>& outline);
 
     TopoDS_Face RoundFace(std::size_t index, const Layout& layout);
 
@@ -190,15 +189,15 @@ private:
     /// The outline of a loop on the flat layout, without changing anything
     [[nodiscard]] std::vector<gp_Pnt2d> OutlineOf(const Layout& layout, const std::vector<OrientedPiece>& pieces) const;
 
-    bool AddOuter(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface)& surface, std::vector<char>& done,
+    bool AddOuter(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface) & surface, std::vector<char>& done,
                   std::array<double, 2>& low, std::array<double, 2>& high);
 
-    void AddHole(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface)& surface, const Loop& loop,
+    void AddHole(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface) & surface, const Loop& loop,
                  const std::array<double, 2>& low, const std::array<double, 2>& high);
 
     /// The outer outline of a face that goes all the way around: along one end, over the seam, back
     /// along the other end, and over the seam again.
-    void AddSeamed(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface)& surface);
+    void AddSeamed(TopoDS_Face& face, const Layout& layout, const Handle(Geom_Surface) & surface);
 
     [[nodiscard]] TopoDS_Shape Assemble(const std::vector<TopoDS_Face>& faces) const;
 
