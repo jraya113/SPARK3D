@@ -38,7 +38,7 @@ std::vector<ToolDefinition> SimulationTools() {
             {"expression", Property("string", "Formula, for example dx * 0.1")},
         },
         {"target", "expression"});
-    json values = ArrayOf(number, "Values to try, in order. At most 200, because SPARK3D waits until all are done");
+    json values = ArrayOf(number, "Values to try, in order. At most 200, because Spark Designer waits until all are done");
     values["maxItems"] = 200;
     return {
         {"mesh_assign_boundary", "Assign named CAD faces to a Gmsh 2D Physical Group boundary condition",

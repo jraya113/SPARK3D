@@ -443,7 +443,7 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
         AddPrinting(page, study);
     }
     AddSetup(page, study);
-    page.Text(std::string("Made with SPARK3D") + (result.impact || result.cooling ? ". " : " and ") + (result.flow ? "OpenFOAM. " : result.impact || result.cooling ? "" : "CalculiX. ") + "A simulation is only as good as its " +
+    page.Text(std::string("Made with Spark Designer") + (result.impact || result.cooling ? ". " : " and ") + (result.flow ? "OpenFOAM. " : result.impact || result.cooling ? "" : "CalculiX. ") + "A simulation is only as good as its " +
               (result.flow ? "conditions and its mesh" : "loads, supports and material") + ". Check "
               "important parts by hand or with a test.");
     page.html += "</body></html>\n";

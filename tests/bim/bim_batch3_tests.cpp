@@ -24,7 +24,7 @@ TEST(Batch3Tests, MeshReportsMtlAsciiStlJsonlMarkdownAndFingerprint) {
     EXPECT_NE(jsonl.find("\"BEAM_1\""), std::string::npos);
 
     const std::string md = BimMeshReports::GenerateMarkdownReport(doc);
-    EXPECT_NE(md.find("# SPARK3D 3-Story Office"), std::string::npos);
+    EXPECT_NE(md.find("# Spark Designer 3-Story Office"), std::string::npos);
 
     const std::string fp1 = BimMeshReports::ComputeModelFingerprintHex(doc);
     const std::string fp2 = BimMeshReports::ComputeModelFingerprintHex(doc);

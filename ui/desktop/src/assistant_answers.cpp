@@ -45,7 +45,7 @@ ToolAnswer Repeat(const Host& host, const Step& step, const std::function<void()
         }
         std::optional<ToolAnswer> answer;
         if (!host.run([&]() { answer = step(); })) {
-            return Failed(Tr("SPARK3D has stopped the connection"));
+            return Failed(Tr("Spark Designer has stopped the connection"));
         }
         if (answer) {
             return *answer;

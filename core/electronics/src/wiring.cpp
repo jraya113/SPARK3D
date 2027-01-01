@@ -86,7 +86,7 @@ kernel::Result<std::vector<Wire>> ParseWires(std::string_view text) try {
     using Res = kernel::Result<std::vector<Wire>>;
     const json j = json::parse(text);
     if (package::WholeNumber(j.at("version")) > kWiringVersion) {
-        return Res::Failure("The wiring was saved by a newer version of SPARK3D");
+        return Res::Failure("The wiring was saved by a newer version of Spark Designer");
     }
     std::vector<Wire> out;
     for (const auto& item : j.at("wires")) {

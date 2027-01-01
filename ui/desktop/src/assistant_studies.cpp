@@ -74,7 +74,7 @@ constexpr auto kShapesSchema = R"({"type": "object", "required": ["id"], "proper
 
 ToolAnswer Failed(const QString& reason) { return {false, reason.toStdString(), {}}; }
 ToolAnswer Failed(const std::string& reason) { return {false, reason, {}}; }
-ToolAnswer Stopped() { return Failed(AssistantConnection::tr("SPARK3D has stopped the connection")); }
+ToolAnswer Stopped() { return Failed(AssistantConnection::tr("Spark Designer has stopped the connection")); }
 ToolAnswer NoStudy() { return Failed(AssistantConnection::tr("There is no study with this ID")); }
 ToolAnswer Done(const QJsonObject& answer) { return {true, QJsonDocument(answer).toJson(QJsonDocument::Compact).toStdString(), {}}; }
 QJsonObject Parse(const std::string& text) { return QJsonDocument::fromJson(QByteArray::fromStdString(text)).object(); }
@@ -439,7 +439,7 @@ std::vector<services::mcp::ExtraTool> StudyTools(Simulation& simulation, documen
              "Adds or changes a simulation study: whether a part holds (stress), stays bent (stress with yields), how often it can take a load (fatigue), whether bolted parts slip (stress with "
              "contact touching and a preload on the shank of each bolt), vibration, buckling, heat, flow, impact, cooling. The answer says what is still missing",
              kSetSchema, true, once([tab, &session](const QJsonObject& input) { return SetNow(*tab, session, input["study"].toObject()); })},
-            {"solve_study", "Solves a study, shows its results in SPARK3D, and answers in words and with the lowest and highest values. Takes from seconds to minutes", kIdSchema, true,
+            {"solve_study", "Solves a study, shows its results in Spark Designer, and answers in words and with the lowest and highest values. Takes from seconds to minutes", kIdSchema, true,
              [tab, host](const std::string& arguments) { return Solve(*tab, host, Parse(arguments)["id"].toInt()); }},
             {"refine_study",
              "Solves a stress or fatigue study again with smaller elements at the highest stress until it stays the same. Says whether the peak is real or comes from a sharp corner. Takes several "

@@ -73,7 +73,7 @@ TEST_F(SheetFileTest, RefusesWhatItCannotRead) {
     const auto error = [this]() { return LoadSheetFile(File()).error; };
     EXPECT_FALSE(LoadSheetFile(File())) << "there is no file";
     Write("{}");
-    EXPECT_NE(error().find("not a SPARK3D drawing"), std::string::npos) << error();
+    EXPECT_NE(error().find("not a Spark Designer drawing"), std::string::npos) << error();
     Write(R"({"format":"SPARK3D drawing","version":99})");
     EXPECT_NE(error().find("newer version"), std::string::npos) << error();
     Write(R"({"format":"SPARK3D drawing","version":1})");

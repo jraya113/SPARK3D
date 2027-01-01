@@ -44,7 +44,7 @@ protected:
 
     /// What the last test chose
     static void Forget() {
-        QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Desktop")).remove(QStringLiteral("kicad"));
+        QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Spark Designer"), QStringLiteral("Desktop")).remove(QStringLiteral("kicad"));
         spark3d::electronics::SetKicadLibraryFolder({});
     }
 
@@ -177,12 +177,12 @@ TEST_F(DesktopKicadTest, AFolderWithLibrariesIsListedForKicad) {
     Write(parts + QStringLiteral("/Motors.kicad_sym"));
     EXPECT_EQ(ChooseLibraries(parts), QString());
     EXPECT_NE(status.find("1 with symbols, 0 with footprints"), std::string::npos) << status;
-    EXPECT_TRUE(Symbols().contains("SPARK3D")) << Symbols().toStdString();
+    EXPECT_TRUE(Symbols().contains("Spark Designer")) << Symbols().toStdString();
 
     // KiCad's own start, or an import of older settings, can replace the list. The next start from here corrects it.
     ASSERT_TRUE(QFile::remove(folder.filePath(QStringLiteral("settings/10.0/sym-lib-table"))));
     Click(QStringLiteral("kicadButton"));
-    EXPECT_TRUE(Symbols().contains("SPARK3D"));
+    EXPECT_TRUE(Symbols().contains("Spark Designer"));
     EXPECT_FALSE(started.isEmpty());
 
     // A drive can be away for a while. KiCad starts without it, and the choice stays.
@@ -190,21 +190,21 @@ TEST_F(DesktopKicadTest, AFolderWithLibrariesIsListedForKicad) {
     started.clear();
     Click(QStringLiteral("kicadButton"));
     EXPECT_FALSE(started.isEmpty());
-    EXPECT_FALSE(Symbols().contains("SPARK3D"));
+    EXPECT_FALSE(Symbols().contains("Spark Designer"));
     EXPECT_NE(status.find("is not there now"), std::string::npos) << status;
     ASSERT_TRUE(QDir().rename(parts + QStringLiteral("2"), parts));
     Click(QStringLiteral("kicadButton"));
-    EXPECT_TRUE(Symbols().contains("SPARK3D"));
+    EXPECT_TRUE(Symbols().contains("Spark Designer"));
 
     EXPECT_EQ(ChooseLibraries({}), QString());
-    EXPECT_FALSE(Symbols().contains("SPARK3D")) << "without a folder, the line goes away";
+    EXPECT_FALSE(Symbols().contains("Spark Designer")) << "without a folder, the line goes away";
 }
 
 TEST_F(DesktopKicadTest, AFolderWithoutLibrariesIsRefused) {
     EXPECT_TRUE(ChooseLibraries(folder.filePath(QStringLiteral("missing"))).contains(QStringLiteral("does not exist")));
     ASSERT_TRUE(QDir(folder.path()).mkdir(QStringLiteral("empty")));
     EXPECT_TRUE(ChooseLibraries(folder.filePath(QStringLiteral("empty"))).contains(QStringLiteral("no libraries")));
-    EXPECT_FALSE(Symbols().contains("SPARK3D"));
+    EXPECT_FALSE(Symbols().contains("Spark Designer"));
 }
 
 TEST_F(DesktopKicadTest, AFailureIsReported) {

@@ -96,7 +96,7 @@ TEST_F(PropertiesOfManyTest, EachFileGetsAVersion) {
     Add(office, {office.root / "bolt.SPARK", office.root / "nut.SPARK", office.root / "plate.SPARK", office.root / "notes.txt"});
     const auto bolt = At(office, "bolt.SPARK"), nut = At(office, "nut.SPARK"), plate = At(office, "plate.SPARK"), notes = At(office, "notes.txt");
     EXPECT_EQ(bolt.properties.at("Vendor"), "Acme");
-    EXPECT_FALSE(bolt.properties.contains("Title")) << "only SPARK3D can calculate it";
+    EXPECT_FALSE(bolt.properties.contains("Title")) << "only Spark Designer can calculate it";
     office.files->CheckOut({plate.id});
 
     auto found = office.files->PropertiesIn({bolt.id, notes.id});

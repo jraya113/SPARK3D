@@ -33,7 +33,7 @@ std::string Warping::Solve(int slice, const std::vector<Vec3>& loads, bool free)
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out.precision(12);
-    out << "*HEADING\nSPARK3D\n*NODE, NSET=NALL\n";
+    out << "*HEADING\nSpark Designer\n*NODE, NSET=NALL\n";
     for (std::size_t n = 0; n < nodes_.size(); ++n) {
         if (from_[n] <= slice) {
             number[n] = static_cast<int>(used.size()) + 1;

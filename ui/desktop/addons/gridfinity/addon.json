@@ -3,7 +3,7 @@
     "id": "gridfinity",
     "name": "Gridfinity",
     "version": "1.0",
-    "author": "SPARK3D",
+    "author": "Spark Designer",
     "description": "Bins and baseplates for drawers on the open Gridfinity grid by Zack Freedman, with squares of 42 mm.",
     "commands": [
         {

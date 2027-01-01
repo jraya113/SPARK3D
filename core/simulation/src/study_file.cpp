@@ -464,7 +464,7 @@ kernel::Result<StudyBook> Parse(std::string_view text) {
     try {
         const json j = json::parse(text);
         if (package::WholeNumber(j.at("version")) > kVersion) {
-            return Out::Failure("The simulation was saved by a newer version of SPARK3D");
+            return Out::Failure("The simulation was saved by a newer version of Spark Designer");
         }
         StudyBook book;
         for (const auto& study : j.at("studies")) {

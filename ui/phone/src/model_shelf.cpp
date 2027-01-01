@@ -139,7 +139,7 @@ kernel::Result<ModelShelf::Entry> ModelShelf::Add(const QString& source) {
         entry.file = QStringLiteral("model");
     }
     if (!CanLoad(ToPath(entry.file))) {
-        return Out::Failure(QCoreApplication::translate("ModelShelf", "SPARK3D cannot open this kind of file: %1")
+        return Out::Failure(QCoreApplication::translate("ModelShelf", "Spark Designer cannot open this kind of file: %1")
                                 .arg(entry.file)
                                 .toStdString());
     }

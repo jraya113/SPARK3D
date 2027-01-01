@@ -116,7 +116,7 @@ BimViewerSession::BimViewerSession(IfcDocument document)
     : document_(std::move(document)) {}
 
 IfcDocument BimViewerSession::BuildDemoOfficeBuilding() {
-    IfcDocument doc("SPARK3D 3-Story Office");
+    IfcDocument doc("Spark Designer 3-Story Office");
     doc.AddLevel({"LVL_1", "Level 1 (Ground)", 0.0});
     doc.AddLevel({"LVL_2", "Level 2", 3.6});
     doc.AddLevel({"LVL_3", "Level 3 (Roof)", 7.2});
@@ -220,7 +220,7 @@ IfcDocument BimViewerSession::BuildDemoOfficeBuilding() {
 }
 
 IfcDocument BimViewerSession::BuildGableHouseTemplate() {
-    IfcDocument doc("SPARK3D Residential Gable House");
+    IfcDocument doc("Spark Designer Residential Gable House");
     doc.AddLevel({"LVL_1", "Main Floor", 0.0});
     doc.AddLevel({"LVL_2", "Roof Eave", 3.0});
     doc.AddGridLine({"A", {0, 0, 0}, {0, 8, 0}});
@@ -248,7 +248,7 @@ IfcDocument BimViewerSession::BuildGableHouseTemplate() {
 
 IfcDocument BimViewerSession::BuildTowerTemplate(int storyCount) {
     const int floors = std::max(2, std::min(storyCount, 12));
-    IfcDocument doc("SPARK3D " + std::to_string(floors) + "-Story Mixed-Use Tower");
+    IfcDocument doc("Spark Designer " + std::to_string(floors) + "-Story Mixed-Use Tower");
     const double h = 3.6;
     for (int f = 0; f <= floors; ++f) {
         doc.AddLevel({"LVL_" + std::to_string(f + 1), "Level " + std::to_string(f + 1), f * h});
@@ -581,7 +581,7 @@ Result<bool> BimViewerSession::ExportSceneObj(
         return Result<bool>::Failure("Failed to open OBJ output file: " + PathText(outputPath));
     }
     ofs << std::fixed << std::setprecision(4);
-    ofs << "# SPARK3D Stage A Export\n";
+    ofs << "# Spark Designer Stage A Export\n";
     std::size_t vOffset = 1;
     for (const auto& node : scene.nodes) {
         ofs << "o " << node.globalId << "\n";

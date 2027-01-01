@@ -1,6 +1,6 @@
 # Third-party notices
 
-SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software below, built from the original source, except where a line says otherwise. vcpkg applies the small build patches that are in its recipes at the pinned version. Each item keeps its own license. Release archives contain the license text of every bundled package in the `licenses` folder, including packages that these depend on.
+Spark Designer is licensed under GPL-3.0-only (see `LICENSE`). It uses the software below, built from the original source, except where a line says otherwise. vcpkg applies the small build patches that are in its recipes at the pinned version. Each item keeps its own license. Release archives contain the license text of every bundled package in the `licenses` folder, including packages that these depend on.
 
 ## Linked into the application
 
@@ -46,7 +46,7 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | zlib | Zlib | https://www.zlib.net |
 | whisper.cpp and ggml | MIT | https://github.com/ggml-org/whisper.cpp |
 
-Gmsh, libslvs and CGAL are the reason SPARK3D as a whole is distributed under the GPL.
+Gmsh, libslvs and CGAL are the reason Spark Designer as a whole is distributed under the GPL.
 
 ## Designs that come with the application
 
@@ -58,7 +58,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | OpenFrame-5F, a drone frame | OpenDrone | CERN-OHL-S-2.0 | https://github.com/OpenDrone-hw/OpenFrame-5F |
 | Peregrine, a drone with wings | Quality3Ds | CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/) | https://github.com/Bennyco86/peregrine-vtol |
 
-## Methods rewritten for SPARK3D
+## Methods rewritten for Spark Designer
 
 | Software | License | Source |
 | --- | --- | --- |
@@ -78,29 +78,29 @@ These are works of their own beside the program, in the folder `designs`. The fi
 
 | Software | License | Source |
 | --- | --- | --- |
-| ngspice (`ngspice`, on Linux `libngspice`), in the program `spark3d-circuit` that comes with SPARK3D | BSD-3-Clause, with parts under LGPL-2.0-or-later, MPL-2.0 and MIT | https://ngspice.sourceforge.io |
+| ngspice (`ngspice`, on Linux `libngspice`), in the program `spark3d-circuit` that comes with Spark Designer | BSD-3-Clause, with parts under LGPL-2.0-or-later, MPL-2.0 and MIT | https://ngspice.sourceforge.io |
 | simavr, in the library `spark3d-avr` that `spark3d-circuit` loads | GPL-3.0-or-later | https://github.com/buserror/simavr |
 | Renode, installed by the user | MIT | https://renode.io |
 | android-openssl: OpenSSL 3.1.8 built for Android by KDAB, only in the Android app | Apache-2.0 | https://github.com/KDAB/android_openssl |
-| rp2040js, which comes with SPARK3D. Copyright (c) 2021 Uri Shaked | MIT | https://github.com/wokwi/rp2040js |
+| rp2040js, which comes with Spark Designer. Copyright (c) 2021 Uri Shaked | MIT | https://github.com/wokwi/rp2040js |
 | Python, installed by the user, which runs programs of a Raspberry Pi | PSF-2.0 | https://www.python.org |
 | Node.js, installed by the user, which runs rp2040js | MIT, with parts under other licenses | https://nodejs.org |
 | esp32sim, in the library `spark3d-esp32` that `spark3d-circuit` loads | MIT | https://github.com/mikroverk/esp32sim |
-| Start programs of the ESP32 chips (esp-rom-elfs), unchanged, which come with SPARK3D. Copyright Espressif Systems | Apache-2.0 | https://github.com/espressif/esp-rom-elfs |
-| CalculiX CrunchiX (`ccx`), which comes with SPARK3D for Windows and Linux, built by this project. Copyright (C) 1998-2026 Guido Dhondt | GPL-2.0-only | https://github.com/Dhondtguido/CalculiX |
+| Start programs of the ESP32 chips (esp-rom-elfs), unchanged, which come with Spark Designer. Copyright Espressif Systems | Apache-2.0 | https://github.com/espressif/esp-rom-elfs |
+| CalculiX CrunchiX (`ccx`), which comes with Spark Designer for Windows and Linux, built by this project. Copyright (C) 1998-2026 Guido Dhondt | GPL-2.0-only | https://github.com/Dhondtguido/CalculiX |
 | SPOOLES, arpack-ng and LAPACK, parts of that `ccx` | Public domain (SPOOLES) and BSD-3-Clause (arpack-ng and LAPACK) | https://github.com/opencollab/arpack-ng and https://github.com/Reference-LAPACK/lapack |
 | Runtime libraries of GCC, and on Windows of MinGW-w64, parts of that `ccx` | GPL-3.0-or-later with the GCC Runtime Library Exception, LGPL-2.1-or-later (libquadmath, only on Windows), and the licenses in `licenses/calculix` | https://gcc.gnu.org and https://www.mingw-w64.org |
-| type2-runtime of the AppImage project, unchanged, which starts the AppImages of SPARK3D and Spark Vault, with libfuse, squashfuse, musl, zlib, zstd and mimalloc in it. Their licenses are in `licenses/appimage-runtime.txt` | MIT, LGPL-2.1-only (libfuse), BSD-2-Clause (squashfuse), and others | https://github.com/AppImage/type2-runtime |
+| type2-runtime of the AppImage project, unchanged, which starts the AppImages of Spark Designer and Spark Vault, with libfuse, squashfuse, musl, zlib, zstd and mimalloc in it. Their licenses are in `licenses/appimage-runtime.txt` | MIT, LGPL-2.1-only (libfuse), BSD-2-Clause (squashfuse), and others | https://github.com/AppImage/type2-runtime |
 | xcb-util with its parts cursor, image, keysyms, renderutil and wm, libxkbcommon, and the parts xinput, xkb and shape of libxcb, from Ubuntu 24.04, only in the AppImages. Their licenses are in `licenses/appimage-libraries` | MIT and similar | https://xcb.freedesktop.org and https://xkbcommon.org |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
-| LibreDWG (`libredwg`), in the program `spark3d-dwg` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/LibreDWG/libredwg |
-| cadmpeg, unchanged, which comes with SPARK3D and reads parts of SolidWorks and Inventor. The licenses of its libraries are in `licenses/cadmpeg-parts.txt` | Apache-2.0 | https://github.com/cadmpeg/cadmpeg |
+| LibreDWG (`libredwg`), in the program `spark3d-dwg` that comes with Spark Designer | GPL-3.0-or-later | https://github.com/LibreDWG/libredwg |
+| cadmpeg, unchanged, which comes with Spark Designer and reads parts of SolidWorks and Inventor. The licenses of its libraries are in `licenses/cadmpeg-parts.txt` | Apache-2.0 | https://github.com/cadmpeg/cadmpeg |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
-| KiCad 10, which comes with SPARK3D for Windows and Linux as unchanged programs of their own. Copyright (C) The KiCad Developers | GPL-3.0-or-later; the software inside it has the licenses in `licenses/kicad` | https://www.kicad.org |
+| KiCad 10, which comes with Spark Designer for Windows and Linux as unchanged programs of their own. Copyright (C) The KiCad Developers | GPL-3.0-or-later; the software inside it has the licenses in `licenses/kicad` | https://www.kicad.org |
 | KiCad's libraries of symbols, footprints and 3D models, which come with it unchanged. By the KiCad library contributors | CC-BY-SA-4.0 with an exception for designs that use them | https://www.kicad.org/libraries/license/ |
-| SparkFun KiCad Libraries, symbols, footprints and 3D models, which come with SPARK3D unchanged. By SparkFun Electronics | CC-BY-4.0 | https://github.com/sparkfun/SparkFun-KiCad-Libraries |
-| Espressif KiCad Libraries, symbols, footprints and 3D models, which come with SPARK3D. Changed: the footprints look for their 3D models in the folder of SPARK3D. By Espressif Systems | CC-BY-SA-4.0 with an exception for designs that use them | https://github.com/espressif/kicad-libraries |
-| flow5, in the program `spark3d-aerodynamics` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/techwinder/flow5 |
+| SparkFun KiCad Libraries, symbols, footprints and 3D models, which come with Spark Designer unchanged. By SparkFun Electronics | CC-BY-4.0 | https://github.com/sparkfun/SparkFun-KiCad-Libraries |
+| Espressif KiCad Libraries, symbols, footprints and 3D models, which come with Spark Designer. Changed: the footprints look for their 3D models in the folder of Spark Designer. By Espressif Systems | CC-BY-SA-4.0 with an exception for designs that use them | https://github.com/espressif/kicad-libraries |
+| flow5, in the program `spark3d-aerodynamics` that comes with Spark Designer | GPL-3.0-or-later | https://github.com/techwinder/flow5 |
 | XFoil (its C++ version is part of flow5) | GPL-2.0-or-later | https://github.com/techwinder/flow5 |
 | OpenBLAS (used by flow5) | BSD-3-Clause | https://github.com/OpenMathLib/OpenBLAS |
 
@@ -150,10 +150,10 @@ Creative Commons allows using CC-BY-SA-4.0 material under GPL-3.0.
 
 ## Corresponding source
 
-The exact versions are pinned in `vcpkg.json` (through its `builtin-baseline`), in the submodule under `external/`, and in `tools-manifest.json`. The source of a SPARK3D release is the repository at that release's tag.
+The exact versions are pinned in `vcpkg.json` (through its `builtin-baseline`), in the submodule under `external/`, and in `tools-manifest.json`. The source of a Spark Designer release is the repository at that release's tag.
 
 ## In Spark Vault
 
-The program Spark Vault has fewer functions than SPARK3D. Of the software and methods above, it contains these, together with the values of the materials. Its About window reads this list.
+The program Spark Vault has fewer functions than Spark Designer. Of the software and methods above, it contains these, together with the values of the materials. Its About window reads this list.
 
 Open CASCADE Technology; Qt 6; VTK; Gmsh; SolveSpace libslvs; QtKeychain; lib3mf; OpenXLSX; pugixml; miniz; Manifold; Clipper2; CGAL; Boost; Expat; Embree; Open Image Denoise; oneTBB; libharu; Poppler; OpenJPEG; libiconv; libtiff; OpenSSL; SQLite; ExprTk; JSON for Modern C++; zlib; OpenRocket (rocket; android-openssl; type2-runtime; xcb-util

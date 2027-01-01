@@ -30,7 +30,7 @@ using json = nlohmann::json;
 
 constexpr int kUsualPort = 8765;
 const char* const kNotOpen =
-    "SPARK3D does not answer. Ask the person to open SPARK3D and to turn the connection on: Manage tab, AI Assistant, Turn On. Then try again.";
+    "Spark Designer does not answer. Ask the person to open Spark Designer and to turn the connection on: Manage tab, AI Assistant, Turn On. Then try again.";
 
 #ifdef _WIN32
 using SocketT = SOCKET;
@@ -143,6 +143,7 @@ std::filesystem::path ConnectionFile() {
         }
     }
 #endif
+    // The program for work instructions finds this program by this folder, this file, and the tool list_documents, so none of these may change.
     return folder.value_or(std::filesystem::path()) / "SPARK3D" / "assistant.json";
 }
 

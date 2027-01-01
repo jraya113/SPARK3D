@@ -39,7 +39,7 @@ struct Error : std::runtime_error {
 
 /// SPARK3D wants the program to end.
 struct Over : std::exception {
-    [[nodiscard]] const char* what() const noexcept override { return "SPARK3D has ended the add-on"; }
+    [[nodiscard]] const char* what() const noexcept override { return "Spark Designer has ended the add-on"; }
 };
 
 /// The connection to SPARK3D. Not for several threads.

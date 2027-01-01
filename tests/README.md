@@ -47,7 +47,7 @@ SPARK3D_REFERENCE_RESULTS=exact SPARK3D_REFERENCE_FOLDER=/tmp/before tests/spark
 
 ## Files of earlier versions
 
-`old_files_tests.cpp` opens the files in `data/old_files`, which earlier versions of SPARK3D wrote, changes the part, and saves it again. Never write these files anew with today's program. When the format gets a new version, add a file that the last program before it wrote.
+`old_files_tests.cpp` opens the files in `data/old_files`, which earlier versions of Spark Designer wrote, changes the part, and saves it again. Never write these files anew with today's program. When the format gets a new version, add a file that the last program before it wrote.
 
 ## QML files
 

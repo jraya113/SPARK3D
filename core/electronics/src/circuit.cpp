@@ -155,7 +155,7 @@ kernel::Result<CircuitSetup> ParseCircuitSetup(std::string_view text) {
     try {
         const auto j = nlohmann::json::parse(text);
         if (package::WholeNumber(j.at("version")) != 1) {
-            return Res::Failure("The circuit setup was made by a newer version of SPARK3D");
+            return Res::Failure("The circuit setup was made by a newer version of Spark Designer");
         }
         CircuitSetup out;
         out.ground = j.at("ground").get<std::string>();
@@ -204,7 +204,7 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
     }
 
     Circuit out;
-    out.netlist.emplace_back("* SPARK3D device");
+    out.netlist.emplace_back("* Spark Designer device");
     int number = 0;
     for (const auto& net : nets) {
         const std::string node = net == setup.ground ? "0" : "n" + std::to_string(++number);

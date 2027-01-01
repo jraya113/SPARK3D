@@ -1,6 +1,10 @@
-# CLAUDE.md — SPARK3D Engineering & Architecture Rules
+# CLAUDE.md — Spark Designer Engineering & Architecture Rules
 
 This document defines mandatory rules for all human and AI contributors working in the SPARK3D repository. Every rule below is strictly enforced.
+
+---
+
+**The name.** The program is called **Spark Designer**. It was called SPARK3D before, and internal names (`spark3d::`, `SPARK3D_` macros, CMake targets, the repository, helper programs such as `spark3d-pdm-server`) keep that. Write the new name in every text that people see, and get the name of the running program from `help::ProgramName()`. `scripts/product_name.py` finds texts with the old name and lists the names that must never change, because files, vaults, settings, or other programs rely on them.
 
 ---
 
@@ -218,5 +222,6 @@ When refactoring existing code:
 3. **Manifest hygiene**: Any dependency change is recorded strictly in `vcpkg.json` (with `builtin-baseline`), `tools-manifest.json`, or as an unaltered Git submodule in `/external`.
 4. **Code quality & size**: Modified C++20 files are formatted and checked as section 5 says, compile with zero warnings, and did not grow frozen hotspot classes (`DesktopWorkspace`, `TabletBridge`, `ModelScene`, `DocumentSession`, `KernelAdapter`).
 5. **Tests pass**: Relevant GoogleTest suites in `/tests` (and `ctest --preset <preset>`) pass; new or refactored code has test coverage. A change to a file reader also passes `spark3d_damaged_files_tests`, best with the memory checks of the preset `linux-clang-asan` (`tests/README.md`).
-6. **Privacy check**: `python3 scripts/check_personal_info.py source` (and `python3 tests/personal_info_tests.py`) finds nothing.
-7. **Results and QML**: `spark3d_reference_tests` passes, and `scripts/check_qml.py` finds nothing when a QML file changed.
+6. **Name check**: `python3 scripts/product_name.py` finds no text with the old name.
+7. **Privacy check**: `python3 scripts/check_personal_info.py source` (and `python3 tests/personal_info_tests.py`) finds nothing.
+8. **Results and QML**: `spark3d_reference_tests` passes, and `scripts/check_qml.py` finds nothing when a QML file changed.

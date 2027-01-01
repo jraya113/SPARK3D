@@ -32,16 +32,17 @@ The program Spark Vault has a manual of its own, `manual/vault_manual.md`. Chapt
 
 - A line `{include vault-setup vault-daily}` in `vault_manual.md` takes these sections from `manual.md`.
 - `{app}` becomes the name of the program that shows the text.
-- `{either:the Spark Vault tab|the window}` shows its first part in SPARK3D and its second in Spark Vault.
+- `{instructor}` becomes the name of the program for work instructions, which stands in `core/package/include/spark3d/package/instruction_program.hpp`.
+- `{either:the Spark Vault tab|the window}` shows its first part in Spark Designer and its second in Spark Vault.
 - A link to a section that the manual of Spark Vault doesn't have becomes plain text.
 
-A program says which one it is with `help::SetProgram()`, before it opens a window. Without that it is SPARK3D.
+A program says which one it is with `help::SetProgram()`, before it opens a window. Without that it is Spark Designer.
 
 ## For each new version
 
 Every version gets an updated manual, review builds such as `v0.8.0-review.6` included. Before the release is built:
 
-1. Change the line "This manual is for SPARK3D v0.8.0-review.6." to the new tag. The release warns when it names another one.
+1. Change the line "This manual is for Spark Designer v0.8.0-review.6." to the new tag. The release warns when it names another one.
 2. Rewrite "What is new in this version" from the changes since the last version.
 3. Check the first part, the table of tabs, the shortcuts, the list of what is only in Desktop mode, the common problems and the limits.
 4. Retake the videos in `manual/videos` when their steps change. They are GIF files of 1200 x 720 pixels that play once, with an entry in `help_resources.qrc`. A link such as `[Play the video: ...](videos/name.gif)` opens one.
@@ -61,7 +62,7 @@ In Spark Vault it lists only the software that this program uses: the names in t
 
 Nothing in it is typed in by hand:
 
-- **Version:** `project(SPARK3D VERSION ...)` in the top `CMakeLists.txt`.
+- **Version:** `project(Spark Designer VERSION ...)` in the top `CMakeLists.txt`.
 - **Date:** the newest commit, read by `about_data.cmake` when the build is configured. Without a Git history it is the day of the build.
 - **Open source software:** `THIRD_PARTY_NOTICES.md`. A test fails when a dependency in `vcpkg.json` or `tools-manifest.json` is missing there.
 - **All packages:** what vcpkg built, from the `vcpkg.spdx.json` and `copyright` files that it installs. Some recipes name no license, so `about_data.cmake` holds those, and a test fails when one is missing. The Git submodules are named in `about_data.cmake`, and a build without vcpkg lists only those here.

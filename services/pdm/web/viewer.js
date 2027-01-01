@@ -76,7 +76,7 @@ function buffer(kind, data) {
 function read(file) {
     const bytes = new Uint8Array(file);
     if (new TextDecoder().decode(bytes.subarray(0, 8)) !== "S3DVIEW1") {
-        throw new Error("This view cannot be read. It may come from a newer version of SPARK3D.");
+        throw new Error("This view cannot be read. It may come from a newer version of Spark Designer.");
     }
     const length = new DataView(file).getUint32(8, true);
     const about = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + length)));
@@ -412,7 +412,7 @@ function showComments(answer) {
         return;
     }
     received = JSON.stringify(answer);
-    document.title = answer.name + " - SPARK3D";
+    document.title = answer.name + " - Spark Designer";
     $("title").textContent = answer.name;
     $("author").textContent = `Shared by ${answer.author}, ${new Date(answer.time * 1000).toLocaleDateString()}`;
     comments = answer.comments.map(comment => ({ ...comment, look: lookOf(comment.mark) }));

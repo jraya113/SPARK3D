@@ -53,7 +53,7 @@ Node Compiler::Place() {
     Node out = std::move(*found);
     for (;;) {
         if (Accept("^")) {
-            Fail(line, "References are not supported by SPARK3D");
+            Fail(line, "References are not supported by Spark Designer");
         }
         if (Accept("[")) {
             if (out.type->kind != Kind::Array) {

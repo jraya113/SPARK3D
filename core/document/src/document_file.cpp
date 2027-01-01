@@ -125,7 +125,7 @@ kernel::Result<std::string> TextOf(const json& document) {
 kernel::Result<DocumentState> DocumentFromJson(json j) {
     using Out = kernel::Result<DocumentState>;
     if (!j.is_object() || j.value("format", json()) != kFormatName) {
-        return Out::Failure("This file is not a SPARK3D document");
+        return Out::Failure("This file is not a Spark Designer document");
     }
     try {
         if (auto problem = Migrate(j, DocumentMigrations(), kDocumentFileVersion, "document"); !problem.empty()) {

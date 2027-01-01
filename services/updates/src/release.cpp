@@ -49,7 +49,7 @@ const Package* Release::Find(std::string_view name) const {
 }
 
 std::string PackageName(Kind kind, std::string_view tag) {
-    const std::string start = "SPARK3D-" + std::string(tag);
+    const std::string start = "Spark-Designer-" + std::string(tag);
     switch (kind) {
     case Kind::WindowsSetup:
         return start + "-windows-x64-setup.exe";
@@ -75,7 +75,7 @@ kernel::Result<std::vector<Release>> ReadReleases(std::string_view text) {
     using Out = kernel::Result<std::vector<Release>>;
     const json list = json::parse(text, nullptr, false);
     if (!list.is_array()) {
-        return Out::Failure("GitHub sent an answer that SPARK3D cannot read");
+        return Out::Failure("GitHub sent an answer that Spark Designer cannot read");
     }
     std::vector<Release> releases;
     for (const auto& entry : list) {

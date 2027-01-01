@@ -67,7 +67,7 @@ void Updater::Stop() {
 QNetworkReply* Updater::Send(const QUrl& url) {
     Stop();
     QNetworkRequest request(url); // Qt follows an address to another one, but never from https to http.
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("SPARK3D"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Spark Designer"));
     request.setTransferTimeout(kTimeoutMs);
     reply_ = network_.get(request);
     return reply_;
@@ -108,7 +108,7 @@ void Updater::Get(const Release& release, const std::string& package, const QStr
     job->done = std::move(done);
     const Package* found = release.Find(package);
     if (found == nullptr || release.Find(kSumsFile) == nullptr || release.Find(kSignatureFile) == nullptr) {
-        job->Fail("Version " + release.version.Text() + " has no download that SPARK3D can check. Its page on GitHub says more");
+        job->Fail("Version " + release.version.Text() + " has no download that Spark Designer can check. Its page on GitHub says more");
         return;
     }
     job->package = *found;

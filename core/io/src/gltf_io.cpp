@@ -503,7 +503,7 @@ kernel::Result<bool> IoPipeline::ExportGltf(
                                                        {"indices", indices},
                                                        {"material", materials.size() - 1}}})}});
     }
-    const json gltf = {{"asset", {{"version", "2.0"}, {"generator", "SPARK3D"}}},
+    const json gltf = {{"asset", {{"version", "2.0"}, {"generator", "Spark Designer"}}},
                        {"scene", 0},
                        {"scenes", json::array({{{"nodes", {0}}}})},
                        {"nodes", nodes},

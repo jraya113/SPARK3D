@@ -88,10 +88,10 @@ void VaultWindow::BuildRibbon() {
         page_->UseSelected([this, program](const QString& file) { OpenIn(program, file); });
     };
     const std::vector<desktop::RibbonItem> openWith{
-        {QStringLiteral("openInSpark3dButton"), tr("Open in SPARK3D"), QStringLiteral("part"), [openIn]() { openIn(Program::Spark3d); },
-         tr("Opens the selected file, with its parts, in SPARK3D")},
-        {QStringLiteral("openInInstructorButton"), tr("Open in Instructor"), QStringLiteral("presentation"), [openIn]() { openIn(Program::Instructor); },
-         tr("Opens the selected file, with its parts, in Instructor, the program for work instructions")}};
+        {QStringLiteral("openInSpark3dButton"), tr("Open in Spark Designer"), QStringLiteral("part"), [openIn]() { openIn(Program::Spark3d); },
+         tr("Opens the selected file, with its parts, in Spark Designer")},
+        {QStringLiteral("openInInstructorButton"), tr("Open in %1").arg(NameOf(Program::Instructor)), QStringLiteral("presentation"), [openIn]() { openIn(Program::Instructor); },
+         tr("Opens the selected file, with its parts, in %1, the program for work instructions").arg(NameOf(Program::Instructor))}};
     auto ribbon = desktop::MakePdmRibbon(this, [this](PdmCommand command) {
         errorTime_->stop();
         error_->hide();
@@ -146,7 +146,7 @@ void VaultWindow::Open(const QString& file) {
     if (programs.empty()) {
         // Never starts a file that someone else put into the vault. It could be a program.
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(file).absolutePath()));
-        statusBar()->showMessage(tr("Neither SPARK3D nor Instructor opens %1. This is its folder.").arg(QFileInfo(file).fileName()));
+        statusBar()->showMessage(tr("Neither Spark Designer nor %1 opens %2. This is its folder.").arg(NameOf(Program::Instructor), QFileInfo(file).fileName()));
         return;
     }
     // A model opens in the only program that is there. If none is, the question is about the first.

@@ -28,7 +28,7 @@ void ReportSize() {
     if (width <= 0 || height <= 0) {
         return; // Not laid out yet. Android will report it.
     }
-    qInfo("SPARK3D has a place of %d x %d pixels", width, height);
+    qInfo("Spark Designer has a place of %d x %d pixels", width, height);
     QJniObject::callStaticMethod<void>("org/qtproject/qt/android/QtDisplayManager", "handleLayoutSizeChanged", "(II)V", width,
                                        height);
 }

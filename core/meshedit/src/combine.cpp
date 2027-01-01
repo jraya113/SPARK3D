@@ -70,7 +70,7 @@ Triangles Clip(const Triangles& mesh, const Plane3& plane) {
 
 #ifndef SPARK3D_HAS_MANIFOLD
 Out NotHere() {
-    return Out::Failure("This version of SPARK3D cannot do this. Use the desktop version");
+    return Out::Failure("This version of Spark Designer cannot do this. Use the desktop version");
 }
 #endif
 

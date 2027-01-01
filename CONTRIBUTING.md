@@ -1,4 +1,4 @@
-# Working on SPARK3D
+# Working on Spark Designer
 
 This page says how to start. [CLAUDE.md](CLAUDE.md) has the rules, for people and for AI programs alike, and the place of every part of the program.
 
@@ -13,7 +13,7 @@ cmake --preset linux-gcc-release
 cmake --build --preset linux-gcc-release
 ```
 
-On Windows the preset is `windows-msvc-release`. `scripts/setup_tools.sh` (Linux) and `scripts/setup_tools.ps1` (Windows) download the programs that SPARK3D starts, such as CalculiX and OpenFOAM. Without them the program builds too, and the tests that need them are skipped.
+On Windows the preset is `windows-msvc-release`. `scripts/setup_tools.sh` (Linux) and `scripts/setup_tools.ps1` (Windows) download the programs that Spark Designer starts, such as CalculiX and OpenFOAM. Without them the program builds too, and the tests that need them are skipped.
 
 ## Test
 
@@ -46,4 +46,4 @@ Builds and tests run on your own computer. Don't start the workflows on GitHub.
 
 ## License
 
-SPARK3D is under the [GNU General Public License, version 3](LICENSE), and what you hand in is too. `addon-kit` is under the MIT license.
+Spark Designer is under the [GNU General Public License, version 3](LICENSE), and what you hand in is too. `addon-kit` is under the MIT license.

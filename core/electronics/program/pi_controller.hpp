@@ -117,7 +117,7 @@ private:
 #else
         const OutsideProgram::Arguments arguments{"-B", "-X", "utf8", script_.string(), std::to_string(program_->Port()), source_.string(), settings_.string()};
 #endif
-        program_->Start(python_, arguments, source_.parent_path(), "Python did not start the program of " + Reference() + ". SPARK3D needs Python 3.9 or later");
+        program_->Start(python_, arguments, source_.parent_path(), "Python did not start the program of " + Reference() + ". Spark Designer needs Python 3.9 or later");
     }
 
     void Exchange(double to, const std::vector<double>& values) {

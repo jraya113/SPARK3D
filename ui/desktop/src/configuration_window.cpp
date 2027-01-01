@@ -561,7 +561,7 @@ void DesktopWorkspace::OnShowConfigurations() {
         emit StatusMessage(tr("Exported %1 configurations to %2.").arg(count).arg(folder));
     };
     for (const auto& [text, ending] : {std::pair{tr("STEP Files..."), "step"}, std::pair{tr("STL Files..."), "stl"},
-                                       std::pair{tr("3MF Files..."), "3mf"}, std::pair{tr("SPARK3D Documents..."), "spark3d"}}) {
+                                       std::pair{tr("3MF Files..."), "3mf"}, std::pair{tr("Spark Designer Documents..."), "spark3d"}}) {
         auto* action = exportMenu->addAction(text, &dialog, [&, kind = QString::fromLatin1(ending)]() { exportTo(kind); });
         action->setObjectName(QStringLiteral("export_") + QString::fromLatin1(ending));
     }

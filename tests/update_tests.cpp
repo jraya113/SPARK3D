@@ -17,7 +17,7 @@ using namespace spark3d::services::updates;
 using spark3d::tests::FakeGitHub;
 using spark3d::kernel::Result;
 
-const std::string kSetup = "SPARK3D-v0.9.0-windows-x64-setup.exe";
+const std::string kSetup = "Spark-Designer-v0.9.0-windows-x64-setup.exe";
 
 class UpdaterTest : public ::testing::Test {
 protected:
@@ -108,7 +108,7 @@ TEST_F(UpdaterTest, NothingAboutThePersonIsSent) {
     github.Publish("v0.9.0", {});
     ASSERT_TRUE(Look("0.8.0"));
     ASSERT_EQ(github.asked.size(), 1u);
-    EXPECT_EQ(github.asked[0].header(QNetworkRequest::UserAgentHeader).toString(), QStringLiteral("SPARK3D"));
+    EXPECT_EQ(github.asked[0].header(QNetworkRequest::UserAgentHeader).toString(), QStringLiteral("Spark Designer"));
     EXPECT_FALSE(github.asked[0].url().toString().contains(QStringLiteral("0.8.0")));
 }
 
@@ -157,7 +157,7 @@ TEST_F(UpdaterTest, TheSignatureOfAnotherKeyIsRefused) {
     const std::string sums = std::string(64, '0') + "  " + kSetup + "\n";
     EXPECT_FALSE(GetAfter([&]() {
         github.Put("v0.9.0", "SHA256SUMS", sums);
-        github.Put("v0.9.0", "SHA256SUMS.minisig", other.Sign(sums, "SPARK3D v0.9.0"));
+        github.Put("v0.9.0", "SHA256SUMS.minisig", other.Sign(sums, "Spark Designer v0.9.0"));
     }));
     ExpectNothing();
 }
@@ -166,7 +166,7 @@ TEST_F(UpdaterTest, TheSignatureOfAnOldVersionIsRefused) {
     const std::string sums = std::string(64, '0') + "  " + kSetup + "\n";
     const auto done = GetAfter([&]() {
         github.Put("v0.9.0", "SHA256SUMS", sums);
-        github.Put("v0.9.0", "SHA256SUMS.minisig", github.Sign(sums, "SPARK3D v0.7.0"));
+        github.Put("v0.9.0", "SHA256SUMS.minisig", github.Sign(sums, "Spark Designer v0.7.0"));
     });
     ASSERT_FALSE(done);
     EXPECT_NE(done.error.find("another version"), std::string::npos) << done.error;
@@ -189,7 +189,7 @@ TEST_F(UpdaterTest, WithoutAKeyNothingPasses) {
 }
 
 TEST_F(UpdaterTest, DamagedSignaturesDontCrash) {
-    const std::string whole = github.Sign("content", "SPARK3D v1.0.0");
+    const std::string whole = github.Sign("content", "Spark Designer v1.0.0");
     ASSERT_TRUE(CheckSignature("content", whole, github.PublicKey()));
     for (std::size_t i = 0; i < whole.size(); ++i) {
         EXPECT_FALSE(CheckSignature("content", whole.substr(0, i), github.PublicKey()) && i + 1 < whole.size()) << i;
@@ -202,11 +202,12 @@ TEST_F(UpdaterTest, DamagedSignaturesDontCrash) {
 /// Made by scripts/sign_release.py with a key that was thrown away, so that the two stay together.
 TEST(SignatureTest, TheScriptWritesWhatTheProgramReads) {
     const std::string key = "RWRKcWzCWCycQ63PAnn4v+8LdJba5s+fxxuil+eWWD8uErP9FL/nSvqX";
-    const std::string sums = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  SPARK3D-v0.9.0-linux-x64.deb\n";
-    const std::string signature = "untrusted comment: signature of a release of SPARK3D\n"
-                                  "RURKcWzCWCycQ5z1Av9i/nwMwULnsTumLZCNW1GomdpdPlgC3jBrBclP5GACwjgrlVwXdsa0MKKfpQHI8lREISo9tg31000VwQY=\n"
-                                  "trusted comment: SPARK3D v0.9.0\n"
-                                  "YmQaa2qISOYfwP7UltE4mPZVo/Mlc2rRv7noHicHF9D41hAbiC5SmJTW3qJ779vclj1O92cuxL0QeN5ypUxsDA==\n";
+    const std::string sums = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  Spark-Designer-v0.9.0-linux-x64.deb\n";
+    const std::string signature =
+        "untrusted comment: signature of a release of Spark Designer\n"
+        "RURKcWzCWCycQ5z1Av9i/nwMwULnsTumLZCNW1GomdpdPlgC3jBrBclP5GACwjgrlVwXdsa0MKKfpQHI8lREISo9tg31000VwQY=\n"
+        "trusted comment: Spark Designer v0.9.0\n"
+        "YmQaa2qISOYfwP7UltE4mPZVo/Mlc2rRv7noHicHF9D41hAbiC5SmJTW3qJ779vclj1O92cuxL0QeN5ypUxsDA==\n";
     const auto checked = CheckSums(sums, signature, key, "v0.9.0");
     ASSERT_TRUE(checked) << checked.error;
     EXPECT_EQ(checked.value.size(), 1u);

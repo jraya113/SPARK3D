@@ -74,7 +74,7 @@ kernel::Result<Device> ParseDevice(std::string_view text) try {
     using Res = kernel::Result<Device>;
     const json j = json::parse(text);
     if (package::WholeNumber(j.at("version")) > kDeviceVersion) {
-        return Res::Failure("The electronic device was saved by a newer version of SPARK3D");
+        return Res::Failure("The electronic device was saved by a newer version of Spark Designer");
     }
     Device out;
     out.name = j.at("name").get<std::string>();

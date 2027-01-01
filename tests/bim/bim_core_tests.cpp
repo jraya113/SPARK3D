@@ -11,7 +11,7 @@ using namespace spark3d::bim;
 namespace {
 
 IfcDocument BuildSampleOfficeBuilding() {
-    IfcDocument doc("SPARK3D Sample Office");
+    IfcDocument doc("Spark Designer Sample Office");
     doc.AddLevel({"LVL_1", "Level 1", 0.0});
     doc.AddLevel({"LVL_2", "Level 2", 3.5});
     doc.AddGridLine({"A", {0, 0, 0}, {0, 12, 0}});
@@ -50,7 +50,7 @@ TEST(BimCoreTest, Ifc4StepRoundTripPreservesLevelsElementsAndBounds) {
 
     const auto parsed = IfcDocument::ParseIfc4(serialized.value);
     ASSERT_TRUE(parsed.ok);
-    EXPECT_EQ(parsed.value.ProjectName(), "SPARK3D Sample Office");
+    EXPECT_EQ(parsed.value.ProjectName(), "Spark Designer Sample Office");
     ASSERT_EQ(parsed.value.Levels().size(), 2u);
     EXPECT_DOUBLE_EQ(parsed.value.Levels()[1].elevationMeters, 3.5);
     ASSERT_EQ(parsed.value.Elements().size(), 6u);

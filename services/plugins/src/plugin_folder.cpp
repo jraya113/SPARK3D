@@ -215,8 +215,8 @@ Done PluginFolder::Add(const Plugin& plugin) const {
         if (isFree) {
             fs::rename(old, place, ignored); // Back to the one that was there
         }
-        return Done::Failure(isWritten ? "The add-on that is there already is in use. Close SPARK3D and try again"
-                                       : "The add-on could not be copied into the folder of SPARK3D");
+        return Done::Failure(isWritten ? "The add-on that is there already is in use. Close Spark Designer and try again"
+                                       : "The add-on could not be copied into the folder of Spark Designer");
     }
     fs::remove_all(old, ignored);
     return Done::Success(true);
@@ -225,7 +225,7 @@ Done PluginFolder::Add(const Plugin& plugin) const {
 Done PluginFolder::Remove(const std::string& id) const {
     const fs::path old = folder_ / ("." + id + ".old");
     if (!IsId(id) || !TakeAway(folder_ / id, old)) {
-        return Done::Failure("The add-on could not be removed. Close SPARK3D and try again");
+        return Done::Failure("The add-on could not be removed. Close Spark Designer and try again");
     }
     std::error_code ignored;
     fs::remove_all(old, ignored); // What stays is hidden, and goes the next time.

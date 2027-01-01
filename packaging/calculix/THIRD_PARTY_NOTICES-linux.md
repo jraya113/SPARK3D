@@ -1,8 +1,8 @@
 # What is in ccx
 
 `ccx` is CalculiX CrunchiX 2.24, a solver for stress, heat, vibration and buckling, built for Linux by
-the SPARK3D project. It is under the GNU General Public License, version 2, without any warranty.
-SPARK3D starts it as a program of its own.
+the Spark Designer project. It is under the GNU General Public License, version 2, without any warranty.
+Spark Designer starts it as a program of its own.
 
 It is one file. Only the C library comes from the system. These parts are inside:
 
@@ -12,11 +12,11 @@ It is one file. Only the C library comes from the system. These parts are inside
 | arpack-ng 3.9.1, unchanged | 1996-2008 Rice University, 2001-2011 Scilab Enterprises and others | BSD-3-Clause | `ARPACK-NG.txt` |
 | Reference LAPACK and BLAS 3.12.1, unchanged | 1992-2023 The University of Tennessee and others | BSD-3-Clause | `LAPACK-3.12.1.txt` |
 | SPOOLES 2.2, with `i2ohash.c` in place of its file `I2Ohash/src/util.c` | None | Public domain | `SPOOLES.html` |
-| `i2ohash.c` | The SPARK3D contributors | GPL-2.0-or-later | `GPL-2.0.txt` |
+| `i2ohash.c` | The Spark Designer contributors | GPL-2.0-or-later | `GPL-2.0.txt` |
 | Runtime libraries of GCC 13.3 (libgcc, libgfortran, libgomp) | Free Software Foundation, Inc. | GPL-3.0-or-later with the GCC Runtime Library Exception | `GCC-RUNTIME.txt`, `GPL-3.0.txt` |
 
 ## Source code
 
-Every release of SPARK3D that has this program also has its source code, in the file
-`SPARK3D-<version>-calculix-source.tar`. `scripts/build_calculix.py --system linux` in the source code
-of SPARK3D builds the program from it.
+Every release of Spark Designer that has this program also has its source code, in the file
+`Spark-Designer-<version>-calculix-source.tar`. `scripts/build_calculix.py --system linux` in the source code
+of Spark Designer builds the program from it.

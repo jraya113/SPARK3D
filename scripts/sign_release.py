@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Signs the packages of a release, so that SPARK3D can check what it downloads as an update.
+"""Signs the packages of a release, so that Spark Designer can check what it downloads as an update.
 
     python scripts/sign_release.py FOLDER --tag v1.2.3 --key E:/spark3d-release.key
     python scripts/sign_release.py --new-key E:/spark3d-release.key
@@ -10,7 +10,7 @@ with them. Everyone can check them with minisign too, or with `sha256sum -c SHA2
 The second one makes the key, once. It asks for a password, writes the private key to that file, and
 the public one into services/updates/release_key.pub, which gets into the program. Keep the private
 key on a USB stick or in a password manager, never in this repository. Without it, installed copies
-of SPARK3D accept no further updates.
+of Spark Designer accept no further updates.
 
 Needs the program openssl, 3.0 or newer. On Windows, it comes with Git in C:/Program Files/Git/usr/bin.
 """
@@ -62,7 +62,7 @@ def sign(message, key, password, program="openssl"):
 def minisign(content, comment, key, password, program="openssl"):
     """A signature in the format of minisign, of the hash of the content and of the comment."""
     signature = sign(hashlib.blake2b(content).digest(), key, password, program)
-    return ("untrusted comment: signature of a release of SPARK3D\n"
+    return ("untrusted comment: signature of a release of Spark Designer\n"
             + base64_line(b"ED" + key_id(public_key(key, password, program)) + signature)
             + f"trusted comment: {comment}\n"
             + base64_line(sign(signature + comment.encode(), key, password, program)))
@@ -84,7 +84,7 @@ def make_key(key, password, public_file=PUBLIC_KEY, program="openssl"):
     openssl(["genpkey", "-algorithm", "ED25519", "-aes-256-cbc", "-pass", "stdin", "-out", str(key)], password, program)
     key.chmod(0o600)
     public = public_key(key, password, program)
-    public_file.write_text("untrusted comment: The key of the releases of SPARK3D\n"
+    public_file.write_text("untrusted comment: The key of the releases of Spark Designer\n"
                            + base64_line(b"Ed" + key_id(public) + public), encoding="utf-8", newline="\n")
 
 
@@ -96,7 +96,7 @@ def sign_folder(folder, tag, key, password, program="openssl"):
     if not files or others:
         raise SystemExit(f"These files are not of {tag}: {', '.join(others)}" if others else f"{folder} is empty")
     sums = "".join(f"{sum_of(f)}  {f.name}\n" for f in files).encode()
-    signature = minisign(sums, f"SPARK3D {tag}", key, password, program)
+    signature = minisign(sums, f"Spark Designer {tag}", key, password, program)
     (folder / SUMS).write_bytes(sums)
     (folder / SIGNATURE).write_bytes(signature.encode())
     return [f.name for f in files]

@@ -76,7 +76,7 @@ kernel::Result<nlohmann::json> PrepareRenode(const Controller& c, const fs::path
     }
     const std::string platform(std::istreambuf_iterator<char>(in), {});
     if (platform.empty()) {
-        return Res::Failure("Renode has no description of the chip of " + c.reference + ". SPARK3D needs Renode 1.17");
+        return Res::Failure("Renode has no description of the chip of " + c.reference + ". Spark Designer needs Renode 1.17");
     }
     std::string place = process::PathToUtf8(folder);
     std::ranges::replace(place, '\\', '/');
@@ -108,7 +108,7 @@ kernel::Result<nlohmann::json> PreparePico(const Controller& c, const fs::path& 
     const fs::path script = parts / "pico_chip.mjs";
     const fs::path library = parts / "rp2040js";
     if (!fs::is_regular_file(script, ec) || !fs::is_directory(library, ec)) {
-        return Res::Failure("The part that simulates the chip of a Raspberry Pi Pico is missing. Install SPARK3D again");
+        return Res::Failure("The part that simulates the chip of a Raspberry Pi Pico is missing. Install Spark Designer again");
     }
     fs::create_directory(folder, ec);
     const fs::path file = folder / "program.bin";
@@ -135,7 +135,7 @@ kernel::Result<nlohmann::json> PrepareEsp32(const Controller& c, const Esp32Chip
 #endif
     const fs::path rom = parts / chip.rom;
     if (!fs::is_regular_file(library, ec) || !fs::is_regular_file(rom, ec)) {
-        return Res::Failure("The part that runs programs of the ESP32 is missing. Install SPARK3D again");
+        return Res::Failure("The part that runs programs of the ESP32 is missing. Install Spark Designer again");
     }
     fs::create_directory(folder, ec);
     const fs::path file = folder / "flash.bin";
@@ -152,7 +152,7 @@ kernel::Result<nlohmann::json> PreparePi(const Controller& c, const Circuit& cir
     std::error_code ec;
     const fs::path script = parts / "pi_board.py";
     if (!fs::is_regular_file(script, ec)) {
-        return Res::Failure("The part that runs programs of a Raspberry Pi is missing. Install SPARK3D again");
+        return Res::Failure("The part that runs programs of a Raspberry Pi is missing. Install Spark Designer again");
     }
     nlohmann::json wires = nlohmann::json::array(); // The pins E of displays that are connected with wires
     for (const auto& display : circuit.displays) {
@@ -474,7 +474,7 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
     std::error_code ec;
     const fs::path executable = fs::absolute(program, ec);
     if (ec || !fs::is_regular_file(executable, ec)) {
-        return Res::Failure("The program that simulates circuits is missing. Install SPARK3D again");
+        return Res::Failure("The program that simulates circuits is missing. Install Spark Designer again");
     }
     const TemporaryFolder folder("spark3d_circuit_");
     if (folder.Path().empty()) {
@@ -506,8 +506,9 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
             if (SimulatorOf(controller.chip) == ChipSimulator::Node) {
                 const auto node = FindNode(places.node);
                 if (node.empty()) {
-                    return Res::Failure(controller.reference + " needs Node.js, a free program with which SPARK3D simulates the chip of a Raspberry Pi Pico. "
-                                                               "Install it from nodejs.org");
+                    return Res::Failure(controller.reference +
+                                        " needs Node.js, a free program with which Spark Designer simulates the chip of a Raspberry Pi Pico. "
+                                        "Install it from nodejs.org");
                 }
                 const auto files = PreparePico(controller, node, executable.parent_path() / "pico", own);
                 if (!files) {

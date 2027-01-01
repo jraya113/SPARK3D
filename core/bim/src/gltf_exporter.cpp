@@ -131,7 +131,7 @@ Result<std::string> GltfExporter::ExportSceneGltfJson(const RenderScene& scene) 
 
     const std::string dataUri = "data:application/octet-stream;base64," + Base64Encode(bin);
     json root = {
-        {"asset", {{"version", "2.0"}, {"generator", "SPARK3D"}}},
+        {"asset", {{"version", "2.0"}, {"generator", "Spark Designer"}}},
         {"scene", 0},
         {"scenes", json::array({{{"nodes", sceneNodes}}})},
         {"nodes", nodes},
@@ -139,8 +139,7 @@ Result<std::string> GltfExporter::ExportSceneGltfJson(const RenderScene& scene) 
         {"materials", materials},
         {"accessors", accessors},
         {"bufferViews", bufferViews},
-        {"buffers", json::array({{{"byteLength", bin.size()}, {"uri", dataUri}}})}
-    };
+        {"buffers", json::array({{{"byteLength", bin.size()}, {"uri", dataUri}}})}};
     return Result<std::string>::Success(root.dump(2));
 }
 

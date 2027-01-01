@@ -98,7 +98,7 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
             continue;
         }
         if (kind < 0 || kind > static_cast<int>(ConstraintKind::Symmetry)) {
-            constraints_.push_back({f.id, false, "This version of SPARK3D does not know this type of constraint", std::nullopt});
+            constraints_.push_back({f.id, false, "This version of Spark Designer does not know this type of constraint", std::nullopt});
             continue;
         }
         if (assembly::IsSet(known)) {

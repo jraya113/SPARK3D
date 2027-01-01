@@ -1,4 +1,4 @@
-"""The packages of SPARK3D and Spark Vault for Linux. scripts/make_installer.py uses this file.
+"""The packages of Spark Designer and Spark Vault for Linux. scripts/make_installer.py uses this file.
 
     .deb            Debian, Ubuntu, Linux Mint. Needs the package dpkg-dev
     .rpm            Fedora, openSUSE, Red Hat and its relatives. Needs the package rpm
@@ -95,6 +95,15 @@ def size_of(root):
     return sum(f.stat().st_size for f in root.rglob("*") if f.is_file() and not f.is_symlink())
 
 
+def link_old_places(app, root):
+    """Services that start the server of a vault and the settings of AI programs name the old folder. It stays a folder
+    with links in it, because packages cannot put a link where a folder was."""
+    old = root / "opt" / app.replaces / "bin"
+    old.mkdir(parents=True)
+    for program in sorted((root / "opt" / app.package / "bin").glob(f"{app.replaces}-*")):
+        (old / program.name).symlink_to(f"../../{app.package}/bin/{program.name}")
+
+
 def lay_out(app, folder, root):
     """Puts the app, its menu entry, its file types and its icon where every Linux looks for them."""
     shutil.copytree(folder, root / "opt" / app.package, symlinks=True)
@@ -111,6 +120,9 @@ def lay_out(app, folder, root):
         f"The licenses of the libraries inside are in /opt/{app.package}/licenses.\n")
     (root / "usr/bin").mkdir()
     (root / "usr/bin" / app.package).symlink_to(f"/opt/{app.package}/bin/{app.program}")
+    if app.replaces:  # Other programs may still start it by its old name.
+        (root / "usr/bin" / app.replaces).symlink_to(app.package)
+        link_old_places(app, root)
     for path in [root, *root.rglob("*")]:
         if not path.is_symlink():
             path.chmod(0o755 if path.is_dir() or path.stat().st_mode & 0o100 else 0o644)
@@ -156,7 +168,8 @@ def make_deb(app, root, output, version):
         f"Package: {app.package}\n"
         f"Version: {tilde_version(version)}\n"
         "Architecture: amd64\n"
-        "Maintainer: SPARK3D contributors\n"
+        "Maintainer: Spark Designer contributors\n"
+        + (f"Conflicts: {app.replaces}\nReplaces: {app.replaces}\nProvides: {app.replaces}\n" if app.replaces else "") +
         f"Installed-Size: {size // 1024}\n"
         f"Depends: {needs}\n"
         f"Section: {app.section}\n"
@@ -194,6 +207,7 @@ def rpm_spec(app, version, needs, files):
         "License: GPL-3.0-only",
         f"URL: {HOMEPAGE}",
         "AutoReqProv: no",  # It would offer the libraries inside the package to other programs.
+        *([f"Obsoletes: {app.replaces}", f"Provides: {app.replaces} = {tilde_version(version)}"] if app.replaces else []),
         *(f"Requires: {need}" for need in needs),
         "%description",
         *(line.strip() for line in app.description.splitlines()),
@@ -206,6 +220,8 @@ def rpm_spec(app, version, needs, files):
 
 def make_rpm(app, root, output, version):
     files = [f"/opt/{app.package}"]  # With everything in it
+    if app.replaces:
+        files.append(f"/opt/{app.replaces}")
     files += sorted(f"/{p.relative_to(root)}" for p in (root / "usr").rglob("*") if p.is_symlink() or p.is_file())
     needs = rpm_needs(system_libraries(root / "opt" / app.package)) + extra_packages(root)
     with tempfile.TemporaryDirectory() as work:
@@ -239,10 +255,11 @@ def make_arch(app, root, output, version):
         f"pkgdesc = {app.summary}",
         f"url = {HOMEPAGE}",
         f"builddate = {date}",
-        "packager = SPARK3D contributors",
+        "packager = Spark Designer contributors",
         f"size = {size}",
         "arch = x86_64",
         "license = GPL-3.0-only",
+        *(f"{word} = {app.replaces}" for word in ("conflict", "provides", "replaces") if app.replaces),
         *(f"depend = {need}" for need in needs)]) + "\n")
     names = [".PKGINFO", *sorted(p.name for p in root.iterdir() if not p.name.startswith("."))]
     owner = ["--uid", "0", "--gid", "0", "--uname", "root", "--gname", "root"]

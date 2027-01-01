@@ -182,7 +182,7 @@ kernel::Result<bool> IoPipeline::ExportPly(
     if (auto opened = OpenForWriting(path, file); !opened) {
         return opened;
     }
-    file << "ply\nformat binary_little_endian 1.0\ncomment Exported by SPARK3D, in millimeters\n"
+    file << "ply\nformat binary_little_endian 1.0\ncomment Exported by Spark Designer, in millimeters\n"
          << "element vertex " << mesh.positions.size() << '\n'
          << "property float x\nproperty float y\nproperty float z\n"
          << "element face " << mesh.triangles.size() << '\n'

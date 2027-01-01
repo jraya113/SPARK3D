@@ -91,7 +91,7 @@ struct DriveVault::Entry {
     static Entry Read(const std::string& text) {
         const json read = json::parse(text, nullptr, false);
         if (Get<int>(read, "format") > kFormat) {
-            throw VaultError("A newer version of SPARK3D changed this vault. Update SPARK3D on this device.");
+            throw VaultError("A newer version of Spark Designer changed this vault. Update Spark Designer on this device.");
         }
         Entry entry{Get<int>(read, "format"),          Get<std::int64_t>(read, "number"), Get<std::string>(read, "next"),     Get<std::string>(read, "nonce"),
                     Get<std::int64_t>(read, "time"),   Get<std::string>(read, "user"),     Get<std::string>(read, "computer"),
@@ -240,7 +240,7 @@ json DriveVault::Apply(const Entry& entry) {
         entry.command == "replace-contents" ? vault.ReplaceRemote(hash, content) : vault.AddRemote(hash, content);
     }
     if (!IsChange(entry.command)) {
-        throw VaultError("A newer version of SPARK3D changed this vault. Update SPARK3D on this device.");
+        throw VaultError("A newer version of Spark Designer changed this vault. Update Spark Designer on this device.");
     }
     // Whoever may open the Google Drive may do everything.
     auto answer = RunCommand(vault, {entry.user, Role::Administrator}, entry.command, entry.request);
@@ -300,7 +300,7 @@ void DriveVault::FollowWhatIsThere() {
             Vault::Attempt attempt(vault);
             static_cast<void>(Apply(entry));
             if (vault.LastChange() != entry.last) {
-                throw VaultError("This version of SPARK3D reads the vault differently than the one that wrote it. Use the same version on all devices.");
+                throw VaultError("This version of Spark Designer reads the vault differently than the one that wrote it. Use the same version on all devices.");
             }
             attempt.Commit();
         } catch (const std::exception&) {

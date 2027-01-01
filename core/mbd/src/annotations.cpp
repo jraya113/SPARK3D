@@ -226,7 +226,7 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
     try {
         const json j = json::parse(text);
         if (package::WholeNumber(j.at("version")) > kVersion) {
-            return Out::Failure("The annotations were made by a newer version of SPARK3D");
+            return Out::Failure("The annotations were made by a newer version of Spark Designer");
         }
         set.nextId = package::WholeNumber(j.at("nextId"));
         set.textHeight = Number(j.at("textHeight"));

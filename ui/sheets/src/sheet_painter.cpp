@@ -174,7 +174,7 @@ kernel::Result<bool> WriteSheetsPdf(const std::vector<SheetGraphics>& sheets, co
     {
         QPdfWriter pdf(&target);
         pdf.setTitle(title);
-        pdf.setCreator(QStringLiteral("SPARK3D"));
+        pdf.setCreator(QStringLiteral("Spark Designer"));
         pdf.setResolution(kDotsPerInch);
         const auto useSize = [&pdf](const SheetGraphics& sheet) {
             pdf.setPageLayout(QPageLayout(QPageSize(QSizeF(sheet.width, sheet.height), QPageSize::Millimeter, {}, QPageSize::ExactMatch),

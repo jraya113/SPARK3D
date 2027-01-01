@@ -120,7 +120,7 @@ void IfcReader::AddShape(int id, ElementMesh& mesh, int depth) {
 
 void IfcReader::CutOpenings(int id, ElementMesh& mesh) {
     const auto openings = openingsIn_.find(id);
-    if (openings == openingsIn_.end() || mesh.triangles.empty() || step_.Program() == "SPARK3D") {
+    if (openings == openingsIn_.end() || mesh.triangles.empty() || step_.Program() == "Spark Designer" || step_.Program() == "Spark Designer") {
         return;
     }
     for (const int opening : openings->second) {

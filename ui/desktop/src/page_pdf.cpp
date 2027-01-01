@@ -156,7 +156,7 @@ QByteArray PdfOfPage(const QString& html, const QString& title) {
     }
     QPdfWriter writer(&out);
     writer.setTitle(title);
-    writer.setCreator(QStringLiteral("SPARK3D"));
+    writer.setCreator(QStringLiteral("Spark Designer"));
     writer.setPageSize(QPageSize(QPageSize::A4));
     writer.setPageMargins(QMarginsF(25, 20, 25, 15), QPageLayout::Millimeter);
     writer.setResolution(150);

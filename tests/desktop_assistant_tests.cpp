@@ -342,7 +342,7 @@ TEST_F(DesktopAssistantTest, TheBridgeReachesTheRunningProgram) {
     EXPECT_FALSE(ask("initialize", {{"protocolVersion", "2025-06-18"}})["instructions"].toString().isEmpty());
     const auto refused = ask("tools/call", {{"name", "add_feature"}, {"arguments", kBox}});
     EXPECT_FALSE(Worked(refused));
-    EXPECT_NE(Text(refused).find("open SPARK3D"), std::string::npos) << Text(refused);
+    EXPECT_NE(Text(refused).find("open Spark Designer"), std::string::npos) << Text(refused);
 }
 
 TEST_F(DesktopAssistantFilesTest, TheStatusBarShowsWhoIsWorking) {
@@ -838,7 +838,7 @@ TEST_F(DesktopAssistantFilesTest, PluginsThatAreOnCanBeUsed) {
 
     plugins.SetOn("gridfinity", true);
     const QJsonObject bin{{"addon", "gridfinity"}, {"command", "bin"}, {"values", QJsonObject{{"width", 1}}}};
-    EXPECT_EQ(Refusal("run_addon", bin), "") << "one that comes with SPARK3D";
+    EXPECT_EQ(Refusal("run_addon", bin), "") << "one that comes with Spark Designer";
     EXPECT_FALSE(session.ListBodies().empty());
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_TRUE(session.ListBodies().empty());

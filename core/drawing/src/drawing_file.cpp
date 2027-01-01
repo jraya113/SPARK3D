@@ -233,7 +233,7 @@ kernel::Result<Drawing> Parse(std::string_view text) {
     }
     try {
         if (package::WholeNumber(j.at("version")) > kVersion) {
-            return Out::Failure("The drawing was made by a newer version of SPARK3D");
+            return Out::Failure("The drawing was made by a newer version of Spark Designer");
         }
         Drawing drawing;
         drawing.nextId = package::WholeNumber(j.at("nextId"));

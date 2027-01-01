@@ -137,7 +137,7 @@ void DesktopWorkspace::OnPrintDrawings() {
     }
     auto* files = panel.AddButton(QStringLiteral("addFiles"), tr("Add Files..."));
     connect(files, &QPushButton::clicked, &panel, [&]() {
-        for (const auto& file : files::OpenFileNames(this, tr("Drawings to Print"), QString(), tr("SPARK3D Documents and Drawings (%1)").arg(ModelPatterns() + QLatin1Char(' ') + DrawingPatterns()))) {
+        for (const auto& file : files::OpenFileNames(this, tr("Drawings to Print"), QString(), tr("Spark Designer Documents and Drawings (%1)").arg(ModelPatterns() + QLatin1Char(' ') + DrawingPatterns()))) {
             bool isThere = false;
             for (int row = 0; row < list->count(); ++row) {
                 isThere = isThere || list->item(row)->data(Qt::UserRole).toString() == file;
@@ -260,7 +260,7 @@ void DesktopWorkspace::OnPrintDrawings() {
 #ifdef SPARK3D_HAS_PRINTER
     QPrinter printer(QPrinter::HighResolution);
     printer.setDocName(jobs.size() == 1 ? jobs.front().name : tr("Drawings"));
-    printer.setCreator(QStringLiteral("SPARK3D"));
+    printer.setCreator(QStringLiteral("Spark Designer"));
     QPrintDialog dialog(&printer, this);
     dialog.setOptions(QAbstractPrintDialog::PrintToFile | QAbstractPrintDialog::PrintShowPageSize);
     if (dialog.exec() != QDialog::Accepted) {

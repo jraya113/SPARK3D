@@ -180,7 +180,7 @@ protected:
         ComponentLibrary fresh;
         const auto state = LoadDocument(At("machine"), &fresh);
         ASSERT_TRUE(state) << state.error;
-        EXPECT_FALSE(state.value.finished) << "SPARK3D builds these bodies itself";
+        EXPECT_FALSE(state.value.finished) << "Spark Designer builds these bodies itself";
         DocumentSession other;
         ASSERT_TRUE(other.LoadState(state.value).ok);
         ASSERT_TRUE(SaveDocument(other.ExportState(), At("machine")));

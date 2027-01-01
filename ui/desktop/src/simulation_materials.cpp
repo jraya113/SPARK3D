@@ -347,7 +347,7 @@ void Simulation::OnPrinting() {
             note->setText(tr("Measured. In percent of the values along the layers. Source: %1.")
                               .arg(QString::fromUtf8(presets.at(static_cast<std::size_t>(layers->currentIndex())).source)));
         } else if (!measured) {
-            note->setText(tr("In percent of the values along the layers. SPARK3D has no measured values for %1, so test your own prints.")
+            note->setText(tr("In percent of the values along the layers. Spark Designer has no measured values for %1, so test your own prints.")
                               .arg(study->material.name.empty() ? tr("this material") : Text(study->material.name)));
         } else {
             note->setText(tr("In percent of the values along the layers."));

@@ -50,7 +50,7 @@ void Compiler::ReadTask() {
         } else if (what == "PRIORITY") {
             task.priority = static_cast<int>(WholeConstant());
         } else {
-            Fail(line, "The task " + task.name + " starts with a signal. SPARK3D only supports tasks with an interval");
+            Fail(line, "The task " + task.name + " starts with a signal. Spark Designer only supports tasks with an interval");
         }
     } while (Accept(","));
     Expect(")");
@@ -71,7 +71,7 @@ Compiler::Instance Compiler::ReadInstance() {
     Expect(":");
     out.program = Name();
     if (Is("(")) {
-        Fail(out.line, "Inputs of a program in the configuration are not supported by SPARK3D");
+        Fail(out.line, "Inputs of a program in the configuration are not supported by Spark Designer");
     }
     Expect(";");
     return out;

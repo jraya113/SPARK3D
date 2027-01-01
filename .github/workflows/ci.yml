@@ -1,6 +1,6 @@
 # Starts only by hand, so that GitHub is used as little as possible. Changes are built and tested on
 # the developers' own computers before they go into main.
-name: SPARK3D Upgrade-Safety CI
+name: Spark Designer Upgrade-Safety CI
 
 on:
   workflow_dispatch:

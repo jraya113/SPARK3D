@@ -45,7 +45,7 @@ QString FolderFor(Kind kind) {
 
 /// Setups of earlier updates have done their work.
 void RemoveOldSetups(const QString& keep) {
-    const auto files = QDir(FolderFor(Kind::WindowsSetup)).entryInfoList({QStringLiteral("SPARK3D-*")}, QDir::Files);
+    const auto files = QDir(FolderFor(Kind::WindowsSetup)).entryInfoList({QStringLiteral("Spark-Designer-*"), QStringLiteral("SPARK3D-*")}, QDir::Files);
     for (const auto& file : files) {
         if (file.fileName() != keep) {
             QFile::remove(file.absoluteFilePath());
@@ -143,7 +143,7 @@ void UpdateWindow::Take(const Updater::Found& found) {
     if (!own || !updater_.CanCheck() || !package || !release_->Find(kSignatureFile)) {
         next_ = Next::Page;
         Say(own ? tr("Version %1 is there. You have version %2. Its page on GitHub has the download.").arg(version, QString::fromStdString(own->Text()))
-                : tr("The newest version is %1. This copy of SPARK3D was built from the source code, so it is not known whether it is older.").arg(version),
+                : tr("The newest version is %1. This copy of Spark Designer was built from the source code, so it is not known whether it is older.").arg(version),
             tr("Open Download Page"));
         return;
     }
@@ -195,14 +195,14 @@ void UpdateWindow::Get() {
         next_ = Next::Install;
         const QString checked = tr("The download is complete, and its signature is right.");
         if (kind_ == Kind::WindowsSetup) {
-            Say(checked + QLatin1Char(' ') + tr("SPARK3D closes, is replaced, and opens your documents again. This takes a minute or two."),
+            Say(checked + QLatin1Char(' ') + tr("Spark Designer closes, is replaced, and opens your documents again. This takes a minute or two."),
                 tr("Install and Restart"));
         } else if (IsSystemPackage(kind_)) {
             Say(checked + QLatin1Char(' ') + tr("Your system asks for your password before it installs it."), tr("Install"));
         } else if (kind_ == Kind::AppImage) {
             QFile file(download_->file);
             file.setPermissions(file.permissions() | QFileDevice::ExeOwner);
-            Say(checked + QLatin1Char(' ') + tr("Close this window of SPARK3D and start %1 in its place. Then you can delete the old file.").arg(QFileInfo(file).fileName()),
+            Say(checked + QLatin1Char(' ') + tr("Close this window of Spark Designer and start %1 in its place. Then you can delete the old file.").arg(QFileInfo(file).fileName()),
                 tr("Show in Folder"));
         } else {
             Say(checked + QLatin1Char(' ') + tr("Unpack %1, and use the new folder in place of the old one.").arg(QFileInfo(download_->file).fileName()),
@@ -245,7 +245,7 @@ void UpdateWindow::InstallPackage() {
     installing_->setProcessChannelMode(QProcess::MergedChannels);
     connect(installing_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         if (status == QProcess::NormalExit && code == 0) {
-            Say(tr("Version %1 is installed. Save your work and start SPARK3D again to use it.").arg(QString::fromStdString(release_->version.Text())), {});
+            Say(tr("Version %1 is installed. Save your work and start Spark Designer again to use it.").arg(QString::fromStdString(release_->version.Text())), {});
             skip_->hide();
             return;
         }

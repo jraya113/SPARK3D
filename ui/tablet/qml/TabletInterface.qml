@@ -388,7 +388,7 @@ Item {
             ] },
             { title: qsTr("Help"), commands: [
                 { id: "help.manual", label: qsTr("Manual"), icon: "help" },
-                { id: "help.about", label: qsTr("About SPARK3D"), icon: "about" }
+                { id: "help.about", label: qsTr("About Spark Designer"), icon: "about" }
             ] }
         ]) : root.menu === "" ? [] : tabletBridge.menu(root.menu)
         onChosen: function(command) {

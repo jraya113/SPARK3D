@@ -3,7 +3,7 @@
     "id": "steel-connections",
     "name": "Steel Connections",
     "version": "1.0",
-    "author": "SPARK3D",
+    "author": "Spark Designer",
     "description": "Base plates, end plates and fin plates for frames, on the picked end or side of a member. Shapes only: the strength is not checked.",
     "commands": [
         {

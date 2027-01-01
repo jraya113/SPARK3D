@@ -55,7 +55,7 @@ int Stress(const bim::IfcDocument& building, const std::string& side, const std:
     }
     const auto solver = bim_engines::MakeFeaBridge();
     if (!solver) {
-        return Fail("This version of SPARK3D has no stress analysis.");
+        return Fail("This version of Spark Designer has no stress analysis.");
     }
     const auto result = solver->RunStatic3DAnalysis(building, loads[0], loads[1]);
     if (!result) {

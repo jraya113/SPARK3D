@@ -198,8 +198,8 @@ Vault::Vault(const fs::path& folder) : folder_(folder) {
     auto row = impl_->db.Query("PRAGMA user_version");
     row.Next();
     if (row.Int(0) != kSchema) {
-        throw VaultError(row.Int(0) > kSchema ? "A newer version of the Spark Vault server made this vault. Update SPARK3D on the server."
-                                              : "This is not a vault of SPARK3D.");
+        throw VaultError(row.Int(0) > kSchema ? "A newer version of the Spark Vault server made this vault. Update Spark Designer on the server."
+                                              : "This is not a vault of Spark Designer.");
     }
     impl_->db.Script(kLaterTables);
     std::error_code failed;

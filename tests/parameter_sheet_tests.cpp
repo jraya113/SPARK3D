@@ -173,8 +173,8 @@ TEST_F(ParameterFileTest, ExcelFileNamesNoPerson) {
     const auto file = folder / "sizes.xlsx";
     ASSERT_TRUE(WriteParameterSheet({}, file));
     OpenXLSX::XLDocument book(file.string());
-    EXPECT_EQ(book.property(OpenXLSX::XLProperty::Creator), "SPARK3D");
-    EXPECT_EQ(book.property(OpenXLSX::XLProperty::LastModifiedBy), "SPARK3D");
+    EXPECT_EQ(book.property(OpenXLSX::XLProperty::Creator), "Spark Designer");
+    EXPECT_EQ(book.property(OpenXLSX::XLProperty::LastModifiedBy), "Spark Designer");
 }
 
 TEST_F(ParameterFileTest, ReadsTheResultsOfExcelFormulas) {

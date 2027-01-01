@@ -87,7 +87,7 @@ TEST(MotorLookup, SearchesAndDownloadsWithoutHurry) {
     ASSERT_EQ(list->motors.size(), 1U) << list->error;
     ASSERT_EQ(site.requests.size(), 1U);
     EXPECT_NE(site.requests[0].find("GET /api/v1/search.json?commonName=C6&maxResults=0 "), std::string::npos) << site.requests[0];
-    EXPECT_NE(site.requests[0].find("User-Agent: SPARK3D\r\n"), std::string::npos) << site.requests[0];
+    EXPECT_NE(site.requests[0].find("User-Agent: Spark Designer\r\n"), std::string::npos) << site.requests[0];
 
     QElapsedTimer timer;
     timer.start();

@@ -82,7 +82,7 @@ struct PresentationPartInfo {
 
 struct PresentationDocument {
     std::string id = "pres_1";
-    std::string title = "SPARK3D Assembly Work Instructions";
+    std::string title = "Spark Designer Assembly Work Instructions";
     std::string revision = "A";
     std::vector<PresentationPartInfo> partCatalog;
     std::vector<BuildStep> steps;

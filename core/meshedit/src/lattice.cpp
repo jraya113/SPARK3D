@@ -193,7 +193,7 @@ Out FillWithLattice(const Triangles& mesh, const Lattice& s, const LatticeFaces&
 #else
 
 Result<Triangles> FillWithLattice(const Triangles&, const Lattice&, const LatticeFaces&) {
-    return Result<Triangles>::Failure("This version of SPARK3D cannot do this. Use the desktop version");
+    return Result<Triangles>::Failure("This version of Spark Designer cannot do this. Use the desktop version");
 }
 
 #endif

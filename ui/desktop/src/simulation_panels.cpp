@@ -205,8 +205,7 @@ void Simulation::OnMeshSettings() {
         if (holes) {
             study->leftOutHoles = holes->value();
         }
-        Store(std::move(*study), 0, chosen > 0.0 ? tr("The elements will be about %1 large.").arg(viewport::LengthText(chosen, workspace_.Unit()))
-                                                 : tr("SPARK3D chooses the element size."));
+        Store(std::move(*study), 0, chosen > 0.0 ? tr("The elements will be about %1 large.").arg(viewport::LengthText(chosen, workspace_.Unit())) : tr("Spark Designer chooses the element size."));
     }
 }
 

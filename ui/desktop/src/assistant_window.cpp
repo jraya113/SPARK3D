@@ -41,10 +41,10 @@ const QString kStartSetting = QStringLiteral("assistantStart");
 
 QString DesktopWorkspace::BusyReason() const {
     if (inSketch_) {
-        return tr("A sketch is open in SPARK3D. The person has to finish it first.");
+        return tr("A sketch is open in Spark Designer. The person has to finish it first.");
     }
     if (ParameterDialog::Current() || QApplication::activeModalWidget() || !session_.EditedFeatureId().empty()) {
-        return tr("A command or a window is open in SPARK3D. The person has to finish it first.");
+        return tr("A command or a window is open in Spark Designer. The person has to finish it first.");
     }
     return {};
 }
@@ -109,7 +109,7 @@ void DesktopWorkspace::OnShowAssistant() {
     readOnly->setObjectName(QStringLiteral("assistantReadOnly"));
     readOnly->setChecked(Settings().value(kReadOnlySetting, false).toBool());
     form->addRow(QString(), readOnly);
-    auto* start = new QCheckBox(tr("Turn on when SPARK3D starts"), window);
+    auto* start = new QCheckBox(tr("Turn on when Spark Designer starts"), window);
     start->setObjectName(QStringLiteral("assistantStart"));
     start->setToolTip(tr("Every program on this computer can then work on the open part."));
     start->setChecked(Settings().value(kStartSetting, false).toBool());
@@ -139,7 +139,7 @@ void DesktopWorkspace::OnShowAssistant() {
     claude->setObjectName(QStringLiteral("assistantClaude"));
     claude->setAutoDefault(false);
     claude->setToolTip(tr("Installs the connection in the Claude desktop app"));
-    const QString extension = QCoreApplication::applicationDirPath() + QStringLiteral("/SPARK3D.mcpb");
+    const QString extension = QCoreApplication::applicationDirPath() + QStringLiteral("/Spark-Designer.mcpb");
     claude->setVisible(QFileInfo::exists(extension));
     buttons->addWidget(claude);
     buttons->addStretch();
@@ -172,7 +172,7 @@ void DesktopWorkspace::OnShowAssistant() {
             return;
         }
         message->setText(QDesktopServices::openUrl(QUrl::fromLocalFile(extension))
-                             ? tr("Claude opens and asks whether to install SPARK3D. After that, tell Claude in a new chat what to build.")
+                             ? tr("Claude opens and asks whether to install Spark Designer. After that, tell Claude in a new chat what to build.")
                              : tr("The Claude desktop app was not found. Install it, or in its settings under Extensions choose this file: %1").arg(QDir::toNativeSeparators(extension)));
     });
     connect(copy, &QPushButton::clicked, window, [address]() { QApplication::clipboard()->setText(address->text()); });

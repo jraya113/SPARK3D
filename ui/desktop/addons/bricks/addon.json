@@ -3,7 +3,7 @@
     "id": "bricks",
     "name": "Brick Builder",
     "version": "1.0",
-    "author": "SPARK3D",
+    "author": "Spark Designer",
     "description": "Building bricks with studs to print, and models made of them. In an assembly, Assembly Manual makes the building instructions.",
     "commands": [
         {

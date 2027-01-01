@@ -32,19 +32,19 @@ protected:
 };
 
 TEST_F(AppImageTest, CountsOnlyForTheProgramInside) {
-    Write(In(QStringLiteral("SPARK3D.AppImage")), "x");
-    Write(In(QStringLiteral("mount/bin/SPARK3D")), "x");
-    Write(In(QStringLiteral("mount-2/bin/SPARK3D")), "x");
-    EXPECT_EQ(AppImageOf(In(QStringLiteral("SPARK3D.AppImage")), In(QStringLiteral("mount")), In(QStringLiteral("mount/bin"))), In(QStringLiteral("SPARK3D.AppImage")));
+    Write(In(QStringLiteral("Spark Designer.AppImage")), "x");
+    Write(In(QStringLiteral("mount/bin/SparkDesigner")), "x");
+    Write(In(QStringLiteral("mount-2/bin/SparkDesigner")), "x");
+    EXPECT_EQ(AppImageOf(In(QStringLiteral("Spark Designer.AppImage")), In(QStringLiteral("mount")), In(QStringLiteral("mount/bin"))), In(QStringLiteral("Spark Designer.AppImage")));
     // An installed program that Spark Vault started out of its AppImage
-    EXPECT_TRUE(AppImageOf(In(QStringLiteral("SPARK3D.AppImage")), In(QStringLiteral("mount")), In(QStringLiteral("mount-2/bin"))).isEmpty());
+    EXPECT_TRUE(AppImageOf(In(QStringLiteral("Spark Designer.AppImage")), In(QStringLiteral("mount")), In(QStringLiteral("mount-2/bin"))).isEmpty());
     EXPECT_TRUE(AppImageOf(In(QStringLiteral("deleted.AppImage")), In(QStringLiteral("mount")), In(QStringLiteral("mount/bin"))).isEmpty());
     EXPECT_TRUE(AppImageOf({}, {}, In(QStringLiteral("mount/bin"))).isEmpty());
 }
 
 TEST_F(AppImageTest, AMenuEntryStartsTheFileWhateverItsName) {
-    const QString entry = QStringLiteral("[Desktop Entry]\nName=SPARK3D\nExec=/usr/bin/spark3d %f\nIcon=spark3d\n");
-    for (const auto& name : {R"(SPARK3D.AppImage)", R"(My programs/50% "new" $HOME `a` \b.AppImage)"}) {
+    const QString entry = QStringLiteral("[Desktop Entry]\nName=Spark Designer\nExec=/usr/bin/spark3d %f\nIcon=spark3d\n");
+    for (const auto& name : {R"(Spark Designer.AppImage)", R"(My programs/50% "new" $HOME `a` \b.AppImage)"}) {
         const QString program = QStringLiteral("/folder/") + QString::fromUtf8(name);
         const QString text = MenuEntryFor(entry, program);
         EXPECT_TRUE(text.contains(QStringLiteral(" %f\nIcon=spark3d\n"))) << text.toStdString();
@@ -69,6 +69,16 @@ TEST_F(AppImageTest, AddsTheEntryWithItsIconAndFileTypes) {
     EXPECT_EQ(ProgramOfMenuEntry(In(QStringLiteral("home/applications/spark3d.desktop"))), QStringLiteral("/a.AppImage"));
     EXPECT_EQ(Read(In(QStringLiteral("home/icons/hicolor/scalable/apps/spark3d.svg"))), "<svg/>");
     EXPECT_EQ(Read(In(QStringLiteral("home/mime/packages/spark3d.xml"))), "<mime-info/>");
+
+    // The program was called SPARK3D before, and its entry from then goes away.
+    Write(In(QStringLiteral("share/applications/spark-designer.desktop")), "[Desktop Entry]\nExec=/usr/bin/spark-designer %f\n");
+    Write(In(QStringLiteral("share/icons/hicolor/scalable/apps/spark-designer.svg")), "<svg/>");
+    Write(In(QStringLiteral("share/mime/packages/spark-designer.xml")), "<mime-info/>");
+    ASSERT_TRUE(AddToMenu(QStringLiteral("spark-designer"), QStringLiteral("/new.AppImage"), In(QStringLiteral("share")), In(QStringLiteral("home"))));
+    EXPECT_EQ(ProgramOfMenuEntry(In(QStringLiteral("home/applications/spark-designer.desktop"))), QStringLiteral("/new.AppImage"));
+    for (const auto* old : {"home/applications/spark3d.desktop", "home/icons/hicolor/scalable/apps/spark3d.svg", "home/mime/packages/spark3d.xml"}) {
+        EXPECT_FALSE(QFile::exists(In(QString::fromLatin1(old)))) << old;
+    }
 
     // Spark Vault has no file types of its own.
     Write(In(QStringLiteral("share/applications/spark-vault.desktop")), "[Desktop Entry]\nExec=/usr/bin/spark-vault\n");

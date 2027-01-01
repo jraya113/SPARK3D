@@ -3,7 +3,7 @@
 The interface on phones and foldables: a viewer for models, assemblies and drawings. It has no modeling, sketches or simulation.
 
 - **Boundary**: Depends on `/ui/tablet` (3D view, gestures and small QML parts), `/ui/sheets` (drawings), `/viewport` and `/core`. It never depends on `/ui/desktop`.
-- **`PhoneWindow`**: The app on a phone. `/ui/shell` starts it instead of `SparkShellWindow` when the smallest screen width is below 600 dp or the device has a hinge. On a computer, `SPARK3D --phone` shows it.
+- **`PhoneWindow`**: The app on a phone. `/ui/shell` starts it instead of `SparkShellWindow` when the smallest screen width is below 600 dp or the device has a hinge. On a computer, `Spark Designer --phone` shows it.
 - **`PhoneModel`**: Which model is open. Files load on another thread, so the interface never stops.
 - **`ModelShelf`**: Copies of the last opened files. Android gives a picked file to Qt only, and an assembly needs its part files beside it. Missing ones are copied to where the assembly looks for them, never outside the entry.
 - **`model_loader`**: Reads documents and files of other programs, without Qt Quick.

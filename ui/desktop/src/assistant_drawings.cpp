@@ -261,7 +261,7 @@ WantedPath DesktopWorkspace::AssistantFiles::Drawings::FileToDraw(const QString&
     const auto kind = OwnFileOf(path);
     if (!isLocal || (kind != OwnFile::Part && kind != OwnFile::Assembly) || !QFileInfo(path).isFile()) {
         return {{},
-                Tr("There is no saved part or assembly '%1'. Give the name of an open one, or the whole path of a SPARK3D file")
+                Tr("There is no saved part or assembly '%1'. Give the name of an open one, or the whole path of a Spark Designer file")
                     .arg(asked)};
     }
     return {path, {}};

@@ -46,7 +46,7 @@ HandedFile HandOver(const QString& file, const QString& folder) {
     if (!copied.ok) {
         return {{}, false, {}, QString::fromStdString(copied.error)};
     }
-    return {copy, false, Tr("%1 uses other files, so this is a copy to look at. Change it with Spark Vault inside SPARK3D.").arg(info.fileName()), {}};
+    return {copy, false, Tr("%1 uses other files, so this is a copy to look at. Change it with Spark Vault inside Spark Designer.").arg(info.fileName()), {}};
 }
 
 } // namespace spark3d::ui::vault_app

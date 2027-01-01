@@ -52,6 +52,7 @@ target_link_libraries(spark3d_ui_help
         Qt6::Gui
         Qt6::Widgets
     PRIVATE
+        spark3d::package
         spark3d::ui_icons
         spark3d::ui_registry
         spark3d::ui_touch

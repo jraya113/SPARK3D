@@ -129,13 +129,13 @@ jobs:
       # Fails when a library that the app or a Qt plugin needs cannot be found.
       - name: Package the app
         shell: bash
-        run: cmake --install "$BUILD_DIR" --prefix package/SPARK3D
+        run: cmake --install "$BUILD_DIR" --prefix package/SparkDesigner
 
       - name: Check the package for personal details
-        run: python scripts/check_personal_info.py package package/SPARK3D
+        run: python scripts/check_personal_info.py package package/SparkDesigner
 
       - name: Check that CalculiX works in the package
-        run: python scripts/check_solver.py package/SPARK3D
+        run: python scripts/check_solver.py package/SparkDesigner
 
       # Not for pull requests. To find a broken installer before a release, start ci.yml by hand.
       - name: Make the installer
@@ -144,9 +144,9 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          python scripts/make_installer.py windows package/SPARK3D "SPARK3D-${TAG:-dev}-windows-x64-setup.exe" \
+          python scripts/make_installer.py windows package/SparkDesigner "Spark-Designer-${TAG:-dev}-windows-x64-setup.exe" \
             --tag "$TAG" --makensis toolchains/nsis/3.13/nsis-3.13/makensis.exe
-          python scripts/check_personal_info.py package SPARK3D-*-setup.exe
+          python scripts/check_personal_info.py package Spark-Designer-*-setup.exe
 
       - name: Install, start and remove the app
         if: github.event_name != 'pull_request'
@@ -154,7 +154,7 @@ jobs:
         shell: pwsh
         run: |
           $mesa = (Get-Content tools-manifest.json -Raw | ConvertFrom-Json).tools.mesa.platforms."windows-x64"
-          ./scripts/test_installer.ps1 -Setup (Get-Item SPARK3D-*-setup.exe) -Package package/SPARK3D `
+          ./scripts/test_installer.ps1 -Setup (Get-Item Spark-Designer-*-setup.exe) -Package package/SparkDesigner `
             -OpenGLDir "toolchains/$($mesa.expectedSubdir)/x64"
 
       # Only for releases: anyone signed in to GitHub can download a public repository's artifacts.
@@ -164,11 +164,11 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          tar.exe -a -c -f "SPARK3D-$env:TAG-windows-x64.zip" -C package SPARK3D
+          tar.exe -a -c -f "Spark-Designer-$env:TAG-windows-x64.zip" -C package SparkDesigner
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python scripts/make_calculix_source.py "SPARK3D-$env:TAG-calculix-source.tar"
+          python scripts/make_calculix_source.py "Spark-Designer-$env:TAG-calculix-source.tar"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python scripts/make_kicad_source.py "SPARK3D-$env:TAG-kicad-source.tar"
+          python scripts/make_kicad_source.py "Spark-Designer-$env:TAG-kicad-source.tar"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload the archive
@@ -177,10 +177,10 @@ jobs:
         with:
           name: package-windows-x64
           path: |
-            SPARK3D-*-windows-x64.zip
-            SPARK3D-*-windows-x64-setup.exe
-            SPARK3D-*-calculix-source.tar
-            SPARK3D-*-kicad-source.tar
+            Spark-Designer-*-windows-x64.zip
+            Spark-Designer-*-windows-x64-setup.exe
+            Spark-Designer-*-calculix-source.tar
+            Spark-Designer-*-kicad-source.tar
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -274,15 +274,15 @@ jobs:
       # The build folder is moved away, so the packaged app cannot borrow libraries from it.
       - name: Package the app and start it
         run: |
-          cmake --install build/linux-gcc-release --prefix package/SPARK3D
+          cmake --install build/linux-gcc-release --prefix package/SparkDesigner
           mv build/linux-gcc-release build/moved
           status=0
-          xvfb-run -a timeout 120 package/SPARK3D/bin/SPARK3D --self-test || status=$?
+          xvfb-run -a timeout 120 package/SparkDesigner/bin/SparkDesigner --self-test || status=$?
           mv build/moved build/linux-gcc-release
           exit $status
 
       - name: Check the package for personal details
-        run: python scripts/check_personal_info.py package package/SPARK3D
+        run: python scripts/check_personal_info.py package package/SparkDesigner
 
       # Not for pull requests. To find a broken installer before a release, start ci.yml by hand.
       - name: Make the installer
@@ -290,23 +290,23 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          python scripts/make_installer.py linux package/SPARK3D "SPARK3D-${TAG:-dev}-linux-x64.deb" --tag "$TAG"
-          python scripts/check_personal_info.py package SPARK3D-*.deb
+          python scripts/make_installer.py linux package/SparkDesigner "Spark-Designer-${TAG:-dev}-linux-x64.deb" --tag "$TAG"
+          python scripts/check_personal_info.py package Spark-Designer-*.deb
 
       # In a clean Ubuntu, because this computer has many libraries that others don't.
       - name: Install, start and remove the app
         if: github.event_name != 'pull_request'
         timeout-minutes: 15
         run: |
-          mkdir installer && ln SPARK3D-*.deb installer/spark3d.deb
+          mkdir installer && ln Spark-Designer-*.deb installer/spark-designer.deb
           docker run --rm -v "$PWD/installer:/installer:ro" -v "$PWD/scripts:/scripts:ro" ubuntu:24.04 \
-            /scripts/test_linux_package.sh /installer/spark3d.deb
+            /scripts/test_linux_package.sh /installer/spark-designer.deb
 
       - name: Create the archive
         if: inputs.tag != ''
         env:
           TAG: ${{ inputs.tag }}
-        run: tar -czf "SPARK3D-$TAG-linux-x64.tar.gz" -C package SPARK3D
+        run: tar -czf "Spark-Designer-$TAG-linux-x64.tar.gz" -C package SparkDesigner
 
       - name: Upload the archive
         if: inputs.tag != ''
@@ -314,8 +314,8 @@ jobs:
         with:
           name: package-linux-x64
           path: |
-            SPARK3D-*-linux-x64.tar.gz
-            SPARK3D-*-linux-x64.deb
+            Spark-Designer-*-linux-x64.tar.gz
+            Spark-Designer-*-linux-x64.deb
           if-no-files-found: error
           compression-level: 0
           retention-days: 1

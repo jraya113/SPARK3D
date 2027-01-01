@@ -300,7 +300,7 @@ void MaterialsWindow::ShowSelected() {
     const bool own = m && IsOwn(*m);
     copy_->setEnabled(m);
     edit_->setEnabled(own);
-    edit_->setToolTip(own || !m ? QString() : tr("The materials of SPARK3D stay as they are. Make a copy to change it."));
+    edit_->setToolTip(own || !m ? QString() : tr("The materials of Spark Designer stay as they are. Make a copy to change it."));
     delete_->setEnabled(own);
     favorite_->setEnabled(m);
     favorite_->setText(m && favorites_.contains(QString::fromStdString(m->name)) ? tr("Remove from Favorites") : tr("Add to Favorites"));

@@ -44,7 +44,7 @@ using kernel::Vec3;
 constexpr const char* kFolderSetting = "savedFeatures/folder";
 constexpr int kParameterRow = Qt::UserRole + 1; // The row is a parameter that has a name already
 
-QString FeatureFilter() { return DesktopWorkspace::tr("SPARK3D Features (%1)").arg(ModelPatterns()); }
+QString FeatureFilter() { return DesktopWorkspace::tr("Spark Designer Features (%1)").arg(ModelPatterns()); }
 
 double Dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 Vec3 Cross(const Vec3& a, const Vec3& b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }

@@ -77,7 +77,7 @@ PluginWindow::PluginWindow(PluginController& plugins, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     auto* intro = new QLabel(tr("Add-ons add commands to the Addons tab. An add-on works only while its box is checked. Those with scripts can "
                                 "change nothing but the open part. Those with a program of their own can do everything that you can do on this "
-                                "computer, so SPARK3D asks before you use one."),
+                                "computer, so Spark Designer asks before you use one."),
                              this);
     intro->setWordWrap(true);
     layout->addWidget(intro);
@@ -131,7 +131,7 @@ bool PluginWindow::AskForTrust(const Plugin& plugin) {
     question.setObjectName(QStringLiteral("trustAddon"));
     question.setInformativeText(
         tr("%1\n\nThis add-on is a program of its own. It can read, change and delete your files and use the internet, like every program "
-           "that you start. SPARK3D has not checked it.")
+           "that you start. Spark Designer has not checked it.")
             .arg(plugin.author.empty() ? tr("It does not say who made it.") : tr("It says that it was made by %1.").arg(PlainText(plugin.author))));
     auto* use = question.addButton(tr("Use It"), QMessageBox::AcceptRole);
     use->setObjectName(QStringLiteral("useAddon"));
@@ -205,7 +205,7 @@ void PluginWindow::Show() {
             item->setFlags(entry.plugin ? Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable : Qt::ItemIsEnabled | Qt::ItemIsSelectable);
             item->setCheckState(plugins_.IsOn(entry.id) ? Qt::Checked : Qt::Unchecked);
             if (entry.plugin && entry.plugin.value.isBuiltIn) {
-                item->setToolTip(tr("Comes with SPARK3D"));
+                item->setToolTip(tr("Comes with Spark Designer"));
             }
             if (entry.id == chosen || list_->count() == 1) {
                 list_->setCurrentItem(item);
@@ -233,7 +233,7 @@ void PluginWindow::ShowDetails() {
         if (!plugin.author.empty()) {
             lines << tr("By %1").arg(QString::fromStdString(plugin.author)); // Nobody has checked it.
         }
-        lines << (plugin.isBuiltIn     ? tr("Comes with SPARK3D. It cannot be removed, only switched off.")
+        lines << (plugin.isBuiltIn      ? tr("Comes with Spark Designer. It cannot be removed, only switched off.")
                   : plugin.HasProgram() ? tr("Runs a program of its own, which can do everything that you can do.")
                                         : tr("Changes nothing but the open part."));
         lines << QString() << QString::fromStdString(plugin.description) << QString() << tr("Commands:");

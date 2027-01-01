@@ -21,7 +21,7 @@ RecoveryWindow::RecoveryWindow(QList<RecoveredDocument> left, Answers answers, Q
     setWindowTitle(tr("Recover Documents"));
     resize(680, 380);
     auto* layout = new QVBoxLayout(this);
-    auto* text = new QLabel(tr("SPARK3D closed before these changes were saved. Restore opens the last automatic copy. "
+    auto* text = new QLabel(tr("Spark Designer closed before these changes were saved. Restore opens the last automatic copy. "
                                "Your own file stays as it is until you save."),
                             this);
     text->setWordWrap(true);

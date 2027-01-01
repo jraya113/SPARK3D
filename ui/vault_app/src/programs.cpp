@@ -3,6 +3,7 @@
 #include "own_files.hpp"
 #include "settings.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/instruction_program.hpp"
 #include "spark3d/ui/desktop/app_image.hpp"
 #include "spark3d/ui/desktop/open_handover.hpp"
 
@@ -48,12 +49,14 @@ QString IfThere(const QString& path) {
 /// The AppImage of SPARK3D that the menu starts, then those in the folder of this program's own AppImage, the newest first
 QStringList SparkAppImages() {
     QStringList files;
-    const QString entry = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, QStringLiteral("spark3d.desktop"));
-    if (const QString program = desktop::ProgramOfMenuEntry(entry); program.endsWith(QStringLiteral(".AppImage"))) {
-        files << program;
+    for (const auto& name : {QStringLiteral("spark-designer.desktop"), QStringLiteral("spark3d.desktop")}) {
+        const QString entry = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, name);
+        if (const QString program = desktop::ProgramOfMenuEntry(entry); program.endsWith(QStringLiteral(".AppImage"))) {
+            files << program;
+        }
     }
     if (const QString own = desktop::OwnAppImage(); !own.isEmpty()) {
-        const auto beside = QFileInfo(own).dir().entryInfoList({QStringLiteral("SPARK3D-*.AppImage")}, QDir::Files, QDir::Time);
+        const auto beside = QFileInfo(own).dir().entryInfoList({QStringLiteral("Spark-Designer-*.AppImage"), QStringLiteral("SPARK3D-*.AppImage")}, QDir::Files, QDir::Time);
         for (const auto& file : beside) {
             files << file.absoluteFilePath();
         }
@@ -74,7 +77,7 @@ QStringList PlacesOf(Program program, const QString& name) {
     Q_UNUSED(program);
 #else
     if (program == Program::Spark3d) {
-        places << QStringLiteral("/opt/spark3d/bin/") + name << SparkAppImages();
+        places << QStringLiteral("/opt/spark-designer/bin/") + name << QStringLiteral("/opt/spark3d/bin/") + name << SparkAppImages();
     }
 #endif
     return places;
@@ -83,7 +86,7 @@ QStringList PlacesOf(Program program, const QString& name) {
 } // namespace
 
 QString NameOf(Program program) {
-    return program == Program::Spark3d ? QStringLiteral("SPARK3D") : QStringLiteral("Instructor");
+    return program == Program::Spark3d ? QStringLiteral("Spark Designer") : QString::fromLatin1(package::kInstructionProgram);
 }
 
 std::vector<Program> ProgramsFor(const QString& file) {
@@ -102,9 +105,16 @@ std::vector<Program> ProgramsFor(const QString& file) {
 }
 
 QStringList FileNamesOf(Program program) {
-    // The second program of Instructor is the one for the shop floor, which only shows files.
-    const QStringList names = program == Program::Spark3d ? QStringList{QStringLiteral("SPARK3D"), QStringLiteral("spark3d")}
-                                                          : QStringList{QStringLiteral("InstructorAuthor"), QStringLiteral("InstructorOperator")};
+    // Spark Designer was called SPARK3D until v0.8.0-review.15, and may still be there as that.
+    QStringList names{QStringLiteral("SparkDesigner"), QStringLiteral("spark-designer"), QStringLiteral("SPARK3D"), QStringLiteral("spark3d")};
+    if (program == Program::Instructor) {
+        names.clear();
+        for (const auto* name : {package::kInstructionProgram, package::kEarlierInstructionProgram}) {
+            const QString file = QString::fromLatin1(name).remove(QLatin1Char(' '));
+            // The second one is for the shop floor and only shows files.
+            names << file + QStringLiteral("Author") << file + QStringLiteral("Operator");
+        }
+    }
 #ifdef Q_OS_WIN
     QStringList files;
     for (const auto& name : names) {

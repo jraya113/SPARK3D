@@ -272,7 +272,7 @@ Result<std::vector<std::string>> AddRailingsTo(IfcDocument& building, const std:
     const auto part = building.FindElement(stair);
     const auto measured = part ? StairSizesOf(*part) : std::nullopt;
     if (!measured) {
-        return Answer::Failure("Railings can go beside a stair or a ramp that was drawn in SPARK3D.");
+        return Answer::Failure("Railings can go beside a stair or a ramp that was drawn in Spark Designer.");
     }
     std::vector<std::string> out;
     for (const bool left : {true, false}) {

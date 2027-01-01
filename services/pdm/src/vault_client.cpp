@@ -200,7 +200,7 @@ T As(const json& answer) {
     try {
         return answer.get<T>();
     } catch (const json::exception&) {
-        throw VaultError("The answer of the server cannot be read. SPARK3D and the server may have different versions.");
+        throw VaultError("The answer of the server cannot be read. Spark Designer and the server may have different versions.");
     }
 }
 
@@ -221,11 +221,11 @@ json WithPassword(const UserInfo& user, const std::string& password) {
 VaultClient::About VaultClient::Connect() {
     const json about = Call("about", json::object());
     if (Field<std::string>(about, "program") != "SPARK3D PDM") {
-        throw VaultError("This is not a Spark Vault server of SPARK3D.", VaultError::Kind::Connection);
+        throw VaultError("This is not a Spark Vault server of Spark Designer.", VaultError::Kind::Connection);
     }
     const About found{Field<std::string>(about, "name"), Field<std::string>(about, "id"), Field<std::string>(about, "version"), Field<bool>(about, "cloud")};
     if (Field<int>(about, "protocol") != kProtocol) {
-        throw VaultError("The server runs version " + found.version + " of SPARK3D, which does not fit to this one. Use the same version on both.",
+        throw VaultError("The server runs version " + found.version + " of Spark Designer, which does not fit to this one. Use the same version on both.",
                          VaultError::Kind::Connection);
     }
     if (const auto problem = NameProblem(found.name)) { // A folder gets this name.

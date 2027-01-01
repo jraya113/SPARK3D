@@ -53,7 +53,7 @@ void OpenInApp(const QString& file, bool mayChange, const Say& say) {
     const QString name = QFileInfo(file).fileName();
     const auto programs = vault_app::ProgramsFor(file);
     if (programs.empty()) {
-        say(QApplication::translate("main", "Neither SPARK3D nor Instructor opens %1.").arg(name), true);
+        say(QApplication::translate("main", "Neither Spark Designer nor %1 opens %2.").arg(vault_app::NameOf(vault_app::Program::Instructor), name), true);
         return;
     }
     const auto known = std::ranges::find_if(programs, [](Program program) { return !PackageOf(program).isEmpty(); });

@@ -79,7 +79,7 @@ kernel::Result<Picture> PicturePainter::Draw(const document::ICommandSession& se
     const std::size_t row = static_cast<std::size_t>(options.width) * 3;
     const std::size_t rows = static_cast<std::size_t>(options.height);
     if (static_cast<std::size_t>(pixels->GetNumberOfValues()) != row * rows) {
-        return Out::Failure("The picture could not be drawn. SPARK3D needs OpenGL for it");
+        return Out::Failure("The picture could not be drawn. Spark Designer needs OpenGL for it");
     }
     Picture picture{options.width, options.height, std::vector<std::uint8_t>(row * rows)};
     const auto* from = pixels->GetPointer(0); // OpenGL starts at the bottom.

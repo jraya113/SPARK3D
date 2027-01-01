@@ -21,7 +21,7 @@ namespace spark3d::bim {
 /// - Quantity Take-Off (QTO) Schedules grouped by type, level, and material
 class IfcDocument {
 public:
-    explicit IfcDocument(std::string projectName = "SPARK3D BIM Project");
+    explicit IfcDocument(std::string projectName = "Spark Designer BIM Project");
 
     [[nodiscard]] const std::string& ProjectName() const noexcept { return projectName_; }
     void SetProjectName(std::string name) { projectName_ = std::move(name); }

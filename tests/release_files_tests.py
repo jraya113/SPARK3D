@@ -22,7 +22,7 @@ class ReleaseFilesTest(unittest.TestCase):
 
     def test_every_file_of_a_release_has_a_label(self):
         for program, ends in {
-            "SPARK3D": ("windows-x64-setup.exe", "windows-x64.zip", "linux-x64.deb", "linux-x64.rpm",
+            "Spark-Designer": ("windows-x64-setup.exe", "windows-x64.zip", "linux-x64.deb", "linux-x64.rpm",
                         "linux-x64.pkg.tar.zst", "linux-x64.AppImage", "linux-x64.tar.gz", "android-arm64.apk",
                         "calculix-source.tar", "kicad-source.tar"),
             "Spark-Vault": ("windows-x64-setup.exe", "linux-x64.deb", "linux-x64.rpm", "linux-x64.pkg.tar.zst",
@@ -42,16 +42,16 @@ class ReleaseFilesTest(unittest.TestCase):
                 self.assertNotIn("{", name)
 
     def test_program(self):
-        result = run("v1.2.3", "some folder/SPARK3D-v1.2.3-windows-x64-setup.exe")
+        result = run("v1.2.3", "some folder/Spark-Designer-v1.2.3-windows-x64-setup.exe")
         self.assertEqual(result.returncode, 0, result.stderr)
         path, label = result.stdout.rstrip("\n").split("#")
-        self.assertEqual(Path(path), Path("some folder/SPARK3D-v1.2.3-windows-x64-setup.exe"))
-        self.assertEqual(label, "SPARK3D for Windows 10 or 11 | Intel or AMD, 64-bit (x64) | Setup (.exe)")
+        self.assertEqual(Path(path), Path("some folder/Spark-Designer-v1.2.3-windows-x64-setup.exe"))
+        self.assertEqual(label, "Spark Designer for Windows 10 or 11 | Intel or AMD, 64-bit (x64) | Setup (.exe)")
 
     def test_unknown_file(self):
-        result = run("v1.2.3", "SPARK3D-v1.2.3-windows-arm64-setup.exe")
+        result = run("v1.2.3", "Spark-Designer-v1.2.3-windows-arm64-setup.exe")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("SPARK3D-v1.2.3-windows-arm64-setup.exe", result.stderr)
+        self.assertIn("Spark-Designer-v1.2.3-windows-arm64-setup.exe", result.stderr)
         self.assertEqual(result.stdout, "")
 
 

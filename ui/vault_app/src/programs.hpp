@@ -10,7 +10,7 @@ namespace spark3d::ui::vault_app {
 
 enum class Program {
     Spark3d,
-    Instructor // Work instructions, from the project of the same name
+    Instructor // The program for work instructions, see spark3d/package/instruction_program.hpp
 };
 
 [[nodiscard]] QString NameOf(Program program);

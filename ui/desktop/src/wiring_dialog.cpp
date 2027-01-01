@@ -339,7 +339,7 @@ void WiringDialog::ConnectAllPins() {
 
 void WiringDialog::Check() {
     if (ends_.empty()) {
-        message_->setText(tr("The devices in this assembly have no connectors. SPARK3D takes parts whose reference is J, P or CN and a number for connectors."));
+        message_->setText(tr("The devices in this assembly have no connectors. Spark Designer takes parts whose reference is J, P or CN and a number for connectors."));
         return;
     }
     const auto system = electronics::ConnectDevices(devices_, wires_);

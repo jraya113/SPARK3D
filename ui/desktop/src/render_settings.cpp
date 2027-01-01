@@ -389,7 +389,7 @@ kernel::Result<render::Material> LoadMaterialFolder(const QString& folder) {
     }
     if (!m.images.color) {
         return Out::Failure(sawUnreadable
-                                ? QObject::tr("The color picture in %1 has a format that SPARK3D cannot read. Get it as JPG or PNG").arg(QFileInfo(folder).fileName()).toStdString()
+                                ? QObject::tr("The color picture in %1 has a format that Spark Designer cannot read. Get it as JPG or PNG").arg(QFileInfo(folder).fileName()).toStdString()
                                 : QObject::tr("%1 has no picture with \"color\" or \"diff\" in its name").arg(QFileInfo(folder).fileName()).toStdString());
     }
     return Out::Success(std::move(m));

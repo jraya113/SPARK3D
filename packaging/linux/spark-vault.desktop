@@ -2,7 +2,7 @@
 Type=Application
 Name=Spark Vault
 GenericName=File Vault
-Comment=Keep the files of SPARK3D and Instructor with every version, and open them there
+Comment=Keep designs and work instructions with every version, and open them in their programs
 Exec=/usr/bin/spark-vault
 Icon=spark-vault
 Terminal=false
