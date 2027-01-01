@@ -610,7 +610,7 @@ std::shared_ptr<const ViewGeometry> ViewRequest::Run() {
     }
     model_.impl_->Work(
         lock, key_,
-        [this, key = key_, frame = view_.frame, cuts = cuts_, overlayError = overlayError_, chosen = chosen_,
+        [key = key_, frame = view_.frame, cuts = cuts_, overlayError = overlayError_, chosen = chosen_,
          needsFaces = view_.shaded, arrangement = ArrangementOf(sheet_, view_)](Model::Impl& impl) {
             std::vector<ShadedShape> faces;
             ViewGeometry found;
@@ -626,7 +626,7 @@ std::shared_ptr<const ViewGeometry> ViewRequest::Run() {
                 found.error.empty()) { // Exploded parts are not where their sizes are.
                 AddSizes(impl.dimensions, [&](const ModelDimension& size) { return impl.IsSizeOf(size, chosen); }, frame, found);
             }
-            return [&impl, key = key_, faces = std::move(faces),
+            return [&impl, key, faces = std::move(faces),
                     done = std::make_shared<const ViewGeometry>(std::move(found))]() mutable {
                 if (impl.known.contains(key)) {
                     return; // Asked for again after a stop

@@ -409,16 +409,16 @@ kernel::Result<LighterShapes> ShapeSearch::Run() {
     study_.largeMovement = false;
     study_.yields = false;
 
-    if (const std::string problem = PrepareMesh(); !problem.empty()) {
-        return Out::Failure(problem);
+    if (const std::string problem = PrepareMesh(); !problem.empty() || Cancelled()) {
+        return Out::Failure(problem); // Empty after a stop
     }
 
     if (const std::string problem = FindSeeds(); !problem.empty()) {
         return Out::Failure(problem);
     }
 
-    if (const std::string problem = SolveWhole(); !problem.empty()) {
-        return Out::Failure(problem);
+    if (const std::string problem = SolveWhole(); !problem.empty() || Cancelled()) {
+        return Out::Failure(problem); // Empty after a stop
     }
 
     const double reach = std::max(kReach * size_, 0.5 * options_.thinnest);

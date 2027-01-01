@@ -263,6 +263,25 @@ TEST(PrintMeshTest, WallsAndInsideFillTheBody) {
     }
 }
 
+TEST_F(SolveTest, AStopWhileSolvingGivesNoResultAndNoMessage) {
+    const Shape beam = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Stress, 4.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(beam, &Vec3::x, 0.0));
+    AddLoad(s, LoadKind::Force, 100.0, FlatAt(beam, &Vec3::x, 100.0));
+    std::atomic<bool> cancel = false;
+    bool isRead = false;
+    auto request = Request(beam, s);
+    request.cancel = &cancel;
+    request.onStage = [&](RunStage stage) {
+        cancel = cancel || stage == RunStage::Solving;
+        isRead = isRead || stage == RunStage::Reading;
+    };
+    const auto stopped = RunStudy(request);
+    EXPECT_FALSE(stopped);
+    EXPECT_TRUE(stopped.error.empty()) << stopped.error;
+    EXPECT_FALSE(isRead);
+}
+
 TEST_F(SolveTest, APrintedBarStretchesMoreAcrossItsLayers) {
     const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
     Study s = PrintedBar(bar, 1000.0, {1, 0, 0});

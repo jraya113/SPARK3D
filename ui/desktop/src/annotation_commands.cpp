@@ -569,7 +569,7 @@ void AnnotationCommands::EditAnnotation(Annotation item) {
     const QString title = sign ? SignTitle(*sign) : size ? tr("Size") : tr("Note");
     const bool isWeld = sign && std::holds_alternative<drawing::Weld>(*sign);
     const bool takesTwo = size || isWeld || (sign && (std::holds_alternative<drawing::Datum>(*sign) || std::holds_alternative<drawing::GeometricTolerance>(*sign)));
-    AnnotationEditing(*this, std::move(item), model, part, isNew, set, sign, size, title, isWeld, takesTwo).Run();
+    AnnotationEditing(*this, item, model, part, isNew, set, sign, size, title, isWeld, takesTwo).Run();
 }
 
 void AnnotationCommands::OnAnnotationSettings() {

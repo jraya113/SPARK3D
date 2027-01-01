@@ -490,8 +490,8 @@ kernel::Result<StudyResult> StudyRun::Run() {
         result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
         return Out::Success(std::move(result));
     }
-    if (const std::string problem = RunSolver(); !problem.empty()) {
-        return Out::Failure(problem);
+    if (const std::string problem = RunSolver(); !problem.empty() || Cancelled()) {
+        return Out::Failure(problem); // Empty after a stop
     }
 
     return ReadResults();

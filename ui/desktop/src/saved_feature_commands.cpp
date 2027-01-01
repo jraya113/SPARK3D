@@ -267,7 +267,7 @@ private:
     void OnInput();
 
     DesktopWorkspace& workspace_;
-    const document::OpenedFeature* feature_ = nullptr;
+    std::optional<document::OpenedFeature> feature_;
     QString name_;
     document::FeatureTarget target_;
     std::vector<document::ParameterInput> values_;
@@ -341,13 +341,13 @@ bool FeatureInserting::ReadFile() {
     }
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     const auto file = document::LoadDocument(ToPath(path));
-    const auto opened = file ? document::OpenSavedFeature(file.value) : kernel::Result<document::OpenedFeature>::Failure(file.error);
+    auto opened = file ? document::OpenSavedFeature(file.value) : kernel::Result<document::OpenedFeature>::Failure(file.error);
     QGuiApplication::restoreOverrideCursor();
     if (!opened) {
         workspace_.Refuse(QString::fromStdString(opened.error));
         return false;
     }
-    feature_ = &opened.value;
+    feature_ = std::move(opened.value);
     name_ = QString::fromStdString(feature_->saved.name);
     Settings().setValue(kFolderSetting, QFileInfo(path).absolutePath());
     return true;

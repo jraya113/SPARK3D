@@ -279,7 +279,7 @@ private:
     std::set<CageEdge> border_;
     std::set<CageEdge> wanted_;
     std::vector<CageEdge> open_;
-    const Row* row_ = nullptr;
+    Row row_;
     std::size_t n_ = 0;
 };
 
@@ -303,8 +303,8 @@ Out CageMatching::Run() {
         if (line.Length() < 1.0e-6) {
             return Out::Failure("The edges to match do not join up");
         }
-        if (line.IsClosed() != row_->closed) {
-            return Out::Failure(row_->closed ? "The open edges go all the way around, but the edge to match does not"
+        if (line.IsClosed() != row_.closed) {
+            return Out::Failure(row_.closed ? "The open edges go all the way around, but the edge to match does not"
                                              : "The edge to match goes all the way around, but the open edges do not");
         }
         Moves places;
@@ -353,8 +353,8 @@ std::string CageMatching::FindRow() {
     if (!rows || rows.value.size() != 1) {
         return rows ? "Select one row of open edges" : rows.error;
     }
-    row_ = &rows.value.front();
-    n_ = row_->points.size();
+    row_ = rows.value.front();
+    n_ = row_.points.size();
     return {};
 }
 
@@ -362,8 +362,8 @@ std::string CageMatching::FindStart(const MeasuredLine& line, Moves& places, std
     // The points keep their share of the length, in the direction and from the start that move them least.
     const auto at = SurfaceAt(cage_);
     std::vector<double> share{0.0};
-    for (std::size_t i = 0; i + (row_->closed ? 0 : 1) < n_; ++i) {
-        share.push_back(share.back() + LengthOf(Minus(at[At(row_->points[(i + 1) % n_])], at[At(row_->points[i])])));
+    for (std::size_t i = 0; i + (row_.closed ? 0 : 1) < n_; ++i) {
+        share.push_back(share.back() + LengthOf(Minus(at[At(row_.points[(i + 1) % n_])], at[At(row_.points[i])])));
     }
     for (auto& s : share) {
         s /= std::max(share.back(), 1.0e-9);
@@ -378,7 +378,7 @@ std::string CageMatching::FindStart(const MeasuredLine& line, Moves& places, std
                                                                                                 : 1.0;
             double sum = 0.0;
             for (std::size_t i = 0; i < n_; ++i) {
-                const Vec3 apart = Minus(line.PointAt(start + turn * share[i]), at[At(row_->points[i])]);
+                const Vec3 apart = Minus(line.PointAt(start + turn * share[i]), at[At(row_.points[i])]);
                 sum += Dot(apart, apart);
             }
             if (sum < least * (1.0 - 1.0e-9)) {
@@ -390,7 +390,7 @@ std::string CageMatching::FindStart(const MeasuredLine& line, Moves& places, std
     }
     for (std::size_t i = 0; i < n_; ++i) {
         const double t = bestStart + bestTurn * share[i];
-        places[row_->points[i]] = line.PointAt(t);
+        places[row_.points[i]] = line.PointAt(t);
         if (!edit_.targetFace.IsNull()) {
             const TopoDS_Shape& face = kernel::OcctShape(edit_.targetFace);
             const auto out = face.ShapeType() == TopAbs_FACE ? Onwards(TopoDS::Face(face), line.PointAt(t), line.DirectionAt(t)) : std::nullopt;
@@ -406,7 +406,7 @@ std::string CageMatching::FindStart(const MeasuredLine& line, Moves& places, std
 Out CageMatching::SmoothSecondRow(std::vector<std::vector<int>>& inside, std::vector<double>& length,
                                   const std::vector<Vec3>& onwards, Cage& changed) {
     for (std::size_t i = 0; i < n_; ++i) {
-        const int p = row_->points[i];
+        const int p = row_.points[i];
         for (const int e : net_.EdgesAt(p)) {
             const auto& edge = net_.Edges()[At(e)];
             if (!wanted_.contains(edge.points)) {
@@ -426,7 +426,7 @@ Out CageMatching::SmoothSecondRow(std::vector<std::vector<int>>& inside, std::ve
     for (int round = 0; round < 60; ++round) {
         const auto old = slope;
         for (std::size_t i = 0; i < n_; ++i) {
-            const bool isEnd = !row_->closed && (i == 0 || i + 1 == n_);
+            const bool isEnd = !row_.closed && (i == 0 || i + 1 == n_);
             if (inside[i].empty() || isEnd) {
                 continue;
             }
@@ -439,7 +439,7 @@ Out CageMatching::SmoothSecondRow(std::vector<std::vector<int>>& inside, std::ve
     Moves second;
     for (std::size_t i = 0; i < n_; ++i) {
         if (!inside[i].empty()) {
-            second[inside[i].front()] = Plus(changed.points[At(row_->points[i])], slope[i]);
+            second[inside[i].front()] = Plus(changed.points[At(row_.points[i])], slope[i]);
         }
     }
     return Moved(std::move(changed), OnBothSides(std::move(second), mirror_));

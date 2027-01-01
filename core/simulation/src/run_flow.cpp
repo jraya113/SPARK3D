@@ -273,8 +273,8 @@ kernel::Result<StudyResult> FlowRun::Run() {
     if (!WriteFlowCase(folder_.Path(), flowMesh_.value, flow_)) {
         return Out::Failure("The input for OpenFOAM could not be written. The disk may be full");
     }
-    if (const std::string problem = RunSolver(); !problem.empty()) {
-        return Out::Failure(problem);
+    if (const std::string problem = RunSolver(); !problem.empty() || Cancelled()) {
+        return Out::Failure(problem); // Empty after a stop
     }
 
     return ReadResults();

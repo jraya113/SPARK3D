@@ -213,13 +213,13 @@ std::optional<TopoDS_Shape> TubeMaking::MakeWalls() {
         }
     }
     if (!isSound_) {
-        return {};
+        return TopoDS_Shape();
     }
     ShapeFix_Shell fix(shell_); // Turns the faces so that they all look out of the walls.
     fix.Perform();
     BRepBuilderAPI_MakeSolid make(fix.Shell());
     if (!make.IsDone()) {
-        return {};
+        return TopoDS_Shape();
     }
     solid_ = make.Solid();
     GProp_GProps properties;

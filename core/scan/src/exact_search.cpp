@@ -156,7 +156,7 @@ std::optional<std::vector<int>> ExactSearch::SearchRest() {
         const auto found = mesh_.FindIn(left, options_, mesh_.ErrorFor(options_), more,
                                         [&](double share) { return !progress_ || progress_(0.4 + 0.6 * share); });
         if (found.empty()) {
-            return {};
+            return std::vector<int>();
         }
         const int first = static_cast<int>(shapes_.size());
         for (std::size_t t = 0; t < of_.size(); ++t) {

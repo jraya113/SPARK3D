@@ -703,15 +703,15 @@ void FormsWindow::ConnectOrder() {
             ShowForm(std::max(0, row - 1));
         }
     });
-    const auto move = [&](int by) {
+    const auto move = [this](int by) {
         const int row = table_->currentRow();
         if (auto* form = Current(); CurrentItem() && row + by >= 0 && row + by < static_cast<int>(form->items.size())) {
             std::swap(form->items[static_cast<std::size_t>(row)], form->items[static_cast<std::size_t>(row + by)]);
             ShowForm(row + by);
         }
     };
-    QObject::connect(up_, &QPushButton::clicked, &dialog_, [&]() { move(-1); });
-    QObject::connect(down_, &QPushButton::clicked, &dialog_, [&]() { move(1); });
+    QObject::connect(up_, &QPushButton::clicked, &dialog_, [move]() { move(-1); });
+    QObject::connect(down_, &QPushButton::clicked, &dialog_, [move]() { move(1); });
 }
 
 void FormsWindow::OnAdd() {

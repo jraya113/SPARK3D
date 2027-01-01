@@ -366,7 +366,7 @@ void ParameterTable::Changed(const document::CommandResult& result) {
 }
 
 void ParameterTable::ConnectSheet() {
-    const auto useSheet = [&](auto run) {
+    const auto useSheet = [this](auto run) {
         problem_->clear();
         const auto shown = workspace_.connect(&workspace_, &DesktopWorkspace::StatusMessage, &dialog_,
                                               [&](const QString& text) { problem_->setText(text); });
@@ -374,10 +374,10 @@ void ParameterTable::ConnectSheet() {
         workspace_.disconnect(shown);
         Fill();
     };
-    QObject::connect(linkButton_, &QPushButton::clicked, &dialog_, [&]() { useSheet([this]() { workspace_.OnLinkSheet(); }); });
-    QObject::connect(updateButton_, &QPushButton::clicked, &dialog_, [&]() { useSheet([this]() { workspace_.UpdateFromSheet(); }); });
-    QObject::connect(unlinkButton_, &QPushButton::clicked, &dialog_, [&]() { useSheet([this]() { workspace_.OnUnlinkSheet(); }); });
-    QObject::connect(saveButton_, &QPushButton::clicked, &dialog_, [&]() { useSheet([this]() { workspace_.OnSaveSheet(); }); });
+    QObject::connect(linkButton_, &QPushButton::clicked, &dialog_, [this, useSheet]() { useSheet([this]() { workspace_.OnLinkSheet(); }); });
+    QObject::connect(updateButton_, &QPushButton::clicked, &dialog_, [this, useSheet]() { useSheet([this]() { workspace_.UpdateFromSheet(); }); });
+    QObject::connect(unlinkButton_, &QPushButton::clicked, &dialog_, [this, useSheet]() { useSheet([this]() { workspace_.OnUnlinkSheet(); }); });
+    QObject::connect(saveButton_, &QPushButton::clicked, &dialog_, [this, useSheet]() { useSheet([this]() { workspace_.OnSaveSheet(); }); });
     QObject::connect(&workspace_, &DesktopWorkspace::DocumentMutated, &dialog_,
                      [this]() { Fill(); }); // The spreadsheet can change while this is open.
 }

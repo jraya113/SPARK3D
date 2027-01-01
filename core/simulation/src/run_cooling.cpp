@@ -269,7 +269,7 @@ private:
     double density_ = 0.0;
     double viscosity_ = 0.0;
     StudyResult result_;
-    CoolingGrid* made_ = nullptr;
+    CoolingGrid made_;
     AirProblem problem_;
     std::optional<Boxes> boxes_;
     double size_ = 0.0; // mm, of all parts
@@ -296,6 +296,9 @@ kernel::Result<StudyResult> CoolingRun::Run() {
     ReadConditions();
     if (const std::string problem = DivideSpace(); !problem.empty()) {
         return Out::Failure(problem);
+    }
+    if (request_.cancel && request_.cancel->load()) {
+        return Out::Failure({});
     }
 
     cells_ = std::vector<std::vector<std::size_t>>(bodies_.size());
@@ -397,12 +400,9 @@ std::string CoolingRun::DivideSpace() {
     if (!divided) {
         return divided.error;
     }
-    if (request_.cancel && request_.cancel->load()) {
-        return {};
-    }
     result_.study = (*study_);
-    made_ = &divided.value;
-    problem_.grid = std::move(made_->grid);
+    made_ = std::move(divided.value);
+    problem_.grid = std::move(made_.grid);
     problem_.ambient = study_->air.celsius;
     problem_.density = density_;
     problem_.viscosity = viscosity_;
@@ -415,7 +415,7 @@ std::string CoolingRun::DivideSpace() {
     boxes_.emplace(problem_.grid);
     double along = 0.0;
     for (std::size_t a = 0; a < 3; ++a) {
-        const double wide = made_->high[a] - made_->low[a];
+        const double wide = made_.high[a] - made_.low[a];
         size_ = std::hypot(size_, wide);
         along += std::abs(Values(Unit(wind_))[a]) * wide;
         for (const bool high : {false, true}) {
@@ -567,7 +567,7 @@ kernel::Result<StudyResult> CoolingRun::ReadResults() {
     const Temperatures temperatures(air, cells_);
     for (std::size_t p = 0; p < bodies_.size(); ++p) {
         MeshPart part{bodies_[p], Name(p), {result_.mesh.nodes.size(), 0}, {}, {p, p + 1}};
-        AddSurface(result_.mesh, made_->surfaces[p], size_ / 60.0);
+        AddSurface(result_.mesh, made_.surfaces[p], size_ / 60.0);
         part.nodes.end = result_.mesh.nodes.size();
         for (std::size_t n = part.nodes.begin; n < part.nodes.end; ++n) {
             values.push_back(temperatures.At(static_cast<int>(p), result_.mesh.nodes[n]));
@@ -583,7 +583,7 @@ kernel::Result<StudyResult> CoolingRun::ReadResults() {
     if (!cooling_.settled) {
         result_.warnings.push_back("The air did not become steady. It may swing in reality, and the temperatures are those of one moment");
     }
-    if (made_->slanted > 0.35) {
+    if (made_.slanted > 0.35) {
         result_.warnings.push_back(
             "Many surfaces are round or stand at an angle. They are calculated as small steps, which makes them larger and the parts a little too cool. "
             "Turn the parts so that they follow the axes, or use a smaller size in Mesh Settings");

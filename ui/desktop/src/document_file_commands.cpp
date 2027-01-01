@@ -438,7 +438,8 @@ private:
     const RecoveredDocument* recovered_;
     QString place_;
     QFileInfo info_;
-    const QString* path_ = nullptr;
+    std::optional<PickedFile> picked_; // Its copy of the file stays until the document is read.
+    QString path_;
     bool isRocket_ = false;
     bool isOwn_ = false;
     bool isPresentation_ = false;
@@ -478,25 +479,25 @@ bool DocumentReading::Run() {
 bool DocumentReading::FindOut() {
     place_ = recovered_ ? PresentFile(PlaceNow(recovered_->original)) : file_;
     info_ = QFileInfo(place_);
-    const PickedFile picked(file_);
-    if (!picked.Error().isEmpty()) {
-        workspace_.Refuse(picked.Error());
-        QMessageBox::critical(&workspace_, DesktopWorkspace::tr("Open"), picked.Error());
+    picked_.emplace(file_);
+    if (!picked_->Error().isEmpty()) {
+        workspace_.Refuse(picked_->Error());
+        QMessageBox::critical(&workspace_, DesktopWorkspace::tr("Open"), picked_->Error());
         return false;
     }
-    path_ = &picked.ReadablePath();
+    path_ = picked_->ReadablePath();
     // Android's file addresses have no extension, but the copy is named like the file.
-    isRocket_ = path_->endsWith(QStringLiteral(".ork"), Qt::CaseInsensitive);
-    isOwn_ = IsModelFile((*path_));
-    isPresentation_ = OwnFileOf((*path_)) == package::OwnFile::Presentation;
-    isDrawing_ = OwnFileOf((*path_)) == package::OwnFile::Drawing;
+    isRocket_ = path_.endsWith(QStringLiteral(".ork"), Qt::CaseInsensitive);
+    isOwn_ = IsModelFile(path_);
+    isPresentation_ = OwnFileOf(path_) == package::OwnFile::Presentation;
+    isDrawing_ = OwnFileOf(path_) == package::OwnFile::Drawing;
     return true;
 }
 
 bool DocumentReading::Read() {
     if (isPresentation_) {
         presentation_ = DesktopWorkspace::Presentation{};
-        auto loaded = workspace_.LoadPresented((*path_), *presentation_);
+        auto loaded = workspace_.LoadPresented(path_, *presentation_);
         if (!loaded) {
             return false; // The user does not look for the model.
         }
@@ -504,15 +505,15 @@ bool DocumentReading::Read() {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     } else if (isDrawing_) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        state_ = DesktopWorkspace::LoadDrawingFile((*path_));
+        state_ = DesktopWorkspace::LoadDrawingFile(path_);
     } else if (isOwn_) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        if (const auto draft = recovered_ ? nullptr : workspace_.components_.Drafts().Find(document::ComponentFileName(ToPath((*path_))))) {
+        if (const auto draft = recovered_ ? nullptr : workspace_.components_.Drafts().Find(document::ComponentFileName(ToPath(path_)))) {
             state_ = kernel::Result<document::DocumentState>::Success(*draft); // It has changes from an assembly.
             isDraft_ = true;
         } else if (workspace_.leaveOutOnOpen_.empty() || recovered_) {
-            state_ = document::LoadDocument(ToPath((*path_)), &workspace_.components_);
-        } else if (state_ = document::LoadDocumentWithoutParts(ToPath((*path_)), workspace_.components_); state_) {
+            state_ = document::LoadDocument(ToPath(path_), &workspace_.components_);
+        } else if (state_ = document::LoadDocumentWithoutParts(ToPath(path_), workspace_.components_); state_) {
             document::LeaveOutParts(state_.value, workspace_.leaveOutOnOpen_, workspace_.components_);
         }
         if (const auto& kept = state_.value.properties; recovered_ && kept.contains(kPresentedModel) && kept.contains(kPresentedView)) {
@@ -523,7 +524,7 @@ bool DocumentReading::Read() {
         isDrawing_ = recovered_ && state_.value.properties.contains(kDrawingFileProperty);
     } else if (isRocket_) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        QFile design((*path_));
+        QFile design(path_);
         auto rocket = design.open(QIODevice::ReadOnly)
                           ? document::ImportOpenRocket(design.readAll().toStdString(), ReadyMotors())
                           : kernel::Result<document::ImportedRocket>::Failure("The file could not be read");
@@ -533,7 +534,7 @@ bool DocumentReading::Read() {
         state_ = rocket ? kernel::Result<document::DocumentState>::Success(std::move(rocket.value.state))
                         : kernel::Result<document::DocumentState>::Failure(rocket.error);
     } else {
-        auto parts = workspace_.ImportFile((*path_));
+        auto parts = workspace_.ImportFile(path_);
         if (parts && parts.value.features.empty()) {
             return false; // The user changed their mind.
         }
