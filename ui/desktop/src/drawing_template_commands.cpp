@@ -154,7 +154,7 @@ void DrawingSheetCommands::OnOpenTemplate() {
         drawing::UseTemplate(drawing, sheet, chosen, [&model](const Sheet& on, const View& view) { return model.Geometry(on, view)->Center(); });
     });
     emit workspace_.StatusMessage(start->isChecked() ? tr("The sheet uses the template now, and new drawings start with it.")
-                                          : tr("The sheet uses the template now."));
+                                                     : tr("The sheet uses the template now."));
 }
 
 void DrawingSheetCommands::OnSaveTemplate() {
@@ -213,9 +213,9 @@ void DrawingSheetCommands::OnTitleBlock() {
         const QString file = AskWhereToSave(&workspace_, tr("Save Title Block"), tr("Title Block"), DxfFilter(), QStringLiteral("dxf"));
         if (!file.isEmpty()) {
             workspace_.ReportFile(WritePickedFile(file, [&shown](const std::filesystem::path& path) {
-                           return drawing::WriteTitleBlockDxf(shown.get(), path);
-                       }),
-                       tr("Saved the title block: %1").arg(ShownFile(file)));
+                                      return drawing::WriteTitleBlockDxf(shown.get(), path);
+                                  }),
+                                  tr("Saved the title block: %1").arg(ShownFile(file)));
         }
         return;
     }
@@ -232,8 +232,8 @@ void DrawingSheetCommands::OnTitleBlock() {
         for (const auto& sheet : workspace_.drawing_.Get().sheets) {
             if (!drawing::Fits(read.value.block, sheet)) {
                 workspace_.Refuse(tr("The title block is %1 x %2. That is too large for %3.")
-                           .arg(viewport::LengthText(read.value.block.width, workspace_.Unit(), 0), viewport::LengthText(read.value.block.height, workspace_.Unit(), 0))
-                           .arg(QString::fromStdString(sheet.name)));
+                                      .arg(viewport::LengthText(read.value.block.width, workspace_.Unit(), 0), viewport::LengthText(read.value.block.height, workspace_.Unit(), 0))
+                                      .arg(QString::fromStdString(sheet.name)));
                 return;
             }
         }
@@ -246,7 +246,7 @@ void DrawingSheetCommands::OnTitleBlock() {
         workspace_.Refuse(tr("The title block is on the sheets, but %1 things in the file can't be shown, such as pictures and hatches.").arg(leftOut));
     } else {
         emit workspace_.StatusMessage(asksMore ? tr("The title block is on the sheets. Fill in its fields in Sheet Setup.")
-                                    : tr("The title block is on the sheets."));
+                                               : tr("The title block is on the sheets."));
     }
 }
 

@@ -140,7 +140,7 @@ void PointCloudCommands::OnAttachPointCloud() {
         endings << QStringLiteral("*") + QString::fromStdString(ending);
     }
     const QString picked = files::OpenFileName(&workspace_, tr("Attach Point Cloud"), FolderWith(workspace_.documentPath_),
-                                             tr("Point clouds (%1)").arg(endings.join(QLatin1Char(' '))));
+                                               tr("Point clouds (%1)").arg(endings.join(QLatin1Char(' '))));
     if (picked.isEmpty()) {
         return;
     }

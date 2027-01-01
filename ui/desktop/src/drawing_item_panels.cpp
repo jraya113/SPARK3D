@@ -243,7 +243,9 @@ void DrawingItemCommands::EditDrawingDimension(int id) {
 
 void DrawingItemCommands::EditDrawingNote(drawing::Note note) {
     const bool isMeasured = note.kind != drawing::NoteKind::Text;
-    ParameterDialog panel(note.id == 0 ? tr("Text") : isMeasured ? tr("Edit Note") : tr("Edit Text"), &workspace_);
+    ParameterDialog panel(note.id == 0 ? tr("Text") : isMeasured ? tr("Edit Note")
+                                                                 : tr("Edit Text"),
+                          &workspace_);
     auto* text = panel.AddLines(QStringLiteral("text"), tr("Text:"), QString::fromStdString(note.text));
     if (isMeasured) {
         panel.AddNote(QStringLiteral("measuredHelp"))->setText(tr("%1 stands for the size, which follows the model. Write around it.").arg(QString::fromLatin1(drawing::kMeasuredText)));

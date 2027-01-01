@@ -355,9 +355,9 @@ void AnnotationCommands::OnStackUp() {
             set.items.push_back(now);
         }
         workspace_.Report(workspace_.session_.SetRecord(mbd::kStackUpsRecord, mbd::Serialize(set)),
-               tr("%1: %2 to %3 %4 in the worst case")
-                   .arg(QString::fromStdString(now.name), Size(result.lowest, unit), Size(result.highest, unit),
-                        QLatin1String(document::SymbolOf(unit))));
+                          tr("%1: %2 to %3 %4 in the worst case")
+                              .arg(QString::fromStdString(now.name), Size(result.lowest, unit), Size(result.highest, unit),
+                                   QLatin1String(document::SymbolOf(unit))));
     }
 }
 

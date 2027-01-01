@@ -104,7 +104,7 @@ void SketchConstraintCommands::OnEditDimension(int constraintId) {
     workspace_.sketchCanvas_->OfferNames({});
     if (accepted) {
         workspace_.EditedSketch(workspace_.sketchCanvas_->SetSize(constraintId, value->value(), value->Formula().toStdString()),
-                     tr("Changed the dimension."));
+                                tr("Changed the dimension."));
     }
 }
 

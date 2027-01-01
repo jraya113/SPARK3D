@@ -317,9 +317,7 @@ void AnnotationCommands::EditAnnotation(int id) {
 
 void AnnotationCommands::OnAnnotationActivated(int id) {
     // The view must be done with the mouse before the panel opens.
-    QMetaObject::invokeMethod(this, [this, id]() {
-        ParameterDialog::RunCommand(&workspace_, [this, id]() { EditAnnotation(id); });
-    }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, [this, id]() { ParameterDialog::RunCommand(&workspace_, [this, id]() { EditAnnotation(id); }); }, Qt::QueuedConnection);
 }
 
 void AnnotationCommands::DeleteAnnotation(int id) {
@@ -701,35 +699,35 @@ void AnnotationCommands::BuildAnnotateTab() {
     };
     using drawing::Sign;
     auto* size = MakeLargeButton(&workspace_, add("modelSizeButton", tr("Size"), "model-size", tr("Writes a size with its tolerance on the model"),
-                                           []() { return mbd::Size{}; }));
+                                                  []() { return mbd::Size{}; }));
     auto* note = MakeLargeButton(&workspace_, add("modelNoteButton", tr("Note"), "model-note", tr("Writes a text with an arrow on the model"),
-                                           []() { return mbd::Note{}; }));
+                                                  []() { return mbd::Note{}; }));
     auto* datum = MakeLargeButton(&workspace_, add("modelDatumButton", tr("Datum"), "model-datum", tr("Names a face or a hole that tolerances refer to"),
-                                            [this]() { return Sign(drawing::Datum{mbd::NextDatumLetter(Annotations().set)}); }));
+                                                   [this]() { return Sign(drawing::Datum{mbd::NextDatumLetter(Annotations().set)}); }));
     auto* tolerance = MakeLargeButton(&workspace_, add("modelToleranceButton", tr("Geometric\nTolerance"), "model-tolerance",
-                                                tr("Limits the form, the direction or the place of a face or a hole"),
-                                                []() { return Sign(drawing::GeometricTolerance{}); }));
+                                                       tr("Limits the form, the direction or the place of a face or a hole"),
+                                                       []() { return Sign(drawing::GeometricTolerance{}); }));
     auto* surface = MakeLargeButton(&workspace_, add("modelSurfaceButton", tr("Surface\nTexture"), "model-surface", tr("Says how smooth a face has to be"),
-                                              []() { return Sign(drawing::SurfaceTexture{}); }));
+                                                     []() { return Sign(drawing::SurfaceTexture{}); }));
     auto* weld = MakeLargeButton(&workspace_, add("modelWeldButton", tr("Weld\nSymbol"), "model-weld", tr("Says how the parts are welded at an edge or a face"),
-                                           []() { return Sign(drawing::Weld{}); }));
+                                                  []() { return Sign(drawing::Weld{}); }));
     auto* check = MakeLargeButton(&workspace_, command("checkAnnotationsButton", tr("Check"), "annotation-check",
-                                                tr("Looks for annotations that are missing, wrong or in conflict"), [this]() { OnCheckAnnotations(); }));
+                                                       tr("Looks for annotations that are missing, wrong or in conflict"), [this]() { OnCheckAnnotations(); }));
     auto* stackUp = MakeLargeButton(&workspace_, command("stackUpButton", tr("Tolerance\nStack-up"), "stack-up",
-                                                  tr("Works out how far a gap or distance can be off, through all sizes and parts between"), [this]() { OnStackUp(); }));
+                                                         tr("Works out how far a gap or distance can be off, through all sizes and parts between"), [this]() { OnStackUp(); }));
     auto* others = MakeSmallButtons(
         &workspace_, {command("suggestTolerancesButton", tr("Suggest"), "tolerance-advice", tr("Suggests datums and geometric tolerances for a part"),
-                       [this]() { OnSuggestTolerances(); }),
-               command("annotationSettingsButton", tr("Settings"), "annotation-settings", tr("Sets the general tolerance and the size of the letters"),
-                       [this]() { OnAnnotationSettings(); }),
-               command("showAnnotationsButton", tr("Show or Hide"), "annotations-show", tr("Shows or hides all annotations in the 3D view"),
-                       [this]() { OnShowAnnotations(); })});
+                              [this]() { OnSuggestTolerances(); }),
+                      command("annotationSettingsButton", tr("Settings"), "annotation-settings", tr("Sets the general tolerance and the size of the letters"),
+                              [this]() { OnAnnotationSettings(); }),
+                      command("showAnnotationsButton", tr("Show or Hide"), "annotations-show", tr("Shows or hides all annotations in the 3D view"),
+                              [this]() { OnShowAnnotations(); })});
     workspace_.modelAnnotateTabIndex_ = workspace_.ribbon_->addTab(MakeRibbonTab(workspace_.ribbon_, {{tr("Sizes"), {size, note}, true},
-                                            {tr("Tolerances"), {datum, tolerance, surface}, true},
-                                            {tr("Welding"), {weld}},
-                                            {tr("Analyze"), {check, stackUp}, true},
-                                            {tr("Manage"), {others}}}),
-                    tr("Annotate"));
+                                                                                                      {tr("Tolerances"), {datum, tolerance, surface}, true},
+                                                                                                      {tr("Welding"), {weld}},
+                                                                                                      {tr("Analyze"), {check, stackUp}, true},
+                                                                                                      {tr("Manage"), {others}}}),
+                                                                   tr("Annotate"));
 }
 
 } // namespace spark3d::ui::desktop

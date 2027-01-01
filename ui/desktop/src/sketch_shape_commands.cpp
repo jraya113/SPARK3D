@@ -127,7 +127,7 @@ void SketchShapeCommands::OnSketchText(int textId, const std::function<int()>& p
         }
         return editor.SetText(text);
     }),
-                 place ? tr("Added the text. Double-click it to change it.") : tr("Changed the text."));
+                            place ? tr("Added the text. Double-click it to change it.") : tr("Changed the text."));
 }
 
 void SketchShapeCommands::OnSketchEquation(int curveId) {
@@ -165,7 +165,7 @@ void SketchShapeCommands::OnSketchEquation(int curveId) {
         return;
     }
     workspace_.EditedSketch(editor.SetEquation(curveId, equation, places.value, workspace_.sketchCanvas_->ConstructionMode()),
-                 drawn ? tr("Changed the curve.") : tr("Added the curve. Double-click it to change its equation."));
+                            drawn ? tr("Changed the curve.") : tr("Added the curve. Double-click it to change its equation."));
 }
 
 void SketchShapeCommands::OnSketchOffset() {
@@ -176,7 +176,7 @@ void SketchShapeCommands::OnSketchOffset() {
     const auto* distance = dlg.AddLength(QStringLiteral("distance"), tr("Distance (negative goes inwards):"), 5.0, -1000.0, 1000.0);
     if (dlg.Run()) {
         workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().Offset(workspace_.sketchCanvas_->Selection().curves, distance->value()),
-                     tr("Added the offset curves."));
+                                tr("Added the offset curves."));
     }
 }
 
@@ -195,7 +195,7 @@ void SketchShapeCommands::OnSketchMove(bool copyByDefault) {
     sketch::SketchTransform t;
     t.shift = {u->value(), v->value()};
     workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().Transform(workspace_.sketchCanvas_->Selection(), t, copy->currentIndex() == 1),
-                 copy->currentIndex() == 1 ? tr("Copied the selection.") : tr("Moved the selection."));
+                            copy->currentIndex() == 1 ? tr("Copied the selection.") : tr("Moved the selection."));
 }
 
 void SketchShapeCommands::OnSketchStretch() {
@@ -207,7 +207,7 @@ void SketchShapeCommands::OnSketchStretch() {
     const auto* v = dlg.AddLength(QStringLiteral("y"), tr("Up:"), 0.0, -kReach, kReach);
     if (dlg.Run()) {
         workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().Stretch(workspace_.sketchCanvas_->Selection(), {u->value(), v->value()}),
-                     tr("Stretched the sketch. Sizes in between follow."));
+                                tr("Stretched the sketch. Sizes in between follow."));
     }
 }
 
@@ -228,7 +228,7 @@ void SketchShapeCommands::OnSketchAutoDimension() {
     if (workspace_.EditedSketch(error, {})) {
         const int left = editor.WaysToMove();
         emit workspace_.StatusMessage(editor.IsFullyConstrained() ? tr("Added %1. The sketch is fully constrained.").arg(added)
-                                     : tr("Added %1. The sketch can still move in %2 ways.").arg(added).arg(left));
+                                                                  : tr("Added %1. The sketch can still move in %2 ways.").arg(added).arg(left));
     }
 }
 
@@ -248,7 +248,7 @@ void SketchShapeCommands::OnSketchRotate() {
     }
     const sketch::SketchTransform t{{}, {u->value(), v->value()}, angle->value(), scale->value()};
     workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().Transform(workspace_.sketchCanvas_->Selection(), t, copy->currentIndex() == 1),
-                 tr("Rotated or scaled the selection."));
+                            tr("Rotated or scaled the selection."));
 }
 
 void SketchShapeCommands::OnSketchPatternRectangular() {
@@ -262,8 +262,8 @@ void SketchShapeCommands::OnSketchPatternRectangular() {
     const auto* tall = dlg.AddLength(QStringLiteral("spacingY"), tr("Row spacing:"), 20.0, -kReach, kReach);
     if (dlg.Run()) {
         workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().PatternRectangular(workspace_.sketchCanvas_->Selection(), columns->value(), rows->value(),
-                                                                wide->value(), tall->value()),
-                     tr("Added the pattern."));
+                                                                                      wide->value(), tall->value()),
+                                tr("Added the pattern."));
     }
 }
 
@@ -278,8 +278,8 @@ void SketchShapeCommands::OnSketchPatternCircular() {
     const auto* v = dlg.AddLength(QStringLiteral("y"), tr("Center Y:"), 0.0, -kReach, kReach);
     if (dlg.Run()) {
         workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().PatternCircular(workspace_.sketchCanvas_->Selection(), {u->value(), v->value()},
-                                                             count->value(), angle->value()),
-                     tr("Added the pattern."));
+                                                                                   count->value(), angle->value()),
+                                tr("Added the pattern."));
     }
 }
 

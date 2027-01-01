@@ -61,7 +61,7 @@ void DrawingItemCommands::OnRetrieveDimensions() {
     }
     if (found.empty()) {
         workspace_.Refuse(hasSizes ? tr("The sheet has all sizes that these views can show.")
-                        : tr("These views show no sizes of sketches or features. Parts of an assembly have them in their own drawings."));
+                                   : tr("These views show no sizes of sketches or features. Parts of an assembly have them in their own drawings."));
         return;
     }
     ParameterDialog panel(tr("Retrieve Model Dimensions"), &workspace_);

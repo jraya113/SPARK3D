@@ -93,9 +93,7 @@ void DesktopWorkspace::BuildModelBrowser() {
         } else if (const int annotation = item->data(0, kRoleAnnotation).toInt(); annotation != 0) {
             commands_->annotations.OnAnnotationActivated(annotation);
         } else if (const auto cloud = commands_->clouds.PointCloudOf(item)) {
-            QMetaObject::invokeMethod(this, [this, link = *cloud]() {
-                ParameterDialog::RunCommand(this, [this, link]() { commands_->clouds.EditPointCloud(link, false); });
-            }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(this, [this, link = *cloud]() { ParameterDialog::RunCommand(this, [this, link]() { commands_->clouds.EditPointCloud(link, false); }); }, Qt::QueuedConnection);
         } else if (const int view = item->data(0, kRoleView).toInt(); view != 0) {
             // The tree must not be rebuilt while it handles the click.
             QMetaObject::invokeMethod(this, [this, view]() {
