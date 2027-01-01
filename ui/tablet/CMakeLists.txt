@@ -25,6 +25,14 @@ add_library(spark3d_ui_tablet STATIC
     src/live_edit.cpp
     src/page_view.cpp
     src/tablet_bridge.cpp
+    src/tablet_bridge_parts.hpp
+    src/tablet_handles.cpp
+    src/tablet_render.cpp
+    src/tablet_selection.cpp
+    src/tablet_steps.cpp
+    src/tablet_tools.cpp
+    src/tablet_touch.cpp
+    src/tablet_view.cpp
     src/tablet_workspace.cpp
     src/text_input_pause.cpp
     tablet_resources.qrc
