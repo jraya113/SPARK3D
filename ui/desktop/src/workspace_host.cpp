@@ -36,7 +36,7 @@ std::vector<shell::HostCommand> DesktopWorkspace::Commands() const {
         }
         const QString tab = ribbon_->tabText(i);
         for (const auto* button : ribbon_->widget(i)->findChildren<QToolButton*>()) {
-            const QString label = button->text().simplified();
+            const QString label = button->text().remove(QStringLiteral("\n▾")).simplified(); // Not every font has the sign for a list.
             // The buttons that stand for a folded panel have no name.
             if (!label.isEmpty() && !button->objectName().isEmpty() && button->objectName() != QLatin1String(kFinishEnvironment)) {
                 out.push_back({button->objectName().toStdString(), label.toStdString(), tab.toStdString()});

@@ -36,6 +36,9 @@ struct ClosedMesh {
     int partCount = 0;
     double tolerance = 0.0; // Distances below this are rounding errors of the file
 
+    /// How far a corner may lie beside the plane or the straight line that it belongs to. Its own
+    /// rounding errors and those of the plane or line add up.
+    [[nodiscard]] double Flatness() const { return 2.0 * tolerance; }
     [[nodiscard]] Index From(Index half) const { return corners[half / 3][half % 3]; }
     [[nodiscard]] Index To(Index half) const { return corners[half / 3][(half + 1) % 3]; }
     [[nodiscard]] static Index Next(Index half) { return half - half % 3 + (half + 1) % 3; }

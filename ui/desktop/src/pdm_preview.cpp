@@ -1,5 +1,6 @@
 #include "pdm_preview.hpp"
 
+#include "file_path.hpp"
 #include "file_preview.hpp"
 
 #include <QBoxLayout>
@@ -72,7 +73,7 @@ void PdmPreview::Make(const QString& name, const QString& key, const PdmCopies& 
         QString problem;
         QImage picture;
         try {
-            picture = PreviewOf(copies.file, kSize, problem);
+            picture = PreviewOf(copies.file, kSize, problem, kBestPage, ToPath(copies.folder->path()));
         } catch (const std::exception& error) {
             problem = QString::fromUtf8(error.what());
         }

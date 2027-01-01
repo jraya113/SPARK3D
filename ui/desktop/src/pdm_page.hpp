@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pdm_folders.hpp"
 #include "pdm_preview.hpp"
 #include "pdm_session.hpp"
 
@@ -26,6 +27,7 @@ namespace spark3d::ui::desktop {
 class PdmFinder;
 class PdmListPictures;
 class PdmReleaseFiles;
+class PdmTasks;
 class TypedText;
 
 enum class PdmCommand {
@@ -39,7 +41,10 @@ enum class PdmCommand {
     Storage, VaultSettings,
     Orders, ProductionFiles,
     Branches, CopyDesign,
-    Find, SameShape, EditProperties
+    Find, SameShape, EditProperties,
+    Comments, Waiting, WhatChanged,
+    Items, ManufacturingList,
+    FolderRights, Archive, OwnState, Mail
 };
 
 /// What the page needs from the window around it.
@@ -103,6 +108,8 @@ public:
     [[nodiscard]] const std::string& UserName() const { return me_.name; }
     /// Runs the work and waits for it. Returns why it did not work, or nothing. The user is told.
     std::optional<QString> Wait(const QString& title, std::function<void(PdmSession::Access&)> work);
+    /// Asks the vault something in the background. `failed` gets why there is no answer.
+    void Ask(std::function<std::string(PdmSession::Access&)> work, std::function<void(const std::string&)> done, std::function<void(const QString&)> failed);
     /// Gets the selected file and its parts, and hands `use` the copy on this computer.
     void UseSelected(std::function<void(const QString& file)> use);
     /// Gets the file and its parts, and opens it.
@@ -160,6 +167,8 @@ private:
     void Disconnect(const QString& reason);
     void ShowServerInfo();
     void ShowSettings();
+    void ArchiveFolder();
+    void SetOwnState();
 
     // Lists
     void Reload();
@@ -175,8 +184,11 @@ private:
     // Commands
     [[nodiscard]] std::vector<const Row*> Selected() const;
     [[nodiscard]] std::vector<Id> SelectedIds() const;
-    [[nodiscard]] QString FolderPath(Id folder) const;
-    [[nodiscard]] bool MayEdit() const { return connected_ && me_.role >= services::pdm::Role::Editor; }
+    /// What the user may do with all selected files, or in the folder that is shown.
+    [[nodiscard]] services::pdm::Role RoleHere() const;
+    [[nodiscard]] bool MayEdit() const { return connected_ && RoleHere() >= services::pdm::Role::Editor; }
+    /// Whether the user may change files in some folder.
+    [[nodiscard]] bool MayEditSome() const { return connected_ && folders_.HighestRole() >= services::pdm::Role::Editor; }
     /// The open files that have unsaved changes, without those at these places in the vault.
     [[nodiscard]] std::set<std::filesystem::path> OpenChanges(const std::set<QString>& except = {}) const;
     [[nodiscard]] QString HerePath(const std::string& vaultPath) const { return root_ + QLatin1Char('/') + QString::fromStdString(vaultPath); }
@@ -199,6 +211,8 @@ private:
     void EditProperties();
     void ShowFound();
     void GoTo(Id folder);
+    void ShowComments(const services::pdm::FileInfo& file);
+    void ShowTasks();
     void Delete();
     /// Asks for a comment. Nothing when the user changed their mind.
     [[nodiscard]] std::optional<QString> AskComment(const QString& title, const QString& text);
@@ -215,7 +229,7 @@ private:
 
     View view_ = View::Folder;
     Id folder_ = 0;
-    std::vector<services::pdm::FolderInfo> folders_;
+    PdmFolders folders_;
     std::vector<Row> rows_;
     std::optional<services::pdm::FileDetails> details_;
     Id change_ = 0;
@@ -232,6 +246,7 @@ private:
     PdmListPictures* pictures_ = nullptr;
     PdmReleaseFiles* releases_ = nullptr;
     std::unique_ptr<PdmFinder> finder_;
+    PdmTasks* tasks_ = nullptr;
 
     QPointer<QDialog> code_; // While the user signs in at Google with a code
     QTimer* timer_ = nullptr;

@@ -29,7 +29,7 @@ void CheckComment(const std::string& comment);
 
 inline constexpr const char* kFileColumns =
     "SELECT f.id, f.folder, f.name, f.version, f.state, f.revision, f.locked_by, f.locked_on, f.locked_at, f.deleted, "
-    "v.content, v.size, v.author, v.time, v.comment, v.id FROM files f JOIN versions v ON v.file = f.id AND v.number = f.version ";
+    "v.content, v.size, v.author, v.time, v.comment, v.id, (SELECT s.stage FROM file_stages s WHERE s.file = f.id) FROM files f JOIN versions v ON v.file = f.id AND v.number = f.version ";
 
 struct Vault::Impl {
     explicit Impl(const std::string& file) : db(file) {}
@@ -95,6 +95,14 @@ struct Vault::Impl {
     [[nodiscard]] std::vector<ReleaseSet> ReleaseSets(Id file) const;
     void StorePicture(const std::string& content, const std::string& picture);
 
+    /// Why this user cannot approve files that they changed, or the order, or nothing.
+    [[nodiscard]] std::string NoSecondPerson(const User& by, const std::vector<FileInfo>& files) const;
+    [[nodiscard]] std::string MayNotApprove(const User& by, const ChangeOrder& order) const;
+    /// Refuses the release of files with open comments, when the vault wants that.
+    void NeedNotesDone(const std::vector<Id>& files) const;
+    [[nodiscard]] std::vector<Note> ReadNotes(Statement rows) const;
+    void OrderTasks(const User& user, std::vector<Task>& tasks) const;
+
     [[nodiscard]] ChangeOrder Order(Id order) const;
     /// Refuses an order that is no draft any more.
     [[nodiscard]] ChangeOrder Draft(Id order) const;
@@ -131,6 +139,10 @@ struct Vault::Impl {
     void CloseBranch(const User& by, const Branch& branch, BranchState state);
     /// The empty folders of branches that are over. They stay for the deleted files in them.
     [[nodiscard]] std::set<Id> ClosedFolders() const;
+    /// The archived folders and all folders in them.
+    [[nodiscard]] std::set<Id> ArchivedFolders() const;
+    /// The file no longer has a state with a name of its own.
+    void ForgetStage(Id file) { db.Run("DELETE FROM file_stages WHERE file = ?", file); }
 
     /// Adds a line to the record about releases. `order` is 0 without a change order.
     void Audit(const User& by, const std::string& action, const std::string& reason, const std::string& files, Id order = 0);

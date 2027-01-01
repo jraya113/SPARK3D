@@ -20,8 +20,8 @@ namespace spark3d::document {
 [[nodiscard]] std::vector<package::Entry> NoteLinkedParts(std::vector<FeatureNode>& features, const std::filesystem::path& path, LinkedCopies copies);
 
 /// Lets the features use their copy when the file is not the one that the document took over. `entries` are those of the
-/// document.
-void UseCopies(std::vector<FeatureNode>& features, const package::Reader& entries);
+/// document at `path`. See also TakesPartsFromFiles.
+void UseCopies(std::vector<FeatureNode>& features, const package::Reader& entries, const std::filesystem::path& path);
 
 /// A file with only this document and what it needs, also copies of what it links. See file_contents.cpp.
 [[nodiscard]] kernel::Result<std::string> PackAlone(const std::string& document);

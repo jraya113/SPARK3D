@@ -936,6 +936,7 @@ TEST_F(TabletControlsTest, EveryDesktopCommandIsReachable) {
         EXPECT_TRUE(found.contains(label)) << label;
     }
     for (const auto& command : desktop_->Commands()) {
+        EXPECT_EQ(command.label.find("\u25BE"), std::string::npos) << command.name << ": Android's font lacks this sign";
         EXPECT_NE(command.label, "");
     }
     EXPECT_EQ(Labels(Bridge()->search("swee")), QStringList{"Sweep"});

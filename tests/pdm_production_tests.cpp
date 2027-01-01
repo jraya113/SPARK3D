@@ -141,6 +141,23 @@ TEST_F(ProductionTest, AReleaseWaitsForItsFiles) {
     EXPECT_NE(ErrorOf([&] { vault->StoreReleaseFiles(approver, part, set, true); }), "") << "never released";
 }
 
+TEST_F(ProductionTest, OneUserCanMakeTheFilesOfAll) {
+    VaultSettings settings;
+    settings.maker = "Robot";
+    EXPECT_NE(ErrorOf([&] { vault->ChangeSettings(admin, settings); }), "") << "there is no such user";
+    vault->AddUser(admin, {"Robot", Role::Editor, true}, "long password");
+    EXPECT_NE(ErrorOf([&] { vault->ChangeSettings(admin, settings); }), "") << "it may not release";
+    vault->ChangeUser(admin, {"Robot", Role::Approver, true});
+    settings.maker = "robot";
+    vault->ChangeSettings(admin, settings);
+    EXPECT_EQ(vault->Settings().maker, "Robot");
+    Release(Add("arm.SPARK"));
+    EXPECT_TRUE(vault->DueReleases("Ann").empty());
+    EXPECT_EQ(vault->DueReleases("Robot").size(), 1U);
+    vault->ChangeUser(admin, {"Robot", Role::Approver, false});
+    EXPECT_EQ(vault->DueReleases("Ann").size(), 1U) << "nobody else would make them";
+}
+
 TEST_F(ProductionTest, NothingIsDueWhenNothingIsWanted) {
     vault->ChangeSettings(admin, {{}, {false, false, false}});
     Release(Add("arm.SPARK"));

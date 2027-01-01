@@ -6,6 +6,7 @@ Everything that is needed to write an add-on for SPARK3D that is a program of it
 - `python/spark3d_addon.py` is the same for Python. Put a copy into the folder of your add-on.
 - `samples/body-table`, in C++, lists the bodies in a panel, saves them as a table and adds a block. Its `CMakeLists.txt` says how to build it and use it.
 - `samples/blocks-from-table`, in Python, reads a table and builds from it.
+- `vault` is for something else: programs that talk to a Spark Vault server, such as an ERP system. It has a [description](vault/README.md), a file for Python and a sample.
 
 The manual says what belongs into `addon.json` and which functions an add-on can call, under "Addons tab". Small add-ons need none of this: scripts in JavaScript are enough for commands that only build features.
 

@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <QVariantList>
 
+#include <filesystem>
 #include <memory>
 
 namespace spark3d::ui::vault {
@@ -45,6 +46,9 @@ public:
     /// `copies` is the folder for the files that it gets.
     explicit VaultViewer(const QString& copies, QObject* parent = nullptr);
     ~VaultViewer() override;
+
+    /// Whether a file belongs to a vault, which looks after its versions. For document::SetFilesQuestion.
+    [[nodiscard]] static bool IsFromVault(const std::filesystem::path& file);
 
     [[nodiscard]] QString Step() const;
     [[nodiscard]] bool Busy() const;

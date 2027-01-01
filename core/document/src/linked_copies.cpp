@@ -2,6 +2,7 @@
 
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/revisions.hpp"
@@ -111,11 +112,18 @@ std::vector<package::Entry> NoteLinkedParts(std::vector<FeatureNode>& features, 
     return out;
 }
 
-void UseCopies(std::vector<FeatureNode>& features, const package::Reader& entries) {
+void UseCopies(std::vector<FeatureNode>& features, const package::Reader& entries, const std::filesystem::path& path) {
+    std::optional<bool> takesFiles; // Asked only when it matters
     for (auto& f : features) {
         if (f.componentFile.empty() || !IsChecksum(f.componentContent) || !entries.Has(CopyEntry(f.componentContent)) ||
             package::ContentAt(PresentPath(f.componentFile)) == f.componentContent) {
             continue;
+        }
+        if (package::IsThere(PresentPath(f.componentFile))) {
+            takesFiles = takesFiles ? takesFiles : TakesPartsFromFiles(path);
+            if (*takesFiles) {
+                continue;
+            }
         }
         const auto name = PresentPath(f.componentFile).stem().u8string();
         f.componentCopy = Unpack(entries, f.componentContent, {name.begin(), name.end()});

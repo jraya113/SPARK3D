@@ -17,6 +17,9 @@ namespace spark3d::ui::desktop {
 /// Which version of a part an assembly takes.
 [[nodiscard]] QString FollowText(const services::pdm::Link& link);
 
+/// What a standard part is called, by its key in the library.
+[[nodiscard]] QString StandardPartName(const std::string& key);
+
 /// All parts of an assembly at all levels, or everything that a file ends up in.
 class PdmStructureDialog final : public PdmDialog {
 public:

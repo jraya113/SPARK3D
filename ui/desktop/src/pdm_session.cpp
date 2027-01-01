@@ -205,7 +205,7 @@ void PdmSession::Access::Open(const Login& with) {
         }
         const std::u8string name(vault.name.begin(), vault.name.end());
         files = std::make_unique<Workspace>(*client, vault, login.folder / name, login.computer);
-        files->SetPainter(SmallPicture);
+        files->SetPainter([](const std::filesystem::path& file) { return SmallPicture(file); });
     } catch (const VaultError&) {
         const std::lock_guard lock(guard);
         client.reset();

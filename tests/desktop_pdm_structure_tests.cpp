@@ -162,7 +162,9 @@ TEST_F(DesktopPdmStructureTest, ButtonsAndHeadingsAreWholeInLargeLetters) {
             auto* table = dialog.findChildren<QTableWidget*>().front();
             ASSERT_TRUE(QTest::qWaitFor([&]() { return table->isEnabled(); }, 20000));
             for (const auto* button : dialog.findChildren<QPushButton*>()) {
-                EXPECT_GE(button->width(), button->sizeHint().width()) << button->text().toStdString();
+                if (button->isVisible()) { // A page that was never open has no layout yet.
+                    EXPECT_GE(button->width(), button->sizeHint().width()) << button->text().toStdString();
+                }
             }
             if (auto* files = dialog.findChild<QTableWidget*>(QStringLiteral("pdmBranchFiles"))) {
                 const auto* first = dialog.findChild<QPushButton*>(QStringLiteral("pdmBranchStart"));

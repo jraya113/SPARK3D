@@ -6,6 +6,8 @@
 #include "spark3d/services/pdm/workspace.hpp"
 #include "workspace_files.hpp"
 
+#include <QString>
+
 #include <algorithm>
 #include <map>
 #include <optional>
@@ -22,19 +24,63 @@ namespace {
 struct Wanted {
     const FileToNumber* file = nullptr;
     Numbers now;
+    Numbers patterns; // Empty where the vault gives no number
 };
 
-/// The pattern of the vault, or nothing. An older server does not know the question.
-std::string PatternOf(VaultClient& client) {
-    try {
-        return client.Settings().numbers.pattern;
-    } catch (const VaultError& problem) {
-        if (problem.What() != VaultError::Kind::Refused) {
-            throw;
+/// The patterns of the vault, and which one a file gets.
+class Patterns {
+public:
+    explicit Patterns(VaultClient& client) : settings_(SettingsOf(client)) {
+        if (std::ranges::any_of(settings_.numberRules, [](const NumberRule& rule) { return rule.folder != 0; })) {
+            folders_ = client.Folders();
         }
-        return {};
     }
-}
+    [[nodiscard]] bool Any() const { return !settings_.numbers.pattern.empty() || !settings_.numberRules.empty(); }
+    [[nodiscard]] const std::string& Usual() const { return settings_.numbers.pattern; }
+    /// `path` is the place of the file in the vault.
+    [[nodiscard]] const std::string& For(const std::string& path, const std::string& type) const {
+        for (const auto& rule : settings_.numberRules) {
+            if ((rule.type.empty() || rule.type == type) && IsIn(path, rule.folder)) {
+                return rule.numbers.pattern;
+            }
+        }
+        return settings_.numbers.pattern;
+    }
+    /// Whether the vault could have given this number.
+    [[nodiscard]] bool Fits(const std::string& number) const {
+        return FitsPattern(settings_.numbers.pattern, number) ||
+               std::ranges::any_of(settings_.numberRules, [&number](const NumberRule& rule) { return FitsPattern(rule.numbers.pattern, number); });
+    }
+
+private:
+    /// An older server does not know the question.
+    static VaultSettings SettingsOf(VaultClient& client) {
+        try {
+            return client.Settings();
+        } catch (const VaultError& problem) {
+            if (problem.What() != VaultError::Kind::Refused) {
+                throw;
+            }
+            return {};
+        }
+    }
+    [[nodiscard]] bool IsIn(const std::string& path, Id folder) const {
+        std::string place;
+        for (Id now = folder; now != 0;) {
+            const auto found = std::ranges::find(folders_, now, &FolderInfo::id);
+            if (found == folders_.end()) {
+                return false; // Deleted
+            }
+            place = found->name + "/" + place;
+            now = found->parent;
+        }
+        return KeyOfPath(path).starts_with(KeyOfPath(place));
+    }
+    static std::string KeyOfPath(const std::string& path) { return QString::fromStdString(path).toLower().toStdString(); }
+
+    VaultSettings settings_;
+    std::vector<FolderInfo> folders_;
+};
 
 bool IsModel(const CommitItem& item) {
     const auto type = item.properties.find(kTypeProperty);
@@ -51,11 +97,11 @@ Numbers NumbersOf(const FileToNumber& file) {
 }
 
 /// Forgets the numbers of new files that another file has already, because the file is a copy of that one.
-void ForgetCopied(VaultClient& client, const std::string& pattern, std::vector<Wanted>& files) {
+void ForgetCopied(VaultClient& client, const Patterns& patterns, std::vector<Wanted>& files) {
     std::vector<std::string> asked;
-    for (const auto& [file, now] : files) {
+    for (const auto& [file, now, wanted] : files) {
         for (const auto& [inside, number] : now) {
-            if (file->item->file == 0 && FitsPattern(pattern, number)) {
+            if (file->item->file == 0 && patterns.Fits(number)) {
                 asked.push_back(number);
             }
         }
@@ -65,13 +111,52 @@ void ForgetCopied(VaultClient& client, const std::string& pattern, std::vector<W
     }
     const auto used = client.UsedNumbers(asked);
     std::set<std::string> taken(used.begin(), used.end());
-    for (auto& [file, now] : files) {
+    for (auto& [file, now, wanted] : files) {
         for (auto& [inside, number] : now) {
-            if (file->item->file == 0 && FitsPattern(pattern, number) && !taken.insert(number).second) {
+            if (file->item->file == 0 && patterns.Fits(number) && !taken.insert(number).second) {
                 number.clear();
             }
         }
     }
+}
+
+/// The numbers that these files lack, for each file.
+std::vector<Numbers> NewNumbers(VaultClient& client, const std::string& usual, const std::vector<Wanted>& files) {
+    std::map<std::string, std::vector<std::string>> given; // By pattern, the last one first
+    std::map<std::string, int> missing;
+    std::vector<Numbers> added;
+    for (const auto& [file, now, patterns] : files) {
+        Numbers mine;
+        for (const auto& [inside, number] : now) {
+            const auto& pattern = patterns.at(inside);
+            if (number.empty() && !pattern.empty()) {
+                mine[inside] = inside.empty() ? file->known : std::string();
+                missing[pattern] += mine[inside].empty() ? 1 : 0;
+            }
+        }
+        added.push_back(std::move(mine));
+    }
+    for (const auto& [pattern, count] : missing) {
+        if (count == 0) {
+            continue;
+        }
+        auto numbers = client.TakeNumbers(count, pattern == usual ? std::string() : pattern);
+        if (static_cast<int>(numbers.size()) != count) {
+            throw VaultError("The answer of the server cannot be read. SPARK3D and the server may have different versions.");
+        }
+        std::ranges::reverse(numbers);
+        given[pattern] = std::move(numbers);
+    }
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        for (auto& [inside, number] : added[i]) {
+            if (number.empty()) {
+                auto& rest = given.at(files[i].patterns.at(inside));
+                number = std::move(rest.back());
+                rest.pop_back();
+            }
+        }
+    }
+    return added;
 }
 
 /// Writes the numbers that are new. False when the file stays as it is.
@@ -94,41 +179,27 @@ std::vector<fs::path> GiveNumbers(VaultClient& client, const std::vector<FileToN
     std::vector<Wanted> wanted;
     for (const auto& file : files) {
         if (package::OwnFileAt(file.path) != package::OwnFile::None) {
-            wanted.push_back({&file, {}});
+            wanted.push_back({&file, {}, {}});
         }
     }
-    const std::string pattern = wanted.empty() ? std::string() : PatternOf(client);
-    if (pattern.empty()) {
+    if (wanted.empty()) {
         return {};
     }
-    for (auto& [file, now] : wanted) {
+    const Patterns patterns(client);
+    if (!patterns.Any()) {
+        return {};
+    }
+    for (auto& [file, now, chosen] : wanted) {
         now = NumbersOf(*file);
-    }
-    ForgetCopied(client, pattern, wanted);
-    int missing = 0;
-    std::vector<Numbers> added;
-    for (const auto& [file, now] : wanted) {
-        Numbers mine;
         for (const auto& [inside, number] : now) {
-            if (number.empty()) {
-                mine[inside] = inside.empty() ? file->known : std::string();
-                missing += mine[inside].empty() ? 1 : 0;
-            }
+            const auto type = inside.empty() ? file->item->properties.find(kTypeProperty) : file->item->properties.end();
+            chosen[inside] = patterns.For(file->item->path, type == file->item->properties.end() ? kPartType : type->second);
         }
-        added.push_back(std::move(mine));
     }
-    auto numbers = missing == 0 ? std::vector<std::string>() : client.TakeNumbers(missing);
-    if (static_cast<int>(numbers.size()) != missing) {
-        throw VaultError("The answer of the server cannot be read. SPARK3D and the server may have different versions.");
-    }
+    ForgetCopied(client, patterns, wanted);
+    const auto added = NewNumbers(client, patterns.Usual(), wanted);
     std::vector<fs::path> written;
-    auto next = numbers.begin();
     for (std::size_t i = 0; i < wanted.size(); ++i) {
-        for (auto& [inside, number] : added[i]) {
-            if (number.empty()) {
-                number = std::move(*next++);
-            }
-        }
         if (added[i].empty()) {
             continue;
         }

@@ -477,7 +477,7 @@ std::vector<int> FindCavities(ClosedMesh& mesh) {
 
 std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Index>& regionOf) {
     const auto count = static_cast<Index>(mesh.corners.size());
-    const double flat = 2.0 * mesh.tolerance;
+    const double flat = mesh.Flatness();
     std::vector<double> areas(count);
     std::vector<Index> longest(count); // The longest half-edge of each triangle
     std::vector<char> sliver(count);
@@ -559,7 +559,10 @@ std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Inde
             continue;
         }
         const auto id = static_cast<Index>(regions.size());
-        gp_Vec sum = mesh.AreaVector(first);
+        gp_Vec sum;
+        gp_Vec slivers;
+        const auto add = [&](Index t) { (sliver[t] != 0 ? slivers : sum) += mesh.AreaVector(t); };
+        add(first);
         regionOf[first] = id;
         open.assign(1, first);
         while (!open.empty()) {
@@ -569,11 +572,13 @@ std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Inde
                 const Index other = mesh.twins[half] / 3;
                 if (regionOf[other] == kNone && planeOf[other] == planeOf[first]) {
                     regionOf[other] = id;
-                    sum += mesh.AreaVector(other);
+                    add(other);
                     open.push_back(other);
                 }
             }
         }
+        // A sliver may belong to the face next door, so it only counts where there is nothing else.
+        sum = sum.Magnitude() > 0.0 ? sum : slivers;
         const double size = sum.Magnitude();
         regions.push_back({mesh.points[mesh.corners[planeOf[first]][0]], size > 0.0 ? sum / size : gp_Vec(0.0, 0.0, 1.0),
                            mesh.parts[first]});
@@ -678,7 +683,7 @@ private:
         const gp_Vec part(mesh_.points[start], mesh_.points[p]);
         const double length = whole.Magnitude();
         return length > mesh_.tolerance && part.Dot(whole) > 0.0 && part.Dot(whole) < length * length &&
-               part.Crossed(whole).Magnitude() <= mesh_.tolerance * length;
+               part.Crossed(whole).Magnitude() <= mesh_.Flatness() * length;
     }
 
     const ClosedMesh& mesh_;

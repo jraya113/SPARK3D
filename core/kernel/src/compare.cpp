@@ -7,8 +7,12 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepGProp.hxx>
+#include <BRep_Tool.hxx>
+#include <GProp_GProps.hxx>
 #include <NCollection_List.hxx>
 #include <TopAbs_ShapeEnum.hxx>
+#include <TopoDS.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Pln.hxx>
 
@@ -61,6 +65,43 @@ double Sum(const std::vector<DifferentRegion>& regions) {
     return std::accumulate(regions.begin(), regions.end(), 0.0, [](double sum, const auto& r) { return sum + r.volume; });
 }
 
+/// Whether both are the same shape at the same place, face by face. Much faster than a Boolean operation, and most parts
+/// of an assembly do not change from one version to the next.
+bool AreAlike(const TopoDS_Shape& a, const TopoDS_Shape& b, double volumeA, double volumeB) {
+    constexpr double kNear = 1.0e-7;
+    const auto same = [](double x, double y) { return std::abs(x - y) <= 1.0e-9 * std::max(std::abs(x), std::abs(y)); };
+    if (!same(volumeA, volumeB)) {
+        return false;
+    }
+    for (const auto kind : {TopAbs_SOLID, TopAbs_FACE, TopAbs_EDGE}) {
+        if (SubShapes(a, kind).Extent() != SubShapes(b, kind).Extent()) {
+            return false;
+        }
+    }
+    const ShapeMap cornersA = SubShapes(a, TopAbs_VERTEX);
+    const ShapeMap cornersB = SubShapes(b, TopAbs_VERTEX);
+    if (cornersA.Extent() != cornersB.Extent()) {
+        return false;
+    }
+    for (int i = 1; i <= cornersA.Extent(); ++i) {
+        if (BRep_Tool::Pnt(TopoDS::Vertex(cornersA(i))).Distance(BRep_Tool::Pnt(TopoDS::Vertex(cornersB(i)))) > kNear) {
+            return false;
+        }
+    }
+    const ShapeMap facesA = SubShapes(a, TopAbs_FACE);
+    const ShapeMap facesB = SubShapes(b, TopAbs_FACE);
+    for (int i = 1; i <= facesA.Extent(); ++i) {
+        GProp_GProps ofA;
+        GProp_GProps ofB;
+        BRepGProp::SurfaceProperties(facesA(i), ofA);
+        BRepGProp::SurfaceProperties(facesB(i), ofB);
+        if (!same(ofA.Mass(), ofB.Mass()) || ofA.CentreOfMass().Distance(ofB.CentreOfMass()) > kNear * 10.0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 double ShapeDifference::Match() const noexcept {
@@ -79,6 +120,9 @@ Result<ShapeDifference> CompareShapes(const Shape& original, const Shape& rebuil
         ShapeDifference difference;
         difference.originalVolume = KernelAdapter::ComputeVolume(original).value;
         difference.rebuiltVolume = KernelAdapter::ComputeVolume(rebuilt).value;
+        if (AreAlike(a, b, difference.originalVolume, difference.rebuiltVolume)) {
+            return Out::Success(std::move(difference));
+        }
         auto missing = Outside(a, b, smallest);
         auto extra = Outside(b, a, smallest);
         if (!missing || !extra) {

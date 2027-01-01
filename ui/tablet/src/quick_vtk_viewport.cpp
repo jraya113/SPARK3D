@@ -2,7 +2,9 @@
 
 #include "spark3d/ui/tablet/touch_sizes.hpp"
 
+#include <vtkCamera.h>
 #include <vtkCommand.h>
+#include <vtkMath.h>
 #include <vtkRenderWindow.h>
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
@@ -11,6 +13,7 @@
 #include <QMetaObject>
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <utility>
 
@@ -25,7 +28,18 @@ struct QuickVtkState : public vtkObject {
         return obj;
     }
     /// The model can have grown since the camera was set, and what lies outside the old depth would be cut off.
-    void FitDepth() { renderer->ResetCameraClippingRange(); }
+    void FitDepth() {
+        std::array<double, 6> box{};
+        renderer->ComputeVisiblePropBounds(box.data());
+        if (vtkMath::AreBoundsInitialized(box.data())) {
+            renderer->ResetCameraClippingRange(box.data());
+            return;
+        }
+        // Only the grid is there, which does not count, and the old depth can be that of a building.
+        vtkCamera* camera = renderer->GetActiveCamera();
+        const double distance = std::max(camera->GetDistance(), 1.0e-3);
+        camera->SetClippingRange(0.01 * distance, 20.0 * distance);
+    }
 
     vtkSmartPointer<vtkRenderer> renderer;
     std::unique_ptr<viewport::ModelScene> scene;

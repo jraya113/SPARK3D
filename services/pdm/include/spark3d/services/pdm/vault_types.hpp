@@ -36,10 +36,17 @@ private:
     Kind kind_;
 };
 
+/// In place of a role in a folder: the user does not see its files.
+inline constexpr int kNoAccess = -1;
+/// The role that the user has in the whole vault.
+inline constexpr int kAsElsewhere = -2;
+
 struct FolderInfo {
     Id id = 0;
     Id parent = 0; // 0 for a folder at the top
     std::string name;
+    int role = kAsElsewhere; // What this user is there: a Role, kNoAccess for a folder that only leads to others, or kAsElsewhere
+    bool archived = false;   // Itself, or a folder around it
 };
 
 using Properties = std::map<std::string, std::string>; // Such as "Material"
@@ -67,6 +74,7 @@ struct FileInfo {
     std::string content; // SHA-256 of the latest version
     std::int64_t size = 0;
     State state = State::InWork;
+    std::string stage; // The name of a state that the vault has besides, see Stage
     std::string revision;
     std::string checkedOutBy; // Empty when nobody has it checked out
     std::string checkedOutOn; // The computer
@@ -122,6 +130,7 @@ struct StructureItem {
     std::string revision;
     std::string type;                 // See kTypeProperty
     std::int64_t total = kNotCounted; // In one of the whole assembly
+    Properties properties{};          // Of this version, only in a parts list
 };
 /// Says that one item holds another. Both are places in the list of items.
 struct StructureLink {
@@ -181,6 +190,21 @@ struct Event {
     std::string user;
     std::string action;
     std::string detail;
+};
+
+/// Something that happened in the vault.
+struct VaultChange {
+    Id id = 0;
+    Id file = 0;      // 0 when it is about something else, such as a folder
+    std::string path; // Where the file is now
+    std::int64_t time = 0;
+    std::string user;
+    std::string action;
+    std::string detail;
+};
+struct VaultChanges {
+    Id last = 0; // Where to go on the next time
+    std::vector<VaultChange> changes; // Oldest first
 };
 
 struct FileDetails {

@@ -1,5 +1,6 @@
 #include "vault_impl.hpp"
 
+#include <set>
 #include <system_error>
 
 namespace spark3d::services::pdm {
@@ -197,6 +198,7 @@ void Vault::Impl::SetStates(const User& by, const std::vector<Id>& files, State 
             }
         }
         db.Run("UPDATE files SET state = ? WHERE id = ?", static_cast<Id>(state), file);
+        ForgetStage(file);
         Log(file, by, "Changed to " + NameOf(state), "Revision " + f.revision + (comment.empty() ? "" : ": " + comment));
     }
     FixParts(by, released);
@@ -211,6 +213,14 @@ void Vault::SetState(const User& by, const std::vector<Id>& files, State state, 
     for (const Id file : std::set<Id>(files.begin(), files.end())) {
         before.push_back(impl_->LiveFile(file));
         impl_->NotInOrder(before.back());
+    }
+    if (state == State::Released) {
+        auto toApprove = before;
+        std::erase_if(toApprove, [](const FileInfo& f) { return f.state != State::InWork && f.state != State::InReview; });
+        if (const auto problem = impl_->NoSecondPerson(by, toApprove); !problem.empty()) {
+            throw VaultError(problem);
+        }
+        impl_->NeedNotesDone(files);
     }
     impl_->SetStates(by, files, state, comment);
     std::string lines;
@@ -239,6 +249,7 @@ void Vault::Revise(const User& by, const std::vector<Id>& files, const std::stri
         impl_->NotInOrder(f);
         const std::string next = NextRevision(f.revision);
         impl_->db.Run("UPDATE files SET state = 0, revision = ? WHERE id = ?", next, file);
+        impl_->ForgetStage(file);
         impl_->Log(file, by, "Started revision " + next, comment);
         lines += (lines.empty() ? "" : "\n") + f.path + ": revision " + f.revision + " to revision " + next;
     }

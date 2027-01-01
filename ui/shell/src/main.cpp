@@ -1,3 +1,4 @@
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/drawing/view_store.hpp"
 #include "spark3d/ui/help/plain_labels.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
@@ -120,6 +121,7 @@ int main(int argc, char* argv[]) {
         // The start screen uses it as long as the window exists, so it has to come first.
         spark3d::ui::vault::VaultViewer vault(
             QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/vault"));
+        spark3d::document::SetFilesQuestion(&spark3d::ui::vault::VaultViewer::IsFromVault);
 #endif
         spark3d::ui::phone::PhoneWindow window;
 #ifdef Q_OS_ANDROID

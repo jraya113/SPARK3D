@@ -30,7 +30,7 @@ QString KeyFor(const std::string& vault) { return QStringLiteral("pdm/searches/"
 
 /// Whether the file has all these words somewhere, as in Vault::Search
 bool HasWords(const FileInfo& file, const QString& words) {
-    QString all = Q(file.path) + u'\n' + Q(file.changedBy) + u'\n' + Q(file.checkedOutBy) + u'\n' + Q(file.comment) + u'\n' + Q(NameOf(file.state)) +
+    QString all = Q(file.path) + u'\n' + Q(file.changedBy) + u'\n' + Q(file.checkedOutBy) + u'\n' + Q(file.comment) + u'\n' + Q(NameOf(file.state)) + u'\n' + Q(file.stage) +
                   QStringLiteral("\nrevision ") + Q(file.revision);
     for (const auto& property : file.properties) {
         all += u'\n' + Q(property.second);

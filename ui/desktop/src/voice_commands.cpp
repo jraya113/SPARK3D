@@ -623,7 +623,7 @@ VoiceControl::Answer VoiceControl::Press(const std::string& name) {
             if (Plain(button->text().toStdString()) != wanted) {
                 continue;
             }
-            const auto label = button->text().simplified();
+            const auto label = button->text().remove(QStringLiteral("\n▾")).simplified(); // Not every font has the sign for a list.
             if (!button->isEnabled()) {
                 return {false, tr("%1 is not available right now.").arg(label)};
             }

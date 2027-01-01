@@ -3,9 +3,9 @@
 
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "model_rules.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
-#include "settings.hpp"
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/model_checks.hpp"
@@ -39,17 +39,6 @@ using document::CheckKind;
 using document::ModelCheck;
 
 enum Column { kRule, kLimit, kLevel, kMessage };
-
-const QString& ChecksKey() {
-    static const QString kKey = QStringLiteral("checks/rules");
-    return kKey;
-}
-
-/// The rules of the user, or else the usual ones.
-std::vector<ModelCheck> KeptChecks() {
-    const auto kept = document::ParseChecks(Settings().value(ChecksKey()).toString().toStdString());
-    return kept ? kept.value : document::UsualChecks();
-}
 
 const std::vector<std::pair<CheckKind, QString>>& Rules() {
     static const std::vector<std::pair<CheckKind, QString>> kRules{
@@ -247,7 +236,7 @@ void DesktopWorkspace::OnCheckRules() {
     if (!RequireBodies()) {
         return;
     }
-    auto checks = KeptChecks();
+    auto checks = KeptModelRules();
     document::CheckSources sources;
     sources.materialOf = [this](const std::string& bodyId) {
         const auto features = session_.ListFeatures();
@@ -313,7 +302,7 @@ void DesktopWorkspace::OnCheckRules() {
     connect(edit, &QPushButton::clicked, &panel, [&]() {
         if (auto edited = EditChecks(this, checks)) {
             checks = std::move(*edited);
-            Settings().setValue(ChecksKey(), QString::fromStdString(document::SerializeChecks(checks)));
+            KeepModelRules(checks);
             check();
         }
     });

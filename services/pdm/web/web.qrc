@@ -1,6 +1,9 @@
 <RCC>
     <qresource prefix="/spark3d/pdm/web">
         <file>gone.html</file>
+        <file>vault.css</file>
+        <file>vault.html</file>
+        <file>vault.js</file>
         <file>viewer.css</file>
         <file>viewer.html</file>
         <file>viewer.js</file>

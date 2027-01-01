@@ -12,6 +12,8 @@ class QTabWidget;
 
 namespace spark3d::ui::desktop {
 
+class PdmOrderChecks;
+
 /// Asks what a change order is about.
 class PdmOrderTextDialog final : public PdmDialog {
 public:
@@ -33,8 +35,9 @@ private:
 /// The change orders of the vault, with their files, what they affect and who did what.
 class PdmOrdersDialog final : public PdmListDialog {
 public:
-    /// `selected` are the files that the user can add to an order.
-    PdmOrdersDialog(PdmSession& session, services::pdm::Role role, std::vector<services::pdm::FileInfo> selected, QWidget* parent);
+    /// `selected` are the files that the user can add to an order, and `first` is the order to show, or 0 for the newest.
+    PdmOrdersDialog(PdmSession& session, services::pdm::Role role, std::vector<services::pdm::FileInfo> selected, QWidget* parent,
+                    Id first = 0);
 
 private:
     using Details = services::pdm::OrderDetails;
@@ -50,9 +53,11 @@ private:
     void AddSelected(services::pdm::OrderAction action);
     void Move(services::pdm::OrderState to, const QString& question);
     void Show(const Contents& contents);
+    [[nodiscard]] const services::pdm::OrderFile* ChangedModel() const; // The one selected file, if it has versions to compare
     void ShowDetails();
     [[nodiscard]] bool IsShown(services::pdm::OrderState state) const;
 
+    PdmSession& session_;
     services::pdm::Role role_;
     std::vector<services::pdm::FileInfo> selected_;
     std::optional<Details> shown_;
@@ -62,6 +67,7 @@ private:
     QTableWidget* files_ = nullptr;
     QTableWidget* impact_ = nullptr;
     QTableWidget* record_ = nullptr;
+    PdmOrderChecks* checks_ = nullptr;
 };
 
 } // namespace spark3d::ui::desktop

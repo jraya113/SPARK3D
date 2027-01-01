@@ -986,6 +986,9 @@ struct ModelScene::Impl {
                 reach = std::max(reach, std::abs(b[i]));
             }
         }
+        if (const double seen = 0.25 * renderer->GetActiveCamera()->GetDistance(); bodies.empty() && seen > 10.0 * reach) {
+            reach = seen; // An empty building is seen from far away.
+        }
         const double step = GridStep(reach);
         const double size = step * std::ceil(3.0 * reach / step);
         if (size == gridSize) {
@@ -3989,6 +3992,9 @@ void ModelScene::SetCamera(const CameraState& state) {
     }
     ApplyCamera(*cam, state);
     impl_->renderer->ResetCameraClippingRange();
+    if (impl_->bodies.empty()) {
+        impl_->UpdateGrid();
+    }
     // A camera set over an empty scene shows nothing yet, so the first bodies still get framed.
     impl_->hasCamera = impl_->hasCamera || !impl_->bodies.empty();
 }

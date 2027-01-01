@@ -435,6 +435,15 @@
         <file>svg/pdm-branches.svg</file>
         <file>svg/pdm-copy-design.svg</file>
         <file>svg/pdm-find.svg</file>
+        <file>svg/pdm-comments.svg</file>
+        <file>svg/pdm-waiting.svg</file>
+        <file>svg/pdm-what-changed.svg</file>
+        <file>svg/pdm-items.svg</file>
+        <file>svg/pdm-mail.svg</file>
+        <file>svg/pdm-manufacturing.svg</file>
+        <file>svg/pdm-folder-rights.svg</file>
+        <file>svg/pdm-archive.svg</file>
+        <file>svg/pdm-own-state.svg</file>
         <file>svg/pdm-same-shape.svg</file>
         <file>svg/pdm-edit-properties.svg</file>
         <file>svg/pdm-orders.svg</file>

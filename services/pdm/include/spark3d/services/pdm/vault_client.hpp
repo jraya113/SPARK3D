@@ -3,6 +3,10 @@
 #include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/design_copy.hpp"
+#include "spark3d/services/pdm/folder_rights.hpp"
+#include "spark3d/services/pdm/items.hpp"
+#include "spark3d/services/pdm/mail.hpp"
+#include "spark3d/services/pdm/reviews.hpp"
 #include "spark3d/services/pdm/vault_settings.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
@@ -85,6 +89,7 @@ public:
     std::vector<FileInfo> DeletedFiles();
     FileDetails Details(Id file);
     Id LastChange();
+    VaultChanges ChangesAfter(Id change, int count);
     std::vector<FetchItem> FetchList(const std::vector<Id>& files, int version = 0);
     /// The files that these use at all levels, and the drawings and presentations of all of them.
     Design DesignOf(const std::vector<Id>& files);
@@ -105,6 +110,22 @@ public:
     void TakeFromOrder(Id order, const std::vector<Id>& files);
     void KeepOldVersion(Id order, const std::vector<Id>& assemblies, const std::string& reason);
     void MoveOrder(Id order, OrderState to, const std::string& reason);
+    std::vector<Note> Notes(const std::vector<Id>& files);
+    Id AddNote(Id file, int version, const std::string& text, const std::string& marks);
+    void FinishNote(Id note, bool done);
+    /// What waits for this user.
+    std::vector<Task> Tasks();
+    /// E-mail about these. Only for a vault with a server.
+    MailState Mail();
+    void SetMailAddress(const std::string& address); // Empty ends it
+    /// Without a password, the server keeps the one that it has. For administrators, as the test.
+    void SetMailAccount(const MailAccount& account);
+    void TestMail(); // To the user's own address. Mail() then says how it went
+    /// The records of these numbers and what their lists change, or everything without any.
+    ItemBook Items(const std::vector<std::string>& numbers);
+    void StoreItems(const std::vector<Item>& items);
+    void RemoveItems(const std::vector<std::string>& numbers);
+    void ChangeList(const std::string& parent, const std::vector<ListChange>& changes);
     /// Whether all stored files are there and undamaged. A server needs an administrator for this.
     StorageReport Storage();
     /// Reads all files of the vault on the server. `progress` gets how many are done.
@@ -118,6 +139,11 @@ public:
     Id AddFolder(Id parent, const std::string& name);
     void RenameFolder(Id folder, const std::string& name);
     void DeleteFolder(Id folder);
+    std::vector<ArchivedFolder> Archive();
+    void SetArchived(Id folder, bool on);
+    /// What was set for this folder itself. Only for administrators, and not in Google Drive.
+    std::vector<FolderRight> RightsOfFolder(Id folder);
+    void SetRightsOfFolder(Id folder, const std::vector<FolderRight>& rights);
     void RenameFile(Id file, const std::string& name);
     void MoveFile(Id file, Id folder);
     void DeleteFiles(const std::vector<Id>& files);
@@ -128,6 +154,8 @@ public:
     std::vector<Id> CommitFiles(const Commit& commit);
     void RollBack(Id file, int version, const std::string& comment);
     void SetState(const std::vector<Id>& files, State state, const std::string& comment);
+    /// Gives files a state that the settings name, or takes it away with an empty name.
+    void SetStage(const std::vector<Id>& files, const std::string& name, const std::string& comment);
     void Revise(const std::vector<Id>& files, const std::string& comment);
 
     std::vector<UserInfo> Users();
@@ -143,7 +171,7 @@ public:
 
     VaultSettings Settings();
     void ChangeSettings(const VaultSettings& settings);
-    std::vector<std::string> TakeNumbers(int count);
+    std::vector<std::string> TakeNumbers(int count, const std::string& pattern = {});
     std::vector<std::string> UsedNumbers(const std::vector<std::string>& numbers);
     std::vector<DueRelease> DueReleases();
     /// The contents have to be sent before.

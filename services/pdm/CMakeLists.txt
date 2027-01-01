@@ -10,6 +10,8 @@ add_library(spark3d_pdm_client STATIC
     include/spark3d/services/pdm/google_account.hpp
     include/spark3d/services/pdm/google_drive.hpp
     include/spark3d/services/pdm/release_files.hpp
+    include/spark3d/services/pdm/items.hpp
+    include/spark3d/services/pdm/reviews.hpp
     include/spark3d/services/pdm/vault_settings.hpp
     include/spark3d/services/pdm/vault_types.hpp
     include/spark3d/services/pdm/vault_client.hpp
@@ -19,6 +21,8 @@ add_library(spark3d_pdm_client STATIC
     src/file_search.cpp
     src/google_account.cpp
     src/google_drive.cpp
+    src/items.cpp
+    src/mail.cpp
     src/model_facts.cpp
     src/part_counts.cpp
     src/part_counts.hpp
@@ -62,6 +66,8 @@ endif()
 add_library(spark3d_pdm_vault STATIC
     include/spark3d/services/pdm/drive_vault.hpp
     include/spark3d/services/pdm/vault.hpp
+    src/command_rights.cpp
+    src/command_rights.hpp
     src/commands.cpp
     src/commands.hpp
     src/database.cpp
@@ -69,18 +75,25 @@ add_library(spark3d_pdm_vault STATIC
     src/drive_storage.cpp
     src/drive_storage.hpp
     src/drive_vault.cpp
+    src/folder_roles.hpp
     src/link_graph.cpp
     src/link_graph.hpp
     src/vault.cpp
+    src/vault_archive.cpp
     src/vault_audit.cpp
     src/vault_branches.cpp
+    src/vault_changes.cpp
     src/vault_impl.cpp
     src/vault_impl.hpp
     src/vault_names.cpp
     src/vault_orders.cpp
     src/vault_pictures.cpp
     src/vault_release_files.cpp
+    src/vault_items.cpp
+    src/vault_reviews.cpp
+    src/vault_rights.cpp
     src/vault_settings.cpp
+    src/vault_stages.cpp
     src/vault_storage.cpp
     src/vault_structure.cpp
     src/vault_views.cpp
@@ -106,7 +119,13 @@ endif()
 add_library(spark3d_pdm STATIC
     include/spark3d/services/pdm/vault_server.hpp
     src/identity.cpp
+    src/mail_notices.cpp
+    src/mail_notices.hpp
+    src/mail_sender.cpp
+    src/mail_sender.hpp
     src/vault_server.cpp
+    src/web_pages.cpp
+    src/web_pages.hpp
     web/web.qrc
 )
 add_library(spark3d::pdm ALIAS spark3d_pdm)

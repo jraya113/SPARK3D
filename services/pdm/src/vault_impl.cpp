@@ -71,6 +71,12 @@ void Vault::Impl::Log(Id file, const User& by, const std::string& action, const 
     db.Run("INSERT INTO events (file, time, user, action, detail) VALUES (?, ?, ?, ?, ?)", file, Clock(), by.name, action, detail);
 }
 
+void Vault::Record(const User& by, const std::string& action, const std::string& detail) {
+    Transaction all(impl_->db);
+    impl_->Log(0, by, action, detail);
+    all.Commit();
+}
+
 std::string Vault::Impl::FolderPath(Id folder) const {
     std::string path;
     while (folder != 0) {
@@ -104,6 +110,7 @@ std::vector<FileInfo> Vault::Impl::Read(Statement rows) const {
         f.changedBy = rows.Text(12);
         f.changedAt = rows.Number(13);
         f.comment = rows.Text(14);
+        f.stage = rows.Text(16);
         auto properties = db.Query("SELECT name, value FROM properties WHERE version = ?", rows.Number(15));
         while (properties.Next()) {
             f.properties[properties.Text(0)] = properties.Text(1);

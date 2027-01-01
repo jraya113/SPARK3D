@@ -481,7 +481,8 @@ TEST_F(TabletViewportTest, WhatIsDrawnAfterTheCameraWasSetIsNotCutOff) {
     auto* view = workspace_->QuickViewport();
     // As New Building does while nothing is drawn yet
     viewport::CameraState camera;
-    camera.position = {0.0, -40000.0, 0.0};
+    camera.position = {0.0, -40000.0, 2000.0}; // Above the grid, which is only a dark line from the side
+    camera.focalPoint = {0.0, 0.0, 2000.0};
     view->RestoreCameraState(camera);
     for (int i = 0; i < 5; ++i) {
         ASSERT_FALSE(ShowsModel());
@@ -495,6 +496,36 @@ TEST_F(TabletViewportTest, WhatIsDrawnAfterTheCameraWasSetIsNotCutOff) {
     const viewport::ColoredPartList parts{std::make_shared<const viewport::ColoredPart>(std::move(wall))};
     view->SetColoredParts({std::make_shared<const viewport::ColoredPartList>(parts), {}});
     EXPECT_TRUE(WaitFor([this]() { return ShowsModel(); }, 3000));
+}
+
+TEST_F(TabletViewportTest, AnEmptyDocumentShowsItsGrid) {
+    session_.Reset();
+    SyncAll();
+    // Whether there is anything but the plain paper, on a line from the top to the bottom
+    const auto showsGrid = [this]() {
+        const QImage image = workspace_->findChild<QQuickWidget*>()->grabFramebuffer();
+        int lowest = 255;
+        int highest = 0;
+        for (int y = image.height() * 2 / 5; y < image.height() * 3 / 5; ++y) {
+            const int gray = qGray(image.pixel(image.width() * 2 / 5, y));
+            lowest = std::min(lowest, gray);
+            highest = std::max(highest, gray);
+        }
+        return highest - lowest > 8;
+    };
+    for (const double distance : {40000.0, 300.0, 40000.0, 300.0}) { // A new building, and a new part after it
+        viewport::CameraState camera;
+        camera.position = {0.5 * distance, -0.5 * distance, 0.7 * distance};
+        camera.viewUp = {0.0, 0.0, 1.0};
+        camera.parallelScale = 0.27 * distance;
+        workspace_->QuickViewport()->RestoreCameraState(camera);
+        EXPECT_TRUE(WaitFor(showsGrid, 3000)) << distance;
+        for (int i = 0; i < 3; ++i) {
+            static_cast<void>(showsGrid());
+            QApplication::processEvents();
+        }
+        EXPECT_TRUE(showsGrid()) << distance;
+    }
 }
 
 } // namespace

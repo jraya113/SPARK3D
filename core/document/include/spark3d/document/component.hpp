@@ -114,9 +114,11 @@ struct ComponentPart {
 class ComponentLibrary {
 public:
     /// Takes parts only from the files in this folder, such as those of a release: never from the copies that assemblies keep,
-    /// which can be older, and never from another place. A part that uses one that does not work cannot be used either.
-    [[nodiscard]] static ComponentLibrary OnlyFrom(const std::filesystem::path& folder);
-    [[nodiscard]] bool IsStrict() const { return store_->only.has_value(); }
+    /// which can be older, and never from another place. A part that uses one that does not work cannot be used either, unless
+    /// `keepsFaults`, for those who want to see as much as there is.
+    [[nodiscard]] static ComponentLibrary OnlyFrom(const std::filesystem::path& folder, bool keepsFaults = false);
+    [[nodiscard]] bool TakesCopies() const { return !store_->only; }
+    [[nodiscard]] bool RefusesFaults() const { return store_->only && !store_->keepsFaults; }
     /// False for a file outside of the folder of `OnlyFrom`
     [[nodiscard]] bool Takes(const std::filesystem::path& file) const;
 
@@ -157,6 +159,7 @@ private:
         std::map<Key, Entry> entries;
         std::vector<std::string> loading; // From the outer assembly to the file being read
         std::optional<std::filesystem::path> only{}; // See OnlyFrom
+        bool keepsFaults = false;
     };
     std::shared_ptr<Store> store_ = std::make_shared<Store>();
 };

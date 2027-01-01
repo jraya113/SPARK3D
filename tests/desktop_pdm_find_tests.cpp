@@ -3,6 +3,7 @@
 #include "pdm_same_shape.hpp"
 #include "spark3d/package/part_numbers.hpp"
 #include "spark3d/services/pdm/file_search.hpp"
+#include "spark3d/ui/desktop/touch_dialogs.hpp"
 
 #include <QMessageBox>
 #include <QSpinBox>
@@ -73,6 +74,16 @@ TEST_F(DesktopPdmFindTest, PropertiesOfManyFilesAndSavedSearches) {
         EXPECT_EQ(files->findItems(QStringLiteral("Acme"), Qt::MatchExactly).size(), 2) << "the released file stays as it is";
         Type(dialog, "pdmPropertyComment", QStringLiteral("Bought now"));
         Shoot(dialog, "pdm-edit-properties");
+        { // The keyboard of a tablet leaves this much of a screen of 800.
+            const QRect before = dialog.geometry();
+            dialog.setGeometry(spark3d::ui::desktop::AboveKeyboard(before, 0, 420));
+            QCoreApplication::processEvents();
+            EXPECT_LE(dialog.height(), 420);
+            EXPECT_LE(save->mapTo(&dialog, QPoint(0, save->height())).y(), dialog.height());
+            EXPECT_GE(files->viewport()->height(), 60) << "room for the cell that the user types in";
+            Shoot(dialog, "pdm-edit-properties-low");
+            dialog.setGeometry(before);
+        }
         ASSERT_TRUE(save->isEnabled());
         save->click();
         EXPECT_FALSE(dialog.isVisible()) << dialog.findChild<QLabel*>(QStringLiteral("pdmPropertyState"))->text().toStdString();

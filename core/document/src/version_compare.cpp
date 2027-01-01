@@ -163,7 +163,7 @@ bool VersionChanges::IsSame() const {
     return values.empty() && std::all_of(bodies.begin(), bodies.end(), [](const auto& b) { return b.kind == BodyChange::Kind::Same; });
 }
 
-VersionChanges CompareVersions(const ICommandSession& older, const ICommandSession& newer, LengthUnit unit) {
+VersionChanges CompareVersions(const ICommandSession& older, const ICommandSession& newer, LengthUnit unit, const std::function<bool()>& goesOn) {
     using Kind = BodyChange::Kind;
     VersionChanges out;
     const auto before = older.ListBodies();
@@ -171,6 +171,9 @@ VersionChanges CompareVersions(const ICommandSession& older, const ICommandSessi
     const auto pairs = Pair(before, after);
     std::vector<bool> found(before.size(), false);
     for (std::size_t i = 0; i < after.size(); ++i) {
+        if (goesOn && !goesOn()) {
+            return out;
+        }
         BodyChange change{Kind::Added, after[i].id, NameOf(after[i])};
         const auto now = newer.GetBodyShape(after[i].id);
         if (!now) {

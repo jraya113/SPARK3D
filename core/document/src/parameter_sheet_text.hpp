@@ -2,8 +2,10 @@
 
 #include "spark3d/document/parameter_sheet.hpp"
 
+#include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,9 +25,11 @@ namespace spark3d::document {
 /// The cells of an Excel (.xlsx) or CSV file. Of an Excel file it takes the sheet with this name, or the first one.
 [[nodiscard]] kernel::Result<SheetCells> ReadCells(const std::filesystem::path& file, std::string_view preferredSheet);
 
-/// Writes an Excel (.xlsx) or CSV file. Numbers become numbers there. It contains nobody's name.
+/// Writes an Excel (.xlsx) or CSV file. Numbers become numbers there, but not in the columns `texts`. It contains nobody's
+/// name.
 [[nodiscard]] kernel::Result<bool> WriteCells(
-    const std::vector<std::vector<std::string>>& rows, const std::filesystem::path& file, const std::string& sheet);
+    const std::vector<std::vector<std::string>>& rows, const std::filesystem::path& file, const std::string& sheet,
+    const std::set<std::size_t>& texts = {});
 
 /// The number in twelve digits, without the noise of a conversion such as 76.19999999999999.
 [[nodiscard]] std::string NumberText(double value);

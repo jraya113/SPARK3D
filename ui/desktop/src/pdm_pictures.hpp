@@ -20,7 +20,7 @@ namespace spark3d::ui::desktop {
 
 /// The picture of a file for the lists, as a PNG file in Base64. Empty when there is none, or when the file is too large to
 /// make one quickly. Can run on any thread.
-[[nodiscard]] std::string SmallPicture(const std::filesystem::path& file);
+[[nodiscard]] std::string SmallPicture(const std::filesystem::path& file, const std::filesystem::path& from = {});
 
 /// Puts small pictures beside the names in the list of files. The vault has those of files that were checked in with one.
 /// The others are made here, one after the other, and the vault keeps them.

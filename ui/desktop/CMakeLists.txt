@@ -2,6 +2,8 @@ find_package(Qt6 COMPONENTS Core Gui Network Widgets REQUIRED)
 
 # What the windows of SPARK3D and of the program Spark Vault both use: colors, ribbon, lists, files and their previews.
 add_library(spark3d_ui_widgets STATIC
+    src/beside.cpp
+    src/beside.hpp
     src/choice_search.cpp
     src/choice_search.hpp
     src/command_runner.cpp
@@ -16,6 +18,10 @@ add_library(spark3d_ui_widgets STATIC
     src/finger_lists.hpp
     src/material_catalog.cpp
     src/material_catalog.hpp
+    src/model_rules.cpp
+    src/model_rules.hpp
+    src/model_versions.cpp
+    src/model_versions.hpp
     src/open_handover.cpp
     include/spark3d/ui/desktop/open_handover.hpp
     src/own_files.cpp
@@ -27,6 +33,8 @@ add_library(spark3d_ui_widgets STATIC
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
     src/settings.hpp
+    src/shape_painter.cpp
+    src/shape_painter.hpp
     src/text_outlines.cpp
     src/text_outlines.hpp
     src/theme.cpp
@@ -81,16 +89,34 @@ if(TARGET spark3d::pdm_client)
         src/pdm_branches.hpp
         src/pdm_commands.cpp
         src/pdm_commands.hpp
+        src/pdm_compare.cpp
+        src/pdm_compare.hpp
         src/pdm_copies.cpp
         src/pdm_copies.hpp
+        src/pdm_comments.cpp
+        src/pdm_comments.hpp
         src/pdm_design_copy.cpp
         src/pdm_design_copy.hpp
         src/pdm_dialogs.cpp
         src/pdm_dialogs.hpp
+        src/pdm_export.cpp
+        src/pdm_export.hpp
         src/pdm_finder.cpp
         src/pdm_finder.hpp
+        src/pdm_folders.cpp
+        src/pdm_folders.hpp
+        src/pdm_items.cpp
+        src/pdm_items.hpp
         src/pdm_list_dialog.cpp
         src/pdm_list_dialog.hpp
+        src/pdm_manufacturing.cpp
+        src/pdm_manufacturing.hpp
+        src/pdm_model_compare.cpp
+        src/pdm_model_compare.hpp
+        src/pdm_marks.cpp
+        src/pdm_marks.hpp
+        src/pdm_order_checks.cpp
+        src/pdm_order_checks.hpp
         src/pdm_orders.cpp
         src/pdm_orders.hpp
         src/pdm_page.cpp
@@ -105,6 +131,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_property_edit.hpp
         src/pdm_release_files.cpp
         src/pdm_release_files.hpp
+        src/pdm_rules.cpp
+        src/pdm_rules.hpp
         src/pdm_search.cpp
         src/pdm_search.hpp
         src/pdm_session.cpp
@@ -113,10 +141,16 @@ if(TARGET spark3d::pdm_client)
         src/pdm_storage.hpp
         src/pdm_structure.cpp
         src/pdm_structure.hpp
+        src/pdm_mail.cpp
+        src/pdm_mail.hpp
+        src/pdm_tasks.cpp
+        src/pdm_tasks.hpp
         src/pdm_touch_window.cpp
         src/pdm_touch_window.hpp
         src/pdm_views.cpp
         src/pdm_views.hpp
+        src/release_checks.cpp
+        src/release_checks.hpp
         src/release_maker.cpp
         src/release_maker.hpp
     )
@@ -131,6 +165,9 @@ if(TARGET spark3d::pdm_client)
             spark3d::ui_help
             spark3d::ui_sheets
     )
+    if(TARGET spark3d::sketch)
+        target_compile_definitions(spark3d_ui_vault_windows PRIVATE SPARK3D_HAS_SKETCH=1)
+    endif()
     if(TARGET spark3d::recognition AND TARGET spark3d::io)
         target_sources(spark3d_ui_vault_windows PRIVATE src/pdm_same_shape.cpp src/pdm_same_shape.hpp)
     endif()
@@ -542,6 +579,8 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_paths.hpp
         src/assistant_selection.cpp
         src/assistant_selection.hpp
+        $<$<TARGET_EXISTS:spark3d::ui_vault_windows>:src/assistant_vault.cpp>
+        $<$<TARGET_EXISTS:spark3d::ui_vault_windows>:src/assistant_vault.hpp>
         src/assistant_window.cpp
     )
     if(TARGET spark3d::plugins)
