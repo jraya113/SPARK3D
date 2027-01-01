@@ -99,6 +99,7 @@ These came with v0.8.0-review.15, after v0.8.0-review.14:
 - **AI Chat:** say what to build or change, and [it happens in the window](#chatButton).
 - **Motion:** the new [Motion tab](#motion) moves assemblies with motors, springs and forces and shows the loads, and [Free Mode](#freeModeButton) lets all parts go.
 - **Studies:** [fatigue](#fatigue), [tightened bolts](#preloadButton), [Refine](#refineButton) for reliable highest stresses, and the [Study Guide](#studyGuideButton), which shows what to do next.
+- **Welds:** [solid welds](#weldButton) with grooves, weight and symbols, [Weld All Joints](#weldAllButton), and [studies](#studyWelds) that say whether they hold.
 - **KiCad:** it comes with SPARK3D and [opens from the Electronics tab](#kicadButton).
 - **Spark Vault:** [comments](#pdmCommentsButton) and approvals, [items](#pdmItemsButton) with costs, [What Changed](#pdmWhatChangedButton) between two versions, and [e-mail notices](#pdmMailButton).
 - **Assemblies:** [sizes of parts](#partParameters) can be changed from the assembly, and one part can follow another.

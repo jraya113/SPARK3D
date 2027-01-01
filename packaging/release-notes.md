@@ -57,6 +57,7 @@
 - **AI Chat**: say what to build or change, and it happens in the window. It works with your own key for Claude, OpenAI, Gemini and others, or with models on your own computer.
 - **Motion and Free Mode**: move an assembly under gravity, motors and springs, or let it go and pull its parts with the mouse.
 - **More studies**: fatigue, tightened bolts, and Refine, which solves a study again until its highest stress stays the same. A guide shows what to do next, and says in words what the results mean.
+- **Solid welds**: fillets, grooves and other welds between parts, with their weight, symbols and ripples. Weld All Joints finds the places. Studies say how much of its strength each weld uses, and how long it lasts.
 - **KiCad 10** comes with SPARK3D and opens from the Electronics tab, with its parts libraries.
 - **Add-ons that come with SPARK3D**: cabinets and kitchens, Gridfinity bins, building bricks, fan guards and steel plates.
 - **Spark Vault**: reviews with comments, items and manufacturing lists, rights for each folder, archives, a view in the web browser, e-mail notices, and What Changed between two versions. It has a manual of its own.
@@ -73,8 +74,9 @@
 - The videos of the examples in the manual are not on the internet yet. On Windows and Linux, a click on one asks for a folder with the videos. On Android, it only shows a message.
 - **Check every G-code program before you cut with it**, first without material. The CAM tab was tested with its own simulator only, not on a real machine.
 - The Building tab's results for structure, energy, ducts and electricity are first estimates and no proof for a building permit.
+- The strength and life of welds are an aid for the design and no proof. Enter loads that have their safety factors in them. For plug, spot, seam, flare, back, edge and surfacing welds, SPARK3D gives only the force.
 - The new vault commands were tried with test vaults only. Make a backup or keep copies of your files before you use them with a vault that matters.
-- Older versions can't open drawings with views of a building, or presentations with instructions from Instructor.
+- Older versions can't open files with solid welds, drawings with views of a building, or presentations with instructions from Instructor.
 - The Android app was tried on simulated devices only. CAM isn't offered there, and studies can't be made there.
 - Some pictures in the manual still show the old name PDM, the old ribbon and the old Home page.
 - Some damaged IGES files can still keep SPARK3D busy without an end.
