@@ -1,5 +1,6 @@
 #include "spark3d/aircraft/airfoil.hpp"
 #include "spark3d/aircraft/battery_types.hpp"
+#include "spark3d/aircraft/bought_drive.hpp"
 #include "spark3d/aircraft/electric_drive.hpp"
 #include "spark3d/aircraft/multirotor.hpp"
 #include "spark3d/aircraft/propeller_estimate.hpp"
@@ -433,4 +434,46 @@ TEST(StallTest, CarriesTheWeightAndGrowsWithItsRoot) {
 }
 
 } // namespace
+TEST(BoughtDriveTest, EveryPartGivesADriveThatRuns) {
+    namespace hobby = spark3d::hobby;
+    for (const auto& pack : hobby::Batteries()) {
+        const auto battery = BatteryFrom(pack, 4);
+        EXPECT_EQ(battery.cells, IsBareCell(pack) ? 4 : pack.series) << pack.product.model;
+        EXPECT_EQ(ChemistryOf(battery.type).name, hobby::ChemistryName(pack.chemistry));
+        EXPECT_GT(battery.resistanceOhm, 0.001) << pack.product.model;
+        EXPECT_LT(battery.resistanceOhm, 0.2) << pack.product.model;
+    }
+    const auto& pack = hobby::Batteries().front();
+    for (const auto& bought : hobby::Motors()) {
+        ElectricDrive drive;
+        drive.motor = MotorFrom(bought, {960.0, 0.1, 0.5, 20.0});
+        drive.battery = BatteryFrom(pack, 3);
+        const auto& propeller = hobby::Propellers().front();
+        const auto estimate = EstimatePropeller(25.4 * propeller.diameterIn, 25.4 * propeller.pitchIn, propeller.blades);
+        ASSERT_TRUE(estimate) << estimate.error;
+        drive.propeller = estimate.value;
+        const auto state = RunDrive(drive, 1.0);
+        ASSERT_TRUE(state) << bought.product.model << ": " << state.error;
+        EXPECT_GT(state.value.thrustN, 0.0) << bought.product.model;
+    }
+}
+
+TEST(BoughtDriveTest, BareCellsBecomeAPackAndUnknownValuesStay) {
+    namespace hobby = spark3d::hobby;
+    const hobby::Battery cell{{"A", "B", "", 70, ""}, hobby::Chemistry::LiIon, 1, 1, 4500, 45, {70, 21, 21}, true, "", 15};
+    const auto battery = BatteryFrom(cell, 6);
+    EXPECT_EQ(battery.cells, 6);
+    EXPECT_EQ(battery.type, BatteryType::LiIon);
+    EXPECT_NEAR(battery.resistanceOhm, 0.09, 1.0e-12);
+    EXPECT_NEAR(WeightFrom(cell, 6), 0.42, 1.0e-12);
+    hobby::Motor bought;
+    bought.turnsPerVolt = 1855.0;
+    bought.resistanceOhm = 0.05;
+    const auto motor = MotorFrom(bought, {900.0, 0.1, 0.7, 33.0});
+    EXPECT_EQ(motor.turnsPerVolt, 1855.0);
+    EXPECT_EQ(motor.resistanceOhm, 0.05);
+    EXPECT_EQ(motor.noLoadCurrentA, 0.7);
+    EXPECT_EQ(motor.maxCurrentA, 33.0);
+}
+
 } // namespace spark3d::aircraft

@@ -5572,6 +5572,7 @@ The parts are ordinary bodies, so every modeling command works on them. A change
 Changes the weights, battery, motors and propeller that the flight is calculated with.
 
 - **Weights** lists each part with its weight and the place of its middle, measured forward, left and up from the origin of the design. Below the list are the whole weight and the center of gravity.
+- **From the library** fills in a battery, motor or propeller from the hobby parts of the [Content Center](#fastenerButton), with its weight. The weight of a motor changes once its propeller is from the library too, because Weights lists both together. Below the choice is what its maker does not publish. Cells without a plug, such as those of Molicel, become a pack with the number of cells that is set. When you type another value, the choice goes back to **Own values**.
 - **Kv** is how many turns per minute a motor makes for each volt. It is in the data sheet of the motor, with its resistance and highest current.
 - **Type** of the battery fills in the usual voltage of a cell, resistance and usable part. Change them if you know better values.
 - **Usable part** is how much of the battery a flight may use. Emptying it further harms the battery.

@@ -906,6 +906,8 @@ if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
         src/aircraft_dialogs.cpp
         src/aircraft_dialogs.hpp
         src/aircraft_texts.hpp
+        src/bought_drive_fields.cpp
+        src/bought_drive_fields.hpp
         src/drive_fields.cpp
         src/drive_fields.hpp
         src/flight_player.cpp

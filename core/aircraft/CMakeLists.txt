@@ -4,6 +4,7 @@ add_library(spark3d_aircraft STATIC
     src/aerodynamics.cpp
     src/airfoil.cpp
     src/battery_types.cpp
+    src/bought_drive.cpp
     src/fuselage.cpp
     src/wing.cpp
     src/multirotor.cpp
@@ -21,6 +22,7 @@ target_include_directories(spark3d_aircraft
 target_link_libraries(spark3d_aircraft
     PUBLIC
         spark3d_compile_options
+        spark3d::hobby
         spark3d::kernel
     PRIVATE
         spark3d::process

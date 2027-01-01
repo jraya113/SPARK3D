@@ -61,6 +61,10 @@ private:
     void ShowSum();
     void AddBattery(QFormLayout* form);
     void AddPropeller(QFormLayout* form);
+    /// The choice of bought parts at the top of each group.
+    void AddLibrary(QFormLayout* battery, QFormLayout* motor, QFormLayout* propeller, bool airplane);
+    /// For each part with this name, in kg. False when there is none.
+    bool SetWeight(const QString& name, double kg);
 
     std::string data_;
     aircraft::DesignChange change_;

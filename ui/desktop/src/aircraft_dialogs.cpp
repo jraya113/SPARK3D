@@ -1,6 +1,7 @@
 #include "aircraft_dialogs.hpp"
 
 #include "aircraft_texts.hpp"
+#include "bought_drive_fields.hpp"
 #include "drive_fields.hpp"
 #include "value_box.hpp"
 #include "file_path.hpp"
@@ -16,6 +17,8 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTextBrowser>
@@ -162,20 +165,29 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, document::Leng
         return new QFormLayout(box);
     };
     auto* form = group(tr("Battery"));
+    auto* const batteryForm = form;
     AddBattery(form);
     const auto& motor = change_.drive.motor;
     form = group(change_.drive.motorCount > 1 ? tr("Motors, each") : tr("Motor"));
+    auto* const motorForm = form;
     turnsPerVolt_ = AddNumber(form, "motorKv", tr("Kv, turns per minute and volt:"), {}, motor.turnsPerVolt, 10.0, 20000.0, 0);
     resistance_ = AddNumber(form, "motorResistance", tr("Resistance:"), tr(" mΩ"), 1000.0 * motor.resistanceOhm, 0.1, 10000.0, 1);
     noLoad_ = AddNumber(form, "motorNoLoad", tr("Current without load:"), tr(" A"), motor.noLoadCurrentA, 0.0, 50.0, 2);
     mostCurrent_ = AddNumber(form, "motorMostCurrent", tr("Highest current:"), tr(" A"), motor.maxCurrentA, 0.1, 1000.0, 1);
     form = group(tr("Propeller"));
     AddPropeller(form);
+    AddLibrary(batteryForm, motorForm, form, design.airplane.has_value());
     if (design.airplane) {
         form = group(tr("Flight"));
         cruise_ = AddNumber(form, "cruiseSpeed", tr("Usual speed:"), tr(" m/s"), change_.cruiseMs, 1.0, 80.0, 1);
     }
     right->addStretch();
+    auto* scroll = new QScrollArea(this); // Small screens have no room for all of it.
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(drive);
+    scroll->setMinimumWidth(drive->sizeHint().width() + scroll->verticalScrollBar()->sizeHint().width());
 
     message_ = new QLabel(this);
     message_->setObjectName(QStringLiteral("aircraftMessage"));
@@ -185,7 +197,7 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, document::Leng
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     auto* halves = new QHBoxLayout;
     halves->addWidget(weights, 1);
-    halves->addWidget(drive);
+    halves->addWidget(scroll);
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(about);
     layout->addLayout(halves, 1);
@@ -279,6 +291,26 @@ void AircraftDataDialog::AddMass(const MassItem& item) {
         masses_->setCellWidget(row, column++, box);
     }
     sizes_.push_back(item.size);
+}
+
+void AircraftDataDialog::AddLibrary(QFormLayout* battery, QFormLayout* motor, QFormLayout* propeller, bool airplane) {
+    const BoughtDriveFields::Boxes boxes{batteryType_, cells_, cellVoltage_, capacity_, usablePart_, batteryResistance_, turnsPerVolt_,
+                                         resistance_, noLoad_, mostCurrent_, propeller_, pitch_, blades_};
+    auto* library = new BoughtDriveFields(boxes, [this](const char* name, double kg) { return SetWeight(QLatin1String(name), kg); }, this);
+    library->AddBattery(battery);
+    library->AddMotor(motor, airplane);
+    library->AddPropeller(propeller);
+}
+
+bool AircraftDataDialog::SetWeight(const QString& name, double kg) {
+    bool found = false;
+    for (int row = 0; row < masses_->rowCount(); ++row) {
+        if (masses_->item(row, 0)->text() == name) {
+            qobject_cast<QDoubleSpinBox*>(masses_->cellWidget(row, 1))->setValue(1000.0 * kg);
+            found = true;
+        }
+    }
+    return found;
 }
 
 std::vector<MassItem> AircraftDataDialog::Masses() const {

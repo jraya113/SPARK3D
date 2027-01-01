@@ -6,6 +6,7 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Added
 - **Hobby parts in the Content Center**: Motors, propellers, servos, speed controllers, batteries, flight controllers, receivers, GPS, cameras, Remote ID modules, rocket altimeters and carbon tubes, by maker and model. Each has its real outer size, says where its values come from, and brings the weight of its maker into the mass and the bill of materials. Type a model such as HS-422 under Find.
+- **Aircraft Data takes its drive from the library**: Choose a battery, motor and propeller from the hobby parts, and their values and weights are filled in.
 - **Pitch, blades and battery type for aircraft**: Propellers have a pitch and a number of blades, so that a 7×3.5×3 differs from a 7×4×3, and batteries are LiPo, Li-ion, LiFe or NiMH. SPARK3D estimates the thrust and power of the propeller from its shape.
 - **More figures for airplanes**: Analyze also shows the stall speed, the center of gravity in percent of the wing chord, the usable part of the battery, and the power of camera and electronics, which now also counts for airplanes. Long results are no longer cut off, and **Export CSV** saves the figures and graphs.
 - **Two parachutes, each at its height**: A parachute of a rocket can open with the motor, at the top, or at a height on the way down. Rocket Flight then shows the speed under the small parachute, the landing speed, when each one opens and how far the wind carries the rocket. OpenRocket files keep these settings.

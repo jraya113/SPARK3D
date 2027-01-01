@@ -10,6 +10,7 @@
 
 #include <QLineEdit>
 #include <QListWidget>
+#include <QRegularExpression>
 #include <QSlider>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -112,6 +113,70 @@ TEST_F(DesktopAircraftTest, DesignOpensWithItsAuthorAndStaysInTheDocument) {
         dialog.reject();
     });
     EXPECT_FALSE(workspace.IsModified());
+}
+
+TEST_F(DesktopAircraftTest, TheDriveComesFromTheLibrary) {
+    OpenDesign(QStringLiteral("OpenFrame"));
+    ClickAndUse(QStringLiteral("aircraftDataButton"), [](QDialog& dialog) {
+        const auto number = [&](const char* name) { return dialog.findChild<QDoubleSpinBox*>(QLatin1String(name)); };
+        const auto choose = [&](const char* name, const char* part) {
+            auto* choice = dialog.findChild<QComboBox*>(QLatin1String(name));
+            const int at = choice->findText(QLatin1String(part));
+            EXPECT_GT(at, 0) << part;
+            choice->setCurrentIndex(at);
+            return choice;
+        };
+        const auto weight = [&](const char* part) {
+            const auto* masses = dialog.findChild<QTableWidget*>(QStringLiteral("aircraftMasses"));
+            for (int row = 0; row < masses->rowCount(); ++row) {
+                if (masses->item(row, 0)->text() == QLatin1String(part)) {
+                    return qobject_cast<QDoubleSpinBox*>(masses->cellWidget(row, 1))->value();
+                }
+            }
+            return 0.0;
+        };
+        const auto* battery = choose("libraryBattery", "Tattu R-Line V6 1300mAh 6S 160C");
+        EXPECT_EQ(dialog.findChild<QSpinBox*>(QStringLiteral("batteryCells"))->value(), 6);
+        EXPECT_EQ(number("batteryCapacity")->value(), 1300.0);
+        EXPECT_EQ(weight("Battery"), 203.0);
+        EXPECT_GT(battery->currentIndex(), 0) << "Filling in values is not typing them.";
+
+        choose("libraryBattery", "Molicel INR-21700-P45B");
+        EXPECT_EQ(weight("Battery"), 420.0);
+        dialog.findChild<QSpinBox*>(QStringLiteral("batteryCells"))->setValue(4);
+        EXPECT_EQ(weight("Battery"), 280.0) << "Bare cells become a pack of as many as are set.";
+        EXPECT_EQ(number("batteryResistance")->value(), 60.0);
+
+        const double before = weight("Motor and propeller");
+        const double noLoad = number("motorNoLoad")->value();
+        auto* motor = choose("libraryMotor", "iFlight XING2 2207 1855KV");
+        EXPECT_EQ(number("motorKv")->value(), 1855.0);
+        EXPECT_EQ(number("motorResistance")->value(), 50.0);
+        EXPECT_EQ(number("motorNoLoad")->value(), noLoad);
+        EXPECT_TRUE(dialog.findChild<QLabel*>(QStringLiteral("libraryMotorNote"))->text().contains(QStringLiteral("current without load")));
+        EXPECT_EQ(weight("Motor and propeller"), before);
+        choose("libraryPropeller", "Gemfan Hurricane 51433");
+        EXPECT_NEAR(number("propellerPitch")->value(), 110.0, 0.1);
+        EXPECT_EQ(dialog.findChild<QSpinBox*>(QStringLiteral("propellerBlades"))->value(), 3);
+        EXPECT_NEAR(weight("Motor and propeller"), 35.4, 0.01);
+
+        EXPECT_FALSE(dialog.findChild<QLabel*>(QStringLiteral("libraryMotorNote"))->text().contains(QStringLiteral("once motor and propeller")));
+        QApplication::processEvents();
+        for (const auto* note : dialog.findChildren<QLabel*>(QRegularExpression(QStringLiteral("^library.*Note$")))) {
+            EXPECT_GE(note->height(), note->heightForWidth(note->width())) << note->text().toStdString();
+        }
+        EXPECT_LT(number("batteryCapacity")->geometry().bottom(), number("batteryResistance")->geometry().top() - number("batteryCapacity")->height())
+            << "The rows are squeezed.";
+        if (const QString to = qEnvironmentVariable("SPARK3D_SHOTS"); !to.isEmpty()) {
+            dialog.grab().save(to + QStringLiteral("/aircraft-data.png"));
+        }
+        number("motorNoLoad")->setValue(1.3);
+        EXPECT_EQ(motor->currentIndex(), 0) << "A typed value is no longer that of the library.";
+        EXPECT_EQ(number("motorKv")->value(), 1855.0);
+        dialog.accept();
+        EXPECT_FALSE(dialog.isVisible()) << dialog.findChild<QLabel*>(QStringLiteral("aircraftMessage"))->text().toStdString();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
 }
 
 TEST_F(DesktopAircraftTest, DroneIsAnalyzed) {
