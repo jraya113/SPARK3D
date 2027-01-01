@@ -57,6 +57,9 @@ public:
     [[nodiscard]] bool WasChanged() const { return changed_; }
 
 private:
+    friend class HoleForm; // The questions of a Hole
+    friend class FormEditing; // The questions of a change to a freeform body
+    friend class FormStarting; // The questions of a new freeform body
     using Kind = viewport::SelectionKind;
     using FeatureType = document::FeatureType;
     enum class Shape { Any, Closed, Open, Lines, Points, Outline }; // Which sketches to offer first

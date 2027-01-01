@@ -99,6 +99,7 @@ public:
 
 private:
     friend class LoadForm; // The panel of one load of a study
+    friend class SimulationRibbon; // Builds the buttons of the Simulate tab
     using Study = simulation::Study;
 
     void OnNewStudy();

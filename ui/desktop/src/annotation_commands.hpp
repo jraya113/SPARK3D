@@ -55,6 +55,7 @@ public:
     void BuildAnnotateTab();
 
 private:
+    friend class StackUpPanel; // The panel for the tolerances that add up
     bool StoreAnnotations(const mbd::AnnotationSet& set, const QString& success);
     void ShowOnModel(std::vector<drawing::ModelAnnotation> annotations, int selected);
     [[nodiscard]] viewport::SelectionInfo ItemOf(const mbd::Reference& reference) const;

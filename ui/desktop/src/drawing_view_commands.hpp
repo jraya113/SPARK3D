@@ -38,6 +38,8 @@ public:
     void ShowDrawingMenu(const QPoint& at);
 
 private:
+    friend class ViewEditing; // The panel of a view of a drawing
+    friend class BaseViewPanel; // The panel of a base view
     void OnFreeView(int id, bool isFree);
 
     DesktopWorkspace& workspace_;

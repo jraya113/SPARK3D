@@ -15,6 +15,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -302,102 +303,209 @@ void FeatureForm::ShowHolePlace(const HolePlaceInputs& in) {
     panel_.SetShown(in.v, in.onFace() && edges.empty());
 }
 
-void FeatureForm::Hole() {
-    const bool hadFace = offered_.kind == Kind::Face;
-    auto* place = panel_.AddChoice(QStringLiteral("place"), Tr("Place:"), {Tr("On a face")});
-    HolePlaceInputs at = AddHolePlace(Tr("Click where the hole goes on a flat or a round face"));
-    aroundAxis_ = Angle(param::kAngleDeg, "angle", Tr("Angle around the axis:"), 0.0, -360.0, 360.0);
-    if (IsNew()) {
-        TurnToClick(at.face);
+/// The questions of a Hole
+class HoleForm final : public QObject {
+public:
+    explicit HoleForm(FeatureForm& form) : QObject(&form.panel_), form_(form) {}
+
+    void Run();
+
+private:
+    // What fills in the numbers of the head, and which list `size` holds now
+    struct Filled {
+        QString screw;
+        int sizes = -1;
+        int standard = 0;
+        int fastener = 0;
+        int pipeRow = -1;
+    };
+
+    void AskPlace();
+    void AskUse();
+    HoleUse UsedFor();
+    void ListScrews(int standard, double wanted);
+    void AskSizes();
+    void ReadAnswers();
+    QString ScrewNow();
+    void OnInput();
+    void FillFromScrew(bool screwed);
+
+    FeatureForm& form_;
+    FeatureForm::HolePlaceInputs at_;
+    QComboBox* sketch_ = nullptr;
+    PickField* body_ = nullptr;
+    QCheckBox* flipped_ = nullptr;
+    QComboBox* use_ = nullptr;
+    QComboBox* seat_ = nullptr;
+    bool oldClearance_ = false;
+    bool tapped_ = false;
+    QComboBox* screws_ = nullptr;
+    QComboBox* fastener_ = nullptr;
+    QComboBox* screw_ = nullptr;
+    QComboBox* fit_ = nullptr;
+    QComboBox* thread_ = nullptr;
+    QComboBox* pipe_ = nullptr;
+    QComboBox* size_ = nullptr;
+    QComboBox* threadClass_ = nullptr;
+    ValueBox* diameter_ = nullptr;
+    ValueBox* pitch_ = nullptr;
+    double nominal_ = 0.0;
+    ValueBox* threadDepth_ = nullptr;
+    QCheckBox* modeled_ = nullptr;
+    QCheckBox* left_ = nullptr;
+    QComboBox* extent_ = nullptr;
+    ValueBox* depth_ = nullptr;
+    ValueBox* tip_ = nullptr;
+    ValueBox* headDiameter_ = nullptr;
+    ValueBox* headDepth_ = nullptr;
+    ValueBox* headAngle_ = nullptr;
+    std::shared_ptr<Filled> filled_;
+};
+
+void HoleForm::Run() {
+    AskPlace();
+
+    // What the hole is for, and where the head goes
+    AskUse();
+
+    // Threads
+    AskSizes();
+
+    ReadAnswers();
+
+    form_.PlaceByClicks(at_);
+    form_.AddArrow("depth", depth_, [this]() -> std::optional<viewport::Handle> {
+        const auto plane = at_.face->items.empty() || !at_.face->shown ? kernel::Result<kernel::Plane3>::Failure("")
+                                                                       : form_.PlacePlane(at_.face);
+        if (!plane) {
+            return std::nullopt;
+        }
+        auto handle = FeatureForm::OnPlane(plane.value, at_.u->value(), at_.v->value(), -1);
+        std::vector<document::EdgeDistance> edges;
+        for (const auto& edge : form_.EdgesIn(at_.edges)) {
+            edges.push_back({edge, at_.distances.at(std::min<std::size_t>(edges.size(), 1))->value()});
+        }
+        if (const auto placed = document::PlaceHole(plane.value, handle.origin, edges)) {
+            handle.origin = placed.value;
+        }
+        handle.value = depth_->value();
+        return handle;
+    });
+
+    filled_ = std::make_shared<Filled>(Filled{form_.IsNew() || oldClearance_ ? QString() : ScrewNow(), -1,
+                                              screws_->currentIndex(), fastener_->currentIndex(), -1});
+    if (oldClearance_) {
+        seat_->setCurrentIndex(kNoSeat);
     }
-    QComboBox* sketch = nullptr;
-    PickField* body = nullptr;
-    QCheckBox* flipped = nullptr;
-    if (workspace_.HasSketch()) {
-        place->addItem(Tr("At the points of a sketch"));
-        sketch = SketchChoice("sketch", Tr("Sketch:"), Shape::Points, start_.referenceFeatureId);
-        body = TargetBody(Tr("Select a body"));
-        flipped = Check(param::kFlipped, "flipped", Tr("Drill the other way"));
-        const auto chosen = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+    form_.OnChange([this] { OnInput(); });
+}
+
+void HoleForm::AskPlace() {
+    const bool hadFace = form_.offered_.kind == FeatureForm::Kind::Face;
+    auto* place = form_.panel_.AddChoice(QStringLiteral("place"), form_.Tr("Place:"), {form_.Tr("On a face")});
+    at_ = form_.AddHolePlace(form_.Tr("Click where the hole goes on a flat or a round face"));
+    form_.aroundAxis_ = form_.Angle(param::kAngleDeg, "angle", form_.Tr("Angle around the axis:"), 0.0, -360.0, 360.0);
+    if (form_.IsNew()) {
+        form_.TurnToClick(at_.face);
+    }
+    if (form_.workspace_.HasSketch()) {
+        place->addItem(form_.Tr("At the points of a sketch"));
+        sketch_ = form_.SketchChoice("sketch", form_.Tr("Sketch:"), FeatureForm::Shape::Points, form_.start_.referenceFeatureId);
+        body_ = form_.TargetBody(form_.Tr("Select a body"));
+        flipped_ = form_.Check(param::kFlipped, "flipped", form_.Tr("Drill the other way"));
+        const auto chosen = form_.workspace_.session_.GetFeature(sketch_->currentData().toString().toStdString());
         const bool hasPoints = chosen && chosen->sketch && !document::LoosePointsOf(*chosen->sketch).empty();
-        place->setCurrentIndex(IsNew() ? (!hadFace && hasPoints ? 1 : 0) : (start_.referenceFeatureId.empty() ? 0 : 1));
+        place->setCurrentIndex(form_.IsNew() ? (!hadFace && hasPoints ? 1 : 0) : (form_.start_.referenceFeatureId.empty() ? 0 : 1));
     }
-    at.onFace = [place]() { return place->currentIndex() == 0; };
-    OnRead([this, place, sketch, at](FeatureNode& f) {
+    at_.onFace = [place]() { return place->currentIndex() == 0; };
+    form_.OnRead([this, place, sketch = sketch_, at = at_](FeatureNode& f) {
         const bool onFace = place->currentIndex() == 0;
         f.referenceFeatureId = onFace ? std::string() : sketch->currentData().toString().toStdString();
-        ReadHolePlace(at, f);
-        if (!onFace || RoundFaceIn(at.face) < 0) {
+        FeatureForm::ReadHolePlace(at, f);
+        if (!onFace || form_.RoundFaceIn(at.face) < 0) {
             Remove(f, {param::kAngleDeg});
         }
     });
+}
 
-    // What the hole is for, and where the head goes
-    auto* use = panel_.AddChoice(QStringLiteral("use"), Tr("Hole:"), {Tr("Simple"), Tr("Clearance for a screw"), Tr("Tapped"), Tr("Tapped for a pipe")});
-    auto* seat = Choice(param::kKind, "type", Tr("Seat:"),
-                        {Tr("None"), Tr("Counterbore"), Tr("Countersink"), Tr("Clearance"), Tr("Spotface")}, 0);
-    AsIcons(use, {"hole-simple", "hole-clearance", "hole-tapped", "hole-pipe"});
-    AsIcons(seat, {"seat-none", "hole-counterbore", "hole-countersink", "hole-clearance", "hole-spotface"});
-    panel_.SetEntryShown(seat, kOldClearance, false);
-    const bool oldClearance = seat->currentIndex() == kOldClearance;
-    const bool tapped = Whole(param::kTapped, 0) != 0;
-    use->setCurrentIndex(static_cast<int>(tapped ? (Whole(param::kTaperThread, 0) != 0 ? HoleUse::PipeThread : HoleUse::Thread)
-                                          : oldClearance || Value(param::kScrew, 0.0) > 0.0 ? HoleUse::Screw
-                                                                                            : HoleUse::Plain));
-    const auto usedFor = [use]() { return static_cast<HoleUse>(use->currentIndex()); };
+void HoleForm::AskUse() {
+    use_ = form_.panel_.AddChoice(
+        QStringLiteral("use"), form_.Tr("Hole:"),
+        {form_.Tr("Simple"), form_.Tr("Clearance for a screw"), form_.Tr("Tapped"), form_.Tr("Tapped for a pipe")});
+    seat_ = form_.Choice(param::kKind, "type", form_.Tr("Seat:"),
+                         {form_.Tr("None"), form_.Tr("Counterbore"), form_.Tr("Countersink"), form_.Tr("Clearance"), form_.Tr("Spotface")}, 0);
+    form_.AsIcons(use_, {"hole-simple", "hole-clearance", "hole-tapped", "hole-pipe"});
+    form_.AsIcons(seat_, {"seat-none", "hole-counterbore", "hole-countersink", "hole-clearance", "hole-spotface"});
+    form_.panel_.SetEntryShown(seat_, kOldClearance, false);
+    oldClearance_ = seat_->currentIndex() == kOldClearance;
+    tapped_ = form_.Whole(param::kTapped, 0) != 0;
+    use_->setCurrentIndex(
+        static_cast<int>(tapped_ ? (form_.Whole(param::kTaperThread, 0) != 0 ? HoleUse::PipeThread : HoleUse::Thread)
+                         : oldClearance_ || form_.Value(param::kScrew, 0.0) > 0.0 ? HoleUse::Screw
+                                                                                  : HoleUse::Plain));
 
     // Screws
-    auto* screws = panel_.AddChoice(QStringLiteral("screwStandard"), Tr("Standard:"), {Tr("Metric (ISO)"), Tr("Inch (ASME)")});
-    auto* fastener = panel_.AddChoice(QStringLiteral("fastener"), Tr("Fastener:"), {Tr("Socket Head Cap Screw"), Tr("Hex Bolt"), Tr("Countersunk Screw")});
-    auto* screw = panel_.AddChoice(QStringLiteral("screwSize"), Tr("Size:"), {});
-    auto* fit = panel_.AddChoice(QStringLiteral("fit"), Tr("Fit:"), {Tr("Close"), Tr("Normal"), Tr("Loose")});
-    const double storedScrew = oldClearance ? Value(param::kDiameter, 6.0) : Value(param::kScrew, 6.0);
+    screws_ = form_.panel_.AddChoice(QStringLiteral("screwStandard"), form_.Tr("Standard:"), {form_.Tr("Metric (ISO)"), form_.Tr("Inch (ASME)")});
+    fastener_ = form_.panel_.AddChoice(QStringLiteral("fastener"), form_.Tr("Fastener:"),
+                                       {form_.Tr("Socket Head Cap Screw"), form_.Tr("Hex Bolt"), form_.Tr("Countersunk Screw")});
+    screw_ = form_.panel_.AddChoice(QStringLiteral("screwSize"), form_.Tr("Size:"), {});
+    fit_ = form_.panel_.AddChoice(QStringLiteral("fit"), form_.Tr("Fit:"), {form_.Tr("Close"), form_.Tr("Normal"), form_.Tr("Loose")});
+    const double storedScrew = oldClearance_ ? form_.Value(param::kDiameter, 6.0) : form_.Value(param::kScrew, 6.0);
     const auto isListed = [](bool inch, double diameter) {
         const auto& all = generators::ScrewSizes(inch);
         return std::any_of(all.begin(), all.end(), [&](const auto& each) { return std::abs(each.diameter - diameter) < 1.0e-6; });
     };
-    screws->setCurrentIndex(!isListed(false, storedScrew) && isListed(true, storedScrew) ? 1 : 0);
-    const auto listScrews = [screw](int standard, double wanted) {
-        ListSizes(screw, generators::ScrewSizes(standard == 1), wanted, [](const auto& size) { return size.diameter; });
-    };
-    listScrews(screws->currentIndex(), storedScrew);
-    fastener->setCurrentIndex(std::clamp(Whole(param::kFastener, 0), 0, 2));
-    fit->setCurrentIndex(std::clamp(Whole(param::kFit, 1), 0, 2));
+    screws_->setCurrentIndex(!isListed(false, storedScrew) && isListed(true, storedScrew) ? 1 : 0);
+    ListScrews(screws_->currentIndex(), storedScrew);
+    fastener_->setCurrentIndex(std::clamp(form_.Whole(param::kFastener, 0), 0, 2));
+    fit_->setCurrentIndex(std::clamp(form_.Whole(param::kFit, 1), 0, 2));
+}
 
-    // Threads
-    auto* thread = panel_.AddChoice(QStringLiteral("thread"), Tr("Thread:"),
-                                    {Tr("ISO Metric"), Tr("ISO Metric, fine"), Tr("Unified, UNC"), Tr("Unified, UNF"), Tr("Own values")});
-    auto* pipe = panel_.AddChoice(QStringLiteral("pipeThread"), Tr("Thread:"), {Tr("NPT (ASME B1.20.1)"), Tr("Rc (ISO 7-1)")});
-    auto* size = panel_.AddChoice(QStringLiteral("threadSize"), Tr("Size:"), {});
-    auto* threadClass = panel_.AddChoice(QStringLiteral("threadClass"), Tr("Class:"), {});
-    auto* diameter = Positive(param::kDiameter, "diameter", Tr("Diameter:"), 6.0);
-    auto* pitch = Positive(param::kPitch, "pitch", Tr("Pitch:"), 1.0);
-    const double nominal = Value(param::kDiameter, 6.0);
-    if (usedFor() == HoleUse::PipeThread) {
+HoleUse HoleForm::UsedFor() {
+    return static_cast<HoleUse>(use_->currentIndex());
+}
+
+void HoleForm::ListScrews(int standard, double wanted) {
+    ListSizes(screw_, generators::ScrewSizes(standard == 1), wanted, [](const auto& size) { return size.diameter; });
+}
+
+void HoleForm::AskSizes() {
+    thread_ = form_.panel_.AddChoice(QStringLiteral("thread"), form_.Tr("Thread:"),
+                                     {form_.Tr("ISO Metric"), form_.Tr("ISO Metric, fine"), form_.Tr("Unified, UNC"),
+                                      form_.Tr("Unified, UNF"), form_.Tr("Own values")});
+    pipe_ = form_.panel_.AddChoice(QStringLiteral("pipeThread"), form_.Tr("Thread:"), {form_.Tr("NPT (ASME B1.20.1)"), form_.Tr("Rc (ISO 7-1)")});
+    size_ = form_.panel_.AddChoice(QStringLiteral("threadSize"), form_.Tr("Size:"), {});
+    threadClass_ = form_.panel_.AddChoice(QStringLiteral("threadClass"), form_.Tr("Class:"), {});
+    diameter_ = form_.Positive(param::kDiameter, "diameter", form_.Tr("Diameter:"), 6.0);
+    pitch_ = form_.Positive(param::kPitch, "pitch", form_.Tr("Pitch:"), 1.0);
+    nominal_ = form_.Value(param::kDiameter, 6.0);
+    if (UsedFor() == HoleUse::PipeThread) {
         TaperStandard standard{};
-        if (generators::FindTaperThread(nominal, Value(param::kPitch, 1.0), &standard)) {
-            pipe->setCurrentIndex(static_cast<int>(standard));
+        if (generators::FindTaperThread(nominal_, form_.Value(param::kPitch, 1.0), &standard)) {
+            pipe_->setCurrentIndex(static_cast<int>(standard));
         }
-    } else if (tapped) {
+    } else if (tapped_) {
         ThreadSeries series{};
-        thread->setCurrentIndex(generators::FindThread(nominal, Value(param::kPitch, 1.0), &series) ? static_cast<int>(series) : kOwnThread);
+        thread_->setCurrentIndex(generators::FindThread(nominal_, form_.Value(param::kPitch, 1.0), &series) ? static_cast<int>(series) : kOwnThread);
     }
-    ListClasses(threadClass, IsUnified(thread->currentIndex()), true);
-    threadClass->setCurrentIndex(std::clamp(Whole(param::kThreadClass, 0), 0, threadClass->count() - 1));
+    ListClasses(threadClass_, IsUnified(thread_->currentIndex()), true);
+    threadClass_->setCurrentIndex(std::clamp(form_.Whole(param::kThreadClass, 0), 0, threadClass_->count() - 1));
 
-    auto* threadDepth = Length(param::kThreadDepth, "threadDepth", Tr("Thread depth (0 is all):"), 0.0, 0.0);
-    auto* modeled = Check(param::kModeled, "modeled", Tr("Cut the thread into the solid"));
-    auto* left = Check(param::kLeftHanded, "leftHanded", Tr("Left-handed"));
-    auto* extent = Choice(param::kThroughAll, "extent", Tr("Termination:"), {Tr("Distance"), Tr("Through All")}, 0);
-    AsIcons(extent, {"extent-distance", "extent-through-all"});
-    auto* depth = Positive(param::kDepth, "depth", Tr("Depth:"), 12.0);
-    auto* tip = Angle(param::kPointAngleDeg, "pointAngle", Tr("Tip angle (0 is flat):"), IsNew() ? 118.0 : 0.0, 0.0, 179.0);
-    auto* headDiameter = Positive(param::kHeadDiameter, "headDiameter", Tr("Head diameter:"), 12.0);
-    auto* headDepth = Positive(param::kHeadDepth, "headDepth", Tr("Head depth:"), 6.0);
-    auto* headAngle = Angle(param::kHeadAngleDeg, "headAngle", Tr("Head angle:"), 90.0, 20.0, 160.0);
+    threadDepth_ = form_.Length(param::kThreadDepth, "threadDepth", form_.Tr("Thread depth (0 is all):"), 0.0, 0.0);
+    modeled_ = form_.Check(param::kModeled, "modeled", form_.Tr("Cut the thread into the solid"));
+    left_ = form_.Check(param::kLeftHanded, "leftHanded", form_.Tr("Left-handed"));
+    extent_ = form_.Choice(param::kThroughAll, "extent", form_.Tr("Termination:"), {form_.Tr("Distance"), form_.Tr("Through All")}, 0);
+    form_.AsIcons(extent_, {"extent-distance", "extent-through-all"});
+    depth_ = form_.Positive(param::kDepth, "depth", form_.Tr("Depth:"), 12.0);
+    tip_ = form_.Angle(param::kPointAngleDeg, "pointAngle", form_.Tr("Tip angle (0 is flat):"), form_.IsNew() ? 118.0 : 0.0, 0.0, 179.0);
+    headDiameter_ = form_.Positive(param::kHeadDiameter, "headDiameter", form_.Tr("Head diameter:"), 12.0);
+    headDepth_ = form_.Positive(param::kHeadDepth, "headDepth", form_.Tr("Head depth:"), 6.0);
+    headAngle_ = form_.Angle(param::kHeadAngleDeg, "headAngle", form_.Tr("Head angle:"), 90.0, 20.0, 160.0);
+}
 
-    OnRead([=](FeatureNode& f) {
-        const HoleUse now = usedFor();
+void HoleForm::ReadAnswers() {
+    form_.OnRead([this](FeatureNode& f) {
+        const HoleUse now = UsedFor();
         if (now != HoleUse::Thread && now != HoleUse::PipeThread) {
             Remove(f, {param::kTapped, param::kPitch, param::kThreadDepth, param::kModeled, param::kLeftHanded});
         } else {
@@ -408,147 +516,127 @@ void FeatureForm::Hole() {
             f.parameters[name] = value;
             f.formulas.erase(name);
         };
-        const auto row = static_cast<std::size_t>(std::max(0, size->currentIndex()));
+        const auto row = static_cast<std::size_t>(std::max(0, size_->currentIndex()));
         if (now == HoleUse::Screw) {
-            const double screwed = screw->currentData().toDouble();
+            const double screwed = screw_->currentData().toDouble();
             use2(param::kScrew, screwed);
-            use2(param::kFastener, fastener->currentIndex());
-            use2(param::kFit, fit->currentIndex());
-            use2(param::kDiameter, generators::ClearanceHole(screwed, static_cast<HoleFit>(fit->currentIndex())));
+            use2(param::kFastener, fastener_->currentIndex());
+            use2(param::kFit, fit_->currentIndex());
+            use2(param::kDiameter, generators::ClearanceHole(screwed, static_cast<HoleFit>(fit_->currentIndex())));
         } else if (now == HoleUse::PipeThread) {
-            const auto& chosen = generators::TaperThreads(static_cast<TaperStandard>(pipe->currentIndex())).at(row);
+            const auto& chosen = generators::TaperThreads(static_cast<TaperStandard>(pipe_->currentIndex())).at(row);
             use2(param::kTaperThread, 1.0);
             use2(param::kDiameter, chosen.diameter);
             use2(param::kPitch, chosen.pitch);
             Remove(f, {param::kModeled, param::kLeftHanded});
         } else if (now == HoleUse::Thread) {
-            use2(param::kThreadClass, std::max(0, threadClass->currentIndex()));
-            if (thread->currentIndex() != kOwnThread) {
-                const auto& chosen = generators::ThreadSizes(static_cast<ThreadSeries>(thread->currentIndex())).at(row);
+            use2(param::kThreadClass, std::max(0, threadClass_->currentIndex()));
+            if (thread_->currentIndex() != kOwnThread) {
+                const auto& chosen = generators::ThreadSizes(static_cast<ThreadSeries>(thread_->currentIndex())).at(row);
                 use2(param::kDiameter, chosen.diameter);
                 use2(param::kPitch, chosen.pitch);
             }
         }
     });
+}
 
-    PlaceByClicks(at);
-    AddArrow("depth", depth, [=, this]() -> std::optional<viewport::Handle> {
-        const auto plane = at.face->items.empty() || !at.face->shown ? kernel::Result<kernel::Plane3>::Failure("")
-                                                                     : PlacePlane(at.face);
-        if (!plane) {
-            return std::nullopt;
-        }
-        auto handle = OnPlane(plane.value, at.u->value(), at.v->value(), -1);
-        std::vector<document::EdgeDistance> edges;
-        for (const auto& edge : EdgesIn(at.edges)) {
-            edges.push_back({edge, at.distances.at(std::min<std::size_t>(edges.size(), 1))->value()});
-        }
-        if (const auto placed = document::PlaceHole(plane.value, handle.origin, edges)) {
-            handle.origin = placed.value;
-        }
-        handle.value = depth->value();
-        return handle;
-    });
+QString HoleForm::ScrewNow() {
+    return UsedFor() != HoleUse::Screw
+               ? QString()
+               : QStringLiteral("%1 %2 %3").arg(fastener_->currentIndex()).arg(screw_->currentText()).arg(seat_->currentIndex());
+}
 
-    // What fills in the numbers of the head, and which list `size` holds now
-    struct Filled {
-        QString screw;
-        int sizes = -1;
-        int standard = 0;
-        int fastener = 0;
-        int pipeRow = -1;
-    };
-    const auto screwNow = [=]() {
-        return usedFor() != HoleUse::Screw
-                   ? QString()
-                   : QStringLiteral("%1 %2 %3").arg(fastener->currentIndex()).arg(screw->currentText()).arg(seat->currentIndex());
-    };
-    auto filled = std::make_shared<Filled>(Filled{IsNew() || oldClearance ? QString() : screwNow(), -1, screws->currentIndex(), fastener->currentIndex(), -1});
-    if (oldClearance) {
-        seat->setCurrentIndex(kNoSeat);
+void HoleForm::OnInput() {
+    const bool onFace = at_.onFace();
+    if (sketch_) {
+        form_.panel_.SetShown(sketch_, !onFace);
+        form_.panel_.SetShown(body_->button, !onFace);
+        form_.panel_.SetShown(flipped_, !onFace);
     }
-    OnChange([=, this]() {
-        const bool onFace = at.onFace();
-        if (sketch) {
-            panel_.SetShown(sketch, !onFace);
-            panel_.SetShown(body->button, !onFace);
-            panel_.SetShown(flipped, !onFace);
-        }
-        ShowHolePlace(at);
-        panel_.SetShown(aroundAxis_, at.onFace() && RoundFaceIn(at.face) >= 0);
-        panel_.SetShown(depth, extent->currentIndex() == 0);
-        panel_.SetShown(tip, extent->currentIndex() == 0);
+    form_.ShowHolePlace(at_);
+    form_.panel_.SetShown(form_.aroundAxis_, at_.onFace() && form_.RoundFaceIn(at_.face) >= 0);
+    form_.panel_.SetShown(depth_, extent_->currentIndex() == 0);
+    form_.panel_.SetShown(tip_, extent_->currentIndex() == 0);
 
-        const HoleUse now = usedFor();
-        const bool screwed = now == HoleUse::Screw;
-        if (filled->standard != screws->currentIndex()) {
-            filled->standard = screws->currentIndex();
-            listScrews(filled->standard, screw->currentData().toDouble());
+    const HoleUse now = UsedFor();
+    const bool screwed = now == HoleUse::Screw;
+    if (filled_->standard != screws_->currentIndex()) {
+        filled_->standard = screws_->currentIndex();
+        ListScrews(filled_->standard, screw_->currentData().toDouble());
+    }
+    if (screwed && filled_->fastener != fastener_->currentIndex()) {
+        filled_->fastener = fastener_->currentIndex();
+        if (seat_->currentIndex() != kNoSeat) { // The seat that this head needs
+            seat_->setCurrentIndex(static_cast<HoleFastener>(filled_->fastener) == HoleFastener::Countersunk ? kCountersink : kCounterbore);
         }
-        if (screwed && filled->fastener != fastener->currentIndex()) {
-            filled->fastener = fastener->currentIndex();
-            if (seat->currentIndex() != kNoSeat) { // The seat that this head needs
-                seat->setCurrentIndex(static_cast<HoleFastener>(filled->fastener) == HoleFastener::Countersunk ? kCountersink : kCounterbore);
-            }
-        }
-        if (const QString what = screwNow(); what != filled->screw) {
-            filled->screw = what;
-            const bool sinks = seat->currentIndex() == kCountersink;
-            const auto kind = sinks ? HoleFastener::Countersunk : static_cast<HoleFastener>(fastener->currentIndex());
-            const auto room = generators::SeatFor(screw->currentData().toDouble(), kind);
-            if (screwed && room.diameter > 0.0) {
-                headDiameter->setValue(room.diameter);
-                if (room.depth > 0.0) {
-                    headDepth->setValue(seat->currentIndex() == document::kSpotfaceHole ? 1.0 : room.depth);
-                }
-                if (room.angleDeg > 0.0) {
-                    headAngle->setValue(room.angleDeg);
-                }
-            }
-        }
-        panel_.SetShown(screws, screwed);
-        panel_.SetShown(fastener, screwed);
-        panel_.SetShown(screw, screwed);
-        panel_.SetShown(fit, screwed);
+    }
+    FillFromScrew(screwed);
+    form_.panel_.SetShown(screws_, screwed);
+    form_.panel_.SetShown(fastener_, screwed);
+    form_.panel_.SetShown(screw_, screwed);
+    form_.panel_.SetShown(fit_, screwed);
 
-        const bool threaded = now == HoleUse::Thread;
-        const bool piped = now == HoleUse::PipeThread;
-        const bool own = threaded && thread->currentIndex() == kOwnThread;
-        const int sizes = piped ? 10 + pipe->currentIndex() : threaded && !own ? thread->currentIndex() : filled->sizes;
-        if (sizes != filled->sizes) {
-            const double wanted = filled->sizes < 0 ? nominal : size->currentData().toDouble();
-            filled->sizes = sizes;
-            const auto diameterOf = [](const auto& each) { return each.diameter; };
-            piped ? ListSizes(size, generators::TaperThreads(static_cast<TaperStandard>(pipe->currentIndex())), wanted, diameterOf)
-                  : ListSizes(size, generators::ThreadSizes(static_cast<ThreadSeries>(sizes)), wanted, diameterOf);
+    const bool threaded = now == HoleUse::Thread;
+    const bool piped = now == HoleUse::PipeThread;
+    const bool own = threaded && thread_->currentIndex() == kOwnThread;
+    const int sizes = piped ? 10 + pipe_->currentIndex() : threaded && !own ? thread_->currentIndex()
+                                                                            : filled_->sizes;
+    if (sizes != filled_->sizes) {
+        const double wanted = filled_->sizes < 0 ? nominal_ : size_->currentData().toDouble();
+        filled_->sizes = sizes;
+        const auto diameterOf = [](const auto& each) { return each.diameter; };
+        piped ? ListSizes(size_, generators::TaperThreads(static_cast<TaperStandard>(pipe_->currentIndex())), wanted, diameterOf)
+              : ListSizes(size_, generators::ThreadSizes(static_cast<ThreadSeries>(sizes)), wanted, diameterOf);
+    }
+    if (piped && filled_->pipeRow != sizes * 100 + size_->currentIndex()) {
+        const bool isStored = filled_->pipeRow < 0 && !form_.IsNew() && form_.Whole(param::kTaperThread, 0) != 0;
+        filled_->pipeRow = sizes * 100 + size_->currentIndex();
+        const auto& chosen = generators::TaperThreads(static_cast<TaperStandard>(pipe_->currentIndex()))
+                                 .at(static_cast<std::size_t>(size_->currentIndex()));
+        if (!isStored) {
+            threadDepth_->setValue(chosen.length);
+            depth_->setValue(std::max(depth_->value(), std::ceil(chosen.length + 3.0 * chosen.pitch)));
         }
-        if (piped && filled->pipeRow != sizes * 100 + size->currentIndex()) {
-            const bool isStored = filled->pipeRow < 0 && !IsNew() && Whole(param::kTaperThread, 0) != 0;
-            filled->pipeRow = sizes * 100 + size->currentIndex();
-            const auto& chosen = generators::TaperThreads(static_cast<TaperStandard>(pipe->currentIndex())).at(static_cast<std::size_t>(size->currentIndex()));
-            if (!isStored) {
-                threadDepth->setValue(chosen.length);
-                depth->setValue(std::max(depth->value(), std::ceil(chosen.length + 3.0 * chosen.pitch)));
+    }
+    if (threaded) {
+        ListClasses(threadClass_, IsUnified(thread_->currentIndex()), true);
+    }
+    form_.panel_.SetShown(thread_, threaded);
+    form_.panel_.SetShown(pipe_, piped);
+    form_.panel_.SetShown(size_, piped || (threaded && !own));
+    form_.panel_.SetShown(threadClass_, threaded);
+    form_.panel_.SetShown(diameter_, now == HoleUse::Plain || own);
+    form_.panel_.SetShown(pitch_, own);
+    form_.panel_.SetShown(threadDepth_, threaded || piped);
+    form_.panel_.SetShown(modeled_, threaded);
+    form_.panel_.SetShown(left_, threaded);
+    const int kind = seat_->currentIndex();
+    const bool recess = kind == kCounterbore || kind == document::kSpotfaceHole;
+    form_.panel_.SetShown(headDiameter_, recess || kind == kCountersink);
+    form_.panel_.SetShown(headDepth_, recess);
+    form_.panel_.SetShown(headAngle_, kind == kCountersink);
+}
+
+void HoleForm::FillFromScrew(bool screwed) {
+    if (const QString what = ScrewNow(); what != filled_->screw) {
+        filled_->screw = what;
+        const bool sinks = seat_->currentIndex() == kCountersink;
+        const auto kind = sinks ? HoleFastener::Countersunk : static_cast<HoleFastener>(fastener_->currentIndex());
+        const auto room = generators::SeatFor(screw_->currentData().toDouble(), kind);
+        if (screwed && room.diameter > 0.0) {
+            headDiameter_->setValue(room.diameter);
+            if (room.depth > 0.0) {
+                headDepth_->setValue(seat_->currentIndex() == document::kSpotfaceHole ? 1.0 : room.depth);
+            }
+            if (room.angleDeg > 0.0) {
+                headAngle_->setValue(room.angleDeg);
             }
         }
-        if (threaded) {
-            ListClasses(threadClass, IsUnified(thread->currentIndex()), true);
-        }
-        panel_.SetShown(thread, threaded);
-        panel_.SetShown(pipe, piped);
-        panel_.SetShown(size, piped || (threaded && !own));
-        panel_.SetShown(threadClass, threaded);
-        panel_.SetShown(diameter, now == HoleUse::Plain || own);
-        panel_.SetShown(pitch, own);
-        panel_.SetShown(threadDepth, threaded || piped);
-        panel_.SetShown(modeled, threaded);
-        panel_.SetShown(left, threaded);
-        const int kind = seat->currentIndex();
-        const bool recess = kind == kCounterbore || kind == document::kSpotfaceHole;
-        panel_.SetShown(headDiameter, recess || kind == kCountersink);
-        panel_.SetShown(headDepth, recess);
-        panel_.SetShown(headAngle, kind == kCountersink);
-    });
+    }
+}
+
+void FeatureForm::Hole() {
+    (new HoleForm(*this))->Run();
 }
 
 void FeatureForm::Thread() {

@@ -1289,6 +1289,17 @@ private:
     friend class LoadForm; // The panel of one load of a study
     friend class FormsWindow; // The window where input forms are made
     friend class GoalWindow; // The window that looks for sizes that meet goals
+    friend class HoleForm; // The questions of a Hole
+    friend class StackUpPanel; // The panel for the tolerances that add up
+    friend class DocumentReading; // Opens one file
+    friend class RegionFinding; // The panel that divides a scan into regions
+    friend class ConstraintDriving; // The panel that drives a constraint
+    friend class FormEditing; // The questions of a change to a freeform body
+    friend class ViewEditing; // The panel of a view of a drawing
+    friend class InterferencePanel; // The panel that looks for parts that touch or overlap
+    friend class DrawingInsertion; // Puts the lines of a file into the sketch
+    friend class FormStarting; // The questions of a new freeform body
+    friend class BaseViewPanel; // The panel of a base view
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

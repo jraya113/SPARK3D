@@ -70,235 +70,318 @@ void Show(viewport::ViewportWidget* view, const OpenScan& open, const std::vecto
 
 } // namespace
 
-void DesktopWorkspace::OnFindRegions() {
-    if (!scan::CanFindRegions()) {
-        Refuse(tr("This version cannot find regions. It was built without the CGAL library."));
+/// The panel that divides a scan into regions
+class RegionFinding {
+public:
+    explicit RegionFinding(DesktopWorkspace& workspace) : workspace_(workspace) {}
+
+    void Run();
+
+private:
+    bool BuildPanel();
+    std::vector<int> Chosen();
+    void Refresh();
+    void Fill(const std::vector<int>& select);
+    void Change(scan::Regions regions, const std::vector<int>& select);
+    void OnInput();
+    void ConnectTools();
+    /// Runs a step that divides, with a window to stop it. `step` gets how to report.
+    std::optional<scan::Regions> Divide(const QString& text, const std::function<scan::Result<scan::Regions>(const scan::Progress&)>& step);
+    void OnFind();
+    void OnSplit();
+    void OnKindChosen(int index);
+    void ConnectView();
+    void OnViewportPlaceClicked(double x, double y);
+
+    DesktopWorkspace& workspace_;
+    QString title_;
+    std::optional<ParameterDialog> panel_;
+    PickField* body_ = nullptr;
+    ValueBox* error_ = nullptr;
+    ValueBox* smallest_ = nullptr;
+    QPushButton* findButton_ = nullptr;
+    QListWidget* list_ = nullptr;
+    QLabel* facts_ = nullptr;
+    QComboBox* clicks_ = nullptr;
+    ValueBox* brush_ = nullptr;
+    QWidget* tools_ = nullptr;
+    QPushButton* joinButton_ = nullptr;
+    QPushButton* splitButton_ = nullptr;
+    QComboBox* kind_ = nullptr;
+    QPushButton* backButton_ = nullptr;
+    OpenScan open_;
+    std::vector<scan::Regions> before_; // What can be taken back
+    bool isBusy_ = false; // While one step runs, no other may start.
+    bool isChanged_ = false;
+};
+
+void RegionFinding::Run() {
+    if (!BuildPanel()) {
         return;
     }
-    if (!RequireBodies()) {
-        return;
+
+    /// Runs a step that divides, with a window to stop it. `step` gets how to report.
+    ConnectTools();
+    ConnectView();
+    panel_->SetCheck([&]() { return open_.HasRegions() ? QString() : DesktopWorkspace::tr("Click Find Regions first."); });
+    OnInput();
+    const bool isAccepted = panel_->Run();
+    if (workspace_.viewport_) {
+        workspace_.viewport_->SetPlaceClicks(false);
+        workspace_.viewport_->SetPainting(std::nullopt);
     }
-    const QString title = tr("Find Regions");
-    ParameterDialog panel(title, this);
-    auto* body = AddBody(panel, QStringLiteral("scanBody"), tr("Scan:"), tr("Select a mesh"), OnlyBody(session_, selection_.bodyId, true));
-    auto* error = panel.AddLength(QStringLiteral("scanError"), tr("Scan error (0 = automatic):"), 0.0, 0.0, 1000.0);
-    error->setToolTip(tr("How far the points of the scan may be from an exact shape. Raise it when flat sides come out as freeform, and lower it when sculpted surfaces break into round pieces."));
-    auto* smallest = panel.AddLength(QStringLiteral("smallest"), tr("Smallest region (0 = automatic):"), 0.0, 0.0, 10000.0);
-    smallest->setToolTip(tr("About how wide a region has to be. Smaller ones join their neighbors."));
-    auto* find = panel.AddButton(QStringLiteral("find"), title);
-    auto* list = new QListWidget(&panel);
-    list->setObjectName(QStringLiteral("regions"));
-    list->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    list->setMinimumHeight(170);
-    panel.AddWidget(list);
-    auto* facts = panel.AddNote(QStringLiteral("facts"));
-    auto* clicks = panel.AddChoice(QStringLiteral("clicks"), tr("A click on the scan:"), {tr("Chooses a region"), tr("Paints")});
-    auto* brush = panel.AddLength(QStringLiteral("brush"), tr("Brush radius:"), 5.0, 0.001, 10000.0);
-    auto* tools = new QWidget(&panel);
-    auto* row = new QHBoxLayout(tools);
+    workspace_.ResetPicking();
+    if (isAccepted && isChanged_) {
+        workspace_.Report(document::StoreScanRegions(workspace_.session_, open_.ToStore()),
+                          DesktopWorkspace::tr("Regions: %1").arg(open_.regions.regions.size()));
+    }
+}
+
+bool RegionFinding::BuildPanel() {
+    if (!workspace_.RequireBodies()) {
+        return false;
+    }
+    title_ = DesktopWorkspace::tr("Find Regions");
+    panel_.emplace(title_, &workspace_);
+    body_ = AddBody((*panel_), QStringLiteral("scanBody"), DesktopWorkspace::tr("Scan:"), DesktopWorkspace::tr("Select a mesh"),
+                    OnlyBody(workspace_.session_, workspace_.selection_.bodyId, true));
+    error_ = panel_->AddLength(QStringLiteral("scanError"), DesktopWorkspace::tr("Scan error (0 = automatic):"), 0.0, 0.0, 1000.0);
+    error_->setToolTip(DesktopWorkspace::tr(
+        "How far the points of the scan may be from an exact shape. Raise it when flat sides come out as freeform, and lower it when sculpted surfaces break into round pieces."));
+    smallest_ = panel_->AddLength(QStringLiteral("smallest"), DesktopWorkspace::tr("Smallest region (0 = automatic):"), 0.0, 0.0, 10000.0);
+    smallest_->setToolTip(DesktopWorkspace::tr("About how wide a region has to be. Smaller ones join their neighbors."));
+    findButton_ = panel_->AddButton(QStringLiteral("find"), title_);
+    list_ = new QListWidget(&(*panel_));
+    list_->setObjectName(QStringLiteral("regions"));
+    list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    list_->setMinimumHeight(170);
+    panel_->AddWidget(list_);
+    facts_ = panel_->AddNote(QStringLiteral("facts"));
+    clicks_ = panel_->AddChoice(QStringLiteral("clicks"), DesktopWorkspace::tr("A click on the scan:"),
+                                {DesktopWorkspace::tr("Chooses a region"), DesktopWorkspace::tr("Paints")});
+    brush_ = panel_->AddLength(QStringLiteral("brush"), DesktopWorkspace::tr("Brush radius:"), 5.0, 0.001, 10000.0);
+    tools_ = new QWidget(&(*panel_));
+    auto* row = new QHBoxLayout(tools_);
     row->setContentsMargins(0, 0, 0, 0);
     const auto addTool = [&](const QString& name, const QString& text) {
-        auto* button = new QPushButton(text, tools);
+        auto* button = new QPushButton(text, tools_);
         button->setObjectName(name);
         button->setAutoDefault(false); // Enter accepts the panel.
         row->addWidget(button);
         return button;
     };
-    auto* join = addTool(QStringLiteral("join"), tr("Join"));
-    join->setToolTip(tr("Makes one region of the chosen ones"));
-    auto* split = addTool(QStringLiteral("split"), tr("Split"));
-    split->setToolTip(tr("Looks for smaller regions inside of the chosen one"));
-    panel.AddWidget(tools);
-    auto* kind = panel.AddChoice(QStringLiteral("kind"), tr("Shape:"),
-                                 {tr("Freeform"), tr("Flat"), tr("Cylinder"), tr("Cone"), tr("Ball"), tr("Ring"), tr("What fits best")});
-    auto* back = panel.AddButton(QStringLiteral("takeBack"), tr("Undo Last Change"));
+    joinButton_ = addTool(QStringLiteral("join"), DesktopWorkspace::tr("Join"));
+    joinButton_->setToolTip(DesktopWorkspace::tr("Makes one region of the chosen ones"));
+    splitButton_ = addTool(QStringLiteral("split"), DesktopWorkspace::tr("Split"));
+    splitButton_->setToolTip(DesktopWorkspace::tr("Looks for smaller regions inside of the chosen one"));
+    panel_->AddWidget(tools_);
+    kind_ = panel_->AddChoice(QStringLiteral("kind"), DesktopWorkspace::tr("Shape:"),
+                              {DesktopWorkspace::tr("Freeform"), DesktopWorkspace::tr("Flat"), DesktopWorkspace::tr("Cylinder"),
+                               DesktopWorkspace::tr("Cone"), DesktopWorkspace::tr("Ball"), DesktopWorkspace::tr("Ring"),
+                               DesktopWorkspace::tr("What fits best")});
+    backButton_ = panel_->AddButton(QStringLiteral("takeBack"), DesktopWorkspace::tr("Undo Last Change"));
+    return true;
+}
 
-    OpenScan open;
-    std::vector<scan::Regions> before; // What can be taken back
-    bool isBusy = false;               // While one step runs, no other may start.
-    bool isChanged = false;
+std::vector<int> RegionFinding::Chosen() {
+    std::vector<int> rows;
+    for (int i = 0; i < list_->count(); ++i) {
+        if (list_->item(i)->isSelected()) {
+            rows.push_back(i);
+        }
+    }
+    return rows;
+}
 
-    const auto chosen = [&]() {
-        std::vector<int> rows;
-        for (int i = 0; i < list->count(); ++i) {
-            if (list->item(i)->isSelected()) {
-                rows.push_back(i);
-            }
-        }
-        return rows;
-    };
-    const auto refresh = [&]() {
-        const auto rows = chosen();
-        const bool has = open.HasRegions();
-        const bool paints = clicks->currentIndex() == 1;
-        Show(viewport_, open, rows);
-        TakeClicks(viewport_, has);
-        list->setVisible(has);
-        panel.SetShown(clicks, has);
-        panel.SetShown(brush, has && paints);
-        panel.SetShown(kind, has && rows.size() == 1);
-        tools->setVisible(has);
-        back->setVisible(has);
-        join->setEnabled(rows.size() > 1);
-        split->setEnabled(rows.size() == 1);
-        back->setEnabled(!before.empty());
-        find->setEnabled(open.mesh != nullptr);
-        QString text = open.problem;
-        if (has && rows.size() == 1) {
-            const auto& region = open.regions.regions[static_cast<std::size_t>(rows.front())];
-            const QSignalBlocker quiet(kind);
-            kind->setCurrentIndex(static_cast<int>(region.shape.kind));
-            text = region.shape.kind == RegionKind::Free
-                       ? tr("No exact shape")
-                       : tr("The scan is usually within %1 of it.").arg(viewport::LengthText(region.shape.error, Unit(), 3));
-        } else if (has && rows.empty()) {
-            text = paints ? tr("Regions: %1. Choose the one to paint, or click to start a new one.").arg(list->count())
-                          : tr("Regions: %1. Click one on the scan or in the list. Ctrl adds another in the list.").arg(list->count());
-        } else if (!has && open.mesh) {
-            text = open.mesh->IsExact()
-                       ? tr("This mesh comes from a program, not from a scanner. If you want a solid, try Convert to Solid first.")
-                       : tr("The points are scattered by about %1.").arg(viewport::LengthText(open.mesh->Noise(), Unit(), 3));
-        }
-        facts->setText(text);
-        facts->setVisible(!text.isEmpty());
-    };
-    const auto fill = [&](const std::vector<int>& select) {
-        const QSignalBlocker quiet(list);
-        list->clear();
-        const auto colors = ColorsOf(open.regions);
-        for (std::size_t i = 0; i < open.regions.regions.size(); ++i) {
-            QPixmap color(14, 14);
-            color.fill(QColor(colors[i][0], colors[i][1], colors[i][2]));
-            auto* item = new QListWidgetItem(QIcon(color), Describe(open.regions.regions[i], Unit()), list);
-            item->setSelected(std::find(select.begin(), select.end(), static_cast<int>(i)) != select.end());
-        }
-        if (!select.empty()) {
-            list->scrollToItem(list->item(select.back()));
-        }
-        refresh();
-        panel.FitSoon();
-    };
-    const auto change = [&](scan::Regions regions, const std::vector<int>& select) {
-        before.push_back(std::exchange(open.regions, std::move(regions)));
-        if (before.size() > kMostSteps) {
-            before.erase(before.begin());
-        }
-        isChanged = true;
-        fill(select);
-    };
-    const auto follow = [&]() {
-        if (isBusy) {
-            return;
-        }
-        isBusy = true;
-        const std::string last = open.id;
-        Follow(open, session_, *body, this, title);
-        isBusy = false;
-        if (open.id != last || last.empty()) {
-            before.clear();
-            isChanged = false;
-            fill({});
-        } else {
-            refresh();
-        }
-    };
-    /// Runs a step that divides, with a window to stop it. `step` gets how to report.
-    const auto divide = [&](const QString& text, const std::function<scan::Result<scan::Regions>(const scan::Progress&)>& step) {
-        auto found = scan::Result<scan::Regions>::Failure({});
-        isBusy = true;
-        const bool isDone = Work(this, title, text, open.mesh->Corners().size(),
-                                 [&](const std::atomic<bool>& stop) { found = step([&stop](double) { return !stop; }); });
-        isBusy = false;
-        panel.SetMessage(isDone && !found ? QString::fromStdString(found.error) : QString());
-        return isDone && found ? std::optional(std::move(found.value)) : std::nullopt;
-    };
-    connect(&panel, &ParameterDialog::ValueChanged, &panel, follow);
-    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
-    connect(body->button, &QToolButton::clicked, &panel, [this]() { TakeClicks(viewport_, false); });
-    connect(list, &QListWidget::itemSelectionChanged, &panel, refresh);
-    connect(find, &QPushButton::clicked, &panel, [&]() {
-        if (isBusy || !open.mesh) {
-            return;
-        }
-        const scan::FindOptions options{error->value(), smallest->value() * smallest->value()};
-        if (auto found = divide(tr("Finding the regions of the scan…"),
-                                [&](const scan::Progress& progress) { return open.mesh->Find(options, progress); })) {
-            change(std::move(*found), {});
-        }
-    });
-    connect(join, &QPushButton::clicked, &panel, [&]() {
-        if (const auto rows = chosen(); rows.size() > 1 && !isBusy) {
-            change(open.mesh->Join(open.regions, rows), {rows.front()});
-        }
-    });
-    connect(split, &QPushButton::clicked, &panel, [&]() {
-        const auto rows = chosen();
-        if (rows.size() != 1 || isBusy) {
-            return;
-        }
-        if (auto parts = divide(tr("Looking for smaller regions…"),
-                                [&](const scan::Progress& progress) { return open.mesh->Split(open.regions, rows.front(), progress); })) {
-            if (parts->regions.size() == open.regions.regions.size()) {
-                panel.SetMessage(tr("There are no smaller regions in it. Use Paints to divide it by hand."));
-                return;
-            }
-            change(std::move(*parts), {});
-        }
-    });
-    connect(kind, &QComboBox::activated, &panel, [&](int index) {
-        const auto rows = chosen();
-        if (rows.size() != 1 || isBusy) {
-            return;
-        }
-        const auto wanted = index > static_cast<int>(RegionKind::Ring) ? std::nullopt : std::optional(static_cast<RegionKind>(index));
-        auto treated = open.mesh->Treat(open.regions, rows.front(), wanted);
-        const bool fits = !wanted || treated.regions[static_cast<std::size_t>(rows.front())].shape.kind == *wanted;
-        panel.SetMessage(fits ? QString() : tr("This shape does not fit the region."));
-        if (fits) {
-            change(std::move(treated), rows);
-        } else {
-            refresh();
-        }
-    });
-    connect(back, &QPushButton::clicked, &panel, [&]() {
-        if (!before.empty() && !isBusy) {
-            open.regions = std::move(before.back());
-            before.pop_back();
-            fill({});
-        }
-    });
-    if (viewport_) {
-        connect(viewport_, &viewport::ViewportWidget::PlaceClicked, &panel, [&](double x, double y) {
-            const auto at = open.HasRegions() && !isBusy ? viewport_->SurfacePoint(x, y) : std::nullopt;
-            if (!at) {
-                return;
-            }
-            const auto rows = chosen();
-            if (clicks->currentIndex() == 1) {
-                const int to = rows.size() == 1 ? rows.front() : -1;
-                auto painted = open.mesh->Paint(open.regions, *at, brush->value(), to);
-                // The next click goes on with the same region, wherever it is now.
-                const int now = painted.of[static_cast<std::size_t>(open.mesh->TriangleAt(*at))];
-                change(std::move(painted), {now});
-                return;
-            }
-            const int region = open.regions.of[static_cast<std::size_t>(open.mesh->TriangleAt(*at))];
-            list->setCurrentRow(region, QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier) ? QItemSelectionModel::Toggle
-                                                                                                          : QItemSelectionModel::ClearAndSelect);
-            refresh();
-        });
+void RegionFinding::Refresh() {
+    const auto rows = Chosen();
+    const bool has = open_.HasRegions();
+    const bool paints = clicks_->currentIndex() == 1;
+    Show(workspace_.viewport_, open_, rows);
+    TakeClicks(workspace_.viewport_, has);
+    list_->setVisible(has);
+    panel_->SetShown(clicks_, has);
+    panel_->SetShown(brush_, has && paints);
+    panel_->SetShown(kind_, has && rows.size() == 1);
+    tools_->setVisible(has);
+    backButton_->setVisible(has);
+    joinButton_->setEnabled(rows.size() > 1);
+    splitButton_->setEnabled(rows.size() == 1);
+    backButton_->setEnabled(!before_.empty());
+    findButton_->setEnabled(open_.mesh != nullptr);
+    QString text = open_.problem;
+    if (has && rows.size() == 1) {
+        const auto& region = open_.regions.regions[static_cast<std::size_t>(rows.front())];
+        const QSignalBlocker quiet(kind_);
+        kind_->setCurrentIndex(static_cast<int>(region.shape.kind));
+        text = region.shape.kind == RegionKind::Free
+                   ? DesktopWorkspace::tr("No exact shape")
+                   : DesktopWorkspace::tr("The scan is usually within %1 of it.").arg(viewport::LengthText(region.shape.error, workspace_.Unit(), 3));
+    } else if (has && rows.empty()) {
+        text = paints ? DesktopWorkspace::tr("Regions: %1. Choose the one to paint, or click to start a new one.").arg(list_->count())
+                      : DesktopWorkspace::tr("Regions: %1. Click one on the scan or in the list. Ctrl adds another in the list.").arg(list_->count());
+    } else if (!has && open_.mesh) {
+        text = open_.mesh->IsExact()
+                   ? DesktopWorkspace::tr(
+                         "This mesh comes from a program, not from a scanner. If you want a solid, try Convert to Solid first.")
+                   : DesktopWorkspace::tr("The points are scattered by about %1.")
+                         .arg(viewport::LengthText(open_.mesh->Noise(), workspace_.Unit(), 3));
     }
-    panel.SetCheck([&]() { return open.HasRegions() ? QString() : tr("Click Find Regions first."); });
-    follow();
-    const bool isAccepted = panel.Run();
-    if (viewport_) {
-        viewport_->SetPlaceClicks(false);
-        viewport_->SetPainting(std::nullopt);
+    facts_->setText(text);
+    facts_->setVisible(!text.isEmpty());
+}
+
+void RegionFinding::Fill(const std::vector<int>& select) {
+    const QSignalBlocker quiet(list_);
+    list_->clear();
+    const auto colors = ColorsOf(open_.regions);
+    for (std::size_t i = 0; i < open_.regions.regions.size(); ++i) {
+        QPixmap color(14, 14);
+        color.fill(QColor(colors[i][0], colors[i][1], colors[i][2]));
+        auto* item = new QListWidgetItem(QIcon(color), Describe(open_.regions.regions[i], workspace_.Unit()), list_);
+        item->setSelected(std::find(select.begin(), select.end(), static_cast<int>(i)) != select.end());
     }
-    ResetPicking();
-    if (isAccepted && isChanged) {
-        Report(document::StoreScanRegions(session_, open.ToStore()), tr("Regions: %1").arg(open.regions.regions.size()));
+    if (!select.empty()) {
+        list_->scrollToItem(list_->item(select.back()));
     }
+    Refresh();
+    panel_->FitSoon();
+}
+
+void RegionFinding::Change(scan::Regions regions, const std::vector<int>& select) {
+    before_.push_back(std::exchange(open_.regions, std::move(regions)));
+    if (before_.size() > kMostSteps) {
+        before_.erase(before_.begin());
+    }
+    isChanged_ = true;
+    Fill(select);
+}
+
+void RegionFinding::OnInput() {
+    if (isBusy_) {
+        return;
+    }
+    isBusy_ = true;
+    const std::string last = open_.id;
+    Follow(open_, workspace_.session_, *body_, &workspace_, title_);
+    isBusy_ = false;
+    if (open_.id != last || last.empty()) {
+        before_.clear();
+        isChanged_ = false;
+        Fill({});
+    } else {
+        Refresh();
+    }
+}
+
+void RegionFinding::ConnectTools() {
+    QObject::connect(&(*panel_), &ParameterDialog::ValueChanged, &(*panel_), [this]() { OnInput(); });
+    QObject::connect(&(*panel_), &ParameterDialog::FieldActivated, &workspace_, [this]() { workspace_.ShowPickField(*panel_->ActiveField()); });
+    QObject::connect(body_->button, &QToolButton::clicked, &(*panel_), [this]() { TakeClicks(workspace_.viewport_, false); });
+    QObject::connect(list_, &QListWidget::itemSelectionChanged, &(*panel_), [this]() { Refresh(); });
+    QObject::connect(findButton_, &QPushButton::clicked, &(*panel_), [this] { OnFind(); });
+    QObject::connect(joinButton_, &QPushButton::clicked, &(*panel_), [&]() {
+        if (const auto rows = Chosen(); rows.size() > 1 && !isBusy_) {
+            Change(open_.mesh->Join(open_.regions, rows), {rows.front()});
+        }
+    });
+    QObject::connect(splitButton_, &QPushButton::clicked, &(*panel_), [this] { OnSplit(); });
+    QObject::connect(kind_, &QComboBox::activated, &(*panel_), [this](int index) { OnKindChosen(index); });
+    QObject::connect(backButton_, &QPushButton::clicked, &(*panel_), [&]() {
+        if (!before_.empty() && !isBusy_) {
+            open_.regions = std::move(before_.back());
+            before_.pop_back();
+            Fill({});
+        }
+    });
+}
+
+std::optional<scan::Regions> RegionFinding::Divide(
+    const QString& text, const std::function<scan::Result<scan::Regions>(const scan::Progress&)>& step) {
+    auto found = scan::Result<scan::Regions>::Failure({});
+    isBusy_ = true;
+    const bool isDone = Work(&workspace_, title_, text, open_.mesh->Corners().size(),
+                             [&](const std::atomic<bool>& stop) { found = step([&stop](double) { return !stop; }); });
+    isBusy_ = false;
+    panel_->SetMessage(isDone && !found ? QString::fromStdString(found.error) : QString());
+    return isDone && found ? std::optional(std::move(found.value)) : std::nullopt;
+}
+
+void RegionFinding::OnFind() {
+    if (isBusy_ || !open_.mesh) {
+        return;
+    }
+    const scan::FindOptions options{error_->value(), smallest_->value() * smallest_->value()};
+    if (auto found = Divide(DesktopWorkspace::tr("Finding the regions of the scan…"),
+                            [&](const scan::Progress& progress) { return open_.mesh->Find(options, progress); })) {
+        Change(std::move(*found), {});
+    }
+}
+
+void RegionFinding::OnSplit() {
+    const auto rows = Chosen();
+    if (rows.size() != 1 || isBusy_) {
+        return;
+    }
+    if (auto parts = Divide(DesktopWorkspace::tr("Looking for smaller regions…"),
+                            [&](const scan::Progress& progress) { return open_.mesh->Split(open_.regions, rows.front(), progress); })) {
+        if (parts->regions.size() == open_.regions.regions.size()) {
+            panel_->SetMessage(DesktopWorkspace::tr("There are no smaller regions in it. Use Paints to divide it by hand."));
+            return;
+        }
+        Change(std::move(*parts), {});
+    }
+}
+
+void RegionFinding::OnKindChosen(int index) {
+    const auto rows = Chosen();
+    if (rows.size() != 1 || isBusy_) {
+        return;
+    }
+    const auto wanted = index > static_cast<int>(RegionKind::Ring) ? std::nullopt : std::optional(static_cast<RegionKind>(index));
+    auto treated = open_.mesh->Treat(open_.regions, rows.front(), wanted);
+    const bool fits = !wanted || treated.regions[static_cast<std::size_t>(rows.front())].shape.kind == *wanted;
+    panel_->SetMessage(fits ? QString() : DesktopWorkspace::tr("This shape does not fit the region."));
+    if (fits) {
+        Change(std::move(treated), rows);
+    } else {
+        Refresh();
+    }
+}
+
+void RegionFinding::ConnectView() {
+    if (workspace_.viewport_) {
+        QObject::connect(workspace_.viewport_, &viewport::ViewportWidget::PlaceClicked, &(*panel_),
+                         [this](double x, double y) { OnViewportPlaceClicked(x, y); });
+    }
+}
+
+void RegionFinding::OnViewportPlaceClicked(double x, double y) {
+    const auto at = open_.HasRegions() && !isBusy_ ? workspace_.viewport_->SurfacePoint(x, y) : std::nullopt;
+    if (!at) {
+        return;
+    }
+    const auto rows = Chosen();
+    if (clicks_->currentIndex() == 1) {
+        const int to = rows.size() == 1 ? rows.front() : -1;
+        auto painted = open_.mesh->Paint(open_.regions, *at, brush_->value(), to);
+        // The next click goes on with the same region, wherever it is now.
+        const int now = painted.of[static_cast<std::size_t>(open_.mesh->TriangleAt(*at))];
+        Change(std::move(painted), {now});
+        return;
+    }
+    const int region = open_.regions.of[static_cast<std::size_t>(open_.mesh->TriangleAt(*at))];
+    list_->setCurrentRow(region, QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier) ? QItemSelectionModel::Toggle
+                                                                                                    : QItemSelectionModel::ClearAndSelect);
+    Refresh();
+}
+
+void DesktopWorkspace::OnFindRegions() {
+    if (!scan::CanFindRegions()) {
+        Refuse(tr("This version cannot find regions. It was built without the CGAL library."));
+        return;
+    }
+    RegionFinding(*this).Run();
 }
 
 void DesktopWorkspace::OnPlaceScan() {
