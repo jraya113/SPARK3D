@@ -96,7 +96,7 @@ void AnnotationViewCommands::OnNewView() {
 
     ParameterDialog panel(tr("New Annotation View"), &workspace_);
     auto* name = panel.AddText(QStringLiteral("name"), tr("Name:"), FreeName(all));
-    auto* which = panel.AddChoice(QStringLiteral("which"), tr("Shows:"), {tr("Those that can be read from here"), tr("All that are shown now"), tr("None yet")});
+    auto* which = panel.AddChoice(QStringLiteral("which"), tr("Shows:"), {tr("Those readable from here"), tr("All that are shown now"), tr("None yet")});
     panel.AddNote(QStringLiteral("viewHelp"))
         ->setText(tr("The view keeps this camera, an open section, and the parts that are hidden. Annotations that you add while it is shown belong to it."));
     panel.SetCheck([&]() {
