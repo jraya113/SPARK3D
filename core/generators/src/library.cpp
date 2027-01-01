@@ -161,7 +161,7 @@ Families AllFamilies() {
     all.push_back(BearingFamily(BearingSeries::Thrust511, "bearing-511", "Thrust ball bearing", "ISO 104"));
     std::transform(kExtrusions.begin(), kExtrusions.end(), std::back_inserter(all), SteelFamily);
     for (auto more : {tables::RollingBearings(), tables::OtherBearings(), tables::LinearMotion(), tables::ExtrusionHardware(),
-                      tables::PinsAndRings(), tables::KeysAndSeals(), tables::Lumber()}) {
+                      tables::PinsAndRings(), tables::KeysAndSeals(), tables::Lumber(), tables::HobbyParts()}) {
         std::move(more.begin(), more.end(), std::back_inserter(all));
     }
     for (auto& family : all) {
@@ -199,6 +199,11 @@ std::string LibraryGroupName(LibraryGroup group) {
     case LibraryGroup::Seals: return "O-rings";
     case LibraryGroup::LinearMotion: return "Linear motion";
     case LibraryGroup::Lumber: return "Construction lumber";
+    case LibraryGroup::HobbyMotors: return "Hobby motors";
+    case LibraryGroup::HobbyServos: return "Hobby servos";
+    case LibraryGroup::HobbyPower: return "Hobby batteries and speed controllers";
+    case LibraryGroup::HobbyElectronics: return "Hobby electronics";
+    case LibraryGroup::HobbyAirframe: return "Hobby propellers and tubes";
     }
     return {};
 }
@@ -212,6 +217,16 @@ const LibraryFamily* FindLibraryFamily(std::string_view id) {
     const auto& all = LibraryFamilies();
     const auto found = std::find_if(all.begin(), all.end(), [&](const auto& family) { return family.id == id; });
     return found == all.end() ? nullptr : &*found;
+}
+
+const LibrarySize* FindLibrarySize(const LibraryItem& item) {
+    const auto* family = FindLibraryFamily(item.family);
+    return family ? FindSize(*family, item.size) : nullptr;
+}
+
+double WeightFromMaker(const LibraryItem& item) {
+    const auto* size = FindLibrarySize(item);
+    return size && size->bought ? size->bought->weightKg + size->bought->weightPerMeterKg * 1.0e-3 * item.length : 0.0;
 }
 
 std::string LibraryKey(const LibraryItem& item) {

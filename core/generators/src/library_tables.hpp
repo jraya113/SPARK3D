@@ -19,6 +19,7 @@ using Families = std::vector<LibraryFamily>;
 void AddRingSizes(Families& all); // To the metric retaining rings, which are among the fasteners
 [[nodiscard]] Families KeysAndSeals();
 [[nodiscard]] Families Lumber();
+[[nodiscard]] Families HobbyParts(); // Motors, servos, batteries and electronics, one family for each maker
 
 /// What a family is sold in, the usual material first.
 [[nodiscard]] std::vector<std::string> MaterialsFor(const LibraryFamily& family);

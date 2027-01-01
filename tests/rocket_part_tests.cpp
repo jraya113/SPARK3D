@@ -176,6 +176,7 @@ TEST_F(RocketPartTest, PartsStandBehindEachOther) {
     EXPECT_NEAR(r.design.MountOf(0).aftPosition, 0.335, 1e-9);
     ASSERT_EQ(r.parachutes.size(), 1U);
     EXPECT_NEAR(r.parachutes.front().diameter, 0.3, 1e-9);
+    EXPECT_EQ(r.parachutes.front().opening, rocketry::ParachuteOpening::Charge);
     EXPECT_GT(rocketry::StabilityMargin(rocketry::RocketAerodynamics(r.design),
                                         rocketry::EmptyMass(r.design).centerOfGravity), 1.0);
 }
@@ -283,7 +284,40 @@ TEST_F(RocketPartTest, MeasuredWeightReplacesTheCalculatedOne) {
     weigh(FeatureType::RocketMotorMount, tube, {});
     weigh(FeatureType::RocketFins, tube, {{param::kKind, 1.0}});
     weigh(FeatureType::RocketLug, tube, {});
+    weigh(FeatureType::RocketLug, tube, {{param::kKind, 1.0}});
     weigh(FeatureType::RocketLoad, tube, {{param::kKind, 2.0}});
+}
+
+TEST_F(RocketPartTest, RailButtonsStandOnTheTube) {
+    AddRocket();
+    const auto guide = Add(FeatureType::RocketLug, tube,
+                           {{param::kKind, 1.0}, {param::kCount, 2.0}, {param::kSpacing, 150.0}, {param::kOffset, 40.0}, {param::kTurnDeg, 0.0}},
+                           "Buttons");
+    const auto last = Bounds(guide);
+    EXPECT_NEAR(last.min.x, 12.5, 1e-3); // On the tube with a radius of 12.5 mm
+    EXPECT_NEAR(last.max.x, 12.5 + 7.62, 1e-3);
+    EXPECT_NEAR(0.5 * (last.min.z + last.max.z), -290.0, 1e-3);
+    EXPECT_NEAR(last.max.z - last.min.z, 9.525, 1e-3);
+    EXPECT_NEAR(0.5 * (Bounds(guide + ".button2").min.z + Bounds(guide + ".button2").max.z), -140.0, 1e-3);
+
+    const auto design = document::RocketsOf(session.ListFeatures()).front().design;
+    ASSERT_EQ(design.buttons.size(), 2U);
+    EXPECT_EQ(design.lugs.size(), 1U);
+    EXPECT_NEAR(design.buttons[0].position, 0.29, 1e-9);
+    EXPECT_NEAR(design.buttons[1].position, 0.14, 1e-9);
+    EXPECT_NEAR(session.GetBodyVolume(guide).value, 1.0e9 * design.buttons[0].Volume(), 0.01);
+
+    const auto refused = [&](std::map<std::string, double> values, const std::string& reason) {
+        values[param::kKind] = 1.0;
+        const auto result = Try(FeatureType::RocketLug, tube, std::move(values));
+        EXPECT_FALSE(result.ok) << reason;
+        EXPECT_NE(result.error.find(reason), std::string::npos) << result.error;
+    };
+    refused({{param::kSpacing, 230.0}}, "do not lie on the tube");
+    refused({{param::kSpacing, 5.0}}, "lie in each other");
+    refused({{param::kInnerDiameter, 10.0}}, "narrower than its rim");
+    refused({{param::kBaseThickness, 5.0}}, "room for the rail");
+    refused({{param::kCount, 9.0}}, "1 to 6");
 }
 
 TEST_F(RocketPartTest, PartsThatDoNotFitAreRefused) {

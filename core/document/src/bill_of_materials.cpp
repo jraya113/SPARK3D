@@ -78,7 +78,7 @@ BomLine LineOf(const PartPointer& placed, bool mirrored, const std::string& fall
         line.ownMassKg += volume * kCubicMetersPerCubicMillimeter * density(name, &part);
     }
     if (part.otherMaterials.empty() || rest > 1.0e-9 * part.ownVolume) {
-        line.ownMassKg += rest * kCubicMetersPerCubicMillimeter * density(line.material, &part);
+        line.ownMassKg += rest * kCubicMetersPerCubicMillimeter * DensityOfPart(part, density(line.material, &part));
     } else {
         line.material.clear(); // Nothing has the material of the document.
     }

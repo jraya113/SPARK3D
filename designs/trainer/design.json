@@ -66,9 +66,12 @@
     "motor": {"turnsPerVolt": 1000, "resistanceOhm": 0.09, "noLoadCurrentA": 0.6, "maxCurrentA": 22},
     "propeller": {
       "diameterMm": 254,
+      "pitchMm": 119.4,
+      "blades": 2,
       "points": [[0, 0.11, 0.045], [0.3, 0.08, 0.042], [0.5, 0.045, 0.032], [0.7, 0, 0.012]]
     },
     "battery": {"cells": 3, "cellVoltage": 3.7, "capacityMah": 2200, "resistanceOhm": 0.02, "usablePart": 0.8}
   },
-  "bodyDragMm2": 5000
+  "bodyDragMm2": 5000,
+  "otherPowerW": 2
 }

@@ -40,7 +40,8 @@ double RingStep(double reach) {
 
 } // namespace
 
-void LandingMap::Show(rocketry::LandingSpread spread) {
+void LandingMap::Show(rocketry::LandingSpread spread, const FlightUnits& units) {
+    units_ = units;
     spread_ = std::move(spread);
     update();
 }
@@ -77,13 +78,13 @@ void LandingMap::paintEvent(QPaintEvent*) {
     }
     QColor faint = text;
     faint.setAlphaF(0.25F);
-    const double step = RingStep(std::max({east - west, north - south, 10.0}));
+    const double step = units_.MetersInHeight() * RingStep(std::max({east - west, north - south, 10.0}) / units_.MetersInHeight());
     painter.setBrush(Qt::NoBrush);
     for (double ring = step; ring < reach; ring += step) {
         painter.setPen(faint);
         painter.drawEllipse(pad, ring * scale, ring * scale);
         painter.setPen(text);
-        const QString label = tr("%1 m").arg(ring);
+        const QString label = units_.Height(ring);
         // Beside the ring, on the side of the pad where more of it is in sight.
         const double side = pad.x() < rect().center().x() ? 1.0 : -1.0;
         const double width = fontMetrics().horizontalAdvance(label);
@@ -110,8 +111,8 @@ void LandingMap::paintEvent(QPaintEvent*) {
 }
 
 LandingMapDialog::LandingMapDialog(rocketry::RocketDesign design, rocketry::MotorPlan motors, rocketry::RocketLaunch launch,
-                                   QWidget* parent)
-    : QDialog(parent), design_(std::move(design)), motors_(std::move(motors)), launch_(launch) {
+                                   const FlightUnits& units, QWidget* parent)
+    : QDialog(parent), design_(std::move(design)), motors_(std::move(motors)), launch_(std::move(launch)), units_(units) {
     setObjectName(QStringLiteral("landingMapDialog"));
     setWindowTitle(tr("Landing Map"));
     auto* outer = new QVBoxLayout(this);
@@ -135,14 +136,18 @@ LandingMapDialog::LandingMapDialog(rocketry::RocketDesign design, rocketry::Moto
         form->addRow(label, number);
         connect(number, &QDoubleSpinBox::valueChanged, this, [this, value, factor](double v) { spread_.*value = v / factor; });
     };
-    field("spreadWind", tr("Wind:"), tr(" m/s"), 20.0, 1.0, &Spread::windSpeed);
+    field("spreadWind", tr("Wind:"), QLatin1Char(' ') + units_.SpeedSymbol(), 20.0 / units_.MetersPerSecondInSpeed(),
+          1.0 / units_.MetersPerSecondInSpeed(), &Spread::windSpeed);
     field("spreadWindFrom", tr("Wind direction:"), tr("°"), 60.0, 1.0, &Spread::windFrom);
     field("spreadTilt", tr("Rail tilt:"), tr("°"), 15.0, 1.0, &Spread::railTilt);
     field("spreadMotor", tr("Motor power:"), tr(" %"), 30.0, 100.0, &Spread::motorImpulse);
     field("spreadWeight", tr("Weight:"), tr(" %"), 30.0, 100.0, &Spread::weight);
     field("spreadDrag", tr("Drag:"), tr(" %"), 30.0, 100.0, &Spread::drag);
     field("spreadParachute", tr("Parachute drag:"), tr(" %"), 30.0, 100.0, &Spread::parachuteDrag);
-    if (launch_.ejectionDelay) {
+    const bool hasCharge = std::ranges::any_of(launch_.parachutes, [](const auto& parachute) {
+        return parachute.opening == rocketry::ParachuteOpening::Charge;
+    });
+    if (launch_.ejectionDelay && hasCharge) {
         field("spreadDelay", tr("Ejection delay:"), tr(" %"), 30.0, 100.0, &Spread::ejectionDelay);
     }
     launches_ = new QSpinBox(this);
@@ -208,29 +213,28 @@ void LandingMapDialog::Calculate() {
     progress.reset();
     if (!spread) {
         if (!spread.error.empty()) {
-            map_->Show({});
+            map_->Show({}, units_);
             result_->setText(tr("%1.").arg(QString::fromStdString(spread.error)));
         }
         return; // A cancelled one keeps the map from before.
     }
     const auto& found = spread.value;
-    const auto meters = [](double value) { return QString::number(value, 'f', 0); };
     QStringList lines;
-    lines << tr("9 of 10 launches land within %1 m of the pad, and all within %2 m.")
-                 .arg(meters(found.DistanceOf(0.9)), meters(found.DistanceOf(1.0)));
-    lines << tr("They reach between %1 and %2 m.").arg(meters(found.LowestApogee()), meters(found.HighestApogee()));
+    lines << tr("9 of 10 launches land within %1 of the pad, and all within %2.")
+                 .arg(units_.Height(found.DistanceOf(0.9)), units_.Height(found.DistanceOf(1.0)));
+    lines << tr("They reach between %1 and %2 high.").arg(units_.Height(found.LowestApogee()), units_.Height(found.HighestApogee()));
     const auto hard = std::ranges::count(found.points, false, &rocketry::LandingPoint::hasOpened);
-    if (launch_.parachuteDragArea <= 0.0) {
+    if (launch_.parachutes.empty()) {
         lines << tr("Without a parachute, all of them fall to the ground.");
     } else if (hard > 0) {
-        lines << tr("In %1 launches, shown in red, the parachute does not open before the ground.").arg(hard);
+        lines << tr("In %1 launches, shown in red, a parachute does not open before the ground.").arg(hard);
     }
     if (found.failed > 0) {
         lines << tr("%1 launches have no result, for example because the rocket stays on the pad.").arg(found.failed);
     }
     lines << tr("Gusts and parachutes that fail are not included.");
     result_->setText(lines.join(QStringLiteral("\n\n")));
-    map_->Show(std::move(spread.value));
+    map_->Show(std::move(spread.value), units_);
 }
 
 } // namespace spark3d::ui::desktop

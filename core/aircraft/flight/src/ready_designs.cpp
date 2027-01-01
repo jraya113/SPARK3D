@@ -1,5 +1,7 @@
 #include "spark3d/aircraft/ready_designs.hpp"
 
+#include "drive_json.hpp"
+#include "spark3d/aircraft/propeller_estimate.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/package/json_numbers.hpp"
 
@@ -74,25 +76,6 @@ MassSum Weigh(const std::vector<MassItem>& masses, const Axes& axes) {
     return sum.value;
 }
 
-ElectricDrive ReadDrive(const json& in, int motors) {
-    ElectricDrive out;
-    out.motorCount = motors;
-    const json& motor = in.at("motor");
-    out.motor = {motor.at("turnsPerVolt").get<double>(), motor.at("resistanceOhm").get<double>(),
-                 motor.at("noLoadCurrentA").get<double>(), motor.at("maxCurrentA").get<double>()};
-    const json& propeller = in.at("propeller");
-    out.propeller.diameterMm = propeller.at("diameterMm").get<double>();
-    for (const json& point : propeller.at("points")) {
-        const Vec3 p = ReadVector(point);
-        out.propeller.points.push_back({p.x, p.y, p.z});
-    }
-    const json& battery = in.at("battery");
-    out.battery = {package::WholeNumber(battery.at("cells")), battery.at("cellVoltage").get<double>(),
-                   battery.at("capacityMah").get<double>(), battery.at("resistanceOhm").get<double>(),
-                   battery.at("usablePart").get<double>()};
-    return out;
-}
-
 Multirotor ReadMultirotor(const json& in, const Axes& axes, const std::vector<MassItem>& masses) {
     Multirotor out;
     for (const json& motor : in.at("motors")) {
@@ -148,9 +131,23 @@ AirplaneDesign ReadAirplane(const json& in, const std::vector<MassItem>& masses)
     a.inertia = sum.inertia;
     a.bodyDragMm2 = in.at("bodyDragMm2").get<double>();
     a.drive = ReadDrive(in.at("drive"), 1);
+    a.otherPowerW = in.value("otherPowerW", 0.0);
     a.propeller = ReadVector(in.at("propellerAt"));
     a.pitchControl = package::WholeNumber<std::size_t>(in.at("elevator"));
     return out;
+}
+
+/// With new test values when it has another shape than before. Without a pitch nobody can tell them.
+kernel::Result<Propeller> ChangePropeller(const Propeller& before, const Propeller& wanted) {
+    const bool same = std::abs(before.diameterMm - wanted.diameterMm) < 1.0e-6 && std::abs(before.pitchMm - wanted.pitchMm) < 1.0e-6 && before.blades == wanted.blades;
+    if (!same && wanted.pitchMm > 0.0) {
+        return EstimatePropeller(wanted.diameterMm, wanted.pitchMm, wanted.blades);
+    }
+    Propeller out = before;
+    out.diameterMm = wanted.diameterMm;
+    out.pitchMm = wanted.pitchMm;
+    out.blades = wanted.blades;
+    return kernel::Result<Propeller>::Success(std::move(out));
 }
 
 std::filesystem::path ExistingFile(const std::filesystem::path& folder, const std::string& name) {
@@ -268,9 +265,11 @@ DesignChange ValuesOf(const ReadyDesign& design) {
     out.masses = InAxes(design.masses, Axes(design.forward, design.up), true);
     if (design.multirotor) {
         out.drive = design.multirotor->drive;
+        out.otherPowerW = design.multirotor->otherPowerW;
     } else if (design.airplane) {
         out.drive = design.airplane->airplane.drive;
         out.cruiseMs = design.airplane->cruiseMs;
+        out.otherPowerW = design.airplane->airplane.otherPowerW;
     }
     return out;
 }
@@ -288,6 +287,15 @@ kernel::Result<std::string> ChangeDesign(const std::string& data, const DesignCh
         (before.value.airplane && !(change.cruiseMs > 0.0))) {
         return Out::Failure("The motor, the propeller, the battery and the speed need values above 0");
     }
+    if (!(b.cellVoltage > 0.0) || !(b.usablePart > 0.0) || !(b.usablePart <= 1.0) || !(change.otherPowerW >= 0.0)) {
+        return Out::Failure(
+            "The battery needs a voltage and a usable part of up to 100%, and the power of other devices "
+            "can't be negative");
+    }
+    const auto propeller = ChangePropeller(ValuesOf(before.value).drive.propeller, change.drive.propeller);
+    if (!propeller) {
+        return Out::Failure(propeller.error);
+    }
     // In mg, so that a mass that was typed in grams stays a short number.
     const auto grams = [](double kg) { return std::round(kg * 1.0e6) * 1.0e-3; };
     json out = json::parse(data);
@@ -303,16 +311,10 @@ kernel::Result<std::string> ChangeDesign(const std::string& data, const DesignCh
     }
     out["masses"] = std::move(masses);
     json& drive = out["drive"];
-    drive["motor"] = {{"turnsPerVolt", m.turnsPerVolt},
-                      {"resistanceOhm", m.resistanceOhm},
-                      {"noLoadCurrentA", m.noLoadCurrentA},
-                      {"maxCurrentA", m.maxCurrentA}};
-    drive["propeller"]["diameterMm"] = change.drive.propeller.diameterMm;
-    drive["battery"] = {{"cells", b.cells},
-                        {"cellVoltage", b.cellVoltage},
-                        {"capacityMah", b.capacityMah},
-                        {"resistanceOhm", b.resistanceOhm},
-                        {"usablePart", b.usablePart}};
+    drive["motor"] = MotorJson(m);
+    drive["propeller"] = PropellerJson(propeller.value);
+    drive["battery"] = BatteryJson(b);
+    out["otherPowerW"] = change.otherPowerW;
     if (before.value.airplane) {
         out["cruiseMs"] = change.cruiseMs;
     }

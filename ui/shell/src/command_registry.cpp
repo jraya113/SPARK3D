@@ -303,6 +303,7 @@ void CommandRegistry::RegisterDefaults() {
         {"rocket.fins", "Fins", "rocket-fins", "", false, false, InRibbonOnly},
         {"rocket.mount", "Motor Mount", "motor-mount", "", false, false, InRibbonOnly},
         {"rocket.lug", "Launch Lug", "launch-lug", "", false, false, InRibbonOnly},
+        {"rocket.buttons", "Rail Buttons", "rail-buttons", "", false, false, InRibbonOnly},
         {"rocket.load", "Parachute or Load", "parachute", "", false, false, InRibbonOnly},
         {"rocket.flight", "Rocket Flight", "rocket-flight", "", false, false, InRibbonOnly},
 

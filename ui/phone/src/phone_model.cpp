@@ -407,6 +407,7 @@ QVariantList PhoneModel::facts(const QString& bodyId) const {
     }
     std::string material = material_.toStdString();
     std::string values = materialData_;
+    std::shared_ptr<const document::ComponentPart> ofMaker; // Its weight can be known without the material.
     const auto features = session_.ListFeatures();
     if (const auto placed = document::ComponentOfBody(features, id); placed.component) {
         material.clear();
@@ -419,6 +420,7 @@ QVariantList PhoneModel::facts(const QString& bodyId) const {
             material = property("material");
             values = property("materialData");
             add(tr("Part"), Text(part->name));
+            ofMaker = part;
         }
     }
     if (!material.empty() && material != "Generic") {
@@ -428,8 +430,10 @@ QVariantList PhoneModel::facts(const QString& bodyId) const {
         if (const auto* library = materials::Find(material); !known && library) {
             known = *library;
         }
-        if (known && known->density > 0.0 && body->volume > 0.0) {
-            add(tr("Weight"), WeightText(body->volume * known->density * 1.0e-6)); // mm3 times kg/m3
+        const double ofMaterial = known ? known->density : 0.0;
+        const double density = ofMaker ? document::DensityOfPart(*ofMaker, ofMaterial) : ofMaterial;
+        if (density > 0.0 && body->volume > 0.0) {
+            add(tr("Weight"), WeightText(body->volume * density * 1.0e-6)); // mm3 times kg/m3
         }
     }
     return out;

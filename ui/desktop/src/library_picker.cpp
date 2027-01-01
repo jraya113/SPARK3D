@@ -85,6 +85,41 @@ void Choose(QComboBox* choice, const QVariant& data) {
     }
 }
 
+/// Parts that people buy by their model are the same in every country.
+bool IsShownIn(const LibraryFamily& family, bool inch) {
+    return family.inch == inch || (!family.sizes.empty() && family.sizes.front().bought);
+}
+
+/// Those that people look for by the name of their model, such as "RP4TD".
+std::vector<std::pair<const LibraryFamily*, const LibrarySize*>> BoughtParts() {
+    std::vector<std::pair<const LibraryFamily*, const LibrarySize*>> out;
+    for (const auto& family : generators::LibraryFamilies()) {
+        for (const auto& size : family.sizes) {
+            if (size.bought) {
+                out.emplace_back(&family, &size);
+            }
+        }
+    }
+    return out;
+}
+
+/// "Mass: 31.6 g"
+QString MassText(double kg) {
+    return kg < 0.1 ? LibraryPicker::tr("Mass: %1 g").arg(NumberText(std::round(kg * 1.0e5) / 100.0))
+                    : LibraryPicker::tr("Mass: %1 kg").arg(NumberText(std::round(kg * 1000.0) / 1000.0));
+}
+
+QStringList FactsOf(const generators::BoughtPart& part, double weighedKg, double estimatedKg) {
+    QStringList lines{Q(part.about)};
+    lines << (weighedKg > 0.0 ? LibraryPicker::tr("%1, as its maker says").arg(MassText(weighedKg))
+                              : LibraryPicker::tr("%1, estimated from its shape. The maker does not publish it.").arg(MassText(estimatedKg)));
+    if (!part.drawnAsUsual.empty()) {
+        lines << LibraryPicker::tr("Not published and only drawn in the usual form: %1. Measure these before you make parts that must fit.").arg(Q(part.drawnAsUsual));
+    }
+    lines << LibraryPicker::tr("Source: %1").arg(Q(part.link));
+    return lines;
+}
+
 QString TitleOf(const LibraryFamily& family) {
     return Q(family.name + ", " + family.standard);
 }
@@ -123,10 +158,16 @@ void LibraryPicker::AddFind() {
     find_->setClearButtonEnabled(true);
     QStringList all;
     for (const auto& family : generators::LibraryFamilies()) {
-        all << (family.inch ? tr("%1 (inch)") : tr("%1 (metric)")).arg(TitleOf(family));
+        const bool both = IsShownIn(family, true) && IsShownIn(family, false);
+        all << (both ? QStringLiteral("%1") : family.inch ? tr("%1 (inch)")
+                                                          : tr("%1 (metric)"))
+                   .arg(TitleOf(family));
     }
     for (const auto& part : custom_.parts) {
         all << tr("%1 (custom, %2)").arg(Q(part.name), Q(part.process));
+    }
+    for (const auto& [family, size] : BoughtParts()) {
+        all << Q(family->name + " " + family->standard + " " + size->name);
     }
     SearchWhileTyping(*find_, all, [this](int entry) { Find(static_cast<std::size_t>(entry)); });
 }
@@ -134,7 +175,9 @@ void LibraryPicker::AddFind() {
 void LibraryPicker::Find(std::size_t at) {
     const auto& families = generators::LibraryFamilies();
     if (at < families.size()) {
-        units_->setCurrentIndex(families[at].inch ? 1 : 0);
+        if (!IsShownIn(families[at], units_->currentIndex() == 1)) {
+            units_->setCurrentIndex(families[at].inch ? 1 : 0);
+        }
         Choose(group_, static_cast<int>(families[at].group));
         Choose(family_, Q(families[at].id));
     } else if (at - families.size() < custom_.parts.size()) {
@@ -142,6 +185,11 @@ void LibraryPicker::Find(std::size_t at) {
         Choose(group_, kCustomGroup);
         Choose(family_, Q(custom_.parts[custom].process));
         Choose(size_, Q(custom_.files[custom]));
+    } else if (const auto bought = BoughtParts(); at - families.size() - custom_.parts.size() < bought.size()) {
+        const auto& [family, size] = bought[at - families.size() - custom_.parts.size()];
+        Choose(group_, static_cast<int>(family->group)); // With the units as they are
+        Choose(family_, Q(family->id));
+        Choose(size_, Q(size->name));
     }
     find_->clear();
 }
@@ -162,7 +210,7 @@ void LibraryPicker::FillGroups() {
     for (int i = 0; i < generators::kLibraryGroups; ++i) {
         const auto& all = generators::LibraryFamilies();
         const auto kind = static_cast<LibraryGroup>(i);
-        if (std::any_of(all.begin(), all.end(), [&](const auto& f) { return f.group == kind && f.inch == inch; })) {
+        if (std::any_of(all.begin(), all.end(), [&](const auto& f) { return f.group == kind && IsShownIn(f, inch); })) {
             groups.emplace_back(Q(generators::LibraryGroupName(kind)), i);
         }
     }
@@ -193,7 +241,7 @@ void LibraryPicker::FillFamilies() {
         return;
     }
     for (const auto& f : generators::LibraryFamilies()) {
-        if (static_cast<int>(f.group) == shownGroup_ && f.inch == (shownUnits_ == 1)) {
+        if (static_cast<int>(f.group) == shownGroup_ && IsShownIn(f, shownUnits_ == 1)) {
             families.emplace_back(TitleOf(f), Q(f.id));
         }
     }
@@ -344,7 +392,12 @@ void LibraryPicker::ShowFacts(const document::ComponentPart& part) {
             }
         }
     }
-    if (const auto material = MaterialOf(part.properties)) {
+    const auto material = MaterialOf(part.properties);
+    const auto item = generators::ReadLibraryKey(part.file);
+    const auto* size = item ? generators::FindLibrarySize(*item) : nullptr;
+    if (size && size->bought) { // The strength of one material says nothing about these.
+        lines << FactsOf(*size->bought, part.weighedKg, material ? part.ownVolume * 1.0e-9 * material->density : 0.0);
+    } else if (material) {
         if (IsCustom()) {
             lines << tr("Material: %1").arg(Q(material->name));
         }
@@ -363,9 +416,7 @@ void LibraryPicker::ShowFacts(const document::ComponentPart& part) {
         }
         lines << values.join(QStringLiteral(", "));
         if (part.children.empty() && part.otherMaterials.empty() && part.ownVolume > 0.0) {
-            const double kg = part.ownVolume * 1.0e-9 * material->density;
-            lines << (kg < 0.1 ? tr("Mass: %1 g").arg(NumberText(std::round(kg * 1.0e5) / 100.0))
-                               : tr("Mass: %1 kg").arg(NumberText(std::round(kg * 1000.0) / 1000.0)));
+            lines << MassText(part.ownVolume * 1.0e-9 * material->density);
         }
     }
     facts_->setText(lines.join(QLatin1Char('\n')));

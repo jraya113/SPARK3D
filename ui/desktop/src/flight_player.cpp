@@ -175,13 +175,14 @@ void FlightPlayer::Stop() {
 
 void FlightPlayer::FillValues() {
     values_ = {};
+    const double speed = units_.MetersPerSecondInSpeed();
     for (const FlightSample& at : flight_.record) {
         const auto attitude = aircraft::AttitudeOf(at);
         values_.time.push_back(at.time);
-        values_.height.push_back(at.heightAboveGround);
-        values_.groundSpeed.push_back(std::hypot(at.velocity.x, at.velocity.y, at.velocity.z));
-        values_.airspeed.push_back(at.airspeed);
-        values_.climb.push_back(at.velocity.z);
+        values_.height.push_back(at.heightAboveGround / units_.MetersInHeight());
+        values_.groundSpeed.push_back(std::hypot(at.velocity.x, at.velocity.y, at.velocity.z) / speed);
+        values_.airspeed.push_back(at.airspeed / speed);
+        values_.climb.push_back(at.velocity.z / speed);
         values_.pitch.push_back(attitude.pitch * kDegrees);
         values_.bank.push_back(attitude.bank * kDegrees);
         values_.angleOfAttack.push_back(at.angleOfAttack * kDegrees);
@@ -215,7 +216,7 @@ void FlightPlayer::ShowGraph() {
     };
     switch (choice_->currentData().toInt()) {
     case Speed:
-        scale(tr("Speed in m/s"), QStringLiteral("m/s"));
+        scale(tr("Speed in %1").arg(units_.SpeedSymbol()), units_.SpeedSymbol());
         add(tr("Through the air"), values_.airspeed);
         add(tr("Over the ground"), values_.groundSpeed);
         add(tr("Upwards"), values_.climb);
@@ -247,7 +248,7 @@ void FlightPlayer::ShowGraph() {
         add(tr("Battery"), values_.current);
         break;
     default:
-        scale(tr("Height in m"), QStringLiteral("m"));
+        scale(tr("Height in %1").arg(units_.HeightSymbol()), units_.HeightSymbol());
         axes.fromZero = !values_.motors.empty(); // An airplane starts high up.
         add(tr("Height"), values_.height);
         break;
@@ -260,7 +261,7 @@ void FlightPlayer::ShowPath() {
     const auto& record = flight_.record;
     viewport::ResultSurface path;
     path.keepBody = true;
-    path.title = tr("Speed (m/s)").toStdString();
+    path.title = tr("Speed (%1)").arg(units_.SpeedSymbol()).toStdString();
     path.high = std::max(1.0, *std::ranges::max_element(values_.airspeed));
     path.low = std::min(*std::ranges::min_element(values_.airspeed), path.high - 1.0);
     Vec3 low = record.front().position;
@@ -365,8 +366,9 @@ void FlightPlayer::GoTo(double seconds) {
         std::ranges::upper_bound(values_.time, seconds) - values_.time.begin() - 1, 0, static_cast<std::ptrdiff_t>(values_.time.size()) - 1));
     const QLocale locale;
     const auto number = [&locale](double value, int decimals = 1) { return locale.toString(value, 'f', decimals); };
-    QString text = tr("Time: %1 of %2 s\nHeight: %3 m\nSpeed: %4 m/s\nBank: %5°  Pitch: %6°")
-                       .arg(number(seconds), number(values_.time.back()), number(values_.height[index]), number(values_.airspeed[index]),
+    QString text = tr("Time: %1 of %2 s\nHeight: %3\nSpeed: %4\nBank: %5°  Pitch: %6°")
+                       .arg(number(seconds), number(values_.time.back()), number(values_.height[index]) + QLatin1Char(' ') + units_.HeightSymbol(),
+                            number(values_.airspeed[index]) + QLatin1Char(' ') + units_.SpeedSymbol(),
                             number(values_.bank[index], 0), number(values_.pitch[index], 0));
     if (!flight_.drive.empty()) {
         text += tr("\nBattery: %1 V, %2 A\nUsed: %3 mAh")
