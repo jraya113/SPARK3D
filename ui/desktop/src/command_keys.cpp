@@ -21,6 +21,8 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <set>
+#include <string>
 
 namespace spark3d::ui::desktop {
 
@@ -62,7 +64,9 @@ void DesktopWorkspace::BuildCatalog() {
         if (id.starts_with("file.") || id.starts_with("edit.") || id.starts_with("view.") || id.starts_with("help.")) {
             return CommandPlace::Everywhere;
         }
-        return id.starts_with("asm.") && id != "asm.place" && id != "asm.create" ? CommandPlace::Assembly : CommandPlace::Model;
+        // These also work in a part: the first two start an assembly, and bodies of a part can be welded.
+        static const std::set<std::string> kAlsoInParts{"asm.place", "asm.create", "asm.weld", "asm.weld_all"};
+        return id.starts_with("asm.") && !kAlsoInParts.contains(id) ? CommandPlace::Assembly : CommandPlace::Model;
     };
     const auto add = [&](QObject* control, const QString& text, const QString& group, CommandPlace place) {
         QString id = control->property("command").toString();

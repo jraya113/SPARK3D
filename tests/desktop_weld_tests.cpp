@@ -9,6 +9,8 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTabWidget>
+#include <QTest>
 #include <QTimer>
 #include <QToolButton>
 
@@ -59,6 +61,52 @@ TEST_F(DesktopWeldTest, AGrooveShowsItsOwnInputs) {
     });
     ExpectAdded(FeatureType::Weld, 3);
     EXPECT_LT(Volume(left), 60000.0 - 1000.0);
+}
+
+TEST_F(DesktopWeldTest, TheSecondFaceGoesIntoTheSecondInput) {
+    const auto plate = AddBox(200, 200, 10);
+    const auto post = AddBox(50, 50, 80, {60, 60, 10});
+    for (const bool isSelectedBefore : {true, false}) {
+        workspace.Select({});
+        if (isSelectedBefore) {
+            Select(Face(post, {1, 0, 0}));
+        }
+        ClickAndUse(QStringLiteral("bodyWeldButton"), [&](QDialog& panel) {
+            if (!isSelectedBefore) {
+                Select(Face(post, {1, 0, 0}));
+            }
+            Select(Face(plate, {0, 0, 1}));
+            EXPECT_TRUE(Facts(panel).contains(QStringLiteral("50"))) << isSelectedBefore << Facts(panel).toStdString();
+            panel.reject();
+        });
+    }
+}
+
+TEST_F(DesktopWeldTest, APartCanBeWeldedToo) {
+    AddBox(200, 200, 10);
+    AddBox(50, 50, 80, {60, 60, 10});
+    workspace.show();
+    auto* button = workspace.findChild<QToolButton*>(QStringLiteral("bodyWeldAllButton"));
+    ASSERT_NE(button, nullptr);
+    auto* tabs = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    ASSERT_NE(tabs, nullptr);
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->widget(i)->isAncestorOf(button)) {
+            EXPECT_TRUE(tabs->isTabVisible(i)) << tabs->tabText(i).toStdString();
+        }
+    }
+    // The search finds it in a part as well.
+    bool opened = false;
+    QTimer::singleShot(0, [&]() {
+        if (auto* panel = OpenDialog()) {
+            opened = panel->windowTitle().contains(QStringLiteral("Weld All Joints"));
+            panel->reject();
+        }
+    });
+    auto* search = workspace.findChild<QLineEdit*>(QStringLiteral("commandSearch"));
+    search->setText(QStringLiteral("Weld All Joints"));
+    QTest::keyClick(search, Qt::Key_Return);
+    EXPECT_TRUE(opened) << status;
 }
 
 TEST_F(DesktopWeldTest, WeldAllJointsWeldsWhatIsChecked) {

@@ -50,6 +50,21 @@ TEST_F(WeldSymbolTest, FollowsItsWeldAndKeepsItsPlace) {
     EXPECT_TRUE(Set().items.empty()) << "It goes with its weld";
 }
 
+TEST_F(WeldSymbolTest, TheArrowOfAGrooveEndsAtItsBead) {
+    const auto left = Box({0, 0, 0}, {150, 200, 10});
+    const auto right = Box({150, 0, 0}, {150, 200, 10});
+    const auto bead = Add(Weld(WeldKind::V, left, {0, 0, 1}, right, {0, 0, 1}, {{param::kAngleDeg, 60}, {param::kRootGap, 2}}));
+    const auto shown = mbd::Shown(Set(), PartFeatures(session));
+    ASSERT_EQ(shown.size(), 1u);
+    const auto box = session.GetBodyBoundingBox(bead).value;
+    const auto& tip = shown[0].tip;
+    EXPECT_GT(tip.x, box.min.x - 0.1);
+    EXPECT_LT(tip.x, box.max.x + 0.1);
+    EXPECT_NEAR(tip.y, 100.0, 1.0);
+    EXPECT_GT(tip.z, box.min.z - 0.1);
+    EXPECT_LT(tip.z, box.max.z + 0.1);
+}
+
 TEST_F(WeldSymbolTest, AHiddenOneIsStillInTheWeldTable) {
     const auto plate = Box({-100, -100, -10}, {200, 200, 10});
     const auto post = Box({0, 0, 0}, {50, 50, 80});

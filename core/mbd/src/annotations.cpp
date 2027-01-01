@@ -360,6 +360,9 @@ std::vector<SizeKind> PossibleSizes(const std::vector<Reference>& on, const Part
 }
 
 Vec3 TipOf(const Annotation& annotation, const PartFeatures& part) {
+    if (annotation.solid && annotation.solid->middle) {
+        return *annotation.solid->middle;
+    }
     if (annotation.on.empty()) {
         return annotation.tip;
     }

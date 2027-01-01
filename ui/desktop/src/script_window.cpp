@@ -261,9 +261,11 @@ void DesktopWorkspace::OnShowScripts() {
             dialog.running = false;
             update();
             if (!result.ok) {
-                say(result.stopped ? tr("The script was stopped. The part has not changed.")
-                                   : (result.line > 0 ? tr("Line %1: %2").arg(result.line).arg(result.error) : result.error) +
-                                         QLatin1Char(' ') + tr("The part has not changed."),
+                QString problem = result.line > 0 ? tr("Line %1: %2").arg(result.line).arg(result.error) : result.error;
+                if (!problem.isEmpty() && !QStringLiteral(".!?").contains(problem.back())) {
+                    problem += QLatin1Char('.');
+                }
+                say(result.stopped ? tr("The script was stopped. The part has not changed.") : problem + QLatin1Char(' ') + tr("The part has not changed."),
                     !result.stopped);
                 if (result.line > 0) {
                     editor->GoToLine(result.line);

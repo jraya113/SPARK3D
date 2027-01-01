@@ -57,6 +57,7 @@ TEST_F(DesktopScriptTest, AFailedOrStoppedScriptChangesNothing) {
         Run(dialog);
         EXPECT_NE(Message(dialog).find("Line 2"), std::string::npos) << Message(dialog);
         EXPECT_EQ(text.textCursor().blockNumber(), 1);
+        EXPECT_NE(Message(dialog).find(". The part has not changed."), std::string::npos) << Message(dialog);
         text.setPlainText(QStringLiteral("model.box(10, 10, 10); while (true) { }"));
         QTimer::singleShot(300, &dialog, [&]() { Button(dialog, "stopScript").click(); });
         Run(dialog);
