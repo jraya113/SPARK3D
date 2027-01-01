@@ -40,7 +40,7 @@ A newer version replaces the installed one, and your vault, copies and settings 
 - **At the left** are the folders of the vault. **Checked Out** lists what everyone is working on, and below it are your saved searches.
 - **In the middle** are the files, with their state and who has them checked out. Click a column to sort by it. **Pictures** beside the search field turns the small pictures on or off. The search field looks in names, comments and properties. [Find](#pdmFindButton) looks for more than words.
 - **Below the files** are the details of the selected one: its properties, versions, the parts it uses, the assemblies it is used in, its history, and its [work instructions](#work-instructions).
-- **At the lower right** is a preview. Rest the pointer on another file in the list to see that one instead. Drag the left edge of the preview to make it larger.
+- **At the lower right** is a preview, also of guides such as PDF files, web pages and instructions. Rest the pointer on another file in the list to see that one instead. Drag the left edge of the preview to make it larger.
 
 A button that is gray does not fit what is selected, or you may not use it. [Users](#pdmUsersButton) says who may do what.
 

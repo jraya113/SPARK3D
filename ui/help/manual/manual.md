@@ -7241,7 +7241,9 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 **Small pictures** beside the names show what each file looks like. A file that an older version checked in gets its picture when you see it in the list. **Pictures** beside the search field turns them off, which makes room for more files. **Part number** is a column of its own as soon as a file in the list has one, see [Vault Settings](#pdmVaultSettingsButton).
 
-**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
+**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, pictures, and the first page of guides: PDF files, web pages (`.html`), Markdown and texts. A [work instruction](#work-instructions) from Instructor shows its model and the list of its steps. Drag its left edge to make it larger.
+
+A web page shows only the pictures that are in the file itself, and a PDF file with a password shows none. To see the other pages, or each step of an instruction with the parts that it adds, open **Comments** on the file and choose the page there.
 
 **Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, its history, and its [work instructions](#work-instructions). **Checked Out** at the left lists what everyone is working on. The search field looks in names, properties and the comments of all versions. **Right-click** a file for what you can do with it. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
 

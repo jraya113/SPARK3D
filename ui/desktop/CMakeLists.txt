@@ -18,6 +18,8 @@ add_library(spark3d_ui_widgets STATIC
     src/file_preview.hpp
     src/finger_lists.cpp
     src/finger_lists.hpp
+    src/guide_preview.cpp
+    src/guide_preview.hpp
     src/material_catalog.cpp
     src/material_catalog.hpp
     src/model_rules.cpp
@@ -28,6 +30,8 @@ add_library(spark3d_ui_widgets STATIC
     include/spark3d/ui/desktop/open_handover.hpp
     src/own_files.cpp
     src/own_files.hpp
+    src/pdf_pages.cpp
+    src/pdf_pages.hpp
     src/picked_file.cpp
     src/picked_file.hpp
     src/read_model.cpp
@@ -71,6 +75,10 @@ target_link_libraries(spark3d_ui_widgets
         spark3d::ui_sheets
         Qt6::Network
 )
+if(TARGET spark3d_poppler) # Pages of PDF files
+    target_link_libraries(spark3d_ui_widgets PRIVATE spark3d_poppler)
+    target_compile_definitions(spark3d_ui_widgets PRIVATE SPARK3D_HAS_PDF_PAGES=1)
+endif()
 if(TARGET spark3d::sketch)
     target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::sketch)
     target_compile_definitions(spark3d_ui_widgets PRIVATE SPARK3D_HAS_SKETCH=1)

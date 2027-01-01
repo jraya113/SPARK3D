@@ -1115,13 +1115,14 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
     endif()
     if(TARGET spark3d::pdm)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_changes_tests.cpp desktop_pdm_find_tests.cpp desktop_pdm_instructions_tests.cpp desktop_pdm_items_tests.cpp desktop_pdm_mail_tests.cpp desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_reviews_tests.cpp desktop_pdm_rules_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_changes_tests.cpp desktop_pdm_find_tests.cpp desktop_guide_preview_tests.cpp desktop_pdm_instructions_tests.cpp desktop_pdm_items_tests.cpp desktop_pdm_mail_tests.cpp desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_reviews_tests.cpp desktop_pdm_rules_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
                 $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_pdm_assistant_tests.cpp>
             $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_team_tests.cpp>)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm OpenSSL::Crypto)
         target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_pdm_server)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
+            SPARK3D_INSTRUCTION_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data/instruction"
             SPARK3D_PDM_SERVER_PROGRAM="$<TARGET_FILE:spark3d_pdm_server>")
     endif()
 

@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Previews of guides in Spark Vault**: PDF files, web pages, Markdown and texts show their pages without opening them. Work instructions from Instructor show their model, their steps, and the new parts of each step in orange.
 - **Editor for PLC programs**: Write the program of a PLC in Simulate Circuit, starting from six examples such as a motor with start and stop buttons or a thermostat. SPARK3D checks it while you type and lists the terminals that it can use.
 - **Holes for parts that pass through**: Cut Parts takes rods, tubes and other parts as tools, without a sketch and with clearance if you want. Tubes leave open holes, and the holes follow when the parts move.
 - **Solid welds**: Weld on the Assemble tab makes real welds between two parts: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The 3D view draws ripples on them. The bill of materials adds up the weld metal by filler.
