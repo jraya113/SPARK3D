@@ -116,7 +116,8 @@
             if (!f) throw new Error("There is no feature called '" + name + "'");
             return new Feature(f.id, f.makes || f.body);
         },
-        featureTypes: () => call("list_feature_types"),
+        // The names of all kinds, or what some kinds take: featureTypes("Hole", "Fillet")
+        featureTypes: (...types) => call("list_feature_types", types.length > 0 ? { types: types } : {}),
 
         // The value of a parameter, and setting one or several.
         parameter: name => {

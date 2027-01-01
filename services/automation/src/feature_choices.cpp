@@ -1,6 +1,7 @@
 #include "feature_choices.hpp"
 
 #include "feature_schema.hpp"
+#include "request_checks.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/rocket_parts.hpp"
@@ -52,8 +53,8 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::WorkAxis, "An axis to build on. Standard: through a point, or of a round face. Edge: along a straight edge, or through the center of a round one. TwoPoints: work points in references. TwoPlanes: a flat face, and toolFace, a work plane in reference or the parameter plane", "body face edges references reference toolBody toolFace"},
     TypeText{FeatureType::WorkPoint, "A point to build on: at coordinates, on an edge, where two edges meet, at the center of a round edge, or where a straight edge meets toolFace, a work plane in reference or the parameter plane", "body edges reference toolBody toolFace"},
     TypeText{FeatureType::Fastener, "A standard screw, nut or washer, on a face or at the origin point", "body face at origin"},
-    TypeText{FeatureType::Mate, "Puts a face of one body on a face of another", "body face toolBody toolFace"},
-    TypeText{FeatureType::Joint, "Connects two bodies so that they can move", "body face toolBody toolFace"},
+    TypeText{FeatureType::Mate, "Puts a face of one body on a face of another. It moves body, center on center", "body face toolBody toolFace"},
+    TypeText{FeatureType::Joint, "Connects two bodies so that they can move. It moves body until the center of its face lies on the center of toolFace. To leave it where it is, use Constraint with asBuilt: true", "body face toolBody toolFace"},
     TypeText{FeatureType::SheetMetalFace, "A flat piece of sheet metal: a rectangle, or the outline of a sketch. With a body, the outline is joined to that sheet", "origin sketch body"},
     TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on straight edges of a sheet metal body. It ends at toolFace when heightExtent is ToFace", "body edges toolBody toolFace"},
     TypeText{FeatureType::SheetMetalHem, "Folds over straight edges of a sheet metal body", "body edges"},
@@ -501,16 +502,30 @@ std::string Joined(const Names& names) {
     return text;
 }
 
-json DescribeFeatureTypes() {
+json DescribeFeatureTypes(const json& arguments) {
     json types = json::array();
-    for (const auto& entry : kTypeTexts) {
+    const auto wanted = arguments.find("types");
+    if (wanted == arguments.end()) {
+        for (const auto& entry : kTypeTexts) {
+            const std::string_view text = entry.text;
+            types.push_back({{"type", FeatureTypeName(entry.type)}, {"does", std::string(text.substr(0, text.find(". ")))}});
+        }
+        return types;
+    }
+    for (const auto& name : wanted->is_string() ? json::array({*wanted}) : *wanted) {
+        if (!name.is_string()) {
+            throw ApiError("types must be a list of texts");
+        }
+        const auto& entry = TextOf(TypeIn(name.get<std::string>()));
         json parameters = json::object();
-        for (const auto name : AllowedParameters(entry.type)) {
-            const auto choices = ChoicesOf(entry.type, name);
-            parameters[std::string(name)] = !choices.empty()          ? Joined(choices)
-                                            : IsSwitch(name)          ? "true or false"
-                                            : name == param::kAxisLine ? "U, V or the ID of a line in the sketch"
-                                                                       : "number or formula";
+        for (const auto parameter : AllowedParameters(entry.type)) {
+            const auto choices = ChoicesOf(entry.type, parameter);
+            std::string text = !choices.empty()                ? Joined(choices)
+                               : IsSwitch(parameter)           ? "true or false"
+                               : parameter == param::kAxisLine ? "U, V or the ID of a line in the sketch"
+                                                               : "number or formula";
+            const auto usual = UsualValue(entry.type, parameter);
+            parameters[std::string(parameter)] = text + (usual.empty() ? "" : ". " + usual);
         }
         types.push_back({{"type", FeatureTypeName(entry.type)}, {"does", entry.text}, {"uses", entry.uses}, {"parameters", parameters}});
     }

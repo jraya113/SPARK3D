@@ -56,6 +56,7 @@ add_executable(spark3d_core_tests
     smooth_fillet_tests.cpp
     library_fault_tests.cpp
     shell_walls_tests.cpp
+    seam_tests.cpp
     rounds_and_bridges_tests.cpp
     bend_part_tests.cpp
     unwrap_tests.cpp
@@ -1333,6 +1334,7 @@ endif()
 if(TARGET spark3d::scripting)
     add_executable(spark3d_scripting_tests
         model_api_tests.cpp
+        model_requests_tests.cpp
         scripting_tests.cpp
     )
     target_link_libraries(spark3d_scripting_tests

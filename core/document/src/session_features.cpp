@@ -89,6 +89,12 @@ FeatureNode DocumentSession::Impl::Prepared(FeatureNode f) const {
     return f;
 }
 
+/// A command names the new feature first, also when it rebuilt the others.
+static void PutFirst(const std::string& id, CommandResult& result) {
+    std::erase(result.affectedFeatureIds, id);
+    result.affectedFeatureIds.insert(result.affectedFeatureIds.begin(), id);
+}
+
 CommandResult DocumentSession::Impl::Append(FeatureNode feature) {
     if (FindFeature(feature.id) != nullptr) {
         return CommandResult::Failure("AddFeature", "Duplicate feature ID: '" + feature.id + "'");
@@ -113,7 +119,11 @@ CommandResult DocumentSession::Impl::Append(FeatureNode feature) {
         features.insert(EndOfPart(), std::move(feature));
         auto result = RebuildAllBodies();
         const FeatureNode& added = *FindFeature(id);
-        return result.ok && !added.error.empty() ? CommandResult::Failure("AddFeature", added.error) : result;
+        if (result.ok && !added.error.empty()) {
+            return CommandResult::Failure("AddFeature", added.error);
+        }
+        PutFirst(id, result);
+        return result;
     }
     if (feature.type == FeatureType::MoldedElement) {
         const auto place = PlaceOfElement(features, feature);
@@ -149,8 +159,7 @@ CommandResult DocumentSession::Impl::InsertElement(FeatureNode element, const Mo
     if (result.ok && !added.error.empty()) {
         return CommandResult::Failure("AddFeature", added.error);
     }
-    std::erase(result.affectedFeatureIds, id);
-    result.affectedFeatureIds.insert(result.affectedFeatureIds.begin(), id); // As for every other new feature
+    PutFirst(id, result);
     return result;
 }
 

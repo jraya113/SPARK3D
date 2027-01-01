@@ -24,8 +24,8 @@ namespace {
 
 constexpr const char* kInstructions =
     "SPARK3D is a parametric CAD program, and these tools work on the part that is open in it. Lengths are in mm and "
-    "angles in degrees. Call list_features and list_bodies first. A part is a list of features: a Sketch, an "
-    "ExtrudeSketch of it, a Hole in a face, a Fillet of edges and so on. list_feature_types says what each kind takes. "
+    "angles in degrees, but sin, cos and tan in formulas take radians, as in sin(deg2rad(30)). Call list_features and list_bodies first. A part is a list of features: a Sketch, an "
+    "ExtrudeSketch of it, a Hole in a face, a Fillet of edges and so on. list_feature_types names the kinds, and with types it says what those take. "
     "Use parameters of the part (set_parameters) and formulas for sizes that belong together, so that the person can "
     "change them later. IDs of faces and edges can change after a change to the part, so list them again. Each change "
     "is one step that undo takes back. For a task with several changes, call begin_job first and end_job last if there are "
