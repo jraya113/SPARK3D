@@ -328,6 +328,37 @@ TEST_F(GeneratedPartTest, GearPairMakesTwoBodiesAndStaysEditable) {
     EXPECT_EQ(session.ListBodies().size(), 2U);
 }
 
+TEST_F(GeneratedPartTest, TrackHasItsWheelsAndStaysEditable) {
+    FeatureNode f;
+    f.type = FeatureType::Track;
+    f.name = "Track";
+    f.parameters = {{param::kAxis, 1.0}, {param::kBore, 4.0}};
+    const auto added = session.GetFeature(Add(f));
+    ASSERT_TRUE(added);
+    auto made = *added;
+    ASSERT_EQ(session.ListBodies().size(), 3U);
+    EXPECT_EQ(Names().at(made.outputBodyId), "Track wheel, 10 teeth");
+    EXPECT_EQ(Names().at(made.outputBodyId + ".track"), "Track 12 x 25, 30 links");
+    const double bar = Volume(made.outputBodyId + ".track");
+    EXPECT_LT(Volume(made.outputBodyId), Volume(made.outputBodyId + ".mate") - 100.0) << "its bore";
+    made.parameters[param::kKind] = static_cast<double>(TrackPad::Flat);
+    ASSERT_TRUE(session.UpdateFeature(made).ok);
+    EXPECT_GT(Volume(made.outputBodyId + ".track"), bar);
+    made.parameters[param::kMake] = static_cast<double>(TrackParts::WithoutTrack);
+    ASSERT_TRUE(session.UpdateFeature(made).ok);
+    EXPECT_EQ(session.ListBodies().size(), 2U);
+    made.parameters[param::kMake] = static_cast<double>(TrackParts::OnlyTrack);
+    ASSERT_TRUE(session.UpdateFeature(made).ok);
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+    made.parameters[param::kMake] = static_cast<double>(TrackParts::OnlyLink);
+    made.parameters[param::kDistance] = 1.0; // Does not count for one link
+    ASSERT_TRUE(session.UpdateFeature(made).ok);
+    EXPECT_EQ(Names().at(made.outputBodyId), "Track link 12 x 25");
+    EXPECT_EQ(Names().at(made.outputBodyId + ".pin"), "Track pin 1.75 x 25");
+    made.parameters[param::kMake] = 0.0;
+    EXPECT_NE(session.UpdateFeature(made).error.find("too close"), std::string::npos);
+}
+
 TEST_F(GeneratedPartTest, ASpringFollowsTheGapBetweenTwoParts) {
     const auto lower = Box(40, 40, 10);
     const auto upper = Box(40, 40, 10, {0, 0, 50});

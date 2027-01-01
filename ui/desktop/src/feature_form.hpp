@@ -338,6 +338,7 @@ private:
     [[nodiscard]] bool IsHoleFace(const PickField* face) const;
     void GearPair();
     void BeltDrive();
+    void Track();
     void Cam();
     void SplineCut();
     void SealRing();

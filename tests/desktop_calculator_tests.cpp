@@ -8,6 +8,8 @@
 #include <QTableWidget>
 #include <QTest>
 
+#include <algorithm>
+
 namespace {
 
 class DesktopCalculatorTest : public DesktopWorkspaceTest {
@@ -71,6 +73,29 @@ TEST_F(DesktopCalculatorTest, TakesTheDiameterOfTheFaceAndTheMaterial) {
     emit material->activated(material->currentIndex());
     EXPECT_DOUBLE_EQ(window->findChild<QDoubleSpinBox*>("yield")->value(), *steel.yieldStrength);
     EXPECT_DOUBLE_EQ(window->findChild<QDoubleSpinBox*>("elasticity")->value(), *steel.youngsModulus);
+}
+
+TEST_F(DesktopCalculatorTest, VehicleTakesTheMassOfTheModel) {
+    ClickAndAccept("shaftButton", {{"count", 1}, {"diameter1", 100}, {"length1", 100}});
+    const auto commands = workspace.Commands();
+    EXPECT_TRUE(std::any_of(commands.begin(), commands.end(), [](const auto& c) { return c.name == "vehicleButton"; })) << "the search and the tablet find it";
+    Click("vehicleButton");
+    auto* window = workspace.findChild<QDialog*>("calculatorWindow");
+    ASSERT_NE(window, nullptr);
+    EXPECT_EQ(window->findChild<QListWidget*>("calculatorList")->currentItem()->text(), "Ground Vehicle");
+    const double mass = window->findChild<QDoubleSpinBox*>("mass")->value();
+    EXPECT_GT(mass, 0.5);
+    EXPECT_NE(mass, 1.0);
+    EXPECT_DOUBLE_EQ(window->findChild<QDoubleSpinBox*>("slope")->value(), 20.0) << "the other values stay";
+    EXPECT_TRUE(window->findChild<QWidget*>("driven")->isVisibleTo(window));
+    window->findChild<QComboBox*>("drive")->setCurrentIndex(2);
+    EXPECT_FALSE(window->findChild<QWidget*>("driven")->isVisibleTo(window));
+    EXPECT_GE(RowOf(window, "Running time, uphill"), 0);
+
+    window->findChild<QListWidget*>("calculatorList")->setCurrentRow(0);
+    Click("vehicleButton"); // Comes back to it in the same window, with its values
+    EXPECT_EQ(window->findChild<QListWidget*>("calculatorList")->currentItem()->text(), "Ground Vehicle");
+    EXPECT_EQ(window->findChild<QComboBox*>("drive")->currentIndex(), 2);
 }
 
 TEST_F(DesktopCalculatorTest, SaysWhatIsWrongAndShowsOnlyWhatCounts) {

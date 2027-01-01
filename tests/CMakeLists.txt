@@ -194,6 +194,7 @@ add_executable(spark3d_generator_tests
     generator_tests.cpp
     calculator_tests.cpp
     drive_tests.cpp
+    track_tests.cpp
     library_tests.cpp
     mold_base_tests.cpp
     mold_parts_tests.cpp

@@ -8,6 +8,7 @@ add_library(spark3d_generators STATIC
     src/bolts.cpp
     src/cams.cpp
     src/connectors.cpp
+    src/drive_outlines.cpp
     src/drives.cpp
     src/frames.cpp
     src/gears.cpp
@@ -43,6 +44,7 @@ add_library(spark3d_generators STATIC
     src/sloped_lines.cpp
     src/splines.cpp
     src/springs.cpp
+    src/tracks.cpp
 )
 add_library(spark3d::generators ALIAS spark3d_generators)
 

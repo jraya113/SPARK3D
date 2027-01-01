@@ -2683,6 +2683,22 @@ Opens the [Aircraft tab](#aircraft) for wings, drones and their flight.
 
 Opens the [Rocket tab](#rockets) for model rockets.
 
+#### Vehicle {#vehicleButton icon=vehicle}
+
+Calculates the torque, speed, slopes and running time of a vehicle on wheels or tracks.
+
+It opens **Ground Vehicle** in the [Calculators](#calculatorsButton). The mass comes from the model, so give every body its [material](#materialsButton), and add what is not drawn, such as batteries.
+
+1. Choose the **Drive**: steered wheels, wheels that turn like a tank, or tracks.
+2. Type the diameter of the driven wheels, or click a round face. For a track, take the **Drive diameter** that [Track](#trackButton) shows.
+3. Choose the ground and the steepest slope.
+4. Copy the values of the motor from its data sheet: the voltage, the torque and current at standstill, and the speed and current without a load. 1 kg cm is 98 N mm.
+5. Type the voltage and capacity of the battery.
+
+The results say whether the motors are strong enough, whether the wheels slip, how fast the vehicle drives on level ground and uphill, and how long the battery lasts.
+
+Rolling resistance and grip are careful usual values. To measure your own, choose **Own values**: pull the vehicle over level ground with a spring scale, and divide the force by its weight. Real driving with starts, turns and pauses differs from the running time at a steady speed. Whether the vehicle tips over, and how warm the motors get, is not calculated.
+
 #### CAM {#openCamButton icon=mill-setup}
 
 Opens the [CAM tab](#cam), which makes programs for mills, routers, laser and plasma cutters.
@@ -4305,7 +4321,7 @@ See it done step by step: [Gusset - stiffen a corner of a frame](#example-021).
 
 #### Calculators {#calculatorsButton icon=calculator}
 
-Checks gears, bearings, shafts, belts, chains, beams, columns, plates, bolts, welds, keys, fits and more by hand formulas.
+Checks gears, bearings, shafts, belts, chains, beams, plates, bolts, welds, keys, fits, vehicles and more by hand formulas.
 
 Choose what to calculate at the left and set the values in the middle. The results follow at once, with **OK** or **Not OK** where there is a limit. The strength comes from the material of the part, or from one that you choose. A round face that you click in the model gives its diameter. Every value also takes a formula with the parameters of the part.
 
@@ -4471,6 +4487,19 @@ The outside follows the standard. The inside is only a likeness, because every m
 Makes a V-belt, a toothed belt or a roller chain with the two wheels that it runs on.
 
 Choose the type and size, the diameters or teeth, and the distance between the axes. **Fit a standard length** changes that distance a little, so that a belt you can buy, or a chain with an even number of links, fits. The note shows the distance, the length and how far the small wheel is wrapped. Turn off **Show every link or tooth** when a long chain makes the model slow.
+
+#### Track {#trackButton design.track icon=track}
+
+Makes the track of a tracked vehicle: links with pads that are joined by pins, around two toothed wheels.
+
+Set the length of a link, the teeth of both wheels and the distance between the axes. The distance changes a little, so that whole links fit. The note shows the number of links, the height, and the **Drive diameter** for the [Vehicle](#vehicleButton) calculator.
+
+- **Pads:** flat ones for smooth floors, a bar or a chevron for soft ground, or none.
+- **Play:** the gap around the pins, between the links and beside the teeth. 0.3 mm suits many 3D printers. Print two links first and try them.
+- **Window for the teeth:** the width of the opening in the middle of each link, where the teeth reach in.
+- **Make:** **One link and its pin** lays one link flat, with its pad up. Print as many as the note says.
+
+The track is one body with all its links and pins. It runs straight between the wheels, without sagging, and its links don't move. Rollers between the wheels are not added. The pins sit loosely in all eyes of a link, so secure their ends, for example with a drop of glue or by melting them a little.
 
 #### Cam {#camButton design.cam icon=cam}
 

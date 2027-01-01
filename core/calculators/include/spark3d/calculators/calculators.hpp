@@ -16,7 +16,8 @@ enum class Source { None,
                     Yield,         // Of the material, MPa
                     Tensile,       // Of the material, MPa
                     Elasticity,    // Of the material, MPa
-                    FaceDiameter }; // Of the round face that is selected
+                    FaceDiameter, // Of the round face that is selected
+                    Mass };       // Of all bodies, kg
 
 struct Input {
     std::string key;

@@ -57,6 +57,9 @@ void DesktopWorkspace::BuildEnvironmentsTab() {
 #endif
     fields.push_back(open({"openRocketButton", tr("Rocket"), "rocket-flight", tr("Rocket"),
                            tr("Builds a model rocket and estimates its flight")}));
+    fields.push_back(MakeLargeButton(this, {QStringLiteral("vehicleButton"), tr("Vehicle"), QStringLiteral("vehicle"),
+                                            [this]() { OnShowCalculators(QStringLiteral("vehicle")); },
+                                            tr("Calculates the torque, speed, slopes and running time of a vehicle on wheels or tracks")}));
     fields.push_back(open({"openCamButton", tr("CAM"), "mill-setup", tr("CAM"),
                            tr("Programs for milling machines, routers, laser and plasma cutters")}));
 #ifdef SPARK3D_HAS_BUILDINGS

@@ -191,6 +191,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Fastener: return "fastener";
     case FeatureType::GearPair: return "gear-pair";
     case FeatureType::BeltDrive: return "belt-drive";
+    case FeatureType::Track: return "track";
     case FeatureType::Cam: return "cam";
     case FeatureType::SplineCut: return "spline-shaft";
     case FeatureType::ORing: return "o-ring";

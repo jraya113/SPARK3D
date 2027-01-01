@@ -45,6 +45,13 @@ Frame StandingFrameOf(const FeatureNode& f, const FeatureContext& context) {
     return Frame::Success(frame);
 }
 
+generators::GearBody HubOf(const FeatureNode& f, bool second) {
+    return {Get(f, second ? param::kBore2 : param::kBore, 0.0),
+            Get(f, second ? param::kHubDiameter2 : param::kHubDiameter, 0.0),
+            Get(f, second ? param::kHubLength2 : param::kHubLength, 0.0),
+            GetInt(f, second ? param::kKeyway2 : param::kKeyway, 0) != 0};
+}
+
 namespace {
 
 using generators::BoltHead;
@@ -66,13 +73,6 @@ kernel::Result<Shape> Stand(const kernel::Result<Shape>& part, const Frame& fram
 }
 
 // --- Gears ---
-
-generators::GearBody HubOf(const FeatureNode& f, bool second) {
-    return {Get(f, second ? param::kBore2 : param::kBore, 0.0),
-            Get(f, second ? param::kHubDiameter2 : param::kHubDiameter, 0.0),
-            Get(f, second ? param::kHubLength2 : param::kHubLength, 0.0),
-            GetInt(f, second ? param::kKeyway2 : param::kKeyway, 0) != 0};
-}
 
 Outcome GearPair(const FeatureNode& f, const FeatureContext& context) {
     const int kind = GetInt(f, param::kKind, 0);

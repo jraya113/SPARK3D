@@ -74,6 +74,8 @@ constexpr OtherWords kOtherWords[] = {
     {"Bolted Joint", "screw bolt nut washer fastener"},
     {"Gears", "spur cog tooth"},
     {"Belt or Chain", "pulley sprocket"},
+    {"Track", "crawler tank caterpillar tread"},
+    {"Vehicle", "rover robot car wheel motor torque speed range"},
     {"Shaft", "axle"},
     {"Spring", "compression coil"},
     {"Frame", "weldment steel beam tube profile structural"},

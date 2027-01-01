@@ -211,6 +211,9 @@ TEST_F(ModelApiTest, AddsGeneratedPartsAndFrames) {
     Do("add_feature", {{"type", "MoldSplit"}, {"body", "Block"}, {"wallsToCore", true}, {"axis", "Z"}});
     EXPECT_TRUE(Do("list_features")[6].value("wallsToCore", false));
     EXPECT_EQ(Do("list_bodies").size(), 9U) << "the block and the two halves around it";
+    Do("add_feature", {{"type", "Track"}, {"kind", "Chevron"}, {"make", "OnlyLink"}, {"pitch", 14}, {"origin", {0, -400, 0}}});
+    EXPECT_EQ(Do("list_features")[7].value("kind", ""), "Chevron");
+    EXPECT_EQ(Do("list_features")[7].value("make", ""), "OnlyLink");
     EXPECT_NE(Fails("add_feature", {{"type", "Spring"}, {"kind", "Leaf"}}).find("Torsion"), std::string::npos);
 }
 

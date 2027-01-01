@@ -524,6 +524,13 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
             param::kHubDiameter2, param::kHubLength2, param::kKeyway2});
         return kNames;
     }
+    case FeatureType::Track: {
+        static const Names kNames = Placed({param::kKind, param::kMake, param::kPitch, param::kTeeth, param::kTeeth2, param::kDistance, param::kWidth,
+                                            param::kThickness, param::kDiameter, param::kClearance, param::kOpening, param::kHeight, param::kBore,
+                                            param::kHubDiameter, param::kHubLength, param::kKeyway, param::kBore2, param::kHubDiameter2,
+                                            param::kHubLength2, param::kKeyway2});
+        return kNames;
+    }
     case FeatureType::Cam: {
         static const Names kNames = Placed({
             param::kKind, param::kMethod, param::kRadius, param::kHeight, param::kRiseDeg, param::kHoldDeg,
@@ -834,6 +841,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Unstitch:
     case FeatureType::GearPair:
     case FeatureType::BeltDrive:
+    case FeatureType::Track:
     case FeatureType::Cam:
     case FeatureType::ORing:
     case FeatureType::Shaft:
