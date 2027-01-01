@@ -79,17 +79,23 @@ add_library(spark3d_kernel STATIC
     src/bonded_area.cpp
     src/ply.cpp
     src/solid_from_surfaces.cpp
+    src/surface_pieces.cpp
+    src/surface_item_names.cpp
     src/solid_on_mesh.cpp
     src/solid_features.cpp
     src/smooth_fillets.cpp
+    src/full_round_fillet.cpp
     src/solid_loft.cpp
+    src/solid_loft_rails.cpp
     src/solid_options.cpp
     src/space_curves.cpp
     src/curve_bends.cpp
     src/fitted_surface.cpp
     src/free_surface.cpp
     src/surface_features.cpp
+    src/surface_edits.cpp
     src/surface_blend.cpp
+    src/surface_skin.cpp
     src/surface_jet.cpp
     src/surface_parts.cpp
     src/surface_samples.cpp
@@ -105,6 +111,8 @@ add_library(spark3d_kernel STATIC
     src/measure.cpp
     src/related_items.cpp
     src/edit_faces.cpp
+    src/face_mover_edges.cpp
+    src/face_mover.cpp
     src/face_travel.cpp
     src/faces_behind.cpp
     src/library_faults.cpp
@@ -113,16 +121,30 @@ add_library(spark3d_kernel STATIC
     src/mold_cooling.cpp
     src/mold_slides.cpp
     src/mold_split.cpp
+    src/mold_silhouette.cpp
+    src/mold_wall_cuts.cpp
+    src/mold_parting_line.cpp
+    src/mold_parting_face.cpp
     src/outline_solids.cpp
     src/small_holes.cpp
     src/bend_part.cpp
     src/sculpt.cpp
     src/unwrap.cpp
+    src/unwrap_mesh.cpp
     src/envelope.cpp
     src/face_pattern.cpp
     src/mesh_shape.cpp
+    src/mesh_closing.cpp
+    src/mesh_to_solid.cpp
+    src/mesh_regions.cpp
     src/mesh_round.cpp
+    src/round_region_guesses.cpp
+    src/round_region_checks.cpp
+    src/round_surface.cpp
     src/mesh_round_solid.cpp
+    src/round_solid_curves.cpp
+    src/round_solid_loops.cpp
+    src/round_solid_faces.cpp
     src/mesh_simplify.cpp
     src/shape_triangles.cpp
     src/body_inertia.cpp
