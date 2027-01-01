@@ -2,6 +2,7 @@
 
 #include "spark3d/electronics/circuit.hpp"
 #include "spark3d/electronics/plc_device.hpp"
+#include "spark3d/electronics/plc_examples.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
 
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -191,6 +193,89 @@ TEST(PlcTest, MadeControllerHasAShapeAndItsTerminals) {
     EXPECT_DOUBLE_EQ(setup.supplies[0].volts, 24.0);
     EXPECT_FALSE(MakePlc({0, 0, 0, 0}));
     EXPECT_FALSE(MakePlc({65, 0, 0, 0}));
+}
+
+TEST(PlcTest, ExamplesRunOnTheUsualController) {
+    const auto made = MakePlc({});
+    ASSERT_TRUE(made) << made.error;
+    const auto terminals = PlcTerminalsOf(made.value.device, FindProgrammable(made.value.device).front().reference);
+    ASSERT_EQ(terminals.size(), 16u);
+    EXPECT_EQ(terminals.front().place, "%IX0.0");
+    ASSERT_GE(PlcExamples().size(), 5u);
+    for (const auto& example : PlcExamples()) {
+        EXPECT_EQ(FindPlcMistake(example.program).text, "") << example.name;
+        EXPECT_TRUE(MissingPlcPlaces(example.program, terminals).empty()) << example.name;
+        plc::Machine machine(plc::Compile(example.program));
+        for (int i = 0; i < 1000; ++i) {
+            machine.Run();
+        }
+    }
+}
+
+TEST(PlcTest, ExamplesDoWhatTheySay) {
+    const auto place = [](const char* text) { return *plc::ParseAddress(text); };
+    const auto machineOf = [](std::string_view name) {
+        return std::make_unique<plc::Machine>(plc::Compile(std::ranges::find(PlcExamples(), name, &PlcExample::name)->program));
+    };
+    const auto run = [](plc::Machine& machine, int times) {
+        for (int i = 0; i < times; ++i) {
+            machine.Run();
+        }
+    };
+    const auto motor = machineOf("Start and stop a motor");
+    motor->Set(place("IX0.1"), 1);
+    motor->Set(place("IX0.2"), 1);
+    run(*motor, 1);
+    EXPECT_EQ(motor->Get(place("QX0.0")), 0);
+    motor->Set(place("IX0.0"), 1);
+    run(*motor, 1);
+    motor->Set(place("IX0.0"), 0);
+    run(*motor, 5);
+    EXPECT_EQ(motor->Get(place("QX0.0")), 1) << "goes on after the button is let go";
+    motor->Set(place("IX0.1"), 0);
+    run(*motor, 1);
+    EXPECT_EQ(motor->Get(place("QX0.0")), 0);
+
+    const auto count = machineOf("Count parts");
+    for (int part = 0; part < 10; ++part) {
+        run(*count, 2);
+        EXPECT_EQ(count->Get(place("QX0.0")), 1) << part;
+        count->Set(place("IX0.0"), 1);
+        run(*count, 2);
+        count->Set(place("IX0.0"), 0);
+    }
+    EXPECT_EQ(count->Get(place("QX0.1")), 1);
+    EXPECT_EQ(count->Get(place("QX0.0")), 0);
+
+    const auto lights = machineOf("Traffic light");
+    int green = 0, yellow = 0;
+    for (int i = 0; i < 800; ++i) { // Two rounds of 8 seconds
+        run(*lights, 1);
+        green += static_cast<int>(lights->Get(place("QX0.2")));
+        yellow += static_cast<int>(lights->Get(place("QX0.1")));
+    }
+    EXPECT_NEAR(green, 300, 10);
+    EXPECT_NEAR(yellow, 200, 10);
+
+    const auto heat = machineOf("Thermostat");
+    heat->Set(place("IW0"), 20LL * 655);
+    run(*heat, 1);
+    EXPECT_EQ(heat->Get(place("QX0.0")), 1);
+    heat->Set(place("IW0"), 40LL * 655);
+    run(*heat, 1);
+    EXPECT_EQ(heat->Get(place("QX0.0")), 1) << "within the play";
+    heat->Set(place("IW0"), 90LL * 655);
+    run(*heat, 1);
+    EXPECT_EQ(heat->Get(place("QX0.0")), 0);
+    EXPECT_EQ(heat->Get(place("QX0.1")), 1);
+}
+
+TEST(PlcTest, MistakesHaveTheirLineAndMissingPlacesTheirName) {
+    const auto mistake = FindPlcMistake(Program("x : INT;", "y := 1;"));
+    EXPECT_EQ(mistake.line, 5);
+    EXPECT_FALSE(mistake.text.empty());
+    const auto program = Program("a AT %IX0.0 : BOOL; q AT %QX2.1 : BOOL; m AT %MX0.0 : BOOL;", "q := a; m := a;");
+    EXPECT_EQ(MissingPlcPlaces(program, {{"I0.0", "%IX0.0", "BOOL"}}), std::vector<std::string>{"%QX2.1"});
 }
 
 #ifdef SPARK3D_CIRCUIT_PROGRAM

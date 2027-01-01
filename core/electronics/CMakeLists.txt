@@ -37,6 +37,7 @@ add_library(spark3d_electronics STATIC
     src/pico_chip.cpp
     src/plc.cpp
     src/plc_device.cpp
+    src/plc_examples.cpp
     src/renode_chips.cpp
     src/simulator_programs.cpp
     src/wiring.cpp

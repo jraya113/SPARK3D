@@ -215,6 +215,8 @@ add_library(spark3d_ui_desktop STATIC
     src/server_question.cpp
     src/show_in_folder.cpp
     src/derive_commands.cpp
+    src/plc_editor.cpp
+    src/plc_editor.hpp
     src/edit_in_place.cpp
     src/joint_forms.cpp
     src/body_material_commands.cpp

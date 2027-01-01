@@ -806,6 +806,57 @@ TEST_F(DesktopElectronicsTest, PicoAsksForNodeAndRunsItsProgram) {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, folder.path());
 }
 
+TEST_F(DesktopElectronicsTest, PlcProgramIsWrittenFromAnExample) {
+    ClickAndUse(QStringLiteral("newPlcButton"), [](QDialog& panel) { panel.accept(); });
+    const QString saved = folder.filePath(QStringLiteral("blink.st"));
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+        auto* edit = dialog.findChild<QPushButton*>(QStringLiteral("editPlcProgram"));
+        ASSERT_NE(edit, nullptr);
+        QTimer::singleShot(0, &dialog, [&]() {
+            auto* editor = dialog.findChild<QDialog*>(QStringLiteral("plcEditor"));
+            ASSERT_NE(editor, nullptr);
+            auto* examples = editor->findChild<QComboBox*>(QStringLiteral("plcExamples"));
+            auto* text = editor->findChild<QPlainTextEdit*>(QStringLiteral("plcText"));
+            auto* state = editor->findChild<QLabel*>(QStringLiteral("plcState"));
+            auto* use = editor->findChild<QPushButton*>(QStringLiteral("plcUse"));
+            EXPECT_TRUE(use->isEnabled()) << "the empty program runs";
+            emit examples->activated(1);
+            EXPECT_TRUE(text->toPlainText().contains(QStringLiteral("NOT Lamp")));
+            EXPECT_EQ(state->text(), QStringLiteral("The program can run."));
+            bool done = false;
+            QMetaObject::invokeMethod(editor, "Save", Q_RETURN_ARG(bool, done), Q_ARG(QString, saved));
+            EXPECT_TRUE(done);
+
+            // A mistake is found while typing, and its line is one click away.
+            const QString good = text->toPlainText();
+            text->setPlainText(QString(good).replace(QStringLiteral("NOT Lamp"), QStringLiteral("NOT Lamb")));
+            EXPECT_FALSE(use->isEnabled());
+            QElapsedTimer waited;
+            for (waited.start(); !state->text().startsWith(QStringLiteral("Line ")) && waited.elapsed() < 10000;) {
+                QApplication::processEvents(QEventLoop::AllEvents, 20);
+            }
+            EXPECT_TRUE(state->text().startsWith(QStringLiteral("Line 9"))) << state->text().toStdString();
+            editor->findChild<QPushButton*>(QStringLiteral("plcToMistake"))->click();
+            EXPECT_EQ(text->textCursor().blockNumber(), 8);
+            if (const QString file = qEnvironmentVariable("SPARK3D_PLC_EDITOR_PICTURE"); !file.isEmpty()) {
+                editor->grab().save(file);
+            }
+            text->setPlainText(good);
+            for (waited.start(); !use->isEnabled() && waited.elapsed() < 10000;) {
+                QApplication::processEvents(QEventLoop::AllEvents, 20);
+            }
+            use->click();
+        });
+        edit->click();
+        auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("circuitPrograms"));
+        EXPECT_EQ(qobject_cast<QPushButton*>(table->cellWidget(0, 1))->text(), QStringLiteral("blink.st"));
+        dialog.reject();
+    });
+    QFile file(saved);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    EXPECT_TRUE(file.readAll().contains("END_CONFIGURATION"));
+}
+
 #ifdef SPARK3D_CIRCUIT_PROGRAM
 TEST_F(DesktopElectronicsTest, PlcIsMadeAndRunsItsProgram) {
     workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);

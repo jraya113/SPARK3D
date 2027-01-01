@@ -5339,7 +5339,7 @@ Makes a programmable logic controller (PLC) as a new document: a housing for a m
 
 1. Enter how many inputs and outputs it has. The digital ones are for 24 V, the analog ones for 0 to 10 V.
 2. Click **OK**, and save the document. It opens in a tab of its own.
-3. Choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
+3. Write or choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
 
 X1 has the supply (24V and GND) and the inputs, X2 has the outputs.
 
@@ -5439,9 +5439,19 @@ Programs can use GPIO Zero, RPi.GPIO, spidev, smbus, smbus2 and serial. A Raspbe
 - The network and the files that the program uses are those of your computer.
 - A program can only be one file. Packages from the internet must be installed in the same Python.
 
-**Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text:
+**Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text.
 
-1. Give the inputs and outputs of the program their places, as in the table. Build the project in the OpenPLC Editor. It writes the file `program.st` into a folder inside `build` in the folder of the project. You can also write an `.st` file in any text editor.
+To write a program in SPARK3D:
+
+1. Click **Edit Program of PLC1…** below the list of programs.
+2. Choose an example under **Start from an Example**, such as a blinking lamp, a motor with start and stop buttons, a part counter, a traffic light or a thermostat. Or change the program that is there.
+3. The list at the right has the terminals of this PLC and their places in the program. Double-click one to write its place at the cursor.
+4. SPARK3D checks the program while you type, and says what is wrong and in which line. **Go to the Mistake** takes you there.
+5. Click **Use Program**. **Save As…** also keeps it as an `.st` file, which the OpenPLC Editor and other programs can read.
+
+To use a program from the OpenPLC Editor or another one:
+
+1. Give the inputs and outputs of the program their places, as in the table. Build the project in the OpenPLC Editor. It writes the file `program.st` into a folder inside `build` in the folder of the project.
 2. Click **Choose…** beside the PLC and choose the file. A mistake in the program is shown with its line.
 3. Enter a time of some seconds, set the switches, and click **Simulate**.
 
