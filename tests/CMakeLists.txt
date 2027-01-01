@@ -55,8 +55,10 @@ add_executable(spark3d_core_tests
     part_command_tests.cpp
     smooth_fillet_tests.cpp
     library_fault_tests.cpp
+    shell_details_tests.cpp
     shell_walls_tests.cpp
     seam_tests.cpp
+    side_work_tests.cpp
     rounds_and_bridges_tests.cpp
     bend_part_tests.cpp
     unwrap_tests.cpp
@@ -99,6 +101,7 @@ if(TARGET OpenXLSX::OpenXLSX)
     target_link_libraries(spark3d_core_tests PRIVATE OpenXLSX::OpenXLSX)
 endif()
 
+target_include_directories(spark3d_core_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/kernel/src) # For side_work.hpp alone
 target_link_libraries(spark3d_core_tests
     PRIVATE
         spark3d_compile_options
