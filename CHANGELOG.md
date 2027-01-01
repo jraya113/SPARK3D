@@ -345,6 +345,7 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Holes that jumped to another face**: A hole, sketch or rounding on a face that an extrusion, cut, revolution, sweep or joined body had made could move to another face when the part changed its size. It now stays on its face, also in most parts from older versions.
 - **Preview of a track**: On a slow device it stayed away after the first change. A panel whose preview takes too long now says so itself, not only in the status bar.
 - **Calculators by touch**: A finger marks nothing in formulas that fit their place.
 - **Zoom Window in a perspective view**: A window around a part that is nearer than the middle of the model ended in an empty view.
