@@ -12,7 +12,6 @@
 
 class vtkActor;
 class vtkRenderer;
-class vtkTextActor3D;
 
 namespace spark3d::viewport {
 
@@ -52,9 +51,8 @@ private:
         kernel::Vec3 normal{};
         std::vector<std::pair<kernel::Vec3, kernel::Vec3>> lines;
         std::vector<std::array<kernel::Vec3, 4>> boxes; // Around the texts
-        vtkSmartPointer<vtkActor> actor;
+        vtkSmartPointer<vtkActor> actor; // Lines, filled shapes, and texts
         vtkSmartPointer<vtkActor> weld; // Null without one
-        std::vector<vtkSmartPointer<vtkTextActor3D>> texts;
     };
     void Build(const drawing::ModelAnnotation& annotation);
     [[nodiscard]] drawing::Frame FrameNow(const drawing::ModelAnnotation& annotation, const drawing::Frame& before) const;
