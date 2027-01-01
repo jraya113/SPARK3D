@@ -2,6 +2,7 @@
 #include "ifc_reader.hpp"
 
 #include "ifc_classes.hpp"
+#include "ifc_file.hpp"
 #include "ifc_shapes.hpp"
 #include "mesh_cut.hpp"
 #include "spark3d/bim/building_types.hpp"
@@ -123,7 +124,7 @@ void IfcReader::AddShape(int id, ElementMesh& mesh, int depth) {
 
 void IfcReader::CutOpenings(int id, ElementMesh& mesh) {
     const auto openings = openingsIn_.find(id);
-    if (openings == openingsIn_.end() || mesh.triangles.empty() || step_.Program() == "Spark Designer" || step_.Program() == "Spark Designer") {
+    if (openings == openingsIn_.end() || mesh.triangles.empty() || step_.Program() == kProgram || step_.Program() == kEarlierProgram) {
         return;
     }
     for (const int opening : openings->second) {

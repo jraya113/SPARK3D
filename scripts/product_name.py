@@ -56,8 +56,7 @@ KEPT_TEXTS = {
 
 # Files where the name alone, "SPARK3D", is not for people.
 KEPT_IN = {
-    "core/bim/src/ifc_file.hpp": "marks sizes in IFC files",
-    "core/bim/src/ifc_reader.cpp": "the program that wrote an IFC file",
+    "core/bim/src/ifc_file.hpp": "marks sizes in IFC files, and the program that wrote one",
     "core/electronics/src/kicad_libraries.cpp": "the line in KiCad's lists that the new one replaces",
     "core/package/src/manifest.cpp": "the program that wrote a file, which FILE_FORMAT.md names",
     "services/mcp/src/bridge.cpp": "the folder with the address for AI programs",
@@ -70,6 +69,7 @@ KEPT_IN = {
     "ui/vault/src/vault_viewer.cpp": "settings",
     "ui/vault_app/src/programs.cpp": "the program file of older versions",
     "tests/help_tests.cpp": "the key of the license text",
+    "tests/bim/bim_ifc_exchange_tests.cpp": "the program that wrote an IFC file",
 }
 SETTINGS = re.compile(r"QSettings")  # In tests, a line with the place of the settings
 

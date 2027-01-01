@@ -18,4 +18,8 @@ inline constexpr const char* kOwnSet = "SPARK3D_Element";
 inline constexpr const char* kPropertiesSet = "SPARK3D_Properties";
 inline constexpr const char* kOwnMethod = "SPARK3D"; // Of measuring. Such quantities are for other programs only.
 
+// How the files of this program name it in their header, and how those of earlier versions did.
+inline constexpr const char* kProgram = "Spark Designer";
+inline constexpr const char* kEarlierProgram = "SPARK3D";
+
 } // namespace spark3d::bim

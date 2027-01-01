@@ -337,6 +337,13 @@ TEST(BimIfcExchangeTests, CutsTheOpeningsOfOtherProgramsIntoTheirWall) {
     const double window = 1.0 * 1.2 * 0.2;
     const double round = std::numbers::pi * 0.09 * 0.2;
     EXPECT_NEAR(SolidVolume(cut), 4.0 * 0.2 * 2.5 - window - round, 0.02 * round);
+    // The walls in files of this program have their openings already, also in those that it wrote under its earlier name.
+    for (const std::string program : {"Spark Designer", "SPARK3D"}) {
+        std::string own = FileWith(kBoxShape, openings);
+        const std::string nobody = "(''),(''),'','',''";
+        own.replace(own.find(nobody), nobody.size(), "(''),(''),'" + program + "','" + program + "',''");
+        EXPECT_NEAR(SolidVolume(OnlyElement(own)), SolidVolume(whole), 1e-9) << program;
+    }
     // Saved and opened again it is still the same wall.
     const auto read = IfcDocument::ParseIfc4(FileWith(kBoxShape, openings));
     const auto saved = read.value.SerializeIfc4();
