@@ -176,6 +176,9 @@ TEST_F(DesktopAnnotationTest, WebPageHasWhatIsWritten) {
     QFile file(path);
     ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << refusal;
     const QByteArray page = file.readAll();
+    if (const QString keep = qEnvironmentVariable("SPARK3D_KEEP_PAGE"); !keep.isEmpty()) { // To look at it in a browser
+        QFile::copy(path, keep);
+    }
     EXPECT_TRUE(page.contains("\"text\":\"Datum A\""));
     EXPECT_TRUE(page.contains("\\u003c/script>{{model}}")) << "Texts neither end the script nor get filled";
     EXPECT_TRUE(page.contains("Break sharp edges"));
