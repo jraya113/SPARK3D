@@ -71,6 +71,7 @@ bool TextInputPause::eventFilter(QObject* watched, QEvent* event) {
     } else if (event->type() == QEvent::Expose && needsSurface && static_cast<const QWindow*>(watched)->isExposed()) {
         withSurface_.insert(watched);
         Pause(); // The surface is made right after this.
+        KeepReaderAway();
         exposed_.stop();
         if (!away_) {
             const auto type = static_cast<const QWindow*>(watched)->type();

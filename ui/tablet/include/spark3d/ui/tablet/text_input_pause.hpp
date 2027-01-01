@@ -20,6 +20,7 @@ namespace spark3d::ui::tablet {
 ///
 /// A window needs a surface too when it opens for the first time, and the keyboard asks just then, because the focus
 /// moves. Its last questions from before that are answered first. The keyboard stays open meanwhile. What is typed in this short time is lost.
+/// A screen reader needs the lock as well, so it is kept away while a surface is made.
 class TextInputPause : public QObject {
 public:
     explicit TextInputPause(QGuiApplication& app);

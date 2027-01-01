@@ -339,6 +339,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Holes and roundings in a shell**: After Shell, a later step could move to another wall when the part was built again, because the new faces got their names in another order each time. They now keep their order. In a part from an earlier version, check once that such steps are still at the right wall.
 - **Sketch at a place of its own**: A sketch that lies on no face or plane, such as one from another document, no longer moves by its old offset each time the part is built again.
 - **Exploded view**: A part whose size cannot be measured no longer closes the program.
+- **Screen readers on Android**: With TalkBack or another screen reader, opening a window on a busy device could close the program.
 - **Long menus on the tablet**: A finger scrolls them, where it closed the menu and turned the model before. Commands at the end of a long menu, such as Return to Assembly, can be reached again.
 - **Create Part in Place on Android**: The panel no longer asks for a name while the keyboard still underlines the one that you type.
 - **About Spark Vault**: It no longer names software that only SPARK3D uses.
