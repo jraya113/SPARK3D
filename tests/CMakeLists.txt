@@ -189,6 +189,7 @@ gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 add_executable(spark3d_generator_tests
     bar_nesting_tests.cpp
     content_center_tests.cpp
+    hobby_parts_tests.cpp
     custom_parts_tests.cpp
     frame_tests.cpp
     generator_tests.cpp
@@ -209,6 +210,7 @@ target_link_libraries(spark3d_generator_tests
         spark3d::kernel
         spark3d::document
         spark3d::generators
+        spark3d::hobby
         spark3d::calculators
         spark3d::materials
         GTest::gtest

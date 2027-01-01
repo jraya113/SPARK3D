@@ -83,6 +83,15 @@ std::shared_ptr<const ComponentPart> StandardPart(const std::string& key) {
     part.threads = ThreadsOfStandardPart(part.shape, *item);
     const auto* material = materials::Find(generators::MaterialOfPart(*item));
     part.properties["material"] = material ? material->name : std::string(kStandardPartMaterial);
+    if (const auto* size = generators::FindLibrarySize(*item); size && size->bought) {
+        ProjectProperties about;
+        about.partNumber = size->bought->number;
+        about.description = size->bought->about;
+        about.vendor = size->bought->maker;
+        about.link = size->bought->link;
+        part.records[std::string(kProjectRecord)] = ProjectPropertiesText(about);
+        part.weighedKg = generators::WeightFromMaker(*item);
+    }
     return std::make_shared<const ComponentPart>(std::move(part));
 }
 
@@ -390,6 +399,10 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
     entry.part = std::make_shared<const ComponentPart>(std::move(part));
     store_->entries[key] = entry;
     return entry.part;
+}
+
+double DensityOfPart(const ComponentPart& part, double ofMaterial) {
+    return part.weighedKg > 0.0 && part.ownVolume > 0.0 ? part.weighedKg / (part.ownVolume * 1.0e-9) : ofMaterial;
 }
 
 bool IsAsRead(const ComponentPart& part) {

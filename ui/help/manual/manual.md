@@ -3781,9 +3781,9 @@ A left hand made from a right hand is another part to make. The model of the par
 
 Adds a standard part from the library, metric or in inches, such as a screw, pin, bearing, O-ring, extrusion or board.
 
-[Custom parts](#customPartsButton) that you added are there too. The library has 285 kinds of parts in about 7,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
+[Custom parts](#customPartsButton) that you added are there too. The library has 324 kinds of parts in about 7,100 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
 
-1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1. Or type a few letters of a name or a standard under **Find** and choose from the list.
+1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1. Or type a few letters of a name, a standard or the model of a hobby part under **Find** and choose from the list.
 2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
 3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
 4. Choose the **Material**. The first one is what the part is usually made of. The panel shows its density, stiffness and strength, and the mass of the part.
@@ -3807,9 +3807,12 @@ The categories are:
 - **Extrusion hardware**: T-nuts and T-bolts, brackets, plates, corners, end caps, slot covers, feet, casters, hinges, handles and wheels.
 - **Keys**: parallel, taper and Woodruff keys.
 - **O-rings**: AS568 and ISO 3601 sizes, and plain metric sizes.
+- **Hobby motors**, **Hobby servos**, **Hobby batteries and speed controllers**, **Hobby electronics** and **Hobby propellers and tubes**: parts for drones, model airplanes and model rockets, by maker and model. See below.
 - **Construction lumber**: boards, framing lumber, timbers, decking, and plywood, OSB and MDF sheets in their real sizes. A 2 x 4 is 1.5 by 3.5 inches.
 
 Inch screws come with coarse (UNC) and fine (UNF) threads. The 3D view draws the threads of screws, rods and nuts, and the solid stays a plain cylinder as wide as the outside of the thread. That keeps large assemblies fast. Check **Cut the thread into the solid** to model the thread of one part, for example to 3D print it. The thread of a lag screw is only drawn. A bill of materials counts parts with and without a cut thread as the same part. The outer sizes of extrusions and their slots are those that makers publish. The hollows inside differ from maker to maker, so they, the insides of bearings and hardware without a standard, such as brackets, are drawn as a likeness. The mass follows from that shape. The strength of lumber depends on its grade. Check the dimensions against the standard or the maker's data before you order or build something critical.
+
+Hobby parts are real products, and the list shows them with both units. The panel says what a part does, what it weighs, and on which page of the internet its values are, so that you can check them. SPARK3D counts the weight of the maker in the mass, the center of gravity and the bill of materials, which also gets the maker and the order number. Without a published weight, the mass follows from the shape and the material. The parts are drawn in a simple form with the outer size of the maker. The panel names what is only drawn in the usual form, such as the height of a board or the end of a shaft. Measure that on the part itself before you make something that has to fit it. Prices are not in the library, because they change: add a column **Cost** to the bill of materials and type them there.
 
 To put a washer under a bolt, place the washer on the hole first, then place the bolt on the edge of the hole in the washer. A part stays where it was placed when the body under it changes later.
 

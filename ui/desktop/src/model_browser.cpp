@@ -270,6 +270,11 @@ QString IconOf(const document::FeatureNode& feature) {
             case generators::LibraryGroup::Lumber: return QStringLiteral("frame");
             case generators::LibraryGroup::Bearings:
             case generators::LibraryGroup::LinearMotion: return QStringLiteral("bearing");
+            case generators::LibraryGroup::HobbyMotors:
+            case generators::LibraryGroup::HobbyServos:
+            case generators::LibraryGroup::HobbyPower:
+            case generators::LibraryGroup::HobbyAirframe:
+            case generators::LibraryGroup::HobbyElectronics: return QStringLiteral("part");
             default: return QStringLiteral("fastener");
             }
         }

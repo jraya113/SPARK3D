@@ -94,6 +94,10 @@ const std::vector<Rule>& Rules() {
         {{"lumber-mdf"}, {"fiberboard-medium-density-mdf", "particleboard"}},
         {{"lumber-decking"},
          {"lumber-southern-pine-no-2", "lumber-western-cedar-no-2", "lumber-douglas-fir-larch-no-2", "lumber-hem-fir-no-2"}},
+        // Hobby parts, by their outside. Their weight comes from the maker.
+        {{"hobby-speed-controller"}, {"glass-epoxy-laminate-fr-4-g10"}},
+        {{"hobby-power-plug", "hobby-switch"}, {"nylon-66-pa66"}},
+        {{"hobby-carbon-tube"}, {"carbon-fiber-epoxy-one-direction"}},
     };
     return kRules;
 }
@@ -123,6 +127,11 @@ Ids UsualFor(LibraryGroup group) {
     case LibraryGroup::Lumber:
         return {"lumber-spruce-pine-fir-no-2", "lumber-douglas-fir-larch-no-2", "lumber-hem-fir-no-2", "lumber-southern-pine-no-2",
                 "lumber-western-cedar-no-2"};
+    case LibraryGroup::HobbyMotors: return {"aluminum-6061-t6"};
+    case LibraryGroup::HobbyServos: return {"nylon-66-with-30-glass-fiber"};
+    case LibraryGroup::HobbyPower: return {"polypropylene-pp"};
+    case LibraryGroup::HobbyAirframe: return {"nylon-66-with-30-glass-fiber"};
+    case LibraryGroup::HobbyElectronics: return {"glass-epoxy-laminate-fr-4-g10"};
     }
     return {};
 }
