@@ -5,6 +5,11 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(spark3d_plc STATIC
     plc/plc_blocks.cpp
     plc/plc_compiler.cpp
+    plc/plc_lexer.cpp
+    plc/plc_declarations.cpp
+    plc/plc_tasks.cpp
+    plc/plc_statements.cpp
+    plc/plc_expressions.cpp
     plc/plc_functions.cpp
     plc/plc_runner.cpp
 )
