@@ -1,33 +1,23 @@
 #include "air_solver.hpp"
 
-#include "spark3d/constants/physical_constants.hpp"
-
-#include "air_system.hpp"
-#include "in_parallel.hpp"
+#include "air_solver_parts.hpp"
 #include "vec.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <limits>
-#include <utility>
+#include <cstddef>
 #include <vector>
 
 // The method of Patankar and Spalding on staggered cells: pressures and temperatures in the middle of the cells,
 // speeds on their sides. The turbulence model is LVEL (Agonafer, Gan-Li and Spalding, 1996), which was made for
 // electronics: it takes the eddies from the distance to the nearest wall and the speed.
-
-namespace spark3d::simulation {
+namespace spark3d::simulation::moving_air {
 
 namespace {
 
-using Place = std::array<std::size_t, 3>;
-
-constexpr double kZero = constants::kZeroCelsius;
-constexpr double kTurbulentPrandtl = 0.9;
 constexpr double kSpeedRelaxation = 0.7;
 constexpr double kTemperatureRelaxation = 0.9;
-constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
 
 /// By how much eddies thicken the air at this distance from a wall, after Spalding's law of the wall. `local` is
 /// the Reynolds number of the speed and the distance.
@@ -35,6 +25,7 @@ struct Eddies {
     double inside = 1.0; // Of the viscosity in the air
     double atWall = 1.0; // Of the friction at the wall
 };
+
 Eddies EddiesAt(double local) {
     constexpr double kKappa = 0.417;
     constexpr double kE = 8.6;
@@ -59,96 +50,7 @@ Eddies EddiesAt(double local) {
     return {slope, std::max(1.0, y / u)};
 }
 
-class Solver {
-public:
-    explicit Solver(const AirProblem& problem);
-    AirSolution Run();
-
-private:
-    enum class State : unsigned char { Still, // A wall is there
-                                       Free,
-                                       Fixed };
-    /// The sides of the cells across one axis, with the speed through them.
-    struct Sides {
-        Place count{};
-        Place step{};
-        std::vector<State> state;
-        std::vector<double> speed;
-        std::vector<double> give; // By how much the speed answers to a difference in pressure
-        [[nodiscard]] std::size_t At(const Place& p) const { return p[0] + count[0] * (p[1] + count[1] * p[2]); }
-    };
-
-    template <typename Use>
-    static void Each(const Place& count, const Use& use) {
-        Place at{};
-        std::size_t index = 0;
-        for (at[2] = 0; at[2] < count[2]; ++at[2]) {
-            for (at[1] = 0; at[1] < count[1]; ++at[1]) {
-                for (at[0] = 0; at[0] < count[0]; ++at[0]) {
-                    use(at, index++);
-                }
-            }
-        }
-    }
-    /// The same in several threads. `use` may only write what belongs to its place.
-    template <typename Use>
-    static void EachAtOnce(const Place& count, const Use& use) {
-        ForAll<1>(count[2], [&](std::size_t k) {
-            Place at{0, 0, k};
-            std::size_t index = k * count[0] * count[1];
-            for (at[1] = 0; at[1] < count[1]; ++at[1]) {
-                for (at[0] = 0; at[0] < count[0]; ++at[0]) {
-                    use(at, index++);
-                }
-            }
-        });
-    }
-    [[nodiscard]] bool IsAir(std::size_t cell) const { return grid_.solid[cell] < 0; }
-    [[nodiscard]] AirSide SideOf(std::size_t axis, bool high) const { return problem_.sides[axis][high ? 1 : 0]; }
-    [[nodiscard]] double Area(std::size_t axis, const Place& p) const { return wide_[(axis + 1) % 3][p[(axis + 1) % 3]] * wide_[(axis + 2) % 3][p[(axis + 2) % 3]]; }
-    [[nodiscard]] double Volume(const Place& p) const { return wide_[0][p[0]] * wide_[1][p[1]] * wide_[2][p[2]]; }
-
-    void FindWallDistance();
-    void UpdateEddies();
-    void SolveSpeed(std::size_t axis);
-    double SolvePressure();
-    void SolveTemperature(double relaxation, double reduction, int most);
-    void FindFacing();
-    void SumHeat(AirSolution& out) const;
-    [[nodiscard]] double Correction(const Sides& s, std::size_t axis, std::size_t across, const Place& p, std::size_t index, double flow) const;
-    [[nodiscard]] double Carried(std::size_t axis, const Place& p, std::size_t cell, double flow) const;
-
-    const AirProblem& problem_;
-    const AirGrid& grid_;
-    Place count_{};
-    Place step_{};
-    std::array<std::vector<double>, 3> wide_;   // Of the cells
-    std::array<std::vector<double>, 3> middle_; // Of the cells
-    std::array<Sides, 3> sides_;
-    std::vector<double> pressure_;
-    std::vector<double> temperature_;
-    std::vector<double> answer_;        // s, that the air in a cell takes to follow its neighbours in temperature
-    std::vector<double> viscosity_;     // With eddies
-    std::vector<double> wallViscosity_; // The same for the friction at walls beside the cell
-    std::vector<double> distance_;      // m, to the nearest wall
-    std::vector<double> damping_;       // Of the eddies, away from the walls
-    /// What a side of a solid cell sees straight ahead: another solid cell, or kNone for the surroundings.
-    struct Facing {
-        std::size_t axis = 0;
-        std::size_t cell = 0;
-        std::size_t other = kNone;
-        double area = 0.0;
-        double emissivity = 0.0;
-        double half = 0.0; // W/K, from the middle of the cell to its surface
-        double surface = 0.0; // Celsius
-        double otherSurface = 0.0;
-        double otherHalf = 0.0;
-    };
-    std::vector<Facing> facing_;
-    AirSystem cells_;
-    double scale_ = 1.0; // kg/s, of the flow
-    bool hasHeat_ = false;
-};
+} // namespace
 
 Solver::Solver(const AirProblem& problem)
     : problem_(problem), grid_(problem.grid), count_{grid_.Count(0), grid_.Count(1), grid_.Count(2)}, step_{1, count_[0], count_[0] * count_[1]}, cells_(count_) {
@@ -307,8 +209,6 @@ void Solver::UpdateEddies() {
     });
 }
 
-/// By how much the value at a side differs from the one of the cell that the air comes from: along the slope
-/// there, but never beyond its neighbours.
 double Limited(double slopeBefore, double slopeAfter, double toSide, double difference) {
     if (!(slopeBefore * slopeAfter > 0.0)) {
         return 0.0;
@@ -520,186 +420,6 @@ double Solver::SolvePressure() {
     return through > 0.0 ? missing / through : 0.0;
 }
 
-void Solver::FindFacing() {
-    Each(count_, [&](const Place& p, std::size_t cell) {
-        if (IsAir(cell)) {
-            return;
-        }
-        const AirSolid& own = problem_.materials[static_cast<std::size_t>(grid_.solid[cell])];
-        for (std::size_t a = 0; a < 3 && own.emissivity > 0.0; ++a) {
-            for (const bool high : {false, true}) {
-                std::size_t i = p[a];
-                std::size_t at = cell;
-                const auto isLast = [&]() { return high ? i + 1 == count_[a] : i == 0; };
-                if (isLast() || !IsAir(high ? cell + step_[a] : cell - step_[a])) {
-                    continue;
-                }
-                Facing f;
-                f.axis = a;
-                f.cell = cell;
-                f.area = Area(a, p);
-                f.emissivity = own.emissivity;
-                f.half = f.area * own.conductivity[a] / (0.5 * wide_[a][p[a]]);
-                f.surface = f.otherSurface = problem_.ambient;
-                bool isOpen = false;
-                do {
-                    if (isLast()) {
-                        isOpen = true;
-                        break;
-                    }
-                    i = high ? i + 1 : i - 1;
-                    at = high ? at + step_[a] : at - step_[a];
-                } while (IsAir(at));
-                if (isOpen) {
-                    if (SideOf(a, high) == AirSide::Wall) {
-                        continue; // Nothing is known about what the closed side sends back.
-                    }
-                } else {
-                    const AirSolid& other = problem_.materials[static_cast<std::size_t>(grid_.solid[at])];
-                    if (!(other.emissivity > 0.0)) {
-                        continue;
-                    }
-                    f.other = at;
-                    f.emissivity = 1.0 / (1.0 / own.emissivity + 1.0 / other.emissivity - 1.0);
-                    f.otherHalf = f.area * other.conductivity[a] / (0.5 * wide_[a][i]);
-                }
-                facing_.push_back(f);
-            }
-        }
-    });
-}
-
-double Solver::Carried(std::size_t a, const Place& p, std::size_t cell, double flow) const {
-    // As in Correction, for temperatures: the side lies between p and the next cell along a.
-    const std::size_t step = step_[a];
-    const bool forward = flow > 0.0;
-    const std::size_t from = forward ? cell : cell + step;
-    const std::size_t to = forward ? cell + step : cell;
-    const std::size_t i = forward ? p[a] : p[a] + 1;
-    if (forward ? i == 0 : i + 1 >= count_[a]) {
-        return 0.0;
-    }
-    const std::size_t behind = forward ? from - step : from + step;
-    if (!IsAir(behind)) {
-        return 0.0;
-    }
-    const double back = std::abs(middle_[a][i] - middle_[a][forward ? i - 1 : i + 1]);
-    const double gap = middle_[a][p[a] + 1] - middle_[a][p[a]];
-    const double difference = temperature_[to] - temperature_[from];
-    return Limited((temperature_[from] - temperature_[behind]) / back, difference / gap, 0.5 * wide_[a][i], difference);
-}
-
-void Solver::SolveTemperature(double relaxation, double reduction, int most) {
-    cells_.Clear();
-    const double cp = problem_.heatCapacity;
-    const auto conductivityOf = [&](std::size_t cell, std::size_t a, bool atWall) {
-        if (!IsAir(cell)) {
-            return problem_.materials[static_cast<std::size_t>(grid_.solid[cell])].conductivity[a];
-        }
-        const double eddies = (atWall ? wallViscosity_ : viscosity_)[cell] - problem_.viscosity;
-        return problem_.conductivity + cp * eddies / kTurbulentPrandtl;
-    };
-    EachAtOnce(count_, [&](const Place& p, std::size_t cell) {
-        const std::size_t at = cells_.Place(cell);
-        const bool isAir = IsAir(cell);
-        double sum = 0.0;
-        double right = problem_.heat.empty() ? 0.0 : problem_.heat[cell];
-        for (std::size_t a = 0; a < 3; ++a) {
-            const Sides& s = sides_[a];
-            const double area = Area(a, p);
-            for (const bool high : {false, true}) {
-                const bool isEdge = high ? p[a] + 1 == count_[a] : p[a] == 0;
-                const std::size_t index = s.At(p) + (high ? s.step[a] : 0U);
-                const double out = isAir ? (high ? 1.0 : -1.0) * problem_.density * cp * s.speed[index] * area : 0.0;
-                const double half = 0.5 * wide_[a][p[a]];
-                if (isEdge) {
-                    if (const auto& wall = problem_.wall[a][high ? 1 : 0]; wall && SideOf(a, high) == AirSide::Wall) {
-                        const double c = area * conductivityOf(cell, a, true) / half;
-                        sum += c;
-                        right += c * *wall;
-                    } else if (isAir && out <= 0.0 && SideOf(a, high) != AirSide::Wall) {
-                        const double c = area * problem_.conductivity / half - out; // Heat gets out of still air too.
-                        sum += c;
-                        right += c * problem_.ambient;
-                    }
-                    continue;
-                }
-                const std::size_t next = high ? cell + step_[a] : cell - step_[a];
-                const bool atWall = isAir != IsAir(next);
-                const double nextHalf = 0.5 * wide_[a][high ? p[a] + 1 : p[a] - 1];
-                const double c = area / (half / conductivityOf(cell, a, atWall) + nextHalf / conductivityOf(next, a, atWall)) + std::max(-out, 0.0);
-                (high ? cells_.high : cells_.low)[a][at] = c;
-                sum += c;
-                if (out != 0.0) {
-                    Place from = p;
-                    from[a] -= high ? 0U : 1U;
-                    right -= out * Carried(a, from, high ? cell : next, high ? out : -out);
-                }
-            }
-        }
-        if (isAir) {
-            answer_[cell] = problem_.density * cp * Volume(p) / std::max(sum, 1.0e-300);
-            const double slow = sum * (1.0 / relaxation - 1.0);
-            sum += slow;
-            right += slow * temperature_[cell];
-        }
-        cells_.middle[at] = sum;
-        cells_.right[at] = right;
-    });
-    // Radiation, as a heat transfer that depends on the temperatures of the last round
-    for (auto& f : facing_) {
-        const double own = f.surface + kZero;
-        const double other = f.otherSurface + kZero;
-        const double c = f.area * f.emissivity * constants::kStefanBoltzmann * (own * own + other * other) * (own + other);
-        const double whole = 1.0 / (1.0 / f.half + 1.0 / c + (f.other == kNone ? 0.0 : 1.0 / f.otherHalf));
-        const double farMiddle = f.other == kNone ? problem_.ambient : temperature_[f.other];
-        const std::size_t at = cells_.Place(f.cell);
-        cells_.middle[at] += whole;
-        cells_.right[at] += whole * farMiddle;
-    }
-    static_cast<void>(cells_.Solve(temperature_, reduction, most));
-    for (auto& f : facing_) {
-        const double own = f.surface + kZero;
-        const double other = f.otherSurface + kZero;
-        const double c = f.area * f.emissivity * constants::kStefanBoltzmann * (own * own + other * other) * (own + other);
-        const double farMiddle = f.other == kNone ? problem_.ambient : temperature_[f.other];
-        const double flow = (temperature_[f.cell] - farMiddle) / (1.0 / f.half + 1.0 / c + (f.other == kNone ? 0.0 : 1.0 / f.otherHalf));
-        f.surface = temperature_[f.cell] - flow / f.half;
-        f.otherSurface = f.other == kNone ? problem_.ambient : farMiddle + flow / f.otherHalf;
-    }
-}
-
-void Solver::SumHeat(AirSolution& out) const {
-    const double cp = problem_.heatCapacity;
-    for (std::size_t a = 0; a < 3; ++a) {
-        const Sides& s = sides_[a];
-        Each(s.count, [&](const Place& p, std::size_t index) {
-            const bool first = p[a] == 0;
-            if (!first && p[a] != count_[a]) {
-                return;
-            }
-            Place place = p;
-            place[a] -= first ? 0U : 1U;
-            const std::size_t cell = grid_.At(place[0], place[1], place[2]);
-            const double area = Area(a, p);
-            const double leaves = (first ? -1.0 : 1.0) * problem_.density * s.speed[index] * area;
-            if (leaves > 0.0) {
-                out.carriedAway += leaves * cp * (temperature_[cell] - problem_.ambient);
-            }
-            if (const auto& wall = problem_.wall[a][first ? 0 : 1]; wall && SideOf(a, !first) == AirSide::Wall) {
-                const double k = IsAir(cell) ? problem_.conductivity + cp * (wallViscosity_[cell] - problem_.viscosity) / kTurbulentPrandtl
-                                             : problem_.materials[static_cast<std::size_t>(grid_.solid[cell])].conductivity[a];
-                out.throughWalls += k * area / (0.5 * wide_[a][place[a]]) * (temperature_[cell] - *wall);
-            }
-        });
-    }
-    for (const auto& f : facing_) {
-        if (f.other == kNone) {
-            out.radiated += f.half * (temperature_[f.cell] - f.surface);
-        }
-    }
-}
-
 AirSolution Solver::Run() {
     constexpr int kLook = 20;
     AirSolution out;
@@ -815,7 +535,11 @@ AirSolution Solver::Run() {
     return out;
 }
 
-} // namespace
+} // namespace spark3d::simulation::moving_air
+
+namespace spark3d::simulation {
+
+using namespace moving_air;
 
 AirSolution SolveAir(const AirProblem& problem) {
     if (problem.grid.Cells() == 0 || problem.grid.solid.size() != problem.grid.Cells()) {

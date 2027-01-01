@@ -35,6 +35,7 @@ target_compile_features(spark3d_simulation PUBLIC cxx_std_20)
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
     add_library(spark3d_simulation_run STATIC
         src/air_solver.cpp
+        src/air_solver_heat.cpp
         src/air_solver.hpp
         src/air_system.cpp
         src/air_system.hpp
@@ -69,6 +70,8 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/flow_sizes.cpp
         src/flow_space.cpp
         src/impact.cpp
+        src/impact_contact.cpp
+        src/impact_results.cpp
         src/impact.hpp
         src/in_parallel.hpp
         src/integrate.hpp
@@ -78,6 +81,8 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/print_mesh.cpp
         src/refine.cpp
         src/print_warping.cpp
+        src/print_warping_bricks.cpp
+        src/print_warping_solving.cpp
         src/print_warping.hpp
         src/rainflow.cpp
         src/recovery.cpp
