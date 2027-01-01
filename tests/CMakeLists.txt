@@ -1,5 +1,6 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
+    core_tests_main.cpp
     datum_tests.cpp
     face_pattern_tests.cpp
     work_feature_tests.cpp
@@ -114,7 +115,6 @@ target_link_libraries(spark3d_core_tests
         spark3d::mbd
         spark3d::package
         GTest::gtest
-        GTest::gtest_main
 )
 
 if(TARGET spark3d::sketch)

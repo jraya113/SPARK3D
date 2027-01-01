@@ -1,10 +1,13 @@
 // Steps of the library that nothing can stop, and that nobody waits for any more.
 #include "side_work.hpp"
 
+#include "spark3d/kernel/program_end.hpp"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <future>
 #include <memory>
 #include <stdexcept>
@@ -37,3 +40,38 @@ TEST(SideWork, GoesOnWithoutAStepThatTakesTooLong) {
     EXPECT_TRUE(*isUsed);
     EXPECT_EQ(StepsLeftBehind(), 0) << "it has ended by itself";
 }
+
+TEST(SideWork, TheProgramKeepsItsCodeWithoutAStep) {
+    EXPECT_EQ(spark3d::kernel::EndProgram(0), 0);
+    EXPECT_EQ(spark3d::kernel::EndProgram(3), 3);
+}
+
+#if GTEST_HAS_DEATH_TEST
+namespace {
+
+void LeaveAStepBehind() {
+    static_cast<void>(EndsInTime([] { std::this_thread::sleep_for(60s); }, 20ms));
+}
+
+} // namespace
+
+TEST(SideWorkDeathTest, AProgramWithAStepLeftBehindKeepsItsCode) {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    const auto endWith = [](int code) {
+        LeaveAStepBehind();
+        static_cast<void>(spark3d::kernel::EndProgram(code));
+        std::abort(); // It should have ended above.
+    };
+    EXPECT_EXIT(endWith(3), ::testing::ExitedWithCode(3), "");
+    EXPECT_EXIT(endWith(0), ::testing::ExitedWithCode(0), "");
+}
+
+TEST(SideWorkDeathTest, AProgramThatForgetsTheStepReportsAFailure) {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    const auto endNormally = [] {
+        LeaveAStepBehind();
+        std::exit(EXIT_SUCCESS);
+    };
+    EXPECT_EXIT(endNormally(), ::testing::ExitedWithCode(EXIT_FAILURE), "");
+}
+#endif

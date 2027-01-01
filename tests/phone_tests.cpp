@@ -7,6 +7,7 @@
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/program_end.hpp"
 #include "spark3d/ui/phone/model_loader.hpp"
 #include "spark3d/ui/phone/model_shelf.hpp"
 #include "spark3d/ui/phone/phone_model.hpp"
@@ -915,5 +916,5 @@ int main(int argc, char** argv) {
 #endif
     QQuickVTKItem::setGraphicsApi();
     QApplication app(argc, argv);
-    return RUN_ALL_TESTS();
+    return spark3d::kernel::EndProgram(RUN_ALL_TESTS());
 }

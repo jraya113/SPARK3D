@@ -1,9 +1,12 @@
 #include "side_work.hpp"
 
+#include "spark3d/kernel/program_end.hpp"
+
 #include <atomic>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <iostream>
 #include <mutex>
 #include <thread>
 
@@ -13,12 +16,9 @@ namespace {
 
 std::atomic<int> gLeftBehind{0};
 
-/// A step that still runs would use what the end of the program takes apart, so the program then ends at once.
+/// For programs without EndProgram. Nobody knows their exit code here, so this must not claim a success.
 void EndWithoutThem() {
-    if (gLeftBehind > 0) {
-        std::fflush(nullptr);
-        std::_Exit(EXIT_SUCCESS);
-    }
+    static_cast<void>(EndProgram(EXIT_FAILURE));
 }
 
 struct Progress {
@@ -64,3 +64,12 @@ int StepsLeftBehind() {
 }
 
 } // namespace spark3d::kernel::detail
+
+int spark3d::kernel::EndProgram(int code) {
+    if (detail::StepsLeftBehind() > 0) {
+        std::cout.flush();
+        std::fflush(nullptr);
+        std::_Exit(code);
+    }
+    return code;
+}
