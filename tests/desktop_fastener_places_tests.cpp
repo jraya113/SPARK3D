@@ -288,6 +288,14 @@ TEST_F(DesktopFastenerPlacesTest, HolesAreAddedToAJointLater) {
     });
     EXPECT_EQ(refusal, "");
     EXPECT_EQ(session.GetFeature(joint.id)->targetFaceIds.size(), 2U);
+
+    // The panel holds the walls. A click on the edge of such a hole takes it out.
+    edit([&](QDialog& panel) {
+        Select(Rim(upper, 50, 18), true);
+        Accept(panel);
+    });
+    EXPECT_EQ(refusal, "");
+    EXPECT_EQ(session.GetFeature(joint.id)->targetFaceIds.size(), 1U);
 }
 
 TEST_F(DesktopFastenerPlacesTest, WithoutAHoleThePanelStaysOpen) {

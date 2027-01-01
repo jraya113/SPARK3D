@@ -263,6 +263,13 @@ std::optional<double> HoleDiameter(const ICommandSession& session, const Fastene
     return wall ? std::optional(2.0 * wall->radius) : std::nullopt;
 }
 
+std::optional<std::size_t> PickOfSameHole(const ICommandSession& session, const std::vector<FastenerPick>& picks, const FastenerPick& pick) {
+    Holes holes(session);
+    const auto* wall = holes.Find(pick).first;
+    const auto same = std::ranges::find_if(picks, [&](const auto& other) { return wall && other.bodyId == pick.bodyId && holes.Find(other).first == wall; });
+    return same == picks.end() ? std::nullopt : std::optional(static_cast<std::size_t>(same - picks.begin()));
+}
+
 const generators::BoltSize* BoltForHole(double diameter) {
     const generators::BoltSize* best = nullptr;
     for (const auto& size : generators::BoltSizes()) {

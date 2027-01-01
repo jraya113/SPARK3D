@@ -102,7 +102,7 @@ void DesktopWorkspace::OnMeshToSolid() {
     ClearError();
     emit DocumentMutated();
     emit StatusMessage(tr("Converted %1 to a solid with %2 faces.")
-                           .arg(QString::fromStdString(*body))
+                           .arg(NameOfPart(*body))
                            .arg(session_.ListFaces(*body).size()) +
                        (target > 0 ? DescribeSimplified(before, mesh.corners.size()) : QString()) + DescribeGaps(gaps, Unit()));
 }

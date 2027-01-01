@@ -159,6 +159,14 @@ TEST_F(FastenerPlacesTest, ACounterboreGivesTheHoleAtItsFloor) {
     EXPECT_LT(session.GetBodyBoundingBox(session.ListFeatures().back().outputBodyId).value.max.z, 34.0) << "the head sits in the bore";
 }
 
+TEST_F(FastenerPlacesTest, EveryEdgeAndTheWallMeanTheSameHole) {
+    DrillBoth({15, 40});
+    const std::vector<FastenerPick> picks{Rim(upper, 15, 30), Rim(upper, 40, 30)};
+    EXPECT_EQ(PickOfSameHole(session, picks, Rim(upper, 40, 20)), 1U) << "the other end of the hole";
+    EXPECT_FALSE(PickOfSameHole(session, picks, Rim(lower, 40, 20))) << "a hole of another body";
+    EXPECT_FALSE(PickOfSameHole(session, {picks[0]}, picks[1]));
+}
+
 TEST_F(FastenerPlacesTest, WhatIsNoHoleIsLeftOut) {
     DrillBoth({15});
     std::string straight;

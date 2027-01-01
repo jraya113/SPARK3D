@@ -53,6 +53,8 @@ struct PickField {
     /// Whether a click may mean a corner, middle or center: when it is close to one, or always the nearest.
     enum class Points { None, Near, Always };
     Points points = Points::None;
+    /// Finds the item that means the same as a new one, such as the wall and the edge of a hole. A click then takes it out.
+    std::function<std::optional<std::size_t>(const std::vector<viewport::SelectionInfo>&, const viewport::SelectionInfo&)> sameAs{};
     bool goesOn = false; // After an item, the next empty field takes over, though this one could take more
 
     [[nodiscard]] bool Takes(viewport::SelectionKind kind) const;
