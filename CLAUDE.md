@@ -76,6 +76,7 @@ Do **not** add new private member fields, new subsystems, or unrelated helper me
 - **`SketchCanvas`** (`ui/desktop/src/`): `sketch_canvas.cpp` keeps the open sketch and its tools. Its parts are in `sketch_canvas_camera`, `_picking`, `_input`, and `_paint`, beside `_shapes`, `_snaps`, `_dimensions`, and `_marks`. A new tool with a state of its own gets a class of its own.
 - **`PdmPage`** (`ui/desktop/src/`): `pdm_page.cpp` builds the page of Spark Vault and its lists. Its other parts are in `pdm_page_connect`, `_details`, `_commands`, `_transfer`, and `_changes`, and share `pdm_page_parts.hpp`. A new dialog or list gets a `pdm_*` file of its own.
 - **`RenderPage`** (`ui/desktop/src/`): `render_page.cpp` keeps the running picture. Its other parts are in `render_page_panels`, `_settings`, `_selection`, `_saving`, and `_controls`, and share `render_page_parts.hpp`.
+- **Commands of drawings and sketches** (`ui/desktop/src/`): `drawing_commands.cpp` shows, leaves, and exports a drawing, beside `drawing_view_panels`, `drawing_item_panels`, `drawing_table_commands`, and `drawing_sheet_commands`. `sketch_commands.cpp` runs the commands of the open sketch, beside `sketch_open_commands`, `sketch_constraint_commands`, and `sketch_shape_commands`. These are still functions of `DesktopWorkspace`: a new command with a state of its own gets a controller instead.
 
 ### Header & Compile-Time Hygiene
 - Prefer forward declarations in public headers; move `#include`s of concrete types into `.cpp` files.

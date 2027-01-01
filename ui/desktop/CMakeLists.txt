@@ -829,6 +829,10 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas_snaps.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
+        src/sketch_command_parts.hpp
+        src/sketch_open_commands.cpp
+        src/sketch_constraint_commands.cpp
+        src/sketch_shape_commands.cpp
         src/sketch_diagnostics.cpp
         src/sketch_diagnostics.hpp
         src/sketch_insert.cpp
