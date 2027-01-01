@@ -210,6 +210,7 @@ When refactoring existing code:
 | `/designs` | Starter aircraft/drone designs with authors and licenses | Unchanged design files and `design.json` only |
 | `/android`, `/ios` | Mobile platform manifests, icons, and packaging glue; `/android/vault` holds what differs for Spark Vault | Platform wrappers only; no business logic |
 | `/packaging` | Windows & Linux installers and app icons | Built by `scripts/make_installer.py`; tools pinned |
+| `/scripts/startup_pictures` | Makes the pictures of the startup screen: parts, their rendering, and the drawing half with the logo | Not part of the program; built only as the target `spark3d_startup_part` |
 | `/external` | Git submodules ONLY for small unaltered libs not in vcpkg (`libslvs`, `simavr`) | No raw vendored dumps |
 | `/tests` | GoogleTest headless geometry, mesh, solver, and UI regression tests | Automated regression suite |
 
