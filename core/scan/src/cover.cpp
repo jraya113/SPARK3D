@@ -62,153 +62,210 @@ std::optional<MeshCover> CoverOf(const ExactSurface &surface,
 
 } // namespace
 
-Result<Covering> ScanMesh::CoverAll(const Regions &regions, Covering given,
-                                    double within,
-                                    const Progress &progress) const {
-  using Out = Result<Covering>;
-  if (regions.of.size() != corners_.size() ||
-      given.of.size() != corners_.size()) {
-    return Out::Failure("The regions do not belong to this scan");
-  }
-  const double limit = within > 0.0 ? within : UsualError();
-  auto out = std::move(given);
-  const auto take = [&out](const std::vector<int> &triangles, MeshCover cover) {
+/// Covers a whole scan with surfaces
+class CoverMaking {
+public:
+    CoverMaking(const ScanMesh& mesh, const Regions& regions, Covering given, double within, const Progress& progress)
+        : mesh_(mesh), regions_(regions), given_(std::move(given)), within_(within), progress_(progress) {}
+
+    Result<Covering> Run();
+
+private:
+    using Out = Result<Covering>;
+
+    void Take(const std::vector<int>& triangles, MeshCover cover);
+    void TakeExactFaces();
+    void FindPieces();
+    double AreaOf(const std::vector<int>& triangles);
+    std::string FitPieces();
+
+    const ScanMesh& mesh_;
+    const Regions& regions_;
+    Covering given_;
+    double within_;
+    const Progress& progress_;
+    double limit_ = 0.0;
+    typename std::remove_reference<Covering&>::type out_;
+    std::vector<std::vector<int>> open_;
+    std::vector<double> all_;
+    std::vector<double> left_;
+    std::vector<int> outside_; // In no region
+    std::vector<std::vector<int>> rest_;
+    std::vector<std::vector<int>> pieces_;
+    std::size_t kTooFew_ = 6;
+    std::size_t kFew_ = 24; // Triangles
+    double toDo_ = 0.0;
+    double done_ = 0.0;
+};
+
+Result<Covering> CoverMaking::Run() {
+    if (regions_.of.size() != mesh_.corners_.size() ||
+        given_.of.size() != mesh_.corners_.size()) {
+        return Out::Failure("The regions do not belong to this scan");
+    }
+    limit_ = within_ > 0.0 ? within_ : mesh_.UsualError();
+    out_ = std::move(given_);
+
+    open_ = std::vector<std::vector<int>>(regions_.regions.size());
+    all_ = std::vector<double>(open_.size(), 0.0);
+    left_ = std::vector<double>(open_.size(), 0.0);
+    TakeExactFaces();
+    std::move(open_.begin(), open_.end(), std::back_inserter(rest_));
+
+    FindPieces();
+    while (!pieces_.empty()) {
+        if (const std::string problem = FitPieces(); !problem.empty()) {
+            return Out::Failure(problem);
+        }
+    }
+    mesh_.CoverFlat(out_, 2.0 * limit_);
+    return Out::Success(std::move(out_));
+}
+
+void CoverMaking::Take(const std::vector<int>& triangles, MeshCover cover) {
     for (const int t : triangles) {
-      out.of[static_cast<std::size_t>(t)] = static_cast<int>(out.covers.size());
+        out_.of[static_cast<std::size_t>(t)] = static_cast<int>(out_.covers.size());
     }
-    out.covers.push_back(std::move(cover));
-  };
+    out_.covers.push_back(std::move(cover));
+}
 
-  std::vector<std::vector<int>> open(regions.regions.size());
-  std::vector<double> all(open.size(), 0.0), left(open.size(), 0.0);
-  std::vector<int> outside; // In no region
-  for (std::size_t t = 0; t < corners_.size(); ++t) {
-    const int region = regions.of[t];
-    const bool isIn = region >= 0 && region < static_cast<int>(open.size());
-    if (isIn) {
-      all[static_cast<std::size_t>(region)] += areas_[t];
+void CoverMaking::TakeExactFaces() {
+    for (std::size_t t = 0; t < mesh_.corners_.size(); ++t) {
+        const int region = regions_.of[t];
+        const bool isIn = region >= 0 && region < static_cast<int>(open_.size());
+        if (isIn) {
+            all_[static_cast<std::size_t>(region)] += mesh_.areas_[t];
+        }
+        if (out_.of[t] < 0) {
+            (isIn ? open_[static_cast<std::size_t>(region)] : outside_)
+                .push_back(static_cast<int>(t));
+            if (isIn) {
+                left_[static_cast<std::size_t>(region)] += mesh_.areas_[t];
+            }
+        }
     }
-    if (out.of[t] < 0) {
-      (isIn ? open[static_cast<std::size_t>(region)] : outside)
-          .push_back(static_cast<int>(t));
-      if (isIn) {
-        left[static_cast<std::size_t>(region)] += areas_[t];
-      }
-    }
-  }
 
-  // Exact shapes first. A little of a region can be too far from its shape.
-  std::vector<std::vector<int>> rest{std::move(outside)};
-  for (const auto &surface : Exact(regions, {})) {
-    const auto r = static_cast<std::size_t>(surface.region);
-    if (left[r] < 0.5 * all[r]) {
-      continue; // One of the given surfaces has most of it.
+    // Exact shapes first. A little of a region can be too far from its shape.
+    rest_ = std::vector<std::vector<int>>{std::move(outside_)};
+    for (const auto& surface : mesh_.Exact(regions_, {})) {
+        const auto r = static_cast<std::size_t>(surface.region);
+        if (left_[r] < 0.5 * all_[r]) {
+            continue; // One of the given surfaces has most of it.
+        }
+        std::vector<Vec3> places;
+        std::size_t off = 0;
+        for (const int t : open_[r]) {
+            for (const auto p : mesh_.corners_[static_cast<std::size_t>(t)]) {
+                places.push_back(mesh_.points_[p]);
+                off +=
+                    std::abs(surface.shape.Distance(mesh_.points_[p])) > 2.0 * limit_ ? 1 : 0;
+            }
+        }
+        constexpr double kMostOff = 0.05;
+        const auto cover = CoverOf(surface, places);
+        if (!cover || places.empty() ||
+            static_cast<double>(off) >
+                kMostOff * static_cast<double>(places.size())) {
+            continue;
+        }
+        const auto fits = [&](const Vec3& p) {
+            return std::abs(surface.shape.Distance(p)) < 3.0 * limit_;
+        };
+        std::vector<int> in;
+        std::vector<int> away;
+        for (const int t : open_[r]) {
+            const auto& corner = mesh_.corners_[static_cast<std::size_t>(t)];
+            bool isNear = true;
+            for (std::size_t i = 0; i < 3 && isNear; ++i) {
+                const Vec3& a = mesh_.points_[corner[i]];
+                const Vec3& b = mesh_.points_[corner[(i + 1) % 3]];
+                isNear = fits(a) && fits(Times(Add(a, b), 0.5));
+            }
+            (isNear ? in : away).push_back(t);
+        }
+        Take(in, *cover);
+        open_[r] = std::move(away);
     }
-    std::vector<Vec3> places;
-    std::size_t off = 0;
-    for (const int t : open[r]) {
-      for (const auto p : corners_[static_cast<std::size_t>(t)]) {
-        places.push_back(points_[p]);
-        off +=
-            std::abs(surface.shape.Distance(points_[p])) > 2.0 * limit ? 1 : 0;
-      }
-    }
-    constexpr double kMostOff = 0.05;
-    const auto cover = CoverOf(surface, places);
-    if (!cover || places.empty() ||
-        static_cast<double>(off) >
-            kMostOff * static_cast<double>(places.size())) {
-      continue;
-    }
-    const auto fits = [&](const Vec3 &p) {
-      return std::abs(surface.shape.Distance(p)) < 3.0 * limit;
-    };
-    std::vector<int> in, away;
-    for (const int t : open[r]) {
-      const auto &corner = corners_[static_cast<std::size_t>(t)];
-      bool isNear = true;
-      for (std::size_t i = 0; i < 3 && isNear; ++i) {
-        const Vec3 &a = points_[corner[i]], &b = points_[corner[(i + 1) % 3]];
-        isNear = fits(a) && fits(Times(Add(a, b), 0.5));
-      }
-      (isNear ? in : away).push_back(t);
-    }
-    take(in, *cover);
-    open[r] = std::move(away);
-  }
-  std::move(open.begin(), open.end(), std::back_inserter(rest));
+}
 
-  // Smooth surfaces for the others. A piece that none follows is divided again
-  // and again.
-  std::vector<std::vector<int>> pieces;
-  for (const auto &part : rest) {
-    if (!part.empty()) {
-      auto divided = FreePieces(part);
-      std::move(divided.begin(), divided.end(), std::back_inserter(pieces));
+void CoverMaking::FindPieces() {
+    // Smooth surfaces for the others. A piece that none follows is divided again
+    // and again.
+    for (const auto& part : rest_) {
+        if (!part.empty()) {
+            auto divided = mesh_.FreePieces(part);
+            std::move(divided.begin(), divided.end(), std::back_inserter(pieces_));
+        }
     }
-  }
-  constexpr std::size_t kTooFew = 6, kFew = 24; // Triangles
-  const auto areaOf = [this](const std::vector<int> &triangles) {
+      // Triangles
+
+    for (const auto& piece : pieces_) {
+        toDo_ += AreaOf(piece);
+    }
+}
+
+double CoverMaking::AreaOf(const std::vector<int>& triangles) {
     double sum = 0.0;
     for (const int t : triangles) {
-      sum += areas_[static_cast<std::size_t>(t)];
+        sum += mesh_.areas_[static_cast<std::size_t>(t)];
     }
     return sum;
-  };
-  double toDo = 0.0, done = 0.0;
-  for (const auto &piece : pieces) {
-    toDo += areaOf(piece);
-  }
-  while (!pieces.empty()) {
+}
+
+std::string CoverMaking::FitPieces() {
     struct Found {
       std::optional<kernel::HeightSurface> surface;
       std::vector<std::vector<int>> halves;
     };
-    std::vector<Found> found(pieces.size());
+    std::vector<Found> found(pieces_.size());
     std::atomic<std::size_t> next{0};
     constexpr std::size_t kMostThreads = 16;
     InParts(kMostThreads, [&](std::size_t, std::size_t) {
-      for (std::size_t i = next++; i < pieces.size(); i = next++) {
-        const auto &piece = pieces[i];
-        if (piece.size() < kTooFew) {
-          continue;
-        }
-        FreeformOptions options;
-        options.within = limit;
-        options.meeting = Meeting::Apart;
-        auto fit = FitFreeform(piece, {}, options);
+        for (std::size_t i = next++; i < pieces_.size(); i = next++) {
+            const auto& piece = pieces_[i];
+            if (piece.size() < kTooFew_) {
+                continue;
+            }
+            FreeformOptions options;
+            options.within = limit_;
+            options.meeting = Meeting::Apart;
+            auto fit = mesh_.FitFreeform(piece, {}, options);
         // Hardly any triangles are often a corner that was cut off. A rough
         // surface is still better than facets.
-        if (fit && (fit.value.keepsLimit ||
-                    (piece.size() < kFew && fit.value.most < 3.0 * limit))) {
-          found[i].surface = std::move(fit.value.surface.surface);
-        } else if (piece.size() >= kFew) {
-          found[i].halves = Halves(piece);
+            if (fit && (fit.value.keepsLimit ||
+                        (piece.size() < kFew_ && fit.value.most < 3.0 * limit_))) {
+                found[i].surface = std::move(fit.value.surface.surface);
+            } else if (piece.size() >= kFew_) {
+                found[i].halves = mesh_.Halves(piece);
+            }
         }
-      }
     });
     std::vector<std::vector<int>> smaller;
-    for (std::size_t i = 0; i < pieces.size(); ++i) {
-      if (found[i].halves.size() > 1) {
-        std::move(found[i].halves.begin(), found[i].halves.end(),
-                  std::back_inserter(smaller));
-        continue;
-      }
-      done += areaOf(pieces[i]);
-      if (found[i].surface) {
-        MeshCover cover;
-        cover.kind = MeshCover::Kind::Heights;
-        cover.heights = std::move(*found[i].surface);
-        take(pieces[i], std::move(cover));
-      }
+    for (std::size_t i = 0; i < pieces_.size(); ++i) {
+        if (found[i].halves.size() > 1) {
+            std::move(found[i].halves.begin(), found[i].halves.end(),
+                      std::back_inserter(smaller));
+            continue;
+        }
+        done_ += AreaOf(pieces_[i]);
+        if (found[i].surface) {
+            MeshCover cover;
+            cover.kind = MeshCover::Kind::Heights;
+            cover.heights = std::move(*found[i].surface);
+            Take(pieces_[i], std::move(cover));
+        }
     }
-    pieces = std::move(smaller);
-    if (progress && !progress(toDo > 0.0 ? done / toDo : 1.0)) {
-      return Out::Failure("Cancelled");
+    pieces_ = std::move(smaller);
+    if (progress_ && !progress_(toDo_ > 0.0 ? done_ / toDo_ : 1.0)) {
+        return "Cancelled";
     }
-  }
-  CoverFlat(out, 2.0 * limit);
-  return Out::Success(std::move(out));
+    return {};
+}
+
+Result<Covering> ScanMesh::CoverAll(const Regions& regions, Covering given,
+                                    double within,
+                                    const Progress& progress) const {
+    return CoverMaking(*this, regions, std::move(given), within, progress).Run();
 }
 
 void ScanMesh::CoverFlat(Covering &out, double most) const {

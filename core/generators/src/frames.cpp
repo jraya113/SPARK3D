@@ -230,131 +230,74 @@ Result<Shape> CutOff(const Shape& shape, const Cut& cut, double size) {
 
 } // namespace
 
-Members MakeFrame(const std::vector<FrameLine>& input, const FrameSpec& spec) {
-    if (input.empty()) {
+namespace {
+
+/// Makes the members of a frame
+class FrameMaking {
+public:
+    FrameMaking(const std::vector<FrameLine>& input, const FrameSpec& spec) : input_(input), spec_(spec) {}
+
+    Members Run();
+
+private:
+    static std::string Number(std::size_t i);
+    std::string JoinLines();
+    std::string CutEnds(const Line& line, std::vector<Cut>& skew, double& tipFrom, double& tipTo, double& from, double& to, std::size_t i);
+
+    const std::vector<FrameLine>& input_;
+    const FrameSpec& spec_;
+    std::vector<Line> lines_;
+    double w_ = 0.0;
+    double h_ = 0.0;
+    Vec2 shift_;
+    bool round_ = false;
+};
+
+Members FrameMaking::Run() {
+    if (input_.empty()) {
         return Members::Failure("Select the lines of the frame");
     }
-    if (spec.size.width <= 0.0 || spec.size.height <= 0.0) {
+    if (spec_.size.width <= 0.0 || spec_.size.height <= 0.0) {
         return Members::Failure("Choose a section for the frame");
     }
-    const auto number = [](std::size_t i) { return "Member " + std::to_string(i + 1); };
-    std::vector<Line> lines;
-    for (std::size_t i = 0; i < input.size(); ++i) {
-        if (Norm(Minus(input[i].to, input[i].from)) < kSame && !input[i].arc) {
-            return Members::Failure(number(i) + " has no length");
+    for (std::size_t i = 0; i < input_.size(); ++i) {
+        if (Norm(Minus(input_[i].to, input_[i].from)) < kSame && !input_[i].arc) {
+            return Members::Failure(Number(i) + " has no length");
         }
-        lines.push_back({input[i]});
+        lines_.push_back({input_[i]});
     }
-    Orient(lines);
+    Orient(lines_);
 
-    const double w = 0.5 * spec.size.width;
-    const double h = 0.5 * spec.size.height;
-    const Vec2 shift{-w * spec.alignU, -h * spec.alignV};
-    for (auto& line : lines) {
-        const bool arc = line.in.arc;
-        line.startDir = arc ? ArcDirection(line.in, line.in.from) : Unit(Minus(line.in.to, line.in.from));
-        line.endDir = arc ? ArcDirection(line.in, line.in.to) : line.startDir;
-        for (int end = 0; end < 2; ++end) {
-            line.frame[end] =
-                SectionFrame(line.End(end), end == 0 ? line.startDir : line.endDir, line.in.up, spec.turnDegrees);
-            for (const Vec2& corner : {Vec2{-w, -h}, Vec2{w, -h}, Vec2{w, h}, Vec2{-w, h}}) {
-                line.corners[end].push_back(InFrame(line.frame[end], {corner.u + shift.u, corner.v + shift.v}));
-            }
-        }
+    w_ = 0.5 * spec_.size.width;
+    h_ = 0.5 * spec_.size.height;
+    shift_ = Vec2{-w_ * spec_.alignU, -h_ * spec_.alignV};
+    if (const std::string problem = JoinLines(); !problem.empty()) {
+        return Members::Failure(problem);
     }
 
-    // Corners, and ends that lie on the side of another member
-    std::vector<std::vector<End>> nodes;
-    for (std::size_t i = 0; i < lines.size(); ++i) {
-        for (int end = 0; end < 2; ++end) {
-            const Vec3 at = lines[i].End(end);
-            const auto node = std::find_if(nodes.begin(), nodes.end(), [&](const std::vector<End>& n) {
-                return Norm(Minus(lines[n.front().line].End(n.front().end), at)) < kSame;
-            });
-            if (node == nodes.end()) {
-                nodes.push_back({{i, end}});
-            } else {
-                node->push_back({i, end});
-            }
-        }
-    }
-    for (const auto& node : nodes) {
-        if (spec.corner == FrameCorner::None) {
-            break;
-        }
-        const Vec3 at = lines[node.front().line].End(node.front().end);
-        const auto through = std::find_if(lines.begin(), lines.end(), [&](const Line& line) {
-            if (line.in.arc) {
-                return false;
-            }
-            const double along = Dot(Minus(at, line.in.from), line.startDir);
-            const double length = Norm(Minus(line.in.to, line.in.from));
-            return along > kSame && along < length - kSame &&
-                   Norm(Minus(at, Add(line.in.from, line.startDir, along))) < kSame;
-        });
-        if (through != lines.end()) {
-            for (const auto& end : node) {
-                StopAt(lines[end.line], end.end, *through, 0, spec.gap);
-            }
-        } else if (node.size() > 1) {
-            if (const auto error = MeetAtCorner(lines, node, spec); !error.empty()) {
-                return Members::Failure(error);
-            }
-        }
-    }
-
-    const auto outline = OutlineOf(spec.family, spec.size);
+    const auto outline = OutlineOf(spec_.family, spec_.size);
     std::vector<kernel::ProfileCurve> curves = outline.outer;
     for (const auto& hollow : outline.inner) {
         curves.insert(curves.end(), hollow.begin(), hollow.end());
     }
     for (auto& curve : curves) {
         for (auto& p : curve.points) {
-            p = {p.u + shift.u, p.v + shift.v};
+            p = {p.u + shift_.u, p.v + shift_.v};
         }
     }
 
-    const bool round = spec.family == ProfileFamily::RoundTube || spec.family == ProfileFamily::RoundBar;
+    round_ = spec_.family == ProfileFamily::RoundTube || spec_.family == ProfileFamily::RoundBar;
     std::vector<FrameMember> members;
-    for (std::size_t i = 0; i < lines.size(); ++i) {
-        const Line& line = lines[i];
-        const double size = 4.0 * (spec.size.width + spec.size.height) + 2.0 * Norm(Minus(line.in.to, line.in.from));
+    for (std::size_t i = 0; i < lines_.size(); ++i) {
+        const Line& line = lines_[i];
+        const double size = 4.0 * (spec_.size.width + spec_.size.height) + 2.0 * Norm(Minus(line.in.to, line.in.from));
         std::vector<Cut> skew;
         double from = 0.0;
         double to = Norm(Minus(line.in.to, line.in.from));
         double tipFrom = 0.0;
         double tipTo = to;
-        if (!line.in.arc) {
-            // The member starts out long enough for its longest side. A square cut is just its length.
-            for (int end = 0; end < 2; ++end) {
-                double tip = end == 0 ? -std::numeric_limits<double>::max() : std::numeric_limits<double>::max();
-                bool isSkew = false;
-                for (const auto& cut : line.cuts[end]) {
-                    const auto [least, most] = Crossings(line, end, cut, round ? spec.size.width : 0.0);
-                    tip = end == 0 ? std::max(tip, least) : std::min(tip, most);
-                    if (most - least > 1.0e-7) {
-                        skew.push_back(cut);
-                        isSkew = true;
-                    }
-                }
-                if (!line.cuts[end].empty()) {
-                    (end == 0 ? tipFrom : tipTo) = tip;
-                    (end == 0 ? from : to) = tip + (isSkew ? (end == 0 ? -1.0 : 1.0) : 0.0);
-                }
-            }
-            if (tipTo - tipFrom < kSame) {
-                return Members::Failure(number(i) + " is too short for its corners");
-            }
-        } else {
-            for (const auto& cuts : line.cuts) {
-                for (const auto& cut : cuts) {
-                    const bool square = std::abs(Dot(cut.keep, &cuts == &line.cuts[0] ? line.startDir : line.endDir)) >
-                                        1.0 - 1.0e-9;
-                    if (!square || spec.gap > 0.0) {
-                        skew.push_back(cut); // A bent member never grows, it is only cut.
-                    }
-                }
-            }
+        if (const std::string problem = CutEnds(line, skew, tipFrom, tipTo, from, to, i); !problem.empty()) {
+            return Members::Failure(problem);
         }
         Plane3 start = line.frame[0];
         start.origin = Add(start.origin, line.startDir, from);
@@ -366,16 +309,16 @@ Members MakeFrame(const std::vector<FrameLine>& input, const FrameSpec& spec) {
             line.in.arc ? kernel::RevolveFaces(face.value, {line.in.center, line.in.axis}, ArcDegrees(line.in))
                         : kernel::ExtrudeFaces(face.value, Add({}, line.startDir, to - from));
         if (!solid && line.in.arc) {
-            return Members::Failure(number(i) + " has a bend that is too tight for its section");
+            return Members::Failure(Number(i) + " has a bend that is too tight for its section");
         }
         for (const auto& cut : skew) {
             solid = solid ? CutOff(solid.value, cut, size) : solid;
         }
         if (!solid) {
-            return Members::Failure(number(i) + ": " + solid.error);
+            return Members::Failure(Number(i) + ": " + solid.error);
         }
         if (KernelAdapter::Validate(solid.value).solidCount != 1) {
-            return Members::Failure(number(i) + " is too short for its corners");
+            return Members::Failure(Number(i) + " is too short for its corners");
         }
         const double length = line.in.arc
                                   ? ArcDegrees(line.in) / kDegrees * Norm(Minus(line.in.from, line.in.center))
@@ -383,6 +326,108 @@ Members MakeFrame(const std::vector<FrameLine>& input, const FrameSpec& spec) {
         members.push_back({solid.value, length});
     }
     return Members::Success(std::move(members));
+}
+
+std::string FrameMaking::Number(std::size_t i) {
+    return "Member " + std::to_string(i + 1);
+}
+
+std::string FrameMaking::JoinLines() {
+    for (auto& line : lines_) {
+        const bool arc = line.in.arc;
+        line.startDir = arc ? ArcDirection(line.in, line.in.from) : Unit(Minus(line.in.to, line.in.from));
+        line.endDir = arc ? ArcDirection(line.in, line.in.to) : line.startDir;
+        for (int end = 0; end < 2; ++end) {
+            line.frame[end] =
+                SectionFrame(line.End(end), end == 0 ? line.startDir : line.endDir, line.in.up, spec_.turnDegrees);
+            for (const Vec2& corner : {Vec2{-w_, -h_}, Vec2{w_, -h_}, Vec2{w_, h_}, Vec2{-w_, h_}}) {
+                line.corners[end].push_back(InFrame(line.frame[end], {corner.u + shift_.u, corner.v + shift_.v}));
+            }
+        }
+    }
+
+    // Corners, and ends that lie on the side of another member
+    std::vector<std::vector<End>> nodes;
+    for (std::size_t i = 0; i < lines_.size(); ++i) {
+        for (int end = 0; end < 2; ++end) {
+            const Vec3 at = lines_[i].End(end);
+            const auto node = std::find_if(nodes.begin(), nodes.end(), [&](const std::vector<End>& n) {
+                return Norm(Minus(lines_[n.front().line].End(n.front().end), at)) < kSame;
+            });
+            if (node == nodes.end()) {
+                nodes.push_back({{i, end}});
+            } else {
+                node->push_back({i, end});
+            }
+        }
+    }
+    for (const auto& node : nodes) {
+        if (spec_.corner == FrameCorner::None) {
+            break;
+        }
+        const Vec3 at = lines_[node.front().line].End(node.front().end);
+        const auto through = std::find_if(lines_.begin(), lines_.end(), [&](const Line& line) {
+            if (line.in.arc) {
+                return false;
+            }
+            const double along = Dot(Minus(at, line.in.from), line.startDir);
+            const double length = Norm(Minus(line.in.to, line.in.from));
+            return along > kSame && along < length - kSame &&
+                   Norm(Minus(at, Add(line.in.from, line.startDir, along))) < kSame;
+        });
+        if (through != lines_.end()) {
+            for (const auto& end : node) {
+                StopAt(lines_[end.line], end.end, *through, 0, spec_.gap);
+            }
+        } else if (node.size() > 1) {
+            if (const auto error = MeetAtCorner(lines_, node, spec_); !error.empty()) {
+                return error;
+            }
+        }
+    }
+    return {};
+}
+
+std::string FrameMaking::CutEnds(const Line& line, std::vector<Cut>& skew, double& tipFrom, double& tipTo, double& from, double& to, std::size_t i) {
+    if (!line.in.arc) {
+        // The member starts out long enough for its longest side. A square cut is just its length.
+        for (int end = 0; end < 2; ++end) {
+            double tip = end == 0 ? -std::numeric_limits<double>::max() : std::numeric_limits<double>::max();
+            bool isSkew = false;
+            for (const auto& cut : line.cuts[end]) {
+                const auto [least, most] = Crossings(line, end, cut, round_ ? spec_.size.width : 0.0);
+                tip = end == 0 ? std::max(tip, least) : std::min(tip, most);
+                if (most - least > 1.0e-7) {
+                    skew.push_back(cut);
+                    isSkew = true;
+                }
+            }
+            if (!line.cuts[end].empty()) {
+                (end == 0 ? tipFrom : tipTo) = tip;
+                (end == 0 ? from : to) = tip + (isSkew ? (end == 0 ? -1.0 : 1.0) : 0.0);
+            }
+        }
+        if (tipTo - tipFrom < kSame) {
+            return Number(i) + " is too short for its corners";
+        }
+    } else {
+        for (const auto& cuts : line.cuts) {
+            for (const auto& cut : cuts) {
+                const bool square = std::abs(Dot(cut.keep, &cuts == &line.cuts[0] ? line.startDir : line.endDir)) >
+                                    1.0 - 1.0e-9;
+                if (!square || spec_.gap > 0.0) {
+                    skew.push_back(cut); // A bent member never grows, it is only cut.
+                }
+            }
+        }
+    }
+    return {};
+}
+
+} // namespace
+
+Members MakeFrame(const std::vector<FrameLine>& input, const FrameSpec& spec) {
+    return FrameMaking(input, spec).Run();
 }
 
 MemberFacts MeasureMember(const Shape& member, const Vec3& direction) {

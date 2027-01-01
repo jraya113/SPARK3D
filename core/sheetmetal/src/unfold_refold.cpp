@@ -86,19 +86,64 @@ kernel::Result<SheetEdit> Assemble(const TopoDS_Shape& before, const std::vector
 
 } // namespace
 
-kernel::Result<SheetEdit> FoldBends(
-    const TopoDS_Solid& sheet, const std::vector<OpenBend>& bends, const std::optional<gp_Pnt>& anchor) {
+namespace {
+
+/// Folds bends of a flat sheet
+class BendFolding {
+public:
+    BendFolding(const TopoDS_Solid& sheet, const std::vector<OpenBend>& bends, const std::optional<gp_Pnt>& anchor)
+        : sheet_(sheet), bends_(bends), anchor_(anchor) {}
+
+    kernel::Result<SheetEdit> Run();
+
+private:
     using Out = kernel::Result<SheetEdit>;
-    const TopoDS_Shape solid = BRepBuilderAPI_Copy(sheet).Shape();
-    const ShapeMap before = SubShapes(sheet, TopAbs_FACE);
 
     struct Strip {
         std::vector<TopoDS_Shape> parts;
         std::vector<FaceTrace> traces;
     };
-    std::vector<Strip> strips;
-    TopoDS_Shape rest = solid;
-    for (const auto& bend : bends) {
+
+    std::string CutStrips();
+    std::string PlaceParts();
+    kernel::Result<SheetEdit> JoinParts();
+
+    const TopoDS_Solid& sheet_;
+    const std::vector<OpenBend>& bends_;
+    const std::optional<gp_Pnt>& anchor_;
+    TopoDS_Shape solid_;
+    ShapeMap before_;
+    std::vector<Strip> strips_;
+    TopoDS_Shape rest_;
+    ShapeMap pieces_;
+    std::size_t count_ = 0;
+    std::vector<std::vector<std::pair<bool, bool>>> touches_;
+    std::vector<std::optional<gp_Trsf>> places_;
+    std::vector<std::optional<gp_Trsf>> bendPlaces_;
+};
+
+kernel::Result<SheetEdit> BendFolding::Run() {
+    solid_ = BRepBuilderAPI_Copy(sheet_).Shape();
+    before_ = SubShapes(sheet_, TopAbs_FACE);
+
+    rest_ = solid_;
+    if (const std::string problem = CutStrips(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    // From the piece that stays, every bend leads on to the next pieces.
+    pieces_ = SubShapes(rest_, TopAbs_SOLID);
+    count_ = static_cast<std::size_t>(pieces_.Extent());
+    touches_ = std::vector<std::vector<std::pair<bool, bool>>>(bends_.size());
+    if (const std::string problem = PlaceParts(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    return JoinParts();
+}
+
+std::string BendFolding::CutStrips() {
+    for (const auto& bend : bends_) {
         const RollSpec& roll = bend.roll;
         const gp_Dir up = roll.frame.Direction();
         const gp_Trsf unplace = [&] {
@@ -106,10 +151,10 @@ kernel::Result<SheetEdit> FoldBends(
             t.SetTransformation(roll.frame);
             return t;
         }();
-        const TopoDS_Shape material = Overlap(solid, bend.zone);
-        rest = CutAway(rest, bend.zone);
-        if (material.IsNull() || rest.IsNull()) {
-            return Out::Failure("The sheet could not be divided at the bend");
+        const TopoDS_Shape material = Overlap(solid_, bend.zone);
+        rest_ = CutAway(rest_, bend.zone);
+        if (material.IsNull() || rest_.IsNull()) {
+            return "The sheet could not be divided at the bend";
         }
         Strip strip;
         double area = 0.0;
@@ -124,11 +169,11 @@ kernel::Result<SheetEdit> FoldBends(
             area += AreaOf(face);
             strip.parts.push_back(RollFace(face, roll));
             if (strip.parts.back().IsNull()) {
-                return Out::Failure("The bend could not be made");
+                return "The bend could not be made";
             }
-            for (int f = 1; f <= before.Extent(); ++f) {
-                const auto normal = NormalAt(TopoDS::Face(before(f)), at->point);
-                if (!normal || !normal->IsEqual(up, kAngleTolerance) || !IsOn(before(f), at->point)) {
+            for (int f = 1; f <= before_.Extent(); ++f) {
+                const auto normal = NormalAt(TopoDS::Face(before_(f)), at->point);
+                if (!normal || !normal->IsEqual(up, kAngleTolerance) || !IsOn(before_(f), at->point)) {
                     continue;
                 }
                 const double turn = at->point.Transformed(unplace).X() / roll.neutralRadius;
@@ -139,96 +184,105 @@ kernel::Result<SheetEdit> FoldBends(
             }
         }
         if (strip.parts.empty()) {
-            return Out::Failure("The fold line does not cross the sheet");
+            return "The fold line does not cross the sheet";
         }
         if (std::abs(VolumeOf(material) - area * roll.thickness) > 1.0e-3 * area * roll.thickness) {
-            return Out::Failure("There is more than a plain sheet at the fold line, such as another flange or a "
-                                "countersink");
+            return "There is more than a plain sheet at the fold line, such as another flange or a "
+                   "countersink";
         }
-        strips.push_back(std::move(strip));
+        strips_.push_back(std::move(strip));
     }
+    return {};
+}
 
-    // From the piece that stays, every bend leads on to the next pieces.
-    const ShapeMap pieces = SubShapes(rest, TopAbs_SOLID);
-    const auto count = static_cast<std::size_t>(pieces.Extent());
-    std::vector<std::vector<std::pair<bool, bool>>> touches(bends.size());
-    for (std::size_t b = 0; b < bends.size(); ++b) {
-        for (std::size_t p = 0; p < count; ++p) {
-            touches[b].push_back(Touches(pieces(static_cast<int>(p) + 1), bends[b]));
-            if (touches[b][p].first && touches[b][p].second) {
-                return Out::Failure("The fold line must divide the sheet into two parts. Cut a rip or a relief first");
+std::string BendFolding::PlaceParts() {
+    for (std::size_t b = 0; b < bends_.size(); ++b) {
+        for (std::size_t p = 0; p < count_; ++p) {
+            touches_[b].push_back(Touches(pieces_(static_cast<int>(p) + 1), bends_[b]));
+            if (touches_[b][p].first && touches_[b][p].second) {
+                return "The fold line must divide the sheet into two parts. Cut a rip or a relief first";
             }
         }
         const auto any = [&](bool atEnd) {
-            return std::any_of(touches[b].begin(), touches[b].end(),
+            return std::any_of(touches_[b].begin(), touches_[b].end(),
                                [&](const auto& t) { return atEnd ? t.second : t.first; });
         };
         if (!any(false) || !any(true)) {
-            return Out::Failure("The fold line must cross the sheet, with room for the bend on both sides");
+            return "The fold line must cross the sheet, with room for the bend on both sides";
         }
     }
-    std::vector<std::optional<gp_Trsf>> places(count);
-    std::vector<std::optional<gp_Trsf>> bendPlaces(bends.size());
+    places_ = std::vector<std::optional<gp_Trsf>>(count_);
+    bendPlaces_ = std::vector<std::optional<gp_Trsf>>(bends_.size());
     std::deque<std::size_t> open;
     const auto put = [&](std::size_t piece, const gp_Trsf& place) {
-        if (!places[piece]) {
-            places[piece] = place;
+        if (!places_[piece]) {
+            places_[piece] = place;
             open.push_back(piece);
         }
     };
-    for (std::size_t p = 0; p < count; ++p) {
-        if (anchor ? IsOn(pieces(static_cast<int>(p) + 1), *anchor) : touches[0][p].first) {
+    for (std::size_t p = 0; p < count_; ++p) {
+        if (anchor_ ? IsOn(pieces_(static_cast<int>(p) + 1), *anchor_) : touches_[0][p].first) {
             put(p, gp_Trsf());
             break;
         }
     }
-    if (open.empty() && anchor) {
-        return Out::Failure("The face that stays in place is gone");
+    if (open.empty() && anchor_) {
+        return "The face that stays in place is gone";
     }
     while (!open.empty()) {
         const std::size_t piece = open.front();
         open.pop_front();
-        for (std::size_t b = 0; b < bends.size(); ++b) {
-            const auto [atStart, atEnd] = touches[b][piece];
-            if (bendPlaces[b] || (!atStart && !atEnd)) {
+        for (std::size_t b = 0; b < bends_.size(); ++b) {
+            const auto [atStart, atEnd] = touches_[b][piece];
+            if (bendPlaces_[b] || (!atStart && !atEnd)) {
                 continue;
             }
-            const gp_Trsf behind = MoveBehind(bends[b].roll);
-            bendPlaces[b] = atStart ? *places[piece] : *places[piece] * behind.Inverted();
-            for (std::size_t p = 0; p < count; ++p) {
-                if (touches[b][p].first) {
-                    put(p, *bendPlaces[b]);
-                } else if (touches[b][p].second) {
-                    put(p, *bendPlaces[b] * behind);
+            const gp_Trsf behind = MoveBehind(bends_[b].roll);
+            bendPlaces_[b] = atStart ? *places_[piece] : *places_[piece] * behind.Inverted();
+            for (std::size_t p = 0; p < count_; ++p) {
+                if (touches_[b][p].first) {
+                    put(p, *bendPlaces_[b]);
+                } else if (touches_[b][p].second) {
+                    put(p, *bendPlaces_[b] * behind);
                 }
             }
         }
     }
+    return {};
+}
 
+kernel::Result<SheetEdit> BendFolding::JoinParts() {
     std::vector<TopoDS_Shape> parts;
     std::vector<gp_Trsf> moves;
     std::vector<FaceTrace> traces;
-    for (std::size_t p = 0; p < count; ++p) {
-        if (!places[p]) {
-            if (!anchor) { // A part beside the line of a single fold stays where it is.
-                places[p] = gp_Trsf();
+    for (std::size_t p = 0; p < count_; ++p) {
+        if (!places_[p]) {
+            if (!anchor_) { // A part beside the line of a single fold stays where it is.
+                places_[p] = gp_Trsf();
             } else {
                 return Out::Failure("A part of the sheet is not joined to the rest by a bend");
             }
         }
-        parts.push_back(Moved(pieces(static_cast<int>(p) + 1), *places[p]));
-        moves.push_back(*places[p]);
+        parts.push_back(Moved(pieces_(static_cast<int>(p) + 1), *places_[p]));
+        moves.push_back(*places_[p]);
     }
-    for (std::size_t b = 0; b < bends.size(); ++b) {
-        for (const auto& part : strips[b].parts) {
-            parts.push_back(Moved(part, *bendPlaces[b]));
+    for (std::size_t b = 0; b < bends_.size(); ++b) {
+        for (const auto& part : strips_[b].parts) {
+            parts.push_back(Moved(part, *bendPlaces_[b]));
         }
-        for (FaceTrace trace : strips[b].traces) {
-            trace.after = {trace.after.point.Transformed(*bendPlaces[b]), trace.after.normal.Transformed(*bendPlaces[b])};
+        for (FaceTrace trace : strips_[b].traces) {
+            trace.after = {trace.after.point.Transformed(*bendPlaces_[b]), trace.after.normal.Transformed(*bendPlaces_[b])};
             traces.push_back(trace);
         }
     }
-    return Assemble(sheet, parts, moves, anchor ? traces : std::vector<FaceTrace>{}); // A fold makes a new face
+    return Assemble(sheet_, parts, moves, anchor_ ? traces : std::vector<FaceTrace>{}); // A fold makes a new face
+}
+
+} // namespace
+
+kernel::Result<SheetEdit> FoldBends(
+    const TopoDS_Solid& sheet, const std::vector<OpenBend>& bends, const std::optional<gp_Pnt>& anchor) {
+    return BendFolding(sheet, bends, anchor).Run();
 }
 
 namespace {

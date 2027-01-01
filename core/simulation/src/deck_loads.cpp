@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +24,47 @@ Vec3 DirectionOf(const Load& load, const FaceFrame& frame) {
 }
 
 } // namespace
+
+std::optional<std::string> DeckWriter::AddHeatSpot(const Load& load, const std::vector<int>& faces) {
+    double area = 0.0;
+    const double radius = 0.5 * load.diameter;
+    ForEachPointNear(mesh_, faces, load.at, radius, [&](const SurfacePoint& p) { area += p.area; });
+    if (!(area > 0.0)) {
+        return "\"" + load.name + "\" is not on its face. Edit it and change its place";
+    }
+    ForEachPointNear(mesh_, faces, load.at, radius, [&](const SurfacePoint& p) {
+        for (std::size_t i = 0; i < 6; ++i) {
+            nodeHeat_[static_cast<std::size_t>((*p.triangle)[i])] +=
+                p.shape[i] * p.area * load.magnitude * kMilliwatt / area;
+        }
+    });
+    deck_.totalHeat += load.magnitude;
+    return std::nullopt;
+}
+
+std::optional<std::string> DeckWriter::AddHeatSource(const Load& load) {
+    const auto part = std::find_if(parts_.begin(), parts_.end(), [&](const MeshPart& p) { return p.bodyId == load.bodyId; });
+    if (!load.bodyId.empty() && part == parts_.end()) {
+        return "The part of \"" + load.name + "\" is not in the study. Edit it and choose another one";
+    }
+    const auto inside = [&](const VolumePoint& p) {
+        const auto e = static_cast<std::size_t>(p.element - mesh_.elements.data());
+        return load.bodyId.empty() || (e >= part->elements.begin && e < part->elements.end);
+    };
+    double volume = 0.0;
+    ForEachPoint(mesh_, [&](const VolumePoint& p) { volume += inside(p) ? p.volume : 0.0; });
+    ForEachPoint(mesh_, [&](const VolumePoint& p) {
+        if (!inside(p)) {
+            return;
+        }
+        for (std::size_t i = 0; i < 10; ++i) {
+            nodeHeat_[static_cast<std::size_t>((*p.element)[i])] +=
+                p.shape[i] * p.volume * load.magnitude * kMilliwatt / volume;
+        }
+    });
+    deck_.totalHeat += load.magnitude;
+    return std::nullopt;
+}
 
 std::string DeckWriter::AddLoads() {
     for (const auto& load : study_.loads) {
@@ -116,19 +158,9 @@ std::string DeckWriter::AddLoads() {
             deck_.totalHeat += load.magnitude;
             break;
         case LoadKind::HeatSpot: {
-            double area = 0.0;
-            const double radius = 0.5 * load.diameter;
-            ForEachPointNear(mesh_, faces, load.at, radius, [&](const SurfacePoint& p) { area += p.area; });
-            if (!(area > 0.0)) {
-                return "\"" + load.name + "\" is not on its face. Edit it and change its place";
+            if (auto early = AddHeatSpot(load, faces)) {
+                return std::move(*early);
             }
-            ForEachPointNear(mesh_, faces, load.at, radius, [&](const SurfacePoint& p) {
-                for (std::size_t i = 0; i < 6; ++i) {
-                    nodeHeat_[static_cast<std::size_t>((*p.triangle)[i])] +=
-                        p.shape[i] * p.area * load.magnitude * kMilliwatt / area;
-                }
-            });
-            deck_.totalHeat += load.magnitude;
             break;
         }
         case LoadKind::Convection: AddConvection(load, faces); break;
@@ -144,26 +176,9 @@ std::string DeckWriter::AddLoads() {
         case LoadKind::Fan:
         case LoadKind::FlowPressure: break; // Only for flow studies, which have no deck
         case LoadKind::HeatSource: {
-            const auto part = std::find_if(parts_.begin(), parts_.end(), [&](const MeshPart& p) { return p.bodyId == load.bodyId; });
-            if (!load.bodyId.empty() && part == parts_.end()) {
-                return "The part of \"" + load.name + "\" is not in the study. Edit it and choose another one";
+            if (auto early = AddHeatSource(load)) {
+                return std::move(*early);
             }
-            const auto inside = [&](const VolumePoint& p) {
-                const auto e = static_cast<std::size_t>(p.element - mesh_.elements.data());
-                return load.bodyId.empty() || (e >= part->elements.begin && e < part->elements.end);
-            };
-            double volume = 0.0;
-            ForEachPoint(mesh_, [&](const VolumePoint& p) { volume += inside(p) ? p.volume : 0.0; });
-            ForEachPoint(mesh_, [&](const VolumePoint& p) {
-                if (!inside(p)) {
-                    return;
-                }
-                for (std::size_t i = 0; i < 10; ++i) {
-                    nodeHeat_[static_cast<std::size_t>((*p.element)[i])] +=
-                        p.shape[i] * p.volume * load.magnitude * kMilliwatt / volume;
-                }
-            });
-            deck_.totalHeat += load.magnitude;
             break;
         }
         }

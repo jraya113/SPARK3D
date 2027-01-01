@@ -121,151 +121,219 @@ std::vector<const IfcElement*> BackToFront(const IfcDocument& doc, int axis, boo
 
 } // namespace
 
-Result<std::string> Drawing2DGenerator::GenerateSectionSvg(
-    const IfcDocument& doc,
-    char cutAxis,
-    double cutPositionMeters,
-    const Drawing2DOptions& opt) {
-    const char axis = (cutAxis == 'x' || cutAxis == 'X') ? 'X' : 'Y';
-    double minH = 0.0, maxH = 12.0, minZ = -0.5, maxZ = 8.0;
+namespace {
+
+/// Draws a section through a building as SVG
+class SectionDrawing {
+public:
+    SectionDrawing(const IfcDocument& doc, char cutAxis, double cutPositionMeters, const Drawing2DOptions& opt)
+        : doc_(doc), cutAxis_(cutAxis), cutPositionMeters_(cutPositionMeters), opt_(opt) {}
+
+    Result<std::string> Run();
+
+private:
+    void FindScale();
+    double MapH(double h);
+    double MapZ(double z);
+    void DrawLevels();
+    void DrawDimensions();
+    void DrawElements();
+
+    const IfcDocument& doc_;
+    char cutAxis_;
+    double cutPositionMeters_;
+    const Drawing2DOptions& opt_;
+    char axis_ = 0;
+    double minH_ = 0.0;
+    double maxH_ = 12.0;
+    double minZ_ = -0.5;
+    double maxZ_ = 8.0;
+    double spanH_ = 0.0;
+    double spanZ_ = 0.0;
+    double scale_ = 0.0;
+    double offsetX_ = 0.0;
+    double offsetY_ = 0.0;
+    std::set<std::string> clashIds_;
+    std::ostringstream out_;
+};
+
+Result<std::string> SectionDrawing::Run() {
+    FindScale();
+
+    clashIds_ = ClashElementIds(doc_);
+    out_ << std::fixed << std::setprecision(1);
+    std::ostringstream secTitle;
+    secTitle << std::fixed << std::setprecision(1) << "SECTION " << axis_ << " = " << cutPositionMeters_ << " m";
+    WriteSvgHeader(out_, opt_, secTitle.str());
+    if (opt_.showMaterialHatching) {
+        WriteSectionHatchDefs(out_);
+    }
+
+    DrawLevels();
+
+    DrawDimensions();
+
+    DrawElements();
+
+    WriteTitleBlock(out_, opt_, doc_.ProjectName(), std::string("Section ") + axis_, scale_);
+    out_ << "</svg>\n";
+    return Result<std::string>::Success(out_.str());
+}
+
+void SectionDrawing::FindScale() {
+    axis_ = (cutAxis_ == 'x' || cutAxis_ == 'X') ? 'X' : 'Y';
+
     bool any = false;
-    for (const auto& el : doc.Elements()) {
-        const double h0 = (axis == 'Y') ? el.bounds.min.x : el.bounds.min.y;
-        const double h1 = (axis == 'Y') ? el.bounds.max.x : el.bounds.max.y;
+    for (const auto& el : doc_.Elements()) {
+        const double h0 = (axis_ == 'Y') ? el.bounds.min.x : el.bounds.min.y;
+        const double h1 = (axis_ == 'Y') ? el.bounds.max.x : el.bounds.max.y;
         if (!any) {
-            minH = h0; maxH = h1; minZ = el.bounds.min.z; maxZ = el.bounds.max.z;
+            minH_ = h0;
+            maxH_ = h1;
+            minZ_ = el.bounds.min.z;
+            maxZ_ = el.bounds.max.z;
             any = true;
         } else {
-            minH = std::min(minH, h0); maxH = std::max(maxH, h1);
-            minZ = std::min(minZ, el.bounds.min.z); maxZ = std::max(maxZ, el.bounds.max.z);
+            minH_ = std::min(minH_, h0);
+            maxH_ = std::max(maxH_, h1);
+            minZ_ = std::min(minZ_, el.bounds.min.z);
+            maxZ_ = std::max(maxZ_, el.bounds.max.z);
         }
     }
 
     const double leftPad = 150.0;
-    const double spanH = std::max(1.0, maxH - minH);
-    const double spanZ = std::max(1.0, maxZ - minZ);
-    const double availW = static_cast<double>(opt.canvasWidthPx) - opt.marginPx - leftPad - 40.0;
-    const double availH = static_cast<double>(opt.canvasHeightPx) - opt.marginPx * 2.0 - 80.0;
-    const double scale = std::min(availW / spanH, availH / spanZ);
-    const double offsetX = leftPad + (availW - spanH * scale) * 0.5;
-    const double offsetY = opt.marginPx + (availH - spanZ * scale) * 0.5;
+    spanH_ = std::max(1.0, maxH_ - minH_);
+    spanZ_ = std::max(1.0, maxZ_ - minZ_);
+    const double availW = static_cast<double>(opt_.canvasWidthPx) - opt_.marginPx - leftPad - 40.0;
+    const double availH = static_cast<double>(opt_.canvasHeightPx) - opt_.marginPx * 2.0 - 80.0;
+    scale_ = std::min(availW / spanH_, availH / spanZ_);
+    offsetX_ = leftPad + (availW - spanH_ * scale_) * 0.5;
+    offsetY_ = opt_.marginPx + (availH - spanZ_ * scale_) * 0.5;
+}
 
-    auto mapH = [&](double h) { return offsetX + (h - minH) * scale; };
-    auto mapZ = [&](double z) { return offsetY + (maxZ - z) * scale; };
+double SectionDrawing::MapH(double h) {
+    return offsetX_ + (h - minH_) * scale_;
+}
 
-    const auto clashIds = ClashElementIds(doc);
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(1);
-    std::ostringstream secTitle;
-    secTitle << std::fixed << std::setprecision(1) << "SECTION " << axis << " = " << cutPositionMeters << " m";
-    WriteSvgHeader(out, opt, secTitle.str());
-    if (opt.showMaterialHatching) {
-        WriteSectionHatchDefs(out);
-    }
+double SectionDrawing::MapZ(double z) {
+    return offsetY_ + (maxZ_ - z) * scale_;
+}
 
+void SectionDrawing::DrawLevels() {
     // Level datum lines & exterior vertical dimension string
-    for (const auto& lvl : doc.Levels()) {
-        const double y = mapZ(lvl.elevationMeters);
-        out << "<line x1=\"40\" y1=\"" << y << "\" x2=\"" << (opt.canvasWidthPx - 40) << "\" y2=\"" << y
-            << "\" stroke=\"#64748b\" stroke-width=\"1\" stroke-dasharray=\"10,4\"/>\n";
-        out << "<text x=\"44\" y=\"" << (y - 6.0)
-            << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#334155\">"
-            << EscapeXml(lvl.name) << " (" << EscapeXml(FormatLength(lvl.elevationMeters, opt.units, 1)) << ")</text>\n";
+    for (const auto& lvl : doc_.Levels()) {
+        const double y = MapZ(lvl.elevationMeters);
+        out_ << "<line x1=\"40\" y1=\"" << y << "\" x2=\"" << (opt_.canvasWidthPx - 40) << "\" y2=\"" << y
+             << "\" stroke=\"#64748b\" stroke-width=\"1\" stroke-dasharray=\"10,4\"/>\n";
+        out_ << "<text x=\"44\" y=\"" << (y - 6.0)
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#334155\">"
+             << EscapeXml(lvl.name) << " (" << EscapeXml(Drawing2DGenerator::FormatLength(lvl.elevationMeters, opt_.units, 1)) << ")</text>\n";
     }
 
     // Structural grid bubbles along top of section
-    if (opt.showGridLines) {
-        for (const auto& g : doc.GridLines()) {
-            const bool isVertToAxis = (axis == 'Y')
-                ? (std::abs(g.start.x - g.end.x) < 0.05)
-                : (std::abs(g.start.y - g.end.y) < 0.05);
+    if (opt_.showGridLines) {
+        for (const auto& g : doc_.GridLines()) {
+            const bool isVertToAxis = (axis_ == 'Y')
+                                          ? (std::abs(g.start.x - g.end.x) < 0.05)
+                                          : (std::abs(g.start.y - g.end.y) < 0.05);
             if (!isVertToAxis) continue;
-            const double gx = mapH((axis == 'Y') ? g.start.x : g.start.y);
-            const double gyTop = opt.marginPx - 28.0;
-            out << "<line x1=\"" << gx << "\" y1=\"" << (gyTop + 14.0) << "\" x2=\"" << gx
-                << "\" y2=\"" << (opt.canvasHeightPx - opt.marginPx - 36.0)
-                << "\" stroke=\"#94a3b8\" stroke-width=\"0.9\" stroke-dasharray=\"6,4\"/>\n";
-            out << "<circle cx=\"" << gx << "\" cy=\"" << gyTop
-                << "\" r=\"13\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.4\"/>\n";
-            out << "<text x=\"" << gx << "\" y=\"" << (gyTop + 4.0)
-                << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" font-weight=\"bold\" fill=\"#0f172a\">"
-                << EscapeXml(g.label) << "</text>\n";
+            const double gx = MapH((axis_ == 'Y') ? g.start.x : g.start.y);
+            const double gyTop = opt_.marginPx - 28.0;
+            out_ << "<line x1=\"" << gx << "\" y1=\"" << (gyTop + 14.0) << "\" x2=\"" << gx
+                 << "\" y2=\"" << (opt_.canvasHeightPx - opt_.marginPx - 36.0)
+                 << "\" stroke=\"#94a3b8\" stroke-width=\"0.9\" stroke-dasharray=\"6,4\"/>\n";
+            out_ << "<circle cx=\"" << gx << "\" cy=\"" << gyTop
+                 << "\" r=\"13\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.4\"/>\n";
+            out_ << "<text x=\"" << gx << "\" y=\"" << (gyTop + 4.0)
+                 << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" font-weight=\"bold\" fill=\"#0f172a\">"
+                 << EscapeXml(g.label) << "</text>\n";
         }
     }
+}
 
+void SectionDrawing::DrawDimensions() {
     // Bay chain + overall horizontal & vertical dimension strings
-    if (opt.showDimensions) {
-        const double dimY = opt.canvasHeightPx - opt.marginPx - 18.0;
-        const double hx0 = mapH(minH);
-        const double hx1 = mapH(maxH);
-        if (opt.showChainDimensions) {
+    if (opt_.showDimensions) {
+        const double dimY = opt_.canvasHeightPx - opt_.marginPx - 18.0;
+        const double hx0 = MapH(minH_);
+        const double hx1 = MapH(maxH_);
+        if (opt_.showChainDimensions) {
             std::vector<double> gridStations;
-            for (const auto& g : doc.GridLines()) {
-                const bool isVertToAxis = (axis == 'Y')
-                    ? (std::abs(g.start.x - g.end.x) < 0.05)
-                    : (std::abs(g.start.y - g.end.y) < 0.05);
+            for (const auto& g : doc_.GridLines()) {
+                const bool isVertToAxis = (axis_ == 'Y')
+                                              ? (std::abs(g.start.x - g.end.x) < 0.05)
+                                              : (std::abs(g.start.y - g.end.y) < 0.05);
                 if (isVertToAxis) {
-                    gridStations.push_back((axis == 'Y') ? g.start.x : g.start.y);
+                    gridStations.push_back((axis_ == 'Y') ? g.start.x : g.start.y);
                 }
             }
             const auto uq = DedupeSorted(std::move(gridStations));
             if (uq.size() >= 2) {
                 const double cy = dimY - 22.0;
                 for (std::size_t i = 0; i + 1 < uq.size(); ++i) {
-                    const double px0 = mapH(uq[i]);
-                    const double px1 = mapH(uq[i + 1]);
-                    out << "<line x1=\"" << px0 << "\" y1=\"" << cy << "\" x2=\"" << px1 << "\" y2=\"" << cy
-                        << "\" stroke=\"#334155\" stroke-width=\"0.9\"/>\n";
-                    out << "<text x=\"" << ((px0 + px1) * 0.5) << "\" y=\"" << (cy - 3.5)
-                        << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#334155\">"
-                        << EscapeXml(FormatLength(uq[i + 1] - uq[i], opt.units, 1)) << "</text>\n";
+                    const double px0 = MapH(uq[i]);
+                    const double px1 = MapH(uq[i + 1]);
+                    out_ << "<line x1=\"" << px0 << "\" y1=\"" << cy << "\" x2=\"" << px1 << "\" y2=\"" << cy
+                         << "\" stroke=\"#334155\" stroke-width=\"0.9\"/>\n";
+                    out_ << "<text x=\"" << ((px0 + px1) * 0.5) << "\" y=\"" << (cy - 3.5)
+                         << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#334155\">"
+                         << EscapeXml(Drawing2DGenerator::FormatLength(uq[i + 1] - uq[i], opt_.units, 1)) << "</text>\n";
                 }
             }
         }
-        out << "<line x1=\"" << hx0 << "\" y1=\"" << dimY << "\" x2=\"" << hx1 << "\" y2=\"" << dimY
-            << "\" stroke=\"#0f172a\" stroke-width=\"1.0\"/>\n";
-        out << "<text x=\"" << ((hx0 + hx1) * 0.5) << "\" y=\"" << (dimY - 4.0)
-            << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#0f172a\">"
-            << EscapeXml(FormatLength(spanH, opt.units, 1)) << "</text>\n";
-        const double dimX = opt.canvasWidthPx - 58.0;
-        const double zy0 = mapZ(minZ);
-        const double zy1 = mapZ(maxZ);
-        out << "<line x1=\"" << dimX << "\" y1=\"" << zy0 << "\" x2=\"" << dimX << "\" y2=\"" << zy1
-            << "\" stroke=\"#0f172a\" stroke-width=\"1.0\"/>\n";
-        out << "<text x=\"" << (dimX - 6.0) << "\" y=\"" << ((zy0 + zy1) * 0.5)
-            << "\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
-            << EscapeXml(FormatLength(spanZ, opt.units, 1)) << "</text>\n";
+        out_ << "<line x1=\"" << hx0 << "\" y1=\"" << dimY << "\" x2=\"" << hx1 << "\" y2=\"" << dimY
+             << "\" stroke=\"#0f172a\" stroke-width=\"1.0\"/>\n";
+        out_ << "<text x=\"" << ((hx0 + hx1) * 0.5) << "\" y=\"" << (dimY - 4.0)
+             << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#0f172a\">"
+             << EscapeXml(Drawing2DGenerator::FormatLength(spanH_, opt_.units, 1)) << "</text>\n";
+        const double dimX = opt_.canvasWidthPx - 58.0;
+        const double zy0 = MapZ(minZ_);
+        const double zy1 = MapZ(maxZ_);
+        out_ << "<line x1=\"" << dimX << "\" y1=\"" << zy0 << "\" x2=\"" << dimX << "\" y2=\"" << zy1
+             << "\" stroke=\"#0f172a\" stroke-width=\"1.0\"/>\n";
+        out_ << "<text x=\"" << (dimX - 6.0) << "\" y=\"" << ((zy0 + zy1) * 0.5)
+             << "\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXml(Drawing2DGenerator::FormatLength(spanZ_, opt_.units, 1)) << "</text>\n";
     }
+}
 
+void SectionDrawing::DrawElements() {
     // What lies behind the cut, from the back to the front, then what is cut
-    const int across = axis == 'Y' ? 1 : 0;
-    const auto onSheet = [&](const Point2& p) { return Point2{mapH(p.x), mapZ(p.y)}; };
-    for (const auto* el : BackToFront(doc, across, axis == 'X')) {
-        const double low = axis == 'Y' ? el->bounds.min.y : el->bounds.min.x;
-        const double high = axis == 'Y' ? el->bounds.max.y : el->bounds.max.x;
-        if (axis == 'Y' ? low >= cutPositionMeters : high <= cutPositionMeters) {
-            WritePart(out, *el, SeenFrom(ShapeOf(*el), across, axis == 'X'), onSheet, {"#f1f5f9", "1.0", "#94a3b8", "0.7"});
+    const int across = axis_ == 'Y' ? 1 : 0;
+    const auto onSheet = [&](const Point2& p) { return Point2{MapH(p.x), MapZ(p.y)}; };
+    for (const auto* el : BackToFront(doc_, across, axis_ == 'X')) {
+        const double low = axis_ == 'Y' ? el->bounds.min.y : el->bounds.min.x;
+        const double high = axis_ == 'Y' ? el->bounds.max.y : el->bounds.max.x;
+        if (axis_ == 'Y' ? low >= cutPositionMeters_ : high <= cutPositionMeters_) {
+            WritePart(out_, *el, SeenFrom(ShapeOf(*el), across, axis_ == 'X'), onSheet, {"#f1f5f9", "1.0", "#94a3b8", "0.7"});
         }
     }
     for (const bool hosted : {false, true}) {
-        for (const auto& el : doc.Elements()) {
+        for (const auto& el : doc_.Elements()) {
             const auto loops = el.type == IfcElementType::Space || el.hostGlobalId.empty() == hosted
                                    ? std::vector<Loop>{}
-                                   : SectionOf(ShapeOf(el), across, cutPositionMeters);
+                                   : SectionOf(ShapeOf(el), across, cutPositionMeters_);
             if (loops.empty()) {
                 continue;
             }
-            const bool isClash = opt.showClashes && clashIds.contains(el.globalId);
-            const std::string fill = isClash ? "#fca5a5"
-                : el.discipline == IfcDiscipline::MEP ? "#7dd3fc"
-                : opt.showMaterialHatching ? std::string("url(#") + MaterialHatchPatternId(el.materialName) + ")" : "#475569";
-            WritePart(out, el, loops, onSheet, {fill, "1.0", isClash ? "#b91c1c" : "#0f172a", "1.4"});
+            const bool isClash = opt_.showClashes && clashIds_.contains(el.globalId);
+            const std::string fill = isClash                               ? "#fca5a5"
+                                     : el.discipline == IfcDiscipline::MEP ? "#7dd3fc"
+                                     : opt_.showMaterialHatching           ? std::string("url(#") + MaterialHatchPatternId(el.materialName) + ")"
+                                                                           : "#475569";
+            WritePart(out_, el, loops, onSheet, {fill, "1.0", isClash ? "#b91c1c" : "#0f172a", "1.4"});
         }
     }
+}
 
-    WriteTitleBlock(out, opt, doc.ProjectName(), std::string("Section ") + axis, scale);
-    out << "</svg>\n";
-    return Result<std::string>::Success(out.str());
+} // namespace
+
+Result<std::string> Drawing2DGenerator::GenerateSectionSvg(
+    const IfcDocument& doc,
+    char cutAxis,
+    double cutPositionMeters,
+    const Drawing2DOptions& opt) {
+    return SectionDrawing(doc, cutAxis, cutPositionMeters, opt).Run();
 }
 
 Result<std::string> Drawing2DGenerator::GenerateElevationSvg(

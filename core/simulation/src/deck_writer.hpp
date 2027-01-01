@@ -29,6 +29,10 @@ public:
     kernel::Result<Deck> Build();
 
 private:
+    /// Heat at one place of a face
+    std::optional<std::string> AddHeatSpot(const Load& load, const std::vector<int>& faces);
+    /// Heat that arises in a body
+    std::optional<std::string> AddHeatSource(const Load& load);
     /// The share of a tetrahedron that is plastic.
     [[nodiscard]] double PlasticIn(std::size_t element) const {
         return print_ ? fill_[element] + (1.0 - fill_[element]) * print_->solid[element] : 1.0;

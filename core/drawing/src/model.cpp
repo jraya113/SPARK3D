@@ -537,40 +537,117 @@ bool Model::Empty() const {
            std::all_of(impl_->sources.begin(), impl_->sources.end(), [](const auto& each) { return !each.second.model || each.second.model->Empty(); });
 }
 
-std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const View& view) const {
-    if (view.kind == ViewKind::Draft) {
-        return std::make_shared<const ViewGeometry>(DraftGeometry(sheet, view));
+/// Finds or asks for the lines of one view
+class ViewRequest {
+public:
+    ViewRequest(const Model& model, const Sheet& sheet, const View& view) : model_(model), sheet_(sheet), view_(view) {}
+
+    std::shared_ptr<const ViewGeometry> Run();
+
+private:
+    std::optional<std::shared_ptr<const ViewGeometry>> FlatPattern();
+    std::optional<std::shared_ptr<const ViewGeometry>> FindWhole();
+    std::optional<std::shared_ptr<const ViewGeometry>> MakePartKey();
+    void MakeKey();
+
+    const Model& model_;
+    const Sheet& sheet_;
+    const View& view_;
+    Choice chosen_;
+    std::string key_;
+    std::string overlayError_;
+    Cuts cuts_;
+    const View* parent_ = nullptr;
+    std::shared_ptr<const ViewGeometry> whole_;
+    Region region_;
+};
+
+std::shared_ptr<const ViewGeometry> ViewRequest::Run() {
+    if (view_.kind == ViewKind::Draft) {
+        return std::make_shared<const ViewGeometry>(DraftGeometry(sheet_, view_));
     }
-    if (!impl_->sources.empty()) {
-        const auto it = impl_->sources.find(SourceOf(sheet, view));
-        if (it != impl_->sources.end() && it->second.model) {
-            return it->second.model->Geometry(sheet, view);
+    if (!model_.impl_->sources.empty()) {
+        const auto it = model_.impl_->sources.find(SourceOf(sheet_, view_));
+        if (it != model_.impl_->sources.end() && it->second.model) {
+            return it->second.model->Geometry(sheet_, view_);
         }
         ViewGeometry lost;
-        lost.error = it == impl_->sources.end() || it->second.error.empty() ? "The file that this view shows is gone" : it->second.error;
+        lost.error = it == model_.impl_->sources.end() || it->second.error.empty() ? "The file that this view shows is gone" : it->second.error;
         return std::make_shared<const ViewGeometry>(std::move(lost));
     }
-    if (view.kind == ViewKind::Base && view.building && !view.crop) {
-        return impl_->BuildingGeometry(*view.building, view.scale);
+    if (view_.kind == ViewKind::Base && view_.building && !view_.crop) {
+        return model_.impl_->BuildingGeometry(*view_.building, view_.scale);
     }
-    const auto& bodies = BodiesOf(sheet, view);
-    const Choice chosen(bodies.begin(), bodies.end());
-    std::string key;
-    std::string overlayError;
-    Cuts cuts;
-    const View* parent = FindView(sheet, view.parent);
-    if ((view.kind == ViewKind::Detail || view.kind == ViewKind::Section) && !parent) {
+    const auto& bodies = BodiesOf(sheet_, view_);
+    chosen_ = Choice(bodies.begin(), bodies.end());
+    parent_ = FindView(sheet_, view_.parent);
+    if ((view_.kind == ViewKind::Detail || view_.kind == ViewKind::Section) && !parent_) {
         ViewGeometry lost;
         lost.error = "The view that this one was made from is gone";
         return std::make_shared<const ViewGeometry>(std::move(lost));
     }
-    if (view.kind == ViewKind::Base && !view.flat.empty() && !view.crop) {
-        const std::lock_guard lock(impl_->mutex);
-        auto& flat = impl_->known["flat " + view.flat];
-        if (!flat) {
-            const auto it = std::find_if(impl_->flats.begin(), impl_->flats.end(), [&](const FlatSheet& sheetOf) { return sheetOf.body == view.flat; });
+    if (auto early = FlatPattern()) {
+        return std::move(*early);
+    }
+    if (auto early = FindWhole()) {
+        return std::move(*early);
+    }
+    if (whole_) {
+        if (auto early = MakePartKey()) {
+            return std::move(*early);
+        }
+    } else {
+        MakeKey();
+    }
+    std::unique_lock lock(model_.impl_->mutex);
+    if (const auto it = model_.impl_->known.find(key_); it != model_.impl_->known.end()) {
+        return it->second;
+    }
+    if (whole_) {
+        auto part = std::make_shared<const ViewGeometry>(Clip(*whole_, region_));
+        model_.impl_->faces[part.get()] = model_.impl_->faces[whole_.get()];
+        return model_.impl_->known[key_] = std::move(part);
+    }
+    model_.impl_->Work(
+        lock, key_,
+        [this, key = key_, frame = view_.frame, cuts = cuts_, overlayError = overlayError_, chosen = chosen_,
+         needsFaces = view_.shaded, arrangement = ArrangementOf(sheet_, view_)](Model::Impl& impl) {
+            std::vector<ShadedShape> faces;
             ViewGeometry found;
-            if (it != impl_->flats.end()) {
+            try {
+                found = impl.Arranged(arrangement, chosen, frame, cuts, needsFaces, faces);
+            } catch (const std::exception& failure) {
+                found = {};
+                found.error = std::string("This view could not be drawn: ") + failure.what();
+            }
+            found.overlayError = overlayError;
+            const bool isTrue = !cuts.half || !cuts.half->bent || !cuts.half->bent->unfolds;
+            if (arrangement == 0 && isTrue && cuts.slices.empty() &&
+                found.error.empty()) { // Exploded parts are not where their sizes are.
+                AddSizes(impl.dimensions, [&](const ModelDimension& size) { return impl.IsSizeOf(size, chosen); }, frame, found);
+            }
+            return [this, &impl, key = key_, faces = std::move(faces),
+                    done = std::make_shared<const ViewGeometry>(std::move(found))]() mutable {
+                if (impl.known.contains(key)) {
+                    return; // Asked for again after a stop
+                }
+                impl.faces[done.get()] = std::move(faces);
+                impl.known[key] = std::move(done);
+            };
+        });
+    const auto it = model_.impl_->known.find(key_);
+    return it != model_.impl_->known.end() ? it->second : model_.impl_->Placeholder(view_.frame, chosen_);
+}
+
+std::optional<std::shared_ptr<const ViewGeometry>> ViewRequest::FlatPattern() {
+    if (view_.kind == ViewKind::Base && !view_.flat.empty() && !view_.crop) {
+        const std::lock_guard lock(model_.impl_->mutex);
+        auto& flat = model_.impl_->known["flat " + view_.flat];
+        if (!flat) {
+            const auto it = std::find_if(model_.impl_->flats.begin(), model_.impl_->flats.end(),
+                                         [&](const FlatSheet& sheetOf) { return sheetOf.body == view_.flat; });
+            ViewGeometry found;
+            if (it != model_.impl_->flats.end()) {
                 found = Unfolded(*it);
             } else {
                 found.error = "The sheet metal part of this flat pattern is gone";
@@ -579,100 +656,79 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         }
         return flat;
     }
-    std::shared_ptr<const ViewGeometry> whole;
-    Region region;
-    if (view.kind == ViewKind::Detail) {
-        View from = *parent;
-        from.shaded = view.shaded;
-        whole = Geometry(sheet, from);
-        region = DetailRegion(view);
-    } else if (view.crop) {
-        View uncropped = view;
+    return std::nullopt;
+}
+
+std::optional<std::shared_ptr<const ViewGeometry>> ViewRequest::FindWhole() {
+    if (view_.kind == ViewKind::Detail) {
+        View from = *parent_;
+        from.shaded = view_.shaded;
+        whole_ = model_.Geometry(sheet_, from);
+        region_ = DetailRegion(view_);
+    } else if (view_.crop) {
+        View uncropped = view_;
         uncropped.crop.reset();
-        whole = Geometry(sheet, uncropped);
-        region = *view.crop;
-        if (!whole->error.empty()) {
-            return whole;
+        whole_ = model_.Geometry(sheet_, uncropped);
+        region_ = *view_.crop;
+        if (!whole_->error.empty()) {
+            return whole_;
         }
     }
-    if (whole) {
-        if (whole->pending) {
-            auto part = *whole;
-            part.low = region.Low();
-            part.high = region.High();
-            return std::make_shared<const ViewGeometry>(std::move(part));
-        }
-        std::ostringstream text;
-        text.precision(12);
-        text << "part " << whole.get() << ' ' << region.round << ' ' << region.from.u << ' ' << region.from.v << ' ' << region.to.u << ' ' << region.to.v;
-        key = text.str();
-    } else {
-        if (view.kind == ViewKind::Section) {
-            cuts.half = Cut{Add(Mul(parent->frame.right, view.cutFrom.u), Mul(parent->frame.up, view.cutFrom.v)),
-                      TowardViewer(view.frame)};
-            if (!view.cutBends.empty()) {
-                cuts.half->bent = BentCut{parent->frame, CutLineOf(view), Unit(Project(parent->frame, TowardViewer(view.frame))), IsUnfolded(view)};
-            }
-        }
-        cuts.breakOuts = view.breakOuts;
-        if (cuts.half || !cuts.breakOuts.empty()) {
-            cuts.whole = {view.whole.begin(), view.whole.end()};
-        }
-        for (const auto& slice : view.slices) {
-            const View* source = FindView(sheet, slice.source);
-            if (!source || Distance(slice.from, slice.to) < kSame) {
-                continue;
-            }
-            const Vec2 along = Unit(Sub(slice.to, slice.from));
-            const Vec3 line = Add(Mul(source->frame.right, along.u), Mul(source->frame.up, along.v));
-            cuts.slices.push_back({Add(Mul(source->frame.right, slice.from.u), Mul(source->frame.up, slice.from.v)),
-                                   Unit(Cross(line, TowardViewer(source->frame)))});
-        }
-        if (view.slices.empty()) {
-            for (const auto& overlay : view.overlays) {
-                const auto& parts = impl_->PartsOf(overlay, ArrangementOf(sheet, view), chosen);
-                cuts.overlays.push_back(parts.shapes);
-                overlayError = parts.error.empty() ? overlayError : parts.error;
-            }
-        }
-        key = std::to_string(ArrangementOf(sheet, view)) + ' ' + Key(view.frame, cuts) + Impl::KeyOf(chosen);
-        if (view.shaded && AreViewsKept()) {
-            key += " shaded"; // One from before can have no faces.
+    return std::nullopt;
+}
+
+std::optional<std::shared_ptr<const ViewGeometry>> ViewRequest::MakePartKey() {
+    if (whole_->pending) {
+        auto part = *whole_;
+        part.low = region_.Low();
+        part.high = region_.High();
+        return std::make_shared<const ViewGeometry>(std::move(part));
+    }
+    std::ostringstream text;
+    text.precision(12);
+    text << "part " << whole_.get() << ' ' << region_.round << ' ' << region_.from.u << ' ' << region_.from.v << ' '
+         << region_.to.u << ' ' << region_.to.v;
+    key_ = text.str();
+    return std::nullopt;
+}
+
+void ViewRequest::MakeKey() {
+    if (view_.kind == ViewKind::Section) {
+        cuts_.half = Cut{Add(Mul(parent_->frame.right, view_.cutFrom.u), Mul(parent_->frame.up, view_.cutFrom.v)),
+                         TowardViewer(view_.frame)};
+        if (!view_.cutBends.empty()) {
+            cuts_.half->bent = BentCut{parent_->frame, CutLineOf(view_), Unit(Project(parent_->frame, TowardViewer(view_.frame))), IsUnfolded(view_)};
         }
     }
-    std::unique_lock lock(impl_->mutex);
-    if (const auto it = impl_->known.find(key); it != impl_->known.end()) {
-        return it->second;
+    cuts_.breakOuts = view_.breakOuts;
+    if (cuts_.half || !cuts_.breakOuts.empty()) {
+        cuts_.whole = {view_.whole.begin(), view_.whole.end()};
     }
-    if (whole) {
-        auto part = std::make_shared<const ViewGeometry>(Clip(*whole, region));
-        impl_->faces[part.get()] = impl_->faces[whole.get()];
-        return impl_->known[key] = std::move(part);
+    for (const auto& slice : view_.slices) {
+        const View* source = FindView(sheet_, slice.source);
+        if (!source || Distance(slice.from, slice.to) < kSame) {
+            continue;
+        }
+        const Vec2 along = Unit(Sub(slice.to, slice.from));
+        const Vec3 line = Add(Mul(source->frame.right, along.u), Mul(source->frame.up, along.v));
+        cuts_.slices.push_back({Add(Mul(source->frame.right, slice.from.u), Mul(source->frame.up, slice.from.v)),
+                                Unit(Cross(line, TowardViewer(source->frame)))});
     }
-    impl_->Work(lock, key, [key, frame = view.frame, cuts, overlayError, chosen, needsFaces = view.shaded, arrangement = ArrangementOf(sheet, view)](Impl& impl) {
-        std::vector<ShadedShape> faces;
-        ViewGeometry found;
-        try {
-            found = impl.Arranged(arrangement, chosen, frame, cuts, needsFaces, faces);
-        } catch (const std::exception& failure) {
-            found = {};
-            found.error = std::string("This view could not be drawn: ") + failure.what();
+    if (view_.slices.empty()) {
+        for (const auto& overlay : view_.overlays) {
+            const auto& parts = model_.impl_->PartsOf(overlay, ArrangementOf(sheet_, view_), chosen_);
+            cuts_.overlays.push_back(parts.shapes);
+            overlayError_ = parts.error.empty() ? overlayError_ : parts.error;
         }
-        found.overlayError = overlayError;
-        const bool isTrue = !cuts.half || !cuts.half->bent || !cuts.half->bent->unfolds;
-        if (arrangement == 0 && isTrue && cuts.slices.empty() && found.error.empty()) { // Exploded parts are not where their sizes are.
-            AddSizes(impl.dimensions, [&](const ModelDimension& size) { return impl.IsSizeOf(size, chosen); }, frame, found);
-        }
-        return [&impl, key, faces = std::move(faces), done = std::make_shared<const ViewGeometry>(std::move(found))]() mutable {
-            if (impl.known.contains(key)) {
-                return; // Asked for again after a stop
-            }
-            impl.faces[done.get()] = std::move(faces);
-            impl.known[key] = std::move(done);
-        };
-    });
-    const auto it = impl_->known.find(key);
-    return it != impl_->known.end() ? it->second : impl_->Placeholder(view.frame, chosen);
+    }
+    key_ = std::to_string(ArrangementOf(sheet_, view_)) + ' ' + Key(view_.frame, cuts_) + Model::Impl::KeyOf(chosen_);
+    if (view_.shaded && AreViewsKept()) {
+        key_ += " shaded"; // One from before can have no faces.
+    }
+}
+
+std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const View& view) const {
+    return ViewRequest(*this, sheet, view).Run();
 }
 
 std::shared_ptr<const Raster> Model::Shading(const Sheet& sheet, const View& view) const {

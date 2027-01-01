@@ -106,148 +106,180 @@ void FillGaps(std::vector<std::string>& pins) {
 
 } // namespace
 
-kernel::Result<WireList> WiresFromSheet(const SheetCells& cells, const HarnessPlan& current, int ends) {
+namespace {
+
+/// Reads the wires of a harness from a table
+class WireReading {
+public:
+    WireReading(const SheetCells& cells, const HarnessPlan& current, int ends) : cells_(cells), current_(current), ends_(ends) {}
+
+    kernel::Result<WireList> Run();
+
+private:
     using Out = kernel::Result<WireList>;
+
+    std::string ReadEnd(std::size_t column, std::size_t pinColumn, int& index, std::string& pin, const std::vector<std::string>& row);
+    kernel::Result<WireList> PlaceConnectors();
+
+    const SheetCells& cells_;
+    const HarnessPlan& current_;
+    int ends_;
+    WireList list_;
+    generators::HarnessPlan* plan_ = nullptr;
+    std::set<std::size_t> isNew_;
+    std::vector<std::string> added_;
+    std::set<int> taken_;
+    std::vector<std::string> withoutSize_;
+    std::set<std::string> used_;
+    int free_ = 0;
+    std::vector<std::string> removed_;
+};
+
+kernel::Result<WireList> WireReading::Run() {
     std::optional<Columns> columns;
     std::size_t start = 0;
     constexpr std::size_t kMostTitleRows = 10; // Lists often start with the name of the harness.
-    for (; start < std::min(cells.rows.size(), kMostTitleRows) && !columns; ++start) {
-        columns = ReadHeading(cells.rows[start]);
+    for (; start < std::min(cells_.rows.size(), kMostTitleRows) && !columns; ++start) {
+        columns = ReadHeading(cells_.rows[start]);
     }
     if (!columns) {
         return Out::Failure("The first row has to name the columns: Wire, From, From pin, To, To pin, Size, Color, Signal");
     }
 
-    WireList list;
-    auto& plan = list.plan;
-    plan.connectors = current.connectors;
-    std::set<std::size_t> isNew;
-    std::vector<std::string> added;
-    std::set<int> taken;
-    for (const auto& connector : plan.connectors) {
-        taken.insert(connector.end);
+    plan_ = &list_.plan;
+    plan_->connectors = current_.connectors;
+    for (const auto& connector : plan_->connectors) {
+        taken_.insert(connector.end);
     }
-    std::vector<std::string> withoutSize;
-    std::set<std::string> used;
 
-    for (std::size_t i = start; i < cells.rows.size(); ++i) {
-        const auto& row = cells.rows[i];
+    for (std::size_t i = start; i < cells_.rows.size(); ++i) {
+        const auto& row = cells_.rows[i];
         const std::string where = "Row " + std::to_string(i + 1) + ": ";
         generators::PlanWire wire;
-        const auto readEnd = [&](std::size_t column, std::size_t pinColumn, int& index, std::string& pin) -> std::string {
-            auto name = CellAt(row, column);
-            pin = CellAt(row, pinColumn);
-            if (pinColumn == kNone) {
-                const auto dot = name.find_last_of(".:/-");
-                if (dot == std::string_view::npos || dot == 0 || dot + 1 == name.size()) {
-                    return "'" + std::string(name) + "' has no pin. Write it as J1.3, or add columns for the pins";
-                }
-                pin = Trimmed(name.substr(dot + 1));
-                name = Trimmed(name.substr(0, dot));
-            }
-            if (name.empty() || pin.empty()) {
-                return name.empty() ? "a connector is missing" : "a pin of " + std::string(name) + " is missing";
-            }
-            auto it = std::find_if(plan.connectors.begin(), plan.connectors.end(), [&](const auto& c) { return Same(c.name, name); });
-            if (it == plan.connectors.end()) {
-                isNew.insert(plan.connectors.size());
-                added.emplace_back(name);
-                plan.connectors.push_back({std::string(name), -1, ConnectorKind::OneRow, {}, {}});
-                it = plan.connectors.end() - 1;
-            }
-            index = static_cast<int>(it - plan.connectors.begin());
-            used.insert(it->name);
-            const auto known = std::find_if(it->pins.begin(), it->pins.end(), [&](const auto& p) { return Same(p, pin); });
-            if (known == it->pins.end()) {
-                it->pins.push_back(pin);
-            } else {
-                pin = *known;
-            }
-            return {};
-        };
         const bool isEmpty = CellAt(row, columns->from).empty() && CellAt(row, columns->to).empty();
         if (isEmpty || (!row.empty() && Trimmed(row.front()).starts_with('#'))) {
             continue;
         }
-        for (const auto& problem : {readEnd(columns->from, columns->fromPin, wire.from, wire.fromPin),
-                                    readEnd(columns->to, columns->toPin, wire.to, wire.toPin)}) {
+        for (const auto& problem : {ReadEnd(columns->from, columns->fromPin, wire.from, wire.fromPin, row),
+                                    ReadEnd(columns->to, columns->toPin, wire.to, wire.toPin, row)}) {
             if (!problem.empty()) {
                 return Out::Failure(where + problem);
             }
         }
         wire.name = CellAt(row, columns->wire);
         if (wire.name.empty()) {
-            wire.name = "W" + std::to_string(plan.wires.size() + 1);
+            wire.name = "W" + std::to_string(plan_->wires.size() + 1);
         }
         wire.color = CellAt(row, columns->color);
         wire.signal = CellAt(row, columns->signal);
         if (const auto size = CellAt(row, columns->size); size.empty()) {
-            withoutSize.push_back(wire.name);
+            withoutSize_.push_back(wire.name);
         } else if (const auto area = generators::ReadWireArea(size, columns->gauge)) {
             wire.area = *area;
         } else {
             return Out::Failure(where + "'" + std::string(size) + "' is no size of a wire. Write 0.75 mm2 or 18 AWG");
         }
-        plan.wires.push_back(std::move(wire));
-        if (plan.wires.size() > generators::kMostPlanWires) {
+        plan_->wires.push_back(std::move(wire));
+        if (plan_->wires.size() > generators::kMostPlanWires) {
             break; // ProblemOf says how many there can be.
         }
     }
-    if (plan.wires.empty()) {
+    if (plan_->wires.empty()) {
         return Out::Failure("The list has no wires");
     }
 
     // A connector that the list does not know makes room when there are not enough ends.
-    int free = ends - static_cast<int>(taken.size());
-    std::vector<std::string> removed;
-    for (std::size_t c = 0; c < plan.connectors.size() && free < static_cast<int>(isNew.size());) {
-        if (isNew.contains(c) || used.contains(plan.connectors[c].name)) {
+    free_ = ends_ - static_cast<int>(taken_.size());
+    return PlaceConnectors();
+}
+
+std::string WireReading::ReadEnd(std::size_t column, std::size_t pinColumn, int& index, std::string& pin, const std::vector<std::string>& row) {
+    auto name = CellAt(row, column);
+    pin = CellAt(row, pinColumn);
+    if (pinColumn == kNone) {
+        const auto dot = name.find_last_of(".:/-");
+        if (dot == std::string_view::npos || dot == 0 || dot + 1 == name.size()) {
+            return "'" + std::string(name) + "' has no pin. Write it as J1.3, or add columns for the pins";
+        }
+        pin = Trimmed(name.substr(dot + 1));
+        name = Trimmed(name.substr(0, dot));
+    }
+    if (name.empty() || pin.empty()) {
+        return name.empty() ? "a connector is missing" : "a pin of " + std::string(name) + " is missing";
+    }
+    auto it = std::find_if(plan_->connectors.begin(), plan_->connectors.end(), [&](const auto& c) { return Same(c.name, name); });
+    if (it == plan_->connectors.end()) {
+        isNew_.insert(plan_->connectors.size());
+        added_.emplace_back(name);
+        plan_->connectors.push_back({std::string(name), -1, ConnectorKind::OneRow, {}, {}});
+        it = plan_->connectors.end() - 1;
+    }
+    index = static_cast<int>(it - plan_->connectors.begin());
+    used_.insert(it->name);
+    const auto known = std::find_if(it->pins.begin(), it->pins.end(), [&](const auto& p) { return Same(p, pin); });
+    if (known == it->pins.end()) {
+        it->pins.push_back(pin);
+    } else {
+        pin = *known;
+    }
+    return {};
+}
+
+kernel::Result<WireList> WireReading::PlaceConnectors() {
+    for (std::size_t c = 0; c < plan_->connectors.size() && free_ < static_cast<int>(isNew_.size());) {
+        if (isNew_.contains(c) || used_.contains(plan_->connectors[c].name)) {
             ++c;
             continue;
         }
-        removed.push_back(plan.connectors[c].name);
-        taken.erase(plan.connectors[c].end);
-        plan.connectors.erase(plan.connectors.begin() + static_cast<std::ptrdiff_t>(c));
+        removed_.push_back(plan_->connectors[c].name);
+        taken_.erase(plan_->connectors[c].end);
+        plan_->connectors.erase(plan_->connectors.begin() + static_cast<std::ptrdiff_t>(c));
         std::set<std::size_t> moved;
-        for (const std::size_t index : isNew) {
+        for (const std::size_t index : isNew_) {
             moved.insert(index > c ? index - 1 : index);
         }
-        isNew = std::move(moved);
-        for (auto& wire : plan.wires) {
+        isNew_ = std::move(moved);
+        for (auto& wire : plan_->wires) {
             wire.from -= wire.from > static_cast<int>(c) ? 1 : 0;
             wire.to -= wire.to > static_cast<int>(c) ? 1 : 0;
         }
-        ++free;
+        ++free_;
     }
-    if (free < static_cast<int>(isNew.size())) {
-        return Out::Failure("The list has " + std::to_string(plan.connectors.size()) + " connectors, but the route has " + std::to_string(ends) +
+    if (free_ < static_cast<int>(isNew_.size())) {
+        return Out::Failure("The list has " + std::to_string(plan_->connectors.size()) + " connectors, but the route has " + std::to_string(ends_) +
                             " ends. Add a branch for each connector");
     }
     int end = 0;
-    for (const std::size_t index : isNew) {
-        while (taken.contains(end)) {
+    for (const std::size_t index : isNew_) {
+        while (taken_.contains(end)) {
             ++end;
         }
-        taken.insert(end);
-        auto& connector = plan.connectors[index];
+        taken_.insert(end);
+        auto& connector = plan_->connectors[index];
         connector.end = end;
         FillGaps(connector.pins);
         constexpr std::size_t kMostInOneRow = 8;
         connector.kind = connector.pins.size() > kMostInOneRow ? ConnectorKind::TwoRows : ConnectorKind::OneRow;
     }
-    if (!added.empty()) {
-        list.notes.push_back("Check at which end these connectors are: " + Listed(added));
+    if (!added_.empty()) {
+        list_.notes.push_back("Check at which end these connectors are: " + Listed(added_));
     }
-    if (!removed.empty()) {
-        list.notes.push_back("Not in the list, so removed: " + Listed(removed));
+    if (!removed_.empty()) {
+        list_.notes.push_back("Not in the list, so removed: " + Listed(removed_));
     }
-    if (!withoutSize.empty()) {
-        list.notes.push_back("No size given, so 0.5 mm² is used: " + Listed(withoutSize));
+    if (!withoutSize_.empty()) {
+        list_.notes.push_back("No size given, so 0.5 mm² is used: " + Listed(withoutSize_));
     }
-    if (const auto problem = generators::ProblemOf(plan, ends)) {
+    if (const auto problem = generators::ProblemOf((*plan_), ends_)) {
         return Out::Failure(*problem);
     }
-    return Out::Success(std::move(list));
+    return Out::Success(std::move(list_));
+}
+
+} // namespace
+
+kernel::Result<WireList> WiresFromSheet(const SheetCells& cells, const HarnessPlan& current, int ends) {
+    return WireReading(cells, current, ends).Run();
 }
 
 kernel::Result<WireList> ReadWireList(const std::filesystem::path& file, const HarnessPlan& current, int ends) {

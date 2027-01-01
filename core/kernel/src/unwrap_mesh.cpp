@@ -168,25 +168,81 @@ void Solve(const Apply& apply, const std::vector<double>& b, const std::vector<d
     }
 }
 
-/// Lays a mesh out flat: first so that angles stay (least squares conformal map), then, from there, so
-/// that lengths stay as far as they can (as rigid as possible). Gives X and Y of every node in turn.
-std::vector<double> Flattened(const Mesh& mesh, const std::vector<std::vector<int>>& borders) {
+/// Lays a mesh flat with as little stretch as possible
+class Flattening {
+public:
+    Flattening(const Mesh& mesh, const std::vector<std::vector<int>>& borders) : mesh_(mesh), borders_(borders) {}
+
+    std::vector<double> Run();
+
+private:
     struct Side {
         std::size_t i, j; // Where X of its two nodes is. Y comes next
         double weight;    // Half the cotangent of the angle opposite
         P2 rest;          // From j to i in the triangle by itself, flat
     };
-    const std::size_t n = 2 * mesh.at.size();
-    const std::size_t count = mesh.triangles.size();
-    std::vector<Side> corners; // Three for every triangle
-    std::map<std::pair<int, int>, double> joined;
-    double area = 0.0;
-    for (const auto& nodes : mesh.triangles) {
-        const gp_Vec ab(mesh.at[nodes[0]], mesh.at[nodes[1]]);
-        const gp_Vec ac(mesh.at[nodes[0]], mesh.at[nodes[2]]);
+
+    void ReadTriangles();
+    void Laplace(const std::vector<double>& x, std::vector<double>& out);
+    double SignedArea(const std::vector<double>& x, std::size_t t);
+    int Flipped(const std::vector<double>& x);
+    void SolveFirst();
+    void Conformal(const std::vector<double>& x, std::vector<double>& out);
+    void Improve();
+
+    const Mesh& mesh_;
+    const std::vector<std::vector<int>>& borders_;
+    std::size_t n_ = 0;
+    std::size_t count_ = 0;
+    std::vector<Side> corners_; // Three for every triangle
+    std::map<std::pair<int, int>, double> joined_;
+    double area_ = 0.0;
+    std::vector<std::pair<std::size_t, double>> beside_;
+    std::vector<std::size_t> rows_;
+    std::vector<double> diagonal_;
+    int pinA_ = 0;
+    int pinB_ = 0;
+    std::vector<double> flat_;
+    std::vector<double> rigid_;
+    std::vector<double> wanted_;
+    int allowed_ = 0;
+};
+
+std::vector<double> Flattening::Run() {
+    n_ = 2 * mesh_.at.size();
+    count_ = mesh_.triangles.size();
+    ReadTriangles();
+    // Row by row: beside every node, where X of each neighbor is and the weight of the edge to it.
+    rows_ = std::vector<std::size_t>(mesh_.at.size() + 1, 0);
+    diagonal_ = std::vector<double>(n_, 0.0);
+    for (const auto& [ends, weight] : joined_) {
+        beside_.emplace_back(2 * static_cast<std::size_t>(ends.second), weight);
+        rows_[static_cast<std::size_t>(ends.first) + 1] = beside_.size();
+        diagonal_[2 * static_cast<std::size_t>(ends.first)] += weight;
+    }
+    for (std::size_t row = 0; row < mesh_.at.size(); ++row) {
+        rows_[row + 1] = std::max(rows_[row + 1], rows_[row]);
+        diagonal_[2 * row] = diagonal_[2 * row + 1] = std::max(diagonal_[2 * row], 1.0e-9);
+    }
+
+    SolveFirst();
+
+    // Lengths: every triangle turns to where it fits best, then the nodes move to where the turned
+    // triangles want them, and so on.
+    rigid_ = flat_;
+    wanted_ = std::vector<double>(n_);
+    allowed_ = Flipped(flat_);
+    Improve();
+    return flat_;
+}
+
+void Flattening::ReadTriangles() {
+    for (const auto& nodes : mesh_.triangles) {
+        const gp_Vec ab(mesh_.at[nodes[0]], mesh_.at[nodes[1]]);
+        const gp_Vec ac(mesh_.at[nodes[0]], mesh_.at[nodes[2]]);
         const double base = std::max(ab.Magnitude(), 1.0e-300);
         const P2 rest[3] = {P2(0.0, 0.0), P2(base, 0.0), P2(ab.Dot(ac) / base, ab.Crossed(ac).Magnitude() / base)};
-        area += 0.5 * ab.Crossed(ac).Magnitude();
+        area_ += 0.5 * ab.Crossed(ac).Magnitude();
         for (int k = 0; k < 3; ++k) {
             const int i = (k + 1) % 3;
             const int j = (k + 2) % 3;
@@ -194,124 +250,122 @@ std::vector<double> Flattened(const Mesh& mesh, const std::vector<std::vector<in
             const P2 other = rest[j] - rest[k];
             const double weight =
                 0.5 * one.Dot(other) / std::max(one.Crossed(other), 1.0e-9 * one.Modulus() * other.Modulus());
-            corners.push_back({2 * static_cast<std::size_t>(nodes[i]), 2 * static_cast<std::size_t>(nodes[j]), weight,
-                               rest[i] - rest[j]});
-            joined[{nodes[i], nodes[j]}] += weight;
-            joined[{nodes[j], nodes[i]}] += weight;
+            corners_.push_back({2 * static_cast<std::size_t>(nodes[i]), 2 * static_cast<std::size_t>(nodes[j]), weight,
+                                rest[i] - rest[j]});
+            joined_[{nodes[i], nodes[j]}] += weight;
+            joined_[{nodes[j], nodes[i]}] += weight;
         }
     }
-    // Row by row: beside every node, where X of each neighbor is and the weight of the edge to it.
-    std::vector<std::pair<std::size_t, double>> beside;
-    std::vector<std::size_t> rows(mesh.at.size() + 1, 0);
-    std::vector<double> diagonal(n, 0.0);
-    for (const auto& [ends, weight] : joined) {
-        beside.emplace_back(2 * static_cast<std::size_t>(ends.second), weight);
-        rows[static_cast<std::size_t>(ends.first) + 1] = beside.size();
-        diagonal[2 * static_cast<std::size_t>(ends.first)] += weight;
-    }
-    for (std::size_t row = 0; row < mesh.at.size(); ++row) {
-        rows[row + 1] = std::max(rows[row + 1], rows[row]);
-        diagonal[2 * row] = diagonal[2 * row + 1] = std::max(diagonal[2 * row], 1.0e-9);
-    }
-    const auto laplace = [&](const std::vector<double>& x, std::vector<double>& out) {
-        for (std::size_t row = 0; row < mesh.at.size(); ++row) {
-            double dx = 0.0, dy = 0.0;
-            for (std::size_t k = rows[row]; k < rows[row + 1]; ++k) {
-                dx += beside[k].second * (x[2 * row] - x[beside[k].first]);
-                dy += beside[k].second * (x[2 * row + 1] - x[beside[k].first + 1]);
-            }
-            out[2 * row] = dx;
-            out[2 * row + 1] = dy;
-        }
-    };
-    const auto signedArea = [&](const std::vector<double>& x, std::size_t t) {
-        const Side& one = corners[3 * t + 2];   // From the first node to the second
-        const Side& other = corners[3 * t + 1]; // From the third to the first
-        return 0.5 * ((x[one.j] - x[one.i]) * (x[other.i + 1] - x[other.j + 1]) -
-                      (x[other.i] - x[other.j]) * (x[one.j + 1] - x[one.i + 1]));
-    };
-    const auto flipped = [&](const std::vector<double>& x) {
-        int found = 0;
-        for (std::size_t t = 0; t < count; ++t) {
-            found += signedArea(x, t) <= 0.0 ? 1 : 0;
-        }
-        return found;
-    };
+}
 
+void Flattening::Laplace(const std::vector<double>& x, std::vector<double>& out) {
+    for (std::size_t row = 0; row < mesh_.at.size(); ++row) {
+        double dx = 0.0;
+        double dy = 0.0;
+        for (std::size_t k = rows_[row]; k < rows_[row + 1]; ++k) {
+            dx += beside_[k].second * (x[2 * row] - x[beside_[k].first]);
+            dy += beside_[k].second * (x[2 * row + 1] - x[beside_[k].first + 1]);
+        }
+        out[2 * row] = dx;
+        out[2 * row + 1] = dy;
+    }
+}
+
+double Flattening::SignedArea(const std::vector<double>& x, std::size_t t) {
+    const Side& one = corners_[3 * t + 2];   // From the first node to the second
+    const Side& other = corners_[3 * t + 1]; // From the third to the first
+    return 0.5 * ((x[one.j] - x[one.i]) * (x[other.i + 1] - x[other.j + 1]) -
+                  (x[other.i] - x[other.j]) * (x[one.j + 1] - x[one.i + 1]));
+}
+
+int Flattening::Flipped(const std::vector<double>& x) {
+    int found = 0;
+    for (std::size_t t = 0; t < count_; ++t) {
+        found += SignedArea(x, t) <= 0.0 ? 1 : 0;
+    }
+    return found;
+}
+
+void Flattening::SolveFirst() {
     // Angles: the energy of the stretch minus the area is least for a map that keeps angles. Two nodes
     // far apart on the border hold the map in place.
-    int pinA = borders[0][0];
-    int pinB = pinA;
+    pinA_ = borders_[0][0];
+    pinB_ = pinA_;
     for (int pass = 0; pass < 2; ++pass) {
-        std::swap(pinA, pinB);
-        for (const auto& border : borders) {
+        std::swap(pinA_, pinB_);
+        for (const auto& border : borders_) {
             for (const int node : border) {
-                if (mesh.at[node].Distance(mesh.at[pinA]) > mesh.at[pinB].Distance(mesh.at[pinA])) {
-                    pinB = node;
+                if (mesh_.at[node].Distance(mesh_.at[pinA_]) > mesh_.at[pinB_].Distance(mesh_.at[pinA_])) {
+                    pinB_ = node;
                 }
             }
         }
     }
-    std::vector<double> flat(n, 0.0);
-    flat[2 * pinB] = mesh.at[pinA].Distance(mesh.at[pinB]);
-    const auto conformal = [&](const std::vector<double>& x, std::vector<double>& out) {
-        laplace(x, out);
-        for (const auto& border : borders) {
-            for (std::size_t k = 0; k < border.size(); ++k) {
-                const std::size_t i = 2 * static_cast<std::size_t>(border[k]);
-                const std::size_t j = 2 * static_cast<std::size_t>(border[(k + 1) % border.size()]);
-                out[i] -= 0.5 * x[j + 1];
-                out[j + 1] -= 0.5 * x[i];
-                out[j] += 0.5 * x[i + 1];
-                out[i + 1] += 0.5 * x[j];
-            }
-        }
-        out[2 * pinA] = out[2 * pinA + 1] = out[2 * pinB] = out[2 * pinB + 1] = 0.0;
-    };
-    Solve(conformal, std::vector<double>(n, 0.0), diagonal, flat, 1.0e-8, 20000);
+    flat_ = std::vector<double>(n_, 0.0);
+    flat_[2 * pinB_] = mesh_.at[pinA_].Distance(mesh_.at[pinB_]);
+    Solve([this](const std::vector<double>& x, std::vector<double>& out) { Conformal(x, out); }, std::vector<double>(n_, 0.0),
+          diagonal_, flat_, 1.0e-8, 20000);
     double flatArea = 0.0;
-    for (std::size_t t = 0; t < count; ++t) {
-        flatArea += signedArea(flat, t);
+    for (std::size_t t = 0; t < count_; ++t) {
+        flatArea += SignedArea(flat_, t);
     }
-    const double scale = std::sqrt(area / std::max(std::abs(flatArea), 1.0e-300));
-    for (std::size_t i = 0; i < n; i += 2) {
-        flat[i] *= scale;
-        flat[i + 1] *= flatArea < 0.0 ? -scale : scale;
+    const double scale = std::sqrt(area_ / std::max(std::abs(flatArea), 1.0e-300));
+    for (std::size_t i = 0; i < n_; i += 2) {
+        flat_[i] *= scale;
+        flat_[i + 1] *= flatArea < 0.0 ? -scale : scale;
     }
+}
 
-    // Lengths: every triangle turns to where it fits best, then the nodes move to where the turned
-    // triangles want them, and so on.
-    std::vector<double> rigid = flat;
-    std::vector<double> wanted(n);
-    const int allowed = flipped(flat);
+void Flattening::Conformal(const std::vector<double>& x, std::vector<double>& out) {
+    Laplace(x, out);
+    for (const auto& border : borders_) {
+        for (std::size_t k = 0; k < border.size(); ++k) {
+            const std::size_t i = 2 * static_cast<std::size_t>(border[k]);
+            const std::size_t j = 2 * static_cast<std::size_t>(border[(k + 1) % border.size()]);
+            out[i] -= 0.5 * x[j + 1];
+            out[j + 1] -= 0.5 * x[i];
+            out[j] += 0.5 * x[i + 1];
+            out[i + 1] += 0.5 * x[j];
+        }
+    }
+    out[2 * pinA_] = out[2 * pinA_ + 1] = out[2 * pinB_] = out[2 * pinB_ + 1] = 0.0;
+}
+
+void Flattening::Improve() {
     for (int round = 0; round < kRounds; ++round) {
-        std::fill(wanted.begin(), wanted.end(), 0.0);
-        for (std::size_t t = 0; t < count; ++t) {
-            double sine = 0.0, cosine = 0.0;
+        std::fill(wanted_.begin(), wanted_.end(), 0.0);
+        for (std::size_t t = 0; t < count_; ++t) {
+            double sine = 0.0;
+            double cosine = 0.0;
             for (std::size_t k = 3 * t; k < 3 * t + 3; ++k) {
-                const Side& side = corners[k];
-                const P2 now(rigid[side.i] - rigid[side.j], rigid[side.i + 1] - rigid[side.j + 1]);
+                const Side& side = corners_[k];
+                const P2 now(rigid_[side.i] - rigid_[side.j], rigid_[side.i + 1] - rigid_[side.j + 1]);
                 sine += side.weight * side.rest.Crossed(now);
                 cosine += side.weight * side.rest.Dot(now);
             }
             const double angle = std::atan2(sine, cosine);
             for (std::size_t k = 3 * t; k < 3 * t + 3; ++k) {
-                const Side& side = corners[k];
+                const Side& side = corners_[k];
                 const P2 pull = Turned(side.rest, angle) * side.weight;
-                wanted[side.i] += pull.X();
-                wanted[side.j] -= pull.X();
-                wanted[side.i + 1] += pull.Y();
-                wanted[side.j + 1] -= pull.Y();
+                wanted_[side.i] += pull.X();
+                wanted_[side.j] -= pull.X();
+                wanted_[side.i + 1] += pull.Y();
+                wanted_[side.j + 1] -= pull.Y();
             }
         }
-        Solve(laplace, wanted, diagonal, rigid, 1.0e-3, kSteps);
+        Solve([this](const std::vector<double>& x, std::vector<double>& out) { Laplace(x, out); }, wanted_, diagonal_, rigid_, 1.0e-3, kSteps);
         // A sheet that has to get shorter along its border starts to fold there. Stop before that.
-        if (flipped(rigid) > allowed) {
+        if (Flipped(rigid_) > allowed_) {
             break;
         }
-        flat = rigid;
+        flat_ = rigid_;
     }
-    return flat;
+}
+
+/// Lays a mesh out flat: first so that angles stay (least squares conformal map), then, from there, so
+/// that lengths stay as far as they can (as rigid as possible). Gives X and Y of every node in turn.
+std::vector<double> Flattened(const Mesh& mesh, const std::vector<std::vector<int>>& borders) {
+    return Flattening(mesh, borders).Run();
 }
 
 /// A closed chain of flat points as border lines, cut where it has a corner.

@@ -122,6 +122,8 @@ public:
 private:
     friend class FreeformFitting; // Fits one smooth surface to a part of a scan
     friend class RegionSearch; // Finds the shapes in a part of a scan
+    friend class CoverMaking; // Covers a whole scan with surfaces
+    friend class ExactSearch; // Finds the flat and round faces of a mesh from a CAD program
     /// Joins triangles without a surface to planes that they are not farther from than `most`.
     void CoverFlat(Covering& out, double most) const;
     /// Fits the regions of `changed` anew. The others keep their shape from `before`, which has the same numbers.

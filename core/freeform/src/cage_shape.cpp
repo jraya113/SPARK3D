@@ -139,107 +139,67 @@ double LargestKink(const Cage& given) {
     return std::acos(std::clamp(least, -1.0, 1.0)) * 180.0 / std::numbers::pi;
 }
 
-kernel::Result<CageShape> ShapeOf(const Cage& given) {
+namespace {
+
+/// Makes smooth faces from a cage
+class CageShaping {
+public:
+    explicit CageShaping(const Cage& given) : given_(given) {}
+
+    kernel::Result<CageShape> Run();
+
+private:
     using Out = kernel::Result<CageShape>;
-    if (const auto problem = CheckCage(given); !problem.empty()) {
+
+    /// Neighbors share their edges and corners, so nothing has to be sewn together.
+    static TopoDS_Vertex VertexAt(int point, const kernel::Vec3& at, std::vector<TopoDS_Vertex>& vertices, const BRep_Builder& builder);
+    std::string MakeFaces(const std::vector<Patch>& patches, const BRep_Builder& builder, std::map<CageEdge, TopoDS_Edge>& edges,
+                          const Knots& knots, TopoDS_Shell& shell, std::vector<TopoDS_Vertex>& vertices);
+    kernel::Result<CageShape> NameFaces(const TopoDS_Shape& shape, std::map<CageEdge, TopoDS_Edge>& edges);
+
+    const Cage& given_;
+    Cage cage_;
+    std::vector<int> faceOf_;
+    std::map<CageEdge, int> edgeOf_;
+};
+
+kernel::Result<CageShape> CageShaping::Run() {
+    if (const auto problem = CheckCage(given_); !problem.empty()) {
         return Out::Failure(problem);
     }
-    Cage cage = given;
-    std::vector<int> faceOf(cage.faces.size());
-    for (std::size_t f = 0; f < faceOf.size(); ++f) {
-        faceOf[f] = static_cast<int>(f);
+    cage_ = given_;
+    faceOf_ = std::vector<int>(cage_.faces.size());
+    for (std::size_t f = 0; f < faceOf_.size(); ++f) {
+        faceOf_[f] = static_cast<int>(f);
     }
-    std::map<CageEdge, int> edgeOf;
-    for (const auto& edge : EdgesOf(cage)) {
-        edgeOf.emplace(edge, static_cast<int>(edgeOf.size()));
+    for (const auto& edge : EdgesOf(cage_)) {
+        edgeOf_.emplace(edge, static_cast<int>(edgeOf_.size()));
     }
-    if (NeedsFinerCage(cage)) {
-        auto finer = Subdivide(cage);
+    if (NeedsFinerCage(cage_)) {
+        auto finer = Subdivide(cage_);
         for (auto& f : finer.faceOf) {
-            f = faceOf[static_cast<std::size_t>(f)];
+            f = faceOf_[static_cast<std::size_t>(f)];
         }
-        cage = std::move(finer.cage);
-        faceOf = std::move(finer.faceOf);
-        edgeOf = std::move(finer.edgeOf); // Edges were numbered in the order of EdgesOf.
+        cage_ = std::move(finer.cage);
+        faceOf_ = std::move(finer.faceOf);
+        edgeOf_ = std::move(finer.edgeOf); // Edges were numbered in the order of EdgesOf.
     }
 
     try {
-        const auto patches = PatchesOf(cage);
+        const auto patches = PatchesOf(cage_);
         const Knots knots(4);
         BRep_Builder builder;
         TopoDS_Shell shell;
         builder.MakeShell(shell);
-        std::vector<TopoDS_Vertex> vertices(cage.points.size());
+        std::vector<TopoDS_Vertex> vertices(cage_.points.size());
         std::map<CageEdge, TopoDS_Edge> edges;
 
-        // Neighbors share their edges and corners, so nothing has to be sewn together.
-        const auto vertexAt = [&](int point, const kernel::Vec3& at) {
-            auto& vertex = vertices[static_cast<std::size_t>(point)];
-            if (vertex.IsNull()) {
-                builder.MakeVertex(vertex, ToPoint(at), kTolerance);
-            }
-            return vertex;
-        };
-        for (std::size_t f = 0; f < patches.size(); ++f) {
-            const auto& sides = patches[f].sides;
-            const auto& corners = cage.faces[f];
-            TopoDS_Face face;
-            const auto plane = PlaneOf(patches[f]);
-            if (plane.IsNull()) {
-                builder.MakeFace(face, SurfaceOf(patches[f]), kTolerance);
-            } else {
-                builder.MakeFace(face, plane, kTolerance);
-            }
-            TopoDS_Wire wire;
-            builder.MakeWire(wire);
-            const std::array<gp_Pnt2d, 4> places{gp_Pnt2d(0.0, 0.0), gp_Pnt2d(1.0, 0.0), gp_Pnt2d(1.0, 1.0), gp_Pnt2d(0.0, 1.0)};
-            for (std::size_t s = 0; s < 4; ++s) {
-                const int from = corners[s];
-                const int to = corners[(s + 1) % 4];
-                const bool forward = from < to; // Edges run from the smaller number to the larger one.
-                auto& edge = edges[EdgeOf(from, to)];
-                if (edge.IsNull()) {
-                    NCollection_Array1<gp_Pnt> poles(1, 5);
-                    for (std::size_t i = 0; i < 5; ++i) {
-                        poles(static_cast<int>(i) + 1) = ToPoint(sides[s][forward ? i : 4 - i]);
-                    }
-                    if (poles(1).Distance(poles(5)) < Precision::Confusion() && poles(1).Distance(poles(2)) < Precision::Confusion()) {
-                        return Out::Failure("Two points of the form would lie at the same place");
-                    }
-                    builder.MakeEdge(edge, new Geom_BSplineCurve(poles, knots.at, knots.times, 4), kTolerance);
-                    TopoDS_Vertex first = vertexAt(from, sides[s][0]);
-                    TopoDS_Vertex last = vertexAt(to, sides[s][4]);
-                    if (!forward) {
-                        std::swap(first, last);
-                    }
-                    builder.Add(edge, first.Oriented(TopAbs_FORWARD));
-                    builder.Add(edge, last.Oriented(TopAbs_REVERSED));
-                    builder.Range(edge, 0.0, 1.0);
-                }
-                const gp_Pnt2d& start = places[forward ? s : (s + 1) % 4];
-                const gp_Pnt2d& end = places[forward ? (s + 1) % 4 : s];
-                if (plane.IsNull()) {
-                    builder.UpdateEdge(edge, new Geom2d_Line(start, gp_Dir2d(gp_Vec2d(start, end))), face, kTolerance);
-                } else {
-                    NCollection_Array1<gp_Pnt2d> flat(1, 5);
-                    for (std::size_t i = 0; i < 5; ++i) {
-                        double u = 0.0;
-                        double v = 0.0;
-                        ElSLib::Parameters(plane->Pln(), ToPoint(sides[s][forward ? i : 4 - i]), u, v);
-                        flat(static_cast<int>(i) + 1) = gp_Pnt2d(u, v);
-                    }
-                    builder.UpdateEdge(edge, new Geom2d_BSplineCurve(flat, knots.at, knots.times, 4), face, kTolerance);
-                }
-                builder.Range(edge, face, 0.0, 1.0);
-                builder.Add(wire, edge.Oriented(forward ? TopAbs_FORWARD : TopAbs_REVERSED));
-            }
-            wire.Closed(true);
-            builder.Add(face, wire);
-            builder.Add(shell, face);
+        if (const std::string problem = MakeFaces(patches, builder, edges, knots, shell, vertices); !problem.empty()) {
+            return Out::Failure(problem);
         }
 
         TopoDS_Shape shape = shell;
-        if (IsClosed(given)) {
+        if (IsClosed(given_)) {
             shell.Closed(true);
             TopoDS_Solid solid;
             builder.MakeSolid(solid);
@@ -258,28 +218,109 @@ kernel::Result<CageShape> ShapeOf(const Cage& given) {
             return Out::Failure("The form cannot be made into a body. Two of its edges may cross");
         }
 
-        CageShape out;
-        NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> order;
-        TopExp::MapShapes(shape, TopAbs_EDGE, order);
-        out.edges.assign(static_cast<std::size_t>(order.Extent()), -1);
-        out.edgeFaces.assign(out.edges.size(), -1);
-        for (std::size_t f = 0; f < cage.faces.size(); ++f) {
-            for (std::size_t s = 0; s < 4; ++s) {
-                const auto& edge = edges.at(EdgeOf(cage.faces[f][s], cage.faces[f][(s + 1) % 4]));
-                out.edgeFaces[static_cast<std::size_t>(order.FindIndex(edge)) - 1] = faceOf[f];
-            }
-        }
-        out.faces = std::move(faceOf);
-        for (const auto& [ends, edge] : edges) {
-            if (const auto old = edgeOf.find(ends); old != edgeOf.end()) {
-                out.edges[static_cast<std::size_t>(order.FindIndex(edge)) - 1] = old->second;
-            }
-        }
-        out.shape = kernel::FromOcctShape(shape);
-        return Out::Success(std::move(out));
+        return NameFaces(shape, edges);
     } catch (const Standard_Failure& failure) {
         return Out::Failure(std::string("The form cannot be made into a body: ") + failure.what());
     }
+}
+
+TopoDS_Vertex CageShaping::VertexAt(int point, const kernel::Vec3& at, std::vector<TopoDS_Vertex>& vertices, const BRep_Builder& builder) {
+    auto& vertex = vertices[static_cast<std::size_t>(point)];
+    if (vertex.IsNull()) {
+        builder.MakeVertex(vertex, ToPoint(at), kTolerance);
+    }
+    return vertex;
+}
+
+std::string CageShaping::MakeFaces(const std::vector<Patch>& patches, const BRep_Builder& builder,
+                                   std::map<CageEdge, TopoDS_Edge>& edges, const Knots& knots, TopoDS_Shell& shell,
+                                   std::vector<TopoDS_Vertex>& vertices) {
+    for (std::size_t f = 0; f < patches.size(); ++f) {
+        const auto& sides = patches[f].sides;
+        const auto& corners = cage_.faces[f];
+        TopoDS_Face face;
+        const auto plane = PlaneOf(patches[f]);
+        if (plane.IsNull()) {
+            builder.MakeFace(face, SurfaceOf(patches[f]), kTolerance);
+        } else {
+            builder.MakeFace(face, plane, kTolerance);
+        }
+        TopoDS_Wire wire;
+        builder.MakeWire(wire);
+        const std::array<gp_Pnt2d, 4> places{gp_Pnt2d(0.0, 0.0), gp_Pnt2d(1.0, 0.0), gp_Pnt2d(1.0, 1.0), gp_Pnt2d(0.0, 1.0)};
+        for (std::size_t s = 0; s < 4; ++s) {
+            const int from = corners[s];
+            const int to = corners[(s + 1) % 4];
+            const bool forward = from < to; // Edges run from the smaller number to the larger one.
+            auto& edge = edges[EdgeOf(from, to)];
+            if (edge.IsNull()) {
+                NCollection_Array1<gp_Pnt> poles(1, 5);
+                for (std::size_t i = 0; i < 5; ++i) {
+                    poles(static_cast<int>(i) + 1) = ToPoint(sides[s][forward ? i : 4 - i]);
+                }
+                if (poles(1).Distance(poles(5)) < Precision::Confusion() && poles(1).Distance(poles(2)) < Precision::Confusion()) {
+                    return "Two points of the form would lie at the same place";
+                }
+                builder.MakeEdge(edge, new Geom_BSplineCurve(poles, knots.at, knots.times, 4), kTolerance);
+                TopoDS_Vertex first = VertexAt(from, sides[s][0], vertices, builder);
+                TopoDS_Vertex last = VertexAt(to, sides[s][4], vertices, builder);
+                if (!forward) {
+                    std::swap(first, last);
+                }
+                builder.Add(edge, first.Oriented(TopAbs_FORWARD));
+                builder.Add(edge, last.Oriented(TopAbs_REVERSED));
+                builder.Range(edge, 0.0, 1.0);
+            }
+            const gp_Pnt2d& start = places[forward ? s : (s + 1) % 4];
+            const gp_Pnt2d& end = places[forward ? (s + 1) % 4 : s];
+            if (plane.IsNull()) {
+                builder.UpdateEdge(edge, new Geom2d_Line(start, gp_Dir2d(gp_Vec2d(start, end))), face, kTolerance);
+            } else {
+                NCollection_Array1<gp_Pnt2d> flat(1, 5);
+                for (std::size_t i = 0; i < 5; ++i) {
+                    double u = 0.0;
+                    double v = 0.0;
+                    ElSLib::Parameters(plane->Pln(), ToPoint(sides[s][forward ? i : 4 - i]), u, v);
+                    flat(static_cast<int>(i) + 1) = gp_Pnt2d(u, v);
+                }
+                builder.UpdateEdge(edge, new Geom2d_BSplineCurve(flat, knots.at, knots.times, 4), face, kTolerance);
+            }
+            builder.Range(edge, face, 0.0, 1.0);
+            builder.Add(wire, edge.Oriented(forward ? TopAbs_FORWARD : TopAbs_REVERSED));
+        }
+        wire.Closed(true);
+        builder.Add(face, wire);
+        builder.Add(shell, face);
+    }
+    return {};
+}
+
+kernel::Result<CageShape> CageShaping::NameFaces(const TopoDS_Shape& shape, std::map<CageEdge, TopoDS_Edge>& edges) {
+    CageShape out;
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> order;
+    TopExp::MapShapes(shape, TopAbs_EDGE, order);
+    out.edges.assign(static_cast<std::size_t>(order.Extent()), -1);
+    out.edgeFaces.assign(out.edges.size(), -1);
+    for (std::size_t f = 0; f < cage_.faces.size(); ++f) {
+        for (std::size_t s = 0; s < 4; ++s) {
+            const auto& edge = edges.at(EdgeOf(cage_.faces[f][s], cage_.faces[f][(s + 1) % 4]));
+            out.edgeFaces[static_cast<std::size_t>(order.FindIndex(edge)) - 1] = faceOf_[f];
+        }
+    }
+    out.faces = std::move(faceOf_);
+    for (const auto& [ends, edge] : edges) {
+        if (const auto old = edgeOf_.find(ends); old != edgeOf_.end()) {
+            out.edges[static_cast<std::size_t>(order.FindIndex(edge)) - 1] = old->second;
+        }
+    }
+    out.shape = kernel::FromOcctShape(shape);
+    return Out::Success(std::move(out));
+}
+
+} // namespace
+
+kernel::Result<CageShape> ShapeOf(const Cage& given) {
+    return CageShaping(given).Run();
 }
 
 } // namespace spark3d::freeform

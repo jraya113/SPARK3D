@@ -329,6 +329,7 @@ public:
     [[nodiscard]] bool IsStopped() const;
 
 private:
+    friend class ViewRequest; // Finds or asks for the lines of one view
     struct Impl;
     std::shared_ptr<Impl> impl_; // Shared with the work in the background
 };
