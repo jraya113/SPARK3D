@@ -92,7 +92,7 @@ void SheetMetalDefaults::Run() {
                              }
                              return workspace_.FormulaEvaluator()(QString::fromStdString(formula));
                          },
-                         [this, others = workspace_.FormulaEvaluator()](std::string_view name) {
+                         [others = workspace_.FormulaEvaluator()](std::string_view name) {
                              return name == document::kSheetKFactor ? document::ValueKind::Number : others.KindOf()(name);
                          }});
 

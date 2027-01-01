@@ -245,7 +245,7 @@ void ScriptWindow::BuildExamples() {
     auto* menu = new QMenu(createButton_);
     const auto addExample = [&](const QString& label, const QString& text) {
         // As an edit, so that undo brings the earlier text back.
-        menu->addAction(label, &dialog_, [this, editor = editor_, text]() {
+        menu->addAction(label, &dialog_, [editor = editor_, text]() {
             editor->selectAll();
             editor->insertPlainText(text);
             editor->GoToLine(1);
@@ -320,7 +320,7 @@ void ScriptWindow::OnRun() {
     dialog_.running = true;
     Update();
     const auto print = [this, output = output_](const QString& text) {
-        QMetaObject::invokeMethod(output, [this, output = output_, text]() { output->appendPlainText(text); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(output, [output = output_, text]() { output->appendPlainText(text); }, Qt::QueuedConnection);
     };
     thread_.reset(QThread::create([this, print, script = editor_->toPlainText()]() {
         result_ = runner_.Run(script, *copy_, print);

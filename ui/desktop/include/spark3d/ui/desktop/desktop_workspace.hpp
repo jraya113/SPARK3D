@@ -279,7 +279,7 @@ private:
     bool RunSketchToggle(const std::string& id);
     /// Changes, copies, or deletes what is selected in the sketch; false for other commands
     bool ChangeSketchSelection(const std::string& id);
-    QAction* Add(const char* name, const QString& text, std::function<void()> run, const QMenu& menu);
+    QAction* Add(const char* name, const QString& text, std::function<void()> run, QMenu& menu);
     /// Commands beside the choices
     void AddMenuCommands(const ParameterDialog* panel, QMenu& menu);
     /// Commands for planes, axes, and the folder Origin

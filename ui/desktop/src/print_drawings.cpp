@@ -159,7 +159,7 @@ void DrawingPrinting::Run() {
     targets << DesktopWorkspace::tr("A printer");
 #endif
     target_ = panel_.AddChoice(QStringLiteral("target"), DesktopWorkspace::tr("Print to:"), targets);
-    panel_.SetCheck([this, list = list_]() {
+    panel_.SetCheck([list = list_]() {
         for (int row = 0; row < list->count(); ++row) {
             if (list->item(row)->checkState() == Qt::Checked) {
                 return QString();

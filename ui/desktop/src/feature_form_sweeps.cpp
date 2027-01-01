@@ -152,8 +152,8 @@ void LoftForm::Run() {
     form_.OnRead([this](FeatureNode& f) { ReadLoft(f); });
     form_.panel_.SetSection(ParameterDialog::Section::Behavior);
     form_.loftPoints_ = std::make_shared<FeatureForm::LoftPoints>(
-        form_, sections_, [this, center = center_]() { return center->currentIndex() <= 0; },
-        [this, result = result_]() { return result->currentIndex() == result->count() - 1; });
+        form_, sections_, [center = center_]() { return center->currentIndex() <= 0; },
+        [result = result_]() { return result->currentIndex() == result->count() - 1; });
     if (form_.IsNew() && onlyOpen_) {
         result_->setCurrentIndex(result_->count() - 1);
     }
@@ -211,7 +211,7 @@ void LoftForm::AskRails() {
     if (!form_.start_.targetFaceId.empty() && !form_.start_.toolBodyIds.empty()) {
         form_.Fill(endFace_, FeatureForm::Kind::Face, form_.start_.toolBodyIds.front(), {form_.start_.targetFaceId});
     }
-    form_.OnRead([this, startFace = startFace_, endFace = endFace_](FeatureNode& f) {
+    form_.OnRead([startFace = startFace_, endFace = endFace_](FeatureNode& f) {
         f.toolBodyId = startFace->BodyId();
         f.toolFaceId = startFace->FirstId();
         f.toolBodyIds.clear();
@@ -242,7 +242,7 @@ void LoftForm::AskRails() {
 }
 
 void LoftForm::AskEnds() {
-    form_.OnRead([this, sections = sections_](FeatureNode& f) {
+    form_.OnRead([sections = sections_](FeatureNode& f) {
         f.referenceFeatureIds.clear();
         for (int i = 0; i < sections->count(); ++i) {
             if (sections->item(i)->checkState() == Qt::Checked) {
@@ -256,7 +256,7 @@ void LoftForm::AskEnds() {
     if (!form_.start_.referenceFeatureId.empty()) {
         center_->setCurrentIndex(center_->findData(QString::fromStdString(form_.start_.referenceFeatureId)));
     }
-    form_.OnRead([this, center = center_](FeatureNode& f) { f.referenceFeatureId = center->currentData().toString().toStdString(); });
+    form_.OnRead([center = center_](FeatureNode& f) { f.referenceFeatureId = center->currentData().toString().toStdString(); });
     ruled_ = form_.Choice(param::kRuled, "ruled", form_.Tr("Sides:"), {form_.Tr("Smooth"), form_.Tr("Straight between sections")}, 0);
     const auto end = [this](const char* param, const char* condition, const char* weight, const QString& label) {
         auto* choice = form_.panel_.AddChoice(QString::fromLatin1(condition), label, {form_.Tr("Free"), form_.Tr("At a right angle")});

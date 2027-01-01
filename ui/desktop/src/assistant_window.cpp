@@ -133,7 +133,7 @@ void AssistantWindow::Run() {
     QObject::connect(
         claude_, &QPushButton::clicked, window_,
         [this, extension = extension_, toggle = toggle_, message = message_] { OnClaude(extension, toggle, message); });
-    QObject::connect(copy_, &QPushButton::clicked, window_, [this, address = address_]() { QApplication::clipboard()->setText(address->text()); });
+    QObject::connect(copy_, &QPushButton::clicked, window_, [address = address_]() { QApplication::clipboard()->setText(address->text()); });
     QObject::connect(toggle_, &QPushButton::clicked, window_, [this, port = port_, message = message_] { OnToggle(port, message); });
     QObject::connect(workspace_.assistant_, &AssistantConnection::ToolUsed, window_, [log](const QString& tool, const QString& error) {
         const QString line = QTime::currentTime().toString(QStringLiteral("HH:mm:ss")) + QStringLiteral("  ") + tool;

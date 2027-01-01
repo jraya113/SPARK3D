@@ -127,7 +127,7 @@ void ComponentMaking::BuildPanel() {
     }
     bodies_->setToolTip(DesktopWorkspace::tr("Double-click a body to give its part another name"));
     auto* all = panel_->AddCheck(QStringLiteral("allBodies"), DesktopWorkspace::tr("All bodies"), selected_.empty());
-    QObject::connect(all, &QCheckBox::toggled, bodies_, [this, bodies = bodies_](bool on) {
+    QObject::connect(all, &QCheckBox::toggled, bodies_, [bodies = bodies_](bool on) {
         for (int i = 0; i < bodies->count(); ++i) {
             bodies->item(i)->setCheckState(on ? Qt::Checked : Qt::Unchecked);
         }

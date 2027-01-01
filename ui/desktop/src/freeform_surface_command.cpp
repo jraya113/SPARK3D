@@ -117,32 +117,7 @@ private:
 };
 
 void FreeformFitting::Run() {
-    body_ = AddBody(panel_, QStringLiteral("scanBody"), DesktopWorkspace::tr("Scan:"), DesktopWorkspace::tr("Select a mesh"),
-                    OnlyBody(workspace_.session_, workspace_.selection_.bodyId, true));
-    list_ = new QListWidget(&panel_);
-    list_->setObjectName(QStringLiteral("pieces"));
-    list_->setMinimumHeight(150);
-    list_->setMinimumWidth(330);
-    list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    panel_.FitWidth();
-    panel_.AddWidget(list_);
-    allButton_ = panel_.AddButton(QStringLiteral("all"), DesktopWorkspace::tr("Check All"));
-    noneButton_ = panel_.AddButton(QStringLiteral("none"), DesktopWorkspace::tr("Check None"));
-    facts_ = panel_.AddNote(QStringLiteral("facts"));
-    limit_ = panel_.AddLength(QStringLiteral("limit"), DesktopWorkspace::tr("Stay within (0 = automatic):"), 0.0, 0.0, 1000.0);
-    limit_->setToolTip(DesktopWorkspace::tr("How far the scan may be from the surface. A larger distance gives a smoother surface."));
-    meeting_ = panel_.AddChoice(QStringLiteral("meeting"), DesktopWorkspace::tr("Meet other surfaces:"),
-                                {DesktopWorkspace::tr("Not smoothly"), DesktopWorkspace::tr("Smoothly (tangent)"),
-                                 DesktopWorkspace::tr("Very smoothly (same curvature)")});
-    meeting_->setCurrentIndex(static_cast<int>(scan::Meeting::Tangent));
-    meeting_->setToolTip(DesktopWorkspace::tr("Where the scan has no edge between two surfaces, the new one runs into the other. Edges stay edges."));
-    automatic_ = panel_.AddCheck(QStringLiteral("autoExtend"), DesktopWorkspace::tr("Extend past edges by a suitable distance"), true);
-    extend_ = panel_.AddLength(QStringLiteral("extendBy"), DesktopWorkspace::tr("Extend past edges by:"), 1.0, 0.0, 10000.0);
-    hide_ = panel_.AddCheck(QStringLiteral("hideScan"), DesktopWorkspace::tr("Hide the scan afterwards"), true);
-
-    isBusy_ = false;
-    isStarted_ = false;
-
+    BuildPanel();
     ConnectInputs();
     panel_.SetCheck([&]() {
         if (!open_.mesh) {
@@ -170,7 +145,6 @@ void FreeformFitting::Run() {
 }
 
 void FreeformFitting::BuildPanel() {
-    const QString title = DesktopWorkspace::tr("Fit Freeform Surface");
     body_ = AddBody(panel_, QStringLiteral("scanBody"), DesktopWorkspace::tr("Scan:"), DesktopWorkspace::tr("Select a mesh"),
                     OnlyBody(workspace_.session_, workspace_.selection_.bodyId, true));
     list_ = new QListWidget(&panel_);

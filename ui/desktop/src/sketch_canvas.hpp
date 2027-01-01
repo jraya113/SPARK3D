@@ -248,9 +248,6 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
-    /// The arc of an angle
-    void LayOutAngle(const SketchConstraint& dimension, Vec2& label, const Vec2& middle, SketchCanvas::SizeDrawing& out,
-                     const document::SketchData& drawn) const;
     void Paint(QPainter& painter);
     using Snap = sketch::SketchClick;
     struct Label {
@@ -362,6 +359,9 @@ private:
         QPointF label;
         QPainterPath lines;
     };
+    /// The arc of an angle
+    void LayOutAngle(const document::SketchConstraint& dimension, kernel::Vec2& label, const kernel::Vec2& middle, SizeDrawing& out,
+                     const document::SketchData& drawn) const;
     [[nodiscard]] SizeDrawing LayOut(const document::SketchConstraint& dimension) const;
     /// The middle of what a dimension measures. Its place is counted from here.
     [[nodiscard]] kernel::Vec2 MiddleOf(const document::SketchConstraint& dimension) const;

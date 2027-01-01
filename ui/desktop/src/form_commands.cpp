@@ -141,7 +141,7 @@ void FormStarting::Run() {
     form_.OnChange([this] { OnInput(); });
 
     problem_ = std::make_shared<QString>();
-    form_.problemOfInputs_ = [this, problem = problem_]() { return *problem; };
+    form_.problemOfInputs_ = [problem = problem_]() { return *problem; };
     form_.OnRead([this](FeatureNode& f) { ReadForm(f); });
 }
 
@@ -432,7 +432,7 @@ void FormEditing::Run() {
     cage_ = form_.start_.cage;
     const auto shape = freeform::ShapeOf(*cage_);
     problem_ = std::make_shared<QString>();
-    form_.problemOfInputs_ = [this, problem = problem_]() { return *problem; };
+    form_.problemOfInputs_ = [problem = problem_]() { return *problem; };
     if (!shape) {
         *problem_ = QString::fromStdString(shape.error);
         return;
@@ -474,7 +474,7 @@ void FormEditing::AskItems() {
 
 void FormEditing::AskAction() {
     action_ = form_.panel_.AddChoice(QStringLiteral("action"), form_.Tr("Do:"), {});
-    const auto add = [this, action = action_](const QString& text, CageAction value) { action->addItem(text, static_cast<int>(value)); };
+    const auto add = [action = action_](const QString& text, CageAction value) { action->addItem(text, static_cast<int>(value)); };
     add(form_.Tr("Move"), CageAction::Move);
     add(form_.Tr("Extrude"), CageAction::Extrude);
     add(form_.Tr("Add edge loop"), CageAction::InsertLoop);

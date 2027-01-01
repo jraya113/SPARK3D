@@ -370,7 +370,7 @@ void HarnessForm::AskEnds() {
                                            {form_.Tr("None"), form_.Tr("One row"), form_.Tr("Two rows"), form_.Tr("Round")}, 0));
     }
     pitch_ = form_.Length(param::kPitch, "pitch", form_.Tr("Distance of the contacts:"), 2.54, 0.5, 50.0);
-    form_.OnRead([this, connectors = connectors_](FeatureNode& f) {
+    form_.OnRead([connectors = connectors_](FeatureNode& f) {
         for (int i = 0; i < param::kMostConnectors; ++i) { // Only the ones that are there go into the file.
             if (connectors[static_cast<std::size_t>(i)]->currentIndex() <= 0) {
                 f.parameters.erase(param::kConnector[i]);

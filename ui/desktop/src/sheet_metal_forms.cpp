@@ -239,7 +239,7 @@ void EdgeFoldForm::Run() {
     atEnd_ = !form_.IsNew() && form_.start_.targetEdgeIds.empty();
     edges_ = form_.Pick("edges", form_.Tr("Edges:"), form_.Tr("Select straight edges of the sheet"), {FeatureForm::Kind::Edge}, true, atEnd_);
     form_.Fill(edges_, FeatureForm::Kind::Edge, form_.start_.targetBodyId, form_.start_.targetEdgeIds);
-    form_.OnRead([this, edges = edges_](FeatureNode& f) {
+    form_.OnRead([edges = edges_](FeatureNode& f) {
         if (!edges->items.empty()) {
             f.targetBodyId = edges->BodyId();
             f.targetEdgeIds = edges->Ids(FeatureForm::Kind::Edge);

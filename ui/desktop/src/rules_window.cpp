@@ -224,7 +224,7 @@ void RulesWindow::OnAdd() {
 void RulesWindow::OnInsertMenuAboutToShow() {
     insertMenu_->clear();
     const auto addText = [&](QMenu* menu, const QString& label, const QString& text) {
-        menu->addAction(label, &dialog_, [this, editor = editor_, text]() {
+        menu->addAction(label, &dialog_, [editor = editor_, text]() {
             editor->insertPlainText(text);
             editor->setFocus();
         });

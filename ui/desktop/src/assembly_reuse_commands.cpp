@@ -130,7 +130,7 @@ void MatePanel::BuildPanel() {
     name_ = panel_->AddText(QStringLiteral("mateName"), DesktopWorkspace::tr("Name:"), QString());
     name_->setToolTip(DesktopWorkspace::tr("Parts connect where their iMates have the same name and type"));
     type_ = panel_->AddChoice(QStringLiteral("type"), DesktopWorkspace::tr("Type:"), {});
-    const auto list = [this, type = type_](const auto& kinds) {
+    const auto list = [type = type_](const auto& kinds) {
         for (const auto& k : kinds) {
             if (document::CanBeIMate(k.kind)) {
                 type->addItem(QCoreApplication::translate("DesktopWorkspace", k.label), static_cast<int>(k.kind));

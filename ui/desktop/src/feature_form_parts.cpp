@@ -507,7 +507,7 @@ void DecalForm::Run() {
     turn_ = form_.Angle(param::kTurnDeg, "turn", form_.Tr("Turned by:"), 0.0);
     form_.Check(param::kFlipped, "flipped", form_.Tr("Mirrored"));
     form_.Number(param::kOpacity, "opacity", form_.Tr("Opacity in percent:"), FeatureForm::Unit::Ratio, 100.0, 0.0, 100.0);
-    form_.OnRead([this, picture = picture_](FeatureNode& f) { f.picture = *picture; });
+    form_.OnRead([picture = picture_](FeatureNode& f) { f.picture = *picture; });
     QObject::connect(choose_, &QPushButton::clicked, &form_.panel_, [this] { OnChoose(); });
 
     // A new picture fills most of the face, until the user says how wide it is.

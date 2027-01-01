@@ -229,7 +229,7 @@ void DimensionEditing::AskTexts() {
     if (!drawing::IsRound(old_.kind) && old_.kind != Kind::Angle) {
         auto* diameter = panel_.AddButton(QStringLiteral("diameterSign"), DrawingItemCommands::tr("\u00d8 before the size"));
         diameter->setToolTip(DrawingItemCommands::tr("Says that the size is a diameter. A second click takes the sign away."));
-        QObject::connect(diameter, &QPushButton::clicked, &panel_, [this, prefix = prefix_]() {
+        QObject::connect(diameter, &QPushButton::clicked, &panel_, [prefix = prefix_]() {
             const QString sign(QChar(0x00d8));
             const QString text = prefix->text();
             prefix->setText(text.contains(sign) ? QString(text).remove(sign) : text + sign);

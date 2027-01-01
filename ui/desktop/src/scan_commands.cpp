@@ -730,7 +730,7 @@ void DeviationPanel::ShowColors(double good, double most) {
             painting.pointColors.push_back(ColorOf(d, good, most));
         }
         workspace_.viewport_->SetPainting(painting);
-        QTimer::singleShot(0, workspace_.viewport_, [this, view = workspace_.viewport_]() { // The color of a selected scan would hide the others.
+        QTimer::singleShot(0, workspace_.viewport_, [view = workspace_.viewport_]() { // The color of a selected scan would hide the others.
             const QSignalBlocker quiet(view);
             view->ClearSelection();
         });

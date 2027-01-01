@@ -242,7 +242,7 @@ void ViewMaking::AddDetails(bool unfolds, std::map<std::string, const FlatStretc
             AddTurnedEdges(body, frame_, *cut_->bent, flat, drawn, out_);
             continue;
         }
-        const auto isLeft = [this, cut = cut_, isWhole](const Vec3& at) {
+        const auto isLeft = [cut = cut_, isWhole](const Vec3& at) {
             return !cut || isWhole || (cut->bent ? !IsTaken(*cut->bent, at) : Depth(*cut, at) < kSame);
         };
         AddSourceEdges(body, frame_, isLeft, drawn, out_.edges);
@@ -280,7 +280,7 @@ void ViewMaking::AddDetails(bool unfolds, std::map<std::string, const FlatStretc
     auto openings = OpeningsOf(cut_, flat, frame_);
     for (std::size_t i = 0; i < cuts_.breakOuts.size() && i < levels.size(); ++i) {
         if (levels[i]) {
-            openings.push_back({levels[i], false, [this, outline = OutlineOf(cuts_.breakOuts[i])](const Vec2& at) { return IsInside(outline, at); }});
+            openings.push_back({levels[i], false, [outline = OutlineOf(cuts_.breakOuts[i])](const Vec2& at) { return IsInside(outline, at); }});
         }
     }
     out_.threadLines = ThreadLinesOf(threads, all, frame_, openings);

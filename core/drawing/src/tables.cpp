@@ -190,7 +190,7 @@ std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin
 namespace {
 
 /// The rows of a list of welds
-bool DrawWelds(Cells& cells, const std::vector<ModelAnnotation>& annotations, const DocumentInfo& info) {
+void DrawWelds(Cells& cells, const std::vector<ModelAnnotation>& annotations, const DocumentInfo& info) {
     cells.header = {"WELD", "QTY", "TYPE", "SIZE", "LENGTH", "PROCESS", "WEIGHT"};
     double length = 0.0;
     double weight = 0.0;
@@ -226,12 +226,10 @@ bool DrawWelds(Cells& cells, const std::vector<ModelAnnotation>& annotations, co
     if (cells.rows.size() > 1) {
         cells.rows.push_back({"TOTAL", std::to_string(welds), "", "", LengthNumber(length, info.unit, 1, info.standard), "", grams(weight)});
     }
-    return false;
-    return true;
 }
 
 /// The rows of a cut list
-bool DrawCuts(Cells& cells, const DocumentInfo& info) {
+void DrawCuts(Cells& cells, const DocumentInfo& info) {
     cells.header = {"ITEM", "QTY", "NAME", "LENGTH", "END 1", "END 2", "MASS"};
     double length = 0.0;
     double mass = 0.0;
@@ -247,16 +245,14 @@ bool DrawCuts(Cells& cells, const DocumentInfo& info) {
     if (cells.rows.size() > 1) {
         cells.rows.push_back({"TOTAL", "", "", lengthText(length), "", "", massText(mass)});
     }
-    return false;
-    return true;
 }
 
 /// The rows of a table of holes
-bool DrawHoles(Cells& cells, const Sheet& sheet, const Table& table, const ViewGeometry* geometry, Painter& paint, const DocumentInfo& info) {
+void DrawHoles(Cells& cells, const Sheet& sheet, const Table& table, const ViewGeometry* geometry, Painter& paint, const DocumentInfo& info) {
     cells.header = {"HOLE", "X", "Y", "SIZE"};
     const View* view = FindView(sheet, table.view);
     if (!view || !geometry) {
-        return false;
+        return;
     }
     DrawTableOrigin(paint, ToSheet(*view, table.origin));
     std::map<std::pair<long long, long long>, double> widest; // A counterbore needs more room for the letter.
@@ -272,8 +268,6 @@ bool DrawHoles(Cells& cells, const Sheet& sheet, const Table& table, const ViewG
         const double radius = 0.5 * widest[{std::llround(row.at.u * 1.0e3), std::llround(row.at.v * 1.0e3)}] * view->scale;
         paint.Text(row.tag, Polar(ToSheet(*view, row.at), radius + 1.0, kPi / 4.0), kCellText);
     }
-    return false;
-    return true;
 }
 
 } // namespace
@@ -315,16 +309,8 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
             cells.rows.push_back({revision.name, revision.description, revision.date});
         }
         break;
-    case TableKind::Welds: {
-        if (!DrawWelds(cells, annotations, info)) {
-            break;
-        }
-    }
-    case TableKind::Cuts: {
-        if (!DrawCuts(cells, info)) {
-            break;
-        }
-    }
+    case TableKind::Welds: DrawWelds(cells, annotations, info); break;
+    case TableKind::Cuts: DrawCuts(cells, info); break;
     case TableKind::Custom:
         cells.header = table.cells.front();
         cells.rows.assign(table.cells.begin() + 1, table.cells.end());
@@ -341,11 +327,7 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
     case TableKind::HarnessPins:
         DrawHarness(paint, table, info, out);
         return;
-    case TableKind::Holes: {
-        if (!DrawHoles(cells, sheet, table, geometry, paint, info)) {
-            break;
-        }
-    }
+    case TableKind::Holes: DrawHoles(cells, sheet, table, geometry, paint, info); break;
     }
     DrawCells(paint, table, cells.header, cells.rows, out, sheet.corner);
 }

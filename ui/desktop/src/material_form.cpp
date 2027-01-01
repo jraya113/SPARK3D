@@ -96,7 +96,7 @@ std::optional<materials::Material> MaterialForm::Run() {
 }
 
 void MaterialForm::BuildFields() {
-    const auto addField = [this, page = page_, form = form_](const char* name, const QString& label, const QString& text) {
+    const auto addField = [page = page_, form = form_](const char* name, const QString& label, const QString& text) {
         auto* field = new QLineEdit(text, page);
         field->setObjectName(QString::fromLatin1(name));
         form->addRow(label, field);

@@ -328,7 +328,7 @@ void DesktopWorkspace::OnItemActivated(const SelectionInfo& item) {
 
 // --- Rules ---
 
-QAction* DesktopWorkspace::Add(const char* name, const QString& text, std::function<void()> run, const QMenu& menu) {
+QAction* DesktopWorkspace::Add(const char* name, const QString& text, std::function<void()> run, QMenu& menu) {
     auto* action = menu.addAction(text);
     action->setObjectName(QString::fromLatin1(name));
     connect(action, &QAction::triggered, this, std::move(run));
