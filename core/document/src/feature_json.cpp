@@ -194,6 +194,20 @@ constexpr std::array kBooleanOps{
     NamedValue{kernel::BooleanOp::Common, "Common"},
 };
 
+/// Whether the feature offsets faces, so that the order of its new faces matters, see FeatureNode::inLibraryOrder.
+bool MakesOffsets(FeatureType type) {
+    switch (type) {
+    case FeatureType::Shell:
+    case FeatureType::ThickenFace:
+    case FeatureType::OffsetSurface:
+    case FeatureType::CopyObject:
+    case FeatureType::MoldedPart:
+    case FeatureType::CompositeLayup:
+    case FeatureType::Weld: return true;
+    default: return false;
+    }
+}
+
 /// An extrusion or cut in both directions
 bool GoesBothWays(const FeatureNode& f) {
     const auto side = f.parameters.find(param::kSide);
@@ -245,6 +259,9 @@ json ToJson(const FeatureNode& f) {
     }
     if (GoesBothWays(f) && !f.inTwoHalves) {
         j["onePiece"] = true;
+    }
+    if (MakesOffsets(f.type) && !f.inLibraryOrder) {
+        j["steadyFaces"] = true;
     }
     j["suppressed"] = f.suppressed;
     if (!f.skippedCopies.empty()) {
@@ -367,6 +384,7 @@ FeatureNode FeatureFrom(const json& j) {
     f.parameters = j.at("parameters").get<std::map<std::string, double>>();
     f.placedFromArea = j.value("placedFromArea", false);
     f.inTwoHalves = GoesBothWays(f) && !j.value("onePiece", false);
+    f.inLibraryOrder = MakesOffsets(f.type) && !j.value("steadyFaces", false);
     f.suppressed = j.at("suppressed").get<bool>();
     f.skippedCopies = j.value("skippedCopies", std::vector<int>());
     f.matchedPlaces = j.value("matchedPlaces", std::vector<kernel::MatchedPlaces>());

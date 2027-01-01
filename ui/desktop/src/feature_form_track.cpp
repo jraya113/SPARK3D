@@ -1,7 +1,9 @@
 // The inputs of Track. See feature_form.hpp.
+#include "background_work.hpp"
 #include "feature_form.hpp"
 #include "spark3d/document/generated_parts.hpp"
 #include "spark3d/viewport/measurement.hpp"
+#include "spark3d/viewport/prepared_shapes.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -47,6 +49,14 @@ void FeatureForm::Track() {
                     Length(param::kHubLength, "hubLength", Tr("Hub length, first:"), 0.0, 0.0), Check(param::kKeyway, "keyway", Tr("Keyway in the first bore"))};
     const Hub second{Length(param::kBore2, "bore2", Tr("Bore, second (0 is none):"), 0.0, 0.0), Length(param::kHubDiameter2, "hubDiameter2", Tr("Hub diameter, second:"), 0.0, 0.0),
                      Length(param::kHubLength2, "hubLength2", Tr("Hub length, second:"), 0.0, 0.0), Check(param::kKeyway2, "keyway2", Tr("Keyway in the second bore"))};
+    forPreview_ = [this](const FeatureNode& f) { // A tablet needs seconds for it.
+        WorkAside([f]() { viewport::PrepareParts(document::MakeTrackAhead(f)); },
+                  [this]() {
+                      panel_.SetHint(Tr("Making the track…"));
+                      panel_.SetMessage({});
+                  });
+        panel_.SetHint({});
+    };
     auto* note = panel_.AddNote(QStringLiteral("facts"));
     OnChange([=, this]() {
         const auto parts = static_cast<TrackParts>(make->currentIndex());

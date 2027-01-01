@@ -6,6 +6,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
+#include "spark3d/kernel/shape_groups.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <gtest/gtest.h>
@@ -79,7 +80,6 @@ Shape Part() {
 
 /// Compares what a copy says about itself with the measured shape.
 void ExpectMeasuresLikeItself(const Shape& copy) {
-    ASSERT_NE(OriginOf(copy), nullptr);
     const Shape plain = spark3d::kernel::FromOcctShape(OcctShape(copy)); // The same shape without its origin
     ASSERT_EQ(OriginOf(plain), nullptr);
 
@@ -137,6 +137,7 @@ TEST(PlacedCopyTest, MeasuresLikeTheShapeItself) {
                               At({-400, 250, 90}, {13, 47, 111}), At({900, 0, 0}, {13, 47, 111})}) {
         const auto copy = PlaceCopy(part, place);
         ASSERT_TRUE(copy) << copy.error;
+        ASSERT_NE(OriginOf(copy.value), nullptr);
         ExpectMeasuresLikeItself(copy.value);
     }
 }
@@ -163,6 +164,28 @@ TEST(PlacedCopyTest, ACopyOfACopyComesFromTheSamePart) {
     ASSERT_TRUE(second);
     EXPECT_EQ(OriginOf(second.value)->original.Impl(), part.Impl());
     ExpectMeasuresLikeItself(second.value);
+}
+
+TEST(PlacedCopyTest, AGroupOfCopiesMeasuresLikeTheShapeItself) {
+    const Shape part = Part();
+    std::vector<Shape> copies;
+    for (const auto& place : {At({120, -30, 7}, {0, 0, 90}), At({-400, 250, 90}, {13, 47, 111}), At({900, 0, 0}, {13, 47, 111})}) {
+        copies.push_back(PlaceCopy(part, place).value);
+    }
+    const auto group = spark3d::kernel::GroupCopies(copies);
+    ASSERT_TRUE(group) << group.error;
+    ExpectMeasuresLikeItself(group.value);
+    const auto check = KernelAdapter::Validate(group.value);
+    EXPECT_TRUE(check.isValid);
+    EXPECT_EQ(check.solidCount, 3);
+    const auto moved = PlaceCopy(group.value, At({5, 6, 7}, {0, 30, 0}));
+    ASSERT_TRUE(moved);
+    ExpectMeasuresLikeItself(moved.value);
+
+    copies[1] = copies[0]; // The same one twice shares its faces, as in every compound.
+    const auto twice = spark3d::kernel::GroupCopies(copies);
+    ASSERT_TRUE(twice);
+    EXPECT_EQ(KernelAdapter::EnumerateFaces(twice.value).size(), 2 * KernelAdapter::EnumerateFaces(part).size());
 }
 
 TEST(PlacedCopyTest, WorksWithMeshes) {

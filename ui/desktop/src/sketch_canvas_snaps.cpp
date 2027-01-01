@@ -128,7 +128,7 @@ SketchCanvas::Snap SketchCanvas::SnapAt(const QPointF& screen) const {
     }
     std::vector<std::pair<int, ProfileCurve>> nearby;
     for (const auto& curve : drawn.curves) {
-        const bool isAxis = sketch::SketchEditor::IsAxisLine(curve);
+        const bool isAxis = IsEndless(curve);
         auto shape = document::GeometryOf(drawn, curve);
         const auto samples = isAxis ? WholeAxis(curve) : kernel::SampleCurve(shape, 96);
         if (PixelsTo(samples, screen) >= limit) {
@@ -293,21 +293,25 @@ void SketchCanvas::DrawSnap(QPainter& painter, const Snap& snap, bool named) con
         painter.drawRect(QRectF(at.x() - 6.0, at.y() - 6.0, 12.0, 12.0));
     }
     if (named && !name.isEmpty()) {
-        const QFontMetricsF metrics(font());
-        const QRectF box(at.x() - 12.0 - metrics.horizontalAdvance(name) - 8.0, at.y() - 12.0 - metrics.height(), metrics.horizontalAdvance(name) + 8.0,
-                         metrics.height() + 2.0);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(CurrentTheme().surface);
-        painter.drawRoundedRect(box, 3.0, 3.0);
-        painter.setPen(CurrentTheme().text);
-        painter.drawText(box, Qt::AlignCenter, name);
-        painter.setBrush(Qt::NoBrush);
+        DrawName(painter, at, name);
     }
+}
+
+void SketchCanvas::DrawName(QPainter& painter, const QPointF& at, const QString& name) const {
+    const QFontMetricsF metrics(font());
+    const QRectF box(at.x() - 12.0 - metrics.horizontalAdvance(name) - 8.0, at.y() - 12.0 - metrics.height(), metrics.horizontalAdvance(name) + 8.0,
+                     metrics.height() + 2.0);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(CurrentTheme().surface);
+    painter.drawRoundedRect(box, 3.0, 3.0);
+    painter.setPen(CurrentTheme().text);
+    painter.drawText(box, Qt::AlignCenter, name);
+    painter.setBrush(Qt::NoBrush);
 }
 
 // --- What a click would take ---
 
-std::vector<std::size_t> SketchCanvas::EdgesAt(const QPointF& screen) const {
+std::optional<std::size_t> SketchCanvas::EdgeAt(const QPointF& screen) const {
     std::optional<std::size_t> nearest;
     double reach = reach_ * kPointReach;
     for (std::size_t i = 0; i < model_.size(); ++i) {
@@ -320,17 +324,36 @@ std::vector<std::size_t> SketchCanvas::EdgesAt(const QPointF& screen) const {
             nearest = i;
         }
     }
-    if (nearest) {
-        return {*nearest};
+    return nearest;
+}
+
+SketchCanvas::Hover SketchCanvas::ProjectableAt(const QPointF& screen) const {
+    Hover out;
+    // Points come before edges: a part often has a corner at the origin.
+    out.datum = DatumAt(screen);
+    if (out.datum && datums_[*out.datum].trace == sketch::ProjectedDatum::Trace::Point) {
+        return out;
     }
-    if (AxisAt(screen) != Axis::None || !faceFinder_) {
-        return {};
+    out.axis = AxisAt(screen);
+    if (out.axis == Axis::Origin) {
+        out.datum.reset();
+        return out;
     }
-    std::vector<std::size_t> out;
+    if (const auto edge = EdgeAt(screen)) {
+        out = {};
+        out.edges = {*edge};
+        return out;
+    }
+    if (out.axis != Axis::None) {
+        out.datum.reset();
+    }
+    if (out.datum || out.axis != Axis::None || !faceFinder_) {
+        return out;
+    }
     for (const auto& [body, edge] : faceFinder_(screen)) {
         for (std::size_t i = 0; i < model_.size(); ++i) {
             if (model_[i].bodyId == body && model_[i].edgeId == edge && model_[i].kind != sketch::ProjectedCurveKind::Point) {
-                out.push_back(i);
+                out.edges.push_back(i);
             }
         }
     }
@@ -380,8 +403,7 @@ void SketchCanvas::HoverOver(const QPointF& screen) {
         case Tool::Split:
         case Tool::CircleTangent: next.curve = CurveAt(screen); break;
         case Tool::Project:
-            next.edges = EdgesAt(screen);
-            next.axis = next.edges.empty() ? AxisAt(screen) : Axis::None;
+            next = ProjectableAt(screen);
             break;
         default: take(SnapAt(screen)); break; // Those that draw
         }
@@ -414,7 +436,7 @@ void SketchCanvas::DrawHover(QPainter& painter) const {
     painter.setPen(QPen(glow, 9.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     painter.setBrush(Qt::NoBrush);
     if (const auto* curve = document::FindCurve(editor_.Data(), hover_.curve)) {
-        if (sketch::SketchEditor::IsAxisLine(*curve)) {
+        if (IsEndless(*curve)) {
             painter.drawPath(PathThrough(WholeAxis(*curve)));
         } else {
             DrawCurve(painter, document::GeometryOf(editor_.Data(), *curve));
@@ -424,6 +446,9 @@ void SketchCanvas::DrawHover(QPainter& painter) const {
         if (edge < model_.size()) {
             DrawEdge(painter, model_[edge]);
         }
+    }
+    if (hover_.datum) {
+        DrawDatumHover(painter, *hover_.datum);
     }
     const double reach = AxisReach();
     if (hover_.axis == Axis::First) {

@@ -21,6 +21,8 @@ set(SPARK3D_OCCT_LIBS
 add_library(spark3d_kernel STATIC
     src/edge_checks.cpp
     src/edge_checks.hpp
+    src/flat_regions.cpp
+    src/flat_regions.hpp
     src/kernel_booleans.cpp
     src/kernel_brep_text.cpp
     src/kernel_direct_edit.cpp
@@ -36,8 +38,14 @@ add_library(spark3d_kernel STATIC
     src/layered_walls.hpp
     src/open_shells.cpp
     src/open_shells.hpp
+    src/prism_walls.cpp
+    src/prism_walls.hpp
     src/steady_order.cpp
     src/steady_order.hpp
+    src/side_work.cpp
+    src/side_work.hpp
+    src/slivers.cpp
+    src/slivers.hpp
     src/shell_bodies.cpp
     src/shell_bodies.hpp
     src/time_limit.hpp
@@ -60,6 +68,8 @@ add_library(spark3d_kernel STATIC
     src/checked_brep.hpp
     src/placed_copy.cpp
     src/placed_copy.hpp
+    src/shape_groups.cpp
+    include/spark3d/kernel/shape_groups.hpp
     src/shape_placement.cpp
     src/decal_place.cpp
     src/sketch_profile.cpp

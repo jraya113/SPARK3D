@@ -1,5 +1,7 @@
 #include "steady_order.hpp"
 
+#include "spark3d/kernel/face_order.hpp"
+
 #include <BRepGProp.hxx>
 #include <BRep_Builder.hxx>
 #include <GProp_GProps.hxx>
@@ -15,6 +17,27 @@
 #include <compare>
 #include <cstddef>
 #include <limits>
+#include <utility>
+
+namespace spark3d::kernel {
+
+namespace {
+
+thread_local bool tIsLibraryOrder = false;
+
+} // namespace
+
+LibraryFaceOrder::LibraryFaceOrder(bool isOn) : before_(std::exchange(tIsLibraryOrder, isOn)) {}
+
+LibraryFaceOrder::~LibraryFaceOrder() {
+    tIsLibraryOrder = before_;
+}
+
+bool LibraryFaceOrder::IsOn() noexcept {
+    return tIsLibraryOrder;
+}
+
+} // namespace spark3d::kernel
 
 namespace spark3d::kernel::detail {
 
@@ -102,7 +125,7 @@ TopoDS_Shape Sorted(const TopoDS_Shape& container, const ShapeMap& faces, const 
 } // namespace
 
 TopoDS_Shape ListedLike(const TopoDS_Shape& made, const std::vector<TopoDS_Shape>& known) {
-    if (made.IsNull() || made.ShapeType() >= TopAbs_FACE) {
+    if (LibraryFaceOrder::IsOn() || made.IsNull() || made.ShapeType() >= TopAbs_FACE) {
         return made;
     }
     // Without the places of the containers, a face is another one. The library leaves them where they are made.

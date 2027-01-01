@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|cadmpeg|kicad|openfoam|speech|rp2040js|esp32sim|renode|appimage|android-openssl]
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|cadmpeg|kicad|kicad-libraries|openfoam|speech|rp2040js|esp32sim|renode|appimage|android-openssl]
 "all" leaves out renode, which only the simulation of ARM and RISC-V chips needs, and appimage, which only
 scripts/make_installer.py needs.
 esp32sim includes the start programs of the ESP32 chips. Building with it needs Rust.
@@ -234,6 +234,16 @@ if has_tool "kicad"; then
     tar -xf "${DOWNLOADS_DIR}/${KI_ARCH}" -C "${KI_DIR}"
     chmod 755 "${KI_FILE}"
     echo "  [OK] KiCad ${KI_VER} ready in ${KI_DIR}"
+  fi
+fi
+
+# --- Libraries for KiCad ---
+if has_tool "kicad-libraries"; then
+  echo "==> Libraries of other makers for KiCad"
+  if [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    python3 "${REPO_ROOT}/scripts/setup_kicad_libraries.py" "${INSTALL_DIR}" --verify-only || FAILURES=$((FAILURES + 1))
+  else
+    python3 "${REPO_ROOT}/scripts/setup_kicad_libraries.py" "${INSTALL_DIR}"
   fi
 fi
 

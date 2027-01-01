@@ -108,7 +108,9 @@ TEST(RecognitionLimits, ABoreAroundABendLeavesTimeForTheRest) {
     const auto found = recognition::RecognizeFeatures(elbow, options);
     ASSERT_TRUE(found.ok) << found.error;
     EXPECT_EQ(found.value.counts.holes, 4);
-    EXPECT_EQ(found.value.counts.pockets, 1);
+    EXPECT_EQ(found.value.counts.pockets, 2) << "the keyway and the bore";
+    EXPECT_EQ(found.value.counts.sweeps, 1);
+    EXPECT_TRUE(found.value.complete);
     EXPECT_TRUE(found.value.comparison.Matches());
 }
 

@@ -1,3 +1,4 @@
+#include "spark3d/kernel/face_order.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -6,8 +7,10 @@
 #include "mass_properties.hpp"
 #include "open_shells.hpp"
 #include "shell_bodies.hpp"
+#include "side_work.hpp"
 #include "steady_order.hpp"
 #include "topology_tracker.hpp"
+#include "wall_check.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -44,6 +47,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -72,6 +76,9 @@ Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices
                 return Result<Shape>::Failure("HollowSolid: face index out of range");
             }
             open.Add(faceMap.FindKey(idx + 1));
+        }
+        if (open.IsEmpty() && thickness < 0.0 && HasFaces(UnwrapShape(solid), 150)) {
+            return HollowThrough(UnwrapShape(solid), open, thickness, history, limit); // The other way takes long
         }
         if (open.IsEmpty()) {
             auto all = HollowWithoutOpening(UnwrapShape(solid), thickness, history);
@@ -125,6 +132,29 @@ std::optional<Result<Shape>> OnMergedFaces(const Shape& solid, HollowSpec spec, 
     }
 }
 
+/// The faces, and those next to them on the same plane. The library gives a flat side in pieces one wall.
+ShapeMap WholeSides(const TopoDS_Shape& body, const ShapeMap& faces) {
+    NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> neighbours;
+    TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, neighbours);
+    ShapeMap out = faces;
+    for (int i = 1; i <= out.Extent(); ++i) { // Grows on the way
+        const BRepAdaptor_Surface surface(TopoDS::Face(out.FindKey(i)));
+        if (surface.GetType() != GeomAbs_Plane) {
+            continue;
+        }
+        for (TopExp_Explorer edge(out.FindKey(i), TopAbs_EDGE); edge.More(); edge.Next()) {
+            for (const TopoDS_Shape& next : neighbours.FindFromKey(edge.Current())) {
+                const BRepAdaptor_Surface other(TopoDS::Face(next));
+                if (other.GetType() == GeomAbs_Plane && other.Plane().Axis().IsParallel(surface.Plane().Axis(), 1.0e-6) &&
+                    surface.Plane().Distance(other.Plane().Location()) < 1.0e-5) {
+                    out.Add(next);
+                }
+            }
+        }
+    }
+    return out;
+}
+
 /// Walls of one thickness, and of another one at the other faces of `spec`.
 Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double thickness, TopologyHistory* history) {
     try {
@@ -133,10 +163,14 @@ Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double 
         TopExp::MapShapes(body, TopAbs_FACE, faces);
         BRepOffset_MakeOffset builder;
         builder.Initialize(body, thickness, 1.0e-4, BRepOffset_Skin, false, false, GeomAbs_Arc, true);
+        ShapeMap open;
+        ShapeMap others;
+        const double otherThickness = thickness < 0.0 ? -spec.otherThickness : spec.otherThickness;
         for (const int index : spec.openFaces) {
             if (index < 0 || index >= faces.Extent()) {
                 return Result<Shape>::Failure("HollowSolid: face index out of range");
             }
+            open.Add(faces.FindKey(index + 1));
             builder.AddFace(TopoDS::Face(faces.FindKey(index + 1)));
         }
         for (const int index : spec.otherFaces) {
@@ -146,7 +180,8 @@ Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double 
             if (std::find(spec.openFaces.begin(), spec.openFaces.end(), index) != spec.openFaces.end()) {
                 return Result<Shape>::Failure("An open face has no wall. Take it out of one of the two lists");
             }
-            builder.SetOffsetOnFace(TopoDS::Face(faces.FindKey(index + 1)), thickness < 0.0 ? -spec.otherThickness : spec.otherThickness);
+            others.Add(faces.FindKey(index + 1));
+            builder.SetOffsetOnFace(TopoDS::Face(faces.FindKey(index + 1)), otherThickness);
         }
         try {
             GuardLibrary([&builder] { builder.MakeThickSolid(); });
@@ -162,19 +197,18 @@ Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double 
         if (std::abs(VolumeOf(walls) - before) <= 1.0e-9 * before) {
             return Result<Shape>::Failure("Walls of different thickness do not work at these faces. Choose whole flat sides");
         }
-        return tracker.Finish(CheckResult("HollowSolid", walls));
+        auto checked = CheckResult("HollowSolid", walls);
+        const auto areRight = [&](const ShapeMap& chosen) { return WallsAreRight(body, open, chosen, walls, thickness, otherThickness); };
+        if (checked && !areRight(others) && !areRight(WholeSides(body, others))) {
+            return Result<Shape>::Failure(kNoWalls);
+        }
+        return tracker.Finish(std::move(checked));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }
 }
 
-} // namespace
-
-Result<Shape> KernelAdapter::HollowSolid(
-    const Shape& solid,
-    const std::vector<int>& openFaceIndices,
-    double thickness,
-    TopologyHistory* history) {
+Result<Shape> HollowEvenly(const Shape& solid, const std::vector<int>& openFaceIndices, double thickness, TopologyHistory* history) {
     // Merged faces or thinner walls do not help then.
     const auto isKnown = [](const Result<Shape>& refused) { return refused.error == kNoRoomInside || refused.error == kLoose; };
     const auto hollow = [&](double wall, TopologyHistory* out, TimeLimit& limit) {
@@ -197,13 +231,53 @@ Result<Shape> KernelAdapter::HollowSolid(
         return made;
     }
     // When thin walls work at these faces, only the thickness is wrong.
-    const auto box = ComputeBoundingBox(solid);
+    const auto box = KernelAdapter::ComputeBoundingBox(solid);
     const double thin = box ? 0.01 * std::min({box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()}) : 0.0;
     const Handle(TimeLimit) shorter = new TimeLimit(std::chrono::seconds(5));
     if (thin > kEps && thin < -thickness && hollow(-thin, nullptr, *shorter)) {
         return Result<Shape>::Failure("The wall is too thick for a part of this body. A thinner wall works at these faces");
     }
     return made;
+}
+
+using MakeWalls = std::function<Result<Shape>(const Shape& solid, TopologyHistory* history)>;
+
+/// Some steps of the library look at no time limit. This one gives up on them.
+Result<Shape> WallsInTime(const Shape& solid, TopologyHistory* history, const MakeWalls& make) {
+    if (solid.IsNull()) {
+        return make(solid, history);
+    }
+    constexpr int kMostLeftBehind = 3; // More would keep the whole computer busy.
+    constexpr std::chrono::seconds kLongest{50}; // Well over the other limits, for slow computers.
+    struct Walls {
+        Result<Shape> made;
+        TopologyHistory history;
+    };
+    if (StepsLeftBehind() >= kMostLeftBehind) {
+        return Result<Shape>::Failure(kTooLong);
+    }
+    const auto work = [make, isLibraryOrder = LibraryFaceOrder::IsOn(), body = WrapShape(WorkingCopy(UnwrapShape(solid)))]() {
+        const LibraryFaceOrder order(isLibraryOrder); // Holds for one thread only.
+        Walls out;
+        out.made = make(body, &out.history);
+        return out;
+    };
+    auto walls = ResultInTime<Walls>(work, kLongest);
+    if (!walls) {
+        return Result<Shape>::Failure(kTooLong);
+    }
+    if (walls->made && history) {
+        *history = std::move(walls->history);
+    }
+    return std::move(walls->made);
+}
+
+} // namespace
+
+Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const std::vector<int>& openFaceIndices, double thickness, TopologyHistory* history) {
+    return WallsInTime(solid, history, [openFaceIndices, thickness](const Shape& body, TopologyHistory* made) {
+        return HollowEvenly(body, openFaceIndices, thickness, made);
+    });
 }
 
 Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const HollowSpec& spec, TopologyHistory* history) {
@@ -231,16 +305,18 @@ Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const HollowSpec& s
     if (solid.IsNull() || spec.otherThickness <= kEps) {
         return Result<Shape>::Failure("The walls need a thickness");
     }
-    auto made = HollowTwoWalls(solid, spec, thickness, history);
-    if (!made) {
-        auto again = OnMergedFaces(solid, spec, history, [&](const Shape& body, const HollowSpec& faces, TopologyHistory* step) {
-            return HollowTwoWalls(body, faces, thickness, step);
-        });
-        if (again && *again) {
-            return std::move(*again);
+    return WallsInTime(solid, history, [spec, thickness](const Shape& whole, TopologyHistory* out) {
+        auto made = HollowTwoWalls(whole, spec, thickness, out);
+        if (!made) {
+            auto again = OnMergedFaces(whole, spec, out, [&](const Shape& body, const HollowSpec& faces, TopologyHistory* step) {
+                return HollowTwoWalls(body, faces, thickness, step);
+            });
+            if (again && *again) {
+                return std::move(*again);
+            }
         }
-    }
-    return made;
+        return made;
+    });
 }
 
 Result<Shape> KernelAdapter::MakeShell(

@@ -14,6 +14,7 @@ struct SketchPoint {
     int id = 0;
     kernel::Vec2 at{};
     bool fixed = false; // Projected from the model, or the origin, so the solver must not move it
+    std::string source{}; // The axis or point of the model that a projected point follows, as in Datum::id
 };
 
 /// The formulas of a curve that is given by an equation. They may use the parameters of the document.
@@ -39,8 +40,8 @@ struct SketchCurve {
     double radius = 0.0;     // Circle, or the second half axis of an ellipse
     bool construction = false;
     bool fixed = false;
-    std::string sourceBodyId; // The edge that a projected curve follows
-    std::string sourceEdgeId;
+    std::string sourceBodyId; // The edge that a projected curve follows. Empty for a plane or axis.
+    std::string sourceEdgeId; // The edge, or the plane or axis as in Datum::id
     bool centerline = false; // A construction line that is meant as an axis
     CurveEquation equation{}; // Of a spline that follows an equation. Its points are fixed.
 };

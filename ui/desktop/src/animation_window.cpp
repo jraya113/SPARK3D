@@ -36,6 +36,7 @@
 #ifdef SPARK3D_HAS_ASSEMBLY
 #include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/viewport/exploded_view.hpp"
 #endif
 
 namespace spark3d::ui::desktop {
@@ -78,7 +79,7 @@ void DesktopWorkspace::OnShowAnimation() {
     };
     std::vector<Target> targets{{Kind::TurnView, {}, tr("Turn the model"), 0.0, 360.0, tr("°")},
                                 {Kind::ZoomView, {}, tr("Zoom"), 1.0, 2.0, tr("×")}};
-    if (session_.ListBodies().size() > 1) {
+    if (viewport::HasPartsToExplode(session_)) {
         targets.push_back({Kind::ExplodeView, {}, tr("Exploded view"), 0.0, 100.0, tr(" %")});
     }
     for (const auto& body : session_.ListBodies()) {

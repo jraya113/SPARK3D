@@ -13,6 +13,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <set>
 
 namespace spark3d::ui::desktop {
 
@@ -162,16 +163,20 @@ kernel::Result<QByteArray> WriteSharedView(const std::vector<SharedPart>& parts,
 
 QByteArray DesktopWorkspace::ViewToShare(QString& problem) const {
     std::map<std::string, kernel::Plane3> motions;
+    std::set<std::string> leftOut{hiddenBodies_.begin(), hiddenBodies_.end()};
     if (exploded_.on) {
         for (const auto& shift : ExplodedShifts()) {
             motions[shift.bodyId] = shift.motion;
+            if (shift.hidden) {
+                leftOut.insert(shift.bodyId);
+            }
         }
     } else {
         motions = {loose_.begin(), loose_.end()};
     }
     std::vector<SharedPart> parts;
     for (const auto& body : session_.ListBodies()) {
-        if (hiddenBodies_.contains(body.id)) {
+        if (leftOut.contains(body.id)) {
             continue;
         }
         const auto shape = session_.GetBodyShape(body.id);

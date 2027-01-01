@@ -36,7 +36,7 @@ bool HasSameConstraints(const SketchData& a, const SketchData& b) {
 }
 
 bool HasSamePlaces(const SketchData& a, const SketchData& b) {
-    return AreSame(a.points, b.points, [](const auto& x, const auto& y) { return IsAt(x.at, y.at) && x.fixed == y.fixed; }) &&
+    return AreSame(a.points, b.points, [](const auto& x, const auto& y) { return IsAt(x.at, y.at) && x.fixed == y.fixed && x.source == y.source; }) &&
            AreSame(a.curves, b.curves, [](const auto& x, const auto& y) { return x.radius == y.radius; }) &&
            AreSame(a.constraints, b.constraints, [](const auto& x, const auto& y) { return x.placed == y.placed && IsAt(x.place, y.place); });
 }

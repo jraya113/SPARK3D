@@ -175,7 +175,9 @@ viewport::CameraState SketchCanvas::Fitted(const viewport::CameraState& camera) 
         }
     };
     for (const auto& curve : editor_.Data().curves) {
-        include(document::GeometryOf(editor_.Data(), curve));
+        if (!sketch::SketchEditor::IsDatumLine(curve)) { // It may run far from everything else.
+            include(document::GeometryOf(editor_.Data(), curve));
+        }
     }
     for (const auto& text : editor_.Data().texts) {
         for (const auto& curve : document::OutlinesOf(editor_.Data(), text)) {
@@ -206,7 +208,7 @@ viewport::CameraState SketchCanvas::BackTo(const viewport::CameraState& before) 
     const auto& drawn = editor_.Data();
     const bool isInSight = std::all_of(drawn.curves.begin(), drawn.curves.end(), [&](const auto& curve) {
         const auto samples = kernel::SampleCurve(document::GeometryOf(drawn, curve), 24);
-        return sketch::SketchEditor::IsAxisLine(curve) || std::all_of(samples.begin(), samples.end(), shows);
+        return IsEndless(curve) || std::all_of(samples.begin(), samples.end(), shows);
     });
     return isInSight ? before : Fitted(before);
 }

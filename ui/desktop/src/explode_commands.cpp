@@ -3,6 +3,7 @@
 
 #include "parameter_dialog.hpp"
 #include "spark3d/ui/sheets/drawn_document.hpp"
+#include "spark3d/viewport/exploded_view.hpp"
 
 #include <QCheckBox>
 #include <QDoubleSpinBox>
@@ -43,7 +44,7 @@ void DesktopWorkspace::ShowExploded() {
     if (!viewport_) {
         return;
     }
-    exploded_.on = exploded_.on && session_.ListBodies().size() > 1;
+    exploded_.on = exploded_.on && viewport::HasPartsToExplode(session_);
     std::vector<viewport::BodyShift> shifts;
     if (exploded_.on) {
         shifts = ExplodedShifts();
@@ -72,7 +73,7 @@ void DesktopWorkspace::LeaveExplodedView() {
 }
 
 void DesktopWorkspace::OnExplodedView() {
-    if (presentation_ && session_.ListBodies().size() < 2) {
+    if (presentation_ && !viewport::HasPartsToExplode(session_)) {
         Refuse(tr("The model has only one part."));
         return;
     }
@@ -90,7 +91,7 @@ void DesktopWorkspace::OnExplodedView() {
         emit StatusMessage(tr("The parts are together again."));
         return;
     }
-    if (session_.ListBodies().size() < 2) {
+    if (!viewport::HasPartsToExplode(session_)) {
         Refuse(tr("Add at least 2 parts first."));
         return;
     }

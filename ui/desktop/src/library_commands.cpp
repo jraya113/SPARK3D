@@ -6,9 +6,9 @@
 #include "library_picker.hpp"
 #include "numbered_name.hpp"
 #include "parameter_dialog.hpp"
+#include "seat_places.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/constraint_items.hpp"
-#include "spark3d/document/fastener_stack.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/generators/library.hpp"
@@ -17,14 +17,50 @@
 #include <QCheckBox>
 
 #include <algorithm>
+#include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
 using document::FeatureNode;
 using document::FeatureType;
+
+namespace {
+
+/// Puts each part on its seat and holds it there, all as one step for Undo.
+document::CommandResult PutOnSeats(document::ICommandSession& session, std::vector<FeatureNode> parts, const std::vector<std::string>& seats) {
+    const auto next = session.Copy();
+    auto all = next->ListFeatures();
+    for (auto& part : parts) {
+        part.name = NumberedName(part.name, all);
+        all.push_back(part);
+    }
+    if (const auto put = next->AddFeatures(parts); !put.ok) {
+        return put;
+    }
+    all = next->ListFeatures(); // The new ones are the last.
+    const std::size_t first = all.size() - parts.size();
+    std::vector<FeatureNode> holds;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (auto hold = document::HoldOnSeat(*next, seats.at(i), all[first + i].outputBodyId)) {
+            hold->name = NumberedName(hold->name, all);
+            all.push_back(*hold);
+            holds.push_back(std::move(*hold));
+        }
+    }
+    if (!holds.empty() && !next->AddFeatures(holds).ok) {
+        for (const auto& hold : holds) {
+            (void)next->AddFeature(hold); // On a copy in a pattern, the part only stands in its place.
+        }
+    }
+    return session.Adopt("PutOnSeat", *next);
+}
+
+} // namespace
 
 void DesktopWorkspace::OnPlaceFastener() {
     if (lastStandardPart_.empty()) {
@@ -38,7 +74,8 @@ void DesktopWorkspace::OnPlaceFastener() {
     if (const auto bounds = kernel::KernelAdapter::ComputeBoundingBox(f.component->shape)) {
         f.plane.origin = FreeSpot(-bounds.value.min.x);
     }
-    std::string seat;
+    std::vector<std::string> seats;
+    std::vector<FeatureNode> parts;
     {
         ParameterDialog panel(tr("Content Center"), this);
         FeatureForm form(*this, panel, f);
@@ -46,13 +83,22 @@ void DesktopWorkspace::OnPlaceFastener() {
             return;
         }
         f = form.Read();
-        seat = form.SeatItem();
+        seats = form.SeatItems();
+        parts = form.AlsoMake();
     }
     const bool isStandard = generators::IsLibraryKey(f.componentFile);
     if (!isStandard && !LoadPart(f.componentFile)) {
         return; // Such as the open part itself
     }
-    if (PutOnSeat(f, seat, false, tr("Placed %1.").arg(QString::fromStdString(f.component->name)))) {
+    const QString name = QString::fromStdString(f.component->name);
+    bool isPlaced = false;
+    if (parts.empty()) {
+        isPlaced = PutOnSeat(f, seats.empty() ? std::string() : seats.front(), false, tr("Placed %1.").arg(name));
+    } else {
+        parts.insert(parts.begin(), f);
+        isPlaced = Report(PutOnSeats(session_, parts, seats), tr("Placed %1 x %2.").arg(parts.size()).arg(name));
+    }
+    if (isPlaced) {
         SetLastCustomPart(isStandard ? QString() : QString::fromStdString(f.componentFile));
         if (isStandard) {
             lastStandardPart_ = f.componentFile;
@@ -108,13 +154,22 @@ void FeatureForm::StandardPart() {
             custom.start = custom.files.back() == last ? last : custom.start;
         }
     }
-    auto* picker = new LibraryPicker(panel_, item, std::move(custom), this);
-    auto* seat = Pick("seat", Tr("Sits on:"), Tr("Select a hole edge or a face"),
-                      {Kind::Face, Kind::Edge}, false, true);
+    PickField wanted;
+    wanted.request = IsNew() ? Tr("Select hole edges or faces, one for each part") : Tr("Select a hole edge or a face");
+    wanted.kinds = {Kind::Face, Kind::Edge};
+    wanted.many = wanted.manyBodies = wanted.mixed = IsNew();
+    wanted.optional = true;
+    auto* seat = panel_.AddPickField(QStringLiteral("seat"), Tr("Sits on:"), wanted);
     if (IsNew() && seat->Takes(offered_.kind)) {
-        panel_.SetItems(seat, {offered_});
+        std::vector<viewport::SelectionInfo> offered;
+        std::ranges::copy_if(offeredItems_, std::back_inserter(offered), [seat](const auto& other) { return seat->Takes(other.kind); });
+        panel_.SetItems(seat, offered.empty() ? std::vector{offered_} : offered);
         offered_ = {};
     }
+    if (IsNew()) {
+        AddEqualHoles(seat, []() { return true; });
+    }
+    auto* picker = new LibraryPicker(panel_, item, std::move(custom), this);
     picker->AddThread(item.modeledThread);
     auto* over = panel_.AddCheck(QStringLiteral("turnOver"), Tr("Turn over"), false);
     const auto place = Placement();
@@ -122,33 +177,18 @@ void FeatureForm::StandardPart() {
         emit workspace_.StatusMessage(problem);
     }
 
-    const auto seated = [this, seat]() -> std::optional<document::Seat> {
-        if (seat->items.empty()) {
-            return std::nullopt;
-        }
-        const auto body = workspace_.session_.GetBodyShape(seat->BodyId());
-        const int index = seat->items.back().occtIndex;
-        if (!body) {
-            return std::nullopt;
-        }
-        return seat->items.back().kind == Kind::Face ? document::SeatOnFace(body.value, index)
-                                                     : document::SeatOnEdge(body.value, index);
-    };
+    const auto places = std::make_shared<SeatPlaces>(workspace_.session_);
     OnChange([=, this]() {
-        const auto on = seated();
+        const auto on = places->Of(*seat, over->isChecked());
         LibraryPicker::LengthFor lengthFor;
-        if (IsNew() && on) {
-            auto under = on->place;
-            if (over->isChecked()) {
-                under.normal = {-under.normal.x, -under.normal.y, -under.normal.z};
-            }
-            lengthFor = [this, under](const generators::LibraryItem& screw) { return document::LengthForParts(workspace_.session_, screw, under); };
+        if (IsNew() && !on.empty()) {
+            lengthFor = [places, on](const generators::LibraryItem& screw) { return places->LongestFor(screw, on); };
         }
-        picker->Refresh({on, seat->items.empty() ? std::string() : seat->BodyId() + "/" + seat->FirstId() + (over->isChecked() ? "/over" : "")},
-                        lengthFor);
+        picker->Refresh(SeatPlaces::Decisive(on, IsNew()), lengthFor);
         for (auto* field : place) {
-            panel_.SetShown(field, !on);
+            panel_.SetShown(field, on.empty());
         }
+        panel_.SetHint(IsNew() ? places->Advice(picker->File(), on) : QString());
     });
 
     OnRead([=, this](FeatureNode& f) {
@@ -161,15 +201,17 @@ void FeatureForm::StandardPart() {
         } else if (f.name.starts_with(before)) { // Unless the user gave it another name
             f.name = f.component->name + ":" + f.name.substr(before.size());
         }
-        const auto on = seated();
-        if (on) {
-            f.plane = on->place;
-        }
-        seatItem_ = on ? seat->FirstId() : std::string();
         isTurnedOver_ = over->isChecked();
-        if (over->isChecked()) { // Around its own X axis
-            auto& n = f.plane.normal;
-            n = {-n.x, -n.y, -n.z};
+        seatItems_.clear();
+        alsoMake_.clear();
+        const auto on = places->Of(*seat, isTurnedOver_);
+        if (on.empty() && isTurnedOver_) { // Around its own X axis
+            f.plane.normal = Opposite(f.plane.normal);
+        }
+        for (const auto& [id, sits] : on) {
+            auto& part = seatItems_.empty() ? f : alsoMake_.emplace_back(f);
+            part.plane = sits.place;
+            seatItems_.push_back(id);
         }
     });
 }

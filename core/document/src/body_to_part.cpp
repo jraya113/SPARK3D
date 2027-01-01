@@ -51,6 +51,10 @@ std::set<std::string> FeaturesOf(const std::vector<FeatureNode>& features, const
             if (f.sketch) {
                 for (const auto& curve : f.sketch->curves) {
                     grows = needs(curve.sourceBodyId, bodies) || grows;
+                    grows = (curve.sourceBodyId.empty() && needs(curve.sourceEdgeId, ids)) || grows; // A work feature
+                }
+                for (const auto& point : f.sketch->points) {
+                    grows = needs(point.source, ids) || grows;
                 }
             }
         }

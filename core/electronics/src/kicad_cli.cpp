@@ -1,4 +1,5 @@
 #include "spark3d/electronics/kicad.hpp"
+#include "spark3d/electronics/kicad_libraries.hpp"
 #include "spark3d/electronics/kicad_windows.hpp"
 
 #include "kicad_program.hpp"
@@ -163,7 +164,7 @@ kernel::Result<bool> ExportKicadBoardToStep(
                           process::PathToUtf8(input)}) {
         command.push_back(std::move(argument));
     }
-    const int code = process::RunProcess(command, {timeLimit, {}});
+    const int code = process::RunProcess(command, {timeLimit, {}, KicadLibraryVariables()});
     if (code == process::kTimedOut) {
         return Res::Failure("KiCad did not finish the 3D shape of the board in time");
     }

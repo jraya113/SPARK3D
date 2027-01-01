@@ -68,18 +68,6 @@ double PlainNumber(const json& value, const std::string& what) {
     return value.get<double>();
 }
 
-FeatureType TypeIn(const std::string& name) {
-    Names all;
-    for (const auto type : FeatureTypes()) {
-        const std::string candidate = FeatureTypeName(type);
-        if (Lower(candidate) == Lower(name)) {
-            return type;
-        }
-        all.push_back(candidate);
-    }
-    throw ApiError("There is no kind of feature called '" + name + "'. Choose one of these: " + Joined(all));
-}
-
 void SetParameterIn(FeatureNode& f, const std::string& name, const json& value, const ICommandSession& session) {
     f.formulas.erase(name);
     if (value.is_null()) {
@@ -113,6 +101,18 @@ void SetParameterIn(FeatureNode& f, const std::string& name, const json& value, 
 }
 
 } // namespace
+
+FeatureType TypeIn(const std::string& name) {
+    Names all;
+    for (const auto type : FeatureTypes()) {
+        const std::string candidate = FeatureTypeName(type);
+        if (Lower(candidate) == Lower(name)) {
+            return type;
+        }
+        all.push_back(candidate);
+    }
+    throw ApiError("There is no kind of feature called '" + name + "'. Choose one of these: " + Joined(all));
+}
 
 double Tidy(double value) {
     if (!std::isfinite(value) || std::abs(value) < 1e-9) {

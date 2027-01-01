@@ -2,6 +2,8 @@
 
 #include "kernel_helpers.hpp"
 #include "layered_walls.hpp"
+#include "prism_walls.hpp"
+#include "spark3d/kernel/face_order.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 #include "steady_order.hpp"
@@ -27,6 +29,7 @@
 
 #include <array>
 #include <cmath>
+#include <optional>
 #include <vector>
 
 namespace spark3d::kernel::detail {
@@ -121,6 +124,19 @@ TopoDS_Shape ThickenStayingFaces(const TopoDS_Shape& body, const ShapeMap& open,
     return thick ? UnwrapShape(thick.value) : TopoDS_Shape();
 }
 
+std::optional<Result<Shape>> HollowPrism(const TopoDS_Shape& body, const ShapeMap& open, double thickness, TopologyHistory* history,
+                                         TimeLimit& limit) {
+    if (thickness > 0.0) {
+        return std::nullopt;
+    }
+    TopologyTracker tracker(body, history);
+    const TopoDS_Shape walls = PrismWalls(body, open, -thickness, tracker, limit);
+    if (!IsHollow(body, open, walls, thickness)) {
+        return std::nullopt;
+    }
+    return CountSolids(walls) > 1 ? Result<Shape>::Failure(kLoose) : tracker.Finish(Result<Shape>::Success(WrapShape(walls)));
+}
+
 } // namespace
 
 Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, double thickness, TopologyHistory* history, TimeLimit& limit) {
@@ -133,6 +149,13 @@ Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, doub
     static constexpr std::array kWays{
         Joining{GeomAbs_Arc, false}, Joining{GeomAbs_Intersection, false}, Joining{GeomAbs_Arc, true}, Joining{GeomAbs_Intersection, true}};
     const bool isLarge = HasFaces(body, 150);
+    // Takes the library long. Older documents know the faces by the order that the library gives them.
+    const bool isPrismFirst = isLarge && !LibraryFaceOrder::IsOn();
+    if (isPrismFirst) {
+        if (const auto made = HollowPrism(body, open, thickness, history, limit)) {
+            return *made;
+        }
+    }
     for (const Joining& how : kWays) {
         if ((how.cutsAll && isLarge) || limit.IsOver()) {
             break;
@@ -158,6 +181,12 @@ Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, doub
         const TopoDS_Shape walls = LayeredWalls(body, open, -thickness, order, layered, limit);
         if (IsHollow(body, open, walls, thickness)) {
             return CountSolids(walls) > 1 ? Result<Shape>::Failure(kLoose) : layered.Finish(Result<Shape>::Success(WrapShape(walls)));
+        }
+    }
+    // Leaves sharp corners inside where the layers give round ones, so it comes last.
+    if (!isPrismFirst && !limit.IsOver()) {
+        if (const auto made = HollowPrism(body, open, thickness, history, limit)) {
+            return *made;
         }
     }
     return Result<Shape>::Failure(limit.IsOver() ? kTooLong : kNoWalls);

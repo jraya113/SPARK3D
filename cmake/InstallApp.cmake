@@ -140,6 +140,15 @@ elseif(SPARK3D_REQUIRE_DEPS)
 endif()
 if(_has_kicad)
     install(DIRECTORY "${CMAKE_SOURCE_DIR}/packaging/kicad/" DESTINATION "licenses/kicad")
+    # Libraries of other makers, which SPARK3D adds to KiCad's list
+    foreach(_maker sparkfun espressif)
+        set(_libraries "${CMAKE_SOURCE_DIR}/toolchains/kicad-libraries/${_maker}")
+        if(EXISTS "${_libraries}/version.txt")
+            install(DIRECTORY "${_libraries}" DESTINATION "${SPARK3D_APP_DIR}/toolchains/kicad-libraries")
+        elseif(SPARK3D_REQUIRE_DEPS)
+            message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but libraries for KiCad are missing. Run scripts/setup_tools with the tool \"kicad-libraries\".")
+        endif()
+    endforeach()
 endif()
 
 # The program that writes DWG files, which the app starts from its own folder.

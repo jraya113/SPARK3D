@@ -365,6 +365,9 @@ struct FeatureNode {
     /// An extrusion in both directions is made as two halves, as older versions did. They can leave a line on round
     /// faces, but the faces keep the IDs that later features of an older document use.
     bool inTwoHalves = false;
+    /// The faces of a wall or an offset get their names in the order in which the library lists them, as in older
+    /// versions. So the later features of an older document stay on their faces, see kernel/face_order.hpp.
+    bool inLibraryOrder = false;
     bool suppressed = false;
     /// The feature whose suppression took this one along, because this one needs it.
     std::string suppressedWith;

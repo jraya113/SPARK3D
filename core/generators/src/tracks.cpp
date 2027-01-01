@@ -4,11 +4,14 @@
 #include "spark3d/generators/keyways.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/outline_solids.hpp"
+#include "spark3d/kernel/shape_groups.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -275,28 +278,50 @@ Made Link(const TrackSpec& s) {
     return link;
 }
 
-} // namespace
+/// The last parts that were made. The panel asks for the same ones for its preview and for its OK.
+class LastParts {
+public:
+    struct Key {
+        TrackSpec spec;
+        int part = 0; // 0 is the track, 1 and 2 are the wheels
+        GearBody body;
 
-Result<TrackFacts> DescribeTrack(const TrackSpec& spec) {
-    const auto plan = Plan(spec);
-    if (!plan) {
-        return Result<TrackFacts>::Failure(plan.error);
+        bool operator==(const Key&) const = default;
+    };
+
+    template <typename Make>
+    Made Get(const Key& key, const Make& make) {
+        if (const auto known = Find(key)) {
+            return Made::Success(*known);
+        }
+        auto made = make();
+        if (made) {
+            const std::scoped_lock lock(busy_);
+            parts_.insert(parts_.begin(), {key, made.value});
+            parts_.resize(std::min(parts_.size(), kMost));
+        }
+        return made;
     }
-    const double pad = spec.pad == TrackPad::None ? 0.0 : spec.padHeight;
-    TrackFacts facts;
-    facts.diameter = 2.0 * ChainRadius(spec.pitch, spec.teeth);
-    facts.matingDiameter = 2.0 * ChainRadius(spec.pitch, spec.matingTeeth);
-    facts.driveDiameter = spec.teeth * spec.pitch / kPi;
-    facts.height = std::max(facts.diameter, facts.matingDiameter) + spec.thickness + 2.0 * pad;
-    facts.centerDistance = plan.value.distance;
-    const double rise = 0.5 * (facts.diameter - facts.matingDiameter);
-    facts.groundLength = std::sqrt(facts.centerDistance * facts.centerDistance - rise * rise);
-    facts.links = static_cast<int>(plan.value.pins.size());
-    facts.length = facts.links * spec.pitch;
-    return Result<TrackFacts>::Success(facts);
+
+private:
+    static constexpr std::size_t kMost = 6; // Two vehicles
+
+    std::optional<Shape> Find(const Key& key) {
+        const std::scoped_lock lock(busy_);
+        const auto at = std::ranges::find(parts_, key, &std::pair<Key, Shape>::first);
+        return at == parts_.end() ? std::nullopt : std::optional(at->second);
+    }
+
+    std::mutex busy_;
+    std::vector<std::pair<Key, Shape>> parts_;
+};
+
+LastParts& Last() {
+    static LastParts last;
+    return last;
 }
 
-Result<Shape> MakeTrackWheel(const TrackSpec& spec, bool second, const GearBody& body) {
+Made Wheel(const TrackSpec& spec, bool second, const GearBody& body) {
     const auto plan = Plan(spec);
     if (!plan) {
         return Made::Failure(plan.error);
@@ -341,7 +366,7 @@ Result<Shape> MakeTrackWheel(const TrackSpec& spec, bool second, const GearBody&
     return wheel && second ? kernel::TranslateShape(wheel.value, {plan.value.distance, 0, 0}) : wheel;
 }
 
-Result<Shape> MakeTrack(const TrackSpec& spec) {
+Made Track(const TrackSpec& spec) {
     const auto plan = Plan(spec);
     if (!plan) {
         return Made::Failure(plan.error);
@@ -358,14 +383,43 @@ Result<Shape> MakeTrack(const TrackSpec& spec) {
         const Vec2 to = pins[i].at;
         const Vec2 from = pins[(i + 1) % pins.size()].at;
         for (const auto* part : {&link.value, &pin.value}) {
-            const auto placed = kernel::PlaceOnFrame(*part, {{from.u, from.v, 0}, {0, 0, 1}, {to.u - from.u, to.v - from.v, 0}});
+            const auto placed = kernel::PlaceCopy(*part, {{from.u, from.v, 0}, {0, 0, 1}, {to.u - from.u, to.v - from.v, 0}});
             if (!placed) {
                 return placed;
             }
             parts.push_back(placed.value);
         }
     }
-    return kernel::MakeCompound(parts);
+    return kernel::GroupCopies(parts);
+}
+
+} // namespace
+
+Result<TrackFacts> DescribeTrack(const TrackSpec& spec) {
+    const auto plan = Plan(spec);
+    if (!plan) {
+        return Result<TrackFacts>::Failure(plan.error);
+    }
+    const double pad = spec.pad == TrackPad::None ? 0.0 : spec.padHeight;
+    TrackFacts facts;
+    facts.diameter = 2.0 * ChainRadius(spec.pitch, spec.teeth);
+    facts.matingDiameter = 2.0 * ChainRadius(spec.pitch, spec.matingTeeth);
+    facts.driveDiameter = spec.teeth * spec.pitch / kPi;
+    facts.height = std::max(facts.diameter, facts.matingDiameter) + spec.thickness + 2.0 * pad;
+    facts.centerDistance = plan.value.distance;
+    const double rise = 0.5 * (facts.diameter - facts.matingDiameter);
+    facts.groundLength = std::sqrt(facts.centerDistance * facts.centerDistance - rise * rise);
+    facts.links = static_cast<int>(plan.value.pins.size());
+    facts.length = facts.links * spec.pitch;
+    return Result<TrackFacts>::Success(facts);
+}
+
+Result<Shape> MakeTrackWheel(const TrackSpec& spec, bool second, const GearBody& body) {
+    return Last().Get({spec, second ? 2 : 1, body}, [&]() { return Wheel(spec, second, body); });
+}
+
+Result<Shape> MakeTrack(const TrackSpec& spec) {
+    return Last().Get({spec, 0, {}}, [&]() { return Track(spec); });
 }
 
 Result<Shape> MakeTrackLink(const TrackSpec& spec) {

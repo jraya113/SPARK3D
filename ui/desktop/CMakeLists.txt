@@ -308,6 +308,8 @@ add_library(spark3d_ui_desktop STATIC
     src/electronics_commands.cpp
     src/kicad_controller.cpp
     src/kicad_controller.hpp
+    src/kicad_library_panel.cpp
+    src/kicad_library_panel.hpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
     src/wiring_dialog.cpp
@@ -317,6 +319,7 @@ add_library(spark3d_ui_desktop STATIC
     src/selection_json.cpp
     src/selection_json.hpp
     src/feature_form.cpp
+    src/feature_form_bolts.cpp
     src/feature_form_picks.cpp
     src/feature_form_repeats.cpp
     src/feature_form_sketches.cpp
@@ -397,6 +400,7 @@ add_library(spark3d_ui_desktop STATIC
     src/properties_window.cpp
     src/library_commands.cpp
     src/library_picker.cpp
+    src/seat_places.cpp
     src/library_picker.hpp
     src/custom_part_files.cpp
     src/custom_part_files.hpp
@@ -712,6 +716,7 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_folders.hpp
         src/assistant_job.cpp
         src/assistant_job.hpp
+        src/assistant_parts.cpp
         src/assistant_paths.cpp
         src/assistant_paths.hpp
         src/assistant_selection.cpp
@@ -890,6 +895,9 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas_paint.cpp
         src/sketch_canvas_parts.hpp
         src/sketch_canvas_dimensions.cpp
+        src/datum_rows.cpp
+        src/datum_rows.hpp
+        src/sketch_canvas_datums.cpp
         src/sketch_canvas_marks.cpp
         src/sketch_canvas_shapes.cpp
         src/sketch_canvas_snaps.cpp

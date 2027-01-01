@@ -8,20 +8,25 @@ namespace spark3d::electronics {
 
 namespace {
 
-/// What KiCad calls the window. Two have no name: the project window opens by itself, and the image converter is a
-/// program of its own.
+/// The program that opens the window. Started with "--frame", the window of the schematic, the board or the footprints
+/// has no libraries: only these programs load them.
+const char* ProgramOf(KicadWindow window) {
+    switch (window) {
+    case KicadWindow::Schematic: return "eeschema";
+    case KicadWindow::Board: return "pcbnew";
+    case KicadWindow::ImageConverter: return "bitmap2component";
+    default: return "kicad";
+    }
+}
+
+/// What the program "kicad" calls the window, or nothing for its own one and for the other programs
 const char* FrameOf(KicadWindow window) {
     switch (window) {
-    case KicadWindow::Project:
-    case KicadWindow::ImageConverter: return "";
-    case KicadWindow::Schematic: return "sch";
-    case KicadWindow::Board: return "pcb";
-    case KicadWindow::FootprintEditor: return "fpedit";
     case KicadWindow::GerberViewer: return "gerb";
     case KicadWindow::Calculator: return "calc";
     case KicadWindow::SheetEditor: return "ds";
+    default: return "";
     }
-    return "";
 }
 
 } // namespace
@@ -30,7 +35,7 @@ std::vector<std::string> KicadWindowCommand(const std::filesystem::path& cli, Ki
     if (cli.empty()) {
         return {};
     }
-    const std::string program = window == KicadWindow::ImageConverter ? "bitmap2component" : "kicad";
+    const std::string program = ProgramOf(window);
     std::vector<std::string> command;
     if (IsAppImage(cli)) {
         command = {process::PathToUtf8(cli), program};

@@ -11,4 +11,11 @@ namespace spark3d::ui::tablet {
 /// Call it when the keyboard has no focus object, or new questions can follow at once. Does nothing on other systems.
 void AnswerKeyboard();
 
+/// Keeps a screen reader such as TalkBack from asking Qt anything until the window that is drawn next has its surface.
+///
+/// A reader asks from Android's own thread, and takes the same lock as the keyboard. So that thread is held, after its last
+/// question was answered, until Qt has the lock. It is free again at once, because Android makes the surface there.
+/// Call it on the main thread right before the window is drawn. Does nothing without a reader or on other systems.
+void KeepReaderAway();
+
 } // namespace spark3d::ui::tablet

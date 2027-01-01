@@ -90,7 +90,7 @@ TEST(KicadWindowTest, InstalledProgramsLieBesideEachOther) {
 
 TEST(KicadWindowTest, AnAppImageIsToldWhichProgramToRun) {
     const fs::path image = "KiCad.AppImage";
-    EXPECT_EQ(KicadWindowCommand(image, KicadWindow::Board, "a.kicad_pcb"), (Words{"KiCad.AppImage", "kicad", "--frame=pcb", "a.kicad_pcb"}));
+    EXPECT_EQ(KicadWindowCommand(image, KicadWindow::Board, "a.kicad_pcb"), (Words{"KiCad.AppImage", "pcbnew", "a.kicad_pcb"}));
     EXPECT_EQ(KicadWindowCommand(image, KicadWindow::ImageConverter), (Words{"KiCad.AppImage", "bitmap2component"}));
     EXPECT_EQ(KicadCheckCommand(image), (Words{"KiCad.AppImage", "kicad-cli", "version"}));
 }

@@ -30,6 +30,7 @@ struct ShapeMeasures {
     std::optional<std::vector<EdgeInfo>> edges;
     std::optional<double> volume;
     std::optional<BoundingBox> whole;
+    std::optional<bool> isValid;
     std::optional<Boxes> boxes; // Of a copy
     std::map<std::array<double, 9>, Boxes> turned; // Of copies that are turned like this but not moved
 };

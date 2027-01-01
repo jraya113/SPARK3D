@@ -98,6 +98,8 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
 | KiCad 10, which comes with SPARK3D for Windows and Linux as unchanged programs of their own. Copyright (C) The KiCad Developers | GPL-3.0-or-later; the software inside it has the licenses in `licenses/kicad` | https://www.kicad.org |
 | KiCad's libraries of symbols, footprints and 3D models, which come with it unchanged. By the KiCad library contributors | CC-BY-SA-4.0 with an exception for designs that use them | https://www.kicad.org/libraries/license/ |
+| SparkFun KiCad Libraries, symbols, footprints and 3D models, which come with SPARK3D unchanged. By SparkFun Electronics | CC-BY-4.0 | https://github.com/sparkfun/SparkFun-KiCad-Libraries |
+| Espressif KiCad Libraries, symbols, footprints and 3D models, which come with SPARK3D. Changed: the footprints look for their 3D models in the folder of SPARK3D. By Espressif Systems | CC-BY-SA-4.0 with an exception for designs that use them | https://github.com/espressif/kicad-libraries |
 | flow5, in the program `spark3d-aerodynamics` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/techwinder/flow5 |
 | XFoil (its C++ version is part of flow5) | GPL-2.0-or-later | https://github.com/techwinder/flow5 |
 | OpenBLAS (used by flow5) | BSD-3-Clause | https://github.com/OpenMathLib/OpenBLAS |

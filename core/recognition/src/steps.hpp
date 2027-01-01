@@ -61,8 +61,34 @@ struct TurnStep {
     kernel::BooleanOp op = kernel::BooleanOp::Fuse;
 };
 
+/// Hollowed out from one open face, with the same wall everywhere.
+struct ShellStep {
+    gp_Pnt at; // On the face that is open
+    gp_Dir normal;
+    double wall = 0.0;
+    double apart = 0.0; // How much the volume may differ because of free forms, in mm3
+};
+
+/// A round profile that was moved along a path in one plane.
+struct SweepStep {
+    std::vector<TopoDS_Edge> path; // Lines and arcs, in order
+    gp_Pnt start;
+    gp_Dir along;  // Of the path at its start
+    gp_Dir across; // Normal of the plane of the path
+    double radius = 0.0;
+    kernel::BooleanOp op = kernel::BooleanOp::Fuse;
+};
+
+/// A body between two outlines in parallel planes.
+struct LoftStep {
+    TopoDS_Shape bottom, top; // Flat faces
+    gp_Dir direction;         // From the bottom to the top
+    double length = 0.0;
+    double startWeight = 0.0, endWeight = 0.0; // As in kernel::LoftSpec
+};
+
 struct Step {
-    std::variant<BlendStep, HoleStep, PrismStep, TurnStep> what;
+    std::variant<BlendStep, HoleStep, PrismStep, TurnStep, ShellStep, SweepStep, LoftStep> what;
     double volume = 0.0;    // Of the part after this step
     TopoDS_Shape result{};  // The part after this step. Null for the steps of the base shape
 };
@@ -99,9 +125,24 @@ private:
 /// The ones beside freely formed faces, which take much longer.
 [[nodiscard]] std::vector<Peeled> PeelBlendsAtFreeForms(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 [[nodiscard]] std::vector<Peeled> PeelHoles(const TopoDS_Shape& part, const Deadline& deadline, double slack);
+/// A Shell with one open face.
+[[nodiscard]] std::vector<Peeled> PeelShells(const TopoDS_Shape& part, const Deadline& deadline, double slack);
+/// The bore of a bent pipe.
+[[nodiscard]] std::vector<Peeled> PeelBores(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 [[nodiscard]] std::vector<Peeled> PeelPockets(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 
 /// Steps that build the whole part from nothing. Empty when there is no sensible way.
 [[nodiscard]] std::vector<Step> ExplainBase(const TopoDS_Shape& part, const Deadline& deadline);
+
+// Parts of it, for bodies that are neither extruded nor turned
+struct FaceGraph;
+/// Bent bars and the outsides of bent pipes that the part contains.
+[[nodiscard]] std::vector<SweepStep> SweepsIn(const FaceGraph& graph);
+/// Extrusions and lofts on top of each other, with at least one loft.
+[[nodiscard]] std::vector<Step> ExplainLayers(const FaceGraph& graph, const Deadline& deadline);
+
+/// What the step adds or cuts off, made just as its feature makes it. Null when that fails.
+[[nodiscard]] TopoDS_Shape SolidOf(const SweepStep& step);
+[[nodiscard]] TopoDS_Shape SolidOf(const LoftStep& step);
 
 } // namespace spark3d::recognition

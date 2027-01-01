@@ -133,3 +133,17 @@ TEST(TrackTest, SaysWhatDoesNotFit) {
     EXPECT_NE(error([](auto& s) { s.padHeight = 0; }).find("height"), std::string::npos);
     EXPECT_FALSE(MakeTrackWheel(Small(), false, {36.0, 0, 0, false}));
 }
+
+TEST(TrackTest, TheSamePartsAreMadeOnlyOnce) {
+    auto s = Small();
+    s.width = 26.0;
+    const auto track = MakeTrack(s);
+    const auto wheel = MakeTrackWheel(s, true);
+    ASSERT_TRUE(track && wheel);
+    EXPECT_EQ(MakeTrack(s).value.Impl(), track.value.Impl());
+    EXPECT_EQ(MakeTrackWheel(s, true).value.Impl(), wheel.value.Impl());
+    EXPECT_NE(MakeTrackWheel(s, false).value.Impl(), wheel.value.Impl());
+    EXPECT_NE(MakeTrackWheel(s, true, {.bore = 4.0}).value.Impl(), wheel.value.Impl());
+    s.pin = 2.0;
+    EXPECT_NE(MakeTrack(s).value.Impl(), track.value.Impl());
+}

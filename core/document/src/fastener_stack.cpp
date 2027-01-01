@@ -493,41 +493,48 @@ std::map<std::string, Fastener> FastenersOf(const ICommandSession& session) {
 }
 
 std::optional<double> LengthForParts(const ICommandSession& session, const generators::LibraryItem& item, const kernel::Plane3& place) {
+    return LengthsForParts(session, item, {&place, 1}).front();
+}
+
+std::vector<std::optional<double>> LengthsForParts(const ICommandSession& session, const generators::LibraryItem& item,
+                                                   std::span<const kernel::Plane3> places) {
+    std::vector<std::optional<double>> out(places.size());
     Part screw;
     const FeatureNode component;
     screw.component = &component;
     screw.item = item;
     screw.family = generators::FindLibraryFamily(item.family);
     if (!screw.family) {
-        return std::nullopt;
+        return out;
     }
     const auto size = std::find_if(screw.family->sizes.begin(), screw.family->sizes.end(), [&](const auto& s) { return s.name == item.size; });
     if (size == screw.family->sizes.end() || size->lengths.empty()) {
-        return std::nullopt;
+        return out;
     }
     screw.size = &*size;
     screw.item.length = size->lengths.back();
     if (!HasThreadForNut(screw)) {
-        return std::nullopt;
+        return out;
     }
-    screw.axis = {place.origin, place.normal * (1.0 / Length(place.normal))};
     const auto parts = PartsOf(session, session.ListFeatures());
-    const Span wanted = Analysis(parts, screw).Wanted();
-    if (wanted.to <= 0.0) {
-        return std::nullopt;
-    }
     const double unit = screw.family->inch ? kInch : 1.0;
-    std::optional<double> best;
-    for (const double length : size->lengths) {
-        if (length * unit > wanted.to + 1.0e-6) {
-            break;
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        screw.axis = {places[i].origin, places[i].normal * (1.0 / Length(places[i].normal))};
+        const Span wanted = Analysis(parts, screw).Wanted();
+        if (wanted.to <= 0.0) {
+            continue;
         }
-        best = length;
-        if (length * unit > wanted.from - 1.0e-6) {
-            break;
+        for (const double length : size->lengths) {
+            if (length * unit > wanted.to + 1.0e-6) {
+                break;
+            }
+            out[i] = length;
+            if (length * unit > wanted.from - 1.0e-6) {
+                break;
+            }
         }
     }
-    return best;
+    return out;
 }
 
 int LeaveOutThreads(assembly::ClearanceReport& report, const ICommandSession& session) {

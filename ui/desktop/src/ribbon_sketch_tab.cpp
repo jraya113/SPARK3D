@@ -105,7 +105,7 @@ void DesktopWorkspace::BuildSketchTab() {
                small({{"sketch.text", tr("Text"), "sketch-text", tr("Click where the text starts")},
                       {"sketch.point", tr("Point"), "sketch-point", tr("Marks places, for example for holes")},
                       {"sketch.snaps", tr("Snaps"), "sketch-snaps", tr("Chooses what clicks snap to: corners, midpoints, centers and more")}}),
-               large({"sketch.project", tr("Project\nGeom"), "project-edge", tr("Click a face to use all of its edges, or click single edges, the axes or the origin")})}},
+               large({"sketch.project", tr("Project\nGeom"), "project-edge", tr("Click a face to use all of its edges, or click single edges, axes, planes or points, also in the model browser")})}},
              {tr("Modify"),
               {small({{"sketch.trim", tr("Trim"), "trim", tr("Click the piece to remove")},
                       {"sketch.extend", tr("Extend"), "extend", tr("Click near the end to lengthen")},

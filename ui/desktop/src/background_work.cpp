@@ -4,6 +4,7 @@
 #include "picked_file.hpp"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QEventLoop>
 #include <QProgressDialog>
 #include <QPushButton>
@@ -17,6 +18,7 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
+constexpr unsigned long kMoment = 250;        // Milliseconds
 constexpr uint kStackSize = 64 * 1024 * 1024; // Work on a model can go deep.
 
 /// Large enough for a finger. A progress dialog places its button by the size hint.
@@ -40,7 +42,6 @@ std::unique_ptr<QThread> ThreadFor(const std::function<void()>& work) {
 void RunToTheEnd(QWidget* parent, const QString& title, const QString& text, const std::function<void()>& work) {
     const auto thread = ThreadFor(work);
     thread->start();
-    constexpr unsigned long kMoment = 250; // Milliseconds
     if (thread->wait(kMoment)) {
         return;
     }
@@ -92,6 +93,27 @@ bool RunInBackground(QWidget* parent, const QString& title, const QString& text,
     thread->wait();
     progress.hide();
     return !canceled;
+}
+
+void WorkAside(const std::function<void()>& work, const std::function<void()>& say) {
+    const auto thread = ThreadFor([&work]() {
+        try {
+            work();
+        } catch (const std::exception& ex) { // Whoever needs the result makes it again and tells the user what is wrong.
+            qWarning("Work on another thread failed: %s", ex.what());
+        }
+    });
+    thread->start();
+    if (thread->wait(kMoment)) {
+        return;
+    }
+    say();
+    QEventLoop loop;
+    QObject::connect(thread.get(), &QThread::finished, &loop, &QEventLoop::quit);
+    if (!thread->isFinished()) {
+        loop.exec(QEventLoop::ExcludeUserInputEvents);
+    }
+    thread->wait();
 }
 
 kernel::Result<bool> WriteInBackground(QWidget* parent, const QString& title, const QString& file,

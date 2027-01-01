@@ -16,6 +16,8 @@
 
 namespace spark3d::sketch {
 
+struct ProjectedDatum; // In datum_projection.hpp
+
 struct SketchSelection {
     std::vector<int> points;
     std::vector<int> curves;
@@ -132,6 +134,8 @@ public:
     /// A construction line along the first axis of the sketch, or along the second one, that never moves.
     int AxisLine(bool second = false);
     [[nodiscard]] static bool IsAxisLine(const document::SketchCurve& curve);
+    /// A projected plane or axis of the model. Like the axes of the sketch, it has no ends.
+    [[nodiscard]] static bool IsDatumLine(const document::SketchCurve& curve);
     /// A straight slot around two points that exist.
     SlotSides AddSlotAround(int centerA, int centerB, double radius);
 
@@ -165,6 +169,8 @@ public:
 
     /// Adds an edge of the model, or moves the copy that is already there to where the edge is now.
     EditError Project(const ProjectedEdge2D& edge);
+    /// The same for a plane, an axis or a point of the model.
+    EditError Project(const ProjectedDatum& datum);
 
     // --- Constraints ---
     EditError Constrain(document::SketchConstraint constraint);

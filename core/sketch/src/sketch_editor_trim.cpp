@@ -184,7 +184,14 @@ std::vector<std::pair<double, int>> SketchEditor::Crossings(const ProfileCurve& 
         if (other.id == except) {
             continue;
         }
-        for (const auto& at : kernel::IntersectCurves(curve, Geometry(other.id))) {
+        auto shape = Geometry(other.id);
+        if (IsDatumLine(other)) { // It has no ends. What is kept of it is only a short piece.
+            constexpr double kLong = 1.0e5;
+            const Vec2 a = shape.points[0];
+            const Vec2 b = shape.points[1];
+            shape.points = {{a.u - kLong * (b.u - a.u), a.v - kLong * (b.v - a.v)}, {b.u + kLong * (b.u - a.u), b.v + kLong * (b.v - a.v)}};
+        }
+        for (const auto& at : kernel::IntersectCurves(curve, shape)) {
             const double t = ParameterAt(curve, at);
             const bool atEnd = curve.kind != SketchCurveKind::Circle &&
                                (Distance(at, PointAt(curve, 0.0)) < kTolerance ||
