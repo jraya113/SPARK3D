@@ -19,7 +19,21 @@ set(SPARK3D_OCCT_LIBS
 )
 
 add_library(spark3d_kernel STATIC
-    src/kernel_adapter.cpp
+    src/kernel_booleans.cpp
+    src/kernel_brep_text.cpp
+    src/kernel_direct_edit.cpp
+    src/kernel_fillets.cpp
+    src/kernel_helpers.cpp
+    src/kernel_helpers.hpp
+    src/kernel_holes_patterns.cpp
+    src/kernel_primitives.cpp
+    src/kernel_queries.cpp
+    src/kernel_shape.cpp
+    src/kernel_shell_draft.cpp
+    src/kernel_surfaces.cpp
+    src/kernel_sweeps.cpp
+    src/topology_tracker.cpp
+    src/topology_tracker.hpp
     src/checked_brep.cpp
     src/checked_brep.hpp
     src/placed_copy.cpp

@@ -1,0 +1,9 @@
+# Looks for real faults, not for style. Run it on the files you changed:
+#   clang-tidy -p <build directory> <files>
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  performance-unnecessary-copy-initialization,
+  modernize-use-override
+HeaderFilterRegex: '/(core|viewport|ui|services)/.*\.hpp$'

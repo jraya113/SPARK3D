@@ -58,6 +58,14 @@ add_library(spark3d_document STATIC
     src/document_session.cpp
     src/fastener_stack.cpp
     src/feature_operations.cpp
+    src/body_features.cpp
+    src/component_features.cpp
+    src/constraint_features.cpp
+    src/extrude_features.cpp
+    src/hole_features.cpp
+    src/patch_features.cpp
+    src/pattern_features.cpp
+    src/profile_features.cpp
     src/file_bytes.cpp
     src/file_contents.cpp
     src/file_bytes.hpp
