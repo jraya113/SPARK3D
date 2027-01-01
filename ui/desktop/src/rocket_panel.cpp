@@ -41,6 +41,13 @@ using rocketry::Motor;
 
 namespace {
 
+/// The limits of the fields, in meters and meters per second
+constexpr double kShortestRail = 0.1;
+constexpr double kLongestRail = 100.0;
+constexpr double kLowestSite = -400.0;
+constexpr double kHighestSite = 6000.0;
+constexpr double kStrongestWind = 40.0;
+
 /// Motors come from any program, so a file can hold far more than a motor. Nobody needs that much.
 constexpr qint64 kLargestMotorFile = 20 * 1024 * 1024;
 
@@ -132,22 +139,20 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     column->addWidget(staging_);
 
     auto* launch = new QFormLayout;
-    const auto length = [&](const char* name, const QString& label, double least, double most, int decimals) {
+    const auto length = [&](const char* name, const QString& label, int decimals) { // ShowSetup gives it its unit.
         auto* field = new QDoubleSpinBox(content);
         field->setObjectName(QLatin1String(name));
-        field->setRange(least, most);
         field->setDecimals(decimals);
-        field->setSuffix(tr(" m"));
         field->setKeyboardTracking(false);
         launch->addRow(label, field);
         return field;
     };
-    rail_ = length("railLength", tr("Launch rail:"), 0.1, 100.0, 2);
-    site_ = length("siteHeight", tr("Site above sea level:"), -400.0, 6000.0, 0);
+    rail_ = length("railLength", tr("Launch rail:"), 2);
+    site_ = length("siteHeight", tr("Site above sea level:"), 0);
     connect(rail_, &QDoubleSpinBox::valueChanged, this,
-            [this](double v) { ChangeSetup([v](rocketry::FlightSetup& s) { s.railLength = v; }); });
+            [this](double v) { ChangeSetup([v, this](rocketry::FlightSetup& s) { s.railLength = v * Units().MetersInHeight(); }); });
     connect(site_, &QDoubleSpinBox::valueChanged, this,
-            [this](double v) { ChangeSetup([v](rocketry::FlightSetup& s) { s.siteHeight = v; }); });
+            [this](double v) { ChangeSetup([v, this](rocketry::FlightSetup& s) { s.siteHeight = v * Units().MetersInHeight(); }); });
     column->addLayout(launch);
 
     results_ = new RocketResults(content);
@@ -198,7 +203,14 @@ void RocketPanel::BuildWind(QWidget* content, QVBoxLayout* column) {
                 [this, value](double v) { ChangeSetup([value, v](Setup& s) { s.*value = v; }); });
         return number;
     };
-    wind_ = field("windSpeed", tr("Wind:"), 40.0, tr(" m/s"), tr("The same at every height"), &Setup::windSpeed);
+    wind_ = new QDoubleSpinBox(box); // ShowSetup gives it its unit.
+    wind_->setObjectName(QStringLiteral("windSpeed"));
+    wind_->setDecimals(1);
+    wind_->setToolTip(tr("The same at every height"));
+    wind_->setKeyboardTracking(false);
+    form->addRow(tr("Wind:"), wind_);
+    connect(wind_, &QDoubleSpinBox::valueChanged, this,
+            [this](double v) { ChangeSetup([v, this](Setup& s) { s.windSpeed = v * Units().MetersPerSecondInSpeed(); }); });
     windFrom_ = field("windFrom", tr("Wind from:"), 360.0, tr("°"), tr("0 is north, 90 is east"), &Setup::windFrom);
     tilt_ = field("railTilt", tr("Rail tilt:"), 45.0, tr("°"), tr("From straight up"), &Setup::railTilt);
     tiltTo_ = field("railDirection", tr("Rail leans to:"), 360.0, tr("°"), tr("0 is north, 90 is east"),
@@ -209,7 +221,6 @@ void RocketPanel::BuildWind(QWidget* content, QVBoxLayout* column) {
     delay_->setDecimals(1);
     delay_->setSuffix(tr(" s"));
     delay_->setSpecialValueText(tr("At the top"));
-    delay_->setToolTip(tr("Seconds from burnout until the parachute opens. Type 0 to open it at the top"));
     delay_->setKeyboardTracking(false);
     form->addRow(tr("Parachute opens:"), delay_);
     connect(delay_, &QDoubleSpinBox::valueChanged, this, [this](double v) {
@@ -251,7 +262,7 @@ rocketry::RocketLaunch RocketPanel::Launch() const {
     launch.railTilt = setup_.railTilt;
     launch.railDirection = setup_.railDirection;
     launch.ejectionDelay = setup_.ejectionDelay;
-    launch.parachuteDragArea = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].ParachuteDragArea();
+    launch.parachutes = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].TopParachutes();
     return launch;
 }
 #endif
@@ -262,7 +273,7 @@ void RocketPanel::ShowLandingMap() {
         return;
     }
     const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
-    LandingMapDialog dialog(rocket.design, *setup_.Plan(rocket.design), Launch(), this);
+    LandingMapDialog dialog(rocket.design, *setup_.Plan(rocket.design), Launch(), Units(), this);
     dialog.exec();
 #endif
 }
@@ -309,7 +320,7 @@ void RocketPanel::FlyInWind() {
         return;
     }
     const auto& flight = result.value;
-    flown_->setText(FlightLines(flight, launch, rocket.design, setup_).join(QLatin1Char('\n')));
+    flown_->setText(FlightLines(flight, launch, rocket.design, setup_, Units()).join(QLatin1Char('\n')));
 #ifdef SPARK3D_HAS_AIRCRAFT // Which brings the player
     play_->setVisible(!inCommandPanel_ && flight.liftsOff && flight.record.size() > 1);
 #endif
@@ -409,20 +420,32 @@ void RocketPanel::ChangeSetup(const std::function<void(rocketry::FlightSetup&)>&
     emit SetupChanged();
 }
 
+FlightUnits RocketPanel::Units() const {
+    return FlightUnits(document::UnitOf(session_));
+}
+
 void RocketPanel::ShowSetup() {
-    const QSignalBlocker quietRail(rail_);
-    const QSignalBlocker quietSite(site_);
-    rail_->setValue(setup_.railLength);
-    site_->setValue(setup_.siteHeight);
+    Units().ShowHeight(rail_, kShortestRail, kLongestRail, setup_.railLength);
+    Units().ShowHeight(site_, kLowestSite, kHighestSite, setup_.siteHeight);
+    Units().ShowSpeed(wind_, kStrongestWind, setup_.windSpeed);
     const auto show = [](QDoubleSpinBox* field, double value) {
         const QSignalBlocker quiet(field);
         field->setValue(value);
     };
-    show(wind_, setup_.windSpeed);
     show(windFrom_, setup_.windFrom);
     show(tilt_, setup_.railTilt);
     show(tiltTo_, setup_.railDirection);
     show(delay_, setup_.ejectionDelay ? std::max(*setup_.ejectionDelay, delay_->singleStep() / 10.0) : delay_->minimum());
+    // Those with a height or a place of their own do not wait for the motor.
+    const auto parachutes = Design() ? rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].TopParachutes()
+                                     : std::vector<rocketry::Parachute>();
+    const bool counts = parachutes.empty() || std::ranges::any_of(parachutes, [](const auto& parachute) {
+                            return parachute.opening == rocketry::ParachuteOpening::Charge;
+                        });
+    delay_->setEnabled(counts);
+    delay_->setToolTip(counts ? tr("Seconds from burnout until the parachute opens. Type 0 to open it at the top. "
+                                   "To open one at a height, double-click it in the browser")
+                              : tr("Each parachute has its own setting. Double-click it in the browser to change it"));
     const int stages = StageCount();
     {
         const QSignalBlocker quiet(stageChoice_);

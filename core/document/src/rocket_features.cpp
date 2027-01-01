@@ -601,9 +601,19 @@ private:
             if (canopy <= 0.0 || drag <= 0.0) {
                 return Added::Failure("The parachute needs a diameter and a drag coefficient");
             }
+            const int opening = GetInt(f, param::kOpensAt, 0);
+            const double height = Get(f, param::kOpenHeight, 150.0);
+            const double delay = Get(f, param::kOpenDelay, 0.0);
+            if (opening < 0 || opening > static_cast<int>(rocketry::ParachuteOpening::Height)) {
+                return Added::Failure("Unknown moment for the parachute to open");
+            }
+            if (!(height >= 0.0) || !(delay >= 0.0)) {
+                return Added::Failure("The height and the delay of the parachute cannot be below zero");
+            }
             const auto* side = part.side < 0 ? nullptr : &rocket.design.sides[static_cast<std::size_t>(part.side)];
             for (int i = 0; i < (side ? side->count : 1); ++i) {
-                rocket.parachutes.push_back({NameOf(f), canopy, drag, side ? side->stage : part.stage, side && side->dropsOff});
+                rocket.parachutes.push_back({NameOf(f), canopy, drag, side ? side->stage : part.stage, side && side->dropsOff,
+                                             static_cast<rocketry::ParachuteOpening>(opening), height, delay});
             }
         }
         DesignOf(part).masses.push_back({NameOf(f), mass, part.start, part.length, radius, 0.0, part.stage});
@@ -626,12 +636,26 @@ Builder Build(std::span<const FeatureNode> features) {
 
 } // namespace
 
+double RocketParachute::DragArea() const {
+    return 0.25 * std::numbers::pi * dragCoefficient * diameter * diameter;
+}
+
+std::vector<rocketry::Parachute> Rocket::TopParachutes() const {
+    std::vector<rocketry::Parachute> top;
+    for (const auto& chute : parachutes) {
+        if (chute.stage == 0 && !chute.dropsOff) {
+            top.push_back({chute.name, chute.DragArea(), chute.opening, chute.openHeight, chute.openDelay});
+        }
+    }
+    return top;
+}
+
 double Rocket::ParachuteDragArea() const {
     double sum = 0.0;
-    for (const auto& chute : parachutes) {
-        sum += chute.stage == 0 && !chute.dropsOff ? chute.dragCoefficient * chute.diameter * chute.diameter : 0.0;
+    for (const auto& chute : TopParachutes()) {
+        sum += chute.dragArea;
     }
-    return 0.25 * std::numbers::pi * sum;
+    return sum;
 }
 
 bool IsRocketPart(FeatureType type) {

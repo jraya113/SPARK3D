@@ -1,6 +1,7 @@
 #pragma once
 
 #include "circuit_graph.hpp"
+#include "flight_units.hpp"
 #include "spark3d/aircraft/flight_plan.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
@@ -40,6 +41,8 @@ public:
     /// those of the flight, with X to the nose, Y left and Z up. A drone has them already.
     void Play(viewport::ViewportWidget* view, std::vector<std::string> bodies, const kernel::Vec3& center,
               aircraft::PlannedFlight flight, const flight::Quaternion& toFlight = {}, std::vector<Drop> drops = {});
+    /// For the values that it shows from the next flight on.
+    void SetUnits(const FlightUnits& units) { units_ = units; }
     /// Puts the model and the view back to where they were.
     void Stop();
     [[nodiscard]] bool IsShown() const noexcept { return shown_; }
@@ -80,7 +83,8 @@ private:
     kernel::Vec3 center_{};
     flight::Quaternion toFlight_{};
     aircraft::PlannedFlight flight_;
-    Values values_;
+    Values values_; // In `units_`
+    FlightUnits units_{document::LengthUnit::Millimeter};
     std::vector<std::string> hiddenBefore_;
     viewport::CameraState before_; // The view when the flight was started
     kernel::Vec3 cameraAt_{};      // Where the aircraft was when the camera last followed it, in mm

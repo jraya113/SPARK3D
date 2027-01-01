@@ -265,6 +265,21 @@ TEST(OpenRocketImport, ParachuteFollowsTheUsualConfiguration) {
     };
     EXPECT_FALSE(with("second").flight.ejectionDelay);
     EXPECT_TRUE(with("first").flight.ejectionDelay);
+    const auto top = with("second");
+    EXPECT_EQ(Named(top, "Chute").parameters.at(param::kOpensAt), 1.0);
+    EXPECT_EQ(Named(with("first"), "Chute").parameters.at(param::kOpensAt), 0.0);
+}
+
+TEST(OpenRocketImport, ParachuteKeepsTheHeightWhereItOpens) {
+    const auto rocket = Import(test::With(Design(), "<deployevent>ejection</deployevent>",
+                                          "<deployevent>altitude</deployevent><deployaltitude>150.0</deployaltitude>"
+                                          "<deploydelay>1.5</deploydelay>"));
+    const auto& chute = Named(rocket, "Chute").parameters;
+    EXPECT_EQ(chute.at(param::kOpensAt), 2.0);
+    EXPECT_DOUBLE_EQ(chute.at(param::kOpenHeight), 150.0);
+    EXPECT_DOUBLE_EQ(chute.at(param::kOpenDelay), 1.5);
+    EXPECT_FALSE(Notes(rocket, "opens at the highest point"));
+    EXPECT_FALSE(rocket.flight.ejectionDelay); // No parachute waits for the charge.
 }
 
 TEST(OpenRocketImport, TakesOverMotorsSideBySide) {

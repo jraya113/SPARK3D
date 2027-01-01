@@ -1,5 +1,6 @@
 #pragma once
 
+#include "flight_units.hpp"
 #include "rocket_studies.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
@@ -101,6 +102,8 @@ private:
     void AskForMotorFile();
     void ChangeSetup(const std::function<void(rocketry::FlightSetup&)>& change);
     void ShowSetup();
+    /// Of the document
+    [[nodiscard]] FlightUnits Units() const;
     void BuildWind(QWidget* content, QVBoxLayout* column);
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     [[nodiscard]] rocketry::RocketLaunch Launch() const;

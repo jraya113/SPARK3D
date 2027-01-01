@@ -1,5 +1,6 @@
 #pragma once
 
+#include "flight_units.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/flight_setup.hpp"
@@ -52,8 +53,10 @@ private:
                      QStringList& notes);
 
     document::LengthUnit unit_ = document::LengthUnit::Millimeter;
+    FlightUnits units_{unit_};
     std::map<std::string, QLabel*> values_;
     QLabel* stagesLabel_ = nullptr;
+    QLabel* drogueLabel_ = nullptr;
 };
 
 } // namespace spark3d::ui::desktop

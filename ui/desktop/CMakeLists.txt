@@ -440,6 +440,8 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_rocket_tab.cpp
     src/ribbon_sheet_metal_tab.cpp
     rocket_data.qrc
+    src/flight_units.cpp
+    src/flight_units.hpp
     src/rocket_lists.cpp
     src/rocket_lists.hpp
     src/rocket_panel.cpp

@@ -1,5 +1,6 @@
 // The inputs of the rocket parts.
 #include "feature_form.hpp"
+#include "flight_units.hpp"
 #include "rocket_lists.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/materials.hpp"
@@ -425,11 +426,45 @@ void FeatureForm::RocketLoad() {
     Length(param::kOffset, "offset", Tr("Distance from the front of the part:"), Rounded(std::min(30.0, 0.3 * room)), 0.0);
     auto* canopy = Positive(param::kCanopy, "canopy", Tr("Diameter when open:"), 300.0);
     auto* drag = Number(param::kDragCoefficient, "dragCoefficient", Tr("Drag coefficient:"), Unit::Ratio, 0.8, 0.05, 3.0);
+    auto* opens = Choice(param::kOpensAt, "opensAt", Tr("Opens:"),
+                         {Tr("As set in Rocket Flight"), Tr("At the top"), Tr("At a height on the way down")}, 0);
+    opens->setToolTip(Tr(
+        "With an altimeter, a small parachute at the top and a large one lower down keep the wind from carrying "
+        "the rocket far away"));
+    auto* height = OpenHeight();
+    auto* delay = Number(param::kOpenDelay, "openDelay", Tr("Later by (seconds):"), Unit::Ratio, 0.0, 0.0, 60.0);
     OnChange([=, this]() {
         const bool parachute = kind->currentIndex() == static_cast<int>(RocketLoadKind::Parachute);
         panel_.SetShown(canopy, parachute);
         panel_.SetShown(drag, parachute);
+        panel_.SetShown(opens, parachute);
+        panel_.SetShown(height, parachute && opens->currentIndex() == static_cast<int>(rocketry::ParachuteOpening::Height));
+        panel_.SetShown(delay, parachute);
     });
+}
+
+ValueBox* FeatureForm::OpenHeight() {
+    const FlightUnits units(panel_.Unit());
+    const QString label = Tr("Height above the launch site:");
+    if (!units.InFeet()) {
+        auto* box = Number(param::kOpenHeight, "openHeight", label, Unit::Ratio, 150.0, 0.0, 1.0e5);
+        box->ShowAsNumber(QLatin1Char(' ') + units.HeightSymbol());
+        box->setSingleStep(10.0);
+        return box;
+    }
+    const double stored = Value(param::kOpenHeight, 500.0 * units.MetersInHeight());
+    auto* box = panel_.AddNumber(QStringLiteral("openHeight"), label,
+                                 QLatin1Char(' ') + units.HeightSymbol(), stored / units.MetersInHeight(), 0.0, 1.0e5, 0);
+    box->setSingleStep(50.0);
+    OnRead([box, stored, units, shown = box->value()](FeatureNode& f) {
+        if (box->value() == shown) {
+            f.parameters[param::kOpenHeight] = stored;
+            return;
+        }
+        f.parameters[param::kOpenHeight] = box->value() * units.MetersInHeight();
+        f.formulas.erase(param::kOpenHeight); // It counts in meters.
+    });
+    return box;
 }
 
 } // namespace spark3d::ui::desktop

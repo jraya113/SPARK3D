@@ -348,6 +348,9 @@ inline constexpr char kMotorTubes[] = "motorTubes"; // Equal tubes side by side,
 inline constexpr char kOverhang[] = "overhang"; // How far the motor sticks out of its mount
 inline constexpr char kCanopy[] = "canopy"; // Diameter of an open parachute
 inline constexpr char kDragCoefficient[] = "dragCoefficient";
+inline constexpr char kOpensAt[] = "opensAt"; // A rocketry::ParachuteOpening
+inline constexpr char kOpenHeight[] = "openHeight"; // In meters above the launch site, where a parachute opens on the way down
+inline constexpr char kOpenDelay[] = "openDelay"; // Seconds
 
 // Plastic parts. The `kDiameter` and `kBore` of a Boss are for the screw head, `kDiameterEnd`, `kBore2`
 // and `kDepth` for its thread. `kCount`, `kThickness`, `kLength` and `kStartOffset` are for its ribs.

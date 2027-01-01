@@ -529,6 +529,7 @@ private:
             v[param::kCanopy] = kMm * item.node->Number("diameter", 0.0);
             const double drag = item.node->Number("cd", kUsualDrag);
             v[param::kDragCoefficient] = drag > 0.0 ? drag : kUsualDrag;
+            SetOpening(Configured(*item.node, "deploymentconfiguration"), f);
         }
         if (const auto problem = Add(std::move(f)); !problem.empty()) {
             Note("Left out: " + NameOf(*item.node) + ". " + problem + ".");
@@ -908,19 +909,18 @@ private:
         if (otherMotors_) { // Another motor may be the one that opens the parachute.
             delay.reset();
         }
+        bool usesCharge = false;
         for (const auto& item : items_) {
             if (!Is(*item.node, "parachute") || pieces_[item.piece].stage > 0) {
                 continue;
             }
             const auto event = Configured(*item.node, "deploymentconfiguration").Text("deployevent");
-            if (event != "ejection") {
-                delay.reset();
-            }
-            if (event != "ejection" && event != "apogee" && !event.empty()) {
+            usesCharge = usesCharge || event == "ejection" || event.empty();
+            if (event != "ejection" && event != "apogee" && event != "altitude" && !event.empty()) {
                 Note(NameOf(*item.node) + " opens at the highest point here, not when the design says.");
             }
         }
-        flight.ejectionDelay = delay;
+        flight.ejectionDelay = usesCharge ? delay : std::nullopt;
 
         ReadConditions(root_, configuration_, flight);
     }

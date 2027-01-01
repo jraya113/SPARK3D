@@ -28,7 +28,7 @@ struct LandingPoint {
     double east = 0.0;
     double apogee = 0.0;
     double landingSpeed = 0.0;
-    bool hasOpened = false; ///< The parachute opened before the ground.
+    bool hasOpened = false; ///< Every parachute opened before the ground.
 
     [[nodiscard]] double Distance() const;
 };

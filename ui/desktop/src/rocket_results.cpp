@@ -29,6 +29,10 @@ constexpr double kSafeMargin = 1.0;
 constexpr double kLargeMargin = 3.0;
 constexpr double kFastLanding = 8.0;
 
+bool OpensLow(const rocketry::Parachute& parachute) {
+    return parachute.opening == rocketry::ParachuteOpening::Height;
+}
+
 } // namespace
 
 RocketResults::RocketResults(QWidget* parent) : QWidget(parent) {
@@ -52,6 +56,7 @@ RocketResults::RocketResults(QWidget* parent) : QWidget(parent) {
                 "flight uses, with the air coming %1° from the side. An estimate for dry tubes without holes").arg(rocketry::kTubeLoadAngle));
     AddValue(form, "rocketRailExit", tr("Speed off the rail:"), {});
     AddValue(form, "rocketDelay", tr("Best ejection delay:"), tr("Seconds from the last burnout to the highest point"));
+    AddValue(form, "rocketDrogue", tr("Speed on the way down:"), tr("Until the last parachute opens"));
     AddValue(form, "rocketDescent", tr("Landing speed:"), tr("With every parachute open"));
 }
 
@@ -67,6 +72,8 @@ void RocketResults::AddValue(QFormLayout* form, const char* name, const QString&
     if (std::string_view(name) == "rocketStages") {
         value->setWordWrap(true);
         stagesLabel_ = text;
+    } else if (std::string_view(name) == "rocketDrogue") {
+        drogueLabel_ = text;
     }
 }
 
@@ -77,6 +84,7 @@ void RocketResults::SetValue(const char* name, const QString& value) {
 RocketResults::Found RocketResults::Show(const document::Rocket& rocket, const rocketry::FlightSetup& setup,
                                          document::LengthUnit unit) {
     unit_ = unit;
+    units_ = FlightUnits(unit);
     for (const auto& [name, label] : values_) {
         label->setText(QStringLiteral("-"));
     }
@@ -160,8 +168,8 @@ void RocketResults::ShowStages(const rocketry::RocketDesign& design, const rocke
         if (side.dropHeight <= 0.0 || !design.sides[static_cast<std::size_t>(i)].dropsOff || !setup.SideMotor(i)) {
             continue;
         }
-        stages << tr("%1 drop off after %2 s at %3 m, then the stability is %4 diameters")
-                      .arg(SideName(design, i), Fixed(side.times.drop, 1), Fixed(side.dropHeight, 0), Fixed(side.margin, 2));
+        stages << tr("%1 drop off after %2 s at %3, then the stability is %4 diameters")
+                      .arg(SideName(design, i), Fixed(side.times.drop, 1), units_.Height(side.dropHeight), Fixed(side.margin, 2));
         if (side.margin < kSafeMargin) {
             notes << tr("After %1 have dropped off, the stability is below 1 diameter. Use larger fins on the rocket itself.")
                          .arg(SideName(design, i));
@@ -170,8 +178,8 @@ void RocketResults::ShowStages(const rocketry::RocketDesign& design, const rocke
     for (int i = design.StageCount() - 1; i > 0; --i) {
         const auto& stage = flight.stages[static_cast<std::size_t>(i)];
         const double left = flight.stages[static_cast<std::size_t>(i) - 1].margin;
-        stages << tr("%1 drops off after %2 s at %3 m, then the stability is %4 diameters")
-                      .arg(StageName(design, i), Fixed(stage.times.drop, 1), Fixed(stage.dropHeight, 0), Fixed(left, 2));
+        stages << tr("%1 drops off after %2 s at %3, then the stability is %4 diameters")
+                      .arg(StageName(design, i), Fixed(stage.times.drop, 1), units_.Height(stage.dropHeight), Fixed(left, 2));
         if (left < kSafeMargin) {
             notes << tr("After %1 has dropped off, the stability is below 1 diameter. Use larger fins on the stage in front.")
                          .arg(StageName(design, i).toLower());
@@ -187,9 +195,9 @@ void RocketResults::ShowFlight(const rocketry::RocketDesign& design, const rocke
     if (flight.turnsTooEarly) {
         notes << tr("The rocket stops rising before its last stage lights, so it would fly to the ground. Use shorter delays.");
     }
-    SetValue("rocketHeight", tr("%1 m").arg(Fixed(flight.apogee, 0)));
-    SetValue("rocketSpeed", tr("%1 m/s (Mach %2)").arg(Fixed(flight.maxSpeed, 0), Fixed(flight.maxMach, 2)));
-    SetValue("rocketRailExit", tr("%1 m/s").arg(Fixed(flight.railExitSpeed, 1)));
+    SetValue("rocketHeight", units_.Height(flight.apogee));
+    SetValue("rocketSpeed", tr("%1 (Mach %2)").arg(units_.Speed(flight.maxSpeed), Fixed(flight.maxMach, 2)));
+    SetValue("rocketRailExit", units_.SlowSpeed(flight.railExitSpeed));
     QString delay = tr("%1 s").arg(Fixed(flight.IdealDelay(), 1));
     if (!motors.top.delays.empty()) {
         const double nearest = *std::ranges::min_element(motors.top.delays, {}, [&](double d) {
@@ -199,8 +207,9 @@ void RocketResults::ShowFlight(const rocketry::RocketDesign& design, const rocke
     }
     SetValue("rocketDelay", delay);
     if (flight.railExitSpeed < kSafeRailExitSpeed) {
-        notes << tr("The rocket leaves the rail slower than %1 m/s, so wind can tip it. "
-                    "Use a longer rail or a stronger motor.").arg(kSafeRailExitSpeed);
+        notes << tr("The rocket leaves the rail slower than %1, so wind can tip it. "
+                    "Use a longer rail or a stronger motor.")
+                     .arg(units_.Speed(kSafeRailExitSpeed));
     }
 }
 
@@ -229,8 +238,8 @@ bool RocketResults::ShowFins(const rocketry::RocketDesign& design, const rocketr
         }
     }
     if (weakest) {
-        SetValue("rocketFlutter", fins.size() > 1 ? tr("%1 m/s (%2)").arg(Fixed(*weakest->flutterSpeed, 0), QString::fromStdString(weakest->name))
-                                                  : tr("%1 m/s").arg(Fixed(*weakest->flutterSpeed, 0)));
+        SetValue("rocketFlutter", fins.size() > 1 ? tr("%1 (%2)").arg(units_.Speed(*weakest->flutterSpeed), QString::fromStdString(weakest->name))
+                                                  : units_.Speed(*weakest->flutterSpeed));
     }
     if (isAnyUnknown) {
         notes << tr("The flutter speed of some fins is not known, because the stiffness of their material is not known.");
@@ -274,16 +283,51 @@ void RocketResults::ShowTubes(const rocketry::RocketDesign& design, const rocket
 
 void RocketResults::ShowLanding(const document::Rocket& rocket, double landingWeight, const rocketry::FlightSetup& setup,
                                 QStringList& notes) {
-    // All canopies open at once act like one with the sum of their areas.
-    if (const double dragArea = rocket.ParachuteDragArea(); dragArea > 0.0) {
-        const double density = rocketry::StandardAir(setup.siteHeight).density;
-        const double speed = rocketry::DescentSpeed(landingWeight, std::sqrt(4.0 * dragArea / std::numbers::pi), 1.0, density);
-        SetValue("rocketDescent", tr("%1 m/s").arg(Fixed(speed, 1)));
-        if (speed > kFastLanding) {
-            notes << tr("It lands faster than %1 m/s and may break. Use a larger parachute.").arg(kFastLanding);
-        }
-    } else {
+    const auto parachutes = rocket.TopParachutes();
+    const bool slowsDownTwice = std::ranges::any_of(parachutes, OpensLow);
+    values_.at("rocketDrogue")->setVisible(slowsDownTwice);
+    drogueLabel_->setVisible(slowsDownTwice);
+    const double dragArea = rocket.ParachuteDragArea();
+    if (dragArea <= 0.0) {
         notes << (rocket.design.StageCount() > 1 ? tr("There is no parachute in the top stage yet.") : tr("There is no parachute yet."));
+        return;
+    }
+    // All canopies open at once act like one with the sum of their areas.
+    const double density = rocketry::StandardAir(setup.siteHeight).density;
+    const auto speedUnder = [&](double area) {
+        return rocketry::DescentSpeed(landingWeight, std::sqrt(4.0 * area / std::numbers::pi), 1.0, density);
+    };
+    const double speed = speedUnder(dragArea);
+    SetValue("rocketDescent", units_.SlowSpeed(speed));
+    if (speed > kFastLanding) {
+        notes << tr("It lands faster than %1 and may break. Use a larger parachute.").arg(units_.Speed(kFastLanding));
+    }
+    if (!slowsDownTwice) {
+        return;
+    }
+    // Until the lowest one opens, the others carry the rocket.
+    const rocketry::Parachute* lowest = nullptr;
+    for (const auto& parachute : parachutes) {
+        if (OpensLow(parachute) && (!lowest || parachute.height < lowest->height)) {
+            lowest = &parachute;
+        }
+    }
+    double early = 0.0;
+    for (const auto& parachute : parachutes) {
+        early += OpensLow(parachute) && parachute.height <= lowest->height ? 0.0 : parachute.dragArea;
+    }
+    const QString name = QString::fromStdString(lowest->name);
+    if (early <= 0.0) {
+        SetValue("rocketDrogue", tr("Falls freely"));
+        notes << tr("No parachute opens at the top, so the rocket falls fast until %1 opens at %2. Add a small one that opens at the top.")
+                     .arg(name, units_.Height(lowest->height));
+        return;
+    }
+    const double before = speedUnder(early);
+    SetValue("rocketDrogue", units_.SlowSpeed(before));
+    if (before > kFastLaterOpening) {
+        notes << tr("The rocket falls faster than %1 when %2 opens, which may tear it off. Use a larger parachute at the top.")
+                     .arg(units_.Speed(kFastLaterOpening), name);
     }
 }
 

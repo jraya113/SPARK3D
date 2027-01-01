@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/document_types.hpp"
 #include "spark3d/rocketry/flight_setup.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/rocketry/openrocket_file.hpp"
@@ -120,6 +121,8 @@ void FindRadii(std::vector<Piece>& pieces);
 [[nodiscard]] double InnerRadius(const Node& n, double around);
 [[nodiscard]] const Node* MountOf(const Node& n);
 [[nodiscard]] const Node* MotorIn(const Node& mount, const std::string& configuration);
+/// When a parachute opens, from its settings in the design. Without a word about it, the charge of the motor opens it.
+void SetOpening(const Node& settings, FeatureNode& parachute);
 [[nodiscard]] double LengthBeside(const Node& n);
 void ReadConditions(const Node& root, const std::string& configuration, rocketry::FlightSetup& flight);
 

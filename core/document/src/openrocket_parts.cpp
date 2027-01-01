@@ -1,5 +1,6 @@
 #include "openrocket_parts.hpp"
 
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/materials.hpp"
@@ -289,6 +290,21 @@ const Node* MotorIn(const Node& mount, const std::string& configuration) {
         }
     }
     return nullptr;
+}
+
+void SetOpening(const Node& settings, FeatureNode& parachute) {
+    using rocketry::ParachuteOpening;
+    const auto event = settings.Text("deployevent");
+    const auto opening = event.empty() || event == "ejection" ? ParachuteOpening::Charge
+                         : event == "altitude"                ? ParachuteOpening::Height
+                                                              : ParachuteOpening::Top;
+    auto& v = parachute.parameters;
+    v[param::kOpensAt] = static_cast<double>(opening);
+    if (opening == ParachuteOpening::Height) {
+        constexpr double kUsualHeight = 200.0; // What OpenRocket takes
+        v[param::kOpenHeight] = std::max(0.0, settings.Number("deployaltitude", kUsualHeight));
+    }
+    v[param::kOpenDelay] = std::clamp(settings.Number("deploydelay", 0.0), 0.0, 60.0);
 }
 
 double LengthBeside(const Node& n) {

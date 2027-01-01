@@ -416,6 +416,7 @@ private:
     void RocketMotorMount();
     void RocketLug();
     void RocketLoad();
+    ValueBox* OpenHeight();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

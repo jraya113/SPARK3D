@@ -1,5 +1,6 @@
 #pragma once
 
+#include "flight_units.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/rocketry/flight_setup.hpp"
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
@@ -26,10 +27,16 @@ inline constexpr double kMotorPlay = 0.0005;
 [[nodiscard]] QString MotorProblem(const rocketry::FlightSetup& setup, const rocketry::RocketDesign& design,
                                    document::LengthUnit unit);
 
+/// Faster than this through the air, a parachute that opens can tear off. The rocket may be faster when
+/// another one is open already, because that one holds it back.
+inline constexpr double kFastOpening = 20.0;
+inline constexpr double kFastLaterOpening = 30.0;
+
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
 /// What a flight in the wind has shown, one line for each thing.
 [[nodiscard]] QStringList FlightLines(const rocketry::RocketFlight& flight, const rocketry::RocketLaunch& launch,
-                                      const rocketry::RocketDesign& design, const rocketry::FlightSetup& setup);
+                                      const rocketry::RocketDesign& design, const rocketry::FlightSetup& setup,
+                                      const FlightUnits& units);
 #endif
 
 } // namespace spark3d::ui::desktop

@@ -176,6 +176,7 @@ TEST_F(RocketPartTest, PartsStandBehindEachOther) {
     EXPECT_NEAR(r.design.MountOf(0).aftPosition, 0.335, 1e-9);
     ASSERT_EQ(r.parachutes.size(), 1U);
     EXPECT_NEAR(r.parachutes.front().diameter, 0.3, 1e-9);
+    EXPECT_EQ(r.parachutes.front().opening, rocketry::ParachuteOpening::Charge);
     EXPECT_GT(rocketry::StabilityMargin(rocketry::RocketAerodynamics(r.design),
                                         rocketry::EmptyMass(r.design).centerOfGravity), 1.0);
 }
