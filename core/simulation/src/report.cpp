@@ -1,5 +1,6 @@
 #include "spark3d/simulation/report.hpp"
 #include "spark3d/simulation/study_answers.hpp"
+#include "spark3d/simulation/weld_check.hpp"
 
 #include "vec.hpp"
 
@@ -50,12 +51,6 @@ std::string WithUnit(double value, const char* unit) {
     return *unit == '\0' ? text : text + " " + unit;
 }
 
-/// The name of a body of a study of several parts.
-std::string NameOf(const StudyResult& result, const std::string& bodyId) {
-    const auto it = std::find_if(result.parts.begin(), result.parts.end(), [&](const MeshPart& p) { return p.bodyId == bodyId; });
-    return it == result.parts.end() ? bodyId : it->name;
-}
-
 void AddMaterial(Page& page, const Study& study, const Material& m, const std::string& title) {
     page.Heading(title);
     std::vector<std::vector<std::string>> rows{{"Name", m.name}};
@@ -95,7 +90,7 @@ void AddContacts(Page& page, const StudyResult& result) {
     page.Heading("Contacts");
     std::vector<std::vector<std::string>> rows{{"Parts", "Contact"}, {"All that touch", text(study.contact, study.friction)}};
     for (const auto& c : study.contacts) {
-        rows.push_back({NameOf(result, c.bodyIds[0]) + " and " + NameOf(result, c.bodyIds[1]), text(c.kind, c.friction)});
+        rows.push_back({NameOfPart(result, c.bodyIds[0]) + " and " + NameOfPart(result, c.bodyIds[1]), text(c.kind, c.friction)});
     }
     page.Table(rows, true);
 }
@@ -107,10 +102,35 @@ void AddContactForces(Page& page, const StudyResult& result) {
     page.Heading("Forces between the parts");
     std::vector<std::vector<std::string>> rows{{"From", "To", "X", "Y", "Z", "Total"}};
     for (const auto& c : result.contacts) {
-        rows.push_back({NameOf(result, c.bodyIds[1]), NameOf(result, c.bodyIds[0]), WithUnit(c.force.x, "N"), WithUnit(c.force.y, "N"),
+        rows.push_back({NameOfPart(result, c.bodyIds[1]), NameOfPart(result, c.bodyIds[0]), WithUnit(c.force.x, "N"), WithUnit(c.force.y, "N"),
                         WithUnit(c.force.z, "N"), WithUnit(Length(c.force), "N")});
     }
     page.Table(rows, true);
+}
+
+void AddWelds(Page& page, const StudyResult& result) {
+    if (result.welds.empty()) {
+        return;
+    }
+    const auto& check = result.study.welds;
+    page.Heading("Welds");
+    std::string standard = std::string("Checked by ") + TitleOf(check.code);
+    if (check.code == WeldCode::Aisc) {
+        standard += ", with a filler of " + WithUnit(check.fillerMPa, "MPa") + (check.strongerAcross ? " that is stronger across the weld" : "");
+    }
+    page.Text(standard + ". The loads must have their safety factors in them.");
+    std::vector<std::vector<std::string>> rows{{"Weld", "Force", "Length", "Throat", "Stress", "Allowed", "Used"}};
+    const auto known = [](double value, const char* unit) { return value > 0.0 ? WithUnit(value, unit) : std::string("-"); };
+    for (const auto& w : result.welds) {
+        rows.push_back({NameOfPart(result, w.bodyId), WithUnit(Length(w.force), "N"), known(w.length, "mm"), known(w.throat, "mm"), known(w.stress, "MPa"),
+                        known(w.allowed, "MPa"), w.allowed > 0.0 ? WithUnit(std::ceil(100.0 * w.use - 1.0e-6), "%") : "-"});
+    }
+    page.Table(rows, true);
+    for (const auto& w : result.welds) {
+        for (const auto& note : w.notes) {
+            page.Text(NameOfPart(result, w.bodyId) + ": " + note + ".");
+        }
+    }
 }
 
 void AddPrinting(Page& page, const Study& study) {
@@ -329,6 +349,19 @@ void AddFatigue(Page& page, const StudyResult& result) {
     rows.push_back({"By how much the loads can grow", NumberText(result.fatigue->lowestReserve)});
     page.Table(rows, false);
     page.Text(result.fatigue->estimated ? "The curve of the material is estimated from its tensile strength, not measured." : "The curve of the material comes from fatigue tests of smooth samples.");
+    if (result.fatigue->welds.empty()) {
+        return;
+    }
+    page.Heading("Fatigue of the welds");
+    std::vector<std::vector<std::string>> welds{{"Weld", "A crack starts", "Stress", "Life", "Loads can grow"}};
+    for (const auto& w : result.fatigue->welds) {
+        welds.push_back({NameOfPart(result, w.bodyId), CrackPlaceText(result, w), w.isKnown ? WithUnit(w.stress, "MPa") : "-", w.isKnown ? CyclesText(w.cycles) : "-",
+                         w.isKnown ? NumberText(w.reserve) : "-"});
+    }
+    page.Table(welds, true);
+    page.Text(
+        "After the hot-spot method of the International Institute of Welding, with class 90 beside welds and 36 at their roots for steel, and 36 and 12 for aluminum. "
+        "More than 95 of 100 welds last longer.");
 }
 
 void AddReactions(Page& page, const StudyResult& result) {
@@ -396,6 +429,7 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
                      "\" src=\"data:image/png;base64," + picture.pngBase64 + "\"></p>\n";
     }
     AddReactions(page, result);
+    AddWelds(page, result);
     AddContactForces(page, result);
     if (result.flow) {
         AddFlow(page, result);
@@ -403,7 +437,7 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
     } else {
         const auto bodies = BodiesOf(study);
         for (std::size_t i = 0; i < bodies.size(); ++i) {
-            AddMaterial(page, study, MaterialOf(study, i), bodies.size() == 1 ? "Material" : "Material of " + NameOf(result, bodies[i]));
+            AddMaterial(page, study, MaterialOf(study, i), bodies.size() == 1 ? "Material" : "Material of " + NameOfPart(result, bodies[i]));
         }
         AddContacts(page, result);
         AddPrinting(page, study);

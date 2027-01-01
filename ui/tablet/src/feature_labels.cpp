@@ -40,6 +40,9 @@ const std::map<std::string, const char*>& PlainNames() {
         {param::kDistance2, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Distance, other side")},
         {param::kTaperDeg, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Taper")},
         {param::kPointAngleDeg, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Drill point angle")},
+        {param::kLeg2, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Leg on the second part")},
+        {param::kBulge, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Outward curve")},
+        {param::kMostGap, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Largest gap")},
         {param::kKFactor, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "K-Factor")},
         {param::kRadius2, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Radius at the end")}};
     return kNames;
@@ -99,6 +102,11 @@ const std::map<std::string, const char*>& Switches() {
         {param::kPartFromEnd, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "From the other end")},
         {param::kHeadWasher, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Washer at the head")},
         {param::kNutWasher, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Washer at the nut")},
+        {param::kThroat, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Size is the throat")},
+        {param::kAllAround, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "All around")},
+        {param::kStaggered, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Staggered")},
+        {param::kSymbol, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Weld symbol")},
+        {param::kCutsParts, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Cuts the groove")},
         {param::kFlanges, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Flanges")},
         {param::kTees, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Tees")},
         {param::kKeys, QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Keys")}};
@@ -260,6 +268,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::PrintHinge: return "print-hinge";
     case FeatureType::SplitForBed: return "split-for-bed";
     case FeatureType::FitCoupon: return "fit-coupon";
+    case FeatureType::Weld: return "weld";
     case FeatureType::GlueJoint: return "glue-joint";
     case FeatureType::CompositeLayup: return "composite-layup";
     case FeatureType::MoldedPart: return "molded-part";

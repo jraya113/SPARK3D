@@ -9,6 +9,7 @@ add_library(spark3d_mbd STATIC
     src/sketch_sizes.cpp
     src/stack_up.cpp
     src/tolerances.cpp
+    src/weld_symbols.cpp
     src/welds.cpp
 )
 add_library(spark3d::mbd ALIAS spark3d_mbd)

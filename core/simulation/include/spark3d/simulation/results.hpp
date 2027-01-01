@@ -92,6 +92,25 @@ struct ContactForce {
     double friction = 0.0; // The friction that the study has there
 };
 
+/// What a weld carries, and how much of its strength that uses.
+struct WeldForce {
+    std::string bodyId;
+    kernel::Vec3 force;    // N, from the first part to the second one through the whole weld
+    double length = 0.0;   // mm
+    // At the place where it is used most. 0 when the shape of the weld is not known
+    kernel::Vec3 at;
+    double throat = 0.0;   // mm
+    double across = 0.0;   // MPa on the throat: at right angles to it,
+    double upward = 0.0;   // in it and across the weld,
+    double along = 0.0;    // and in it along the weld
+    double stress = 0.0;   // MPa, that counts for the standard
+    double allowed = 0.0;  // MPa. 0 when the strength of the material is not known
+    double use = 0.0;      // The share of the strength that is used. 1 is all of it
+    double spotUse = 0.0;  // The same for the short piece that carries most, before the weld gives way there
+    bool isWhole = false;  // It goes through the whole part, so the part is what counts
+    std::vector<std::string> notes;
+};
+
 /// A bolt with a preload, after all loads are on.
 struct BoltForce {
     int loadId = 0;
@@ -139,6 +158,7 @@ struct StudyResult {
     std::vector<MeshPart> parts;        // More than one only in a study of several parts, in the order of BodiesOf
     std::vector<ContactForce> contacts; // Of the parts that touch, in a stress study
     std::vector<BoltForce> bolts;       // In the order of the loads
+    std::vector<WeldForce> welds;       // In a stress study, in the order of the parts
     std::vector<SpotTemperature> spots; // In the order of the loads
     std::vector<InfillLoad> infill;     // Of a printed part with infill, in a stress study
     kernel::Vec3 appliedForce;

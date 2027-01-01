@@ -6,6 +6,7 @@
 #include "simulation_names.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "study_choices.hpp"
+#include "study_welds.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -85,6 +86,7 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
     auto* lasts = panel.AddNumber(QStringLiteral("impactMs"), tr("Follow it for:"), tr(" ms"), study.impactMs, 0.0, 1000.0, 4);
     lasts->setToolTip(tr("0 goes on until the parts are apart again."));
     FatigueFields fatigue(panel, study.fatigue);
+    StudyWeldFields welds(panel, workspace_.session_, study.welds, isNew);
     auto* note = panel.AddNote(QStringLiteral("studyNote"));
     note->setWordWrap(true);
     connect(kind, &QComboBox::currentIndexChanged, &panel, [chosenOne, yields]() {
@@ -99,6 +101,7 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
         panel.SetShown(lasts, chosen.kind == StudyKind::Impact);
         panel.SetShown(yields, chosen.kind == StudyKind::Stress);
         fatigue.Show(chosen.kind == StudyKind::Fatigue);
+        welds.Show(pick->Ids(SelectionKind::Body), chosen.kind);
         note->setText(chosen.kind == StudyKind::Flow && !study.rocketId.empty() ? tr("How the air flows around the whole rocket. Select another body to study that one instead.") : chosen.note);
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
@@ -122,7 +125,8 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
         const std::string bodyBefore = study.bodyId;
         const auto before = simulation::BodiesOf(study);
         // Faces belong to a body. The user picks them again on the ones that are new.
-        simulation::SetBodies(study, pick->Ids(SelectionKind::Body));
+        simulation::SetBodies(study, welds.WithWelds(pick->Ids(SelectionKind::Body), chosenOne().kind));
+        study.welds = welds.Read();
         const auto own = document::BodyMaterials(workspace_.session_);
         const auto features = workspace_.session_.ListFeatures();
         for (auto& part : study.others) {
@@ -161,6 +165,7 @@ void Simulation::OnNewStudy() {
     const auto* steel = materials::Find("Steel, Mild");
     const bool chosen = workspace_.activeMaterialName_ != QLatin1String("Generic");
     study.material = simulation::FromLibrary(steel && !chosen ? *steel : workspace_.activeMaterial_);
+    study.welds = UsualWeldCheck(workspace_.session_, workspace_.Unit() == document::LengthUnit::Inch);
     if (StudyPanel(study, true)) {
         if (const auto own = document::BodyMaterials(workspace_.session_); own.contains(study.bodyId)) {
             study.material = simulation::FromLibrary(workspace_.MaterialOfBody(study.bodyId));

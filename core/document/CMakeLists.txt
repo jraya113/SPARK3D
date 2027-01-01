@@ -109,6 +109,9 @@ add_library(spark3d_document STATIC
     src/press_pull.cpp
     src/fastener_fill.cpp
     src/glue_joints.cpp
+    src/weld_features.cpp
+    src/weld_features.hpp
+    src/welds.cpp
     src/goal_seek.cpp
     src/model_checks.cpp
     src/part_cost.cpp

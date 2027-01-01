@@ -7,6 +7,7 @@
 
 #include <algorithm>
 
+#include <QCheckBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QSlider>
@@ -581,6 +582,55 @@ TEST_F(DesktopSolveTest, SeveralPartsShowTheirForcesAndCanBeSeenAlone) {
     Choice("resultPartChoice").setCurrentIndex(2);
     emit Choice("resultPartChoice").activated(2);
     EXPECT_TRUE(view->HasResult());
+}
+
+TEST_F(DesktopSolveTest, AWeldedPostHoldsOnlyAtItsWelds) {
+    namespace param = spark3d::document::param;
+    const auto post = AddBox(10, 10, 40, {45, 0, 10});
+    FeatureNode f;
+    f.type = FeatureType::Weld;
+    f.name = "Bead";
+    f.text = "E7018";
+    f.targetBodyId = post;
+    f.targetFaceIds = {Face(post, {1, 0, 0})};
+    f.toolBodyId = body;
+    f.toolFaceId = Face(body, up);
+    f.parameters = {{param::kLeg, 3.0}, {param::kBothSides, 1.0}};
+    ASSERT_TRUE(session.AddFeature(f).ok);
+    const auto weld = session.ListFeatures().back().outputBodyId;
+    Select(body);
+    Select(post, true);
+    ClickAndUse(QStringLiteral("newStudyButton"), [&](QDialog& panel) {
+        auto* take = panel.findChild<QCheckBox*>(QStringLiteral("takeWelds"));
+        ASSERT_NE(take, nullptr);
+        EXPECT_FALSE(take->isHidden());
+        EXPECT_TRUE(take->isChecked());
+        auto* code = panel.findChild<QComboBox*>(QStringLiteral("weldCode"));
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("fillerStrength"))->isHidden());
+        code->setCurrentIndex(1);
+        EXPECT_FALSE(panel.findChild<QWidget*>(QStringLiteral("fillerStrength"))->isHidden());
+        EXPECT_EQ(panel.findChild<QDoubleSpinBox*>(QStringLiteral("fillerStrength"))->value(), 482.0);
+        take->setChecked(false);
+        EXPECT_TRUE(code->isHidden());
+        take->setChecked(true);
+        Accept(panel, {});
+    });
+    AddOn(QStringLiteral("fixedSupportButton"), Face(body, {0, 0, -1}));
+    AddOn(QStringLiteral("forceLoadButton"), Face(post, up), {{"magnitude", 848.5}, {"direction", 5}});
+    Click(QStringLiteral("solveButton"));
+    ASSERT_TRUE(Error().empty()) << Error();
+    // Two welds of 10 mm with a throat of 2.12 mm: 20 MPa of the 216.9 MPa that AISC allows for E70, rounded up.
+    auto* row = Row("Welds: 10 % used");
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->childCount(), 1);
+    EXPECT_FALSE(Button("weldStrengthButton").isHidden());
+    ClickAndUse(QStringLiteral("weldStrengthButton"), [](QDialog& window) {
+        auto* table = window.findChild<QTableWidget*>(QStringLiteral("weldStrengthTable"));
+        ASSERT_EQ(table->rowCount(), 1);
+        EXPECT_EQ(table->item(0, 6)->text(), "10 %");
+        window.reject();
+    });
+    EXPECT_TRUE(session.GetBodyShape(weld));
 }
 
 TEST_F(DesktopSolveTest, ABentBarShowsWhatStaysAfterTheLoad) {

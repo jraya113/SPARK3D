@@ -1489,6 +1489,7 @@ private:
     friend class FreeModeController;  // Lets the parts of an assembly go
     friend class BuildingController; // The Building tab
     friend class KicadController;    // Circuits and boards in KiCad
+    friend class WeldCommands;        // Many welds at once
     friend class CustomPartsWindow;   // The user's parts in the Content Center
 
     document::ICommandSession& session_;

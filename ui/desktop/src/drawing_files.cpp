@@ -310,7 +310,7 @@ drawing::DocumentInfo DesktopWorkspace::DrawingFileInfo() const {
             info.tolerances = drawn.info.tolerances;
             info.properties = drawn.info.properties;
         }
-        info.sources[id] = {drawn.info.parts, drawn.info.density, drawn.info.versions, drawn.info.cuts};
+        info.sources[id] = {drawn.info.parts, drawn.info.density, drawn.info.versions, drawn.info.cuts, drawn.info.weldDensities};
         info.harnesses.insert(info.harnesses.end(), drawn.info.harnesses.begin(), drawn.info.harnesses.end());
     }
     return info;

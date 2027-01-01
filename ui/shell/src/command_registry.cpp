@@ -452,6 +452,8 @@ void CommandRegistry::RegisterDefaults() {
         {"asm.show_relationships", "Show Relationships", "relations-show", "", false, false, InRibbonOnly},
         {"asm.pattern_follow", "Follow Pattern", "pattern-follow", "", false, false, InRibbonOnly},
         {"asm.load_parts", "Load Parts", "load-parts", "", false, false, InRibbonOnly},
+        {"asm.weld", "Weld", "weld", "", false, false, InRibbonOnly},
+        {"asm.weld_all", "Weld All Joints", "weld-all", "", false, false, InRibbonOnly},
         {"asm.glue_joint", "Glue Joint", "glue-joint", "", false, false, InRibbonOnly},
         {"asm.removal_path", "Removal Path", "removal-path", "", false, false, InRibbonOnly},
         {"asm.simplify", "Simplify", "simplify", "", false, false, InRibbonOnly},

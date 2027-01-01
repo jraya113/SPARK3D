@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/mbd/annotations.hpp"
+#include "spark3d/mbd/weld_symbols.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <cstdint>
@@ -14,7 +15,7 @@ struct DesktopWorkspace::AnnotationModel {
     AnnotationModel(const document::ICommandSession& session)
         : contentId(session.ContentId())
         , part(session) {
-        auto parsed = mbd::Parse(session.Record(mbd::kAnnotationsRecord));
+        auto parsed = mbd::AnnotationsOf(session, part);
         if (parsed) {
             set = std::move(parsed.value);
         } else {

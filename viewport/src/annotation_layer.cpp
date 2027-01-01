@@ -159,6 +159,9 @@ void AnnotationLayer::FaceCamera() {
 }
 
 void AnnotationLayer::Build(const drawing::ModelAnnotation& annotation) {
+    if (annotation.isListedOnly) {
+        return;
+    }
     Item item;
     item.annotation = annotation;
     item.frame = FrameNow(annotation, annotation.frame);

@@ -204,6 +204,9 @@ std::string Serialize(const AnnotationSet& set) {
         } else {
             j["note"] = std::get<Note>(item.content).text;
         }
+        if (!item.weld.empty()) {
+            j["weld"] = item.weld;
+        }
         items.push_back(std::move(j));
     }
     json out{{"version", kVersion}, {"nextId", set.nextId}, {"textHeight", set.textHeight}, {"general", GeneralToleranceKey(set.general)}, {"shown", set.shown}, {"items", items}};
@@ -275,6 +278,7 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
             } else {
                 item.content = Note{i.at("note").get<std::string>()};
             }
+            item.weld = i.value("weld", std::string());
             set.items.push_back(std::move(item));
         }
         return Out::Success(std::move(set));
@@ -655,7 +659,7 @@ void Place(Annotation& annotation, const PartFeatures& part, const Sight& sight,
 std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const PartFeatures& part, bool withHidden) {
     std::vector<drawing::ModelAnnotation> out;
     for (const auto& item : set.items) {
-        if (item.hidden && !withHidden) {
+        if (item.hidden && !withHidden && !item.solid) {
             continue;
         }
         const auto* size = std::get_if<Size>(&item.content);
@@ -664,9 +668,12 @@ std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const Part
             shown.at = Add(shown.tip, item.offset);
             shown.unit = part.Unit();
             shown.standard = set.standard;
+            shown.isListedOnly = item.hidden && !withHidden;
             if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
                 shown.content = *sign;
-                if (const auto* weld = std::get_if<drawing::Weld>(sign); weld && item.on.size() == 2) {
+                if (item.solid) {
+                    shown.weld = item.solid;
+                } else if (const auto* weld = std::get_if<drawing::Weld>(sign); weld && item.on.size() == 2) {
                     shown.weld = WeldOf(*weld, item.on, part);
                 }
             } else {

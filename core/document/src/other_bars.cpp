@@ -183,7 +183,7 @@ bool IsListed(const std::vector<FeatureNode>& features, const std::string& body)
     return std::ranges::any_of(features, [&](const FeatureNode& f) {
         const bool isOwn = body == f.outputBodyId || body.starts_with(f.outputBodyId + ".");
         return isOwn && (f.type == FeatureType::Frame || f.type == FeatureType::Pipe || f.type == FeatureType::Harness ||
-                         f.type == FeatureType::EndCap || f.type == FeatureType::Gusset);
+                         f.type == FeatureType::EndCap || f.type == FeatureType::Gusset || f.type == FeatureType::Weld);
     });
 }
 

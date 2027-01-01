@@ -207,6 +207,12 @@ private:
     }
 
     void CheckWeld(const drawing::Weld& weld, const std::vector<Reference>& on) {
+        if (item_->solid) {
+            if (!item_->solid->problem.empty()) {
+                Add(Level::Warning, "This weld cannot be made: " + item_->solid->problem + ".");
+            }
+            return;
+        }
         if (on.size() == 2) {
             if (const auto made = WeldOf(weld, on, part_); made.length <= 0.0) {
                 Add(Level::Warning, "This weld cannot be shown on the model: " + made.problem + ".");

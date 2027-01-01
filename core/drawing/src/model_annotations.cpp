@@ -212,7 +212,7 @@ bool FacesView(const ModelAnnotation& annotation, const View& view) {
 void DrawAnnotations(const std::vector<ModelAnnotation>& annotations, const View& view, DimensionStandard standard, SheetGraphics& out) {
     Painter paint(out, view.id);
     for (auto annotation : annotations) {
-        if (FacesView(annotation, view)) {
+        if (!annotation.isListedOnly && FacesView(annotation, view)) {
             annotation.standard = standard;
             if (auto* size = std::get_if<ModelSize>(&annotation.content)) {
                 size->text.standard = standard;

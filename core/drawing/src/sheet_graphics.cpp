@@ -124,6 +124,7 @@ DocumentInfo InfoOf(DocumentInfo info, std::optional<int> source) {
         info.density = it->second.density;
         info.versions = std::move(it->second.versions);
         info.cuts = std::move(it->second.cuts);
+        info.weldDensities = std::move(it->second.weldDensities);
     }
     info.sources.clear();
     return info;

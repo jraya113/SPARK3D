@@ -209,6 +209,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::PrintHinge, "PrintHinge"},
     NamedValue{FeatureType::SplitForBed, "SplitForBed"},
     NamedValue{FeatureType::FitCoupon, "FitCoupon"},
+    NamedValue{FeatureType::Weld, "Weld"},
 };
 
 constexpr std::array kBooleanOps{

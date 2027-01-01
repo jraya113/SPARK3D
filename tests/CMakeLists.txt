@@ -79,6 +79,14 @@ add_executable(spark3d_core_tests
     mbd_tests.cpp
     model_sizes_tests.cpp
     stack_up_tests.cpp
+    weld_bead_tests.cpp
+    weld_groove_tests.cpp
+    weld_other_tests.cpp
+    weld_feature_tests.cpp
+    weld_symbol_tests.cpp
+    weld_base_tests.cpp
+    weld_document_fixture.hpp
+    weld_test_shapes.hpp
     weld_tests.cpp
 )
 
@@ -608,6 +616,7 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_step_annotation_tests
         step_annotation_tests.cpp
+        weld_file_tests.cpp
     )
     target_link_libraries(spark3d_step_annotation_tests
         PRIVATE
@@ -810,6 +819,7 @@ if(TARGET spark3d::scene)
         render_image_tests.cpp
         surroundings_tests.cpp
         thread_look_tests.cpp
+        bead_look_tests.cpp
     )
     target_link_libraries(spark3d_model_scene_tests
         PRIVATE
@@ -1024,6 +1034,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_feature_tests.cpp
         desktop_part_command_tests.cpp
         desktop_print_feature_tests.cpp
+        desktop_weld_tests.cpp
         desktop_frame_tests.cpp
         desktop_calculator_tests.cpp
         desktop_generator_tests.cpp
@@ -1272,6 +1283,8 @@ if(TARGET spark3d::simulation_run)
         impact_tests.cpp
         optimize_shape_tests.cpp
         simulation_tests.cpp
+        weld_strength_tests.cpp
+        weld_test_shapes.hpp
     )
     target_include_directories(spark3d_simulation_tests PRIVATE ${CMAKE_SOURCE_DIR}/core/simulation/src) # For the air solver alone
     target_link_libraries(spark3d_simulation_tests

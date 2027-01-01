@@ -56,6 +56,8 @@ constexpr std::array kContactKinds{
     NamedValue<ContactKind>{ContactKind::Glued, "glued"}, NamedValue<ContactKind>{ContactKind::Sliding, "sliding"},
     NamedValue<ContactKind>{ContactKind::Touching, "touching"}, NamedValue<ContactKind>{ContactKind::None, "none"}};
 
+constexpr std::array kWeldCodes{NamedValue<WeldCode>{WeldCode::Eurocode, "eurocode"}, NamedValue<WeldCode>{WeldCode::Aisc, "aisc"}};
+
 constexpr std::array kCycles{
     NamedValue<LoadCycle>{LoadCycle::OnAndOff, "onAndOff"}, NamedValue<LoadCycle>{LoadCycle::BackAndForth, "backAndForth"},
     NamedValue<LoadCycle>{LoadCycle::Ratio, "ratio"}, NamedValue<LoadCycle>{LoadCycle::History, "history"}};
@@ -316,6 +318,9 @@ json Write(const Study& s) {
     if (s.yields) {
         out["yields"] = true;
     }
+    if (s.welds != WeldCheck{}) {
+        out["welds"] = {{"code", NameOf(kWeldCodes, s.welds.code)}, {"filler", s.welds.fillerMPa}, {"strongerAcross", s.welds.strongerAcross}};
+    }
     if (s.impactMs > 0.0) {
         out["impactMs"] = s.impactMs;
     }
@@ -416,6 +421,10 @@ Study ReadStudy(const json& j) {
     s.rocketId = j.value("rocket", std::string());
     s.largeMovement = j.value("largeMovement", false);
     s.yields = j.value("yields", false);
+    if (j.contains("welds")) {
+        const auto& welds = j.at("welds");
+        s.welds = {ValueOf(kWeldCodes, welds.at("code")), std::max(0.0, Number(welds.at("filler"))), welds.at("strongerAcross").get<bool>()};
+    }
     if (j.contains("impactMs")) {
         s.impactMs = std::max(0.0, Number(j.at("impactMs")));
     }

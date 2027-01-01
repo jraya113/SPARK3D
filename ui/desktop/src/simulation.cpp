@@ -3,7 +3,9 @@
 #include "parameter_dialog.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/simulation/weld_check.hpp"
 #include "spark3d/viewport/measurement.hpp"
+#include "study_welds.hpp"
 #include "theme.hpp"
 
 #include <QApplication>
@@ -31,6 +33,7 @@ constexpr int kRoleStudy = Qt::UserRole + 20; // The study of a row in the brows
 constexpr int kRoleItem = Qt::UserRole + 21;  // The support, load or local size of the study
 constexpr int kItemContacts = -4;              // Rows that stand for no support or load
 constexpr int kItemSurroundings = -5;
+constexpr int kItemWelds = -6;
 constexpr int kItemFirstPart = -100;           // The material of the second body. The ones after it count down
 constexpr int kFrameMs = 40;
 
@@ -252,7 +255,12 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
                 own.back()->setToolTip(0, Text(simulation::Describe(contact)));
             }
             if (isNew) {
+                const auto& welds = solved->second.result.welds;
+                const auto isWeld = [&welds](const std::string& id) { return std::ranges::find(welds, id, &simulation::WeldForce::bodyId) != welds.end(); };
                 for (const auto& contact : solved->second.result.contacts) {
+                    if (isWeld(contact.bodyIds[0]) || isWeld(contact.bodyIds[1])) {
+                        continue; // They have rows of their own.
+                    }
                     const double force = std::hypot(contact.force.x, contact.force.y, contact.force.z);
                     const auto same = std::ranges::find_if(study.contacts, [&contact](const simulation::Contact& c) {
                         return c.bodyIds == contact.bodyIds || (c.bodyIds[0] == contact.bodyIds[1] && c.bodyIds[1] == contact.bodyIds[0]);
@@ -262,6 +270,20 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
                         tr("%1: %2 N").arg(pair(contact.bodyIds), Text(simulation::NumberText(force))), QStringLiteral("load-force"), study.id,
                         usually ? kItemContacts : same->id)
                         ->setToolTip(0, tr("The force that passes from one part to the other"));
+                }
+            }
+        }
+        if (isNew && !solved->second.result.welds.empty()) {
+            const auto& welds = solved->second.result.welds;
+            const bool lasts = solved->second.result.fatigue.has_value(); // The list then shows lives in place of strength.
+            const auto* most = lasts ? nullptr : simulation::MostUsedWeld(solved->second.result);
+            auto* list = row(top, most ? tr("Welds: %1 % used").arg(std::ceil(100.0 * most->use - 1.0e-6)) : tr("Welds"), QStringLiteral("weld"), study.id, kItemWelds);
+            list->setToolTip(0, tr("Double-click to see what each weld carries"));
+            for (const auto& weld : welds) {
+                const QString name = workspace_.NameOfPart(weld.bodyId);
+                auto* item = row(list, !lasts && weld.allowed > 0.0 ? tr("%1: %2 %").arg(name).arg(std::ceil(100.0 * weld.use - 1.0e-6)) : name, QStringLiteral("weld"), study.id, kItemWelds);
+                if (!lasts && weld.use > 1.0) {
+                    warn(item, tr("The weld does not hold."));
                 }
             }
         }
@@ -328,6 +350,8 @@ bool Simulation::OpenBrowserItem(const QTreeWidgetItem* item) {
             ParameterDialog::RunCommand(&workspace_, [this, flows]() { flows ? OnFluid() : OnMaterial(); });
         } else if (part == kItemContacts) {
             ParameterDialog::RunCommand(&workspace_, [this]() { OnContacts(); });
+        } else if (part == kItemWelds) {
+            OnWeldStrength();
         } else if (part == kItemSurroundings) {
             ParameterDialog::RunCommand(&workspace_, [this]() { OnSurroundings(); });
         } else if (part <= kItemFirstPart) {

@@ -58,6 +58,7 @@ StudyBook ExampleBook() {
     s.localSizes.push_back({6, {"face-1"}, 0.4});
     s.leftOutHoles = 1.5;
     s.modes = 9;
+    s.welds = {WeldCode::Aisc, 551.0, true};
     s.freeTemperature = 18.0;
     s.printing.on = true;
     s.printing.up = {0.0, -1.0, 0.5};

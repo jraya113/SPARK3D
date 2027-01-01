@@ -378,6 +378,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_pull.cpp
     src/feature_form_plastic.cpp
     src/feature_form_print.cpp
+    src/feature_form_weld.cpp
     src/feature_form_loft.cpp
     src/feature_form_points.cpp
     src/feature_form_space.cpp
@@ -410,6 +411,8 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_assemble_tab.cpp
     src/auto_drawing_command.cpp
     src/fill_holes_command.cpp
+    src/weld_commands.cpp
+    src/weld_commands.hpp
     src/goal_window.cpp
     src/input_form_window.cpp
     src/assembly_reuse_commands.cpp
@@ -848,6 +851,8 @@ if(TARGET spark3d::simulation_run)
     target_sources(spark3d_ui_desktop PRIVATE
         src/fatigue_fields.cpp
         src/fatigue_fields.hpp
+        src/study_welds.cpp
+        src/study_welds.hpp
         src/simulation.cpp
         src/simulation.hpp
         src/simulation_board.cpp

@@ -305,6 +305,10 @@ bool DesktopWorkspace::MayAnnotate() {
 
 void DesktopWorkspace::EditAnnotation(int id) {
     if (const auto* item = Annotations().set.Find(id)) {
+        if (!item->weld.empty()) { // The symbol says what the weld is.
+            EditFeature(QString::fromStdString(item->weld));
+            return;
+        }
         EditAnnotation(Annotation(*item));
     }
 }
@@ -318,6 +322,10 @@ void DesktopWorkspace::OnAnnotationActivated(int id) {
 
 void DesktopWorkspace::DeleteAnnotation(int id) {
     auto set = Annotations().set;
+    if (const auto* item = set.Find(id); item && !item->weld.empty()) {
+        HideAnnotation(id, true); // It belongs to the weld.
+        return;
+    }
     if (std::erase_if(set.items, [id](const auto& item) { return item.id == id; }) > 0) {
         selectedAnnotation_ = 0;
         StoreAnnotations(set, tr("Deleted the annotation."));

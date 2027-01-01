@@ -76,6 +76,8 @@ constexpr OtherWords kOtherWords[] = {
     {"Shaft", "axle"},
     {"Spring", "compression coil"},
     {"Frame", "weldment steel beam tube profile structural"},
+    {"Weld", "fillet bead groove butt mig tig"},
+    {"Weld All Joints", "weldment frame bead"},
     {"Gusset", "bracket stiffener"},
     {"Pipe", "tube hose"},
     {"Harness", "cable wire"},

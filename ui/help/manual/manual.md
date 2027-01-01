@@ -3470,7 +3470,7 @@ To show the annotations on a drawing, check **Annotations of the model** in [Bas
 
 - Hidden annotations are in the file as well.
 - A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
-- Weld beads are not in the file.
+- Beads that come from a weld symbol alone are not in the file. [Solid welds](#weldButton) are parts of their own and can be in it.
 - A size without a number gets the one of the model. A note without a face stands where the file puts it.
 - SPARK3D leaves out what it cannot find the face or the words of, and sizes that do not fit the model. It says how many annotations that were.
 - When a part of a file stands in several places, only the first one gets the annotations.
@@ -3523,7 +3523,7 @@ Pick **both faces of the joint** to get the weld itself. The faces must form an 
 - **Length:** leave it empty to weld the whole joint. `30` is one piece in the middle, `30-60` a piece of 30 every 60, and `3x30 (60)` three pieces with gaps of 60.
 - **Other side** is the back of the same wall. **All around** welds every wall of the part that meets the larger face.
 
-Fillets appear as solid beads in the 3D view and in the views of a drawing. They are not part of the bodies, so they do not change the weight or the export of the model. Grooves have a length, and a weight for square, V and bevel grooves with a depth, but no bead. At corners, beads end square.
+Fillets appear as beads in the 3D view and in the views of a drawing. They are only a picture: they do not change the weight or the export of the model, and they end square at corners. Grooves have a length, and a weight for square, V and bevel grooves with a depth, but no bead. For welds that are really there, with grooves, clean corners, weight and strength, use [Weld](#weldButton). [Weld All Joints](#weldAllButton) turns the weld symbols of a model into such welds.
 
 See it done step by step: [Weld Symbol - fillet welds on a frame](#example-023).
 
@@ -4050,7 +4050,7 @@ While the parts are apart, you can select their faces, but not their edges.
 
 Checks all visible parts against each other. Lists the ones that overlap, and those that are closer than the smallest gap.
 
-Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on. The thread of a screw from the [Content Center](#fastenerButton) in its nut or tapped hole is not an overlap, and the panel only counts such screws. The document keeps the gap and the accepted pairs.
+Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on. The thread of a screw from the [Content Center](#fastenerButton) in its nut or tapped hole is not an overlap, and the panel only counts such screws. The document keeps the gap and the accepted pairs. [Welds](#weldButton) that run into each other in a corner are no overlap either.
 
 See it done step by step: [Interference - find overlaps and tight gaps](#example-009).
 
@@ -4059,6 +4059,53 @@ See it done step by step: [Interference - find overlaps and tight gaps](#example
 Takes parts out of a large assembly to make it faster, or loads them again. The bill of materials still counts them.
 
 Uncheck the parts that you don't need now. What holds on to them rests until they are back. To open a large file without waiting for all of its parts, choose **File > Open Partly**. A plain **Open** always loads everything.
+
+#### Weld {#weldButton asm.weld icon=weld}
+
+Joins two parts with a solid weld that has a weight, goes into files and can carry loads in a study.
+
+Select a face of the first part beside the weld, then the face of the second part beside it. The panel shows the length and the volume of the weld. The weld is a row and a body of its own in the browser, and it follows the parts when they change.
+
+**Weld** says which kind it is:
+
+| Kind | Where it goes |
+| --- | --- |
+| Fillet | Into the inside corner between two parts |
+| Square, V, bevel, U and J groove | Between the edges of two plates or pipes, or where a plate stands on another part. A bevel and a J slope only the first part |
+| Flare V, flare bevel | Between two round parts, or a round part and a flat one |
+| Plug or slot | Into a hole of the first part, down to the second one |
+| Spot, seam | Through two sheets, at the points or along the straight lines of a sketch. They melt the parts and need no filler |
+| Back or backing | On the back of a joint |
+| Surfacing | As a layer on a face |
+| Edge | On the edges of two sheets that lie on each other |
+
+- **Leg** is the size of a fillet along the parts. Check **The size is the throat (a)** when your drawing gives the thickness from the root to the face instead.
+- **Outward curve** makes the weld round to the outside, and a negative value makes it hollow.
+- **Angle of the groove**, **Root gap**, **Root face** and **Depth** are those of the groove. SPARK3D cuts the groove into both parts. Uncheck **Cut the groove into the parts** when they must stay as they are. A groove that is there already is filled.
+- **All around** goes around the whole part. **On both sides** also welds the back of the wall.
+- **Length of a piece** makes a weld in pieces. **From middle to middle** is their distance, and **Staggered** shifts those on the other side by half of it.
+- **At corners**, a fillet is mitered or rounded.
+- **Largest gap** is how far apart the parts may be. The weld fills the gap. Further apart, there is no weld.
+- **Filler** is the wire or electrode, such as `ER70S-6`. The bill of materials adds up the weld metal of each filler in one line, and does not list the welds as parts to buy.
+- **Show the weld symbol** writes the [weld symbol](#modelWeldButton) on the model. It always says what the weld is. Drag it to another place, or double-click it to change the weld.
+
+A cut groove also changes the drawings and the weight of the parts, so draw the parts after the welds. Placed parts keep their own files as they are. When you export the whole model, SPARK3D asks whether the welds go into the file.
+
+The ripples on fillets and grooves are only a picture on the bead. The solid is smooth, and so are files and photorealistic pictures. Heat, warping and cracks from welding are not calculated. [Studies](#studyWelds) say whether the welds hold and how long they last.
+
+#### Weld All Joints {#weldAllButton asm.weld_all icon=weld-all}
+
+Finds all places where parts meet, and welds them in one go.
+
+1. Select the parts, or nothing for all of them, and click **Weld All Joints**.
+2. The list shows a weld for each joint: a fillet in an inside corner, and a groove where edges meet. Uncheck the ones that you don't want.
+3. Enter the filler if you like, and click **OK**. One Undo takes all of them back.
+
+**Fillet leg by thickness** sets the size of the fillets from the thinner part of each joint, from 3 to 12 mm. **Largest gap between the parts** says how far apart parts may be to count as a joint. Joints that have a weld already are left out.
+
+Weld symbols that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint come first, with their own size. A symbol for several places, such as TYP 4 PLACES, also welds the other joints of the same length. The solid welds then take the place of the symbol.
+
+The sizes are a start for the design, not a proof that the welds hold.
 
 #### Glue Joint {#glueJointButton asm.glue_joint icon=glue-joint}
 
@@ -4832,6 +4879,27 @@ A study of stress has two more choices. Both take longer:
 
 The list beside the button switches between the studies of the document.
 
+### Welds in a study {#studyWelds}
+
+Select the parts in [New Study](#newStudyButton) and leave **Take the welds between them** checked. The solid [welds](#weldButton) then belong to the study, and the parts hold together only at their welds, not over the whole area where they touch. Studies of stress, vibration, buckling and fatigue do this. Between welded parts, nothing presses from one part to the other beside the weld. That is on the safe side for most joints. Set another [contact](#contactsButton) for the pair when you want it.
+
+**Enter loads that have their safety factors in them.** Both standards compare the strength of a weld with such loads:
+
+| Check welds by | How |
+|---|---|
+| EN 1993-1-8 (Europe) | The directional method, with the tensile strength of the weaker part and a safety factor of 1.25 |
+| AISC 360 (USA) | Load and resistance factors, with **Strength of the filler**: 482 MPa for E70. SPARK3D reads it from fillers such as `E7018` or `ER70S-6`. **Welds are stronger across their length** allows up to 1.5 times as much for fillets that are pulled across. Not for the ends of rectangular tubes, or when some welds of a joint carry the load along and others across it |
+
+After [Simulate](#solveButton), the browser says how much of its strength each weld uses, and [Weld Strength](#weldStrengthButton) lists the numbers.
+
+- The force and the moment of a joint spread over all welds between the same two parts, as in a calculation by hand. When one spot carries much more than its share, the list says so.
+- Grooves that go through the whole thickness are as strong as the part and are compared with its yield strength.
+- For plug, slot, spot, seam, flare, back, edge and surfacing welds, the list has only the force.
+- A fillet on one side only opens at its root when the joint bends. SPARK3D does not check this. Weld both sides, or hold the parts so that they can't bend.
+- Right beside a weld, the model has a sharper corner than a real part, and the stress in the colors grows with smaller elements. Go by the list for the welds.
+
+Welds need small elements, so such a study takes longer.
+
 ### Fatigue {#fatigue}
 
 A part can break under a load that it holds easily once, if the load comes and goes often enough. A fatigue study takes the largest loads, and these settings:
@@ -4845,6 +4913,13 @@ A part can break under a load that it holds easily once, if the load comes and g
 | Has to be true for | How many of 100 parts have to last that long |
 
 All loads come and go together. In a load history, SPARK3D finds the single swings with the rainflow method of ASTM E1049 and adds up their damage with Miner's rule.
+
+**Welds.** A fatigue study with solid [welds](#studyWelds) also finds how long each weld lasts, and [Weld Strength](#weldStrengthButton) lists it. It uses the methods of the International Institute of Welding:
+
+- **Beside the weld** it takes the stress on the part at 0.4 and 1.0 times its thickness from the edge of the weld (the hot-spot method), with class 90 for steel and 36 for aluminum. The result errs a little to the safe side.
+- **From the root** through a weld that does not go through the whole thickness, it takes the stress in the throat, with class 36 for steel and 12 for aluminum.
+
+The surface and the steady part of the load do not count at welds, because the stress that welding leaves behind is high anyway. Shear along a weld is not checked. More than 95 of 100 good welds last longer than the result.
 
 Some aluminum alloys and stainless steels in the materials library have values from fatigue tests. For all others, SPARK3D estimates the life from the strength, which can be off by ten times and more. Large parts last a little less than small test samples, which is not included. Do not use the result as the only proof for a part on which safety depends.
 
@@ -4888,7 +4963,7 @@ Says what happens where the parts of a study touch: glued, sliding, or able to c
 
 A study of stress, vibration, buckling or heat can be about several bodies. Select them all in **New Study** or **Edit Study**. Then choose for all parts that touch, or for one pair:
 
-- **Glued**: They move together, as when they are welded or bonded.
+- **Glued**: They move together over the whole area, as when they are bonded. For parts that are welded only at their edges, take the [welds](#studyWelds) into the study instead.
 - **Sliding**: They slide along each other without friction, but stay together.
 - **Touching**: They press on each other, rub, and can come apart. This takes longer.
 - **No contact**: They go through each other as if the other one was not there.
@@ -5145,6 +5220,20 @@ Simulate both studies first, for example a study and a changed copy of it. The t
 Shows how the force of an impact grows and fades. The button is there after an impact study is solved.
 
 The line marks the moment that is shown. Animate plays all moments, and the list under Results picks one.
+
+#### Weld Strength {#weldStrengthButton icon=weld}
+
+Lists what each weld carries and how much of its strength that uses. The button is there after a study with [welds](#studyWelds) is solved.
+
+| Column | What it says |
+|---|---|
+| Force | What passes from one part to the other through the whole weld |
+| Throat | The thickness of the weld that carries the load |
+| Stress | At the place of the weld that is used most, as the standard counts it |
+| Allowed | What the standard allows there |
+| Used | The stress as a share of what is allowed. Above 100 %, the weld does not hold, and the row is bold |
+
+After a [fatigue study](#fatigue), the list shows for each weld where a crack starts first, how long that takes, and by how much the loads can grow.
 
 #### Lighter Shapes {#lighterShapesButton icon=study-lighter}
 
@@ -6593,7 +6682,7 @@ See it done step by step: [Drawing - assembly with section, parts list and ballo
 
 Lists the welds of the model with their type, size, length, process and weight.
 
-It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. **QTY** is the number of places of each symbol. **LENGTH** is that of one weld, and the weights and the total count all places. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
+It lists the solid [welds](#weldButton), also those whose symbol is hidden, and the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. **QTY** is the number of places of each symbol. **LENGTH** is that of one weld, and the weights and the total count all places. The table follows the model. The weight of a solid weld is that of its body. The others use the density of the document's material, and leave out what stands proud of a groove.
 
 #### Cut List on a drawing {#cutTableButton icon=cut-list}
 
