@@ -1,5 +1,7 @@
 #include "sketch_model_fixture.hpp"
+#include "spark3d/kernel/face_order.hpp"
 #include "spark3d/kernel/faces_behind.hpp"
+#include "spark3d/kernel/surface_features.hpp"
 #include "spark3d/package/manifest.hpp"
 #include "spark3d/package/package.hpp"
 
@@ -116,6 +118,7 @@ void MakeOlder(const std::filesystem::path& path, const std::string& wall, const
         EXPECT_EQ(feature.contains("madeFaces"), feature.at("type") == "Shell");
         feature.erase("madeFaces");
         feature.erase("madeEdges");
+        feature.erase("steadyFaces");
     }
     json shapes = swapped(*reader->Read(package::kShapesEntry));
     std::uint64_t hash = 0xcbf29ce484222325U; // As HistoryOf does
@@ -248,6 +251,97 @@ TEST_F(WallNamesTest, FilesKeepTheNamesAndOlderOnesGetThem) {
         EXPECT_NEAR(HoleIn(opened, body_).y, -28.5, 1e-6) << (isOlder ? "older file" : "new file");
     }
     std::filesystem::remove(path);
+}
+
+/// The text of the document as an older version wrote it, without finished bodies.
+json OlderText(const DocumentSession& session) {
+    json document = json::parse(SerializeDocument(session.ExportState()).value);
+    for (auto& feature : document.at("features")) {
+        for (const char* name : {"madeFaces", "madeEdges", "steadyFaces"}) {
+            feature.erase(name);
+        }
+    }
+    return document;
+}
+
+TEST_F(WallNamesTest, AFileWithoutBodiesKeepsTheOrderOfOlderVersions) {
+    body_ = Box(100, 60, 40);
+    FeatureNode shell = From(FeatureType::Shell, {}, body_);
+    shell.targetFaceIds = {FaceWhere(body_, [](const auto& f) { return f.normal.z > 0.9; })};
+    shell.parameters = {{param::kThickness, -3}};
+    shell_ = Add(shell);
+    HoleInWall({0, -1, 0});
+    json document = OlderText(session);
+    // Older versions gave the inside of the wall at the back the number 2.
+    document.at("features").back().at("targetFace") = body_ + "/face/" + shell_ + "/2";
+    const auto state = ParseDocument(document.dump());
+    ASSERT_TRUE(state) << state.error;
+    DocumentSession opened;
+    ASSERT_TRUE(opened.LoadState(state.value).ok);
+    const auto wall = [&](const DocumentSession& of) { return HoleIn(of, body_).y; };
+    EXPECT_NEAR(wall(opened), wall(session), 1e-6);
+    // From now on it keeps the names.
+    for (const double length : {120.0, 50.0, 100.0}) {
+        const auto resized = opened.SetParameter(opened.ListFeatures().front().id, param::kDx, length);
+        ASSERT_TRUE(resized.ok) << resized.error;
+        EXPECT_NEAR(wall(opened), wall(session), 1e-6) << length;
+    }
+    const auto again = ParseDocument(SerializeDocument(opened.ExportState()).value);
+    ASSERT_TRUE(again) << again.error;
+    EXPECT_TRUE(again.value.features.at(1).inLibraryOrder);
+    EXPECT_TRUE(std::ranges::is_permutation(again.value.features.at(1).madeNames, opened.GetFeature(shell_)->madeNames));
+    EXPECT_TRUE(opened.GetFeature(shell_)->inLibraryOrder);
+    EXPECT_FALSE(opened.GetFeature(shell_)->madeNames.empty());
+    EXPECT_FALSE(session.GetFeature(shell_)->inLibraryOrder);
+}
+
+TEST_F(WallNamesTest, OlderThickFacesKeepTheirNames) {
+    const auto pin = Box(40, 30, 20);
+    FeatureNode thick = From(FeatureType::ThickenFace, {}, pin);
+    thick.targetFaceIds = {FaceWhere(pin, [](const auto& f) { return f.normal.z > 0.9; }),
+                           FaceWhere(pin, [](const auto& f) { return f.normal.x < -0.9; })};
+    thick.parameters = {{param::kThickness, 2}};
+    const auto made = Add(thick);
+    const auto places = [&](const DocumentSession& of) {
+        std::vector<std::pair<std::string, Vec3>> out;
+        for (const auto& face : of.ListFaces(of.GetFeature(made)->outputBodyId)) {
+            out.emplace_back(face.id, face.info.centroid);
+        }
+        return out;
+    };
+    const auto state = ParseDocument(OlderText(session).dump());
+    ASSERT_TRUE(state) << state.error;
+    DocumentSession opened;
+    ASSERT_TRUE(opened.LoadState(state.value).ok);
+    ASSERT_TRUE(opened.GetFeature(made)->inLibraryOrder);
+    const auto body = session.GetBodyShape(pin);
+    ASSERT_TRUE(body);
+    std::vector<int> faces;
+    const auto known = session.ListFaces(pin);
+    for (const auto& id : thick.targetFaceIds) {
+        faces.push_back(std::ranges::find(known, id, &FaceRef::id)->currentIndex);
+    }
+    const auto check = [&](const DocumentSession& of, bool isOlder) {
+        const kernel::LibraryFaceOrder order(isOlder);
+        const auto expected = kernel::ThickenFaces(body.value, faces, 2, false);
+        ASSERT_TRUE(expected) << expected.error;
+        const auto listed = kernel::KernelAdapter::EnumerateFaces(expected.value);
+        const auto found = places(of);
+        ASSERT_EQ(found.size(), listed.size());
+        for (std::size_t i = 0; i < listed.size(); ++i) {
+            EXPECT_NEAR(found[i].second.x, listed[i].centroid.x, 1e-6) << i;
+            EXPECT_NEAR(found[i].second.y, listed[i].centroid.y, 1e-6) << i;
+            EXPECT_NEAR(found[i].second.z, listed[i].centroid.z, 1e-6) << i;
+        }
+    };
+    check(opened, true);
+    check(session, false);
+    // A panel does not know the mark.
+    FeatureNode changed = *opened.GetFeature(made);
+    changed.inLibraryOrder = false;
+    changed.parameters[param::kThickness] = 2.5;
+    ASSERT_TRUE(opened.UpdateFeature(changed).ok);
+    EXPECT_TRUE(opened.GetFeature(made)->inLibraryOrder);
 }
 
 } // namespace

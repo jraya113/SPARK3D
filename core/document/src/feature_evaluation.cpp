@@ -4,6 +4,7 @@
 #include "feature_operations.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/kernel/face_order.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "target_bodies.hpp"
@@ -167,6 +168,7 @@ CommandResult DocumentSession::Impl::EvaluateFeature(FeatureNode& f, std::vector
         return CommandResult::Success("SkipSuppressed", {}, {f.id});
     }
 
+    const kernel::LibraryFaceOrder order(f.inLibraryOrder);
     TargetBodies targets(targetBodies, f.id);
 
     // A mesh can be placed, scaled and changed as a mesh. Everything else needs faces and edges.
