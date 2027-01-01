@@ -2,6 +2,7 @@
 
 #include "animation_json.hpp"
 #include "body_record.hpp"
+#include "face_origins.hpp"
 #include "feature_json.hpp"
 #include "file_bytes.hpp"
 #include "json_names.hpp"
@@ -274,7 +275,11 @@ kernel::Result<DocumentState> ReadState(const std::filesystem::path& path) {
     auto state = DocumentFromJson(std::move(j));
     if (state && hasBodies) {
         state.value.finished = ReadBodies(*entries, history, state.value);
-        if (state.value.finished && ReadWallNames(state.value.features, state.value.finished->bodies)) {
+        const auto readNames = [&] {
+            const bool hasWalls = ReadWallNames(state.value.features, state.value.finished->bodies);
+            return ReadOrigins(state.value.features, state.value.finished->bodies) || hasWalls;
+        };
+        if (state.value.finished && readNames()) {
             auto finished = std::make_shared<FinishedBodies>(*state.value.finished);
             finished->features = state.value.features;
             state.value.finished = std::move(finished);

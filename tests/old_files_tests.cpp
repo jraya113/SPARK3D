@@ -116,6 +116,30 @@ TEST_P(OldFilesTest, KeepsThePartWhenItIsSavedAgain) {
     ExpectThePart();
 }
 
+/// The program of 2027-01-01 numbered the faces of a joined bar by their order, and lost the hole in its end when the plate
+/// got thicker. It wrote this file, which does not say what the faces come from.
+TEST(OldFileTest, AHoleStaysInTheEndOfAJoinedBar) {
+    const auto read = LoadDocument(std::filesystem::path(SPARK3D_OLD_FILES) / "version_3_joined_bar.SPARK");
+    ASSERT_TRUE(read) << read.error;
+    DocumentSession session;
+    ASSERT_TRUE(session.LoadState(read.value).ok);
+    const auto expectTheHole = [&](const std::string& when) {
+        const auto faces = session.ListFaces("body_1");
+        const auto hole = std::ranges::find_if(faces, [](const auto& face) {
+            return face.info.surfaceType == FaceSurfaceType::Cylinder && std::abs(face.info.bounds.SizeX() - 3.0) < 0.001;
+        });
+        ASSERT_NE(hole, faces.end()) << when;
+        EXPECT_NEAR(hole->info.centroid.y, -8.0, 1.0e-6) << when;
+    };
+    expectTheHole("as opened");
+    for (const double height : {12.0, 8.0, 3.0, 5.0}) {
+        const auto done = session.SetParameter("feat_2", param::kDistance, height);
+        ASSERT_TRUE(done.ok) << done.error;
+        expectTheHole("height " + std::to_string(height));
+    }
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, 19959.8921, 1.0e-3);
+}
+
 INSTANTIATE_TEST_SUITE_P(Versions, OldFilesTest,
                          ::testing::Values(OldFile{"version_1.spark3d", false, 78533.7166941154, 45.0497155110964},
                                            OldFile{"version_2.spark3d", true, 18875.0220558294, 45.0},

@@ -24,6 +24,7 @@
 #include <gp_Vec.hxx>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <set>
@@ -139,6 +140,36 @@ std::vector<std::vector<FaceBehind>> FacesBehind(const Shape& made, const std::v
         }
     } catch (const Standard_Failure&) {
         out.assign(faces.size(), {}); // The caller then goes by the order of the faces.
+    }
+    return out;
+}
+
+std::vector<int> FacesAt(const Shape& body, const std::vector<SurfacePlace>& places) {
+    std::vector<int> out(places.size(), -1);
+    try {
+        const TopoDS_Shape& shape = UnwrapShape(body);
+        ShapeMap faces;
+        TopExp::MapShapes(shape, TopAbs_FACE, faces);
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            if (BRep_Tool::Surface(TopoDS::Face(faces(i))).IsNull()) {
+                return out; // A body of triangles
+            }
+        }
+        IntCurvesFace_ShapeIntersector through;
+        through.Load(shape, 1.0e-6);
+        for (std::size_t p = 0; p < places.size(); ++p) {
+            const auto& [at, normal] = places[p];
+            through.Perform(gp_Lin(ToPoint(at), gp_Dir(normal.x, normal.y, normal.z)), -kTolerance, kTolerance);
+            double nearest = 2.0 * kTolerance;
+            for (int i = 1; through.IsDone() && i <= through.NbPnt(); ++i) {
+                if (std::abs(through.WParameter(i)) < nearest) {
+                    nearest = std::abs(through.WParameter(i));
+                    out[p] = faces.FindIndex(through.Face(i)) - 1;
+                }
+            }
+        }
+    } catch (const Standard_Failure&) {
+        out.assign(places.size(), -1); // The caller then goes by the order of the faces.
     }
     return out;
 }
