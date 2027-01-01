@@ -216,6 +216,8 @@ add_library(spark3d_ui_desktop STATIC
     src/stack_up_chart.hpp
     src/stack_up_commands.cpp
     src/circuit_dialog.cpp
+    src/circuit_dialog_parts.hpp
+    src/circuit_programs.cpp
     src/circuit_dialog.hpp
     src/circuit_graph.cpp
     src/circuit_graph.hpp
