@@ -425,6 +425,8 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_loft.cpp
     src/feature_form_points.cpp
     src/feature_form_space.cpp
+    src/space_drawing.cpp
+    src/space_drawing.hpp
     src/material_commands.cpp
     src/material_form.cpp
     src/materials_window.cpp
@@ -699,6 +701,10 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_badge.hpp
         src/assistant_connection.cpp
         src/assistant_connection.hpp
+        src/assistant_answers.cpp
+        src/assistant_answers.hpp
+        src/assistant_drawings.cpp
+        src/assistant_drawings.hpp
         src/assistant_files.cpp
         src/assistant_files.hpp
         src/assistant_folders.cpp
