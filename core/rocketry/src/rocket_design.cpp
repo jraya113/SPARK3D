@@ -177,6 +177,7 @@ RocketDesign RocketDesign::UpTo(int stage) const {
     drop(kept.body);
     drop(kept.fins);
     drop(kept.lugs);
+    drop(kept.buttons);
     drop(kept.masses);
     drop(kept.mounts);
     drop(kept.sides);
@@ -273,6 +274,11 @@ std::vector<std::string> RocketDesign::Problems() const {
         if (!IsPositive(l.length) || !IsPositive(l.outerRadius) || !IsNotNegative(l.innerRadius)
             || l.innerRadius >= l.outerRadius || !IsNotNegative(l.density) || !IsNotNegative(l.position)) {
             problems.emplace_back("A launch lug has a size that can't be used.");
+        }
+    }
+    for (const RailButton& b : buttons) {
+        if (!IsPositive(b.height) || !IsPositive(b.innerRadius) || b.innerRadius > b.outerRadius || !IsNotNegative(b.baseThickness) || !IsNotNegative(b.rimThickness) || b.baseThickness + b.rimThickness > b.height || !IsNotNegative(b.density) || !IsNotNegative(b.position)) {
+            problems.emplace_back("A rail button has a size that can't be used.");
         }
     }
     for (const MassItem& m : masses) {

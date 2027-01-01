@@ -84,6 +84,23 @@ struct LaunchLug {
     int stage = 0;
 };
 
+/// A round button on the outside that slides in the slot of a launch rail. It has a wide base, a narrow
+/// middle and a wide rim.
+struct RailButton {
+    double position = 0.0; ///< Of its middle.
+    double outerRadius = 0.0;
+    double innerRadius = 0.0;
+    double height = 0.0; ///< From the body to the outside of the rim.
+    double baseThickness = 0.0;
+    double rimThickness = 0.0;
+    double density = 0.0;
+    int stage = 0;
+
+    [[nodiscard]] double Volume() const;
+    /// How much of the air it meets, seen from the front.
+    [[nodiscard]] double FrontArea() const;
+};
+
 /// Anything inside with a known mass: electronics, a parachute, a ring, a ballast weight.
 struct MassItem {
     std::string name;
@@ -117,6 +134,7 @@ struct RocketDesign {
     std::vector<MotorMount> mounts;
     /// Smaller rockets beside this one: boosters that drop off, or pods that stay.
     std::vector<SideGroup> sides;
+    std::vector<RailButton> buttons;
 
     [[nodiscard]] int StageCount() const;
     /// The mount of a stage, or one without room when it has none.

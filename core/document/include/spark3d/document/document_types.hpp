@@ -279,6 +279,8 @@ enum class WeldKind { Fillet,
                       Back,
                       Surfacing,
                       Edge };
+enum class RocketGuideKind { Lug,
+                             Buttons }; // What holds a rocket to its launch rod or rail
 enum class RocketLoadKind { Parachute, Electronics, Ballast, Other };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class TrimKind { ToFace, AroundBody };

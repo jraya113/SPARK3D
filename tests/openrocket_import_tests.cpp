@@ -282,6 +282,34 @@ TEST(OpenRocketImport, ParachuteKeepsTheHeightWhereItOpens) {
     EXPECT_FALSE(rocket.flight.ejectionDelay); // No parachute waits for the charge.
 }
 
+TEST(OpenRocketImport, TakesOverRailButtons) {
+    auto text = Design();
+    const std::string at = "<launchlug>";
+    text.insert(text.find(at), R"(<railbutton>
+        <name>Buttons</name>
+        <instancecount>2</instancecount>
+        <instanceseparation>0.15</instanceseparation>
+        <angleoffset method="relative">180.0</angleoffset>
+        <axialoffset method="top">0.05</axialoffset>
+        <material type="bulk" density="1420.0">Delrin</material>
+        <outerdiameter>0.0097</outerdiameter>
+        <innerdiameter>0.008</innerdiameter>
+        <height>0.0097</height>
+        <baseheight>0.002</baseheight>
+        <flangeheight>0.002</flangeheight>
+        <screwmass>0.001</screwmass>
+      </railbutton>)");
+    const auto rocket = Import(text);
+    EXPECT_TRUE(rocket.notes.empty()) << rocket.notes.front();
+    const auto design = Built(rocket);
+    ASSERT_EQ(design.buttons.size(), 2U);
+    EXPECT_NEAR(design.buttons[1].position, 0.13, 1e-9);
+    EXPECT_NEAR(design.buttons[0].position, 0.28, 1e-9);
+    EXPECT_NEAR(design.buttons[0].outerRadius, 0.00485, 1e-9);
+    // Two buttons of 582.1 mm3, each with a screw of 1 g
+    EXPECT_NEAR(Named(rocket, "Buttons").parameters.at(param::kMass), 2.0 * (1.0 + 1.42e-3 * 582.11), 0.01);
+}
+
 TEST(OpenRocketImport, TakesOverMotorsSideBySide) {
     auto text = test::With(Design(), "<clusterconfiguration>single", "<clusterconfiguration>double");
     text = test::With(text, "<outerradius>0.0095<", "<outerradius>0.0055<");

@@ -17,6 +17,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace spark3d::ui::desktop {
@@ -399,7 +400,66 @@ void FeatureForm::RocketMotorMount() {
     OnChange([=, this]() { panel_.SetShown(thickness, rings->value() > 0.5); });
 }
 
+void FeatureForm::RailButtons() {
+    auto* tube = Joins(Tr("On:"), Tr("Select the body tube that carries the rail buttons"), true);
+    const auto joint = JointOf(tube);
+    struct Size {
+        double outer, inner, height, base, rim;
+    };
+    // The small and the large button in the parts database of OpenRocket, in millimeters
+    static constexpr std::array kSizes{Size{9.525, 6.35, 7.62, 1.27, 3.175}, Size{12.7, 6.35, 14.351, 1.27, 3.175}};
+    const auto& first = kSizes.front();
+    auto* ready = panel_.AddChoice(QStringLiteral("size"), Tr("Size:"),
+                                   {Tr("Small, for 1010 rails"), Tr("Large, for 1515 rails"), Tr("Own size")});
+    auto* outer = Positive(param::kOuterDiameter, "outerDiameter", Tr("Outside diameter:"), first.outer);
+    auto* inner = Positive(param::kInnerDiameter, "innerDiameter", Tr("Diameter in the slot:"), first.inner);
+    auto* height = Positive(param::kHeight, "height", Tr("Height:"), first.height);
+    auto* base = Positive(param::kBaseThickness, "baseThickness", Tr("Thickness of the base:"), first.base);
+    auto* rim = Positive(param::kRimThickness, "rimThickness", Tr("Thickness of the rim:"), first.rim);
+    const auto show = [=]() {
+        const auto is = [](const QDoubleSpinBox* field, double value) { return std::abs(field->value() - value) < 0.006; };
+        const auto it = std::ranges::find_if(kSizes, [&](const Size& s) {
+            return is(outer, s.outer) && is(inner, s.inner) && is(height, s.height) && is(base, s.base) && is(rim, s.rim);
+        });
+        const QSignalBlocker quiet(ready);
+        ready->setCurrentIndex(static_cast<int>(it - kSizes.begin()));
+    };
+    show();
+    connect(ready, &QComboBox::currentIndexChanged, outer, [=](int index) {
+        if (index < 0 || index >= static_cast<int>(kSizes.size())) {
+            return;
+        }
+        const Size& s = kSizes[static_cast<std::size_t>(index)];
+        outer->setValue(s.outer);
+        inner->setValue(s.inner);
+        height->setValue(s.height);
+        base->setValue(s.base);
+        rim->setValue(s.rim);
+        show();
+    });
+    for (auto* field : {outer, inner, height, base, rim}) {
+        connect(field, &QDoubleSpinBox::valueChanged, ready, show);
+    }
+    auto* count = Number(param::kCount, "count", Tr("Number of buttons:"), Unit::Count, 2.0, 1.0, 6.0);
+    auto* spacing = Positive(param::kSpacing, "spacing", Tr("Distance between them:"),
+                             joint ? Rounded(0.5 * joint->length) : 100.0);
+    Length(param::kOffset, "offset", Tr("Last one from the back of the tube:"),
+           joint ? Rounded(std::min(30.0, 0.2 * joint->length)) : 30.0, 0.0)
+        ->setToolTip(Tr("Counts to the middle of the button"));
+    Angle(param::kTurnDeg, "turn", Tr("Turn by:"), 60.0)->setToolTip(Tr("60° lies between two of three fins"));
+    RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kAcetal);
+    RocketWeight();
+    panel_.findChild<QDoubleSpinBox*>(QStringLiteral("mass"))
+        ->setToolTip(Tr("Of all buttons with their screws. 0 takes the calculated weight without screws"));
+    OnChange([=, this]() { panel_.SetShown(spacing, count->value() > 1.5); });
+    OnRead([](FeatureNode& f) { f.parameters[param::kKind] = static_cast<double>(document::RocketGuideKind::Buttons); });
+}
+
 void FeatureForm::RocketLug() {
+    if (Value(param::kKind, 0.0) == static_cast<double>(document::RocketGuideKind::Buttons)) {
+        RailButtons();
+        return;
+    }
     auto* tube = Joins(Tr("On:"), Tr("Select the body tube that carries the launch lug"), true);
     const auto joint = JointOf(tube);
     ReadyPart(rocketry::CatalogKind::Lug);

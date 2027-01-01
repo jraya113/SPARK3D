@@ -12,6 +12,27 @@ namespace {
 
 constexpr double kMm = 0.001;
 
+/// Equal pieces as bodies with numbers, such as the fins. `make` gives the one with an index from 0.
+template <typename Make>
+Outcome Pieces(const FeatureNode& f, const std::string& called, const std::string& id, std::size_t count, Make make) {
+    FeatureOutcome outcome;
+    for (std::size_t i = 0; i < count; ++i) {
+        const kernel::Result<Shape> piece = make(i);
+        if (!piece) {
+            return Fail(piece.error);
+        }
+        const std::string number = std::to_string(i + 1);
+        const std::string name = (f.name.empty() ? called : f.name) + " " + number;
+        if (i == 0) {
+            outcome.shape = piece.value;
+            outcome.bodyName = name;
+        } else {
+            outcome.others.push_back({f.outputBodyId + id + number, name, piece.value, {}});
+        }
+    }
+    return Outcome::Success(std::move(outcome));
+}
+
 } // namespace
 
 Outcome MakeRocketSolids(const FeatureNode& f, const RocketPart& part, const Vec3& tip) {
@@ -21,24 +42,11 @@ Outcome MakeRocketSolids(const FeatureNode& f, const RocketPart& part, const Vec
     };
     switch (f.type) {
     case FeatureType::RocketFins: {
-        FeatureOutcome outcome;
         const double turn = Get(f, param::kTurnDeg, 0.0);
-        for (int i = 0; i < part.fins.count; ++i) {
-            const auto fin = place(rocketry::MakeRocketFin(part.fins, part.bodyRadius,
-                                                           turn + 360.0 * i / part.fins.count),
-                                   part.start);
-            if (!fin) {
-                return Fail(fin.error);
-            }
-            const std::string name = (f.name.empty() ? "Fin" : f.name) + " " + std::to_string(i + 1);
-            if (i == 0) {
-                outcome.shape = fin.value;
-                outcome.bodyName = name;
-            } else {
-                outcome.others.push_back({f.outputBodyId + ".fin" + std::to_string(i + 1), name, fin.value, {}});
-            }
-        }
-        return Outcome::Success(std::move(outcome));
+        return Pieces(f, "Fin", ".fin", static_cast<std::size_t>(part.fins.count), [&](std::size_t i) {
+            const double angle = turn + 360.0 * static_cast<double>(i) / part.fins.count;
+            return place(rocketry::MakeRocketFin(part.fins, part.bodyRadius, angle), part.start);
+        });
     }
     case FeatureType::RocketMotorMount: {
         const auto tube = rocketry::MakeRocketTube(part.length, part.outerRadius, part.innerRadius);
@@ -65,6 +73,13 @@ Outcome MakeRocketSolids(const FeatureNode& f, const RocketPart& part, const Vec
         return outcome;
     }
     case FeatureType::RocketLug: {
+        if (!part.buttons.empty()) {
+            return Pieces(f, "Rail button", ".button", part.buttons.size(), [&](std::size_t i) {
+                const auto& button = part.buttons[i];
+                return place(rocketry::MakeRailButton(button, part.bodyRadius, Get(f, param::kTurnDeg, 60.0)),
+                             button.position);
+            });
+        }
         const double turn = Get(f, param::kTurnDeg, 60.0) / kDegrees;
         const double away = (part.bodyRadius + part.outerRadius) / kMm;
         return Done(place(rocketry::MakeRocketTube(part.length, part.outerRadius, part.innerRadius), part.start,

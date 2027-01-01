@@ -37,6 +37,7 @@ struct RocketPart {
     double bodyRadius = 0.0; // Under the fins or the launch lug
     std::vector<RocketRing> rings;
     std::vector<kernel::Vec2> tubes; // Of a motor mount, around the axis
+    std::vector<rocketry::RailButton> buttons;
     int side = -1; // The group beside the rocket. Lengths then count from the tip of its own nose.
 };
 

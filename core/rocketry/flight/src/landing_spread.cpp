@@ -48,6 +48,9 @@ void MakeHeavier(RocketDesign& design, double factor) {
     for (auto& lug : design.lugs) {
         lug.density *= factor;
     }
+    for (auto& button : design.buttons) {
+        button.density *= factor;
+    }
     for (auto& item : design.masses) {
         item.mass *= factor;
     }

@@ -24,6 +24,7 @@ constexpr double kGram = 0.001;
 constexpr int kMostFins = 12;
 constexpr int kMostRings = 12;
 constexpr int kMostMotors = 7;
+constexpr int kMostButtons = 6;
 constexpr int kMostStages = 10;
 constexpr int kMostSides = 8;
 constexpr int kMostSideGroups = 6;
@@ -318,7 +319,8 @@ private:
         switch (f.type) {
         case FeatureType::RocketFins: return Fins(f, host);
         case FeatureType::RocketMotorMount: return MotorMount(f, host);
-        case FeatureType::RocketLug: return Lug(f, host);
+        case FeatureType::RocketLug:
+            return GetInt(f, param::kKind, 0) == static_cast<int>(RocketGuideKind::Buttons) ? Buttons(f, host) : Lug(f, host);
         default: return Added::Failure("Not a rocket part");
         }
     }
@@ -514,6 +516,55 @@ private:
                  r.start, r.thickness, r.outerRadius, r.innerRadius, part.stage});
         }
         design.mounts.push_back({end + Mm(f, param::kOverhang, 5.0), 2.0 * part.innerRadius, tubes, part.stage});
+        return Added::Success(std::move(part));
+    }
+
+    Added Buttons(const FeatureNode& f, const Part& host) {
+        Part part;
+        part.rocket = host.rocket;
+        part.side = host.side;
+        part.stage = host.stage;
+        part.bodyRadius = host.section.aftRadius;
+        const int count = GetInt(f, param::kCount, 2);
+        if (count < 1 || count > kMostButtons) {
+            return Added::Failure("Set 1 to " + std::to_string(kMostButtons) + " rail buttons");
+        }
+        rocketry::RailButton button;
+        button.outerRadius = 0.5 * Mm(f, param::kOuterDiameter, 9.525);
+        button.innerRadius = 0.5 * Mm(f, param::kInnerDiameter, 6.35);
+        button.height = Mm(f, param::kHeight, 7.62);
+        button.baseThickness = Mm(f, param::kBaseThickness, 1.27);
+        button.rimThickness = Mm(f, param::kRimThickness, 3.175);
+        button.stage = part.stage;
+        if (button.innerRadius <= 0.0 || button.outerRadius <= button.innerRadius) {
+            return Added::Failure("The rail button needs a middle that is narrower than its rim");
+        }
+        if (button.baseThickness <= 0.0 || button.rimThickness <= 0.0 || button.baseThickness + button.rimThickness >= button.height) {
+            return Added::Failure("The rail button needs a base and a rim with room for the rail between them");
+        }
+        const double spacing = count > 1 ? Mm(f, param::kSpacing, 100.0) : 0.0;
+        if (count > 1 && spacing < 2.0 * button.outerRadius) {
+            return Added::Failure("The rail buttons lie in each other. Set a larger distance between them");
+        }
+        const double last = host.start + host.length - Mm(f, param::kOffset, 30.0);
+        const double first = last - (count - 1) * spacing;
+        constexpr double kSmall = 1.0e-9;
+        if (last + button.outerRadius > host.start + host.length + kSmall || first - button.outerRadius < host.start - kSmall) {
+            return Added::Failure("The rail buttons do not lie on the tube");
+        }
+        const auto density = DensityOf(f, param::kMaterial, rocketry::kAcetal);
+        if (!density) {
+            return Added::Failure(density.error);
+        }
+        button.density = Weighed(f, density.value, count * button.Volume());
+        for (int i = 0; i < count; ++i) {
+            button.position = last - i * spacing;
+            part.buttons.push_back(button);
+        }
+        auto& all = DesignOf(part).buttons;
+        all.insert(all.end(), part.buttons.begin(), part.buttons.end());
+        part.start = first;
+        part.length = last - first;
         return Added::Success(std::move(part));
     }
 

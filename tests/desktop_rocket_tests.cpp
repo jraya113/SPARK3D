@@ -138,6 +138,29 @@ TEST_F(DesktopRocketTest, NoseAndFinPanelsShowOnlyWhatCounts) {
     ExpectAdded(FeatureType::RocketFins, 3);
 }
 
+TEST_F(DesktopRocketTest, RailButtonsComeInTwoSizes) {
+    ClickAndAccept("noseConeButton");
+    ClickAndAccept("bodyTubeButton");
+    ClickAndUse("railButtonsButton", [&](QDialog& panel) {
+        auto* size = panel.findChild<QComboBox*>("size");
+        auto* height = panel.findChild<QDoubleSpinBox*>("height");
+        ASSERT_TRUE(size && height);
+        EXPECT_EQ(size->currentIndex(), 0);
+        size->setCurrentIndex(1);
+        EXPECT_NEAR(height->value(), 14.35, 0.01);
+        height->setValue(12.0);
+        EXPECT_EQ(size->currentIndex(), 2);
+        size->setCurrentIndex(1);
+        Accept(panel);
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>("spacing")->isVisibleTo(&panel));
+    });
+    ExpectAdded(FeatureType::RocketLug, 3);
+    EXPECT_EQ(session.ListFeatures().back().parameters.at("kind"), 1.0);
+    const auto design = spark3d::document::RocketsOf(session.ListFeatures()).front().design;
+    ASSERT_EQ(design.buttons.size(), 2U);
+    EXPECT_NEAR(design.buttons.front().outerRadius, 0.00635, 1e-6);
+}
+
 TEST_F(DesktopRocketTest, FreeFinsStartFromTheTrapezoidAndTakeCorners) {
     ClickAndAccept("noseConeButton");
     ClickAndAccept("bodyTubeButton");

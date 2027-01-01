@@ -119,6 +119,17 @@ std::vector<PlacedMass> PartsOf(const RocketDesign& design, int stage) {
         lug.pitchInertia += lug.mass * offset * offset / 2.0;
         parts.push_back({l.position, l.position + l.length, lug});
     }
+    for (const RailButton& b : design.buttons) {
+        if (b.stage != stage) {
+            continue;
+        }
+        MassProperties button = CylinderMass(b.density * b.Volume(), b.position - b.outerRadius, 2.0 * b.outerRadius,
+                                             b.outerRadius, 0.0);
+        const double offset = design.RadiusAt(b.position) + 0.5 * b.height;
+        button.rollInertia += button.mass * offset * offset;
+        button.pitchInertia += button.mass * offset * offset / 2.0;
+        parts.push_back({b.position - b.outerRadius, b.position + b.outerRadius, button});
+    }
     for (const MassItem& m : design.masses) {
         if (m.stage == stage) {
             parts.push_back({m.position, m.position + m.length,

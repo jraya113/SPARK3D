@@ -255,7 +255,11 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::RocketTransition: return QStringLiteral("rocket-transition");
     case FeatureType::RocketFins: return QStringLiteral("rocket-fins");
     case FeatureType::RocketMotorMount: return QStringLiteral("motor-mount");
-    case FeatureType::RocketLug: return QStringLiteral("launch-lug");
+    case FeatureType::RocketLug: {
+        const auto kind = feature.parameters.find(document::param::kKind);
+        const bool buttons = kind != feature.parameters.end() && kind->second == static_cast<double>(document::RocketGuideKind::Buttons);
+        return buttons ? QStringLiteral("rail-buttons") : QStringLiteral("launch-lug");
+    }
     case FeatureType::RocketLoad: return QStringLiteral("parachute");
     case FeatureType::Derive:
     case FeatureType::DerivedParameters: return QStringLiteral("derive");

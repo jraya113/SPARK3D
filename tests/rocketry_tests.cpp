@@ -247,6 +247,31 @@ TEST(RocketryTest, DragMatchesOpenRocket) {
     }
 }
 
+TEST(RocketryTest, RailButtonsAddWeightAndDrag) {
+    const Air air = ReferenceAir();
+    const auto plain = SmallRocket();
+    auto design = plain;
+    spark3d::rocketry::RailButton button{0.2, 0.0047625, 0.003175, 0.00762, 0.00127, 0.003175, 1420.0};
+    design.buttons = {button};
+    button.position = 0.3;
+    design.buttons.push_back(button);
+    EXPECT_TRUE(design.Problems().empty());
+
+    const auto before = spark3d::rocketry::EmptyMass(plain);
+    const auto after = spark3d::rocketry::EmptyMass(design);
+    EXPECT_NEAR(button.Volume(), 417.28e-9, 0.01e-9);
+    EXPECT_NEAR(after.mass - before.mass, 2.0 * 1420.0 * button.Volume(), 1e-9);
+    EXPECT_NEAR(after.mass * after.centerOfGravity - before.mass * before.centerOfGravity,
+                (after.mass - before.mass) * 0.25, 1e-9);
+    // By hand from the method of OpenRocket: layers of 4.90 and 6.78 mm, so the air passes at Mach
+    // 0.1186 and 0.0970.
+    const double drag = RocketAerodynamics(design).Drag(60.0, air).pressure - RocketAerodynamics(plain).Drag(60.0, air).pressure;
+    EXPECT_NEAR(drag, 0.11018, 0.0002);
+
+    design.buttons.front().rimThickness = 0.02;
+    EXPECT_EQ(design.Problems().size(), 1U);
+}
+
 TEST(RocketryTest, HeightMatchesOpenRocket) {
     RocketDesign design = SmallRocket();
     design.masses.push_back({"Motor mount", 0.0008635924, 0.3, 0.07, 0.0095});

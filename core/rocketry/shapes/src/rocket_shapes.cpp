@@ -194,6 +194,31 @@ Made MakeRocketTube(double length, double outerRadius, double innerRadius) {
                                 {kMm * outerRadius, 0.0}});
 }
 
+Made MakeRailButton(const rocketry::RailButton& button, double bodyRadius, double angleDegrees) {
+    const double slot = button.height - button.rimThickness;
+    if (button.innerRadius <= 0.0 || button.outerRadius <= button.innerRadius || button.baseThickness <= 0.0 || button.rimThickness <= 0.0 || slot <= button.baseThickness) {
+        return Made::Failure("The rail button needs a base, a narrow middle and a wide rim");
+    }
+    const double outer = kMm * button.outerRadius;
+    const double inner = kMm * button.innerRadius;
+    const auto turned = kernel::TurnPolygon({{0.0, 0.0},
+                                             {outer, 0.0},
+                                             {outer, kMm * button.baseThickness},
+                                             {inner, kMm * button.baseThickness},
+                                             {inner, kMm * slot},
+                                             {outer, kMm * slot},
+                                             {outer, kMm * button.height},
+                                             {0.0, kMm * button.height}});
+    if (!turned) {
+        return turned;
+    }
+    const double angle = angleDegrees * std::numbers::pi / 180.0;
+    const kernel::Vec3 out{std::cos(angle), std::sin(angle), 0.0};
+    return kernel::PlaceOnFrame(turned.value, {{kMm * bodyRadius * out.x, kMm * bodyRadius * out.y, 0.0},
+                                               out,
+                                               {0.0, 0.0, 1.0}});
+}
+
 std::vector<Vec2> TubePlaces(int count, double outerRadius) {
     constexpr double kGap = 0.0002;
     if (count <= 1) {

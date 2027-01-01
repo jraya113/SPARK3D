@@ -4560,6 +4560,14 @@ The distance counts from the back of the tube. **Edges** counts for the drag and
 
 Adds the small tube that slides along the launch rod. **Turn by** moves it between two fins.
 
+#### Rail Buttons {#railButtonsButton rocket.buttons icon=rail-buttons}
+
+Adds round buttons that slide in the slot of a launch rail. Larger rockets use a rail, because a rod would bend.
+
+Choose the small button for 1010 rails, which are 1 inch wide, or the large one for 1515 rails, which are 1.5 inches wide. You can also type the sizes of your own button. Two buttons are usual: one near the back of the rocket, and one near its center of gravity. When they sit on two tubes, add one button to each tube.
+
+The buttons count for the weight, the balance and the drag. **Measured weight** is that of all buttons with their screws.
+
 ### Inside
 
 #### Motor Mount {#motorMountButton rocket.mount icon=motor-mount}
@@ -4610,7 +4618,7 @@ A rocket with several stages has a list above the motor. Choose a stage there to
 
 **Check Fin Strength** prepares a stress study of one fin in the Simulate tab. The fin is held at its root and pushed from the side by the air at the highest speed, which comes at an angle of 5°, as in a strong gust. Press **Simulate** to see how far it bends and how close the stress comes to the strength. Wood is taken as equally stiff in all directions, with the grain along the height of the fin. If the material has no known stiffness, choose one first.
 
-**Detailed Airflow** prepares a study of the air around the whole rocket in the Simulate tab, to check the quick estimate of its drag. It needs OpenFOAM and takes some minutes. The study uses the highest speed of the flight, but no more than 80 m/s, because it leaves out that faster air is squeezed together. The tubes count as closed, and launch lugs are left out. The result opens as a cut through the axis of the rocket, and the list in the ribbon also shows the pressure on its walls. The browser shows the drag beside **Results**, and the wind has the quick estimate in its name. The study follows the rocket when you change it. Press **Simulate** again then.
+**Detailed Airflow** prepares a study of the air around the whole rocket in the Simulate tab, to check the quick estimate of its drag. It needs OpenFOAM and takes some minutes. The study uses the highest speed of the flight, but no more than 80 m/s, because it leaves out that faster air is squeezed together. The tubes count as closed, and launch lugs and rail buttons are left out. The result opens as a cut through the axis of the rocket, and the list in the ribbon also shows the pressure on its walls. The browser shows the drag beside **Results**, and the wind has the quick estimate in its name. The study follows the rocket when you change it. Press **Simulate** again then.
 
 **Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens, in seconds after burnout. 0 opens it at the top. Parachutes with a setting of their own follow that one instead. It shows how high the rocket gets, when, how high and how fast each parachute opens, and where the rocket lands. Directions count from north: 90° is east.
 

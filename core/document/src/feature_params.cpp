@@ -682,7 +682,9 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::RocketLug: {
         static const Names kNames{param::kLength, param::kInnerDiameter, param::kThickness, param::kOffset,
-                                  param::kTurnDeg, param::kMaterial, param::kDensity, param::kMass};
+                                  param::kTurnDeg, param::kMaterial, param::kDensity, param::kMass,
+                                  param::kKind, param::kCount, param::kSpacing, param::kOuterDiameter,
+                                  param::kHeight, param::kBaseThickness, param::kRimThickness};
         return kNames;
     }
     case FeatureType::RocketLoad: {

@@ -598,6 +598,8 @@ private:
             AddFins(item);
         } else if (Is(n, "launchlug")) {
             AddLugs(item);
+        } else if (Is(n, "railbutton")) {
+            AddButtons(item);
         } else if (Is(n, "parachute") && n.Number("diameter", 0.0) > 0.0) {
             AddLoad(item, RocketLoadKind::Parachute);
         } else {
@@ -605,8 +607,6 @@ private:
                 Note(NameOf(n) + " counts with its weight only. SPARK3D has no fins made of tubes, so the rocket is less stable here.");
             } else if (Is(n, "streamer")) {
                 Note(NameOf(n) + " counts with its weight only. It does not slow the rocket down here.");
-            } else if (Is(n, "railbutton")) {
-                Note(NameOf(n) + " counts with its weight only.");
             }
             AddLoad(item);
         }
@@ -694,6 +694,33 @@ private:
                 Note(NameOf(n) + " counts with its weight only. " + problem + ".");
                 AddLoad(one);
             }
+        }
+    }
+
+    /// Their place counts to the middle of the first button.
+    void AddButtons(const Item& item) {
+        const Node& n = *item.node;
+        const Piece& host = pieces_[item.piece];
+        const int count = Instances(n);
+        const double spacing = n.Number("instanceseparation", 0.0);
+        auto f = Part(FeatureType::RocketLug, NameOf(n), host.bodyId);
+        auto& v = f.parameters;
+        v[param::kKind] = static_cast<double>(RocketGuideKind::Buttons);
+        v[param::kCount] = count;
+        if (count > 1) {
+            v[param::kSpacing] = kMm * std::abs(spacing);
+        }
+        v[param::kOuterDiameter] = kMm * n.Number("outerdiameter", 0.0);
+        v[param::kInnerDiameter] = kMm * n.Number("innerdiameter", 0.0);
+        v[param::kHeight] = kMm * n.Number("height", 0.0);
+        v[param::kBaseThickness] = kMm * n.Number("baseheight", 0.0);
+        v[param::kRimThickness] = kMm * n.Number("flangeheight", 0.0);
+        v[param::kTurnDeg] = TurnOf(n, 180.0);
+        v[param::kOffset] = kMm * (host.End() - item.start - std::max(0.0, (count - 1) * spacing));
+        v[param::kMass] = std::max(1.0e-6, kGrams * item.mass); // With its screw and nut
+        if (const auto problem = Add(std::move(f)); !problem.empty()) {
+            Note(NameOf(n) + " counts with its weight only. " + problem + ".");
+            AddLoad(item);
         }
     }
 

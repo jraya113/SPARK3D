@@ -9,7 +9,7 @@ const std::vector<RocketMaterial>& RocketMaterials() {
     // - Balsa and basswood: USDA Wood Handbook (GTR-190), tables 5-1, 5-3a and 5-5a. The modulus of
     //   elasticity in bending, raised by 10 %, times the smaller ratio G_LT/E_L.
     // - Birch plywood: Handbook of Finnish Plywood, table 3-7, panel shear.
-    // - PLA, ABS and polycarbonate: E / (2 (1 + v)) of the material library. A print can be weaker.
+    // - PLA, ABS, polycarbonate and acetal: E / (2 (1 + v)) of the material library. A print can be weaker.
     // - PETG: the same for 3D Printed PETG. The library has no v of it, so 0.40, the high and careful end for PETG.
     // - Fiberglass and carbon fiber: ACP Composites, fabric with the fibers along the edges.
     // - Aluminum: 6061-T6 in the material library.
@@ -37,13 +37,15 @@ const std::vector<RocketMaterial>& RocketMaterials() {
         {"Phenolic tube", 950.0, 0.0, 3800.0, 155.0},
         {"Polycarbonate", 1200.0, 803.0, 2200.0, 80.0},
         {"Aluminum", 2700.0, 26000.0, 68900.0, 276.0},
+        {"Acetal (Delrin)", 1420.0, 1113.0, 3050.0, 67.3},
     };
     return kMaterials;
 }
 
 const char* LibraryName(int index) {
     constexpr std::array kNames{"", "Balsa", "", "", "Basswood, American", "PLA", "3D Printed PETG", "ABS",
-                                "Glass Epoxy Laminate (FR-4, G10)", "", "", "Polycarbonate", "Aluminum 6061-T6"};
+                                "Glass Epoxy Laminate (FR-4, G10)", "", "", "Polycarbonate", "Aluminum 6061-T6",
+                                "Acetal Homopolymer (POM-H)"};
     return index >= 0 && index < static_cast<int>(kNames.size()) ? kNames[static_cast<std::size_t>(index)] : "";
 }
 
