@@ -3,6 +3,7 @@
 #include "kernel_helpers.hpp"
 #include "layered_walls.hpp"
 #include "prism_walls.hpp"
+#include "spark3d/kernel/face_order.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 #include "steady_order.hpp"
@@ -148,7 +149,9 @@ Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, doub
     static constexpr std::array kWays{
         Joining{GeomAbs_Arc, false}, Joining{GeomAbs_Intersection, false}, Joining{GeomAbs_Arc, true}, Joining{GeomAbs_Intersection, true}};
     const bool isLarge = HasFaces(body, 150);
-    if (isLarge) { // Takes the library long
+    // Takes the library long. Older documents know the faces by the order that the library gives them.
+    const bool isPrismFirst = isLarge && !LibraryFaceOrder::IsOn();
+    if (isPrismFirst) {
         if (const auto made = HollowPrism(body, open, thickness, history, limit)) {
             return *made;
         }
@@ -181,7 +184,7 @@ Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, doub
         }
     }
     // Leaves sharp corners inside where the layers give round ones, so it comes last.
-    if (!isLarge && !limit.IsOver()) {
+    if (!isPrismFirst && !limit.IsOver()) {
         if (const auto made = HollowPrism(body, open, thickness, history, limit)) {
             return *made;
         }

@@ -1,3 +1,4 @@
+#include "spark3d/kernel/face_order.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -253,12 +254,16 @@ Result<Shape> WallsInTime(const Shape& solid, TopologyHistory* history, const Ma
         Result<Shape> made;
         TopologyHistory history;
     };
-    auto walls = StepsLeftBehind() >= kMostLeftBehind ? std::nullopt : ResultInTime<Walls>([make, body = WrapShape(WorkingCopy(UnwrapShape(solid)))]() {
+    if (StepsLeftBehind() >= kMostLeftBehind) {
+        return Result<Shape>::Failure(kTooLong);
+    }
+    const auto work = [make, isLibraryOrder = LibraryFaceOrder::IsOn(), body = WrapShape(WorkingCopy(UnwrapShape(solid)))]() {
+        const LibraryFaceOrder order(isLibraryOrder); // Holds for one thread only.
         Walls out;
         out.made = make(body, &out.history);
         return out;
-    },
-                                                                                           kLongest);
+    };
+    auto walls = ResultInTime<Walls>(work, kLongest);
     if (!walls) {
         return Result<Shape>::Failure(kTooLong);
     }
