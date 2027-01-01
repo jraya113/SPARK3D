@@ -66,3 +66,7 @@ Nothing in it is typed in by hand:
 - **Date:** the newest commit, read by `about_data.cmake` when the build is configured. Without a Git history it is the day of the build.
 - **Open source software:** `THIRD_PARTY_NOTICES.md`. A test fails when a dependency in `vcpkg.json` or `tools-manifest.json` is missing there.
 - **All packages:** what vcpkg built, from the `vcpkg.spdx.json` and `copyright` files that it installs. Some recipes name no license, so `about_data.cmake` holds those, and a test fails when one is missing. The Git submodules are named in `about_data.cmake`, and a build without vcpkg lists only those here.
+
+## Startup screen
+
+`StartupScreen` shows the logo, the version and a picture while Spark Designer or Spark Vault starts on a computer. Each start shows the next picture of `StartupPictures()`. To add one, put a JPG file of 1640 x 960 pixels into `startup/`, and name it in `startup_pictures.qrc` and in `StartupPictures()`. Leave the area from 30 to 300 across and 305 to 350 down (in halves of its pixels) plain and dark: the version stands there. The parts were drawn with the renderer of `/viewport/render` and the logo with `scripts/make_logo.py`, so the pictures need no license from others.

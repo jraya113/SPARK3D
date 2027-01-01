@@ -41,12 +41,15 @@
 #include <QUrl>
 #include <QtGlobal>
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+#include "spark3d/ui/help/startup_screen.hpp"
+
 #include <QVTKOpenGLNativeWidget.h>
 #endif
 
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <string>
 
 namespace {
@@ -156,6 +159,11 @@ int RunProgram(int argc, char* argv[]) {
     spark3d::ui::shell::KeepWide();
 #endif
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    std::optional<spark3d::ui::help::StartupScreen> startupScreen;
+    if (!selfTest) {
+        startupScreen.emplace(spark3d::ui::help::NextStartupPicture());
+        startupScreen->Appear();
+    }
     if (!selfTest && spark3d::ui::desktop::StartCrashReports(spark3d::ui::desktop::CrashReportFolder())) {
         QObject::connect(&app, &QCoreApplication::aboutToQuit, []() { spark3d::ui::desktop::StopCrashReports(); });
     }
@@ -180,6 +188,11 @@ int RunProgram(int argc, char* argv[]) {
     }
 #else
     window.show();
+#endif
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    if (startupScreen) {
+        startupScreen->LeaveAfter(window);
+    }
 #endif
 
     if (!selfTest) {
