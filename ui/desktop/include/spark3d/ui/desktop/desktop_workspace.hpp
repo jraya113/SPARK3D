@@ -750,7 +750,7 @@ private:
     void OnShowBom();
     void OnShowCutList();
     /// Strength and life of machine parts, in a window beside the model.
-    void OnShowCalculators();
+    void OnShowCalculators(const QString& id = {}); // Opens at the one with this id
     [[nodiscard]] std::vector<document::BomLine> PartLines() const;
     [[nodiscard]] static QString PartNumberOf(const document::BomLine& line);
     [[nodiscard]] static QString PartNameOf(const document::BomLine& line);

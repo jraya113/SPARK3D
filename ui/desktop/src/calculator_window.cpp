@@ -31,6 +31,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -38,6 +39,7 @@
 #include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -55,6 +57,7 @@ struct CalculatorHost {
     ValueBox::Evaluator evaluate;
     std::function<materials::Material(const QString&)> material; // The one of the document for an empty name
     std::function<double()> faceDiameter;                       // 0 when no round face is selected
+    std::function<double()> mass;                               // kg of all bodies, 0 when there are none
     std::function<bool(const std::string&, double)> saveParameter;
     std::function<void(const QString&)> tell;
     document::LengthUnit unit = document::LengthUnit::Millimeter;
@@ -214,6 +217,15 @@ public:
         list_->setCurrentRow(0);
     }
 
+    /// Shows the calculator with this id.
+    void Choose(const QString& id) {
+        for (int row = 0; row < list_->count(); ++row) {
+            if (list_->item(row)->data(kRoleValue).toString() == id) {
+                list_->setCurrentRow(row);
+            }
+        }
+    }
+
     /// A round face that was just clicked gives its diameter.
     void TakeFace() {
         const double diameter = host_.faceDiameter();
@@ -241,6 +253,7 @@ private:
         if (isNew) {
             known->second = calculators::UsualValues(*now_);
             TakeMaterial();
+            TakeMass();
         }
         about_->setText(Tr(now_->about.c_str()));
         formulas_->setText(QString::fromStdString(now_->formulas));
@@ -262,6 +275,15 @@ private:
                                                                      : std::optional<double>();
             if (value) {
                 values[input.key] = *value;
+            }
+        }
+    }
+
+    void TakeMass() {
+        for (const auto& input : now_->inputs) {
+            const double kg = input.source == Source::Mass ? host_.mass() : 0.0;
+            if (kg > 0.0) {
+                values_[now_->id][input.key] = std::clamp(kg, input.least, input.most);
             }
         }
     }
@@ -425,8 +447,9 @@ private:
 
 } // namespace
 
-void DesktopWorkspace::OnShowCalculators() {
-    if (auto* open = findChild<QDialog*>(QStringLiteral("calculatorWindow"))) {
+void DesktopWorkspace::OnShowCalculators(const QString& id) {
+    if (auto* open = dynamic_cast<CalculatorWindow*>(findChild<QDialog*>(QStringLiteral("calculatorWindow")))) {
+        open->Choose(id);
         open->show();
         open->raise();
         open->activateWindow();
@@ -453,6 +476,14 @@ void DesktopWorkspace::OnShowCalculators() {
         const auto cylinder = kernel::DescribeCylinderFace(shape.value, *index);
         return cylinder ? 2.0 * cylinder.value.radius : 0.0;
     };
+    host.mass = [this]() {
+        std::vector<std::string> all;
+        for (const auto& body : session_.ListBodies()) {
+            all.push_back(body.id);
+        }
+        const auto mass = MassOfBodies(all);
+        return mass ? mass.value.kg : 0.0;
+    };
     host.saveParameter = [this](const std::string& name, double value) {
         return Report(session_.SetGlobalParameter(name, QString::number(value, 'g', 10).toStdString()),
                       tr("Saved the parameter %1.").arg(QString::fromStdString(name)));
@@ -470,6 +501,7 @@ void DesktopWorkspace::OnShowCalculators() {
     if (viewport_) {
         connect(viewport_, &viewport::ViewportWidget::SelectionChanged, window, [window]() { window->TakeFace(); });
     }
+    window->Choose(id);
     window->show();
 }
 

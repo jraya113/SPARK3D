@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Ground vehicles**: Vehicle on the Environments tab calculates the torque, speed, slopes, grip and running time of a vehicle on wheels or tracks, from its mass, motors and battery.
+- **Track**: Makes the track of a tracked vehicle from links with pads and pins, around two toothed wheels. One link alone lies flat for a 3D printer.
 - **Solid welds**: Weld on the Assemble tab makes real welds between two parts: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The 3D view draws ripples on them. The bill of materials adds up the weld metal by filler.
 - **Weld All Joints**: Finds every place where parts meet and proposes a weld for each. It also turns the weld symbols of a model into solid welds, at all of their places.
 - **Strength of welds**: Studies with solid welds hold the parts together only where they are welded, and say how much of its strength each weld uses, by EN 1993-1-8 or AISC 360. Fatigue studies say how long each weld lasts and where a crack starts first.

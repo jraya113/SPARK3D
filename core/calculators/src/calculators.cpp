@@ -19,7 +19,7 @@ std::string Text(double value) {
 const std::vector<Calculator>& Calculators() {
     static const std::vector<Calculator> kAll = []() {
         std::vector<Calculator> all = DriveCalculators();
-        for (auto part : {LoadCalculators(), JointCalculators()}) {
+        for (auto part : {LoadCalculators(), JointCalculators(), VehicleCalculators()}) {
             std::move(part.begin(), part.end(), std::back_inserter(all));
         }
         return all;

@@ -110,6 +110,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.points", {FeatureType::ControlPoints, "Control Points"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
         {"design.belt", {FeatureType::BeltDrive, "Belt or Chain"}},
+        {"design.track", {FeatureType::Track, "Track"}},
         {"design.cam", {FeatureType::Cam, "Cam"}},
         {"design.spline", {FeatureType::SplineCut, "Spline"}},
         {"design.o_ring", {FeatureType::ORing, "O-Ring"}},

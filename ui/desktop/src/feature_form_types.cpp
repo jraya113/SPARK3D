@@ -87,6 +87,7 @@ bool FeatureForm::AddInputs() {
     case Type::Sketch: Derived(); return document::IsDerived(start_);
     case Type::GearPair: GearPair(); return true;
     case Type::BeltDrive: BeltDrive(); return true;
+    case Type::Track: Track(); return true;
     case Type::Cam: Cam(); return true;
     case Type::SplineCut: SplineCut(); return true;
     case Type::ORing: SealRing(); return true;

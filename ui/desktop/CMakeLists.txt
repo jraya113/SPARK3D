@@ -304,6 +304,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_frames.cpp
     src/calculator_window.cpp
     src/feature_form_drives.cpp
+    src/feature_form_track.cpp
     src/feature_form_generated.cpp
     src/feature_form_routes.cpp
     src/feature_form_rocket.cpp

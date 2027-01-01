@@ -217,6 +217,7 @@ enum class FeatureType {
     /// A new body that welds `targetFaceIds` to toolFaceId on toolBodyId. The kind is a WeldKind. A groove is cut into
     /// both parts, and placed parts keep their files. `text` names the filler, and spots and seams lie on a sketch.
     Weld,
+    Track, // Two wheels with a track of links around them, with pads for the ground. See generators/tracks.hpp
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

@@ -210,6 +210,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SplitForBed, "SplitForBed"},
     NamedValue{FeatureType::FitCoupon, "FitCoupon"},
     NamedValue{FeatureType::Weld, "Weld"},
+    NamedValue{FeatureType::Track, "Track"},
 };
 
 constexpr std::array kBooleanOps{

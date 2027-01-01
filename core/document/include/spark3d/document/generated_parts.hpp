@@ -10,6 +10,7 @@
 #include "spark3d/generators/shafts.hpp"
 #include "spark3d/generators/splines.hpp"
 #include "spark3d/generators/springs.hpp"
+#include "spark3d/generators/tracks.hpp"
 
 namespace spark3d::document {
 
@@ -22,10 +23,16 @@ namespace spark3d::document {
 /// From where a spring stands to the face that presses on its other end. Fails unless both are parallel.
 [[nodiscard]] kernel::Result<double> SpringGap(const kernel::Plane3& stand, const kernel::Plane3& end);
 [[nodiscard]] generators::DriveSpec DriveOf(const FeatureNode& feature);
+[[nodiscard]] generators::TrackSpec TrackOf(const FeatureNode& feature);
 [[nodiscard]] generators::CamSpec CamOf(const FeatureNode& feature);
 [[nodiscard]] generators::SplineSpec SplineOf(const FeatureNode& feature);
 
 /// What a BeltDrive makes, in kMake.
 enum class DriveParts { Everything, WithoutBelt, OnlyBelt };
+/// The same for a Track. OnlyLink is one link for a 3D printer, with its pin beside it.
+enum class TrackParts { Everything,
+                        WithoutTrack,
+                        OnlyTrack,
+                        OnlyLink };
 
 } // namespace spark3d::document

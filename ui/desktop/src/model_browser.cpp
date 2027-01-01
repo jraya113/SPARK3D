@@ -205,6 +205,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::ImportedBody: return QStringLiteral("import");
     case FeatureType::GearPair: return QStringLiteral("gear-pair");
     case FeatureType::BeltDrive: return QStringLiteral("belt-drive");
+    case FeatureType::Track: return QStringLiteral("track");
     case FeatureType::Cam: return QStringLiteral("cam");
     case FeatureType::SplineCut: return QStringLiteral("spline-shaft");
     case FeatureType::ORing: return QStringLiteral("o-ring");

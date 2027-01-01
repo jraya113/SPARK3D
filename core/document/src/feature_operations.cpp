@@ -315,6 +315,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Finish:
     case FeatureType::GlueJoint: return EvaluatePartCommand(f, context);
     case FeatureType::Weld: return EvaluateWeld(f, context);
+    case FeatureType::Track: return EvaluateTrack(f, context);
     case FeatureType::CompositeLayup: return EvaluateLayup(f, context);
     case FeatureType::Decal: return EvaluatePartCommand(f, context);
     case FeatureType::EditFaces: return EvaluateFaceEdit(f, context);

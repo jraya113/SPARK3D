@@ -186,8 +186,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SplitForBed, "Cuts a body into even pieces that fit a 3D printer with room for width x length x height, where axis is up. Pins of diameter line up the pieces and are bodies of their own. diameter 0 leaves them out", "body"},
     TypeText{FeatureType::FitCoupon, "A plate that shows which fit a 3D printer makes. It has count holes or pegs around diameter, each with its difference beside it. shift is the difference of the first one, spacing the step", "body face at origin"},
     TypeText{FeatureType::Weld, "A weld as a body of its own, between faces of body and toolFace of toolBody. A Fillet has the size leg, or two with leg2, and throat makes leg its throat. Square, V, Bevel, U and J weld plates side by side, whose tops are the two faces. They cut the groove into both, unless cutsParts is false: angleDeg is the whole angle, rootGap the space at the bottom, rootFace the part without a slope, and depth 0 goes through. FlareV and FlareBevel fill the space beside round faces. A Plug fills the hole whose wall is the face of body. Spot and Seam melt points or lines of a sketch, width wide. Back and Edge put a bead of width and height on top, and Surfacing a layer of thickness on faces. pieceLength, pitch, count and staggered weld in pieces. text names the filler", "body faces toolBody toolFace sketch text"},
+    TypeText{FeatureType::Track, "Two wheels with a track of links around them, for a vehicle, on a face or at the origin point. pitch is the length of a link, distance is between the axes and changes a little so that whole links fit, diameter is that of the pins, clearance their play, opening the width of the window for the teeth. kind and height are those of the pads. make OnlyLink gives one link for a 3D printer", "body face at origin"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Weld) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Track) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -309,6 +310,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kStandard) {
         return type == FeatureType::Thread ? Names{"IsoMetric", "AnsiUnified"} : Names{"ISO", "ANSI"};
     }
+    if (parameter == param::kMake && type == FeatureType::Track) {
+        return {"Everything", "WithoutTrack", "OnlyTrack", "OnlyLink"};
+    }
     if (parameter == param::kMake) {
         return {"Both", "First", "Second"};
     }
@@ -388,6 +392,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::GearPair: return {"Cylindrical", "Internal", "Rack", "Bevel", "Worm"};
         case FeatureType::Spring: return {"Compression", "Extension", "Torsion", "Disc"};
         case FeatureType::BeltDrive: return {"VBelt", "TimingBelt", "Chain"};
+        case FeatureType::Track: return {"None", "Flat", "Bar", "Chevron"};
         case FeatureType::Cam: return {"Disc", "Linear", "Cylinder"};
         case FeatureType::SplineCut: return {"Parallel", "Involute"};
         case FeatureType::ORing: return {"Static", "Moving"};

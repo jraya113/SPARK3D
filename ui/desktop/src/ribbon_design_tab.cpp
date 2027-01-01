@@ -36,6 +36,7 @@ void DesktopWorkspace::BuildDesignTab() {
                large(CommandItem("shaftButton", tr("Shaft"), "design.shaft", tr("Makes a stepped shaft with keyways"))),
                large(CommandItem("bearingButton", tr("Bearing"), "design.bearing", tr("Adds a standard bearing"))),
                large(CommandItem("beltButton", tr("Belt or\nChain"), "design.belt", tr("Makes a V-belt, toothed belt or roller chain with its two wheels"))),
+               large(CommandItem("trackButton", tr("Track"), "design.track", tr("Makes the track of a tracked vehicle: links with pads around two wheels"))),
                large(CommandItem("camButton", tr("Cam"), "design.cam", tr("Makes a cam from the motion of its follower"))),
                large(CommandItem("splineButton", tr("Spline"), "design.spline", tr("Cuts the teeth of a splined shaft or hub into a round face"))),
                large(CommandItem("oRingButton", tr("O-Ring"), "design.o_ring", tr("Cuts the groove for an O-ring and adds the ring")))}},

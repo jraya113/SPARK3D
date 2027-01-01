@@ -44,6 +44,7 @@ add_library(spark3d_generators STATIC
     src/sloped_lines.cpp
     src/splines.cpp
     src/springs.cpp
+    src/tracks.cpp
 )
 add_library(spark3d::generators ALIAS spark3d_generators)
 

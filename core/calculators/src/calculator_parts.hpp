@@ -76,5 +76,6 @@ inline constexpr double kLeastLength = 0.001; // mm
 [[nodiscard]] std::vector<Calculator> LoadCalculators();
 [[nodiscard]] std::vector<Calculator> JointCalculators();
 [[nodiscard]] std::vector<Calculator> DriveCalculators();
+[[nodiscard]] std::vector<Calculator> VehicleCalculators();
 
 } // namespace spark3d::calculators

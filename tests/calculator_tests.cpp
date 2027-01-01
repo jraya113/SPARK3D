@@ -151,6 +151,70 @@ TEST(CalculatorTest, Drives) {
     EXPECT_NEAR(Number("clutch", {}, "Torque that"), 2.0 * 0.3 * 2000.0 * 70.0 / 1000.0, 1e-9);
 }
 
+namespace {
+
+/// The tracked drone of the operator test: 453 g, wheels of 38.2 mm, and two gear motors with 84.7 N mm at 6 V.
+Values TrackedDrone() {
+    return {{"drive", 2}, {"mass", 0.453}, {"diameter", 38.2}, {"slope", 20}, {"acceleration", 0}, {"ground", 4}, {"rolling", 0.15}, {"length", 120}, {"track", 110},
+            {"motors", 2}, {"rated", 6}, {"stall_torque", 84.7}, {"free_speed", 150}, {"stall_current", 0.8}, {"free_current", 0}, {"efficiency", 100},
+            {"battery", 7.4}, {"capacity", 800}, {"setting", 80}, {"usable", 80}, {"others", 1}};
+}
+
+} // namespace
+
+TEST(CalculatorTest, VehicleAgreesWithTheHandCalculationOfTheTrackedDrone) {
+    const auto v = TrackedDrone();
+    EXPECT_NEAR(Number("vehicle", v, "Torque of each motor, uphill"), 20.5, 0.05);
+    EXPECT_NEAR(Number("vehicle", v, "Torque that each"), 83.6, 0.05);
+    EXPECT_NEAR(Number("vehicle", v, "Safety of the torque, starting"), 4.1, 0.05);
+    EXPECT_NEAR(Number("vehicle", v, "Speed, uphill"), 0.75 * 0.3048, 0.01) << "0.75 ft/s";
+    EXPECT_NEAR(Number("vehicle", v, "Speed, level"), 0.9 * 0.3048, 0.03) << "1 ft/s without the rolling resistance";
+    // 4.4 N across 120 mm, with tracks 110 mm apart
+    const double weight = 0.453 * 9.81;
+    EXPECT_NEAR(Number("vehicle", v, "Torque of each motor, turning"), 19.1 * weight * (0.075 + 0.65 * 120 / 440), 1e-6);
+}
+
+TEST(CalculatorTest, VehicleKeepsItsEnergyAndItsLimits) {
+    auto v = TrackedDrone();
+    // A quarter of the largest torque takes a quarter of the largest current.
+    const double torque = Number("vehicle", v, "Torque of each motor, uphill");
+    const double stall = Number("vehicle", v, "Torque that each");
+    const double current = Number("vehicle", v, "Current of each motor, uphill");
+    EXPECT_NEAR(current, 0.8 * 5.92 / 6.0 * torque / stall, 1e-9);
+    EXPECT_NEAR(Number("vehicle", v, "Running time, uphill"), 60.0 * 7.4 * 0.8 * 0.8 / (2 * 5.92 * current + 1.0), 1e-6);
+    EXPECT_NEAR(Number("vehicle", v, "Distance, uphill"), Number("vehicle", v, "Speed, uphill") * Number("vehicle", v, "Running time, uphill") * 0.06, 1e-9);
+    // On the steepest slope, the safety is just the wanted one.
+    v["mass"] = 0.8;
+    v["slope"] = Number("vehicle", v, "Steepest slope for the motors");
+    EXPECT_NEAR(Number("vehicle", v, "Safety of the torque, starting"), 2.0, 1e-6);
+    v["grip"] = 0.5;
+    v["slope"] = Number("vehicle", v, "Steepest slope for the grip");
+    EXPECT_NEAR(Number("vehicle", v, "Safety of the grip"), 1.0, 1e-6);
+    // Gears trade speed for torque.
+    auto slow = TrackedDrone();
+    slow["gears"] = 3;
+    EXPECT_NEAR(Number("vehicle", slow, "Safety of the torque, starting"), 3.0 * Number("vehicle", TrackedDrone(), "Safety of the torque, starting"), 1e-6);
+    EXPECT_LT(Number("vehicle", slow, "Speed, level"), 0.4 * Number("vehicle", TrackedDrone(), "Speed, level"));
+}
+
+TEST(CalculatorTest, VehicleSaysWhatDoesNotWork) {
+    auto heavy = TrackedDrone();
+    heavy["mass"] = 20;
+    EXPECT_EQ(Result("vehicle", heavy, "Speed, uphill").text, "Does not move");
+    EXPECT_EQ(Result("vehicle", heavy, "Safety of the torque, starting").verdict, Verdict::Bad);
+    auto odd = TrackedDrone();
+    odd["motors"] = 3;
+    EXPECT_NE(Problem("vehicle", odd).find("even number"), std::string::npos);
+    odd["drive"] = 0;
+    EXPECT_EQ(Problem("vehicle", odd), "") << "steered wheels can have one motor or three";
+    auto weak = TrackedDrone();
+    weak["free_current"] = 0.5;
+    weak["setting"] = 20;
+    EXPECT_NE(Problem("vehicle", weak).find("voltage"), std::string::npos);
+    weak["free_current"] = 1;
+    EXPECT_NE(Problem("vehicle", weak).find("without a load"), std::string::npos);
+}
+
 TEST(CalculatorTest, SaysWhichValueIsWrong) {
     EXPECT_NE(Problem("beam", {{"length", 0}}).find("Length"), std::string::npos);
     EXPECT_NE(Problem("beam", {{"length", std::nan("")}}).find("Length"), std::string::npos);

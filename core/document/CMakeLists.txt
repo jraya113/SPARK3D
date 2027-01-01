@@ -87,6 +87,7 @@ add_library(spark3d_document STATIC
     src/form_from_mesh.cpp
     src/frame_features.cpp
     src/generated_features.cpp
+    src/track_features.cpp
     src/hole_place.cpp
     src/imported_body.cpp
     src/length_formula.cpp
