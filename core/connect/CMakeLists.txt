@@ -18,6 +18,9 @@ set(SPARK3D_CONNECT_OCCT_LIBS
 add_library(spark3d_connect_faces STATIC
     src/arms.cpp
     src/connect_faces.cpp
+    src/connect_plan.cpp
+    src/connect_solids.cpp
+    src/connect_checks.cpp
     src/course.cpp
     src/convex_hull.cpp
     src/free_space.cpp
