@@ -301,6 +301,9 @@ json ToJson(const FeatureNode& f) {
     for (const auto& frame : f.frames) {
         j["frames"].push_back({ToJson(frame.origin), ToJson(frame.normal), ToJson(frame.xDir)});
     }
+    for (const auto& name : f.madeNames) {
+        j[name.isEdge ? "madeEdges" : "madeFaces"].push_back({{"id", name.id}, {"from", name.from}});
+    }
     if (!f.text.empty()) {
         j["text"] = f.text;
     }
@@ -414,6 +417,13 @@ FeatureNode FeatureFrom(const json& j) {
     if (const auto frames = j.find("frames"); frames != j.end()) {
         for (const auto& frame : *frames) {
             f.frames.push_back({Vec3From(frame.at(0)), Vec3From(frame.at(1)), Vec3From(frame.at(2))});
+        }
+    }
+    for (const bool isEdge : {false, true}) {
+        if (const auto names = j.find(isEdge ? "madeEdges" : "madeFaces"); names != j.end()) {
+            for (const auto& name : *names) {
+                f.madeNames.push_back({name.at("id").get<std::string>(), name.at("from").get<std::vector<std::string>>(), isEdge});
+            }
         }
     }
     if (const auto plies = j.find("plies"); plies != j.end()) {

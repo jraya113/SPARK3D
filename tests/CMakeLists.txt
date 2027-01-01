@@ -47,6 +47,7 @@ add_executable(spark3d_core_tests
     body_features_tests.cpp
     random_editing_tests.cpp
     steady_order_tests.cpp
+    wall_names_tests.cpp
     plastic_features_tests.cpp
     flat_outline_tests.cpp
     print_features_tests.cpp

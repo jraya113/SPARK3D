@@ -79,6 +79,7 @@ add_library(spark3d_document STATIC
     src/feature_evaluation.cpp
     src/session_rebuild.cpp
     src/topology_ids.cpp
+    src/wall_names.cpp
     src/target_bodies.cpp
     src/basic_features.cpp
     src/fastener_stack.cpp
