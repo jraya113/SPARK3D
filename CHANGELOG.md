@@ -339,6 +339,9 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Zoom Window in a perspective view**: A window around a part that is nearer than the middle of the model ended in an empty view.
+- **Aircraft Data**: The names under Weights were cut off at the size in which the window opens.
+- **New Circuit**: It says now that you choose where to save the circuit, and that KiCad opens with it.
 - **Welds in exploded views**: Welds and their symbols are hidden while the parts are apart, in the 3D view, presentations, animations, shared views and drawings. An assembly manual shows a weld in its place, after the parts that it joins.
 - **Bolted Joint in holes that are there**: The command refused the holes that were selected, and made no bolts. Joints from Fill Holes can be changed again.
 - **Draft**: Some faces that cannot lean, such as a few of a cylinder or of a part with a hole, closed the program. They are refused now.

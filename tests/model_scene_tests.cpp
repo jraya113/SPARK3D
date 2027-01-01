@@ -580,6 +580,22 @@ TEST_F(ModelSceneTest, ZoomKeepsThePointUnderTheFingers) {
     EXPECT_EQ(scene_.Pick(edge + 25.0, 300.0).kind, SelectionKind::None);
 }
 
+TEST_F(ModelSceneTest, AWindowAroundAPartNearTheEyeShowsIt) {
+    AddBox("far", 3000.0, 2000.0); // So the middle of the model is far behind the first box.
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Left);
+    auto camera = scene_.Camera();
+    camera.parallelProjection = false;
+    camera.position = {-400.0, 30.0, 20.0};
+    camera.focalPoint = {2500.0, 30.0, 20.0};
+    scene_.SetCamera(camera);
+    ASSERT_EQ(scene_.Pick(400.0, 300.0).bodyId, "body_1");
+
+    scene_.ZoomToWindow(380.0, 285.0, 420.0, 315.0); // 20 times as large
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).bodyId, "body_1");
+    EXPECT_NEAR(scene_.Camera().position[0], -20.0, 0.5);
+}
+
 TEST_F(ModelSceneTest, SelectionFollowsAFaceAndIsDroppedWithItsBody) {
     AddBox("body_2", 200.0, 50.0);
     scene_.Sync(CaptureBodies(session_));

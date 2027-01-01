@@ -132,11 +132,11 @@ void KicadController::NewCircuit() {
     ParameterDialog panel(tr("New Circuit"), &workspace_);
     const auto* length = panel.AddLength(QStringLiteral("boardLength"), tr("Board length:"), 60.0, kSmallestBoard, kLargestBoard);
     const auto* width = panel.AddLength(QStringLiteral("boardWidth"), tr("Board width:"), 40.0, kSmallestBoard, kLargestBoard);
-    panel.AddNote(QStringLiteral("circuitNote"))->setText(tr("The outline can be changed in KiCad at any time."));
+    panel.AddNote(QStringLiteral("circuitNote"))->setText(tr("Next you choose where to save the circuit. Then KiCad opens with it. The outline can be changed there at any time."));
     if (!panel.Run()) {
         return;
     }
-    const QString chosen = files::SaveFileName(&workspace_, tr("New Circuit"), tr("Circuit") + QStringLiteral(".kicad_pro"), tr("KiCad Projects (*.kicad_pro)"));
+    const QString chosen = files::SaveFileName(&workspace_, tr("Save the New Circuit"), tr("Circuit") + QStringLiteral(".kicad_pro"), tr("KiCad Projects (*.kicad_pro)"));
     if (chosen.isEmpty()) {
         return;
     }

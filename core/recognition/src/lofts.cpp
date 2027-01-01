@@ -206,10 +206,10 @@ std::vector<Step> ExplainAlong(const FaceGraph& graph, const gp_Dir& direction, 
             if (step.profile.IsNull()) {
                 return {};
             }
-            out.push_back({std::move(step)});
+            out.emplace_back().what = std::move(step); // GCC takes a moved Step for one without values.
         } else if (auto loft = AsLoft(graph, layer, direction, deadline)) {
             hasLoft = true;
-            out.push_back({std::move(*loft)});
+            out.emplace_back().what = std::move(*loft);
         } else {
             return {};
         }
