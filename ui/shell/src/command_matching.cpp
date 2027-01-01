@@ -69,6 +69,7 @@ constexpr OtherWords kOtherWords[] = {
     {"Stitch", "sew knit join"},
     {"Thicken", "solidify"},
     {"Measure", "distance length angle size dimension"},
+    {"Interference", "clearance collision overlap clash gap"},
     {"Half Section View", "cut cross clip slice"},
     {"Bolted Joint", "screw bolt nut washer fastener"},
     {"Gears", "spur cog tooth"},
