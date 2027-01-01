@@ -128,8 +128,9 @@ endif()
 set(_kicad "${CMAKE_SOURCE_DIR}/toolchains/kicad/10.0.9")
 if(WIN32 AND EXISTS "${_kicad}/bin/kicad-cli.exe")
     # Without Microsoft's runtime, as said above. The setup gets it from Microsoft, and Windows has the rest.
+    # KiCad's numpy has a copy under a name of its own, such as msvcp140-a4c2.dll, and does not work without it.
     install(DIRECTORY "${_kicad}/" DESTINATION "${SPARK3D_APP_DIR}/toolchains/kicad"
-        REGEX "/bin/(api-ms-win-|concrt|msvcp|ucrtbase|vcruntime)[^/]*\\.dll$" EXCLUDE)
+        REGEX "/(api-ms-win-|concrt|msvcp|ucrtbase|vcruntime)[^/]*\\.dll$" EXCLUDE)
     set(_has_kicad ON)
 elseif(NOT WIN32 AND EXISTS "${_kicad}/kicad-10.0.9-x86_64.AppImage")
     install(PROGRAMS "${_kicad}/kicad-10.0.9-x86_64.AppImage" DESTINATION "${SPARK3D_APP_DIR}/toolchains/kicad")

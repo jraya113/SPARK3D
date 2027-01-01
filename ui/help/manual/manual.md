@@ -5257,7 +5257,7 @@ An electronic device is a circuit board with its components, as a 3D model that 
 KiCad 10 comes with SPARK3D for Windows and Linux, with its libraries of symbols, footprints and 3D models. They have thousands of parts, among them resistors, connectors, voltage regulators, ESP32 modules and other microcontrollers. KiCad does not run on Android, but finished devices open there.
 
 - **At its first start**, KiCad asks a few questions. The answers that it suggests are fine.
-- **On Windows**, KiCad is a choice in the setup of SPARK3D. If you left it out, start the setup again and choose it, or install KiCad 7 or newer yourself.
+- **On Windows**, KiCad is a choice in the setup of SPARK3D. If you left it out, start the setup again and choose it, or install KiCad 7 or newer yourself. KiCad's add-ons that need the Python package numpy do not run in the KiCad of SPARK3D. Install KiCad from [kicad.org](https://www.kicad.org) for them.
 - **On Linux**, KiCad needs the system's package `fuse3`. The packages of SPARK3D install it. With the AppImage or the `.tar.gz` file, install it yourself if KiCad does not start.
 
 Click **Electronics** in the [Environments tab](#environments) to open it.

@@ -3,7 +3,8 @@ KiCad in SPARK3D
 
 SPARK3D comes with the finished programs of KiCad 10.0.9 and its libraries, as the KiCad project publishes them. They
 are in the folder toolchains/kicad and run as programs of their own. The files are unchanged. The version for Windows
-leaves out Microsoft's runtime libraries beside the programs, because the setup of SPARK3D gets them from Microsoft.
+leaves out Microsoft's runtime libraries, because the setup of SPARK3D gets them from Microsoft. Without its own copy,
+the Python package numpy does not work there, so add-ons of KiCad that need numpy do not run.
 
 KiCad is made by the KiCad Developers and its contributors: https://www.kicad.org. SPARK3D is not part of the KiCad
 project. Report faults of SPARK3D to SPARK3D, also when they show up while you work with KiCad.
