@@ -38,6 +38,10 @@ enum class IconTheme { DesktopLight, DesktopDark, TabletLight, TabletDark };
 /// The icon of Spark Vault, the program of its own: the door of a safe with sparks on its wheel.
 [[nodiscard]] QIcon VaultIcon();
 
+/// For a program of another repository: AppIcon and RenderLogo then show its pictures. `icon` is a file without its ending,
+/// such as ":/spark_build/icon", beside which there is one with "-small" for small sizes. `logo` has its ending.
+void UseProgramPictures(const QString& icon, const QString& logo);
+
 /// The theme of desktop icons made from now on. Icons that exist already keep their colors.
 void SetDesktopIconTheme(IconTheme theme);
 [[nodiscard]] IconTheme DesktopIconTheme();

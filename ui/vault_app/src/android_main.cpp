@@ -34,7 +34,14 @@ using Say = std::function<void(const QString& text, bool problem)>;
 
 /// The name of the program's app on Android. Empty while there is none.
 QString PackageOf(Program program) {
-    return program == Program::Spark3d ? QStringLiteral("org.spark3d.app") : QString();
+    switch (program) {
+    case Program::Spark3d:
+        return QStringLiteral("org.spark3d.app");
+    case Program::SparkBuild:
+        return QStringLiteral("org.spark3d.build");
+    default:
+        return {};
+    }
 }
 
 QString Copies(const char* name) {
@@ -53,10 +60,11 @@ void OpenInApp(const QString& file, bool mayChange, const Say& say) {
     const QString name = QFileInfo(file).fileName();
     const auto programs = programs::ProgramsFor(file);
     if (programs.empty()) {
-        say(QApplication::translate("main", "Neither SPARK3D nor Instructor opens %1.").arg(name), true);
+        say(QApplication::translate("main", "None of SPARK3D, Spark Build and Instructor opens %1.").arg(name), true);
         return;
     }
-    const auto known = std::ranges::find_if(programs, [](Program program) { return !PackageOf(program).isEmpty(); });
+    const auto hasApp = [](Program program) { return !PackageOf(program).isEmpty(); };
+    const auto known = std::ranges::find_if(programs, hasApp);
     if (known == programs.end()) {
         say(QApplication::translate("main", "%1 belongs to %2, which has no Android app yet.").arg(name, programs::NameOf(programs.front())), true);
         return;
@@ -65,7 +73,7 @@ void OpenInApp(const QString& file, bool mayChange, const Say& say) {
     handed.canChange = handed.canChange && mayChange;
     if (handed.file.isEmpty()) {
         say(handed.problem, true);
-    } else if (!StartApp(PackageOf(*known), handed)) {
+    } else if (std::ranges::none_of(programs, [&](Program program) { return hasApp(program) && StartApp(PackageOf(program), handed); })) {
         say(QApplication::translate("main", "%1 is not on this device. Install it to open %2.").arg(programs::NameOf(*known), name), true);
     } else {
         say(handed.note, false);

@@ -791,7 +791,7 @@ if(TARGET spark3d::bim_engines AND TARGET spark3d::pdm_client)
         src/building_vault.hpp)
 endif()
 if(TARGET spark3d::bim_engines)
-    set_source_files_properties(src/assistant_files.cpp src/desktop_workspace.cpp src/document_commands.cpp src/ribbon_render_tab.cpp src/ribbon_tabs.cpp
+    set_source_files_properties(src/assistant_files.cpp src/desktop_workspace.cpp src/document_commands.cpp src/document_file_commands.cpp src/home_page.cpp src/model_files.cpp src/ribbon_render_tab.cpp src/ribbon_tabs.cpp
         PROPERTIES COMPILE_DEFINITIONS SPARK3D_HAS_BUILDINGS=1)
     target_sources(spark3d_ui_desktop PRIVATE
         src/building_change_forms.cpp
@@ -826,6 +826,7 @@ if(TARGET spark3d::bim_engines)
         src/building_shape_fields.hpp
         src/building_shape_forms.cpp
         src/building_site_forms.cpp
+        src/building_start.cpp
         src/building_section_fields.cpp
         src/building_section_fields.hpp
         src/building_service_forms.cpp

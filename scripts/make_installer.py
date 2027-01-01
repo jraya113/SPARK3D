@@ -22,7 +22,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
-from linux_packages import make_linux
+from linux_packages import HOMEPAGE, make_linux
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGING = ROOT / "packaging"
@@ -30,7 +30,8 @@ PACKAGING = ROOT / "packaging"
 
 @dataclass(frozen=True)
 class App:
-    """What is different in the installers of the two programs. The files are in /packaging."""
+    """What is different in the installers of the programs. The files are in `folder`, and Spark Build, which has a
+    repository of its own, adds itself to APPS."""
     package: str  # Also the command on Linux, the folder in /opt, and the name of the icon
     name: str
     program: str
@@ -41,6 +42,8 @@ class App:
     section: str
     summary: str
     description: str
+    folder: Path = PACKAGING
+    homepage: str = HOMEPAGE
 
 
 APPS = {
@@ -116,8 +119,8 @@ def make_windows(app, folder, output, version, runtime, makensis):
             "FILE_VERSION": windows_file_version(version),
             "SOURCE": folder,
             "OUTPUT": output,
-            "ICON": PACKAGING / f"{app.icon}.ico",
-            "SIDE_PICTURE": PACKAGING / "windows" / app.side_picture,
+            "ICON": app.folder / f"{app.icon}.ico",
+            "SIDE_PICTURE": app.folder / "windows" / app.side_picture,
             "UNINSTALL_LIST": files,
             "SIZE_KB": kilobytes(folder) - kilobytes(kicad),
             "RUNTIME_MINOR": runtime_minor(runtime),
@@ -126,7 +129,7 @@ def make_windows(app, folder, output, version, runtime, makensis):
             definitions |= {"WITH_KICAD": 1, "KICAD_KB": kilobytes(kicad)}
         subprocess.run([*makensis, "-V2", "-WX", "-INPUTCHARSET", "UTF8",
                         *(f"-D{name}={value}" for name, value in definitions.items()),
-                        str(PACKAGING / "windows" / app.script)], check=True)
+                        str(app.folder / "windows" / app.script)], check=True)
 
 
 def check_release(folder, tag):

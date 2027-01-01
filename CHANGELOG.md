@@ -5,6 +5,9 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **New Building and IFC files**: File, New and the Home page start a building in a document of its own, and **File > Open** opens IFC files from other BIM programs.
+- **Spark Build**: The Building tab and Spark Vault open buildings in Spark Build, a program of its own for buildings, and in Instructor for work instructions. Spark Build uses the modules of SPARK3D, and both keep buildings in the same files.
+- **Workspace for buildings**: Workspace has the choice **Building**, which begins on the Building tab.
 - **Solid welds**: Weld on the Assemble and Design tabs makes real welds between two parts, or two bodies of a part: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The 3D view draws ripples on them. The bill of materials adds up the weld metal by filler.
 - **Ground vehicles**: Vehicle on the Environments tab calculates the torque, speed, slopes, grip and running time of a vehicle on wheels or tracks, from its mass, motors and battery.
 - **Track**: Makes the track of a tracked vehicle from links with pads and pins, around two toothed wheels. One link alone lies flat for a 3D printer.

@@ -66,14 +66,15 @@ You never work in the vault itself. Spark Vault puts copies of the files into a 
 | --- | --- |
 | Drawings, and models for 3D printing such as STL | SPARK3D |
 | Work instructions (`.winst`) | Instructor |
+| Buildings of other programs (`.ifc`) | Spark Build. If only SPARK3D is installed, there |
 | Parts, assemblies, presentations, and STEP, IGES and BREP files | SPARK3D. If only Instructor is installed, there |
 | All others | Spark Vault shows the folder with the copy. It never starts such a file, because it could be a harmful program |
 
-**Open in SPARK3D** and **Open in Instructor** choose the program for one file.
+**Open in SPARK3D**, **Open in Spark Build** and **Open in Instructor** choose the program for one file.
 
 **If a program is not found,** Spark Vault asks where it is and remembers the answer. The **View** tab changes it later.
 
-{include openInSpark3dButton openInInstructorButton}
+{include openInSpark3dButton openInSparkBuildButton openInInstructorButton}
 
 {include work-instructions}
 
@@ -177,7 +178,7 @@ Spark Vault remembers the choice. SPARK3D on the same computer has the same colo
 
 Opens the other commands on a tablet, such as Release, Get Version and Server Info, and the colors and the help.
 
-{include vaultDarkButton chooseSpark3dButton chooseInstructorButton}
+{include vaultDarkButton chooseSpark3dButton chooseSparkBuildButton chooseInstructorButton}
 
 #### Manual {#vaultManualButton icon=help}
 

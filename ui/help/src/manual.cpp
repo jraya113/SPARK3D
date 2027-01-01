@@ -42,6 +42,10 @@ const Manual& Manual::Instance() {
         static const Manual vault(Program::SparkVault);
         return vault;
     }
+    if (CurrentProgram() == Program::Other) {
+        static const Manual other(Program::Other);
+        return other;
+    }
     static const Manual manual(Program::Spark3d);
     return manual;
 }

@@ -215,7 +215,7 @@ Item {
         visible: !root.onPage
         x: Theme.gap
         readonly property real room: viewBar.y - documentBar.y - documentBar.height - 16
-        readonly property int buttons: tabletBridge.hasHost ? 10 : 4
+        readonly property int buttons: tabletBridge.hasHost ? (buildingsFirst ? 11 : 10) : 4
         // On a low screen, such as that of a foldable on its side, all of them fit when they are a little lower.
         readonly property int buttonHeight: Math.max(Theme.touch, Math.min(52, Math.floor((room - 9) / buttons)))
         anchors.top: documentBar.bottom
@@ -234,6 +234,7 @@ Item {
                 Repeater {
                     model: [
                         { id: "Search", help: "tablet.search", label: qsTr("Search"), icon: "search" },
+                        { id: "Building", help: "tablet.building", label: qsTr("Building"), icon: "building", host: true, buildings: true },
                         { id: "Sketch", help: "tablet.sketch", label: qsTr("Sketch"), icon: "sketch", host: true },
                         { id: "Insert", help: "tablet.add", label: qsTr("Add"), icon: "insert" },
                         { id: "Construct", help: "tablet.construct", label: qsTr("Construct"), icon: "construct", host: true },
@@ -245,7 +246,7 @@ Item {
                     delegate: IconButton {
                         required property var modelData
                         height: mainMenu.buttonHeight
-                        visible: modelData.host !== true || tabletBridge.hasHost
+                        visible: (modelData.host !== true || tabletBridge.hasHost) && (modelData.buildings !== true || buildingsFirst)
                         text: modelData.label
                         icon: modelData.icon
                         active: root.menu === modelData.id
@@ -372,14 +373,14 @@ Item {
                                 : Math.max(documentBar.y + documentBar.height + 8, (root.height - height) / 2)
         maximumHeight: root.height - 90
         groups: root.menu === "File" ? [
-            { title: "", commands: [
+            { title: "", commands: (buildingsFirst ? [{ id: "file.new_building", label: qsTr("New Building"), icon: "building" }] : []).concat([
                 { id: "file.new", label: qsTr("New Part"), icon: "new" },
                 { id: "file.new_assembly", label: qsTr("New Assembly"), icon: "new-assembly" },
                 { id: "file.open", label: qsTr("Open"), icon: "open" },
                 { id: "file.import", label: qsTr("Import into this document"), icon: "import-model" },
                 { id: "file.save", label: qsTr("Save"), icon: "save" },
                 { id: "file.save_as", label: qsTr("Save as"), icon: "save-as" }
-            ] }
+            ]) }
         ].concat(tabletBridge.menu("File"), [
             { title: qsTr("Export"), commands: [
                 { id: "file.export_step", label: qsTr("STEP"), icon: "export-step" },
@@ -388,7 +389,7 @@ Item {
             ] },
             { title: qsTr("Help"), commands: [
                 { id: "help.manual", label: qsTr("Manual"), icon: "help" },
-                { id: "help.about", label: qsTr("About SPARK3D"), icon: "about" }
+                { id: "help.about", label: qsTr("About %1").arg(programName), icon: "about" }
             ] }
         ]) : root.menu === "" ? [] : tabletBridge.menu(root.menu)
         onChosen: function(command) {

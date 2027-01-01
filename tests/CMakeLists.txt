@@ -1063,6 +1063,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_smart_edit_tests.cpp
         desktop_fitting_tests.cpp
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_start_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_view_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_shapes_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_types_tests.cpp>

@@ -8,6 +8,7 @@ namespace spark3d::ui::shell {
 namespace {
 
 constexpr std::string_view kSheetMetal = "Sheet Metal";
+constexpr std::string_view kBuilding = "Building";
 using Names = std::vector<std::string_view>;
 
 /// Whole tabs or panels that a trade does without.
@@ -20,6 +21,8 @@ const Names& LeftOutBy(Trade trade) {
           "Design/Spring", "Manage/Mesh", "Manage/Scan"}},
         {Trade::Printing, {"3D Model/Surface", "Sheet Metal", "Design/Frame", "Design/Mold", "Design/Pipe and Cable"}},
         {Trade::Aerospace, {"3D Model/Plastic Part", "Design/Mold", "Manage/Scan"}},
+        {Trade::Building,
+         {"3D Model/Plastic Part", "3D Model/3D Printing", "Sheet Metal", "Design/Mold", "Design/Power Transmission", "Design/Spring"}},
     };
     return kLeftOut.at(trade);
 }
@@ -135,6 +138,7 @@ const std::vector<PresetInfo>& Trades() {
         {"sheet-metal", "Sheet Metal", "Bent and cut sheets, frames and pipes"},
         {"3d-printing", "3D Printing", "Printed parts, plastic parts and meshes"},
         {"aerospace", "Aerospace", "Surfaces, light structures, aircraft and rockets"},
+        {"building", "Building", "Buildings with their drawings, pictures and parts"},
     };
     return kTrades;
 }
@@ -157,7 +161,9 @@ Level LevelFrom(std::string_view id) {
 }
 
 std::string_view FirstPartTab(Trade trade) {
-    return trade == Trade::SheetMetal ? kSheetMetal : "3D Model";
+    return trade == Trade::SheetMetal ? kSheetMetal
+           : trade == Trade::Building ? kBuilding
+                                      : "3D Model";
 }
 
 bool ShowsPlace(Trade trade, Level level, std::string_view place) {

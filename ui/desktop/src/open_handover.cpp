@@ -38,10 +38,13 @@ QString OnDisk(const QString& program) {
 
 } // namespace
 
-QString OpenPlace() {
+QString OpenPlace(const QString& program) {
     // One for each user, because Windows has the same names for everyone on the computer
     const auto user = QCryptographicHash::hash(QDir::homePath().toUtf8(), QCryptographicHash::Sha256).toHex().left(16);
-    return QStringLiteral("spark3d-open-") + QString::fromLatin1(user);
+    // SPARK3D keeps the place that older versions of Spark Vault know.
+    const QString name = QFileInfo(program).fileName().remove(QLatin1Char('-')).remove(QLatin1Char(' ')).toLower();
+    return (name.startsWith(QLatin1String("sparkbuild")) ? QStringLiteral("sparkbuild-open-") : QStringLiteral("spark3d-open-")) +
+           QString::fromLatin1(user);
 }
 
 OpenListener::OpenListener(const QString& program, Take take, QObject* parent, QString place)

@@ -1,4 +1,4 @@
-"""The packages of SPARK3D and Spark Vault for Linux. scripts/make_installer.py uses this file.
+"""The packages of SPARK3D and its sister programs for Linux. scripts/make_installer.py uses this file.
 
     .deb            Debian, Ubuntu, Linux Mint. Needs the package dpkg-dev
     .rpm            Fedora, openSUSE, Red Hat and its relatives. Needs the package rpm
@@ -86,9 +86,9 @@ def newest(versions):
     return sorted(version for _, version in found.values())
 
 
-def add(root, source, target, name=None):
+def add(app, root, source, target, name=None):
     (root / target).mkdir(parents=True, exist_ok=True)
-    shutil.copy(PACKAGING / source, root / target / (name or Path(source).name))
+    shutil.copy(app.folder / source, root / target / (name or Path(source).name))
 
 
 def size_of(root):
@@ -98,10 +98,10 @@ def size_of(root):
 def lay_out(app, folder, root):
     """Puts the app, its menu entry, its file types and its icon where every Linux looks for them."""
     shutil.copytree(folder, root / "opt" / app.package, symlinks=True)
-    add(root, f"linux/{app.package}.desktop", "usr/share/applications")
+    add(app, root, f"linux/{app.package}.desktop", "usr/share/applications")
     if app.mime:
-        add(root, f"linux/{app.mime}", "usr/share/mime/packages", f"{app.package}.xml")
-    add(root, f"{app.icon}.svg", "usr/share/icons/hicolor/scalable/apps", f"{app.package}.svg")
+        add(app, root, f"linux/{app.mime}", "usr/share/mime/packages", f"{app.package}.xml")
+    add(app, root, f"{app.icon}.svg", "usr/share/icons/hicolor/scalable/apps", f"{app.package}.svg")
     documents = root / "usr/share/doc" / app.package
     documents.mkdir(parents=True)
     shutil.copy(ROOT / "THIRD_PARTY_NOTICES.md", documents)
@@ -161,7 +161,7 @@ def make_deb(app, root, output, version):
         f"Depends: {needs}\n"
         f"Section: {app.section}\n"
         "Priority: optional\n"
-        f"Homepage: {HOMEPAGE}\n"
+        f"Homepage: {app.homepage}\n"
         f"Description: {app.summary}\n{app.description}")
     # xz can be opened by every version of Debian. Root owns the files, not whoever builds this.
     subprocess.run(["dpkg-deb", "-Zxz", "--root-owner-group", "--build", str(root), str(output)], check=True)
@@ -192,7 +192,7 @@ def rpm_spec(app, version, needs, files):
         "Release: 1",
         f"Summary: {app.summary}",
         "License: GPL-3.0-only",
-        f"URL: {HOMEPAGE}",
+        f"URL: {app.homepage}",
         "AutoReqProv: no",  # It would offer the libraries inside the package to other programs.
         *(f"Requires: {need}" for need in needs),
         "%description",
@@ -237,7 +237,7 @@ def make_arch(app, root, output, version):
         f"pkgbase = {app.package}",
         f"pkgver = {arch_version(version)}-1",
         f"pkgdesc = {app.summary}",
-        f"url = {HOMEPAGE}",
+        f"url = {app.homepage}",
         f"builddate = {date}",
         "packager = SPARK3D contributors",
         f"size = {size}",
@@ -307,7 +307,7 @@ def make_appimage(app, root, output, version):
     menu = re.sub(r"^Exec=/usr/bin/", "Exec=", menu, flags=re.M)
     # Tools that show AppImages in a list look for these three at the top.
     (inside / f"{app.package}.desktop").write_text(f"{menu}X-AppImage-Version={version}\n", encoding="utf-8")
-    shutil.copy(PACKAGING / f"{app.icon}.svg", inside / f"{app.package}.svg")
+    shutil.copy(app.folder / f"{app.icon}.svg", inside / f"{app.package}.svg")
     (inside / ".DirIcon").symlink_to(f"{app.package}.svg")
     (inside / "AppRun").write_text(APP_RUN.format(program=app.program))
     (inside / "AppRun").chmod(0o755)

@@ -1,6 +1,7 @@
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 
 #include "form_arrows.hpp"
+#include "spark3d/ui/shell/program_setup.hpp"
 #include "spark3d/ui/tablet/icon_provider.hpp"
 #include "spark3d/ui/tablet/page_view.hpp"
 
@@ -43,6 +44,9 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
     AddMaterialPictures(*qmlOverlay_->engine(), *bridge_);
     qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
     qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
+    const auto& setup = shell::CurrentSetup();
+    qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("programName"), QString::fromStdString(setup.name));
+    qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("buildingsFirst"), setup.buildingsFirst);
     formArrows_ = new FormArrows(qmlOverlay_);
     qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("formArrows"), formArrows_);
     if (view == TabletView::QuickItem) {

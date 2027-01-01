@@ -4,6 +4,7 @@
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/ui/shell/program_setup.hpp"
 
 #include <QActionGroup>
 #include <QMenu>
@@ -18,8 +19,14 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-constexpr auto kTrade = "ribbon/trade";
-constexpr auto kLevel = "ribbon/level";
+/// A program for buildings keeps a choice of its own, because it shares the settings with SPARK3D.
+const char* TradeKey() { return shell::CurrentSetup().buildingsFirst ? "ribbon/buildingTrade" : "ribbon/trade"; }
+const char* LevelKey() { return shell::CurrentSetup().buildingsFirst ? "ribbon/buildingLevel" : "ribbon/level"; }
+
+QString KeptTrade() {
+    const auto first = shell::CurrentSetup().buildingsFirst ? shell::Trade::Building : shell::Trade::General;
+    return Settings().value(QLatin1String(TradeKey()), QString::fromLatin1(shell::Trades()[static_cast<std::size_t>(first)].id)).toString();
+}
 
 // For the translators: the names in shell::Trades and shell::Levels.
 [[maybe_unused]] constexpr const char* kTexts[] = {
@@ -33,6 +40,8 @@ constexpr auto kLevel = "ribbon/level";
     QT_TRANSLATE_NOOP("RibbonPresetController", "Printed parts, plastic parts and meshes"),
     QT_TRANSLATE_NOOP("RibbonPresetController", "Aerospace"),
     QT_TRANSLATE_NOOP("RibbonPresetController", "Surfaces, light structures, aircraft and rockets"),
+    QT_TRANSLATE_NOOP("RibbonPresetController", "Building"),
+    QT_TRANSLATE_NOOP("RibbonPresetController", "Buildings with their drawings, pictures and parts"),
     QT_TRANSLATE_NOOP("RibbonPresetController", "Simple"),
     QT_TRANSLATE_NOOP("RibbonPresetController", "Only what most models need"),
     QT_TRANSLATE_NOOP("RibbonPresetController", "Advanced"),
@@ -64,8 +73,8 @@ RibbonPresetController::RibbonPresetController(QTabWidget& ribbon, std::vector<i
     : QObject(&ribbon),
       ribbon_(ribbon),
       tabs_(std::move(tabs)),
-      trade_(shell::TradeFrom(Settings().value(QLatin1String(kTrade)).toString().toStdString())),
-      level_(shell::LevelFrom(Settings().value(QLatin1String(kLevel)).toString().toStdString())) {
+      trade_(shell::TradeFrom(KeptTrade().toStdString())),
+      level_(shell::LevelFrom(Settings().value(QLatin1String(LevelKey())).toString().toStdString())) {
     auto* menu = new QMenu(&button);
     menu->setToolTipsVisible(true);
     FillMenu(*menu);
@@ -104,8 +113,8 @@ void RibbonPresetController::Choose(shell::Trade trade, shell::Level level) {
     trade_ = trade;
     level_ = level;
     const auto keep = [](const char* key, const shell::PresetInfo& info) { Settings().setValue(QLatin1String(key), QString::fromLatin1(info.id)); };
-    keep(kTrade, shell::Trades()[static_cast<std::size_t>(trade)]);
-    keep(kLevel, shell::Levels()[static_cast<std::size_t>(level)]);
+    keep(TradeKey(), shell::Trades()[static_cast<std::size_t>(trade)]);
+    keep(LevelKey(), shell::Levels()[static_cast<std::size_t>(level)]);
     Apply();
     emit Changed();
 }
