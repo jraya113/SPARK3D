@@ -412,6 +412,9 @@ endif()
 # Photorealistic pictures. Needs neither VTK nor Qt.
 if(OpenCASCADE_FOUND)
     add_subdirectory(viewport/render)
+    if(NOT SPARK3D_MOBILE)
+        add_subdirectory(scripts/startup_pictures) # Only built by its name
+    endif()
 endif()
 
 if(VTK_FOUND)

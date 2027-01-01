@@ -1,0 +1,47 @@
+{
+  "turbo-wheel": {
+    "logo": "designer",
+    "render": {"azimuth": -70, "elevation": 30, "right": 36, "up": 4, "distance": 400, "light_turn": 40},
+    "seam": 545,
+    "notes": [
+      {"text": "Ø10", "line": [522, 88, 470, 46], "at": [466, 46]},
+      {"text": "Ø136", "line": [395, 398, 352, 440], "at": [348, 440]},
+      {"text": "8 × M5", "line": [330, 246, 318, 196], "at": [316, 188], "middle": true}
+    ]
+  },
+  "gearbox": {
+    "logo": "designer",
+    "render": {"elevation": 38, "right": 40, "distance": 520},
+    "seam": 545,
+    "notes": [
+      {"text": "12 × M4", "line": [462, 122, 420, 78], "at": [414, 70], "middle": true},
+      {"text": "Ø152", "line": [364, 382, 322, 440], "at": [318, 440]}
+    ]
+  },
+  "drone": {
+    "logo": "designer",
+    "render": {"azimuth": -76, "elevation": 33, "right": 80, "target_height": 18, "distance": 800, "lamp": 1, "exposure": 0.2},
+    "seam": 545
+  },
+  "radial-engine": {
+    "logo": "designer",
+    "render": {"azimuth": -62, "elevation": 14, "right": 47, "target_height": 0, "distance": 780, "lamp": 0.8, "exposure": 0.3},
+    "seam": 503,
+    "spark": 440
+  },
+  "rocket-engine": {
+    "logo": "designer",
+    "render": {"elevation": 14, "right": 50, "target_height": 98, "distance": 750, "lamp": 0.8, "exposure": 0.3},
+    "seam": 515,
+    "spark": 440,
+    "notes": [
+      {"text": "16 × M4", "line": [430, 160, 392, 122], "at": [386, 114], "middle": true}
+    ]
+  },
+  "safe": {
+    "logo": "vault",
+    "render": {"azimuth": -62, "elevation": 17, "right": 40, "target_height": 0, "distance": 620, "lamp": 1.2, "lamp_azimuth": -110, "exposure": 0.2},
+    "seam": 482,
+    "spark": 34
+  }
+}
