@@ -293,6 +293,9 @@ add_library(spark3d_ui_desktop STATIC
     src/selection_json.cpp
     src/selection_json.hpp
     src/feature_form.cpp
+    src/feature_form_picks.cpp
+    src/feature_form_repeats.cpp
+    src/feature_form_sketches.cpp
     src/feature_form.hpp
     src/cut_list_dialog.cpp
     src/machining_controller.cpp
