@@ -2,6 +2,7 @@
 
 #include "assemble_tool.hpp"
 #include "automatic_saving.hpp"
+#include "command_runner.hpp"
 #include "document_tiles.hpp"
 #include "workspace_commands.hpp"
 #ifdef SPARK3D_HAS_CHAT
@@ -38,13 +39,12 @@
 #include "whole_value_clicks.hpp"
 #ifdef SPARK3D_HAS_PDM
 #include "pdm_page.hpp"
+#endif
 #ifdef SPARK3D_HAS_PLUGINS
 #include "plugin_controller.hpp"
 #endif
-#endif
 #ifdef SPARK3D_HAS_BUILDINGS
 #include "building_controller.hpp"
-#include "command_runner.hpp"
 #endif
 
 #include <QApplication>
