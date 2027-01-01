@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <utility>
 
@@ -75,7 +76,7 @@ constexpr std::array kInfillPatterns{InfillPattern::Grid,  InfillPattern::Lines,
 class MaterialPanel {
 public:
     MaterialPanel(Simulation& workspace, std::optional<simulation::Study>& study, const std::vector<std::string>& bodies,
-                  std::vector<simulation::Material>& materials, unsigned long shown)
+                  std::vector<simulation::Material>& materials, std::size_t shown)
         : workspace_(workspace), study_(study), bodies_(bodies), materials_(materials), shown_(shown) {}
 
     void Run();
@@ -96,7 +97,7 @@ private:
     std::optional<simulation::Study>& study_;
     const std::vector<std::string>& bodies_;
     std::vector<simulation::Material>& materials_;
-    unsigned long shown_;
+    std::size_t shown_;
     ParameterDialog panel_{QObject::tr("Study Material"), &workspace_.workspace_};
     QComboBox* body_ = nullptr;
     std::vector<materials::Material> known_;
