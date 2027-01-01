@@ -44,7 +44,6 @@ public:
 
 private:
     friend class PlaceSearch; // Finds what lies at a place of the picture
-    bool IsKept(double distance, const gp_Lin& ray);
     /// True when a face hides something that is this deep at a point of the screen. `corner` is a
     /// corner at that point, which its own faces do not hide.
     [[nodiscard]] bool IsBehindFace(double x, double y, double depth, const SelectionInfo* corner);
