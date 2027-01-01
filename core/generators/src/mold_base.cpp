@@ -176,6 +176,7 @@ public:
     Result<MoldBase> Build();
 
 private:
+    friend class MoldPlates; // Makes the plates and standard parts of a mold base
     [[nodiscard]] Shape Box(double halfU, double halfV, double from, double to, double u = 0.0, double v = 0.0) const {
         const Vec3 a = frame_.Point(u - halfU, v - halfV, from);
         const Vec3 b = frame_.Point(u + halfU, v + halfV, to);
@@ -355,248 +356,354 @@ std::optional<double> Builder::ScrewPlace(const std::vector<Opening>& bores, dou
     return best;
 }
 
-Result<MoldBase> Builder::Build() {
+/// Makes the plates and standard parts of a mold base
+class MoldPlates {
+public:
+    explicit MoldPlates(Builder& builder) : builder_(builder) {}
+
+    Result<MoldBase> Run();
+
+private:
     using Out = Result<MoldBase>;
+
+    std::string SizeStack();
+    std::string PlaceGuides();
+    std::string PlaceScrews();
+    std::string PlacePins();
+    std::string FinishPlates();
+
+    Builder& builder_;
+    const Block* core_ = nullptr;
+    const Block* cavity_ = nullptr;
+    double standsOut_ = 0.0;
+    double stroke_ = 0.0;
+    double behind_ = 0.0;
+    double headHeight_ = 0.0;
+    double heads_ = 0.0;
+    double support_ = 0.0;
+    double floor_ = 0.0;
+    double bottom_ = 0.0;
+    double top_ = 0.0;
+    double thickA_ = 0.0;
+    double thickB_ = 0.0;
+    double strip_ = 0.0;
+    double halfEjector_ = 0.0;
+    Plate clampTop_;
+    Plate plateA_;
+    Plate plateB_;
+    Plate plateS_;
+    Plate retainer_;
+    Plate ejector_;
+    Plate clampBottom_;
+    std::array<Plate, 2> spacers_;
+    double guideU_ = 0.0;
+    const kernel::EjectorSize* back_ = nullptr;
+    double backU_ = 0.0;
+    double backV_ = 0.0;
+    std::vector<MoldBasePart> parts_;
+};
+
+Result<MoldBase> MoldPlates::Run() {
     for (int axis = 0; axis < 3; ++axis) {
-        if (std::abs(At(spec_.pull, axis)) > 0.999 * std::hypot(spec_.pull.x, spec_.pull.y, spec_.pull.z)) {
-            frame_.h = axis;
-            frame_.u = (axis + (spec_.turned ? 2 : 1)) % 3;
-            frame_.v = (axis + (spec_.turned ? 1 : 2)) % 3;
-            frame_.sign = At(spec_.pull, axis) > 0.0 ? 1.0 : -1.0;
+        if (std::abs(At(builder_.spec_.pull, axis)) > 0.999 * std::hypot(builder_.spec_.pull.x, builder_.spec_.pull.y, builder_.spec_.pull.z)) {
+            builder_.frame_.h = axis;
+            builder_.frame_.u = (axis + (builder_.spec_.turned ? 2 : 1)) % 3;
+            builder_.frame_.v = (axis + (builder_.spec_.turned ? 1 : 2)) % 3;
+            builder_.frame_.sign = At(builder_.spec_.pull, axis) > 0.0 ? 1.0 : -1.0;
         }
     }
-    const auto box = KernelAdapter::ComputeBoundingBox(core_);
-    const auto other = KernelAdapter::ComputeBoundingBox(cavity_);
-    if (!box || !other || std::abs(At(spec_.pull, frame_.h)) < 0.5) {
+    const auto box = KernelAdapter::ComputeBoundingBox(builder_.core_);
+    const auto other = KernelAdapter::ComputeBoundingBox(builder_.cavity_);
+    if (!box || !other || std::abs(At(builder_.spec_.pull, builder_.frame_.h)) < 0.5) {
         return Out::Failure("A mold base needs the cavity and core of a mold that opens along X, Y or Z");
     }
-    frame_.u0 = 0.5 * (At(box.value.min, frame_.u) + At(box.value.max, frame_.u));
-    frame_.v0 = 0.5 * (At(box.value.min, frame_.v) + At(box.value.max, frame_.v));
-    auto low = Read(core_, frame_, -1.0);
-    auto high = Read(cavity_, frame_, 1.0);
+    builder_.frame_.u0 = 0.5 * (At(box.value.min, builder_.frame_.u) + At(box.value.max, builder_.frame_.u));
+    builder_.frame_.v0 = 0.5 * (At(box.value.min, builder_.frame_.v) + At(box.value.max, builder_.frame_.v));
+    auto low = Read(builder_.core_, builder_.frame_, -1.0);
+    auto high = Read(builder_.cavity_, builder_.frame_, 1.0);
     if (!low || !high) {
         return Out::Failure(low ? high.error : low.error);
     }
-    low_ = std::move(low.value);
-    high_ = std::move(high.value);
-    const Block& core = low_.block;
-    const Block& cavity = high_.block;
-    if (std::abs(core.halfU - cavity.halfU) > 0.01 || std::abs(core.halfV - cavity.halfV) > 0.01 ||
-        std::abs(frame_.U(other.value.min) + frame_.U(other.value.max)) > 0.02 || std::abs(frame_.V(other.value.min) + frame_.V(other.value.max)) > 0.02 ||
-        cavity.front < core.front - 0.01) {
+    builder_.low_ = std::move(low.value);
+    builder_.high_ = std::move(high.value);
+    core_ = &builder_.low_.block;
+    cavity_ = &builder_.high_.block;
+    if (std::abs(core_->halfU - cavity_->halfU) > 0.01 || std::abs(core_->halfV - cavity_->halfV) > 0.01 ||
+        std::abs(builder_.frame_.U(other.value.min) + builder_.frame_.U(other.value.max)) > 0.02 ||
+        std::abs(builder_.frame_.V(other.value.min) + builder_.frame_.V(other.value.max)) > 0.02 ||
+        cavity_->front < core_->front - 0.01) {
         return Out::Failure("The cavity and the core must belong to the same mold, the cavity on the side that it opens to");
     }
-    if (std::min({spec_.clampPlate, spec_.supportPlate, spec_.retainerPlate, spec_.ejectorPlate}) < 5.0 || spec_.overhang < 0.0 || spec_.stroke < 0.0) {
+    if (std::min({builder_.spec_.clampPlate, builder_.spec_.supportPlate, builder_.spec_.retainerPlate,
+                  builder_.spec_.ejectorPlate}) < 5.0 ||
+        builder_.spec_.overhang < 0.0 || builder_.spec_.stroke < 0.0) {
         return Out::Failure("Each plate needs at least 5 mm");
     }
-    if (const auto problem = ChooseSize(); !problem.empty()) {
+    if (const auto problem = builder_.ChooseSize(); !problem.empty()) {
         return Out::Failure(problem);
     }
 
     // Heights. The side of the core counts down from its back.
-    const double standsOut = core.farthest - core.front;
-    double stroke = spec_.stroke > 0.0 ? spec_.stroke : std::ceil(standsOut + 5.0 - kSame);
-    double behind = spec_.supportPlate + stroke + spec_.retainerPlate;
-    double headHeight = rules_.returnPin.headHeight;
-    if (!spec_.pins.empty()) {
-        const double given = spec_.pins.front().behind;
-        if (given < behind - kSame) {
-            return Out::Failure("The ejector pins are too short for this mold base. Set their length behind the core to at least " +
-                                std::to_string(std::lround(std::ceil(behind - kSame))) + " mm");
+    standsOut_ = core_->farthest - core_->front;
+    stroke_ = builder_.spec_.stroke > 0.0 ? builder_.spec_.stroke : std::ceil(standsOut_ + 5.0 - kSame);
+    behind_ = builder_.spec_.supportPlate + stroke_ + builder_.spec_.retainerPlate;
+    headHeight_ = builder_.rules_.returnPin.headHeight;
+    if (const std::string problem = SizeStack(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    if (const std::string problem = PlaceGuides(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    back_ = &builder_.rules_.returnPin;
+    backU_ = builder_.ReturnPinU();
+    backV_ = builder_.halfL_ - 0.5 * kEnd;
+
+    if (const std::string problem = PlaceScrews(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    if (const std::string problem = PlacePins(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+    builder_.Drill(clampBottom_, 0.0, 0.0, bottom_, floor_, 30.0); // The rod of the machine that pushes
+
+    if (const std::string problem = FinishPlates(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+    std::ranges::move(builder_.base_.parts, std::back_inserter(parts_));
+    builder_.base_.parts = std::move(parts_);
+    return builder_.error_.empty() ? Out::Success(std::move(builder_.base_)) : Out::Failure(builder_.error_);
+}
+
+std::string MoldPlates::SizeStack() {
+    if (!builder_.spec_.pins.empty()) {
+        const double given = builder_.spec_.pins.front().behind;
+        if (given < behind_ - kSame) {
+            return "The ejector pins are too short for this mold base. Set their length behind the core to at least " +
+                   std::to_string(std::lround(std::ceil(behind_ - kSame))) + " mm";
         }
-        behind = given;
-        stroke = behind - spec_.supportPlate - spec_.retainerPlate;
-        for (const auto& pin : spec_.pins) {
+        behind_ = given;
+        stroke_ = behind_ - builder_.spec_.supportPlate - builder_.spec_.retainerPlate;
+        for (const auto& pin : builder_.spec_.pins) {
             const auto size = std::ranges::find(kernel::kEjectorSizes, pin.diameter, &kernel::EjectorSize::diameter);
             if (size == kernel::kEjectorSizes.end()) {
-                return Out::Failure("There is no ejector pin of this diameter");
+                return "There is no ejector pin of this diameter";
             }
-            headHeight = std::max(headHeight, size->headHeight);
+            headHeight_ = std::max(headHeight_, size->headHeight);
         }
     }
-    if (spec_.retainerPlate < headHeight + 3.0) {
-        return Out::Failure("The plate that holds the heads of the pins must be at least " + std::to_string(std::lround(headHeight + 3.0)) + " mm thick");
+    if (builder_.spec_.retainerPlate < headHeight_ + 3.0) {
+        return "The plate that holds the heads of the pins must be at least " + std::to_string(std::lround(headHeight_ + 3.0)) + " mm thick";
     }
-    const double heads = core.back - behind; // Where the two ejector plates meet
-    const double support = core.back - spec_.supportPlate;
-    const double floor = heads - spec_.ejectorPlate - kRest;
-    const double bottom = floor - spec_.clampPlate;
-    const double top = cavity.back + spec_.clampPlate;
-    const double thickA = cavity.back - cavity.front;
-    const double thickB = core.front - core.back;
-    const double strip = rules_.strip;
-    const double halfEjector = EjectorHalf();
-    base_.stroke = stroke;
-    base_.height = (top - cavity.front) + (core.front - bottom);
+    heads_ = core_->back - behind_; // Where the two ejector plates meet
+    support_ = core_->back - builder_.spec_.supportPlate;
+    floor_ = heads_ - builder_.spec_.ejectorPlate - kRest;
+    bottom_ = floor_ - builder_.spec_.clampPlate;
+    top_ = cavity_->back + builder_.spec_.clampPlate;
+    thickA_ = cavity_->back - cavity_->front;
+    thickB_ = core_->front - core_->back;
+    strip_ = builder_.rules_.strip;
+    halfEjector_ = builder_.EjectorHalf();
+    builder_.base_.stroke = stroke_;
+    builder_.base_.height = (top_ - cavity_->front) + (core_->front - bottom_);
+    return {};
+}
 
-    Plate clampTop{"Clamping plate, cavity side", Box(halfW_ + spec_.overhang, halfL_, cavity.back, top), {}};
-    Plate plateA{"Cavity plate", Box(halfW_, halfL_, cavity.front, cavity.back), {}};
-    Plate plateB{"Core plate", Box(halfW_, halfL_, core.back, core.front), {}};
-    Plate plateS{"Support plate", Box(halfW_, halfL_, support, core.back), {}};
-    Plate retainer{"Ejector retainer plate", Box(halfEjector, halfL_, heads, heads + spec_.retainerPlate), {}};
-    Plate ejector{"Ejector plate", Box(halfEjector, halfL_, heads - spec_.ejectorPlate, heads), {}};
-    Plate clampBottom{"Clamping plate, ejector side", Box(halfW_ + spec_.overhang, halfL_, bottom, floor), {}};
-    const double spacer = strip - 3.0;
-    std::array<Plate, 2> spacers;
+std::string MoldPlates::PlaceGuides() {
+    clampTop_ = Plate{"Clamping plate, cavity side",
+                      builder_.Box(builder_.halfW_ + builder_.spec_.overhang, builder_.halfL_, cavity_->back, top_),
+                      {}};
+    plateA_ = Plate{"Cavity plate", builder_.Box(builder_.halfW_, builder_.halfL_, cavity_->front, cavity_->back), {}};
+    plateB_ = Plate{"Core plate", builder_.Box(builder_.halfW_, builder_.halfL_, core_->back, core_->front), {}};
+    plateS_ = Plate{"Support plate", builder_.Box(builder_.halfW_, builder_.halfL_, support_, core_->back), {}};
+    retainer_ = Plate{"Ejector retainer plate", builder_.Box(halfEjector_, builder_.halfL_, heads_, heads_ + builder_.spec_.retainerPlate), {}};
+    ejector_ = Plate{"Ejector plate", builder_.Box(halfEjector_, builder_.halfL_, heads_ - builder_.spec_.ejectorPlate, heads_), {}};
+    clampBottom_ = Plate{"Clamping plate, ejector side",
+                         builder_.Box(builder_.halfW_ + builder_.spec_.overhang, builder_.halfL_, bottom_, floor_),
+                         {}};
+    const double spacer = strip_ - 3.0;
     for (std::size_t i = 0; i < 2; ++i) {
         const double side = i == 0 ? -1.0 : 1.0;
-        spacers[i] = {"Spacer block", Box(0.5 * spacer, halfL_, floor, support, side * (halfW_ - 0.5 * spacer)), {}};
+        spacers_[i] = {"Spacer block", builder_.Box(0.5 * spacer, builder_.halfL_, floor_, support_, side * (builder_.halfW_ - 0.5 * spacer)), {}};
     }
-    if (!error_.empty()) {
-        return Out::Failure(error_);
+    if (!builder_.error_.empty()) {
+        return builder_.error_;
     }
-    for (Plate* plate : {&plateA, &plateB}) { // Pockets for the halves
-        const double from = plate == &plateA ? cavity.front : core.back;
-        const double to = plate == &plateA ? cavity.back : core.front;
-        std::vector<Shape> pocket{Box(core.halfU, core.halfV, from - 1.0, to + 1.0)};
+    for (Plate* plate : {&plateA_, &plateB_}) { // Pockets for the halves
+        const double from = plate == &plateA_ ? cavity_->front : core_->back;
+        const double to = plate == &plateA_ ? cavity_->back : core_->front;
+        std::vector<Shape> pocket{builder_.Box(core_->halfU, core_->halfV, from - 1.0, to + 1.0)};
         for (const double u : {-1.0, 1.0}) {
             for (const double v : {-1.0, 1.0}) {
-                pocket.push_back(Rod(u * (core.halfU - 0.5 * kRelief), v * (core.halfV - 0.5 * kRelief), from - 1.0, to + 1.0, 2.0 * kRelief));
+                pocket.push_back(builder_.Rod(u * (core_->halfU - 0.5 * kRelief), v * (core_->halfV - 0.5 * kRelief), from - 1.0,
+                                              to + 1.0, 2.0 * kRelief));
             }
         }
-        plate->shape = Cut(plate->shape, Join(pocket));
+        plate->shape = builder_.Cut(plate->shape, builder_.Join(pocket));
     }
 
-    const double reach = std::max(0.8 * thickB, standsOut + 10.0);
-    if (reach > thickB + spec_.supportPlate) {
-        return Out::Failure("The core stands out too far for the guides. Use a thicker support plate");
+    const double reach = std::max(0.8 * thickB_, standsOut_ + 10.0);
+    if (reach > thickB_ + builder_.spec_.supportPlate) {
+        return "The core stands out too far for the guides. Use a thicker support plate";
     }
-    const double flange = rules_.pillar + 5.0;
-    const double flangeHeight = std::min(6.0, 0.4 * thickA);
-    const double guideU = halfW_ - 0.5 * strip;
-    for (const auto& guide : Guides()) {
+    const double flange = builder_.rules_.pillar + 5.0;
+    const double flangeHeight = std::min(6.0, 0.4 * thickA_);
+    guideU_ = builder_.halfW_ - 0.5 * strip_;
+    for (const auto& guide : builder_.Guides()) {
         const double gu = guide.u;
         const double gv = guide.v;
-        Drill(plateA, gu, gv, cavity.back, cavity.front, rules_.pillar, flange, flangeHeight);
-        Drill(plateB, gu, gv, core.back, core.front, rules_.bush, rules_.bush + 4.0, std::min(5.0, 0.4 * thickB));
-        const double below = std::max(0.0, reach - thickB);
-        Drill(plateS, gu, gv, core.back, core.back - std::min(spec_.supportPlate, below + 3.0), rules_.pillar + 1.0);
-        Add("Guide pillar " + std::to_string(std::lround(rules_.pillar)),
-            Join({Rod(gu, gv, cavity.back, cavity.front - reach, rules_.pillar), Rod(gu, gv, cavity.back, cavity.back - flangeHeight, flange)}));
-        Add("Guide bush " + std::to_string(std::lround(rules_.pillar)),
-            Cut(Join({Rod(gu, gv, core.back, core.front, rules_.bush), Rod(gu, gv, core.back, core.back + std::min(5.0, 0.4 * thickB), rules_.bush + 4.0)}),
-                Rod(gu, gv, core.back - 1.0, core.front + 1.0, rules_.pillar)));
+        builder_.Drill(plateA_, gu, gv, cavity_->back, cavity_->front, builder_.rules_.pillar, flange, flangeHeight);
+        builder_.Drill(plateB_, gu, gv, core_->back, core_->front, builder_.rules_.bush, builder_.rules_.bush + 4.0, std::min(5.0, 0.4 * thickB_));
+        const double below = std::max(0.0, reach - thickB_);
+        builder_.Drill(plateS_, gu, gv, core_->back, core_->back - std::min(builder_.spec_.supportPlate, below + 3.0), builder_.rules_.pillar + 1.0);
+        builder_.Add("Guide pillar " + std::to_string(std::lround(builder_.rules_.pillar)),
+                     builder_.Join({builder_.Rod(gu, gv, cavity_->back, cavity_->front - reach, builder_.rules_.pillar),
+                                    builder_.Rod(gu, gv, cavity_->back, cavity_->back - flangeHeight, flange)}));
+        builder_.Add("Guide bush " + std::to_string(std::lround(builder_.rules_.pillar)),
+                     builder_.Cut(builder_.Join({builder_.Rod(gu, gv, core_->back, core_->front, builder_.rules_.bush),
+                                                 builder_.Rod(gu, gv, core_->back, core_->back + std::min(5.0, 0.4 * thickB_),
+                                                              builder_.rules_.bush + 4.0)}),
+                                  builder_.Rod(gu, gv, core_->back - 1.0, core_->front + 1.0, builder_.rules_.pillar)));
     }
+    return {};
+}
 
-    const auto& back = rules_.returnPin;
-    const double backU = ReturnPinU();
-    const double backV = halfL_ - 0.5 * kEnd;
-
+std::string MoldPlates::PlaceScrews() {
     // Ways in for the fittings of the cooling
     for (const bool isCore : {false, true}) {
-        const Half& half = isCore ? low_ : high_;
-        Plate& plate = isCore ? plateB : plateA;
+        const Half& half = isCore ? builder_.low_ : builder_.high_;
+        Plate& plate = isCore ? plateB_ : plateA_;
         for (const bool alongU : {true, false}) {
             for (const auto& bore : alongU ? half.sideU : half.sideV) {
                 const double wide = bore.diameter + kFitting;
                 const double side = (alongU ? bore.u : bore.v) > 0.0 ? 1.0 : -1.0;
                 HoleSpec hole;
                 hole.diameter = wide;
-                hole.axis = alongU ? kernel::Axis3{frame_.Point(side * halfW_, bore.v, bore.h), frame_.Way(-side, 0.0, 0.0)}
-                                   : kernel::Axis3{frame_.Point(bore.u, side * halfL_, bore.h), frame_.Way(0.0, -side, 0.0)};
-                hole.depth = alongU ? halfW_ - core.halfU + 0.01 : halfL_ - core.halfV + 0.01;
+                hole.axis = alongU ? kernel::Axis3{builder_.frame_.Point(side * builder_.halfW_, bore.v, bore.h),
+                                                   builder_.frame_.Way(-side, 0.0, 0.0)}
+                                   : kernel::Axis3{builder_.frame_.Point(bore.u, side * builder_.halfL_, bore.h),
+                                                   builder_.frame_.Way(0.0, -side, 0.0)};
+                hole.depth = alongU ? builder_.halfW_ - core_->halfU + 0.01 : builder_.halfL_ - core_->halfV + 0.01;
                 plate.holes.push_back(hole);
             }
         }
     }
 
     // Screws, from both ends
-    const BoltSize& screw = rules_.screw;
+    const BoltSize& screw = builder_.rules_.screw;
     const double least = 1.25 * screw.diameter; // In the thread
-    const double sink = std::min(screw.diameter + 1.0, spec_.clampPlate - 3.0);
+    const double sink = std::min(screw.diameter + 1.0, builder_.spec_.clampPlate - 3.0);
     const double headWide = screw.socketDiameter + 2.0;
     if (sink < screw.diameter) {
-        return Out::Failure("The clamping plates are too thin for the heads of the screws");
+        return "The clamping plates are too thin for the heads of the screws";
     }
-    const double gripA = spec_.clampPlate - sink;
-    const double gripB = spec_.clampPlate + (support - floor) + spec_.supportPlate - sink;
+    const double gripA = builder_.spec_.clampPlate - sink;
+    const double gripB = builder_.spec_.clampPlate + (support_ - floor_) + builder_.spec_.supportPlate - sink;
     const double lengthA = StandardBoltLength(screw, gripA + least);
     const double lengthB = StandardBoltLength(screw, gripB + least);
     if (lengthA <= 0.0 || lengthB <= 0.0) {
-        return Out::Failure("There is no standard screw that is long enough for this mold base");
+        return "There is no standard screw that is long enough for this mold base";
     }
-    if (lengthA - gripA > thickA - 2.0 || lengthB - gripB > thickB - 2.0) {
-        return Out::Failure("The halves are too thin for the screws. They need about " + std::to_string(std::lround(least + 8.0)) + " mm from the parting line to the back");
+    if (lengthA - gripA > thickA_ - 2.0 || lengthB - gripB > thickB_ - 2.0) {
+        return "The halves are too thin for the screws. They need about " + std::to_string(std::lround(least + 8.0)) +
+               " mm from the parting line to the back";
     }
     for (const double u : {-1.0, 1.0}) {
         for (const double v : {-1.0, 1.0}) {
-            const double su = u * guideU;
-            Drill(clampTop, su, v * screwA_, top, cavity.back, screw.clearance, headWide, sink);
-            Drill(plateA, su, v * screwA_, cavity.back, cavity.back - std::min(thickA - 1.0, lengthA - gripA + 4.0), TapDrill(screw));
-            Screw(screw, su, v * screwA_, top - sink, -1.0, lengthA);
-            Drill(clampBottom, su, v * screwB_, bottom, floor, screw.clearance, headWide, sink);
-            Drill(spacers[u < 0.0 ? 0 : 1], su, v * screwB_, floor, support, screw.clearance);
-            Drill(plateS, su, v * screwB_, support, core.back, screw.clearance);
-            Drill(plateB, su, v * screwB_, core.back, core.back + std::min(thickB - 1.0, lengthB - gripB + 4.0), TapDrill(screw));
-            Screw(screw, su, v * screwB_, bottom + sink, 1.0, lengthB);
+            const double su = u * guideU_;
+            builder_.Drill(clampTop_, su, v * builder_.screwA_, top_, cavity_->back, screw.clearance, headWide, sink);
+            builder_.Drill(plateA_, su, v * builder_.screwA_, cavity_->back,
+                           cavity_->back - std::min(thickA_ - 1.0, lengthA - gripA + 4.0), TapDrill(screw));
+            builder_.Screw(screw, su, v * builder_.screwA_, top_ - sink, -1.0, lengthA);
+            builder_.Drill(clampBottom_, su, v * builder_.screwB_, bottom_, floor_, screw.clearance, headWide, sink);
+            builder_.Drill(spacers_[u < 0.0 ? 0 : 1], su, v * builder_.screwB_, floor_, support_, screw.clearance);
+            builder_.Drill(plateS_, su, v * builder_.screwB_, support_, core_->back, screw.clearance);
+            builder_.Drill(plateB_, su, v * builder_.screwB_, core_->back,
+                           core_->back + std::min(thickB_ - 1.0, lengthB - gripB + 4.0), TapDrill(screw));
+            builder_.Screw(screw, su, v * builder_.screwB_, bottom_ + sink, 1.0, lengthB);
         }
     }
+    return {};
+}
 
+std::string MoldPlates::PlacePins() {
     // What moves: the pins of the part, and the return pins that push everything back when the mold closes
-    for (const auto& pin : spec_.pins) {
+    for (const auto& pin : builder_.spec_.pins) {
         const auto size = std::ranges::find(kernel::kEjectorSizes, pin.diameter, &kernel::EjectorSize::diameter);
-        const double pu = frame_.U(pin.at);
-        const double pv = frame_.V(pin.at);
-        Drill(plateS, pu, pv, core.back, support, pin.diameter + 1.0);
-        Drill(retainer, pu, pv, heads, heads + spec_.retainerPlate, pin.diameter + 0.5, size->headDiameter + 0.5, size->headHeight);
+        const double pu = builder_.frame_.U(pin.at);
+        const double pv = builder_.frame_.V(pin.at);
+        builder_.Drill(plateS_, pu, pv, core_->back, support_, pin.diameter + 1.0);
+        builder_.Drill(retainer_, pu, pv, heads_, heads_ + builder_.spec_.retainerPlate, pin.diameter + 0.5,
+                       size->headDiameter + 0.5, size->headHeight);
     }
-    const BoltSize* join = FindBoltSize(base_.width < 300.0 ? 6.0 : 8.0);
+    const BoltSize* join = FindBoltSize(builder_.base_.width < 300.0 ? 6.0 : 8.0);
     const double joinSink = join ? join->diameter + 0.5 : 0.0;
-    const double joinGrip = spec_.ejectorPlate - joinSink;
+    const double joinGrip = builder_.spec_.ejectorPlate - joinSink;
     const double joinLength = join && joinGrip > 2.0 ? StandardBoltLength(*join, joinGrip + join->diameter) : 0.0;
-    if (joinLength <= 0.0 || joinLength - joinGrip > spec_.retainerPlate - 1.0) {
-        return Out::Failure("The two ejector plates are too thin for the screws that join them");
+    if (joinLength <= 0.0 || joinLength - joinGrip > builder_.spec_.retainerPlate - 1.0) {
+        return "The two ejector plates are too thin for the screws that join them";
     }
     for (const double u : {-1.0, 1.0}) {
         for (const double v : {-1.0, 1.0}) {
-            const double pu = u * backU;
-            const double pv = v * backV;
-            Drill(ejector, 0.5 * pu, pv, heads - spec_.ejectorPlate, heads, join->clearance, join->socketDiameter + 1.0, joinSink);
-            Drill(retainer, 0.5 * pu, pv, heads, heads + spec_.retainerPlate, TapDrill(*join));
-            Screw(*join, 0.5 * pu, pv, heads - joinGrip, 1.0, joinLength);
-            Drill(plateB, pu, pv, core.front, core.back, back.diameter);
-            Drill(plateS, pu, pv, core.back, support, back.diameter + 1.0);
-            Drill(retainer, pu, pv, heads, heads + spec_.retainerPlate, back.diameter + 0.5, back.headDiameter + 0.5, back.headHeight);
-            Add("Return pin " + std::to_string(std::lround(back.diameter)) + " x " + std::to_string(std::lround(core.front - heads)),
-                Join({Rod(pu, pv, heads, core.front, back.diameter), Rod(pu, pv, heads, heads + back.headHeight, back.headDiameter)}));
+            const double pu = u * backU_;
+            const double pv = v * backV_;
+            builder_.Drill(ejector_, 0.5 * pu, pv, heads_ - builder_.spec_.ejectorPlate, heads_, join->clearance,
+                           join->socketDiameter + 1.0, joinSink);
+            builder_.Drill(retainer_, 0.5 * pu, pv, heads_, heads_ + builder_.spec_.retainerPlate, TapDrill(*join));
+            builder_.Screw(*join, 0.5 * pu, pv, heads_ - joinGrip, 1.0, joinLength);
+            builder_.Drill(plateB_, pu, pv, core_->front, core_->back, back_->diameter);
+            builder_.Drill(plateS_, pu, pv, core_->back, support_, back_->diameter + 1.0);
+            builder_.Drill(retainer_, pu, pv, heads_, heads_ + builder_.spec_.retainerPlate, back_->diameter + 0.5,
+                           back_->headDiameter + 0.5, back_->headHeight);
+            builder_.Add("Return pin " + std::to_string(std::lround(back_->diameter)) + " x " +
+                             std::to_string(std::lround(core_->front - heads_)),
+                         builder_.Join({builder_.Rod(pu, pv, heads_, core_->front, back_->diameter),
+                                        builder_.Rod(pu, pv, heads_, heads_ + back_->headHeight, back_->headDiameter)}));
         }
     }
-    Drill(clampBottom, 0.0, 0.0, bottom, floor, 30.0); // The rod of the machine that pushes
+    return {};
+}
 
+std::string MoldPlates::FinishPlates() {
     // The nozzle
     const Opening* sprue = nullptr;
-    for (const auto& opening : high_.back) {
+    for (const auto& opening : builder_.high_.back) {
         sprue = !sprue || opening.diameter > sprue->diameter ? &opening : sprue;
     }
     if (sprue) {
-        Drill(clampTop, sprue->u, sprue->v, top, cavity.back, sprue->diameter);
+        builder_.Drill(clampTop_, sprue->u, sprue->v, top_, cavity_->back, sprue->diameter);
     }
-    if (spec_.locatingRing > 0.0) {
-        const double hole = std::max(0.4 * spec_.locatingRing, sprue ? sprue->diameter + 10.0 : 0.0);
-        if (hole > spec_.locatingRing - 10.0) {
-            return Out::Failure("The locating ring is too small for the sprue");
+    if (builder_.spec_.locatingRing > 0.0) {
+        const double hole = std::max(0.4 * builder_.spec_.locatingRing, sprue ? sprue->diameter + 10.0 : 0.0);
+        if (hole > builder_.spec_.locatingRing - 10.0) {
+            return "The locating ring is too small for the sprue";
         }
         const double u = sprue ? sprue->u : 0.0;
         const double v = sprue ? sprue->v : 0.0;
-        Add("Locating ring " + std::to_string(std::lround(spec_.locatingRing)), Cut(Rod(u, v, top, top + 12.0, spec_.locatingRing), Rod(u, v, top - 1.0, top + 13.0, hole)));
+        builder_.Add("Locating ring " + std::to_string(std::lround(builder_.spec_.locatingRing)),
+                     builder_.Cut(builder_.Rod(u, v, top_, top_ + 12.0, builder_.spec_.locatingRing),
+                                  builder_.Rod(u, v, top_ - 1.0, top_ + 13.0, hole)));
     }
 
-    std::vector<MoldBasePart> parts;
-    for (Plate* plate : {&clampTop, &plateA, &plateB, &plateS, &spacers[0], &spacers[1], &retainer, &ejector, &clampBottom}) {
-        if (!error_.empty()) {
-            return Out::Failure(error_);
+    for (Plate* plate : {&clampTop_, &plateA_, &plateB_, &plateS_, &spacers_[0], &spacers_[1], &retainer_, &ejector_, &clampBottom_}) {
+        if (!builder_.error_.empty()) {
+            return builder_.error_;
         }
         if (!plate->holes.empty()) {
-            plate->shape = Keep(KernelAdapter::MakeHoles(plate->shape, plate->holes));
+            plate->shape = builder_.Keep(KernelAdapter::MakeHoles(plate->shape, plate->holes));
         }
-        if (error_.empty() && KernelAdapter::Validate(plate->shape).solidCount != 1) {
-            return Out::Failure("The holes would cut a plate apart: " + plate->name);
+        if (builder_.error_.empty() && KernelAdapter::Validate(plate->shape).solidCount != 1) {
+            return "The holes would cut a plate apart: " + plate->name;
         }
-        parts.push_back({plate->name + SizeText(plate->shape), plate->shape});
+        parts_.push_back({plate->name + builder_.SizeText(plate->shape), plate->shape});
     }
-    std::ranges::move(base_.parts, std::back_inserter(parts));
-    base_.parts = std::move(parts);
-    return error_.empty() ? Out::Success(std::move(base_)) : Out::Failure(error_);
+    return {};
+}
+
+Result<MoldBase> Builder::Build() {
+    return MoldPlates(*this).Run();
 }
 
 } // namespace

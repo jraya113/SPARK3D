@@ -31,203 +31,271 @@
 
 namespace spark3d::drawing::detail {
 
-/// `faces` gets the shapes that the view shows.
-ViewGeometry Compute(const std::vector<Body>& bodies, const std::vector<Trail>& trails, const Frame& frame, const Cuts& cuts,
-                     std::vector<ShadedShape>& faces) {
-    ViewGeometry out;
-    const Cut* cut = cuts.half ? &*cuts.half : nullptr;
+namespace {
+
+/// Makes the lines of one view
+class ViewMaking {
+public:
+    ViewMaking(const std::vector<Body>& bodies, const std::vector<Trail>& trails, const Frame& frame, const Cuts& cuts,
+               std::vector<ShadedShape>& faces)
+        : bodies_(bodies), trails_(trails), frame_(frame), cuts_(cuts), faces_(faces) {}
+
+    ViewGeometry Run();
+
+private:
+    bool StaysWhole(const Body& body);
+    static bool IsAnyLeft(const TopoDS_Shape& shape);
+    void CutBodies(bool unfolds, std::vector<TopoDS_Shape>& left, const std::vector<FlatStretch>& flat, std::vector<Body>& turned,
+                   std::map<std::string, const FlatStretch*>& homes, std::vector<Seam>& seams, StretchOutlines& stretches);
+    void DrawBodies(std::vector<TopoDS_Shape>& left, std::vector<std::optional<double>>& levels, const BRep_Builder& builder,
+                    const TopoDS_Compound& all, bool unfolds, std::vector<Body>& turned, std::vector<TopoDS_Shape>& shown,
+                    std::vector<const Body*>& owners);
+    void AddDetails(bool unfolds, std::map<std::string, const FlatStretch*>& homes, const DrawnLines& drawn,
+                    const std::vector<FlatStretch>& flat, const std::vector<TopoDS_Shape>& shown,
+                    const std::vector<const Body*>& owners, double slack, const std::vector<Seam>& seams,
+                    const StretchOutlines& stretches, std::vector<std::optional<double>>& levels, const TopoDS_Compound& all);
+
+    const std::vector<Body>& bodies_;
+    const std::vector<Trail>& trails_;
+    const Frame& frame_;
+    const Cuts& cuts_;
+    std::vector<ShadedShape>& faces_;
+    ViewGeometry out_;
+    const Cut* cut_ = nullptr;
+};
+
+ViewGeometry ViewMaking::Run() {
+    cut_ = cuts_.half ? &*cuts_.half : nullptr;
     try {
-        if (!cuts.slices.empty()) {
-            ComputeSlices(bodies, frame, cuts.slices, out, faces);
-            return out;
+        if (!cuts_.slices.empty()) {
+            ComputeSlices(bodies_, frame_, cuts_.slices, out_, faces_);
+            return out_;
         }
         TopoDS_Compound all;
         BRep_Builder builder;
         builder.MakeCompound(all);
         std::vector<TopoDS_Shape> left;
         StretchOutlines stretches;
-        const bool unfolds = cut && cut->bent && cut->bent->unfolds;
-        const auto flat = unfolds ? FlatStretches(*cut->bent) : std::vector<FlatStretch>{};
+        const bool unfolds = cut_ && cut_->bent && cut_->bent->unfolds;
+        const auto flat = unfolds ? FlatStretches(*cut_->bent) : std::vector<FlatStretch>{};
         std::vector<Seam> seams(flat.empty() ? 0 : flat.size() - 1);
         for (std::size_t i = 0; i < seams.size(); ++i) {
             seams[i].at = flat[i].to;
             seams[i].isOpen = flat[i].isWhole != flat[i + 1].isWhole;
         }
         std::vector<Body> turned; // Threads turn together with what they are on.
-        const auto staysWhole = [&](const Body& body) { return cuts.whole.contains(body.id); };
-        const auto isAnyLeft = [](const TopoDS_Shape& shape) { return !shape.IsNull() && TopExp_Explorer(shape, TopAbs_FACE).More(); };
         std::map<std::string, const FlatStretch*> homes; // Where a section that is turned flat shows a whole body
-        for (const auto& body : bodies) {
-            // A whole body is there when the section would show any of it.
-            if (cut && staysWhole(body) && !unfolds) {
-                left.push_back(isAnyLeft(cut->bent ? CutAlong(body.shape, *cut->bent).shape : Halved(body.shape, *cut, frame)) ? body.shape : TopoDS_Shape());
-                continue;
-            }
-            if (cut && staysWhole(body)) {
-                Bnd_Box bounds;
-                BRepBndLib::Add(body.shape, bounds);
-                const gp_Pnt middle = bounds.IsVoid() ? gp_Pnt() : gp_Pnt(0.5 * (bounds.CornerMin().XYZ() + bounds.CornerMax().XYZ()));
-                const FlatStretch* home = nullptr;
-                for (const auto& stretch : flat) {
-                    const double along = AlongFlat(*cut->bent, From(middle.Transformed(stretch.motion)));
-                    const bool holdsMiddle = along >= stretch.from - kSame && along <= stretch.to + kSame;
-                    if ((!home || holdsMiddle) && isAnyLeft(PieceOf(body.shape, *cut->bent, stretch))) {
-                        home = &stretch;
-                    }
-                }
-                left.push_back(home ? body.shape.Moved(TopLoc_Location(home->motion)) : TopoDS_Shape());
-                turned.push_back({body.id, {}, {}, body.color, {}});
-                if (home) {
-                    homes[body.id] = home;
-                    turned.back().threads = body.threads;
-                    for (auto& thread : turned.back().threads) {
-                        thread.Move(home->motion);
-                    }
-                }
-                continue;
-            }
-            if (unfolds) {
-                left.push_back(TurnedFlat(body, *cut, flat, frame, static_cast<int>(left.size()), seams, out.cuts));
-                turned.push_back({body.id, {}, {}, body.color, {}});
-                for (const auto& thread : body.threads) {
-                    for (const auto& stretch : flat) {
-                        auto moved = thread;
-                        moved.Move(stretch.motion);
-                        if (Shows(*cut->bent, {{}, {}, stretch.from, stretch.to, stretch.openStart, stretch.openEnd, true, {}}, moved.Middle())) {
-                            turned.back().threads.push_back(std::move(moved));
-                            break;
-                        }
-                    }
-                }
-                continue;
-            }
-            if (cut && cut->bent) {
-                auto result = CutAlong(body.shape, *cut->bent);
-                left.push_back(std::move(result.shape));
-                stretches.resize(result.faces.size());
-                for (std::size_t i = 0; i < result.faces.size(); ++i) {
-                    for (const auto& face : result.faces[i]) {
-                        auto outlined = Outlined(face, frame, static_cast<int>(left.size()) - 1);
-                        stretches[i].insert(stretches[i].end(), outlined.outline.begin(), outlined.outline.end());
-                        if (IsFacing(face, frame)) {
-                            out.cuts.push_back(std::move(outlined));
-                        }
-                    }
-                }
-                continue;
-            }
-            left.push_back(cut ? Halved(body.shape, *cut, frame) : body.shape);
-        }
+        CutBodies(unfolds, left, flat, turned, homes, seams, stretches);
         std::vector<std::optional<double>> levels;
-        if (!cuts.breakOuts.empty()) {
-            const auto uncut = left;
-            for (std::size_t i = 0; i < bodies.size(); ++i) {
-                if (staysWhole(bodies[i])) {
-                    left[i] = {};
-                }
-            }
-            auto opened = BrokenOut(std::move(left), cuts.breakOuts, frame);
-            left = std::move(opened.shapes);
-            for (std::size_t i = 0; i < bodies.size(); ++i) {
-                if (staysWhole(bodies[i])) {
-                    left[i] = uncut[i];
-                }
-            }
-            out.breakOutDepths = std::move(opened.depths);
-            levels = std::move(opened.levels);
-            for (std::size_t i = 0; i < bodies.size(); ++i) {
-                for (const auto& face : opened.cuts[i]) {
-                    out.cuts.push_back(Outlined(face, frame, static_cast<int>(i)));
-                }
-            }
-        }
         std::vector<TopoDS_Shape> shown;
         std::vector<const Body*> owners;
-        for (std::size_t i = 0; i < bodies.size(); ++i) {
-            if (left[i].IsNull()) {
-                continue;
-            }
-            if (cut && !cut->bent && !left[i].IsSame(bodies[i].shape)) {
-                for (auto& face : CutFaces(left[i], *cut, frame, static_cast<int>(i))) {
-                    out.cuts.push_back(std::move(face));
-                }
-            }
-            builder.Add(all, left[i]);
-            shown.push_back(left[i]);
-            owners.push_back(unfolds ? &turned[i] : &bodies[i]);
-            faces.push_back({left[i], bodies[i].color});
-        }
+        DrawBodies(left, levels, builder, all, unfolds, turned, shown, owners);
         if (shown.empty()) {
-            out.error = cut ? "The cutting line does not leave anything to see" : "There is no body to see";
-            return out;
+            out_.error = cut_ ? "The cutting line does not leave anything to see" : "There is no body to see";
+            return out_;
         }
-        const double slack = AddLines(all, frame, out);
-        FindBounds(out);
+        const double slack = AddLines(all, frame_, out_);
+        FindBounds(out_);
 
-        const DrawnLines drawn(out.curves, slack);
-        for (const auto& body : bodies) {
-            const bool isWhole = cut && staysWhole(body);
-            if (isWhole && unfolds) {
-                if (const auto home = homes.find(body.id); home != homes.end()) {
-                    const Body moved{body.id, body.shape.Moved(TopLoc_Location(home->second->motion)), body.edgeIds, body.color, {}};
-                    AddSourceEdges(moved, frame, [](const Vec3&) { return true; }, drawn, out.edges);
-                    AddSides(moved, frame, [](const Vec3&) { return true; }, drawn, out.sides);
-                }
-                continue;
-            }
-            if (unfolds) {
-                AddTurnedEdges(body, frame, *cut->bent, flat, drawn, out);
-                continue;
-            }
-            const auto isLeft = [cut, isWhole](const Vec3& at) { return !cut || isWhole || (cut->bent ? !IsTaken(*cut->bent, at) : Depth(*cut, at) < kSame); };
-            AddSourceEdges(body, frame, isLeft, drawn, out.edges);
-            AddSides(body, frame, isLeft, drawn, out.sides);
-        }
-        for (std::size_t i = 0; i < shown.size(); ++i) {
-            const auto before = static_cast<std::ptrdiff_t>(out.holes.size());
-            AddCenterLines(shown[i], frame, drawn, out);
-            AddHoles(shown[i], frame, out);
-            AddThreads(*owners[i], frame, out, before);
-        }
-        RoundRims(out);
-        AddCenterMarks(out);
-        AddHoleCircles(out);
-        if (!trails.empty()) {
-            AddTrails(trails, shown, frame, out);
-            FindBounds(out);
-        }
-        MarkOutlines(out.curves, cuts.breakOuts, slack);
-        if (unfolds) {
-            AddSeamCenters(bodies, frame, *cut->bent, flat, drawn, out);
-            HideSeams(*cut->bent, frame, seams, slack, out);
-        } else if (cut && cut->bent) {
-            HideBends(*cut->bent, frame, stretches, slack, out);
-        }
-        std::vector<PlacedThread> threads;
-        std::vector<PlacedThread> uncut;
-        for (const auto* owner : owners) {
-            if (staysWhole(*owner)) {
-                uncut.insert(uncut.end(), owner->threads.begin(), owner->threads.end());
-                continue;
-            }
-            threads.insert(threads.end(), owner->threads.begin(), owner->threads.end());
-        }
-        auto openings = OpeningsOf(cut, flat, frame);
-        for (std::size_t i = 0; i < cuts.breakOuts.size() && i < levels.size(); ++i) {
-            if (levels[i]) {
-                openings.push_back({levels[i], false, [outline = OutlineOf(cuts.breakOuts[i])](const Vec2& at) { return IsInside(outline, at); }});
-            }
-        }
-        out.threadLines = ThreadLinesOf(threads, all, frame, openings);
-        for (auto& line : uncut.empty() ? std::vector<ThreadLine>{} : ThreadLinesOf(uncut, all, frame, std::vector<Opening>(1))) {
-            out.threadLines.push_back(std::move(line));
-        }
-        AddOverlays(cuts, frame, out);
+        const DrawnLines drawn(out_.curves, slack);
+        AddDetails(unfolds, homes, drawn, flat, shown, owners, slack, seams, stretches, levels, all);
     } catch (const Standard_Failure& failure) {
-        out = {};
-        out.error = std::string("This view could not be drawn: ") + failure.what();
+        out_ = {};
+        out_.error = std::string("This view could not be drawn: ") + failure.what();
     }
-    return out;
+    return out_;
+}
+
+bool ViewMaking::StaysWhole(const Body& body) {
+    return cuts_.whole.contains(body.id);
+}
+
+bool ViewMaking::IsAnyLeft(const TopoDS_Shape& shape) {
+    return !shape.IsNull() && TopExp_Explorer(shape, TopAbs_FACE).More();
+}
+
+void ViewMaking::CutBodies(bool unfolds, std::vector<TopoDS_Shape>& left, const std::vector<FlatStretch>& flat,
+                           std::vector<Body>& turned, std::map<std::string, const FlatStretch*>& homes, std::vector<Seam>& seams,
+                           StretchOutlines& stretches) {
+    for (const auto& body : bodies_) {
+        // A whole body is there when the section would show any of it.
+        if (cut_ && StaysWhole(body) && !unfolds) {
+            left.push_back(IsAnyLeft(cut_->bent ? CutAlong(body.shape, *cut_->bent).shape : Halved(body.shape, *cut_, frame_))
+                               ? body.shape
+                               : TopoDS_Shape());
+            continue;
+        }
+        if (cut_ && StaysWhole(body)) {
+            Bnd_Box bounds;
+            BRepBndLib::Add(body.shape, bounds);
+            const gp_Pnt middle = bounds.IsVoid() ? gp_Pnt() : gp_Pnt(0.5 * (bounds.CornerMin().XYZ() + bounds.CornerMax().XYZ()));
+            const FlatStretch* home = nullptr;
+            for (const auto& stretch : flat) {
+                const double along = AlongFlat(*cut_->bent, From(middle.Transformed(stretch.motion)));
+                const bool holdsMiddle = along >= stretch.from - kSame && along <= stretch.to + kSame;
+                if ((!home || holdsMiddle) && IsAnyLeft(PieceOf(body.shape, *cut_->bent, stretch))) {
+                    home = &stretch;
+                }
+            }
+            left.push_back(home ? body.shape.Moved(TopLoc_Location(home->motion)) : TopoDS_Shape());
+            turned.push_back({body.id, {}, {}, body.color, {}});
+            if (home) {
+                homes[body.id] = home;
+                turned.back().threads = body.threads;
+                for (auto& thread : turned.back().threads) {
+                    thread.Move(home->motion);
+                }
+            }
+            continue;
+        }
+        if (unfolds) {
+            left.push_back(TurnedFlat(body, *cut_, flat, frame_, static_cast<int>(left.size()), seams, out_.cuts));
+            turned.push_back({body.id, {}, {}, body.color, {}});
+            for (const auto& thread : body.threads) {
+                for (const auto& stretch : flat) {
+                    auto moved = thread;
+                    moved.Move(stretch.motion);
+                    if (Shows(*cut_->bent, {{}, {}, stretch.from, stretch.to, stretch.openStart, stretch.openEnd, true, {}}, moved.Middle())) {
+                        turned.back().threads.push_back(std::move(moved));
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if (cut_ && cut_->bent) {
+            auto result = CutAlong(body.shape, *cut_->bent);
+            left.push_back(std::move(result.shape));
+            stretches.resize(result.faces.size());
+            for (std::size_t i = 0; i < result.faces.size(); ++i) {
+                for (const auto& face : result.faces[i]) {
+                    auto outlined = Outlined(face, frame_, static_cast<int>(left.size()) - 1);
+                    stretches[i].insert(stretches[i].end(), outlined.outline.begin(), outlined.outline.end());
+                    if (IsFacing(face, frame_)) {
+                        out_.cuts.push_back(std::move(outlined));
+                    }
+                }
+            }
+            continue;
+        }
+        left.push_back(cut_ ? Halved(body.shape, *cut_, frame_) : body.shape);
+    }
+}
+
+void ViewMaking::DrawBodies(std::vector<TopoDS_Shape>& left, std::vector<std::optional<double>>& levels,
+                            const BRep_Builder& builder, const TopoDS_Compound& all, bool unfolds, std::vector<Body>& turned,
+                            std::vector<TopoDS_Shape>& shown, std::vector<const Body*>& owners) {
+    if (!cuts_.breakOuts.empty()) {
+        const auto uncut = left;
+        for (std::size_t i = 0; i < bodies_.size(); ++i) {
+            if (StaysWhole(bodies_[i])) {
+                left[i] = {};
+            }
+        }
+        auto opened = BrokenOut(std::move(left), cuts_.breakOuts, frame_);
+        left = std::move(opened.shapes);
+        for (std::size_t i = 0; i < bodies_.size(); ++i) {
+            if (StaysWhole(bodies_[i])) {
+                left[i] = uncut[i];
+            }
+        }
+        out_.breakOutDepths = std::move(opened.depths);
+        levels = std::move(opened.levels);
+        for (std::size_t i = 0; i < bodies_.size(); ++i) {
+            for (const auto& face : opened.cuts[i]) {
+                out_.cuts.push_back(Outlined(face, frame_, static_cast<int>(i)));
+            }
+        }
+    }
+    for (std::size_t i = 0; i < bodies_.size(); ++i) {
+        if (left[i].IsNull()) {
+            continue;
+        }
+        if (cut_ && !cut_->bent && !left[i].IsSame(bodies_[i].shape)) {
+            for (auto& face : CutFaces(left[i], *cut_, frame_, static_cast<int>(i))) {
+                out_.cuts.push_back(std::move(face));
+            }
+        }
+        builder.Add(all, left[i]);
+        shown.push_back(left[i]);
+        owners.push_back(unfolds ? &turned[i] : &bodies_[i]);
+        faces_.push_back({left[i], bodies_[i].color});
+    }
+}
+
+void ViewMaking::AddDetails(bool unfolds, std::map<std::string, const FlatStretch*>& homes, const DrawnLines& drawn,
+                            const std::vector<FlatStretch>& flat, const std::vector<TopoDS_Shape>& shown,
+                            const std::vector<const Body*>& owners, double slack, const std::vector<Seam>& seams,
+                            const StretchOutlines& stretches, std::vector<std::optional<double>>& levels,
+                            const TopoDS_Compound& all) {
+    for (const auto& body : bodies_) {
+        const bool isWhole = cut_ && StaysWhole(body);
+        if (isWhole && unfolds) {
+            if (const auto home = homes.find(body.id); home != homes.end()) {
+                const Body moved{body.id, body.shape.Moved(TopLoc_Location(home->second->motion)), body.edgeIds, body.color, {}};
+                AddSourceEdges(moved, frame_, [](const Vec3&) { return true; }, drawn, out_.edges);
+                AddSides(moved, frame_, [](const Vec3&) { return true; }, drawn, out_.sides);
+            }
+            continue;
+        }
+        if (unfolds) {
+            AddTurnedEdges(body, frame_, *cut_->bent, flat, drawn, out_);
+            continue;
+        }
+        const auto isLeft = [this, cut = cut_, isWhole](const Vec3& at) {
+            return !cut || isWhole || (cut->bent ? !IsTaken(*cut->bent, at) : Depth(*cut, at) < kSame);
+        };
+        AddSourceEdges(body, frame_, isLeft, drawn, out_.edges);
+        AddSides(body, frame_, isLeft, drawn, out_.sides);
+    }
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        const auto before = static_cast<std::ptrdiff_t>(out_.holes.size());
+        AddCenterLines(shown[i], frame_, drawn, out_);
+        AddHoles(shown[i], frame_, out_);
+        AddThreads(*owners[i], frame_, out_, before);
+    }
+    RoundRims(out_);
+    AddCenterMarks(out_);
+    AddHoleCircles(out_);
+    if (!trails_.empty()) {
+        AddTrails(trails_, shown, frame_, out_);
+        FindBounds(out_);
+    }
+    MarkOutlines(out_.curves, cuts_.breakOuts, slack);
+    if (unfolds) {
+        AddSeamCenters(bodies_, frame_, *cut_->bent, flat, drawn, out_);
+        HideSeams(*cut_->bent, frame_, seams, slack, out_);
+    } else if (cut_ && cut_->bent) {
+        HideBends(*cut_->bent, frame_, stretches, slack, out_);
+    }
+    std::vector<PlacedThread> threads;
+    std::vector<PlacedThread> uncut;
+    for (const auto* owner : owners) {
+        if (StaysWhole(*owner)) {
+            uncut.insert(uncut.end(), owner->threads.begin(), owner->threads.end());
+            continue;
+        }
+        threads.insert(threads.end(), owner->threads.begin(), owner->threads.end());
+    }
+    auto openings = OpeningsOf(cut_, flat, frame_);
+    for (std::size_t i = 0; i < cuts_.breakOuts.size() && i < levels.size(); ++i) {
+        if (levels[i]) {
+            openings.push_back({levels[i], false, [this, outline = OutlineOf(cuts_.breakOuts[i])](const Vec2& at) { return IsInside(outline, at); }});
+        }
+    }
+    out_.threadLines = ThreadLinesOf(threads, all, frame_, openings);
+    for (auto& line : uncut.empty() ? std::vector<ThreadLine>{} : ThreadLinesOf(uncut, all, frame_, std::vector<Opening>(1))) {
+        out_.threadLines.push_back(std::move(line));
+    }
+    AddOverlays(cuts_, frame_, out_);
+}
+
+} // namespace
+
+/// `faces` gets the shapes that the view shows.
+ViewGeometry Compute(const std::vector<Body>& bodies, const std::vector<Trail>& trails, const Frame& frame, const Cuts& cuts,
+                     std::vector<ShadedShape>& faces) {
+    return ViewMaking(bodies, trails, frame, cuts, faces).Run();
 }
 
 void NoteCuts(ViewPrint& print, const Cuts& cuts) {

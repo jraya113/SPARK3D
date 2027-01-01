@@ -10,10 +10,12 @@
 #include "vec.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <new>
 #include <numeric>
+#include <optional>
 #include <utility>
 
 namespace spark3d::simulation {
@@ -341,223 +343,297 @@ std::string Percent(double share) { return std::to_string(static_cast<int>(std::
 
 namespace {
 
-kernel::Result<LighterShapes> FindShapes(const RunRequest& request, const ShapeOptions& options) {
+/// Finds lighter shapes of a part
+class ShapeSearch {
+public:
+    ShapeSearch(const RunRequest& request, const ShapeOptions& options) : request_(request), options_(options) {}
+
+    kernel::Result<LighterShapes> Run();
+
+private:
     using Out = kernel::Result<LighterShapes>;
-    const auto cancelled = [&request]() { return request.cancel != nullptr && request.cancel->load(); };
-    Study study = request.study;
-    if (study.kind != StudyKind::Stress) {
+
+    bool Cancelled();
+    /// The weight of the part would change with its shape, and it is small next to most loads.
+    static bool OnWholeBody(const Load& load);
+    std::string PrepareMesh();
+    int Lookup(std::string_view key);
+    std::string FindSeeds();
+    bool Keep(const std::string& key);
+    std::string SolveWhole();
+    kernel::Result<LighterShapes> RemoveCells();
+
+    const RunRequest& request_;
+    const ShapeOptions& options_;
+    Study study_;
+    LighterShapes out_;
+    kernel::Result<double> volume_;
+    double size_ = 0.0;
+    kernel::Result<meshing::VolumeMesh> mesh_;
+    kernel::Result<Deck> deck_;
+    CellBody body_;
+    std::optional<CellSolver> solver_;
+    const std::vector<kernel::Vec3>* nodes_ = nullptr;
+    std::vector<bool> kept_;
+    std::vector<int> seeds_; // Every one of these faces has to stay connected
+    double before_ = 0.0;
+    double strength_ = 0.0;
+    std::optional<Optimizer> optimizer_;
+};
+
+kernel::Result<LighterShapes> ShapeSearch::Run() {
+    study_ = request_.study;
+    if (study_.kind != StudyKind::Stress) {
         return Out::Failure("Only a stress study can lead to a lighter shape");
     }
-    if (!study.others.empty()) {
+    if (!study_.others.empty()) {
         return Out::Failure("Lighter shapes need a study of one body. Choose the body in Edit Study");
     }
-    if (auto missing = MissingInput(study); !missing.empty()) {
+    if (auto missing = MissingInput(study_); !missing.empty()) {
         return Out::Failure(std::move(missing));
     }
-    LighterShapes out;
-    // The weight of the part would change with its shape, and it is small next to most loads.
-    const auto onWholeBody = [](const Load& load) { return Accepts(StudyKind::Stress, load.kind) && !NeedsFaces(load.kind); };
-    if (std::erase_if(study.loads, [&](const Load& load) { return onWholeBody(load) || load.kind == LoadKind::Spin; }) > 0) {
-        out.warnings.push_back("Weight, spinning and warming of the part are left out");
+    if (std::erase_if(study_.loads, [&](const Load& load) { return OnWholeBody(load) || load.kind == LoadKind::Spin; }) > 0) {
+        out_.warnings.push_back("Weight, spinning and warming of the part are left out");
     }
-    if (std::none_of(study.loads.begin(), study.loads.end(), [](const Load& load) { return Accepts(StudyKind::Stress, load.kind); })) {
+    if (std::none_of(study_.loads.begin(), study_.loads.end(), [](const Load& load) { return Accepts(StudyKind::Stress, load.kind); })) {
         return Out::Failure("Add a force, a pressure or a moment on a face. The weight of the part alone is not enough");
     }
-    for (auto& support : study.supports) {
+    for (auto& support : study_.supports) {
         for (const auto& distance : support.displacement) {
             if (support.kind == SupportKind::Displacement && distance.value_or(0.0) != 0.0) {
                 return Out::Failure("\"" + support.name + "\" moves the part. Lighter shapes need supports that stay where they are");
             }
         }
     }
-    study.printing.on = false;
-    study.largeMovement = false;
-    study.yields = false;
+    study_.printing.on = false;
+    study_.largeMovement = false;
+    study_.yields = false;
 
-    const auto volume = kernel::KernelAdapter::ComputeVolume(request.shape);
-    if (!volume || !(std::abs(volume.value) > 0.0)) {
-        return Out::Failure("The body has no volume");
+    if (const std::string problem = PrepareMesh(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    if (const std::string problem = FindSeeds(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    if (const std::string problem = SolveWhole(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    const double reach = std::max(kReach * size_, 0.5 * options_.thinnest);
+    if (options_.thinnest > 0.0 && options_.thinnest < 1.9 * kReach * size_) {
+        out_.warnings.push_back("Ribs come out about " + NumberText(2.0 * kReach * size_) + " mm thick or more. A finer detail allows thinner ones");
+    }
+    optimizer_.emplace(options_, body_, (*solver_), kept_, reach, request_.cancel);
+    return RemoveCells();
+}
+
+bool ShapeSearch::Cancelled() {
+    return request_.cancel != nullptr && request_.cancel->load();
+}
+
+bool ShapeSearch::OnWholeBody(const Load& load) {
+    return Accepts(StudyKind::Stress, load.kind) && !NeedsFaces(load.kind);
+}
+
+std::string ShapeSearch::PrepareMesh() {
+    volume_ = kernel::KernelAdapter::ComputeVolume(request_.shape);
+    if (!volume_ || !(std::abs(volume_.value) > 0.0)) {
+        return "The body has no volume";
     }
     double area = 0.0;
-    for (const auto& face : kernel::KernelAdapter::EnumerateFaces(request.shape)) {
+    for (const auto& face : kernel::KernelAdapter::EnumerateFaces(request_.shape)) {
         area += face.area;
     }
     // A plate needs two cells through its thickness.
-    const double thickness = 2.0 * std::abs(volume.value) / area;
-    double size = std::cbrt(std::abs(volume.value) / std::clamp(options.cells, 1000, 400000));
-    if (size > 0.5 * thickness) {
-        size = 0.5 * thickness;
-        if (std::abs(volume.value) / (size * size * size) > std::max(200000.0, 2.0 * options.cells)) {
-            return Out::Failure("The body is too thin for its size. Lighter shapes need a solid block to cut from");
+    const double thickness = 2.0 * std::abs(volume_.value) / area;
+    size_ = std::cbrt(std::abs(volume_.value) / std::clamp(options_.cells, 1000, 400000));
+    if (size_ > 0.5 * thickness) {
+        size_ = 0.5 * thickness;
+        if (std::abs(volume_.value) / (size_ * size_ * size_) > std::max(200000.0, 2.0 * options_.cells)) {
+            return "The body is too thin for its size. Lighter shapes need a solid block to cut from";
         }
     }
-    const auto box = kernel::KernelAdapter::ComputeBoundingBox(request.shape);
+    const auto box = kernel::KernelAdapter::ComputeBoundingBox(request_.shape);
     if (!box) {
-        return Out::Failure(box.error);
+        return box.error;
     }
-    const Vec3 span = Times(Minus(box.value.max, box.value.min), 1.0 / size);
+    const Vec3 span = Times(Minus(box.value.max, box.value.min), 1.0 / size_);
     if (!((span.x + 3.0) * (span.y + 3.0) * (span.z + 3.0) < kMostPlaces)) {
-        return Out::Failure("The body is too thin for the space that it takes up. Lighter shapes need a solid block to cut from");
+        return "The body is too thin for the space that it takes up. Lighter shapes need a solid block to cut from";
     }
-    out.cell = size;
+    out_.cell = size_;
     meshing::VolumeMeshOptions meshOptions;
-    const double usual = study.elementSize > 0.0 ? study.elementSize : AutomaticElementSize(request.shape);
-    meshOptions.size = std::min(usual, 2.0 * size);
-    const auto mesh = meshing::GmshMesher::MeshSolid(request.shape, meshOptions);
-    if (!mesh) {
-        return Out::Failure(mesh.error);
+    const double usual = study_.elementSize > 0.0 ? study_.elementSize : AutomaticElementSize(request_.shape);
+    meshOptions.size = std::min(usual, 2.0 * size_);
+    mesh_ = meshing::GmshMesher::MeshSolid(request_.shape, meshOptions);
+    if (!mesh_) {
+        return mesh_.error;
     }
-    if (cancelled()) {
-        return Out::Failure({});
+    if (Cancelled()) {
+        return {};
     }
-    const auto lookup = [&request](std::string_view key) {
-        const auto it = request.faceIndices.find(std::string(key));
-        return it == request.faceIndices.end() ? -1 : it->second;
-    };
-    const auto deck = BuildDeck(study, mesh.value, lookup);
-    if (!deck) {
-        return Out::Failure(deck.error);
+    deck_ = BuildDeck(study_, mesh_.value, [this](std::string_view key) { return Lookup(key); });
+    if (!deck_) {
+        return deck_.error;
     }
+    return {};
+}
 
-    const CellBody body = DivideIntoCells(mesh.value, size);
-    if (body.cells.empty()) {
-        return Out::Failure("The body could not be divided into small cubes");
+int ShapeSearch::Lookup(std::string_view key) {
+    const auto it = request_.faceIndices.find(std::string(key));
+    return it == request_.faceIndices.end() ? -1 : it->second;
+}
+
+std::string ShapeSearch::FindSeeds() {
+    body_ = DivideIntoCells(mesh_.value, size_);
+    if (body_.cells.empty()) {
+        return "The body could not be divided into small cubes";
     }
-    CellSolver solver(body.count, size, body.cells, study.material.youngMPa, study.material.poisson);
-    const auto& nodes = mesh.value.nodes;
-    for (std::size_t n = 0; n < nodes.size(); ++n) {
-        if (const Vec3& force = deck.value.nodeLoads[n]; Length(force) > 0.0) {
-            solver.AddLoad(Minus(nodes[n], body.corner), force);
+    solver_.emplace(body_.count, size_, body_.cells, study_.material.youngMPa, study_.material.poisson);
+    nodes_ = &mesh_.value.nodes;
+    for (std::size_t n = 0; n < nodes_->size(); ++n) {
+        if (const Vec3& force = deck_.value.nodeLoads[n]; Length(force) > 0.0) {
+            solver_->AddLoad(Minus((*nodes_)[n], body_.corner), force);
         }
     }
-    for (const auto& held : deck.value.held) {
+    for (const auto& held : deck_.value.held) {
         for (const auto& direction : held.directions) {
-            solver.Hold(Minus(nodes[static_cast<std::size_t>(held.node)], body.corner), direction);
+            solver_->Hold(Minus((*nodes_)[static_cast<std::size_t>(held.node)], body_.corner), direction);
         }
     }
 
     // Faces that something touches stay, with a little material behind them.
-    std::vector<bool> kept(body.cells.size(), false);
-    std::vector<int> seeds; // Every one of these faces has to stay connected
-    const auto keep = [&](const std::string& key) {
-        const int face = lookup(key);
-        if (face < 0 || face >= static_cast<int>(mesh.value.faces.size())) {
-            return false;
+    kept_ = std::vector<bool>(body_.cells.size(), false);
+    bool found = true;
+    for (const auto& support : study_.supports) {
+        for (const auto& key : Accepts(StudyKind::Stress, support.kind) ? support.faceIds : std::vector<std::string>{}) {
+            found = Keep(key) && found;
         }
-        bool isFirst = true;
-        for (const auto& t : mesh.value.faces[static_cast<std::size_t>(face)].triangles) {
-            const Vec3& a = nodes[static_cast<std::size_t>(t[0])];
-            const double edge = std::max({Length(Minus(nodes[static_cast<std::size_t>(t[1])], a)), Length(Minus(nodes[static_cast<std::size_t>(t[2])], a)),
-                                          Length(Minus(nodes[static_cast<std::size_t>(t[2])], nodes[static_cast<std::size_t>(t[1])]))});
-            const int parts = std::clamp(static_cast<int>(std::ceil(2.0 * edge / size)), 1, 200);
-            for (int i = 0; i <= parts; ++i) {
-                for (int j = 0; i + j <= parts; ++j) {
-                    const double u = static_cast<double>(i) / parts;
-                    const double v = static_cast<double>(j) / parts;
-                    const auto p = PointIn(mesh.value, t, {1.0 - u - v, u, v}, 1.0);
-                    for (const double deep : {0.3, 1.2}) {
-                        if (const int cell = solver.CellAt(Minus(Minus(p.at, Times(p.normal, deep * size)), body.corner)); cell >= 0) {
-                            kept[static_cast<std::size_t>(cell)] = true;
-                            if (isFirst) {
-                                seeds.push_back(cell);
-                                isFirst = false;
-                            }
+    }
+    for (const auto& load : study_.loads) {
+        for (const auto& key : Accepts(StudyKind::Stress, load.kind) ? load.faceIds : std::vector<std::string>{}) {
+            found = Keep(key) && found;
+        }
+    }
+    for (const auto& key : options_.keptFaces) {
+        found = Keep(key) && found;
+    }
+    if (!found || seeds_.empty()) {
+        return "A face of the study no longer exists";
+    }
+    return {};
+}
+
+bool ShapeSearch::Keep(const std::string& key) {
+    const int face = Lookup(key);
+    if (face < 0 || face >= static_cast<int>(mesh_.value.faces.size())) {
+        return false;
+    }
+    bool isFirst = true;
+    for (const auto& t : mesh_.value.faces[static_cast<std::size_t>(face)].triangles) {
+        const Vec3& a = (*nodes_)[static_cast<std::size_t>(t[0])];
+        const double edge =
+            std::max({Length(Minus((*nodes_)[static_cast<std::size_t>(t[1])], a)),
+                      Length(Minus((*nodes_)[static_cast<std::size_t>(t[2])], a)),
+                      Length(Minus((*nodes_)[static_cast<std::size_t>(t[2])], (*nodes_)[static_cast<std::size_t>(t[1])]))});
+        const int parts = std::clamp(static_cast<int>(std::ceil(2.0 * edge / size_)), 1, 200);
+        for (int i = 0; i <= parts; ++i) {
+            for (int j = 0; i + j <= parts; ++j) {
+                const double u = static_cast<double>(i) / parts;
+                const double v = static_cast<double>(j) / parts;
+                const auto p = PointIn(mesh_.value, t, {1.0 - u - v, u, v}, 1.0);
+                for (const double deep : {0.3, 1.2}) {
+                    if (const int cell = solver_->CellAt(Minus(Minus(p.at, Times(p.normal, deep * size_)), body_.corner)); cell >= 0) {
+                        kept_[static_cast<std::size_t>(cell)] = true;
+                        if (isFirst) {
+                            seeds_.push_back(cell);
+                            isFirst = false;
                         }
                     }
                 }
             }
         }
-        return true;
-    };
-    bool found = true;
-    for (const auto& support : study.supports) {
-        for (const auto& key : Accepts(StudyKind::Stress, support.kind) ? support.faceIds : std::vector<std::string>{}) {
-            found = keep(key) && found;
-        }
     }
-    for (const auto& load : study.loads) {
-        for (const auto& key : Accepts(StudyKind::Stress, load.kind) ? load.faceIds : std::vector<std::string>{}) {
-            found = keep(key) && found;
-        }
-    }
-    for (const auto& key : options.keptFaces) {
-        found = keep(key) && found;
-    }
-    if (!found || seeds.empty()) {
-        return Out::Failure("A face of the study no longer exists");
-    }
+    return true;
+}
 
-    if (!solver.Solve(body.filled, 1.0e-4, request.cancel)) {
-        return Out::Failure(cancelled() ? "" : "The part could not be calculated. Check its supports");
+std::string ShapeSearch::SolveWhole() {
+    if (!solver_->Solve(body_.filled, 1.0e-4, request_.cancel)) {
+        return Cancelled() ? "" : "The part could not be calculated. Check its supports";
     }
-    const double before = solver.Work();
-    if (!(before > 0.0)) {
-        return Out::Failure("The loads do not bend the part, so there is nothing to compare shapes by");
+    before_ = solver_->Work();
+    if (!(before_ > 0.0)) {
+        return "The loads do not bend the part, so there is nothing to compare shapes by";
     }
-    const double strength = study.material.yieldMPa;
-    out.massBefore = std::abs(volume.value) * study.material.densityKgM3 * 1.0e-9;
-    out.safetyBefore = SafetyOf(solver.CellStress(), body.filled, strength);
+    strength_ = study_.material.yieldMPa;
+    out_.massBefore = std::abs(volume_.value) * study_.material.densityKgM3 * 1.0e-9;
+    out_.safetyBefore = SafetyOf(solver_->CellStress(), body_.filled, strength_);
+    return {};
+}
 
-    const double reach = std::max(kReach * size, 0.5 * options.thinnest);
-    if (options.thinnest > 0.0 && options.thinnest < 1.9 * kReach * size) {
-        out.warnings.push_back("Ribs come out about " + NumberText(2.0 * kReach * size) + " mm thick or more. A finer detail allows thinner ones");
-    }
-    Optimizer optimizer(options, body, solver, kept, reach, request.cancel);
+kernel::Result<LighterShapes> ShapeSearch::RemoveCells() {
     // From the heaviest to the lightest, because each one starts from the one before.
-    std::vector<std::size_t> order(options.shares.size());
+    std::vector<std::size_t> order(options_.shares.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
-    std::sort(order.begin(), order.end(), [&options](std::size_t a, std::size_t b) { return options.shares[a] > options.shares[b]; });
+    std::sort(order.begin(), order.end(), [this](std::size_t a, std::size_t b) { return options_.shares[a] > options_.shares[b]; });
     std::vector<LighterShape> shapes(order.size());
     std::string reason;
     for (std::size_t i = 0; i < order.size(); ++i) {
-        const double share = std::clamp(options.shares[order[i]], 0.05, 0.95);
-        if (optimizer.KeptShare() > 0.8 * share) {
-            reason = "The faces with supports and loads take " + Percent(optimizer.KeptShare()) + " of the material, so " + Percent(share) + " is not possible";
+        const double share = std::clamp(options_.shares[order[i]], 0.05, 0.95);
+        if (optimizer_->KeptShare() > 0.8 * share) {
+            reason = "The faces with supports and loads take " + Percent(optimizer_->KeptShare()) + " of the material, so " +
+                     Percent(share) + " is not possible";
             break;
         }
-        if (!optimizer.Run(share, i)) {
-            return Out::Failure(cancelled() ? "" : "The calculation of the shape found no answer");
+        if (!optimizer_->Run(share, i)) {
+            return Out::Failure(Cancelled() ? "" : "The calculation of the shape found no answer");
         }
-        auto stays = optimizer.Cut();
-        if (!DropLoose(body, stays, seeds)) {
+        auto stays = optimizer_->Cut();
+        if (!DropLoose(body_, stays, seeds_)) {
             reason = "With " + Percent(share) + " of the material, the ribs do not connect all faces. Use more material or a finer detail";
             break;
         }
-        auto values = optimizer.Mixed();
+        auto values = optimizer_->Mixed();
         std::vector<double> stiffness(stays.size());
         for (std::size_t c = 0; c < stays.size(); ++c) {
             values[c] = stays[c] == 0.0 && values[c] >= kCounts ? 0.0 : values[c];
-            stiffness[c] = stays[c] * body.filled[c];
+            stiffness[c] = stays[c] * body_.filled[c];
         }
-        if (!solver.Solve(stiffness, 1.0e-4, request.cancel)) {
-            return Out::Failure(cancelled() ? "" : "The calculation of the shape found no answer");
+        if (!solver_->Solve(stiffness, 1.0e-4, request_.cancel)) {
+            return Out::Failure(Cancelled() ? "" : "The calculation of the shape found no answer");
         }
         LighterShape& shape = shapes[order[i]];
         shape.share = share;
-        shape.stiffness = before / solver.Work();
-        shape.safety = SafetyOf(solver.CellStress(), stiffness, strength);
+        shape.stiffness = before_ / solver_->Work();
+        shape.safety = SafetyOf(solver_->CellStress(), stiffness, strength_);
         double cut = 0.0;
-        shape.surface = LargestPiece(SurfaceAbove(body, values, kCounts, 2.0 * size), cut, shape.hollow);
-        shape.massKg = cut * study.material.densityKgM3 * 1.0e-9;
+        shape.surface = LargestPiece(SurfaceAbove(body_, values, kCounts, 2.0 * size_), cut, shape.hollow);
+        shape.massKg = cut * study_.material.densityKgM3 * 1.0e-9;
         if (shape.surface.corners.size() > kMostTriangles) {
             shape.surface = kernel::SimplifyMesh(shape.surface, kMostTriangles);
         }
-        if (options.onProgress) {
-            options.onProgress(i, 1.0);
+        if (options_.onProgress) {
+            options_.onProgress(i, 1.0);
         }
     }
     for (auto& shape : shapes) {
         if (!shape.surface.corners.empty()) {
-            out.shapes.push_back(std::move(shape));
+            out_.shapes.push_back(std::move(shape));
         }
     }
-    if (out.shapes.empty()) {
+    if (out_.shapes.empty()) {
         return Out::Failure(reason.empty() ? "No share of the material was chosen" : reason);
     }
     if (!reason.empty()) {
-        out.warnings.push_back(reason);
+        out_.warnings.push_back(reason);
     }
-    return Out::Success(std::move(out));
+    return Out::Success(std::move(out_));
+}
+
+kernel::Result<LighterShapes> FindShapes(const RunRequest& request, const ShapeOptions& options) {
+    return ShapeSearch(request, options).Run();
 }
 
 } // namespace

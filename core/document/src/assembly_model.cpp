@@ -12,6 +12,7 @@
 #include <cmath>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -63,144 +64,68 @@ std::optional<kernel::Result<kernel::Plane3>> OriginAt(
 
 } // namespace
 
-AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
-                             const std::function<BodyView(std::string_view)>& findBody) {
-    std::vector<assembly::RigidPart> rigid;
-    for (const auto& f : features) {
+/// Makes the constraints of an assembly from its features
+class ConstraintReading {
+public:
+    ConstraintReading(AssemblyModel& model, const std::vector<FeatureNode>& features,
+                      const std::function<BodyView(std::string_view)>& findBody)
+        : model_(model), features_(features), findBody_(findBody) {}
+
+    void Run();
+
+private:
+    std::size_t PartOf(const std::string& bodyId);
+    bool ReadSet(assembly::ConstraintKind known, const FeatureNode& f);
+    void Side(const std::string& bodyId, const std::string& itemId, int& part, assembly::Datum& datum, bool isFirst,
+              AssemblyModel::Constraint& out, bool guides, assembly::ConstraintKind known, assembly::PartConstraint& c);
+    void AddConstraint(AssemblyModel::Constraint& out, assembly::ConstraintKind known, const FeatureNode& f,
+                       assembly::PartConstraint& c, bool asBuilt, bool guides);
+    void AddLinks();
+
+    AssemblyModel& model_;
+    const std::vector<FeatureNode>& features_;
+    const std::function<BodyView(std::string_view)>& findBody_;
+    std::vector<assembly::RigidPart> rigid_;
+    std::vector<assembly::PartConstraint> used_;
+    std::vector<const FeatureNode*> links_;
+};
+
+void ConstraintReading::Run() {
+    for (const auto& f : features_) {
         if (IsComponent(f)) {
-            parts_.push_back({f.id, f.outputBodyId, f.plane, f.component, f.component ? f.component->shape : kernel::Shape{}});
-            rigid.push_back({f.plane, Get(f, param::kGrounded) != 0.0,
-                             f.component ? f.component->bounds : kernel::BoundingBox{}});
+            model_.parts_.push_back({f.id, f.outputBodyId, f.plane, f.component, f.component ? f.component->shape : kernel::Shape{}});
+            rigid_.push_back({f.plane, Get(f, param::kGrounded) != 0.0,
+                              f.component ? f.component->bounds : kernel::BoundingBox{}});
         }
     }
-    const auto partOf = [&](const std::string& bodyId) {
-        const auto found =
-            std::find_if(parts_.begin(), parts_.end(), [&](const Part& p) { return p.bodyId == bodyId; });
-        if (found == parts_.end()) {
-            const BodyView body = findBody(bodyId);
-            parts_.push_back({{}, bodyId, {}, nullptr, body.shape ? *body.shape : kernel::Shape{}});
-            rigid.push_back({{}, true, {}});
-            return parts_.size() - 1;
-        }
-        return static_cast<std::size_t>(found - parts_.begin());
-    };
-    std::vector<assembly::PartConstraint> used;
-    std::vector<const FeatureNode*> links;
-    for (const auto& f : features) {
+    for (const auto& f : features_) {
         if (f.type != FeatureType::Constraint || !IsUsable(f)) {
             continue;
         }
-        names_[f.id] = f.name;
+        model_.names_[f.id] = f.name;
         const int kind = static_cast<int>(Get(f, param::kKind));
         const auto known = static_cast<ConstraintKind>(kind);
         if (assembly::IsLink(known)) {
-            links.push_back(&f); // They need the numbers of the joints.
+            links_.push_back(&f); // They need the numbers of the joints.
             continue;
         }
         if (kind < 0 || kind > static_cast<int>(ConstraintKind::Symmetry)) {
-            constraints_.push_back({f.id, false, "This version of SPARK3D does not know this type of constraint", std::nullopt});
+            model_.constraints_.push_back({f.id, false, "This version of SPARK3D does not know this type of constraint", std::nullopt});
             continue;
         }
-        if (assembly::IsSet(known)) {
-            std::vector<std::size_t> members;
-            std::string error;
-            for (const auto& bodyId : f.toolBodyIds) {
-                if (ComponentOfBody(features, bodyId).pattern) {
-                    error = "One of the parts is a copy in a pattern. Use the original part instead";
-                    break;
-                }
-                members.push_back(partOf(bodyId));
-                if (!parts_[members.back()].source && !findBody(bodyId).shape) {
-                    error = "Body not found: '" + bodyId + "'";
-                    break;
-                }
-            }
-            if (error.empty() && members.size() < 2) {
-                error = "Select at least 2 parts";
-            }
-            if (!error.empty() || known == ConstraintKind::ContactSet) {
-                constraints_.push_back({f.id, false, error, std::nullopt});
-                if (error.empty()) {
-                    contactSets_.push_back(members);
-                }
-                continue;
-            }
-            // Every other part is held to the first one, where it was when the group was made.
-            const auto& base = parts_[members.front()];
-            std::vector<kernel::Plane3> frames = f.frames;
-            if (frames.size() + 1 != members.size()) {
-                frames.clear();
-                for (std::size_t i = 1; i < members.size(); ++i) {
-                    frames.push_back(InPlace(base.start, parts_[members[i]].start));
-                }
-                newFrames_[f.id] = frames;
-            }
-            for (std::size_t i = 1; i < members.size(); ++i) {
-                assembly::PartConstraint held;
-                held.kind = ConstraintKind::Rigid;
-                held.a = static_cast<int>(members.front());
-                held.b = static_cast<int>(members[i]);
-                held.first = DatumAt(frames[i - 1]);
-                held.second = DatumAt({{}, {0.0, 0.0, -1.0}, {1.0, 0.0, 0.0}});
-                constraints_.push_back({f.id, false, {}, used.size()});
-                used.push_back(held);
-            }
+        if (!ReadSet(known, f)) {
             continue;
         }
         const bool asBuilt = Get(f, param::kAsBuilt) != 0.0 && assembly::IsJoint(known);
         const bool guides = known == ConstraintKind::Cam || known == ConstraintKind::Slot;
-        Constraint out{f.id, false, {}, std::nullopt};
+        AssemblyModel::Constraint out{f.id, false, {}, std::nullopt};
         assembly::PartConstraint c;
-        const auto side = [&](const std::string& bodyId, const std::string& itemId, int& part, assembly::Datum& datum, bool isFirst) {
-            if (ComponentOfBody(features, bodyId).pattern) {
-                out.error = "This part is a copy in a pattern. Use the original part instead";
-                return;
-            }
-            const std::size_t index = partOf(bodyId);
-            part = static_cast<int>(index);
-            const auto& source = parts_[index].source;
-            const BodyView body = source ? BodyView{} : findBody(bodyId);
-            if (!source && !body.shape && !bodyId.empty()) {
-                out.error = "Body not found: '" + bodyId + "'";
-                return;
-            }
-            const auto find = [&](const std::string& id) { return source ? FindItem(*source, bodyId, id) : FindItem(body, id); };
-            if (const auto origin = OriginAt(features, parts_[index].source.get(), bodyId, itemId, find)) {
-                if (isFirst && guides) {
-                    out.error = "A cam or a slot needs a face or an edge";
-                } else if (*origin) {
-                    datum = DatumAt(origin->value);
-                } else {
-                    out.error = origin->error;
-                }
-                return;
-            }
-            if (isFirst && guides) {
-                const auto item = find(WithoutPoint(itemId));
-                if (!item) {
-                    out.error = item.error;
-                    return;
-                }
-                const auto& [shape, isEdge, number] = item.value;
-                const auto outline = known == ConstraintKind::Slot ? assembly::SlotAt(*shape, isEdge, number)
-                                                                   : assembly::OutlineAt(*shape, isEdge, number);
-                c.outline = outline.value;
-                out.error = outline.error;
-                return;
-            }
-            const auto found = HeldItem(features, findBody, source.get(), bodyId, itemId, assembly::IsJoint(known) && known != ConstraintKind::Ball);
-            if (found) {
-                datum = found.value;
-            } else {
-                out.error = found.error;
-            }
-        };
-        side(f.toolBodyId, f.toolFaceId, c.a, c.first, true);
+        Side(f.toolBodyId, f.toolFaceId, c.a, c.first, true, out, guides, known, c);
         if (out.error.empty() && asBuilt) {
-            if (ComponentOfBody(features, f.targetBodyId).pattern) {
+            if (ComponentOfBody(features_, f.targetBodyId).pattern) {
                 out.error = "This part is a copy in a pattern. Use the original part instead";
             }
-            c.b = static_cast<int>(partOf(f.targetBodyId));
+            c.b = static_cast<int>(PartOf(f.targetBodyId));
             const bool ball = c.first.form == assembly::Datum::Form::Point;
             if (!ball) {
                 c.first.form = assembly::Datum::Form::Circle;
@@ -210,65 +135,184 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
             } else {
                 // The second part is right where it is now. The two sides of a joint look at each other.
                 const auto& d = c.first;
-                const auto here = FromPlace(parts_[static_cast<std::size_t>(c.a)].start,
+                const auto here = FromPlace(model_.parts_[static_cast<std::size_t>(c.a)].start,
                                             {d.point, {-d.direction.x, -d.direction.y, -d.direction.z}, d.xDir});
-                const auto there = InPlace(parts_[static_cast<std::size_t>(c.b)].start, here);
+                const auto there = InPlace(model_.parts_[static_cast<std::size_t>(c.b)].start, here);
                 c.second = DatumAt(there);
-                newFrames_[f.id] = {there};
+                model_.newFrames_[f.id] = {there};
             }
             if (ball) {
                 c.second.form = assembly::Datum::Form::Point;
             }
         } else if (out.error.empty()) {
-            side(f.targetBodyId, f.targetFaceId, c.b, c.second, false);
+            Side(f.targetBodyId, f.targetFaceId, c.b, c.second, false, out, guides, known, c);
         }
-        if (out.error.empty() && known == ConstraintKind::Symmetry) {
-            const std::string middle = f.targetFaceIds.empty() ? std::string() : f.targetFaceIds.front();
-            if (middle.empty()) {
-                out.error = "Select the plane in the middle";
-            } else {
-                side(BodyOfItem(middle), middle, c.c, c.third, false);
-            }
-        }
-        if (out.error.empty() && c.a == c.b) {
-            out.error = "Select two different parts";
-        }
-        if (out.error.empty()) {
-            c.kind = known;
-            c.offset = Get(f, param::kOffset);
-            c.angleDeg = Get(f, param::kAngleDeg);
-            c.flipped = Get(f, param::kFlipped) != 0.0;
-            c.driven = Get(f, param::kDriven) != 0.0;
-            if (asBuilt) { // What the joint does not leave free is already where it belongs.
-                c.offset = assembly::CanSlide(known) ? c.offset : 0.0;
-                c.angleDeg = assembly::CanTurn(known) ? c.angleDeg : 0.0;
-                c.flipped = false;
-            }
-            c.slideLimits = RangeOf(f, param::kSlideLimited, param::kSlideMin, param::kSlideMax);
-            c.turnLimits = RangeOf(f, param::kTurnLimited, param::kTurnMin, param::kTurnMax);
-            out.isJoint = assembly::IsJoint(c.kind);
-            for (const auto& [part, datum] : {std::pair{c.b, c.second}, std::pair{c.a, c.first}}) {
-                if (!rigid[static_cast<std::size_t>(part)].fixed && datum.form != assembly::Datum::Form::Point) {
-                    out.second = static_cast<std::size_t>(part);
-                    out.axis = datum.direction;
-                    out.isExact = datum.form != assembly::Datum::Form::Plane;
-                    break;
-                }
-            }
-            out.index = used.size();
-            used.push_back(c);
-        }
-        constraints_.push_back(std::move(out));
+        AddConstraint(out, known, f, c, asBuilt, guides);
+        model_.constraints_.push_back(std::move(out));
     }
-    for (const FeatureNode* f : links) {
-        Constraint out{f->id, false, {}, used.size()};
+    AddLinks();
+    model_.solver_ = std::make_unique<assembly::ConstraintSolver>(std::move(rigid_), std::move(used_));
+}
+
+std::size_t ConstraintReading::PartOf(const std::string& bodyId) {
+    const auto found =
+        std::find_if(model_.parts_.begin(), model_.parts_.end(), [&](const AssemblyModel::Part& p) { return p.bodyId == bodyId; });
+    if (found == model_.parts_.end()) {
+        const BodyView body = findBody_(bodyId);
+        model_.parts_.push_back({{}, bodyId, {}, nullptr, body.shape ? *body.shape : kernel::Shape{}});
+        rigid_.push_back({{}, true, {}});
+        return model_.parts_.size() - 1;
+    }
+    return static_cast<std::size_t>(found - model_.parts_.begin());
+}
+
+bool ConstraintReading::ReadSet(assembly::ConstraintKind known, const FeatureNode& f) {
+    if (assembly::IsSet(known)) {
+        std::vector<std::size_t> members;
+        std::string error;
+        for (const auto& bodyId : f.toolBodyIds) {
+            if (ComponentOfBody(features_, bodyId).pattern) {
+                error = "One of the parts is a copy in a pattern. Use the original part instead";
+                break;
+            }
+            members.push_back(PartOf(bodyId));
+            if (!model_.parts_[members.back()].source && !findBody_(bodyId).shape) {
+                error = "Body not found: '" + bodyId + "'";
+                break;
+            }
+        }
+        if (error.empty() && members.size() < 2) {
+            error = "Select at least 2 parts";
+        }
+        if (!error.empty() || known == ConstraintKind::ContactSet) {
+            model_.constraints_.push_back({f.id, false, error, std::nullopt});
+            if (error.empty()) {
+                model_.contactSets_.push_back(members);
+            }
+            return false;
+        }
+        // Every other part is held to the first one, where it was when the group was made.
+        const auto& base = model_.parts_[members.front()];
+        std::vector<kernel::Plane3> frames = f.frames;
+        if (frames.size() + 1 != members.size()) {
+            frames.clear();
+            for (std::size_t i = 1; i < members.size(); ++i) {
+                frames.push_back(InPlace(base.start, model_.parts_[members[i]].start));
+            }
+            model_.newFrames_[f.id] = frames;
+        }
+        for (std::size_t i = 1; i < members.size(); ++i) {
+            assembly::PartConstraint held;
+            held.kind = ConstraintKind::Rigid;
+            held.a = static_cast<int>(members.front());
+            held.b = static_cast<int>(members[i]);
+            held.first = DatumAt(frames[i - 1]);
+            held.second = DatumAt({{}, {0.0, 0.0, -1.0}, {1.0, 0.0, 0.0}});
+            model_.constraints_.push_back({f.id, false, {}, used_.size()});
+            used_.push_back(held);
+        }
+        return false;
+    }
+    return true;
+}
+
+void ConstraintReading::Side(const std::string& bodyId, const std::string& itemId, int& part, assembly::Datum& datum,
+                             bool isFirst, AssemblyModel::Constraint& out, bool guides, assembly::ConstraintKind known,
+                             assembly::PartConstraint& c) {
+    if (ComponentOfBody(features_, bodyId).pattern) {
+        out.error = "This part is a copy in a pattern. Use the original part instead";
+        return;
+    }
+    const std::size_t index = PartOf(bodyId);
+    part = static_cast<int>(index);
+    const auto& source = model_.parts_[index].source;
+    const BodyView body = source ? BodyView{} : findBody_(bodyId);
+    if (!source && !body.shape && !bodyId.empty()) {
+        out.error = "Body not found: '" + bodyId + "'";
+        return;
+    }
+    const auto find = [&](const std::string& id) { return source ? FindItem(*source, bodyId, id) : FindItem(body, id); };
+    if (const auto origin = OriginAt(features_, model_.parts_[index].source.get(), bodyId, itemId, find)) {
+        if (isFirst && guides) {
+            out.error = "A cam or a slot needs a face or an edge";
+        } else if (*origin) {
+            datum = DatumAt(origin->value);
+        } else {
+            out.error = origin->error;
+        }
+        return;
+    }
+    if (isFirst && guides) {
+        const auto item = find(WithoutPoint(itemId));
+        if (!item) {
+            out.error = item.error;
+            return;
+        }
+        const auto& [shape, isEdge, number] = item.value;
+        const auto outline = known == ConstraintKind::Slot ? assembly::SlotAt(*shape, isEdge, number)
+                                                           : assembly::OutlineAt(*shape, isEdge, number);
+        c.outline = outline.value;
+        out.error = outline.error;
+        return;
+    }
+    const auto found = HeldItem(features_, findBody_, source.get(), bodyId, itemId, assembly::IsJoint(known) && known != ConstraintKind::Ball);
+    if (found) {
+        datum = found.value;
+    } else {
+        out.error = found.error;
+    }
+}
+
+void ConstraintReading::AddConstraint(AssemblyModel::Constraint& out, assembly::ConstraintKind known, const FeatureNode& f,
+                                      assembly::PartConstraint& c, bool asBuilt, bool guides) {
+    if (out.error.empty() && known == ConstraintKind::Symmetry) {
+        const std::string middle = f.targetFaceIds.empty() ? std::string() : f.targetFaceIds.front();
+        if (middle.empty()) {
+            out.error = "Select the plane in the middle";
+        } else {
+            Side(BodyOfItem(middle), middle, c.c, c.third, false, out, guides, known, c);
+        }
+    }
+    if (out.error.empty() && c.a == c.b) {
+        out.error = "Select two different parts";
+    }
+    if (out.error.empty()) {
+        c.kind = known;
+        c.offset = Get(f, param::kOffset);
+        c.angleDeg = Get(f, param::kAngleDeg);
+        c.flipped = Get(f, param::kFlipped) != 0.0;
+        c.driven = Get(f, param::kDriven) != 0.0;
+        if (asBuilt) { // What the joint does not leave free is already where it belongs.
+            c.offset = assembly::CanSlide(known) ? c.offset : 0.0;
+            c.angleDeg = assembly::CanTurn(known) ? c.angleDeg : 0.0;
+            c.flipped = false;
+        }
+        c.slideLimits = RangeOf(f, param::kSlideLimited, param::kSlideMin, param::kSlideMax);
+        c.turnLimits = RangeOf(f, param::kTurnLimited, param::kTurnMin, param::kTurnMax);
+        out.isJoint = assembly::IsJoint(c.kind);
+        for (const auto& [part, datum] : {std::pair{c.b, c.second}, std::pair{c.a, c.first}}) {
+            if (!rigid_[static_cast<std::size_t>(part)].fixed && datum.form != assembly::Datum::Form::Point) {
+                out.second = static_cast<std::size_t>(part);
+                out.axis = datum.direction;
+                out.isExact = datum.form != assembly::Datum::Form::Plane;
+                break;
+            }
+        }
+        out.index = used_.size();
+        used_.push_back(c);
+    }
+}
+
+void ConstraintReading::AddLinks() {
+    for (const FeatureNode* f : links_) {
+        AssemblyModel::Constraint out{f->id, false, {}, used_.size()};
         assembly::PartConstraint c;
         c.kind = static_cast<ConstraintKind>(static_cast<int>(Get(*f, param::kKind)));
         const auto jointAt = [&](std::size_t which) {
-            const auto found = std::find_if(constraints_.begin(), constraints_.end(), [&](const Constraint& other) {
+            const auto found = std::find_if(model_.constraints_.begin(), model_.constraints_.end(), [&](const AssemblyModel::Constraint& other) {
                 return which < f->referenceFeatureIds.size() && other.featureId == f->referenceFeatureIds[which];
             });
-            return found != constraints_.end() && found->index ? static_cast<int>(*found->index) : -1;
+            return found != model_.constraints_.end() && found->index ? static_cast<int>(*found->index) : -1;
         };
         c.firstJoint = jointAt(0);
         c.secondJoint = jointAt(1);
@@ -279,10 +323,14 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
         if (const auto phase = f->parameters.find(param::kAngleDeg); phase != f->parameters.end()) {
             c.phaseDeg = phase->second;
         }
-        used.push_back(c);
-        constraints_.push_back(std::move(out));
+        used_.push_back(c);
+        model_.constraints_.push_back(std::move(out));
     }
-    solver_ = std::make_unique<assembly::ConstraintSolver>(std::move(rigid), std::move(used));
+}
+
+AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
+                             const std::function<BodyView(std::string_view)>& findBody) {
+    ConstraintReading(*this, features, findBody).Run();
 }
 
 bool AssemblyModel::NeedsBodies(const std::vector<FeatureNode>& features) {

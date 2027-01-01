@@ -3,6 +3,7 @@
 #include "vec.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <unordered_map>
@@ -145,27 +146,91 @@ void SplitPrism(const Triangle& low, const Triangle& high, std::vector<std::arra
 
 } // namespace
 
-kernel::Result<FlowMesh> BuildFlowMesh(const VolumeMesh& mesh, const FlowSpace& space, const FlowLayers& layers) {
+namespace {
+
+/// Makes the mesh for a flow, with layers at the walls
+class FlowMeshing {
+public:
+    FlowMeshing(const VolumeMesh& mesh, const FlowSpace& space, const FlowLayers& layers) : mesh_(mesh), space_(space), layers_(layers) {}
+
+    kernel::Result<FlowMesh> Run();
+
+private:
     using Out = kernel::Result<FlowMesh>;
-    if (mesh.faces.size() != space.faces.size()) {
+
+    int Number(int n);
+    void FindWalls();
+    void FindTets();
+    void MoveInwards();
+    void AddLayers();
+    kernel::Result<FlowMesh> AddFaces();
+
+    const VolumeMesh& mesh_;
+    const FlowSpace& space_;
+    const FlowLayers& layers_;
+    FlowMesh out_;
+    std::vector<int> numbers_;
+    std::map<std::pair<FlowBoundary, int>, std::size_t> patchOf_;
+    std::vector<Triangle> walls_;
+    std::vector<std::vector<Triangle>> flats_;
+    std::vector<std::array<int, 4>> tets_;
+    std::size_t count_ = 0;
+    std::vector<std::vector<int>> above_;
+    std::vector<Cell> cells_;
+    std::unordered_map<Key, std::size_t, KeyHash> outside_;
+    std::map<std::pair<int, int>, std::size_t> rims_; // Edges of the patches that are not walls
+    std::unordered_map<Key, FlowMesh::Face, KeyHash> open_;
+    std::vector<FlowMesh::Face> between_;
+};
+
+kernel::Result<FlowMesh> FlowMeshing::Run() {
+    if (mesh_.faces.size() != space_.faces.size()) {
         return Out::Failure("The mesh does not fit the space of the fluid");
     }
-    FlowMesh out;
     // Only the corners of the tetrahedra. Those on walls come first, and keep their place there.
-    std::vector<int> numbers(mesh.nodes.size(), -1);
-    const auto number = [&](int n) {
-        auto& at = numbers[static_cast<std::size_t>(n)];
-        if (at < 0) {
-            at = static_cast<int>(out.nodes.size());
-            out.nodes.push_back(mesh.nodes[static_cast<std::size_t>(n)]);
+    numbers_ = std::vector<int>(mesh_.nodes.size(), -1);
+    FindWalls();
+    FindTets();
+    above_ = std::vector<std::vector<int>>(count_ + 1); // Node over each wall node, from the wall inward
+    MoveInwards();
+
+    cells_.reserve(tets_.size() + walls_.size() * count_);
+    for (const auto& t : tets_) {
+        cells_.push_back({{t[0], t[2], t[1], -1}, {t[0], t[1], t[3], -1}, {t[1], t[2], t[3], -1}, {t[0], t[3], t[2], -1}});
+        out_.cellOf.push_back(static_cast<int>(out_.tetrahedra.size()));
+        out_.tetrahedra.push_back(t);
+    }
+    // Which patch the outside faces belong to, by their corners.
+    for (std::size_t i = 0; i < out_.patches.size(); ++i) {
+        for (const auto& t : out_.patches[i].triangles) {
+            const bool wall = out_.patches[i].kind == FlowBoundary::Wall;
+            const auto top = [&](int n) { return wall || count_ == 0 ? n : above_[count_][static_cast<std::size_t>(n)]; };
+            outside_.emplace(KeyOf(Triangle{top(t[0]), top(t[1]), top(t[2])}), i);
+            for (std::size_t k = 0; k < 3 && !wall; ++k) {
+                rims_.emplace(std::minmax(t[k], t[(k + 1) % 3]), i);
+            }
         }
-        return at;
-    };
-    std::map<std::pair<FlowBoundary, int>, std::size_t> patchOf;
-    std::vector<Triangle> walls;
-    for (std::size_t f = 0; f < mesh.faces.size(); ++f) {
-        const auto& face = space.faces[f];
-        const auto [it, isNew] = patchOf.try_emplace({face.kind, face.loadId}, out.patches.size());
+    }
+    AddLayers();
+    out_.cellCount = cells_.size();
+
+    // Join the faces that two cells share.
+    return AddFaces();
+}
+
+int FlowMeshing::Number(int n) {
+    auto& at = numbers_[static_cast<std::size_t>(n)];
+    if (at < 0) {
+        at = static_cast<int>(out_.nodes.size());
+        out_.nodes.push_back(mesh_.nodes[static_cast<std::size_t>(n)]);
+    }
+    return at;
+}
+
+void FlowMeshing::FindWalls() {
+    for (std::size_t f = 0; f < mesh_.faces.size(); ++f) {
+        const auto& face = space_.faces[f];
+        const auto [it, isNew] = patchOf_.try_emplace({face.kind, face.loadId}, out_.patches.size());
         if (isNew) {
             FlowMesh::Patch patch;
             patch.kind = face.kind;
@@ -177,96 +242,81 @@ kernel::Result<FlowMesh> BuildFlowMesh(const VolumeMesh& mesh, const FlowSpace& 
             case FlowBoundary::Downwind: patch.name = "downwind"; break;
             case FlowBoundary::Side: patch.name = "sides"; break;
             }
-            out.patches.push_back(std::move(patch));
+            out_.patches.push_back(std::move(patch));
         }
-        auto& patch = out.patches[it->second];
-        for (const auto& t : mesh.faces[f].triangles) {
-            const Triangle corners{number(t[0]), number(t[1]), number(t[2])};
-            const auto p = [&](std::size_t k) { return out.nodes[static_cast<std::size_t>(corners[k])]; };
+        auto& patch = out_.patches[it->second];
+        for (const auto& t : mesh_.faces[f].triangles) {
+            const Triangle corners{Number(t[0]), Number(t[1]), Number(t[2])};
+            const auto p = [&](std::size_t k) { return out_.nodes[static_cast<std::size_t>(corners[k])]; };
             patch.size += 0.5 * Length(Cross(Minus(p(1), p(0)), Minus(p(2), p(0))));
             patch.triangles.push_back(corners);
         }
     }
-    std::vector<std::vector<Triangle>> flats;
-    for (const auto& patch : out.patches) {
+}
+
+void FlowMeshing::FindTets() {
+    for (const auto& patch : out_.patches) {
         if (patch.kind == FlowBoundary::Wall) {
-            walls = patch.triangles;
+            walls_ = patch.triangles;
         } else {
-            flats.push_back(patch.triangles);
+            flats_.push_back(patch.triangles);
         }
     }
-    std::vector<std::array<int, 4>> tets;
-    tets.reserve(mesh.elements.size());
-    for (const auto& e : mesh.elements) {
-        std::array<int, 4> t{number(e[0]), number(e[1]), number(e[2]), number(e[3])};
-        const auto p = [&](std::size_t k) { return out.nodes[static_cast<std::size_t>(t[k])]; };
+    tets_.reserve(mesh_.elements.size());
+    for (const auto& e : mesh_.elements) {
+        std::array<int, 4> t{Number(e[0]), Number(e[1]), Number(e[2]), Number(e[3])};
+        const auto p = [&](std::size_t k) { return out_.nodes[static_cast<std::size_t>(t[k])]; };
         if (Volume(p(0), p(1), p(2), p(3)) < 0.0) {
             std::swap(t[2], t[3]);
         }
-        tets.push_back(t);
+        tets_.push_back(t);
     }
 
     // The wall nodes stay, and copies of them farther in become the corners of the tetrahedra.
-    const auto count = static_cast<std::size_t>(std::max(0, layers.count));
-    out.layers = count;
-    std::vector<std::vector<int>> above(count + 1); // Node over each wall node, from the wall inward
-    if (count > 0) {
-        const auto moves = MoveOffWalls(out.nodes, tets, walls, flats, layers.thickness);
-        const std::size_t corners = out.nodes.size();
-        for (auto& level : above) {
+    count_ = static_cast<std::size_t>(std::max(0, layers_.count));
+    out_.layers = count_;
+}
+
+void FlowMeshing::MoveInwards() {
+    if (count_ > 0) {
+        const auto moves = MoveOffWalls(out_.nodes, tets_, walls_, flats_, layers_.thickness);
+        const std::size_t corners = out_.nodes.size();
+        for (auto& level : above_) {
             level.resize(corners);
             for (std::size_t n = 0; n < corners; ++n) {
                 level[n] = static_cast<int>(n);
             }
         }
-        const double whole = (std::pow(layers.growth, static_cast<double>(count)) - 1.0) / (layers.growth - 1.0);
+        const double whole = (std::pow(layers_.growth, static_cast<double>(count_)) - 1.0) / (layers_.growth - 1.0);
         for (std::size_t n = 0; n < corners; ++n) {
             if (Length(moves[n]) <= 0.0) {
                 continue;
             }
-            for (std::size_t level = 1; level <= count; ++level) {
-                const double part = (std::pow(layers.growth, static_cast<double>(level)) - 1.0) / (layers.growth - 1.0) / whole;
-                above[level][n] = static_cast<int>(out.nodes.size());
-                out.nodes.push_back(Plus(out.nodes[n], Times(moves[n], part)));
+            for (std::size_t level = 1; level <= count_; ++level) {
+                const double part = (std::pow(layers_.growth, static_cast<double>(level)) - 1.0) / (layers_.growth - 1.0) / whole;
+                above_[level][n] = static_cast<int>(out_.nodes.size());
+                out_.nodes.push_back(Plus(out_.nodes[n], Times(moves[n], part)));
             }
         }
-        for (auto& t : tets) {
+        for (auto& t : tets_) {
             for (int& n : t) {
-                n = above[count][static_cast<std::size_t>(n)];
+                n = above_[count_][static_cast<std::size_t>(n)];
             }
         }
     }
+}
 
-    std::vector<Cell> cells;
-    cells.reserve(tets.size() + walls.size() * count);
-    for (const auto& t : tets) {
-        cells.push_back({{t[0], t[2], t[1], -1}, {t[0], t[1], t[3], -1}, {t[1], t[2], t[3], -1}, {t[0], t[3], t[2], -1}});
-        out.cellOf.push_back(static_cast<int>(out.tetrahedra.size()));
-        out.tetrahedra.push_back(t);
-    }
-    // Which patch the outside faces belong to, by their corners.
-    std::unordered_map<Key, std::size_t, KeyHash> outside;
-    std::map<std::pair<int, int>, std::size_t> rims; // Edges of the patches that are not walls
-    for (std::size_t i = 0; i < out.patches.size(); ++i) {
-        for (const auto& t : out.patches[i].triangles) {
-            const bool wall = out.patches[i].kind == FlowBoundary::Wall;
-            const auto top = [&](int n) { return wall || count == 0 ? n : above[count][static_cast<std::size_t>(n)]; };
-            outside.emplace(KeyOf(Triangle{top(t[0]), top(t[1]), top(t[2])}), i);
-            for (std::size_t k = 0; k < 3 && !wall; ++k) {
-                rims.emplace(std::minmax(t[k], t[(k + 1) % 3]), i);
-            }
-        }
-    }
-    for (std::size_t level = 0; level < count; ++level) {
-        for (const auto& t : walls) {
+void FlowMeshing::AddLayers() {
+    for (std::size_t level = 0; level < count_; ++level) {
+        for (const auto& t : walls_) {
             // Seen from inside the fluid, the corners of a wall run the other way.
             const Triangle wall{t[0], t[2], t[1]};
             Triangle low{};
             Triangle high{};
             int moved = 0;
             for (std::size_t k = 0; k < 3; ++k) {
-                low[k] = above[level][static_cast<std::size_t>(wall[k])];
-                high[k] = above[level + 1][static_cast<std::size_t>(wall[k])];
+                low[k] = above_[level][static_cast<std::size_t>(wall[k])];
+                high[k] = above_[level + 1][static_cast<std::size_t>(wall[k])];
                 moved += low[k] != high[k] ? 1 : 0;
             }
             if (moved == 0) {
@@ -285,63 +335,67 @@ kernel::Result<FlowMesh> BuildFlowMesh(const VolumeMesh& mesh, const FlowSpace& 
                     side = {low[k], low[next], high[k], -1};
                 }
                 cell.push_back(side);
-                if (const auto rim = rims.find(std::minmax(wall[k], wall[next])); rim != rims.end()) {
-                    outside.emplace(KeyOf(side), rim->second);
+                if (const auto rim = rims_.find(std::minmax(wall[k], wall[next])); rim != rims_.end()) {
+                    outside_.emplace(KeyOf(side), rim->second);
                 }
             }
-            const int id = static_cast<int>(cells.size());
+            const int id = static_cast<int>(cells_.size());
             std::vector<std::array<int, 4>> parts;
             SplitPrism(low, high, parts);
             for (const auto& part : parts) {
                 const bool flat = part[0] == part[1] || part[0] == part[2] || part[0] == part[3] || part[1] == part[2] ||
                                   part[1] == part[3] || part[2] == part[3];
                 if (!flat) {
-                    out.tetrahedra.push_back(part);
-                    out.cellOf.push_back(id);
+                    out_.tetrahedra.push_back(part);
+                    out_.cellOf.push_back(id);
                 }
             }
-            cells.push_back(std::move(cell));
+            cells_.push_back(std::move(cell));
         }
     }
-    out.cellCount = cells.size();
+}
 
-    // Join the faces that two cells share.
-    std::unordered_map<Key, FlowMesh::Face, KeyHash> open;
-    std::vector<FlowMesh::Face> between;
-    for (std::size_t c = 0; c < cells.size(); ++c) {
-        for (const auto& nodes : cells[c]) {
+kernel::Result<FlowMesh> FlowMeshing::AddFaces() {
+    for (std::size_t c = 0; c < cells_.size(); ++c) {
+        for (const auto& nodes : cells_[c]) {
             const auto key = KeyOf(nodes);
-            if (const auto it = open.find(key); it != open.end()) {
+            if (const auto it = open_.find(key); it != open_.end()) {
                 it->second.neighbour = static_cast<int>(c);
-                between.push_back(it->second);
-                open.erase(it);
+                between_.push_back(it->second);
+                open_.erase(it);
             } else {
-                open.emplace(key, FlowMesh::Face{nodes, static_cast<int>(c), -1});
+                open_.emplace(key, FlowMesh::Face{nodes, static_cast<int>(c), -1});
             }
         }
     }
     const auto byCells = [](const FlowMesh::Face& a, const FlowMesh::Face& b) {
         return std::pair(a.owner, a.neighbour) < std::pair(b.owner, b.neighbour);
     };
-    std::sort(between.begin(), between.end(), byCells);
-    std::vector<std::vector<FlowMesh::Face>> edge(out.patches.size());
-    for (const auto& [key, face] : open) {
-        const auto it = outside.find(key);
-        if (it == outside.end()) {
+    std::sort(between_.begin(), between_.end(), byCells);
+    std::vector<std::vector<FlowMesh::Face>> edge(out_.patches.size());
+    for (const auto& [key, face] : open_) {
+        const auto it = outside_.find(key);
+        if (it == outside_.end()) {
             return Out::Failure("The mesh of the fluid has a gap. Try another element size");
         }
         edge[it->second].push_back(face);
     }
-    out.faces = std::move(between);
+    out_.faces = std::move(between_);
     for (std::size_t i = 0; i < edge.size(); ++i) {
         std::sort(edge[i].begin(), edge[i].end(), [](const auto& a, const auto& b) {
             return std::pair(a.owner, a.nodes) < std::pair(b.owner, b.nodes);
         });
-        out.patches[i].firstFace = out.faces.size();
-        out.patches[i].faceCount = edge[i].size();
-        out.faces.insert(out.faces.end(), edge[i].begin(), edge[i].end());
+        out_.patches[i].firstFace = out_.faces.size();
+        out_.patches[i].faceCount = edge[i].size();
+        out_.faces.insert(out_.faces.end(), edge[i].begin(), edge[i].end());
     }
-    return Out::Success(std::move(out));
+    return Out::Success(std::move(out_));
+}
+
+} // namespace
+
+kernel::Result<FlowMesh> BuildFlowMesh(const VolumeMesh& mesh, const FlowSpace& space, const FlowLayers& layers) {
+    return FlowMeshing(mesh, space, layers).Run();
 }
 
 } // namespace spark3d::simulation

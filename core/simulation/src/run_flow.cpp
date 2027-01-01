@@ -8,6 +8,7 @@
 #include "work_folder.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -172,52 +173,70 @@ bool FlowSolverIsInstalled() {
 #endif
 }
 
-kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
+namespace {
+
+/// Runs a study of flowing air or water
+class FlowRun {
+public:
+    explicit FlowRun(const RunRequest& request) : request_(request) {}
+
+    kernel::Result<StudyResult> Run();
+
+private:
     using Out = kernel::Result<StudyResult>;
-    const auto started = std::chrono::steady_clock::now();
-    const auto stage = [&request](RunStage s) {
-        if (request.onStage) {
-            request.onStage(s);
-        }
-    };
-    const auto cancelled = [&request]() { return request.cancel && request.cancel->load(); };
-    const Study& study = request.study;
-    if (auto missing = MissingInput(study); !missing.empty()) {
+
+    void Stage(RunStage s);
+    bool Cancelled();
+    std::string ReadFlow();
+    void DescribeFlow();
+    std::string RunSolver();
+    kernel::Result<StudyResult> ReadResults();
+
+    const RunRequest& request_;
+    std::chrono::steady_clock::time_point started_;
+    const Study* study_ = nullptr;
+    const Load* wind_ = nullptr;
+    Vec3 windSpeed_;
+    std::vector<FlowOpening> openings_;
+    kernel::Result<kernel::BoundingBox> box_;
+    kernel::Result<FlowMesh> flowMesh_;
+    FlowCase flow_;
+    double size_ = 0.0;
+    double speed_ = 0.0;
+    double reynolds_ = 0.0;
+    WorkFolder folder_;
+    bool settled_ = false;
+    bool swings_ = false;
+    std::vector<FlowTotals> seen_;
+};
+
+kernel::Result<StudyResult> FlowRun::Run() {
+    started_ = std::chrono::steady_clock::now();
+    study_ = &request_.study;
+    if (auto missing = MissingInput((*study_)); !missing.empty()) {
         return Out::Failure(std::move(missing));
     }
-    if (request.solver.empty() && !FlowSolverIsInstalled()) {
+    if (request_.solver.empty() && !FlowSolverIsInstalled()) {
         return Out::Failure("OpenFOAM, which calculates flows, is not installed. The manual says how to get it, under Simulate");
     }
 
-    stage(RunStage::Meshing);
-    const Load* wind = WindOf(study);
-    const Vec3 windSpeed = wind ? Times(Unit(wind->direction), wind->magnitude) : Vec3{};
-    std::vector<FlowOpening> openings;
-    for (const auto& load : study.loads) {
-        if (!IsOpening(load.kind)) {
-            continue;
-        }
-        FlowOpening opening{load.id, {}};
-        for (const auto& id : load.faceIds) {
-            const auto it = request.faceIndices.find(id);
-            if (it == request.faceIndices.end() || it->second < 0) {
-                return Out::Failure("A face of " + load.name + " no longer exists");
-            }
-            opening.faceIndices.push_back(it->second);
-        }
-        openings.push_back(std::move(opening));
+    Stage(RunStage::Meshing);
+    wind_ = WindOf((*study_));
+    windSpeed_ = wind_ ? Times(Unit(wind_->direction), wind_->magnitude) : Vec3{};
+    if (const std::string problem = ReadFlow(); !problem.empty()) {
+        return Out::Failure(problem);
     }
-    const auto space = wind ? SpaceAround(request.shape, windSpeed) : SpaceInside(request.shape, openings);
+    const auto space = wind_ ? SpaceAround(request_.shape, windSpeed_) : SpaceInside(request_.shape, openings_);
     if (!space) {
         return Out::Failure(space.error);
     }
-    const auto box = kernel::KernelAdapter::ComputeBoundingBox(request.shape);
-    if (!box) {
-        return Out::Failure(box.error);
+    box_ = kernel::KernelAdapter::ComputeBoundingBox(request_.shape);
+    if (!box_) {
+        return Out::Failure(box_.error);
     }
     meshing::VolumeMeshOptions options;
-    if (wind) {
-        options = SizesAround(space.value, windSpeed, study.elementSize);
+    if (wind_) {
+        options = SizesAround(space.value, windSpeed_, study_->elementSize);
     } else {
         // A round opening of this area
         double smallest = 0.0;
@@ -228,37 +247,81 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
                 smallest = diameter;
             }
         }
-        options.size = study.elementSize > 0.0 ? study.elementSize : smallest / 9.0;
+        options.size = study_->elementSize > 0.0 ? study_->elementSize : smallest / 9.0;
         options.minSize = 0.3 * options.size;
     }
-    auto flowMesh = MeshFlow(space.value, options);
-    if (cancelled()) {
+    flowMesh_ = MeshFlow(space.value, options);
+    if (Cancelled()) {
         return Out::Failure({});
     }
-    if (!flowMesh) {
-        return Out::Failure(flowMesh.error);
+    if (!flowMesh_) {
+        return Out::Failure(flowMesh_.error);
     }
 
-    FlowCase flow;
-    flow.density = study.fluid.densityKgM3;
-    flow.viscosity = study.fluid.viscosityMPas * 1.0e-3;
-    flow.wind = windSpeed;
-    flow.iterations = kMostIterations;
-    double size = space.value.width; // mm, for the Reynolds number
-    double speed = Length(windSpeed);
-    if (!wind) {
-        speed = 0.0;
-        size = 0.0;
+    flow_.density = study_->fluid.densityKgM3;
+    flow_.viscosity = study_->fluid.viscosityMPas * 1.0e-3;
+    flow_.wind = windSpeed_;
+    flow_.iterations = kMostIterations;
+    size_ = space.value.width; // mm, for the Reynolds number
+    speed_ = Length(windSpeed_);
+    DescribeFlow();
+
+    Stage(RunStage::Solving);
+    if (folder_.Path().empty()) {
+        return Out::Failure("There is no folder for temporary files");
+    }
+    if (!WriteFlowCase(folder_.Path(), flowMesh_.value, flow_)) {
+        return Out::Failure("The input for OpenFOAM could not be written. The disk may be full");
+    }
+    if (const std::string problem = RunSolver(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    return ReadResults();
+}
+
+void FlowRun::Stage(RunStage s) {
+    if (request_.onStage) {
+        request_.onStage(s);
+    }
+}
+
+bool FlowRun::Cancelled() {
+    return request_.cancel && request_.cancel->load();
+}
+
+std::string FlowRun::ReadFlow() {
+    for (const auto& load : study_->loads) {
+        if (!IsOpening(load.kind)) {
+            continue;
+        }
+        FlowOpening opening{load.id, {}};
+        for (const auto& id : load.faceIds) {
+            const auto it = request_.faceIndices.find(id);
+            if (it == request_.faceIndices.end() || it->second < 0) {
+                return "A face of " + load.name + " no longer exists";
+            }
+            opening.faceIndices.push_back(it->second);
+        }
+        openings_.push_back(std::move(opening));
+    }
+    return {};
+}
+
+void FlowRun::DescribeFlow() {
+    if (!wind_) {
+        speed_ = 0.0;
+        size_ = 0.0;
         double narrow = 0.0;
         double lowest = 1.0e30;
         double highest = -1.0e30;
-        for (const auto& patch : flowMesh.value.patches) {
-            const auto load = std::find_if(study.loads.begin(), study.loads.end(), [&](const Load& l) { return l.id == patch.loadId; });
-            if (patch.kind != FlowBoundary::Opening || load == study.loads.end()) {
+        for (const auto& patch : flowMesh_.value.patches) {
+            const auto load = std::find_if(study_->loads.begin(), study_->loads.end(), [&](const Load& l) { return l.id == patch.loadId; });
+            if (patch.kind != FlowBoundary::Opening || load == study_->loads.end()) {
                 continue;
             }
             FlowCondition condition{patch.loadId, load->kind == LoadKind::FlowPressure, 0.0, 0.0};
-            const double diameter = HydraulicDiameter(flowMesh.value, patch);
+            const double diameter = HydraulicDiameter(flowMesh_.value, patch);
             narrow = narrow == 0.0 ? diameter : std::min(narrow, diameter);
             if (condition.isPressure) {
                 condition.pressure = load->magnitude * kPascal;
@@ -268,51 +331,42 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
                 condition.speed = load->kind == LoadKind::FlowSpeed
                                       ? load->magnitude
                                       : load->magnitude * kLitersPerMinute / (patch.size * kMetersPerMm * kMetersPerMm);
-                if (std::abs(condition.speed) >= speed) {
-                    speed = std::abs(condition.speed);
-                    size = diameter;
+                if (std::abs(condition.speed) >= speed_) {
+                    speed_ = std::abs(condition.speed);
+                    size_ = diameter;
                 }
             }
-            flow.openings.push_back(condition);
+            flow_.openings.push_back(condition);
         }
-        if (speed == 0.0) {
+        if (speed_ == 0.0) {
             // Only pressures: the speed is limited by the inertia of the fluid, or by its viscosity.
             const double drop = highest - lowest;
-            const double length = std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()) * kMetersPerMm;
+            const double length = std::hypot(box_.value.SizeX(), box_.value.SizeY(), box_.value.SizeZ()) * kMetersPerMm;
             const double across = narrow * kMetersPerMm;
-            size = narrow;
-            speed = std::min(std::sqrt(2.0 * drop / flow.density), drop * across * across / (32.0 * flow.viscosity * std::max(length, 1.0e-9)));
+            size_ = narrow;
+            speed_ = std::min(std::sqrt(2.0 * drop / flow_.density), drop * across * across / (32.0 * flow_.viscosity * std::max(length, 1.0e-9)));
         }
     }
-    const double reynolds = flow.density * speed * size * kMetersPerMm / flow.viscosity;
-    flow.turbulent = reynolds > (wind ? kTurbulentAround : kTurbulentInside);
-    flow.referenceSpeed = speed;
-    flow.referenceSize = (wind ? 0.1 : 0.07) * size;
-    flow.intensity = wind ? 0.01 : 0.05;
+    reynolds_ = flow_.density * speed_ * size_ * kMetersPerMm / flow_.viscosity;
+    flow_.turbulent = reynolds_ > (wind_ ? kTurbulentAround : kTurbulentInside);
+    flow_.referenceSpeed = speed_;
+    flow_.referenceSize = (wind_ ? 0.1 : 0.07) * size_;
+    flow_.intensity = wind_ ? 0.01 : 0.05;
+}
 
-    stage(RunStage::Solving);
-    const WorkFolder folder;
-    if (folder.Path().empty()) {
-        return Out::Failure("There is no folder for temporary files");
-    }
-    if (!WriteFlowCase(folder.Path(), flowMesh.value, flow)) {
-        return Out::Failure("The input for OpenFOAM could not be written. The disk may be full");
-    }
+std::string FlowRun::RunSolver() {
     // The solver goes on until its equations hardly change, which can take far longer than the
     // forces and pressures need to settle. So look at those whenever it saves them.
     // Behind a blunt body the flow swings back and forth for ever, and so do the forces, around
     // values that soon stay the same. So the averages over some time are compared as well.
     std::atomic<bool> stop = false;
-    bool settled = false;
-    bool swings = false;
-    std::vector<FlowTotals> seen;
     int same = 0;
     solvers::OpenFoamJob job;
-    job.caseDir = folder.Path();
-    job.openFoamBinDir = request.solver.empty() ? std::filesystem::path{} : request.solver.parent_path();
+    job.caseDir = folder_.Path();
+    job.openFoamBinDir = request_.solver.empty() ? std::filesystem::path{} : request_.solver.parent_path();
     job.cancelToken = &stop;
     job.onLogLine = [&](const std::string& line) {
-        if (cancelled()) {
+        if (Cancelled()) {
             stop = true;
             return;
         }
@@ -320,51 +374,54 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
         if (!iteration) {
             return;
         }
-        if (request.onIteration) {
-            request.onIteration(*iteration, kMostIterations);
+        if (request_.onIteration) {
+            request_.onIteration(*iteration, kMostIterations);
         }
         if (*iteration <= kFlowInterval || *iteration % kFlowInterval != 1) {
             return;
         }
-        auto now = ReadFlowTotals(folder.Path(), flowMesh.value, flow);
+        auto now = ReadFlowTotals(folder_.Path(), flowMesh_.value, flow_);
         if (!now) {
             return;
         }
-        same = !seen.empty() && SameTotals(seen.back(), now.value) ? same + 1 : 0;
-        seen.push_back(std::move(now.value));
+        same = !seen_.empty() && SameTotals(seen_.back(), now.value) ? same + 1 : 0;
+        seen_.push_back(std::move(now.value));
         if (same >= 2) {
-            settled = true;
+            settled_ = true;
             stop = true;
-        } else if (seen.size() >= 2 * kAveraged && SameTotals(AverageOf(seen, kAveraged), AverageOf(seen, 0))) {
-            settled = true;
-            swings = true;
+        } else if (seen_.size() >= 2 * kAveraged && SameTotals(AverageOf(seen_, kAveraged), AverageOf(seen_, 0))) {
+            settled_ = true;
+            swings_ = true;
             stop = true;
         }
     };
     const auto run = solvers::SolverRunner::RunOpenFoam(job);
-    if (cancelled()) {
-        return Out::Failure({});
+    if (Cancelled()) {
+        return {};
     }
-    if (!run.ok && !settled) {
+    if (!run.ok && !settled_) {
         const auto reason = ReasonIn(run.logText);
-        return Out::Failure("OpenFOAM could not solve the study. " + (reason.empty() ? run.error : reason));
+        return "OpenFOAM could not solve the study. " + (reason.empty() ? run.error : reason);
     }
-    settled = settled || run.logText.find("solution converged") != std::string::npos;
+    settled_ = settled_ || run.logText.find("solution converged") != std::string::npos;
+    return {};
+}
 
-    stage(RunStage::Reading);
-    auto read = ReadFlow(folder.Path(), std::move(flowMesh.value), flow);
+kernel::Result<StudyResult> FlowRun::ReadResults() {
+    Stage(RunStage::Reading);
+    auto read = ReadFlow(folder_.Path(), std::move(flowMesh_.value), flow_);
     if (!read) {
         return Out::Failure(read.error);
     }
     StudyResult result;
-    result.study = study;
+    result.study = (*study_);
     result.steps.resize(1);
     auto& found = read.value;
-    found.reynolds = reynolds;
-    found.settled = settled;
-    if ((swings || !settled) && seen.size() >= kAveraged) {
+    found.reynolds = reynolds_;
+    found.settled = settled_;
+    if ((swings_ || !settled_) && seen_.size() >= kAveraged) {
         // One moment says little about forces that go up and down.
-        const auto average = AverageOf(seen, 0);
+        const auto average = AverageOf(seen_, 0);
         found.totals.pressureForce = average.pressureForce;
         found.totals.frictionForce = average.frictionForce;
         found.totals.openings = average.openings;
@@ -373,21 +430,27 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
     for (const auto& v : found.velocity) {
         fastest = std::max(fastest, Length(v));
     }
-    if (wind) {
-        found.referenceArea = ShadowOf(found.mesh, windSpeed);
+    if (wind_) {
+        found.referenceArea = ShadowOf(found.mesh, windSpeed_);
     }
-    if (!settled) {
+    if (!settled_) {
         result.warnings.push_back(
             "The flow did not become steady. It may swing back and forth in reality. The forces and flows are averages over the "
             "last iterations, and the pictures show one moment");
     }
-    if (flow.density < 50.0 && fastest > 100.0) {
+    if (flow_.density < 50.0 && fastest > 100.0) {
         result.warnings.push_back(
             "The speed is so high that the gas would be squeezed together, which this calculation leaves out. The results are not exact");
     }
     result.flow = std::move(found);
-    result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
     return Out::Success(std::move(result));
+}
+
+} // namespace
+
+kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
+    return FlowRun(request).Run();
 }
 
 } // namespace spark3d::simulation

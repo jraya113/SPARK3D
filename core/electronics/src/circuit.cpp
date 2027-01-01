@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <optional>
 #include <regex>
 #include <set>
 #include <utility>
@@ -177,25 +178,50 @@ kernel::Result<CircuitSetup> ParseCircuitSetup(std::string_view text) {
     }
 }
 
-kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& setup) {
+namespace {
+
+/// Makes the netlist of a device
+class CircuitBuilding {
+public:
+    CircuitBuilding(const Device& device, const CircuitSetup& setup) : device_(device), setup_(setup) {}
+
+    kernel::Result<Circuit> Run();
+
+private:
     using Res = kernel::Result<Circuit>;
-    const auto nets = device.Nets();
-    const auto isNet = [&nets](const std::string& net) { return std::ranges::find(nets, net) != nets.end(); };
-    if (!isNet(setup.ground)) {
+
+    bool IsNet(const std::string& net);
+    /// Each device in an assembly has a ground of its own. It differs from the others by what the current loses in the wires.
+    std::string GroundOf(const std::string& net);
+    std::string Node(const Pin& pin);
+    std::string AddComponents();
+    void AddDisplaysAndLinks();
+    kernel::Result<Circuit> AddSupplies();
+
+    const Device& device_;
+    const CircuitSetup& setup_;
+    std::vector<std::string> nets_;
+    Circuit out_;
+    int free_ = 0;
+    std::map<std::string, int> pinCount_;
+    std::vector<const Component*> displays_;
+    std::vector<const Component*> converters_;
+    int id_ = 0;
+    std::string rise_;
+    int supply_ = 0;
+};
+
+kernel::Result<Circuit> CircuitBuilding::Run() {
+    nets_ = device_.Nets();
+    if (!IsNet(setup_.ground)) {
         return Res::Failure("Choose the connection that is the ground");
     }
-    if (!(setup.seconds > 0.0) || setup.seconds > kMostSeconds) {
+    if (!(setup_.seconds > 0.0) || setup_.seconds > kMostSeconds) {
         return Res::Failure("The time must be more than 0 and at most 1000 seconds");
     }
-    // Each device in an assembly has a ground of its own. It differs from the others by what the
-    // current loses in the wires.
-    const auto groundOf = [&](const std::string& net) {
-        const auto it = device.groundOfNet.find(net);
-        return it == device.groundOfNet.end() ? setup.ground : it->second;
-    };
     std::set<std::string> supplied;
-    for (const auto& supply : setup.supplies) {
-        if (!isNet(supply.net) || supply.net == setup.ground || groundOf(supply.net) == supply.net) {
+    for (const auto& supply : setup_.supplies) {
+        if (!IsNet(supply.net) || supply.net == setup_.ground || GroundOf(supply.net) == supply.net) {
             return Res::Failure("\"" + supply.net + "\" cannot be a supply. Choose another connection of the board");
         }
         if (!std::isfinite(supply.volts) || !supplied.insert(supply.net).second) {
@@ -203,109 +229,129 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
         }
     }
 
-    Circuit out;
-    out.netlist.emplace_back("* SPARK3D device");
+    out_.netlist.emplace_back("* SPARK3D device");
     int number = 0;
-    for (const auto& net : nets) {
-        const std::string node = net == setup.ground ? "0" : "n" + std::to_string(++number);
-        out.nodeOfNet[net] = node;
+    for (const auto& net : nets_) {
+        const std::string node = net == setup_.ground ? "0" : "n" + std::to_string(++number);
+        out_.nodeOfNet[net] = node;
         if (node != "0") {
             // Keeps connections that lead nowhere at a defined voltage.
-            out.netlist.push_back("rleak" + std::to_string(number) + " " + node + " 0 1e9");
+            out_.netlist.push_back("rleak" + std::to_string(number) + " " + node + " 0 1e9");
         }
     }
 
-    int free = 0;
-    const auto node = [&out, &free](const Pin& pin) {
-        const auto it = out.nodeOfNet.find(pin.net);
-        // A pin that is connected to nothing still needs a node of its own.
-        return it != out.nodeOfNet.end() ? it->second : "free" + std::to_string(++free);
-    };
-    std::map<std::string, int> pinCount;
-    for (const auto& component : device.components) {
+    for (const auto& component : device_.components) {
         for (const auto& pin : component.pins) {
-            ++pinCount[pin.net];
+            ++pinCount_[pin.net];
         }
     }
-    std::vector<const Component*> displays;
-    std::vector<const Component*> converters;
-    int id = 0;
-    for (const auto& component : device.components) {
+    if (const std::string problem = AddComponents(); !problem.empty()) {
+        return Res::Failure(problem);
+    }
+    AddDisplaysAndLinks();
+
+    // The supplies are switched on at the start, so charging capacitors can be seen.
+    rise_ = SpiceNumber(setup_.seconds / 1000.0);
+    return AddSupplies();
+}
+
+bool CircuitBuilding::IsNet(const std::string& net) {
+    return std::ranges::find(nets_, net) != nets_.end();
+}
+
+std::string CircuitBuilding::GroundOf(const std::string& net) {
+    const auto it = device_.groundOfNet.find(net);
+    return it == device_.groundOfNet.end() ? setup_.ground : it->second;
+}
+
+std::string CircuitBuilding::Node(const Pin& pin) {
+    const auto it = out_.nodeOfNet.find(pin.net);
+    // A pin that is connected to nothing still needs a node of its own.
+    return it != out_.nodeOfNet.end() ? it->second : "free" + std::to_string(++free_);
+}
+
+std::string CircuitBuilding::AddComponents() {
+    for (const auto& component : device_.components) {
         if (HasNoFunction(component)) {
             continue;
         }
         if (ChipOf(component)) { // Before connectors: an Arduino on a board can be drawn as one.
-            const auto firmware = std::ranges::find(setup.firmware, component.reference, &Firmware::reference);
-            if (firmware == setup.firmware.end() || firmware->hex.empty()) {
-                out.leftOut.push_back({component.reference, "It has no program yet. Choose one to simulate it"});
+            const auto firmware = std::ranges::find(setup_.firmware, component.reference, &Firmware::reference);
+            if (firmware == setup_.firmware.end() || firmware->hex.empty()) {
+                out_.leftOut.push_back({component.reference, "It has no program yet. Choose one to simulate it"});
                 continue;
             }
             const std::string chip = *ChipOf(component);
             if (const auto program = ReadProgramFile(firmware->hex, chip); !program) {
-                return Res::Failure(component.reference + ": " + program.error);
+                return component.reference + ": " + program.error;
             }
             if (!(firmware->hertz >= 1e4) || firmware->hertz > MostHertz(chip)) {
-                return Res::Failure("The clock of " + component.reference + " must be between 0.01 and " +
-                                    std::to_string(std::lround(MostHertz(chip) / 1e6)) + " MHz");
+                return "The clock of " + component.reference + " must be between 0.01 and " +
+                       std::to_string(std::lround(MostHertz(chip) / 1e6)) + " MHz";
             }
-            AddController(out, component, *firmware, ++id, pinCount, node);
+            AddController(out_, component, *firmware, ++id_, pinCount_, [this](const Pin& pin) { return Node(pin); });
             continue;
         }
         if (IsProgramDisplay(component)) {
-            displays.push_back(&component);
+            displays_.push_back(&component);
             continue;
         }
         if (IsProgramConverter(component)) {
-            converters.push_back(&component);
+            converters_.push_back(&component);
             continue;
         }
         if (component.isConnector) {
             continue;
         }
-        const auto operation = std::ranges::find(setup.operations, component.reference, &Operation::reference);
-        auto model = ModelComponent(component, std::to_string(++id), node, operation == setup.operations.end() ? nullptr : &*operation);
+        const auto operation = std::ranges::find(setup_.operations, component.reference, &Operation::reference);
+        auto model = ModelComponent(
+            component, std::to_string(++id_), [this](const Pin& pin) { return Node(pin); },
+            operation == setup_.operations.end() ? nullptr : &*operation);
         if (!model.leftOut.empty()) {
-            out.leftOut.push_back({component.reference, model.leftOut});
+            out_.leftOut.push_back({component.reference, model.leftOut});
             continue;
         }
-        std::ranges::move(model.lines, std::back_inserter(out.netlist));
-        std::ranges::move(model.parts, std::back_inserter(out.parts));
-        std::ranges::move(model.assumptions, std::back_inserter(out.assumptions));
-        std::ranges::move(model.digits, std::back_inserter(out.digits));
+        std::ranges::move(model.lines, std::back_inserter(out_.netlist));
+        std::ranges::move(model.parts, std::back_inserter(out_.parts));
+        std::ranges::move(model.assumptions, std::back_inserter(out_.assumptions));
+        std::ranges::move(model.digits, std::back_inserter(out_.digits));
     }
-    for (const Component* display : displays) {
-        AddProgramDisplay(out, device, *display);
+    return {};
+}
+
+void CircuitBuilding::AddDisplaysAndLinks() {
+    for (const Component* display : displays_) {
+        AddProgramDisplay(out_, device_, *display);
     }
-    for (const Component* converter : converters) {
-        AddProgramConverter(out, device, *converter, ++id);
+    for (const Component* converter : converters_) {
+        AddProgramConverter(out_, device_, *converter, ++id_);
     }
-    for (int i = 1; i <= free; ++i) {
-        out.netlist.push_back("rfree" + std::to_string(i) + " free" + std::to_string(i) + " 0 1e9");
+    for (int i = 1; i <= free_; ++i) {
+        out_.netlist.push_back("rfree" + std::to_string(i) + " free" + std::to_string(i) + " 0 1e9");
     }
 
     int wire = 0;
-    for (const auto& link : device.links) {
+    for (const auto& link : device_.links) {
         CircuitPart part;
         part.reference = link.name;
         part.description = "Wire";
-        part.plus = out.nodeOfNet.at(link.from);
-        part.minus = out.nodeOfNet.at(link.to);
+        part.plus = out_.nodeOfNet.at(link.from);
+        part.minus = out_.nodeOfNet.at(link.to);
         part.resistance = std::max(link.ohms, 1e-5);
         part.limit = link.amps;
         part.limitOf = link.amps > 0.0 ? CircuitPart::Limit::Current : CircuitPart::Limit::None;
-        out.netlist.push_back("rwire" + std::to_string(++wire) + " " + part.plus + " " + part.minus + " " + SpiceNumber(part.resistance));
-        out.parts.push_back(std::move(part));
+        out_.netlist.push_back("rwire" + std::to_string(++wire) + " " + part.plus + " " + part.minus + " " + SpiceNumber(part.resistance));
+        out_.parts.push_back(std::move(part));
     }
+}
 
-    // The supplies are switched on at the start, so charging capacitors can be seen.
-    const std::string rise = SpiceNumber(setup.seconds / 1000.0);
-    int supply = 0;
-    for (const auto& [net, volts] : setup.supplies) {
-        const std::string name = "vsupply" + std::to_string(++supply);
-        const std::string to = out.nodeOfNet.at(net);
-        const std::string from = out.nodeOfNet.at(groundOf(net));
-        out.netlist.push_back(name + " " + name + "a " + from + " pwl(0 0 " + rise + " " + SpiceNumber(volts) + ")");
-        out.netlist.push_back("r" + name + " " + name + "a " + to + " 0.05");
+kernel::Result<Circuit> CircuitBuilding::AddSupplies() {
+    for (const auto& [net, volts] : setup_.supplies) {
+        const std::string name = "vsupply" + std::to_string(++supply_);
+        const std::string to = out_.nodeOfNet.at(net);
+        const std::string from = out_.nodeOfNet.at(GroundOf(net));
+        out_.netlist.push_back(name + " " + name + "a " + from + " pwl(0 0 " + rise_ + " " + SpiceNumber(volts) + ")");
+        out_.netlist.push_back("r" + name + " " + name + "a " + to + " 0.05");
         CircuitPart part;
         part.reference = net;
         part.description = "Supply";
@@ -314,37 +360,46 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
         part.current = name + "#branch";
         part.currentSign = -1.0;
         part.power = CircuitPart::Power::Delivered;
-        out.parts.push_back(std::move(part));
+        out_.parts.push_back(std::move(part));
     }
 
     std::vector<std::string> saved{"all"};
-    for (const auto& part : out.parts) {
+    for (const auto& part : out_.parts) {
         if (part.current.starts_with('@')) {
             saved.push_back(part.current);
         }
     }
-    out.netlist.push_back(".save " + Join(saved, " "));
+    out_.netlist.push_back(".save " + Join(saved, " "));
     // Beside a program, short steps follow its pins closely. Long times get longer steps, so the
     // number of steps and the memory for them stay limited.
-    double step = setup.seconds / 1000.0;
-    for (const auto& controller : out.controllers) {
+    double step = setup_.seconds / 1000.0;
+    for (const auto& controller : out_.controllers) {
         // A logic controller only acts when one of its tasks starts.
         const double wanted = IsLogicController(controller.chip) ? PlcInterval(controller.hex) / 4.0 : 1e-6;
-        step = std::min(step, std::max(wanted, setup.seconds / 200000.0));
+        step = std::min(step, std::max(wanted, setup_.seconds / 200000.0));
     }
-    if (std::ranges::any_of(out.controllers, [](const Controller& c) { return !c.hex.empty() && !IsLogicController(c.chip); })) {
+    if (std::ranges::any_of(out_.controllers, [](const Controller& c) { return !c.hex.empty() && !IsLogicController(c.chip); })) {
         // Each exchange with Renode takes about a millisecond, and one with a Pico or an ESP32 much less.
-        const bool isRenode = std::ranges::any_of(out.controllers, [](const Controller& c) { return SimulatorOf(c.chip) == ChipSimulator::Renode; });
+        const bool isRenode = std::ranges::any_of(out_.controllers, [](const Controller& c) { return SimulatorOf(c.chip) == ChipSimulator::Renode; });
         // A Raspberry Pi is only asked when something happens.
-        const bool isPi = std::ranges::all_of(out.controllers, [](const Controller& c) { return SimulatorOf(c.chip) == ChipSimulator::Python || IsLogicController(c.chip); });
-        step = isPi ? std::max(2e-6, setup.seconds / 200000.0) : isRenode ? std::max(5e-6, setup.seconds / 10000.0) : std::max(2e-6, setup.seconds / 50000.0);
-        for (auto& controller : out.controllers) {
+        const bool isPi = std::ranges::all_of(out_.controllers, [](const Controller& c) {
+            return SimulatorOf(c.chip) == ChipSimulator::Python || IsLogicController(c.chip);
+        });
+        step = isPi ? std::max(2e-6, setup_.seconds / 200000.0) : isRenode ? std::max(5e-6, setup_.seconds / 10000.0)
+                                                                           : std::max(2e-6, setup_.seconds / 50000.0);
+        for (auto& controller : out_.controllers) {
             controller.interval = step;
         }
     }
-    out.netlist.push_back(".tran " + rise + " " + SpiceNumber(setup.seconds) + " 0 " + SpiceNumber(std::min(step, setup.seconds / 1000.0)));
-    out.netlist.emplace_back(".end");
-    return Res::Success(std::move(out));
+    out_.netlist.push_back(".tran " + rise_ + " " + SpiceNumber(setup_.seconds) + " 0 " + SpiceNumber(std::min(step, setup_.seconds / 1000.0)));
+    out_.netlist.emplace_back(".end");
+    return Res::Success(std::move(out_));
+}
+
+} // namespace
+
+kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& setup) {
+    return CircuitBuilding(device, setup).Run();
 }
 
 } // namespace spark3d::electronics
