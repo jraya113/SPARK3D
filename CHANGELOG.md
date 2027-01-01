@@ -334,6 +334,8 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Manuals on Android**: A finger scrolls the manual, the About window and the answers of Ask the Manual, where it marked the text before.
+- **Folder for a new file on Windows**: The first new file is offered the folder of the open one in Spark Vault, not only the second.
 - **Clicks right after a panel opens**: New Study, Interference and other panels take bodies that you click as soon as they are open, also when nothing was selected before.
 - **Names on the Simulate tab**: After a study with a weld, all names of the panels can be read. The button for the strength of welds is now called Welds.
 

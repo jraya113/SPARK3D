@@ -54,6 +54,7 @@ target_link_libraries(spark3d_ui_help
     PRIVATE
         spark3d::ui_icons
         spark3d::ui_registry
+        spark3d::ui_touch
 )
 
 target_compile_features(spark3d_ui_help PUBLIC cxx_std_20)

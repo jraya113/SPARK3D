@@ -3,6 +3,7 @@
 #include "help_colors.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 #include "recorded_video.hpp"
 #include "video_window.hpp"
 
@@ -103,6 +104,10 @@ ManualWindow::ManualWindow() {
     row->setContentsMargins(0, 0, 0, 0);
     row->addWidget(split_);
     resize(1040, 760);
+#if defined(Q_OS_ANDROID)
+    touch::ReadByFinger(*text_);
+    touch::UseByFinger(*contents_);
+#endif
 
     connect(search_, &QLineEdit::textChanged, this, &ManualWindow::Filter);
     connect(search_, &QLineEdit::returnPressed, this, [this]() {

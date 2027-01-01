@@ -5,6 +5,7 @@
 #include "spark3d/ui/help/manual_question.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 
 #include <QDesktopServices>
 #include <QHBoxLayout>
@@ -84,6 +85,9 @@ AskWindow::AskWindow(QWidget* parent) : QWidget(parent, Qt::Tool) {
     text_ = new QTextBrowser(this);
     text_->setObjectName(QStringLiteral("askAnswer"));
     text_->setOpenLinks(false);
+#if defined(Q_OS_ANDROID)
+    touch::ReadByFinger(*text_);
+#endif
     others_ = new QLabel(this);
     others_->setObjectName(QStringLiteral("askOthers"));
     others_->setTextFormat(Qt::RichText);

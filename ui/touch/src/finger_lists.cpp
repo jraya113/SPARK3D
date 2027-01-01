@@ -172,17 +172,21 @@ void UseByFinger(QAbstractItemView& list, bool on) {
     if (taps) {
         return;
     }
-    ScrollByFinger(list);
-    auto* scroller = QScroller::scroller(viewport);
-    auto properties = scroller->scrollerProperties();
-    properties.setScrollMetric(QScrollerProperties::MousePressEventDelay, kPressKeptBack);
-    scroller->setScrollerProperties(properties);
+    ReadByFinger(list);
     new TapsOnly(list); // The viewport owns it.
 }
 
 void ScrollByFinger(QAbstractScrollArea& area) {
     QScroller::grabGesture(area.viewport(), QScroller::LeftMouseButtonGesture);
     new GlideWithFinger(area); // The viewport owns it.
+}
+
+void ReadByFinger(QAbstractScrollArea& area) {
+    ScrollByFinger(area);
+    auto* scroller = QScroller::scroller(area.viewport());
+    auto properties = scroller->scrollerProperties();
+    properties.setScrollMetric(QScrollerProperties::MousePressEventDelay, kPressKeptBack);
+    scroller->setScrollerProperties(properties);
 }
 
 } // namespace spark3d::ui::touch

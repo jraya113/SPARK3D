@@ -14,4 +14,8 @@ void UseByFinger(QAbstractItemView& list, bool on = true);
 /// Lets a finger scroll the area. After a flick, it glides on the way that the finger went.
 void ScrollByFinger(QAbstractScrollArea& area);
 
+/// For a text to read: a finger that moves scrolls it and marks nothing, however long it rested before. A tap still opens
+/// a link.
+void ReadByFinger(QAbstractScrollArea& area);
+
 } // namespace spark3d::ui::touch
