@@ -30,3 +30,17 @@ python3 scripts/search_damaged_files.py build/linux-clang-asan --seconds 60
 - **Whole numbers from JSON**: use `package::WholeNumber` and not `get<int>()`, which does not check the range.
 - **BREP text**: `ReadCheckedBrep` reads it, because `BRepTools::Read` does not check the numbers that name other parts of the file. Use `KernelAdapter::DeserializeBrep` for every BREP text that comes from a file.
 - **Not solved**: some damaged IGES files make Open CASCADE repair a shape without an end. Nothing in the program can stop that, so the ordinary test reads only good IGES files. The search can stop there with a timeout. A BREP file can do the same while Open CASCADE checks its round edges, but only about one damaged file in 300,000 did.
+
+## Reference results
+
+`spark3d_reference_tests` calculates studies, flights, rockets, flat patterns, drawings, and the calculators again and compares them with the values in `reference_results/values`. It shows that a result has changed, not that it is right: other tests compare with textbooks and measurements. Each test says how far a value may be off on another computer.
+
+- **For a refactoring**: save the results of the code before your change in a folder of your own, and compare the code after it with them. On the same computer with the same build settings, every value must be the same to the last digit.
+
+```bash
+SPARK3D_REFERENCE_RESULTS=write SPARK3D_REFERENCE_FOLDER=/tmp/before tests/spark3d_reference_tests
+SPARK3D_REFERENCE_RESULTS=exact SPARK3D_REFERENCE_FOLDER=/tmp/before tests/spark3d_reference_tests
+```
+
+- **When a result has to change**: that is never part of a refactoring. Say in the commit what changed and why the new value is right, and save the values again with `SPARK3D_REFERENCE_RESULTS=write` alone. Run the program itself for it and not `ctest`.
+- **New calculation**: add a test with a few values that depend on all of it.
