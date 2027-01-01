@@ -417,6 +417,9 @@ add_library(spark3d_ui_desktop STATIC
     src/material_form.cpp
     src/materials_window.cpp
     src/materials_window.hpp
+    src/browser_icons.cpp
+    src/browser_tree.cpp
+    src/browser_tree.hpp
     src/model_browser.cpp
     src/model_files.cpp
     src/mesh_conversion.cpp

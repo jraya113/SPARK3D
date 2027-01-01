@@ -1432,6 +1432,7 @@ private:
     friend class DocumentTiles;       // Several documents side by side
     friend class PointSnap;           // Points that a click snaps to
     friend class RocketTab;           // The Rocket tab
+    friend class BrowserTree;         // The rows of the model browser
     friend class SpaceMouseInput;     // The SpaceMouse
     friend class ViewCubeController;  // The view cube, and turning the view
     friend class WeldCommands;        // Many welds at once
