@@ -106,6 +106,7 @@ add_library(spark3d_kernel STATIC
     src/related_items.cpp
     src/edit_faces.cpp
     src/face_travel.cpp
+    src/faces_behind.cpp
     src/library_faults.cpp
     src/ejector_pins.cpp
     src/mold_cavities.cpp
