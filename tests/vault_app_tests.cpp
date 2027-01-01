@@ -316,8 +316,12 @@ TEST_F(VaultAppTest, OpensItsManualAndAbout) {
     for (const auto* there : {"Open source software in Spark Vault", "Open CASCADE Technology", "Qt 6", "SQLite", "OpenSSL", "VTK", "FreeType"}) {
         EXPECT_TRUE(text.contains(QLatin1String(there))) << there;
     }
+    // The packages at the end are those of the whole build, and the window says so. A build without vcpkg has none.
+    const qsizetype packages = text.lastIndexOf(QStringLiteral("\nAll packages\n"));
+    EXPECT_TRUE(packages < 0 || text.sliced(packages).contains(QStringLiteral("Some of them are only in SPARK3D")));
+    const QString software = text.first(packages < 0 ? text.size() : packages);
     for (const auto* absent : {"whisper.cpp", "OpenFOAM", "JSBSim-Team", "GoogleTest", "Peregrine", "In Spark Vault\n"}) {
-        EXPECT_FALSE(text.contains(QLatin1String(absent))) << absent;
+        EXPECT_FALSE(software.contains(QLatin1String(absent))) << absent;
     }
     if (!pictures.isEmpty()) {
         about->grab().save(pictures + QStringLiteral("/vault-about.png"));

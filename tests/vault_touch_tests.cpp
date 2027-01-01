@@ -393,7 +393,11 @@ TEST_F(VaultInstructionsTest, AnInstructionOpensFromItsAssembly) {
         started.emplace_back(program, file);
         return true;
     });
+#ifdef Q_OS_WIN
+    const QString instructor = In("InstructorAuthor.exe"); // Windows takes no other file for a program.
+#else
     const QString instructor = In("InstructorAuthor");
+#endif
     QFile program(instructor);
     ASSERT_TRUE(program.open(QIODevice::WriteOnly));
     program.close();
