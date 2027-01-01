@@ -297,7 +297,7 @@ TEST_F(DesktopRocketTest, DetailedAirflowShowsTheDrag) {
     workspace.findChild<QPushButton*>("rocketAirflowButton")->click();
     ClickAndAccept("meshSettingsButton", {{"automaticSize", 0}, {"elementSize", 9.0}}); // Coarse, to be fast
     Click("solveButton");
-    ASSERT_NE(status.find("The drag is "), std::string::npos) << status;
+    ASSERT_NE(status.find("with a drag of "), std::string::npos) << status;
     auto* study = Row("Air around Nose Cone1");
     ASSERT_NE(study, nullptr);
     const QString results = study->child(study->childCount() - 1)->text(0);
