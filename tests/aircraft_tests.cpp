@@ -1,6 +1,9 @@
 #include "spark3d/aircraft/airfoil.hpp"
+#include "spark3d/aircraft/battery_types.hpp"
 #include "spark3d/aircraft/electric_drive.hpp"
 #include "spark3d/aircraft/multirotor.hpp"
+#include "spark3d/aircraft/propeller_estimate.hpp"
+#include "spark3d/aircraft/stall.hpp"
 #include "spark3d/aircraft/wing.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
@@ -345,6 +348,88 @@ TEST(ElectricDriveTest, RejectsWhatCannotFly) {
     EXPECT_TRUE(broken([](ElectricDrive& d) { d.battery.usablePart = 2; }));
     EXPECT_TRUE(broken([](ElectricDrive& d) { d.propeller.points.clear(); }));
     EXPECT_TRUE(broken([](ElectricDrive& d) { std::swap(d.propeller.points[1], d.propeller.points[2]); }));
+}
+
+TEST(ElectricDriveTest, OtherPowerEmptiesTheBattery) {
+    const auto alone = EstimateHover(SmallDrone(), 1.5, 0.0);
+    const auto camera = EstimateHover(SmallDrone(), 1.5, 20.0);
+    ASSERT_TRUE(alone) << alone.error;
+    ASSERT_TRUE(camera) << camera.error;
+    const double power = alone.value.hover.batteryCurrentA * 14.63;
+    EXPECT_NEAR(camera.value.minutes / alone.value.minutes, power / (power + 20.0), 0.02);
+}
+
+TEST(BatteryTypesTest, LiIonIsLightAndLiPoStrong) {
+    for (const auto& battery : BatteryChemistries()) {
+        EXPECT_EQ(BatteryTypeNamed(battery.name), battery.type);
+        EXPECT_EQ(ChemistryOf(battery.type).name, battery.name);
+    }
+    EXPECT_FALSE(BatteryTypeNamed("Lead"));
+    const auto& lipo = ChemistryOf(BatteryType::LiPo);
+    const auto& liIon = ChemistryOf(BatteryType::LiIon);
+    EXPECT_GT(liIon.wattHoursPerKg, 1.4 * lipo.wattHoursPerKg);
+    EXPECT_GT(liIon.ohmMah, 3.0 * lipo.ohmMah);
+    EXPECT_GT(liIon.usablePart, lipo.usablePart);
+}
+
+TEST(PropellerEstimateTest, IsInTheUsualRange) {
+    // A common 10x5 propeller gives about 0.11 and takes about 0.04 at a standstill.
+    const auto made = EstimatePropeller(254.0, 127.0, 2);
+    ASSERT_TRUE(made) << made.error;
+    const auto& points = made.value.points;
+    EXPECT_NEAR(points.front().thrustCoefficient, 0.107, 0.015);
+    EXPECT_NEAR(points.front().powerCoefficient, 0.042, 0.008);
+    for (std::size_t i = 1; i < points.size(); ++i) {
+        EXPECT_GT(points[i].advanceRatio, points[i - 1].advanceRatio);
+        EXPECT_LT(points[i].thrustCoefficient * points[i].advanceRatio, 0.87 * std::max(points[i].powerCoefficient, 1.0e-3))
+            << "no propeller gives more than it takes";
+    }
+}
+
+TEST(PropellerEstimateTest, PitchAndBladesMakeADifference) {
+    const auto make = [](double pitch, int blades) { return EstimatePropeller(7.0 * 25.4, pitch * 25.4, blades).value; };
+    const auto flat = make(3.5, 3);
+    const auto steep = make(4.0, 3);
+    const auto two = make(3.5, 2);
+    EXPECT_EQ(flat.pitchMm, 3.5 * 25.4);
+    EXPECT_EQ(flat.blades, 3);
+    EXPECT_GT(steep.points.front().thrustCoefficient, 1.03 * flat.points.front().thrustCoefficient);
+    EXPECT_GT(steep.points.front().powerCoefficient, 1.05 * flat.points.front().powerCoefficient);
+    EXPECT_GT(steep.points.back().advanceRatio, flat.points.back().advanceRatio); // It pulls up to a higher speed
+    EXPECT_GT(flat.points.front().thrustCoefficient, 1.2 * two.points.front().thrustCoefficient);
+    EXPECT_LT(flat.points.front().thrustCoefficient, 1.5 * two.points.front().thrustCoefficient);
+}
+
+TEST(PropellerEstimateTest, RefusesImpossibleShapes) {
+    EXPECT_FALSE(EstimatePropeller(0.0, 100.0, 2));
+    EXPECT_FALSE(EstimatePropeller(254.0, 20.0, 2));
+    EXPECT_FALSE(EstimatePropeller(254.0, 500.0, 2));
+    EXPECT_FALSE(EstimatePropeller(254.0, 120.0, 1));
+    EXPECT_FALSE(EstimatePropeller(254.0, 120.0, 9));
+    EXPECT_FALSE(EstimatePropeller(std::numeric_limits<double>::quiet_NaN(), 120.0, 2));
+}
+
+TEST(StallTest, LiftsWhatTheAirfoilAllows) {
+    const auto shape = ShapeOf(Naca("2412"));
+    EXPECT_NEAR(shape.thickness, 0.12, 0.002);
+    EXPECT_NEAR(shape.camber, 0.02, 0.001);
+    EXPECT_NEAR(LargestLift(shape, 200000.0), 1.23, 0.1);
+    EXPECT_GT(LargestLift(shape, 1.0e6), LargestLift(shape, 1.0e5));
+    EXPECT_GT(LargestLift(ShapeOf(Naca("4412")), 2.0e5), LargestLift(ShapeOf(Naca("0012")), 2.0e5));
+}
+
+TEST(StallTest, CarriesTheWeightAndGrowsWithItsRoot) {
+    const WingSpec wing = ModelWing();
+    const auto light = EstimateStall(wing, 2.4);
+    ASSERT_TRUE(light) << light.error;
+    const double area = MeasureWing(wing).value.areaMm2 * 1.0e-6;
+    EXPECT_NEAR(0.5 * 1.225 * std::pow(light.value.speedMs, 2) * area * light.value.liftCoefficient, 2.4 * 9.80665, 0.05);
+    EXPECT_GT(light.value.liftCoefficient, 0.8);
+    EXPECT_LT(light.value.liftCoefficient, 1.4);
+    const auto heavy = EstimateStall(wing, 4.0 * 2.4);
+    ASSERT_TRUE(heavy) << heavy.error;
+    EXPECT_NEAR(heavy.value.speedMs, 2.0 * light.value.speedMs, 0.15 * light.value.speedMs);
+    EXPECT_FALSE(EstimateStall(wing, 0.0));
 }
 
 } // namespace

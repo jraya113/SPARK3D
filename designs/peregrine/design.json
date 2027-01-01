@@ -44,6 +44,8 @@
     "motor": {"turnsPerVolt": 1300, "resistanceOhm": 0.05, "noLoadCurrentA": 1.5, "maxCurrentA": 50},
     "propeller": {
       "diameterMm": 178,
+      "pitchMm": 127,
+      "blades": 3,
       "points": [[0, 0.15, 0.085], [0.3, 0.12, 0.08], [0.6, 0.07, 0.06], [0.8, 0.02, 0.035], [0.9, -0.01, 0.015]]
     },
     "battery": {"cells": 6, "cellVoltage": 3.7, "capacityMah": 2200, "resistanceOhm": 0.02, "usablePart": 0.8}

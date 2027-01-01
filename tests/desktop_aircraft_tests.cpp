@@ -1,7 +1,9 @@
+#include "aircraft_analysis.hpp"
 #include "aircraft_dialogs.hpp"
 #include "desktop_test_fixture.hpp"
 #include "flight_player.hpp"
 
+#include "spark3d/aircraft/stall.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -12,6 +14,8 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextBrowser>
+
+#include <numbers>
 
 namespace {
 
@@ -112,13 +116,109 @@ TEST_F(DesktopAircraftTest, DesignOpensWithItsAuthorAndStaysInTheDocument) {
 
 TEST_F(DesktopAircraftTest, DroneIsAnalyzed) {
     OpenDesign(QStringLiteral("OpenFrame"));
-    ClickAndUse(QStringLiteral("analyzeAircraftButton"), [](QDialog& dialog) {
+    ClickAndUse(QStringLiteral("analyzeAircraftButton"), [this](QDialog& dialog) {
         EXPECT_TRUE(Figure(dialog, QStringLiteral("Hovers for")).endsWith(QStringLiteral(" min")));
         EXPECT_FALSE(Figure(dialog, QStringLiteral("Can carry")).isEmpty());
         auto* choice = dialog.findChild<QComboBox*>(QStringLiteral("aircraftGraphChoice"));
         ASSERT_EQ(choice->count(), 2);
         choice->setCurrentIndex(1);
         dialog.grab();
+        EXPECT_TRUE(Figure(dialog, QStringLiteral("Usable part of the battery")).contains(QStringLiteral("LiPo")));
+        EXPECT_TRUE(Figure(dialog, QStringLiteral("Camera and electronics")).endsWith(QStringLiteral(" W")));
+        const QString file = folder.filePath(QStringLiteral("analysis.csv"));
+        PickFile(file);
+        dialog.findChild<QPushButton*>(QStringLiteral("aircraftExport"))->click();
+        QFile saved(file);
+        ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(saved.readAll());
+        EXPECT_TRUE(text.contains(QStringLiteral("\"Hovers for\",")));
+        EXPECT_TRUE(text.contains(QStringLiteral("\"Throttle with extra weight\"")));
+        EXPECT_GT(text.count(QLatin1Char('\n')), 20);
+        dialog.reject();
+    });
+}
+
+TEST_F(DesktopAircraftTest, AirplaneFiguresFitTheWindow) {
+    namespace aircraft = spark3d::aircraft;
+    const auto designs = aircraft::ReadDesigns(SPARK3D_DESIGNS_FOLDER).value;
+    const auto found = std::ranges::find(designs, std::string("trainer"), &aircraft::ReadyDesign::id);
+    ASSERT_NE(found, designs.end());
+    auto design = *found;
+    auto& airplane = design.airplane->airplane;
+    const auto wing = aircraft::MeasureWing(design.airplane->shape.wings.front()).value;
+    airplane.air = {};
+    airplane.air.areaMm2 = wing.areaMm2;
+    airplane.air.spanMm = wing.spanMm;
+    airplane.air.chordMm = wing.meanChordMm;
+    airplane.air.centerOfGravity = airplane.centerOfGravity;
+    for (double angle = -2.0; angle <= 7.0; angle += 3.0) { // Values of a usual trainer
+        const double radians = angle * std::numbers::pi / 180.0;
+        aircraft::AeroPoint p;
+        p.angleDeg = angle;
+        p.lift = 0.25 + 5.0 * radians;
+        p.inducedDrag = 0.05 * p.lift * p.lift;
+        p.drag = 0.02 + p.inducedDrag;
+        p.pitch = 0.05 - 0.6 * radians;
+        p.liftByAngle = 5.0;
+        p.pitchByAngle = -0.6;
+        p.controls = {{"elevator", 0.3, 0, 0, -1.0, 0}};
+        airplane.air.points.push_back(p);
+    }
+    const auto report = spark3d::ui::desktop::Analyze(design);
+    ASSERT_TRUE(report) << report.error;
+    spark3d::ui::desktop::AnalysisDialog dialog(QStringLiteral("Trainer"), report.value, &workspace);
+    dialog.show();
+    QApplication::processEvents();
+    const auto stall = aircraft::EstimateStall(design.airplane->shape.wings.front(), airplane.massKg);
+    EXPECT_EQ(Figure(dialog, QStringLiteral("Stall speed, estimated")), QLocale().toString(stall.value.speedMs, 'f', 1) + QStringLiteral(" m/s"));
+    const QString center = Figure(dialog, QStringLiteral("Center of gravity behind the front of the mean wing chord"));
+    EXPECT_GT(center.section(QLatin1Char('%'), 0, 0).trimmed().toInt(), 15) << center.toStdString();
+    EXPECT_LT(center.section(QLatin1Char('%'), 0, 0).trimmed().toInt(), 50) << center.toStdString();
+    const auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("aircraftFigures"));
+    for (int row = 0; row < table->rowCount(); ++row) {
+        const QString text = table->item(row, 1)->text();
+        const QRect room(0, 0, table->columnWidth(1) - 6, 1000);
+        EXPECT_LE(table->fontMetrics().boundingRect(room, Qt::TextWordWrap, text).height(), table->rowHeight(row)) << text.toStdString();
+    }
+}
+
+TEST_F(DesktopAircraftTest, PropellerAndBatteryAreChosenByTheirNames) {
+    ClickAndUse(QStringLiteral("newDroneButton"), [](QDialog& dialog) {
+        const auto* name = dialog.findChild<QLabel*>(QStringLiteral("propellerName"));
+        auto* diameter = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("propellerDiameter"));
+        auto* pitch = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("propellerPitch"));
+        const double ratio = pitch->value() / diameter->value();
+        diameter->setValue(177.8);
+        EXPECT_NEAR(pitch->value(), ratio * 177.8, 0.01);
+        pitch->setValue(88.9);
+        dialog.findChild<QComboBox*>(QStringLiteral("propellerBlades"))->setCurrentText(QStringLiteral("3"));
+        EXPECT_TRUE(name->text().contains(QStringLiteral("7×%1×3").arg(QLocale().toString(3.5)))) << name->text().toStdString();
+        diameter->setValue(180.0);
+        EXPECT_EQ(pitch->value(), 88.9) << "a typed pitch stays";
+        dialog.findChild<QComboBox*>(QStringLiteral("batteryType"))->setCurrentText(QStringLiteral("Li-ion"));
+        dialog.accept();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_EQ(session.ListBodies().size(), 10U);
+    ClickAndUse(QStringLiteral("aircraftDataButton"), [](QDialog& dialog) {
+        const auto value = [&](const char* name) { return dialog.findChild<QDoubleSpinBox*>(QLatin1String(name))->value(); };
+        auto* type = dialog.findChild<QComboBox*>(QStringLiteral("batteryType"));
+        EXPECT_EQ(type->currentText(), QStringLiteral("Li-ion"));
+        EXPECT_EQ(value("propellerPitch"), 88.9);
+        EXPECT_EQ(dialog.findChild<QSpinBox*>(QStringLiteral("propellerBlades"))->value(), 3);
+        EXPECT_EQ(value("batteryUsable"), 90.0);
+        const double resistance = value("batteryResistance");
+        type->setCurrentText(QStringLiteral("LiPo"));
+        EXPECT_EQ(value("cellVoltage"), 3.7);
+        EXPECT_EQ(value("batteryUsable"), 80.0);
+        EXPECT_LT(value("batteryResistance"), 0.5 * resistance);
+        dialog.findChild<QDoubleSpinBox*>(QStringLiteral("otherPower"))->setValue(12.0);
+        dialog.accept();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    ClickAndUse(QStringLiteral("aircraftDataButton"), [](QDialog& dialog) {
+        EXPECT_EQ(dialog.findChild<QDoubleSpinBox*>(QStringLiteral("otherPower"))->value(), 12.0);
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("batteryType"))->currentText(), QStringLiteral("LiPo"));
         dialog.reject();
     });
 }

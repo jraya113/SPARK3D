@@ -1,17 +1,24 @@
 #include "aircraft_analysis.hpp"
 
 #include "aircraft_texts.hpp"
+#include "file_dialogs.hpp"
+#include "picked_file.hpp"
 #include "spark3d/aircraft/performance.hpp"
+#include "spark3d/aircraft/stall.hpp"
+#include "tree_csv.hpp"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QPushButton>
+#include <QRegularExpression>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cstddef>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -22,6 +29,16 @@ using namespace aircraft_texts;
 namespace {
 
 constexpr double kGravity = 9.80665;
+
+/// What a flight takes from the battery besides the motors, and how much of it may be used.
+void AddBattery(AircraftReport& out, const aircraft::Battery& battery, double otherPowerW) {
+    const auto& type = aircraft::ChemistryOf(battery.type).name;
+    out.figures.emplace_back(AnalysisDialog::tr("Usable part of the battery"),
+                             AnalysisDialog::tr("%1 of %2 (%3)")
+                                 .arg(Number(100.0 * battery.usablePart, 0, QStringLiteral("%")), Number(battery.capacityMah, 0, QStringLiteral("mAh")),
+                                      QString::fromUtf8(type.data(), static_cast<qsizetype>(type.size()))));
+    out.figures.emplace_back(AnalysisDialog::tr("Camera and electronics"), Number(otherPowerW, 1, QStringLiteral("W")));
+}
 
 kernel::Result<AircraftReport> AnalyzeDrone(const aircraft::Multirotor& drone) {
     using Out = kernel::Result<AircraftReport>;
@@ -42,6 +59,7 @@ kernel::Result<AircraftReport> AnalyzeDrone(const aircraft::Multirotor& drone) {
                    {tr("Battery current to hover"), Number(at.hover.batteryCurrentA, 1, QStringLiteral("A"))},
                    {tr("Battery current at full throttle"), Number(at.fullThrottle.batteryCurrentA, 0, QStringLiteral("A"))},
                    {tr("Motor current at full throttle"), tr("%1 of %2").arg(Number(at.fullThrottle.motorCurrentA, 0, QStringLiteral("A")), Number(most, 0, QStringLiteral("A")))}};
+    AddBattery(out, drone.drive.battery, drone.otherPowerW);
     if (at.thrustToWeight < 2.0) {
         out.advice << tr("The drone is weak. A thrust of twice the weight or more flies well. Use a lighter battery, larger propellers or stronger motors.");
     }
@@ -66,6 +84,13 @@ kernel::Result<AircraftReport> AnalyzeDrone(const aircraft::Multirotor& drone) {
     return Out::Success(std::move(out));
 }
 
+/// Where the center of gravity lies, counted from the front of the mean wing chord.
+double CenterInPercent(const aircraft::AirplaneDesign& design) {
+    const auto wing = aircraft::MeasureWing(design.shape.wings.front());
+    const double front = wing.value.quarterChord.x - 0.25 * wing.value.meanChordMm;
+    return 100.0 * (design.airplane.centerOfGravity.x - front) / wing.value.meanChordMm;
+}
+
 kernel::Result<AircraftReport> AnalyzePlane(const aircraft::AirplaneDesign& design) {
     using Out = kernel::Result<AircraftReport>;
     const auto measured = aircraft::MeasurePerformance(design.airplane);
@@ -83,6 +108,7 @@ kernel::Result<AircraftReport> AnalyzePlane(const aircraft::AirplaneDesign& desi
     out.figures = {{tr("Weight"), Mass(design.airplane.massKg)},
                    {tr("Weight on the wing"), Number(measured.value.wingLoadKgM2, 1, QStringLiteral("kg/m²"))},
                    {tr("Center of gravity ahead of the neutral point"), tr("%1 of the wing chord").arg(Number(100.0 * margin, 0, QStringLiteral("%")))},
+                   {tr("Center of gravity behind the front of the mean wing chord"), tr("%1 of the chord").arg(Number(CenterInPercent(design), 0, QStringLiteral("%")))},
                    {tr("Slowest level flight"), speedText(speeds.front().speedMs)},
                    {tr("Fastest level flight"), speedText(speeds.back().speedMs)},
                    {tr("Best glide"), tr("%1 m for each meter of height, at %2").arg(Number(best->liftToDrag, 1, {}), speedText(best->speedMs))},
@@ -92,8 +118,18 @@ kernel::Result<AircraftReport> AnalyzePlane(const aircraft::AirplaneDesign& desi
         const QString at = speedText(design.cruiseMs);
         out.figures.emplace_back(tr("Throttle at %1").arg(at), Number(100.0 * trim.value.throttle, 0, QStringLiteral("%")));
         out.figures.emplace_back(tr("Elevator at %1").arg(at), Number(trim.value.elevatorDeg, 1, QStringLiteral("°")));
+        const auto& drive = trim.value.drive;
+        out.figures.emplace_back(tr("Power from the battery at %1").arg(at), Number(drive.batteryCurrentA * drive.batteryVoltage, 0, QStringLiteral("W")));
     } else {
         out.advice << tr("The airplane can't fly level at its usual speed of %1. %2.").arg(speedText(design.cruiseMs), Text(trim.error));
+    }
+    AddBattery(out, design.airplane.drive.battery, design.airplane.otherPowerW);
+    if (const auto stall = aircraft::EstimateStall(design.shape.wings.front(), design.airplane.massKg)) {
+        const auto before = std::ranges::find(out.figures, tr("Slowest level flight"), &std::pair<QString, QString>::first);
+        out.figures.insert(before, {tr("Stall speed, estimated"), speedText(stall.value.speedMs)});
+        if (design.cruiseMs < 1.2 * stall.value.speedMs) {
+            out.advice << tr("The usual speed is close to the stall speed of %1. Fly faster, use a larger wing or save weight.").arg(speedText(stall.value.speedMs));
+        }
     }
     if (margin < 0.0) {
         out.advice << tr("The airplane is unstable and turns over. Move weight forward, for example the battery.");
@@ -124,6 +160,24 @@ kernel::Result<AircraftReport> Analyze(const ReadyDesign& design) {
     return design.airplane ? AnalyzePlane(*design.airplane) : AnalyzeDrone(*design.multirotor);
 }
 
+QList<QStringList> TableOf(const AircraftReport& report) {
+    QList<QStringList> rows;
+    for (const auto& [name, value] : report.figures) {
+        rows << QStringList{name, value};
+    }
+    for (const auto& advice : report.advice) {
+        rows << QStringList{AnalysisDialog::tr("Advice"), advice};
+    }
+    const auto number = [](const std::vector<double>& values, std::size_t i) { return i < values.size() ? QString::number(values[i], 'g', 6) : QString(); };
+    for (const auto& graph : report.graphs) {
+        rows << QStringList{} << QStringList{graph.name} << QStringList{graph.axes.across, graph.axes.up};
+        for (std::size_t i = 0; i < graph.across.size(); ++i) {
+            rows << QStringList{number(graph.across, i), number(graph.up, i)};
+        }
+    }
+    return rows;
+}
+
 AnalysisDialog::AnalysisDialog(const QString& title, const AircraftReport& report, QWidget* parent) : QDialog(parent), report_(report) {
     setObjectName(QStringLiteral("analysisDialog"));
     setWindowTitle(title);
@@ -141,8 +195,8 @@ AnalysisDialog::AnalysisDialog(const QString& title, const AircraftReport& repor
         figures->setItem(row, 0, new QTableWidgetItem(name));
         figures->setItem(row++, 1, new QTableWidgetItem(value));
     }
-    figures->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    figures->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    figures->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    figures->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents); // Long ones take two lines.
     auto* advice = new QLabel(report_.advice.join(QStringLiteral("\n\n")), this);
     advice->setObjectName(QStringLiteral("aircraftAdvice"));
     advice->setWordWrap(true);
@@ -178,10 +232,31 @@ AnalysisDialog::AnalysisDialog(const QString& title, const AircraftReport& repor
     halves->addLayout(left, 1);
     halves->addLayout(right, 1);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    auto* save = buttons->addButton(tr("Export CSV..."), QDialogButtonBox::ActionRole);
+    save->setObjectName(QStringLiteral("aircraftExport"));
+    save->setAutoDefault(false);
+    connect(save, &QPushButton::clicked, this, &AnalysisDialog::Export);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    exported_ = new QLabel(this);
+    exported_->setObjectName(QStringLiteral("aircraftExported"));
+    exported_->setWordWrap(true);
+    exported_->hide();
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(halves, 1);
+    layout->addWidget(exported_);
     layout->addWidget(buttons);
+}
+
+void AnalysisDialog::Export() {
+    QString name = windowTitle() + QStringLiteral(".csv");
+    name.replace(QRegularExpression(QStringLiteral(R"([\\/:*?"<>|])")), QStringLiteral("-")); // Not allowed in names of files
+    const QString file = files::SaveFileName(this, tr("Export Analysis"), name, tr("CSV Files (*.csv)"));
+    if (file.isEmpty()) {
+        return;
+    }
+    const auto written = WritePickedText(file, AsCsv(TableOf(report_)));
+    exported_->setText(written ? tr("Exported %1").arg(ShownFile(file)) : tr("%1 was not written. %2").arg(ShownFile(file), Text(written.error)));
+    exported_->show();
 }
 
 } // namespace spark3d::ui::desktop

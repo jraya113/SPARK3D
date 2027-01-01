@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Pitch, blades and battery type for aircraft**: Propellers have a pitch and a number of blades, so that a 7×3.5×3 differs from a 7×4×3, and batteries are LiPo, Li-ion, LiFe or NiMH. SPARK3D estimates the thrust and power of the propeller from its shape.
+- **More figures for airplanes**: Analyze also shows the stall speed, the center of gravity in percent of the wing chord, the usable part of the battery, and the power of camera and electronics, which now also counts for airplanes. Long results are no longer cut off, and **Export CSV** saves the figures and graphs.
 - **Two parachutes, each at its height**: A parachute of a rocket can open with the motor, at the top, or at a height on the way down. Rocket Flight then shows the speed under the small parachute, the landing speed, when each one opens and how far the wind carries the rocket. OpenRocket files keep these settings.
 - **Feet and miles per hour in Rocket Flight**: In a document in inches, heights, the rail, the wind, speeds, the landing map and the graphs are in feet and miles per hour.
 - **Rail buttons**: The Rocket tab has round buttons for launch rails beside the launch lug, in two common sizes or your own. They count for the weight and the drag, and come along from OpenRocket files.

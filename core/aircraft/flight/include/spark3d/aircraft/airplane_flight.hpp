@@ -21,6 +21,7 @@ struct Airplane {
     ElectricDrive drive;          // Pushes forward along X
     kernel::Vec3 propeller{};     // Where it pushes
     std::size_t pitchControl = 0; // Which of the control surfaces is the elevator
+    double otherPowerW = 0.0;     // Receiver, servos, camera and so on
 };
 
 /// Steady flight without turning.

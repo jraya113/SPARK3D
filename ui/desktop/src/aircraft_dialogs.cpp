@@ -1,10 +1,12 @@
 #include "aircraft_dialogs.hpp"
 
 #include "aircraft_texts.hpp"
+#include "drive_fields.hpp"
 #include "value_box.hpp"
 #include "file_path.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -108,7 +110,7 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, document::Leng
     : QDialog(parent), data_(design.data), change_(aircraft::ValuesOf(design)), unit_(unit) {
     setObjectName(QStringLiteral("aircraftDataDialog"));
     setWindowTitle(tr("Aircraft Data"));
-    resize(860, 560);
+    resize(900, 700);
     auto* about = new QLabel(this);
     about->setText(design.author.empty() ? Text(design.name) : tr("%1 by %2, license %3").arg(Text(design.name), Text(design.author), Text(design.license)));
     about->setObjectName(QStringLiteral("aircraftCredit"));
@@ -159,15 +161,8 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, document::Leng
         right->addWidget(box);
         return new QFormLayout(box);
     };
-    const auto& battery = change_.drive.battery;
     auto* form = group(tr("Battery"));
-    cells_ = new QSpinBox(this);
-    cells_->setObjectName(QStringLiteral("batteryCells"));
-    cells_->setRange(1, 24);
-    cells_->setValue(battery.cells);
-    form->addRow(tr("Cells in series:"), cells_);
-    capacity_ = AddNumber(form, "batteryCapacity", tr("Capacity:"), tr(" mAh"), battery.capacityMah, 10.0, 1.0e6, 0);
-    batteryResistance_ = AddNumber(form, "batteryResistance", tr("Resistance:"), tr(" mΩ"), 1000.0 * battery.resistanceOhm, 0.0, 1000.0, 1);
+    AddBattery(form);
     const auto& motor = change_.drive.motor;
     form = group(change_.drive.motorCount > 1 ? tr("Motors, each") : tr("Motor"));
     turnsPerVolt_ = AddNumber(form, "motorKv", tr("Kv, turns per minute and volt:"), {}, motor.turnsPerVolt, 10.0, 20000.0, 0);
@@ -175,8 +170,7 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, document::Leng
     noLoad_ = AddNumber(form, "motorNoLoad", tr("Current without load:"), tr(" A"), motor.noLoadCurrentA, 0.0, 50.0, 2);
     mostCurrent_ = AddNumber(form, "motorMostCurrent", tr("Highest current:"), tr(" A"), motor.maxCurrentA, 0.1, 1000.0, 1);
     form = group(tr("Propeller"));
-    propeller_ = AddNumber(form, "propellerDiameter", tr("Diameter:"), {}, change_.drive.propeller.diameterMm, 10.0, 5000.0, 1);
-    propeller_->ShowAsLength(unit_);
+    AddPropeller(form);
     if (design.airplane) {
         form = group(tr("Flight"));
         cruise_ = AddNumber(form, "cruiseSpeed", tr("Usual speed:"), tr(" m/s"), change_.cruiseMs, 1.0, 80.0, 1);
@@ -198,6 +192,59 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, document::Leng
     layout->addWidget(message_);
     layout->addWidget(buttons);
     ShowSum();
+}
+
+void AircraftDataDialog::AddBattery(QFormLayout* form) {
+    const auto& battery = change_.drive.battery;
+    batteryType_ = new QComboBox(this);
+    batteryType_->setObjectName(QStringLiteral("batteryType"));
+    AddBatteryTypes(batteryType_, battery.type);
+    form->addRow(tr("Type:"), batteryType_);
+    cells_ = new QSpinBox(this);
+    cells_->setObjectName(QStringLiteral("batteryCells"));
+    cells_->setRange(1, 24);
+    cells_->setValue(battery.cells);
+    form->addRow(tr("Cells in series:"), cells_);
+    cellVoltage_ = AddNumber(form, "cellVoltage", tr("Voltage of a cell:"), tr(" V"), battery.cellVoltage, 0.5, 5.0, 2);
+    cellVoltage_->setToolTip(tr("The mean value while the battery empties"));
+    capacity_ = AddNumber(form, "batteryCapacity", tr("Capacity:"), tr(" mAh"), battery.capacityMah, 10.0, 1.0e6, 0);
+    usablePart_ = AddNumber(form, "batteryUsable", tr("Usable part:"), tr("%"), 100.0 * battery.usablePart, 1.0, 100.0, 0);
+    usablePart_->setToolTip(tr("How much of the capacity a flight may use. Emptying it further harms the battery"));
+    batteryResistance_ = AddNumber(form, "batteryResistance", tr("Resistance:"), tr(" mΩ"), 1000.0 * battery.resistanceOhm, 0.0, 1000.0, 1);
+    otherPower_ = AddNumber(form, "otherPower", tr("Camera and electronics:"), tr(" W"), change_.otherPowerW, 0.0, 10000.0, 1);
+    otherPower_->setToolTip(tr("What everything except the motors takes from this battery"));
+    connect(batteryType_, &QComboBox::currentIndexChanged, this, [this]() {
+        const auto& usual = aircraft::ChemistryOf(BatteryTypeOf(batteryType_));
+        cellVoltage_->setValue(usual.cellVoltage);
+        usablePart_->setValue(100.0 * usual.usablePart);
+        batteryResistance_->setValue(1000.0 * cells_->value() * usual.ohmMah / capacity_->value());
+    });
+}
+
+void AircraftDataDialog::AddPropeller(QFormLayout* form) {
+    const auto& propeller = change_.drive.propeller;
+    propeller_ = AddNumber(form, "propellerDiameter", tr("Diameter:"), {}, propeller.diameterMm, 10.0, 5000.0, 1);
+    propeller_->ShowAsLength(unit_);
+    pitch_ = AddNumber(form, "propellerPitch", tr("Pitch:"), {}, propeller.pitchMm, 0.0, 8000.0, 1);
+    pitch_->ShowAsLength(unit_);
+    pitch_->setSpecialValueText(tr("Not known"));
+    pitch_->setToolTip(tr("How far the propeller would move in one turn without slip. It is the second number of its name"));
+    blades_ = new QSpinBox(this);
+    blades_->setObjectName(QStringLiteral("propellerBlades"));
+    blades_->setRange(2, 8);
+    blades_->setValue(propeller.blades > 0 ? propeller.blades : 2);
+    form->addRow(tr("Blades:"), blades_);
+    auto* name = new QLabel(this);
+    name->setObjectName(QStringLiteral("propellerName"));
+    form->addRow(tr("Name in shops:"), name);
+    const auto show = [this, name]() {
+        blades_->setEnabled(pitch_->value() > 0.0);
+        name->setText(pitch_->value() > 0.0 ? PropellerName(propeller_->value(), pitch_->value(), blades_->value()) : QStringLiteral("–"));
+    };
+    show();
+    connect(propeller_, &QDoubleSpinBox::valueChanged, name, show);
+    connect(pitch_, &QDoubleSpinBox::valueChanged, name, show);
+    connect(blades_, &QSpinBox::valueChanged, name, show);
 }
 
 ValueBox* AircraftDataDialog::AddNumber(QFormLayout* form, const char* name, const QString& label, const QString& unit, double value,
@@ -257,7 +304,10 @@ void AircraftDataDialog::ShowSum() {
 void AircraftDataDialog::accept() {
     change_.masses = Masses();
     auto& battery = change_.drive.battery;
+    battery.type = BatteryTypeOf(batteryType_);
     battery.cells = cells_->value();
+    battery.cellVoltage = cellVoltage_->value();
+    battery.usablePart = 0.01 * usablePart_->value();
     battery.capacityMah = capacity_->value();
     battery.resistanceOhm = 1.0e-3 * batteryResistance_->value();
     auto& motor = change_.drive.motor;
@@ -265,7 +315,11 @@ void AircraftDataDialog::accept() {
     motor.resistanceOhm = 1.0e-3 * resistance_->value();
     motor.noLoadCurrentA = noLoad_->value();
     motor.maxCurrentA = mostCurrent_->value();
-    change_.drive.propeller.diameterMm = propeller_->value();
+    change_.otherPowerW = otherPower_->value();
+    auto& propeller = change_.drive.propeller;
+    propeller.diameterMm = propeller_->value();
+    propeller.pitchMm = pitch_->value();
+    propeller.blades = pitch_->value() > 0.0 ? blades_->value() : 0;
     if (cruise_) {
         change_.cruiseMs = cruise_->value();
     }

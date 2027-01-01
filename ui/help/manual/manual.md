@@ -5535,6 +5535,10 @@ Makes a drone from your own dimensions, with motors that can lift it.
 3. Read the line below, which shows the weight, the time it hovers and the motor that fits. It changes with every number. **Kv** is how many turns per minute a motor makes for each volt.
 4. Click **OK**.
 
+The propeller has three numbers, as in shops: its diameter, its pitch and its blades. The line below them shows its name in inches, such as 7×3.5×3. The **pitch** is how far it would move in one turn without slip. More pitch is for fast flight, less pitch lifts more with the same power. SPARK3D estimates the thrust from these numbers. Most propellers with two blades give up to 15% more or less, and those with more blades can differ further.
+
+**Battery type** is LiPo, Li-ion, LiFe (also called LiFePO4) or NiMH. A Li-ion battery is much lighter for the same energy, but its voltage drops more under a strong load.
+
 SPARK3D works out the frame, the motors and all weights. The new document has the unit of the one before, and its bodies are named. The weights are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
 
 **Change the dimensions later:** click **New Drone** again while the drone is open. The panel then starts with its numbers. OK makes a new document, so changes to the 3D model and to the aircraft data are not in it.
@@ -5566,6 +5570,10 @@ Changes the weights, battery, motors and propeller that the flight is calculated
 
 - **Weights** lists each part with its weight and the place of its middle, measured forward, left and up from the origin of the design. Below the list are the whole weight and the center of gravity.
 - **Kv** is how many turns per minute a motor makes for each volt. It is in the data sheet of the motor, with its resistance and highest current.
+- **Type** of the battery fills in the usual voltage of a cell, resistance and usable part. Change them if you know better values.
+- **Usable part** is how much of the battery a flight may use. Emptying it further harms the battery.
+- **Camera and electronics** is the power that everything except the motors takes from the battery. It shortens the flight, most of all that of an airplane that needs little power.
+- **Diameter**, **Pitch** and **Blades** are the numbers of the propeller. If you change one, SPARK3D estimates the thrust and power for the new shape. If the pitch is not known, the values of the old propeller stay.
 - **Usual speed** is the speed of an airplane in calm level flight.
 
 The data is saved in the document, and Undo takes a change back.
@@ -5578,9 +5586,13 @@ For an airplane, SPARK3D first calculates the air around the wings with flow5. T
 
 - **Thrust compared with the weight** should be 2 or more for a drone.
 - **Center of gravity ahead of the neutral point** says how stable an airplane is. Below 0% it turns over, and about 5 to 35% flies well.
+- **Center of gravity behind the front of the mean wing chord** is the place to check by lifting the airplane with two fingers. The mean chord is the average depth of the wing.
+- **Stall speed** is the slowest speed that carries the airplane without flaps. It is estimated from the airfoil, the size of the wing and the weight, for calm air and smooth wings. In a turn it is higher. Land and climb at least 20% faster.
 - **Best glide** is how far the airplane glides for each meter of height that it loses.
 
 The graph shows the flight time, power or throttle for other speeds or for extra weight. Choose above it what it shows, and point at it to read the values. Advice below the figures names what is wrong and what helps.
+
+**Export CSV** saves the figures, the advice and the values of all graphs in a table for a spreadsheet.
 
 ![The analysis of a racing drone. The figures at the left say that it hovers for 12.6 minutes, and the graph shows how extra weight shortens the flight.](images/drone-analysis.png)
 

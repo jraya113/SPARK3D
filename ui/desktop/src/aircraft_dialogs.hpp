@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+class QComboBox;
 class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
@@ -58,6 +59,8 @@ private:
     void AddMass(const aircraft::MassItem& item);
     [[nodiscard]] std::vector<aircraft::MassItem> Masses() const;
     void ShowSum();
+    void AddBattery(QFormLayout* form);
+    void AddPropeller(QFormLayout* form);
 
     std::string data_;
     aircraft::DesignChange change_;
@@ -67,13 +70,19 @@ private:
     QLabel* sum_;
     QLabel* message_;
     QSpinBox* cells_;
+    QComboBox* batteryType_;
+    QDoubleSpinBox* cellVoltage_;
     QDoubleSpinBox* capacity_;
+    QDoubleSpinBox* usablePart_;
     QDoubleSpinBox* batteryResistance_;
     QDoubleSpinBox* turnsPerVolt_;
     QDoubleSpinBox* resistance_;
     QDoubleSpinBox* noLoad_;
     QDoubleSpinBox* mostCurrent_;
     ValueBox* propeller_;
+    ValueBox* pitch_;
+    QSpinBox* blades_;
+    QDoubleSpinBox* otherPower_;
     QDoubleSpinBox* cruise_ = nullptr; // Of an airplane
 };
 

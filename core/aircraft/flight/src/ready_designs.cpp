@@ -1,6 +1,7 @@
 #include "spark3d/aircraft/ready_designs.hpp"
 
 #include "drive_json.hpp"
+#include "spark3d/aircraft/propeller_estimate.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/package/json_numbers.hpp"
 
@@ -130,9 +131,23 @@ AirplaneDesign ReadAirplane(const json& in, const std::vector<MassItem>& masses)
     a.inertia = sum.inertia;
     a.bodyDragMm2 = in.at("bodyDragMm2").get<double>();
     a.drive = ReadDrive(in.at("drive"), 1);
+    a.otherPowerW = in.value("otherPowerW", 0.0);
     a.propeller = ReadVector(in.at("propellerAt"));
     a.pitchControl = package::WholeNumber<std::size_t>(in.at("elevator"));
     return out;
+}
+
+/// With new test values when it has another shape than before. Without a pitch nobody can tell them.
+kernel::Result<Propeller> ChangePropeller(const Propeller& before, const Propeller& wanted) {
+    const bool same = std::abs(before.diameterMm - wanted.diameterMm) < 1.0e-6 && std::abs(before.pitchMm - wanted.pitchMm) < 1.0e-6 && before.blades == wanted.blades;
+    if (!same && wanted.pitchMm > 0.0) {
+        return EstimatePropeller(wanted.diameterMm, wanted.pitchMm, wanted.blades);
+    }
+    Propeller out = before;
+    out.diameterMm = wanted.diameterMm;
+    out.pitchMm = wanted.pitchMm;
+    out.blades = wanted.blades;
+    return kernel::Result<Propeller>::Success(std::move(out));
 }
 
 std::filesystem::path ExistingFile(const std::filesystem::path& folder, const std::string& name) {
@@ -250,9 +265,11 @@ DesignChange ValuesOf(const ReadyDesign& design) {
     out.masses = InAxes(design.masses, Axes(design.forward, design.up), true);
     if (design.multirotor) {
         out.drive = design.multirotor->drive;
+        out.otherPowerW = design.multirotor->otherPowerW;
     } else if (design.airplane) {
         out.drive = design.airplane->airplane.drive;
         out.cruiseMs = design.airplane->cruiseMs;
+        out.otherPowerW = design.airplane->airplane.otherPowerW;
     }
     return out;
 }
@@ -270,6 +287,15 @@ kernel::Result<std::string> ChangeDesign(const std::string& data, const DesignCh
         (before.value.airplane && !(change.cruiseMs > 0.0))) {
         return Out::Failure("The motor, the propeller, the battery and the speed need values above 0");
     }
+    if (!(b.cellVoltage > 0.0) || !(b.usablePart > 0.0) || !(b.usablePart <= 1.0) || !(change.otherPowerW >= 0.0)) {
+        return Out::Failure(
+            "The battery needs a voltage and a usable part of up to 100%, and the power of other devices "
+            "can't be negative");
+    }
+    const auto propeller = ChangePropeller(ValuesOf(before.value).drive.propeller, change.drive.propeller);
+    if (!propeller) {
+        return Out::Failure(propeller.error);
+    }
     // In mg, so that a mass that was typed in grams stays a short number.
     const auto grams = [](double kg) { return std::round(kg * 1.0e6) * 1.0e-3; };
     json out = json::parse(data);
@@ -286,8 +312,9 @@ kernel::Result<std::string> ChangeDesign(const std::string& data, const DesignCh
     out["masses"] = std::move(masses);
     json& drive = out["drive"];
     drive["motor"] = MotorJson(m);
-    drive["propeller"]["diameterMm"] = change.drive.propeller.diameterMm;
+    drive["propeller"] = PropellerJson(propeller.value);
     drive["battery"] = BatteryJson(b);
+    out["otherPowerW"] = change.otherPowerW;
     if (before.value.airplane) {
         out["cruiseMs"] = change.cruiseMs;
     }
