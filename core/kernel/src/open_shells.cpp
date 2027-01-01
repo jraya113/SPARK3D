@@ -4,6 +4,7 @@
 #include "layered_walls.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
+#include "steady_order.hpp"
 #include "topology_tracker.hpp"
 #include "wall_check.hpp"
 
@@ -83,7 +84,7 @@ TopoDS_Shape RunLibrary(const TopoDS_Shape& body, const ShapeList& open, double 
             builder.MakeThickSolidByJoin(body, open, thickness, 1.0e-4, BRepOffset_Skin, how.cutsAll, false, how.corners,
                                          false, limit.Range());
         });
-        return builder.IsDone() ? builder.Shape() : TopoDS_Shape();
+        return builder.IsDone() ? OffsetInSteadyOrder(body, builder) : TopoDS_Shape();
     } catch (const Standard_Failure&) {
         return {};
     }

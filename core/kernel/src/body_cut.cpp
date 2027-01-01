@@ -2,6 +2,7 @@
 
 #include "kernel_helpers.hpp"
 #include "occt_helpers.hpp"
+#include "steady_order.hpp"
 
 #include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -124,7 +125,7 @@ Result<Shape> Grown(const Shape& tool, double clearance) {
         if (!offset.IsDone() || offset.Shape().IsNull()) {
             return Out::Failure(failure);
         }
-        const auto solids = SolidsIn(WrapShape(offset.Shape()));
+        const auto solids = SolidsIn(WrapShape(detail::OffsetInSteadyOrder(copy, offset)));
         if (solids.size() != 1 || !BRepCheck_Analyzer(UnwrapShape(solids.front())).IsValid() ||
             detail::VolumeOf(UnwrapShape(solids.front())) <= detail::VolumeOf(copy)) {
             return Out::Failure(failure);

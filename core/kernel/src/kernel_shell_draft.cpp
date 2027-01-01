@@ -6,6 +6,7 @@
 #include "mass_properties.hpp"
 #include "open_shells.hpp"
 #include "shell_bodies.hpp"
+#include "steady_order.hpp"
 #include "topology_tracker.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
@@ -157,10 +158,11 @@ Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double 
         }
         TopologyTracker tracker(body, history);
         const double before = VolumeOf(body);
-        if (std::abs(VolumeOf(builder.Shape()) - before) <= 1.0e-9 * before) {
+        const TopoDS_Shape walls = OffsetInSteadyOrder(body, builder);
+        if (std::abs(VolumeOf(walls) - before) <= 1.0e-9 * before) {
             return Result<Shape>::Failure("Walls of different thickness do not work at these faces. Choose whole flat sides");
         }
-        return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
+        return tracker.Finish(CheckResult("HollowSolid", walls));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }

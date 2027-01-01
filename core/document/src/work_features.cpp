@@ -287,8 +287,10 @@ Place WorkPlaneOf(const FeatureNode& f, const FeatureContext& context) {
         }
         plane = face.value;
     } else if (f.type == FeatureType::Sketch && GetInt(f, param::kPlane, 0) == static_cast<int>(StandardPlane::Free)) {
+        // The document writes the place it finds here back into `plane`. An offset would move it again at each rebuild.
         plane = f.plane;
         plane.normal = UnitOr(plane.normal, {0, 0, 1});
+        return Place::Success(plane);
     }
     plane.origin = plane.origin + plane.normal * Get(f, param::kOffset, 0.0);
     return Place::Success(plane);

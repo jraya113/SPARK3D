@@ -1,6 +1,7 @@
 #include "spark3d/kernel/molded_part.hpp"
 
 #include "solid_helpers.hpp"
+#include "steady_order.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -48,15 +49,17 @@ Result<Shape> Offset(const Shape& of, double distance, const char* failure) {
     // Round edges first. Where those fail, which they do at inner corners, sharp ones.
     for (const auto join : {GeomAbs_Arc, GeomAbs_Intersection}) {
         try {
+            const TopoDS_Shape body = CopyOf(UnwrapShape(of));
             BRepOffsetAPI_MakeOffsetShape offset;
             GuardLibrary([&] {
-                offset.PerformByJoin(CopyOf(UnwrapShape(of)), distance, 1.0e-4, BRepOffset_Skin, join == GeomAbs_Intersection, false, join);
+                offset.PerformByJoin(body, distance, 1.0e-4, BRepOffset_Skin, join == GeomAbs_Intersection, false, join);
             });
             if (!offset.IsDone() || offset.Shape().IsNull()) {
                 continue;
             }
-            const ShapeMap solids = SubShapes(offset.Shape(), TopAbs_SOLID);
-            const ShapeMap shells = SubShapes(offset.Shape(), TopAbs_SHELL);
+            const TopoDS_Shape made = detail::OffsetInSteadyOrder(body, offset);
+            const ShapeMap solids = SubShapes(made, TopAbs_SOLID);
+            const ShapeMap shells = SubShapes(made, TopAbs_SHELL);
             if (solids.Extent() != 1 && shells.Extent() != 1) {
                 continue;
             }

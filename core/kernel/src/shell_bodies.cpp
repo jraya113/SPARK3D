@@ -2,6 +2,7 @@
 
 #include "kernel_helpers.hpp"
 #include "spark3d/kernel/library_faults.hpp"
+#include "steady_order.hpp"
 #include "topology_tracker.hpp"
 
 #include <BRepAlgoAPI_Cut.hxx>
@@ -35,7 +36,7 @@ TopoDS_Shape OffsetSolid(const TopoDS_Shape& body, double distance) {
                 builder.MakeThickSolidByJoin(body, ShapeList(), distance, kOffsetTolerance, BRepOffset_Skin, false, false, join);
                 builder.Build();
             });
-            TopoDS_Shape made = builder.IsDone() ? builder.Shape() : TopoDS_Shape();
+            TopoDS_Shape made = builder.IsDone() ? OffsetInSteadyOrder(body, builder) : TopoDS_Shape();
             if (!made.IsNull() && made.ShapeType() == TopAbs_SHELL) {
                 made = BRepBuilderAPI_MakeSolid(TopoDS::Shell(made)).Shape();
             }
