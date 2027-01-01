@@ -221,7 +221,7 @@ private:
     FeatureNode NewChange() {
         FeatureNode f;
         f.targetBodyId = AnyBody();
-        switch (Below(12)) {
+        switch (Below(20)) {
         case 0:
         case 1:
             f.type = FeatureType::Hole;
@@ -267,6 +267,44 @@ private:
         case 10:
             f.type = FeatureType::SplitBody;
             f.parameters = {{param::kPlane, Below(3)}, {param::kOffset, Size(-5, 15)}, {param::kKeep, Below(3)}};
+            break;
+        case 11:
+            f.type = FeatureType::Draft;
+            f.targetFaceIds = {AnyFace(f.targetBodyId)};
+            f.parameters = {{param::kAngleDeg, Size(1, 8)}, {param::kAxis, Below(3)}, {param::kKind, 0}};
+            break;
+        case 12:
+            f.type = FeatureType::Mirror;
+            f.referenceFeatureIds = {session_.ListFeatures().back().id};
+            f.parameters = {{param::kPlane, Below(3)}};
+            break;
+        case 13:
+            f.type = FeatureType::PatternCircular;
+            f.referenceFeatureIds = {session_.ListFeatures().back().id};
+            f.parameters = {{param::kCount, 2 + Below(3)}, {param::kAngleDeg, 30.0 * (1 + Below(12))}, {param::kAxis, Below(3)}};
+            break;
+        case 14:
+            f.type = FeatureType::ScaleBody;
+            f.parameters = {{param::kFactor, 0.5 + 0.25 * Below(5)}};
+            break;
+        case 15:
+            f.type = FeatureType::RevolveSketch;
+            f.referenceFeatureId = AnySketch();
+            f.booleanOp = AnyOperation();
+            f.parameters = {{param::kAngleDeg, 45.0 * (1 + Below(8))}, {param::kAxisLine, -Below(2)}};
+            break;
+        case 16:
+            f.type = FeatureType::DeleteFaces;
+            f.targetFaceIds = {AnyFace(f.targetBodyId)};
+            break;
+        case 17:
+            f.type = FeatureType::CopyObject;
+            break;
+        case 18:
+            f.type = FeatureType::MoveFace;
+            f.targetFaceId = AnyFace(f.targetBodyId);
+            f.targetFaceIds = {f.targetFaceId};
+            f.parameters = {{param::kDx, Size(-3, 3)}, {param::kDy, Size(-3, 3)}, {param::kDz, Size(-3, 3)}};
             break;
         default:
             f.type = FeatureType::OffsetFace;

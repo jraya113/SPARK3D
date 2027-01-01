@@ -200,6 +200,20 @@ TEST(SpringTest, OtherKindsAreSolid) {
     EXPECT_GT(DescribeSpring(s).value.fullLoad, 0.0);
 }
 
+TEST(SpringTest, DiscsCarryTheLoadsOfDin2093) {
+    for (const auto& [thickness, height, load] : {std::array{3.0, 4.1, 12000.0}, std::array{2.0, 3.4, 4760.0}}) {
+        SpringSpec s;
+        s.kind = SpringKind::Disc;
+        s.outerDiameter = 50.0;
+        s.innerDiameter = 25.4;
+        s.thickness = thickness;
+        s.discHeight = height;
+        const auto pressed = PressInto(s, height - 0.75 * (height - thickness));
+        ASSERT_TRUE(pressed) << pressed.error;
+        EXPECT_NEAR(pressed.value.force, load, 0.01 * load);
+    }
+}
+
 TEST(SpringTest, RefusesImpossibleSprings) {
     SpringSpec s;
     s.length = 15.0; // Shorter than the coils pressed together
