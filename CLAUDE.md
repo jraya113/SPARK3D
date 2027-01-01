@@ -41,6 +41,8 @@ Enforce a strictly unidirectional dependency architecture:
 - **Formatting**: Format only the lines you changed, with **`git clang-format`** (version 18) and the repository's `.clang-format`, before committing. Until the whole code has been reformatted in one step of its own, **NEVER** run `clang-format` on a whole file: that hides the change and conflicts with other open branches. Tables of values that are set in columns by hand stay as they are.
 - **Checks for faults**: Run **`clang-tidy -p <build directory>`** with the repository's `.clang-tidy` on the files you changed, and correct what it finds in your lines.
 - **Zero compiler warnings**: Treat warnings as errors in project code (`/W4 /WX /permissive-` on MSVC; `-Wall -Wextra -Wpedantic -Werror` on GCC/Clang). Include third-party headers as `SYSTEM` so upstream warnings never mask project warnings.
+- **QML files**: Run `python3 scripts/check_qml.py --qt <folder of Qt>` after a change to one of them. It must find nothing.
+- **Physical constants**: They are in `core/constants` (`physical_constants.hpp`), each once and with its source. **NEVER** write such a number into a calculation again.
 - **Unit tests**: Every feature, bug fix, geometry operation, mesh bridge, solver runner, and service adapter must include **GoogleTest** unit tests in `/tests`.
 
 ## 6. No Personal Details, and Where Releases Are Built
@@ -116,12 +118,15 @@ Do **not** add new private member fields, new subsystems, or unrelated helper me
 ## 9. Refactoring Workflow Rules (For AI & Human Sessions)
 
 When refactoring existing code:
-1. **Separate structure from behavior**: Never mix a structural refactor (file split, class extraction, rename) with a bug fix or new feature in the same commit or pull request.
-2. **One cohesive move per commit/PR**: Keep each refactoring PR small, single-purpose, and reviewable (ideally touching one subsystem or extracting one controller/layer).
-3. **Characterization tests first**: Before refactoring any code lacking coverage, add GoogleTest cases in `/tests` locking down its current behavior (validity, volume/area/bounds, topology counts, or command state).
-4. **Preserve public contracts unless explicitly tasked**: Keep existing `ICommandSession`, `KernelAdapter`, and QML contracts intact during internal splits unless a contract change is the explicit goal.
-5. **Delete dead code immediately**: Do not leave behind commented-out blocks, unused fallback branches, or orphaned slots/helpers after a refactor.
-6. **Update this file**: Whenever a refactor introduces a new module, controller pattern, or shared helper, update the Repository Structure table or Hotspot rules here in the same PR so future sessions follow the new pattern.
+1. **Results stay the same**: A refactoring **NEVER** changes a calculated result, not even in the last digit. Save the results of `spark3d_reference_tests` before the change and compare them exactly after it (`tests/README.md`). A calculation without a saved result gets one first.
+2. **Separate structure from behavior**: Never mix a structural refactor (file split, class extraction, rename) with a bug fix or new feature in the same commit or pull request.
+3. **One cohesive move per commit/PR**: Keep each refactoring PR small, single-purpose, and reviewable (ideally touching one subsystem or extracting one controller/layer).
+4. **Characterization tests first**: Before refactoring any code lacking coverage, add GoogleTest cases in `/tests` locking down its current behavior (validity, volume/area/bounds, topology counts, or command state).
+5. **Report faults, don't correct them quietly**: A calculation or physical model that looks wrong is reported with what shows it, and corrected in a commit of its own that says which results change and why.
+6. **Older files keep working**: A file from any earlier version must open, be editable, and give the same part. `old_files_tests.cpp` checks it with files that those versions wrote. A new version of the format adds a sample of the version before it.
+7. **Preserve public contracts unless explicitly tasked**: Keep existing `ICommandSession`, `KernelAdapter`, and QML contracts intact during internal splits unless a contract change is the explicit goal.
+8. **Delete dead code immediately**: Do not leave behind commented-out blocks, unused fallback branches, or orphaned slots/helpers after a refactor.
+9. **Update this file**: Whenever a refactor introduces a new module, controller pattern, or shared helper, update the Repository Structure table or Hotspot rules here in the same PR so future sessions follow the new pattern.
 
 ---
 
@@ -131,6 +136,7 @@ When refactoring existing code:
 | --- | --- | --- |
 | `/core/process` | Out-of-process tool launcher & path helpers (CalculiX, OpenFOAM, ffmpeg, dwg2dxf, cadmpeg) | Headless; zero Qt, zero third-party deps |
 | `/core/package` | ZIP container of SPARK3D files with one or several documents (`FILE_FORMAT.md`), addresses of documents inside a file (`documents.hpp`), revisions, safe saving, safe whole numbers from JSON (`json_numbers.hpp`), elements of XML texts (`xml_reader.hpp`), the links between files (`file_links.hpp`), the model of a work instruction from Instructor (`instruction_link.hpp`) and its steps (`instruction_steps.hpp`), what a document says about itself (`property_texts.hpp`) | Headless; zero Qt and OCCT headers |
+| `/core/constants` | Physical constants with their sources (`physical_constants.hpp`) | Headers only; needs nothing else |
 | `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/kernel` | Open CASCADE (OCCT) adapter & B-Rep modeling operations | Headless; zero Qt headers |
 | `/core/bim` | Buildings (BIM): the model, the lines and outlines that parts are made from (`part_form.hpp`; `UpdateShapes` after each change), joining the changes of several people (`shared_building.hpp`), IFC2x3/IFC4/IFC4.3 reading and IFC4 writing, editing, collisions, schedules, checks, and sheets | Headless; zero Qt, zero third-party libraries except nlohmann_json |
@@ -206,3 +212,4 @@ When refactoring existing code:
 4. **Code quality & size**: Modified C++20 files are formatted and checked as section 5 says, compile with zero warnings, and did not grow frozen hotspot classes (`DesktopWorkspace`, `TabletBridge`, `ModelScene`, `DocumentSession`, `KernelAdapter`).
 5. **Tests pass**: Relevant GoogleTest suites in `/tests` (and `ctest --preset <preset>`) pass; new or refactored code has test coverage. A change to a file reader also passes `spark3d_damaged_files_tests`, best with the memory checks of the preset `linux-clang-asan` (`tests/README.md`).
 6. **Privacy check**: `python3 scripts/check_personal_info.py source` (and `python3 tests/personal_info_tests.py`) finds nothing.
+7. **Results and QML**: `spark3d_reference_tests` passes, and `scripts/check_qml.py` finds nothing when a QML file changed.

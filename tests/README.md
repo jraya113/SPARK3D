@@ -44,3 +44,15 @@ SPARK3D_REFERENCE_RESULTS=exact SPARK3D_REFERENCE_FOLDER=/tmp/before tests/spark
 
 - **When a result has to change**: that is never part of a refactoring. Say in the commit what changed and why the new value is right, and save the values again with `SPARK3D_REFERENCE_RESULTS=write` alone. Run the program itself for it and not `ctest`.
 - **New calculation**: add a test with a few values that depend on all of it.
+
+## Files of earlier versions
+
+`old_files_tests.cpp` opens the files in `data/old_files`, which earlier versions of SPARK3D wrote, changes the part, and saves it again. Never write these files anew with today's program. When the format gets a new version, add a file that the last program before it wrote.
+
+## QML files
+
+`scripts/check_qml.py` checks the QML files with Qt's own program `qmllint` and finds misspelled names before a tablet shows them. `qml_check_tests.py` tests the script.
+
+```bash
+python3 scripts/check_qml.py --qt build/linux-gcc-release/vcpkg_installed/x64-linux
+```
