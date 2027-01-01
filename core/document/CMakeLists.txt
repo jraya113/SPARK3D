@@ -62,6 +62,18 @@ add_library(spark3d_document STATIC
     src/configuration_table.cpp
     src/design_rules.cpp
     src/document_session.cpp
+    src/session_ocaf.cpp
+    src/session_features.cpp
+    src/session_editing.cpp
+    src/session_components.cpp
+    src/session_formulas.cpp
+    src/session_configurations.cpp
+    src/session_queries.cpp
+    src/feature_evaluation.cpp
+    src/session_rebuild.cpp
+    src/topology_ids.cpp
+    src/target_bodies.cpp
+    src/basic_features.cpp
     src/fastener_stack.cpp
     src/feature_operations.cpp
     src/body_features.cpp
