@@ -316,167 +316,229 @@ VoiceControl::Answer VoiceControl::CloseShape() {
 
 // --- Features ---
 
-VoiceControl::Answer VoiceControl::AddFeature(const std::string& text) {
-    if (!workspace_.OnFinishSketch()) {
-        return {false, status_};
-    }
-    auto& session = workspace_.session_;
-    auto fields = json::parse(text);
-    const auto type = fields.at("type").get<std::string>();
-    const auto features = session.ListFeatures();
-    const auto selected = [&](SelectionKind kind) {
-        json ids = json::array();
-        for (const auto& item : workspace_.selectedItems_) {
-            if (item.kind == kind) {
-                ids.push_back(item.subId);
-            }
-        }
-        return ids;
-    };
+/// Adds a feature that the user said
+class FeatureByVoice {
+public:
+    FeatureByVoice(VoiceControl& voice, const std::string& text) : voice_(voice), text_(text) {}
 
-    if (type == "Box" || type == "Cylinder" || type == "Sphere") {
-        const double reach = fields.contains("radius") ? fields["radius"].get<double>() : 0.0;
-        const auto at = workspace_.FreeSpot(reach);
-        fields["origin"] = {at.x, at.y, at.z};
-    } else if (type == "ExtrudeSketch" || type == "RevolveSketch") {
-        auto sketch = session.GetFeature(workspace_.lastSketchId_);
-        for (auto f = features.rbegin(); !sketch && f != features.rend(); ++f) {
-            if (f->sketch) {
-                sketch = *f;
-            }
-        }
-        if (!sketch || !sketch->sketch || document::ProfileOf(*sketch->sketch).empty()) {
-            return {false, tr("Draw something first, such as \"start a sketch on the XZ plane\" and then \"rectangle 40 by 25\".")};
-        }
-        fields["sketch"] = sketch->id;
-        const auto operation = fields.value("operation", std::string());
-        fields.erase("operation");
-        if (operation == "Cut") {
-            const auto body = sketch->targetBodyId.empty() ? Body() : sketch->targetBodyId;
-            const auto box = session.GetBodyBoundingBox(body);
-            if (!box) {
-                return {false, tr("There is no body to cut yet.")};
-            }
-            fields["operation"] = "Cut";
-            fields["body"] = body;
-            if (type == "ExtrudeSketch" && !fields.contains("side")) {
-                // Cut to where the material is.
-                const auto& plane = sketch->plane;
-                const kernel::Vec3 middle{0.5 * (box.value.min.x + box.value.max.x) - plane.origin.x, 0.5 * (box.value.min.y + box.value.max.y) - plane.origin.y,
-                                          0.5 * (box.value.min.z + box.value.max.z) - plane.origin.z};
-                const bool onFace = !sketch->targetBodyId.empty();
-                fields["side"] = fields.value("extent", std::string()) == "ThroughAll" && !onFace ? "BothSides"
-                                 : onFace || Dot(middle, plane.normal) < 0.0                       ? "AgainstNormal"
-                                                                                                   : "AlongNormal";
-            }
-        } else if (operation.empty() && !sketch->targetBodyId.empty()) {
-            fields["operation"] = "Fuse"; // A sketch on a face usually adds to that body.
-            fields["body"] = sketch->targetBodyId;
+    VoiceControl::Answer Run();
+
+private:
+    json Selected(SelectionKind kind);
+    std::optional<VoiceControl::Answer> FillSweep();
+    std::optional<VoiceControl::Answer> FillChange();
+    std::optional<VoiceControl::Answer> ChooseEdges(const std::string& body);
+    std::optional<VoiceControl::Answer> PlaceHole(const std::string& body);
+
+    VoiceControl& voice_;
+    const std::string& text_;
+    document::ICommandSession* session_ = nullptr;
+    json fields_;
+    std::string type_;
+    std::vector<document::FeatureNode> features_;
+};
+
+VoiceControl::Answer FeatureByVoice::Run() {
+    if (!voice_.workspace_.OnFinishSketch()) {
+        return {false, voice_.status_};
+    }
+    session_ = &voice_.workspace_.session_;
+    fields_ = json::parse(text_);
+    type_ = fields_.at("type").get<std::string>();
+    features_ = session_->ListFeatures();
+
+    if (type_ == "Box" || type_ == "Cylinder" || type_ == "Sphere") {
+        const double reach = fields_.contains("radius") ? fields_["radius"].get<double>() : 0.0;
+        const auto at = voice_.workspace_.FreeSpot(reach);
+        fields_["origin"] = {at.x, at.y, at.z};
+    } else if (type_ == "ExtrudeSketch" || type_ == "RevolveSketch") {
+        if (auto early = FillSweep()) {
+            return std::move(*early);
         }
     } else {
-        const auto body = Body();
-        if (body.empty()) {
-            return {false, tr("There is no body yet. Draw a sketch and extrude it first.")};
-        }
-        fields["body"] = body;
-        if (type == "Fillet" || type == "Chamfer") {
-            const auto which = fields["edges"].get<std::string>();
-            fields.erase("edges");
-            if (which == "selected") {
-                fields["edges"] = selected(SelectionKind::Edge);
-                if (const auto faces = selected(SelectionKind::Face); !faces.empty()) {
-                    fields["faces"] = faces;
-                } else if (fields["edges"].empty()) {
-                    return {false, tr("Select edges first, or say which ones: \"%1 all edges 2\".").arg(QString::fromStdString(type).toLower())};
-                }
-            } else if (which == "vertical") {
-                fields["edges"] = json::array();
-                for (const auto& edge : session.ListEdges(body)) {
-                    const auto& e = edge.info;
-                    const bool upright = e.curveType == kernel::EdgeCurveType::Line && std::hypot(e.start.x - e.end.x, e.start.y - e.end.y) < 1e-6;
-                    // The seam of a round face is no real edge.
-                    const auto faces = session.ListFaces(body);
-                    const bool isSeam = upright && std::any_of(faces.begin(), faces.end(), [&](const auto& face) {
-                        return face.info.surfaceType != kernel::FaceSurfaceType::Plane && std::abs(face.info.bounds.SizeX() - face.info.bounds.SizeY()) < 1e-3 &&
-                               e.midpoint.x > face.info.bounds.min.x - 1e-3 && e.midpoint.x < face.info.bounds.max.x + 1e-3 &&
-                               e.midpoint.y > face.info.bounds.min.y - 1e-3 && e.midpoint.y < face.info.bounds.max.y + 1e-3;
-                    });
-                    if (upright && !isSeam) {
-                        fields["edges"].push_back(edge.id);
-                    }
-                }
-                if (fields["edges"].empty()) {
-                    return {false, tr("The body has no vertical edges.")};
-                }
-            } else if (which == "all") {
-                fields["faces"] = json::array();
-                for (const auto& face : session.ListFaces(body)) {
-                    fields["faces"].push_back(face.id);
-                }
-            } else {
-                fields["faces"] = {which};
-            }
-        } else if (type == "Shell") {
-            const auto which = fields["faces"].get<std::string>();
-            const auto faces = selected(SelectionKind::Face);
-            fields["faces"] = which != "selected" ? json{which} : faces.empty() ? json{"top"} : faces;
-        } else if (fields.value("face", std::string()) == "selected") {
-            if (workspace_.selection_.kind == SelectionKind::Face) {
-                fields["face"] = workspace_.selection_.subId;
-            } else if (type == "Hole") {
-                fields["face"] = LargestSide(session, body);
-            } else {
-                return {false, tr("Select a face first, or say which one: \"pull the top face 5\".")};
-            }
-        }
-        if (type == "Hole") {
-            // Counted from the middle of the face, along the same directions as a sketch on it.
-            FeatureNode place;
-            place.type = FeatureType::Sketch;
-            place.targetBodyId = body;
-            const auto side = fields["face"].get<std::string>();
-            const auto face = FaceOnSide(session, body, side);
-            place.targetFaceId = face ? face.value : side;
-            const auto plane = session.PlaneForSketch(place);
-            const auto middle = session.GetFacePlane(body, place.targetFaceId);
-            if (!plane || !middle) {
-                return {false, tr("There is no flat face on this side yet.")};
-            }
-            const double u = fields["offsetU"];
-            const double v = fields["offsetV"];
-            const auto& x = plane.value.xDir;
-            const auto& n = plane.value.normal;
-            const auto& o = middle.value.origin;
-            fields.erase("offsetU");
-            fields.erase("offsetV");
-            fields["at"] = {o.x + u * x.x + v * (n.y * x.z - n.z * x.y), o.y + u * x.y + v * (n.z * x.x - n.x * x.z), o.z + u * x.z + v * (n.x * x.y - n.y * x.x)};
-        }
-        if (fields.contains("repeat")) {
-            fields.erase("repeat");
-            const auto last = std::find_if(features.rbegin(), features.rend(), [](const FeatureNode& f) {
-                return f.type != FeatureType::Sketch && !document::IsWorkFeature(f.type) && !f.suppressed && !f.rolledBack;
-            });
-            // What made the body stands for the whole body.
-            if (last != features.rend() && last->outputBodyId.empty() && last->targetBodyId == body) {
-                fields["references"] = {last->id};
-            }
+        if (auto early = FillChange()) {
+            return std::move(*early);
         }
     }
 
-    workspace_.LeaveDrawing();
-    workspace_.ShowHome(false);
-    const auto result = ModelApi(session).Call("add_feature", fields.dump());
+    voice_.workspace_.LeaveDrawing();
+    voice_.workspace_.ShowHome(false);
+    const auto result = ModelApi(*session_).Call("add_feature", fields_.dump());
     if (!result) {
         return {false, QString::fromStdString(result.error)};
     }
-    if (workspace_.viewport_) {
-        workspace_.viewport_->ClearSelection(); // The selected face or edge may be gone.
+    if (voice_.workspace_.viewport_) {
+        voice_.workspace_.viewport_->ClearSelection(); // The selected face or edge may be gone.
     }
-    workspace_.ClearError();
-    emit workspace_.DocumentMutated();
+    voice_.workspace_.ClearError();
+    emit voice_.workspace_.DocumentMutated();
     const auto made = QString::fromStdString(json::parse(result.value).value("name", std::string()));
-    emit workspace_.StatusMessage(tr("Added %1.").arg(made));
-    return {true, tr("Added %1.").arg(made)};
+    emit voice_.workspace_.StatusMessage(VoiceControl::tr("Added %1.").arg(made));
+    return {true, VoiceControl::tr("Added %1.").arg(made)};
+}
+
+json FeatureByVoice::Selected(SelectionKind kind) {
+    json ids = json::array();
+    for (const auto& item : voice_.workspace_.selectedItems_) {
+        if (item.kind == kind) {
+            ids.push_back(item.subId);
+        }
+    }
+    return ids;
+}
+
+std::optional<VoiceControl::Answer> FeatureByVoice::FillSweep() {
+    auto sketch = session_->GetFeature(voice_.workspace_.lastSketchId_);
+    for (auto f = features_.rbegin(); !sketch && f != features_.rend(); ++f) {
+        if (f->sketch) {
+            sketch = *f;
+        }
+    }
+    if (!sketch || !sketch->sketch || document::ProfileOf(*sketch->sketch).empty()) {
+        return VoiceControl::Answer{
+            false, VoiceControl::tr("Draw something first, such as \"start a sketch on the XZ plane\" and then \"rectangle 40 by 25\".")};
+    }
+    fields_["sketch"] = sketch->id;
+    const auto operation = fields_.value("operation", std::string());
+    fields_.erase("operation");
+    if (operation == "Cut") {
+        const auto body = sketch->targetBodyId.empty() ? voice_.Body() : sketch->targetBodyId;
+        const auto box = session_->GetBodyBoundingBox(body);
+        if (!box) {
+            return VoiceControl::Answer{false, VoiceControl::tr("There is no body to cut yet.")};
+        }
+        fields_["operation"] = "Cut";
+        fields_["body"] = body;
+        if (type_ == "ExtrudeSketch" && !fields_.contains("side")) {
+            // Cut to where the material is.
+            const auto& plane = sketch->plane;
+            const kernel::Vec3 middle{0.5 * (box.value.min.x + box.value.max.x) - plane.origin.x,
+                                      0.5 * (box.value.min.y + box.value.max.y) - plane.origin.y,
+                                      0.5 * (box.value.min.z + box.value.max.z) - plane.origin.z};
+            const bool onFace = !sketch->targetBodyId.empty();
+            fields_["side"] = fields_.value("extent", std::string()) == "ThroughAll" && !onFace ? "BothSides"
+                              : onFace || Dot(middle, plane.normal) < 0.0                       ? "AgainstNormal"
+                                                                                                : "AlongNormal";
+        }
+    } else if (operation.empty() && !sketch->targetBodyId.empty()) {
+        fields_["operation"] = "Fuse"; // A sketch on a face usually adds to that body.
+        fields_["body"] = sketch->targetBodyId;
+    }
+    return std::nullopt;
+}
+
+std::optional<VoiceControl::Answer> FeatureByVoice::FillChange() {
+    const auto body = voice_.Body();
+    if (body.empty()) {
+        return VoiceControl::Answer{false, VoiceControl::tr("There is no body yet. Draw a sketch and extrude it first.")};
+    }
+    fields_["body"] = body;
+    if (type_ == "Fillet" || type_ == "Chamfer") {
+        if (auto early = ChooseEdges(body)) {
+            return std::move(*early);
+        }
+    } else if (type_ == "Shell") {
+        const auto which = fields_["faces"].get<std::string>();
+        const auto faces = Selected(SelectionKind::Face);
+        fields_["faces"] = which != "selected" ? json{which} : faces.empty() ? json{"top"}
+                                                                             : faces;
+    } else if (fields_.value("face", std::string()) == "selected") {
+        if (voice_.workspace_.selection_.kind == SelectionKind::Face) {
+            fields_["face"] = voice_.workspace_.selection_.subId;
+        } else if (type_ == "Hole") {
+            fields_["face"] = LargestSide(*session_, body);
+        } else {
+            return VoiceControl::Answer{false, VoiceControl::tr("Select a face first, or say which one: \"pull the top face 5\".")};
+        }
+    }
+    if (type_ == "Hole") {
+        if (auto early = PlaceHole(body)) {
+            return std::move(*early);
+        }
+    }
+    if (fields_.contains("repeat")) {
+        fields_.erase("repeat");
+        const auto last = std::find_if(features_.rbegin(), features_.rend(), [](const FeatureNode& f) {
+            return f.type != FeatureType::Sketch && !document::IsWorkFeature(f.type) && !f.suppressed && !f.rolledBack;
+        });
+        // What made the body stands for the whole body.
+        if (last != features_.rend() && last->outputBodyId.empty() && last->targetBodyId == body) {
+            fields_["references"] = {last->id};
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<VoiceControl::Answer> FeatureByVoice::ChooseEdges(const std::string& body) {
+    const auto which = fields_["edges"].get<std::string>();
+    fields_.erase("edges");
+    if (which == "selected") {
+        fields_["edges"] = Selected(SelectionKind::Edge);
+        if (const auto faces = Selected(SelectionKind::Face); !faces.empty()) {
+            fields_["faces"] = faces;
+        } else if (fields_["edges"].empty()) {
+            return VoiceControl::Answer{false, VoiceControl::tr("Select edges first, or say which ones: \"%1 all edges 2\".")
+                                                   .arg(QString::fromStdString(type_).toLower())};
+        }
+    } else if (which == "vertical") {
+        fields_["edges"] = json::array();
+        for (const auto& edge : session_->ListEdges(body)) {
+            const auto& e = edge.info;
+            const bool upright = e.curveType == kernel::EdgeCurveType::Line && std::hypot(e.start.x - e.end.x, e.start.y - e.end.y) < 1e-6;
+            // The seam of a round face is no real edge.
+            const auto faces = session_->ListFaces(body);
+            const bool isSeam =
+                upright && std::any_of(faces.begin(), faces.end(), [&](const auto& face) {
+                    return face.info.surfaceType != kernel::FaceSurfaceType::Plane &&
+                           std::abs(face.info.bounds.SizeX() - face.info.bounds.SizeY()) < 1e-3 &&
+                           e.midpoint.x > face.info.bounds.min.x - 1e-3 && e.midpoint.x < face.info.bounds.max.x + 1e-3 &&
+                           e.midpoint.y > face.info.bounds.min.y - 1e-3 && e.midpoint.y < face.info.bounds.max.y + 1e-3;
+                });
+            if (upright && !isSeam) {
+                fields_["edges"].push_back(edge.id);
+            }
+        }
+        if (fields_["edges"].empty()) {
+            return VoiceControl::Answer{false, VoiceControl::tr("The body has no vertical edges.")};
+        }
+    } else if (which == "all") {
+        fields_["faces"] = json::array();
+        for (const auto& face : session_->ListFaces(body)) {
+            fields_["faces"].push_back(face.id);
+        }
+    } else {
+        fields_["faces"] = {which};
+    }
+    return std::nullopt;
+}
+
+std::optional<VoiceControl::Answer> FeatureByVoice::PlaceHole(const std::string& body) {
+    // Counted from the middle of the face, along the same directions as a sketch on it.
+    FeatureNode place;
+    place.type = FeatureType::Sketch;
+    place.targetBodyId = body;
+    const auto side = fields_["face"].get<std::string>();
+    const auto face = FaceOnSide(*session_, body, side);
+    place.targetFaceId = face ? face.value : side;
+    const auto plane = session_->PlaneForSketch(place);
+    const auto middle = session_->GetFacePlane(body, place.targetFaceId);
+    if (!plane || !middle) {
+        return VoiceControl::Answer{false, VoiceControl::tr("There is no flat face on this side yet.")};
+    }
+    const double u = fields_["offsetU"];
+    const double v = fields_["offsetV"];
+    const auto& x = plane.value.xDir;
+    const auto& n = plane.value.normal;
+    const auto& o = middle.value.origin;
+    fields_.erase("offsetU");
+    fields_.erase("offsetV");
+    fields_["at"] = {o.x + u * x.x + v * (n.y * x.z - n.z * x.y), o.y + u * x.y + v * (n.z * x.x - n.x * x.z),
+                     o.z + u * x.z + v * (n.x * x.y - n.y * x.x)};
+    return std::nullopt;
+}
+
+VoiceControl::Answer VoiceControl::AddFeature(const std::string& text) {
+    return FeatureByVoice(*this, text).Run();
 }
 
 std::string VoiceControl::FeatureCalled(const std::string& name) const {

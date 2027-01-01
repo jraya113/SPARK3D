@@ -304,119 +304,172 @@ bool DesktopWorkspace::AddDecal(const QString& path) {
     return session_.ListFeatures().size() > before;
 }
 
-void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const std::map<std::string, double>& values,
-                                     std::shared_ptr<const document::PictureFile> picture) {
-    const bool fromLine = HasSpaceSketch() && (type == FeatureType::BoundaryPatch || type == FeatureType::PatternPath);
-    if (NeedsBody(type) && !(fromLine && type == FeatureType::BoundaryPatch) && !RequireBodies()) {
+/// Asks for a new feature and adds it
+class FeatureCreation {
+public:
+    FeatureCreation(DesktopWorkspace& workspace, FeatureType type, const char* name, const std::map<std::string, double>& values,
+                    std::shared_ptr<const document::PictureFile> picture)
+        : workspace_(workspace), type_(type), name_(name), values_(values), picture_(std::move(picture)) {}
+
+    void Run();
+
+private:
+    // Each returns false when nothing is left to do.
+    bool MayStart();
+    bool Ask();
+    bool AddSeveral();
+    bool AddAndReport();
+
+    DesktopWorkspace& workspace_;
+    FeatureType type_;
+    const char* name_;
+    const std::map<std::string, double>& values_;
+    std::shared_ptr<const document::PictureFile> picture_;
+    FeatureNode made_;
+    std::string hideAfter_;
+    std::vector<std::string> alsoFor_;
+    std::vector<FeatureNode> together_;
+};
+
+void FeatureCreation::Run() {
+    if (!MayStart() || !Ask() || !AddSeveral()) {
         return;
     }
-    const bool isBeside = type == FeatureType::RocketNose && !values.empty();
-    if ((NeedsRocket(type) || isBeside) && document::RocketsOf(session_.ListFeatures()).empty()) {
-        Refuse(tr("Start the rocket with a nose cone."));
+    const bool onlyNoted = type_ == FeatureType::Thread && made_.parameters[document::param::kModeled] == 0.0;
+    if (!AddAndReport()) {
         return;
     }
-    const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
-    const bool noLines = followsLines && session_.ListBodies().empty() && !HasSpaceSketch();
-    if ((NeedsSketch(type) || noLines) && !HasSketch() && !fromLine) {
-        if (!OnTablet() && (type == FeatureType::Coil || type == FeatureType::Emboss)) {
-            StartWithSketch(type == FeatureType::Coil ? "model.coil" : "model.emboss");
-        } else if (!OnTablet() && SheetSketchOf(type)) {
-            StartWithSketch(SheetSketchOf(type)->command);
+    const bool added = workspace_.Commit(made_, onlyNoted ? DesktopWorkspace::tr("Added the thread to the history. The solid keeps its smooth face.")
+                                                          : DesktopWorkspace::tr("Added %1 to the history.").arg(QString::fromLatin1(name_)));
+    if (added && !hideAfter_.empty()) {
+        auto hidden = workspace_.hiddenBodies_;
+        hidden.insert(hideAfter_);
+        workspace_.SetHiddenBodies(std::move(hidden));
+    }
+}
+
+bool FeatureCreation::MayStart() {
+    const bool fromLine = workspace_.HasSpaceSketch() && (type_ == FeatureType::BoundaryPatch || type_ == FeatureType::PatternPath);
+    if (NeedsBody(type_) && !(fromLine && type_ == FeatureType::BoundaryPatch) && !workspace_.RequireBodies()) {
+        return false;
+    }
+    const bool isBeside = type_ == FeatureType::RocketNose && !values_.empty();
+    if ((NeedsRocket(type_) || isBeside) && document::RocketsOf(workspace_.session_.ListFeatures()).empty()) {
+        workspace_.Refuse(DesktopWorkspace::tr("Start the rocket with a nose cone."));
+        return false;
+    }
+    const bool followsLines = type_ == FeatureType::Frame || type_ == FeatureType::Pipe || type_ == FeatureType::Harness;
+    const bool noLines = followsLines && workspace_.session_.ListBodies().empty() && !workspace_.HasSpaceSketch();
+    if ((NeedsSketch(type_) || noLines) && !workspace_.HasSketch() && !fromLine) {
+        if (!workspace_.OnTablet() && (type_ == FeatureType::Coil || type_ == FeatureType::Emboss)) {
+            workspace_.StartWithSketch(type_ == FeatureType::Coil ? "model.coil" : "model.emboss");
+        } else if (!workspace_.OnTablet() && DesktopWorkspace::SheetSketchOf(type_)) {
+            workspace_.StartWithSketch(DesktopWorkspace::SheetSketchOf(type_)->command);
         } else {
-            Refuse(tr("Draw a sketch first."));
+            workspace_.Refuse(DesktopWorkspace::tr("Draw a sketch first."));
         }
-        return;
+        return false;
     }
-    if (const auto wanted = SheetSketchOf(type); wanted && !OnTablet() && !HasSketchFor(*wanted)) {
-        StartWithSketch(wanted->command);
-        return;
+    if (const auto wanted = DesktopWorkspace::SheetSketchOf(type_); wanted && !workspace_.OnTablet() && !workspace_.HasSketchFor(*wanted)) {
+        workspace_.StartWithSketch(wanted->command);
+        return false;
     }
-    if (type == FeatureType::SheetMetalConvert || type == FeatureType::SheetMetalFace || type == FeatureType::SheetMetalContour ||
-        type == FeatureType::SheetMetalRoll || type == FeatureType::SheetMetalLoft) {
-        UseRuleOfNewParts();
+    if (type_ == FeatureType::SheetMetalConvert || type_ == FeatureType::SheetMetalFace || type_ == FeatureType::SheetMetalContour ||
+        type_ == FeatureType::SheetMetalRoll || type_ == FeatureType::SheetMetalLoft) {
+        workspace_.UseRuleOfNewParts();
     }
-    FeatureNode made;
-    std::string hideAfter;
-    std::vector<std::string> alsoFor;
-    std::vector<FeatureNode> together;
-    {
-        ParameterDialog panel(QString::fromLatin1(name), this);
-        auto start = NewFeature(type, name);
-        for (const auto& [parameter, value] : values) {
-            start.parameters[parameter] = value;
-        }
-        start.picture = std::move(picture);
-        FeatureForm form(*this, panel, start);
-        if (type == FeatureType::Sketch3D || type == FeatureType::Harness) { // Every point or wire in it was made by hand.
-            panel.SetUnsaved([&form]() { return form.WasChanged(); });
-        }
-        if (!form.Build() || !form.Run()) {
-            emit StatusMessage(tr("Ready"));
-            return;
-        }
-        made = form.Read();
-        hideAfter = form.HideAfter();
-        alsoFor = form.AlsoFor();
-        together = form.AlsoMake();
+    return true;
+}
+
+bool FeatureCreation::Ask() {
+    ParameterDialog panel(QString::fromLatin1(name_), &workspace_);
+    auto start = workspace_.NewFeature(type_, name_);
+    for (const auto& [parameter, value] : values_) {
+        start.parameters[parameter] = value;
     }
-    for (const auto& body : alsoFor) {
-        together.push_back(made);
-        together.back().targetBodyId = body;
+    start.picture = std::move(picture_);
+    FeatureForm form(workspace_, panel, start);
+    if (type_ == FeatureType::Sketch3D || type_ == FeatureType::Harness) { // Every point or wire in it was made by hand.
+        panel.SetUnsaved([&form]() { return form.WasChanged(); });
     }
-    if (!together.empty()) {
-        together.insert(together.begin(), made);
-        auto all = session_.ListFeatures();
-        for (auto& feature : together) {
-            feature.name = NumberedName(name, all);
+    if (!form.Build() || !form.Run()) {
+        emit workspace_.StatusMessage(DesktopWorkspace::tr("Ready"));
+        return false;
+    }
+    made_ = form.Read();
+    hideAfter_ = form.HideAfter();
+    alsoFor_ = form.AlsoFor();
+    together_ = form.AlsoMake();
+    return true;
+}
+
+bool FeatureCreation::AddSeveral() {
+    for (const auto& body : alsoFor_) {
+        together_.push_back(made_);
+        together_.back().targetBodyId = body;
+    }
+    if (!together_.empty()) {
+        together_.insert(together_.begin(), made_);
+        auto all = workspace_.session_.ListFeatures();
+        for (auto& feature : together_) {
+            feature.name = NumberedName(name_, all);
             all.push_back(feature);
         }
-        Report(session_.AddFeatures(together), tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
-        return;
+        workspace_.Report(workspace_.session_.AddFeatures(together_),
+                          DesktopWorkspace::tr("Added %1 to the history.").arg(QString::fromLatin1(name_)));
+        return false;
     }
-    const bool onlyNoted = type == FeatureType::Thread && made.parameters[document::param::kModeled] == 0.0;
-    if (type == FeatureType::StitchSurfaces) {
-        if (Commit(made, {})) {
-            const bool closed = session_.ValidateBody(session_.ListFeatures().back().outputBodyId).solidCount > 0;
-            emit StatusMessage((closed ? tr("Stitched %1 surfaces into a solid.") : tr("Stitched %1 surfaces into one open surface."))
-                                   .arg(made.toolBodyIds.size()));
+    return true;
+}
+
+bool FeatureCreation::AddAndReport() {
+    if (type_ == FeatureType::StitchSurfaces) {
+        if (workspace_.Commit(made_, {})) {
+            const bool closed = workspace_.session_.ValidateBody(workspace_.session_.ListFeatures().back().outputBodyId).solidCount > 0;
+            emit workspace_.StatusMessage((closed ? DesktopWorkspace::tr("Stitched %1 surfaces into a solid.")
+                                                  : DesktopWorkspace::tr("Stitched %1 surfaces into one open surface."))
+                                              .arg(made_.toolBodyIds.size()));
         }
-        return;
+        return false;
     }
-    if (type == FeatureType::HealSurfaces) {
-        if (Commit(made, {})) {
-            const auto shape = session_.GetBodyShape(session_.ListFeatures().back().outputBodyId);
+    if (type_ == FeatureType::HealSurfaces) {
+        if (workspace_.Commit(made_, {})) {
+            const auto shape = workspace_.session_.GetBodyShape(workspace_.session_.ListFeatures().back().outputBodyId);
             const auto faults = shape ? kernel::FindFaults({shape.value}, 0.0) : kernel::Result<std::vector<kernel::Fault>>{};
             const auto open = std::ranges::count(faults.value, kernel::FaultKind::OpenEdge, &kernel::Fault::kind);
-            emit StatusMessage(open == 0 ? tr("The surfaces are closed. The result is a solid.")
-                                         : tr("Open edges that are left: %1. Try a wider gap, or patch holes.").arg(open));
+            emit workspace_.StatusMessage(
+                open == 0 ? DesktopWorkspace::tr("The surfaces are closed. The result is a solid.")
+                          : DesktopWorkspace::tr("Open edges that are left: %1. Try a wider gap, or patch holes.").arg(open));
         }
-        return;
+        return false;
     }
-    if (type == FeatureType::Unwrap && !session_.ListFeatures().back().rolledBack) { // The new one will be the last.
+    if (type_ == FeatureType::Unwrap && !workspace_.session_.ListFeatures().back().rolledBack) { // The new one will be the last.
         const auto areaOf = [this](const std::string& body, const std::vector<std::string>& only) {
             double sum = 0.0;
-            for (const auto& face : session_.ListFaces(body)) {
+            for (const auto& face : workspace_.session_.ListFaces(body)) {
                 if (only.empty() || std::find(only.begin(), only.end(), face.id) != only.end()) {
                     sum += face.info.area;
                 }
             }
             return sum;
         };
-        const double curved = areaOf(made.targetBodyId, made.targetFaceIds);
-        if (Commit(made, {})) {
-            const double change = 100.0 * (areaOf(session_.ListFeatures().back().outputBodyId, {}) / curved - 1.0);
-            emit StatusMessage(std::abs(change) < 0.05 ? tr("Flattened the faces. Their area is the same.")
-                                                       : tr("Flattened the faces. They had to stretch: the area differs by %1 %.").arg(change, 0, 'f', 1));
+        const double curved = areaOf(made_.targetBodyId, made_.targetFaceIds);
+        if (workspace_.Commit(made_, {})) {
+            const double change = 100.0 * (areaOf(workspace_.session_.ListFeatures().back().outputBodyId, {}) / curved - 1.0);
+            emit workspace_.StatusMessage(
+                std::abs(change) < 0.05
+                    ? DesktopWorkspace::tr("Flattened the faces. Their area is the same.")
+                    : DesktopWorkspace::tr("Flattened the faces. They had to stretch: the area differs by %1 %.")
+                          .arg(change, 0, 'f', 1));
         }
-        return;
+        return false;
     }
-    const bool added = Commit(made, onlyNoted ? tr("Added the thread to the history. The solid keeps its smooth face.")
-                           : tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
-    if (added && !hideAfter.empty()) {
-        auto hidden = hiddenBodies_;
-        hidden.insert(hideAfter);
-        SetHiddenBodies(std::move(hidden));
-    }
+    return true;
+}
+
+void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const std::map<std::string, double>& values,
+                                     std::shared_ptr<const document::PictureFile> picture) {
+    FeatureCreation(*this, type, name, values, std::move(picture)).Run();
 }
 
 void DesktopWorkspace::AddStep(const std::function<FeatureNode()>& start) {

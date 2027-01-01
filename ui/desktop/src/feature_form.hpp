@@ -405,6 +405,8 @@ private:
     void BoltedJoint();
     /// The holes that get the bolts, on any face and any body.
     PickField* BoltHoles(const std::function<bool()>& inHoles);
+    PickField* BoltBodies(const PickField* face);
+    void FindBodiesBehind(PickField* bodies, const HolePlaceInputs& at, const std::function<bool()>& inHoles);
     /// Turns the choices of the panel into one joint for each face with heads, while `inHoles` says so.
     void ReadBoltHoles(const PickField* holes, const PickField* face, std::function<bool()> inHoles);
     /// Chooses the size that fits the holes, until the user chooses one.

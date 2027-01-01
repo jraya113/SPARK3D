@@ -572,38 +572,38 @@ std::vector<gp_Ax1> AxesOf(const FaceGraph& graph) {
     return out;
 }
 
-std::vector<Cover> CoversOf(const TopoDS_Shape& part, const FaceGraph& graph) {
-    std::vector<Cover> out;
-    const double volume = VolumeOf(part);
-    const auto add = [&](const TopoDS_Shape& profile, const gp_Dir& direction, double length) {
-        if (profile.IsNull() || length < 1.0e-4) {
+/// Adds the prism over `profile`, unless it is known
+void AddPrism(std::vector<Cover>& out, double volume, const TopoDS_Shape& profile, const gp_Dir& direction, double length) {
+    if (profile.IsNull() || length < 1.0e-4) {
+        return;
+    }
+    const double covered = AreaOf(profile) * length;
+    const double level = Along(direction, *PointInside(TopoDS::Face(SubShapes(profile, TopAbs_FACE).FindKey(1))));
+    for (const auto& known : out) {
+        const PrismStep& other = std::get<PrismStep>(known.step.what);
+        const double otherLevel =
+            Along(direction, *PointInside(TopoDS::Face(SubShapes(other.profile, TopAbs_FACE).FindKey(1))));
+        if (AreParallel(other.direction, direction) && CloseTo(AreaOf(other.profile), AreaOf(profile), 1.0e-6) &&
+            std::abs(other.length - length) < 1.0e-5 &&
+            (std::abs(otherLevel - level) < 1.0e-5 || std::abs(std::abs(otherLevel - level) - length) < 1.0e-5)) {
             return;
         }
-        const double covered = AreaOf(profile) * length;
-        const double level = Along(direction, *PointInside(TopoDS::Face(SubShapes(profile, TopAbs_FACE).FindKey(1))));
-        for (const auto& known : out) {
-            const PrismStep& other = std::get<PrismStep>(known.step.what);
-            const double otherLevel =
-                Along(direction, *PointInside(TopoDS::Face(SubShapes(other.profile, TopAbs_FACE).FindKey(1))));
-            if (AreParallel(other.direction, direction) && CloseTo(AreaOf(other.profile), AreaOf(profile), 1.0e-6) &&
-                std::abs(other.length - length) < 1.0e-5 &&
-                (std::abs(otherLevel - level) < 1.0e-5 || std::abs(std::abs(otherLevel - level) - length) < 1.0e-5)) {
-                return;
-            }
-        }
-        Cover cover;
-        PrismStep prism;
-        prism.profile = profile;
-        prism.direction = direction;
-        prism.length = length;
-        cover.step.what = prism;
-        cover.solid = Extruded(profile, direction, length);
-        cover.misfit = std::abs(covered - volume) / volume;
-        if (!cover.solid.IsNull()) {
-            out.push_back(std::move(cover));
-        }
-    };
+    }
+    Cover cover;
+    PrismStep prism;
+    prism.profile = profile;
+    prism.direction = direction;
+    prism.length = length;
+    cover.step.what = prism;
+    cover.solid = Extruded(profile, direction, length);
+    cover.misfit = std::abs(covered - volume) / volume;
+    if (!cover.solid.IsNull()) {
+        out.push_back(std::move(cover));
+    }
+}
 
+/// The prisms that start at a large flat face
+void AddPrismsOfFaces(std::vector<Cover>& out, double volume, const TopoDS_Shape& part, const FaceGraph& graph) {
     for (const auto& direction : DirectionsOf(graph)) {
         const Extent whole = ExtentAlong(part, direction);
         double largest = 0.0;
@@ -632,12 +632,15 @@ std::vector<Cover> CoversOf(const TopoDS_Shape& part, const FaceGraph& graph) {
             }
             BRepBuilderAPI_MakeFace outline(gp_Pln(face.middle, into), BRepTools::OuterWire(face.face), true);
             if (outline.IsDone()) {
-                add(outline.Face(), into, end - level);
-                add(outline.Face(), into, first);
+                AddPrism(out, volume, outline.Face(), into, end - level);
+                AddPrism(out, volume, outline.Face(), into, first);
             }
         }
     }
-    // The block that the part could have been milled from.
+}
+
+/// The block that the part could have been milled from
+void AddBlock(std::vector<Cover>& out, double volume, const TopoDS_Shape& part, const FaceGraph& graph) {
     std::vector<gp_Dir> frame;
     for (const auto& d : DirectionsOf(graph)) {
         if (std::all_of(frame.begin(), frame.end(), [&](const auto& other) { return ArePerpendicular(other, d); })) {
@@ -653,8 +656,12 @@ std::vector<Cover> CoversOf(const TopoDS_Shape& part, const FaceGraph& graph) {
         const Extent y = ExtentAlong(part, back);
         const gp_Pnt corner(up.XYZ() * z.low);
         const gp_Pln plane(gp_Ax3(corner, up, right));
-        add(BRepBuilderAPI_MakeFace(plane, x.low, x.high, y.low, y.high).Face(), up, z.Length());
+        AddPrism(out, volume, BRepBuilderAPI_MakeFace(plane, x.low, x.high, y.low, y.high).Face(), up, z.Length());
     }
+}
+
+/// The bodies of revolution around the axes of the part
+void AddTurned(std::vector<Cover>& out, double volume, const TopoDS_Shape& part, const FaceGraph& graph) {
     for (const auto& axis : AxesOf(graph)) {
         // Something may stick out at one angle, and be missing at another.
         for (const double angle : {0.7, 2.3, 4.4}) {
@@ -674,6 +681,14 @@ std::vector<Cover> CoversOf(const TopoDS_Shape& part, const FaceGraph& graph) {
             }
         }
     }
+}
+
+std::vector<Cover> CoversOf(const TopoDS_Shape& part, const FaceGraph& graph) {
+    std::vector<Cover> out;
+    const double volume = VolumeOf(part);
+    AddPrismsOfFaces(out, volume, part, graph);
+    AddBlock(out, volume, part, graph);
+    AddTurned(out, volume, part, graph);
     for (const auto& sweep : SweepsIn(graph)) {
         Cover cover;
         cover.solid = SolidOf(sweep);

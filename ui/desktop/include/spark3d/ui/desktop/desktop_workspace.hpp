@@ -1381,6 +1381,9 @@ private:
     friend class FileImport; // Reads a file into bodies or a mesh
     friend class FeatureInserting; // Puts a saved feature into the part
     friend class FeatureSaving; // Saves features for other parts
+    friend class AnimationWindow; // The window where an animation is made
+    friend class FeatureCreation; // Asks for a new feature and adds it
+    friend class FeatureByVoice; // Adds a feature that the user said
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

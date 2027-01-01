@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -339,6 +340,56 @@ int DocumentSession::NextFeatureNumber() const {
     return impl_->nextFeatureNum;
 }
 
+namespace {
+
+/// The IDs of faces and edges of `after` for those at the same places of `before`
+std::map<std::string, std::string> IdsAtSamePlaces(const BodyRecord& before, const BodyRecord& after) {
+    std::map<std::string, std::string> newIds;
+    const auto match = [&](const auto& oldRefs, const auto& newRefs) {
+        using Ref = typename std::decay_t<decltype(newRefs)>::value_type;
+        std::vector<decltype(Ref::info)> infos;
+        for (const Ref& ref : newRefs) {
+            infos.push_back(ref.info);
+        }
+        const auto links = MatchByPosition(oldRefs, infos);
+        for (std::size_t i = 0; i < links.size(); ++i) {
+            if (!links[i].empty()) {
+                newIds[oldRefs[i].id] = newRefs[static_cast<std::size_t>(links[i].front())].id;
+            }
+        }
+    };
+    match(before.faces, after.faces);
+    match(before.edges, after.edges);
+    return newIds;
+}
+
+/// Gives a feature the new IDs of the faces and edges that it uses.
+void RenameSources(FeatureNode& f, const std::function<void(std::string&)>& rename) {
+    rename(f.targetFaceId);
+    rename(f.toolFaceId);
+    std::for_each(f.targetFaceIds.begin(), f.targetFaceIds.end(), rename);
+    std::for_each(f.targetEdgeIds.begin(), f.targetEdgeIds.end(), rename);
+    std::for_each(f.toolEdgeIds.begin(), f.toolEdgeIds.end(), rename);
+    if (f.sketch) {
+        SketchData sketch = *f.sketch;
+        for (auto& curve : sketch.curves) {
+            rename(curve.sourceEdgeId);
+        }
+        f.sketch = std::make_shared<const SketchData>(std::move(sketch));
+    }
+    if (f.space) {
+        SpaceSketch sketch = *f.space;
+        for (auto& point : sketch.points) {
+            if (point.anchor) {
+                rename(point.anchor->edgeId);
+            }
+        }
+        f.space = std::make_shared<const SpaceSketch>(std::move(sketch));
+    }
+}
+
+} // namespace
+
 CommandResult DocumentSession::ReplaceFeature(
     std::string_view featureId, const std::vector<FeatureNode>& replacement) {
     return ExecuteTransaction("ReplaceFeature:" + std::string(featureId), [&]() -> CommandResult {
@@ -393,22 +444,7 @@ CommandResult DocumentSession::ReplaceFeature(
         }
 
         // The faces and edges have new IDs now. Later features go on with the ones at the same places.
-        std::map<std::string, std::string> newIds;
-        const auto match = [&](const auto& oldRefs, const auto& newRefs) {
-            using Ref = typename std::decay_t<decltype(newRefs)>::value_type;
-            std::vector<decltype(Ref::info)> infos;
-            for (const Ref& ref : newRefs) {
-                infos.push_back(ref.info);
-            }
-            const auto links = MatchByPosition(oldRefs, infos);
-            for (std::size_t i = 0; i < links.size(); ++i) {
-                if (!links[i].empty()) {
-                    newIds[oldRefs[i].id] = newRefs[static_cast<std::size_t>(links[i].front())].id;
-                }
-            }
-        };
-        match(before.faces, after.faces);
-        match(before.edges, after.edges);
+        const auto newIds = IdsAtSamePlaces(before, after);
         const auto rename = [&](std::string& id) {
             // A piece of a split face is called like the face, with ".s" and a number.
             const auto base = id.substr(0, id.find(".s"));
@@ -417,28 +453,7 @@ CommandResult DocumentSession::ReplaceFeature(
             }
         };
         for (std::size_t i = place + added.size(); i < impl_->features.size(); ++i) {
-            FeatureNode& f = impl_->features[i];
-            rename(f.targetFaceId);
-            rename(f.toolFaceId);
-            std::for_each(f.targetFaceIds.begin(), f.targetFaceIds.end(), rename);
-            std::for_each(f.targetEdgeIds.begin(), f.targetEdgeIds.end(), rename);
-            std::for_each(f.toolEdgeIds.begin(), f.toolEdgeIds.end(), rename);
-            if (f.sketch) {
-                SketchData sketch = *f.sketch;
-                for (auto& curve : sketch.curves) {
-                    rename(curve.sourceEdgeId);
-                }
-                f.sketch = std::make_shared<const SketchData>(std::move(sketch));
-            }
-            if (f.space) {
-                SpaceSketch sketch = *f.space;
-                for (auto& point : sketch.points) {
-                    if (point.anchor) {
-                        rename(point.anchor->edgeId);
-                    }
-                }
-                f.space = std::make_shared<const SpaceSketch>(std::move(sketch));
-            }
+            RenameSources(impl_->features[i], rename);
         }
         for (auto& group : impl_->boundaryGroups) {
             std::for_each(group.faceIds.begin(), group.faceIds.end(), rename);

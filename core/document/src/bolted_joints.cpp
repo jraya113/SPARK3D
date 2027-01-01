@@ -8,9 +8,11 @@
 #include "thread_holes.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -153,179 +155,248 @@ std::vector<Layer> LayersUnder(std::vector<Clamped>& bodies, const BoltPlace& pl
 
 } // namespace
 
-Outcome EvaluateBoltedJoint(const FeatureNode& f, const FeatureContext& context) {
-    const BoltSize* size = generators::FindBoltSize(Get(f, param::kDiameter, 8.0));
-    const int kind = GetInt(f, param::kKind, 0);
-    if (!size) {
+namespace {
+
+/// Makes the bolts of a joint and their holes
+class BoltedJointMaking {
+public:
+    BoltedJointMaking(const FeatureNode& f, const FeatureContext& context) : f_(f), context_(context) {}
+
+    Outcome Run();
+
+private:
+    std::optional<Outcome> FindBodies();
+    kernel::Result<Shape> Add(std::string id, std::string name, const kernel::Result<Shape>& part, const Plane3& at);
+    kernel::Result<Shape> ScrewOf(double length);
+    std::optional<Outcome> ChooseLength(double washer, const Span& last, double grip, double& length);
+    void DrillLayers(const Span& last, const std::vector<Layer>& stack, const BoltPlace& place, double length, double washer);
+    std::optional<Outcome> PlaceParts(std::size_t i, const BoltPlace& place, double washer, double length, double grip);
+    std::optional<Outcome> DrillBodies();
+
+    const FeatureNode& f_;
+    const FeatureContext& context_;
+    const BoltSize* size_ = nullptr;
+    int kind_ = 0;
+    BoltHead head_{};
+    bool threaded_ = false;
+    bool headWasher_ = false;
+    bool nutWasher_ = false;
+    bool modeled_ = false;
+    std::vector<Clamped> bodies_;
+    FeatureOutcome outcome_;
+    std::array<const char*, 3> headNames_{};
+    std::string thread_;
+    std::string screw_;
+    double leastStep_ = 0.0;
+    std::map<double, kernel::Result<Shape>> screws_; // By length. Most are the same, and threads take long to cut.
+    kernel::Result<Shape> nut_;
+};
+
+Outcome BoltedJointMaking::Run() {
+    size_ = generators::FindBoltSize(Get(f_, param::kDiameter, 8.0));
+    kind_ = GetInt(f_, param::kKind, 0);
+    if (!size_) {
         return Fail("There is no standard bolt in this size");
     }
-    if (kind < 0 || kind > static_cast<int>(BoltHead::Countersunk)) {
+    if (kind_ < 0 || kind_ > static_cast<int>(BoltHead::Countersunk)) {
         return Fail("Unknown bolt head");
     }
-    const auto head = static_cast<BoltHead>(kind);
-    if (head == BoltHead::Countersunk && size->sinkKey <= 0.0) {
+    head_ = static_cast<BoltHead>(kind_);
+    if (head_ == BoltHead::Countersunk && size_->sinkKey <= 0.0) {
         return Fail("There is no standard countersunk screw in this size");
     }
-    const bool threaded = GetInt(f, param::kEnd, 0) == static_cast<int>(BoltEnd::ThreadedHole);
-    const bool headWasher = head != BoltHead::Countersunk && GetInt(f, param::kHeadWasher, 1) != 0;
-    const bool nutWasher = !threaded && GetInt(f, param::kNutWasher, 1) != 0;
-    const bool modeled = GetInt(f, param::kModeled, 0) != 0;
-    const auto places = BoltPlaces(f, context);
+    threaded_ = GetInt(f_, param::kEnd, 0) == static_cast<int>(BoltEnd::ThreadedHole);
+    headWasher_ = head_ != BoltHead::Countersunk && GetInt(f_, param::kHeadWasher, 1) != 0;
+    nutWasher_ = !threaded_ && GetInt(f_, param::kNutWasher, 1) != 0;
+    modeled_ = GetInt(f_, param::kModeled, 0) != 0;
+    const auto places = BoltPlaces(f_, context_);
     if (!places) {
         return Fail(places.error);
     }
 
-    std::vector<Clamped> bodies;
-    std::vector<std::string> ids{f.targetBodyId};
-    ids.insert(ids.end(), f.toolBodyIds.begin(), f.toolBodyIds.end());
-    for (const auto& id : ids) {
-        if (std::any_of(bodies.begin(), bodies.end(), [&](const auto& b) { return b.id == id; })) {
-            continue;
-        }
-        const BodyView body = context.findBody(id);
-        if (!body.shape) {
-            return Fail(BodyMissing(id));
-        }
-        bodies.push_back({id, body, {}, {}, false});
+    if (auto early = FindBodies()) {
+        return std::move(*early);
     }
 
-    FeatureOutcome outcome;
-    const char* headNames[] = {"Hex bolt", "Socket head screw", "Countersunk screw"};
-    const std::string thread = generators::BoltThreadName(*size);
-    const std::string screw = size->inch ? thread.substr(0, thread.rfind('-')) : thread; // "1/4", without its thread
-    const double leastStep = size->inch ? 25.4 / 16.0 : 1.0;
-    const auto add = [&](std::string id, std::string name, const kernel::Result<Shape>& part, const Plane3& at) {
-        const auto placed = part ? kernel::PlaceOnFrame(part.value, at) : part;
-        if (placed) {
-            outcome.others.push_back({f.outputBodyId + "." + id, std::move(name), placed.value, {}});
-        }
-        return placed;
-    };
-    std::map<double, kernel::Result<Shape>> screws; // By length. Most are the same, and threads take long to cut.
-    const auto screwOf = [&](double length) {
-        const auto found = screws.find(length);
-        return found != screws.end() ? found->second : screws.emplace(length, generators::MakeBolt(*size, head, length, modeled)).first->second;
-    };
-    const auto nut = threaded ? kernel::Result<Shape>{} : generators::MakeNut(*size, modeled);
+    headNames_ = {"Hex bolt", "Socket head screw", "Countersunk screw"};
+    thread_ = generators::BoltThreadName(*size_);
+    screw_ = size_->inch ? thread_.substr(0, thread_.rfind('-')) : thread_; // "1/4", without its thread
+    leastStep_ = size_->inch ? 25.4 / 16.0 : 1.0;
+    nut_ = threaded_ ? kernel::Result<Shape>{} : generators::MakeNut(*size_, modeled_);
     for (std::size_t i = 0; i < places.value.size(); ++i) {
         const BoltPlace& place = places.value[i];
         // Around a hole that is there, the material begins behind its wall.
-        const double around = place.hole > 0.0 ? 1.15 * std::max(place.hole, size->clearance) : size->clearance;
-        const auto stack = LayersUnder(bodies, place, around);
+        const double around = place.hole > 0.0 ? 1.15 * std::max(place.hole, size_->clearance) : size_->clearance;
+        const auto stack = LayersUnder(bodies_, place, around);
         if (stack.empty()) {
             return Fail("There is no material under one of the bolts");
         }
-        if (threaded && stack.size() < 2 && bodies.size() > 1) {
+        if (threaded_ && stack.size() < 2 && bodies_.size() > 1) {
             return Fail("One of the bolts reaches only one of the bodies");
         }
-        const double washer = headWasher ? size->washerThickness : 0.0;
+        const double washer = headWasher_ ? size_->washerThickness : 0.0;
         const Span last = stack.back().span;
         double grip = 0.0;
         for (const auto& layer : stack) {
             grip = std::max(grip, layer.span.to);
         }
-        const double wanted = Get(f, param::kEngagement, 0.0);
-        const double engaged = wanted > 0.0 ? wanted : 1.25 * size->diameter;
-        const double needed = threaded ? washer + last.from + engaged
-                                       : washer + grip + (nutWasher ? size->washerThickness : 0.0) +
-                                             size->nutHeight + 2.0 * size->pitch;
-        double length = Get(f, param::kLength, 0.0);
-        if (length <= 0.0) {
-            length = generators::StandardBoltLength(*size, needed);
-            if (threaded && wanted <= 0.0 && length - washer > last.to) {
-                // A shorter one that still holds is better than one that sticks out.
-                for (double shorter = needed - leastStep; shorter >= washer + last.from + size->diameter; shorter -= leastStep) {
-                    if (const double other = generators::StandardBoltLength(*size, shorter); other - washer <= last.to) {
-                        length = other;
-                        break;
-                    }
-                }
-            }
-            if (length <= 0.0) {
-                return Fail("The bodies are too thick for the longest standard bolt, " +
-                            std::string(size->inch ? "12 in" : "300 mm"));
-            }
-        } else if (threaded ? length - washer <= last.from : length < needed - 2.0 * size->pitch - kTolerance) {
-            return Fail("The bolt is too short. It must be at least " +
-                        Number(threaded ? washer + last.from + size->diameter : needed) + " mm long");
+        double length = 0.0;
+        if (auto early = ChooseLength(washer, last, grip, length)) {
+            return std::move(*early);
         }
 
-        const double thickness = last.to - last.from;
-        for (const auto& [span, body, free] : stack) {
-            const bool tapped = threaded && body == stack.back().body;
-            kernel::HoleSpec hole;
-            hole.axis = {place.at, place.into};
-            hole.diameter = tapped ? generators::TapDrill(*size) : size->clearance;
-            hole.throughAll = free <= 0.0;
-            hole.depth = span.to + 0.5 * free; // Ends in the space before the next wall
-            if (head == BoltHead::Countersunk && body == stack.front().body) {
-                hole.type = kernel::HoleType::Countersink;
-                // Wide enough for the straight edge of the head, which lies below the face.
-                hole.csinkDiameter = 1.02 * size->sinkDiameter + 2.0 * generators::SinkRim(*size) *
-                                                                     std::tan(0.5 * size->sinkAngle / kDegrees);
-                hole.csinkAngleDeg = size->sinkAngle;
-            }
-            if (tapped) {
-                const double depth = length - washer - last.from + 3.0 * size->pitch;
-                hole.axis.origin = place.at + place.into * last.from;
-                hole.depth = thickness + 0.5 * free;
-                if (depth + 0.35 * hole.diameter < thickness) {
-                    hole.throughAll = false;
-                    hole.depth = depth;
-                    hole.pointAngleDeg = 118.0;
-                }
-            }
-            body->isHeld = true;
-            if (place.hole > 0.0) {
-                const Vec3 up = place.into * -1.0;
-                const auto part = tapped ? KernelAdapter::MakeCylinder(0.49 * hole.diameter, length - washer - last.from,
-                                                                       {place.at + place.into * last.from, place.into})
-                                         : kernel::PlaceOnFrame(generators::MakeBolt(*size, head, length).value,
-                                                                {place.at + up * washer, up, AnyPerpendicular(up)});
-                if (HasRoomFor(*body->body.shape, part, size->diameter)) {
-                    continue; // Its own hole fits already.
-                }
-            }
-            body->holes.push_back(hole);
-            if (tapped && modeled) {
-                body->tapped.push_back(hole);
-            }
-        }
+        DrillLayers(last, stack, place, length, washer);
 
-        const std::string number = std::to_string(i + 1);
-        const Vec3 up = place.into * -1.0;
-        const Vec3 side = AnyPerpendicular(up);
-        const Plane3 top{place.at, up, side};
-        const Plane3 underHead{place.at + up * washer, up, side};
-        const auto bolt = kernel::Result<Shape>(screwOf(length));
-        const std::string name = std::string(headNames[kind]) + " " + thread + " x " + generators::BoltLengthText(*size, length);
-        kernel::Result<Shape> placed = bolt;
-        if (i == 0) {
-            placed = bolt ? kernel::PlaceOnFrame(bolt.value, underHead) : bolt;
-            outcome.shape = placed.value;
-            outcome.bodyName = name;
-        } else {
-            placed = add("bolt" + number, name, bolt, underHead);
-        }
-        if (placed && headWasher) {
-            placed = add("washer" + number, "Washer " + screw, generators::MakeWasher(*size), top);
-        }
-        const Vec3 bottom = place.at + place.into * grip;
-        if (placed && nutWasher) {
-            placed = add("nutwasher" + number, "Washer " + screw, generators::MakeWasher(*size),
-                         {bottom, place.into, side});
-        }
-        if (placed && !threaded) {
-            const double below = nutWasher ? size->washerThickness : 0.0;
-            placed = add("nut" + number, "Hex nut " + thread, nut,
-                         {bottom + place.into * below, place.into, side});
-        }
-        if (!placed) {
-            return Fail(placed.error);
+        if (auto early = PlaceParts(i, place, washer, length, grip)) {
+            return std::move(*early);
         }
     }
 
-    for (const auto& body : bodies) {
+    if (auto early = DrillBodies()) {
+        return std::move(*early);
+    }
+    return Outcome::Success(std::move(outcome_));
+}
+
+std::optional<Outcome> BoltedJointMaking::FindBodies() {
+    std::vector<std::string> ids{f_.targetBodyId};
+    ids.insert(ids.end(), f_.toolBodyIds.begin(), f_.toolBodyIds.end());
+    for (const auto& id : ids) {
+        if (std::any_of(bodies_.begin(), bodies_.end(), [&](const auto& b) { return b.id == id; })) {
+            continue;
+        }
+        const BodyView body = context_.findBody(id);
+        if (!body.shape) {
+            return Fail(BodyMissing(id));
+        }
+        bodies_.push_back({id, body, {}, {}, false});
+    }
+    return std::nullopt;
+}
+
+kernel::Result<Shape> BoltedJointMaking::Add(std::string id, std::string name, const kernel::Result<Shape>& part, const Plane3& at) {
+    const auto placed = part ? kernel::PlaceOnFrame(part.value, at) : part;
+    if (placed) {
+        outcome_.others.push_back({f_.outputBodyId + "." + id, std::move(name), placed.value, {}});
+    }
+    return placed;
+}
+
+kernel::Result<Shape> BoltedJointMaking::ScrewOf(double length) {
+    const auto found = screws_.find(length);
+    return found != screws_.end() ? found->second : screws_.emplace(length, generators::MakeBolt(*size_, head_, length, modeled_)).first->second;
+}
+
+std::optional<Outcome> BoltedJointMaking::ChooseLength(double washer, const Span& last, double grip, double& length) {
+    const double wanted = Get(f_, param::kEngagement, 0.0);
+    const double engaged = wanted > 0.0 ? wanted : 1.25 * size_->diameter;
+    const double needed = threaded_ ? washer + last.from + engaged
+                                    : washer + grip + (nutWasher_ ? size_->washerThickness : 0.0) +
+                                          size_->nutHeight + 2.0 * size_->pitch;
+    length = Get(f_, param::kLength, 0.0);
+    if (length <= 0.0) {
+        length = generators::StandardBoltLength(*size_, needed);
+        if (threaded_ && wanted <= 0.0 && length - washer > last.to) {
+            // A shorter one that still holds is better than one that sticks out.
+            for (double shorter = needed - leastStep_; shorter >= washer + last.from + size_->diameter; shorter -= leastStep_) {
+                if (const double other = generators::StandardBoltLength(*size_, shorter); other - washer <= last.to) {
+                    length = other;
+                    break;
+                }
+            }
+        }
+        if (length <= 0.0) {
+            return Fail("The bodies are too thick for the longest standard bolt, " +
+                        std::string(size_->inch ? "12 in" : "300 mm"));
+        }
+    } else if (threaded_ ? length - washer <= last.from : length < needed - 2.0 * size_->pitch - kTolerance) {
+        return Fail("The bolt is too short. It must be at least " +
+                    Number(threaded_ ? washer + last.from + size_->diameter : needed) + " mm long");
+    }
+    return std::nullopt;
+}
+
+void BoltedJointMaking::DrillLayers(const Span& last, const std::vector<Layer>& stack, const BoltPlace& place, double length, double washer) {
+    const double thickness = last.to - last.from;
+    for (const auto& [span, body, free] : stack) {
+        const bool tapped = threaded_ && body == stack.back().body;
+        kernel::HoleSpec hole;
+        hole.axis = {place.at, place.into};
+        hole.diameter = tapped ? generators::TapDrill(*size_) : size_->clearance;
+        hole.throughAll = free <= 0.0;
+        hole.depth = span.to + 0.5 * free; // Ends in the space before the next wall
+        if (head_ == BoltHead::Countersunk && body == stack.front().body) {
+            hole.type = kernel::HoleType::Countersink;
+            // Wide enough for the straight edge of the head, which lies below the face.
+            hole.csinkDiameter = 1.02 * size_->sinkDiameter + 2.0 * generators::SinkRim(*size_) *
+                                                                  std::tan(0.5 * size_->sinkAngle / kDegrees);
+            hole.csinkAngleDeg = size_->sinkAngle;
+        }
+        if (tapped) {
+            const double depth = length - washer - last.from + 3.0 * size_->pitch;
+            hole.axis.origin = place.at + place.into * last.from;
+            hole.depth = thickness + 0.5 * free;
+            if (depth + 0.35 * hole.diameter < thickness) {
+                hole.throughAll = false;
+                hole.depth = depth;
+                hole.pointAngleDeg = 118.0;
+            }
+        }
+        body->isHeld = true;
+        if (place.hole > 0.0) {
+            const Vec3 up = place.into * -1.0;
+            const auto part = tapped ? KernelAdapter::MakeCylinder(0.49 * hole.diameter, length - washer - last.from,
+                                                                   {place.at + place.into * last.from, place.into})
+                                     : kernel::PlaceOnFrame(generators::MakeBolt(*size_, head_, length).value,
+                                                            {place.at + up * washer, up, AnyPerpendicular(up)});
+            if (HasRoomFor(*body->body.shape, part, size_->diameter)) {
+                continue; // Its own hole fits already.
+            }
+        }
+        body->holes.push_back(hole);
+        if (tapped && modeled_) {
+            body->tapped.push_back(hole);
+        }
+    }
+}
+
+std::optional<Outcome> BoltedJointMaking::PlaceParts(std::size_t i, const BoltPlace& place, double washer, double length, double grip) {
+    const std::string number = std::to_string(i + 1);
+    const Vec3 up = place.into * -1.0;
+    const Vec3 side = AnyPerpendicular(up);
+    const Plane3 top{place.at, up, side};
+    const Plane3 underHead{place.at + up * washer, up, side};
+    const auto bolt = kernel::Result<Shape>(ScrewOf(length));
+    const std::string name = std::string(headNames_[kind_]) + " " + thread_ + " x " + generators::BoltLengthText(*size_, length);
+    kernel::Result<Shape> placed = bolt;
+    if (i == 0) {
+        placed = bolt ? kernel::PlaceOnFrame(bolt.value, underHead) : bolt;
+        outcome_.shape = placed.value;
+        outcome_.bodyName = name;
+    } else {
+        placed = Add("bolt" + number, name, bolt, underHead);
+    }
+    if (placed && headWasher_) {
+        placed = Add("washer" + number, "Washer " + screw_, generators::MakeWasher(*size_), top);
+    }
+    const Vec3 bottom = place.at + place.into * grip;
+    if (placed && nutWasher_) {
+        placed = Add("nutwasher" + number, "Washer " + screw_, generators::MakeWasher(*size_),
+                     {bottom, place.into, side});
+    }
+    if (placed && !threaded_) {
+        const double below = nutWasher_ ? size_->washerThickness : 0.0;
+        placed = Add("nut" + number, "Hex nut " + thread_, nut_,
+                     {bottom + place.into * below, place.into, side});
+    }
+    if (!placed) {
+        return Fail(placed.error);
+    }
+    return std::nullopt;
+}
+
+std::optional<Outcome> BoltedJointMaking::DrillBodies() {
+    for (const auto& body : bodies_) {
         if (!body.isHeld) {
             return Fail("No bolt goes through " + body.id);
         }
@@ -337,13 +408,19 @@ Outcome EvaluateBoltedJoint(const FeatureNode& f, const FeatureContext& context)
         if (!drilled) {
             return Fail(drilled.error);
         }
-        const auto made = ThreadHoles(drilled.value, body.tapped, size->pitch, 0.0, false, history);
+        const auto made = ThreadHoles(drilled.value, body.tapped, size_->pitch, 0.0, false, history);
         if (!made) {
             return Fail(made.error);
         }
-        outcome.others.push_back({body.id, {}, made.value, std::move(history)});
+        outcome_.others.push_back({body.id, {}, made.value, std::move(history)});
     }
-    return Outcome::Success(std::move(outcome));
+    return std::nullopt;
+}
+
+} // namespace
+
+Outcome EvaluateBoltedJoint(const FeatureNode& f, const FeatureContext& context) {
+    return BoltedJointMaking(f, context).Run();
 }
 
 } // namespace spark3d::document

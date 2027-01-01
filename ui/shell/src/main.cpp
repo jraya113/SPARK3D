@@ -51,7 +51,8 @@
 
 namespace {
 
-int RunProgram(int argc, char* argv[]) {
+/// Chooses how windows are drawn. Before the application is made.
+void PrepareGraphics() {
     // CRITICAL on Windows: QQuickWidget defaults to D3D11, which is incompatible with
     // QOpenGLWidget / QVTKOpenGLNativeWidget and causes a SOLID BLACK 3D viewport!
     // Force Qt Quick's RHI scene graph onto OpenGL on ALL platforms.
@@ -73,19 +74,9 @@ int RunProgram(int argc, char* argv[]) {
     fmt.setSamples(0);
     QSurfaceFormat::setDefaultFormat(fmt);
 #endif
+}
 
-    QApplication app(argc, argv);
-#ifdef Q_OS_ANDROID
-    // Qt can miss the surface that Android makes for a window, and then waits for it for ever.
-    spark3d::ui::shell::AndroidSurfaceGuard surfaceGuard(&app);
-    // And a file from another app may be drawn while the app is still coming back.
-    const spark3d::ui::tablet::ContextRelease contextRelease(app);
-    // The keyboard may ask for text at that moment too.
-    const spark3d::ui::tablet::TextInputPause textInputPause(app);
-    spark3d::ui::shell::ListenToBackButton();
-    // The screen may turn before the window is there.
-    spark3d::ui::shell::TellSizeAfterStart(&app);
-#endif
+void PrepareApplication(QApplication& app) {
     spark3d::ui::help::KeepLabelsPlain(app);
     app.setApplicationName(QStringLiteral("SPARK3D"));
 #ifdef Q_OS_ANDROID
@@ -100,6 +91,111 @@ int RunProgram(int argc, char* argv[]) {
     // Fusion looks the same everywhere and follows the palette that the desktop workspace sets, so
     // Windows 11 Dark Mode never renders unreadable text inside docks, trees, or dialogs.
     app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+}
+
+#ifdef SPARK3D_HAS_PHONE
+/// The phone's interface
+int RunOnPhone(QApplication& app) {
+#ifdef SPARK3D_HAS_VAULT
+    // The start screen uses it as long as the window exists, so it has to come first.
+    spark3d::ui::vault::VaultViewer vault(
+        QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/vault"));
+    spark3d::document::SetFilesQuestion(&spark3d::ui::vault::VaultViewer::IsFromVault);
+#endif
+    spark3d::ui::phone::PhoneWindow window;
+#ifdef Q_OS_ANDROID
+    // Closes About too, which is a window of its own.
+    const spark3d::ui::desktop::TouchDialogs touchDialogs(app, [&window]() { return window.GoBack(); });
+#endif
+#ifdef SPARK3D_HAS_VAULT
+    window.SetVault(&vault, QUrl(QStringLiteral("qrc:/spark3d/ui/vault/qml/VaultPage.qml")));
+    QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::FilesReady, &window,
+                     [&window](const QStringList& files) { window.Model()->Open(files); });
+#endif
+#ifdef SPARK3D_HAS_VAULT
+    QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::ClientFileWanted, &vault, [&vault]() {
+        vault.UseClientFile(QFileDialog::getOpenFileName(nullptr, QCoreApplication::translate("main", "Google client file")));
+    }, Qt::QueuedConnection); // The picker must not start inside the tap that asked for it.
+#endif
+    // A file that another app opens with this one arrives as such an address.
+    QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
+    window.show();
+    return app.exec();
+}
+#endif
+
+void ShowWindow([[maybe_unused]] QApplication& app, spark3d::ui::shell::SparkShellWindow& window) {
+#ifdef Q_OS_IOS
+    // iPadOS starts the app in the background, where drawing is not allowed. A window shown that
+    // early never gets a working graphics context and stays black, so wait for the foreground.
+    if (QGuiApplication::applicationState() == Qt::ApplicationSuspended) {
+        QObject::connect(&app, &QGuiApplication::applicationStateChanged, &window,
+                         [&window](Qt::ApplicationState state) {
+                             if (state != Qt::ApplicationSuspended && !window.isVisible()) {
+                                 window.show();
+                             }
+                         });
+    } else {
+        window.show();
+    }
+#else
+    window.show();
+#endif
+}
+
+/// Checks that the switch to the tablet keeps the view and the document, and that the solid is picked.
+bool PassesSelfTest(spark3d::ui::shell::SparkShellWindow& window, const QString& startFile) {
+    const bool fileOpened = startFile.isEmpty() ||
+                            window.windowTitle().startsWith(QFileInfo(startFile).completeBaseName());
+    const auto camBefore = window.Viewport()->CaptureCameraState();
+    const auto bodiesBefore = window.Session().ListBodies().size();
+
+    // Verify live Desktop -> Tablet -> Desktop switch preserves camera & document.
+    window.ToggleMode();
+    const auto camTablet = window.Viewport()->CaptureCameraState();
+    window.ToggleMode();
+    const auto camAfter = window.Viewport()->CaptureCameraState();
+
+    const bool camPreserved =
+        std::abs(camBefore.position[0] - camTablet.position[0]) < 1.0e-3 &&
+        std::abs(camBefore.position[0] - camAfter.position[0]) < 1.0e-3 &&
+        std::abs(camBefore.focalPoint[2] - camAfter.focalPoint[2]) < 1.0e-3;
+    const bool docPreserved = window.Session().ListBodies().size() == bodiesBefore;
+
+    // Verify picking center pixel hits the solid.
+    const int cx = window.Viewport()->width() / 2;
+    const int cy = window.Viewport()->height() / 2;
+    const auto sel = window.Viewport()->PickAtPixel(cx, cy);
+
+    std::cout << "SELF_TEST size=" << window.Viewport()->width() << "x"
+              << window.Viewport()->height() << " dpr=" << window.Viewport()->devicePixelRatioF()
+              << " camPos=(" << camAfter.position[0] << "," << camAfter.position[1] << "," << camAfter.position[2] << ")"
+              << " camFp=(" << camAfter.focalPoint[0] << "," << camAfter.focalPoint[1] << "," << camAfter.focalPoint[2] << ")"
+              << " camPreserved=" << camPreserved
+              << " docPreserved=" << docPreserved
+              << " fileOpened=" << fileOpened
+              << " pickedKind=" << static_cast<int>(sel.kind)
+              << " pickedLabel=" << sel.label << std::endl;
+
+    return camPreserved && docPreserved && fileOpened && sel.kind != spark3d::viewport::SelectionKind::None;
+}
+
+int RunProgram(int argc, char* argv[]) {
+    PrepareGraphics();
+
+    QApplication app(argc, argv);
+#ifdef Q_OS_ANDROID
+    // Qt can miss the surface that Android makes for a window, and then waits for it for ever.
+    spark3d::ui::shell::AndroidSurfaceGuard surfaceGuard(&app);
+    // And a file from another app may be drawn while the app is still coming back.
+    const spark3d::ui::tablet::ContextRelease contextRelease(app);
+    // The keyboard may ask for text at that moment too.
+    const spark3d::ui::tablet::TextInputPause textInputPause(app);
+    spark3d::ui::shell::ListenToBackButton();
+    // The screen may turn before the window is there.
+    spark3d::ui::shell::TellSizeAfterStart(&app);
+#endif
+    PrepareApplication(app);
 
     bool selfTest = false;
     for (int i = 1; i < argc; ++i) {
@@ -122,31 +218,7 @@ int RunProgram(int argc, char* argv[]) {
     phone = QCoreApplication::arguments().contains(QStringLiteral("--phone"));
 #endif
     if (phone) {
-#ifdef SPARK3D_HAS_VAULT
-        // The start screen uses it as long as the window exists, so it has to come first.
-        spark3d::ui::vault::VaultViewer vault(
-            QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/vault"));
-        spark3d::document::SetFilesQuestion(&spark3d::ui::vault::VaultViewer::IsFromVault);
-#endif
-        spark3d::ui::phone::PhoneWindow window;
-#ifdef Q_OS_ANDROID
-        // Closes About too, which is a window of its own.
-        const spark3d::ui::desktop::TouchDialogs touchDialogs(app, [&window]() { return window.GoBack(); });
-#endif
-#ifdef SPARK3D_HAS_VAULT
-        window.SetVault(&vault, QUrl(QStringLiteral("qrc:/spark3d/ui/vault/qml/VaultPage.qml")));
-        QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::FilesReady, &window,
-                         [&window](const QStringList& files) { window.Model()->Open(files); });
-#endif
-#ifdef SPARK3D_HAS_VAULT
-        QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::ClientFileWanted, &vault, [&vault]() {
-            vault.UseClientFile(QFileDialog::getOpenFileName(nullptr, QCoreApplication::translate("main", "Google client file")));
-        }, Qt::QueuedConnection); // The picker must not start inside the tap that asked for it.
-#endif
-        // A file that another app opens with this one arrives as such an address.
-        QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
-        window.show();
-        return app.exec();
+        return RunOnPhone(app);
     }
 #endif
 
@@ -163,22 +235,7 @@ int RunProgram(int argc, char* argv[]) {
     const spark3d::ui::desktop::TouchDialogs touchDialogs(app, [&window]() { return window.GoBack(); });
     QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
 #endif
-#ifdef Q_OS_IOS
-    // iPadOS starts the app in the background, where drawing is not allowed. A window shown that
-    // early never gets a working graphics context and stays black, so wait for the foreground.
-    if (QGuiApplication::applicationState() == Qt::ApplicationSuspended) {
-        QObject::connect(&app, &QGuiApplication::applicationStateChanged, &window,
-                         [&window](Qt::ApplicationState state) {
-                             if (state != Qt::ApplicationSuspended && !window.isVisible()) {
-                                 window.show();
-                             }
-                         });
-    } else {
-        window.show();
-    }
-#else
-    window.show();
-#endif
+    ShowWindow(app, window);
 
     if (!selfTest) {
         QTimer::singleShot(0, &window, [&window]() {
@@ -207,43 +264,7 @@ int RunProgram(int argc, char* argv[]) {
         if (startFile.isEmpty()) {
             window.AddTestSolid();
         }
-        QTimer::singleShot(300, &app, [&]() {
-            const bool fileOpened = startFile.isEmpty() ||
-                                    window.windowTitle().startsWith(QFileInfo(startFile).completeBaseName());
-            const auto camBefore = window.Viewport()->CaptureCameraState();
-            const auto bodiesBefore = window.Session().ListBodies().size();
-
-            // Verify live Desktop -> Tablet -> Desktop switch preserves camera & document.
-            window.ToggleMode();
-            const auto camTablet = window.Viewport()->CaptureCameraState();
-            window.ToggleMode();
-            const auto camAfter = window.Viewport()->CaptureCameraState();
-
-            const bool camPreserved =
-                std::abs(camBefore.position[0] - camTablet.position[0]) < 1.0e-3 &&
-                std::abs(camBefore.position[0] - camAfter.position[0]) < 1.0e-3 &&
-                std::abs(camBefore.focalPoint[2] - camAfter.focalPoint[2]) < 1.0e-3;
-            const bool docPreserved = window.Session().ListBodies().size() == bodiesBefore;
-
-            // Verify picking center pixel hits the solid.
-            const int cx = window.Viewport()->width() / 2;
-            const int cy = window.Viewport()->height() / 2;
-            const auto sel = window.Viewport()->PickAtPixel(cx, cy);
-
-            std::cout << "SELF_TEST size=" << window.Viewport()->width() << "x"
-                      << window.Viewport()->height() << " dpr=" << window.Viewport()->devicePixelRatioF()
-                      << " camPos=(" << camAfter.position[0] << "," << camAfter.position[1] << "," << camAfter.position[2] << ")"
-                      << " camFp=(" << camAfter.focalPoint[0] << "," << camAfter.focalPoint[1] << "," << camAfter.focalPoint[2] << ")"
-                      << " camPreserved=" << camPreserved
-                      << " docPreserved=" << docPreserved
-                      << " fileOpened=" << fileOpened
-                      << " pickedKind=" << static_cast<int>(sel.kind)
-                      << " pickedLabel=" << sel.label << std::endl;
-
-            const bool ok = camPreserved && docPreserved && fileOpened &&
-                            sel.kind != spark3d::viewport::SelectionKind::None;
-            app.exit(ok ? 0 : 1);
-        });
+        QTimer::singleShot(300, &app, [&]() { app.exit(PassesSelfTest(window, startFile) ? 0 : 1); });
     }
 
     return app.exec();
