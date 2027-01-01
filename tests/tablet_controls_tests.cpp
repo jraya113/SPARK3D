@@ -473,6 +473,37 @@ TEST(LiveEditTest, ScalesFromTheMiddleAndTiltsFaces) {
     EXPECT_NEAR(is.max.z, was.max.z, 1.0e-6);
 }
 
+/// A finger that moves over a long menu scrolls it. The model behind the menu must not take that finger.
+TEST_F(TabletControlsTest, AFingerScrollsALongMenu) {
+    Click("More");
+    QQuickItem* list = nullptr;
+    const std::function<void(QQuickItem*)> look = [&](QQuickItem* item) {
+        if (!item->isVisible()) {
+            return;
+        }
+        if (item->inherits("QQuickFlickable") && item->property("contentHeight").toDouble() > item->height() + 200.0) {
+            list = item;
+        }
+        std::ranges::for_each(item->childItems(), look);
+    };
+    look(overlay_->quickWindow()->contentItem());
+    ASSERT_NE(list, nullptr) << "no long list is open";
+
+    auto* screen = QTest::createTouchDevice();
+    const auto camera = workspace_->findChild<viewport::ViewportWidget*>()->CaptureCameraState();
+    const QPoint at = overlay_->mapTo(workspace_.get(), list->mapToScene(QPointF(list->width() / 2.0, list->height() - 40.0)).toPoint());
+    QTest::touchEvent(workspace_->windowHandle(), screen).press(0, at);
+    for (int step = 1; step <= 10; ++step) {
+        QTest::qWait(20);
+        QTest::touchEvent(workspace_->windowHandle(), screen).move(0, at - QPoint(0, 15 * step));
+    }
+    QTest::touchEvent(workspace_->windowHandle(), screen).release(0, at - QPoint(0, 150));
+    QTest::qWait(300);
+    EXPECT_TRUE(list->isVisible()) << "the menu stays open";
+    EXPECT_GT(list->property("contentY").toDouble(), 60.0) << "the list moved";
+    EXPECT_EQ(workspace_->findChild<viewport::ViewportWidget*>()->CaptureCameraState().position, camera.position) << "the view stays";
+}
+
 TEST_F(TabletControlsTest, TapsCollectFacesOfOneBody) {
     Pick(SelectionKind::Face, "body_1", FaceTo(1, 0, 0));
     Pick(SelectionKind::Face, "body_1", FaceTo(-1, 0, 0));

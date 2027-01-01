@@ -10,6 +10,8 @@ Item {
     property bool penSeen: false
     readonly property bool sketching: tabletBridge.sketch.open
     readonly property bool onPage: sketching || tabletBridge.sheet.open
+    // A finger that went down on a menu or a panel above this surface stays theirs, so that it can scroll them.
+    readonly property int notFromItems: PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
     signal touched()
 
     onWidthChanged: tabletBridge.setViewSize(width, height)
@@ -29,6 +31,7 @@ Item {
         property string current: ""
         property point last
         target: null
+        grabPermissions: surface.notFromItems
         minimumPointCount: 1
         maximumPointCount: 1
 
@@ -124,6 +127,7 @@ Item {
     PinchHandler {
         id: pinch
         target: null
+        grabPermissions: surface.notFromItems
         minimumPointCount: 2
         maximumPointCount: 2
         onActiveChanged: if (active) surface.touched()
@@ -137,6 +141,7 @@ Item {
         property real distance: 0
         readonly property real enough: 60
         target: null
+        grabPermissions: surface.notFromItems
         minimumPointCount: 3
         maximumPointCount: 3
         onTranslationChanged: function(delta) { distance += delta.x }

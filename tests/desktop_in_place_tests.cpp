@@ -6,6 +6,8 @@
 #include "spark3d/package/documents.hpp"
 
 #include <QCheckBox>
+#include <QInputMethodEvent>
+#include <QLabel>
 #include <QListWidget>
 #include <QLineEdit>
 #include <QTabWidget>
@@ -72,6 +74,30 @@ TEST_F(DesktopInPlaceTest, APartIsMadeInTheAssembly) {
     // The name is taken now.
     Create("leg");
     EXPECT_NE(Error().find("already"), std::string::npos) << Error();
+}
+
+/// Android's keyboard underlines a word until it is finished. The name counts from its first letter.
+TEST_F(DesktopInPlaceTest, AnUnfinishedNameIsAName) {
+    const auto complains = [](const QDialog& panel) {
+        const auto labels = panel.findChildren<QLabel*>();
+        return std::ranges::any_of(labels, [](const auto* label) { return label->text().contains(QStringLiteral("Type a name for the new part")); });
+    };
+    Select(Face("body_1", up));
+    ClickAndUse(QStringLiteral("createPartButton"), [&](QDialog& panel) {
+        auto* name = panel.findChild<QLineEdit*>(QStringLiteral("partName"));
+        name->clear();
+        QTest::qWait(300);
+        EXPECT_TRUE(complains(panel));
+        QInputMethodEvent typing(QStringLiteral("leg"), {});
+        QCoreApplication::sendEvent(name, &typing);
+        QTest::qWait(300);
+        EXPECT_FALSE(complains(panel));
+        QInputMethodEvent finished;
+        finished.setCommitString(QStringLiteral("leg"));
+        QCoreApplication::sendEvent(name, &finished);
+        Accept(panel);
+    });
+    EXPECT_EQ(title, "leg (in table)") << Error();
 }
 
 TEST_F(DesktopInPlaceTest, TheVersionThatIsPlacedIsEdited) {

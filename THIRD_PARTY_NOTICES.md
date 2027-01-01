@@ -23,10 +23,10 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | JSBSim | LGPL-2.1-or-later | https://github.com/JSBSim-Team/jsbsim |
 | SimGear (parts of it are in JSBSim) | GPL-2.0-or-later and LGPL-2.0-or-later, some files public domain | https://gitlab.com/flightgear/simgear |
 | GeographicLib (part of JSBSim) | MIT | https://geographiclib.sourceforge.io |
-| Expat (used by JSBSim and VTK) | MIT | https://libexpat.github.io |
+| Expat (used by VTK and other libraries) | MIT | https://libexpat.github.io |
 | Embree | Apache-2.0 | https://github.com/RenderKit/embree |
 | Open Image Denoise (`oidn`), as published by Intel | Apache-2.0 | https://github.com/RenderKit/oidn |
-| oneTBB (part of Open Image Denoise, and used by Project Chrono) | Apache-2.0 | https://github.com/uxlfoundation/oneTBB |
+| oneTBB (part of Open Image Denoise, and used by other libraries) | Apache-2.0 | https://github.com/uxlfoundation/oneTBB |
 | libharu | Zlib | https://github.com/libharu/libharu |
 | Poppler (`poppler`), for previews of PDF files. Parts of it come from Xpdf | GPL-2.0-or-later | https://poppler.freedesktop.org |
 | OpenJPEG (used by Poppler) | BSD-2-Clause | https://www.openjpeg.org |

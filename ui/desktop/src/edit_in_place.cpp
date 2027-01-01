@@ -16,6 +16,7 @@
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "typed_text.hpp"
 
 #include <QAction>
 #include <QFileInfo>
@@ -96,10 +97,12 @@ void FeatureForm::NewPart() {
     }
     auto* name = panel_.AddText(QStringLiteral("partName"), Tr("Name:"), free);
     name->setToolTip(Tr("The part is saved with this name in the file of the assembly"));
+    const auto* typed = new TypedText(*name); // The input owns it.
+    QObject::connect(typed, &TypedText::Changed, &panel_, &ParameterDialog::ValueChanged);
     PlaneInputs(Tr("XY plane of the part on:"), 2);
     auto problem = std::make_shared<QString>();
-    OnRead([this, name, problem](FeatureNode& f) {
-        f.name = name->text().trimmed().toStdString();
+    OnRead([this, typed, problem](FeatureNode& f) {
+        f.name = typed->Text().trimmed().toStdString();
         auto sketch = f; // It finds its plane as a sketch does, which names the face as its target.
         sketch.targetBodyId = f.toolBodyId;
         sketch.targetFaceId = f.toolFaceId;
@@ -114,7 +117,7 @@ void FeatureForm::NewPart() {
         f.toolBodyId.clear();
         f.toolFaceId.clear();
     });
-    problemOfInputs_ = [name, document, problem]() { return problem->isEmpty() ? ProblemOfName(name->text().trimmed(), document) : *problem; };
+    problemOfInputs_ = [typed, document, problem]() { return problem->isEmpty() ? ProblemOfName(typed->Text().trimmed(), document) : *problem; };
 }
 
 void DesktopWorkspace::OnCreateComponent() {
