@@ -468,6 +468,9 @@ TEST(ExplodeTest, ABoxThatCouldNotBeMeasuredDoesNoHarm) {
     ASSERT_EQ(out.size(), 3u);
     EXPECT_GE(out[2].z, 5.0) << "the other parts still come apart";
     EXPECT_TRUE(std::isfinite(out[2].z));
+    EXPECT_EQ(std::hypot(out[1].x, out[1].y, out[1].z), 0.0) << "it stays";
+    const auto alone = Explode({base, lid}, 5.0);
+    EXPECT_EQ(out[2].z, alone[1].z) << "the others move as if it were not there";
 }
 
 } // namespace

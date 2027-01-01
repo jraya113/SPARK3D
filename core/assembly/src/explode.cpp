@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <limits>
 #include <numeric>
 #include <optional>
@@ -54,7 +55,7 @@ Vec3 WayOut(const ExplodedPart& part, const BoundingBox& base, double slack) {
     constexpr std::array<Vec3, 6> kWays{{{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}}};
     // Beside the base: away from it. Inside it: where it sticks out most.
     const Vec3* apart = nullptr;
-    const Vec3* longest = kWays.data(); // Also for a box without a size, which compares as neither more nor less
+    const Vec3* longest = kWays.data();
     double widestGap = 0.0;
     double most = -std::numeric_limits<double>::infinity();
     for (const auto& way : kWays) {
@@ -119,9 +120,13 @@ std::optional<Vec3> WayOfFastener(const std::vector<ExplodedPart>& parts, std::s
     return std::nullopt;
 }
 
-} // namespace
+bool IsMeasured(const ExplodedPart& part) {
+    const auto& [low, high] = part.box;
+    return std::ranges::all_of(std::array{low.x, low.y, low.z, high.x, high.y, high.z}, [](double at) { return std::isfinite(at); });
+}
 
-std::vector<Vec3> Explode(const std::vector<ExplodedPart>& parts, double gap) {
+/// How far each part moves. All of them have a size.
+std::vector<Vec3> WaysApart(const std::vector<ExplodedPart>& parts, double gap) {
     std::vector<Vec3> out(parts.size());
     if (parts.size() < 2) {
         return out;
@@ -200,6 +205,23 @@ std::vector<Vec3> Explode(const std::vector<ExplodedPart>& parts, double gap) {
         }
         distance[i] = far;
         out[i] = Times(way, far);
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<Vec3> Explode(const std::vector<ExplodedPart>& parts, double gap) {
+    // Nothing says where a part without a size is, so it stays, and the others come apart as if it were not there.
+    std::vector<ExplodedPart> measured;
+    std::ranges::copy_if(parts, std::back_inserter(measured), IsMeasured);
+    const auto ways = WaysApart(measured, gap);
+    std::vector<Vec3> out(parts.size());
+    auto next = ways.begin();
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (IsMeasured(parts[i])) {
+            out[i] = *next++;
+        }
     }
     return out;
 }
