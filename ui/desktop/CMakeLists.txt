@@ -125,6 +125,12 @@ if(TARGET spark3d::pdm_client)
         src/pdm_orders.cpp
         src/pdm_orders.hpp
         src/pdm_page.cpp
+        src/pdm_page_changes.cpp
+        src/pdm_page_commands.cpp
+        src/pdm_page_connect.cpp
+        src/pdm_page_details.cpp
+        src/pdm_page_parts.hpp
+        src/pdm_page_transfer.cpp
         src/pdm_page.hpp
         src/pdm_pictures.cpp
         src/pdm_pictures.hpp

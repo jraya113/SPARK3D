@@ -74,6 +74,7 @@ Do **not** add new private member fields, new subsystems, or unrelated helper me
 - **`SketchEditor`** (`core/sketch/src/`): `sketch_editor.cpp` keeps the sketch, its undo steps, and simple changes. The other commands are in one file for each kind: `sketch_editor_insert`, `_constraints`, `_dimensions`, `_trim`, and `_copies`, beside `sketch_edit_shapes`. They share `sketch_editor_parts.hpp`.
 - **`DrawingCanvas`** (`ui/desktop/src/`): `drawing_canvas.cpp` keeps the sheet and the running tool. Its parts are in `drawing_canvas_prompts`, `_picking`, `_items`, `_input`, and `_paint`, beside `drawing_cut_tools` and `drawing_placing`. A new tool with a state of its own gets a class of its own.
 - **`SketchCanvas`** (`ui/desktop/src/`): `sketch_canvas.cpp` keeps the open sketch and its tools. Its parts are in `sketch_canvas_camera`, `_picking`, `_input`, and `_paint`, beside `_shapes`, `_snaps`, `_dimensions`, and `_marks`. A new tool with a state of its own gets a class of its own.
+- **`PdmPage`** (`ui/desktop/src/`): `pdm_page.cpp` builds the page of Spark Vault and its lists. Its other parts are in `pdm_page_connect`, `_details`, `_commands`, `_transfer`, and `_changes`, and share `pdm_page_parts.hpp`. A new dialog or list gets a `pdm_*` file of its own.
 
 ### Header & Compile-Time Hygiene
 - Prefer forward declarations in public headers; move `#include`s of concrete types into `.cpp` files.
