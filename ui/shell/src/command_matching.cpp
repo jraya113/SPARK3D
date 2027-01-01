@@ -118,6 +118,7 @@ constexpr OtherWords kOtherWords[] = {
     {"Add-On Manager", "plugins plug-ins extensions macros scripts"},
     {"New Circuit", "schematic wiring diagram electronics kicad pcb esp32 microcontroller resistor connector library symbol"},
     {"Edit Circuit", "schematic wiring diagram electronics kicad pcb"},
+    {"KiCad Tools", "libraries symbols footprints parts components sparkfun espressif esp32 shared folder vault"},
     {"Cabinet", "cupboard shelf carcass furniture woodworking"},
     {"Kitchen", "cabinets worktop base units furniture"},
     {"Bin", "gridfinity box storage tray drawer organizer"},

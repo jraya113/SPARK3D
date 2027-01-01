@@ -58,7 +58,7 @@
 - **Motion and Free Mode**: move an assembly under gravity, motors and springs, or let it go and pull its parts with the mouse.
 - **More studies**: fatigue, tightened bolts, and Refine, which solves a study again until its highest stress stays the same. A guide shows what to do next, and says in words what the results mean.
 - **Solid welds**: fillets, grooves and other welds between parts, with their weight, symbols and ripples. Weld All Joints finds the places. Studies say how much of its strength each weld uses, and how long it lasts.
-- **KiCad 10** comes with SPARK3D and opens from the Electronics tab, with its parts libraries.
+- **KiCad 10** comes with SPARK3D and opens from the Electronics tab, with its parts libraries and those of SparkFun and Espressif.
 - **Add-ons that come with SPARK3D**: cabinets and kitchens, Gridfinity bins, building bricks, fan guards and steel plates.
 - **Spark Vault**: reviews with comments, items and manufacturing lists, rights for each folder, archives, a view in the web browser, e-mail notices, and What Changed between two versions. It has a manual of its own.
 - **Parameters across an assembly**: change the sizes of placed parts from the assembly, and let one part follow another.
@@ -82,7 +82,7 @@
 - Some damaged IGES files can still keep SPARK3D busy without an end.
 - [CHANGELOG.md](https://github.com/jraya113/SPARK3D/blob/{COMMIT}/CHANGELOG.md) lists what changed.
 - Most simulations use CalculiX. It is in every download for Windows and Linux. `SPARK3D-{TAG}-calculix-source.tar` holds its source code, and that of the small program that starts the AppImage. You don't need it to use SPARK3D.
-- KiCad 10 with its parts libraries is in every download of SPARK3D for Windows and Linux, which makes them larger: the Windows setup by about 0.6 GB, the Linux ones by about 0.5 GB. `SPARK3D-{TAG}-kicad-source.tar` holds its source code. On Linux it needs the package `fuse3`, which the `.deb`, `.rpm` and Arch packages install. On Windows, add-ons of KiCad that need the Python package numpy do not run in it. Install KiCad from [kicad.org](https://www.kicad.org) for them.
+- KiCad 10 with its parts libraries is in every download of SPARK3D for Windows and Linux, which makes them larger: the Windows setup by about 0.6 GB, the Linux ones by about 0.5 GB. The libraries of SparkFun and Espressif add another 0.07 GB. `SPARK3D-{TAG}-kicad-source.tar` holds its source code. On Linux it needs the package `fuse3`, which the `.deb`, `.rpm` and Arch packages install. On Windows, add-ons of KiCad that need the Python package numpy do not run in it. Install KiCad from [kicad.org](https://www.kicad.org) for them.
 - Air and water flow needs OpenFOAM, which is not in the download.
 
 ## License

@@ -307,6 +307,8 @@ add_library(spark3d_ui_desktop STATIC
     src/electronics_commands.cpp
     src/kicad_controller.cpp
     src/kicad_controller.hpp
+    src/kicad_library_panel.cpp
+    src/kicad_library_panel.hpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
     src/wiring_dialog.cpp

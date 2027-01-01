@@ -35,6 +35,9 @@ add_library(spark3d_electronics STATIC
     src/heat.cpp
     src/kicad_board.cpp
     src/kicad_cli.cpp
+    src/kicad_libraries.cpp
+    src/kicad_library_names.cpp
+    src/kicad_library_table.cpp
     src/kicad_project.cpp
     src/kicad_windows.cpp
     src/loads.cpp

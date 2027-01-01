@@ -171,6 +171,7 @@
         <file>svg/circuit-edit.svg</file>
         <file>svg/kicad-project.svg</file>
         <file>svg/kicad-footprint.svg</file>
+        <file>svg/kicad-libraries.svg</file>
         <file>svg/kicad-gerber.svg</file>
         <file>svg/kicad-image.svg</file>
         <file>svg/kicad-calculator.svg</file>

@@ -496,6 +496,7 @@ constexpr Place kPlaces[] = {
     {"editCircuitButton", "", nullptr},
     {"kicadButton", "", nullptr},
     {"footprintEditorButton", "", nullptr},
+    {"kicadLibrariesButton", "", nullptr},
     {"gerberViewerButton", "", nullptr},
     {"imageConverterButton", "", nullptr},
     {"circuitCalculatorButton", "", nullptr},

@@ -93,6 +93,18 @@ TEST(ProcessTest, RunsInTheGivenFolder) {
     std::filesystem::remove_all(dir, ec);
 }
 
+TEST(ProcessTest, GivesAProgramVariablesOnTopOfItsOwn) {
+#ifdef _WIN32
+    _putenv_s("SPARK3D_TEST_OLD", "1");
+    const std::vector<std::string> command{"cmd.exe", "/c", "if %SPARK3D_TEST_OLD%%SPARK3D_TEST_NEW%==2two (exit 5) else (exit 6)"};
+#else
+    setenv("SPARK3D_TEST_OLD", "1", 1);
+    const std::vector<std::string> command{"sh", "-c", "[ \"$SPARK3D_TEST_OLD$SPARK3D_TEST_NEW\" = 2two ] && [ -n \"$PATH\" ] && exit 5"};
+#endif
+    EXPECT_EQ(RunProcess(command, {{}, {}, {{"SPARK3D_TEST_OLD", "2"}, {"SPARK3D_TEST_NEW", "two"}}}), 5);
+    EXPECT_NE(RunProcess(command), 5);
+}
+
 TEST(ProcessTest, DoesNotStartAProgramFromTheCurrentFolder) {
     const spark3d::process::TemporaryFolder folder("spark3d_test_");
     const auto before = std::filesystem::current_path();
