@@ -4132,6 +4132,7 @@ Select a face of the first part beside the weld, then the face of the second par
 - **All around** goes around the whole part. **On both sides** also welds the back of the wall.
 - **Length of a piece** makes a weld in pieces. **From middle to middle** is their distance, and **Staggered** shifts those on the other side by half of it.
 - **At corners**, a fillet is mitered or rounded.
+- Fillets and grooves end at the edges of flat faces, also when an edge runs at a slant or is round. Where a face is narrower than a leg, the fillet is only as large as the face, and the panel says so.
 - **Largest gap** is how far apart the parts may be. The weld fills the gap. Further apart, there is no weld.
 - **Filler** is the wire or electrode, such as `ER70S-6`. The bill of materials adds up the weld metal of each filler in one line, and does not list the welds as parts to buy.
 - **Show the weld symbol** writes the [weld symbol](#modelWeldButton) on the model. It always says what the weld is. Drag it to another place, or double-click it to change the weld.
