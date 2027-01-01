@@ -6,6 +6,7 @@
 #include "drawing_panel.hpp"
 #include "material_catalog.hpp"
 #include "render_settings.hpp"
+#include "view_cube_controller.hpp"
 
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"

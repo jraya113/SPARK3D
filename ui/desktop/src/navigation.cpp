@@ -10,6 +10,8 @@
 #include "command_catalog.hpp"
 #include "move_tool.hpp"
 #include "place_tool.hpp"
+#include "point_snap.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
@@ -170,7 +172,7 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
     } else if (id == "view.fit_all") {
         viewport_->FitAll();
     } else if (id == "view.iso") {
-        GoHome(viewOptions_.animate);
+        GoHome(viewCube_->Options().animate);
     } else if (id == "view.previous") {
         viewport_->PreviousView();
     } else if (id == "view.look_at") {
@@ -183,7 +185,7 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
             Refuse(tr("Select a flat face to look at first."));
             return true;
         }
-        LookStraightAt(plane.value.origin, plane.value.normal);
+        viewCube_->LookStraightAt(plane.value.origin, plane.value.normal);
     } else {
         return false;
     }
@@ -339,7 +341,7 @@ bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
         const auto* mouse = static_cast<const QMouseEvent*>(event);
         mouse->buttons() == Qt::NoButton ? ShowPickHint(viewport_->mapTo(viewportHost_, mouse->position().toPoint())) : HidePickHint();
         mouse->buttons() == Qt::NoButton ? WaitForPause(mouse->position().toPoint()) : StopPause();
-        mouse->buttons() == Qt::NoButton ? WaitForSnap(mouse->position().toPoint()) : HideSnap();
+        mouse->buttons() == Qt::NoButton ? snap_->WaitForSnap(mouse->position().toPoint()) : snap_->HideSnap();
         break;
     }
     case QEvent::Leave:
@@ -426,7 +428,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
         if (!showingPicks_) {
             auto items = selectedItems_;
             if (items.size() == 1) {
-                items.front() = Snapped(items.front());
+                items.front() = snap_->Snapped(items.front());
             }
             pickedByMouse_ = false;
             panel->TakeSelection(items);
@@ -438,7 +440,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     } else if (assembleTool_->IsRunning()) {
         miniToolbar_->hide();
         if (!showingPicks_ && pickedByMouse_) {
-            const auto item = Snapped(selection);
+            const auto item = snap_->Snapped(selection);
             pickedByMouse_ = false;
             assembleTool_->Pick(item, pressedAt_.toPoint());
         }

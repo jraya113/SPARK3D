@@ -8,6 +8,7 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "sheet_painter.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/drawing/dimensions.hpp"
@@ -173,7 +174,7 @@ void DesktopWorkspace::ShowDrawing(bool show) {
     if (viewport_ && viewport_->parentWidget() == viewportHost_) {
         viewport_->setVisible(!show);
     }
-    ShowViewCube();
+    viewCube_->ShowViewCube();
     navBar_->setVisible(!show);
     miniToolbar_->hide();
     for (auto* action : modelShortcuts_) {

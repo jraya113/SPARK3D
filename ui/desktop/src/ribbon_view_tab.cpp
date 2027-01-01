@@ -3,9 +3,11 @@
 #ifdef SPARK3D_HAS_CHAT
 #include "chat_controller.hpp"
 #endif
+#include "document_tiles.hpp"
 #include "material_catalog.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
 
 #include <QComboBox>
@@ -122,7 +124,7 @@ void DesktopWorkspace::BuildManageTab() {
 
 void DesktopWorkspace::BuildViewTab() {
     const auto large = [this](const RibbonItem& item) -> QWidget* { return MakeLargeButton(this, item); };
-    const auto projection = [this](Projection kind) { return [this, kind]() { SetProjection(kind); }; };
+    const auto projection = [this](Projection kind) { return [this, kind]() { viewCube_->SetProjection(kind); }; };
     auto* projections = MakeSmallButtons(
         this, {{QStringLiteral("orthographicButton"), tr("Orthographic"), QStringLiteral("orthographic"),
                 projection(Projection::Orthographic), tr("Parallel edges stay parallel")},
@@ -136,9 +138,9 @@ void DesktopWorkspace::BuildViewTab() {
     }
     auto* cube = MakeLargeButton(this, {QStringLiteral("viewCubeButton"), tr("View\nCube"), QStringLiteral("iso-view"),
                                         [this]() {
-                                            auto options = viewOptions_;
+                                            auto options = viewCube_->Options();
                                             options.showCube = !options.showCube;
-                                            ChangeViewOptions(options);
+                                            viewCube_->ChangeViewOptions(options);
                                         },
                                         tr("Shows or hides the cube that turns the view")});
     cube->setCheckable(true);
@@ -203,9 +205,9 @@ void DesktopWorkspace::BuildViewTab() {
                cube}},
              {tr("Windows"),
               {MakeSmallButtons(this, {{QStringLiteral("sideBySideButton"), tr("Side by Side"), QStringLiteral("windows-side-by-side"),
-                                        [this]() { ArrangeWindows(WindowLayout::SideBySide); }, tr("Shows all open documents beside each other. Again shows one")},
+                                        [this]() { tiles_->ArrangeWindows(WindowLayout::SideBySide); }, tr("Shows all open documents beside each other. Again shows one")},
                                        {QStringLiteral("stackWindowsButton"), tr("Stacked"), QStringLiteral("windows-stacked"),
-                                        [this]() { ArrangeWindows(WindowLayout::Stacked); }, tr("Shows all open documents below each other. Again shows one")}})}},
+                                        [this]() { tiles_->ArrangeWindows(WindowLayout::Stacked); }, tr("Shows all open documents below each other. Again shows one")}})}},
              {tr("Theme"),
               {MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(false), {}},
                                        {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(true), {}}})}},
@@ -217,7 +219,7 @@ void DesktopWorkspace::BuildViewTab() {
     for (const char* name : {"partColorsButton", "sideBySideButton", "stackWindowsButton"}) {
         findChild<QToolButton*>(QString::fromLatin1(name))->setCheckable(true);
     }
-    UpdateViewButtons();
+    viewCube_->UpdateViewButtons();
     ShowViewLook();
 }
 

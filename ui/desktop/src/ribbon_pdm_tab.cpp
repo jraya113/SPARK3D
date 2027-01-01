@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "document_address.hpp"
+#include "document_tiles.hpp"
 #include "drawing_file_models.hpp"
 #include "file_path.hpp"
 #include "model_files.hpp"
@@ -11,6 +12,7 @@
 #include "pdm_page.hpp"
 #include "pdm_touch_window.hpp"
 #include "ribbon_builder.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/generators/library.hpp"
 
 #include <QDesktopServices>
@@ -173,7 +175,7 @@ void DesktopWorkspace::ShowPdm(bool show) {
         MakePdmPage();
     }
     pdmShown_ = show;
-    ShowDocumentWindows();
+    tiles_->ShowDocumentWindows();
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
     }
@@ -188,7 +190,7 @@ void DesktopWorkspace::ShowPdm(bool show) {
     } else {
         viewportHost_->setFocus();
     }
-    ShowViewCube(); // Also puts the page in its place
+    viewCube_->ShowViewCube(); // Also puts the page in its place
 }
 
 std::vector<QString> DesktopWorkspace::FilesItUses() const {

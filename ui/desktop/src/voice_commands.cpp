@@ -3,6 +3,7 @@
 
 #include "parameter_dialog.hpp"
 #include "sketch_canvas.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/services/automation/live_drawing.hpp"
 #include "spark3d/services/automation/model_api.hpp"
@@ -612,7 +613,7 @@ VoiceControl::Answer VoiceControl::Look(const std::string& view) {
         return {workspace_.errorLabel_->text().isEmpty(), workspace_.errorLabel_->text().isEmpty() ? tr("Turned the view.") : workspace_.errorLabel_->text()};
     }
     workspace_.LeaveDrawing();
-    workspace_.LookFrom(kSides.at(view));
+    workspace_.viewCube_->LookFrom(kSides.at(view));
     return {true, tr("Turned the view.")};
 }
 

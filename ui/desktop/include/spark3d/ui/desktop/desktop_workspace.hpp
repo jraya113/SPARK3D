@@ -100,11 +100,15 @@ class DecalImages;
 struct AppOptions;
 struct DocumentPicture;
 struct CatalogCommand;
-class RecoveryStore;
 struct RecoveredDocument;
 class RenderPage;
 struct RenderSettings;
-class ViewCubeWidget;
+class AutomaticSaving;
+class DocumentTiles;
+class PointSnap;
+class RocketTab;
+class SpaceMouseInput;
+class ViewCubeController;
 class MarkingMenuWidget;
 class ParameterDialog;
 class ValueBox;
@@ -120,8 +124,6 @@ class MoveTool;
 class AssembleTool;
 class RelationMarks;
 class Simulation;
-class FlightPlayer;
-class RocketPanel;
 class TitleLabel;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
@@ -312,13 +314,7 @@ private:
     void BuildSketchTab();
     void BuildAssembleTab();
     void BuildDesignTab();
-    void BuildRocketTab();
-    void BuildRocketPanel();
     void OnRocketFlight();
-    void PlayRocketFlight();
-    void OnFinStrength();
-    void OnRocketAirflow();
-    void StopRocketFlight();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildRenderTab();
@@ -487,38 +483,6 @@ private:
     void FinishAndResume();
     void UpdateNavigationButtons(viewport::NavigationTool tool);
 
-    // View cube, projection and turning the view
-    struct ViewCenter {
-        kernel::Vec3 at{};
-        double radius = 0.0;
-    };
-    void BuildViewCube();
-    /// Shows the cube when it is switched on and there is a model to turn.
-    void ShowViewCube();
-    void ChangeViewOptions(const ViewOptions& options);
-    void ChangeDocumentView(const DocumentView& view);
-    void UpdateViewButtons();
-    void SetProjection(Projection projection);
-    /// This camera, with or without perspective as the user has chosen.
-    [[nodiscard]] viewport::CameraState InProjection(const viewport::CameraState& camera) const;
-    void OnCameraChanged(const viewport::CameraState& camera);
-    [[nodiscard]] std::optional<ViewCenter> CenterOfSelection() const;
-    /// What the view turns around: the locked place, the selection or the middle of the view.
-    [[nodiscard]] kernel::Vec3 TurnCenter(const viewport::CameraState& camera) const;
-    /// Turns the view to the side of the model that `direction` points to.
-    void LookFrom(const kernel::Vec3& direction);
-    void LookFromZone(const viewport::CubeZone& zone) { LookFrom(viewport::DirectionOf(zone, documentView_.frame)); }
-    /// Looks squarely at a flat face from outside, without changing the zoom.
-    void LookStraightAt(const kernel::Vec3& center, const kernel::Vec3& normal);
-    /// Turns the picture by a quarter.
-    void RollView(bool clockwise);
-    /// Goes to the closest side, edge or corner of the cube, if it is close enough.
-    void SnapView();
-    /// Makes the current view the home view. `fits` always shows the whole model from this side.
-    void SetHome(bool fits);
-    void SetCubeFrame(const viewport::CubeFrame& frame, const QString& message);
-    void ShowViewCubeMenu(const QPoint& at);
-    void OnViewCubeOptions();
     /// True when the key was used, for example F2 to pan while it is held.
     bool HandleViewKey(const QKeyEvent* event, bool pressed);
     /// Runs a "view." command. False when there is no such command.
@@ -618,19 +582,6 @@ private:
     void DriveConstraint(const QString& featureId);
     void ShowPlaces(const std::vector<document::ComponentPlace>& places);
     void OnAssemble();
-    /// A corner, middle or center that a click for a constraint or a joint can mean.
-    struct SnapPoint {
-        std::string itemId; // See document::PointOnItem
-        QPointF pixel;      // Where it is in the 3D view
-    };
-    /// The one nearest to a place in the view, on this face or edge. Only a near one unless `always`.
-    [[nodiscard]] std::optional<SnapPoint> SnapAt(const QPointF& at, const viewport::SelectionInfo& item, bool always) const;
-    [[nodiscard]] bool SnapsToPoints(bool& always) const;
-    void WaitForSnap(const QPoint& at);
-    void ShowSnap();
-    void HideSnap();
-    /// What a click on this item means now.
-    [[nodiscard]] viewport::SelectionInfo Snapped(viewport::SelectionInfo item) const;
     /// A plane, axis or point as an item of a pick field.
     [[nodiscard]] viewport::SelectionInfo DatumItem(const std::string& itemId) const;
     [[nodiscard]] QString DatumName(const std::string& itemId) const;
@@ -921,15 +872,9 @@ private:
     QString WithNewEnding(const QString& file, package::OwnFile kind, QString& note);
     /// Opens `file`. `recovered` says which document it is a copy of.
     bool ReadDocument(const QString& file, const RecoveredDocument* recovered);
-    bool OpenRecovered(const RecoveredDocument& left);
-    void BuildRecovery();
-    void PlanRecovery();
-    void ForgetRecovery();
-    [[nodiscard]] document::DocumentState StateForRecovery() const;
     /// Stands for the model and the drawing as they are now.
     [[nodiscard]] QString ContentText() const;
     class PartParameterHost; // See part_parameter_host.hpp
-    void OnAutomaticSaving();
     /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
     bool StartNewDocument(const QString& name);
     void ClearDocument(const QString& name);
@@ -1175,12 +1120,6 @@ private:
     void OnRedo();
     void OnShowStoryboard();
     void OnShowMbomBop();
-    void OnShowSpaceMouseSettings();
-    void RegisterSpaceMouseRawInput();
-    void DispatchSpaceMouseCommand(const QString& commandId);
-    void StartSpaceMouse();
-    /// Moves the page that is shown for the time since the last step.
-    void MoveBySpaceMouse();
     void OnPublishHtml();
     void OnPublishPdf();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
@@ -1489,6 +1428,12 @@ private:
     friend class FreeModeController;  // Lets the parts of an assembly go
     friend class BuildingController; // The Building tab
     friend class KicadController;    // Circuits and boards in KiCad
+    friend class AutomaticSaving;     // Copies of unsaved changes
+    friend class DocumentTiles;       // Several documents side by side
+    friend class PointSnap;           // Points that a click snaps to
+    friend class RocketTab;           // The Rocket tab
+    friend class SpaceMouseInput;     // The SpaceMouse
+    friend class ViewCubeController;  // The view cube, and turning the view
     friend class WeldCommands;        // Many welds at once
     friend class CustomPartsWindow;   // The user's parts in the Content Center
 
@@ -1522,9 +1467,6 @@ private:
         std::vector<package::PackedEntry> unusedMedia{}; // Left out of the file, in case Undo needs them again
     };
     std::optional<Presentation> presentation_; // Empty for a part or an assembly
-    std::shared_ptr<RecoveryStore> recovery_;
-    QTimer* recoveryTimer_ = nullptr;
-    bool recoveryFailed_ = false;
     bool isRecovered_ = false; // Has changes that were never saved
     struct ExplodedDrag {
         std::string bodyId;
@@ -1557,29 +1499,12 @@ private:
     bool showingPicks_ = false;                          // The selection changes for a pick field.
     bool pickedByMouse_ = false;                         // The next selection comes from a click.
     QString lastCommand_;                                // For "Repeat"
-    QWidget* documentArea_ = nullptr; // Everything between the docks
-    QGridLayout* documentGrid_ = nullptr;
     QWidget* viewportHost_ = nullptr; // The document that is worked on
-    enum class WindowLayout { Single,
-                              SideBySide,
-                              Stacked };
-    WindowLayout windowLayout_ = WindowLayout::Single;
-    std::vector<QWidget*> windowParts_;  // Titles and pictures while several documents are shown
-    QToolButton* windowTitle_ = nullptr; // Of the document that is worked on
-    void BuildDocumentWindows();
-    void ArrangeWindows(WindowLayout wanted);
-    void ShowDocumentWindows();
-    [[nodiscard]] QWidget* MakeWindowTitle(const QString& name, bool isShown, QToolButton* tab, QToolButton* close);
     [[nodiscard]] DocumentPicture PictureOfShown() const;
     [[nodiscard]] static DocumentPicture PictureOfAside(const OpenDocument& document);
     [[nodiscard]] static std::pair<QToolButton*, QToolButton*> ButtonsOf(const OpenDocument& document);
     QVBoxLayout* viewportLayout_ = nullptr;
-    ViewCubeWidget* viewCube_ = nullptr;
-    ViewOptions viewOptions_;
-    DocumentView documentView_;
-    DocumentView savedDocumentView_;
-    std::optional<ViewCenter> viewLock_;
-    kernel::Vec3 dragCenter_{}; // What a drag of the cube turns the view around
+    ViewCubeController* viewCube_ = nullptr;
     QWidget* navBar_ = nullptr;
     std::vector<std::pair<viewport::NavigationTool, QToolButton*>> navButtons_;
     QFrame* miniToolbar_ = nullptr;
@@ -1628,9 +1553,6 @@ private:
     bool showsFreedom_ = false;
     std::uint64_t assembled_ = 0; // The model right after Assemble has held two parts
     QPointF pressedAt_;           // In the 3D view
-    QTimer* snapTimer_ = nullptr;
-    QPoint snapPointer_;
-    QWidget* snapMark_ = nullptr;
     /// Parts that the user has moved away from where their relationships hold them, until the next change.
     std::map<std::string, kernel::Plane3> loose_;
     viewport::DisplayMode visualStyle_ = viewport::DisplayMode::ShadedWithEdges;
@@ -1702,12 +1624,8 @@ private:
     std::string redefineSketch_;     // Waits for its new plane
     QTreeWidget* drawingBrowser_ = nullptr; // Sheets and views, in place of the model while a sheet is shown
     QDockWidget* browserDock_ = nullptr;
-    QDockWidget* rocketDock_ = nullptr;
-    RocketPanel* rocketPanel_ = nullptr;
+    RocketTab* rocket_ = nullptr;
     std::string savedRocketSetup_;
-    int rocketTabIndex_ = -1;
-    QDockWidget* rocketFlightDock_ = nullptr; // Created with the first flight that is shown
-    FlightPlayer* rocketPlayer_ = nullptr;
     QToolButton* homeTab_ = nullptr;
     QToolButton* activeDocTab_ = nullptr;
     QToolBar* documentTabs_ = nullptr;
@@ -1778,11 +1696,10 @@ private:
 #ifdef SPARK3D_HAS_VOICE
     VoiceControl* voice_ = nullptr; // Created with its window
 #endif
-    SpaceMouseController spaceMouse_;
-    QTimer* spaceMouseTimer_ = nullptr; // Runs while the cap is held
-    double spaceMouseMovedAt_ = 0.0;
-    kernel::Vec3 spaceMousePivot_{};
-    bool spaceMousePivotKnown_ = false;
+    SpaceMouseInput* spaceMouse_ = nullptr;
+    PointSnap* snap_ = nullptr;
+    DocumentTiles* tiles_ = nullptr;
+    AutomaticSaving* automaticSaving_ = nullptr;
 };
 
 } // namespace spark3d::ui::desktop

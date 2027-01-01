@@ -7,6 +7,7 @@
 #endif
 #include "ribbon_builder.hpp"
 #include "ribbon_preset_controller.hpp"
+#include "rocket_tab.hpp"
 #include "spark3d/document/component.hpp"
 #ifdef SPARK3D_HAS_BUILDINGS
 #include "building_controller.hpp"
@@ -130,7 +131,7 @@ bool DesktopWorkspace::HasContentsFor(int tab) const {
     if (tab == aircraftTabIndex_) {
         return !aircraftData_.empty();
     }
-    if (tab == rocketTabIndex_) {
+    if (tab == rocket_->Index()) {
         const auto features = session_.ListFeatures();
         return std::any_of(features.begin(), features.end(),
                            [](const auto& f) { return f.type >= FeatureType::RocketNose && f.type <= FeatureType::RocketLoad; });

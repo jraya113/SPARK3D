@@ -1,10 +1,13 @@
 // The Tools tab with the options of the program and of the document.
 #include "alias_box.hpp"
 #include "app_options.hpp"
+#include "automatic_saving.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 #include "sketch_canvas.hpp"
+#include "spacemouse_input.hpp"
+#include "view_cube_controller.hpp"
 
 #include "spark3d/document/document_state.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -33,7 +36,7 @@ void DesktopWorkspace::BuildToolsTab() {
                      tr("Own keys, an own ribbon panel and own right-click menus")),
                large("shortcutsButton", tr("Shortcuts"), "shortcuts", [this]() { OnCustomize(1); }, tr("Lists and changes the keys of all commands"))}},
              {tr("Devices"),
-              {large("spaceMouseButton", tr("SpaceMouse"), "spacemouse", [this]() { OnShowSpaceMouseSettings(); },
+              {large("spaceMouseButton", tr("SpaceMouse"), "spacemouse", [this]() { spaceMouse_->OnShowSpaceMouseSettings(); },
                      tr("Settings of a 3Dconnexion device"))}}}),
         tr("Tools"));
 }
@@ -48,7 +51,7 @@ const AppOptions& DesktopWorkspace::Options() const {
 void DesktopWorkspace::OnApplicationOptions() {
     options_.reset(); // The View tab changes some of them too.
     AppOptions options = Options();
-    options.view = viewOptions_;
+    options.view = viewCube_->Options();
     options.style = CurrentStyle();
     OptionsWindow window(options, StyleNames(), [this](const AppOptions& chosen) { ApplyOptions(chosen); }, this);
     window.exec();
@@ -64,18 +67,18 @@ void DesktopWorkspace::ApplyOptions(const AppOptions& options) {
     if (options.style != CurrentStyle()) {
         ChooseStyle(options.style);
     }
-    if (options.view != viewOptions_) {
-        const bool turns = options.view.projection != viewOptions_.projection;
-        ChangeViewOptions(options.view);
+    if (options.view != viewCube_->Options()) {
+        const bool turns = options.view.projection != viewCube_->Options().projection;
+        viewCube_->ChangeViewOptions(options.view);
         if (turns) {
-            SetProjection(options.view.projection);
+            viewCube_->SetProjection(options.view.projection);
         }
     }
     if (auto* button = findChild<QToolButton*>(QStringLiteral("reverseZoomButton"))) {
         button->setChecked(options.reverseZoom);
     }
     UseOptions();
-    PlanRecovery();
+    automaticSaving_->PlanRecovery();
     emit StatusMessage(tr("Changed the options."));
 }
 

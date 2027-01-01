@@ -6,6 +6,7 @@
 #include "flat_sheet_view.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/sheetmetal/sheet_check.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -168,7 +169,7 @@ void DesktopWorkspace::OnShowFlatPattern() {
     if (viewport_ && motion) {
         flat = std::make_unique<FlatSheetView>(
             *viewport_, panel, *body, sheet, std::move(motion.value),
-            [this](const viewport::CameraState& camera) { return InProjection(camera); }, viewOptions_.animate);
+            [this](const viewport::CameraState& camera) { return viewCube_->InProjection(camera); }, viewCube_->Options().animate);
         connect(flat.get(), &FlatSheetView::Moved, slider, [slider](double at) {
             const QSignalBlocker quiet(slider);
             slider->setValue(static_cast<int>(std::lround(at * kSteps)));

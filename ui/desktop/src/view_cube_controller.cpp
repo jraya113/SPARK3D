@@ -1,9 +1,10 @@
-#include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "view_cube_controller.hpp"
 
 #include "building_controller.hpp"
 #include "move_tool.hpp"
 #include "parameter_dialog.hpp"
 #include "relation_marks.hpp"
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
 
@@ -17,6 +18,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
@@ -35,57 +37,65 @@ struct ProjectionEntry {
     const char* label;
 };
 constexpr ProjectionEntry kProjections[] = {
-    {Projection::Orthographic, "orthographicButton", QT_TRANSLATE_NOOP("DesktopWorkspace", "Orthographic")},
-    {Projection::Perspective, "perspectiveButton", QT_TRANSLATE_NOOP("DesktopWorkspace", "Perspective")},
+    {Projection::Orthographic, "orthographicButton", QT_TRANSLATE_NOOP("ViewCubeController", "Orthographic")},
+    {Projection::Perspective, "perspectiveButton", QT_TRANSLATE_NOOP("ViewCubeController", "Perspective")},
     {Projection::PerspectiveOrthoFaces, "perspectiveOrthoFacesButton",
-     QT_TRANSLATE_NOOP("DesktopWorkspace", "Perspective with Ortho Faces")},
+     QT_TRANSLATE_NOOP("ViewCubeController", "Perspective with Ortho Faces")},
 };
 
 } // namespace
 
-void DesktopWorkspace::BuildViewCube() {
-    viewCube_ = new ViewCubeWidget(viewportHost_);
+ViewCubeController::ViewCubeController(DesktopWorkspace& workspace)
+    : QObject(&workspace),
+      workspace_(workspace) {
+    viewCube_ = new ViewCubeWidget(workspace_.viewportHost_);
     viewCube_->setObjectName(QStringLiteral("viewCube"));
     viewOptions_ = LoadViewOptions();
     documentView_ = NewDocumentView(viewOptions_);
     savedDocumentView_ = documentView_;
     viewCube_->SetOptions(viewOptions_);
     viewCube_->SetDocumentView(documentView_);
-    connect(viewCube_, &ViewCubeWidget::ViewRequested, this, &DesktopWorkspace::LookFrom);
+    connect(viewCube_, &ViewCubeWidget::ViewRequested, this, &ViewCubeController::LookFrom);
     connect(viewCube_, &ViewCubeWidget::HomeRequested, this, [this]() { GoHome(viewOptions_.animate); });
-    connect(viewCube_, &ViewCubeWidget::RollRequested, this, &DesktopWorkspace::RollView);
+    connect(viewCube_, &ViewCubeWidget::RollRequested, this, &ViewCubeController::RollView);
     connect(viewCube_, &ViewCubeWidget::DragStarted, this, [this]() {
-        if (viewport_) {
-            viewport_->StopTurn();
-            viewport_->RememberView();
-            dragCenter_ = TurnCenter(viewport_->CaptureCameraState());
+        if (workspace_.viewport_) {
+            workspace_.viewport_->StopTurn();
+            workspace_.viewport_->RememberView();
+            dragCenter_ = TurnCenter(workspace_.viewport_->CaptureCameraState());
         }
     });
     connect(viewCube_, &ViewCubeWidget::Dragged, this, [this](double right, double down) {
-        if (viewport_) {
-            const CameraState camera = viewport_->CaptureCameraState();
+        if (workspace_.viewport_) {
+            const CameraState camera = workspace_.viewport_->CaptureCameraState();
             const auto axes = viewport::AxesOf(camera);
             const CameraState turned = viewport::OrbitedCamera(camera, dragCenter_, axes.up, -right);
-            viewport_->RestoreCameraState(viewport::OrbitedCamera(turned, dragCenter_, axes.right, -down));
+            workspace_.viewport_->RestoreCameraState(viewport::OrbitedCamera(turned, dragCenter_, axes.right, -down));
         }
     });
     connect(viewCube_, &ViewCubeWidget::CompassDragged, this, [this](double right) {
-        if (viewport_) {
-            const CameraState camera = viewport_->CaptureCameraState();
-            viewport_->RestoreCameraState(
+        if (workspace_.viewport_) {
+            const CameraState camera = workspace_.viewport_->CaptureCameraState();
+            workspace_.viewport_->RestoreCameraState(
                 viewport::OrbitedCamera(camera, dragCenter_, documentView_.frame.up, -right));
         }
     });
-    connect(viewCube_, &ViewCubeWidget::DragFinished, this, &DesktopWorkspace::SnapView);
-    connect(viewCube_, &ViewCubeWidget::MenuRequested, this, &DesktopWorkspace::ShowViewCubeMenu);
+    connect(viewCube_, &ViewCubeWidget::DragFinished, this, &ViewCubeController::SnapView);
+    connect(viewCube_, &ViewCubeWidget::MenuRequested, this, &ViewCubeController::ShowViewCubeMenu);
 }
 
-void DesktopWorkspace::ShowViewCube() {
-    viewCube_->setVisible(viewOptions_.showCube && !drawingShown_ && !renderShown_ && !pdmShown_);
-    PositionOverlays();
+void ViewCubeController::Exchange(DocumentView& view, DocumentView& saved, std::optional<ViewCenter>& lock) {
+    std::swap(documentView_, view);
+    std::swap(savedDocumentView_, saved);
+    std::swap(viewLock_, lock);
 }
 
-void DesktopWorkspace::ChangeViewOptions(const ViewOptions& options) {
+void ViewCubeController::ShowViewCube() {
+    viewCube_->setVisible(viewOptions_.showCube && !workspace_.drawingShown_ && !workspace_.renderShown_ && !workspace_.pdmShown_);
+    workspace_.PositionOverlays();
+}
+
+void ViewCubeController::ChangeViewOptions(const ViewOptions& options) {
     viewOptions_ = options;
     SaveViewOptions(options);
     viewCube_->SetOptions(options);
@@ -93,68 +103,68 @@ void DesktopWorkspace::ChangeViewOptions(const ViewOptions& options) {
     UpdateViewButtons();
 }
 
-void DesktopWorkspace::ChangeDocumentView(const DocumentView& view) {
+void ViewCubeController::ChangeDocumentView(const DocumentView& view) {
     documentView_ = view;
     viewCube_->SetDocumentView(view);
-    if (activeDocTab_) {
-        UpdateDocumentTitle(); // Not while the window is being built
+    if (workspace_.activeDocTab_) {
+        workspace_.UpdateDocumentTitle(); // Not while the window is being built
     }
 }
 
-void DesktopWorkspace::UpdateViewButtons() {
+void ViewCubeController::UpdateViewButtons() {
     for (const auto& entry : kProjections) {
-        if (auto* button = findChild<QToolButton*>(QLatin1String(entry.button))) {
+        if (auto* button = workspace_.findChild<QToolButton*>(QLatin1String(entry.button))) {
             button->setChecked(entry.projection == viewOptions_.projection);
         }
     }
-    if (auto* button = findChild<QToolButton*>(QStringLiteral("viewCubeButton"))) {
+    if (auto* button = workspace_.findChild<QToolButton*>(QStringLiteral("viewCubeButton"))) {
         button->setChecked(viewOptions_.showCube);
     }
 }
 
 // --- Projection ---
 
-CameraState DesktopWorkspace::InProjection(const CameraState& camera) const {
-    if (viewport_ && viewport_->parentWidget() != viewportHost_) {
+CameraState ViewCubeController::InProjection(const CameraState& camera) const {
+    if (workspace_.viewport_ && workspace_.viewport_->parentWidget() != workspace_.viewportHost_) {
         return camera; // The tablet does not change the projection while the view turns.
     }
     // In perspective, what lies in front of an open sketch would not line up with it.
-    const auto* building = BuildingController::Of(*this); // Null while the window is being built
-    const bool flat = viewOptions_.projection == Projection::Orthographic || FacesOpenSketch(camera) || (building && building->IsPlanShown()) ||
+    const auto* building = BuildingController::Of(workspace_); // Null while the window is being built
+    const bool flat = viewOptions_.projection == Projection::Orthographic || workspace_.FacesOpenSketch(camera) || (building && building->IsPlanShown()) ||
                       (viewOptions_.projection == Projection::PerspectiveOrthoFaces &&
                        !viewport::FaceInView(camera, documentView_.frame).IsNone());
     return viewport::WithPerspective(camera, !flat);
 }
 
-void DesktopWorkspace::SetProjection(Projection projection) {
+void ViewCubeController::SetProjection(Projection projection) {
     auto options = viewOptions_;
     options.projection = projection;
     ChangeViewOptions(options);
-    if (viewport_) {
-        viewport_->FinishTurn();
-        viewport_->RestoreCameraState(InProjection(viewport_->CaptureCameraState()));
+    if (workspace_.viewport_) {
+        workspace_.viewport_->FinishTurn();
+        workspace_.viewport_->RestoreCameraState(InProjection(workspace_.viewport_->CaptureCameraState()));
     }
 }
 
-void DesktopWorkspace::OnCameraChanged(const CameraState& camera) {
+void ViewCubeController::OnCameraChanged(const CameraState& camera) {
     viewCube_->SetCameraState(camera);
-    if (viewport_ && viewport_->parentWidget() == viewportHost_) {
-        moveTool_->PlaceRing();
-        relationMarks_->Place();
+    if (workspace_.viewport_ && workspace_.viewport_->parentWidget() == workspace_.viewportHost_) {
+        workspace_.moveTool_->PlaceRing();
+        workspace_.relationMarks_->Place();
     }
-    if (!viewport_ || viewport_->IsTurning() || viewport_->parentWidget() != viewportHost_) {
+    if (!workspace_.viewport_ || workspace_.viewport_->IsTurning() || workspace_.viewport_->parentWidget() != workspace_.viewportHost_) {
         return;
     }
     // Turning by hand leaves or reaches a side of the cube, and an earlier view may come back in
     // another projection. This sends the signal once more, and then the projection is right.
     if (const CameraState right = InProjection(camera); right.parallelProjection != camera.parallelProjection) {
-        viewport_->RestoreCameraState(right);
+        workspace_.viewport_->RestoreCameraState(right);
     }
 }
 
 // --- Turning the view ---
 
-std::optional<DesktopWorkspace::ViewCenter> DesktopWorkspace::CenterOfSelection() const {
+std::optional<ViewCenter> ViewCubeController::CenterOfSelection() const {
     std::optional<kernel::BoundingBox> all;
     const auto add = [&all](const kernel::BoundingBox& box) {
         if (!all) {
@@ -164,21 +174,21 @@ std::optional<DesktopWorkspace::ViewCenter> DesktopWorkspace::CenterOfSelection(
         all->min = {std::min(all->min.x, box.min.x), std::min(all->min.y, box.min.y), std::min(all->min.z, box.min.z)};
         all->max = {std::max(all->max.x, box.max.x), std::max(all->max.y, box.max.y), std::max(all->max.z, box.max.z)};
     };
-    for (const auto& item : selectedItems_) {
+    for (const auto& item : workspace_.selectedItems_) {
         if (item.kind == viewport::SelectionKind::Face) {
-            for (const auto& face : session_.ListFaces(item.bodyId)) {
+            for (const auto& face : workspace_.session_.ListFaces(item.bodyId)) {
                 if (face.id == item.subId) {
                     add(face.info.bounds);
                 }
             }
         } else if (item.kind == viewport::SelectionKind::Edge) {
-            for (const auto& edge : session_.ListEdges(item.bodyId)) {
+            for (const auto& edge : workspace_.session_.ListEdges(item.bodyId)) {
                 if (edge.id == item.subId) {
                     add(edge.info.bounds);
                 }
             }
         } else if (item.kind == viewport::SelectionKind::Body) {
-            for (const auto& body : session_.ListBodies()) {
+            for (const auto& body : workspace_.session_.ListBodies()) {
                 if (body.id == item.bodyId) {
                     add(body.bounds);
                 }
@@ -192,7 +202,7 @@ std::optional<DesktopWorkspace::ViewCenter> DesktopWorkspace::CenterOfSelection(
                       0.5 * std::hypot(all->SizeX(), all->SizeY(), all->SizeZ())};
 }
 
-Vec3 DesktopWorkspace::TurnCenter(const CameraState& camera) const {
+Vec3 ViewCubeController::TurnCenter(const CameraState& camera) const {
     if (viewLock_) {
         return viewLock_->at;
     }
@@ -200,12 +210,12 @@ Vec3 DesktopWorkspace::TurnCenter(const CameraState& camera) const {
     return selected ? selected->at : ToVec(camera.focalPoint);
 }
 
-void DesktopWorkspace::LookFrom(const Vec3& direction) {
-    if (!viewport_) {
+void ViewCubeController::LookFrom(const Vec3& direction) {
+    if (!workspace_.viewport_) {
         return;
     }
-    viewport_->FinishTurn();
-    const CameraState camera = viewport_->CaptureCameraState();
+    workspace_.viewport_->FinishTurn();
+    const CameraState camera = workspace_.viewport_->CaptureCameraState();
     const Vec3 up = viewport::UpAfterTurn(camera, direction, documentView_.frame, viewOptions_.upright);
     CameraState target;
     if (viewLock_) {
@@ -214,42 +224,42 @@ void DesktopWorkspace::LookFrom(const Vec3& direction) {
             target = viewport::FramingCamera(target, viewLock_->radius);
         }
     } else if (viewOptions_.fit) {
-        target = viewport_->FittedCamera(viewport::FacingCamera(camera, ToVec(camera.focalPoint), direction, up));
+        target = workspace_.viewport_->FittedCamera(viewport::FacingCamera(camera, ToVec(camera.focalPoint), direction, up));
     } else {
         target = viewport::TurnedCamera(camera, TurnCenter(camera), direction, up);
     }
-    viewport_->TurnTo(InProjection(target), viewOptions_.animate);
+    workspace_.viewport_->TurnTo(InProjection(target), viewOptions_.animate);
 }
 
-void DesktopWorkspace::LookStraightAt(const Vec3& center, const Vec3& normal) {
-    if (!viewport_) {
+void ViewCubeController::LookStraightAt(const Vec3& center, const Vec3& normal) {
+    if (!workspace_.viewport_) {
         return;
     }
-    viewport_->FinishTurn();
-    const CameraState camera = viewport_->CaptureCameraState();
+    workspace_.viewport_->FinishTurn();
+    const CameraState camera = workspace_.viewport_->CaptureCameraState();
     const Vec3 up = viewport::UpAfterTurn(camera, normal, documentView_.frame, true);
-    viewport_->TurnTo(InProjection(viewport::FacingCamera(camera, center, normal, up)), viewOptions_.animate);
+    workspace_.viewport_->TurnTo(InProjection(viewport::FacingCamera(camera, center, normal, up)), viewOptions_.animate);
 }
 
-void DesktopWorkspace::RollView(bool clockwise) {
-    if (!viewport_) {
+void ViewCubeController::RollView(bool clockwise) {
+    if (!workspace_.viewport_) {
         return;
     }
-    viewport_->FinishTurn();
-    const CameraState camera = viewport_->CaptureCameraState();
+    workspace_.viewport_->FinishTurn();
+    const CameraState camera = workspace_.viewport_->CaptureCameraState();
     const Vec3 right = viewport::AxesOf(camera).right;
     const double sign = clockwise ? -1.0 : 1.0; // What was at the left goes up.
-    viewport_->TurnTo(viewport::FacingCamera(camera, ToVec(camera.focalPoint), viewport::DirectionToCamera(camera),
+    workspace_.viewport_->TurnTo(viewport::FacingCamera(camera, ToVec(camera.focalPoint), viewport::DirectionToCamera(camera),
                                              {sign * right.x, sign * right.y, sign * right.z}),
                       viewOptions_.animate);
 }
 
-void DesktopWorkspace::SnapView() {
+void ViewCubeController::SnapView() {
     constexpr double kClose = 12.0 * std::numbers::pi / 180.0;
-    if (!viewport_ || !viewOptions_.snap) {
+    if (!workspace_.viewport_ || !viewOptions_.snap) {
         return;
     }
-    const CameraState camera = viewport_->CaptureCameraState();
+    const CameraState camera = workspace_.viewport_->CaptureCameraState();
     const auto nearest = viewport::FindNearestZone(viewport::DirectionToCamera(camera), documentView_.frame);
     if (nearest.angle > kClose) {
         return;
@@ -260,17 +270,17 @@ void DesktopWorkspace::SnapView() {
     const Vec3 before = viewport::AxesOf(camera).up;
     const Vec3 after = viewport::AxesOf(target).up;
     if (before.x * after.x + before.y * after.y + before.z * after.z > std::cos(1.5 * kClose)) {
-        viewport_->TurnTo(InProjection(target), viewOptions_.animate);
+        workspace_.viewport_->TurnTo(InProjection(target), viewOptions_.animate);
     }
 }
 
 // --- Home, front and top ---
 
-void DesktopWorkspace::GoHome(bool animate) {
-    if (!viewport_) {
+void ViewCubeController::GoHome(bool animate) {
+    if (!workspace_.viewport_) {
         return;
     }
-    viewport_->FinishTurn();
+    workspace_.viewport_->FinishTurn();
     CameraState target;
     if (documentView_.home) {
         target = *documentView_.home;
@@ -278,43 +288,43 @@ void DesktopWorkspace::GoHome(bool animate) {
         const auto& frame = documentView_.frame;
         const Vec3 corner{frame.right.x - frame.back.x + 0.8 * frame.up.x, frame.right.y - frame.back.y + 0.8 * frame.up.y,
                           frame.right.z - frame.back.z + 0.8 * frame.up.z};
-        target = viewport::FacingCamera(viewport_->CaptureCameraState(), {}, corner, frame.up);
+        target = viewport::FacingCamera(workspace_.viewport_->CaptureCameraState(), {}, corner, frame.up);
     }
     if (!documentView_.home || documentView_.homeFits) {
-        target = viewport_->FittedCamera(target);
+        target = workspace_.viewport_->FittedCamera(target);
     }
-    viewport_->TurnTo(InProjection(target), animate);
+    workspace_.viewport_->TurnTo(InProjection(target), animate);
 }
 
-void DesktopWorkspace::SetHome(bool fits) {
-    if (!viewport_) {
+void ViewCubeController::SetHome(bool fits) {
+    if (!workspace_.viewport_) {
         return;
     }
-    viewport_->FinishTurn();
+    workspace_.viewport_->FinishTurn();
     auto view = documentView_;
-    view.home = viewport_->CaptureCameraState();
+    view.home = workspace_.viewport_->CaptureCameraState();
     view.homeFits = fits;
     ChangeDocumentView(view);
-    emit StatusMessage(fits ? tr("Home view set. It always shows the whole model.")
+    emit workspace_.StatusMessage(fits ? tr("Home view set. It always shows the whole model.")
                             : tr("Home view set, with this distance."));
 }
 
-void DesktopWorkspace::SetCubeFrame(const viewport::CubeFrame& frame, const QString& message) {
+void ViewCubeController::SetCubeFrame(const viewport::CubeFrame& frame, const QString& message) {
     auto view = documentView_;
     view.frame = frame;
     ChangeDocumentView(view);
-    if (viewport_) {
-        OnCameraChanged(viewport_->CaptureCameraState());
+    if (workspace_.viewport_) {
+        OnCameraChanged(workspace_.viewport_->CaptureCameraState());
     }
-    emit StatusMessage(message);
+    emit workspace_.StatusMessage(message);
 }
 
-void DesktopWorkspace::ShowViewCubeMenu(const QPoint& at) {
-    if (!viewport_) {
+void ViewCubeController::ShowViewCubeMenu(const QPoint& at) {
+    if (!workspace_.viewport_) {
         return;
     }
-    viewport_->FinishTurn();
-    auto* menu = new QMenu(this);
+    workspace_.viewport_->FinishTurn();
+    auto* menu = new QMenu(&workspace_);
     menu->setObjectName(QStringLiteral("viewCubeMenu"));
     menu->setAttribute(Qt::WA_DeleteOnClose);
     const auto add = [this](QMenu* to, const char* name, const QString& text, auto run) {
@@ -337,7 +347,7 @@ void DesktopWorkspace::ShowViewCubeMenu(const QPoint& at) {
     menu->addSeparator();
     auto* lock = add(menu, "cube.lock", tr("Lock to Current Selection"), [this](bool on) {
         viewLock_ = on ? CenterOfSelection() : std::nullopt;
-        emit StatusMessage(viewLock_ ? tr("The view turns around the selection until you clear the lock.")
+        emit workspace_.StatusMessage(viewLock_ ? tr("The view turns around the selection until you clear the lock.")
                                      : tr("The view turns around the model again."));
     });
     lock->setCheckable(true);
@@ -352,15 +362,15 @@ void DesktopWorkspace::ShowViewCubeMenu(const QPoint& at) {
         view.home.reset();
         view.homeFits = true;
         ChangeDocumentView(view);
-        emit StatusMessage(tr("Home is the corner between front, right and top again."));
+        emit workspace_.StatusMessage(tr("Home is the corner between front, right and top again."));
     })->setEnabled(documentView_.home.has_value());
     menu->addSeparator();
     auto* side = menu->addMenu(tr("Set Current View as"));
     add(side, "cube.front", tr("Front"), [this]() {
-        SetCubeFrame(viewport::FrameWithFront(viewport_->CaptureCameraState()), tr("This view is the front now."));
+        SetCubeFrame(viewport::FrameWithFront(workspace_.viewport_->CaptureCameraState()), tr("This view is the front now."));
     });
     add(side, "cube.top", tr("Top"), [this]() {
-        SetCubeFrame(viewport::FrameWithTop(viewport_->CaptureCameraState()), tr("This view is the top now."));
+        SetCubeFrame(viewport::FrameWithTop(workspace_.viewport_->CaptureCameraState()), tr("This view is the top now."));
     });
     const auto standard = NewDocumentView(viewOptions_).frame;
     add(menu, "cube.resetFront", tr("Reset Front"), [this, standard]() {
@@ -373,8 +383,8 @@ void DesktopWorkspace::ShowViewCubeMenu(const QPoint& at) {
     menu->popup(at);
 }
 
-void DesktopWorkspace::OnViewCubeOptions() {
-    ParameterDialog panel(tr("View Cube Options"), this);
+void ViewCubeController::OnViewCubeOptions() {
+    ParameterDialog panel(tr("View Cube Options"), &workspace_);
     auto* show = panel.AddCheck(QStringLiteral("show"), tr("Show the view cube"), viewOptions_.showCube);
     auto* corner = panel.AddChoice(QStringLiteral("corner"), tr("Position"),
                                    {tr("Top right"), tr("Bottom right"), tr("Top left"), tr("Bottom left")});

@@ -7,6 +7,7 @@
 #include "sketch_canvas.hpp"
 #include "sketch_command_parts.hpp"
 #include "sketch_diagnostics.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/hole_place.hpp"
 #include "spark3d/sketch/sketch_steps.hpp"
@@ -141,7 +142,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         sketchCanvas_ = new SketchCanvas(viewportHost_);
         sketchCanvas_->hide();
         sketchCanvas_->installEventFilter(this);
-        sketchCanvas_->SetProjector([this](const viewport::CameraState& camera) { return InProjection(camera); });
+        sketchCanvas_->SetProjector([this](const viewport::CameraState& camera) { return viewCube_->InProjection(camera); });
         sketchCanvas_->SetConstraintsShown(Options().showConstraints);
         sketchCanvas_->SetFirstSizeScales(Options().scaleFirstSize);
         sketchCanvas_->SetRelationsKept(Settings().value(QStringLiteral("sketch/keepRelations"), false).toBool());
@@ -227,7 +228,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
     }
     EnterSketchMode();
     if (Options().faceSketch) {
-        sketchCanvas_->FaceSketch(viewOptions_.animate);
+        sketchCanvas_->FaceSketch(viewCube_->Options().animate);
     }
     UpdateSketchDofStatus();
     sketchCanvas_->findChild<SketchDiagnosticsController*>()->Refresh(); // A parameter may have broken it.
@@ -349,7 +350,7 @@ void DesktopWorkspace::PlaceSketchCanvas() {
 }
 
 void DesktopWorkspace::FaceSketch() {
-    sketchCanvas_->FaceSketch(viewOptions_.animate);
+    sketchCanvas_->FaceSketch(viewCube_->Options().animate);
 }
 
 bool DesktopWorkspace::FacesOpenSketch(const viewport::CameraState& camera) const {
@@ -362,7 +363,7 @@ void DesktopWorkspace::LeaveSketchView() {
     }
     // Someone who turned the view while sketching wants to keep it.
     if (const auto before = std::exchange(viewBeforeSketch_, {}); viewport_ && before && sketchCanvas_->FacesSketch()) {
-        viewport_->TurnTo(InProjection(sketchCanvas_->BackTo(*before)), viewOptions_.animate);
+        viewport_->TurnTo(viewCube_->InProjection(sketchCanvas_->BackTo(*before)), viewCube_->Options().animate);
     }
     if (viewport_) {
         if (sketchSliced_) {

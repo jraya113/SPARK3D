@@ -7,6 +7,7 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "program_player.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
@@ -198,7 +199,7 @@ void MachiningController::Simulate() {
     if (workspace_.viewport_) {
         const auto body = outcome->mill ? outcome->millSetup.bodyId : outcome->flatSetup.items.front().bodyId;
         view = std::make_unique<MachiningView>(*workspace_.viewport_, body, outcome->mill ? outcome->mill->frame : machining::Frame{},
-                                               [this](const viewport::CameraState& camera) { return workspace_.InProjection(camera); });
+                                               [this](const viewport::CameraState& camera) { return workspace_.viewCube_->InProjection(camera); });
     }
     ParameterDialog panel(tr("Simulate"), &workspace_);
     panel.FitWidth();

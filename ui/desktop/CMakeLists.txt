@@ -277,7 +277,8 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_template_commands.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
-    src/recovery_commands.cpp
+    src/automatic_saving.cpp
+    src/automatic_saving.hpp
     src/recovery_store.cpp
     src/recovery_store.hpp
     src/recovery_window.cpp
@@ -371,6 +372,8 @@ add_library(spark3d_ui_desktop STATIC
     src/background_work.cpp
     src/find_features_command.cpp
     src/document_window.hpp
+    src/document_tiles.cpp
+    src/document_tiles.hpp
     src/document_windows.cpp
     src/home_page.cpp
     src/ribbon_tabs.cpp
@@ -479,7 +482,8 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_part_tab.cpp
     src/ribbon_presentation_tab.cpp
     src/ribbon_render_tab.cpp
-    src/ribbon_rocket_tab.cpp
+    src/rocket_tab.cpp
+    src/rocket_tab.hpp
     src/ribbon_sheet_metal_tab.cpp
     rocket_data.qrc
     src/flight_units.cpp
@@ -519,6 +523,8 @@ add_library(spark3d_ui_desktop STATIC
     src/move_tool.cpp
     src/assemble_tool.cpp
     src/joint_points.cpp
+    src/point_snap.cpp
+    src/point_snap.hpp
     src/relation_marks.cpp
     src/relation_commands.cpp
     src/representation_commands.cpp
@@ -538,6 +544,7 @@ add_library(spark3d_ui_desktop STATIC
     src/view_look_commands.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
+    src/spacemouse_input.hpp
     src/spacemouse_axes.hpp
     src/spacemouse_axis_picture.hpp
     src/spacemouse_bar.hpp
@@ -556,7 +563,8 @@ add_library(spark3d_ui_desktop STATIC
     src/value_box.hpp
     src/wrapped_button.hpp
     include/spark3d/ui/desktop/view_settings.hpp
-    src/view_cube_commands.cpp
+    src/view_cube_controller.cpp
+    src/view_cube_controller.hpp
     src/view_settings.cpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp

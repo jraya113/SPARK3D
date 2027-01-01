@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "document_tiles.hpp"
 #include "drawing_canvas.hpp"
 #include "parameter_dialog.hpp"
 #include "render_canvas.hpp"
@@ -225,7 +226,7 @@ void DesktopWorkspace::UseByTouch(bool on) {
         LeavePdmByTouch();
     }
 #endif
-    ShowDocumentWindows();
+    tiles_->ShowDocumentWindows();
     PlaceSketchCanvas();
     PlaceDrawingCanvas();
     if (renderPage_) {

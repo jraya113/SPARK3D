@@ -1,5 +1,7 @@
+#include "automatic_saving.hpp"
 #include "disk_changes.hpp"
 #include "document_address.hpp"
+#include "document_tiles.hpp"
 #include "section_tool.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
@@ -18,8 +20,9 @@
 #include "recovery_store.hpp"
 #include "render_settings.hpp"
 #include "rocket_lists.hpp"
-#include "rocket_panel.hpp"
+#include "rocket_tab.hpp"
 #include "title_label.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/imported_body.hpp"
@@ -73,15 +76,15 @@ bool DesktopWorkspace::IsModified() const {
     return isRecovered_ || session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterial_ != savedMaterial_ ||
            activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || wiring_ != savedWiring_ ||
            aircraftData_ != savedAircraftData_ || sheetPath_ != savedSheetPath_ ||
-           rocketPanel_->SetupText() != savedRocketSetup_ || *render_ != *savedRender_ ||
+           rocket_->SetupText() != savedRocketSetup_ || *render_ != *savedRender_ ||
            (presentation_ ? presentation_->model != presentation_->savedModel : exploded_.ToText() != savedExploded_) ||
-           documentView_ != savedDocumentView_ || SimulationIsModified() ||
+           viewCube_->IsModified() || SimulationIsModified() ||
            SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
     isRecovered_ = false;
-    ForgetRecovery();
+    automaticSaving_->ForgetRecovery();
     savedContentId_ = session_.ContentId();
     savedDrawingId_ = drawing_.ContentId();
     savedMaterial_ = activeMaterial_;
@@ -90,10 +93,10 @@ void DesktopWorkspace::MarkSaved() {
     savedCircuitSetup_ = circuitSetup_;
     savedWiring_ = wiring_;
     savedAircraftData_ = aircraftData_;
-    savedDocumentView_ = documentView_;
+    viewCube_->MarkSaved();
     savedSheetPath_ = sheetPath_;
     savedRender_ = render_;
-    savedRocketSetup_ = rocketPanel_->SetupText();
+    savedRocketSetup_ = rocket_->SetupText();
     savedExploded_ = exploded_.ToText();
     if (presentation_) {
         presentation_->savedModel = presentation_->model;
@@ -121,15 +124,15 @@ void DesktopWorkspace::UpdateDocumentTitle() {
     activeDocTab_->setIcon(presentation_  ? MakeCadIcon(QStringLiteral("new-presentation"), 16)
                            : drawingFile_ ? MakeCadIcon(QStringLiteral("new-drawing"), 16)
                                           : QIcon());
-    if (windowTitle_) {
-        windowTitle_->setText(title);
-    }
+    tiles_->SetTitle(title);
     titleLabel_->SetTitle(tr("%1  -  SPARK3D").arg(title), title);
     if (title != documentTitle_) {
         documentTitle_ = title;
         emit DocumentTitleChanged(title);
     }
 }
+
+QString DesktopWorkspace::ContentText() const { return QStringLiteral("%1 %2").arg(session_.ContentId()).arg(drawing_.ContentId()); }
 
 bool DesktopWorkspace::ConfirmDiscard(bool forgetsRecovery) {
     if (auto* panel = ParameterDialog::Current()) {
@@ -147,7 +150,7 @@ bool DesktopWorkspace::ConfirmDiscard(bool forgetsRecovery) {
     }
     if (answer == QMessageBox::Discard) {
         if (forgetsRecovery) {
-            ForgetRecovery();
+            automaticSaving_->ForgetRecovery();
         }
         return true;
     }
@@ -183,7 +186,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     circuitSetup_.clear();
     wiring_.clear();
     aircraftData_.clear();
-    viewLock_.reset();
+    viewCube_->Unlock();
     sectionTool_->EndSection();
     SetObjectVisibility({});
     hiddenBodies_.clear();
@@ -191,9 +194,9 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     openEnvironments_.clear();
     isAssembly_ = false;
     partColors_ = false;
-    ChangeDocumentView(NewDocumentView(viewOptions_));
+    viewCube_->ChangeDocumentView(NewDocumentView(viewCube_->Options()));
     RestoreMaterial({});
-    rocketPanel_->SetSetupText({});
+    rocket_->SetSetupText({});
     documentPath_.clear();
     isReplaceable_ = false;
     returnTo_.clear();
@@ -294,10 +297,10 @@ document::DocumentState DesktopWorkspace::WholeState(const QString& file, QStrin
     if (!aircraftData_.empty()) {
         state.properties[kAircraft] = aircraftData_;
     }
-    if (documentView_ != DocumentView{}) {
-        state.properties[kView] = Serialize(documentView_);
+    if (viewCube_->Document() != DocumentView{}) {
+        state.properties[kView] = Serialize(viewCube_->Document());
     }
-    if (const auto flight = rocketPanel_->SetupText(); !flight.empty()) {
+    if (const auto flight = rocket_->SetupText(); !flight.empty()) {
         state.properties[kRocketFlight] = flight;
     }
     if (const QString sheet = SheetBeside(file); !sheet.isEmpty()) {
@@ -561,13 +564,13 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     circuitSetup_ = property(kCircuit).toStdString();
     wiring_ = property(kWiring).toStdString();
     aircraftData_ = property(kAircraft).toStdString();
-    viewLock_.reset();
+    viewCube_->Unlock();
     sectionTool_->EndSection();
     SetObjectVisibility({});
     const QString view = property(kView);
-    ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
+    viewCube_->ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
     const QString unknownMaterial = RestoreMaterial(state.value);
-    rocketPanel_->SetSetupText(property(kRocketFlight).toStdString());
+    rocket_->SetSetupText(property(kRocketFlight).toStdString());
     documentName_ = recovered ? recovered->name : QFileInfo(NameWithEnding(place)).completeBaseName();
     returnTo_.clear();
     surroundings_.reset();

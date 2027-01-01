@@ -9,7 +9,7 @@
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
 #endif
-#include "rocket_panel.hpp"
+#include "rocket_tab.hpp"
 #include "spark3d/document/point_clouds.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
@@ -466,7 +466,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     ShowBodyLooks();
     ShowHiddenBodies();
     ShowCenterOfMass();
-    rocketPanel_->Refresh();
+    rocket_->Refresh();
     if (selection_.kind == viewport::SelectionKind::Sketch ? !session_.GetFeature(selection_.bodyId)
         : selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
         OnSelectionChanged({}); // The selected body is gone.

@@ -11,6 +11,7 @@
 #include "picked_file.hpp"
 #include "render_settings.hpp"
 #include "saved_camera.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
@@ -307,7 +308,7 @@ void DesktopWorkspace::TurnToShownView(bool animate) {
         return;
     }
     viewport_->FinishTurn();
-    viewport_->TurnTo(InProjection(FromSaved(*view->camera)), animate);
+    viewport_->TurnTo(viewCube_->InProjection(FromSaved(*view->camera)), animate);
 }
 
 void DesktopWorkspace::ShowView(int id, bool animate) {
@@ -317,7 +318,7 @@ void DesktopWorkspace::ShowView(int id, bool animate) {
     presentation_->shown = id;
     LeaveDrawing();
     RefreshFromDocument();
-    TurnToShownView(animate && viewOptions_.animate);
+    TurnToShownView(animate && viewCube_->Options().animate);
     if (const auto views = PresentedViews(); const auto* view = views.Find(presentation_->shown)) {
         emit StatusMessage(tr("This is %1.").arg(QString::fromStdString(view->name)));
     }
@@ -385,7 +386,7 @@ void DesktopWorkspace::DeleteView(int id) {
     const QString name = QString::fromStdString(at->name);
     views.views.erase(at);
     if (StoreViews(views, tr("Deleted %1. Undo brings it back.").arg(name)) && id == presentation_->shown) {
-        TurnToShownView(viewOptions_.animate);
+        TurnToShownView(viewCube_->Options().animate);
     }
 }
 

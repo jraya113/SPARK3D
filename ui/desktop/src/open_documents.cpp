@@ -1,8 +1,10 @@
 #ifdef SPARK3D_HAS_ASSISTANT
 #include "assistant_files.hpp"
 #endif
+#include "automatic_saving.hpp"
 #include "disk_changes.hpp"
 #include "document_address.hpp"
+#include "document_tiles.hpp"
 #include "document_window.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
@@ -18,7 +20,7 @@
 #include "picked_file.hpp"
 #include "recovery_store.hpp"
 #include "render_settings.hpp"
-#include "rocket_panel.hpp"
+#include "rocket_tab.hpp"
 #include "section_tool.hpp"
 #include "stale_documents.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
@@ -72,9 +74,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(recoveryKey_, with.recoveryKey);
     swap(returnTo_, with.returnTo);
     swap(surroundings_, with.surroundings);
-    swap(documentView_, with.documentView);
-    swap(savedDocumentView_, with.savedDocumentView);
-    swap(viewLock_, with.viewLock);
+    viewCube_->Exchange(with.documentView, with.savedDocumentView, with.viewLock);
     swap(lastSketchId_, with.lastSketchId);
     swap(selectedAnnotation_, with.selectedAnnotation);
 #ifdef SPARK3D_HAS_SIMULATION
@@ -266,7 +266,7 @@ bool DesktopWorkspace::LeaveDocument() {
 void DesktopWorkspace::SetDocumentAside() {
     findChild<StaleDocuments*>()->Check(); // Its tab goes by the parts that it has now.
     shown_->isModified = IsModified();
-    if (shown_->isModified && recoveryTimer_->isActive()) {
+    if (shown_->isModified && automaticSaving_->IsPlanned()) {
         SaveForRecovery(); // It does not change from here on, so this copy stays right.
     }
     if (const QString file = drawingFile_ || presentation_ ? QString() : documentPath_; !file.isEmpty()) {
@@ -279,7 +279,7 @@ void DesktopWorkspace::SetDocumentAside() {
         shown_->section = viewport_->CurrentSectionView();
         viewport_->SetSection(std::nullopt);
     }
-    rocketSetupToShow_ = rocketPanel_->SetupText();
+    rocketSetupToShow_ = rocket_->SetupText();
     if (drawingCanvas_) {
         shown_->sheetLook = drawingCanvas_->CurrentLook();
     }
@@ -294,9 +294,9 @@ void DesktopWorkspace::TakeDocument(const std::shared_ptr<OpenDocument>& next) {
     }
     shown_ = next;
     MarkShownTab();
-    rocketPanel_->SetSetupText(std::exchange(rocketSetupToShow_, {}));
+    rocket_->SetSetupText(std::exchange(rocketSetupToShow_, {}));
     ResetRender(RenderSettings(*render_));
-    ChangeDocumentView(DocumentView(documentView_));
+    viewCube_->ChangeDocumentView(DocumentView(viewCube_->Document()));
     WatchSheet();
     ShowMaterial();
     if (viewport_) {
@@ -454,7 +454,7 @@ bool DesktopWorkspace::InNewTab(const std::function<bool()>& open, const QString
         MarkSaved(); // Nothing is in it yet.
     }
     if (open()) {
-        ShowDocumentWindows();
+        tiles_->ShowDocumentWindows();
         return show();
     }
     const QString reason = errorLabel_->text();
@@ -523,7 +523,7 @@ void DesktopWorkspace::OnCloseDocument() {
         ExitSketchMode();
     }
     FinishTools();
-    ForgetRecovery();
+    automaticSaving_->ForgetRecovery();
     findChild<PartParameterController*>()->TabClosed(recoveryKey_, documentPath_);
     if (documents_.size() == 1) {
         ClearDocument(tr("Part%1"));
@@ -565,7 +565,7 @@ bool DesktopWorkspace::ConfirmDiscardAll() {
         }
     }
     for (const auto& key : discarded) {
-        recovery_->Forget(key);
+        automaticSaving_->ForgetRecovery(key);
     }
     return true;
 }

@@ -1,6 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "assemble_tool.hpp"
+#include "automatic_saving.hpp"
+#include "document_tiles.hpp"
 #ifdef SPARK3D_HAS_CHAT
 #include "chat_controller.hpp"
 #endif
@@ -14,12 +16,15 @@
 #include "numbered_name.hpp"
 #include "parameter_dialog.hpp"
 #include "place_tool.hpp"
+#include "point_snap.hpp"
 #include "relation_marks.hpp"
 #include "render_settings.hpp"
 #include "ribbon_builder.hpp"
+#include "rocket_tab.hpp"
 #include "section_tool.hpp"
 #include "server_question.hpp"
 #include "settings.hpp"
+#include "spacemouse_input.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #ifdef SPARK3D_HAS_UPDATES
 #include "spark3d/ui/desktop/update_controller.hpp"
@@ -28,6 +33,7 @@
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "theme.hpp"
+#include "view_cube_controller.hpp"
 #include "whole_value_clicks.hpp"
 #ifdef SPARK3D_HAS_PDM
 #include "pdm_page.hpp"
@@ -73,13 +79,14 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     SetCommandRunner(&ParameterDialog::RunCommand);
     WholeValueClicks::Install();
     AskAboutServers();
-    BuildDocumentWindows();
+    tiles_ = new DocumentTiles(*this);
     viewportHost_->installEventFilter(this);
     viewportLayout_ = new QVBoxLayout(viewportHost_);
     viewportLayout_->setContentsMargins(0, 0, 0, 0);
 
-    BuildViewCube();
-    StartSpaceMouse();
+    viewCube_ = new ViewCubeController(*this);
+    spaceMouse_ = new SpaceMouseInput(*this);
+    snap_ = new PointSnap(*this);
     errorLabel_ = new QLabel(viewportHost_);
     errorLabel_->setObjectName(QStringLiteral("errorLabel"));
     errorLabel_->setWordWrap(true);
@@ -109,7 +116,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildRibbon();
     BuildStatusBarAndDocumentTabs();
     BuildModelBrowser();
-    BuildRocketPanel();
+    rocket_->BuildRocketPanel();
     BuildHomePage();
     BuildShortcuts();
 #ifdef SPARK3D_HAS_PLUGINS
@@ -117,7 +124,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
 #endif
     UseOptions();
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
-    BuildRecovery();
+    automaticSaving_ = new AutomaticSaving(*this);
     UseUnitOfNewDocuments();
     drawing_.Reset(FreshDrawing()); // The sheet goes with the unit.
     MarkSaved();
@@ -142,7 +149,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildSheetMetalTab();
     BuildAssembleTab();
     BuildDesignTab();
-    BuildRocketTab();
+    rocket_ = new RocketTab(*this);
     BuildInspectTab();
     BuildAnnotateTab();
     BuildToolsTab();
@@ -202,8 +209,8 @@ void DesktopWorkspace::BuildRibbon() {
         if (index != aircraftTabIndex_) {
             ShowAircraft(false);
         }
-        if (index != rocketTabIndex_) {
-            StopRocketFlight();
+        if (index != rocket_->Index()) {
+            rocket_->StopRocketFlight();
         }
 #ifdef SPARK3D_HAS_PDM
         ShowPdm(index == pdmTabIndex_);
@@ -320,7 +327,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     connect(viewport_, &viewport::ViewportWidget::ItemActivated,
             this, &DesktopWorkspace::OnItemActivated, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::CameraChanged,
-            this, &DesktopWorkspace::OnCameraChanged, Qt::UniqueConnection);
+            viewCube_, &ViewCubeController::OnCameraChanged, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
             this, &DesktopWorkspace::UpdateNavigationButtons, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::AnnotationClicked,
@@ -339,7 +346,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     OnSelectionChanged(viewport_->CurrentSelection());
     ShowSimulation(ribbon_->currentIndex() == simulateTabIndex_);
     ShowAircraft(ribbon_->currentIndex() == aircraftTabIndex_);
-    OnCameraChanged(viewport_->CaptureCameraState());
+    viewCube_->OnCameraChanged(viewport_->CaptureCameraState());
 }
 
 void DesktopWorkspace::ReleaseViewport() {
@@ -363,17 +370,60 @@ void DesktopWorkspace::ReleaseViewport() {
     filterChoice_->setCurrentIndex(0);
 }
 
+void DesktopWorkspace::showEvent(QShowEvent* event) {
+    QMainWindow::showEvent(event);
+    spaceMouse_->RegisterSpaceMouseRawInput();
+#ifdef SPARK3D_HAS_ASSISTANT
+    if (!assistant_) {
+        StartAssistantWithProgram();
+    }
+#endif
+}
+
+bool DesktopWorkspace::nativeEvent(const QByteArray& eventType, void* message, qintptr* result) {
+    if (spaceMouse_) { // Messages can come while the window is being built.
+        spaceMouse_->ReadNativeEvent(eventType, message);
+    }
+    return QMainWindow::nativeEvent(eventType, message, result);
+}
+
+void DesktopWorkspace::OnSpaceMouseReport(const SpaceMousePacket& packet) {
+    spaceMouse_->OnSpaceMouseReport(packet);
+}
+
+void DesktopWorkspace::SaveForRecovery() {
+    automaticSaving_->SaveForRecovery();
+}
+
+void DesktopWorkspace::OfferRecovery() {
+    automaticSaving_->OfferRecovery();
+}
+
+void DesktopWorkspace::SetRecoveryFolder(const QString& folder) {
+    automaticSaving_->SetRecoveryFolder(folder);
+}
+
+void DesktopWorkspace::OnRocketFlight() {
+    rocket_->OnRocketFlight();
+}
+
+void DesktopWorkspace::GoHome(bool animate) {
+    viewCube_->GoHome(animate);
+}
+
 void DesktopWorkspace::PositionOverlays() {
     constexpr int kMargin = 14;
     const int width = viewportHost_->width();
     PlaceSketchCanvas();
-    const bool cubeAtLeft = viewOptions_.corner == CubeCorner::TopLeft || viewOptions_.corner == CubeCorner::BottomLeft;
-    const bool cubeAtTop = viewOptions_.corner == CubeCorner::TopRight || viewOptions_.corner == CubeCorner::TopLeft;
-    viewCube_->move(cubeAtLeft ? kMargin : width - viewCube_->width() - kMargin,
-                    cubeAtTop ? kMargin : viewportHost_->height() - viewCube_->height() - kMargin);
+    auto& cube = viewCube_->Cube();
+    const auto& options = viewCube_->Options();
+    const bool cubeAtLeft = options.corner == CubeCorner::TopLeft || options.corner == CubeCorner::BottomLeft;
+    const bool cubeAtTop = options.corner == CubeCorner::TopRight || options.corner == CubeCorner::TopLeft;
+    cube.move(cubeAtLeft ? kMargin : width - cube.width() - kMargin,
+              cubeAtTop ? kMargin : viewportHost_->height() - cube.height() - kMargin);
     navBar_->adjustSize();
-    const bool cubeAboveBar = viewOptions_.showCube && viewOptions_.corner == CubeCorner::TopRight;
-    navBar_->move(width - navBar_->width() - kMargin, cubeAboveBar ? viewCube_->geometry().bottom() + 10 : kMargin);
+    const bool cubeAboveBar = options.showCube && options.corner == CubeCorner::TopRight;
+    navBar_->move(width - navBar_->width() - kMargin, cubeAboveBar ? cube.geometry().bottom() + 10 : kMargin);
     errorLabel_->setFixedWidth(std::clamp(width - 2 * kMargin, 100, 560));
     errorLabel_->adjustSize();
     errorLabel_->move((width - errorLabel_->width()) / 2, viewportHost_->height() - errorLabel_->height() - kMargin);
@@ -383,7 +433,7 @@ void DesktopWorkspace::PositionOverlays() {
         planeHint_->raise();
     }
     sectionTool_->PlaceToolbar();
-    viewCube_->raise();
+    cube.raise();
     navBar_->raise();
     errorLabel_->raise();
     if (homePage_ && !homePage_->isHidden()) {
