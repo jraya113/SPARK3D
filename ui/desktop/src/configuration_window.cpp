@@ -107,326 +107,422 @@ QString Summary(const document::ICommandSession& session) {
 
 } // namespace
 
-// Every change goes to the document at once, as an undo step of its own.
-void DesktopWorkspace::OnShowConfigurations() {
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Configurations"));
-    dialog.setObjectName(QStringLiteral("configurationDialog"));
-    dialog.resize(820, 440);
-    auto* layout = new QVBoxLayout(&dialog);
-    auto* hint = new QLabel(tr("Each row is one version of this part. The columns are what differs between them."), &dialog);
+/// The window with the versions of a part
+class ConfigurationWindow {
+public:
+    explicit ConfigurationWindow(DesktopWorkspace& workspace) : workspace_(workspace) {}
+
+    void Run();
+
+private:
+    QPushButton* AddButton(QHBoxLayout* row, const char* name, const QString& text);
+    void BuildControls();
+    QComboBox* MaterialChoice(const std::string& row, const std::string& material);
+    QComboBox* AppearanceChoice(const std::string& row, const std::string& material, const std::string& finish);
+    QComboBox* VersionChoice(const std::string& row, const std::string& id, const std::string& version);
+    void Fill();
+    void Say(const QString& text);
+    bool Changed(const document::CommandResult& result);
+    void SetProperty(const std::string& row, const std::string& property, const std::string& value);
+    void ChangeLater(const std::function<void(ConfigurationTable&)>& change);
+    std::string RowName(int row);
+    /// What differs between the versions, to choose from
+    void FillColumnMenu();
+    void AddLook(const QString& text, const std::string& property, const std::string& start, const document::ConfigurationTable& now);
+    void OnCellChanged(QTableWidgetItem* item);
+    void OnAdd();
+    /// Builds every configuration in a copy of the document and hands it to `each`.
+    int BuildAll(const QString& title, const std::function<QString(const document::ICommandSession&, const std::string&)>& each);
+    void ExportTo(const QString& ending);
+    void OnRead();
+    void OnSave();
+
+    DesktopWorkspace& workspace_;
+    QDialog dialog_{&workspace_};
+    QVBoxLayout* layout_ = nullptr;
+    QMenu* columnMenu_ = nullptr;
+    QPushButton* readButton_ = nullptr;
+    QPushButton* saveButton_ = nullptr;
+    QTableWidget* table_ = nullptr;
+    QLabel* problem_ = nullptr;
+    QPushButton* addButton_ = nullptr;
+    QPushButton* removeButton_ = nullptr;
+    QPushButton* useButton_ = nullptr;
+    QPushButton* checkButton_ = nullptr;
+    QPushButton* exportAll_ = nullptr;
+    QMenu* exportMenu_ = nullptr;
+    QPushButton* closeButton_ = nullptr;
+    std::map<std::string, std::pair<bool, QString>> results_; // What Check All found, by configuration
+    QString kinds_;
+};
+
+void ConfigurationWindow::Run() {
+    dialog_.setWindowTitle(DesktopWorkspace::tr("Configurations"));
+    dialog_.setObjectName(QStringLiteral("configurationDialog"));
+    dialog_.resize(820, 440);
+    layout_ = new QVBoxLayout(&dialog_);
+    auto* hint = new QLabel(DesktopWorkspace::tr("Each row is one version of this part. The columns are what differs between them."), &dialog_);
     hint->setWordWrap(true);
-    layout->addWidget(hint);
+    layout_->addWidget(hint);
 
-    const auto addButton = [&](QHBoxLayout* row, const char* name, const QString& text) {
-        auto* button = new QPushButton(text, &dialog);
-        button->setObjectName(QString::fromLatin1(name));
-        button->setAutoDefault(false); // Enter ends the typing in a cell, not the dialog.
-        row->addWidget(button);
-        return button;
-    };
+    BuildControls();
+
+    QObject::connect(columnMenu_, &QMenu::aboutToShow, &dialog_, [this] { FillColumnMenu(); });
+    QObject::connect(table_, &QTableWidget::itemChanged, &dialog_, [this](QTableWidgetItem* item) { OnCellChanged(item); });
+    QObject::connect(addButton_, &QPushButton::clicked, &dialog_, [this] { OnAdd(); });
+    QObject::connect(removeButton_, &QPushButton::clicked, &dialog_, [&]() {
+        if (const int row = table_->currentRow(); row >= 0) {
+            auto next = workspace_.session_.Configurations();
+            next.rows.erase(next.rows.begin() + row);
+            Changed(workspace_.session_.SetConfigurations(next));
+        }
+    });
+    QObject::connect(useButton_, &QPushButton::clicked, &dialog_, [&]() {
+        if (const int row = table_->currentRow(); row >= 0) {
+            Changed(workspace_.session_.ActivateConfiguration(RowName(row)));
+        }
+    });
+
+    QObject::connect(checkButton_, &QPushButton::clicked, &dialog_, [&]() {
+        BuildAll(DesktopWorkspace::tr("Building every configuration..."), [](const auto&, const auto&) { return QString(); });
+    });
+    for (const auto& [text, ending] :
+         {std::pair{DesktopWorkspace::tr("STEP Files..."), "step"}, std::pair{DesktopWorkspace::tr("STL Files..."), "stl"},
+          std::pair{DesktopWorkspace::tr("3MF Files..."), "3mf"},
+          std::pair{DesktopWorkspace::tr("SPARK3D Documents..."), "spark3d"}}) {
+        auto* action = exportMenu_->addAction(text, &dialog_, [&, kind = QString::fromLatin1(ending)]() { ExportTo(kind); });
+        action->setObjectName(QStringLiteral("export_") + QString::fromLatin1(ending));
+    }
+
+    kinds_ = document::CanUseExcelFiles() ? DesktopWorkspace::tr("Spreadsheets (*.xlsx *.csv)") : DesktopWorkspace::tr("CSV Files (*.csv)");
+    QObject::connect(readButton_, &QPushButton::clicked, &dialog_, [this] { OnRead(); });
+    QObject::connect(saveButton_, &QPushButton::clicked, &dialog_, [this] { OnSave(); });
+    QObject::connect(closeButton_, &QPushButton::clicked, &dialog_, &QDialog::accept);
+    Fill();
+    dialog_.exec();
+}
+
+QPushButton* ConfigurationWindow::AddButton(QHBoxLayout* row, const char* name, const QString& text) {
+    auto* button = new QPushButton(text, &dialog_);
+    button->setObjectName(QString::fromLatin1(name));
+    button->setAutoDefault(false); // Enter ends the typing in a cell, not the dialog.
+    row->addWidget(button);
+    return button;
+}
+
+void ConfigurationWindow::BuildControls() {
     auto* top = new QHBoxLayout;
-    auto* columns = addButton(top, "configurationColumns", tr("Columns"));
-    auto* columnMenu = new QMenu(columns);
-    columns->setMenu(columnMenu);
+    auto* columns = AddButton(top, "configurationColumns", DesktopWorkspace::tr("Columns"));
+    columnMenu_ = new QMenu(columns);
+    columns->setMenu(columnMenu_);
     top->addStretch();
-    auto* read = addButton(top, "readConfigurations", tr("Read Spreadsheet..."));
-    auto* save = addButton(top, "saveConfigurations", tr("Save as Spreadsheet..."));
-    layout->addLayout(top);
+    readButton_ = AddButton(top, "readConfigurations", DesktopWorkspace::tr("Read Spreadsheet..."));
+    saveButton_ = AddButton(top, "saveConfigurations", DesktopWorkspace::tr("Save as Spreadsheet..."));
+    layout_->addLayout(top);
 
-    auto* table = new QTableWidget(&dialog);
-    table->setObjectName(QStringLiteral("configurationTable"));
-    table->verticalHeader()->hide();
-    table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setSelectionMode(QAbstractItemView::SingleSelection);
-    layout->addWidget(table);
+    table_ = new QTableWidget(&dialog_);
+    table_->setObjectName(QStringLiteral("configurationTable"));
+    table_->verticalHeader()->hide();
+    table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table_->setSelectionMode(QAbstractItemView::SingleSelection);
+    layout_->addWidget(table_);
 
-    auto* problem = new QLabel(&dialog);
-    problem->setObjectName(QStringLiteral("configurationProblem"));
-    problem->setProperty("missing", true);
-    problem->setWordWrap(true);
-    layout->addWidget(problem);
+    problem_ = new QLabel(&dialog_);
+    problem_->setObjectName(QStringLiteral("configurationProblem"));
+    problem_->setProperty("missing", true);
+    problem_->setWordWrap(true);
+    layout_->addWidget(problem_);
 
     auto* bottom = new QHBoxLayout;
-    auto* add = addButton(bottom, "addConfiguration", tr("Add"));
-    auto* remove = addButton(bottom, "deleteConfiguration", tr("Delete"));
-    auto* use = addButton(bottom, "useConfiguration", tr("Show in the Model"));
-    auto* check = addButton(bottom, "checkConfigurations", tr("Check All"));
-    auto* exportAll = addButton(bottom, "exportConfigurations", tr("Export All"));
-    auto* exportMenu = new QMenu(exportAll);
-    exportAll->setMenu(exportMenu);
+    addButton_ = AddButton(bottom, "addConfiguration", DesktopWorkspace::tr("Add"));
+    removeButton_ = AddButton(bottom, "deleteConfiguration", DesktopWorkspace::tr("Delete"));
+    useButton_ = AddButton(bottom, "useConfiguration", DesktopWorkspace::tr("Show in the Model"));
+    checkButton_ = AddButton(bottom, "checkConfigurations", DesktopWorkspace::tr("Check All"));
+    exportAll_ = AddButton(bottom, "exportConfigurations", DesktopWorkspace::tr("Export All"));
+    exportMenu_ = new QMenu(exportAll_);
+    exportAll_->setMenu(exportMenu_);
     bottom->addStretch();
-    auto* close = addButton(bottom, "closeConfigurations", tr("Close"));
-    layout->addLayout(bottom);
+    closeButton_ = AddButton(bottom, "closeConfigurations", DesktopWorkspace::tr("Close"));
+    layout_->addLayout(bottom);
+}
 
-    std::map<std::string, std::pair<bool, QString>> results; // What Check All found, by configuration
-
-    std::function<void(const std::string& row, const std::string& property, const std::string& value)> setProperty; // Set below
-    const auto materialChoice = [&](const std::string& row, const std::string& material) {
-        auto* choice = new QComboBox(table);
-        choice->setObjectName(QStringLiteral("versionMaterial"));
-        choice->addItems(FavoriteMaterials());
-        const QString shown = QString::fromStdString(material);
-        if (choice->findText(shown) < 0) {
-            choice->addItem(shown);
+QComboBox* ConfigurationWindow::MaterialChoice(const std::string& row, const std::string& material) {
+    auto* choice = new QComboBox(table_);
+    choice->setObjectName(QStringLiteral("versionMaterial"));
+    choice->addItems(FavoriteMaterials());
+    const QString shown = QString::fromStdString(material);
+    if (choice->findText(shown) < 0) {
+        choice->addItem(shown);
+    }
+    choice->setCurrentText(shown);
+    choice->addItem(DesktopWorkspace::tr("All Materials..."), true);
+    QObject::connect(choice, &QComboBox::activated, &dialog_, [&, row, shown, choice](int index) {
+        if (!choice->itemData(index).toBool()) {
+            SetProperty(row, document::kMaterialColumn, choice->itemText(index).toStdString());
+            return;
         }
         choice->setCurrentText(shown);
-        choice->addItem(tr("All Materials..."), true);
-        connect(choice, &QComboBox::activated, &dialog, [&, row, shown, choice](int index) {
-            if (!choice->itemData(index).toBool()) {
-                setProperty(row, document::kMaterialColumn, choice->itemText(index).toStdString());
-                return;
-            }
-            choice->setCurrentText(shown);
-            QMetaObject::invokeMethod(&dialog, [&, row, shown]() {
-                MaterialsWindow window(MaterialNamed(shown.toStdString()), 0.0, &dialog);
-                window.OnAssign([&](const materials::Material& picked) { setProperty(row, document::kMaterialColumn, picked.name); });
-                window.exec();
-            }, Qt::QueuedConnection);
-        });
-        return choice;
-    };
-    const auto appearanceChoice = [&](const std::string& row, const std::string& material, const std::string& finish) {
-        auto* choice = new QComboBox(table);
-        choice->setObjectName(QStringLiteral("versionAppearance"));
-        for (const auto& option : AppearancesFor(MaterialNamed(material))) {
-            choice->addItem(option.label, option.id);
-        }
-        choice->setCurrentIndex(std::max(0, choice->findData(QString::fromStdString(finish))));
-        connect(choice, &QComboBox::activated, &dialog, [&, row, choice](int index) {
-            setProperty(row, document::kAppearanceColumn, choice->itemData(index).toString().toStdString());
-        });
-        return choice;
-    };
+        QMetaObject::invokeMethod(&dialog_, [&, row, shown]() {
+            MaterialsWindow window(workspace_.MaterialNamed(shown.toStdString()), 0.0, &dialog_);
+            window.OnAssign([&](const materials::Material& picked) { SetProperty(row, document::kMaterialColumn, picked.name); });
+            window.exec(); }, Qt::QueuedConnection);
+    });
+    return choice;
+}
 
-    std::function<void(const std::function<void(ConfigurationTable&)>&)> changeLater; // Set below
-    const auto versionChoice = [&](const std::string& row, const std::string& id, const std::string& version) {
-        auto* choice = new QComboBox(table);
-        choice->setObjectName(QStringLiteral("versionOfPart"));
-        const auto feature = session_.GetFeature(id);
-        choice->addItem(tr("As in its file"), QString());
-        if (feature && feature->component) {
-            for (const auto& name : feature->component->configurations) {
-                choice->addItem(QString::fromStdString(name), QString::fromStdString(name));
-            }
-        }
-        const QString shown = QString::fromStdString(version);
-        if (choice->findData(shown) < 0) {
-            choice->addItem(shown, shown);
-        }
-        choice->setCurrentIndex(choice->findData(shown));
-        connect(choice, &QComboBox::activated, &dialog, [&, row, id, choice](int index) {
-            changeLater([row, id, picked = choice->itemData(index).toString().toStdString()](ConfigurationTable& next) {
-                if (auto* found = next.Find(row)) {
-                    found->versions[id] = picked;
-                }
-            });
-        });
-        return choice;
-    };
+QComboBox* ConfigurationWindow::AppearanceChoice(const std::string& row, const std::string& material, const std::string& finish) {
+    auto* choice = new QComboBox(table_);
+    choice->setObjectName(QStringLiteral("versionAppearance"));
+    for (const auto& option : AppearancesFor(workspace_.MaterialNamed(material))) {
+        choice->addItem(option.label, option.id);
+    }
+    choice->setCurrentIndex(std::max(0, choice->findData(QString::fromStdString(finish))));
+    QObject::connect(choice, &QComboBox::activated, &dialog_, [&, row, choice](int index) {
+        SetProperty(row, document::kAppearanceColumn, choice->itemData(index).toString().toStdString());
+    });
+    return choice;
+}
 
-    const auto fill = [&]() {
-        const QSignalBlocker quiet(table);
-        const int current = table->currentRow();
-        const auto now = session_.Configurations();
-        const ParameterUnits units(session_);
-        QStringList headings{tr("Configuration")};
-        for (const auto& name : now.parameters) {
-            headings << QString::fromStdString(name);
+QComboBox* ConfigurationWindow::VersionChoice(const std::string& row, const std::string& id, const std::string& version) {
+    auto* choice = new QComboBox(table_);
+    choice->setObjectName(QStringLiteral("versionOfPart"));
+    const auto feature = workspace_.session_.GetFeature(id);
+    choice->addItem(DesktopWorkspace::tr("As in its file"), QString());
+    if (feature && feature->component) {
+        for (const auto& name : feature->component->configurations) {
+            choice->addItem(QString::fromStdString(name), QString::fromStdString(name));
+        }
+    }
+    const QString shown = QString::fromStdString(version);
+    if (choice->findData(shown) < 0) {
+        choice->addItem(shown, shown);
+    }
+    choice->setCurrentIndex(choice->findData(shown));
+    QObject::connect(choice, &QComboBox::activated, &dialog_, [&, row, id, choice](int index) {
+        ChangeLater([row, id, picked = choice->itemData(index).toString().toStdString()](ConfigurationTable& next) {
+            if (auto* found = next.Find(row)) {
+                found->versions[id] = picked;
+            }
+        });
+    });
+    return choice;
+}
+
+void ConfigurationWindow::Fill() {
+    const QSignalBlocker quiet(table_);
+    const int current = table_->currentRow();
+    const auto now = workspace_.session_.Configurations();
+    const ParameterUnits units(workspace_.session_);
+    QStringList headings{DesktopWorkspace::tr("Configuration")};
+    for (const auto& name : now.parameters) {
+        headings << QString::fromStdString(name);
+    }
+    for (const auto& id : now.features) {
+        const auto feature = workspace_.session_.GetFeature(id);
+        headings << (feature ? NameOf(*feature) : QString::fromStdString(id));
+    }
+    for (const auto& property : now.properties) {
+        headings << (property == document::kMaterialColumn     ? DesktopWorkspace::tr("Material")
+                     : property == document::kAppearanceColumn ? DesktopWorkspace::tr("Appearance")
+                                                               : QString::fromStdString(property));
+    }
+    for (const auto& id : now.components) {
+        const auto feature = workspace_.session_.GetFeature(id);
+        headings << DesktopWorkspace::tr("Version of %1").arg(feature ? NameOf(*feature) : QString::fromStdString(id));
+    }
+    headings << DesktopWorkspace::tr("Result");
+    table_->clear();
+    table_->setColumnCount(static_cast<int>(headings.size()));
+    table_->setHorizontalHeaderLabels(headings);
+    table_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table_->horizontalHeader()->setStretchLastSection(true);
+    table_->setRowCount(static_cast<int>(now.rows.size()));
+    for (int r = 0; r < table_->rowCount(); ++r) {
+        const auto& row = now.rows[static_cast<std::size_t>(r)];
+        int c = 0;
+        auto* name = new QTableWidgetItem(QString::fromStdString(row.name));
+        name->setData(Qt::UserRole, name->text());
+        if (row.name == now.active) {
+            QFont bold = table_->font();
+            bold.setBold(true);
+            name->setFont(bold);
+            name->setToolTip(DesktopWorkspace::tr("The model shows this one"));
+        }
+        table_->setItem(r, c++, name);
+        for (const auto& parameter : now.parameters) {
+            table_->setItem(r, c++, new QTableWidgetItem(units.Shown(row.parameters.at(parameter), units.KindOf(parameter))));
         }
         for (const auto& id : now.features) {
-            const auto feature = session_.GetFeature(id);
-            headings << (feature ? NameOf(*feature) : QString::fromStdString(id));
+            auto* cell = new QTableWidgetItem;
+            cell->setFlags((cell->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsEditable);
+            cell->setCheckState(row.suppressed.at(id) ? Qt::Unchecked : Qt::Checked);
+            table_->setItem(r, c++, cell);
         }
+        const auto materialCell = row.properties.find(document::kMaterialColumn);
+        const std::string material = materialCell == row.properties.end() || materialCell->second.empty()
+                                         ? workspace_.activeMaterial_.name
+                                         : materialCell->second;
         for (const auto& property : now.properties) {
-            headings << (property == document::kMaterialColumn     ? tr("Material")
-                         : property == document::kAppearanceColumn ? tr("Appearance")
-                                                                   : QString::fromStdString(property));
+            if (!document::IsLookColumn(property)) {
+                table_->setItem(r, c++, new QTableWidgetItem(QString::fromStdString(row.properties.at(property))));
+                continue;
+            }
+            auto* choice = property == document::kMaterialColumn
+                               ? MaterialChoice(row.name, material)
+                               : AppearanceChoice(row.name, material, row.properties.at(property));
+            table_->setItem(r, c, new QTableWidgetItem); // Gives the row its height
+            table_->setCellWidget(r, c++, choice);
         }
         for (const auto& id : now.components) {
-            const auto feature = session_.GetFeature(id);
-            headings << tr("Version of %1").arg(feature ? NameOf(*feature) : QString::fromStdString(id));
+            table_->setItem(r, c, new QTableWidgetItem);
+            table_->setCellWidget(r, c++, VersionChoice(row.name, id, row.versions.at(id)));
         }
-        headings << tr("Result");
-        table->clear();
-        table->setColumnCount(static_cast<int>(headings.size()));
-        table->setHorizontalHeaderLabels(headings);
-        table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-        table->horizontalHeader()->setStretchLastSection(true);
-        table->setRowCount(static_cast<int>(now.rows.size()));
-        for (int r = 0; r < table->rowCount(); ++r) {
-            const auto& row = now.rows[static_cast<std::size_t>(r)];
-            int c = 0;
-            auto* name = new QTableWidgetItem(QString::fromStdString(row.name));
-            name->setData(Qt::UserRole, name->text());
-            if (row.name == now.active) {
-                QFont bold = table->font();
-                bold.setBold(true);
-                name->setFont(bold);
-                name->setToolTip(tr("The model shows this one"));
-            }
-            table->setItem(r, c++, name);
-            for (const auto& parameter : now.parameters) {
-                table->setItem(r, c++, new QTableWidgetItem(units.Shown(row.parameters.at(parameter), units.KindOf(parameter))));
-            }
-            for (const auto& id : now.features) {
-                auto* cell = new QTableWidgetItem;
-                cell->setFlags((cell->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsEditable);
-                cell->setCheckState(row.suppressed.at(id) ? Qt::Unchecked : Qt::Checked);
-                table->setItem(r, c++, cell);
-            }
-            const auto materialCell = row.properties.find(document::kMaterialColumn);
-            const std::string material = materialCell == row.properties.end() || materialCell->second.empty() ? activeMaterial_.name : materialCell->second;
-            for (const auto& property : now.properties) {
-                if (!document::IsLookColumn(property)) {
-                    table->setItem(r, c++, new QTableWidgetItem(QString::fromStdString(row.properties.at(property))));
-                    continue;
-                }
-                auto* choice = property == document::kMaterialColumn
-                                   ? materialChoice(row.name, material)
-                                   : appearanceChoice(row.name, material, row.properties.at(property));
-                table->setItem(r, c, new QTableWidgetItem); // Gives the row its height
-                table->setCellWidget(r, c++, choice);
-            }
-            for (const auto& id : now.components) {
-                table->setItem(r, c, new QTableWidgetItem);
-                table->setCellWidget(r, c++, versionChoice(row.name, id, row.versions.at(id)));
-            }
-            const auto found = results.find(row.name);
-            auto* result = new QTableWidgetItem(found == results.end() ? QString() : found->second.second);
-            result->setFlags(result->flags() & ~Qt::ItemIsEditable);
-            result->setToolTip(result->text());
-            if (found != results.end() && !found->second.first) {
-                result->setForeground(CurrentTheme().error);
-            }
-            table->setItem(r, c, result);
+        const auto found = results_.find(row.name);
+        auto* result = new QTableWidgetItem(found == results_.end() ? QString() : found->second.second);
+        result->setFlags(result->flags() & ~Qt::ItemIsEditable);
+        result->setToolTip(result->text());
+        if (found != results_.end() && !found->second.first) {
+            result->setForeground(CurrentTheme().error);
         }
-        if (table->rowCount() > 0) {
-            table->setCurrentCell(std::clamp(current, 0, table->rowCount() - 1), 0);
-        }
-        for (auto* button : {remove, use, check, exportAll, save}) {
-            button->setEnabled(table->rowCount() > 0);
-        }
-    };
-    const auto say = [&](const QString& text) { problem->setText(text); };
-    const auto changed = [&](const document::CommandResult& result) {
-        say(result.ok ? QString() : QString::fromStdString(result.error));
-        if (result.ok) {
-            results.clear();
-            emit DocumentMutated();
-        }
-        fill(); // Also takes back what was refused
-        return result.ok;
-    };
-    setProperty = [&](const std::string& row, const std::string& property, const std::string& value) {
-        // The table must not be filled again while a list in it still handles the click.
-        QMetaObject::invokeMethod(&dialog, [&, row, property, value]() {
-            auto next = session_.Configurations();
-            auto* changedRow = next.Find(row);
-            if (!changedRow) {
-                return;
-            }
-            changedRow->properties[property] = value;
-            if (property == document::kMaterialColumn && Contains(next.properties, std::string(document::kAppearanceColumn))) {
-                // The usual finish of the new material
-                changedRow->properties[document::kAppearanceColumn] = AppearancesFor(MaterialNamed(value)).front().id.toStdString();
-            }
-            changed(session_.SetConfigurations(next));
-        }, Qt::QueuedConnection);
-    };
-    changeLater = [&](const std::function<void(ConfigurationTable&)>& change) {
-        QMetaObject::invokeMethod(&dialog, [&, change]() {
-            auto next = session_.Configurations();
-            change(next);
-            changed(session_.SetConfigurations(next));
-        }, Qt::QueuedConnection);
-    };
-    const auto rowName = [&](int row) { return table->item(row, 0)->data(Qt::UserRole).toString().toStdString(); };
+        table_->setItem(r, c, result);
+    }
+    if (table_->rowCount() > 0) {
+        table_->setCurrentCell(std::clamp(current, 0, table_->rowCount() - 1), 0);
+    }
+    for (auto* button : {removeButton_, useButton_, checkButton_, exportAll_, saveButton_}) {
+        button->setEnabled(table_->rowCount() > 0);
+    }
+}
 
-    connect(columnMenu, &QMenu::aboutToShow, &dialog, [&]() {
-        columnMenu->clear();
-        const auto now = session_.Configurations();
-        const auto addColumn = [&](const QString& text, bool on, std::vector<std::string> ConfigurationTable::* list,
-                                   const std::string& item) {
-            auto* action = columnMenu->addAction(text);
-            action->setCheckable(true);
-            action->setChecked(on);
-            connect(action, &QAction::triggered, &dialog, [&, list, item]() {
-                auto next = session_.Configurations();
-                if (next.rows.empty()) {
-                    next.rows.push_back({FreeName(next), {}, {}});
-                }
-                Toggle(next.*list, item);
-                changed(session_.SetConfigurations(next));
-            });
-        };
-        columnMenu->addSection(tr("Parameters"));
-        for (const auto& p : session_.ListGlobalParameters()) {
-            addColumn(QString::fromStdString(p.name), Contains(now.parameters, p.name), &ConfigurationTable::parameters, p.name);
+void ConfigurationWindow::Say(const QString& text) {
+    problem_->setText(text);
+}
+
+bool ConfigurationWindow::Changed(const document::CommandResult& result) {
+    Say(result.ok ? QString() : QString::fromStdString(result.error));
+    if (result.ok) {
+        results_.clear();
+        emit workspace_.DocumentMutated();
+    }
+    Fill(); // Also takes back what was refused
+    return result.ok;
+}
+
+void ConfigurationWindow::SetProperty(const std::string& row, const std::string& property, const std::string& value) {
+    // The table must not be filled again while a list in it still handles the click.
+    QMetaObject::invokeMethod(&dialog_, [&, row, property, value]() {
+        auto next = workspace_.session_.Configurations();
+        auto* changedRow = next.Find(row);
+        if (!changedRow) {
+            return;
         }
-        columnMenu->addSection(tr("Look and Weight"));
-        const auto addLook = [&](const QString& text, const std::string& property, const std::string& start) {
-            auto* action = columnMenu->addAction(text);
-            action->setCheckable(true);
-            action->setChecked(Contains(now.properties, property));
-            connect(action, &QAction::triggered, &dialog, [&, name = property, start]() {
-                auto next = session_.Configurations();
+        changedRow->properties[property] = value;
+        if (property == document::kMaterialColumn && Contains(next.properties, std::string(document::kAppearanceColumn))) {
+            // The usual finish of the new material
+            changedRow->properties[document::kAppearanceColumn] = AppearancesFor(workspace_.MaterialNamed(value)).front().id.toStdString();
+        }
+        Changed(workspace_.session_.SetConfigurations(next)); }, Qt::QueuedConnection);
+}
+
+void ConfigurationWindow::ChangeLater(const std::function<void(ConfigurationTable&)>& change) {
+    QMetaObject::invokeMethod(&dialog_, [&, change]() {
+        auto next = workspace_.session_.Configurations();
+        change(next);
+        Changed(workspace_.session_.SetConfigurations(next)); }, Qt::QueuedConnection);
+}
+
+std::string ConfigurationWindow::RowName(int row) {
+    return table_->item(row, 0)->data(Qt::UserRole).toString().toStdString();
+}
+
+void ConfigurationWindow::FillColumnMenu() {
+    columnMenu_->clear();
+    const auto now = workspace_.session_.Configurations();
+    const auto addColumn = [&](const QString& text, bool on, std::vector<std::string> ConfigurationTable::*list,
+                               const std::string& item) {
+        auto* action = columnMenu_->addAction(text);
+        action->setCheckable(true);
+        action->setChecked(on);
+        QObject::connect(action, &QAction::triggered, &dialog_, [&, list, item]() {
+            auto next = workspace_.session_.Configurations();
+            if (next.rows.empty()) {
+                next.rows.push_back({FreeName(next), {}, {}});
+            }
+            Toggle(next.*list, item);
+            Changed(workspace_.session_.SetConfigurations(next));
+        });
+    };
+    columnMenu_->addSection(DesktopWorkspace::tr("Parameters"));
+    for (const auto& p : workspace_.session_.ListGlobalParameters()) {
+        addColumn(QString::fromStdString(p.name), Contains(now.parameters, p.name), &ConfigurationTable::parameters, p.name);
+    }
+    columnMenu_->addSection(DesktopWorkspace::tr("Look and Weight"));
+    AddLook(DesktopWorkspace::tr("Material"), document::kMaterialColumn, workspace_.activeMaterial_.name, now);
+    AddLook(DesktopWorkspace::tr("Appearance"), document::kAppearanceColumn, workspace_.activeAppearanceId_.toStdString(), now);
+    const auto features = workspace_.session_.ListFeatures();
+    auto* texts = columnMenu_->addMenu(DesktopWorkspace::tr("Properties"));
+    const auto addText = [&](const std::string& name) {
+        auto* action = texts->addAction(QString::fromStdString(name));
+        action->setCheckable(true);
+        action->setChecked(Contains(now.properties, name));
+        QObject::connect(action, &QAction::triggered, &dialog_, [&, name]() {
+            ChangeLater([name](ConfigurationTable& next) {
                 if (next.rows.empty()) {
                     next.rows.push_back({FreeName(next), {}, {}});
                 }
                 Toggle(next.properties, name);
-                for (auto& row : next.rows) {
-                    const auto material = row.properties.find(document::kMaterialColumn);
-                    const bool isOther = material != row.properties.end() && material->second != activeMaterial_.name && !material->second.empty();
-                    row.properties[name] = name == document::kAppearanceColumn && isOther
-                                               ? AppearancesFor(MaterialNamed(material->second)).front().id.toStdString()
-                                               : start;
-                }
-                changed(session_.SetConfigurations(next));
             });
-        };
-        addLook(tr("Material"), document::kMaterialColumn, activeMaterial_.name);
-        addLook(tr("Appearance"), document::kAppearanceColumn, activeAppearanceId_.toStdString());
-        const auto features = session_.ListFeatures();
-        auto* texts = columnMenu->addMenu(tr("Properties"));
-        const auto addText = [&](const std::string& name) {
-            auto* action = texts->addAction(QString::fromStdString(name));
-            action->setCheckable(true);
-            action->setChecked(Contains(now.properties, name));
-            connect(action, &QAction::triggered, &dialog, [&, name]() {
-                changeLater([name](ConfigurationTable& next) {
-                    if (next.rows.empty()) {
-                        next.rows.push_back({FreeName(next), {}, {}});
-                    }
-                    Toggle(next.properties, name);
-                });
-            });
-        };
-        for (const auto& field : document::kPropertyFields) {
-            addText(field.name);
-        }
-        for (const auto& own : document::ParseProjectProperties(session_.Record(document::kProjectRecord)).own) {
-            addText(own.name);
-        }
-        if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.component && !f.component->configurations.empty(); })) {
-            columnMenu->addSection(tr("Versions of Parts"));
-            for (const auto& f : features) {
-                if (f.component && !f.component->configurations.empty()) {
-                    addColumn(NameOf(f), Contains(now.components, f.id), &ConfigurationTable::components, f.id);
-                }
+        });
+    };
+    for (const auto& field : document::kPropertyFields) {
+        addText(field.name);
+    }
+    for (const auto& own : document::ParseProjectProperties(workspace_.session_.Record(document::kProjectRecord)).own) {
+        addText(own.name);
+    }
+    if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.component && !f.component->configurations.empty(); })) {
+        columnMenu_->addSection(DesktopWorkspace::tr("Versions of Parts"));
+        for (const auto& f : features) {
+            if (f.component && !f.component->configurations.empty()) {
+                addColumn(NameOf(f), Contains(now.components, f.id), &ConfigurationTable::components, f.id);
             }
         }
-        columnMenu->addSection(tr("Features"));
-        for (const auto& f : session_.ListFeatures()) {
-            addColumn(NameOf(f), Contains(now.features, f.id), &ConfigurationTable::features, f.id);
+    }
+    columnMenu_->addSection(DesktopWorkspace::tr("Features"));
+    for (const auto& f : workspace_.session_.ListFeatures()) {
+        addColumn(NameOf(f), Contains(now.features, f.id), &ConfigurationTable::features, f.id);
+    }
+}
+
+void ConfigurationWindow::AddLook(const QString& text, const std::string& property, const std::string& start,
+                                  const document::ConfigurationTable& now) {
+    auto* action = columnMenu_->addAction(text);
+    action->setCheckable(true);
+    action->setChecked(Contains(now.properties, property));
+    QObject::connect(action, &QAction::triggered, &dialog_, [&, name = property, start]() {
+        auto next = workspace_.session_.Configurations();
+        if (next.rows.empty()) {
+            next.rows.push_back({FreeName(next), {}, {}});
         }
+        Toggle(next.properties, name);
+        for (auto& row : next.rows) {
+            const auto material = row.properties.find(document::kMaterialColumn);
+            const bool isOther = material != row.properties.end() && material->second != workspace_.activeMaterial_.name && !material->second.empty();
+            row.properties[name] = name == document::kAppearanceColumn && isOther
+                                       ? AppearancesFor(workspace_.MaterialNamed(material->second)).front().id.toStdString()
+                                       : start;
+        }
+        Changed(workspace_.session_.SetConfigurations(next));
     });
-    connect(table, &QTableWidget::itemChanged, &dialog, [&](QTableWidgetItem* item) {
-        // The table must not be filled again while it still handles this item.
-        QMetaObject::invokeMethod(&dialog, [&, name = rowName(item->row()), column = item->column(),
-                                            text = item->text().trimmed().toStdString(),
-                                            included = item->checkState() == Qt::Checked]() {
-            auto next = session_.Configurations();
+}
+
+void ConfigurationWindow::OnCellChanged(QTableWidgetItem* item) {
+    // The table must not be filled again while it still handles this item.
+    QMetaObject::invokeMethod(
+        &dialog_,
+        [&, name = RowName(item->row()), column = item->column(), text = item->text().trimmed().toStdString(),
+         included = item->checkState() == Qt::Checked]() {
+            auto next = workspace_.session_.Configurations();
             auto* row = next.Find(name);
             const auto index = static_cast<std::size_t>(column) - 1;
             if (!row) {
@@ -438,7 +534,7 @@ void DesktopWorkspace::OnShowConfigurations() {
                 }
                 row->name = text;
             } else if (index < next.parameters.size()) {
-                const ParameterUnits units(session_);
+                const ParameterUnits units(workspace_.session_);
                 auto& formula = row->parameters[next.parameters[index]];
                 formula = units.FormulaFor(QString::fromStdString(text), units.KindOf(next.parameters[index]), {formula});
             } else if (index - next.parameters.size() < next.features.size()) {
@@ -446,75 +542,64 @@ void DesktopWorkspace::OnShowConfigurations() {
             } else if (const auto at = index - next.parameters.size() - next.features.size(); at < next.properties.size()) {
                 row->properties[next.properties[at]] = text;
             }
-            changed(session_.SetConfigurations(next));
-        }, Qt::QueuedConnection);
-    });
-    connect(add, &QPushButton::clicked, &dialog, [&]() {
-        auto next = session_.Configurations();
-        if (next.rows.empty()) {
-            for (const auto& p : session_.ListGlobalParameters()) {
-                next.parameters.push_back(p.name);
-            }
-        }
-        document::Configuration row;
-        if (const auto* like = next.Find(table->currentRow() < 0 ? next.active : rowName(table->currentRow()))) {
-            row = *like;
-        }
-        row.name = FreeName(next);
-        next.rows.push_back(row);
-        if (changed(session_.SetConfigurations(next))) {
-            table->setCurrentCell(table->rowCount() - 1, 0);
-            table->editItem(table->item(table->rowCount() - 1, 0));
-        }
-    });
-    connect(remove, &QPushButton::clicked, &dialog, [&]() {
-        if (const int row = table->currentRow(); row >= 0) {
-            auto next = session_.Configurations();
-            next.rows.erase(next.rows.begin() + row);
-            changed(session_.SetConfigurations(next));
-        }
-    });
-    connect(use, &QPushButton::clicked, &dialog, [&]() {
-        if (const int row = table->currentRow(); row >= 0) {
-            changed(session_.ActivateConfiguration(rowName(row)));
-        }
-    });
+            Changed(workspace_.session_.SetConfigurations(next));
+        },
+        Qt::QueuedConnection);
+}
 
-    /// Builds every configuration in a copy of the document and hands it to `each`.
-    const auto build = [&](const QString& title, const std::function<QString(const document::ICommandSession&, const std::string&)>& each) {
-        const auto now = session_.Configurations();
-        const auto copy = session_.Copy();
-        QProgressDialog progress(title, tr("Cancel"), 0, static_cast<int>(now.rows.size()), &dialog);
-        progress.setObjectName(QStringLiteral("configurationProgress"));
-        progress.setWindowModality(Qt::WindowModal);
-        results.clear();
-        int good = 0;
-        for (const auto& row : now.rows) {
-            progress.setValue(static_cast<int>(results.size()));
-            if (progress.wasCanceled()) {
-                break;
-            }
-            const auto made = copy->ActivateConfiguration(row.name);
-            const QString error = made.ok ? each(*copy, row.name) : QString::fromStdString(made.error);
-            good += error.isEmpty() ? 1 : 0;
-            results[row.name] = {error.isEmpty(), error.isEmpty() ? Summary(*copy) : error};
+void ConfigurationWindow::OnAdd() {
+    auto next = workspace_.session_.Configurations();
+    if (next.rows.empty()) {
+        for (const auto& p : workspace_.session_.ListGlobalParameters()) {
+            next.parameters.push_back(p.name);
         }
-        fill();
-        const auto bad = static_cast<int>(results.size()) - good;
-        say(bad == 0 ? QString() : tr("%1 of %2 configurations do not work. See the last column.").arg(bad).arg(results.size()));
-        return good;
-    };
-    connect(check, &QPushButton::clicked, &dialog, [&]() {
-        build(tr("Building every configuration..."), [](const auto&, const auto&) { return QString(); });
-    });
-    const auto exportTo = [&](const QString& ending) {
-        const QString folder = files::ExistingDirectory(&dialog, tr("Export All"), FolderWith(documentPath_));
-        if (folder.isEmpty()) {
-            return;
+    }
+    document::Configuration row;
+    if (const auto* like = next.Find(table_->currentRow() < 0 ? next.active : RowName(table_->currentRow()))) {
+        row = *like;
+    }
+    row.name = FreeName(next);
+    next.rows.push_back(row);
+    if (Changed(workspace_.session_.SetConfigurations(next))) {
+        table_->setCurrentCell(table_->rowCount() - 1, 0);
+        table_->editItem(table_->item(table_->rowCount() - 1, 0));
+    }
+}
+
+int ConfigurationWindow::BuildAll(const QString& title, const std::function<QString(const document::ICommandSession&, const std::string&)>& each) {
+    const auto now = workspace_.session_.Configurations();
+    const auto copy = workspace_.session_.Copy();
+    QProgressDialog progress(title, DesktopWorkspace::tr("Cancel"), 0, static_cast<int>(now.rows.size()), &dialog_);
+    progress.setObjectName(QStringLiteral("configurationProgress"));
+    progress.setWindowModality(Qt::WindowModal);
+    results_.clear();
+    int good = 0;
+    for (const auto& row : now.rows) {
+        progress.setValue(static_cast<int>(results_.size()));
+        if (progress.wasCanceled()) {
+            break;
         }
-        std::set<QString> used;
-        const int count = build(tr("Exporting every configuration..."), [&](const document::ICommandSession& part, const std::string& row) {
-            QString base = documentName_ + QStringLiteral(" - ") + QString::fromStdString(row);
+        const auto made = copy->ActivateConfiguration(row.name);
+        const QString error = made.ok ? each(*copy, row.name) : QString::fromStdString(made.error);
+        good += error.isEmpty() ? 1 : 0;
+        results_[row.name] = {error.isEmpty(), error.isEmpty() ? Summary(*copy) : error};
+    }
+    Fill();
+    const auto bad = static_cast<int>(results_.size()) - good;
+    Say(bad == 0 ? QString() : DesktopWorkspace::tr("%1 of %2 configurations do not work. See the last column.").arg(bad).arg(results_.size()));
+    return good;
+}
+
+void ConfigurationWindow::ExportTo(const QString& ending) {
+    const QString folder = files::ExistingDirectory(&dialog_, DesktopWorkspace::tr("Export All"), FolderWith(workspace_.documentPath_));
+    if (folder.isEmpty()) {
+        return;
+    }
+    std::set<QString> used;
+    const int count = BuildAll(
+        DesktopWorkspace::tr("Exporting every configuration..."),
+        [&](const document::ICommandSession& part, const std::string& row) {
+            QString base = workspace_.documentName_ + QStringLiteral(" - ") + QString::fromStdString(row);
             static const QRegularExpression kNotInFileNames(QStringLiteral("[<>:\"/\\\\|?*\\x00-\\x1f]"));
             base.replace(kNotInFileNames, QStringLiteral("_"));
             QString name = base;
@@ -522,10 +607,10 @@ void DesktopWorkspace::OnShowConfigurations() {
                 name = base + QStringLiteral(" (%1)").arg(number);
             }
             auto file = ToPath(QDir(folder).filePath(name + QLatin1Char('.') + ending));
-            auto written = kernel::Result<bool>::Failure(tr("This build cannot export files.").toStdString());
+            auto written = kernel::Result<bool>::Failure(DesktopWorkspace::tr("This build cannot export files.").toStdString());
             if (ending == QLatin1String("spark3d")) {
                 auto state = part.ExportState();
-                StoreMaterial(state);
+                workspace_.StoreMaterial(state);
                 if (const auto* shown = state.configurations.Find(state.configurations.active)) {
                     for (const auto& [property, value] : shown->properties) {
                         if (!value.empty() && document::IsLookColumn(property)) {
@@ -545,7 +630,7 @@ void DesktopWorkspace::OnShowConfigurations() {
             }
 #ifdef SPARK3D_HAS_PRESENTATION
             if (part.ListBodies().empty()) {
-                return tr("It has no bodies.");
+                return DesktopWorkspace::tr("It has no bodies.");
             }
             if (ending == QLatin1String("step")) {
                 written = io::IoPipeline::ExportStep(AnnotatedAssemblyOf(part, name.toStdString()), file);
@@ -558,49 +643,46 @@ void DesktopWorkspace::OnShowConfigurations() {
 #endif
             return written ? QString() : QString::fromStdString(written.error);
         });
-        emit StatusMessage(tr("Exported %1 configurations to %2.").arg(count).arg(folder));
-    };
-    for (const auto& [text, ending] : {std::pair{tr("STEP Files..."), "step"}, std::pair{tr("STL Files..."), "stl"},
-                                       std::pair{tr("3MF Files..."), "3mf"}, std::pair{tr("SPARK3D Documents..."), "spark3d"}}) {
-        auto* action = exportMenu->addAction(text, &dialog, [&, kind = QString::fromLatin1(ending)]() { exportTo(kind); });
-        action->setObjectName(QStringLiteral("export_") + QString::fromLatin1(ending));
-    }
+    emit workspace_.StatusMessage(DesktopWorkspace::tr("Exported %1 configurations to %2.").arg(count).arg(folder));
+}
 
-    const QString kinds = document::CanUseExcelFiles() ? tr("Spreadsheets (*.xlsx *.csv)") : tr("CSV Files (*.csv)");
-    connect(read, &QPushButton::clicked, &dialog, [&]() {
-        const QString file = files::OpenFileName(&dialog, tr("Read Spreadsheet"), FolderWith(documentPath_), kinds);
-        if (file.isEmpty()) {
-            return;
-        }
-        auto found = document::ReadConfigurationSheet(ToPath(PickedFile(file).ReadablePath()), session_.ListFeatures());
-        if (!found) {
-            say(tr("%1 was not used. %2").arg(NameWithEnding(file), QString::fromStdString(found.error)));
-            return;
-        }
-        found.value.active = session_.Configurations().active;
-        changed(session_.SetConfigurations(found.value));
+void ConfigurationWindow::OnRead() {
+    const QString file = files::OpenFileName(&dialog_, DesktopWorkspace::tr("Read Spreadsheet"), FolderWith(workspace_.documentPath_), kinds_);
+    if (file.isEmpty()) {
+        return;
+    }
+    auto found = document::ReadConfigurationSheet(ToPath(PickedFile(file).ReadablePath()), workspace_.session_.ListFeatures());
+    if (!found) {
+        Say(DesktopWorkspace::tr("%1 was not used. %2").arg(NameWithEnding(file), QString::fromStdString(found.error)));
+        return;
+    }
+    found.value.active = workspace_.session_.Configurations().active;
+    Changed(workspace_.session_.SetConfigurations(found.value));
+}
+
+void ConfigurationWindow::OnSave() {
+    files::Dialog files(&dialog_, DesktopWorkspace::tr("Save as Spreadsheet"), FolderWith(workspace_.documentPath_),
+                        document::CanUseExcelFiles() ? DesktopWorkspace::tr("Excel Files (*.xlsx);;CSV Files (*.csv)")
+                                                     : DesktopWorkspace::tr("CSV Files (*.csv)"));
+    files.setAcceptMode(QFileDialog::AcceptSave);
+    const QString usual = document::CanUseExcelFiles() ? QStringLiteral("xlsx") : QStringLiteral("csv");
+    files.SetEnding(usual);
+    QObject::connect(&files, &QFileDialog::filterSelected, &files, [&](const QString& chosen) {
+        files.SetEnding(chosen.contains(QLatin1String("*.csv")) ? QStringLiteral("csv") : usual);
     });
-    connect(save, &QPushButton::clicked, &dialog, [&]() {
-        files::Dialog files(&dialog, tr("Save as Spreadsheet"), FolderWith(documentPath_),
-                            document::CanUseExcelFiles() ? tr("Excel Files (*.xlsx);;CSV Files (*.csv)") : tr("CSV Files (*.csv)"));
-        files.setAcceptMode(QFileDialog::AcceptSave);
-        const QString usual = document::CanUseExcelFiles() ? QStringLiteral("xlsx") : QStringLiteral("csv");
-        files.SetEnding(usual);
-        connect(&files, &QFileDialog::filterSelected, &files, [&](const QString& chosen) {
-            files.SetEnding(chosen.contains(QLatin1String("*.csv")) ? QStringLiteral("csv") : usual);
-        });
-        files.selectFile(documentName_ + tr(" Configurations") + QLatin1Char('.') + usual);
-        if (files.exec() != QDialog::Accepted || files.selectedFiles().isEmpty()) {
-            return;
-        }
-        const auto written = WritePickedFile(files.selectedFiles().front(), [this](const std::filesystem::path& path) {
-            return document::WriteConfigurationSheet(session_.Configurations(), session_.ListFeatures(), path);
-        });
-        say(written ? QString() : QString::fromStdString(written.error));
+    files.selectFile(workspace_.documentName_ + DesktopWorkspace::tr(" Configurations") + QLatin1Char('.') + usual);
+    if (files.exec() != QDialog::Accepted || files.selectedFiles().isEmpty()) {
+        return;
+    }
+    const auto written = WritePickedFile(files.selectedFiles().front(), [this](const std::filesystem::path& path) {
+        return document::WriteConfigurationSheet(workspace_.session_.Configurations(), workspace_.session_.ListFeatures(), path);
     });
-    connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
-    fill();
-    dialog.exec();
+    Say(written ? QString() : QString::fromStdString(written.error));
+}
+
+// Every change goes to the document at once, as an undo step of its own.
+void DesktopWorkspace::OnShowConfigurations() {
+    ConfigurationWindow(*this).Run();
 }
 
 void DesktopWorkspace::ActivateConfiguration(const QString& name) {

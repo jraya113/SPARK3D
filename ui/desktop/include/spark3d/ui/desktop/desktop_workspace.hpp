@@ -1282,6 +1282,13 @@ private:
     friend class PointCloudCommands;
     friend class WeldCommands;        // Many welds at once
     friend class CustomPartsWindow;   // The user's parts in the Content Center
+    friend class SurfaceFitting; // The panel that fits exact surfaces to a scan
+    friend class ParameterTable; // The window with the parameters and sizes of a part
+    friend class ConfigurationWindow; // The window with the versions of a part
+    friend class FreeformFitting; // The panel that fits freeform surfaces to a scan
+    friend class LoadForm; // The panel of one load of a study
+    friend class FormsWindow; // The window where input forms are made
+    friend class GoalWindow; // The window that looks for sizes that meet goals
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

@@ -72,329 +72,428 @@ QComboBox* KindBox(QWidget* parent, const ParameterUnits& units, const std::stri
 
 } // namespace
 
-// Every change goes to the document at once, as an undo step of its own.
-void DesktopWorkspace::OnShowParameterTable() {
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Parameters"));
-    dialog.setObjectName(QStringLiteral("parameterDialog"));
-    dialog.resize(720, 480);
-    auto* layout = new QVBoxLayout(&dialog);
-    auto* hint = new QLabel(tr("Type a name in any number field, on its own or in a formula such as width / 2 + 5."), &dialog);
+/// The window with the parameters and sizes of a part
+class ParameterTable {
+public:
+    explicit ParameterTable(DesktopWorkspace& workspace) : workspace_(workspace) {}
+
+    void Run();
+
+private:
+    void BuildTables();
+    /// The linked spreadsheet, and what is wrong
+    void BuildSheetRow();
+    void BuildButtons();
+    void Sift();
+    void Later(std::function<document::CommandResult()> run);
+    void Fill();
+    void FillParameters(const std::vector<document::GlobalParameter>& parameters, std::map<std::string, QString>& derived);
+    void Changed(const document::CommandResult& result);
+    void ConnectSheet();
+    void ConnectEditing();
+    void OnTableChanged(QTableWidgetItem* item);
+    void OnModelChanged(QTableWidgetItem* item);
+    void OnChoices();
+    void OnAdd();
+
+    DesktopWorkspace& workspace_;
+    QDialog dialog_{&workspace_};
+    QVBoxLayout* layout_ = nullptr;
+    QLineEdit* search_ = nullptr;
+    QComboBox* filter_ = nullptr;
+    QTabWidget* pages_ = nullptr;
+    QTableWidget* table_ = nullptr;
+    QTableWidget* model_ = nullptr;
+    QLabel* sheetName_ = nullptr;
+    QPushButton* linkButton_ = nullptr;
+    QPushButton* updateButton_ = nullptr;
+    QPushButton* unlinkButton_ = nullptr;
+    QPushButton* saveButton_ = nullptr;
+    QLabel* problem_ = nullptr;
+    QPushButton* addButton_ = nullptr;
+    QPushButton* removeButton_ = nullptr;
+    QPushButton* choices_ = nullptr;
+    QPushButton* goals_ = nullptr;
+    QPushButton* closeButton_ = nullptr;
+    std::vector<document::ModelValue> values_;
+    document::ParameterNotes notes_;
+    std::optional<ParameterUnits> units_; // As the document is now
+};
+
+void ParameterTable::Run() {
+    dialog_.setWindowTitle(DesktopWorkspace::tr("Parameters"));
+    dialog_.setObjectName(QStringLiteral("parameterDialog"));
+    dialog_.resize(720, 480);
+    layout_ = new QVBoxLayout(&dialog_);
+    auto* hint = new QLabel(DesktopWorkspace::tr("Type a name in any number field, on its own or in a formula such as width / 2 + 5."), &dialog_);
     hint->setWordWrap(true);
-    layout->addWidget(hint);
+    layout_->addWidget(hint);
 
+    BuildTables();
+
+    BuildSheetRow();
+
+    BuildButtons();
+
+    // These say what they did, or what is wrong, in the status bar behind this window as well.
+    ConnectSheet();
+
+    workspace_.findChild<PartParameterController*>()->AddPage(*pages_, *search_, [this](const document::CommandResult& result) { Changed(result); });
+
+    ConnectEditing();
+    QObject::connect(closeButton_, &QPushButton::clicked, &dialog_, &QDialog::accept);
+    Fill();
+    dialog_.exec();
+}
+
+void ParameterTable::BuildTables() {
     auto* finding = new QHBoxLayout;
-    auto* search = new QLineEdit(&dialog);
-    search->setObjectName(QStringLiteral("parameterSearch"));
-    search->setPlaceholderText(tr("Search"));
-    search->setClearButtonEnabled(true);
-    finding->addWidget(search, 1);
-    auto* filter = new QComboBox(&dialog);
-    filter->setObjectName(QStringLiteral("parameterFilter"));
-    filter->addItems({tr("All"), tr("Key"), tr("Used in a formula"), tr("Not used"), tr("Exported as property")});
-    finding->addWidget(filter);
-    layout->addLayout(finding);
+    search_ = new QLineEdit(&dialog_);
+    search_->setObjectName(QStringLiteral("parameterSearch"));
+    search_->setPlaceholderText(DesktopWorkspace::tr("Search"));
+    search_->setClearButtonEnabled(true);
+    finding->addWidget(search_, 1);
+    filter_ = new QComboBox(&dialog_);
+    filter_->setObjectName(QStringLiteral("parameterFilter"));
+    filter_->addItems({DesktopWorkspace::tr("All"), DesktopWorkspace::tr("Key"), DesktopWorkspace::tr("Used in a formula"),
+                       DesktopWorkspace::tr("Not used"), DesktopWorkspace::tr("Exported as property")});
+    finding->addWidget(filter_);
+    layout_->addLayout(finding);
 
-    auto* pages = new QTabWidget(&dialog);
-    pages->setObjectName(QStringLiteral("parameterPages"));
-    auto* table = MakeTable(pages, "parameterTable", {tr("Name"), tr("Formula"), tr("Value"), tr("Key"), tr("Export"), tr("Comment"), tr("Unit")});
+    pages_ = new QTabWidget(&dialog_);
+    pages_->setObjectName(QStringLiteral("parameterPages"));
+    table_ = MakeTable(pages_, "parameterTable",
+                       {DesktopWorkspace::tr("Name"), DesktopWorkspace::tr("Formula"), DesktopWorkspace::tr("Value"),
+                        DesktopWorkspace::tr("Key"), DesktopWorkspace::tr("Export"), DesktopWorkspace::tr("Comment"),
+                        DesktopWorkspace::tr("Unit")});
     for (const int column : {kValue, kKey, kExport, kUnit}) {
-        table->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+        table_->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
-    table->horizontalHeaderItem(kKey)->setToolTip(tr("Marks the ones that matter, for the filter"));
-    table->horizontalHeaderItem(kExport)->setToolTip(tr("Makes it a property too, for title blocks and lists"));
-    table->horizontalHeaderItem(kUnit)->setToolTip(tr("Tells whether the parameter is a length, an angle or a plain number. Its size stays the same"));
-    table->horizontalHeader()->moveSection(kUnit, kKey); // Beside the value
-    pages->addTab(table, tr("User Parameters"));
-    auto* model = MakeTable(pages, "modelTable", {tr("Size"), tr("Name"), tr("Formula"), tr("Value")});
-    model->horizontalHeader()->setSectionResizeMode(kModelValue, QHeaderView::ResizeToContents);
-    model->horizontalHeaderItem(kModelName)->setToolTip(tr("Type a name to use the size in other formulas"));
-    pages->addTab(model, tr("Model Parameters"));
-    layout->addWidget(pages);
+    table_->horizontalHeaderItem(kKey)->setToolTip(DesktopWorkspace::tr("Marks the ones that matter, for the filter"));
+    table_->horizontalHeaderItem(kExport)->setToolTip(DesktopWorkspace::tr("Makes it a property too, for title blocks and lists"));
+    table_->horizontalHeaderItem(kUnit)->setToolTip(
+        DesktopWorkspace::tr("Tells whether the parameter is a length, an angle or a plain number. Its size stays the same"));
+    table_->horizontalHeader()->moveSection(kUnit, kKey); // Beside the value
+    pages_->addTab(table_, DesktopWorkspace::tr("User Parameters"));
+    model_ = MakeTable(pages_, "modelTable",
+                       {DesktopWorkspace::tr("Size"), DesktopWorkspace::tr("Name"), DesktopWorkspace::tr("Formula"),
+                        DesktopWorkspace::tr("Value")});
+    model_->horizontalHeader()->setSectionResizeMode(kModelValue, QHeaderView::ResizeToContents);
+    model_->horizontalHeaderItem(kModelName)->setToolTip(DesktopWorkspace::tr("Type a name to use the size in other formulas"));
+    pages_->addTab(model_, DesktopWorkspace::tr("Model Parameters"));
+    layout_->addWidget(pages_);
+}
 
+void ParameterTable::BuildSheetRow() {
     auto* sheet = new QHBoxLayout;
-    auto* sheetName = new QLabel(&dialog);
-    sheetName->setObjectName(QStringLiteral("sheetName"));
-    sheet->addWidget(sheetName, 1);
+    sheetName_ = new QLabel(&dialog_);
+    sheetName_->setObjectName(QStringLiteral("sheetName"));
+    sheet->addWidget(sheetName_, 1);
     const auto addSheetButton = [&](const char* name, const QString& text) {
-        auto* button = new QPushButton(text, &dialog);
+        auto* button = new QPushButton(text, &dialog_);
         button->setObjectName(QString::fromLatin1(name));
         button->setAutoDefault(false);
         sheet->addWidget(button);
         return button;
     };
-    auto* link = addSheetButton("linkSheet", tr("Link Spreadsheet..."));
-    auto* update = addSheetButton("updateSheet", tr("Update"));
-    auto* unlink = addSheetButton("unlinkSheet", tr("Unlink"));
-    auto* save = addSheetButton("saveSheet", tr("Save as Spreadsheet..."));
-    layout->addLayout(sheet);
+    linkButton_ = addSheetButton("linkSheet", DesktopWorkspace::tr("Link Spreadsheet..."));
+    updateButton_ = addSheetButton("updateSheet", DesktopWorkspace::tr("Update"));
+    unlinkButton_ = addSheetButton("unlinkSheet", DesktopWorkspace::tr("Unlink"));
+    saveButton_ = addSheetButton("saveSheet", DesktopWorkspace::tr("Save as Spreadsheet..."));
+    layout_->addLayout(sheet);
 
-    auto* problem = new QLabel(&dialog);
-    problem->setObjectName(QStringLiteral("parameterProblem"));
-    problem->setProperty("missing", true);
-    problem->setWordWrap(true);
-    layout->addWidget(problem);
+    problem_ = new QLabel(&dialog_);
+    problem_->setObjectName(QStringLiteral("parameterProblem"));
+    problem_->setProperty("missing", true);
+    problem_->setWordWrap(true);
+    layout_->addWidget(problem_);
+}
 
+void ParameterTable::BuildButtons() {
     auto* buttons = new QHBoxLayout;
-    auto* add = new QPushButton(tr("Add"), &dialog);
-    add->setObjectName(QStringLiteral("addParameter"));
-    auto* remove = new QPushButton(tr("Delete"), &dialog);
-    remove->setObjectName(QStringLiteral("deleteParameter"));
-    auto* choices = new QPushButton(tr("List of Values..."), &dialog);
-    choices->setObjectName(QStringLiteral("parameterChoices"));
-    choices->setToolTip(tr("Lets the parameter have only the values of a list"));
-    auto* goals = new QPushButton(tr("Find Sizes..."), &dialog);
-    goals->setObjectName(QStringLiteral("findSizesButton"));
-    goals->setToolTip(tr("Looks for the sizes that meet a goal, such as a weight"));
-    auto* close = new QPushButton(tr("Close"), &dialog);
-    close->setObjectName(QStringLiteral("closeParameters"));
-    for (auto* button : {add, remove, choices, goals, close}) {
+    addButton_ = new QPushButton(DesktopWorkspace::tr("Add"), &dialog_);
+    addButton_->setObjectName(QStringLiteral("addParameter"));
+    removeButton_ = new QPushButton(DesktopWorkspace::tr("Delete"), &dialog_);
+    removeButton_->setObjectName(QStringLiteral("deleteParameter"));
+    choices_ = new QPushButton(DesktopWorkspace::tr("List of Values..."), &dialog_);
+    choices_->setObjectName(QStringLiteral("parameterChoices"));
+    choices_->setToolTip(DesktopWorkspace::tr("Lets the parameter have only the values of a list"));
+    goals_ = new QPushButton(DesktopWorkspace::tr("Find Sizes..."), &dialog_);
+    goals_->setObjectName(QStringLiteral("findSizesButton"));
+    goals_->setToolTip(DesktopWorkspace::tr("Looks for the sizes that meet a goal, such as a weight"));
+    closeButton_ = new QPushButton(DesktopWorkspace::tr("Close"), &dialog_);
+    closeButton_->setObjectName(QStringLiteral("closeParameters"));
+    for (auto* button : {addButton_, removeButton_, choices_, goals_, closeButton_}) {
         button->setAutoDefault(false); // Enter ends the typing in a cell, not the dialog.
     }
-    buttons->addWidget(add);
-    buttons->addWidget(remove);
-    buttons->addWidget(choices);
-    buttons->addWidget(goals);
+    buttons->addWidget(addButton_);
+    buttons->addWidget(removeButton_);
+    buttons->addWidget(choices_);
+    buttons->addWidget(goals_);
     buttons->addStretch();
-    buttons->addWidget(close);
-    layout->addLayout(buttons);
+    buttons->addWidget(closeButton_);
+    layout_->addLayout(buttons);
+}
 
-    std::vector<document::ModelValue> values;
-    document::ParameterNotes notes;
-    std::optional<ParameterUnits> units; // As the document is now
-    const auto sift = [&]() {
-        const QString wanted = search->text().trimmed();
-        for (int row = 0; row < table->rowCount(); ++row) {
-            const QString name = table->item(row, kName)->text();
-            const auto note = notes[name.toStdString()];
-            const int chosen = filter->currentIndex();
-            const bool isUsed = (chosen == kUsed || chosen == kUnused) && !document::UsesOf(session_, name.toStdString()).empty();
-            const bool fits = chosen == kAll || (chosen == kOnlyKey && note.isKey) || (chosen == kUsed && isUsed) ||
-                              (chosen == kUnused && !isUsed) || (chosen == kExported && note.isExported);
-            table->setRowHidden(row, !fits || !(name.contains(wanted, Qt::CaseInsensitive) ||
-                                                table->item(row, kComment)->text().contains(wanted, Qt::CaseInsensitive)));
+void ParameterTable::Sift() {
+    const QString wanted = search_->text().trimmed();
+    for (int row = 0; row < table_->rowCount(); ++row) {
+        const QString name = table_->item(row, kName)->text();
+        const auto note = notes_[name.toStdString()];
+        const int chosen = filter_->currentIndex();
+        const bool isUsed = (chosen == kUsed || chosen == kUnused) && !document::UsesOf(workspace_.session_, name.toStdString()).empty();
+        const bool fits = chosen == kAll || (chosen == kOnlyKey && note.isKey) || (chosen == kUsed && isUsed) ||
+                          (chosen == kUnused && !isUsed) || (chosen == kExported && note.isExported);
+        table_->setRowHidden(row, !fits || !(name.contains(wanted, Qt::CaseInsensitive) ||
+                                             table_->item(row, kComment)->text().contains(wanted, Qt::CaseInsensitive)));
+    }
+    for (int row = 0; row < model_->rowCount(); ++row) {
+        const bool isLinked = !values_[static_cast<std::size_t>(row)].formula.empty();
+        const bool fits = filter_->currentIndex() == kAll || (filter_->currentIndex() == kUsed && isLinked) ||
+                          (filter_->currentIndex() == kUnused && !isLinked);
+        model_->setRowHidden(row, !fits || !(model_->item(row, kSize)->text().contains(wanted, Qt::CaseInsensitive) ||
+                                             model_->item(row, kModelFormula)->text().contains(wanted, Qt::CaseInsensitive)));
+    }
+}
+
+void ParameterTable::Later(std::function<document::CommandResult()> run) {
+    // The table must not be filled again while it still handles an item.
+    QMetaObject::invokeMethod(&dialog_, [this, run = std::move(run)]() { Changed(run()); }, Qt::QueuedConnection);
+}
+
+void ParameterTable::Fill() {
+    const QSignalBlocker quiet(table_);
+    const QSignalBlocker quietToo(model_);
+    notes_ = document::ReadParameterNotes(workspace_.session_);
+    values_ = document::ModelValues(workspace_.session_);
+    units_.emplace(workspace_.session_);
+    const bool isLinked = !workspace_.sheetPath_.isEmpty();
+    sheetName_->setText(isLinked ? DesktopWorkspace::tr("From %1").arg(QFileInfo(workspace_.sheetPath_).fileName())
+                                 : DesktopWorkspace::tr("No spreadsheet is linked."));
+    updateButton_->setVisible(isLinked);
+    unlinkButton_->setVisible(isLinked);
+    linkButton_->setVisible(!isLinked);
+    const auto parameters = workspace_.session_.ListGlobalParameters();
+    saveButton_->setEnabled(!parameters.empty());
+    table_->setRowCount(static_cast<int>(parameters.size()));
+    std::map<std::string, QString> derived; // Parameters from another document, and its file
+    for (const auto& f : workspace_.session_.ListFeatures()) {
+        for (const auto& [name, source] : f.derivedParameters) {
+            derived[name] = QFileInfo(QString::fromStdString(f.componentFile)).fileName();
         }
-        for (int row = 0; row < model->rowCount(); ++row) {
-            const bool isLinked = !values[static_cast<std::size_t>(row)].formula.empty();
-            const bool fits = filter->currentIndex() == kAll || (filter->currentIndex() == kUsed && isLinked) ||
-                              (filter->currentIndex() == kUnused && !isLinked);
-            model->setRowHidden(row, !fits || !(model->item(row, kSize)->text().contains(wanted, Qt::CaseInsensitive) ||
-                                                model->item(row, kModelFormula)->text().contains(wanted, Qt::CaseInsensitive)));
+    }
+    FillParameters(parameters, derived);
+    model_->setRowCount(static_cast<int>(values_.size()));
+    for (int row = 0; row < model_->rowCount(); ++row) {
+        const auto& value = values_[static_cast<std::size_t>(row)];
+        const bool isName = std::any_of(parameters.begin(), parameters.end(), [&](const auto& p) { return p.name == value.formula; });
+        model_->setItem(row, kSize,
+                        Fixed(QStringLiteral("%1: %2").arg(QString::fromStdString(value.featureName),
+                                                           DesktopWorkspace::tr(value.label.c_str()))));
+        model_->setItem(row, kModelName, isName ? Fixed(QString::fromStdString(value.formula)) : new QTableWidgetItem);
+        model_->setItem(row, kModelFormula,
+                        new QTableWidgetItem(value.formula.empty() ? units_->Number(value.value, value.kind)
+                                                                   : units_->Shown(value.formula, value.kind)));
+        model_->setItem(row, kModelValue, Fixed(units_->ValueText(value.value, value.kind)));
+    }
+    Sift();
+}
+
+void ParameterTable::FillParameters(const std::vector<document::GlobalParameter>& parameters, std::map<std::string, QString>& derived) {
+    for (int row = 0; row < table_->rowCount(); ++row) {
+        const auto& p = parameters[static_cast<std::size_t>(row)];
+        auto* name = new QTableWidgetItem(QString::fromStdString(p.name));
+        name->setData(Qt::UserRole, name->text());
+        const auto& note = notes_[p.name];
+        QStringList uses;
+        for (const auto& use : document::UsesOf(workspace_.session_, p.name)) {
+            uses << QString::fromStdString(use);
         }
-    };
-    std::function<void(const document::CommandResult&)> changed;
-    const auto later = [&](std::function<document::CommandResult()> run) {
-        // The table must not be filled again while it still handles an item.
-        QMetaObject::invokeMethod(&dialog, [&changed, run = std::move(run)]() { changed(run()); }, Qt::QueuedConnection);
-    };
-    const auto fill = [&]() {
-        const QSignalBlocker quiet(table);
-        const QSignalBlocker quietToo(model);
-        notes = document::ReadParameterNotes(session_);
-        values = document::ModelValues(session_);
-        units.emplace(session_);
-        const bool isLinked = !sheetPath_.isEmpty();
-        sheetName->setText(isLinked ? tr("From %1").arg(QFileInfo(sheetPath_).fileName()) : tr("No spreadsheet is linked."));
-        update->setVisible(isLinked);
-        unlink->setVisible(isLinked);
-        link->setVisible(!isLinked);
-        const auto parameters = session_.ListGlobalParameters();
-        save->setEnabled(!parameters.empty());
-        table->setRowCount(static_cast<int>(parameters.size()));
-        std::map<std::string, QString> derived; // Parameters from another document, and its file
-        for (const auto& f : session_.ListFeatures()) {
-            for (const auto& [name, source] : f.derivedParameters) {
-                derived[name] = QFileInfo(QString::fromStdString(f.componentFile)).fileName();
+        name->setToolTip(uses.isEmpty() ? DesktopWorkspace::tr("Not used yet")
+                                        : DesktopWorkspace::tr("Used by") + QLatin1Char('\n') + uses.join(QLatin1Char('\n')));
+        const auto kind = units_->KindOf(p.name);
+        auto* formula = new QTableWidgetItem(units_->Shown(p.expression, kind));
+        if (workspace_.sheetNames_.contains(name->text().toLower().toStdString())) {
+            for (auto* item : {name, formula}) {
+                item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+                item->setToolTip(DesktopWorkspace::tr("Change it in the spreadsheet"));
             }
         }
-        for (int row = 0; row < table->rowCount(); ++row) {
-            const auto& p = parameters[static_cast<std::size_t>(row)];
-            auto* name = new QTableWidgetItem(QString::fromStdString(p.name));
-            name->setData(Qt::UserRole, name->text());
-            const auto& note = notes[p.name];
-            QStringList uses;
-            for (const auto& use : document::UsesOf(session_, p.name)) {
-                uses << QString::fromStdString(use);
+        if (const auto source = derived.find(p.name); source != derived.end()) {
+            for (auto* item : {name, formula}) {
+                item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+                item->setToolTip(DesktopWorkspace::tr("Comes from %1. Change it there").arg(source->second));
             }
-            name->setToolTip(uses.isEmpty() ? tr("Not used yet") : tr("Used by") + QLatin1Char('\n') + uses.join(QLatin1Char('\n')));
-            const auto kind = units->KindOf(p.name);
-            auto* formula = new QTableWidgetItem(units->Shown(p.expression, kind));
-            if (sheetNames_.contains(name->text().toLower().toStdString())) {
-                for (auto* item : {name, formula}) {
-                    item->setFlags(item->flags() & ~Qt::ItemIsEditable);
-                    item->setToolTip(tr("Change it in the spreadsheet"));
-                }
-            }
-            if (const auto source = derived.find(p.name); source != derived.end()) {
-                for (auto* item : {name, formula}) {
-                    item->setFlags(item->flags() & ~Qt::ItemIsEditable);
-                    item->setToolTip(tr("Comes from %1. Change it there").arg(source->second));
-                }
-            }
-            table->setItem(row, kName, name);
-            table->setItem(row, kFormula, formula);
-            table->setItem(row, kValue, Fixed(units->Number(p.value, kind)));
-            table->setItem(row, kKey, CheckItem(note.isKey));
-            table->setItem(row, kExport, CheckItem(note.isExported));
-            table->setItem(row, kComment, new QTableWidgetItem(QString::fromStdString(note.comment)));
-            auto* unit = KindBox(table, *units, p.name);
-            connect(unit, &QComboBox::activated, &dialog, [&, unit, id = p.name](int) {
-                later([this, id, chosen = static_cast<ValueKind>(unit->currentData().toInt())]() {
-                    auto all = document::ReadParameterNotes(session_);
-                    all[id].kind = chosen;
-                    return document::StoreParameterNotes(session_, all);
-                });
+        }
+        table_->setItem(row, kName, name);
+        table_->setItem(row, kFormula, formula);
+        table_->setItem(row, kValue, Fixed(units_->Number(p.value, kind)));
+        table_->setItem(row, kKey, CheckItem(note.isKey));
+        table_->setItem(row, kExport, CheckItem(note.isExported));
+        table_->setItem(row, kComment, new QTableWidgetItem(QString::fromStdString(note.comment)));
+        auto* unit = KindBox(table_, *units_, p.name);
+        QObject::connect(unit, &QComboBox::activated, &dialog_, [&, unit, id = p.name](int) {
+            Later([this, id, chosen = static_cast<ValueKind>(unit->currentData().toInt())]() {
+                auto all = document::ReadParameterNotes(workspace_.session_);
+                all[id].kind = chosen;
+                return document::StoreParameterNotes(workspace_.session_, all);
             });
-            table->setCellWidget(row, kUnit, unit);
-            table->removeCellWidget(row, kFormula);
-            if (!note.choices.empty() && formula->flags().testFlag(Qt::ItemIsEditable)) {
-                auto* list = new QComboBox(table);
-                list->setObjectName(QStringLiteral("choices.") + name->text());
-                for (const auto& choice : note.choices) {
-                    list->addItem(units->Shown(choice, kind), QString::fromStdString(choice));
-                }
-                list->setCurrentIndex(list->findData(QString::fromStdString(p.expression)));
-                list->setPlaceholderText(formula->text());
-                connect(list, &QComboBox::activated, &dialog, [&, list, id = p.name](int) {
-                    later([this, id, text = list->currentData().toString().toStdString()]() { return session_.SetGlobalParameter(id, text); });
-                });
-                table->setCellWidget(row, kFormula, list);
-            }
-        }
-        model->setRowCount(static_cast<int>(values.size()));
-        for (int row = 0; row < model->rowCount(); ++row) {
-            const auto& value = values[static_cast<std::size_t>(row)];
-            const bool isName = std::any_of(parameters.begin(), parameters.end(), [&](const auto& p) { return p.name == value.formula; });
-            model->setItem(row, kSize, Fixed(QStringLiteral("%1: %2").arg(QString::fromStdString(value.featureName), tr(value.label.c_str()))));
-            model->setItem(row, kModelName, isName ? Fixed(QString::fromStdString(value.formula)) : new QTableWidgetItem);
-            model->setItem(row, kModelFormula, new QTableWidgetItem(value.formula.empty() ? units->Number(value.value, value.kind) : units->Shown(value.formula, value.kind)));
-            model->setItem(row, kModelValue, Fixed(units->ValueText(value.value, value.kind)));
-        }
-        sift();
-    };
-    changed = [&](const document::CommandResult& result) {
-        problem->setText(result.ok ? QString() : QString::fromStdString(result.error));
-        if (result.ok) {
-            emit DocumentMutated();
-        }
-        fill(); // Also takes back what was refused
-    };
-
-    // These say what they did, or what is wrong, in the status bar behind this window as well.
-    const auto useSheet = [&](auto run) {
-        problem->clear();
-        const auto shown = connect(this, &DesktopWorkspace::StatusMessage, &dialog, [&](const QString& text) { problem->setText(text); });
-        run();
-        disconnect(shown);
-        fill();
-    };
-    connect(link, &QPushButton::clicked, &dialog, [&]() { useSheet([this]() { OnLinkSheet(); }); });
-    connect(update, &QPushButton::clicked, &dialog, [&]() { useSheet([this]() { UpdateFromSheet(); }); });
-    connect(unlink, &QPushButton::clicked, &dialog, [&]() { useSheet([this]() { OnUnlinkSheet(); }); });
-    connect(save, &QPushButton::clicked, &dialog, [&]() { useSheet([this]() { OnSaveSheet(); }); });
-    connect(this, &DesktopWorkspace::DocumentMutated, &dialog, fill); // The spreadsheet can change while this is open.
-
-    findChild<PartParameterController*>()->AddPage(*pages, *search, changed);
-
-    connect(search, &QLineEdit::textChanged, &dialog, sift);
-    connect(filter, &QComboBox::currentIndexChanged, &dialog, sift);
-    connect(table, &QTableWidget::itemChanged, &dialog, [&](QTableWidgetItem* item) {
-        const std::string name = table->item(item->row(), kName)->data(Qt::UserRole).toString().toStdString();
-        const std::string typed = item->text().trimmed().toStdString();
-        later([this, name, typed, column = item->column(), isOn = item->checkState() == Qt::Checked, kind = units->KindOf(name),
-               formula = units->FormulaFor(item->text(), units->KindOf(name))]() {
-            if (column == kName) {
-                return session_.RenameGlobalParameter(name, typed);
-            }
-            if (column == kFormula) {
-                return session_.SetGlobalParameter(name, formula);
-            }
-            auto all = document::ReadParameterNotes(session_);
-            auto& note = all[name];
-            switch (column) {
-            case kKey: note.isKey = isOn; break;
-            case kExport:
-                note.isExported = isOn;
-                note.kind = note.kind.value_or(kind); // A property has to know its unit.
-                break;
-            default: note.comment = typed; break;
-            }
-            return document::StoreParameterNotes(session_, all);
         });
-    });
-    connect(model, &QTableWidget::itemChanged, &dialog, [&](QTableWidgetItem* item) {
-        const auto value = values[static_cast<std::size_t>(item->row())];
-        if (item->column() == kModelName) {
-            later([this, value, name = item->text().trimmed().toStdString()]() { return document::NameModelValue(session_, value, name); });
-        } else {
-            later([this, value, formula = units->FormulaFor(item->text(), value.kind)]() {
-                return session_.ChangeParameters({{}, {}, {{value.featureId, value.parameter, formula}}});
+        table_->setCellWidget(row, kUnit, unit);
+        table_->removeCellWidget(row, kFormula);
+        if (!note.choices.empty() && formula->flags().testFlag(Qt::ItemIsEditable)) {
+            auto* list = new QComboBox(table_);
+            list->setObjectName(QStringLiteral("choices.") + name->text());
+            for (const auto& choice : note.choices) {
+                list->addItem(units_->Shown(choice, kind), QString::fromStdString(choice));
+            }
+            list->setCurrentIndex(list->findData(QString::fromStdString(p.expression)));
+            list->setPlaceholderText(formula->text());
+            QObject::connect(list, &QComboBox::activated, &dialog_, [&, list, id = p.name](int) {
+                Later([this, id, text = list->currentData().toString().toStdString()]() { return workspace_.session_.SetGlobalParameter(id, text); });
             });
+            table_->setCellWidget(row, kFormula, list);
+        }
+    }
+}
+
+void ParameterTable::Changed(const document::CommandResult& result) {
+    problem_->setText(result.ok ? QString() : QString::fromStdString(result.error));
+    if (result.ok) {
+        emit workspace_.DocumentMutated();
+    }
+    Fill(); // Also takes back what was refused
+}
+
+void ParameterTable::ConnectSheet() {
+    const auto useSheet = [&](auto run) {
+        problem_->clear();
+        const auto shown = workspace_.connect(&workspace_, &DesktopWorkspace::StatusMessage, &dialog_,
+                                              [&](const QString& text) { problem_->setText(text); });
+        run();
+        workspace_.disconnect(shown);
+        Fill();
+    };
+    QObject::connect(linkButton_, &QPushButton::clicked, &dialog_, [&]() { useSheet([this]() { workspace_.OnLinkSheet(); }); });
+    QObject::connect(updateButton_, &QPushButton::clicked, &dialog_, [&]() { useSheet([this]() { workspace_.UpdateFromSheet(); }); });
+    QObject::connect(unlinkButton_, &QPushButton::clicked, &dialog_, [&]() { useSheet([this]() { workspace_.OnUnlinkSheet(); }); });
+    QObject::connect(saveButton_, &QPushButton::clicked, &dialog_, [&]() { useSheet([this]() { workspace_.OnSaveSheet(); }); });
+    QObject::connect(&workspace_, &DesktopWorkspace::DocumentMutated, &dialog_,
+                     [this]() { Fill(); }); // The spreadsheet can change while this is open.
+}
+
+void ParameterTable::ConnectEditing() {
+    QObject::connect(search_, &QLineEdit::textChanged, &dialog_, [this]() { Sift(); });
+    QObject::connect(filter_, &QComboBox::currentIndexChanged, &dialog_, [this]() { Sift(); });
+    QObject::connect(table_, &QTableWidget::itemChanged, &dialog_, [this](QTableWidgetItem* item) { OnTableChanged(item); });
+    QObject::connect(model_, &QTableWidget::itemChanged, &dialog_, [this](QTableWidgetItem* item) { OnModelChanged(item); });
+    QObject::connect(choices_, &QPushButton::clicked, &dialog_, [this] { OnChoices(); });
+    QObject::connect(addButton_, &QPushButton::clicked, &dialog_, [this] { OnAdd(); });
+    QObject::connect(removeButton_, &QPushButton::clicked, &dialog_, [&]() {
+        if (const int row = table_->currentRow(); row >= 0) {
+            Changed(workspace_.session_.RemoveGlobalParameter(table_->item(row, kName)->text().toStdString()));
         }
     });
-    connect(choices, &QPushButton::clicked, &dialog, [&]() {
-        const int row = table->currentRow();
-        if (row < 0) {
-            problem->setText(tr("Select a parameter first."));
-            return;
+    QObject::connect(goals_, &QPushButton::clicked, &dialog_, [&]() {
+        workspace_.OnFindSizes();
+        Fill();
+    });
+}
+
+void ParameterTable::OnTableChanged(QTableWidgetItem* item) {
+    const std::string name = table_->item(item->row(), kName)->data(Qt::UserRole).toString().toStdString();
+    const std::string typed = item->text().trimmed().toStdString();
+    Later([this, name, typed, column = item->column(), isOn = item->checkState() == Qt::Checked, kind = units_->KindOf(name),
+           formula = units_->FormulaFor(item->text(), units_->KindOf(name))]() {
+        if (column == kName) {
+            return workspace_.session_.RenameGlobalParameter(name, typed);
         }
-        const std::string name = table->item(row, kName)->text().toStdString();
-        QStringList lines;
-        const auto kind = units->KindOf(name);
-        for (const auto& choice : notes[name].choices) {
-            lines << units->Shown(choice, kind);
+        if (column == kFormula) {
+            return workspace_.session_.SetGlobalParameter(name, formula);
         }
-        bool isAccepted = false;
-        const QString typed = QInputDialog::getMultiLineText(&dialog, tr("List of Values"), tr("One value or formula on each line. An empty list allows any value."),
-                                                             lines.join(QLatin1Char('\n')), &isAccepted);
-        if (!isAccepted) {
-            return;
+        auto all = document::ReadParameterNotes(workspace_.session_);
+        auto& note = all[name];
+        switch (column) {
+        case kKey: note.isKey = isOn; break;
+        case kExport:
+            note.isExported = isOn;
+            note.kind = note.kind.value_or(kind); // A property has to know its unit.
+            break;
+        default: note.comment = typed; break;
         }
-        auto all = notes;
-        all[name].choices.clear();
-        for (const auto& line : typed.split(QLatin1Char('\n'))) {
-            if (const auto formula = units->FormulaFor(line, kind, notes[name].choices); !formula.empty()) {
-                if (const auto value = session_.EvaluateFormula(formula); !value) {
-                    problem->setText(QString::fromStdString(value.error));
-                    return;
-                }
-                all[name].choices.push_back(formula);
+        return document::StoreParameterNotes(workspace_.session_, all);
+    });
+}
+
+void ParameterTable::OnModelChanged(QTableWidgetItem* item) {
+    const auto value = values_[static_cast<std::size_t>(item->row())];
+    if (item->column() == kModelName) {
+        Later([this, value, name = item->text().trimmed().toStdString()]() { return document::NameModelValue(workspace_.session_, value, name); });
+    } else {
+        Later([this, value, formula = units_->FormulaFor(item->text(), value.kind)]() {
+            return workspace_.session_.ChangeParameters({{}, {}, {{value.featureId, value.parameter, formula}}});
+        });
+    }
+}
+
+void ParameterTable::OnChoices() {
+    const int row = table_->currentRow();
+    if (row < 0) {
+        problem_->setText(DesktopWorkspace::tr("Select a parameter first."));
+        return;
+    }
+    const std::string name = table_->item(row, kName)->text().toStdString();
+    QStringList lines;
+    const auto kind = units_->KindOf(name);
+    for (const auto& choice : notes_[name].choices) {
+        lines << units_->Shown(choice, kind);
+    }
+    bool isAccepted = false;
+    const QString typed =
+        QInputDialog::getMultiLineText(&dialog_, DesktopWorkspace::tr("List of Values"),
+                                       DesktopWorkspace::tr("One value or formula on each line. An empty list allows any value."),
+                                       lines.join(QLatin1Char('\n')), &isAccepted);
+    if (!isAccepted) {
+        return;
+    }
+    auto all = notes_;
+    all[name].choices.clear();
+    for (const auto& line : typed.split(QLatin1Char('\n'))) {
+        if (const auto formula = units_->FormulaFor(line, kind, notes_[name].choices); !formula.empty()) {
+            if (const auto value = workspace_.session_.EvaluateFormula(formula); !value) {
+                problem_->setText(QString::fromStdString(value.error));
+                return;
             }
+            all[name].choices.push_back(formula);
         }
-        changed(document::StoreParameterNotes(session_, all));
-    });
-    connect(add, &QPushButton::clicked, &dialog, [&]() {
-        const auto parameters = session_.ListGlobalParameters();
-        std::string name;
-        for (int number = 1; name.empty(); ++number) {
-            const std::string candidate = "p" + std::to_string(number);
-            if (std::none_of(parameters.begin(), parameters.end(), [&](const auto& p) { return p.name == candidate; })) {
-                name = candidate;
-            }
+    }
+    Changed(document::StoreParameterNotes(workspace_.session_, all));
+}
+
+void ParameterTable::OnAdd() {
+    const auto parameters = workspace_.session_.ListGlobalParameters();
+    std::string name;
+    for (int number = 1; name.empty(); ++number) {
+        const std::string candidate = "p" + std::to_string(number);
+        if (std::none_of(parameters.begin(), parameters.end(), [&](const auto& p) { return p.name == candidate; })) {
+            name = candidate;
         }
-        pages->setCurrentWidget(table);
-        filter->setCurrentIndex(kAll);
-        search->clear();
-        changed(session_.SetGlobalParameter(name, units->Unit() == document::LengthUnit::Inch ? "25.4" : "10"));
-        for (int row = 0; row < table->rowCount(); ++row) {
-            if (table->item(row, kName)->text().toStdString() == name) {
-                table->setCurrentCell(row, kName);
-                table->editItem(table->item(row, kName));
-            }
+    }
+    pages_->setCurrentWidget(table_);
+    filter_->setCurrentIndex(kAll);
+    search_->clear();
+    Changed(workspace_.session_.SetGlobalParameter(name, units_->Unit() == document::LengthUnit::Inch ? "25.4" : "10"));
+    for (int row = 0; row < table_->rowCount(); ++row) {
+        if (table_->item(row, kName)->text().toStdString() == name) {
+            table_->setCurrentCell(row, kName);
+            table_->editItem(table_->item(row, kName));
         }
-    });
-    connect(remove, &QPushButton::clicked, &dialog, [&]() {
-        if (const int row = table->currentRow(); row >= 0) {
-            changed(session_.RemoveGlobalParameter(table->item(row, kName)->text().toStdString()));
-        }
-    });
-    connect(goals, &QPushButton::clicked, &dialog, [&]() {
-        OnFindSizes();
-        fill();
-    });
-    connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
-    fill();
-    dialog.exec();
+    }
+}
+
+// Every change goes to the document at once, as an undo step of its own.
+void DesktopWorkspace::OnShowParameterTable() {
+    ParameterTable(*this).Run();
 }
 
 } // namespace spark3d::ui::desktop

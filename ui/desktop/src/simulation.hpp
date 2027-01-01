@@ -98,6 +98,7 @@ public:
     bool DeleteBrowserItem(const QTreeWidgetItem* item);
 
 private:
+    friend class LoadForm; // The panel of one load of a study
     using Study = simulation::Study;
 
     void OnNewStudy();

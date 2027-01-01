@@ -315,352 +315,443 @@ void DesktopWorkspace::OpenFormsOfDocument() {
     }
 }
 
-// The forms are edited in the window, and go into the document together when the user saves them.
-void DesktopWorkspace::OnShowForms() {
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Forms"));
-    dialog.setObjectName(QStringLiteral("formsDialog"));
-    dialog.resize(820, 480);
-    auto* layout = new QVBoxLayout(&dialog);
-    auto* hint = new QLabel(tr("A form is a window with the values of this document that matter, for people who do not know the rest."), &dialog);
+/// The window where input forms are made
+class FormsWindow {
+public:
+    explicit FormsWindow(DesktopWorkspace& workspace) : workspace_(workspace) {}
+
+    void Run();
+
+private:
+    void BuildTable();
+    /// The range of a slider
+    void BuildSettings();
+    void BuildButtons();
+    InputForm* Current();
+    FormItem* CurrentItem();
+    void ShowItem();
+    void UpdateItem();
+    void ShowForm(int select);
+    void Fill(int select);
+    void AddItem(FormItem item);
+    void ConnectSettings();
+    void FillFieldMenu();
+    void ConnectOrder();
+    void OnAdd();
+    bool Store();
+
+    DesktopWorkspace& workspace_;
+    QDialog dialog_{&workspace_};
+    QVBoxLayout* layout_ = nullptr;
+    QSplitter* parts_ = nullptr;
+    QListWidget* list_ = nullptr;
+    QWidget* side_ = nullptr;
+    QVBoxLayout* column_ = nullptr;
+    QTableWidget* table_ = nullptr;
+    QWidget* range_ = nullptr;
+    QDoubleSpinBox* low_ = nullptr;
+    QDoubleSpinBox* high_ = nullptr;
+    QDoubleSpinBox* step_ = nullptr;
+    QLineEdit* settings_ = nullptr;
+    QPushButton* addField_ = nullptr;
+    QMenu* fieldMenu_ = nullptr;
+    QPushButton* removeField_ = nullptr;
+    QPushButton* up_ = nullptr;
+    QPushButton* down_ = nullptr;
+    QCheckBox* opens_ = nullptr;
+    QLabel* message_ = nullptr;
+    QPushButton* addFormButton_ = nullptr;
+    QPushButton* removeFormButton_ = nullptr;
+    QPushButton* openButton_ = nullptr;
+    QPushButton* saveButton_ = nullptr;
+    QPushButton* closeButton_ = nullptr;
+    ParameterUnits units_{workspace_.session_}; // The document stays as it is while this window is open.
+    std::vector<document::InputForm> forms_;
+};
+
+void FormsWindow::Run() {
+    dialog_.setWindowTitle(DesktopWorkspace::tr("Forms"));
+    dialog_.setObjectName(QStringLiteral("formsDialog"));
+    dialog_.resize(820, 480);
+    layout_ = new QVBoxLayout(&dialog_);
+    auto* hint =
+        new QLabel(DesktopWorkspace::tr(
+                       "A form is a window with the values of this document that matter, for people who do not know the rest."),
+                   &dialog_);
     hint->setWordWrap(true);
-    layout->addWidget(hint);
+    layout_->addWidget(hint);
 
-    auto* parts = new QSplitter(&dialog);
-    auto* list = new QListWidget(parts);
-    list->setObjectName(QStringLiteral("formList"));
-    auto* side = new QWidget(parts);
-    auto* column = new QVBoxLayout(side);
-    column->setContentsMargins(0, 0, 0, 0);
-    auto* table = new QTableWidget(0, 3, side);
-    table->setObjectName(QStringLiteral("formItems"));
-    table->setHorizontalHeaderLabels({tr("Kind"), tr("Shows"), tr("Label")});
-    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    table->verticalHeader()->hide();
-    table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setSelectionMode(QAbstractItemView::SingleSelection);
-    column->addWidget(table, 1);
+    BuildTable();
 
-    auto* range = new QWidget(side); // Of a slider
-    auto* rangeRow = new QHBoxLayout(range);
+    BuildSettings();
+
+    BuildButtons();
+
+    forms_ = document::ReadForms(workspace_.session_);
+
+    ConnectSettings();
+    QObject::connect(fieldMenu_, &QMenu::aboutToShow, &dialog_, [this] { FillFieldMenu(); });
+    ConnectOrder();
+    QObject::connect(addFormButton_, &QPushButton::clicked, &dialog_, [this] { OnAdd(); });
+    QObject::connect(removeFormButton_, &QPushButton::clicked, &dialog_, [&]() {
+        if (const int row = list_->currentRow(); Current()) {
+            forms_.erase(forms_.begin() + row);
+            Fill(std::max(0, row - 1));
+        }
+    });
+    QObject::connect(saveButton_, &QPushButton::clicked, &dialog_, [this]() { return Store(); });
+    std::string toOpen;
+    QObject::connect(openButton_, &QPushButton::clicked, &dialog_, [&]() {
+        if (const auto* form = Current(); form && Store()) {
+            toOpen = form->name;
+            dialog_.accept();
+        }
+    });
+    QObject::connect(closeButton_, &QPushButton::clicked, &dialog_, &QDialog::reject);
+    Fill(0);
+    for (;;) {
+        dialog_.exec();
+        if (forms_ == document::ReadForms(workspace_.session_)) {
+            break;
+        }
+        const auto answer = QMessageBox::question(&workspace_, DesktopWorkspace::tr("Forms"), DesktopWorkspace::tr("Save the changed forms?"),
+                                                  QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+        if (answer == QMessageBox::Discard || (answer == QMessageBox::Save && Store())) {
+            break;
+        }
+    }
+    if (!toOpen.empty()) {
+        workspace_.OpenForm(toOpen);
+    }
+}
+
+void FormsWindow::BuildTable() {
+    parts_ = new QSplitter(&dialog_);
+    list_ = new QListWidget(parts_);
+    list_->setObjectName(QStringLiteral("formList"));
+    side_ = new QWidget(parts_);
+    column_ = new QVBoxLayout(side_);
+    column_->setContentsMargins(0, 0, 0, 0);
+    table_ = new QTableWidget(0, 3, side_);
+    table_->setObjectName(QStringLiteral("formItems"));
+    table_->setHorizontalHeaderLabels({DesktopWorkspace::tr("Kind"), DesktopWorkspace::tr("Shows"), DesktopWorkspace::tr("Label")});
+    table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table_->verticalHeader()->hide();
+    table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table_->setSelectionMode(QAbstractItemView::SingleSelection);
+    column_->addWidget(table_, 1);
+}
+
+void FormsWindow::BuildSettings() {
+    range_ = new QWidget(side_); // Of a slider
+    auto* rangeRow = new QHBoxLayout(range_);
     rangeRow->setContentsMargins(0, 0, 0, 0);
     const auto addNumber = [&](const char* name, const QString& text) {
-        rangeRow->addWidget(new QLabel(text, range));
-        auto* box = new QDoubleSpinBox(range);
+        rangeRow->addWidget(new QLabel(text, range_));
+        auto* box = new QDoubleSpinBox(range_);
         box->setObjectName(QString::fromLatin1(name));
         box->setDecimals(4);
         box->setRange(-1.0e6, 1.0e6);
         rangeRow->addWidget(box, 1);
         return box;
     };
-    auto* low = addNumber("sliderLow", tr("From:"));
-    auto* high = addNumber("sliderHigh", tr("To:"));
-    auto* step = addNumber("sliderStep", tr("Step:"));
-    column->addWidget(range);
-    auto* settings = new QLineEdit(side); // Of a button
-    settings->setObjectName(QStringLiteral("buttonSettings"));
-    settings->setPlaceholderText(tr("What the button sets, such as width = 40; height = width / 2"));
-    column->addWidget(settings);
+    low_ = addNumber("sliderLow", DesktopWorkspace::tr("From:"));
+    high_ = addNumber("sliderHigh", DesktopWorkspace::tr("To:"));
+    step_ = addNumber("sliderStep", DesktopWorkspace::tr("Step:"));
+    column_->addWidget(range_);
+    settings_ = new QLineEdit(side_); // Of a button
+    settings_->setObjectName(QStringLiteral("buttonSettings"));
+    settings_->setPlaceholderText(DesktopWorkspace::tr("What the button sets, such as width = 40; height = width / 2"));
+    column_->addWidget(settings_);
+}
 
+void FormsWindow::BuildButtons() {
     auto* fieldButtons = new QHBoxLayout;
     const auto addButton = [&](QHBoxLayout* row, const char* name, const QString& text) {
-        auto* button = new QPushButton(text, &dialog);
+        auto* button = new QPushButton(text, &dialog_);
         button->setObjectName(QString::fromLatin1(name));
         button->setAutoDefault(false);
         row->addWidget(button);
         return button;
     };
-    auto* addField = addButton(fieldButtons, "addField", tr("Add Field"));
-    auto* fieldMenu = new QMenu(addField);
-    addField->setMenu(fieldMenu);
-    auto* removeField = addButton(fieldButtons, "deleteField", tr("Delete Field"));
-    auto* up = addButton(fieldButtons, "fieldUp", tr("Up"));
-    auto* down = addButton(fieldButtons, "fieldDown", tr("Down"));
+    addField_ = addButton(fieldButtons, "addField", DesktopWorkspace::tr("Add Field"));
+    fieldMenu_ = new QMenu(addField_);
+    addField_->setMenu(fieldMenu_);
+    removeField_ = addButton(fieldButtons, "deleteField", DesktopWorkspace::tr("Delete Field"));
+    up_ = addButton(fieldButtons, "fieldUp", DesktopWorkspace::tr("Up"));
+    down_ = addButton(fieldButtons, "fieldDown", DesktopWorkspace::tr("Down"));
     fieldButtons->addStretch();
-    auto* opens = new QCheckBox(tr("Open with the document"), side);
-    opens->setObjectName(QStringLiteral("opensWithDocument"));
-    fieldButtons->addWidget(opens);
-    column->addLayout(fieldButtons);
-    parts->setStretchFactor(0, 1);
-    parts->setStretchFactor(1, 4);
-    layout->addWidget(parts, 1);
+    opens_ = new QCheckBox(DesktopWorkspace::tr("Open with the document"), side_);
+    opens_->setObjectName(QStringLiteral("opensWithDocument"));
+    fieldButtons->addWidget(opens_);
+    column_->addLayout(fieldButtons);
+    parts_->setStretchFactor(0, 1);
+    parts_->setStretchFactor(1, 4);
+    layout_->addWidget(parts_, 1);
 
-    auto* message = new QLabel(&dialog);
-    message->setObjectName(QStringLiteral("formsMessage"));
-    message->setWordWrap(true);
-    message->setStyleSheet(QStringLiteral("color: %1;").arg(CurrentTheme().error.name()));
-    layout->addWidget(message);
+    message_ = new QLabel(&dialog_);
+    message_->setObjectName(QStringLiteral("formsMessage"));
+    message_->setWordWrap(true);
+    message_->setStyleSheet(QStringLiteral("color: %1;").arg(CurrentTheme().error.name()));
+    layout_->addWidget(message_);
     auto* buttons = new QHBoxLayout;
-    auto* add = addButton(buttons, "addForm", tr("New Form"));
-    auto* remove = addButton(buttons, "deleteForm", tr("Delete Form"));
+    addFormButton_ = addButton(buttons, "addForm", DesktopWorkspace::tr("New Form"));
+    removeFormButton_ = addButton(buttons, "deleteForm", DesktopWorkspace::tr("Delete Form"));
     buttons->addStretch();
-    auto* open = addButton(buttons, "openForm", tr("Save and Open"));
-    auto* save = addButton(buttons, "saveForms", tr("Save"));
-    auto* close = addButton(buttons, "closeForms", tr("Close"));
-    layout->addLayout(buttons);
+    openButton_ = addButton(buttons, "openForm", DesktopWorkspace::tr("Save and Open"));
+    saveButton_ = addButton(buttons, "saveForms", DesktopWorkspace::tr("Save"));
+    closeButton_ = addButton(buttons, "closeForms", DesktopWorkspace::tr("Close"));
+    layout_->addLayout(buttons);
+}
 
-    const ParameterUnits units(session_); // The document stays as it is while this window is open.
-    auto forms = document::ReadForms(session_);
-    const auto current = [&]() -> InputForm* {
-        const int row = list->currentRow();
-        return row >= 0 && row < static_cast<int>(forms.size()) ? &forms[static_cast<std::size_t>(row)] : nullptr;
-    };
-    const auto currentItem = [&]() -> FormItem* {
-        auto* form = current();
-        const int row = table->currentRow();
-        return form && row >= 0 && row < static_cast<int>(form->items.size()) ? &form->items[static_cast<std::size_t>(row)] : nullptr;
-    };
-    const auto showItem = [&]() {
-        const auto* item = currentItem();
-        range->setVisible(item && item->kind == Kind::Slider);
-        settings->setVisible(item && item->kind == Kind::Button);
-        if (item) {
-            const QSignalBlocker quietLow(low);
-            const QSignalBlocker quietHigh(high);
-            const QSignalBlocker quietStep(step);
-            const QSignalBlocker quietSettings(settings);
-            const double factor = units.Factor(units.KindOf(item->target));
-            low->setValue(item->low / factor);
-            high->setValue(item->high / factor);
-            step->setValue(item->step / factor);
-            settings->setText(QString::fromStdString(document::SettingsText(units.Shown(item->set))));
-        }
-        for (auto* button : {removeField, up, down}) {
-            button->setEnabled(item != nullptr);
-        }
-    };
-    const auto update = [&]() {
-        const bool any = current() != nullptr;
-        for (QWidget* part : std::initializer_list<QWidget*>{table, addField, opens, remove, open}) {
-            part->setEnabled(any);
-        }
-        save->setEnabled(forms != document::ReadForms(session_));
-    };
-    std::function<void(int)> showForm = [&](int select) {
-        {
-            const QSignalBlocker quiet(table);
-            const QSignalBlocker quietOpens(opens);
-            const auto* form = current();
-            opens->setChecked(form && form->opensWithDocument);
-            table->setRowCount(form ? static_cast<int>(form->items.size()) : 0);
-            for (int row = 0; row < table->rowCount(); ++row) {
-                const auto& item = form->items[static_cast<std::size_t>(row)];
-                const auto feature = item.kind == Kind::Include ? session_.GetFeature(item.target) : std::nullopt;
-                auto* target = new QTableWidgetItem(QString::fromStdString(feature ? feature->name : item.target));
-                target->setFlags(target->flags() & ~Qt::ItemIsEditable);
-                table->setItem(row, kTarget, target);
-                table->setItem(row, kLabel, new QTableWidgetItem(QString::fromStdString(item.label)));
-                table->removeCellWidget(row, kKind);
-                auto* kindItem = new QTableWidgetItem(NameOf(item.kind));
-                kindItem->setFlags(kindItem->flags() & ~Qt::ItemIsEditable);
-                table->setItem(row, kKind, kindItem);
-                if (item.kind == Kind::Value || item.kind == Kind::Slider || item.kind == Kind::Switch) {
-                    auto* kind = new QComboBox(table);
-                    kind->setObjectName(QStringLiteral("kind%1").arg(row));
-                    for (const auto each : {Kind::Value, Kind::Slider, Kind::Switch}) {
-                        kind->addItem(NameOf(each), static_cast<int>(each));
-                    }
-                    kind->setCurrentIndex(kind->findData(static_cast<int>(item.kind)));
-                    table->setCellWidget(row, kKind, kind);
-                    connect(kind, &QComboBox::activated, &dialog, [&, row, kind](int) {
-                        if (auto* changed = current()) {
-                            changed->items[static_cast<std::size_t>(row)].kind = static_cast<Kind>(kind->currentData().toInt());
-                            table->setCurrentCell(row, kTarget);
-                            showItem();
-                            update();
-                        }
-                    });
+InputForm* FormsWindow::Current() {
+    const int row = list_->currentRow();
+    return row >= 0 && row < static_cast<int>(forms_.size()) ? &forms_[static_cast<std::size_t>(row)] : nullptr;
+}
+
+FormItem* FormsWindow::CurrentItem() {
+    auto* form = Current();
+    const int row = table_->currentRow();
+    return form && row >= 0 && row < static_cast<int>(form->items.size()) ? &form->items[static_cast<std::size_t>(row)] : nullptr;
+}
+
+void FormsWindow::ShowItem() {
+    const auto* item = CurrentItem();
+    range_->setVisible(item && item->kind == Kind::Slider);
+    settings_->setVisible(item && item->kind == Kind::Button);
+    if (item) {
+        const QSignalBlocker quietLow(low_);
+        const QSignalBlocker quietHigh(high_);
+        const QSignalBlocker quietStep(step_);
+        const QSignalBlocker quietSettings(settings_);
+        const double factor = units_.Factor(units_.KindOf(item->target));
+        low_->setValue(item->low / factor);
+        high_->setValue(item->high / factor);
+        step_->setValue(item->step / factor);
+        settings_->setText(QString::fromStdString(document::SettingsText(units_.Shown(item->set))));
+    }
+    for (auto* button : {removeField_, up_, down_}) {
+        button->setEnabled(item != nullptr);
+    }
+}
+
+void FormsWindow::UpdateItem() {
+    const bool any = Current() != nullptr;
+    for (QWidget* part : std::initializer_list<QWidget*>{table_, addField_, opens_, removeFormButton_, openButton_}) {
+        part->setEnabled(any);
+    }
+    saveButton_->setEnabled(forms_ != document::ReadForms(workspace_.session_));
+}
+
+void FormsWindow::ShowForm(int select) {
+    {
+        const QSignalBlocker quiet(table_);
+        const QSignalBlocker quietOpens(opens_);
+        const auto* form = Current();
+        opens_->setChecked(form && form->opensWithDocument);
+        table_->setRowCount(form ? static_cast<int>(form->items.size()) : 0);
+        for (int row = 0; row < table_->rowCount(); ++row) {
+            const auto& item = form->items[static_cast<std::size_t>(row)];
+            const auto feature = item.kind == Kind::Include ? workspace_.session_.GetFeature(item.target) : std::nullopt;
+            auto* target = new QTableWidgetItem(QString::fromStdString(feature ? feature->name : item.target));
+            target->setFlags(target->flags() & ~Qt::ItemIsEditable);
+            table_->setItem(row, kTarget, target);
+            table_->setItem(row, kLabel, new QTableWidgetItem(QString::fromStdString(item.label)));
+            table_->removeCellWidget(row, kKind);
+            auto* kindItem = new QTableWidgetItem(NameOf(item.kind));
+            kindItem->setFlags(kindItem->flags() & ~Qt::ItemIsEditable);
+            table_->setItem(row, kKind, kindItem);
+            if (item.kind == Kind::Value || item.kind == Kind::Slider || item.kind == Kind::Switch) {
+                auto* kind = new QComboBox(table_);
+                kind->setObjectName(QStringLiteral("kind%1").arg(row));
+                for (const auto each : {Kind::Value, Kind::Slider, Kind::Switch}) {
+                    kind->addItem(NameOf(each), static_cast<int>(each));
                 }
+                kind->setCurrentIndex(kind->findData(static_cast<int>(item.kind)));
+                table_->setCellWidget(row, kKind, kind);
+                QObject::connect(kind, &QComboBox::activated, &dialog_, [&, row, kind](int) {
+                    if (auto* changed = Current()) {
+                        changed->items[static_cast<std::size_t>(row)].kind = static_cast<Kind>(kind->currentData().toInt());
+                        table_->setCurrentCell(row, kTarget);
+                        ShowItem();
+                        UpdateItem();
+                    }
+                });
             }
-            table->setCurrentCell(std::min(select, table->rowCount() - 1), kTarget);
         }
-        showItem();
-        update();
-    };
-    const auto fill = [&](int select) {
-        {
-            const QSignalBlocker quiet(list);
-            list->clear();
-            for (const auto& form : forms) {
-                auto* item = new QListWidgetItem(QString::fromStdString(form.name), list);
-                item->setFlags(item->flags() | Qt::ItemIsEditable);
-            }
-            list->setCurrentRow(std::min(select, list->count() - 1));
-        }
-        showForm(0);
-    };
-    const auto addItem = [&](FormItem item) {
-        if (auto* form = current()) {
-            const int at = table->currentRow() < 0 ? static_cast<int>(form->items.size()) : table->currentRow() + 1;
-            form->items.insert(form->items.begin() + at, std::move(item));
-            showForm(at);
-        }
-    };
+        table_->setCurrentCell(std::min(select, table_->rowCount() - 1), kTarget);
+    }
+    ShowItem();
+    UpdateItem();
+}
 
-    connect(list, &QListWidget::currentRowChanged, &dialog, [&](int) { showForm(0); });
-    connect(list, &QListWidget::itemChanged, &dialog, [&](QListWidgetItem* item) {
-        forms.at(static_cast<std::size_t>(list->row(item))).name = item->text().trimmed().toStdString();
-        update();
+void FormsWindow::Fill(int select) {
+    {
+        const QSignalBlocker quiet(list_);
+        list_->clear();
+        for (const auto& form : forms_) {
+            auto* item = new QListWidgetItem(QString::fromStdString(form.name), list_);
+            item->setFlags(item->flags() | Qt::ItemIsEditable);
+        }
+        list_->setCurrentRow(std::min(select, list_->count() - 1));
+    }
+    ShowForm(0);
+}
+
+void FormsWindow::AddItem(FormItem item) {
+    if (auto* form = Current()) {
+        const int at = table_->currentRow() < 0 ? static_cast<int>(form->items.size()) : table_->currentRow() + 1;
+        form->items.insert(form->items.begin() + at, std::move(item));
+        ShowForm(at);
+    }
+}
+
+void FormsWindow::ConnectSettings() {
+    QObject::connect(list_, &QListWidget::currentRowChanged, &dialog_, [&](int) { ShowForm(0); });
+    QObject::connect(list_, &QListWidget::itemChanged, &dialog_, [&](QListWidgetItem* item) {
+        forms_.at(static_cast<std::size_t>(list_->row(item))).name = item->text().trimmed().toStdString();
+        UpdateItem();
     });
-    connect(table, &QTableWidget::currentCellChanged, &dialog, [&](int, int, int, int) { showItem(); });
-    connect(table, &QTableWidget::itemChanged, &dialog, [&](QTableWidgetItem* item) {
-        if (auto* form = current(); form && item->column() == kLabel) {
+    QObject::connect(table_, &QTableWidget::currentCellChanged, &dialog_, [&](int, int, int, int) { ShowItem(); });
+    QObject::connect(table_, &QTableWidget::itemChanged, &dialog_, [&](QTableWidgetItem* item) {
+        if (auto* form = Current(); form && item->column() == kLabel) {
             form->items.at(static_cast<std::size_t>(item->row())).label = item->text().trimmed().toStdString();
-            update();
+            UpdateItem();
         }
     });
-    for (auto [box, value] : {std::pair(low, &FormItem::low), std::pair(high, &FormItem::high), std::pair(step, &FormItem::step)}) {
-        connect(box, &QDoubleSpinBox::valueChanged, &dialog, [&, member = value](double typed) {
-            if (auto* item = currentItem()) {
-                item->*member = typed * units.Factor(units.KindOf(item->target));
-                update();
+    for (auto [box, value] : {std::pair(low_, &FormItem::low), std::pair(high_, &FormItem::high), std::pair(step_, &FormItem::step)}) {
+        QObject::connect(box, &QDoubleSpinBox::valueChanged, &dialog_, [&, member = value](double typed) {
+            if (auto* item = CurrentItem()) {
+                item->*member = typed * units_.Factor(units_.KindOf(item->target));
+                UpdateItem();
             }
         });
     }
-    connect(settings, &QLineEdit::textChanged, &dialog, [&](const QString& typed) {
-        auto* item = currentItem();
+    QObject::connect(settings_, &QLineEdit::textChanged, &dialog_, [&](const QString& typed) {
+        auto* item = CurrentItem();
         const auto read = document::ParseSettings(typed.toStdString());
-        message->setText(read ? QString() : tr("Write what the button sets as name = value, with a semicolon between them."));
+        message_->setText(read ? QString() : DesktopWorkspace::tr("Write what the button sets as name = value, with a semicolon between them."));
         if (item && read) {
-            item->set = units.FormulasFor(*read, item->set);
-            update();
+            item->set = units_.FormulasFor(*read, item->set);
+            UpdateItem();
         }
     });
-    connect(opens, &QCheckBox::toggled, &dialog, [&](bool on) {
-        if (auto* form = current()) {
+    QObject::connect(opens_, &QCheckBox::toggled, &dialog_, [&](bool on) {
+        if (auto* form = Current()) {
             form->opensWithDocument = on;
-            update();
+            UpdateItem();
         }
     });
-    connect(fieldMenu, &QMenu::aboutToShow, &dialog, [&]() {
-        fieldMenu->clear();
-        auto* parameters = fieldMenu->addMenu(tr("Parameter"));
-        for (const auto& p : session_.ListGlobalParameters()) {
-            parameters->addAction(QString::fromStdString(p.name), &dialog, [&, name = p.name]() {
-                FormItem item;
-                item.kind = Kind::Value;
-                item.target = name;
-                addItem(std::move(item));
-            });
-        }
-        parameters->setEnabled(!parameters->isEmpty());
-        auto* properties = fieldMenu->addMenu(tr("Property"));
-        const auto addProperty = [&](const std::string& name) {
-            properties->addAction(QString::fromStdString(name), &dialog, [&, name]() {
-                FormItem item;
-                item.kind = Kind::Property;
-                item.target = name;
-                addItem(std::move(item));
-            });
-        };
-        for (const auto& field : document::kPropertyFields) {
-            addProperty(field.name);
-        }
-        for (const auto& own : document::ParseProjectProperties(session_.Record(document::kProjectRecord)).own) {
-            addProperty(own.name);
-        }
-        auto* features = fieldMenu->addMenu(tr("Switch a Feature"));
-        for (const auto& f : session_.ListFeatures()) {
-            features->addAction(QString::fromStdString(f.name.empty() ? f.id : f.name), &dialog, [&, id = f.id]() {
-                FormItem item;
-                item.kind = Kind::Include;
-                item.target = id;
-                addItem(std::move(item));
-            });
-        }
-        features->setEnabled(!features->isEmpty());
-        fieldMenu->addSeparator();
-        fieldMenu->addAction(tr("Text"), &dialog, [&]() {
+}
+
+void FormsWindow::FillFieldMenu() {
+    fieldMenu_->clear();
+    auto* parameters = fieldMenu_->addMenu(DesktopWorkspace::tr("Parameter"));
+    for (const auto& p : workspace_.session_.ListGlobalParameters()) {
+        parameters->addAction(QString::fromStdString(p.name), &dialog_, [&, name = p.name]() {
             FormItem item;
-            item.label = tr("Text").toStdString();
-            addItem(std::move(item));
+            item.kind = Kind::Value;
+            item.target = name;
+            AddItem(std::move(item));
         });
-        fieldMenu->addAction(tr("Button"), &dialog, [&]() {
+    }
+    parameters->setEnabled(!parameters->isEmpty());
+    auto* properties = fieldMenu_->addMenu(DesktopWorkspace::tr("Property"));
+    const auto addProperty = [&](const std::string& name) {
+        properties->addAction(QString::fromStdString(name), &dialog_, [&, name]() {
             FormItem item;
-            item.kind = Kind::Button;
-            item.label = tr("Button").toStdString();
-            addItem(std::move(item));
+            item.kind = Kind::Property;
+            item.target = name;
+            AddItem(std::move(item));
         });
+    };
+    for (const auto& field : document::kPropertyFields) {
+        addProperty(field.name);
+    }
+    for (const auto& own : document::ParseProjectProperties(workspace_.session_.Record(document::kProjectRecord)).own) {
+        addProperty(own.name);
+    }
+    auto* features = fieldMenu_->addMenu(DesktopWorkspace::tr("Switch a Feature"));
+    for (const auto& f : workspace_.session_.ListFeatures()) {
+        features->addAction(QString::fromStdString(f.name.empty() ? f.id : f.name), &dialog_, [&, id = f.id]() {
+            FormItem item;
+            item.kind = Kind::Include;
+            item.target = id;
+            AddItem(std::move(item));
+        });
+    }
+    features->setEnabled(!features->isEmpty());
+    fieldMenu_->addSeparator();
+    fieldMenu_->addAction(DesktopWorkspace::tr("Text"), &dialog_, [&]() {
+        FormItem item;
+        item.label = DesktopWorkspace::tr("Text").toStdString();
+        AddItem(std::move(item));
     });
-    connect(removeField, &QPushButton::clicked, &dialog, [&]() {
-        if (const int row = table->currentRow(); currentItem()) {
-            auto& items = current()->items;
+    fieldMenu_->addAction(DesktopWorkspace::tr("Button"), &dialog_, [&]() {
+        FormItem item;
+        item.kind = Kind::Button;
+        item.label = DesktopWorkspace::tr("Button").toStdString();
+        AddItem(std::move(item));
+    });
+}
+
+void FormsWindow::ConnectOrder() {
+    QObject::connect(removeField_, &QPushButton::clicked, &dialog_, [&]() {
+        if (const int row = table_->currentRow(); CurrentItem()) {
+            auto& items = Current()->items;
             items.erase(items.begin() + row);
-            showForm(std::max(0, row - 1));
+            ShowForm(std::max(0, row - 1));
         }
     });
     const auto move = [&](int by) {
-        const int row = table->currentRow();
-        if (auto* form = current(); currentItem() && row + by >= 0 && row + by < static_cast<int>(form->items.size())) {
+        const int row = table_->currentRow();
+        if (auto* form = Current(); CurrentItem() && row + by >= 0 && row + by < static_cast<int>(form->items.size())) {
             std::swap(form->items[static_cast<std::size_t>(row)], form->items[static_cast<std::size_t>(row + by)]);
-            showForm(row + by);
+            ShowForm(row + by);
         }
     };
-    connect(up, &QPushButton::clicked, &dialog, [&]() { move(-1); });
-    connect(down, &QPushButton::clicked, &dialog, [&]() { move(1); });
-    connect(add, &QPushButton::clicked, &dialog, [&]() {
-        std::string name;
-        for (int number = 1; name.empty(); ++number) {
-            const std::string candidate = tr("Form%1").arg(number).toStdString();
-            if (std::none_of(forms.begin(), forms.end(), [&](const auto& form) { return form.name == candidate; })) {
-                name = candidate;
-            }
-        }
-        // It starts with the parameters that matter.
-        InputForm form{name, {}, false};
-        for (const auto& [parameter, note] : document::ReadParameterNotes(session_)) {
-            if (note.isKey) {
-                FormItem item;
-                item.kind = Kind::Value;
-                item.target = parameter;
-                form.items.push_back(std::move(item));
-            }
-        }
-        forms.push_back(std::move(form));
-        fill(static_cast<int>(forms.size()) - 1);
-    });
-    connect(remove, &QPushButton::clicked, &dialog, [&]() {
-        if (const int row = list->currentRow(); current()) {
-            forms.erase(forms.begin() + row);
-            fill(std::max(0, row - 1));
-        }
-    });
-    const auto store = [&]() {
-        if (forms != document::ReadForms(session_)) {
-            const auto result = document::StoreForms(session_, forms);
-            message->setText(QString::fromStdString(result.error));
-            if (!result.ok) {
-                return false;
-            }
-            emit DocumentMutated();
-        }
-        update();
-        return true;
-    };
-    connect(save, &QPushButton::clicked, &dialog, store);
-    std::string toOpen;
-    connect(open, &QPushButton::clicked, &dialog, [&]() {
-        if (const auto* form = current(); form && store()) {
-            toOpen = form->name;
-            dialog.accept();
-        }
-    });
-    connect(close, &QPushButton::clicked, &dialog, &QDialog::reject);
-    fill(0);
-    for (;;) {
-        dialog.exec();
-        if (forms == document::ReadForms(session_)) {
-            break;
-        }
-        const auto answer = QMessageBox::question(this, tr("Forms"), tr("Save the changed forms?"),
-                                                  QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
-        if (answer == QMessageBox::Discard || (answer == QMessageBox::Save && store())) {
-            break;
+    QObject::connect(up_, &QPushButton::clicked, &dialog_, [&]() { move(-1); });
+    QObject::connect(down_, &QPushButton::clicked, &dialog_, [&]() { move(1); });
+}
+
+void FormsWindow::OnAdd() {
+    std::string name;
+    for (int number = 1; name.empty(); ++number) {
+        const std::string candidate = DesktopWorkspace::tr("Form%1").arg(number).toStdString();
+        if (std::none_of(forms_.begin(), forms_.end(), [&](const auto& form) { return form.name == candidate; })) {
+            name = candidate;
         }
     }
-    if (!toOpen.empty()) {
-        OpenForm(toOpen);
+    // It starts with the parameters that matter.
+    InputForm form{name, {}, false};
+    for (const auto& [parameter, note] : document::ReadParameterNotes(workspace_.session_)) {
+        if (note.isKey) {
+            FormItem item;
+            item.kind = Kind::Value;
+            item.target = parameter;
+            form.items.push_back(std::move(item));
+        }
     }
+    forms_.push_back(std::move(form));
+    Fill(static_cast<int>(forms_.size()) - 1);
+}
+
+bool FormsWindow::Store() {
+    if (forms_ != document::ReadForms(workspace_.session_)) {
+        const auto result = document::StoreForms(workspace_.session_, forms_);
+        message_->setText(QString::fromStdString(result.error));
+        if (!result.ok) {
+            return false;
+        }
+        emit workspace_.DocumentMutated();
+    }
+    UpdateItem();
+    return true;
+}
+
+// The forms are edited in the window, and go into the document together when the user saves them.
+void DesktopWorkspace::OnShowForms() {
+    FormsWindow(*this).Run();
 }
 
 } // namespace spark3d::ui::desktop
