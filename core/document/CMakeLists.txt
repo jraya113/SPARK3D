@@ -55,6 +55,13 @@ add_library(spark3d_document STATIC
     src/custom_parts.cpp
     src/document_changes.cpp
     src/document_file.cpp
+    src/feature_json.cpp
+    src/feature_json.hpp
+    src/json_names.hpp
+    src/shape_json.cpp
+    src/shape_json.hpp
+    src/sketch_json.cpp
+    src/sketch_json.hpp
     src/document_text.cpp
     src/document_text.hpp
     src/linked_copies.cpp
