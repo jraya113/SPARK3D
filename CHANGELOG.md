@@ -334,6 +334,9 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Clicks right after a panel opens**: New Study, Interference and other panels take bodies that you click as soon as they are open, also when nothing was selected before.
+- **Names on the Simulate tab**: After a study with a weld, all names of the panels can be read. The button for the strength of welds is now called Welds.
+
 - **Shell on more bodies**: Shell also works where an open face has an inside corner, runs smoothly into the next one or ends in a point, and checks that the walls are as thick as you asked. Otherwise it says why it can't: the wall is too thick, the walls would fall into loose pieces, or it takes too long.
 - **Fillets and chamfers that are too large**: Some of them damaged the body without a message, for example by filling a hole. They are refused now. Edges that are divided into pieces can be rounded.
 - **Windows above the keyboard on Android**: While you type, a high window such as Edit Properties in Spark Vault becomes lower, so that its buttons stay above the keyboard. When the keyboard closes, the window goes back to its place and its height. The gray hint in a field with several lines no longer shows through a word that the keyboard underlines.
