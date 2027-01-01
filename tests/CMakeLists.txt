@@ -387,6 +387,7 @@ if(TARGET spark3d::electronics)
         circuit_tests.cpp
         electronics_tests.cpp
         esp32_firmware_tests.cpp
+        kicad_library_tests.cpp
         kicad_program_tests.cpp
         plc_tests.cpp
         raspberry_pi_tests.cpp
@@ -1247,6 +1248,9 @@ if(Python3_Interpreter_FOUND)
     )
     add_test(NAME CalculixPackageTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/calculix_package_tests.py"
+    )
+    add_test(NAME KicadLibrariesSetupTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/kicad_libraries_setup_tests.py"
     )
     add_test(NAME PersonalInfoCheckTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/personal_info_tests.py"

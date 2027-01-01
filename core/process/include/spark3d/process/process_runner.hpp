@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace spark3d::process {
@@ -29,6 +30,8 @@ inline constexpr int kTimedOut = -2;
 struct RunOptions {
     std::chrono::milliseconds timeLimit{0}; ///< The program is stopped after this long. 0 means no limit.
     std::filesystem::path workingDirectory; ///< Empty keeps the current folder.
+    /// Names and values in UTF-8 that the program gets on top of the variables of this one.
+    std::vector<std::pair<std::string, std::string>> variables{};
 };
 
 /// Runs a program without a shell and waits for it. Arguments are UTF-8; argv[0] is the

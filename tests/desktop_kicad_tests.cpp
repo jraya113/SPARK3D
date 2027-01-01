@@ -1,10 +1,15 @@
 #include "desktop_test_fixture.hpp"
 
 #include "../ui/desktop/src/kicad_controller.hpp"
+#include "../ui/desktop/src/parameter_dialog.hpp"
+
+#include "spark3d/electronics/kicad_libraries.hpp"
 
 #include <QDir>
 #include <QFile>
 #include <QLabel>
+#include <QLineEdit>
+#include <QSettings>
 #include <QStringList>
 #include <QTest>
 
@@ -15,6 +20,7 @@
 namespace {
 
 using spark3d::ui::desktop::KicadController;
+using spark3d::ui::desktop::ParameterDialog;
 
 /// Clicks the KiCad commands. Nothing starts, the test keeps what would.
 class DesktopKicadTest : public DesktopWorkspaceTest {
@@ -22,13 +28,45 @@ protected:
     DesktopKicadTest() {
         Write(folder.filePath(QStringLiteral("kicad/bin/") + kCli));
         qputenv("SPARK3D_TOOLCHAINS_DIR", QFile::encodeName(folder.path()));
+        qputenv("KICAD_CONFIG_HOME", QFile::encodeName(folder.filePath(QStringLiteral("settings"))));
+        Forget();
         Kicad().SetStarter([this](const QStringList& command, const QString& place) {
             started << command;
             startedIn = place;
             return canStart;
         });
     }
-    ~DesktopKicadTest() override { before_.isNull() ? qunsetenv("SPARK3D_TOOLCHAINS_DIR") : qputenv("SPARK3D_TOOLCHAINS_DIR", before_); }
+    ~DesktopKicadTest() override {
+        before_.isNull() ? qunsetenv("SPARK3D_TOOLCHAINS_DIR") : qputenv("SPARK3D_TOOLCHAINS_DIR", before_);
+        qunsetenv("KICAD_CONFIG_HOME");
+        Forget();
+    }
+
+    /// What the last test chose
+    static void Forget() {
+        QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Desktop")).remove(QStringLiteral("kicad"));
+        spark3d::electronics::SetKicadLibraryFolder({});
+    }
+
+    /// Enters a folder in the panel of KiCad Libraries and returns what the panel says, or nothing when it has closed.
+    QString ChooseLibraries(const QString& place) {
+        QString message;
+        ClickAndUse(QStringLiteral("kicadLibrariesButton"), [&](QDialog& panel) {
+            panel.findChild<QLineEdit*>(QStringLiteral("libraryFolder"))->setText(place);
+            panel.accept();
+            message = dynamic_cast<ParameterDialog&>(panel).Message();
+            if (!message.isEmpty()) {
+                panel.reject();
+            }
+        });
+        return message;
+    }
+
+    /// KiCad's list of symbols
+    [[nodiscard]] QByteArray Symbols() const {
+        QFile file(folder.filePath(QStringLiteral("settings/10.0/sym-lib-table")));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
 
     [[nodiscard]] KicadController& Kicad() const { return *KicadController::Of(workspace); }
 
@@ -103,8 +141,8 @@ TEST_F(DesktopKicadTest, EditCircuitOpensTheProjectOfABoard) {
     Write(board);
     PickFile(board);
     Click(QStringLiteral("editCircuitButton"));
-    ASSERT_EQ(started.size(), 3) << Error();
-    EXPECT_EQ(started[1], QStringLiteral("--frame=pcb")); // It has no project.
+    ASSERT_EQ(started.size(), 2) << Error();
+    EXPECT_EQ(QFileInfo(started[0]).completeBaseName().toStdString(), "pcbnew"); // It has no project.
     EXPECT_EQ(Last(started), board.toStdString());
 
     const QString project = folder.filePath(QStringLiteral("fan.kicad_pro"));
@@ -118,7 +156,6 @@ TEST_F(DesktopKicadTest, EditCircuitOpensTheProjectOfABoard) {
 
 TEST_F(DesktopKicadTest, ToolsOpenTheirOwnWindows) {
     const std::vector<std::pair<const char*, const char*>> tools{
-        {"footprintEditorButton", "--frame=fpedit"},
         {"gerberViewerButton", "--frame=gerb"},
         {"circuitCalculatorButton", "--frame=calc"},
         {"circuitSheetButton", "--frame=ds"},
@@ -128,8 +165,46 @@ TEST_F(DesktopKicadTest, ToolsOpenTheirOwnWindows) {
         Click(QString::fromLatin1(button));
         EXPECT_EQ(Last(started), frame) << button;
     }
+    Click(QStringLiteral("footprintEditorButton"));
+    EXPECT_EQ(QFileInfo(started.back()).completeBaseName().toStdString(), "kicad"); // Alone, it would have no libraries.
+    EXPECT_NE(status.find("Click Footprint Editor"), std::string::npos) << status;
     Click(QStringLiteral("imageConverterButton"));
     EXPECT_EQ(QFileInfo(started.back()).completeBaseName().toStdString(), "bitmap2component"); // A program of its own
+}
+
+TEST_F(DesktopKicadTest, AFolderWithLibrariesIsListedForKicad) {
+    const QString parts = folder.filePath(QStringLiteral("My parts"));
+    Write(parts + QStringLiteral("/Motors.kicad_sym"));
+    EXPECT_EQ(ChooseLibraries(parts), QString());
+    EXPECT_NE(status.find("1 with symbols, 0 with footprints"), std::string::npos) << status;
+    EXPECT_TRUE(Symbols().contains("SPARK3D")) << Symbols().toStdString();
+
+    // KiCad's own start, or an import of older settings, can replace the list. The next start from here corrects it.
+    ASSERT_TRUE(QFile::remove(folder.filePath(QStringLiteral("settings/10.0/sym-lib-table"))));
+    Click(QStringLiteral("kicadButton"));
+    EXPECT_TRUE(Symbols().contains("SPARK3D"));
+    EXPECT_FALSE(started.isEmpty());
+
+    // A drive can be away for a while. KiCad starts without it, and the choice stays.
+    ASSERT_TRUE(QDir().rename(parts, parts + QStringLiteral("2")));
+    started.clear();
+    Click(QStringLiteral("kicadButton"));
+    EXPECT_FALSE(started.isEmpty());
+    EXPECT_FALSE(Symbols().contains("SPARK3D"));
+    EXPECT_NE(status.find("is not there now"), std::string::npos) << status;
+    ASSERT_TRUE(QDir().rename(parts + QStringLiteral("2"), parts));
+    Click(QStringLiteral("kicadButton"));
+    EXPECT_TRUE(Symbols().contains("SPARK3D"));
+
+    EXPECT_EQ(ChooseLibraries({}), QString());
+    EXPECT_FALSE(Symbols().contains("SPARK3D")) << "without a folder, the line goes away";
+}
+
+TEST_F(DesktopKicadTest, AFolderWithoutLibrariesIsRefused) {
+    EXPECT_TRUE(ChooseLibraries(folder.filePath(QStringLiteral("missing"))).contains(QStringLiteral("does not exist")));
+    ASSERT_TRUE(QDir(folder.path()).mkdir(QStringLiteral("empty")));
+    EXPECT_TRUE(ChooseLibraries(folder.filePath(QStringLiteral("empty"))).contains(QStringLiteral("no libraries")));
+    EXPECT_FALSE(Symbols().contains("SPARK3D"));
 }
 
 TEST_F(DesktopKicadTest, AFailureIsReported) {

@@ -36,6 +36,8 @@ public:
     /// Opens the project of the board on show. Without one, it asks for a file.
     void EditCircuit();
     void Open(electronics::KicadWindow window, const QString& file = {});
+    /// Asks for the folder with the user's own symbols and footprints.
+    void ChooseLibraries();
 
     /// The board that was opened in KiCad last, as the first choice of Open Board. Can be empty or not there yet.
     [[nodiscard]] QString Board() const { return board_; }
@@ -49,6 +51,8 @@ private:
     /// The file of the board on show, or nothing
     [[nodiscard]] QString BoardOnShow() const;
     void OpenFile(const QString& file);
+    /// The program of KiCad. Without one, it is empty and the user is told.
+    [[nodiscard]] std::filesystem::path Program();
     void Start(const QStringList& command, const QString& folder);
     void Follow(const QString& board);
     void LookAtBoard();

@@ -5367,11 +5367,29 @@ What did not change on the board stays where it is, with everything that you add
 
 Opens KiCad's own start window, with all of its tools.
 
-The editor for symbols, KiCad's add-ons and the projects that you opened last are only there. It is under **KiCad Tools**, like the next five commands.
+The editor for symbols, KiCad's add-ons and the projects that you opened last are only there. It is under **KiCad Tools**, like the next six commands.
 
 #### Footprint Editor {#footprintEditorButton icon=kicad-footprint}
 
 Draws footprints, the pads on a board that a component is soldered to. Use it for a component that the libraries don't have.
+
+KiCad's start window opens: click **Footprint Editor** there. KiCad loads the libraries only this way.
+
+#### KiCad Libraries {#kicadLibrariesButton icon=kicad-libraries}
+
+Brings more symbols and footprints into KiCad than it has itself: the libraries of SparkFun and Espressif, which come with SPARK3D, and your own from a folder.
+
+1. Choose the folder with your libraries. SPARK3D finds the symbols (`.kicad_sym`) and footprints (`.pretty`) in it and in the folders below it.
+2. Click **OK**. KiCad shows the libraries at its next start.
+
+SPARK3D looks through the folder again each time it starts KiCad, so new libraries appear by themselves. It adds one line with the name SPARK3D to KiCad's list of libraries and leaves the others as they are. This needs KiCad 10, which comes with SPARK3D.
+
+- **On several computers**, keep the folder in [Spark Vault](#pdm) or on a shared drive, and choose it once on each computer. With Spark Vault, choose the folder in your copies. Use **Get Latest** to get what others have changed, and **Check Out** before you change a library.
+- **A library with the name of another one** is left out, because KiCad tells them apart by their names. A message lists it. Give the file or folder another name.
+- **3D models** of your own footprints are found on every computer if their path in the footprint starts with `${SPARK3D_LIBRARY_FOLDER}`, which is the folder that you chose. KiCad has to be started from SPARK3D for that, and for the 3D models of SparkFun and Espressif.
+- **Before you remove SPARK3D** and keep a KiCad 10 of your own, clear the folder and the check mark here. Otherwise KiCad reports that the list is missing.
+
+Libraries that you download elsewhere, such as from the maker of a part, work too: save them in your folder.
 
 #### Gerber Viewer {#gerberViewerButton icon=kicad-gerber}
 

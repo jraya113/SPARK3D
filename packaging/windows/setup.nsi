@@ -5,7 +5,7 @@
 !define ABOUT "SPARK3D is a program for 3D design, simulation and drawings."
 !ifdef WITH_KICAD
     !define PACKED_ONE_BY_ONE
-    !define APART '/x "kicad"' ; toolchains\kicad and licenses\kicad
+    !define APART '/x "kicad" /x "kicad-libraries"' ; toolchains\kicad, licenses\kicad, toolchains\kicad-libraries
 !endif
 !include "common.nsh"
 
@@ -19,6 +19,10 @@
     !insertmacro WaitForProgram "${FOLDER}" "spark3d-dwg.exe" MB_RETRYCANCEL "${HELPER_TEXT}" IDCANCEL IDRETRY
     !insertmacro WaitForProgram "${FOLDER}" "spark3d-bim.exe" MB_RETRYCANCEL "${HELPER_TEXT}" IDCANCEL IDRETRY
     !insertmacro WaitForProgram "${FOLDER}\toolchains\kicad\bin" "kicad.exe" MB_RETRYCANCEL \
+        "KiCad is open. Save your work, close it, and choose Retry." IDCANCEL IDRETRY
+    !insertmacro WaitForProgram "${FOLDER}\toolchains\kicad\bin" "eeschema.exe" MB_RETRYCANCEL \
+        "KiCad is open. Save your work, close it, and choose Retry." IDCANCEL IDRETRY
+    !insertmacro WaitForProgram "${FOLDER}\toolchains\kicad\bin" "pcbnew.exe" MB_RETRYCANCEL \
         "KiCad is open. Save your work, close it, and choose Retry." IDCANCEL IDRETRY
     ; It goes on for a while after SPARK3D is closed, or all the time when other computers use it.
     !insertmacro WaitForProgram "${FOLDER}" "spark3d-pdm-server.exe" MB_YESNO \
@@ -85,6 +89,10 @@ SectionEnd
 Section "KiCad, for circuits and boards" SectionKicad
     SetOutPath "$INSTDIR\toolchains\kicad"
     File /r "${SOURCE}\toolchains\kicad\*"
+    !ifdef WITH_KICAD_LIBRARIES
+        SetOutPath "$INSTDIR\toolchains\kicad-libraries"
+        File /r "${SOURCE}\toolchains\kicad-libraries\*"
+    !endif
     SetOutPath "$INSTDIR\licenses\kicad"
     File /r "${SOURCE}\licenses\kicad\*"
     SetOutPath "$INSTDIR"
