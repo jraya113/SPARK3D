@@ -120,6 +120,124 @@ bool PdmPage::Can(PdmCommand command) const {
     return false;
 }
 
+void PdmPage::ShowUsers() {
+    PdmUsersDialog dialog(session_, this);
+    dialog.exec();
+    Reload();
+}
+
+void PdmPage::AskForFiles() {
+    std::vector<std::filesystem::path> files;
+    for (const auto& file : files::OpenFileNames(this, tr("Add Files to the Vault"))) {
+        files.push_back(ToPath(file));
+    }
+    if (!files.empty()) {
+        AddFiles(files, {});
+    }
+}
+
+void PdmPage::AddOpenDocument() {
+    if (host_.documentFile().isEmpty() && PlaceForNew() == NewFile::Ready) {
+        SaveNew(this);
+        return;
+    }
+    if ((host_.documentFile().isEmpty() || host_.isModified()) && !host_.save()) {
+        return;
+    }
+    const QString file = host_.documentFile();
+    if (!file.isEmpty()) {
+        AddFiles({ToPath(file)}, file);
+    }
+}
+
+void PdmPage::AddNewFolder() {
+    const QString name = QInputDialog::getText(this, tr("New Folder"), tr("Name of the folder")).trimmed();
+    if (!name.isEmpty()) {
+        Send(
+            tr("Making the folder"),
+            [parent = folder_, text = name.toStdString()](PdmSession::Access& access) { access.client->AddFolder(parent, text); },
+            tr("Made the folder %1.").arg(name));
+    }
+}
+
+void PdmPage::GiveBack(int count, const std::vector<Id>& ids) {
+    if (QMessageBox::question(this, tr("Undo Check-Out"),
+                              tr("Give back %1? Changes since the check-out are lost.").arg(CountText(count))) == QMessageBox::Yes) {
+        Fetch(
+            tr("Undoing the check-out"), [ids](Workspace& files) { return files.UndoCheckOut(ids); },
+            tr("Gave back %1.").arg(CountText(count)), {}, true);
+    }
+}
+
+void PdmPage::StartRevision(const std::vector<Id>& ids, int count) {
+    if (const auto comment = AskComment(tr("New Revision"), tr("What is the new revision for?"))) {
+        Send(
+            tr("Starting the revision"),
+            [ids, text = comment->toStdString()](PdmSession::Access& access) { access.client->Revise(ids, text); },
+            tr("Started a new revision of %1. Check out what you want to change.").arg(CountText(count)));
+    }
+}
+
+void PdmPage::FindFiles() {
+    if (finder_->Ask(this)) {
+        ShowFound();
+    } else {
+        Reload(); // The saved searches can be others now.
+    }
+}
+
+void PdmPage::FindSameShape(int count) {
+    if (finder_->AskSameShape(count == 0 ? std::nullopt : std::optional(Selected().front()->file), this)) {
+        ShowFound();
+    }
+}
+
+void PdmPage::RestoreFile(const std::vector<Id>& ids) {
+    Send(
+        tr("Restoring"), [id = ids.front()](PdmSession::Access& access) { access.client->RestoreFile(id); },
+        tr("Restored %1.").arg(Q(Selected().front()->file.path)));
+}
+
+void PdmPage::ShowStructure(PdmCommand command) {
+    using Kind = PdmStructureDialog::Kind;
+    PdmStructureDialog dialog(session_, Selected().front()->file, command == PdmCommand::PartsList ? Kind::Parts : Kind::WhereUsed, MayEdit(), this);
+    dialog.exec();
+}
+
+void PdmPage::ShowBranchesOrOrders(PdmCommand command) {
+    std::vector<FileInfo> files;
+    if (view_ != View::Deleted) {
+        for (const Row* row : Selected()) {
+            files.push_back(row->file);
+        }
+    }
+    if (command == PdmCommand::Branches) {
+        PdmBranchesDialog dialog(session_, MayEditSome(), std::move(files), this);
+        dialog.exec();
+        if (dialog.FolderToShow() != 0) {
+            GoTo(dialog.FolderToShow());
+        } else {
+            Reload();
+        }
+        return;
+    }
+    PdmOrdersDialog dialog(session_, folders_.HighestRole(), std::move(files), this);
+    dialog.exec();
+    Reload();
+    releases_->Look(vault_.id);
+}
+
+void PdmPage::ShowProductionFiles() {
+    PdmProductionDialog dialog(session_, *releases_, Selected().front()->file, RoleHere() >= Role::Approver, this);
+    dialog.exec();
+}
+
+void PdmPage::ShowStorage() {
+    PdmStorageDialog dialog(session_, vault_.isCloud, this);
+    dialog.exec();
+    Reload();
+}
+
 void PdmPage::Do(PdmCommand command) {
     if (!Can(command)) {
         return;
@@ -131,45 +249,11 @@ void PdmPage::Do(PdmCommand command) {
         whenConnected_ = nullptr;
         Connect();
         break;
-    case PdmCommand::Users: {
-        PdmUsersDialog dialog(session_, this);
-        dialog.exec();
-        Reload();
-        break;
-    }
+    case PdmCommand::Users: ShowUsers(); break;
     case PdmCommand::ServerInfo: ShowServerInfo(); break;
-    case PdmCommand::AddFiles: {
-        std::vector<std::filesystem::path> files;
-        for (const auto& file : files::OpenFileNames(this, tr("Add Files to the Vault"))) {
-            files.push_back(ToPath(file));
-        }
-        if (!files.empty()) {
-            AddFiles(files, {});
-        }
-        break;
-    }
-    case PdmCommand::AddDocument: {
-        if (host_.documentFile().isEmpty() && PlaceForNew() == NewFile::Ready) {
-            SaveNew(this);
-            break;
-        }
-        if ((host_.documentFile().isEmpty() || host_.isModified()) && !host_.save()) {
-            return;
-        }
-        const QString file = host_.documentFile();
-        if (!file.isEmpty()) {
-            AddFiles({ToPath(file)}, file);
-        }
-        break;
-    }
-    case PdmCommand::NewFolder: {
-        const QString name = QInputDialog::getText(this, tr("New Folder"), tr("Name of the folder")).trimmed();
-        if (!name.isEmpty()) {
-            Send(tr("Making the folder"), [parent = folder_, text = name.toStdString()](PdmSession::Access& access) { access.client->AddFolder(parent, text); },
-                 tr("Made the folder %1.").arg(name));
-        }
-        break;
-    }
+    case PdmCommand::AddFiles: AskForFiles(); break;
+    case PdmCommand::AddDocument: AddOpenDocument(); break;
+    case PdmCommand::NewFolder: AddNewFolder(); break;
     case PdmCommand::GetLatest:
         Fetch(tr("Getting files"), [ids](Workspace& files) { return files.Get(ids); }, tr("Got %1, with all parts.").arg(CountText(count)));
         break;
@@ -178,26 +262,14 @@ void PdmPage::Do(PdmCommand command) {
         Fetch(tr("Checking out"), [ids](Workspace& files) { return files.CheckOut(ids); }, tr("Checked out %1.").arg(CountText(count)));
         break;
     case PdmCommand::CheckIn: CheckIn(); break;
-    case PdmCommand::UndoCheckOut:
-        if (QMessageBox::question(this, tr("Undo Check-Out"),
-                                  tr("Give back %1? Changes since the check-out are lost.").arg(CountText(count))) == QMessageBox::Yes) {
-            Fetch(tr("Undoing the check-out"), [ids](Workspace& files) { return files.UndoCheckOut(ids); }, tr("Gave back %1.").arg(CountText(count)), {},
-                  true);
-        }
-        break;
+    case PdmCommand::UndoCheckOut: GiveBack(count, ids); break;
     case PdmCommand::Open: UseSelected(host_.open); break;
     case PdmCommand::Place: UseSelected(host_.place); break;
     case PdmCommand::ToInWork: ChangeState(State::InWork); break;
     case PdmCommand::ToReview: ChangeState(State::InReview); break;
     case PdmCommand::Release: ChangeState(State::Released); break;
     case PdmCommand::Obsolete: ChangeState(State::Obsolete); break;
-    case PdmCommand::NewRevision:
-        if (const auto comment = AskComment(tr("New Revision"), tr("What is the new revision for?"))) {
-            Send(tr("Starting the revision"),
-                 [ids, text = comment->toStdString()](PdmSession::Access& access) { access.client->Revise(ids, text); },
-                 tr("Started a new revision of %1. Check out what you want to change.").arg(CountText(count)));
-        }
-        break;
+    case PdmCommand::NewRevision: StartRevision(ids, count); break;
     case PdmCommand::Refresh:
         Reload();
         releases_->Look(vault_.id);
@@ -211,63 +283,19 @@ void PdmPage::Do(PdmCommand command) {
     case PdmCommand::WhatChanged: PdmModelCompareDialog(session_, Selected().front()->file, this).exec(); break;
     case PdmCommand::Items: PdmItemsDialog(session_, MayEditSome(), this).exec(); break;
     case PdmCommand::ManufacturingList: PdmManufacturingDialog(session_, Selected().front()->file, MayEditSome(), this).exec(); break;
-    case PdmCommand::Find:
-        if (finder_->Ask(this)) {
-            ShowFound();
-        } else {
-            Reload(); // The saved searches can be others now.
-        }
-        break;
-    case PdmCommand::SameShape:
-        if (finder_->AskSameShape(count == 0 ? std::nullopt : std::optional(Selected().front()->file), this)) {
-            ShowFound();
-        }
-        break;
+    case PdmCommand::Find: FindFiles(); break;
+    case PdmCommand::SameShape: FindSameShape(count); break;
     case PdmCommand::Delete: Delete(); break;
-    case PdmCommand::Restore:
-        Send(tr("Restoring"), [id = ids.front()](PdmSession::Access& access) { access.client->RestoreFile(id); },
-             tr("Restored %1.").arg(Q(Selected().front()->file.path)));
-        break;
+    case PdmCommand::Restore: RestoreFile(ids); break;
     case PdmCommand::RollBack: PickVersion(true); break;
     case PdmCommand::ShareView: ShareView(); break;
     case PdmCommand::SharedViews: ShowViews(0); break;
     case PdmCommand::PartsList:
-    case PdmCommand::WhereUsed: {
-        using Kind = PdmStructureDialog::Kind;
-        PdmStructureDialog dialog(session_, Selected().front()->file, command == PdmCommand::PartsList ? Kind::Parts : Kind::WhereUsed, MayEdit(), this);
-        dialog.exec();
-        break;
-    }
+    case PdmCommand::WhereUsed: ShowStructure(command); break;
     case PdmCommand::PartVersions: SetPartVersions(); break;
     case PdmCommand::Branches:
-    case PdmCommand::Orders: {
-        std::vector<FileInfo> files;
-        if (view_ != View::Deleted) {
-            for (const Row* row : Selected()) {
-                files.push_back(row->file);
-            }
-        }
-        if (command == PdmCommand::Branches) {
-            PdmBranchesDialog dialog(session_, MayEditSome(), std::move(files), this);
-            dialog.exec();
-            if (dialog.FolderToShow() != 0) {
-                GoTo(dialog.FolderToShow());
-            } else {
-                Reload();
-            }
-            break;
-        }
-        PdmOrdersDialog dialog(session_, folders_.HighestRole(), std::move(files), this);
-        dialog.exec();
-        Reload();
-        releases_->Look(vault_.id);
-        break;
-    }
-    case PdmCommand::ProductionFiles: {
-        PdmProductionDialog dialog(session_, *releases_, Selected().front()->file, RoleHere() >= Role::Approver, this);
-        dialog.exec();
-        break;
-    }
+    case PdmCommand::Orders: ShowBranchesOrOrders(command); break;
+    case PdmCommand::ProductionFiles: ShowProductionFiles(); break;
     case PdmCommand::VaultSettings: ShowSettings(); break;
     case PdmCommand::Mail: PdmMailDialog(session_, me_.role == Role::Administrator, this).exec(); break;
     case PdmCommand::FolderRights:
@@ -276,12 +304,7 @@ void PdmPage::Do(PdmCommand command) {
         break;
     case PdmCommand::Archive: ArchiveFolder(); break;
     case PdmCommand::OwnState: SetOwnState(); break;
-    case PdmCommand::Storage: {
-        PdmStorageDialog dialog(session_, vault_.isCloud, this);
-        dialog.exec();
-        Reload();
-        break;
-    }
+    case PdmCommand::Storage: ShowStorage(); break;
     }
 }
 

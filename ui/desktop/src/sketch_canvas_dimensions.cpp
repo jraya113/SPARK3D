@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -91,12 +92,42 @@ Vec2 SketchCanvas::MiddleOf(const SketchConstraint& dimension) const {
     }
 }
 
+namespace {
+
+kernel::ProfileCurve Shape(std::size_t i, const document::SketchData& drawn, const SketchConstraint& dimension) {
+    return document::GeometryOf(drawn, *document::FindCurve(drawn, dimension.curves[i]));
+}
+
+} // namespace
+
+void SketchCanvas::LayOutAngle(const SketchConstraint& dimension, Vec2& label, const Vec2& middle, SketchCanvas::SizeDrawing& out,
+                               const document::SketchData& drawn) const {
+    const auto a = Shape(0, drawn, dimension).points;
+    const auto b = Shape(1, drawn, dimension).points;
+    if (!dimension.placed) {
+        label = Times(Plus(Plus(a[0], a[1]), Plus(b[0], b[1])), 0.25);
+    }
+    const Vec2 away = Minus(label, middle);
+    const double radius = Length(away);
+    Vec2 from = Times(Unit(Minus(a[1], a[0])), dimension.flipped ? -1.0 : 1.0);
+    Vec2 to = Unit(Minus(b[1], b[0]));
+    if (Dot(away, Plus(from, to)) < 0.0) { // The same angle on the other side of the corner
+        from = Times(from, -1.0);
+        to = Times(to, -1.0);
+    }
+    const double start = std::atan2(from.v, from.u);
+    const double sweep = std::remainder(std::atan2(to.v, to.u) - start, 2.0 * std::numbers::pi);
+    constexpr int kSteps = 32;
+    for (int i = 0; i <= kSteps; ++i) {
+        const double angle = start + sweep * i / kSteps;
+        const QPointF on = ToScreen(Plus(middle, {radius * std::cos(angle), radius * std::sin(angle)}));
+        i == 0 ? out.lines.moveTo(on) : out.lines.lineTo(on);
+    }
+}
+
 SketchCanvas::SizeDrawing SketchCanvas::LayOut(const SketchConstraint& dimension) const {
     const auto& drawn = editor_.Data();
     const auto at = [&](std::size_t i) { return document::FindPoint(drawn, dimension.points[i])->at; };
-    const auto shape = [&](std::size_t i) {
-        return document::GeometryOf(drawn, *document::FindCurve(drawn, dimension.curves[i]));
-    };
     SizeDrawing out;
     const Vec2 middle = MiddleOf(dimension);
     Vec2 label = Plus(middle, dimension.place);
@@ -151,27 +182,7 @@ SketchCanvas::SizeDrawing SketchCanvas::LayOut(const SketchConstraint& dimension
         break;
     }
     case SketchConstraintKind::Angle: {
-        const auto a = shape(0).points;
-        const auto b = shape(1).points;
-        if (!dimension.placed) {
-            label = Times(Plus(Plus(a[0], a[1]), Plus(b[0], b[1])), 0.25);
-        }
-        const Vec2 away = Minus(label, middle);
-        const double radius = Length(away);
-        Vec2 from = Times(Unit(Minus(a[1], a[0])), dimension.flipped ? -1.0 : 1.0);
-        Vec2 to = Unit(Minus(b[1], b[0]));
-        if (Dot(away, Plus(from, to)) < 0.0) { // The same angle on the other side of the corner
-            from = Times(from, -1.0);
-            to = Times(to, -1.0);
-        }
-        const double start = std::atan2(from.v, from.u);
-        const double sweep = std::remainder(std::atan2(to.v, to.u) - start, 2.0 * std::numbers::pi);
-        constexpr int kSteps = 32;
-        for (int i = 0; i <= kSteps; ++i) {
-            const double angle = start + sweep * i / kSteps;
-            const QPointF on = ToScreen(Plus(middle, {radius * std::cos(angle), radius * std::sin(angle)}));
-            i == 0 ? out.lines.moveTo(on) : out.lines.lineTo(on);
-        }
+        LayOutAngle(dimension, label, middle, out, drawn);
         break;
     }
     case SketchConstraintKind::Radius:
@@ -180,7 +191,7 @@ SketchCanvas::SizeDrawing SketchCanvas::LayOut(const SketchConstraint& dimension
             out.label = ToScreen(middle) + QPointF(0.0, -14.0);
             return out;
         }
-        const auto round = shape(0);
+        const auto round = Shape(0, drawn, dimension);
         const double radius = round.kind == kernel::SketchCurveKind::Circle ? round.radius
                                                                             : Length(Minus(round.points[1], round.points[0]));
         const Vec2 way = Unit(dimension.place);

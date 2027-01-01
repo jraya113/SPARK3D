@@ -28,6 +28,7 @@
 #include <QTreeWidget>
 
 #include <algorithm>
+#include <optional>
 
 namespace spark3d::ui::desktop {
 
@@ -401,30 +402,27 @@ void DesktopWorkspace::AddDocumentActions(QMenu& menu) {
     menu.addSeparator();
 }
 
-void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
-    const auto* item = modelBrowser_->itemAt(at);
-#ifdef SPARK3D_HAS_SIMULATION
-    if (simulation_->ShowBrowserMenu(item, modelBrowser_->viewport()->mapToGlobal(at))) {
-        return;
-    }
-#endif
-    const QString feature = item ? item->data(0, kRoleFeatureId).toString() : QString();
-    const std::string datum = item ? item->data(0, kRoleDatum).toString().toStdString() : std::string();
-    const auto run = [this](auto command) {
-        return [this, command]() { ParameterDialog::RunCommand(this, command); };
-    };
-    QMenu menu(modelBrowser_);
+namespace {
+
+/// An action of a menu starts its command in this way, because a panel can be open.
+auto RunLater(DesktopWorkspace* workspace, auto command) {
+    return [workspace, command]() { ParameterDialog::RunCommand(workspace, command); };
+}
+
+} // namespace
+
+void DesktopWorkspace::AddOriginActions(const std::string& datum, QMenu& menu, const QTreeWidgetItem* item) {
     if (!datum.empty()) {
         const auto datums = document::ListDatums(session_);
         const auto each = std::find_if(datums.begin(), datums.end(), [&](const auto& d) { return d.id == datum; });
         if (each != datums.end() && each->kind == document::DatumKind::Plane) {
-            menu.addAction(tr("New Sketch"), this, run([this, datum]() {
+            menu.addAction(tr("New Sketch"), this, RunLater(this, [this, datum]() {
                                SelectDatum(datum);
                                OnStartFaceSketch();
                            }));
         }
         auto* visible = menu.addAction(tr("Visibility"), this,
-                                       run([this, datum]() { ShowDatums({datum}, !document::IsDatumShown(session_, datum)); }));
+                                       RunLater(this, [this, datum]() { ShowDatums({datum}, !document::IsDatumShown(session_, datum)); }));
         visible->setCheckable(true);
         visible->setChecked(document::IsDatumShown(session_, datum));
         menu.addSeparator();
@@ -437,12 +435,84 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
                 planes.push_back(all.back());
             }
         }
-        menu.addAction(tr("Show Planes"), this, run([this, planes]() { ShowDatums(planes, true); }));
-        menu.addAction(tr("Hide Planes"), this, run([this, planes]() { ShowDatums(planes, false); }));
-        menu.addAction(tr("Show All"), this, run([this, all]() { ShowDatums(all, true); }));
-        menu.addAction(tr("Hide All"), this, run([this, all]() { ShowDatums(all, false); }));
+        menu.addAction(tr("Show Planes"), this, RunLater(this, [this, planes]() { ShowDatums(planes, true); }));
+        menu.addAction(tr("Hide Planes"), this, RunLater(this, [this, planes]() { ShowDatums(planes, false); }));
+        menu.addAction(tr("Show All"), this, RunLater(this, [this, all]() { ShowDatums(all, true); }));
+        menu.addAction(tr("Hide All"), this, RunLater(this, [this, all]() { ShowDatums(all, false); }));
         menu.addSeparator();
     }
+}
+
+void DesktopWorkspace::AddFeatureActions(const std::optional<document::FeatureNode>& f, QMenu& menu, const QString& feature,
+                                         const QTreeWidgetItem* item) {
+    const bool isSketch = f->type == FeatureType::Sketch && !document::IsDerived(*f);
+    menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
+    if (!document::DrivenValuesOf(*f).empty()) {
+        menu.addAction(tr("Drive..."), this, RunLater(this, [this, feature]() { DriveConstraint(feature); }))->setEnabled(!f->suppressed);
+    }
+    const std::string placed = item->data(0, kRoleBodyId).toString().toStdString();
+    const bool hasBody = !placed.empty() && session_.GetBodyShape(placed);
+    if (f->type == FeatureType::Component) {
+        AddPartActions(menu, *f);
+    } else if (isSketch || f->type == FeatureType::Sketch3D) {
+        AddSketchActions(menu, *f);
+    } else if (document::IsDerived(*f)) {
+        menu.addAction(tr("Open Part"), this, RunLater(this, [this]() { OnOpenPart(); }));
+        AddLocationAction(menu, QString::fromStdString(f->componentFile));
+    }
+    if (hasBody) {
+        AddBodyActions(menu, {placed});
+        AddBodyDetails(menu, {placed});
+    }
+    if ((item->flags() & Qt::ItemIsEditable) != 0) {
+        menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
+    }
+    const auto chosen = ChosenFeatures(item);
+    menu.addAction(tr("Add to New Folder"), this, [this, chosen]() { PutInFolder(chosen, kNewFolder); });
+    if (item->parent() && item->parent()->data(0, kRoleFolder).toInt() != 0) {
+        menu.addAction(tr("Take out of the Folder"), this, [this, chosen]() { PutInFolder(chosen, 0); });
+    }
+    menu.addSeparator();
+    if (f->type == FeatureType::Component && (f->notLoaded || !f->suppressed)) {
+        std::vector<std::string> parts;
+        for (const auto& other : session_.ListFeatures()) {
+            const bool isChosen = std::find(chosen.begin(), chosen.end(), other.id) != chosen.end();
+            if (isChosen && other.type == FeatureType::Component && other.notLoaded == f->notLoaded && (other.notLoaded || !other.suppressed)) {
+                parts.push_back(other.id);
+            }
+        }
+        menu.addAction(f->notLoaded ? tr("Load Part") : tr("Unload Part"), this,
+                       RunLater(this, [this, parts, load = f->notLoaded]() { SetPartsLoaded(parts, load); }))
+            ->setObjectName(QStringLiteral("loadPartAction"));
+    }
+    auto* suppress = menu.addAction(tr("Suppress Feature"), this,
+                                    RunLater(this, [this, feature]() { ToggleSuppressed(feature); }));
+    suppress->setCheckable(true);
+    suppress->setChecked(f->suppressed);
+    menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this,
+                   RunLater(this, [this, feature]() { DeleteFeature(feature); }));
+    menu.addSeparator();
+    const auto features = session_.ListFeatures();
+    const auto here = std::find_if(features.begin(), features.end(), [&](const auto& other) { return other.id == f->id; });
+    const QString next = here + 1 == features.end() ? QString() : QString::fromStdString((here + 1)->id);
+    menu.addAction(tr("Move End of Part Here"), this, RunLater(this, [this, next]() { MoveInHistory({}, next); }));
+    if (hasBody) {
+        menu.addAction(tr("Properties..."), this, RunLater(this, [this, placed]() { ShowBodyProperties(placed); }));
+    }
+    menu.addSeparator();
+}
+
+void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
+    const auto* item = modelBrowser_->itemAt(at);
+#ifdef SPARK3D_HAS_SIMULATION
+    if (simulation_->ShowBrowserMenu(item, modelBrowser_->viewport()->mapToGlobal(at))) {
+        return;
+    }
+#endif
+    const QString feature = item ? item->data(0, kRoleFeatureId).toString() : QString();
+    const std::string datum = item ? item->data(0, kRoleDatum).toString().toStdString() : std::string();
+    QMenu menu(modelBrowser_);
+    AddOriginActions(datum, menu, item);
     if (const int folder = item ? item->data(0, kRoleFolder).toInt() : 0; folder != 0) {
         menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
         menu.addAction(tr("Remove Folder"), this, [this, folder]() {
@@ -457,80 +527,29 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         AddDocumentActions(menu);
     }
     if (const auto f = session_.GetFeature(feature.toStdString())) {
-        const bool isSketch = f->type == FeatureType::Sketch && !document::IsDerived(*f);
-        menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
-        if (!document::DrivenValuesOf(*f).empty()) {
-            menu.addAction(tr("Drive..."), this, run([this, feature]() { DriveConstraint(feature); }))->setEnabled(!f->suppressed);
-        }
-        const std::string placed = item->data(0, kRoleBodyId).toString().toStdString();
-        const bool hasBody = !placed.empty() && session_.GetBodyShape(placed);
-        if (f->type == FeatureType::Component) {
-            AddPartActions(menu, *f);
-        } else if (isSketch || f->type == FeatureType::Sketch3D) {
-            AddSketchActions(menu, *f);
-        } else if (document::IsDerived(*f)) {
-            menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
-            AddLocationAction(menu, QString::fromStdString(f->componentFile));
-        }
-        if (hasBody) {
-            AddBodyActions(menu, {placed});
-            AddBodyDetails(menu, {placed});
-        }
-        if ((item->flags() & Qt::ItemIsEditable) != 0) {
-            menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
-        }
-        const auto chosen = ChosenFeatures(item);
-        menu.addAction(tr("Add to New Folder"), this, [this, chosen]() { PutInFolder(chosen, kNewFolder); });
-        if (item->parent() && item->parent()->data(0, kRoleFolder).toInt() != 0) {
-            menu.addAction(tr("Take out of the Folder"), this, [this, chosen]() { PutInFolder(chosen, 0); });
-        }
-        menu.addSeparator();
-        if (f->type == FeatureType::Component && (f->notLoaded || !f->suppressed)) {
-            std::vector<std::string> parts;
-            for (const auto& other : session_.ListFeatures()) {
-                const bool isChosen = std::find(chosen.begin(), chosen.end(), other.id) != chosen.end();
-                if (isChosen && other.type == FeatureType::Component && other.notLoaded == f->notLoaded && (other.notLoaded || !other.suppressed)) {
-                    parts.push_back(other.id);
-                }
-            }
-            menu.addAction(f->notLoaded ? tr("Load Part") : tr("Unload Part"), this,
-                           run([this, parts, load = f->notLoaded]() { SetPartsLoaded(parts, load); }))
-                ->setObjectName(QStringLiteral("loadPartAction"));
-        }
-        auto* suppress = menu.addAction(tr("Suppress Feature"), this,
-                                        run([this, feature]() { ToggleSuppressed(feature); }));
-        suppress->setCheckable(true);
-        suppress->setChecked(f->suppressed);
-        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this,
-                       run([this, feature]() { DeleteFeature(feature); }));
-        menu.addSeparator();
-        const auto features = session_.ListFeatures();
-        const auto here = std::find_if(features.begin(), features.end(), [&](const auto& other) { return other.id == f->id; });
-        const QString next = here + 1 == features.end() ? QString() : QString::fromStdString((here + 1)->id);
-        menu.addAction(tr("Move End of Part Here"), this, run([this, next]() { MoveInHistory({}, next); }));
-        if (hasBody) {
-            menu.addAction(tr("Properties..."), this, run([this, placed]() { ShowBodyProperties(placed); }));
-        }
-        menu.addSeparator();
+        AddFeatureActions(f, menu, feature, item);
     } else if (item && item->data(0, kRoleEndOfPart).toBool()) {
-        menu.addAction(tr("Move to the End"), this, run([this]() { MoveInHistory({}, {}); }));
+        menu.addAction(tr("Move to the End"), this, RunLater(this, [this]() { MoveInHistory({}, {}); }));
         menu.addSeparator();
     } else if (item && item->data(0, kRoleConfiguration).isValid()) {
         const QString row = item->data(0, kRoleConfiguration).toString();
-        menu.addAction(tr("Show in the Model"), this, run([this, row]() { ActivateConfiguration(row); }));
-        menu.addAction(tr("Edit Table..."), this, run([this]() { OnShowConfigurations(); }));
+        menu.addAction(tr("Show in the Model"), this, RunLater(this, [this, row]() { ActivateConfiguration(row); }));
+        menu.addAction(tr("Edit Table..."), this, RunLater(this, [this]() { OnShowConfigurations(); }));
         menu.addSeparator();
     } else if (const int view = item ? item->data(0, kRoleView).toInt() : 0; view != 0) {
-        menu.addAction(tr("Show This View"), this, run([this, view]() { ShowView(view, true); }));
+        menu.addAction(tr("Show This View"), this, RunLater(this, [this, view]() { ShowView(view, true); }));
         menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
-        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, view]() { DeleteView(view); }));
+        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, RunLater(this, [this, view]() { DeleteView(view); }));
         menu.addSeparator();
     } else if (const int annotation = item ? item->data(0, kRoleAnnotation).toInt() : 0; annotation != 0) {
         const auto rows = commands_->annotations.AnnotationRows();
         const bool isHidden = std::any_of(rows.begin(), rows.end(), [&](const auto& row) { return row.id == annotation && row.hidden; });
         menu.addAction(tr("Edit Annotation"), this, [this, annotation]() { commands_->annotations.OnAnnotationActivated(annotation); });
-        menu.addAction(isHidden ? tr("Show") : tr("Hide"), this, run([this, annotation, isHidden]() { commands_->annotations.HideAnnotation(annotation, !isHidden); }));
-        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, annotation]() { commands_->annotations.DeleteAnnotation(annotation); }));
+        menu.addAction(isHidden ? tr("Show") : tr("Hide"), this, RunLater(this, [this, annotation, isHidden]() {
+                           commands_->annotations.HideAnnotation(annotation, !isHidden);
+                       }));
+        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this,
+                       RunLater(this, [this, annotation]() { commands_->annotations.DeleteAnnotation(annotation); }));
         menu.addSeparator();
     } else if (const std::string body = item ? item->data(0, kRoleBodyId).toString().toStdString() : std::string(); !body.empty()) {
         // The row under the pointer, or all selected bodies when it is one of them.
@@ -546,7 +565,7 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
             AddBodyDetails(menu, bodies);
             const auto features = session_.ListFeatures();
             if (!document::ComponentOfBody(features, body).component) {
-                menu.addAction(tr("Material..."), this, run([this, bodies]() {
+                menu.addAction(tr("Material..."), this, RunLater(this, [this, bodies]() {
                                    std::vector<viewport::SelectionInfo> items;
                                    for (const auto& each : bodies) {
                                        items.push_back(WholeBody(each));
@@ -556,7 +575,7 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
                                }));
             }
         }
-        menu.addAction(tr("Properties..."), this, run([this, body]() { ShowBodyProperties(body); }));
+        menu.addAction(tr("Properties..."), this, RunLater(this, [this, body]() { ShowBodyProperties(body); }));
         menu.addSeparator();
     }
     menu.addAction(tr("Zoom All"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("view.fit_all")); });

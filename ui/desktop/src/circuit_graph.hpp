@@ -52,6 +52,7 @@ protected:
     void leaveEvent(QEvent* event) override;
 
 private:
+    friend class GraphPainting; // Draws one curve after the other
     [[nodiscard]] QRectF PlotArea() const;
 
     const std::vector<double>* seconds_ = nullptr;

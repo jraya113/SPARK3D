@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <set>
 #include <utility>
 #include <vector>
@@ -197,26 +198,141 @@ std::optional<simulation::Study> Simulation::CurrentStudy() {
 
 // --- Browser ---
 
+namespace {
+
+QTreeWidgetItem* Row(QTreeWidgetItem* parent, const QString& text, const QString& icon, int study, int item,
+                     const std::function<QTreeWidgetItem*(QTreeWidgetItem*, const QString&, const QString&)>& add) {
+    auto* added = add(parent, text, icon);
+    added->setData(0, kRoleStudy, study);
+    added->setData(0, kRoleItem, item);
+    return added;
+}
+
+void Warn(QTreeWidgetItem* item, const QString& reason) {
+    item->setForeground(0, CurrentTheme().error);
+    item->setToolTip(0, reason);
+}
+
+} // namespace
+
+bool Simulation::Lost(const Simulation::Study& study, const std::vector<std::string>& faces) {
+    return std::any_of(faces.begin(), faces.end(),
+                       [&](const std::string& id) { return !FaceIndex(study, id); });
+}
+
+void Simulation::AddStudyItems(const simulation::Study& study, QTreeWidgetItem* top, bool isNew,
+                               const std::map<int, Solved>::const_iterator& solved, const QString& gone,
+                               const std::function<QTreeWidgetItem*(QTreeWidgetItem*, const QString&, const QString&)>& add) {
+    if (!study.others.empty() && study.kind != StudyKind::Cooling) {
+        const auto pair = [this](const std::array<std::string, 2>& bodies) {
+            return tr("%1 and %2").arg(workspace_.NameOfPart(bodies[0]), workspace_.NameOfPart(bodies[1]));
+        };
+        auto* usual = Row(top, tr("Where parts touch: %1").arg(tr(simulation::TitleOf(study.contact))),
+                          QStringLiteral("study-contacts"), study.id, kItemContacts, add);
+        std::vector<QTreeWidgetItem*> own;
+        for (const auto& contact : study.contacts) {
+            own.push_back(Row(top, tr("%1: %2").arg(pair(contact.bodyIds), tr(simulation::TitleOf(contact.kind))),
+                              QStringLiteral("study-contacts"), study.id, contact.id, add));
+            own.back()->setToolTip(0, Text(simulation::Describe(contact)));
+        }
+        if (isNew) {
+            const auto& welds = solved->second.result.welds;
+            const auto isWeld = [&welds](const std::string& id) {
+                return std::ranges::find(welds, id, &simulation::WeldForce::bodyId) != welds.end();
+            };
+            for (const auto& contact : solved->second.result.contacts) {
+                if (isWeld(contact.bodyIds[0]) || isWeld(contact.bodyIds[1])) {
+                    continue; // They have rows of their own.
+                }
+                const double force = std::hypot(contact.force.x, contact.force.y, contact.force.z);
+                const auto same = std::ranges::find_if(study.contacts, [&contact](const simulation::Contact& c) {
+                    return c.bodyIds == contact.bodyIds || (c.bodyIds[0] == contact.bodyIds[1] && c.bodyIds[1] == contact.bodyIds[0]);
+                });
+                const bool usually = same == study.contacts.end();
+                Row(usually ? usual : own[static_cast<std::size_t>(same - study.contacts.begin())],
+                    tr("%1: %2 N").arg(pair(contact.bodyIds), Text(simulation::NumberText(force))), QStringLiteral("load-force"), study.id,
+                    usually ? kItemContacts : same->id, add)
+                    ->setToolTip(0, tr("The force that passes from one part to the other"));
+            }
+        }
+    }
+    if (isNew && !solved->second.result.welds.empty()) {
+        const auto& welds = solved->second.result.welds;
+        const bool lasts = solved->second.result.fatigue.has_value(); // The list then shows lives in place of strength.
+        const auto* most = lasts ? nullptr : simulation::MostUsedWeld(solved->second.result);
+        auto* list = Row(top, most ? tr("Welds: %1 % used").arg(std::ceil(100.0 * most->use - 1.0e-6)) : tr("Welds"),
+                         QStringLiteral("weld"), study.id, kItemWelds, add);
+        list->setToolTip(0, tr("Double-click to see what each weld carries"));
+        for (const auto& weld : welds) {
+            const QString name = workspace_.NameOfPart(weld.bodyId);
+            auto* item = Row(
+                list, !lasts && weld.allowed > 0.0 ? tr("%1: %2 %").arg(name).arg(std::ceil(100.0 * weld.use - 1.0e-6)) : name,
+                QStringLiteral("weld"), study.id, kItemWelds, add);
+            if (!lasts && weld.use > 1.0) {
+                Warn(item, tr("The weld does not hold."));
+            }
+        }
+    }
+    if (study.printing.on && simulation::UsesPrinting(study.kind)) {
+        Row(top,
+            study.printing.IsSolid()
+                ? tr("3D printed, solid")
+                : (study.printing.denser.IsEmpty() ? tr("3D printed, %1 % infill") : tr("3D printed, %1 % infill and more"))
+                      .arg(Text(simulation::NumberText(100.0 * study.printing.infill))),
+            QStringLiteral("study-printing"), study.id, -3, add)
+            ->setToolTip(0, Text(simulation::Describe(study.printing)));
+    }
+    for (const auto& s : study.supports) {
+        auto* item = Row(top, Text(s.name), IconOf(s.kind), study.id, s.id, add);
+        item->setToolTip(0, Text(simulation::Describe(s)));
+        if (Lost(study, s.faceIds)) {
+            Warn(item, gone);
+        }
+    }
+}
+
+void Simulation::AddLoadItems(const simulation::Study& study, bool isNew, const std::map<int, Solved>::const_iterator& solved,
+                              QTreeWidgetItem* top, const QString& gone,
+                              const std::function<QTreeWidgetItem*(QTreeWidgetItem*, const QString&, const QString&)>& add) {
+    for (const auto& l : study.loads) {
+        QString name = Text(l.name);
+        if (isNew) {
+            const auto& spots = solved->second.result.spots;
+            if (const auto spot = std::ranges::find(spots, l.id, &simulation::SpotTemperature::loadId); spot != spots.end()) {
+                name = tr("%1: %2 °C").arg(name, QLocale().toString(spot->celsius, 'f', 1));
+            }
+        }
+        auto* item = Row(top, name, IconOf(l.kind), study.id, l.id, add);
+        item->setToolTip(0, Text(simulation::Describe(l)));
+        if (Lost(study, l.faceIds)) {
+            Warn(item, gone);
+        }
+    }
+    for (const auto& size : study.localSizes) {
+        auto* item = Row(top, tr("Elements of %1").arg(viewport::LengthText(size.size, workspace_.Unit())),
+                         QStringLiteral("mesh-local"), study.id, size.id, add);
+        if (Lost(study, size.faceIds)) {
+            Warn(item, gone);
+        }
+    }
+    if (results_.contains(study.id)) {
+        const bool old = IsOutOfDate(study.id);
+        auto* item = Row(top, old ? tr("Results (out of date)") : tr("Results"), QStringLiteral("results-show"), study.id, -2, add);
+        if (const auto drag = simulation::DragOf(results_.at(study.id).result); drag && !study.rocketId.empty()) {
+            item->setText(0, tr("%1: %2 N of drag").arg(item->text(0), Text(simulation::NumberText(drag->force))));
+        }
+        if (old) {
+            Warn(item, tr("The study or the body has changed. Press Simulate again."));
+        }
+    }
+}
+
 void Simulation::AddToBrowser(QTreeWidgetItem* root,
                               const std::function<QTreeWidgetItem*(QTreeWidgetItem*, const QString&, const QString&)>& add) {
     const auto& book = editor_.Get();
-    const auto row = [&](QTreeWidgetItem* parent, const QString& text, const QString& icon, int study, int item) {
-        auto* added = add(parent, text, icon);
-        added->setData(0, kRoleStudy, study);
-        added->setData(0, kRoleItem, item);
-        return added;
-    };
-    const auto warn = [](QTreeWidgetItem* item, const QString& reason) {
-        item->setForeground(0, CurrentTheme().error);
-        item->setToolTip(0, reason);
-    };
-    const auto lost = [this](const Study& study, const std::vector<std::string>& faces) {
-        return std::any_of(faces.begin(), faces.end(),
-                           [&](const std::string& id) { return !FaceIndex(study, id); });
-    };
     const QString gone = tr("A face of this no longer exists. Double-click and pick the faces again.");
     for (const auto& study : book.studies) {
-        auto* top = row(root, Text(study.name), QStringLiteral("new-study"), study.id, 0);
+        auto* top = Row(root, Text(study.name), QStringLiteral("new-study"), study.id, 0, add);
         top->setToolTip(0, tr("%1 study of %2").arg(tr(simulation::TitleOf(study.kind)),
                                                     study.rocketId.empty() ? NamesOf(study) : tr("the whole rocket")));
         if (study.id == book.active) {
@@ -225,110 +341,28 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
             top->setFont(0, font);
         }
         if (!HasShape(study)) {
-            warn(top, study.others.empty() ? tr("The body of this study no longer exists. Right-click and choose Edit Study.")
+            Warn(top, study.others.empty() ? tr("The body of this study no longer exists. Right-click and choose Edit Study.")
                                            : tr("A body of this study no longer exists. Right-click and choose Edit Study."));
         }
         if (study.kind == StudyKind::Flow) {
-            row(top, Text(study.fluid.name), QStringLiteral("flow-fluid"), study.id, -1);
+            Row(top, Text(study.fluid.name), QStringLiteral("flow-fluid"), study.id, -1, add);
         } else {
             const auto bodies = simulation::BodiesOf(study);
             for (std::size_t i = 0; i < bodies.size(); ++i) {
                 const auto& material = simulation::MaterialOf(study, i).name;
                 const QString name = material.empty() ? tr("No material") : Text(material);
-                row(top, bodies.size() == 1 ? name : tr("%1: %2").arg(workspace_.NameOfPart(bodies[i]), name), QStringLiteral("study-material"), study.id,
-                    i == 0 ? -1 : kItemFirstPart + 1 - static_cast<int>(i));
+                Row(top, bodies.size() == 1 ? name : tr("%1: %2").arg(workspace_.NameOfPart(bodies[i]), name),
+                    QStringLiteral("study-material"), study.id, i == 0 ? -1 : kItemFirstPart + 1 - static_cast<int>(i), add);
             }
         }
         const auto solved = results_.find(study.id);
         const bool isNew = solved != results_.end() && !IsOutOfDate(study.id);
         if (study.kind == StudyKind::Cooling) {
-            row(top, tr("Air at %1 °C").arg(Text(simulation::NumberText(study.air.celsius))), QStringLiteral("flow-fluid"), study.id, kItemSurroundings);
+            Row(top, tr("Air at %1 °C").arg(Text(simulation::NumberText(study.air.celsius))), QStringLiteral("flow-fluid"),
+                study.id, kItemSurroundings, add);
         }
-        if (!study.others.empty() && study.kind != StudyKind::Cooling) {
-            const auto pair = [this](const std::array<std::string, 2>& bodies) {
-                return tr("%1 and %2").arg(workspace_.NameOfPart(bodies[0]), workspace_.NameOfPart(bodies[1]));
-            };
-            auto* usual = row(top, tr("Where parts touch: %1").arg(tr(simulation::TitleOf(study.contact))), QStringLiteral("study-contacts"), study.id, kItemContacts);
-            std::vector<QTreeWidgetItem*> own;
-            for (const auto& contact : study.contacts) {
-                own.push_back(row(top, tr("%1: %2").arg(pair(contact.bodyIds), tr(simulation::TitleOf(contact.kind))), QStringLiteral("study-contacts"), study.id, contact.id));
-                own.back()->setToolTip(0, Text(simulation::Describe(contact)));
-            }
-            if (isNew) {
-                const auto& welds = solved->second.result.welds;
-                const auto isWeld = [&welds](const std::string& id) { return std::ranges::find(welds, id, &simulation::WeldForce::bodyId) != welds.end(); };
-                for (const auto& contact : solved->second.result.contacts) {
-                    if (isWeld(contact.bodyIds[0]) || isWeld(contact.bodyIds[1])) {
-                        continue; // They have rows of their own.
-                    }
-                    const double force = std::hypot(contact.force.x, contact.force.y, contact.force.z);
-                    const auto same = std::ranges::find_if(study.contacts, [&contact](const simulation::Contact& c) {
-                        return c.bodyIds == contact.bodyIds || (c.bodyIds[0] == contact.bodyIds[1] && c.bodyIds[1] == contact.bodyIds[0]);
-                    });
-                    const bool usually = same == study.contacts.end();
-                    row(usually ? usual : own[static_cast<std::size_t>(same - study.contacts.begin())],
-                        tr("%1: %2 N").arg(pair(contact.bodyIds), Text(simulation::NumberText(force))), QStringLiteral("load-force"), study.id,
-                        usually ? kItemContacts : same->id)
-                        ->setToolTip(0, tr("The force that passes from one part to the other"));
-                }
-            }
-        }
-        if (isNew && !solved->second.result.welds.empty()) {
-            const auto& welds = solved->second.result.welds;
-            const bool lasts = solved->second.result.fatigue.has_value(); // The list then shows lives in place of strength.
-            const auto* most = lasts ? nullptr : simulation::MostUsedWeld(solved->second.result);
-            auto* list = row(top, most ? tr("Welds: %1 % used").arg(std::ceil(100.0 * most->use - 1.0e-6)) : tr("Welds"), QStringLiteral("weld"), study.id, kItemWelds);
-            list->setToolTip(0, tr("Double-click to see what each weld carries"));
-            for (const auto& weld : welds) {
-                const QString name = workspace_.NameOfPart(weld.bodyId);
-                auto* item = row(list, !lasts && weld.allowed > 0.0 ? tr("%1: %2 %").arg(name).arg(std::ceil(100.0 * weld.use - 1.0e-6)) : name, QStringLiteral("weld"), study.id, kItemWelds);
-                if (!lasts && weld.use > 1.0) {
-                    warn(item, tr("The weld does not hold."));
-                }
-            }
-        }
-        if (study.printing.on && simulation::UsesPrinting(study.kind)) {
-            row(top, study.printing.IsSolid() ? tr("3D printed, solid") : (study.printing.denser.IsEmpty() ? tr("3D printed, %1 % infill") : tr("3D printed, %1 % infill and more")).arg(Text(simulation::NumberText(100.0 * study.printing.infill))),
-                QStringLiteral("study-printing"), study.id, -3)
-                ->setToolTip(0, Text(simulation::Describe(study.printing)));
-        }
-        for (const auto& s : study.supports) {
-            auto* item = row(top, Text(s.name), IconOf(s.kind), study.id, s.id);
-            item->setToolTip(0, Text(simulation::Describe(s)));
-            if (lost(study, s.faceIds)) {
-                warn(item, gone);
-            }
-        }
-        for (const auto& l : study.loads) {
-            QString name = Text(l.name);
-            if (isNew) {
-                const auto& spots = solved->second.result.spots;
-                if (const auto spot = std::ranges::find(spots, l.id, &simulation::SpotTemperature::loadId); spot != spots.end()) {
-                    name = tr("%1: %2 °C").arg(name, QLocale().toString(spot->celsius, 'f', 1));
-                }
-            }
-            auto* item = row(top, name, IconOf(l.kind), study.id, l.id);
-            item->setToolTip(0, Text(simulation::Describe(l)));
-            if (lost(study, l.faceIds)) {
-                warn(item, gone);
-            }
-        }
-        for (const auto& size : study.localSizes) {
-            auto* item = row(top, tr("Elements of %1").arg(viewport::LengthText(size.size, workspace_.Unit())), QStringLiteral("mesh-local"), study.id, size.id);
-            if (lost(study, size.faceIds)) {
-                warn(item, gone);
-            }
-        }
-        if (results_.contains(study.id)) {
-            const bool old = IsOutOfDate(study.id);
-            auto* item = row(top, old ? tr("Results (out of date)") : tr("Results"), QStringLiteral("results-show"), study.id, -2);
-            if (const auto drag = simulation::DragOf(results_.at(study.id).result); drag && !study.rocketId.empty()) {
-                item->setText(0, tr("%1: %2 N of drag").arg(item->text(0), Text(simulation::NumberText(drag->force))));
-            }
-            if (old) {
-                warn(item, tr("The study or the body has changed. Press Simulate again."));
-            }
-        }
+        AddStudyItems(study, top, isNew, solved, gone, add);
+        AddLoadItems(study, isNew, solved, top, gone, add);
     }
 }
 

@@ -328,20 +328,38 @@ void DesktopWorkspace::OnItemActivated(const SelectionInfo& item) {
 
 // --- Rules ---
 
+QAction* DesktopWorkspace::Add(const char* name, const QString& text, std::function<void()> run, const QMenu& menu) {
+    auto* action = menu.addAction(text);
+    action->setObjectName(QString::fromLatin1(name));
+    connect(action, &QAction::triggered, this, std::move(run));
+    return action;
+}
+
+void DesktopWorkspace::AddMenuCommands(const ParameterDialog* panel, QMenu& menu) {
+    if (!panel) {
+        menu.addSeparator();
+        Add("select.bodies", tr("By Size, Position or Relationship..."), [this]() { ExecuteRegistryCommand(QStringLiteral("select.bodies")); }, menu);
+        Add("select.all", tr("All Bodies"), [this]() {
+            std::vector<SelectionInfo> all;
+            for (const auto& body : session_.ListBodies()) {
+                if (!hiddenBodies_.contains(body.id)) {
+                    all.push_back(BodyItem(body.id));
+                }
+            }
+            SelectItems(all); }, menu);
+    } else if (menu.isEmpty()) {
+        Add("select.nothing", tr("Select an item first"), []() {}, menu)->setEnabled(false);
+    }
+}
+
 void DesktopWorkspace::FillSelectMenu(QMenu& menu) {
     menu.clear();
     const auto* panel = ParameterDialog::Current();
     const auto* field = panel ? panel->ActiveField() : nullptr;
     const auto fits = [&](SelectionKind kind) { return !panel || (field && field->many && field->Takes(kind)); };
-    const auto add = [&](const char* name, const QString& text, std::function<void()> run) {
-        auto* action = menu.addAction(text);
-        action->setObjectName(QString::fromLatin1(name));
-        connect(action, &QAction::triggered, this, std::move(run));
-        return action;
-    };
     /// Adds what `rule` finds for each selected item of this kind.
     const auto addRule = [&](const char* name, const QString& text, SelectionKind of, auto rule) {
-        add(name, text, [this, of, rule]() {
+        Add(name, text, [this, of, rule]() {
             std::vector<SelectionInfo> found;
             for (const auto& item : selectedItems_) {
                 if (item.kind == of) {
@@ -349,8 +367,7 @@ void DesktopWorkspace::FillSelectMenu(QMenu& menu) {
                     found.insert(found.end(), more.begin(), more.end());
                 }
             }
-            SelectAlso(found);
-        });
+            SelectAlso(found); }, menu);
     };
     /// A rule of the kernel, which knows faces and edges by their number.
     const auto addShapeRule = [&](const char* name, const QString& text, bool faces, std::vector<int> (*rule)(const kernel::Shape&, int)) {
@@ -372,11 +389,12 @@ void DesktopWorkspace::FillSelectMenu(QMenu& menu) {
         });
         const auto faces = SelectedIds();
         if (faces.size() > 1) {
-            add("select.region", tr("Region up to the Other Selected Faces"), [this]() { SelectRegion(); })
+            Add(
+                "select.region", tr("Region up to the Other Selected Faces"), [this]() { SelectRegion(); }, menu)
                 ->setToolTip(tr("Starts at the face selected last"));
         }
         if (!panel) {
-            add("select.faceEdges", tr("Edges of the Face"), [this]() {
+            Add("select.faceEdges", tr("Edges of the Face"), [this]() {
                 std::vector<SelectionInfo> edges;
                 for (const auto& item : selectedItems_) {
                     const auto shape = session_.GetBodyShape(item.bodyId);
@@ -389,8 +407,7 @@ void DesktopWorkspace::FillSelectMenu(QMenu& menu) {
                         }
                     }
                 }
-                SelectItems(edges);
-            });
+                SelectItems(edges); }, menu);
         }
     } else if (selection_.kind == SelectionKind::Edge && fits(SelectionKind::Edge)) {
         addShapeRule("select.tangentEdges", tr("Tangent Edges"), false, kernel::TangentEdges);
@@ -399,8 +416,9 @@ void DesktopWorkspace::FillSelectMenu(QMenu& menu) {
         const auto loops = shape && index ? kernel::EdgeLoops(shape.value, *index) : std::vector<std::vector<int>>{};
         for (std::size_t i = 0; i < loops.size(); ++i) {
             const auto loop = EdgesAt(session_, selection_.bodyId, loops[i]);
-            auto* action = add(i == 0 ? "select.loop" : "select.otherLoop", i == 0 ? tr("Loop of Edges") : tr("Loop of Edges on the Other Side"),
-                               [this, loop]() { SelectAlso(loop); });
+            auto* action = Add(
+                i == 0 ? "select.loop" : "select.otherLoop", i == 0 ? tr("Loop of Edges") : tr("Loop of Edges on the Other Side"),
+                [this, loop]() { SelectAlso(loop); }, menu);
             action->setVisible(loop.size() > 1);
         }
         addShapeRule("select.sameEdges", tr("Edges of the Same Size"), false, kernel::SameSizeEdges);
@@ -423,21 +441,7 @@ void DesktopWorkspace::FillSelectMenu(QMenu& menu) {
             addBodyRule("select.joined", tr("Parts Joined to This One"), document::JoinedBodies);
         }
     }
-    if (!panel) {
-        menu.addSeparator();
-        add("select.bodies", tr("By Size, Position or Relationship..."), [this]() { ExecuteRegistryCommand(QStringLiteral("select.bodies")); });
-        add("select.all", tr("All Bodies"), [this]() {
-            std::vector<SelectionInfo> all;
-            for (const auto& body : session_.ListBodies()) {
-                if (!hiddenBodies_.contains(body.id)) {
-                    all.push_back(BodyItem(body.id));
-                }
-            }
-            SelectItems(all);
-        });
-    } else if (menu.isEmpty()) {
-        add("select.nothing", tr("Select an item first"), []() {})->setEnabled(false);
-    }
+    AddMenuCommands(panel, menu);
 }
 
 void DesktopWorkspace::SelectRegion() {

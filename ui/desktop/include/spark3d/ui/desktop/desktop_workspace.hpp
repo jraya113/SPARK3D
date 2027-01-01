@@ -275,6 +275,37 @@ signals:
     void RenderChanged(shell::RenderChange what);
 
 private:
+    /// Turns a setting of the open sketch on or off; false for other commands
+    bool RunSketchToggle(const std::string& id);
+    /// Changes, copies, or deletes what is selected in the sketch; false for other commands
+    bool ChangeSketchSelection(const std::string& id);
+    QAction* Add(const char* name, const QString& text, std::function<void()> run, const QMenu& menu);
+    /// Commands beside the choices
+    void AddMenuCommands(const ParameterDialog* panel, QMenu& menu);
+    /// Commands for planes, axes, and the folder Origin
+    void AddOriginActions(const std::string& datum, QMenu& menu, const QTreeWidgetItem* item);
+    /// Commands for a feature
+    void AddFeatureActions(const std::optional<document::FeatureNode>& f, QMenu& menu, const QString& feature, const QTreeWidgetItem* item);
+    /// What clicks in the browser do
+    void ConnectModelBrowser();
+    /// Makes the page of the sheets, when it is shown for the first time
+    void MakeDrawingPage();
+    /// The lists of materials and appearances
+    void AddLookChoices(QToolBar* qat);
+    /// Ends what does not go on beside the command `id`
+    void PrepareCommand(const std::string& id);
+    /// Commands that only call a function of the window
+    static const std::map<std::string, void (DesktopWorkspace::*)()>& CommandTable();
+    /// Runs commands of the window and of files; false for other commands
+    bool RunProgramCommand(const std::string& id);
+    /// Says why the shown document cannot run `id`; false when it can
+    bool RefuseCommand(const std::string& id);
+    /// Runs a command while a sketch is open; false when it still has to run
+    bool RunWhileSketching(const std::string& id);
+    /// Undo and Redo of pictures, drawings, and studies; false for other commands
+    bool UndoElsewhere(const std::string& id);
+    /// Runs commands of tabs that have a controller; false for other commands
+    bool RunTabCommand(const std::string& id);
     void BuildQuickAccessToolbar();
     void BuildShortcuts();
     /// Collects every command, with what the user has changed about it.
@@ -1347,6 +1378,9 @@ private:
     friend class SuggestionPanel; // The panel that suggests constraints
     friend class CombPanel; // The panel that shows how edges and curves bend
     friend class TableEditing; // The panel of a table with own texts
+    friend class FileImport; // Reads a file into bodies or a mesh
+    friend class FeatureInserting; // Puts a saved feature into the part
+    friend class FeatureSaving; // Saves features for other parts
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

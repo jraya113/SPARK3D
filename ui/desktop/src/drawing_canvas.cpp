@@ -329,43 +329,43 @@ bool DrawingCanvas::FinishTool() {
     return FinishCuttingLine() || FinishCut();
 }
 
-void DrawingCanvas::Click(const Vec2& at) {
+bool DrawingCanvas::ClickWithTool(const Vec2& at) {
     if (SetOf(tool_)) {
         ClickSet(at);
         UpdatePreview(at);
-        return;
+        return true;
     }
     if (CenterOf(tool_)) {
         ClickCenter(at);
-        return;
+        return true;
     }
     if (SketchOf(tool_)) {
         ClickSketch(at);
         UpdatePreview(at);
-        return;
+        return true;
     }
     if (CutsView(tool_)) {
         ClickCut(at);
-        return;
+        return true;
     }
     if (MeasuresFeature(tool_)) {
         ClickFeature(at);
         UpdatePreview(at);
-        return;
+        return true;
     }
     if (tool_ == Tool::Dimension) {
         ClickDimension(at);
         UpdatePreview(at);
-        return;
+        return true;
     }
     if (tool_ == Tool::Magnet || tool_ == Tool::SymbolFrame) {
         ClickCorners(at);
-        return;
+        return true;
     }
     if (PlacesSymbol(tool_)) {
         ClickSymbol(at);
         UpdatePreview(at);
-        return;
+        return true;
     }
     if (tool_ == Tool::Text) {
         drawing::Note note;
@@ -373,7 +373,7 @@ void DrawingCanvas::Click(const Vec2& at) {
         note.height = 0.0; // As its style says
         SetTool(Tool::Select);
         emit NotePlaced(note);
-        return;
+        return true;
     }
     if (tool_ == Tool::Leader && !clicks_.empty()) {
         drawing::Note note;
@@ -383,68 +383,118 @@ void DrawingCanvas::Click(const Vec2& at) {
         note.height = 0.0;
         SetTool(Tool::Select);
         emit NotePlaced(note);
+        return true;
+    }
+    return false;
+}
+
+bool DrawingCanvas::PickView(const View*& view, const Vec2& at) {
+    view = ViewAt(at);
+    if (!view) {
+        emit Message(CurrentSheet().views.empty() ? tr("Add a base view first.") : tr("There is no view here."));
+        return true;
+    }
+    if (const QString why = WhyNotFrom(*view); !why.isEmpty()) {
+        emit Message(why);
+        return true;
+    }
+    if (tool_ == Tool::Overlay) {
+        const int id = view->id;
+        SetTool(Tool::Select);
+        SelectItem(id);
+        emit OverlayWanted(id);
+        return true;
+    }
+    if (tool_ == Tool::HoleTable && GeometryOf(*view)->holes.empty()) {
+        emit Message(tr("This view shows no round holes from the front."));
+        return true;
+    }
+    if (tool_ == Tool::Projected || tool_ == Tool::Section || tool_ == Tool::Break || tool_ == Tool::HoleTable) {
+        toolView_ = view->id;
+        Prompt();
+        return true;
+    }
+    return false;
+}
+
+bool DrawingCanvas::PickEdge(const View* view, const Vec2& at) {
+    if (clicks_.empty()) {
+        const auto geometry = GeometryOf(*view);
+        const auto anchor = drawing::PickAnchor(*geometry, drawing::FromSheet(*view, at), Reach() / view->scale, view->hiddenLines);
+        const auto* edge = anchor ? geometry->Find(anchor->body, anchor->edge) : nullptr;
+        if (!edge || edge->kind != drawing::SourceEdge::Kind::Line) {
+            emit Message(tr("Click a straight edge."));
+            return true;
+        }
+        toolView_ = view->id;
+        clicks_ = {edge->start, edge->end};
+        Prompt();
+        return true;
+    }
+    return false;
+}
+
+bool DrawingCanvas::AddCut(const Vec2& at, const View* view) {
+    if (GoesOnCutting(at)) {
+        const Vec2 next = SnapCut(*view, at);
+        if (!clicks_.empty() && Length(Minus(next, clicks_.back())) * view->scale < 1.0) {
+            return true;
+        }
+        if (!clicks_.empty() && !drawing::MayCutTo(clicks_, next)) {
+            emit Message(tr("The cutting line cannot turn back. Click further along it."));
+            return true;
+        }
+        clicks_.push_back(next);
+        if (clicks_.size() > 2) {
+            SetPreview(std::nullopt);
+        }
+        Prompt();
+        Redraw();
+        return true;
+    }
+    return false;
+}
+
+bool DrawingCanvas::AddPlace(const View* view, const Vec2& at) {
+    if (clicks_.size() < 2) {
+        Vec2 next = drawing::FromSheet(*view, at);
+        if (tool_ == Tool::Leader) {
+            if (const auto anchor = AnchorAt(*view, at)) {
+                next = anchor->last;
+            }
+        } else if (!clicks_.empty()) {
+            const Vec2 way = Minus(next, clicks_.front());
+            if ((rectangularDetails_ ? std::min(std::abs(way.u), std::abs(way.v)) : Length(way)) * view->scale < 1.0) {
+                return true;
+            }
+        }
+        toolView_ = view->id;
+        clicks_.push_back(next);
+        Prompt();
+        Redraw();
+        return true;
+    }
+    return false;
+}
+
+void DrawingCanvas::Click(const Vec2& at) {
+    if (ClickWithTool(at)) {
         return;
     }
     const View* view = ToolView();
     if (!view) {
-        view = ViewAt(at);
-        if (!view) {
-            emit Message(CurrentSheet().views.empty() ? tr("Add a base view first.") : tr("There is no view here."));
-            return;
-        }
-        if (const QString why = WhyNotFrom(*view); !why.isEmpty()) {
-            emit Message(why);
-            return;
-        }
-        if (tool_ == Tool::Overlay) {
-            const int id = view->id;
-            SetTool(Tool::Select);
-            SelectItem(id);
-            emit OverlayWanted(id);
-            return;
-        }
-        if (tool_ == Tool::HoleTable && GeometryOf(*view)->holes.empty()) {
-            emit Message(tr("This view shows no round holes from the front."));
-            return;
-        }
-        if (tool_ == Tool::Projected || tool_ == Tool::Section || tool_ == Tool::Break || tool_ == Tool::HoleTable) {
-            toolView_ = view->id;
-            Prompt();
+        if (PickView(view, at)) {
             return;
         }
     }
     switch (tool_) {
     case Tool::Auxiliary:
-        if (clicks_.empty()) {
-            const auto geometry = GeometryOf(*view);
-            const auto anchor = drawing::PickAnchor(*geometry, drawing::FromSheet(*view, at), Reach() / view->scale, view->hiddenLines);
-            const auto* edge = anchor ? geometry->Find(anchor->body, anchor->edge) : nullptr;
-            if (!edge || edge->kind != drawing::SourceEdge::Kind::Line) {
-                emit Message(tr("Click a straight edge."));
-                return;
-            }
-            toolView_ = view->id;
-            clicks_ = {edge->start, edge->end};
-            Prompt();
+        if (PickEdge(view, at)) {
             return;
         }
         break;
     case Tool::Section:
-        if (GoesOnCutting(at)) {
-            const Vec2 next = SnapCut(*view, at);
-            if (!clicks_.empty() && Length(Minus(next, clicks_.back())) * view->scale < 1.0) {
-                return;
-            }
-            if (!clicks_.empty() && !drawing::MayCutTo(clicks_, next)) {
-                emit Message(tr("The cutting line cannot turn back. Click further along it."));
-                return;
-            }
-            clicks_.push_back(next);
-            if (clicks_.size() > 2) {
-                SetPreview(std::nullopt);
-            }
-            Prompt();
-            Redraw();
+        if (AddCut(at, view)) {
             return;
         }
         break;
@@ -460,22 +510,7 @@ void DrawingCanvas::Click(const Vec2& at) {
         break;
     case Tool::Detail:
     case Tool::Leader:
-        if (clicks_.size() < 2) {
-            Vec2 next = drawing::FromSheet(*view, at);
-            if (tool_ == Tool::Leader) {
-                if (const auto anchor = AnchorAt(*view, at)) {
-                    next = anchor->last;
-                }
-            } else if (!clicks_.empty()) {
-                const Vec2 way = Minus(next, clicks_.front());
-                if ((rectangularDetails_ ? std::min(std::abs(way.u), std::abs(way.v)) : Length(way)) * view->scale < 1.0) {
-                    return;
-                }
-            }
-            toolView_ = view->id;
-            clicks_.push_back(next);
-            Prompt();
-            Redraw();
+        if (AddPlace(view, at)) {
             return;
         }
         break;

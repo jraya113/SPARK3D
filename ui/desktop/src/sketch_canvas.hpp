@@ -248,6 +248,9 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    /// The arc of an angle
+    void LayOutAngle(const SketchConstraint& dimension, Vec2& label, const Vec2& middle, SketchCanvas::SizeDrawing& out,
+                     const document::SketchData& drawn) const;
     void Paint(QPainter& painter);
     using Snap = sketch::SketchClick;
     struct Label {

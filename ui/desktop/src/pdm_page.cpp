@@ -140,42 +140,7 @@ QTableWidget* PdmPage::MakeTable(const char* name, const QStringList& headers, i
     return table;
 }
 
-void PdmPage::Build() {
-    auto* column = new QVBoxLayout(this);
-    column->setContentsMargins(12, 10, 12, 8);
-    auto* top = new QHBoxLayout;
-    title_ = new QLabel(this);
-    title_->setObjectName(QStringLiteral("homeHeading"));
-    top->addWidget(title_, 1);
-    search_ = new QLineEdit(this);
-    search_->setObjectName(QStringLiteral("pdmSearch"));
-    search_->setPlaceholderText(tr("Search names, comments and properties"));
-    search_->setClearButtonEnabled(true);
-    search_->setFixedWidth(300);
-    showsPictures_ = new QToolButton(this);
-    showsPictures_->setObjectName(QStringLiteral("pdmShowsPictures"));
-    showsPictures_->setText(tr("Pictures"));
-    showsPictures_->setToolTip(tr("Shows a small picture of each file in the list"));
-    showsPictures_->setCheckable(true);
-    showsPictures_->setChecked(PdmListPictures::IsOn());
-    auto* waiting = new QToolButton(this);
-    waiting->setObjectName(QStringLiteral("pdmWaitingCount"));
-    waiting->setToolTip(tr("Shows what goes on only when you do something"));
-    connect(waiting, &QToolButton::clicked, this, [this]() { Do(PdmCommand::Waiting); });
-    tasks_ = new PdmTasks(session_, *waiting, this);
-    connect(tasks_, &PdmTasks::Message, this, &PdmPage::Tell);
-    top->addWidget(waiting);
-    top->addWidget(showsPictures_);
-    top->addWidget(search_);
-    column->addLayout(top);
-
-    welcome_ = new QLabel(this);
-    welcome_->setObjectName(QStringLiteral("pdmWelcome"));
-    welcome_->setAlignment(Qt::AlignCenter);
-    welcome_->setWordWrap(true);
-    welcome_->setTextFormat(Qt::PlainText);
-    column->addWidget(welcome_, 1);
-
+void PdmPage::BuildLists(QVBoxLayout* column) {
     auto* content = new QSplitter(Qt::Horizontal, this);
     content_ = content;
     tree_ = new QTreeWidget(content);
@@ -226,7 +191,9 @@ void PdmPage::Build() {
     content->setStretchFactor(1, 1);
     content->setSizes({210, 900});
     column->addWidget(content, 1);
+}
 
+void PdmPage::BuildBusyLine(QVBoxLayout* column) {
     busy_ = new QWidget(this);
     auto* line = new QHBoxLayout(busy_);
     line->setContentsMargins(0, 0, 0, 0);
@@ -244,12 +211,9 @@ void PdmPage::Build() {
     line->addWidget(cancel);
     busy_->hide();
     column->addWidget(busy_);
+}
 
-    resting_ = new QTimer(this);
-    resting_->setSingleShot(true);
-    resting_->setInterval(kRest);
-    connect(resting_, &QTimer::timeout, this, [this]() { ShowPreview(pointed_); });
-
+void PdmPage::ConnectLists() {
     auto* typing = new QTimer(this);
     typing->setSingleShot(true);
     typing->setInterval(300);
@@ -295,6 +259,54 @@ void PdmPage::Build() {
             Do(PdmCommand::Open);
         }
     });
+}
+
+void PdmPage::Build() {
+    auto* column = new QVBoxLayout(this);
+    column->setContentsMargins(12, 10, 12, 8);
+    auto* top = new QHBoxLayout;
+    title_ = new QLabel(this);
+    title_->setObjectName(QStringLiteral("homeHeading"));
+    top->addWidget(title_, 1);
+    search_ = new QLineEdit(this);
+    search_->setObjectName(QStringLiteral("pdmSearch"));
+    search_->setPlaceholderText(tr("Search names, comments and properties"));
+    search_->setClearButtonEnabled(true);
+    search_->setFixedWidth(300);
+    showsPictures_ = new QToolButton(this);
+    showsPictures_->setObjectName(QStringLiteral("pdmShowsPictures"));
+    showsPictures_->setText(tr("Pictures"));
+    showsPictures_->setToolTip(tr("Shows a small picture of each file in the list"));
+    showsPictures_->setCheckable(true);
+    showsPictures_->setChecked(PdmListPictures::IsOn());
+    auto* waiting = new QToolButton(this);
+    waiting->setObjectName(QStringLiteral("pdmWaitingCount"));
+    waiting->setToolTip(tr("Shows what goes on only when you do something"));
+    connect(waiting, &QToolButton::clicked, this, [this]() { Do(PdmCommand::Waiting); });
+    tasks_ = new PdmTasks(session_, *waiting, this);
+    connect(tasks_, &PdmTasks::Message, this, &PdmPage::Tell);
+    top->addWidget(waiting);
+    top->addWidget(showsPictures_);
+    top->addWidget(search_);
+    column->addLayout(top);
+
+    welcome_ = new QLabel(this);
+    welcome_->setObjectName(QStringLiteral("pdmWelcome"));
+    welcome_->setAlignment(Qt::AlignCenter);
+    welcome_->setWordWrap(true);
+    welcome_->setTextFormat(Qt::PlainText);
+    column->addWidget(welcome_, 1);
+
+    BuildLists(column);
+
+    BuildBusyLine(column);
+
+    resting_ = new QTimer(this);
+    resting_->setSingleShot(true);
+    resting_->setInterval(kRest);
+    connect(resting_, &QTimer::timeout, this, [this]() { ShowPreview(pointed_); });
+
+    ConnectLists();
 }
 
 void PdmPage::UseByTouch(int rowHeight) {

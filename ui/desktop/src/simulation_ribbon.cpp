@@ -33,9 +33,9 @@ QString Text(const std::string& text) {
 // --- Ribbon ---
 
 /// Builds the buttons of the Simulate tab
-class SimulationRibbon {
+class SimulationRibbon final : public QObject {
 public:
-    SimulationRibbon(Simulation& workspace, QWidget* parent) : workspace_(workspace), parent_(parent) {}
+    SimulationRibbon(Simulation& workspace, QWidget* parent) : QObject(&workspace), workspace_(workspace), parent_(parent) {}
 
     std::vector<RibbonGroup> Run();
 
@@ -92,7 +92,6 @@ std::vector<RibbonGroup> SimulationRibbon::Run() {
     BuildSolving();
 
     BuildResultChoices();
-    // Below the list of parts, which a study with welds always has, so that the tab gets no wider.
     BuildDisplay();
 
     FindLoadButtons();
@@ -317,6 +316,7 @@ void SimulationRibbon::OnBoxChosen(QComboBox* box) {
 }
 
 void SimulationRibbon::BuildDisplay() {
+    // Below the list of parts, which a study with welds always has, so that the tab gets no wider.
     auto* weldColumn = MakeSmallButtons(
         workspace_.partColumn_, {Command("weldStrengthButton", QObject::tr("Welds"), "weld",
                                          QObject::tr("Lists what each weld carries and how much of its strength that uses"),
@@ -407,7 +407,7 @@ void SimulationRibbon::FindLoadButtons() {
 }
 
 std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
-    return SimulationRibbon(*this, parent).Run();
+    return (new SimulationRibbon(*this, parent))->Run();
 }
 
 void Simulation::UpdateRibbon() {

@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -66,6 +67,175 @@ QString SuggestedName(const document::ModelValue& value) {
 
 } // namespace
 
+/// Saves features for other parts
+class FeatureSaving {
+public:
+    FeatureSaving(DesktopWorkspace& workspace, std::set<std::string>& selected,
+                  const std::vector<document::FeatureNode>& features, document::SavedFeature& saved,
+                  std::vector<document::NamedSize>& sizes)
+        : workspace_(workspace), selected_(selected), features_(features), saved_(saved), sizes_(sizes) {}
+
+    void Run();
+
+private:
+    bool BuildPanel();
+    std::vector<std::string> Ticked();
+    void Fill();
+    void WriteFile();
+
+    DesktopWorkspace& workspace_;
+    std::set<std::string>& selected_;
+    const std::vector<document::FeatureNode>& features_;
+    document::SavedFeature& saved_;
+    std::vector<document::NamedSize>& sizes_;
+    std::optional<ParameterDialog> panel_;
+    QListWidget* chosen_ = nullptr;
+    QListWidget* asked_ = nullptr;
+    QLineEdit* name_ = nullptr;
+    std::vector<document::ModelValue> values_;
+};
+
+void FeatureSaving::Run() {
+    {
+        if (!BuildPanel()) {
+            return;
+        }
+        QObject::connect(chosen_, &QListWidget::itemChanged, &(*panel_), [this]() { Fill(); });
+        Fill();
+        panel_->SetCheck([&]() -> QString {
+            const auto all = document::FeaturesToSave(workspace_.session_, Ticked());
+            if (!all) {
+                return QString::fromStdString(all.error);
+            }
+            saved_ = {name_->text().trimmed().toStdString(), all.value, {}};
+            if (saved_.name.empty()) {
+                return DesktopWorkspace::tr("Give the saved feature a name.");
+            }
+            sizes_.clear();
+            for (int i = 0; i < asked_->count(); ++i) {
+                const auto* item = asked_->item(i);
+                if (item->checkState() != Qt::Checked) {
+                    continue;
+                }
+                if (item->data(kParameterRow).toBool()) {
+                    saved_.asked.push_back(item->text().toStdString());
+                } else {
+                    sizes_.push_back({values_.at(static_cast<std::size_t>(item->data(Qt::UserRole).toInt())), item->text().trimmed().toStdString()});
+                }
+            }
+            const auto trial = document::SaveFeature(workspace_.session_, saved_, sizes_);
+            return trial ? QString() : QString::fromStdString(trial.error);
+        });
+        if (!panel_->Run()) {
+            return;
+        }
+        panel_.reset();
+    }
+    WriteFile();
+}
+
+bool FeatureSaving::BuildPanel() {
+    panel_.emplace(DesktopWorkspace::tr("Save Feature"), &workspace_);
+    chosen_ = panel_->AddList(QStringLiteral("features"), DesktopWorkspace::tr("Features:"), false);
+    for (const auto& f : features_) {
+        if (f.type == FeatureType::Sketch || !document::IsActive(f)) {
+            continue; // Sketches come along when they are needed.
+        }
+        auto* item = new QListWidgetItem(QString::fromStdString(f.name.empty() ? f.id : f.name), chosen_);
+        item->setData(Qt::UserRole, QString::fromStdString(f.id));
+        item->setCheckState(selected_.contains(f.id) ? Qt::Checked : Qt::Unchecked);
+    }
+    if (chosen_->count() == 0) {
+        workspace_.Refuse(DesktopWorkspace::tr("This document has no features to save yet."));
+        return false;
+    }
+    asked_ = panel_->AddList(QStringLiteral("sizes"), DesktopWorkspace::tr("Ask for:"), false);
+    asked_->setToolTip(DesktopWorkspace::tr("Sizes that can be changed each time. Double-click one to give it another name"));
+    name_ = panel_->AddText(QStringLiteral("featureName"), DesktopWorkspace::tr("Name:"), QString());
+    values_ = document::ModelValues(workspace_.session_);
+    return true;
+}
+
+std::vector<std::string> FeatureSaving::Ticked() {
+    std::vector<std::string> out;
+    for (int i = 0; i < chosen_->count(); ++i) {
+        if (chosen_->item(i)->checkState() == Qt::Checked) {
+            out.push_back(chosen_->item(i)->data(Qt::UserRole).toString().toStdString());
+        }
+    }
+    return out;
+}
+
+void FeatureSaving::Fill() {
+    const auto all = document::FeaturesToSave(workspace_.session_, Ticked());
+    std::map<QString, std::pair<QString, bool>> before; // What the user did to the rows
+    for (int i = 0; i < asked_->count(); ++i) {
+        const auto* item = asked_->item(i);
+        before[item->toolTip()] = {item->text(), item->checkState() == Qt::Checked};
+    }
+    const QSignalBlocker quiet(asked_);
+    asked_->clear();
+    const auto add = [&](const QString& text, const QString& tip, int index, bool isParameter) {
+        auto* item = new QListWidgetItem(text, asked_);
+        item->setToolTip(tip);
+        item->setData(Qt::UserRole, index);
+        item->setData(kParameterRow, isParameter);
+        item->setCheckState(isParameter ? Qt::Checked : Qt::Unchecked);
+        if (!isParameter) {
+            item->setFlags(item->flags() | Qt::ItemIsEditable);
+        }
+        if (const auto old = before.find(tip); old != before.end()) {
+            item->setText(old->second.first);
+            item->setCheckState(old->second.second ? Qt::Checked : Qt::Unchecked);
+        }
+    };
+    if (all) {
+        for (const auto& parameter : document::ParametersOf(workspace_.session_, all.value)) {
+            add(QString::fromStdString(parameter), DesktopWorkspace::tr("Parameter %1").arg(QString::fromStdString(parameter)), -1, true);
+        }
+        for (std::size_t i = 0; i < values_.size(); ++i) {
+            const auto& value = values_[i];
+            if (value.formula.empty() && std::find(all.value.begin(), all.value.end(), value.featureId) != all.value.end()) {
+                add(SuggestedName(value),
+                    DesktopWorkspace::tr("%1: %2, now %3")
+                        .arg(QString::fromStdString(value.featureName), QString::fromStdString(value.label), QString::number(value.value, 'g', 8)),
+                    static_cast<int>(i), false);
+            }
+        }
+    }
+    panel_->SetShown(asked_, asked_->count() > 0);
+    panel_->SetMessage(all || Ticked().empty() ? QString() : QString::fromStdString(all.error));
+}
+
+void FeatureSaving::WriteFile() {
+    const auto file = document::SaveFeature(workspace_.session_, saved_, sizes_);
+    if (!file) {
+        workspace_.Refuse(QString::fromStdString(file.error));
+        return;
+    }
+    QString folder = Settings().value(kFolderSetting).toString();
+    if (folder.isEmpty() && !workspace_.documentPath_.isEmpty()) {
+        folder = FolderWith(workspace_.documentPath_);
+    }
+    const QString name = QString::fromStdString(saved_.name);
+    const QString path = AskWhereToSave(&workspace_, DesktopWorkspace::tr("Save Feature"),
+                                        QDir(folder).filePath(name + EndingOfNew()), package::OwnFile::Part);
+    if (path.isEmpty()) {
+        return;
+    }
+    if (!workspace_.documentPath_.isEmpty() && QFileInfo(path) == QFileInfo(workspace_.documentPath_)) {
+        workspace_.Refuse(DesktopWorkspace::tr("That is the file of this part. Choose another name for the feature."));
+        return;
+    }
+    if (const auto written = WritePickedFile(path, [&](const auto& place) { return document::SaveDocument(file.value, place); }); !written) {
+        workspace_.Refuse(QString::fromStdString(written.error));
+        return;
+    }
+    Settings().setValue(kFolderSetting, QFileInfo(path).absolutePath());
+    workspace_.ClearError();
+    emit workspace_.StatusMessage(DesktopWorkspace::tr("Saved %1. Insert Feature puts it onto other parts.").arg(name));
+}
+
 void DesktopWorkspace::OnSaveFeature() {
     const auto rows = modelBrowser_->selectedItems();
     const auto chosenRows = rows.isEmpty() ? std::vector<std::string>() : ChosenFeatures(rows.front());
@@ -76,297 +246,232 @@ void DesktopWorkspace::OnSaveFeature() {
     const auto features = session_.ListFeatures();
     document::SavedFeature saved;
     std::vector<document::NamedSize> sizes;
-    {
-        ParameterDialog panel(tr("Save Feature"), this);
-        auto* chosen = panel.AddList(QStringLiteral("features"), tr("Features:"), false);
-        for (const auto& f : features) {
-            if (f.type == FeatureType::Sketch || !document::IsActive(f)) {
-                continue; // Sketches come along when they are needed.
-            }
-            auto* item = new QListWidgetItem(QString::fromStdString(f.name.empty() ? f.id : f.name), chosen);
-            item->setData(Qt::UserRole, QString::fromStdString(f.id));
-            item->setCheckState(selected.contains(f.id) ? Qt::Checked : Qt::Unchecked);
-        }
-        if (chosen->count() == 0) {
-            Refuse(tr("This document has no features to save yet."));
-            return;
-        }
-        auto* asked = panel.AddList(QStringLiteral("sizes"), tr("Ask for:"), false);
-        asked->setToolTip(tr("Sizes that can be changed each time. Double-click one to give it another name"));
-        auto* name = panel.AddText(QStringLiteral("featureName"), tr("Name:"), QString());
-        const auto values = document::ModelValues(session_);
-        const auto ticked = [chosen]() {
-            std::vector<std::string> out;
-            for (int i = 0; i < chosen->count(); ++i) {
-                if (chosen->item(i)->checkState() == Qt::Checked) {
-                    out.push_back(chosen->item(i)->data(Qt::UserRole).toString().toStdString());
-                }
-            }
-            return out;
-        };
-        const auto fill = [&]() {
-            const auto all = document::FeaturesToSave(session_, ticked());
-            std::map<QString, std::pair<QString, bool>> before; // What the user did to the rows
-            for (int i = 0; i < asked->count(); ++i) {
-                const auto* item = asked->item(i);
-                before[item->toolTip()] = {item->text(), item->checkState() == Qt::Checked};
-            }
-            const QSignalBlocker quiet(asked);
-            asked->clear();
-            const auto add = [&](const QString& text, const QString& tip, int index, bool isParameter) {
-                auto* item = new QListWidgetItem(text, asked);
-                item->setToolTip(tip);
-                item->setData(Qt::UserRole, index);
-                item->setData(kParameterRow, isParameter);
-                item->setCheckState(isParameter ? Qt::Checked : Qt::Unchecked);
-                if (!isParameter) {
-                    item->setFlags(item->flags() | Qt::ItemIsEditable);
-                }
-                if (const auto old = before.find(tip); old != before.end()) {
-                    item->setText(old->second.first);
-                    item->setCheckState(old->second.second ? Qt::Checked : Qt::Unchecked);
-                }
-            };
-            if (all) {
-                for (const auto& parameter : document::ParametersOf(session_, all.value)) {
-                    add(QString::fromStdString(parameter), tr("Parameter %1").arg(QString::fromStdString(parameter)), -1, true);
-                }
-                for (std::size_t i = 0; i < values.size(); ++i) {
-                    const auto& value = values[i];
-                    if (value.formula.empty() && std::find(all.value.begin(), all.value.end(), value.featureId) != all.value.end()) {
-                        add(SuggestedName(value),
-                            tr("%1: %2, now %3")
-                                .arg(QString::fromStdString(value.featureName), QString::fromStdString(value.label), QString::number(value.value, 'g', 8)),
-                            static_cast<int>(i), false);
-                    }
-                }
-            }
-            panel.SetShown(asked, asked->count() > 0);
-            panel.SetMessage(all || ticked().empty() ? QString() : QString::fromStdString(all.error));
-        };
-        connect(chosen, &QListWidget::itemChanged, &panel, fill);
-        fill();
-        panel.SetCheck([&]() -> QString {
-            const auto all = document::FeaturesToSave(session_, ticked());
-            if (!all) {
-                return QString::fromStdString(all.error);
-            }
-            saved = {name->text().trimmed().toStdString(), all.value, {}};
-            if (saved.name.empty()) {
-                return tr("Give the saved feature a name.");
-            }
-            sizes.clear();
-            for (int i = 0; i < asked->count(); ++i) {
-                const auto* item = asked->item(i);
-                if (item->checkState() != Qt::Checked) {
-                    continue;
-                }
-                if (item->data(kParameterRow).toBool()) {
-                    saved.asked.push_back(item->text().toStdString());
-                } else {
-                    sizes.push_back({values.at(static_cast<std::size_t>(item->data(Qt::UserRole).toInt())), item->text().trimmed().toStdString()});
-                }
-            }
-            const auto trial = document::SaveFeature(session_, saved, sizes);
-            return trial ? QString() : QString::fromStdString(trial.error);
-        });
-        if (!panel.Run()) {
-            return;
-        }
-    }
-    const auto file = document::SaveFeature(session_, saved, sizes);
-    if (!file) {
-        Refuse(QString::fromStdString(file.error));
-        return;
-    }
-    QString folder = Settings().value(kFolderSetting).toString();
-    if (folder.isEmpty() && !documentPath_.isEmpty()) {
-        folder = FolderWith(documentPath_);
-    }
-    const QString name = QString::fromStdString(saved.name);
-    const QString path = AskWhereToSave(this, tr("Save Feature"), QDir(folder).filePath(name + EndingOfNew()), package::OwnFile::Part);
-    if (path.isEmpty()) {
-        return;
-    }
-    if (!documentPath_.isEmpty() && QFileInfo(path) == QFileInfo(documentPath_)) {
-        Refuse(tr("That is the file of this part. Choose another name for the feature."));
-        return;
-    }
-    if (const auto written = WritePickedFile(path, [&](const auto& place) { return document::SaveDocument(file.value, place); }); !written) {
-        Refuse(QString::fromStdString(written.error));
-        return;
-    }
-    Settings().setValue(kFolderSetting, QFileInfo(path).absolutePath());
-    ClearError();
-    emit StatusMessage(tr("Saved %1. Insert Feature puts it onto other parts.").arg(name));
+    FeatureSaving(*this, selected, features, saved, sizes).Run();
 }
 
-void DesktopWorkspace::OnInsertFeature() {
-    QString folder = Settings().value(kFolderSetting).toString();
-    if (folder.isEmpty() && !documentPath_.isEmpty()) {
-        folder = FolderWith(documentPath_);
-    }
-    const QString path = files::OpenFileName(this, tr("Insert Feature"), folder, FeatureFilter());
-    if (path.isEmpty()) {
+/// Puts a saved feature into the part
+class FeatureInserting {
+public:
+    explicit FeatureInserting(DesktopWorkspace& workspace) : workspace_(workspace) {}
+
+    void Run();
+
+private:
+    bool ReadFile();
+    void BuildPanel();
+    bool OnFace();
+    /// The plane that the offsets are measured in.
+    kernel::Result<kernel::Plane3> Plane();
+    void ReadAnswers();
+    void Preview();
+    void OnInput();
+
+    DesktopWorkspace& workspace_;
+    const document::OpenedFeature* feature_ = nullptr;
+    QString name_;
+    document::FeatureTarget target_;
+    std::vector<document::ParameterInput> values_;
+    std::optional<ParameterDialog> panel_;
+    QComboBox* place_ = nullptr;
+    PickField* face_ = nullptr;
+    PickField* body_ = nullptr;
+    ValueBox* u_ = nullptr;
+    ValueBox* v_ = nullptr;
+    ValueBox* turn_ = nullptr;
+    std::optional<ParameterUnits> units_;
+    std::map<std::string, std::string> saved_;
+    std::vector<std::pair<std::string, QLineEdit*>> fields_;
+    QTimer timer_;
+    int lastMs_ = 0;
+    std::string knownFace_;
+};
+
+void FeatureInserting::Run() {
+    if (!ReadFile()) {
         return;
+    }
+
+    {
+        BuildPanel();
+
+        timer_.setSingleShot(true);
+        QObject::connect(&timer_, &QTimer::timeout, &(*panel_), [this]() { Preview(); });
+        QObject::connect(&(*panel_), &ParameterDialog::ValueChanged, &(*panel_), [this]() { OnInput(); });
+        for (const auto& [parameter, field] : fields_) {
+            QObject::connect(field, &QLineEdit::textChanged, &(*panel_), [this]() { OnInput(); });
+        }
+        QObject::connect(&(*panel_), &ParameterDialog::FieldActivated, &workspace_, [this]() { workspace_.ShowPickField(*panel_->ActiveField()); });
+        panel_->SetCheck([&]() {
+            Preview();
+            return panel_->Message();
+        });
+        const auto before = workspace_.selection_;
+        if (before.kind == viewport::SelectionKind::Face) {
+            panel_->SetItems(face_, {before});
+        }
+        if (face_->items.empty() && OnFace()) {
+            panel_->Activate(face_);
+        }
+        OnInput();
+        const bool accepted = panel_->Run();
+        timer_.stop();
+        if (workspace_.viewport_) {
+            workspace_.viewport_->ClearPreview();
+        }
+        workspace_.ResetPicking();
+        if (!accepted) {
+            return;
+        }
+        ReadAnswers();
+        panel_.reset();
+        units_.reset();
+    }
+    workspace_.Report(document::PlaceSavedFeature(workspace_.session_, (*feature_), target_, values_),
+                      DesktopWorkspace::tr("Inserted %1.").arg(name_));
+}
+
+bool FeatureInserting::ReadFile() {
+    QString folder = Settings().value(kFolderSetting).toString();
+    if (folder.isEmpty() && !workspace_.documentPath_.isEmpty()) {
+        folder = FolderWith(workspace_.documentPath_);
+    }
+    const QString path = files::OpenFileName(&workspace_, DesktopWorkspace::tr("Insert Feature"), folder, FeatureFilter());
+    if (path.isEmpty()) {
+        return false;
     }
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     const auto file = document::LoadDocument(ToPath(path));
     const auto opened = file ? document::OpenSavedFeature(file.value) : kernel::Result<document::OpenedFeature>::Failure(file.error);
     QGuiApplication::restoreOverrideCursor();
     if (!opened) {
-        Refuse(QString::fromStdString(opened.error));
+        workspace_.Refuse(QString::fromStdString(opened.error));
+        return false;
+    }
+    feature_ = &opened.value;
+    name_ = QString::fromStdString(feature_->saved.name);
+    Settings().setValue(kFolderSetting, QFileInfo(path).absolutePath());
+    return true;
+}
+
+void FeatureInserting::BuildPanel() {
+    panel_.emplace(DesktopWorkspace::tr("Insert %1").arg(name_), &workspace_);
+    panel_->SetSection(ParameterDialog::Section::Input);
+    place_ = panel_->AddChoice(QStringLiteral("place"), DesktopWorkspace::tr("On:"), {DesktopWorkspace::tr("A flat face")});
+    for (const auto& [id, text] : {std::pair{"origin/yz", DesktopWorkspace::tr("YZ Plane")},
+                                   {"origin/xz", DesktopWorkspace::tr("XZ Plane")},
+                                   {"origin/xy", DesktopWorkspace::tr("XY Plane")}}) {
+        place_->addItem(text, QString::fromLatin1(id));
+    }
+    workspace_.AddReferences(place_, FeatureType::WorkPlane);
+    PickField wanted;
+    wanted.request = DesktopWorkspace::tr("Click the flat face where the feature goes");
+    wanted.kinds = {viewport::SelectionKind::Face};
+    face_ = panel_->AddPickField(QStringLiteral("targetFace"), DesktopWorkspace::tr("Face:"), wanted);
+    wanted.request = DesktopWorkspace::tr("Select the body that the feature changes");
+    wanted.kinds = {viewport::SelectionKind::Body};
+    body_ = panel_->AddPickField(QStringLiteral("targetBody"), DesktopWorkspace::tr("Body:"), wanted);
+    if (const auto bodies = workspace_.session_.ListBodies(); bodies.size() == 1) {
+        panel_->SetItems(body_, {{viewport::SelectionKind::Body, bodies.front().id, {}, -1, bodies.front().id}});
+    } else if (bodies.empty()) {
+        place_->setCurrentIndex(3);
+    }
+    panel_->SetSection(ParameterDialog::Section::Behavior);
+    u_ = panel_->AddLength(QStringLiteral("offsetU"), DesktopWorkspace::tr("Offset along 1:"), 0.0, -1.0e6, 1.0e6);
+    v_ = panel_->AddLength(QStringLiteral("offsetV"), DesktopWorkspace::tr("Offset along 2:"), 0.0, -1.0e6, 1.0e6);
+    turn_ = panel_->AddAngle(QStringLiteral("turn"), DesktopWorkspace::tr("Turned by:"), 0.0, -360.0, 360.0);
+    const auto notes = document::ReadParameterNotes(*feature_->part);
+    units_.emplace(*feature_->part, workspace_.Unit()); // In the unit of this document, not of the saved one
+    for (const auto& parameter : feature_->part->ListGlobalParameters()) {
+        if (std::find(feature_->saved.asked.begin(), feature_->saved.asked.end(), parameter.name) == feature_->saved.asked.end()) {
+            continue;
+        }
+        const QString label = QString::fromStdString(parameter.name);
+        auto* field = panel_->AddText(QStringLiteral("size_") + label, label + QLatin1Char(':'),
+                                      units_->Shown(parameter.expression, units_->KindOf(parameter.name)));
+        saved_[parameter.name] = parameter.expression;
+        if (const auto note = notes.find(parameter.name); note != notes.end()) {
+            field->setToolTip(QString::fromStdString(note->second.comment).toHtmlEscaped());
+        }
+        fields_.emplace_back(parameter.name, field);
+    }
+}
+
+bool FeatureInserting::OnFace() {
+    return place_->currentIndex() == 0;
+}
+
+kernel::Result<kernel::Plane3> FeatureInserting::Plane() {
+    if (OnFace()) {
+        return face_->items.empty() ? kernel::Result<kernel::Plane3>::Failure({})
+                                    : workspace_.session_.GetFacePlane(face_->BodyId(), face_->FirstId());
+    }
+    document::FeatureNode probe;
+    probe.type = FeatureType::Sketch;
+    document::PlaceOnDatum(probe, workspace_.session_, place_->currentData().toString().toStdString());
+    return workspace_.session_.PlaneForSketch(probe);
+}
+
+void FeatureInserting::ReadAnswers() {
+    target_ = {};
+    target_.angleDegrees = turn_->value();
+    if (OnFace()) {
+        target_.bodyId = face_->BodyId();
+        target_.faceId = face_->FirstId();
+    } else {
+        target_.bodyId = feature_->changesABody ? body_->BodyId() : std::string();
+        target_.planeId = place_->currentData().toString().toStdString();
+    }
+    if (const auto p = Plane()) {
+        const Vec3 y = Cross(p.value.normal, p.value.xDir);
+        const auto& o = p.value.origin;
+        target_.at = {o.x + u_->value() * p.value.xDir.x + v_->value() * y.x, o.y + u_->value() * p.value.xDir.y + v_->value() * y.y,
+                      o.z + u_->value() * p.value.xDir.z + v_->value() * y.z};
+    }
+    values_.clear();
+    for (const auto& [parameter, field] : fields_) {
+        values_.push_back({parameter, units_->FormulaFor(field->text(), units_->KindOf(parameter), {saved_[parameter]})});
+    }
+}
+
+void FeatureInserting::Preview() {
+    timer_.stop();
+    if (!panel_->IsComplete()) {
+        panel_->SetMessage({});
+        if (workspace_.viewport_) {
+            workspace_.viewport_->ClearPreview();
+        }
         return;
     }
-    const auto& feature = opened.value;
-    const QString name = QString::fromStdString(feature.saved.name);
-    Settings().setValue(kFolderSetting, QFileInfo(path).absolutePath());
-
-    document::FeatureTarget target;
-    std::vector<document::ParameterInput> values;
-    {
-        ParameterDialog panel(tr("Insert %1").arg(name), this);
-        panel.SetSection(ParameterDialog::Section::Input);
-        auto* place = panel.AddChoice(QStringLiteral("place"), tr("On:"), {tr("A flat face")});
-        for (const auto& [id, text] : {std::pair{"origin/yz", tr("YZ Plane")}, {"origin/xz", tr("XZ Plane")}, {"origin/xy", tr("XY Plane")}}) {
-            place->addItem(text, QString::fromLatin1(id));
-        }
-        AddReferences(place, FeatureType::WorkPlane);
-        PickField wanted;
-        wanted.request = tr("Click the flat face where the feature goes");
-        wanted.kinds = {viewport::SelectionKind::Face};
-        auto* face = panel.AddPickField(QStringLiteral("targetFace"), tr("Face:"), wanted);
-        wanted.request = tr("Select the body that the feature changes");
-        wanted.kinds = {viewport::SelectionKind::Body};
-        auto* body = panel.AddPickField(QStringLiteral("targetBody"), tr("Body:"), wanted);
-        if (const auto bodies = session_.ListBodies(); bodies.size() == 1) {
-            panel.SetItems(body, {{viewport::SelectionKind::Body, bodies.front().id, {}, -1, bodies.front().id}});
-        } else if (bodies.empty()) {
-            place->setCurrentIndex(3);
-        }
-        panel.SetSection(ParameterDialog::Section::Behavior);
-        auto* u = panel.AddLength(QStringLiteral("offsetU"), tr("Offset along 1:"), 0.0, -1.0e6, 1.0e6);
-        auto* v = panel.AddLength(QStringLiteral("offsetV"), tr("Offset along 2:"), 0.0, -1.0e6, 1.0e6);
-        auto* turn = panel.AddAngle(QStringLiteral("turn"), tr("Turned by:"), 0.0, -360.0, 360.0);
-        const auto notes = document::ReadParameterNotes(*feature.part);
-        const ParameterUnits units(*feature.part, Unit()); // In the unit of this document, not of the saved one
-        std::map<std::string, std::string> saved;
-        std::vector<std::pair<std::string, QLineEdit*>> fields;
-        for (const auto& parameter : feature.part->ListGlobalParameters()) {
-            if (std::find(feature.saved.asked.begin(), feature.saved.asked.end(), parameter.name) == feature.saved.asked.end()) {
-                continue;
-            }
-            const QString label = QString::fromStdString(parameter.name);
-            auto* field = panel.AddText(QStringLiteral("size_") + label, label + QLatin1Char(':'), units.Shown(parameter.expression, units.KindOf(parameter.name)));
-            saved[parameter.name] = parameter.expression;
-            if (const auto note = notes.find(parameter.name); note != notes.end()) {
-                field->setToolTip(QString::fromStdString(note->second.comment).toHtmlEscaped());
-            }
-            fields.emplace_back(parameter.name, field);
-        }
-
-        const auto onFace = [place]() { return place->currentIndex() == 0; };
-        /// The plane that the offsets are measured in.
-        const auto plane = [&]() -> kernel::Result<kernel::Plane3> {
-            if (onFace()) {
-                return face->items.empty() ? kernel::Result<kernel::Plane3>::Failure({}) : session_.GetFacePlane(face->BodyId(), face->FirstId());
-            }
-            document::FeatureNode probe;
-            probe.type = FeatureType::Sketch;
-            document::PlaceOnDatum(probe, session_, place->currentData().toString().toStdString());
-            return session_.PlaneForSketch(probe);
-        };
-        const auto read = [&]() {
-            target = {};
-            target.angleDegrees = turn->value();
-            if (onFace()) {
-                target.bodyId = face->BodyId();
-                target.faceId = face->FirstId();
-            } else {
-                target.bodyId = feature.changesABody ? body->BodyId() : std::string();
-                target.planeId = place->currentData().toString().toStdString();
-            }
-            if (const auto p = plane()) {
-                const Vec3 y = Cross(p.value.normal, p.value.xDir);
-                const auto& o = p.value.origin;
-                target.at = {o.x + u->value() * p.value.xDir.x + v->value() * y.x, o.y + u->value() * p.value.xDir.y + v->value() * y.y,
-                             o.z + u->value() * p.value.xDir.z + v->value() * y.z};
-            }
-            values.clear();
-            for (const auto& [parameter, field] : fields) {
-                values.push_back({parameter, units.FormulaFor(field->text(), units.KindOf(parameter), {saved[parameter]})});
-            }
-        };
-
-        QTimer timer;
-        timer.setSingleShot(true);
-        int lastMs = 0;
-        const auto preview = [&]() {
-            timer.stop();
-            if (!panel.IsComplete()) {
-                panel.SetMessage({});
-                if (viewport_) {
-                    viewport_->ClearPreview();
-                }
-                return;
-            }
-            read();
-            QElapsedTimer clock;
-            clock.start();
-            const auto shown = document::PreviewSavedFeature(session_, feature, target, values);
-            if (viewport_) {
-                shown ? viewport_->ShowPreview(shown.value) : viewport_->ClearPreview();
-            }
-            lastMs = static_cast<int>(clock.elapsed());
-            panel.SetMessage(QString::fromStdString(shown.error));
-        };
-        connect(&timer, &QTimer::timeout, &panel, preview);
-        std::string knownFace;
-        const auto changed = [&]() {
-            panel.SetShown(face->button, onFace());
-            panel.SetShown(body->button, !onFace() && feature.changesABody);
-            if (onFace() && knownFace != face->FirstId()) {
-                knownFace = face->FirstId();
-                const auto at = viewport_ ? viewport_->ClickedPoint() : std::nullopt;
-                if (const auto p = plane(); p && at) {
-                    const Vec3 from{at->x - p.value.origin.x, at->y - p.value.origin.y, at->z - p.value.origin.z};
-                    const QSignalBlocker quietU(u);
-                    const QSignalBlocker quietV(v);
-                    u->setValue(std::round(10.0 * Dot(from, p.value.xDir)) / 10.0); // A click is not more exact than this.
-                    v->setValue(std::round(10.0 * Dot(from, Cross(p.value.normal, p.value.xDir))) / 10.0);
-                }
-            }
-            timer.start(std::max(100, 2 * lastMs));
-        };
-        connect(&panel, &ParameterDialog::ValueChanged, &panel, changed);
-        for (const auto& [parameter, field] : fields) {
-            connect(field, &QLineEdit::textChanged, &panel, changed);
-        }
-        connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
-        panel.SetCheck([&]() {
-            preview();
-            return panel.Message();
-        });
-        const auto before = selection_;
-        if (before.kind == viewport::SelectionKind::Face) {
-            panel.SetItems(face, {before});
-        }
-        if (face->items.empty() && onFace()) {
-            panel.Activate(face);
-        }
-        changed();
-        const bool accepted = panel.Run();
-        timer.stop();
-        if (viewport_) {
-            viewport_->ClearPreview();
-        }
-        ResetPicking();
-        if (!accepted) {
-            return;
-        }
-        read();
+    ReadAnswers();
+    QElapsedTimer clock;
+    clock.start();
+    const auto shown = document::PreviewSavedFeature(workspace_.session_, (*feature_), target_, values_);
+    if (workspace_.viewport_) {
+        shown ? workspace_.viewport_->ShowPreview(shown.value) : workspace_.viewport_->ClearPreview();
     }
-    Report(document::PlaceSavedFeature(session_, feature, target, values), tr("Inserted %1.").arg(name));
+    lastMs_ = static_cast<int>(clock.elapsed());
+    panel_->SetMessage(QString::fromStdString(shown.error));
+}
+
+void FeatureInserting::OnInput() {
+    panel_->SetShown(face_->button, OnFace());
+    panel_->SetShown(body_->button, !OnFace() && feature_->changesABody);
+    if (OnFace() && knownFace_ != face_->FirstId()) {
+        knownFace_ = face_->FirstId();
+        const auto at = workspace_.viewport_ ? workspace_.viewport_->ClickedPoint() : std::nullopt;
+        if (const auto p = Plane(); p && at) {
+            const Vec3 from{at->x - p.value.origin.x, at->y - p.value.origin.y, at->z - p.value.origin.z};
+            const QSignalBlocker quietU(u_);
+            const QSignalBlocker quietV(v_);
+            u_->setValue(std::round(10.0 * Dot(from, p.value.xDir)) / 10.0); // A click is not more exact than this.
+            v_->setValue(std::round(10.0 * Dot(from, Cross(p.value.normal, p.value.xDir))) / 10.0);
+        }
+    }
+    timer_.start(std::max(100, 2 * lastMs_));
+}
+
+void DesktopWorkspace::OnInsertFeature() {
+    FeatureInserting(*this).Run();
 }
 
 } // namespace spark3d::ui::desktop

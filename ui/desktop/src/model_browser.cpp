@@ -34,47 +34,7 @@
 
 namespace spark3d::ui::desktop {
 
-void DesktopWorkspace::BuildModelBrowser() {
-    browserDock_ = new QDockWidget(tr("Model"), this);
-    browserDock_->setObjectName(QStringLiteral("browserDock"));
-    browserDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
-
-    auto* pane = new QWidget(browserDock_);
-    pane->setObjectName(QStringLiteral("browserPane"));
-    pane->setAttribute(Qt::WA_StyledBackground);
-    auto* column = new QVBoxLayout(pane);
-    column->setContentsMargins(4, 4, 4, 0);
-    column->setSpacing(4);
-    auto* search = new QLineEdit(pane);
-    search->setObjectName(QStringLiteral("browserSearch"));
-    search->setPlaceholderText(tr("Search the model"));
-    search->setClearButtonEnabled(true);
-    connect(search, &QLineEdit::textChanged, this, &DesktopWorkspace::FilterBrowser);
-    auto* top = new QHBoxLayout();
-    top->setSpacing(2);
-    top->addWidget(search);
-    top->addWidget(MakeBrowserFilter(pane));
-    column->addLayout(top);
-    // As in Autodesk Inventor: an assembly by its parts and relationships, or by the steps it was made in.
-    browserMode_ = new QTabBar(pane);
-    browserMode_->setObjectName(QStringLiteral("browserMode"));
-    browserMode_->setDrawBase(false);
-    browserMode_->setExpanding(false);
-    browserMode_->addTab(tr("Assembly"));
-    browserMode_->addTab(tr("Modeling"));
-    browserMode_->setTabToolTip(0, tr("The parts, and below each one what holds it in place"));
-    browserMode_->setTabToolTip(1, tr("Every step in the order in which it was made"));
-    browserMode_->hide();
-    connect(browserMode_, &QTabBar::currentChanged, this, [this]() { RefreshBrowser(); });
-    column->addWidget(browserMode_);
-
-    modelBrowser_ = new QTreeWidget(pane);
-    modelBrowser_->setObjectName(QStringLiteral("modelBrowser"));
-    modelBrowser_->setMinimumWidth(220);
-    modelBrowser_->setHeaderHidden(true);
-    modelBrowser_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    modelBrowser_->setIndentation(16);
-    modelBrowser_->setIconSize(QSize(16, 16));
+void DesktopWorkspace::ConnectModelBrowser() {
     // As in a file list: F2, or a second click on the selected name, renames.
     modelBrowser_->setEditTriggers(QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked);
     modelBrowser_->setDragDropMode(QAbstractItemView::InternalMove);
@@ -153,6 +113,50 @@ void DesktopWorkspace::BuildModelBrowser() {
             Report(session_.UpdateFeature(renamed), tr("Renamed to %1.").arg(QString::fromStdString(name)));
         }, Qt::QueuedConnection);
     });
+}
+
+void DesktopWorkspace::BuildModelBrowser() {
+    browserDock_ = new QDockWidget(tr("Model"), this);
+    browserDock_->setObjectName(QStringLiteral("browserDock"));
+    browserDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+
+    auto* pane = new QWidget(browserDock_);
+    pane->setObjectName(QStringLiteral("browserPane"));
+    pane->setAttribute(Qt::WA_StyledBackground);
+    auto* column = new QVBoxLayout(pane);
+    column->setContentsMargins(4, 4, 4, 0);
+    column->setSpacing(4);
+    auto* search = new QLineEdit(pane);
+    search->setObjectName(QStringLiteral("browserSearch"));
+    search->setPlaceholderText(tr("Search the model"));
+    search->setClearButtonEnabled(true);
+    connect(search, &QLineEdit::textChanged, this, &DesktopWorkspace::FilterBrowser);
+    auto* top = new QHBoxLayout();
+    top->setSpacing(2);
+    top->addWidget(search);
+    top->addWidget(MakeBrowserFilter(pane));
+    column->addLayout(top);
+    // As in Autodesk Inventor: an assembly by its parts and relationships, or by the steps it was made in.
+    browserMode_ = new QTabBar(pane);
+    browserMode_->setObjectName(QStringLiteral("browserMode"));
+    browserMode_->setDrawBase(false);
+    browserMode_->setExpanding(false);
+    browserMode_->addTab(tr("Assembly"));
+    browserMode_->addTab(tr("Modeling"));
+    browserMode_->setTabToolTip(0, tr("The parts, and below each one what holds it in place"));
+    browserMode_->setTabToolTip(1, tr("Every step in the order in which it was made"));
+    browserMode_->hide();
+    connect(browserMode_, &QTabBar::currentChanged, this, [this]() { RefreshBrowser(); });
+    column->addWidget(browserMode_);
+
+    modelBrowser_ = new QTreeWidget(pane);
+    modelBrowser_->setObjectName(QStringLiteral("modelBrowser"));
+    modelBrowser_->setMinimumWidth(220);
+    modelBrowser_->setHeaderHidden(true);
+    modelBrowser_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    modelBrowser_->setIndentation(16);
+    modelBrowser_->setIconSize(QSize(16, 16));
+    ConnectModelBrowser();
     modelControls_.push_back(modelBrowser_);
     column->addWidget(modelBrowser_);
     BuildDrawingBrowser(pane);

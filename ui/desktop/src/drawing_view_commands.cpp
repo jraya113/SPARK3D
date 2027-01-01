@@ -243,6 +243,38 @@ void DrawingViewCommands::ShowDrawingToolMenu(const QPoint& at) {
     menu.exec(at);
 }
 
+void DrawingViewCommands::AddViewSwitches(QMenu& menu, int id, const drawing::View* view, bool isFolded) {
+    const auto toggle = [&](const QString& text, bool View::*what) {
+        auto* action = menu.addAction(text, this, [this, id, text, what]() {
+            workspace_.drawingCanvas_->Edit(text, [&](Drawing&, Sheet& on) {
+                auto& changed = *drawing::FindView(on, id);
+                changed.*what = !(changed.*what);
+            });
+        });
+        action->setCheckable(true);
+        action->setChecked(view->*what);
+    };
+    if (isFolded) {
+        toggle(tr("Hidden Lines"), &View::hiddenLines);
+        toggle(tr("Shaded"), &View::shaded);
+        toggle(tr("Edges Between Smooth Faces"), &View::tangentEdges);
+        toggle(tr("Thread Lines"), &View::threads);
+        auto unfolded = *view;
+        unfolded.cutUnfolds = true;
+        if (drawing::IsUnfolded(unfolded)) {
+            toggle(tr("Slanted Parts Turned Flat"), &View::cutUnfolds);
+        }
+    }
+    if (!view->pictorial) {
+        toggle(tr("Center Marks and Lines"), &View::centerMarks);
+    }
+    if (view->parent != 0 && view->kind != ViewKind::Detail && !view->pictorial) {
+        menu.addSeparator();
+        menu.addAction(view->isFree ? tr("Restore Alignment") : tr("Break Alignment"), this,
+                       [this, id, isFree = !view->isFree]() { OnFreeView(id, isFree); });
+    }
+}
+
 void DrawingViewCommands::ShowDrawingMenu(const QPoint& at) {
     const int id = workspace_.drawingCanvas_->Selected();
     const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
@@ -321,34 +353,7 @@ void DrawingViewCommands::ShowDrawingMenu(const QPoint& at) {
             command(*annotate, tr("Automatic Center Lines..."), [this]() { OnAutoCenters(); });
         }
         menu.addSeparator();
-        const auto toggle = [&](const QString& text, bool View::*what) {
-            auto* action = menu.addAction(text, this, [this, id, text, what]() {
-                workspace_.drawingCanvas_->Edit(text, [&](Drawing&, Sheet& on) {
-                    auto& changed = *drawing::FindView(on, id);
-                    changed.*what = !(changed.*what);
-                });
-            });
-            action->setCheckable(true);
-            action->setChecked(view->*what);
-        };
-        if (isFolded) {
-            toggle(tr("Hidden Lines"), &View::hiddenLines);
-            toggle(tr("Shaded"), &View::shaded);
-            toggle(tr("Edges Between Smooth Faces"), &View::tangentEdges);
-            toggle(tr("Thread Lines"), &View::threads);
-            auto unfolded = *view;
-            unfolded.cutUnfolds = true;
-            if (drawing::IsUnfolded(unfolded)) {
-                toggle(tr("Slanted Parts Turned Flat"), &View::cutUnfolds);
-            }
-        }
-        if (!view->pictorial) {
-            toggle(tr("Center Marks and Lines"), &View::centerMarks);
-        }
-        if (view->parent != 0 && view->kind != ViewKind::Detail && !view->pictorial) {
-            menu.addSeparator();
-            menu.addAction(view->isFree ? tr("Restore Alignment") : tr("Break Alignment"), this, [this, id, isFree = !view->isFree]() { OnFreeView(id, isFree); });
-        }
+        AddViewSwitches(menu, id, view, isFolded);
     }
     menu.exec(at);
 }
