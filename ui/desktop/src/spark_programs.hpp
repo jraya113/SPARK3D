@@ -6,7 +6,7 @@
 #include <vector>
 
 /// The programs that open the files of a vault.
-namespace spark3d::ui::vault_app {
+namespace spark3d::ui::programs {
 
 enum class Program {
     Spark3d,
@@ -34,4 +34,4 @@ void RememberProgram(Program program, const QString& path);
 /// Opens the file in the open window of SPARK3D, or starts the program with it. Returns whether that worked.
 [[nodiscard]] bool StartProgram(const QString& program, const QString& file);
 
-} // namespace spark3d::ui::vault_app
+} // namespace spark3d::ui::programs

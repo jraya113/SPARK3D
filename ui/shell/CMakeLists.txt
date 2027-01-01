@@ -1,11 +1,34 @@
 find_package(Qt6 COMPONENTS Core Gui Widgets Quick REQUIRED)
 
-qt_add_executable(spark3d_app
+# The main window, for SPARK3D and for programs of other repositories, such as Spark Build.
+add_library(spark3d_ui_shell STATIC
+    include/spark3d/ui/shell/running_window.hpp
     include/spark3d/ui/shell/spark_shell_window.hpp
-    src/spark_shell_window.cpp
-    src/main.cpp
     src/running_window.cpp
-    src/running_window.hpp
+    src/spark_shell_window.cpp
+)
+add_library(spark3d::ui_shell ALIAS spark3d_ui_shell)
+set_target_properties(spark3d_ui_shell PROPERTIES AUTOMOC ON)
+target_include_directories(spark3d_ui_shell PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(spark3d_ui_shell
+    PUBLIC
+        spark3d_compile_options
+        spark3d::ui_registry
+        spark3d::document
+        spark3d::viewport
+        spark3d::ui_desktop
+        spark3d::ui_tablet
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Widgets
+)
+target_compile_features(spark3d_ui_shell PUBLIC cxx_std_20)
+if(SPARK3D_MOBILE OR SPARK3D_DEFAULT_TABLET_MODE)
+    target_compile_definitions(spark3d_ui_shell PRIVATE SPARK3D_DEFAULT_TABLET_MODE=1)
+endif()
+
+qt_add_executable(spark3d_app
+    src/main.cpp
 )
 
 set_target_properties(spark3d_app PROPERTIES
@@ -14,21 +37,12 @@ set_target_properties(spark3d_app PROPERTIES
     WIN32_EXECUTABLE ON # Otherwise Windows opens a black text window beside the app.
 )
 
-target_include_directories(spark3d_app
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
-
 target_link_libraries(spark3d_app
     PRIVATE
         spark3d_compile_options
-        spark3d::ui_registry
-        spark3d::document
+        spark3d::ui_shell
         spark3d::drawing
-        spark3d::viewport
-        spark3d::ui_desktop
         spark3d::ui_icons
-        spark3d::ui_tablet
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
@@ -43,10 +57,10 @@ endif()
 target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${_shown_version}")
 
 if(WIN32)
-    set(SPARK3D_ICON "${CMAKE_SOURCE_DIR}/packaging/app-icon.ico")
+    set(SPARK3D_ICON "${SPARK3D_SOURCE_DIR}/packaging/app-icon.ico")
     set(SPARK3D_PROGRAM_NAME "SPARK3D")
     set(SPARK3D_PROGRAM_FILE "SPARK3D.exe")
-    configure_file("${CMAKE_SOURCE_DIR}/packaging/windows/program.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" @ONLY)
+    configure_file("${SPARK3D_SOURCE_DIR}/packaging/windows/program.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" @ONLY)
     target_sources(spark3d_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc")
     # Without this, a build in an existing folder keeps the old icon in the program.
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" PROPERTIES OBJECT_DEPENDS "${SPARK3D_ICON}")
@@ -89,15 +103,15 @@ if(ANDROID)
     target_compile_features(spark3d_ui_android PUBLIC cxx_std_20)
     target_link_libraries(spark3d_app PRIVATE spark3d::ui_android)
 
-    include(${CMAKE_SOURCE_DIR}/cmake/AndroidApp.cmake)
-    spark3d_android_app(spark3d_app "${CMAKE_SOURCE_DIR}/android")
+    include(${SPARK3D_SOURCE_DIR}/cmake/AndroidApp.cmake)
+    spark3d_android_app(spark3d_app "${SPARK3D_SOURCE_DIR}/android")
 endif()
 
 if(IOS)
     set(SPARK3D_IOS_TEAM_ID "" CACHE STRING "Apple team that signs the iPad app. Empty leaves it unsigned.")
-    set(_spark3d_ios_assets "${CMAKE_SOURCE_DIR}/ios/Assets.xcassets")
+    set(_spark3d_ios_assets "${SPARK3D_SOURCE_DIR}/ios/Assets.xcassets")
     target_sources(spark3d_app PRIVATE "${_spark3d_ios_assets}")
-    set(_spark3d_ios_notices "${CMAKE_SOURCE_DIR}/LICENSE" "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md")
+    set(_spark3d_ios_notices "${SPARK3D_SOURCE_DIR}/LICENSE" "${SPARK3D_SOURCE_DIR}/THIRD_PARTY_NOTICES.md")
     target_sources(spark3d_app PRIVATE ${_spark3d_ios_notices})
     set_source_files_properties("${_spark3d_ios_assets}" ${_spark3d_ios_notices}
         PROPERTIES MACOSX_PACKAGE_LOCATION Resources
@@ -105,12 +119,12 @@ if(IOS)
     set(QT_NO_SET_DEFAULT_IOS_LAUNCH_SCREEN ON) # Info.plist asks for a plain one, without Qt's text.
     set_target_properties(spark3d_app PROPERTIES
         MACOSX_BUNDLE ON
-        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/ios/Info.plist.in"
+        MACOSX_BUNDLE_INFO_PLIST "${SPARK3D_SOURCE_DIR}/ios/Info.plist.in"
         MACOSX_BUNDLE_GUI_IDENTIFIER org.spark3d.app
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         # The QML files belong to the tablet library, but Qt only looks in this folder for imports.
-        QT_QML_IMPORT_SCANNER_EXTRA_ROOT_PATHS "${CMAKE_SOURCE_DIR}/ui/tablet/qml"
+        QT_QML_IMPORT_SCANNER_EXTRA_ROOT_PATHS "${SPARK3D_SOURCE_DIR}/ui/tablet/qml"
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER org.spark3d.app
         XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY 2 # iPad only
@@ -126,10 +140,6 @@ if(TARGET spark3d::cloud)
     target_link_libraries(spark3d_app PRIVATE spark3d::cloud)
 endif()
 
-if(SPARK3D_MOBILE OR SPARK3D_DEFAULT_TABLET_MODE)
-    target_compile_definitions(spark3d_app PRIVATE SPARK3D_DEFAULT_TABLET_MODE=1)
-endif()
-
 if(NOT SPARK3D_MOBILE)
-    include(${CMAKE_SOURCE_DIR}/cmake/InstallApp.cmake)
+    include(${SPARK3D_SOURCE_DIR}/cmake/InstallApp.cmake)
 endif()

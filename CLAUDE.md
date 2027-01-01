@@ -169,7 +169,7 @@ When refactoring existing code:
 | `/ui/touch` | Lists and texts that a finger scrolls (`finger_lists.hpp`) | Qt 6 UI library; shared by desktop, tablet, phone, and Spark Vault |
 | `/ui/help` | User manuals of SPARK3D and Spark Vault (`manual.md`, `vault_manual.md`), icon help pop-ups, and About window | Qt 6 UI library; shared by desktop and tablet |
 | `/ui/vault` | Spark Vault browser QML/C++ UI | Qt 6 UI library; depends on `services/pdm` |
-| `/ui/vault_app` | Spark Vault as a program of its own for Windows, Linux and Android; opens files in SPARK3D or Instructor (`programs.cpp`) | Qt 6 UI; uses `spark3d::ui_vault_windows`, never `spark3d::ui_desktop` |
+| `/ui/vault_app` | Spark Vault as a program of its own for Windows, Linux and Android; opens files in SPARK3D or Instructor (`spark_programs.cpp` of `spark3d_ui_widgets`) | Qt 6 UI; uses `spark3d::ui_vault_windows`, never `spark3d::ui_desktop` |
 | `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks. Two libraries of its files are shared with `/ui/vault_app`: `spark3d_ui_widgets` (theme, ribbon parts, lists, files) and `spark3d_ui_vault_windows` (`pdm_*`) | Qt 6 desktop UI layer; zero direct OCCT headers; the two shared libraries never use the rest of it |
 | `/ui/tablet` | Shapr3D-style minimalist touch/stylus QML interface | Qt 6 tablet UI layer; never depends on `/ui/desktop` |
 | `/ui/phone` | Viewer for models, assemblies, and drawings on phones/foldables | Reuses `/ui/tablet` & `/ui/sheets`; never `/ui/desktop` |

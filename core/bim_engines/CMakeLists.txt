@@ -70,7 +70,7 @@ if(NOT SPARK3D_MOBILE)
     add_executable(spark3d_bim_program program/bim_program.cpp)
     set_target_properties(spark3d_bim_program PROPERTIES
         OUTPUT_NAME "spark3d-bim"
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/ui/shell"
+        RUNTIME_OUTPUT_DIRECTORY "${SPARK3D_BINARY_DIR}/ui/shell"
     )
     target_link_libraries(spark3d_bim_program PRIVATE spark3d::bim_engines)
 endif()

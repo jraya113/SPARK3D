@@ -62,10 +62,10 @@ if(NOT SPARK3D_MOBILE)
     endif()
     set(_extension "${CMAKE_CURRENT_BINARY_DIR}/extension")
     configure_file(program/manifest.json.in "${_extension}/manifest.json" @ONLY)
-    set(SPARK3D_CLAUDE_EXTENSION "${CMAKE_BINARY_DIR}/ui/shell/SPARK3D.mcpb")
+    set(SPARK3D_CLAUDE_EXTENSION "${SPARK3D_BINARY_DIR}/ui/shell/SPARK3D.mcpb")
     set_property(GLOBAL PROPERTY SPARK3D_CLAUDE_EXTENSION "${SPARK3D_CLAUDE_EXTENSION}")
     add_custom_command(OUTPUT "${SPARK3D_CLAUDE_EXTENSION}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${_extension}/server" "${CMAKE_BINARY_DIR}/ui/shell"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_extension}/server" "${SPARK3D_BINARY_DIR}/ui/shell"
         COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:spark3d_connect>" "${_extension}/server/${SPARK3D_CONNECT_NAME}"
         COMMAND ${CMAKE_COMMAND} -E chdir "${_extension}" ${CMAKE_COMMAND} -E tar cf "${SPARK3D_CLAUDE_EXTENSION}" --format=zip manifest.json server
         DEPENDS spark3d_connect "${_extension}/manifest.json"

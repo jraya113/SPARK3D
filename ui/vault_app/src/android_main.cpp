@@ -5,7 +5,7 @@
 #include "android_surface_guard.hpp"
 #include "handed_file.hpp"
 #include "phone_vault.hpp"
-#include "programs.hpp"
+#include "spark_programs.hpp"
 #include "spark3d/ui/desktop/touch_dialogs.hpp"
 #include "spark3d/ui/help/plain_labels.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
@@ -29,7 +29,7 @@
 namespace {
 
 using namespace spark3d::ui;
-using vault_app::Program;
+using programs::Program;
 using Say = std::function<void(const QString& text, bool problem)>;
 
 /// The name of the program's app on Android. Empty while there is none.
@@ -51,14 +51,14 @@ bool StartApp(const QString& package, const vault_app::HandedFile& handed) {
 /// The other app may change the file only with `mayChange`.
 void OpenInApp(const QString& file, bool mayChange, const Say& say) {
     const QString name = QFileInfo(file).fileName();
-    const auto programs = vault_app::ProgramsFor(file);
+    const auto programs = programs::ProgramsFor(file);
     if (programs.empty()) {
         say(QApplication::translate("main", "Neither SPARK3D nor Instructor opens %1.").arg(name), true);
         return;
     }
     const auto known = std::ranges::find_if(programs, [](Program program) { return !PackageOf(program).isEmpty(); });
     if (known == programs.end()) {
-        say(QApplication::translate("main", "%1 belongs to %2, which has no Android app yet.").arg(name, vault_app::NameOf(programs.front())), true);
+        say(QApplication::translate("main", "%1 belongs to %2, which has no Android app yet.").arg(name, programs::NameOf(programs.front())), true);
         return;
     }
     auto handed = vault_app::HandOver(file, Copies("handed over"));
@@ -66,7 +66,7 @@ void OpenInApp(const QString& file, bool mayChange, const Say& say) {
     if (handed.file.isEmpty()) {
         say(handed.problem, true);
     } else if (!StartApp(PackageOf(*known), handed)) {
-        say(QApplication::translate("main", "%1 is not on this device. Install it to open %2.").arg(vault_app::NameOf(*known), name), true);
+        say(QApplication::translate("main", "%1 is not on this device. Install it to open %2.").arg(programs::NameOf(*known), name), true);
     } else {
         say(handed.note, false);
     }

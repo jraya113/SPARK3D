@@ -38,7 +38,7 @@ if(TARGET spark3d_circuit_program)
     get_property(_avr_library GLOBAL PROPERTY SPARK3D_AVR_LIBRARY)
     if(_avr_library)
         install(PROGRAMS "${_avr_library}" DESTINATION "${SPARK3D_APP_DIR}")
-        install(FILES "${CMAKE_SOURCE_DIR}/external/simavr/COPYING"
+        install(FILES "${SPARK3D_SOURCE_DIR}/external/simavr/COPYING"
             DESTINATION "licenses" RENAME "simavr.txt")
     endif()
     # What simulates the chip of a Raspberry Pi Pico
@@ -59,7 +59,7 @@ if(TARGET spark3d_circuit_program)
         install(DIRECTORY "${_esp32_folder}" DESTINATION "${SPARK3D_APP_DIR}")
         get_property(_esp32_license GLOBAL PROPERTY SPARK3D_ESP32SIM_LICENSE)
         install(FILES "${_esp32_license}" DESTINATION "licenses" RENAME "esp32sim.txt")
-        install(FILES "${CMAKE_SOURCE_DIR}/core/electronics/esp32/esp-rom-elfs-license.txt" DESTINATION "licenses" RENAME "esp-rom-elfs.txt")
+        install(FILES "${SPARK3D_SOURCE_DIR}/core/electronics/esp32/esp-rom-elfs-license.txt" DESTINATION "licenses" RENAME "esp-rom-elfs.txt")
     endif()
 endif()
 
@@ -71,7 +71,7 @@ endif()
 
 # The model that voice control recognizes speech with. It comes from tools-manifest.json.
 find_file(SPARK3D_SPEECH_MODEL NAMES ggml-small.en-q5_1.bin
-    PATHS "${CMAKE_SOURCE_DIR}/toolchains/speech" NO_DEFAULT_PATH
+    PATHS "${SPARK3D_SOURCE_DIR}/toolchains/speech" NO_DEFAULT_PATH
     DOC "Whisper speech model for voice control")
 if(NOT SPARK3D_SPEECH_MODEL)
     if(SPARK3D_REQUIRE_DEPS)
@@ -91,7 +91,7 @@ if(WIN32)
 else()
     set(_calculix "linux-x64")
 endif()
-set(_calculix "${CMAKE_SOURCE_DIR}/toolchains/calculix/2.24.0-spark3d.1/CalculiX-2.24.0-spark3d.1-${_calculix}")
+set(_calculix "${SPARK3D_SOURCE_DIR}/toolchains/calculix/2.24.0-spark3d.1/CalculiX-2.24.0-spark3d.1-${_calculix}")
 if(EXISTS "${_calculix}/bin/ccx${CMAKE_EXECUTABLE_SUFFIX}")
     install(PROGRAMS "${_calculix}/bin/ccx${CMAKE_EXECUTABLE_SUFFIX}" DESTINATION "${SPARK3D_APP_DIR}/toolchains/calculix")
     install(DIRECTORY "${_calculix}/doc/licenses/" DESTINATION "licenses/calculix")
@@ -106,7 +106,7 @@ if(SPARK3D_CRASH_HANDLER)
 endif()
 
 # cadmpeg, which reads parts of SolidWorks and Inventor. The app starts it from its own folder.
-set(_cadmpeg "${CMAKE_SOURCE_DIR}/toolchains/cadmpeg/0.7.15")
+set(_cadmpeg "${SPARK3D_SOURCE_DIR}/toolchains/cadmpeg/0.7.15")
 if(NOT WIN32)
     string(APPEND _cadmpeg "/cadmpeg-x86_64-unknown-linux-gnu")
 endif()
@@ -119,13 +119,13 @@ if(SPARK3D_CADMPEG_EXECUTABLE)
         VERBATIM)
     install(PROGRAMS "${SPARK3D_CADMPEG_EXECUTABLE}" DESTINATION "${SPARK3D_APP_DIR}")
     install(FILES "${_cadmpeg}/LICENSE" DESTINATION "licenses" RENAME "cadmpeg.txt")
-    install(FILES "${CMAKE_SOURCE_DIR}/packaging/cadmpeg/THIRD_PARTY_LICENSES.txt" DESTINATION "licenses" RENAME "cadmpeg-parts.txt")
+    install(FILES "${SPARK3D_SOURCE_DIR}/packaging/cadmpeg/THIRD_PARTY_LICENSES.txt" DESTINATION "licenses" RENAME "cadmpeg-parts.txt")
 elseif(SPARK3D_REQUIRE_DEPS)
     message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but cadmpeg is missing. Run scripts/setup_tools with the tool \"cadmpeg\".")
 endif()
 
 # KiCad, which draws circuits and boards. The app looks for it in the folder "toolchains" beside itself.
-set(_kicad "${CMAKE_SOURCE_DIR}/toolchains/kicad/10.0.9")
+set(_kicad "${SPARK3D_SOURCE_DIR}/toolchains/kicad/10.0.9")
 if(WIN32 AND EXISTS "${_kicad}/bin/kicad-cli.exe")
     # Without Microsoft's runtime, as said above. The setup gets it from Microsoft, and Windows has the rest.
     # KiCad's numpy has a copy under a name of its own, such as msvcp140-a4c2.dll, and does not work without it.
@@ -139,7 +139,7 @@ elseif(SPARK3D_REQUIRE_DEPS)
     message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but KiCad is missing. Run scripts/setup_tools with the tool \"kicad\".")
 endif()
 if(_has_kicad)
-    install(DIRECTORY "${CMAKE_SOURCE_DIR}/packaging/kicad/" DESTINATION "licenses/kicad")
+    install(DIRECTORY "${SPARK3D_SOURCE_DIR}/packaging/kicad/" DESTINATION "licenses/kicad")
 endif()
 
 # The program that writes DWG files, which the app starts from its own folder.
@@ -208,14 +208,14 @@ Plugins = @SPARK3D_QT_PLUGINS@
 QmlImports = @SPARK3D_QT_QML@
 " @ONLY)
 install(FILES
-    "${CMAKE_SOURCE_DIR}/LICENSE"
-    "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+    "${SPARK3D_SOURCE_DIR}/LICENSE"
+    "${SPARK3D_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
     DESTINATION ".")
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/designs" DESTINATION "." PATTERN ".gitattributes" EXCLUDE)
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/addon-kit" DESTINATION "." PATTERN "__pycache__" EXCLUDE)
-install(FILES "${CMAKE_SOURCE_DIR}/external/libslvs/COPYING.txt"
+install(DIRECTORY "${SPARK3D_SOURCE_DIR}/designs" DESTINATION "." PATTERN ".gitattributes" EXCLUDE)
+install(DIRECTORY "${SPARK3D_SOURCE_DIR}/addon-kit" DESTINATION "." PATTERN "__pycache__" EXCLUDE)
+install(FILES "${SPARK3D_SOURCE_DIR}/external/libslvs/COPYING.txt"
     DESTINATION "licenses" RENAME "libslvs.txt")
-install(FILES "${CMAKE_SOURCE_DIR}/ui/desktop/data/LICENSE-rocket-parts.txt"
+install(FILES "${SPARK3D_SOURCE_DIR}/ui/desktop/data/LICENSE-rocket-parts.txt"
     DESTINATION "licenses" RENAME "rocket-parts.txt")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/install/qt.conf" DESTINATION "${SPARK3D_APP_DIR}")
 
@@ -223,7 +223,7 @@ set(SPARK3D_INSTALL_PROGRAMS "\"$<TARGET_FILE:spark3d_app>\" ${SPARK3D_CIRCUIT_P
 set(SPARK3D_INSTALL_FOLDER "$<TARGET_FILE_DIR:spark3d_app>")
 set(SPARK3D_INSTALL_PLUGINS "platforms platforminputcontexts platformthemes xcbglintegrations egldeviceintegrations imageformats iconengines styles tls networkinformation multimedia printsupport")
 set(SPARK3D_INSTALL_QML ON)
-configure_file("${CMAKE_SOURCE_DIR}/cmake/InstallRuntime.cmake.in"
+configure_file("${SPARK3D_SOURCE_DIR}/cmake/InstallRuntime.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/InstallRuntime.cmake.in" @ONLY)
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/InstallRuntime-$<CONFIG>.cmake"
     INPUT "${CMAKE_CURRENT_BINARY_DIR}/InstallRuntime.cmake.in")

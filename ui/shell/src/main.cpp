@@ -5,7 +5,7 @@
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 #include "spark3d/ui/shell/startup_options.hpp"
-#include "running_window.hpp"
+#include "spark3d/ui/shell/running_window.hpp"
 #include "spark3d/ui/desktop/crash_reports.hpp"
 
 #ifdef SPARK3D_HAS_PHONE

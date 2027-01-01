@@ -1,7 +1,7 @@
 # Puts what runs Python programs of a Raspberry Pi in step with a circuit beside the circuit program.
 # Python runs it, and the user installs that.
 
-set(SPARK3D_PI_FOLDER "${CMAKE_BINARY_DIR}/ui/shell/pi")
+set(SPARK3D_PI_FOLDER "${SPARK3D_BINARY_DIR}/ui/shell/pi")
 set(_files "")
 foreach(_file pi_board.py pi_modules.py)
     add_custom_command(OUTPUT "${SPARK3D_PI_FOLDER}/${_file}"

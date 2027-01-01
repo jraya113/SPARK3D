@@ -39,6 +39,8 @@ add_library(spark3d_ui_widgets STATIC
     src/settings.hpp
     src/shape_painter.cpp
     src/shape_painter.hpp
+    src/spark_programs.cpp
+    src/spark_programs.hpp
     src/text_outlines.cpp
     src/text_outlines.hpp
     src/theme.cpp
@@ -977,7 +979,7 @@ if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_AIRCRAFT=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::aircraft_flight spark3d::io)
     # The app looks for the designs in its own folder. An installed app gets them from InstallApp.cmake.
-    file(COPY "${CMAKE_SOURCE_DIR}/designs" DESTINATION "${CMAKE_BINARY_DIR}/ui/shell"
+    file(COPY "${SPARK3D_SOURCE_DIR}/designs" DESTINATION "${SPARK3D_BINARY_DIR}/ui/shell"
         PATTERN ".gitattributes" EXCLUDE)
 endif()
 

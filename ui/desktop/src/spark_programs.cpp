@@ -1,4 +1,4 @@
-#include "programs.hpp"
+#include "spark_programs.hpp"
 
 #include "own_files.hpp"
 #include "settings.hpp"
@@ -12,7 +12,7 @@
 #include <QProcess>
 #include <QStandardPaths>
 
-namespace spark3d::ui::vault_app {
+namespace spark3d::ui::programs {
 
 using desktop::Settings;
 using package::OwnFile;
@@ -156,4 +156,4 @@ bool StartProgram(const QString& program, const QString& file) {
     return QProcess::startDetached(program, {QDir::toNativeSeparators(file)}, QFileInfo(program).absolutePath());
 }
 
-} // namespace spark3d::ui::vault_app
+} // namespace spark3d::ui::programs
