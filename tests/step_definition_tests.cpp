@@ -274,8 +274,9 @@ TEST_F(StepDefinition, EveryCopyOfAPartHasItsOwnDatums) {
 }
 
 TEST(StepText, AFitInOneWordIsDivided) {
-    const auto prepared = io::PrepareStepFile("ISO-10303-21;\nDATA;\n#1=FLATNESS_TOLERANCE('','',#2,#3);\n#4=LIMITS_AND_FITS('G6','hole','','');\n"
-                                              "#5=LIMITS_AND_FITS('H','hole','7','');\nENDSEC;\nEND-ISO-10303-21;\n");
+    const auto prepared = io::PrepareStepFile(
+        "ISO-10303-21;\nDATA;\n#1=FLATNESS_TOLERANCE('','',#2,#3);\n#4=LIMITS_AND_FITS('G6','hole','','');\n"
+        "#5=LIMITS_AND_FITS('H','hole','7','');\nENDSEC;\nEND-ISO-10303-21;\n");
     ASSERT_TRUE(prepared);
     EXPECT_NE(prepared->text.find("#4=LIMITS_AND_FITS('G','hole','6','')"), std::string::npos) << prepared->text;
     EXPECT_NE(prepared->text.find("#5=LIMITS_AND_FITS('H','hole','7','')"), std::string::npos);
