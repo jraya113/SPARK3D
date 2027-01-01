@@ -22,6 +22,8 @@ add_library(spark3d_ui_tablet STATIC
     src/icon_provider.cpp
     src/keyboard_calls.cpp
     src/keyboard_calls.hpp
+    src/last_pointer.cpp
+    src/last_pointer.hpp
     src/live_edit.cpp
     src/page_view.cpp
     src/tablet_bridge.cpp

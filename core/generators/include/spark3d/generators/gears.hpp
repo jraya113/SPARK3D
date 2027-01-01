@@ -43,6 +43,8 @@ struct GearBody {
     double hubDiameter = 0.0;
     double hubLength = 0.0; // Beyond the width of the gear
     bool keyway = false;    // After DIN 6885, for the size of the bore
+
+    bool operator==(const GearBody&) const = default;
 };
 
 /// What follows from a GearSpec.

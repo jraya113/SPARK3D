@@ -340,6 +340,9 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Sketch at a place of its own**: A sketch that lies on no face or plane, such as one from another document, no longer moves by its old offset each time the part is built again.
 - **Exploded view**: A part whose size cannot be measured no longer closes the program.
 - **Long menus on the tablet**: A finger scrolls them, where it closed the menu and turned the model before. Commands at the end of a long menu, such as Return to Assembly, can be reached again.
+- **Help after a swipe on the tablet**: The description of a command no longer opens by itself and covers the menu after a finger has scrolled it. Hold the command to read it, or rest a mouse on it.
+- **Track**: The preview comes faster and OK takes a moment instead of seconds, because all links are copies of one. Where the track still takes time to make, the panel says so, and the program goes on answering.
+- **Calculators on the tablet**: A finger scrolls the values, the results and the formulas. Long formulas scroll in a part of their own, so that at least five results stay in sight.
 - **Create Part in Place on Android**: The panel no longer asks for a name while the keyboard still underlines the one that you type.
 - **About Spark Vault**: It no longer names software that only SPARK3D uses.
 - **Manuals on Android**: A finger scrolls the manual, the About window and the answers of Ask the Manual, where it marked the text before, also after it has rested.

@@ -135,6 +135,8 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/section_planes.hpp
         src/selection_highlight.cpp
         src/selection_highlight.hpp
+        include/spark3d/viewport/prepared_shapes.hpp
+        src/prepared_shapes.cpp
         src/shared_looks.cpp
         src/shared_looks.hpp
         src/stand_in_layer.cpp

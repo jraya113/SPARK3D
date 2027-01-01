@@ -20,7 +20,6 @@
 #include <IVtkTools_ShapeObject.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
@@ -238,7 +237,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
         }
         rebuilt.insert(body.id);
         const auto shared = impl_->sharedLooks.Of(body);
-        const TopoDS_Shape occt = shared         ? shared->occtShape.Moved(TopLoc_Location(kernel::OriginOf(body.shape)->place))
+        const TopoDS_Shape occt = shared         ? MovedShape(*shared, body.shape)
                                   : body.display ? kernel::OcctShape(body.display)
                                                  : CopyForDisplay(body.shape);
         if (occt.IsNull()) {

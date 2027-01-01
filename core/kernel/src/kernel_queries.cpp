@@ -1,5 +1,6 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 
 #include "kernel_helpers.hpp"
 #include "mass_properties.hpp"
@@ -94,6 +95,28 @@ std::optional<gp_Pnt> CenterInsideBorder(const TopoDS_Face& face, const gp_Pln& 
 
 } // namespace
 
+namespace {
+
+/// A shape never changes, so that one check is enough, and moving it keeps it right.
+bool IsValidShape(const Shape& shape) {
+    if (const auto& origin = shape.Impl()->origin) {
+        return IsValidShape(origin->original);
+    }
+    ShapeMeasures& measures = shape.Impl()->measures;
+    {
+        const std::scoped_lock lock(measures.busy);
+        if (measures.isValid) {
+            return *measures.isValid;
+        }
+    }
+    const bool isValid = IsValidTopology(UnwrapShape(shape));
+    const std::scoped_lock lock(measures.busy);
+    measures.isValid = isValid;
+    return isValid;
+}
+
+} // namespace
+
 ValidationReport KernelAdapter::Validate(const Shape& shape) {
     ValidationReport report;
     if (shape.IsNull()) {
@@ -117,7 +140,7 @@ ValidationReport KernelAdapter::Validate(const Shape& shape) {
     report.faceCount = faces.Extent();
     report.edgeCount = edges.Extent();
 
-    report.isValid = IsValidTopology(s);
+    report.isValid = IsValidShape(shape);
     report.message = report.isValid ? "Valid B-Rep topology"
                                     : "BRepCheck_Analyzer reported invalid topology";
     return report;

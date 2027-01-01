@@ -2,11 +2,13 @@
 
 #include "feature_support.hpp"
 #include "spark3d/document/generated_parts.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <cstdio>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace spark3d::document {
 
@@ -38,6 +40,30 @@ generators::TrackSpec TrackOf(const FeatureNode& f) {
     return s;
 }
 
+std::vector<Shape> MakeTrackAhead(const FeatureNode& f) {
+    const auto spec = TrackOf(f);
+    const int made = GetInt(f, param::kMake, 0);
+    std::vector<kernel::Result<Shape>> parts;
+    if (made == static_cast<int>(TrackParts::Everything) || made == static_cast<int>(TrackParts::WithoutTrack)) {
+        parts.push_back(generators::MakeTrackWheel(spec, false, HubOf(f, false)));
+        parts.push_back(generators::MakeTrackWheel(spec, true, HubOf(f, true)));
+    }
+    if (made == static_cast<int>(TrackParts::Everything) || made == static_cast<int>(TrackParts::OnlyTrack)) {
+        parts.push_back(generators::MakeTrack(spec));
+    }
+    std::vector<Shape> shapes;
+    for (const auto& part : parts) {
+        if (part) { // The shape remembers what is measured here.
+            static_cast<void>(kernel::KernelAdapter::EnumerateFaces(part.value));
+            static_cast<void>(kernel::KernelAdapter::EnumerateEdges(part.value));
+            static_cast<void>(kernel::KernelAdapter::ComputeVolume(part.value));
+            static_cast<void>(kernel::KernelAdapter::Validate(part.value));
+            shapes.push_back(part.value);
+        }
+    }
+    return shapes;
+}
+
 Outcome EvaluateTrack(const FeatureNode& f, const FeatureContext& context) {
     const auto spec = TrackOf(f);
     const int made = GetInt(f, param::kMake, 0);
@@ -54,7 +80,7 @@ Outcome EvaluateTrack(const FeatureNode& f, const FeatureContext& context) {
     std::string error;
     // The first one is the body of the feature, the others stand beside it.
     const auto add = [&](const char* suffix, std::string name, const kernel::Result<Shape>& part) {
-        const auto placed = part && error.empty() ? kernel::PlaceOnFrame(part.value, frame.value) : part;
+        const auto placed = part && error.empty() ? kernel::PlaceCopy(part.value, frame.value) : part;
         if (!placed) {
             error = error.empty() ? placed.error : error;
         } else if (outcome.shape.IsNull()) {
