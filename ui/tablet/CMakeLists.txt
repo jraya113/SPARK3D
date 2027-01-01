@@ -26,6 +26,8 @@ add_library(spark3d_ui_tablet STATIC
     src/last_pointer.hpp
     src/live_edit.cpp
     src/page_view.cpp
+    src/surface_turn.cpp
+    src/surface_turn.hpp
     src/tablet_bridge.cpp
     src/tablet_bridge_parts.hpp
     src/tablet_handles.cpp

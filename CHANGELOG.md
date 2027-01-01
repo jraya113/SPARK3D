@@ -339,6 +339,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Holes and roundings in a shell**: After Shell, a later step could move to another wall when the part was built again or changed its size, because the new faces got their names by their order. Each wall now keeps its name by the outside face that it lies behind. Parts from earlier versions take their walls over as they were saved. Only where the outside of a wall is gone, check the steps after a Shell once.
 - **Sketch at a place of its own**: A sketch that lies on no face or plane, such as one from another document, no longer moves by its old offset each time the part is built again.
 - **Exploded view**: A part whose size cannot be measured no longer closes the program.
+- **Screen readers on Android**: With TalkBack or another screen reader, opening a window on a busy device could close the program.
 - **Long menus on the tablet**: A finger scrolls them, where it closed the menu and turned the model before. Commands at the end of a long menu, such as Return to Assembly, can be reached again.
 - **Help after a swipe on the tablet**: The description of a command no longer opens by itself and covers the menu after a finger has scrolled it. Hold the command to read it, or rest a mouse on it.
 - **Track**: The preview comes faster and OK takes a moment instead of seconds, because all links are copies of one. Where the track still takes time to make, the panel says so, and the program goes on answering.

@@ -872,6 +872,7 @@ if(TARGET spark3d::ui_phone)
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_phone_tests
         phone_tests.cpp
+        surface_turn_tests.cpp
         text_input_pause_tests.cpp
     )
     target_link_libraries(spark3d_phone_tests
@@ -883,6 +884,7 @@ if(TARGET spark3d::ui_phone)
             Qt6::Test
             GTest::gtest
     )
+    target_include_directories(spark3d_phone_tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/tablet/src)
     gtest_discover_tests(spark3d_phone_tests DISCOVERY_TIMEOUT 60
         PROPERTIES RESOURCE_LOCK display ${_spark3d_qml_test_properties}
     )
