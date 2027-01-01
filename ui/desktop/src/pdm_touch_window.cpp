@@ -1,8 +1,8 @@
 #include "pdm_touch_window.hpp"
 
-#include "finger_lists.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 #include "theme.hpp"
 
 #include <QAbstractItemView>
@@ -44,7 +44,7 @@ void ShowHeadings(QHeaderView& header) {
 }
 
 void FitForFingers(QAbstractItemView& list) {
-    UseByFinger(list);
+    ui::touch::UseByFinger(list);
     if (list.selectionMode() == QAbstractItemView::ExtendedSelection) {
         list.setSelectionMode(QAbstractItemView::MultiSelection); // A finger has no Ctrl key.
     }

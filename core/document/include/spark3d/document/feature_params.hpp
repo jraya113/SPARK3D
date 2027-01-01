@@ -317,6 +317,9 @@ inline constexpr char kFitting[] = "fitting"; // A CoolingFitting
 inline constexpr char kBehind[] = "behind"; // How far they stand out behind the core
 inline constexpr char kGuide[] = "guide";   // Length of the close fit
 inline constexpr char kClearance[] = "clearance";
+/// Of CutParts without a sketch: how many of `toolBodyIds`, the last ones, do the cutting and stay as they are.
+/// `kClearance` is the space around them.
+inline constexpr char kCuttingParts[] = "cuttingParts";
 inline constexpr char kAsBuilt[] = "asBuilt";   // 1 joins the parts where they are. Only toolBody has a face
 inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
 inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
@@ -348,6 +351,11 @@ inline constexpr char kMotorTubes[] = "motorTubes"; // Equal tubes side by side,
 inline constexpr char kOverhang[] = "overhang"; // How far the motor sticks out of its mount
 inline constexpr char kCanopy[] = "canopy"; // Diameter of an open parachute
 inline constexpr char kDragCoefficient[] = "dragCoefficient";
+inline constexpr char kBaseThickness[] = "baseThickness"; // Of a rail button, at the tube
+inline constexpr char kRimThickness[] = "rimThickness";   // Of a rail button, outside
+inline constexpr char kOpensAt[] = "opensAt"; // A rocketry::ParachuteOpening
+inline constexpr char kOpenHeight[] = "openHeight"; // In meters above the launch site, where a parachute opens on the way down
+inline constexpr char kOpenDelay[] = "openDelay"; // Seconds
 
 // Plastic parts. The `kDiameter` and `kBore` of a Boss are for the screw head, `kDiameterEnd`, `kBore2`
 // and `kDepth` for its thread. `kCount`, `kThickness`, `kLength` and `kStartOffset` are for its ribs.

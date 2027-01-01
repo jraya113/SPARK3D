@@ -16,6 +16,7 @@
         <file>svg/lip-raised.svg</file>
         <file>svg/lip.svg</file>
         <file>svg/plastic-rule.svg</file>
+        <file>svg/rail-buttons.svg</file>
         <file>svg/reflection-check.svg</file>
         <file>svg/reverse-normal.svg</file>
         <file>svg/sketch-3d.svg</file>
@@ -270,6 +271,8 @@
         <file>svg/folder.svg</file>
         <file>svg/gear-pair.svg</file>
         <file>svg/belt-drive.svg</file>
+        <file>svg/track.svg</file>
+        <file>svg/vehicle.svg</file>
         <file>svg/calculator.svg</file>
         <file>svg/cam.svg</file>
         <file>svg/spline-shaft.svg</file>

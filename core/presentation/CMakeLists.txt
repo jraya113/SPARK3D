@@ -14,6 +14,10 @@ add_library(spark3d_presentation STATIC
     src/manual_pages.cpp
     src/manual_steps.cpp
     src/presentation_engine.cpp
+    src/presentation_clearance.cpp
+    src/presentation_export.cpp
+    src/presentation_json.cpp
+    src/presentation_json.hpp
 )
 add_library(spark3d::presentation ALIAS spark3d_presentation)
 

@@ -3,6 +3,7 @@
 #include "help_colors.hpp"
 #include "spark3d/ui/help/program.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -183,6 +184,9 @@ AboutWindow::AboutWindow() {
         widget->setPalette(palette());
     }
     resize(900, 720);
+#if defined(Q_OS_ANDROID)
+    touch::ReadByFinger(*text_);
+#endif
 
     connect(text_, &QTextBrowser::anchorClicked, this, &AboutWindow::Open);
     ShowAbout();

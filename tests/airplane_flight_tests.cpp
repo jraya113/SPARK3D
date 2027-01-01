@@ -84,6 +84,18 @@ TEST(AirplaneFlightTest, TrimBalancesTheForces) {
     EXPECT_LT(slow.value.elevatorDeg, trim.value.elevatorDeg - 1.0);
 }
 
+TEST(AirplaneFlightTest, ElectronicsTakePowerTooEvenInAGlide) {
+    Airplane a = ModelAirplane();
+    const auto alone = FindTrim(a, 12.0);
+    a.otherPowerW = 15.0;
+    const auto camera = FindTrim(a, 12.0);
+    ASSERT_TRUE(alone) << alone.error;
+    ASSERT_TRUE(camera) << camera.error;
+    const auto watts = [](const Trim& trim) { return trim.drive.batteryCurrentA * trim.drive.batteryVoltage; };
+    EXPECT_NEAR(watts(camera.value) - watts(alone.value), 15.0, 0.5);
+    EXPECT_NEAR(camera.value.thrustN, alone.value.thrustN, 1.0e-6);
+}
+
 TEST(AirplaneFlightTest, TrimFailsWhenItCannotFly) {
     EXPECT_NE(FindTrim(ModelAirplane(), 5.0).error.find("too slow"), std::string::npos);
     Airplane a = ModelAirplane();

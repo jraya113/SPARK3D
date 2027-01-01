@@ -1,9 +1,11 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "app_options.hpp"
+#include "document_tiles.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "rocket_tab.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 
@@ -155,7 +157,7 @@ void DesktopWorkspace::ShowHome(bool show) {
         if (show && pdmShown_) {
             showTools(); // The page of the vault lies over the Home page.
         }
-        ShowDocumentWindows();
+        tiles_->ShowDocumentWindows();
         return;
     }
     if (show) {
@@ -182,11 +184,11 @@ void DesktopWorkspace::ShowHome(bool show) {
     homePage_->setVisible(show);
     browserDock_->setVisible(!show);
     if (show) {
-        rocketDock_->hide();
+        rocket_->HidePanel();
     }
     // As in Autodesk Inventor, only the tools that need no document are left, and the vault.
     atHome_ = show;
-    ShowDocumentWindows();
+    tiles_->ShowDocumentWindows();
     homePage_->setGeometry(viewportHost_->rect());
     if (show) {
         tabBeforeHome_ = ribbon_->currentIndex();

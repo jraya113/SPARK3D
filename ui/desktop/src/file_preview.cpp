@@ -1,6 +1,7 @@
 #include "file_preview.hpp"
 
 #include "file_path.hpp"
+#include "guide_preview.hpp"
 #include "own_files.hpp"
 #include "read_model.hpp"
 #include "shape_painter.hpp"
@@ -146,7 +147,7 @@ QImage PreviewOfPicture(const std::filesystem::path& file, int size, QString& pr
 
 bool HasPreview(const QString& name) {
     const QString ending = EndingOf(name);
-    return OwnFileOf(name) != package::OwnFile::None || IsPicture(ending);
+    return OwnFileOf(name) != package::OwnFile::None || IsPicture(ending) || IsGuide(name);
 }
 
 QImage PreviewOf(const std::filesystem::path& file, int size, QString& problem, int page, const std::filesystem::path& from) {
@@ -169,6 +170,9 @@ QImage PreviewOf(const std::filesystem::path& file, int size, QString& problem, 
     if (IsPicture(ending)) {
         return PreviewOfPicture(file, size, problem);
     }
+    if (IsGuide(QString::fromStdU16String(file.filename().u16string()))) {
+        return PreviewOfGuide(file, size, problem, page);
+    }
     problem = Say("There is no preview for this kind of file.");
     return {};
 }
@@ -186,6 +190,8 @@ QStringList PreviewPages(const std::filesystem::path& file) {
         for (const auto& direction : kDirections) {
             names << Say(direction.name);
         }
+    } else if (IsGuide(QString::fromStdU16String(file.filename().u16string()))) {
+        names = GuidePages(file);
     }
     return names;
 }

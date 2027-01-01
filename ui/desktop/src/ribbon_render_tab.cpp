@@ -5,6 +5,7 @@
 #include "render_building.hpp"
 #include "render_page.hpp"
 #include "ribbon_builder.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 #ifdef SPARK3D_HAS_BUILDINGS
 #include "building_controller.hpp"
@@ -81,7 +82,7 @@ void DesktopWorkspace::ShowRender(bool show) {
     }
     renderShown_ = show;
     const bool hasViewport = viewport_ && viewport_->parentWidget() == viewportHost_;
-    ShowViewCube();
+    viewCube_->ShowViewCube();
     navBar_->setVisible(!show);
     miniToolbar_->hide();
     for (auto* action : modelShortcuts_) {

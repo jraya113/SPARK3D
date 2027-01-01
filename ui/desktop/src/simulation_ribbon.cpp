@@ -180,12 +180,15 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     auto* partLayout = column(partColumn_);
     part_ = choice(partColumn_, "resultPartChoice", tr("Shows one part alone, for example to see where the others touch it"));
     partLayout->addWidget(part_);
+    // Below the list of parts, which a study with welds always has, so that the tab gets no wider.
+    auto* weldColumn = MakeSmallButtons(partColumn_, {command("weldStrengthButton", tr("Welds"), "weld",
+                                                              tr("Lists what each weld carries and how much of its strength that uses"), [this]() { OnWeldStrength(); })});
+    welds_ = weldColumn->findChild<QToolButton*>(QStringLiteral("weldStrengthButton"));
+    partLayout->addWidget(weldColumn);
     partLayout->addStretch();
     connect(part_, &QComboBox::activated, this, [this]() { UpdateView(); });
     curve_ = MakeLargeButton(parent, command("forceCurveButton", tr("Force\nCurve"), "impact-curve", tr("Shows how the force of the impact grows and fades"),
                                              [this]() { OnForceCurve(); }));
-    welds_ = MakeLargeButton(parent, command("weldStrengthButton", tr("Weld\nStrength"), "weld", tr("Lists what each weld carries and how much of its strength that uses"),
-                                             [this]() { OnWeldStrength(); }));
     const auto toggle = [this](QWidget* buttons, const char* name, bool on) {
         auto* button = buttons->findChild<QToolButton*>(QString::fromLatin1(name));
         button->setCheckable(true);
@@ -261,7 +264,7 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
             {tr("Flow"), {wind, flows, fan, fluid}},
             {tr("Mesh"), {meshTools}},
             {tr("Solve"), {solve, lighter}, true},
-            {tr("Results"), {resultColumn, partColumn_, curve_, welds_, display, display2}, true}};
+            {tr("Results"), {resultColumn, partColumn_, curve_, display, display2}, true}};
 }
 
 void Simulation::UpdateRibbon() {

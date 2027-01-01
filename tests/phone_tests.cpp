@@ -512,6 +512,21 @@ TEST_F(PhoneWindowTest, ATapShowsAPartAndNothingChangesIt) {
     EXPECT_EQ(window_->Session().ListFeatures().size(), before);
 }
 
+TEST_F(PhoneWindowTest, AHobbyPartWeighsWhatItsMakerSays) {
+    window_->OpenUrl(QUrl::fromLocalFile(Write(At("servo.spark3d"), {Placed("library:hobby-servo-hitec?size=HS-422", 1)})));
+    ASSERT_TRUE(WaitFor([this]() { return !window_->Model()->Busy(); }));
+    ASSERT_TRUE(window_->Model()->Opened()) << window_->Model()->Error().toStdString();
+    const auto bodies = window_->Session().ListBodies();
+    ASSERT_EQ(bodies.size(), 1U);
+    QString weight;
+    for (const auto& fact : window_->Model()->facts(QString::fromStdString(bodies.front().id))) {
+        if (fact.toMap().value("label").toString() == "Weight") {
+            weight = fact.toMap().value("value").toString();
+        }
+    }
+    EXPECT_EQ(weight, "45.5 g");
+}
+
 TEST_F(PhoneWindowTest, MetalIsBrightInEveryLight) {
     OpenExample();
     window_->Bridge()->applyAppearance(QStringLiteral("anodized_aluminum"));

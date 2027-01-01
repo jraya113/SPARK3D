@@ -52,7 +52,7 @@ protected:
         const bool dark = CurrentTheme().dark;
         const auto color = [&](const QString& onLight, const QString& onDark) { return QColor(dark ? onDark : onLight); };
         static const QRegularExpression kParts(
-            QStringLiteral("(//.*$|/\\*.*?(?:\\*/|$))|('(?:[^'\\\\]|\\\\.)*'?|\"(?:[^\"\\\\]|\\\\.)*\"?|`[^`]*`?)|"
+            QStringLiteral("(//.*$|/\\*.*?(?:\\*/|$)|\\(\\*.*?(?:\\*\\)|$))|('(?:[^'\\\\]|\\\\.)*'?|\"(?:[^\"\\\\]|\\\\.)*\"?|`[^`]*`?)|"
                            "(\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b)|([A-Za-z_][A-Za-z_0-9]*)"));
         const QColor remark = color(QStringLiteral("#4b7a43"), QStringLiteral("#7fb573"));
         int start = 0;

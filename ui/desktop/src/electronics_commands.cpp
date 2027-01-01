@@ -155,7 +155,7 @@ void DesktopWorkspace::OnNewPlc() {
     }
     emit DocumentMutated();
     GoHome(false);
-    emit StatusMessage(tr("Made a PLC. Choose its program in Simulate Circuit, or save it and place it in an assembly."));
+    emit StatusMessage(tr("Made a PLC. Write or choose its program in Simulate Circuit, or save it and place it in an assembly."));
 }
 
 kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportKicadBoard(const QString& file, [[maybe_unused]] bool update) {

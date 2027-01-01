@@ -7,6 +7,9 @@
 
 #include <vtkGenericOpenGLRenderWindow.h>
 
+#include <set>
+#include <string>
+
 namespace {
 
 class DesktopLibraryTest : public DesktopWorkspaceTest {
@@ -358,7 +361,7 @@ TEST_F(DesktopLibraryTest, EveryTypeCanBeChosen) {
         auto* group = panel.findChild<QComboBox*>(QStringLiteral("group"));
         auto* family = panel.findChild<QComboBox*>(QStringLiteral("family"));
         auto* size = panel.findChild<QComboBox*>(QStringLiteral("size"));
-        int types = 0;
+        std::set<std::string> types; // Hobby parts are there with both units.
         for (int u = 0; u < units->count(); ++u) {
             units->setCurrentIndex(u);
             for (int g = 0; g < group->count(); ++g) {
@@ -368,11 +371,11 @@ TEST_F(DesktopLibraryTest, EveryTypeCanBeChosen) {
                     const auto* now = spark3d::generators::FindLibraryFamily(Chosen(panel, "family"));
                     ASSERT_NE(now, nullptr);
                     EXPECT_EQ(static_cast<std::size_t>(size->count()), now->sizes.size()) << now->id;
-                    ++types;
+                    types.insert(now->id);
                 }
             }
         }
-        EXPECT_EQ(static_cast<std::size_t>(types), spark3d::generators::LibraryFamilies().size());
+        EXPECT_EQ(types.size(), spark3d::generators::LibraryFamilies().size());
         panel.reject();
     });
 }

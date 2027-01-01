@@ -545,6 +545,15 @@ protected:
     spark3d::viewport::ViewportWidget* view = nullptr; // Owned by the workspace
 };
 
+TEST_F(DesktopSolveTest, ANewStudyTakesTheBodiesThatAreClicked) {
+    AddBox(10, 10, 40, {45, 0, 10});
+    workspace.Select({});
+    ClickAndUse(QStringLiteral("newStudyButton"), [&](QDialog& panel) {
+        EXPECT_EQ(view->CurrentSelectionFilter(), spark3d::viewport::SelectionFilter::Bodies);
+        panel.reject();
+    });
+}
+
 TEST_F(DesktopSolveTest, ShowsTheResultOnTheModel) {
     MakeBar();
     EXPECT_FALSE(view->HasResult());
@@ -624,6 +633,7 @@ TEST_F(DesktopSolveTest, AWeldedPostHoldsOnlyAtItsWelds) {
     ASSERT_NE(row, nullptr);
     EXPECT_EQ(row->childCount(), 1);
     EXPECT_FALSE(Button("weldStrengthButton").isHidden());
+    EXPECT_LE(Button("weldStrengthButton").sizeHint().width(), Choice("resultPartChoice").sizeHint().width()) << "it makes the tab no wider";
     ClickAndUse(QStringLiteral("weldStrengthButton"), [](QDialog& window) {
         auto* table = window.findChild<QTableWidget*>(QStringLiteral("weldStrengthTable"));
         ASSERT_EQ(table->rowCount(), 1);

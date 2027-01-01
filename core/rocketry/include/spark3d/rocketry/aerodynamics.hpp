@@ -111,6 +111,10 @@ private:
         LaunchLug lug;
         int copies = 1;
     };
+    struct Button {
+        RailButton button;
+        int copies = 1;
+    };
 
     /// Adds a rocket, or `copies` equal ones beside it with their nose tip at `position`.
     void AddBody(const RocketDesign& design, double position, int copies, double turn);
@@ -123,6 +127,7 @@ private:
     std::vector<Section> sections_;
     std::vector<Fins> fins_;
     std::vector<Lug> lugs_;
+    std::vector<Button> buttons_;
     double referenceArea_ = 0.0;
     double referenceDiameter_ = 0.0;
     double length_ = 0.0;       ///< From the nose tip to the last body piece or fin.

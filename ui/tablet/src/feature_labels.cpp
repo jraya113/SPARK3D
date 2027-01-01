@@ -61,7 +61,7 @@ bool IsChoice(const std::string& parameter) {
                              param::kCornerRelief, param::kHeightFrom, param::kHeightExtent, param::kCorner,
                              param::kEnds, param::kEnd, param::kGrade, param::kMaterial, param::kMake,
                              param::kAlignU, param::kAlignV, param::kMiddleFaces,
-                             param::kSideFaces, param::kCopyNumber, param::kGrowth, param::kMakes}) {
+                             param::kSideFaces, param::kCopyNumber, param::kGrowth, param::kMakes, param::kCuttingParts}) {
         if (parameter == name) {
             return true;
         }
@@ -191,6 +191,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Fastener: return "fastener";
     case FeatureType::GearPair: return "gear-pair";
     case FeatureType::BeltDrive: return "belt-drive";
+    case FeatureType::Track: return "track";
     case FeatureType::Cam: return "cam";
     case FeatureType::SplineCut: return "spline-shaft";
     case FeatureType::ORing: return "o-ring";

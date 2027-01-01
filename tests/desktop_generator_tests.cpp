@@ -266,6 +266,29 @@ TEST_F(DesktopGeneratorTest, OnlyTheBeltWithoutItsPulleys) {
     EXPECT_NE(NameOf(LastBody()).find("V-belt SPA"), std::string::npos) << NameOf(LastBody());
 }
 
+TEST_F(DesktopGeneratorTest, TrackStandsUprightWithItsWheelsLinksAndPins) {
+    ClickAndUse("trackButton", [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("30 links")) << Facts(panel).toStdString();
+        EXPECT_TRUE(Facts(panel).contains("Drive diameter")) << Facts(panel).toStdString();
+        panel.findChild<QComboBox*>("pad")->setCurrentIndex(0);
+        EXPECT_FALSE(panel.findChild<QWidget*>("padHeight")->isVisibleTo(&panel));
+        Accept(panel, {{"pad", 3}, {"bore", 4}});
+    });
+    ExpectAdded(FeatureType::Track, 1);
+    ASSERT_EQ(session.ListBodies().size(), 3U);
+    EXPECT_EQ(NameOf(session.ListFeatures().back().outputBodyId), "Track wheel, 10 teeth");
+    const auto box = session.ListBodies().back().bounds;
+    EXPECT_GT(box.SizeX(), 120.0);
+    EXPECT_NEAR(box.SizeY(), 25.0, 0.1) << "The axes of the wheels lie along Y";
+
+    ClickAndUse("trackButton", [&](QDialog& panel) {
+        panel.findChild<QComboBox*>("make")->setCurrentIndex(3);
+        EXPECT_FALSE(panel.findChild<QWidget*>("distance")->isVisibleTo(&panel));
+        Accept(panel, {});
+    });
+    EXPECT_EQ(session.ListBodies().size(), 5U);
+}
+
 TEST_F(DesktopGeneratorTest, EveryKindOfCamIsMadeAndWarnsOfSteepOnes) {
     for (int kind = 0; kind < 3; ++kind) {
         ClickAndUse("camButton", [&](QDialog& panel) {

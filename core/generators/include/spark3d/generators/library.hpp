@@ -3,6 +3,7 @@
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,15 +31,32 @@ enum class LibraryGroup {
     Seals,
     LinearMotion,
     Lumber,
+    HobbyMotors,
+    HobbyServos,
+    HobbyPower, // Speed controllers, batteries, and their plugs
+    HobbyElectronics,
+    HobbyAirframe, // Propellers and tubes
 };
-inline constexpr int kLibraryGroups = 15;
+inline constexpr int kLibraryGroups = 20;
 [[nodiscard]] std::string LibraryGroupName(LibraryGroup group);
+
+/// What the maker says about a part that is bought ready to use, such as a servo.
+struct BoughtPart {
+    std::string maker;
+    std::string number; // To order it. The name of the model when the maker has no number
+    std::string about;  // "Brushless motor, 1855 Kv, 6S, up to 35 A"
+    std::string link;   // The page that the values come from
+    double weightKg = 0.0; // 0 when it is not published. Otherwise the part weighs this, whatever its material
+    std::string drawnAsUsual{}; // What is not published and drawn in the usual way: "the length of the shaft"
+    double weightPerMeterKg = 0.0; // For what is cut to a length, in place of `weightKg`
+};
 
 struct LibrarySize {
     std::string name; // "M8" or "1/4-20 UNC". Saved documents hold it, so never change one.
     std::vector<double> values; // In mm, in the order that the family wants
     std::vector<double> lengths; // The usual ones, in mm or inches as the family is. Empty without a length
     std::string note{}; // Shown with the name where that says too little, such as "20 x 47 x 14 mm". Not saved
+    std::shared_ptr<const BoughtPart> bought{}; // Null for parts that follow a standard
 };
 
 struct LibraryFamily {
@@ -65,6 +83,11 @@ struct LibraryItem {
     bool modeledThread = false; // Cut into the solid. Otherwise the thread is only shown
     std::string material{}; // An ID of the materials library. Empty for the usual one of the family
 };
+
+/// Null for a family or a size that is not known.
+[[nodiscard]] const LibrarySize* FindLibrarySize(const LibraryItem& item);
+/// What the maker says that it weighs, in kg. 0 when that is not published or the part follows a standard.
+[[nodiscard]] double WeightFromMaker(const LibraryItem& item);
 
 /// How an assembly names a part of the library where it would name a file otherwise, such as
 /// "library:iso-4017?size=M8&length=30". "&material=" follows for another material than the usual one, and

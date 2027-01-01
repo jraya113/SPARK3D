@@ -4,6 +4,7 @@
 #include "browser_rows.hpp"
 #include "parameter_dialog.hpp"
 #include "saved_camera.hpp"
+#include "view_cube_controller.hpp"
 #include "spark3d/document/representations.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -74,7 +75,7 @@ void DesktopWorkspace::ActivateDesignView(int id) {
     }
     if (viewport_ && hasCamera) {
         viewport_->FinishTurn();
-        viewport_->TurnTo(InProjection(camera), true);
+        viewport_->TurnTo(viewCube_->InProjection(camera), true);
     }
 }
 

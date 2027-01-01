@@ -1,4 +1,4 @@
-#include "finger_lists.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 
 #include <gtest/gtest.h>
 
@@ -7,11 +7,14 @@
 #include <QScrollBar>
 #include <QTableWidget>
 #include <QTest>
+#include <QTextBrowser>
+#include <QTextCursor>
 
 #include <cstdlib>
 #include <memory>
 
-using spark3d::ui::desktop::UseByFinger;
+using spark3d::ui::touch::ReadByFinger;
+using spark3d::ui::touch::UseByFinger;
 
 namespace {
 
@@ -156,4 +159,41 @@ TEST_F(FingerListsTest, AListForAMouseSelectsAtThePressAgain) {
     QTest::mousePress(table.viewport(), Qt::LeftButton, {}, table.visualItemRect(table.item(0, 0)).center());
     EXPECT_EQ(Marked(), 1);
     QTest::mouseRelease(table.viewport(), Qt::LeftButton, {}, table.visualItemRect(table.item(0, 0)).center());
+}
+
+TEST(FingerTextTest, AMovingFingerScrollsATextAndATapOpensALink) {
+    QTextBrowser text;
+    text.setOpenLinks(false);
+    text.setHtml(QStringLiteral("<p><a href='#there'>A link that is long enough to tap</a></p>") +
+                 QStringLiteral("<p>Some words of a manual.</p>").repeated(80));
+    ReadByFinger(text);
+    text.resize(300, 260);
+    text.show();
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&text));
+    QString opened;
+    QObject::connect(&text, &QTextBrowser::anchorClicked, &text, [&opened](const QUrl& link) { opened = link.fragment(); });
+    const std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice());
+    const auto drag = [&](QPoint at, int step, int steps, int rest) {
+        QTest::touchEvent(&text, screen.get()).press(0, at, text.viewport());
+        QTest::qWait(rest);
+        for (int i = 0; i < steps; ++i) {
+            QTest::qWait(16);
+            at.ry() += step;
+            QTest::touchEvent(&text, screen.get()).move(0, at, text.viewport());
+        }
+        QTest::touchEvent(&text, screen.get()).release(0, at, text.viewport());
+        QTest::qWait(50);
+    };
+    for (const int rest : {0, 600}) {
+        text.verticalScrollBar()->setValue(0);
+        drag({60, 200}, -8, 18, rest);
+        EXPECT_GT(text.verticalScrollBar()->value(), 50) << rest;
+        EXPECT_FALSE(text.textCursor().hasSelection()) << rest;
+        QTest::qWait(1000); // It comes to rest.
+    }
+    EXPECT_TRUE(opened.isEmpty());
+    text.verticalScrollBar()->setValue(0);
+    const QPoint link = text.cursorRect(QTextCursor(text.document())).center() + QPoint(30, 0);
+    drag(link, 0, 0, 30);
+    EXPECT_EQ(opened, QStringLiteral("there"));
 }

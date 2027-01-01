@@ -85,6 +85,7 @@ struct ComponentPart {
     std::map<std::string, std::string> properties; // As in DocumentState, for example the material
     std::map<std::string, std::string> records;    // As in DocumentState, for example the annotations
     double ownVolume = 0.0; // Without the children
+    double weighedKg = 0.0; // What its maker says it weighs. Then that counts, whatever its material. Otherwise 0
     /// How much of `ownVolume` has another material than the rest, by its name. See BodyMaterials.
     std::map<std::string, double> otherMaterials;
     std::vector<Child> children;
@@ -106,6 +107,9 @@ struct ComponentPart {
     /// Reads the file. Only a stand-in has it, for a component that is not loaded yet.
     std::function<std::shared_ptr<const ComponentPart>()> read{};
 };
+
+/// In kg/m³, for a part whose material has the density `ofMaterial`: that, or what makes it as heavy as its maker says.
+[[nodiscard]] double DensityOfPart(const ComponentPart& part, double ofMaterial);
 
 /// True when an assembly can place this part. It may still be empty.
 [[nodiscard]] inline bool IsUsable(const ComponentPart& part) { return !part.shape.IsNull() || part.isEmpty; }

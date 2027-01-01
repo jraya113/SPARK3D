@@ -10,6 +10,7 @@ add_executable(spark3d_core_tests
     linked_copies_tests.cpp
     linked_parts_tests.cpp
     assembly_reuse_tests.cpp
+    body_cut_tests.cpp
     part_parameters_tests.cpp
     document_changes_tests.cpp
     saved_feature_tests.cpp
@@ -189,11 +190,13 @@ gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 add_executable(spark3d_generator_tests
     bar_nesting_tests.cpp
     content_center_tests.cpp
+    hobby_parts_tests.cpp
     custom_parts_tests.cpp
     frame_tests.cpp
     generator_tests.cpp
     calculator_tests.cpp
     drive_tests.cpp
+    track_tests.cpp
     library_tests.cpp
     mold_base_tests.cpp
     mold_parts_tests.cpp
@@ -209,6 +212,7 @@ target_link_libraries(spark3d_generator_tests
         spark3d::kernel
         spark3d::document
         spark3d::generators
+        spark3d::hobby
         spark3d::calculators
         spark3d::materials
         GTest::gtest
@@ -1115,13 +1119,14 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
     endif()
     if(TARGET spark3d::pdm)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_changes_tests.cpp desktop_pdm_find_tests.cpp desktop_pdm_instructions_tests.cpp desktop_pdm_items_tests.cpp desktop_pdm_mail_tests.cpp desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_reviews_tests.cpp desktop_pdm_rules_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_changes_tests.cpp desktop_pdm_find_tests.cpp desktop_guide_preview_tests.cpp desktop_pdm_instructions_tests.cpp desktop_pdm_items_tests.cpp desktop_pdm_mail_tests.cpp desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_reviews_tests.cpp desktop_pdm_rules_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
                 $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_pdm_assistant_tests.cpp>
             $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_team_tests.cpp>)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm OpenSSL::Crypto)
         target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_pdm_server)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
+            SPARK3D_INSTRUCTION_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data/instruction"
             SPARK3D_PDM_SERVER_PROGRAM="$<TARGET_FILE:spark3d_pdm_server>")
     endif()
 

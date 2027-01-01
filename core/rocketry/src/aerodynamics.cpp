@@ -1,6 +1,7 @@
 #include "spark3d/rocketry/aerodynamics.hpp"
 
 #include "fin_geometry.hpp"
+#include "rail_buttons.hpp"
 
 #include <algorithm>
 #include <array>
@@ -241,6 +242,9 @@ void RocketAerodynamics::AddBody(const RocketDesign& design, double position, in
     constexpr int kSlices = 400;
     for (const LaunchLug& lug : design.lugs) {
         lugs_.push_back({lug, copies});
+    }
+    for (const RailButton& button : design.buttons) {
+        buttons_.push_back({button, copies});
     }
     double start = position;
     for (const BodySection& s : design.body) {
@@ -555,6 +559,9 @@ DragCoefficients RocketAerodynamics::Drag(double speed, const Air& air) const {
             inside = f * l.length / d * inner;
         }
         drag.pressure += copies * (inside + 0.7 * (stagnation + base) * front);
+    }
+    for (const auto& [button, copies] : buttons_) {
+        drag.pressure += copies * stagnation * ButtonDragArea(button, v, air);
     }
     drag.friction /= referenceArea_;
     drag.pressure /= referenceArea_;

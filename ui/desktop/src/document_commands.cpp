@@ -4,6 +4,7 @@
 #endif
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "automatic_saving.hpp"
 #include "command_catalog.hpp"
 #include "command_search.hpp"
 #include "drawing_canvas.hpp"
@@ -81,7 +82,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("saveDrawingAsFileAction", tr("Save Drawing as File..."), "new-drawing", [this]() { OnSaveDrawingAsFile(); });
     add("saveAsPresentationAction", tr("Save as Presentation..."), "new-presentation", [this]() { OnSaveAsPresentation(); });
     add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
-    add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
+    add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { automaticSaving_->OnAutomaticSaving(); });
     add("crashReportsAction", tr("Crash Reports..."), "crash-reports", [this]() { ExecuteRegistryCommand(QStringLiteral("help.crash_reports")); });
 #ifdef SPARK3D_HAS_UPDATES
     add("updatesAction", tr("Check for Updates..."), "check-updates", [this]() { ExecuteRegistryCommand(QStringLiteral("help.updates")); });

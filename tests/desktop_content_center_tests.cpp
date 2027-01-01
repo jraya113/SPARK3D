@@ -119,6 +119,29 @@ TEST_F(DesktopContentCenterTest, AHoleSaysNothingAboutTheSizeOfAnExtrusion) {
     });
 }
 
+TEST_F(DesktopContentCenterTest, AHobbyPartIsFoundByItsModelAndShowsWhatItsMakerSays) {
+    ClickAndUse(QStringLiteral("fastenerButton"), [&](QDialog& panel) {
+        Choice(panel, "units")->setCurrentIndex(1);
+        auto* find = panel.findChild<QLineEdit*>(QStringLiteral("findPart"));
+        ASSERT_NE(find, nullptr);
+        auto* completer = find->completer();
+        completer->setCompletionPrefix(QStringLiteral("HS-422"));
+        ASSERT_EQ(completer->completionCount(), 1);
+        emit completer->activated(completer->currentCompletion());
+        QCoreApplication::processEvents();
+        EXPECT_EQ(Choice(panel, "units")->currentIndex(), 1); // Hobby parts are there with both units.
+        EXPECT_EQ(Choice(panel, "family")->currentData().toString(), QStringLiteral("hobby-servo-hitec"));
+        EXPECT_EQ(Choice(panel, "size")->currentData().toString(), QStringLiteral("HS-422"));
+        QTest::qWait(300);
+        EXPECT_TRUE(Facts(panel).contains(QStringLiteral("Mass: 45.5 g"))) << Facts(panel).toStdString();
+        EXPECT_TRUE(Facts(panel).contains(QStringLiteral("3.9 kg cm"))) << Facts(panel).toStdString();
+        EXPECT_TRUE(Facts(panel).contains(QStringLiteral("Source: https://"))) << Facts(panel).toStdString();
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Component, 1);
+    EXPECT_EQ(session.ListFeatures().at(0).componentFile, "library:hobby-servo-hitec?size=HS-422");
+}
+
 TEST_F(DesktopContentCenterTest, ACustomPartIsPlacedWithItsMaterial) {
     AddBox(20, 10, 2);
     const auto clip = AddClip();

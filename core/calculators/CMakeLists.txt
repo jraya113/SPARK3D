@@ -4,6 +4,7 @@ add_library(spark3d_calculators STATIC
     src/drive_calculators.cpp
     src/joint_calculators.cpp
     src/load_calculators.cpp
+    src/vehicle_calculator.cpp
 )
 add_library(spark3d::calculators ALIAS spark3d_calculators)
 

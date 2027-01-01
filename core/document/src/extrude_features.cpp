@@ -3,6 +3,7 @@
 #include "part_commands.hpp"
 
 #include "spark3d/document/route_lines.hpp"
+#include "spark3d/kernel/body_cut.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/sketch_profile.hpp"
 #include "spark3d/kernel/solid_features.hpp"
@@ -199,9 +200,52 @@ Outcome ExtrudeSketch(const FeatureNode& f, const FeatureContext& context) {
     return Combine(f, context, down ? kernel::UniteSolids({up.value, down.value}) : down);
 }
 
+/// The last kCuttingParts of the bodies pass through the others. A body that none of them meets stays as it is.
+Outcome CutWithParts(const FeatureNode& f, const FeatureContext& context) {
+    std::vector<std::string> ids{f.targetBodyId};
+    ids.insert(ids.end(), f.toolBodyIds.begin(), f.toolBodyIds.end());
+    const int count = GetInt(f, param::kCuttingParts, 0);
+    if (count < 1 || static_cast<std::size_t>(count) >= ids.size()) {
+        return Fail("Select the parts to cut and the parts that pass through them");
+    }
+    const auto firstTool = ids.end() - count;
+    std::vector<Shape> tools;
+    for (auto id = firstTool; id != ids.end(); ++id) {
+        const BodyView tool = context.findBody(*id);
+        if (!tool.shape) {
+            return Fail(BodyMissing(*id));
+        }
+        if (std::find(ids.begin(), firstTool, *id) != firstTool) {
+            return Fail("A part cannot cut itself. Select it only once");
+        }
+        tools.push_back(*tool.shape);
+    }
+    FeatureOutcome outcome;
+    for (auto id = ids.begin(); id != firstTool; ++id) {
+        const BodyView body = context.findBody(*id);
+        if (!body.shape) {
+            return Fail(BodyMissing(*id));
+        }
+        auto cut = kernel::CutPassages(*body.shape, tools, Get(f, param::kClearance, 0.0));
+        if (!cut) {
+            return Fail(cut.error);
+        }
+        if (cut.value.met) {
+            outcome.others.push_back({*id, {}, std::move(cut.value.shape), std::move(cut.value.history)});
+        }
+    }
+    if (outcome.others.empty()) {
+        return Fail("The cutting parts do not reach into any of the parts to cut");
+    }
+    return Outcome::Success(std::move(outcome));
+}
+
 /// The sketch goes through all of the bodies, or as deep as kDistance says when that is not 0. A body that it
 /// does not meet stays as it is.
 Outcome CutParts(const FeatureNode& f, const FeatureContext& context) {
+    if (f.referenceFeatureId.empty()) {
+        return CutWithParts(f, context);
+    }
     const auto* sketch = SketchOf(f, context);
     if (!sketch) {
         return Fail(SketchMissing(f.referenceFeatureId));

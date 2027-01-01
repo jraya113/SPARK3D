@@ -186,7 +186,9 @@ enum class FeatureType {
     Cam,       // A disc, plate or drum that moves a follower
     SplineCut, // The teeth of a splined shaft on a round face, or those of its hub in a hole
     ORing,     // A groove on a round or flat face, with its ring as a new body
-    CutParts,  // Cuts a sketch out of targetBodyId and toolBodyIds together, as after welding. Placed parts keep their files
+    /// Cuts a sketch out of targetBodyId and toolBodyIds together, as after welding. Placed parts keep their files.
+    /// Without a sketch, the last kCuttingParts of toolBodyIds are cut out of the others, and stay.
+    CutParts,
     /// Changes `targetFaceIds` of a finished body, and lets the faces around them follow. `kKind` is a FaceEdit,
     /// see face_edits.hpp.
     EditFaces,
@@ -217,6 +219,7 @@ enum class FeatureType {
     /// A new body that welds `targetFaceIds` to toolFaceId on toolBodyId. The kind is a WeldKind. A groove is cut into
     /// both parts, and placed parts keep their files. `text` names the filler, and spots and seams lie on a sketch.
     Weld,
+    Track, // Two wheels with a track of links around them, with pads for the ground. See generators/tracks.hpp
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -279,6 +282,8 @@ enum class WeldKind { Fillet,
                       Back,
                       Surfacing,
                       Edge };
+enum class RocketGuideKind { Lug,
+                             Buttons }; // What holds a rocket to its launch rod or rail
 enum class RocketLoadKind { Parachute, Electronics, Ballast, Other };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class TrimKind { ToFace, AroundBody };

@@ -338,6 +338,7 @@ private:
     [[nodiscard]] bool IsHoleFace(const PickField* face) const;
     void GearPair();
     void BeltDrive();
+    void Track();
     void Cam();
     void SplineCut();
     void SealRing();
@@ -415,7 +416,9 @@ private:
     QWidget* FinCorners(const std::vector<kernel::Vec2>& corners);
     void RocketMotorMount();
     void RocketLug();
+    void RailButtons();
     void RocketLoad();
+    ValueBox* OpenHeight();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

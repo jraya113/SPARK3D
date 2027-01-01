@@ -55,6 +55,13 @@ add_library(spark3d_document STATIC
     src/custom_parts.cpp
     src/document_changes.cpp
     src/document_file.cpp
+    src/feature_json.cpp
+    src/feature_json.hpp
+    src/json_names.hpp
+    src/shape_json.cpp
+    src/shape_json.hpp
+    src/sketch_json.cpp
+    src/sketch_json.hpp
     src/document_text.cpp
     src/document_text.hpp
     src/linked_copies.cpp
@@ -62,6 +69,18 @@ add_library(spark3d_document STATIC
     src/configuration_table.cpp
     src/design_rules.cpp
     src/document_session.cpp
+    src/session_ocaf.cpp
+    src/session_features.cpp
+    src/session_editing.cpp
+    src/session_components.cpp
+    src/session_formulas.cpp
+    src/session_configurations.cpp
+    src/session_queries.cpp
+    src/feature_evaluation.cpp
+    src/session_rebuild.cpp
+    src/topology_ids.cpp
+    src/target_bodies.cpp
+    src/basic_features.cpp
     src/fastener_stack.cpp
     src/feature_operations.cpp
     src/body_features.cpp
@@ -87,6 +106,7 @@ add_library(spark3d_document STATIC
     src/form_from_mesh.cpp
     src/frame_features.cpp
     src/generated_features.cpp
+    src/track_features.cpp
     src/hole_place.cpp
     src/imported_body.cpp
     src/length_formula.cpp
@@ -123,6 +143,7 @@ add_library(spark3d_document STATIC
     src/plastic_rule.cpp
     src/rocket_features.cpp
     src/rocket_outside.cpp
+    src/rocket_solids.cpp
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp
@@ -134,6 +155,7 @@ add_library(spark3d_document STATIC
     src/sketch_data.cpp
     src/sketch_sizes.cpp
     src/openrocket_import.cpp
+    src/openrocket_parts.cpp
     src/parameter_sheet.cpp
     src/table_file.cpp
     src/parameter_sheet_text.hpp

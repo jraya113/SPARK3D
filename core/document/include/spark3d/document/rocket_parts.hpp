@@ -2,6 +2,7 @@
 
 #include "spark3d/document/document_types.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/rocketry/recovery.hpp"
 #include "spark3d/rocketry/rocket_design.hpp"
 
 #include <optional>
@@ -17,6 +18,11 @@ struct RocketParachute {
     double dragCoefficient = 0.0;
     int stage = 0;
     bool dropsOff = false; ///< With a side booster
+    rocketry::ParachuteOpening opening = rocketry::ParachuteOpening::Charge;
+    double openHeight = 0.0; ///< In meters above the launch site
+    double openDelay = 0.0;  ///< In seconds
+
+    [[nodiscard]] double DragArea() const;
 };
 
 /// A rocket as the features of a document describe it, ready for the calculations in `rocketry`.
@@ -32,6 +38,8 @@ struct Rocket {
     /// The place in `design.sides` of the group that each of them belongs to, or -1.
     std::vector<int> featureSides;
 
+    /// Those that bring the top stage down, for the calculations.
+    [[nodiscard]] std::vector<rocketry::Parachute> TopParachutes() const;
     /// Drag coefficient times area of the parachutes in the top stage, all open.
     [[nodiscard]] double ParachuteDragArea() const;
 };

@@ -2683,6 +2683,22 @@ Opens the [Aircraft tab](#aircraft) for wings, drones and their flight.
 
 Opens the [Rocket tab](#rockets) for model rockets.
 
+#### Vehicle {#vehicleButton icon=vehicle}
+
+Calculates the torque, speed, slopes and running time of a vehicle on wheels or tracks.
+
+It opens **Ground Vehicle** in the [Calculators](#calculatorsButton). The mass comes from the model, so give every body its [material](#materialsButton), and add what is not drawn, such as batteries.
+
+1. Choose the **Drive**: steered wheels, wheels that turn like a tank, or tracks.
+2. Type the diameter of the driven wheels, or click a round face. For a track, take the **Drive diameter** that [Track](#trackButton) shows.
+3. Choose the ground and the steepest slope.
+4. Copy the values of the motor from its data sheet: the voltage, the torque and current at standstill, and the speed and current without a load. 1 kg cm is 98 N mm.
+5. Type the voltage and capacity of the battery.
+
+The results say whether the motors are strong enough, whether the wheels slip, how fast the vehicle drives on level ground and uphill, and how long the battery lasts.
+
+Rolling resistance and grip are careful usual values. To measure your own, choose **Own values**: pull the vehicle over level ground with a spring scale, and divide the force by its weight. Real driving with starts, turns and pauses differs from the running time at a steady speed. Whether the vehicle tips over, and how warm the motors get, is not calculated.
+
 #### CAM {#openCamButton icon=mill-setup}
 
 Opens the [CAM tab](#cam), which makes programs for mills, routers, laser and plasma cutters.
@@ -3781,9 +3797,9 @@ A left hand made from a right hand is another part to make. The model of the par
 
 Adds a standard part from the library, metric or in inches, such as a screw, pin, bearing, O-ring, extrusion or board.
 
-[Custom parts](#customPartsButton) that you added are there too. The library has 285 kinds of parts in about 7,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
+[Custom parts](#customPartsButton) that you added are there too. The library has 324 kinds of parts in about 7,100 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
 
-1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1. Or type a few letters of a name or a standard under **Find** and choose from the list.
+1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1. Or type a few letters of a name, a standard or the model of a hobby part under **Find** and choose from the list.
 2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
 3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
 4. Choose the **Material**. The first one is what the part is usually made of. The panel shows its density, stiffness and strength, and the mass of the part.
@@ -3807,9 +3823,12 @@ The categories are:
 - **Extrusion hardware**: T-nuts and T-bolts, brackets, plates, corners, end caps, slot covers, feet, casters, hinges, handles and wheels.
 - **Keys**: parallel, taper and Woodruff keys.
 - **O-rings**: AS568 and ISO 3601 sizes, and plain metric sizes.
+- **Hobby motors**, **Hobby servos**, **Hobby batteries and speed controllers**, **Hobby electronics** and **Hobby propellers and tubes**: parts for drones, model airplanes and model rockets, by maker and model. See below.
 - **Construction lumber**: boards, framing lumber, timbers, decking, and plywood, OSB and MDF sheets in their real sizes. A 2 x 4 is 1.5 by 3.5 inches.
 
 Inch screws come with coarse (UNC) and fine (UNF) threads. The 3D view draws the threads of screws, rods and nuts, and the solid stays a plain cylinder as wide as the outside of the thread. That keeps large assemblies fast. Check **Cut the thread into the solid** to model the thread of one part, for example to 3D print it. The thread of a lag screw is only drawn. A bill of materials counts parts with and without a cut thread as the same part. The outer sizes of extrusions and their slots are those that makers publish. The hollows inside differ from maker to maker, so they, the insides of bearings and hardware without a standard, such as brackets, are drawn as a likeness. The mass follows from that shape. The strength of lumber depends on its grade. Check the dimensions against the standard or the maker's data before you order or build something critical.
+
+Hobby parts are real products, and the list shows them with both units. The panel says what a part does, what it weighs, and on which page of the internet its values are, so that you can check them. SPARK3D counts the weight of the maker in the mass, the center of gravity and the bill of materials, which also gets the maker and the order number. Without a published weight, the mass follows from the shape and the material. The parts are drawn in a simple form with the outer size of the maker. The panel names what is only drawn in the usual form, such as the height of a board or the end of a shaft. Measure that on the part itself before you make something that has to fit it. Prices are not in the library, because they change: add a column **Cost** to the bill of materials and type them there.
 
 To put a washer under a bolt, place the washer on the hole first, then place the bolt on the edge of the hole in the washer. A part stays where it was placed when the body under it changes later.
 
@@ -4001,11 +4020,19 @@ Use it for parts that were placed before they had iMates. An iMate that already 
 
 #### Cut Parts {#cutPartsButton asm.cut_parts icon=cut-parts}
 
-Drills or mills through several parts at once, such as a hole through a frame after welding.
+Drills or mills through several parts at once, such as a hole through a frame after welding or for a rod that passes through.
 
 1. Draw a sketch in the assembly, on a face of one of the parts, and click **Cut Parts**.
 2. Click the parts to cut. Others stay whole, even when they are in the way.
 3. Choose the direction and the depth, then **OK**.
+
+Without a sketch, parts can cut their own shape, such as rods, tubes and wires that pass through a frame:
+
+1. Click **Cut Parts** and set **Cut with** to **Parts that pass through**.
+2. Click the parts to cut. Then click **Cutting parts** and the rods or tubes.
+3. Enter a **Clearance** if they need play. It is the space on every side, so 0.1 mm makes a hole 0.2 mm wider. Then click **OK**.
+
+The cutting parts stay as they are. A tube leaves an open hole, without a plug inside it. When you move or change a cutting part, its hole follows.
 
 The cut belongs to the assembly. The files of the parts and other places where they are used do not change.
 
@@ -4305,7 +4332,7 @@ See it done step by step: [Gusset - stiffen a corner of a frame](#example-021).
 
 #### Calculators {#calculatorsButton icon=calculator}
 
-Checks gears, bearings, shafts, belts, chains, beams, columns, plates, bolts, welds, keys, fits and more by hand formulas.
+Checks gears, bearings, shafts, belts, chains, beams, plates, bolts, welds, keys, fits, vehicles and more by hand formulas.
 
 Choose what to calculate at the left and set the values in the middle. The results follow at once, with **OK** or **Not OK** where there is a limit. The strength comes from the material of the part, or from one that you choose. A round face that you click in the model gives its diameter. Every value also takes a formula with the parameters of the part.
 
@@ -4472,6 +4499,19 @@ Makes a V-belt, a toothed belt or a roller chain with the two wheels that it run
 
 Choose the type and size, the diameters or teeth, and the distance between the axes. **Fit a standard length** changes that distance a little, so that a belt you can buy, or a chain with an even number of links, fits. The note shows the distance, the length and how far the small wheel is wrapped. Turn off **Show every link or tooth** when a long chain makes the model slow.
 
+#### Track {#trackButton design.track icon=track}
+
+Makes the track of a tracked vehicle: links with pads that are joined by pins, around two toothed wheels.
+
+Set the length of a link, the teeth of both wheels and the distance between the axes. The distance changes a little, so that whole links fit. The note shows the number of links, the height, and the **Drive diameter** for the [Vehicle](#vehicleButton) calculator.
+
+- **Pads:** flat ones for smooth floors, a bar or a chevron for soft ground, or none.
+- **Play:** the gap around the pins, between the links and beside the teeth. 0.3 mm suits many 3D printers. Print two links first and try them.
+- **Window for the teeth:** the width of the opening in the middle of each link, where the teeth reach in.
+- **Make:** **One link and its pin** lays one link flat, with its pad up. Print as many as the note says.
+
+The track is one body with all its links and pins. It runs straight between the wheels, without sagging, and its links don't move. Rollers between the wheels are not added. The pins sit loosely in all eyes of a link, so secure their ends, for example with a drop of glue or by melting them a little.
+
 #### Cam {#camButton design.cam icon=cam}
 
 Makes a disc, a sliding plate or a drum with a groove from the motion of its follower.
@@ -4562,6 +4602,14 @@ The distance counts from the back of the tube. **Edges** counts for the drag and
 
 Adds the small tube that slides along the launch rod. **Turn by** moves it between two fins.
 
+#### Rail Buttons {#railButtonsButton rocket.buttons icon=rail-buttons}
+
+Adds round buttons that slide in the slot of a launch rail. Larger rockets use a rail, because a rod would bend.
+
+Choose the small button for 1010 rails, which are 1 inch wide, or the large one for 1515 rails, which are 1.5 inches wide. You can also type the sizes of your own button. Two buttons are usual: one near the back of the rocket, and one near its center of gravity. When they sit on two tubes, add one button to each tube.
+
+The buttons count for the weight, the balance and the drag. **Measured weight** is that of all buttons with their screws.
+
 ### Inside
 
 #### Motor Mount {#motorMountButton rocket.mount icon=motor-mount}
@@ -4578,6 +4626,16 @@ Adds the weight of a parachute, electronics, ballast or something else.
 
 It isn't drawn in the model. A parachute also needs its diameter when open, which gives the landing speed.
 
+**Opens** says when a parachute opens:
+
+- **As set in Rocket Flight:** with the charge of the motor, after the seconds that you enter in Rocket Flight, or at the top.
+- **At the top:** at the highest point, as an altimeter does it.
+- **At a height:** enter the height above the launch site. If the rocket doesn't get that high, the parachute opens at the top.
+
+**Later by** adds some seconds, for example for a second charge as a backup.
+
+High flights often use two parachutes: a small one (drogue) at the top, and a large one (main) at 150 to 300 m. The rocket then falls quickly for most of the way, so the wind carries it less far, and still lands softly. Add each of them with this command. The small one stays open when the large one opens.
+
 ### Flight
 
 #### Rocket Flight {#rocketFlightButton rocket.flight icon=rocket-flight}
@@ -4585,6 +4643,8 @@ It isn't drawn in the model. A parachute also needs its diameter when open, whic
 Opens a panel with the weight, the stability and the expected flight. It follows every change of the rocket.
 
 **Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Look Up Online** searches ThrustCurve.org, which knows most motors. Type a motor such as `C6` or a class such as `H`, and the maker if you like, then pick a motor. Only what you type is sent. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
+
+In a document in inches, heights, distances and the rail are in feet, and the wind and speeds are in miles per hour. The speed off the rail and the landing speed are also in feet per second. Weights stay in grams, and motors in newton seconds, as their makers name them.
 
 A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first. Side boosters are in the same list. All motors of a group are equal. They light with the stage that carries them, or later if you enter a delay.
 
@@ -4594,13 +4654,15 @@ A rocket with several stages has a list above the motor. Choose a stage there to
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
 - **Best ejection delay:** the seconds from burnout to the highest point.
 - **Height:** an estimate for a straight flight without wind.
+- **Speed on the way down:** with a parachute that opens at a height, the speed until the last one opens. Aim for 15 to 30 m/s. The large parachute may tear off when the rocket is faster.
+- **Landing speed:** with every parachute of the top stage open. The panel warns above 8 m/s.
 - **Stages:** when and how high each stage drops off, and the stability of what is left. The same goes for side boosters. What drops off is not followed to the ground.
 
 **Check Fin Strength** prepares a stress study of one fin in the Simulate tab. The fin is held at its root and pushed from the side by the air at the highest speed, which comes at an angle of 5°, as in a strong gust. Press **Simulate** to see how far it bends and how close the stress comes to the strength. Wood is taken as equally stiff in all directions, with the grain along the height of the fin. If the material has no known stiffness, choose one first.
 
-**Detailed Airflow** prepares a study of the air around the whole rocket in the Simulate tab, to check the quick estimate of its drag. It needs OpenFOAM and takes some minutes. The study uses the highest speed of the flight, but no more than 80 m/s, because it leaves out that faster air is squeezed together. The tubes count as closed, and launch lugs are left out. The result opens as a cut through the axis of the rocket, and the list in the ribbon also shows the pressure on its walls. The browser shows the drag beside **Results**, and the wind has the quick estimate in its name. The study follows the rocket when you change it. Press **Simulate** again then.
+**Detailed Airflow** prepares a study of the air around the whole rocket in the Simulate tab, to check the quick estimate of its drag. It needs OpenFOAM and takes some minutes. The study uses the highest speed of the flight, but no more than 80 m/s, because it leaves out that faster air is squeezed together. The tubes count as closed, and launch lugs and rail buttons are left out. The result opens as a cut through the axis of the rocket, and the list in the ribbon also shows the pressure on its walls. The browser shows the drag beside **Results**, and the wind has the quick estimate in its name. The study follows the rocket when you change it. Press **Simulate** again then.
 
-**Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens, in seconds after burnout. 0 opens it at the top. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
+**Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens, in seconds after burnout. 0 opens it at the top. Parachutes with a setting of their own follow that one instead. It shows how high the rocket gets, when, how high and how fast each parachute opens, and where the rocket lands. Directions count from north: 90° is east.
 
 **Show in 3D** then plays the flight in the 3D view, with graphs of its height, speed and angles. The view follows the rocket or shows the whole path. The flight ends when you change the rocket or open another tab.
 
@@ -4893,7 +4955,7 @@ Select the parts in [New Study](#newStudyButton) and leave **Take the welds betw
 | EN 1993-1-8 (Europe) | The directional method, with the tensile strength of the weaker part and a safety factor of 1.25 |
 | AISC 360 (USA) | Load and resistance factors, with **Strength of the filler**: 482 MPa for E70. SPARK3D reads it from fillers such as `E7018` or `ER70S-6`. **Welds are stronger across their length** allows up to 1.5 times as much for fillets that are pulled across. Not for the ends of rectangular tubes, or when some welds of a joint carry the load along and others across it |
 
-After [Simulate](#solveButton), the browser says how much of its strength each weld uses, and [Weld Strength](#weldStrengthButton) lists the numbers.
+After [Simulate](#solveButton), the browser says how much of its strength each weld uses, and [Welds](#weldStrengthButton), among the results in the ribbon, lists the numbers.
 
 - The force and the moment of a joint spread over all welds between the same two parts, as in a calculation by hand. When one spot carries much more than its share, the list says so.
 - Grooves that go through the whole thickness are as strong as the part and are compared with its yield strength.
@@ -4917,7 +4979,7 @@ A part can break under a load that it holds easily once, if the load comes and g
 
 All loads come and go together. In a load history, SPARK3D finds the single swings with the rainflow method of ASTM E1049 and adds up their damage with Miner's rule.
 
-**Welds.** A fatigue study with solid [welds](#studyWelds) also finds how long each weld lasts, and [Weld Strength](#weldStrengthButton) lists it. It uses the methods of the International Institute of Welding:
+**Welds.** A fatigue study with solid [welds](#studyWelds) also finds how long each weld lasts, and [Welds](#weldStrengthButton) lists it. It uses the methods of the International Institute of Welding:
 
 - **Beside the weld** it takes the stress on the part at 0.4 and 1.0 times its thickness from the edge of the weld (the hot-spot method), with class 90 for steel and 36 for aluminum. The result errs a little to the safe side.
 - **From the root** through a weld that does not go through the whole thickness, it takes the stress in the throat, with class 36 for steel and 12 for aluminum.
@@ -5224,7 +5286,7 @@ Shows how the force of an impact grows and fades. The button is there after an i
 
 The line marks the moment that is shown. Animate plays all moments, and the list under Results picks one.
 
-#### Weld Strength {#weldStrengthButton icon=weld}
+#### Welds {#weldStrengthButton icon=weld}
 
 Lists what each weld carries and how much of its strength that uses. The button is there after a study with [welds](#studyWelds) is solved.
 
@@ -5333,7 +5395,7 @@ Makes a programmable logic controller (PLC) as a new document: a housing for a m
 
 1. Enter how many inputs and outputs it has. The digital ones are for 24 V, the analog ones for 0 to 10 V.
 2. Click **OK**, and save the document. It opens in a tab of its own.
-3. Choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
+3. Write or choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
 
 X1 has the supply (24V and GND) and the inputs, X2 has the outputs.
 
@@ -5433,9 +5495,19 @@ Programs can use GPIO Zero, RPi.GPIO, spidev, smbus, smbus2 and serial. A Raspbe
 - The network and the files that the program uses are those of your computer.
 - A program can only be one file. Packages from the internet must be installed in the same Python.
 
-**Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text:
+**Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text.
 
-1. Give the inputs and outputs of the program their places, as in the table. Build the project in the OpenPLC Editor. It writes the file `program.st` into a folder inside `build` in the folder of the project. You can also write an `.st` file in any text editor.
+To write a program in SPARK3D:
+
+1. Click **Edit Program of PLC1…** below the list of programs.
+2. Choose an example under **Start from an Example**, such as a blinking lamp, a motor with start and stop buttons, a part counter, a traffic light or a thermostat. Or change the program that is there.
+3. The list at the right has the terminals of this PLC and their places in the program. Double-click one to write its place at the cursor.
+4. SPARK3D checks the program while you type, and says what is wrong and in which line. **Go to the Mistake** takes you there.
+5. Click **Use Program**. **Save As…** also keeps it as an `.st` file, which the OpenPLC Editor and other programs can read.
+
+To use a program from the OpenPLC Editor or another one:
+
+1. Give the inputs and outputs of the program their places, as in the table. Build the project in the OpenPLC Editor. It writes the file `program.st` into a folder inside `build` in the folder of the project.
 2. Click **Choose…** beside the PLC and choose the file. A mistake in the program is shown with its line.
 3. Enter a time of some seconds, set the switches, and click **Simulate**.
 
@@ -5515,6 +5587,10 @@ Makes a drone from your own dimensions, with motors that can lift it.
 3. Read the line below, which shows the weight, the time it hovers and the motor that fits. It changes with every number. **Kv** is how many turns per minute a motor makes for each volt.
 4. Click **OK**.
 
+The propeller has three numbers, as in shops: its diameter, its pitch and its blades. The line below them shows its name in inches, such as 7×3.5×3. The **pitch** is how far it would move in one turn without slip. More pitch is for fast flight, less pitch lifts more with the same power. SPARK3D estimates the thrust from these numbers. Most propellers with two blades give up to 15% more or less, and those with more blades can differ further.
+
+**Battery type** is LiPo, Li-ion, LiFe (also called LiFePO4) or NiMH. A Li-ion battery is much lighter for the same energy, but its voltage drops more under a strong load.
+
 SPARK3D works out the frame, the motors and all weights. The new document has the unit of the one before, and its bodies are named. The weights are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
 
 **Change the dimensions later:** click **New Drone** again while the drone is open. The panel then starts with its numbers. OK makes a new document, so changes to the 3D model and to the aircraft data are not in it.
@@ -5545,7 +5621,12 @@ The parts are ordinary bodies, so every modeling command works on them. A change
 Changes the weights, battery, motors and propeller that the flight is calculated with.
 
 - **Weights** lists each part with its weight and the place of its middle, measured forward, left and up from the origin of the design. Below the list are the whole weight and the center of gravity.
+- **From the library** fills in a battery, motor or propeller from the hobby parts of the [Content Center](#fastenerButton), with its weight. The weight of a motor changes once its propeller is from the library too, because Weights lists both together. Below the choice is what its maker does not publish. Cells without a plug, such as those of Molicel, become a pack with the number of cells that is set. When you type another value, the choice goes back to **Own values**.
 - **Kv** is how many turns per minute a motor makes for each volt. It is in the data sheet of the motor, with its resistance and highest current.
+- **Type** of the battery fills in the usual voltage of a cell, resistance and usable part. Change them if you know better values.
+- **Usable part** is how much of the battery a flight may use. Emptying it further harms the battery.
+- **Camera and electronics** is the power that everything except the motors takes from the battery. It shortens the flight, most of all that of an airplane that needs little power.
+- **Diameter**, **Pitch** and **Blades** are the numbers of the propeller. If you change one, SPARK3D estimates the thrust and power for the new shape. If the pitch is not known, the values of the old propeller stay.
 - **Usual speed** is the speed of an airplane in calm level flight.
 
 The data is saved in the document, and Undo takes a change back.
@@ -5558,9 +5639,13 @@ For an airplane, SPARK3D first calculates the air around the wings with flow5. T
 
 - **Thrust compared with the weight** should be 2 or more for a drone.
 - **Center of gravity ahead of the neutral point** says how stable an airplane is. Below 0% it turns over, and about 5 to 35% flies well.
+- **Center of gravity behind the front of the mean wing chord** is the place to check by lifting the airplane with two fingers. The mean chord is the average depth of the wing.
+- **Stall speed** is the slowest speed that carries the airplane without flaps. It is estimated from the airfoil, the size of the wing and the weight, for calm air and smooth wings. In a turn it is higher. Land and climb at least 20% faster.
 - **Best glide** is how far the airplane glides for each meter of height that it loses.
 
 The graph shows the flight time, power or throttle for other speeds or for extra weight. Choose above it what it shows, and point at it to read the values. Advice below the figures names what is wrong and what helps.
+
+**Export CSV** saves the figures, the advice and the values of all graphs in a table for a spreadsheet.
 
 ![The analysis of a racing drone. The figures at the left say that it hovers for 12.6 minutes, and the graph shows how extra weight shortens the flight.](images/drone-analysis.png)
 
@@ -7225,7 +7310,9 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 **Small pictures** beside the names show what each file looks like. A file that an older version checked in gets its picture when you see it in the list. **Pictures** beside the search field turns them off, which makes room for more files. **Part number** is a column of its own as soon as a file in the list has one, see [Vault Settings](#pdmVaultSettingsButton).
 
-**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
+**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, pictures, and the first page of guides: PDF files, web pages (`.html`), Markdown and texts. A [work instruction](#work-instructions) from Instructor shows its model and the list of its steps. Drag its left edge to make it larger.
+
+A web page shows only the pictures that are in the file itself, and a PDF file with a password shows none. To see the other pages, or each step of an instruction with the parts that it adds, open **Comments** on the file and choose the page there.
 
 **Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, its history, and its [work instructions](#work-instructions). **Checked Out** at the left lists what everyone is working on. The search field looks in names, properties and the comments of all versions. **Right-click** a file for what you can do with it. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
 

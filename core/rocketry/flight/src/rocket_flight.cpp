@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <optional>
 
 namespace spark3d::rocketry {
 
@@ -117,6 +118,49 @@ std::vector<flight::PointMass> MovingMasses(const StagedRocket& rocket, double t
     return masses;
 }
 
+bool CanBeUsed(const Parachute& parachute) {
+    return parachute.dragArea >= 0.0 && std::isfinite(parachute.dragArea) && std::isfinite(parachute.height) &&
+           parachute.delay >= 0.0;
+}
+
+/// Opens the parachutes of a launch during its flight.
+class Recovery {
+public:
+    Recovery(const RocketLaunch& launch, double burnout) : launch_(launch), burnout_(burnout), due_(launch.parachutes.size()) {}
+
+    /// Opens those whose time has come.
+    void Update(const RocketFlight::Opening& now, bool isDescending, std::vector<std::optional<RocketFlight::Opening>>& openings) {
+        for (std::size_t i = 0; i < due_.size(); ++i) {
+            const Parachute& parachute = launch_.parachutes[i];
+            if (!due_[i] && IsCalled(parachute, now, isDescending)) {
+                due_[i] = now.time + parachute.delay;
+            }
+            if (due_[i] && !openings[i] && now.time >= *due_[i]) {
+                openings[i] = now;
+                dragArea_ += parachute.dragArea;
+            }
+        }
+    }
+
+    /// Of all that are open.
+    [[nodiscard]] double DragArea() const { return dragArea_; }
+
+private:
+    [[nodiscard]] bool IsCalled(const Parachute& parachute, const RocketFlight::Opening& now, bool isDescending) const {
+        switch (parachute.opening) {
+        case ParachuteOpening::Charge: return launch_.ejectionDelay ? now.time >= burnout_ + *launch_.ejectionDelay : isDescending;
+        case ParachuteOpening::Height: return isDescending && now.height <= parachute.height;
+        case ParachuteOpening::Top: break;
+        }
+        return isDescending;
+    }
+
+    const RocketLaunch& launch_;
+    double burnout_;
+    double dragArea_ = 0.0;
+    std::vector<std::optional<double>> due_; // When each opens, as soon as that is known
+};
+
 struct RailExit {
     double time = 0.0;
     double speed = 0.0;
@@ -130,10 +174,14 @@ double RocketFlight::LandingDistance() const {
     return std::hypot(landingNorth, landingEast);
 }
 
+bool RocketFlight::HaveAllOpened() const {
+    return !openings.empty() && std::ranges::all_of(openings, [](const auto& opening) { return opening.has_value(); });
+}
+
 kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPlan& motors, const RocketLaunch& launch) {
     using Out = kernel::Result<RocketFlight>;
     if (launch.railTilt < 0.0 || launch.railTilt >= 80.0 || launch.site.railLength <= 0.0 || launch.windSpeed < 0.0 ||
-        launch.parachuteDragArea < 0.0 || !(launch.dragFactor >= 0.0)) {
+        !(launch.dragFactor >= 0.0) || !std::ranges::all_of(launch.parachutes, CanBeUsed)) {
         return Out::Failure("The launch settings can't be used");
     }
     const StagedRocket rocket(design, motors);
@@ -218,7 +266,8 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
 
     int last = rocket.StageCount() - 1;
     bool isDescending = false;
-    bool isOpen = false;
+    flight.openings.resize(launch.parachutes.size());
+    Recovery recovery(launch, flight.burnoutTime);
     const auto control = [&](flight::FlightEngine& engineNow, const FlightSample& now) {
         const double at = rail.time + now.time;
         if (now.heightAboveGround <= 0.0) {
@@ -267,12 +316,7 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
             // Whatever happens before, the parachute waits in the top stage until its motor is lit.
             isDescending = now.velocity.z <= 0.0 && at >= rocket.Times(0).ignition;
         }
-        const bool fires = launch.ejectionDelay ? at >= flight.burnoutTime + *launch.ejectionDelay : isDescending;
-        if (fires && !flight.ejectionTime) {
-            flight.ejectionTime = at;
-            flight.ejectionSpeed = airspeed;
-            isOpen = launch.parachuteDragArea > 0.0;
-        }
+        recovery.Update({at, height, airspeed}, isDescending, flight.openings);
 
         const auto masses = MovingMasses(rocket, at);
         for (std::size_t i = 0; i < masses.size(); ++i) {
@@ -282,9 +326,9 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
         Vec3 force{rocket.Thrust(middle), 0.0, 0.0};
         Vec3 moment{};
         double acts = balance;
-        if (isOpen) {
+        if (recovery.DragArea() > 0.0) {
             const Inertias inertias = InertiasOf(rocket, at);
-            const double drag = 0.5 * air.density * launch.parachuteDragArea * airspeed;
+            const double drag = 0.5 * air.density * recovery.DragArea() * airspeed;
             force = {force.x - drag * v.x, -drag * v.y, -drag * v.z};
             moment = {-inertias.roll / kSwingTime * now.turnRate.x, -inertias.pitch / kSwingTime * now.turnRate.y,
                       -inertias.pitch / kSwingTime * now.turnRate.z};

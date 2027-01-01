@@ -110,6 +110,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.points", {FeatureType::ControlPoints, "Control Points"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
         {"design.belt", {FeatureType::BeltDrive, "Belt or Chain"}},
+        {"design.track", {FeatureType::Track, "Track"}},
         {"design.cam", {FeatureType::Cam, "Cam"}},
         {"design.spline", {FeatureType::SplineCut, "Spline"}},
         {"design.o_ring", {FeatureType::ORing, "O-Ring"}},
@@ -165,7 +166,6 @@ bool NeedsSketch(FeatureType type) {
     case FeatureType::EdgeJoint:
     case FeatureType::BendPart:
     case FeatureType::Mark:
-    case FeatureType::CutParts:
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:
@@ -203,6 +203,7 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::Weld:
     case FeatureType::CompositeLayup:
     case FeatureType::ConnectFaces:
+    case FeatureType::CutParts:
     case FeatureType::Finish:
     case FeatureType::Decal: return true;
     default: return document::BodyEffectOf(type) == document::BodyEffect::Changes;
@@ -218,6 +219,11 @@ bool NeedsRocket(FeatureType type) {
 bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
     if (id == "rocket.sides") {
         CreateFeature(FeatureType::RocketNose, "Side Booster", {{document::param::kCount, 2.0}});
+        return true;
+    }
+    if (id == "rocket.buttons") {
+        CreateFeature(FeatureType::RocketLug, "Rail Buttons",
+                      {{document::param::kKind, static_cast<double>(document::RocketGuideKind::Buttons)}});
         return true;
     }
     if (id == "model.decal") {

@@ -16,8 +16,8 @@ add_library(spark3d_ui_widgets STATIC
     src/file_path.hpp
     src/file_preview.cpp
     src/file_preview.hpp
-    src/finger_lists.cpp
-    src/finger_lists.hpp
+    src/guide_preview.cpp
+    src/guide_preview.hpp
     src/material_catalog.cpp
     src/material_catalog.hpp
     src/model_rules.cpp
@@ -28,6 +28,8 @@ add_library(spark3d_ui_widgets STATIC
     include/spark3d/ui/desktop/open_handover.hpp
     src/own_files.cpp
     src/own_files.hpp
+    src/pdf_pages.cpp
+    src/pdf_pages.hpp
     src/picked_file.cpp
     src/picked_file.hpp
     src/read_model.cpp
@@ -62,6 +64,7 @@ target_link_libraries(spark3d_ui_widgets
         spark3d::document
         spark3d::ui_files
         spark3d::ui_icons
+        spark3d::ui_touch
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
@@ -71,6 +74,10 @@ target_link_libraries(spark3d_ui_widgets
         spark3d::ui_sheets
         Qt6::Network
 )
+if(TARGET spark3d_poppler) # Pages of PDF files
+    target_link_libraries(spark3d_ui_widgets PRIVATE spark3d_poppler)
+    target_compile_definitions(spark3d_ui_widgets PRIVATE SPARK3D_HAS_PDF_PAGES=1)
+endif()
 if(TARGET spark3d::sketch)
     target_link_libraries(spark3d_ui_widgets PUBLIC spark3d::sketch)
     target_compile_definitions(spark3d_ui_widgets PRIVATE SPARK3D_HAS_SKETCH=1)
@@ -125,6 +132,12 @@ if(TARGET spark3d::pdm_client)
         src/pdm_orders.cpp
         src/pdm_orders.hpp
         src/pdm_page.cpp
+        src/pdm_page_changes.cpp
+        src/pdm_page_commands.cpp
+        src/pdm_page_connect.cpp
+        src/pdm_page_details.cpp
+        src/pdm_page_parts.hpp
+        src/pdm_page_transfer.cpp
         src/pdm_page.hpp
         src/pdm_pictures.cpp
         src/pdm_pictures.hpp
@@ -215,6 +228,8 @@ add_library(spark3d_ui_desktop STATIC
     src/server_question.cpp
     src/show_in_folder.cpp
     src/derive_commands.cpp
+    src/plc_editor.cpp
+    src/plc_editor.hpp
     src/edit_in_place.cpp
     src/joint_forms.cpp
     src/body_material_commands.cpp
@@ -250,13 +265,19 @@ add_library(spark3d_ui_desktop STATIC
     src/new_drawing_dialog.hpp
     src/drawing_body_choice.cpp
     src/drawing_commands.cpp
+    src/drawing_command_parts.hpp
+    src/drawing_item_panels.cpp
+    src/drawing_sheet_commands.cpp
+    src/drawing_table_commands.cpp
+    src/drawing_view_panels.cpp
     src/drawing_panel.hpp
     src/drawing_item_commands.cpp
     src/print_drawings.cpp
     src/drawing_template_commands.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
-    src/recovery_commands.cpp
+    src/automatic_saving.cpp
+    src/automatic_saving.hpp
     src/recovery_store.cpp
     src/recovery_store.hpp
     src/recovery_window.cpp
@@ -282,6 +303,9 @@ add_library(spark3d_ui_desktop STATIC
     src/selection_json.cpp
     src/selection_json.hpp
     src/feature_form.cpp
+    src/feature_form_picks.cpp
+    src/feature_form_repeats.cpp
+    src/feature_form_sketches.cpp
     src/feature_form.hpp
     src/cut_list_dialog.cpp
     src/machining_controller.cpp
@@ -304,11 +328,15 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_frames.cpp
     src/calculator_window.cpp
     src/feature_form_drives.cpp
+    src/feature_form_track.cpp
     src/feature_form_generated.cpp
     src/feature_form_routes.cpp
     src/feature_form_rocket.cpp
     src/feature_form_construction.cpp
     src/feature_form_types.cpp
+    src/feature_form_sweeps.cpp
+    src/feature_form_values.cpp
+    src/feature_inputs.hpp
     src/feature_form_holes.cpp
     src/feature_form_lightweight.cpp
     src/feature_form_parts.cpp
@@ -346,6 +374,8 @@ add_library(spark3d_ui_desktop STATIC
     src/background_work.cpp
     src/find_features_command.cpp
     src/document_window.hpp
+    src/document_tiles.cpp
+    src/document_tiles.hpp
     src/document_windows.cpp
     src/home_page.cpp
     src/ribbon_tabs.cpp
@@ -386,17 +416,31 @@ add_library(spark3d_ui_desktop STATIC
     src/material_form.cpp
     src/materials_window.cpp
     src/materials_window.hpp
+    src/browser_icons.cpp
+    src/browser_tree.cpp
+    src/browser_tree.hpp
     src/model_browser.cpp
     src/model_files.cpp
+    src/mesh_conversion.cpp
+    src/mesh_conversion.hpp
+    src/mesh_to_solid.cpp
+    src/model_export.cpp
+    src/model_file_parts.hpp
     src/model_files.hpp
     src/datum_commands.cpp
     src/navigation.cpp
     src/open_documents.cpp
+    src/open_document.hpp
+    src/document_tabs.cpp
     src/title_label.cpp
     src/title_label.hpp
     src/panel_place.cpp
     src/panel_place.hpp
     src/parameter_dialog.cpp
+    src/parameter_dialog_parts.hpp
+    src/parameter_inputs.cpp
+    src/parameter_picks.cpp
+    src/parameter_placing.cpp
     src/parameter_sheet_commands.cpp
     src/formula_reader.cpp
     src/formula_reader.hpp
@@ -429,6 +473,12 @@ add_library(spark3d_ui_desktop STATIC
     src/render_building_inputs.cpp
     src/render_building_inputs.hpp
     src/render_page.cpp
+    src/render_page_controls.cpp
+    src/render_page_panels.cpp
+    src/render_page_parts.hpp
+    src/render_page_saving.cpp
+    src/render_page_selection.cpp
+    src/render_page_settings.cpp
     src/render_page.hpp
     src/render_parts.cpp
     src/render_parts.hpp
@@ -437,13 +487,22 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_part_tab.cpp
     src/ribbon_presentation_tab.cpp
     src/ribbon_render_tab.cpp
-    src/ribbon_rocket_tab.cpp
+    src/rocket_tab.cpp
+    src/rocket_tab.hpp
     src/ribbon_sheet_metal_tab.cpp
     rocket_data.qrc
+    src/flight_units.cpp
+    src/flight_units.hpp
     src/rocket_lists.cpp
     src/rocket_lists.hpp
     src/rocket_panel.cpp
     src/rocket_panel.hpp
+    src/rocket_results.cpp
+    src/rocket_results.hpp
+    src/rocket_studies.cpp
+    src/rocket_studies.hpp
+    src/rocket_texts.cpp
+    src/rocket_texts.hpp
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
     src/sign_form.cpp
@@ -469,6 +528,8 @@ add_library(spark3d_ui_desktop STATIC
     src/move_tool.cpp
     src/assemble_tool.cpp
     src/joint_points.cpp
+    src/point_snap.cpp
+    src/point_snap.hpp
     src/relation_marks.cpp
     src/relation_commands.cpp
     src/representation_commands.cpp
@@ -488,6 +549,7 @@ add_library(spark3d_ui_desktop STATIC
     src/view_look_commands.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
+    src/spacemouse_input.hpp
     src/spacemouse_axes.hpp
     src/spacemouse_axis_picture.hpp
     src/spacemouse_bar.hpp
@@ -506,7 +568,8 @@ add_library(spark3d_ui_desktop STATIC
     src/value_box.hpp
     src/wrapped_button.hpp
     include/spark3d/ui/desktop/view_settings.hpp
-    src/view_cube_commands.cpp
+    src/view_cube_controller.cpp
+    src/view_cube_controller.hpp
     src/view_settings.cpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp
@@ -812,6 +875,10 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas_snaps.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
+        src/sketch_command_parts.hpp
+        src/sketch_open_commands.cpp
+        src/sketch_constraint_commands.cpp
+        src/sketch_shape_commands.cpp
         src/sketch_diagnostics.cpp
         src/sketch_diagnostics.hpp
         src/sketch_insert.cpp
@@ -893,8 +960,15 @@ if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
     target_sources(spark3d_ui_desktop PRIVATE
         src/aircraft.cpp
         src/aircraft.hpp
+        src/aircraft_analysis.cpp
+        src/aircraft_analysis.hpp
         src/aircraft_dialogs.cpp
         src/aircraft_dialogs.hpp
+        src/aircraft_texts.hpp
+        src/bought_drive_fields.cpp
+        src/bought_drive_fields.hpp
+        src/drive_fields.cpp
+        src/drive_fields.hpp
         src/flight_player.cpp
         src/flight_player.hpp
     )

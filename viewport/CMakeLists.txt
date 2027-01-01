@@ -97,6 +97,48 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/line_layer.cpp
         src/line_layer.hpp
         src/model_scene.cpp
+    src/model_scene_impl.hpp
+    src/scene_bodies.cpp
+    src/scene_layers.cpp
+    src/scene_preview.cpp
+    src/scene_camera.cpp
+    src/scene_selection.cpp
+    src/scene_section.cpp
+        src/scene_body.hpp
+        src/scene_capture.cpp
+        src/scene_picker_lists.cpp
+        src/area_layer.cpp
+        src/area_layer.hpp
+        src/body_cut.cpp
+        src/body_cut.hpp
+        src/body_looks.cpp
+        src/body_looks.hpp
+        src/display_shape.cpp
+        src/display_shape.hpp
+        src/grid_layer.cpp
+        src/grid_layer.hpp
+        src/line_actor.cpp
+        src/line_actor.hpp
+        src/painting_actor.cpp
+        src/painting_actor.hpp
+        src/part_fit.cpp
+        src/part_fit.hpp
+        src/pick_shapes.cpp
+        src/pick_shapes.hpp
+        src/scene_marks.cpp
+        src/scene_marks.hpp
+        src/scene_picker.cpp
+        src/scene_picker.hpp
+        src/scene_state.cpp
+        src/scene_state.hpp
+        src/section_planes.cpp
+        src/section_planes.hpp
+        src/selection_highlight.cpp
+        src/selection_highlight.hpp
+        src/shared_looks.cpp
+        src/shared_looks.hpp
+        src/stand_in_layer.cpp
+        src/stand_in_layer.hpp
         src/near_plane.cpp
         src/near_plane.hpp
         src/overlay_prop.cpp
@@ -174,6 +216,11 @@ if(SPARK3D_BUILD_UI AND Qt6_FOUND AND _spark3d_has_tkivtk)
         src/compare_view.cpp
         src/measurement.cpp
         src/viewport_widget.cpp
+        src/viewport_widget_camera.cpp
+        src/viewport_widget_content.cpp
+        src/viewport_widget_input.cpp
+        src/viewport_widget_parts.hpp
+        src/viewport_widget_picking.cpp
     )
     add_library(spark3d::viewport ALIAS spark3d_viewport)
 

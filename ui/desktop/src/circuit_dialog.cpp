@@ -4,6 +4,7 @@
 #include "circuit_screen.hpp"
 #include "file_dialogs.hpp"
 #include "picked_file.hpp"
+#include "plc_editor.hpp"
 #include "settings.hpp"
 
 #include <QCheckBox>
@@ -286,6 +287,15 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
         programs_->setCellWidget(row, 2, clock);
     }
     form->addRow(tr("Programs of microcontrollers, computers and PLCs:"), programs_);
+    for (std::size_t i = 0; i < chips_.size(); ++i) {
+        if (electronics::IsLogicController(chips_[i].chip)) {
+            auto* edit = new QPushButton(tr("Edit Program of %1…").arg(Text(chips_[i].reference)), form->parentWidget());
+            edit->setObjectName(QStringLiteral("editPlcProgram"));
+            edit->setToolTip(tr("Write a program in Structured Text here, from an example or your own."));
+            connect(edit, &QPushButton::clicked, this, [this, i]() { EditProgram(i); });
+            form->addRow(edit);
+        }
+    }
     ShowPrograms();
     using Simulator = electronics::ChipSimulator;
     AddSimulator(form, Simulator::Renode,
@@ -458,7 +468,7 @@ void CircuitDialog::ShowPrograms() {
         choose->setText(firmware.hex.empty() ? tr("Choose…") : Text(firmware.name));
         if (electronics::IsLogicController(chips_[static_cast<std::size_t>(row)].chip)) {
             choose->setToolTip((firmware.hex.empty() ? QString() : Text(firmware.name) + QLatin1Char('\n')) +
-                               tr("Choose a program in Structured Text, an .st file. The OpenPLC Editor writes one for every project that it builds, also from ladder diagrams."));
+                               tr("Choose a program in Structured Text, an .st file, or write one with the button below. The OpenPLC Editor writes one for every project that it builds, also from ladder diagrams."));
             continue;
         }
         if (electronics::SimulatorOf(chips_[static_cast<std::size_t>(row)].chip) == electronics::ChipSimulator::Python) {
@@ -495,6 +505,18 @@ bool CircuitDialog::LoadProgram(const QString& component, const QString& file) {
     ShowPermission();
     message_->clear();
     return true;
+}
+
+void CircuitDialog::EditProgram(std::size_t chip) {
+    auto& firmware = firmware_[chip];
+    PlcEditor editor(Text(firmware.reference), electronics::PlcTerminalsOf(device_, firmware.reference), firmware.hex, Text(firmware.name), this);
+    if (editor.exec() != QDialog::Accepted) {
+        return;
+    }
+    firmware.hex = editor.Program();
+    firmware.name = editor.Name().isEmpty() ? tr("Program").toStdString() : editor.Name().toStdString();
+    ShowPrograms();
+    message_->clear();
 }
 
 void CircuitDialog::AddOperations(QFormLayout* form, const electronics::CircuitSetup& setup) {

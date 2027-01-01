@@ -124,6 +124,19 @@
     },
     "libharu",
     {
+      "name": "poppler",
+      "platform": "!(windows | android | ios)",
+      "default-features": false,
+      "features": [
+        "fontconfig"
+      ]
+    },
+    {
+      "name": "poppler",
+      "platform": "windows | android",
+      "default-features": false
+    },
+    {
       "name": "libdxfrw",
       "platform": "!(android | ios)",
       "features": [

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/aircraft/battery_types.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <vector>
@@ -16,6 +17,8 @@ struct PropellerPoint {
 struct Propeller {
     double diameterMm = 240.0;
     std::vector<PropellerPoint> points; // With growing advance ratios, the first at 0
+    double pitchMm = 0.0;               // How far it would move in a turn without slip. 0 when nobody knows
+    int blades = 0;                     // 0 when nobody knows
 };
 
 /// A brushless motor, as its maker describes it.
@@ -32,6 +35,7 @@ struct Battery {
     double capacityMah = 5000.0;
     double resistanceOhm = 0.02; // Of the whole pack
     double usablePart = 0.8;     // Emptying it further harms it
+    BatteryType type = BatteryType::LiPo;
 };
 
 /// Motors that share one battery and all run alike.
@@ -56,9 +60,10 @@ struct DriveState {
 /// Between the test values of the propeller. Outside of them the nearest one is kept.
 [[nodiscard]] PropellerPoint PropellerAt(const Propeller& propeller, double advanceRatio);
 
-/// What the drive does at a throttle and a speed through the air along the propeller shaft.
+/// What the drive does at a throttle and a speed through the air along the propeller shaft. Other
+/// devices on the battery draw `otherPowerW`.
 [[nodiscard]] kernel::Result<DriveState> RunDrive(const ElectricDrive& drive, double throttle, double speedMps = 0.0,
-                                                  double airDensity = 1.225);
+                                                  double airDensity = 1.225, double otherPowerW = 0.0);
 
 struct HoverEstimate {
     DriveState hover;

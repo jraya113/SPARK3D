@@ -524,6 +524,13 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
             param::kHubDiameter2, param::kHubLength2, param::kKeyway2});
         return kNames;
     }
+    case FeatureType::Track: {
+        static const Names kNames = Placed({param::kKind, param::kMake, param::kPitch, param::kTeeth, param::kTeeth2, param::kDistance, param::kWidth,
+                                            param::kThickness, param::kDiameter, param::kClearance, param::kOpening, param::kHeight, param::kBore,
+                                            param::kHubDiameter, param::kHubLength, param::kKeyway, param::kBore2, param::kHubDiameter2,
+                                            param::kHubLength2, param::kKeyway2});
+        return kNames;
+    }
     case FeatureType::Cam: {
         static const Names kNames = Placed({
             param::kKind, param::kMethod, param::kRadius, param::kHeight, param::kRiseDeg, param::kHoldDeg,
@@ -542,7 +549,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::CutParts: {
-        static const Names kNames{param::kSide, param::kDistance};
+        static const Names kNames{param::kSide, param::kDistance, param::kCuttingParts, param::kClearance};
         return kNames;
     }
     case FeatureType::Shaft: {
@@ -682,12 +689,14 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::RocketLug: {
         static const Names kNames{param::kLength, param::kInnerDiameter, param::kThickness, param::kOffset,
-                                  param::kTurnDeg, param::kMaterial, param::kDensity, param::kMass};
+                                  param::kTurnDeg, param::kMaterial, param::kDensity, param::kMass,
+                                  param::kKind, param::kCount, param::kSpacing, param::kOuterDiameter,
+                                  param::kHeight, param::kBaseThickness, param::kRimThickness};
         return kNames;
     }
     case FeatureType::RocketLoad: {
         static const Names kNames{param::kKind, param::kMass, param::kLength, param::kOffset, param::kCanopy,
-                                  param::kDragCoefficient};
+                                  param::kDragCoefficient, param::kOpensAt, param::kOpenHeight, param::kOpenDelay};
         return kNames;
     }
     case FeatureType::SheetMetalUnfold:
@@ -834,6 +843,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Unstitch:
     case FeatureType::GearPair:
     case FeatureType::BeltDrive:
+    case FeatureType::Track:
     case FeatureType::Cam:
     case FeatureType::ORing:
     case FeatureType::Shaft:

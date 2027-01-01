@@ -57,6 +57,8 @@ vcpkg_cmake_configure(
         # Open CASCADE uses this FreeType too. With VTK's own copy, the app would hold both, and
         # they define the same functions.
         -DVTK_MODULE_USE_EXTERNAL_VTK_freetype=ON
+        # The same holds for libtiff, which Poppler uses too.
+        -DVTK_MODULE_USE_EXTERNAL_VTK_tiff=ON
         -DVTK_BUILD_TESTING=OFF
         -DVTK_BUILD_EXAMPLES=OFF
         -DVTK_ENABLE_WRAPPING=OFF

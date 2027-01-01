@@ -71,6 +71,7 @@ private:
 
     void AddPrograms(QFormLayout* form, const electronics::CircuitSetup& setup);
     void ShowPrograms();
+    void EditProgram(std::size_t chip); // Of a logic controller
     void AddSimulator(QFormLayout* form, electronics::ChipSimulator simulator, const QString& explanation);
     void ShowSimulators();
     bool UseSimulator(electronics::ChipSimulator simulator, const QString& folder);

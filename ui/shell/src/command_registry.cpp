@@ -280,6 +280,7 @@ void CommandRegistry::RegisterDefaults() {
         {"design.bearing", "Bearing", "bearing", "", false, false, InRibbonOnly},
         {"design.spring", "Spring", "spring", "", false, false, InRibbonOnly},
         {"design.belt", "Belt or Chain", "belt-drive", "", false, false, InRibbonOnly},
+        {"design.track", "Track", "track", "", false, false, InRibbonOnly},
         {"design.cam", "Cam", "cam", "", false, false, InRibbonOnly},
         {"design.spline", "Spline", "spline-shaft", "", false, false, InRibbonOnly},
         {"design.o_ring", "O-Ring", "o-ring", "", false, false, InRibbonOnly},
@@ -302,6 +303,7 @@ void CommandRegistry::RegisterDefaults() {
         {"rocket.fins", "Fins", "rocket-fins", "", false, false, InRibbonOnly},
         {"rocket.mount", "Motor Mount", "motor-mount", "", false, false, InRibbonOnly},
         {"rocket.lug", "Launch Lug", "launch-lug", "", false, false, InRibbonOnly},
+        {"rocket.buttons", "Rail Buttons", "rail-buttons", "", false, false, InRibbonOnly},
         {"rocket.load", "Parachute or Load", "parachute", "", false, false, InRibbonOnly},
         {"rocket.flight", "Rocket Flight", "rocket-flight", "", false, false, InRibbonOnly},
 

@@ -1,6 +1,8 @@
 #include "aircraft.hpp"
 
+#include "aircraft_analysis.hpp"
 #include "aircraft_dialogs.hpp"
+#include "drive_fields.hpp"
 #include "file_path.hpp"
 #include "flight_player.hpp"
 #include "parameter_dialog.hpp"
@@ -236,7 +238,7 @@ void Aircraft::OnNewDrone() {
     auto* layout = panel.AddChoice(QStringLiteral("motorLayout"), tr("Front:"), {tr("Between arms (X)"), tr("On an arm (+)")});
     layout->setCurrentIndex(size.motorInFront ? 1 : 0);
     const auto* diagonal = panel.AddLength(QStringLiteral("droneDiagonal"), tr("Motor to motor:"), size.diagonalMm, 60.0, 3000.0);
-    const auto* propeller = panel.AddLength(QStringLiteral("propellerDiameter"), tr("Propeller:"), size.propellerMm, 25.0, 1500.0);
+    const DriveFields drive(panel, size.propellerMm, size.pitchMm, size.blades, size.battery);
     const auto* cells = panel.AddCount(QStringLiteral("batteryCells"), tr("Battery cells:"), size.cells, 1, 14);
     const auto* capacity = panel.AddNumber(QStringLiteral("batteryCapacity"), tr("Capacity:"), tr(" mAh"), size.capacityMah, 50.0, 100000.0, 0);
     const auto* load = panel.AddNumber(QStringLiteral("aircraftLoad"), tr("Load:"), tr(" g"), 1000.0 * size.payloadKg, 0.0, 50000.0, 0);
@@ -244,7 +246,8 @@ void Aircraft::OnNewDrone() {
     auto* note = panel.AddNote(QStringLiteral("aircraftNote"));
     const auto make = [&]() {
         size = {name->text().trimmed().toStdString(), kMotors[std::max(0, motors->currentIndex())], diagonal->value(), layout->currentIndex() == 1,
-                propeller->value(), cells->value(), capacity->value(), load->value() / 1000.0, thrust->value()};
+                drive.Diameter(), cells->value(), capacity->value(), load->value() / 1000.0, thrust->value(),
+                drive.Pitch(), drive.Blades(), drive.Battery()};
         return aircraft::NewDrone(size);
     };
     const auto show = [&]() {
@@ -290,15 +293,15 @@ void Aircraft::OnNewAirplane() {
     place->setCurrentIndex(size.lowWing ? 1 : 0);
     const auto* length = panel.AddLength(QStringLiteral("bodyLength"), tr("Length:"), size.lengthMm, 250.0, 8000.0);
     const auto* width = panel.AddLength(QStringLiteral("bodyWidth"), tr("Body width:"), size.bodyWidthMm, 15.0, 1000.0);
-    const auto* propeller = panel.AddLength(QStringLiteral("propellerDiameter"), tr("Propeller:"), size.propellerMm, 50.0, 1500.0);
+    const DriveFields drive(panel, size.propellerMm, size.pitchMm, size.blades, size.battery);
     const auto* cells = panel.AddCount(QStringLiteral("batteryCells"), tr("Battery cells:"), size.cells, 1, 14);
     const auto* capacity = panel.AddNumber(QStringLiteral("batteryCapacity"), tr("Capacity:"), tr(" mAh"), size.capacityMah, 50.0, 100000.0, 0);
     const auto* load = panel.AddNumber(QStringLiteral("aircraftLoad"), tr("Load:"), tr(" g"), 1000.0 * size.payloadKg, 0.0, 50000.0, 0);
     auto* note = panel.AddNote(QStringLiteral("aircraftNote"));
     const auto make = [&]() {
         size = {name->text().trimmed().toStdString(), span->value(), root->value(), tip->value(), sweep->value(), dihedral->value(),
-                airfoil->text().trimmed().toStdString(), place->currentIndex() == 1, length->value(), width->value(), propeller->value(),
-                cells->value(), capacity->value(), load->value() / 1000.0};
+                airfoil->text().trimmed().toStdString(), place->currentIndex() == 1, length->value(), width->value(), drive.Diameter(),
+                cells->value(), capacity->value(), load->value() / 1000.0, drive.Pitch(), drive.Blades(), drive.Battery()};
         return aircraft::NewAirplane(size);
     };
     const auto show = [&]() {

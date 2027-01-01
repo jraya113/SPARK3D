@@ -6,6 +6,18 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Added
 - **Solid welds**: Weld on the Assemble and Design tabs makes real welds between two parts, or two bodies of a part: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The 3D view draws ripples on them. The bill of materials adds up the weld metal by filler.
+- **Ground vehicles**: Vehicle on the Environments tab calculates the torque, speed, slopes, grip and running time of a vehicle on wheels or tracks, from its mass, motors and battery.
+- **Track**: Makes the track of a tracked vehicle from links with pads and pins, around two toothed wheels. One link alone lies flat for a 3D printer.
+- **Hobby parts in the Content Center**: Motors, propellers, servos, speed controllers, batteries, flight controllers, receivers, GPS, cameras, Remote ID modules, rocket altimeters and carbon tubes, by maker and model. Each has its real outer size, says where its values come from, and brings the weight of its maker into the mass and the bill of materials. Type a model such as HS-422 under Find.
+- **Aircraft Data takes its drive from the library**: Choose a battery, motor and propeller from the hobby parts, and their values and weights are filled in.
+- **Pitch, blades and battery type for aircraft**: Propellers have a pitch and a number of blades, so that a 7×3.5×3 differs from a 7×4×3, and batteries are LiPo, Li-ion, LiFe or NiMH. SPARK3D estimates the thrust and power of the propeller from its shape.
+- **More figures for airplanes**: Analyze also shows the stall speed, the center of gravity in percent of the wing chord, the usable part of the battery, and the power of camera and electronics, which now also counts for airplanes. Long results are no longer cut off, and **Export CSV** saves the figures and graphs.
+- **Two parachutes, each at its height**: A parachute of a rocket can open with the motor, at the top, or at a height on the way down. Rocket Flight then shows the speed under the small parachute, the landing speed, when each one opens and how far the wind carries the rocket. OpenRocket files keep these settings.
+- **Feet and miles per hour in Rocket Flight**: In a document in inches, heights, the rail, the wind, speeds, the landing map and the graphs are in feet and miles per hour.
+- **Rail buttons**: The Rocket tab has round buttons for launch rails beside the launch lug, in two common sizes or your own. They count for the weight and the drag, and come along from OpenRocket files.
+- **Previews of guides in Spark Vault**: PDF files, web pages, Markdown and texts show their pages without opening them. Work instructions from Instructor show their model, their steps, and the new parts of each step in orange.
+- **Editor for PLC programs**: Write the program of a PLC in Simulate Circuit, starting from six examples such as a motor with start and stop buttons or a thermostat. SPARK3D checks it while you type and lists the terminals that it can use.
+- **Holes for parts that pass through**: Cut Parts takes rods, tubes and other parts as tools, without a sketch and with clearance if you want. Tubes leave open holes, and the holes follow when the parts move.
 - **Weld All Joints**: Finds every place where parts meet and proposes a weld for each. It also turns the weld symbols of a model into solid welds, at all of their places.
 - **Strength of welds**: Studies with solid welds hold the parts together only where they are welded, and say how much of its strength each weld uses, by EN 1993-1-8 or AISC 360. Fatigue studies say how long each weld lasts and where a crack starts first.
 - **KiCad in SPARK3D**: KiCad 10 comes with SPARK3D for Windows and Linux, with its libraries of symbols, footprints and 3D models. New Circuit on the Electronics tab starts a schematic and a board, Edit Circuit opens the ones of a device, and KiCad Tools has the footprint editor, Gerber viewer, image converter, calculator and drawing sheet editor. SPARK3D says when a board was saved in KiCad. It makes the downloads larger: the Windows setup by about 0.6 GB, the Linux ones by about 0.5 GB.
@@ -322,6 +334,14 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Long menus on the tablet**: A finger scrolls them, where it closed the menu and turned the model before. Commands at the end of a long menu, such as Return to Assembly, can be reached again.
+- **Create Part in Place on Android**: The panel no longer asks for a name while the keyboard still underlines the one that you type.
+- **About Spark Vault**: It no longer names software that only SPARK3D uses.
+- **Manuals on Android**: A finger scrolls the manual, the About window and the answers of Ask the Manual, where it marked the text before.
+- **Folder for a new file on Windows**: The first new file is offered the folder of the open one in Spark Vault, not only the second.
+- **Clicks right after a panel opens**: New Study, Interference and other panels take bodies that you click as soon as they are open, also when nothing was selected before.
+- **Names on the Simulate tab**: After a study with a weld, all names of the panels can be read. The button for the strength of welds is now called Welds.
+
 - **Shell on more bodies**: Shell also works where an open face has an inside corner, runs smoothly into the next one or ends in a point, and checks that the walls are as thick as you asked. Otherwise it says why it can't: the wall is too thick, the walls would fall into loose pieces, or it takes too long.
 - **Fillets and chamfers that are too large**: Some of them damaged the body without a message, for example by filling a hole. They are refused now. Edges that are divided into pieces can be rounded.
 - **Windows above the keyboard on Android**: While you type, a high window such as Edit Properties in Spark Vault becomes lower, so that its buttons stay above the keyboard. When the keyboard closes, the window goes back to its place and its height. The gray hint in a field with several lines no longer shows through a word that the keyboard underlines.
