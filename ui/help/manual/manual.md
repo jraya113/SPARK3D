@@ -4563,6 +4563,14 @@ The distance counts from the back of the tube. **Edges** counts for the drag and
 
 Adds the small tube that slides along the launch rod. **Turn by** moves it between two fins.
 
+#### Rail Buttons {#railButtonsButton rocket.buttons icon=rail-buttons}
+
+Adds round buttons that slide in the slot of a launch rail. Larger rockets use a rail, because a rod would bend.
+
+Choose the small button for 1010 rails, which are 1 inch wide, or the large one for 1515 rails, which are 1.5 inches wide. You can also type the sizes of your own button. Two buttons are usual: one near the back of the rocket, and one near its center of gravity. When they sit on two tubes, add one button to each tube.
+
+The buttons count for the weight, the balance and the drag. **Measured weight** is that of all buttons with their screws.
+
 ### Inside
 
 #### Motor Mount {#motorMountButton rocket.mount icon=motor-mount}
@@ -4579,6 +4587,16 @@ Adds the weight of a parachute, electronics, ballast or something else.
 
 It isn't drawn in the model. A parachute also needs its diameter when open, which gives the landing speed.
 
+**Opens** says when a parachute opens:
+
+- **As set in Rocket Flight:** with the charge of the motor, after the seconds that you enter in Rocket Flight, or at the top.
+- **At the top:** at the highest point, as an altimeter does it.
+- **At a height:** enter the height above the launch site. If the rocket doesn't get that high, the parachute opens at the top.
+
+**Later by** adds some seconds, for example for a second charge as a backup.
+
+High flights often use two parachutes: a small one (drogue) at the top, and a large one (main) at 150 to 300 m. The rocket then falls quickly for most of the way, so the wind carries it less far, and still lands softly. Add each of them with this command. The small one stays open when the large one opens.
+
 ### Flight
 
 #### Rocket Flight {#rocketFlightButton rocket.flight icon=rocket-flight}
@@ -4586,6 +4604,8 @@ It isn't drawn in the model. A parachute also needs its diameter when open, whic
 Opens a panel with the weight, the stability and the expected flight. It follows every change of the rocket.
 
 **Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Look Up Online** searches ThrustCurve.org, which knows most motors. Type a motor such as `C6` or a class such as `H`, and the maker if you like, then pick a motor. Only what you type is sent. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
+
+In a document in inches, heights, distances and the rail are in feet, and the wind and speeds are in miles per hour. The speed off the rail and the landing speed are also in feet per second. Weights stay in grams, and motors in newton seconds, as their makers name them.
 
 A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first. Side boosters are in the same list. All motors of a group are equal. They light with the stage that carries them, or later if you enter a delay.
 
@@ -4595,13 +4615,15 @@ A rocket with several stages has a list above the motor. Choose a stage there to
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
 - **Best ejection delay:** the seconds from burnout to the highest point.
 - **Height:** an estimate for a straight flight without wind.
+- **Speed on the way down:** with a parachute that opens at a height, the speed until the last one opens. Aim for 15 to 30 m/s. The large parachute may tear off when the rocket is faster.
+- **Landing speed:** with every parachute of the top stage open. The panel warns above 8 m/s.
 - **Stages:** when and how high each stage drops off, and the stability of what is left. The same goes for side boosters. What drops off is not followed to the ground.
 
 **Check Fin Strength** prepares a stress study of one fin in the Simulate tab. The fin is held at its root and pushed from the side by the air at the highest speed, which comes at an angle of 5°, as in a strong gust. Press **Simulate** to see how far it bends and how close the stress comes to the strength. Wood is taken as equally stiff in all directions, with the grain along the height of the fin. If the material has no known stiffness, choose one first.
 
-**Detailed Airflow** prepares a study of the air around the whole rocket in the Simulate tab, to check the quick estimate of its drag. It needs OpenFOAM and takes some minutes. The study uses the highest speed of the flight, but no more than 80 m/s, because it leaves out that faster air is squeezed together. The tubes count as closed, and launch lugs are left out. The result opens as a cut through the axis of the rocket, and the list in the ribbon also shows the pressure on its walls. The browser shows the drag beside **Results**, and the wind has the quick estimate in its name. The study follows the rocket when you change it. Press **Simulate** again then.
+**Detailed Airflow** prepares a study of the air around the whole rocket in the Simulate tab, to check the quick estimate of its drag. It needs OpenFOAM and takes some minutes. The study uses the highest speed of the flight, but no more than 80 m/s, because it leaves out that faster air is squeezed together. The tubes count as closed, and launch lugs and rail buttons are left out. The result opens as a cut through the axis of the rocket, and the list in the ribbon also shows the pressure on its walls. The browser shows the drag beside **Results**, and the wind has the quick estimate in its name. The study follows the rocket when you change it. Press **Simulate** again then.
 
-**Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens, in seconds after burnout. 0 opens it at the top. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
+**Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens, in seconds after burnout. 0 opens it at the top. Parachutes with a setting of their own follow that one instead. It shows how high the rocket gets, when, how high and how fast each parachute opens, and where the rocket lands. Directions count from north: 90° is east.
 
 **Show in 3D** then plays the flight in the 3D view, with graphs of its height, speed and angles. The view follows the rocket or shows the whole path. The flight ends when you change the rocket or open another tab.
 
@@ -5516,6 +5538,10 @@ Makes a drone from your own dimensions, with motors that can lift it.
 3. Read the line below, which shows the weight, the time it hovers and the motor that fits. It changes with every number. **Kv** is how many turns per minute a motor makes for each volt.
 4. Click **OK**.
 
+The propeller has three numbers, as in shops: its diameter, its pitch and its blades. The line below them shows its name in inches, such as 7×3.5×3. The **pitch** is how far it would move in one turn without slip. More pitch is for fast flight, less pitch lifts more with the same power. SPARK3D estimates the thrust from these numbers. Most propellers with two blades give up to 15% more or less, and those with more blades can differ further.
+
+**Battery type** is LiPo, Li-ion, LiFe (also called LiFePO4) or NiMH. A Li-ion battery is much lighter for the same energy, but its voltage drops more under a strong load.
+
 SPARK3D works out the frame, the motors and all weights. The new document has the unit of the one before, and its bodies are named. The weights are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
 
 **Change the dimensions later:** click **New Drone** again while the drone is open. The panel then starts with its numbers. OK makes a new document, so changes to the 3D model and to the aircraft data are not in it.
@@ -5547,6 +5573,10 @@ Changes the weights, battery, motors and propeller that the flight is calculated
 
 - **Weights** lists each part with its weight and the place of its middle, measured forward, left and up from the origin of the design. Below the list are the whole weight and the center of gravity.
 - **Kv** is how many turns per minute a motor makes for each volt. It is in the data sheet of the motor, with its resistance and highest current.
+- **Type** of the battery fills in the usual voltage of a cell, resistance and usable part. Change them if you know better values.
+- **Usable part** is how much of the battery a flight may use. Emptying it further harms the battery.
+- **Camera and electronics** is the power that everything except the motors takes from the battery. It shortens the flight, most of all that of an airplane that needs little power.
+- **Diameter**, **Pitch** and **Blades** are the numbers of the propeller. If you change one, SPARK3D estimates the thrust and power for the new shape. If the pitch is not known, the values of the old propeller stay.
 - **Usual speed** is the speed of an airplane in calm level flight.
 
 The data is saved in the document, and Undo takes a change back.
@@ -5559,9 +5589,13 @@ For an airplane, SPARK3D first calculates the air around the wings with flow5. T
 
 - **Thrust compared with the weight** should be 2 or more for a drone.
 - **Center of gravity ahead of the neutral point** says how stable an airplane is. Below 0% it turns over, and about 5 to 35% flies well.
+- **Center of gravity behind the front of the mean wing chord** is the place to check by lifting the airplane with two fingers. The mean chord is the average depth of the wing.
+- **Stall speed** is the slowest speed that carries the airplane without flaps. It is estimated from the airfoil, the size of the wing and the weight, for calm air and smooth wings. In a turn it is higher. Land and climb at least 20% faster.
 - **Best glide** is how far the airplane glides for each meter of height that it loses.
 
 The graph shows the flight time, power or throttle for other speeds or for extra weight. Choose above it what it shows, and point at it to read the values. Advice below the figures names what is wrong and what helps.
+
+**Export CSV** saves the figures, the advice and the values of all graphs in a table for a spreadsheet.
 
 ![The analysis of a racing drone. The figures at the left say that it hovers for 12.6 minutes, and the graph shows how extra weight shortens the flight.](images/drone-analysis.png)
 

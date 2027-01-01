@@ -11,6 +11,7 @@ add_library(spark3d_rocketry STATIC
     src/motor.cpp
     src/openrocket_file.cpp
     src/recovery.cpp
+    src/rail_buttons.cpp
     src/rocket_design.cpp
     src/staging.cpp
     src/tubes.cpp

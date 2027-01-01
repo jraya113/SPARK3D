@@ -71,8 +71,11 @@ struct ReadyDesign {
 /// What a user can change in a design without a new shape.
 struct DesignChange {
     std::vector<MassItem> masses; // In the axes of flight: X forward, Y left, Z up
-    ElectricDrive drive;          // The number of motors and the test values of the propeller stay
-    double cruiseMs = 0.0;        // Of an airplane
+    /// The number of motors stays. So do the test values of the propeller, until its diameter, pitch or
+    /// blades change and its pitch is known.
+    ElectricDrive drive;
+    double cruiseMs = 0.0;    // Of an airplane
+    double otherPowerW = 0.0; // Camera, receiver and so on
 };
 
 [[nodiscard]] DesignChange ValuesOf(const ReadyDesign& design);

@@ -35,7 +35,9 @@ void DesktopWorkspace::BuildRocketTab() {
              {tr("Attach"),
               {large(CommandItem("rocketFinsButton", tr("Fins"), "rocket.fins", tr("Adds equal fins around a tube"))),
                large(CommandItem("launchLugButton", tr("Launch\nLug"), "rocket.lug",
-                                 tr("Adds the small tube that slides along the launch rod")))}},
+                                 tr("Adds the small tube that slides along the launch rod"))),
+               large(CommandItem("railButtonsButton", tr("Rail\nButtons"), "rocket.buttons",
+                                 tr("Adds the round buttons that slide in the slot of a launch rail")))}},
              {tr("Inside"),
               {large(CommandItem("motorMountButton", tr("Motor\nMount"), "rocket.mount",
                                  tr("Adds the tube that holds the motor, with its centering rings"))),
@@ -95,6 +97,7 @@ void DesktopWorkspace::PlayRocketFlight() {
     }
     std::ranges::sort(drops, {}, &FlightPlayer::Drop::time);
     rocketFlightDock_->show();
+    rocketPlayer_->SetUnits(FlightUnits(document::UnitOf(session_)));
     rocketPlayer_->Play(viewport_, rocketPanel_->Bodies(), rocketPanel_->Center(),
                         {rocketPanel_->Flight()->record, {}, {}}, {half, 0.0, half, 0.0}, std::move(drops));
 }
@@ -158,7 +161,7 @@ void DesktopWorkspace::OnFinStrength() {
     glue.faceIds = {root->id};
     study.supports.push_back(glue);
     simulation::Load air;
-    air.name = tr("Air at %1 m/s, %2° from the side").arg(fin->speed, 0, 'f', 0).arg(kFinLoadAngle).toStdString();
+    air.name = tr("Air at %1, %2° from the side").arg(FlightUnits(document::UnitOf(session_)).Speed(fin->speed)).arg(kFinLoadAngle).toStdString();
     air.faceIds = {side->id};
     air.magnitude = fin->force;
     study.loads.push_back(air);
@@ -181,7 +184,7 @@ void DesktopWorkspace::OnRocketAirflow() {
     study.rocketId = wind->rocketId;
     study.fluid = {tr("Air at the launch site").toStdString(), wind->density, 1000.0 * wind->viscosity};
     simulation::Load air;
-    air.name = tr("Air at %1 m/s (quick estimate: %2 N of drag)").arg(wind->speed, 0, 'f', 0).arg(drag).toStdString();
+    air.name = tr("Air at %1 (quick estimate: %2 N of drag)").arg(FlightUnits(document::UnitOf(session_)).Speed(wind->speed)).arg(drag).toStdString();
     air.kind = simulation::LoadKind::Wind;
     air.magnitude = wind->speed;
     air.along = simulation::LoadDirection::Vector;

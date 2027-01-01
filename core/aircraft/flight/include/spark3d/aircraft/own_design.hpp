@@ -19,6 +19,9 @@ struct DroneSize {
     double capacityMah = 5000.0;
     double payloadKg = 0.2;      // A camera and so on, below the middle
     double thrustToWeight = 3.0; // At full throttle. The motors are chosen for it
+    double pitchMm = 0.0;        // Of the propellers. 0 takes what is usual for their diameter
+    int blades = 0;              // The same
+    BatteryType battery = BatteryType::LiPo;
 };
 
 /// What a user decides about a new airplane with a wing, a tail behind it and a propeller in front.
@@ -37,6 +40,9 @@ struct AirplaneSize {
     int cells = 3;
     double capacityMah = 3000.0;
     double payloadKg = 0.1; // At the center of gravity
+    double pitchMm = 0.0;   // Of the propeller. 0 takes what is usual for its diameter
+    int blades = 0;         // The same
+    BatteryType battery = BatteryType::LiPo;
 };
 
 /// Works out a drone that lifts its own weight: the frame, the motors and an estimate of every weight.

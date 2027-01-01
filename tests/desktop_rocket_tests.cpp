@@ -2,6 +2,7 @@
 #include "motor_site.hpp"
 #include "openrocket_test_design.hpp"
 #include "rocket_panel.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/rocketry/motor.hpp"
@@ -135,6 +136,29 @@ TEST_F(DesktopRocketTest, NoseAndFinPanelsShowOnlyWhatCounts) {
         EXPECT_FALSE(sweep->isVisibleTo(&panel));
     });
     ExpectAdded(FeatureType::RocketFins, 3);
+}
+
+TEST_F(DesktopRocketTest, RailButtonsComeInTwoSizes) {
+    ClickAndAccept("noseConeButton");
+    ClickAndAccept("bodyTubeButton");
+    ClickAndUse("railButtonsButton", [&](QDialog& panel) {
+        auto* size = panel.findChild<QComboBox*>("size");
+        auto* height = panel.findChild<QDoubleSpinBox*>("height");
+        ASSERT_TRUE(size && height);
+        EXPECT_EQ(size->currentIndex(), 0);
+        size->setCurrentIndex(1);
+        EXPECT_NEAR(height->value(), 14.35, 0.01);
+        height->setValue(12.0);
+        EXPECT_EQ(size->currentIndex(), 2);
+        size->setCurrentIndex(1);
+        Accept(panel);
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>("spacing")->isVisibleTo(&panel));
+    });
+    ExpectAdded(FeatureType::RocketLug, 3);
+    EXPECT_EQ(session.ListFeatures().back().parameters.at("kind"), 1.0);
+    const auto design = spark3d::document::RocketsOf(session.ListFeatures()).front().design;
+    ASSERT_EQ(design.buttons.size(), 2U);
+    EXPECT_NEAR(design.buttons.front().outerRadius, 0.00635, 1e-6);
 }
 
 TEST_F(DesktopRocketTest, FreeFinsStartFromTheTrapezoidAndTakeCorners) {
@@ -491,6 +515,85 @@ TEST_F(DesktopRocketTest, WindCarriesTheRocketAway) {
     EXPECT_FALSE(Shown("rocketFlown").contains("may tear off")) << Shown("rocketFlown").toStdString();
 }
 #endif
+
+TEST_F(DesktopRocketTest, SmallParachuteAtTheTopAndLargeOneLower) {
+    BuildRocket();
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    auto* delay = workspace.findChild<QDoubleSpinBox*>("ejectionDelay");
+    EXPECT_TRUE(delay->isEnabled());
+    EXPECT_TRUE(workspace.findChild<QLabel*>("rocketDrogue")->isHidden());
+    const double alone = Value("rocketDescent");
+
+    auto load = session.ListFeatures().back();
+    load.parameters["opensAt"] = 2.0;
+    load.parameters["openHeight"] = 30.0;
+    ASSERT_TRUE(session.UpdateFeature(load).ok);
+    workspace.RefreshFromDocument();
+    EXPECT_FALSE(delay->isEnabled()); // Nothing waits for the charge of the motor.
+    EXPECT_FALSE(workspace.findChild<QLabel*>("rocketDrogue")->isHidden());
+    EXPECT_EQ(Shown("rocketDrogue"), "Falls freely");
+    EXPECT_TRUE(Shown("rocketNotes").contains("opens at 30 m")) << Shown("rocketNotes").toStdString();
+
+    ClickAndUse("rocketLoadButton", [&](QDialog& panel) {
+        auto* opens = panel.findChild<QComboBox*>("opensAt");
+        auto* height = panel.findChild<QDoubleSpinBox*>("openHeight");
+        ASSERT_TRUE(opens && height);
+        EXPECT_FALSE(height->isVisibleTo(&panel));
+        opens->setCurrentIndex(2);
+        EXPECT_TRUE(height->isVisibleTo(&panel));
+        EXPECT_TRUE(height->text().endsWith(" m")) << height->text().toStdString();
+        panel.findChild<QComboBox*>("type")->setCurrentIndex(2); // Ballast
+        EXPECT_FALSE(opens->isVisibleTo(&panel));
+        EXPECT_FALSE(height->isVisibleTo(&panel));
+        Accept(panel, {{"type", 0}, {"opensAt", 1}, {"canopy", 100.0}, {"mass", 0.1}});
+    });
+    EXPECT_DOUBLE_EQ(session.ListFeatures().back().parameters.at("opensAt"), 1.0);
+    EXPECT_GT(Value("rocketDrogue"), 2.0 * Value("rocketDescent"));
+    EXPECT_LT(Value("rocketDescent"), alone);
+    EXPECT_FALSE(Shown("rocketNotes").contains("falls fast"));
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    workspace.findChild<QPushButton*>("flyRocketButton")->click();
+    EXPECT_TRUE(Shown("rocketFlown").contains("at 30 m, at a speed of")) << Shown("rocketFlown").toStdString();
+#endif
+}
+
+TEST_F(DesktopRocketTest, InchDocumentShowsFeetAndMilesPerHour) {
+    BuildRocket();
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    const double meters = Value("rocketHeight");
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Inch).ok);
+    workspace.RefreshFromDocument();
+    EXPECT_TRUE(Shown("rocketHeight").endsWith(" ft")) << Shown("rocketHeight").toStdString();
+    EXPECT_NEAR(Value("rocketHeight"), meters / 0.3048, 2.5);
+    EXPECT_TRUE(Shown("rocketSpeed").contains(" mph (Mach ")) << Shown("rocketSpeed").toStdString();
+    EXPECT_TRUE(Shown("rocketRailExit").endsWith(" ft/s)")) << Shown("rocketRailExit").toStdString();
+    auto* rail = workspace.findChild<QDoubleSpinBox*>("railLength");
+    EXPECT_EQ(rail->suffix(), " ft");
+    EXPECT_NEAR(rail->value(), 3.28, 1e-9);
+    rail->setValue(6.0);
+    EXPECT_NEAR(rail->value(), 6.0, 1e-9);
+    EXPECT_NE(workspace.findChild<spark3d::ui::desktop::RocketPanel*>()->SetupText().find("1.8288"), std::string::npos);
+    auto* wind = workspace.findChild<QDoubleSpinBox*>("windSpeed");
+    EXPECT_EQ(wind->suffix(), " mph");
+    wind->setValue(10.0);
+    EXPECT_NE(workspace.findChild<spark3d::ui::desktop::RocketPanel*>()->SetupText().find("wind 4.470"), std::string::npos);
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    workspace.findChild<QPushButton*>("flyRocketButton")->click();
+    EXPECT_TRUE(Shown("rocketFlown").contains(" ft after ")) << Shown("rocketFlown").toStdString();
+#endif
+    ClickAndUse("rocketLoadButton", [&](QDialog& panel) {
+        auto* height = panel.findChild<QDoubleSpinBox*>("openHeight");
+        EXPECT_EQ(height->suffix(), " ft");
+        EXPECT_DOUBLE_EQ(height->value(), 500.0);
+        Accept(panel, {{"opensAt", 2}, {"openHeight", 700.0}});
+    });
+    EXPECT_NEAR(session.ListFeatures().back().parameters.at("openHeight"), 213.36, 1e-9);
+
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Millimeter).ok);
+    workspace.RefreshFromDocument();
+    EXPECT_NEAR(rail->value(), 1.83, 1e-9);
+    EXPECT_EQ(wind->suffix(), " m/s");
+}
 
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
 TEST_F(DesktopRocketTest, LandingMapShowsManyLaunches) {

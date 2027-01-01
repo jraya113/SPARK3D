@@ -1,5 +1,7 @@
 #include "spark3d/aircraft/own_design.hpp"
 
+#include "drive_json.hpp"
+#include "spark3d/aircraft/propeller_estimate.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/package/json_numbers.hpp"
 
@@ -23,8 +25,6 @@ constexpr double kAirDensity = 1.225;
 constexpr double kPi = std::numbers::pi;
 constexpr double kCarbonKgMm3 = 1.6e-6;
 constexpr double kBatteryKgMm3 = 2.0e-6;
-constexpr double kBatteryWhPerKg = 135.0;
-constexpr double kCellVoltage = 3.7;
 constexpr double kMotorWattsPerKg = 6000.0; // At full throttle
 constexpr double kMotorKgMm3 = 2.6e-6;
 constexpr double kStaticMargin = 0.15;
@@ -54,16 +54,30 @@ Vec3 BatteryBox(double massKg) {
     return {2.6 * height, 1.2 * height, height};
 }
 
-Battery MakeBattery(int cells, double capacityMah) {
+Battery MakeBattery(BatteryType type, int cells, double capacityMah) {
+    const auto& usual = ChemistryOf(type);
     Battery out;
+    out.type = type;
     out.cells = cells;
-    out.cellVoltage = kCellVoltage;
+    out.cellVoltage = usual.cellVoltage;
+    out.usablePart = usual.usablePart;
     out.capacityMah = capacityMah;
-    out.resistanceOhm = cells * 10.0 / capacityMah;
+    out.resistanceOhm = cells * usual.ohmMah / capacityMah;
     return out;
 }
 
-double BatteryKg(const Battery& b) { return b.cells * b.cellVoltage * b.capacityMah * 1.0e-3 / kBatteryWhPerKg; }
+double BatteryKg(const Battery& b) {
+    return b.cells * b.cellVoltage * b.capacityMah * 1.0e-3 / ChemistryOf(b.type).wattHoursPerKg;
+}
+
+Propeller MakePropeller(double diameterMm, double pitchMm, int blades) {
+    auto made = EstimatePropeller(diameterMm, pitchMm > 0.0 ? pitchMm : UsualPitchMm(diameterMm),
+                                  blades > 0 ? blades : UsualBlades(diameterMm));
+    if (!made) {
+        Refuse(made.error);
+    }
+    return std::move(made.value);
+}
 
 /// Of a light plastic or carbon propeller.
 double PropellerKg(double diameterMm) { return 0.004 * std::pow(diameterMm / 127.0, 1.7); }
@@ -108,25 +122,6 @@ json MassJson(const std::string& name, double kg, const Vec3& at, const Vec3& si
             {"g", Round(1000.0 * kg, 0.1)},
             {"at", {Round(at.x, 0.1), Round(at.y, 0.1), Round(at.z, 0.1)}},
             {"sizeMm", {Round(size.x, 0.1), Round(size.y, 0.1), Round(size.z, 0.1)}}};
-}
-
-json DriveJson(const Motor& motor, const Propeller& propeller, const Battery& battery) {
-    json points = json::array();
-    for (const auto& p : propeller.points) {
-        points.push_back({p.advanceRatio, p.thrustCoefficient, p.powerCoefficient});
-    }
-    return {{"motor",
-             {{"turnsPerVolt", motor.turnsPerVolt},
-              {"resistanceOhm", motor.resistanceOhm},
-              {"noLoadCurrentA", motor.noLoadCurrentA},
-              {"maxCurrentA", motor.maxCurrentA}}},
-            {"propeller", {{"diameterMm", propeller.diameterMm}, {"points", std::move(points)}}},
-            {"battery",
-             {{"cells", battery.cells},
-              {"cellVoltage", battery.cellVoltage},
-              {"capacityMah", battery.capacityMah},
-              {"resistanceOhm", battery.resistanceOhm},
-              {"usablePart", battery.usablePart}}}};
 }
 
 json StartOf(const std::string& name, const char* kind, const char* summary) {
@@ -178,14 +173,8 @@ DroneLayout LayOut(const DroneSize& size) {
         Refuse("The propellers would touch each other. They can be up to " + Millimeters(std::floor(largest.value)) +
                " wide");
     }
-    out.propeller.diameterMm = size.propellerMm;
-    // Small ones have three wide blades, larger ones two slim ones.
-    out.propeller.points =
-        size.propellerMm < 180.0
-            ? std::vector<PropellerPoint>{{0.0, 0.17, 0.1}, {0.3, 0.135, 0.095}, {0.6, 0.08, 0.07}, {0.9, 0.015, 0.03}}
-            : std::vector<PropellerPoint>{
-                  {0.0, 0.11, 0.045}, {0.3, 0.08, 0.042}, {0.5, 0.045, 0.032}, {0.7, 0.0, 0.012}};
-    out.battery = MakeBattery(size.cells, size.capacityMah);
+    out.propeller = MakePropeller(size.propellerMm, size.pitchMm, size.blades);
+    out.battery = MakeBattery(size.battery, size.cells, size.capacityMah);
     out.batteryKg = BatteryKg(out.battery);
 
     const double arms = size.motorCount * 0.5 * size.diagonalMm * frame.armWidthMm * frame.armThicknessMm;
@@ -212,6 +201,30 @@ DroneLayout LayOut(const DroneSize& size) {
     }
     out.motors = std::move(motors.value);
     out.propellerHeightMm = 0.8 * out.motor.diameterMm + 5.0;
+    return out;
+}
+
+/// Blades with round ends around the hub, seen from above.
+std::vector<kernel::Vec2> PropellerOutline(const Vec3& hub, double reach, int blades, double firstAngle) {
+    constexpr int kPieces = 8;
+    const double wide = 0.1 * reach; // Half of a blade
+    std::vector<kernel::Vec2> out;
+    for (int blade = 0; blade < blades; ++blade) {
+        const double turn = firstAngle + 2.0 * kPi * blade / blades;
+        const double c = std::cos(turn);
+        const double s = std::sin(turn);
+        for (int i = 0; i <= kPieces; ++i) {
+            const double angle = kPi * (static_cast<double>(i) / kPieces - 0.5);
+            const double along = reach - wide + wide * std::cos(angle);
+            const double across = wide * std::sin(angle);
+            out.push_back({hub.x + along * c - across * s, hub.y + along * s + across * c});
+        }
+        if (blades > 2) { // Where its edge meets that of the next one
+            const double between = kPi / blades;
+            const double away = wide / std::sin(between);
+            out.push_back({hub.x + away * std::cos(turn + between), hub.y + away * std::sin(turn + between)});
+        }
+    }
     return out;
 }
 
@@ -263,7 +276,10 @@ std::string WriteDrone(const DroneSize& size) {
                    {"cells", size.cells},
                    {"capacityMah", size.capacityMah},
                    {"payloadKg", size.payloadKg},
-                   {"thrustToWeight", size.thrustToWeight}};
+                   {"thrustToWeight", size.thrustToWeight},
+                   {"pitchMm", at.propeller.pitchMm},
+                   {"blades", at.propeller.blades},
+                   {"battery", ChemistryOf(size.battery).name}};
     return Finish(out);
 }
 
@@ -357,10 +373,8 @@ std::string WriteAirplane(const AirplaneSize& size) {
     }
     const double center = balance.value.neutralPointMm - kStaticMargin * w.meanChordMm;
 
-    Propeller propeller;
-    propeller.diameterMm = size.propellerMm;
-    propeller.points = {{0.0, 0.11, 0.045}, {0.3, 0.08, 0.042}, {0.5, 0.045, 0.032}, {0.7, 0.0, 0.012}};
-    const Battery battery = MakeBattery(size.cells, size.capacityMah);
+    const Propeller propeller = MakePropeller(size.propellerMm, size.pitchMm, size.blades);
+    const Battery battery = MakeBattery(size.battery, size.cells, size.capacityMah);
     const double batteryKg = BatteryKg(battery);
     const Vec3 box = BatteryBox(batteryKg);
 
@@ -469,6 +483,7 @@ std::string WriteAirplane(const AirplaneSize& size) {
     out["masses"] = std::move(masses);
     out["propellerAt"] = {nose - 5.0, 0.0, 0.0};
     out["drive"] = DriveJson(motor.motor, propeller, battery);
+    out["otherPowerW"] = 2.0; // The receiver and the servos
     out["bodyDragMm2"] = std::round(0.25 * kPi * size.bodyWidthMm * bodyHeight);
     out["size"] = {{"spanMm", size.spanMm},
                    {"rootChordMm", size.rootChordMm},
@@ -482,8 +497,18 @@ std::string WriteAirplane(const AirplaneSize& size) {
                    {"propellerMm", size.propellerMm},
                    {"cells", size.cells},
                    {"capacityMah", size.capacityMah},
-                   {"payloadKg", size.payloadKg}};
+                   {"payloadKg", size.payloadKg},
+                   {"pitchMm", propeller.pitchMm},
+                   {"blades", propeller.blades},
+                   {"battery", ChemistryOf(size.battery).name}};
     return Finish(out);
+}
+
+// Designs from before these could be chosen do not have them.
+int BladesOf(const json& size) { return size.contains("blades") ? package::WholeNumber(size.at("blades")) : 0; }
+
+BatteryType BatteryOf(const json& size) {
+    return BatteryTypeNamed(size.value("battery", std::string())).value_or(BatteryType::LiPo);
 }
 
 template <typename Size>
@@ -509,9 +534,10 @@ std::optional<DroneSize> DroneSizeOf(const std::string& data) {
         }
         const json& s = in.at("size");
         return DroneSize{
-            in.at("name").get<std::string>(),  package::WholeNumber(s.at("motorCount")),     s.at("diagonalMm").get<double>(),
-            s.at("motorInFront").get<bool>(),  s.at("propellerMm").get<double>(), package::WholeNumber(s.at("cells")),
-            s.at("capacityMah").get<double>(), s.at("payloadKg").get<double>(),   s.at("thrustToWeight").get<double>()};
+            in.at("name").get<std::string>(), package::WholeNumber(s.at("motorCount")), s.at("diagonalMm").get<double>(),
+            s.at("motorInFront").get<bool>(), s.at("propellerMm").get<double>(), package::WholeNumber(s.at("cells")),
+            s.at("capacityMah").get<double>(), s.at("payloadKg").get<double>(), s.at("thrustToWeight").get<double>(),
+            s.value("pitchMm", 0.0), BladesOf(s), BatteryOf(s)};
     } catch (const std::exception&) {
         return std::nullopt;
     }
@@ -525,11 +551,12 @@ std::optional<AirplaneSize> AirplaneSizeOf(const std::string& data) {
         }
         const json& s = in.at("size");
         return AirplaneSize{
-            in.at("name").get<std::string>(),   s.at("spanMm").get<double>(),      s.at("rootChordMm").get<double>(),
-            s.at("tipChordMm").get<double>(),   s.at("sweepDeg").get<double>(),    s.at("dihedralDeg").get<double>(),
-            s.at("airfoil").get<std::string>(), s.at("lowWing").get<bool>(),       s.at("lengthMm").get<double>(),
-            s.at("bodyWidthMm").get<double>(),  s.at("propellerMm").get<double>(), package::WholeNumber(s.at("cells")),
-            s.at("capacityMah").get<double>(),  s.at("payloadKg").get<double>()};
+            in.at("name").get<std::string>(), s.at("spanMm").get<double>(), s.at("rootChordMm").get<double>(),
+            s.at("tipChordMm").get<double>(), s.at("sweepDeg").get<double>(), s.at("dihedralDeg").get<double>(),
+            s.at("airfoil").get<std::string>(), s.at("lowWing").get<bool>(), s.at("lengthMm").get<double>(),
+            s.at("bodyWidthMm").get<double>(), s.at("propellerMm").get<double>(), package::WholeNumber(s.at("cells")),
+            s.at("capacityMah").get<double>(), s.at("payloadKg").get<double>(), s.value("pitchMm", 0.0),
+            BladesOf(s), BatteryOf(s)};
     } catch (const std::exception&) {
         return std::nullopt;
     }
@@ -556,22 +583,8 @@ kernel::Result<std::vector<NamedShape>> MakeDroneBodies(const DroneSize& size) {
         const double thick = std::max(1.0, 0.008 * size.propellerMm);
         for (const auto& motor : at.motors) {
             add("Motor", KernelAdapter::MakeCylinder(radius, height, {motor.at, {0.0, 0.0, 1.0}}));
-            // Two blades with round ends, across the arm.
-            const double away = std::hypot(motor.at.x, motor.at.y);
-            const double c = -motor.at.y / away;
-            const double s = motor.at.x / away;
-            const double wide = 0.05 * size.propellerMm; // Half of it
-            const double reach = 0.5 * size.propellerMm;
-            std::vector<kernel::Vec2> outline;
-            constexpr int kPieces = 8;
-            for (const double side : {1.0, -1.0}) {
-                for (int i = 0; i <= kPieces; ++i) {
-                    const double angle = kPi * (static_cast<double>(i) / kPieces - 0.5);
-                    const double along = side * (reach - wide + wide * std::cos(angle));
-                    const double across = side * wide * std::sin(angle);
-                    outline.push_back({motor.at.x + along * c - across * s, motor.at.y + along * s + across * c});
-                }
-            }
+            const double across = std::atan2(motor.at.x, -motor.at.y); // The first blade lies across the arm
+            const auto outline = PropellerOutline(motor.at, 0.5 * size.propellerMm, at.propeller.blades, across);
             const kernel::Plane3 plane{
                 {0.0, 0.0, at.propellerHeightMm - 0.5 * thick}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
             const auto face = KernelAdapter::MakePolygonFace(outline, plane);

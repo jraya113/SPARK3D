@@ -113,7 +113,8 @@ PropellerPoint PropellerAt(const Propeller& propeller, double advanceRatio) {
             std::lerp(a.powerCoefficient, next->powerCoefficient, part)};
 }
 
-kernel::Result<DriveState> RunDrive(const ElectricDrive& drive, double throttle, double speedMps, double airDensity) {
+kernel::Result<DriveState> RunDrive(const ElectricDrive& drive, double throttle, double speedMps, double airDensity,
+                                    double otherPowerW) {
     using Out = kernel::Result<DriveState>;
     if (const auto problem = Problem(drive, airDensity); !problem.empty()) {
         return Out::Failure(problem);
@@ -124,7 +125,10 @@ kernel::Result<DriveState> RunDrive(const ElectricDrive& drive, double throttle,
     if (!(speedMps >= 0.0) || !std::isfinite(speedMps)) {
         return Out::Failure("The speed can't be negative");
     }
-    return Out::Success(Settle(drive, throttle, speedMps, airDensity, 0.0));
+    if (!(otherPowerW >= 0.0) || !std::isfinite(otherPowerW)) {
+        return Out::Failure("The power of other devices can't be negative");
+    }
+    return Out::Success(Settle(drive, throttle, speedMps, airDensity, otherPowerW));
 }
 
 kernel::Result<HoverEstimate> EstimateHover(const ElectricDrive& drive, double massKg, double otherPowerW,

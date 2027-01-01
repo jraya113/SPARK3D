@@ -124,8 +124,8 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::RocketTransition, "Changes the diameter behind another part of the rocket", "toolBody"},
     TypeText{FeatureType::RocketFins, "Equal flat fins around a body tube. For type Free, polygon holds the corners in mm: the distance from the front of the root to the tail, and out from the tube. The first and the last one lie on the tube", "toolBody polygon"},
     TypeText{FeatureType::RocketMotorMount, "The tube for the motor inside a body tube, with centering rings", "toolBody"},
-    TypeText{FeatureType::RocketLug, "The small tube on a body tube that slides along the launch rod", "toolBody"},
-    TypeText{FeatureType::RocketLoad, "The weight of a parachute or of something else inside a part of the rocket. It is not drawn", "toolBody"},
+    TypeText{FeatureType::RocketLug, "The small tube on a body tube that slides along the launch rod, or as RailButtons count round buttons for the slot of a launch rail. Their offset goes from the back of the tube to the middle of the last one, and spacing from one to the next", "toolBody"},
+    TypeText{FeatureType::RocketLoad, "The weight of a parachute or of something else inside a part of the rocket. It is not drawn. mass is in grams. A parachute opensAt the FlightSetting, which is the charge of the motor or the top, always at the Top, or on the way down at openHeight in meters above the launch site, each openDelay seconds later. A small one at the Top and a large one at a Height keep the drift short", "toolBody"},
     TypeText{FeatureType::Derive, "A body that another file has. It follows that file. It cannot be added here", ""},
     TypeText{FeatureType::DerivedParameters, "Parameters that another file has. They follow that file. It cannot be added here", ""},
     TypeText{FeatureType::JointOrigin, "A place for joints on a face or edge of a body, or halfway to a second face when toolFace is set. dx, dy and dz move it along its axes. A constraint takes it as BODY/FEATURE/origin in place of a face", "body face toolFace"},
@@ -336,6 +336,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kCorner) {
         return {"Miter", "FirstRuns", "SecondRuns", "None"};
     }
+    if (parameter == param::kOpensAt) {
+        return {"FlightSetting", "Top", "Height"};
+    }
     if (parameter == param::kEdge) {
         return {"Square", "Rounded", "Airfoil"};
     }
@@ -351,6 +354,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::RocketNose:
         case FeatureType::RocketTransition: return {"Conical", "Ogive", "Ellipsoid", "PowerSeries", "ParabolicSeries", "HaackSeries"};
         case FeatureType::RocketFins: return {"Trapezoid", "Elliptical", "Free"};
+        case FeatureType::RocketLug: return {"LaunchLug", "RailButtons"};
         case FeatureType::RocketLoad: return {"Parachute", "Electronics", "Ballast", "Other"};
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance", "Spotface"};
         case FeatureType::Draft: return {"FromBase", "FromPlane", "BothSides"};

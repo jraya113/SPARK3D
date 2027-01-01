@@ -3,9 +3,12 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(spark3d_aircraft STATIC
     src/aerodynamics.cpp
     src/airfoil.cpp
+    src/battery_types.cpp
     src/fuselage.cpp
     src/wing.cpp
     src/multirotor.cpp
+    src/propeller_estimate.cpp
+    src/stall.cpp
     src/electric_drive.cpp
 )
 add_library(spark3d::aircraft ALIAS spark3d_aircraft)

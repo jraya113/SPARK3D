@@ -1,14 +1,11 @@
 #pragma once
 
-#include "circuit_graph.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/aircraft/ready_designs.hpp"
 
 #include <QDialog>
-#include <QString>
 
 #include <string>
-#include <utility>
 #include <vector>
 
 class QComboBox;
@@ -62,6 +59,8 @@ private:
     void AddMass(const aircraft::MassItem& item);
     [[nodiscard]] std::vector<aircraft::MassItem> Masses() const;
     void ShowSum();
+    void AddBattery(QFormLayout* form);
+    void AddPropeller(QFormLayout* form);
 
     std::string data_;
     aircraft::DesignChange change_;
@@ -71,42 +70,20 @@ private:
     QLabel* sum_;
     QLabel* message_;
     QSpinBox* cells_;
+    QComboBox* batteryType_;
+    QDoubleSpinBox* cellVoltage_;
     QDoubleSpinBox* capacity_;
+    QDoubleSpinBox* usablePart_;
     QDoubleSpinBox* batteryResistance_;
     QDoubleSpinBox* turnsPerVolt_;
     QDoubleSpinBox* resistance_;
     QDoubleSpinBox* noLoad_;
     QDoubleSpinBox* mostCurrent_;
     ValueBox* propeller_;
+    ValueBox* pitch_;
+    QSpinBox* blades_;
+    QDoubleSpinBox* otherPower_;
     QDoubleSpinBox* cruise_ = nullptr; // Of an airplane
-};
-
-/// What an analysis found: figures and graphs.
-struct AircraftReport {
-    struct Graph {
-        QString name;
-        CircuitGraph::Axes axes;
-        std::vector<double> across;
-        std::vector<double> up;
-    };
-    std::vector<std::pair<QString, QString>> figures;
-    QStringList advice;
-    std::vector<Graph> graphs;
-};
-
-/// The airflow of an airplane must have been calculated before.
-[[nodiscard]] kernel::Result<AircraftReport> Analyze(const aircraft::ReadyDesign& design);
-
-class AnalysisDialog final : public QDialog {
-    Q_OBJECT
-
-public:
-    AnalysisDialog(const QString& title, const AircraftReport& report, QWidget* parent);
-
-private:
-    const AircraftReport& report_;
-    QComboBox* choice_;
-    CircuitGraph* graph_;
 };
 
 } // namespace spark3d::ui::desktop

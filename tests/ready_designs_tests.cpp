@@ -254,6 +254,72 @@ TEST(ReadyDesignsTest, ChangesStayInTheText) {
     EXPECT_FALSE(ParseDesign("{}"));
 }
 
+TEST(ReadyDesignsTest, PitchBladesAndBatteryTypeStayInTheText) {
+    const ReadyDesign trainer = Design("trainer");
+    auto change = ValuesOf(trainer);
+    EXPECT_EQ(change.drive.propeller.blades, 2);
+    EXPECT_GT(change.otherPowerW, 0.0);
+    const auto points = change.drive.propeller.points;
+    change.otherPowerW = 6.0;
+    change.drive.battery.type = BatteryType::LiIon;
+    const auto same = ChangeDesign(trainer.data, change);
+    ASSERT_TRUE(same) << same.error;
+    auto after = ValuesOf(ParseDesign(same.value).value);
+    EXPECT_EQ(after.otherPowerW, 6.0);
+    EXPECT_EQ(after.drive.battery.type, BatteryType::LiIon);
+    EXPECT_EQ(after.drive.propeller.points.size(), points.size()) << "the same propeller keeps its values";
+
+    change.drive.propeller.pitchMm = 7.0 * 25.4;
+    change.drive.propeller.blades = 3;
+    const auto other = ChangeDesign(trainer.data, change);
+    ASSERT_TRUE(other) << other.error;
+    after = ValuesOf(ParseDesign(other.value).value);
+    EXPECT_EQ(after.drive.propeller.pitchMm, 7.0 * 25.4);
+    EXPECT_EQ(after.drive.propeller.blades, 3);
+    EXPECT_GT(after.drive.propeller.points.front().thrustCoefficient, 1.3 * points.front().thrustCoefficient);
+    change.drive.propeller.pitchMm = 5.0 * 254.0;
+    EXPECT_FALSE(ChangeDesign(trainer.data, change));
+
+    // Without a pitch, a new diameter keeps the values.
+    change = ValuesOf(trainer);
+    change.drive.propeller = {230.0, points};
+    const auto unknown = ChangeDesign(trainer.data, change);
+    ASSERT_TRUE(unknown) << unknown.error;
+    after = ValuesOf(ParseDesign(unknown.value).value);
+    EXPECT_EQ(after.drive.propeller.pitchMm, 0.0);
+    EXPECT_EQ(after.drive.propeller.points.front().thrustCoefficient, points.front().thrustCoefficient);
+
+    change = ValuesOf(trainer);
+    change.otherPowerW = -1.0;
+    EXPECT_FALSE(ChangeDesign(trainer.data, change));
+    change = ValuesOf(trainer);
+    change.drive.battery.usablePart = 1.5;
+    EXPECT_FALSE(ChangeDesign(trainer.data, change));
+}
+
+TEST(OwnDesignTest, PitchBladesAndBatteryTypeMakeAnotherDrone) {
+    DroneSize size;
+    size.propellerMm = 7.0 * 25.4;
+    size.pitchMm = 3.5 * 25.4;
+    size.blades = 3;
+    const auto make = [](const DroneSize& wanted) {
+        const auto data = NewDrone(wanted);
+        EXPECT_TRUE(data) << data.error;
+        return ParseDesign(data.value).value;
+    };
+    const auto lipo = make(size);
+    const auto again = DroneSizeOf(lipo.data);
+    ASSERT_TRUE(again);
+    EXPECT_EQ(again->pitchMm, size.pitchMm);
+    EXPECT_EQ(again->blades, 3);
+    size.battery = BatteryType::LiIon;
+    const auto liIon = make(size);
+    EXPECT_EQ(DroneSizeOf(liIon.data)->battery, BatteryType::LiIon);
+    EXPECT_LT(liIon.multirotor->massKg, lipo.multirotor->massKg - 0.1);
+    size.pitchMm = 4.0 * 25.4;
+    EXPECT_GT(make(size).multirotor->drive.propeller.points.front().thrustCoefficient, liIon.multirotor->drive.propeller.points.front().thrustCoefficient);
+}
+
 TEST(ReadyDesignsTest, AirplanesHaveBodiesThatPointForward) {
     for (const std::string id : {"trainer", "glider"}) {
         const ReadyDesign design = Design(id);

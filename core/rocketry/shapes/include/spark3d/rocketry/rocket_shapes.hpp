@@ -26,6 +26,11 @@ struct RocketShoulder {
 /// A plain tube, or a disc when it has no inner radius.
 [[nodiscard]] kernel::Result<kernel::Shape> MakeRocketTube(double length, double outerRadius, double innerRadius);
 
+/// A rail button on a body of this radius. It points to X, turned by `angleDegrees` around the axis, and its
+/// middle is at Z = 0.
+[[nodiscard]] kernel::Result<kernel::Shape> MakeRailButton(const rocketry::RailButton& button, double bodyRadius,
+                                                           double angleDegrees);
+
 /// Where the centers of up to seven equal tubes lie around the axis, side by side with a small gap.
 /// The seventh tube is in the middle. In meters.
 [[nodiscard]] std::vector<kernel::Vec2> TubePlaces(int count, double outerRadius);

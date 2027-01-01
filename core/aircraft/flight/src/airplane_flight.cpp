@@ -291,7 +291,7 @@ Result<Trim> FindTrim(const Airplane& airplane, double speedMs, double airDensit
     }
 
     const double alongShaft = speedMs * std::cos(trim.angleOfAttackDeg * kRadians);
-    const auto full = RunDrive(airplane.drive, 1.0, alongShaft, airDensity);
+    const auto full = RunDrive(airplane.drive, 1.0, alongShaft, airDensity, airplane.otherPowerW);
     if (!full) {
         return Out::Failure(full.error);
     }
@@ -299,10 +299,10 @@ Result<Trim> FindTrim(const Airplane& airplane, double speedMs, double airDensit
         return Out::Failure("The motor is too weak for this speed");
     }
     trim.throttle = FindZero(0.0, 1.0, [&](double throttle) {
-        const auto state = RunDrive(airplane.drive, throttle, alongShaft, airDensity);
+        const auto state = RunDrive(airplane.drive, throttle, alongShaft, airDensity, airplane.otherPowerW);
         return state ? state.value.thrustN - trim.thrustN : -1.0;
     });
-    const auto state = RunDrive(airplane.drive, trim.throttle, alongShaft, airDensity);
+    const auto state = RunDrive(airplane.drive, trim.throttle, alongShaft, airDensity, airplane.otherPowerW);
     if (!state) {
         return Out::Failure(state.error);
     }
@@ -356,10 +356,11 @@ Result<flight::Flight> FlyAirplane(const Airplane& airplane, const flight::Fligh
             jsbsim.SetProperty(ControlName(i), i < wanted.surfacesDeg.size() ? wanted.surfacesDeg[i] : 0.0);
         }
         double thrust = 0.0;
-        if (leftMah > 0.0 && wanted.throttle > 0.0) {
+        if (leftMah > 0.0) {
             const double density = jsbsim.Property("atmosphere/rho-slugs_ft3").value * 515.378818;
             const double speed = now.airspeed * std::cos(now.angleOfAttack) * std::cos(now.sideslip);
-            const auto state = RunDrive(airplane.drive, std::min(wanted.throttle, 1.0), std::max(speed, 0.0), density);
+            const auto state = RunDrive(airplane.drive, std::clamp(wanted.throttle, 0.0, 1.0), std::max(speed, 0.0),
+                                        density, airplane.otherPowerW);
             if (!state) {
                 problem = state.error;
                 return false;

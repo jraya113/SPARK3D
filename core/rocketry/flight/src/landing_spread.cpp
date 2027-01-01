@@ -48,6 +48,9 @@ void MakeHeavier(RocketDesign& design, double factor) {
     for (auto& lug : design.lugs) {
         lug.density *= factor;
     }
+    for (auto& button : design.buttons) {
+        button.density *= factor;
+    }
     for (auto& item : design.masses) {
         item.mass *= factor;
     }
@@ -112,7 +115,10 @@ kernel::Result<LandingSpread> SpreadLandings(const RocketDesign& design, const M
         varied.railTilt = std::min(kLargestTilt, std::hypot(tiltNorth, tiltEast));
         varied.railDirection = std::atan2(tiltEast, tiltNorth) / kDegrees;
         varied.dragFactor = launch.dragFactor * deviations.Factor(spread.drag);
-        varied.parachuteDragArea = launch.parachuteDragArea * deviations.Factor(spread.parachuteDrag);
+        const double canopy = deviations.Factor(spread.parachuteDrag); // Of all of them alike
+        for (auto& parachute : varied.parachutes) {
+            parachute.dragArea *= canopy;
+        }
         const double delay = deviations.Factor(spread.ejectionDelay);
         if (varied.ejectionDelay) {
             *varied.ejectionDelay *= delay;
@@ -133,8 +139,7 @@ kernel::Result<LandingSpread> SpreadLandings(const RocketDesign& design, const M
         const auto flight = FlyRocket(heavier, stronger, varied);
         if (flight && flight.value.landingTime) {
             const auto& f = flight.value;
-            result.points.push_back({f.landingNorth, f.landingEast, f.apogee, f.landingSpeed,
-                                     f.ejectionTime.has_value() && varied.parachuteDragArea > 0.0});
+            result.points.push_back({f.landingNorth, f.landingEast, f.apogee, f.landingSpeed, f.HaveAllOpened()});
         } else {
             ++result.failed;
             lastError = flight ? flight.value.problem : flight.error;

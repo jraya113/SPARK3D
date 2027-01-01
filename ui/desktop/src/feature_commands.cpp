@@ -220,6 +220,11 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         CreateFeature(FeatureType::RocketNose, "Side Booster", {{document::param::kCount, 2.0}});
         return true;
     }
+    if (id == "rocket.buttons") {
+        CreateFeature(FeatureType::RocketLug, "Rail Buttons",
+                      {{document::param::kKind, static_cast<double>(document::RocketGuideKind::Buttons)}});
+        return true;
+    }
     if (id == "model.decal") {
         if (RequireBodies()) {
             if (const auto file = AskForPicture(this, tr("Decal"), QFileInfo(documentPath_).path()); !file.isEmpty()) {

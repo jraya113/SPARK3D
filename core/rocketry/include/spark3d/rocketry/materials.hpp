@@ -27,5 +27,6 @@ inline constexpr int kCardboard = 0;
 inline constexpr int kBalsa = 1;
 inline constexpr int kPlywood = 2;
 inline constexpr int kPolystyrene = 3;
+inline constexpr int kAcetal = 13;
 
 } // namespace spark3d::rocketry

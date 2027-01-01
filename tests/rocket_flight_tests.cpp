@@ -118,7 +118,7 @@ TEST(RocketFlight, StagesDropOffAndTheTopFliesOn) {
 
     RocketLaunch launch;
     launch.windSpeed = 4.0;
-    launch.parachuteDragArea = DragArea(0.3, 0.8);
+    launch.parachutes = {{"Parachute", DragArea(0.3, 0.8)}};
     const auto windy = FlyRocket(design, plan, launch);
     ASSERT_TRUE(windy) << windy.error;
     EXPECT_TRUE(windy.value.problem.empty()) << windy.value.problem;
@@ -172,14 +172,14 @@ TEST(RocketFlight, SideBoostersDropOff) {
 TEST(RocketFlight, ParachuteSetsTheLandingSpeedAndTheWindTheDrift) {
     const auto design = SmallRocket();
     RocketLaunch launch;
-    launch.parachuteDragArea = DragArea(0.3, 0.8);
+    launch.parachutes = {{"Parachute", DragArea(0.3, 0.8)}};
     launch.windSpeed = 3.0;
     launch.windFrom = 270.0; // From the west
     const auto flight = Launch(design, launch);
     const double landing = EmptyMass(design).mass + 0.012;
     ASSERT_TRUE(flight.landingTime);
-    ASSERT_TRUE(flight.ejectionTime);
-    EXPECT_NEAR(*flight.ejectionTime, flight.apogeeTime, 0.01);
+    ASSERT_TRUE(flight.HaveAllOpened());
+    EXPECT_NEAR(flight.openings[0]->time, flight.apogeeTime, 0.01);
     const double down = DescentSpeed(landing, 0.3, 0.8);
     EXPECT_NEAR(flight.landingSpeed, std::hypot(down, 3.0), 0.1);
     // It turns into the wind on the way up, and then drifts with it.
@@ -242,13 +242,63 @@ TEST(RocketFlight, FastRocketDoesNotSwingUp) {
 
 TEST(RocketFlight, EjectionFollowsTheDelayOfTheMotor) {
     RocketLaunch launch;
-    launch.parachuteDragArea = DragArea(0.3, 0.8);
+    launch.parachutes = {{"Parachute", DragArea(0.3, 0.8)}};
     launch.ejectionDelay = 1.0;
     const auto early = Launch(SmallRocket(), launch);
-    ASSERT_TRUE(early.ejectionTime);
-    EXPECT_NEAR(*early.ejectionTime, TestMotor().BurnTime() + 1.0, 0.01);
-    EXPECT_GT(early.ejectionSpeed, 20.0);
+    ASSERT_TRUE(early.HaveAllOpened());
+    EXPECT_NEAR(early.openings[0]->time, TestMotor().BurnTime() + 1.0, 0.01);
+    EXPECT_GT(early.openings[0]->speed, 20.0);
     EXPECT_LT(early.apogee, Launch(SmallRocket(), {}).apogee);
+}
+
+TEST(RocketFlight, SmallParachuteAtTheTopAndLargeOneLower) {
+    const auto design = SmallRocket();
+    const double weight = EmptyMass(design).mass + 0.012;
+    RocketLaunch launch;
+    launch.windSpeed = 4.0;
+    launch.windFrom = 270.0;
+    launch.ejectionDelay = 20.0; // Counts only for those that wait for the charge.
+    launch.parachutes = {{"Main", DragArea(0.4, 0.8), ParachuteOpening::Height, 40.0},
+                         {"Drogue", DragArea(0.1, 0.8), ParachuteOpening::Top}};
+    const auto flight = Launch(design, launch);
+    ASSERT_GT(flight.apogee, 80.0);
+    ASSERT_TRUE(flight.HaveAllOpened());
+    const auto& main = *flight.openings[0];
+    const auto& drogue = *flight.openings[1];
+    EXPECT_NEAR(drogue.time, flight.apogeeTime, 0.01);
+    EXPECT_NEAR(drogue.height, flight.apogee, 0.1);
+    EXPECT_NEAR(main.height, 40.0, 0.1);
+    const double underDrogue = DescentSpeed(weight, 0.1, 0.8);
+    EXPECT_NEAR(main.speed, underDrogue, 0.03 * underDrogue);
+    // The small one stays open beside the large one.
+    const double atLast = DescentSpeed(weight, std::hypot(0.4, 0.1), 0.8);
+    EXPECT_NEAR(flight.landingSpeed, std::hypot(atLast, 4.0), 0.1);
+
+    // The large one alone from the top on lets the wind carry the rocket much farther.
+    launch.parachutes = {{"Main", DragArea(0.4, 0.8), ParachuteOpening::Top}};
+    const auto slow = Launch(design, launch);
+    EXPECT_GT(*slow.landingTime, 1.5 * *flight.landingTime);
+    EXPECT_GT(slow.landingEast, flight.landingEast + 30.0);
+}
+
+TEST(RocketFlight, ParachuteOpensAtTheTopBelowItsHeightAndLaterWithADelay) {
+    RocketLaunch launch;
+    launch.parachutes = {{"Main", DragArea(0.3, 0.8), ParachuteOpening::Height, 5000.0}};
+    const auto low = Launch(SmallRocket(), launch);
+    ASSERT_TRUE(low.HaveAllOpened());
+    EXPECT_NEAR(low.openings[0]->time, low.apogeeTime, 0.01);
+
+    launch.parachutes = {{"First", DragArea(0.1, 0.8), ParachuteOpening::Top, 0.0, 1.5},
+                         {"Never", DragArea(0.3, 0.8), ParachuteOpening::Height, 20.0, 500.0}};
+    const auto late = Launch(SmallRocket(), launch);
+    ASSERT_TRUE(late.openings[0]);
+    EXPECT_NEAR(late.openings[0]->time, late.apogeeTime + 1.5, 0.01);
+    EXPECT_FALSE(late.openings[1]);
+    EXPECT_FALSE(late.HaveAllOpened());
+    EXPECT_FALSE(Launch(SmallRocket(), {}).HaveAllOpened());
+
+    launch.parachutes[0].delay = -1.0;
+    EXPECT_FALSE(FlyRocket(SmallRocket(), TestMotor(), launch));
 }
 
 TEST(RocketFlight, RecordRunsFromIgnitionToTheGround) {
@@ -272,7 +322,7 @@ TEST(LandingSpread, WithoutDifferencesEveryLaunchIsTheSame) {
     RocketLaunch launch;
     launch.windSpeed = 4.0;
     launch.windFrom = 270.0;
-    launch.parachuteDragArea = DragArea(0.3, 0.8);
+    launch.parachutes = {{"Parachute", DragArea(0.3, 0.8)}};
     LaunchSpread none{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
     const auto spread = SpreadLandings(design, TestMotor(), launch, none, 2);
     ASSERT_TRUE(spread) << spread.error;
@@ -291,7 +341,7 @@ TEST(LandingSpread, DifferencesSpreadTheLandings) {
     RocketLaunch launch;
     launch.windSpeed = 4.0;
     launch.windFrom = 270.0;
-    launch.parachuteDragArea = DragArea(0.3, 0.8);
+    launch.parachutes = {{"Parachute", DragArea(0.3, 0.8)}};
     int heard = 0;
     const auto spread = SpreadLandings(design, TestMotor(), launch, {}, 12, 7, [&heard](int done) { heard = done; });
     ASSERT_TRUE(spread) << spread.error;

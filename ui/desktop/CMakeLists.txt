@@ -440,10 +440,18 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_rocket_tab.cpp
     src/ribbon_sheet_metal_tab.cpp
     rocket_data.qrc
+    src/flight_units.cpp
+    src/flight_units.hpp
     src/rocket_lists.cpp
     src/rocket_lists.hpp
     src/rocket_panel.cpp
     src/rocket_panel.hpp
+    src/rocket_results.cpp
+    src/rocket_results.hpp
+    src/rocket_studies.cpp
+    src/rocket_studies.hpp
+    src/rocket_texts.cpp
+    src/rocket_texts.hpp
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
     src/sign_form.cpp
@@ -893,8 +901,13 @@ if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
     target_sources(spark3d_ui_desktop PRIVATE
         src/aircraft.cpp
         src/aircraft.hpp
+        src/aircraft_analysis.cpp
+        src/aircraft_analysis.hpp
         src/aircraft_dialogs.cpp
         src/aircraft_dialogs.hpp
+        src/aircraft_texts.hpp
+        src/drive_fields.cpp
+        src/drive_fields.hpp
         src/flight_player.cpp
         src/flight_player.hpp
     )

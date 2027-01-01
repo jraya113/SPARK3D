@@ -3,6 +3,7 @@
 #include "spark3d/flight/flight_record.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/rocketry/motor.hpp"
+#include "spark3d/rocketry/recovery.hpp"
 #include "spark3d/rocketry/rocket_design.hpp"
 #include "spark3d/rocketry/staging.hpp"
 #include "spark3d/rocketry/vertical_flight.hpp"
@@ -21,10 +22,9 @@ struct RocketLaunch {
     double railDirection = 0.0; ///< Where the rail leans to.
     double windSpeed = 0.0;
     double windFrom = 0.0; ///< Where the wind comes from, as in a weather report.
-    /// Seconds from the burnout of the top stage to the ejection. Without it, the parachute opens at the highest point.
+    /// Seconds from the burnout of the top stage to the ejection charge. Without it, the charge fires at the highest point.
     std::optional<double> ejectionDelay;
-    /// Drag coefficient times area of all parachutes together. 0 falls without one.
-    double parachuteDragArea = 0.0;
+    std::vector<Parachute> parachutes; ///< Without one, the rocket falls.
     double longestTime = 1200.0; ///< Ends the calculation, in seconds.
     double dragFactor = 1.0; ///< Changes the calculated drag of the rocket itself.
 };
@@ -47,8 +47,13 @@ struct RocketFlight {
     std::vector<std::optional<std::pair<double, double>>> drops;
     /// The same for the side boosters. Pods that stay on have none.
     std::vector<std::optional<std::pair<double, double>>> sideDrops;
-    std::optional<double> ejectionTime;
-    double ejectionSpeed = 0.0; ///< Through the air.
+    struct Opening {
+        double time = 0.0;
+        double height = 0.0;
+        double speed = 0.0; ///< Through the air
+    };
+    /// When each parachute of the launch opens. Nothing for one that stays closed until the ground.
+    std::vector<std::optional<Opening>> openings;
     std::optional<double> landingTime;
     /// Without a parachute this can be far too low: a rocket that rises exactly straight in still
     /// air may come down flat instead of nose first. Don't take it for a safe landing.
@@ -60,6 +65,8 @@ struct RocketFlight {
     std::string problem; ///< Why the flight ended early.
 
     [[nodiscard]] double LandingDistance() const;
+    /// True when there are parachutes and all of them open before the ground.
+    [[nodiscard]] bool HaveAllOpened() const;
 };
 
 /// Flies the rocket in all directions with JSBSim. The rail is calculated apart, because JSBSim
