@@ -1,5 +1,7 @@
 #include "model_files.hpp"
 
+#include "mesh_conversion.hpp"
+#include "model_file_parts.hpp"
 #include "background_work.hpp"
 #include "file_dialogs.hpp"
 #include "material_catalog.hpp"
@@ -25,18 +27,12 @@
 #include "spark3d/io/file_formats.hpp"
 #endif
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
-#include <QFileDialog>
 #include <QFileInfo>
-#include <QGuiApplication>
 #include <QLabel>
 #include <QLocale>
 #include <QMessageBox>
-#include <QPushButton>
-#include <QRegularExpression>
-#include <QSpinBox>
 
 #include <algorithm>
 #include <array>
@@ -45,9 +41,6 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
-#include <functional>
-#include <iterator>
-#include <limits>
 #include <map>
 #include <memory>
 #include <set>
@@ -58,100 +51,11 @@
 
 namespace spark3d::ui::desktop {
 
+using namespace detail;
+
 namespace {
 
-QString Tr(const char* text) {
-    return DesktopWorkspace::tr(text);
-}
-
-/// A sentence that goes after another one, or nothing.
-QString DescribeGaps(const kernel::ClosedGaps& gaps, document::LengthUnit unit) {
-    return gaps.count == 0 ? QString()
-                           : QLatin1Char(' ') + Tr("Gaps closed: %1. The largest was %2 wide.")
-                                                    .arg(gaps.count)
-                                                    .arg(viewport::LengthText(gaps.largest, unit, 1));
-}
-
-/// The inputs that make a mesh simpler. Both are null when the mesh is too small for that.
-struct SimplifyInputs {
-    QCheckBox* on = nullptr;
-    QSpinBox* triangles = nullptr;
-
-    /// The number of triangles to simplify to, or 0 to keep them all.
-    [[nodiscard]] std::size_t Target() const {
-        return on && on->isChecked() ? static_cast<std::size_t>(triangles->value()) : 0;
-    }
-};
-
-/// Commands on a solid stay quick up to about this many faces.
-constexpr int kUsualTriangles = 5000;
-
-SimplifyInputs AddSimplify(ParameterDialog& dlg, std::size_t triangles, bool on) {
-    constexpr int kFewest = 100;
-    if (triangles <= static_cast<std::size_t>(kFewest)) {
-        return {};
-    }
-    const int all = static_cast<int>(std::min<std::size_t>(triangles, std::numeric_limits<int>::max()));
-    SimplifyInputs out;
-    out.on = dlg.AddCheck(QStringLiteral("simplify"), Tr("Simplify"), on);
-    out.triangles = dlg.AddCount(QStringLiteral("triangles"), Tr("Triangles to keep:"), std::min(kUsualTriangles, all),
-                                 kFewest, all);
-    out.triangles->setGroupSeparatorShown(true);
-    out.triangles->setSingleStep(500);
-    out.triangles->setEnabled(on);
-    QObject::connect(out.on, &QCheckBox::toggled, out.triangles, &QWidget::setEnabled);
-    return out;
-}
-
-/// Says that a solid with this many faces is not possible. Empty when it is.
-QString DescribeTooManyFaces(std::size_t faces) {
-    return faces <= kernel::kMaxFacesOfMeshSolid
-               ? QString()
-               : Tr("A solid would have about %1 faces, and the limit is %2.")
-                     .arg(QLocale().toString(static_cast<qulonglong>(faces)),
-                          QLocale().toString(static_cast<qulonglong>(kernel::kMaxFacesOfMeshSolid)));
-}
-
-QString DescribeSimplified(std::size_t before, std::size_t after) {
-    return Tr(" Simplified from %1 to %2 triangles.")
-        .arg(QLocale().toString(static_cast<qulonglong>(before)), QLocale().toString(static_cast<qulonglong>(after)));
-}
-
-/// Runs what turns meshes into solids. With many triangles that can take a minute, so a window shows that it
-/// goes on. Returns false when the user canceled.
-bool BuildSolids(QWidget* parent, const QString& title, std::size_t triangles, const std::function<void(const std::atomic<bool>&)>& build) {
-    constexpr std::size_t kQuick = 10000;
-    if (triangles > kQuick) {
-        return RunInBackground(parent, title, Tr("Turning the mesh into a solid…"), QStringLiteral("meshToSolidProgress"), build);
-    }
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    build(std::atomic<bool>(false));
-    QGuiApplication::restoreOverrideCursor();
-    return true;
-}
-
 #ifdef SPARK3D_HAS_PRESENTATION
-QString Text(std::string_view text) {
-    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
-}
-
-QString Patterns(const io::FileFormat& format) {
-    QStringList patterns;
-    for (const auto ending : format.endings) {
-        patterns << QStringLiteral("*.") + Text(ending);
-    }
-    return patterns.join(QLatin1Char(' '));
-}
-
-/// Shows the wait cursor for as long as it lives.
-class WaitCursor {
-public:
-    WaitCursor() { QGuiApplication::setOverrideCursor(Qt::WaitCursor); }
-    ~WaitCursor() { QGuiApplication::restoreOverrideCursor(); }
-    WaitCursor(const WaitCursor&) = delete;
-    WaitCursor& operator=(const WaitCursor&) = delete;
-};
-
 std::string AddBody(const std::string& name, const kernel::Shape& shape, std::vector<document::FeatureNode>& out) {
     auto body = document::MakeImportedBody(name, shape);
     if (body) {
@@ -645,166 +549,6 @@ void DesktopWorkspace::OnImportHere() {
     }
     emit StatusMessage(tr("Imported %n part(s) from %1.", nullptr, static_cast<int>(document::BodiesMadeBy(parts.value.features).size())).arg(name) +
                        parts.value.repairs);
-}
-
-void DesktopWorkspace::OnMeshToSolid() {
-    const auto body = TargetBody(tr("Select a mesh"));
-    if (!body) {
-        return;
-    }
-    const auto features = session_.ListFeatures();
-    const auto source = std::find_if(features.begin(), features.end(), [&body](const auto& f) {
-        return f.type == document::FeatureType::ImportedBody && f.outputBodyId == *body && f.importedBrep;
-    });
-    const auto shape = source == features.end()
-                           ? kernel::Result<kernel::Shape>::Failure("not imported")
-                           : kernel::KernelAdapter::DeserializeBrep(*source->importedBrep);
-    if (!shape || !kernel::IsMesh(shape.value)) {
-        Refuse(tr("%1 is not a mesh.").arg(QString::fromStdString(*body)));
-        return;
-    }
-
-    auto mesh = kernel::TrianglesOf(shape.value);
-    const std::size_t before = mesh.corners.size();
-    std::size_t target = 0;
-    if (before > static_cast<std::size_t>(kUsualTriangles)) {
-        const std::size_t faces = kernel::EstimateFaces(mesh);
-        ParameterDialog dlg(tr("Convert to Solid"), this);
-        const auto simplify = AddSimplify(dlg, before, faces > kernel::kMaxFacesOfMeshSolid);
-        const QString limit = DescribeTooManyFaces(faces);
-        dlg.AddNote(QStringLiteral("meshSize"))
-            ->setText(tr("%1 triangles").arg(QLocale().toString(static_cast<qulonglong>(before))) +
-                      (limit.isEmpty() ? QString() : QLatin1Char('\n') + limit));
-        if (!dlg.Run()) {
-            return;
-        }
-        target = simplify.Target();
-    }
-
-    kernel::ClosedGaps gaps;
-    auto brep = kernel::Result<std::string>::Failure({});
-    const auto build = [&](const std::atomic<bool>&) {
-        if (target > 0) {
-            mesh = kernel::SimplifyMesh(mesh, target);
-        }
-        const auto solid = kernel::SolidFromMesh(mesh, kernel::kMaxFacesOfMeshSolid, &gaps);
-        brep = solid ? kernel::KernelAdapter::SerializeBrep(solid.value) : kernel::Result<std::string>::Failure(solid.error);
-    };
-    if (!BuildSolids(this, tr("Convert to Solid"), before, build)) {
-        return;
-    }
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    auto changed = document::CommandResult::Failure("Convert to Solid", brep.error);
-    if (brep) {
-        auto f = *source;
-        f.importedBrep = std::make_shared<const std::string>(brep.value);
-        changed = session_.UpdateFeature(f);
-    }
-    QGuiApplication::restoreOverrideCursor();
-    if (!changed.ok) {
-        Refuse(QString::fromStdString(changed.error));
-        return;
-    }
-    ClearError();
-    emit DocumentMutated();
-    emit StatusMessage(tr("Converted %1 to a solid with %2 faces.")
-                           .arg(QString::fromStdString(*body))
-                           .arg(session_.ListFaces(*body).size()) +
-                       (target > 0 ? DescribeSimplified(before, mesh.corners.size()) : QString()) + DescribeGaps(gaps, Unit()));
-}
-
-void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending, const std::vector<std::string>& bodies) {
-#ifdef SPARK3D_HAS_PRESENTATION
-    if (!RequireBodies()) {
-        return;
-    }
-    const auto exported = bodies.empty() ? WeldCommands(*this).BodiesToExport() : std::optional(bodies);
-    if (!exported) {
-        return;
-    }
-    QStringList filters;
-    QStringList endings;
-    for (const auto& format : io::FileFormats()) {
-        const QString usual = Text(format.endings.front());
-        if (ending.isEmpty() || ending == usual) {
-            endings << usual;
-            // Only the binary form of glTF is written.
-            filters << tr("%1 Files (%2)").arg(Text(format.name), format.kind == io::FileKind::Gltf
-                                                                      ? QStringLiteral("*.glb")
-                                                                      : Patterns(format));
-        }
-    }
-    files::Dialog dialog(this, title, QString(), filters.join(QStringLiteral(";;")));
-    dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.SetEnding(endings.front());
-    connect(&dialog, &QFileDialog::filterSelected, &dialog, [&](const QString& filter) {
-        const auto index = std::max<qsizetype>(0, filters.indexOf(filter));
-        dialog.SetEnding(endings[index]);
-        const QStringList chosen = dialog.selectedFiles();
-        if (!chosen.isEmpty() && !QFileInfo(chosen.front()).isDir()) {
-            dialog.selectFile(QFileInfo(chosen.front()).completeBaseName() + QLatin1Char('.') + endings[index]);
-        }
-    });
-    static const QRegularExpression kNotInNames(QStringLiteral("[\\\\/:*?\"<>|]")); // A body can have any name.
-    const QString suggested = bodies.size() == 1 ? NameOfPart(bodies.front()).section(QLatin1Char(':'), 0, 0).replace(kNotInNames, QStringLiteral("_")) : documentName_;
-    dialog.selectFile(suggested + QLatin1Char('.') + endings.front());
-    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
-        return;
-    }
-    const QString file = dialog.selectedFiles().front();
-    const auto written = WriteBodies(file, *exported);
-    if (!written) {
-        Refuse(QString::fromStdString(written.error));
-        return;
-    }
-    if (!written.value.empty()) {
-        QStringList names;
-        for (const auto& name : written.value) {
-            names << QString::fromStdString(name);
-        }
-        Refuse(tr("Exported %1 without these meshes, which this format cannot hold: %2")
-                   .arg(NameWithEnding(file), names.join(QStringLiteral(", "))));
-        return;
-    }
-    ClearError();
-    const auto count = exported->empty() ? session_.ListBodies().size() : exported->size();
-    emit StatusMessage(count == 1 ? tr("Exported 1 body to %1.").arg(ShownFile(file)) : tr("Exported %1 bodies to %2.").arg(count).arg(ShownFile(file)));
-#else
-    static_cast<void>(title);
-    static_cast<void>(ending);
-    static_cast<void>(bodies);
-    Refuse(tr("This build cannot export files."));
-#endif
-}
-
-kernel::Result<std::vector<std::string>> DesktopWorkspace::WriteBodies([[maybe_unused]] const QString& file,
-                                                                       [[maybe_unused]] const std::vector<std::string>& bodies) {
-    using Out = kernel::Result<std::vector<std::string>>;
-#ifdef SPARK3D_HAS_PRESENTATION
-    const WaitCursor wait;
-    std::vector<std::string> leftOut;
-    const auto model = AnnotatedAssemblyOf(session_, documentName_.toStdString(), bodies, [this](const std::string& body) { return MaterialOfBody(body); });
-    const auto written = WriteInBackground(this, tr("Export"), file, [&](const std::filesystem::path& path) {
-        auto result = io::WriteModelFile(model, path);
-        leftOut = std::move(result.value);
-        return result.ok ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(result.error);
-    });
-    return written ? Out::Success(std::move(leftOut)) : Out::Failure(written.error);
-#else
-    return Out::Failure("This build cannot export files");
-#endif
-}
-
-void DesktopWorkspace::OnExportModel() {
-    ExportBodies(tr("Export"));
-}
-
-void DesktopWorkspace::OnExportStl() {
-    ExportBodies(tr("Export STL"), QStringLiteral("stl"));
-}
-
-void DesktopWorkspace::OnExportStep() {
-    ExportBodies(tr("Export STEP"), QStringLiteral("step"));
 }
 
 } // namespace spark3d::ui::desktop

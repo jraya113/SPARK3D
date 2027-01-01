@@ -125,6 +125,12 @@ if(TARGET spark3d::pdm_client)
         src/pdm_orders.cpp
         src/pdm_orders.hpp
         src/pdm_page.cpp
+        src/pdm_page_changes.cpp
+        src/pdm_page_commands.cpp
+        src/pdm_page_connect.cpp
+        src/pdm_page_details.cpp
+        src/pdm_page_parts.hpp
+        src/pdm_page_transfer.cpp
         src/pdm_page.hpp
         src/pdm_pictures.cpp
         src/pdm_pictures.hpp
@@ -250,6 +256,11 @@ add_library(spark3d_ui_desktop STATIC
     src/new_drawing_dialog.hpp
     src/drawing_body_choice.cpp
     src/drawing_commands.cpp
+    src/drawing_command_parts.hpp
+    src/drawing_item_panels.cpp
+    src/drawing_sheet_commands.cpp
+    src/drawing_table_commands.cpp
+    src/drawing_view_panels.cpp
     src/drawing_panel.hpp
     src/drawing_item_commands.cpp
     src/print_drawings.cpp
@@ -282,6 +293,9 @@ add_library(spark3d_ui_desktop STATIC
     src/selection_json.cpp
     src/selection_json.hpp
     src/feature_form.cpp
+    src/feature_form_picks.cpp
+    src/feature_form_repeats.cpp
+    src/feature_form_sketches.cpp
     src/feature_form.hpp
     src/cut_list_dialog.cpp
     src/machining_controller.cpp
@@ -388,15 +402,26 @@ add_library(spark3d_ui_desktop STATIC
     src/materials_window.hpp
     src/model_browser.cpp
     src/model_files.cpp
+    src/mesh_conversion.cpp
+    src/mesh_conversion.hpp
+    src/mesh_to_solid.cpp
+    src/model_export.cpp
+    src/model_file_parts.hpp
     src/model_files.hpp
     src/datum_commands.cpp
     src/navigation.cpp
     src/open_documents.cpp
+    src/open_document.hpp
+    src/document_tabs.cpp
     src/title_label.cpp
     src/title_label.hpp
     src/panel_place.cpp
     src/panel_place.hpp
     src/parameter_dialog.cpp
+    src/parameter_dialog_parts.hpp
+    src/parameter_inputs.cpp
+    src/parameter_picks.cpp
+    src/parameter_placing.cpp
     src/parameter_sheet_commands.cpp
     src/formula_reader.cpp
     src/formula_reader.hpp
@@ -429,6 +454,12 @@ add_library(spark3d_ui_desktop STATIC
     src/render_building_inputs.cpp
     src/render_building_inputs.hpp
     src/render_page.cpp
+    src/render_page_controls.cpp
+    src/render_page_panels.cpp
+    src/render_page_parts.hpp
+    src/render_page_saving.cpp
+    src/render_page_selection.cpp
+    src/render_page_settings.cpp
     src/render_page.hpp
     src/render_parts.cpp
     src/render_parts.hpp
@@ -812,6 +843,10 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas_snaps.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
+        src/sketch_command_parts.hpp
+        src/sketch_open_commands.cpp
+        src/sketch_constraint_commands.cpp
+        src/sketch_shape_commands.cpp
         src/sketch_diagnostics.cpp
         src/sketch_diagnostics.hpp
         src/sketch_insert.cpp
