@@ -28,6 +28,7 @@ add_library(spark3d_render STATIC
     src/ray_tree.hpp
     src/reflection.cpp
     src/renderer.cpp
+    src/path_tracer.cpp
     src/sampling.hpp
     src/shape_mesh.cpp
     src/smoothing.cpp
