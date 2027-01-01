@@ -728,7 +728,7 @@ TEST_F(DesktopPdmTest, PreviewsDrawingsAndPicturesAndSaysWhenItCannot) {
     EXPECT_EQ(PreviewOf(PathIn("photo.png"), 100, problem).size(), QSize(100, 25));
 
     EXPECT_TRUE(HasPreview(QStringLiteral("Sheet.SPARK3DDRAW")));
-    EXPECT_FALSE(HasPreview(QStringLiteral("notes.pdf")));
+    EXPECT_FALSE(HasPreview(QStringLiteral("notes.docx")));
     QFile damaged(folder.filePath(QStringLiteral("damaged.SPARK")));
     ASSERT_TRUE(damaged.open(QIODevice::WriteOnly) && damaged.write("nothing") == 7);
     damaged.close();

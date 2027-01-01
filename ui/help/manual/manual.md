@@ -4020,11 +4020,19 @@ Use it for parts that were placed before they had iMates. An iMate that already 
 
 #### Cut Parts {#cutPartsButton asm.cut_parts icon=cut-parts}
 
-Drills or mills through several parts at once, such as a hole through a frame after welding.
+Drills or mills through several parts at once, such as a hole through a frame after welding or for a rod that passes through.
 
 1. Draw a sketch in the assembly, on a face of one of the parts, and click **Cut Parts**.
 2. Click the parts to cut. Others stay whole, even when they are in the way.
 3. Choose the direction and the depth, then **OK**.
+
+Without a sketch, parts can cut their own shape, such as rods, tubes and wires that pass through a frame:
+
+1. Click **Cut Parts** and set **Cut with** to **Parts that pass through**.
+2. Click the parts to cut. Then click **Cutting parts** and the rods or tubes.
+3. Enter a **Clearance** if they need play. It is the space on every side, so 0.1 mm makes a hole 0.2 mm wider. Then click **OK**.
+
+The cutting parts stay as they are. A tube leaves an open hole, without a plug inside it. When you move or change a cutting part, its hole follows.
 
 The cut belongs to the assembly. The files of the parts and other places where they are used do not change.
 
@@ -5387,7 +5395,7 @@ Makes a programmable logic controller (PLC) as a new document: a housing for a m
 
 1. Enter how many inputs and outputs it has. The digital ones are for 24 V, the analog ones for 0 to 10 V.
 2. Click **OK**, and save the document. It opens in a tab of its own.
-3. Choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
+3. Write or choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
 
 X1 has the supply (24V and GND) and the inputs, X2 has the outputs.
 
@@ -5487,9 +5495,19 @@ Programs can use GPIO Zero, RPi.GPIO, spidev, smbus, smbus2 and serial. A Raspbe
 - The network and the files that the program uses are those of your computer.
 - A program can only be one file. Packages from the internet must be installed in the same Python.
 
-**Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text:
+**Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text.
 
-1. Give the inputs and outputs of the program their places, as in the table. Build the project in the OpenPLC Editor. It writes the file `program.st` into a folder inside `build` in the folder of the project. You can also write an `.st` file in any text editor.
+To write a program in SPARK3D:
+
+1. Click **Edit Program of PLC1…** below the list of programs.
+2. Choose an example under **Start from an Example**, such as a blinking lamp, a motor with start and stop buttons, a part counter, a traffic light or a thermostat. Or change the program that is there.
+3. The list at the right has the terminals of this PLC and their places in the program. Double-click one to write its place at the cursor.
+4. SPARK3D checks the program while you type, and says what is wrong and in which line. **Go to the Mistake** takes you there.
+5. Click **Use Program**. **Save As…** also keeps it as an `.st` file, which the OpenPLC Editor and other programs can read.
+
+To use a program from the OpenPLC Editor or another one:
+
+1. Give the inputs and outputs of the program their places, as in the table. Build the project in the OpenPLC Editor. It writes the file `program.st` into a folder inside `build` in the folder of the project.
 2. Click **Choose…** beside the PLC and choose the file. A mistake in the program is shown with its line.
 3. Enter a time of some seconds, set the switches, and click **Simulate**.
 
@@ -7292,7 +7310,9 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 **Small pictures** beside the names show what each file looks like. A file that an older version checked in gets its picture when you see it in the list. **Pictures** beside the search field turns them off, which makes room for more files. **Part number** is a column of its own as soon as a file in the list has one, see [Vault Settings](#pdmVaultSettingsButton).
 
-**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
+**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, pictures, and the first page of guides: PDF files, web pages (`.html`), Markdown and texts. A [work instruction](#work-instructions) from Instructor shows its model and the list of its steps. Drag its left edge to make it larger.
+
+A web page shows only the pictures that are in the file itself, and a PDF file with a password shows none. To see the other pages, or each step of an instruction with the parts that it adds, open **Comments** on the file and choose the page there.
 
 **Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, its history, and its [work instructions](#work-instructions). **Checked Out** at the left lists what everyone is working on. The search field looks in names, properties and the comments of all versions. **Right-click** a file for what you can do with it. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
 

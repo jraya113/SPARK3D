@@ -7,6 +7,7 @@ add_library(spark3d_package STATIC
     src/file_links.cpp
     src/file_names.cpp
     src/instruction_link.cpp
+    src/instruction_steps.cpp
     src/json_depth.cpp
     src/linked_file.cpp
     src/manifest.cpp

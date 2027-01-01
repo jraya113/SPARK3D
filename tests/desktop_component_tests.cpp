@@ -1067,12 +1067,34 @@ TEST_F(DesktopComponentTest, APartAdaptsToTheOnesAroundIt) {
     EXPECT_NEAR(Volume(LastBody()), 99.0 * 25.0, 1e-6) << status << Error();
 }
 
+TEST_F(DesktopComponentTest, CutPartsTakesAPartThatPassesThrough) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 5}, {"y", 5}, {"z", 5}});
+    const double whole = Volume("body_1");
+    // Without a sketch, the panel asks for the cutting parts at once.
+    ClickAndUse(QStringLiteral("cutPartsButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("cutWith"))->currentIndex(), 1);
+        EXPECT_TRUE(panel.findChild<QComboBox*>(QStringLiteral("sketch"))->isHidden());
+        panel.findChild<QToolButton*>(QStringLiteral("parts"))->click();
+        Select("body_1");
+        panel.findChild<QToolButton*>(QStringLiteral("cuttingParts"))->click();
+        Select("body_2");
+        Accept(panel);
+    });
+    const auto made = session.ListFeatures().back();
+    ASSERT_EQ(made.type, FeatureType::CutParts) << status << Error();
+    EXPECT_EQ(made.targetBodyId, "body_1");
+    EXPECT_EQ(made.toolBodyIds, std::vector<std::string>{"body_2"});
+    EXPECT_TRUE(made.referenceFeatureId.empty());
+    EXPECT_LT(Volume("body_1"), whole - 1.0);
+    EXPECT_NEAR(Volume("body_2"), whole, 1e-6);
+}
+
 TEST_F(DesktopComponentTest, CutPartsDrillsThroughSeveralParts) {
     const QString block = SaveBlock("block", 10);
     Place(block);
     Place(block, {{"x", 0}, {"z", 10}});
-    Click(QStringLiteral("cutPartsButton"));
-    EXPECT_NE(Error().find("Draw a sketch first"), std::string::npos) << Error();
     FeatureNode sketch;
     sketch.type = FeatureType::Sketch;
     sketch.targetBodyId = "body_2";

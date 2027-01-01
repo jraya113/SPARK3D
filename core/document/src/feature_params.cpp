@@ -549,7 +549,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::CutParts: {
-        static const Names kNames{param::kSide, param::kDistance};
+        static const Names kNames{param::kSide, param::kDistance, param::kCuttingParts, param::kClearance};
         return kNames;
     }
     case FeatureType::Shaft: {
