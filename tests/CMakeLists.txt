@@ -86,6 +86,7 @@ add_executable(spark3d_core_tests
     body_materials_tests.cpp
     browser_notes_tests.cpp
     properties_and_forms_tests.cpp
+    annotation_view_tests.cpp
     mbd_tests.cpp
     model_sizes_tests.cpp
     stack_up_tests.cpp

@@ -213,6 +213,8 @@ add_library(spark3d_ui_desktop STATIC
     src/annotation_commands.cpp
     src/annotation_checks.cpp
     src/annotation_commands.hpp
+    src/annotation_view_commands.cpp
+    src/annotation_view_commands.hpp
     src/workspace_commands.cpp
     src/workspace_commands.hpp
     src/stack_up_chart.cpp

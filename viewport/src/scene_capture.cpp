@@ -7,6 +7,7 @@
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/kernel/space_curves.hpp"
+#include "spark3d/mbd/annotation_views.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
 #include "spark3d/mbd/weld_symbols.hpp"
@@ -83,7 +84,8 @@ std::vector<drawing::ModelAnnotation> CaptureAnnotations(const document::IComman
     if (hasWelds || !session.Record(mbd::kAnnotationsRecord).empty()) {
         const mbd::PartFeatures part(session);
         if (const auto set = mbd::AnnotationsOf(session, part); set && set.value.shown) {
-            out = mbd::Shown(set.value, part);
+            const auto representations = document::ReadRepresentations(session);
+            out = mbd::Shown(mbd::InView(set.value, representations.ActiveView()), part);
         }
     }
     const auto sizes = mbd::SketchSizes(session);

@@ -55,6 +55,21 @@ auto ValueOf(const Table& table, const json& j) {
 }
 
 json ToJson(const Vec3& p) { return json::array({p.x, p.y, p.z}); }
+json ToJson(const std::vector<Reference>& references) {
+    json out = json::array();
+    for (const auto& reference : references) {
+        out.push_back({{"body", reference.body}, {reference.edge ? "edge" : "face", reference.item}});
+    }
+    return out;
+}
+std::vector<Reference> ReferencesFrom(const json& j) {
+    std::vector<Reference> out;
+    for (const auto& on : j) {
+        const bool edge = on.contains("edge");
+        out.push_back({on.at("body").get<std::string>(), on.at(edge ? "edge" : "face").get<std::string>(), edge});
+    }
+    return out;
+}
 double Number(const json& j) {
     const double value = j.get<double>();
     if (!std::isfinite(value)) {
@@ -69,10 +84,7 @@ Vec3 Vec3From(const json& j) { return {Number(j.at(0)), Number(j.at(1)), Number(
 std::string Serialize(const AnnotationSet& set) {
     json items = json::array();
     for (const auto& item : set.items) {
-        json on = json::array();
-        for (const auto& reference : item.on) {
-            on.push_back({{"body", reference.body}, {reference.edge ? "edge" : "face", reference.item}});
-        }
+        const json on = ToJson(item.on);
         json j{{"id", item.id}, {"on", on}, {"right", ToJson(item.frame.right)}, {"up", ToJson(item.frame.up)}, {"tip", ToJson(item.tip)}, {"offset", ToJson(item.offset)}, {"hidden", item.hidden}};
         if (const auto* size = std::get_if<Size>(&item.content)) {
             j["size"] = {{"kind", NameOf(kSizeKinds, size->kind)}, {"tolerance", NameOf(kTolerances, size->tolerance)}, {"upper", size->upper}, {"lower", size->lower}, {"fit", size->fit}, {"decimals", size->decimals}, {"prefix", size->prefix}, {"suffix", size->suffix}};
@@ -81,6 +93,9 @@ std::string Serialize(const AnnotationSet& set) {
         } else {
             j["note"] = std::get<Note>(item.content).text;
         }
+        if (!item.also.empty()) {
+            j["also"] = ToJson(item.also);
+        }
         if (!item.weld.empty()) {
             j["weld"] = item.weld;
         }
@@ -88,6 +103,9 @@ std::string Serialize(const AnnotationSet& set) {
     }
     json out{{"version", kVersion}, {"nextId", set.nextId}, {"textHeight", set.textHeight}, {"general", GeneralToleranceKey(set.general)}, {"shown", set.shown}, {"items", items}};
     out["standard"] = NameOf(kStandards, set.standard);
+    if (!set.notes.empty()) {
+        out["notes"] = set.notes;
+    }
     if (set.byDecimals != DecimalTolerances{}) {
         out["byDecimals"] = {{"lengths", set.byDecimals.lengths}, {"angle", set.byDecimals.angle}};
     }
@@ -111,6 +129,7 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
             throw std::runtime_error("the text height is not positive");
         }
         set.shown = j.value("shown", true);
+        set.notes = j.value("notes", std::string());
         const auto general = j.at("general").get<std::string>();
         const auto known = std::find_if(kGeneralTolerances.begin(), kGeneralTolerances.end(), [&](auto value) { return general == GeneralToleranceKey(value); });
         if (known == kGeneralTolerances.end()) {
@@ -133,9 +152,9 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
             if (item.id <= 0 || item.id >= set.nextId || !ids.insert(item.id).second) {
                 throw std::runtime_error("an ID is used twice");
             }
-            for (const auto& on : i.at("on")) {
-                const bool edge = on.contains("edge");
-                item.on.push_back({on.at("body").get<std::string>(), on.at(edge ? "edge" : "face").get<std::string>(), edge});
+            item.on = ReferencesFrom(i.at("on"));
+            if (const auto also = i.find("also"); also != i.end()) {
+                item.also = ReferencesFrom(*also);
             }
             item.frame = {Unit(Vec3From(i.at("right"))), Unit(Vec3From(i.at("up")))};
             item.tip = Vec3From(i.at("tip"));

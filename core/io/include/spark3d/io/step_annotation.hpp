@@ -64,6 +64,13 @@ struct StepDatum {
     std::optional<StepSignValue> measured{};
 };
 
+/// The part of a face that a tolerance is for, such as each 25 x 25 mm of it.
+struct StepUnitArea {
+    double length = 0.0; // Or the diameter of a circle
+    double width = 0.0;  // 0 for a length alone
+    bool circle = false;
+};
+
 struct StepTolerance {
     ToleranceKind kind = ToleranceKind::Position;
     bool diameter = false; // The zone is round
@@ -76,8 +83,12 @@ struct StepTolerance {
     std::optional<double> projected{};  // How far the zone stands out of the part
     std::optional<double> largest{};    // What the tolerance may grow to with (M) or (L)
     std::optional<double> runoutAngle{}; // In degrees
+    std::optional<StepUnitArea> each{};
+    std::optional<double> outside{}; // Of the zone of a profile: how much of it is outside of the material
     bool allAround = false;
     bool allOver = false;
+    bool hasOwnSign = false;           // Of a lower row: it stands for itself and does not refine the one above
+    std::vector<StepTolerance> more{}; // The lower rows of the frame
 };
 
 /// A place where a fixture touches a datum, such as A1.
@@ -93,6 +104,7 @@ struct StepTarget {
     double length = 0.0; // The diameter of a circle
     double width = 0.0;
     std::optional<kernel::Vec3> middle{};
+    kernel::Vec3 away{0.0, 0.0, 1.0}; // From the part, square to its face. Only for writing
 };
 
 /// The signs that can follow a tolerance or a datum, such as "(F)" and "CZ", beside (M), (L) and those
@@ -109,7 +121,7 @@ struct StepAnnotation {
     enum class Kind { Size,
                       Tolerance,
                       Datum,
-                      Target,   // Only for reading
+                      Target,
                       Text };
     Kind kind = Kind::Text;
     std::string text;               // What it says, on one line. The letter of a datum
@@ -125,6 +137,31 @@ struct StepAnnotation {
     kernel::Vec3 right{1.0, 0.0, 0.0};             // The way that the text reads
     kernel::Vec3 up{0.0, 0.0, 1.0};
     std::vector<std::vector<kernel::Vec3>> lines;  // Only for writing
+    int number = 0;                                // Of a tolerance, or the one of its picture after reading
+    std::vector<std::string> words{};              // The lines of a text, as data on its face. Only for writing
+};
+
+/// A view of the model with some of its annotations.
+struct StepView {
+    std::string name;
+    kernel::Vec3 eye{};
+    kernel::Vec3 target{};
+    kernel::Vec3 up{0.0, 0.0, 1.0};
+    double height = 100.0;                // What is seen at the target, in mm
+    bool perspective = false;
+    std::vector<std::size_t> annotations; // Their places in the list of the file
+    struct Cut {
+        kernel::Vec3 at{};
+        kernel::Vec3 away{}; // Toward what is cut off
+    };
+    std::optional<Cut> cut{};
+};
+
+/// What a document says about itself.
+struct StepProduct {
+    std::string number;
+    std::string revision;
+    std::string description;
 };
 
 } // namespace spark3d::io

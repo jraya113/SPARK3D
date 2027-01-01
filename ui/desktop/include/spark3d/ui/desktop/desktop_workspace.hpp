@@ -1310,6 +1310,7 @@ private:
     friend class SketchShapeCommands;
     friend class SketchConstraintCommands;
     friend class AnnotationCommands;
+    friend class AnnotationViewCommands;
     friend class PointCloudCommands;
     friend class WeldCommands;        // Many welds at once
     friend class CustomPartsWindow;   // The user's parts in the Content Center

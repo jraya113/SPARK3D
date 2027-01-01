@@ -548,6 +548,7 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addAction(isHidden ? tr("Show") : tr("Hide"), this, RunLater(this, [this, annotation, isHidden]() {
                            commands_->annotations.HideAnnotation(annotation, !isHidden);
                        }));
+        commands_->annotationViews.AddActions(menu, annotation);
         menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this,
                        RunLater(this, [this, annotation]() { commands_->annotations.DeleteAnnotation(annotation); }));
         menu.addSeparator();

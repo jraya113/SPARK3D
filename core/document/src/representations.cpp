@@ -35,6 +35,31 @@ json ToJson(const AssemblyValues& state) {
     return {{"values", values}, {"suppressed", state.suppressed}, {"places", places}};
 }
 
+constexpr std::array<std::pair<ViewSection::Kind, const char*>, 3> kSections{
+    {{ViewSection::Kind::Half, "half"}, {ViewSection::Kind::Quarter, "quarter"}, {ViewSection::Kind::ThreeQuarter, "threeQuarter"}}};
+
+json ToJson(const ViewSection& section) {
+    const auto name = std::find_if(kSections.begin(), kSections.end(), [&](const auto& entry) { return entry.first == section.kind; });
+    json j{{"kind", name->second}, {"first", ToJson(section.first)}};
+    if (section.second) {
+        j["second"] = ToJson(*section.second);
+    }
+    return j;
+}
+
+/// Nothing for a kind that only a newer version has.
+std::optional<ViewSection> SectionFrom(const json& j) {
+    const auto kind = std::find_if(kSections.begin(), kSections.end(), [name = j.at("kind").get<std::string>()](const auto& entry) { return name == entry.second; });
+    if (kind == kSections.end()) {
+        return std::nullopt;
+    }
+    ViewSection section{kind->first, PlaneFrom(j.at("first")), std::nullopt};
+    if (j.contains("second")) {
+        section.second = PlaneFrom(j.at("second"));
+    }
+    return section;
+}
+
 AssemblyValues ValuesFrom(const json& j) {
     AssemblyValues state;
     state.suppressed = j.value("suppressed", state.suppressed);
@@ -50,31 +75,6 @@ AssemblyValues ValuesFrom(const json& j) {
         state.places[id] = PlaneFrom(place);
     }
     return state;
-}
-
-std::string AsText(const Representations& r) {
-    if (r.views.empty() && r.positions.empty()) {
-        return {};
-    }
-    json views = json::array();
-    for (const auto& view : r.views) {
-        json one{{"id", view.id}, {"name", view.name}, {"hidden", view.hiddenBodies}, {"colors", view.bodyColors}, {"locked", view.isLocked}};
-        if (view.camera) {
-            const auto& c = *view.camera;
-            one["camera"] = {{"position", c.position}, {"focalPoint", c.focalPoint},     {"viewUp", c.viewUp},
-                             {"scale", c.parallelScale}, {"angle", c.viewAngle}, {"parallel", c.parallelProjection}};
-        }
-        views.push_back(std::move(one));
-    }
-    json positions = json::array();
-    for (const auto& position : r.positions) {
-        positions.push_back({{"id", position.id}, {"name", position.name}, {"own", ToJson(position.own)}});
-    }
-    json j{{"views", views}, {"activeView", r.activeView}, {"positions", positions}, {"activePosition", r.activePosition}};
-    if (r.activePosition != 0) {
-        j["main"] = ToJson(r.main);
-    }
-    return j.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 
 /// How the parts are held now.
@@ -166,6 +166,10 @@ Item* Find(std::vector<Item>& items, int id) {
 
 } // namespace
 
+bool operator==(const ViewSection& a, const ViewSection& b) {
+    return ToJson(a) == ToJson(b);
+}
+
 const DesignView* Representations::ActiveView() const {
     return const_cast<Representations*>(this)->FindView(activeView);
 }
@@ -199,6 +203,13 @@ Representations ReadRepresentations(const ICommandSession& session) {
                 view.camera = PresentationCamera{c.at("position").get<Three>(), c.at("focalPoint").get<Three>(), c.at("viewUp").get<Three>(),
                                                  c.at("scale").get<double>(), c.at("angle").get<double>(), c.at("parallel").get<bool>()};
             }
+            if (each.contains("annotations")) {
+                view.annotations.emplace();
+                for (const auto& annotation : each.at("annotations")) {
+                    view.annotations->insert(package::WholeNumber(annotation));
+                }
+            }
+            view.section = each.contains("section") ? SectionFrom(each.at("section")) : std::nullopt;
             r.views.push_back(std::move(view));
         }
         for (const auto& each : j.at("positions")) {
@@ -215,8 +226,39 @@ Representations ReadRepresentations(const ICommandSession& session) {
     return r;
 }
 
+std::string Serialize(const Representations& r) {
+    if (r.views.empty() && r.positions.empty()) {
+        return {};
+    }
+    json views = json::array();
+    for (const auto& view : r.views) {
+        json one{{"id", view.id}, {"name", view.name}, {"hidden", view.hiddenBodies}, {"colors", view.bodyColors}, {"locked", view.isLocked}};
+        if (view.camera) {
+            const auto& c = *view.camera;
+            one["camera"] = {{"position", c.position}, {"focalPoint", c.focalPoint},     {"viewUp", c.viewUp},
+                             {"scale", c.parallelScale}, {"angle", c.viewAngle}, {"parallel", c.parallelProjection}};
+        }
+        if (view.annotations) {
+            one["annotations"] = *view.annotations;
+        }
+        if (view.section) {
+            one["section"] = ToJson(*view.section);
+        }
+        views.push_back(std::move(one));
+    }
+    json positions = json::array();
+    for (const auto& position : r.positions) {
+        positions.push_back({{"id", position.id}, {"name", position.name}, {"own", ToJson(position.own)}});
+    }
+    json j{{"views", views}, {"activeView", r.activeView}, {"positions", positions}, {"activePosition", r.activePosition}};
+    if (r.activePosition != 0) {
+        j["main"] = ToJson(r.main);
+    }
+    return j.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
 CommandResult StoreRepresentations(ICommandSession& session, const Representations& representations) {
-    return session.SetRecord(kRepresentationsRecord, AsText(representations));
+    return session.SetRecord(kRepresentationsRecord, Serialize(representations));
 }
 
 int AddView(Representations& r, const std::string& name) {
@@ -259,7 +301,7 @@ CommandResult ActivatePosition(ICommandSession& session, int id) {
     KeepActive(r, Now(session));
     r.activePosition = id;
     const auto values = Of(r, next);
-    return session.SetAssemblyValues(values, kRepresentationsRecord, AsText(r));
+    return session.SetAssemblyValues(values, kRepresentationsRecord, Serialize(r));
 }
 
 CommandResult RemovePosition(ICommandSession& session, int id) {

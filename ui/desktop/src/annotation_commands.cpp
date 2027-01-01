@@ -9,6 +9,7 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "sign_form.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/checks.hpp"
 #include "spark3d/mbd/welds.hpp"
@@ -194,7 +195,7 @@ AnnotationModel& AnnotationCommands::Annotations() {
 
 std::vector<drawing::ModelAnnotation> AnnotationCommands::ShownAnnotations() {
     const auto& model = Annotations();
-    return mbd::Shown(model.set, model.part);
+    return mbd::Shown(model.InView(model.set), model.part);
 }
 
 std::vector<AnnotationCommands::AnnotationRow> AnnotationCommands::AnnotationRows() {
@@ -205,6 +206,7 @@ std::vector<AnnotationCommands::AnnotationRow> AnnotationCommands::AnnotationRow
         row.id = item.id;
         row.text = QString::fromStdString(mbd::Describe(item, model.part, model.set.standard)).simplified();
         row.hidden = item.hidden;
+        row.otherView = !mbd::IsInView(item, model.representations.ActiveView());
         row.lost = std::any_of(item.on.begin(), item.on.end(), [&](const auto& on) { return !model.part.Find(on); });
         if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
             row.kind = SignTitle(*sign);
@@ -223,7 +225,7 @@ std::vector<AnnotationCommands::AnnotationRow> AnnotationCommands::AnnotationRow
 }
 
 bool AnnotationCommands::StoreAnnotations(const AnnotationSet& set, const QString& success) {
-    return workspace_.Report(workspace_.session_.SetRecord(mbd::kAnnotationsRecord, mbd::Serialize(set)), success);
+    return workspace_.Report(mbd::StoreInActiveView(workspace_.session_, set), success);
 }
 
 /// The annotations, and the sizes of sketches that show theirs.
@@ -293,7 +295,7 @@ void AnnotationCommands::DragAnnotation(int id, const kernel::Vec3& by, bool don
     if (done) {
         StoreAnnotations(set, tr("Moved the annotation."));
     } else if (workspace_.viewport_) {
-        ShowOnModel(mbd::Shown(set, Annotations().part), id);
+        ShowOnModel(mbd::Shown(Annotations().InView(set), Annotations().part), id);
     }
 }
 
@@ -453,7 +455,7 @@ void AnnotationEditing::BuildPanel() {
 
 void AnnotationEditing::Place() {
     const auto camera = workspace_.workspace_.viewport_ ? SightOf(workspace_.workspace_.viewport_->CaptureCameraState()) : mbd::Sight{};
-    mbd::Place(item_, part_, camera, set_.textHeight, mbd::Shown(model_->set, part_));
+    mbd::Place(item_, part_, camera, set_.textHeight, mbd::Shown(model_->InView(model_->set), part_));
     isPlaced_ = true;
 }
 
@@ -513,7 +515,7 @@ void AnnotationEditing::ShowPreview(bool isMoved) {
                                       workspace_.workspace_.activeMaterialDensityKgM3_, workspace_.workspace_.Unit())
                            : AnnotationCommands::tr("Pick both faces of the joint to see the weld with its length and weight."));
     }
-    auto shown = set_;
+    auto shown = model_->InView(set_);
     *shown.Find(item_.id) = item_;
     if (item_.on.empty()) {
         std::erase_if(shown.items, [&](const auto& each) { return each.id == item_.id; });
@@ -623,7 +625,7 @@ void AnnotationCommands::OnAnnotationSettings() {
         read();
         show();
         if (workspace_.viewport_ && set.shown) {
-            ShowOnModel(mbd::Shown(set, Annotations().part), selectedAnnotation_);
+            ShowOnModel(mbd::Shown(Annotations().InView(set), Annotations().part), selectedAnnotation_);
         }
     });
     if (panel.Run()) {
@@ -683,10 +685,17 @@ void AnnotationCommands::BuildAnnotateTab() {
                               [this]() { OnAnnotationSettings(); }),
                       command("showAnnotationsButton", tr("Show or Hide"), "annotations-show", tr("Shows or hides all annotations in the 3D view"),
                               [this]() { OnShowAnnotations(); })});
+    auto* newView = MakeLargeButton(&workspace_, command("newAnnotationViewButton", tr("New\nView"), "annotation-view",
+                                                         tr("Keeps the camera, the section and some of the annotations under a name"),
+                                                         [this]() { workspace_.commands_->annotationViews.OnNewView(); }));
+    auto* inView = MakeLargeButton(&workspace_, command("annotationsInViewButton", tr("Choose\nfor View"), "annotation-view-edit",
+                                                        tr("Chooses which annotations the view that is shown has"),
+                                                        [this]() { workspace_.commands_->annotationViews.OnChooseAnnotations(); }));
     workspace_.modelAnnotateTabIndex_ = workspace_.ribbon_->addTab(MakeRibbonTab(workspace_.ribbon_, {{tr("Sizes"), {size, note}, true},
                                                                                                       {tr("Tolerances"), {datum, tolerance, surface}, true},
                                                                                                       {tr("Welding"), {weld}},
                                                                                                       {tr("Analyze"), {check, stackUp}, true},
+                                                                                                      {tr("Views"), {newView, inView}},
                                                                                                       {tr("Manage"), {others}}}),
                                                                    tr("Annotate"));
 }

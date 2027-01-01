@@ -184,6 +184,48 @@ std::vector<kernel::Shape> ItemsOf(const Reference& reference, const PartFeature
     return out;
 }
 
+std::vector<std::string> LinesOf(const std::string& text) {
+    std::vector<std::string> out;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) {
+        out.push_back(line);
+    }
+    return out;
+}
+
+constexpr std::array<std::pair<drawing::SurfaceProcess, std::string_view>, 2> kProcesses{
+    {{drawing::SurfaceProcess::Any, ", any process"}, {drawing::SurfaceProcess::NotMachined, ", no material removed"}}};
+
+std::string TextureText(const drawing::SurfaceTexture& texture) {
+    const auto process = std::find_if(kProcesses.begin(), kProcesses.end(), [&](const auto& entry) { return entry.first == texture.process; });
+    return texture.value + (process == kProcesses.end() ? std::string() : std::string(process->second));
+}
+
+drawing::SurfaceTexture TextureFrom(std::string text) {
+    drawing::SurfaceTexture out;
+    for (const auto& [process, words] : kProcesses) {
+        if (text.ends_with(words)) {
+            out.process = process;
+            text.erase(text.size() - words.size());
+        }
+    }
+    out.value = std::move(text);
+    return out;
+}
+
+/// The datum target that a note such as "DATUM TARGET A1" stands for, where its arrow points.
+std::optional<io::StepTarget> TargetOf(const Annotation& item, const Note& note, const PartFeatures& part) {
+    const auto* face = item.on.size() == 1 && !item.on.front().edge ? part.Find(item.on.front()) : nullptr;
+    auto out = face ? TargetFromText(note.text, part.Unit()) : std::nullopt;
+    if (out) {
+        out->middle = TipOf(item, part);
+        out->away = face->shape == Shape::Plane ? face->direction : Vec3{0.0, 0.0, 1.0};
+    }
+    return out;
+}
+
+void Append(std::vector<kernel::Shape>& to, const std::vector<kernel::Shape>& more) { to.insert(to.end(), more.begin(), more.end()); }
+
 /// Finds the face or edge of the document that a part of the file has become.
 class Bodies {
 public:
@@ -379,13 +421,21 @@ drawing::GeometricTolerance ToleranceFromFile(const io::StepTolerance& from, con
                 : from.allAround ? drawing::ToleranceReach::AllAround
                                  : drawing::ToleranceReach::Feature;
     out.value = ValueText(from, length);
-    for (const auto& together : from.datums) {
-        std::string name;
-        for (const auto& datum : together) {
-            const auto letter = letters.find(datum.letter);
-            name += (name.empty() ? "" : "-") + DatumText(datum, letter == letters.end() ? datum.letter : letter->second, length);
+    const auto datumsOf = [&](const io::StepTolerance& row) {
+        std::vector<std::string> names;
+        for (const auto& together : row.datums) {
+            std::string name;
+            for (const auto& datum : together) {
+                const auto letter = letters.find(datum.letter);
+                name += (name.empty() ? "" : "-") + DatumText(datum, letter == letters.end() ? datum.letter : letter->second, length);
+            }
+            names.push_back(std::move(name));
         }
-        out.datums.push_back(std::move(name));
+        return names;
+    };
+    out.datums = datumsOf(from);
+    for (const auto& row : from.more) {
+        out.more.push_back({row.hasOwnSign ? std::optional(static_cast<drawing::Characteristic>(row.kind)) : std::nullopt, row.diameter, ValueText(row, length), datumsOf(row)});
     }
     return out;
 }
@@ -404,7 +454,8 @@ std::optional<Reference> FaceAt(const Vec3& at, const std::vector<std::string>& 
 
 } // namespace
 
-void AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLines& textLines, io::AssemblyDocument& file) {
+std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLines& textLines, io::AssemblyDocument& file) {
+    std::map<int, std::size_t> places;
     if (set.general != GeneralTolerance::None) {
         for (auto& root : file.roots) {
             root.pmi.push_back({kGeneral, GeneralNote(set, part.Unit())});
@@ -421,6 +472,9 @@ void AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLin
         if (!item.on.empty()) {
             out.on = ItemsOf(item.on.front(), part);
         }
+        for (const auto& other : item.also) {
+            Append(out.on, ItemsOf(other, part));
+        }
         const auto describe = [&]() { return Describe(item, part, set.standard); };
         if (const auto* size = std::get_if<Size>(&item.content)) {
             const auto nominal = Nominal(item, part);
@@ -430,10 +484,19 @@ void AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLin
             out.kind = StepAnnotation::Kind::Size;
             out.text = describe();
             out.size = SizeToFile(*size, *nominal, item.on, part);
+            if (const auto count = Trimmed(CountText(item)); !count.empty()) {
+                out.size.notes.insert(out.size.notes.begin(), count);
+            }
             if (item.on.size() > 1) {
                 out.to = ItemsOf(item.on[1], part);
             }
         } else if (const auto* note = std::get_if<Note>(&item.content)) {
+            out.words = LinesOf(note->text);
+            if (auto target = TargetOf(item, *note, part)) {
+                out.kind = StepAnnotation::Kind::Target;
+                out.target = std::move(*target);
+                out.words.clear();
+            }
             out.text = std::string(kNote);
             for (const char c : note->text) {
                 out.text += c == '\n' ? std::string(" / ") : std::string(1, c);
@@ -449,18 +512,21 @@ void AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLin
                     out.kind = StepAnnotation::Kind::Tolerance;
                     out.tolerance = std::move(*exact);
                 }
-            } else if (std::holds_alternative<drawing::SurfaceTexture>(sign)) {
-                out.text = std::string(kTexture) + describe();
+            } else if (const auto* texture = std::get_if<drawing::SurfaceTexture>(&sign)) {
+                out.text = std::string(kTexture) + TextureText(*texture);
+                out.words = {out.text};
             } else if (const auto* weld = std::get_if<drawing::Weld>(&sign)) {
                 out.text = WeldText(*weld);
+                out.words = {out.text};
                 if (item.on.size() > 1) {
-                    const auto other = ItemsOf(item.on[1], part);
-                    out.on.insert(out.on.end(), other.begin(), other.end());
+                    Append(out.on, ItemsOf(item.on[1], part));
                 }
             }
         }
+        places.emplace(item.id, file.annotations.size());
         file.annotations.push_back(std::move(out));
     }
+    return places;
 }
 
 namespace {
@@ -489,11 +555,66 @@ void ReadContent(const io::StepAnnotation& from, bool& fits, const Bodies& found
     case StepAnnotation::Kind::Text: {
         // The names that other programs give, such as "Note.3", say nothing.
         const bool isNote = from.text.starts_with(kNote);
+        if (const auto text = isNote ? from.text.substr(kNote.size()) : from.text; fits && text.starts_with(kTexture)) {
+            item.content = drawing::Sign(TextureFrom(text.substr(kTexture.size())));
+            break;
+        }
         fits = isNote ? fits || from.hasPlane : fits && (from.text.starts_with(kTexture) || from.text.starts_with(kWeld));
         item.content = Note{isNote ? from.text.substr(kNote.size()) : from.text};
         break;
     }
     }
+}
+
+/// The other holes of 4X, and the other faces that one tolerance is for.
+std::vector<Reference> OthersOf(const io::StepAnnotation& from, const Bodies& found, const PartFeatures& part, const Annotation& item) {
+    constexpr std::size_t kMost = 1000;
+    if (from.kind == StepAnnotation::Kind::Target || from.kind == StepAnnotation::Kind::Text || item.on.size() != 1) {
+        return {};
+    }
+    std::vector<Reference> out;
+    const auto isPieceOf = [&](const Feature& feature, const Reference& face, const Reference& known) {
+        const auto* other = part.Find(known);
+        return face == known || (other && face.body == known.body && SameRoundFeature(feature, *other));
+    };
+    const auto* first = part.Find(item.on.front());
+    for (const auto& face : found.FindAll(from.on, kMost)) {
+        const auto* feature = part.Find(face);
+        const bool fits = first && feature && (from.kind != StepAnnotation::Kind::Size || (feature->IsRound() && first->IsRound()));
+        const bool isOther = fits && !isPieceOf(*feature, face, item.on.front()) &&
+                             std::none_of(out.begin(), out.end(), [&](const auto& known) { return isPieceOf(*feature, face, known); });
+        if (isOther) {
+            out.push_back(face);
+        }
+    }
+    return out;
+}
+
+/// Two faces have two angles that make 180 degrees together. Which one a size shows depends on where its text
+/// stands, so the text goes to the other side of a face when the file means the other angle.
+void ShowAngleOf(const StepSize& from, const PartFeatures& part, Annotation& item) {
+    const auto isShown = [&]() {
+        const auto shown = Nominal(item, part);
+        return shown && std::abs(*shown - from.value) < 0.0051;
+    };
+    if (from.kind != StepSize::Kind::Angle || from.value == 0.0 || isShown()) {
+        return;
+    }
+    const Vec3 old = item.offset;
+    for (const auto& on : item.on) {
+        const auto* face = part.Find(on);
+        if (!face || face->shape != Shape::Plane) {
+            continue;
+        }
+        const Vec3 tip = TipOf(item, part);
+        const auto& n = face->direction;
+        const double above = (tip.x + old.x - face->point.x) * n.x + (tip.y + old.y - face->point.y) * n.y + (tip.z + old.z - face->point.z) * n.z;
+        item.offset = {old.x - 2.0 * above * n.x, old.y - 2.0 * above * n.y, old.z - 2.0 * above * n.z};
+        if (isShown()) {
+            return;
+        }
+    }
+    item.offset = old;
 }
 
 } // namespace
@@ -566,6 +687,7 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
         ReadContent(from, fits, found, part, item, letters, length, bodies);
         if (!fits) {
             ++out.leftOut;
+            out.ids.push_back(0);
             continue;
         }
         if (from.hasPlane) {
@@ -573,10 +695,15 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
             const Vec3 tip = TipOf(item, part);
             item.offset = {from.at.x - tip.x, from.at.y - tip.y, from.at.z - tip.z};
         }
+        item.also = OthersOf(from, found, part, item);
         item.id = set.nextId++;
+        out.ids.push_back(item.id);
         // A plane of another program may lie across the text or its size.
         if (!from.hasPlane || !Same(item.frame.right, from.right) || !Same(item.frame.up, from.up)) {
             Place(item, part, {}, set.textHeight, Shown(set, part));
+        }
+        if (from.kind == StepAnnotation::Kind::Size) {
+            ShowAngleOf(from.size, part, item);
         }
         if (from.kind == StepAnnotation::Kind::Target && from.target.middle && !item.on.empty()) {
             const Vec3 old = TipOf(item, part); // The arrow points at the target, and the text stays.

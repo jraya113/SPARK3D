@@ -242,6 +242,8 @@ constexpr Place kPlaces[] = {
     {"modelWeldButton", "model-weld", "More"},
     {"checkAnnotationsButton", "annotation-check", "More", QT_TRANSLATE_NOOP("TabletMenu", "Check Annotations")},
     {"stackUpButton", "stack-up", "More"},
+    {"newAnnotationViewButton", "annotation-view", "More", QT_TRANSLATE_NOOP("TabletMenu", "New Annotation View")},
+    {"annotationsInViewButton", "annotation-view-edit", "More", QT_TRANSLATE_NOOP("TabletMenu", "Annotations in the View")},
     {"annotationSettingsButton", "annotation-settings", "More", QT_TRANSLATE_NOOP("TabletMenu", "Annotation Settings")},
     {"showAnnotationsButton", "annotations-show", "More", QT_TRANSLATE_NOOP("TabletMenu", "Show or Hide Annotations")},
     {"documentSettingsButton", "document-settings", "More"},

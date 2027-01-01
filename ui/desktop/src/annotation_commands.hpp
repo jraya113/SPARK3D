@@ -29,6 +29,7 @@ public:
         QString text;
         QString icon;
         bool hidden = false;
+        bool otherView = false; // The view that is shown leaves it out
         bool lost = false; // A face or edge that it is about is gone
     };
     /// The one that is selected, or 0

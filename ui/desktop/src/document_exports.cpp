@@ -3,6 +3,7 @@
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/copy_names.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/mbd/annotation_views.hpp"
 #include "spark3d/mbd/step_annotations.hpp"
 #include "spark3d/mbd/weld_symbols.hpp"
 #include "text_outlines.hpp"
@@ -102,7 +103,7 @@ int TakeAnnotations(const io::AssemblyDocument& file, const std::vector<std::str
     const auto general = set.value.general;
     const auto read = mbd::ReadFromFile(file, bodies, session, std::move(set.value));
     if (read.added > 0 || read.set.general != general) {
-        session.SetRecord(mbd::kAnnotationsRecord, mbd::Serialize(read.set));
+        mbd::StoreInActiveView(session, read.set);
     }
     return read.leftOut;
 }

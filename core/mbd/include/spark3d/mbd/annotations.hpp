@@ -47,6 +47,7 @@ struct Note {
 struct Annotation {
     int id = 0;
     std::vector<Reference> on; // The faces or edges that it is about. A distance or an angle can have two
+    std::vector<Reference> also{}; // One face or edge of each of the other equal ones, such as the other holes of 4X
     drawing::Frame frame{};    // Of the plane that it lies in
     Vec3 tip{};                // Where the arrow was put. It follows the face when that moves
     Vec3 offset{};             // From the tip to the text or sign
@@ -63,6 +64,7 @@ struct AnnotationSet {
     GeneralTolerance general = GeneralTolerance::None;
     DecimalTolerances byDecimals{};
     drawing::DimensionStandard standard = drawing::DimensionStandard::Asme;
+    std::string notes; // About the whole part, one on each line, such as how to handle edges without a size
     bool shown = true; // In the 3D view. Drawings show them anyway
     std::vector<Annotation> items;
 
@@ -108,6 +110,8 @@ void Place(Annotation& annotation, const PartFeatures& part, const Sight& sight,
 /// What to draw. A size that is lost becomes a note with a question mark. Leaves out hidden ones
 /// unless `withHidden`, but a hidden weld stays as one that is only listed.
 [[nodiscard]] std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const PartFeatures& part, bool withHidden = false);
+/// Such as "4X " for a size of four holes. Empty for one alone, and when the text before the size has a number already.
+[[nodiscard]] std::string CountText(const Annotation& annotation);
 /// What an annotation says, on one line for a list.
 [[nodiscard]] std::string Describe(const Annotation& annotation, const PartFeatures& part,
                                    drawing::DimensionStandard standard = drawing::DimensionStandard::Asme);

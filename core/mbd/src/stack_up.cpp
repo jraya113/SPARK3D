@@ -204,17 +204,18 @@ AnnotationSet StackModel::Impl::InAssembly(AnnotationSet set, const document::Co
     };
     const auto faces = match(file.faceIds, session.ListFaces(body));
     const auto edges = match(file.edgeIds, session.ListEdges(body));
-    std::erase_if(set.items, [&](Annotation& item) {
-        for (auto& on : item.on) {
-            const auto& ids = on.edge ? edges : faces;
-            const auto found = ids.find(on.item);
-            if (found == ids.end()) {
-                return true;
-            }
-            on.item = found->second;
-            on.body = body;
+    const auto isLost = [&](Reference& on) {
+        const auto& ids = on.edge ? edges : faces;
+        const auto found = ids.find(on.item);
+        if (found == ids.end()) {
+            return true;
         }
-        return item.on.empty();
+        on = {body, found->second, on.edge};
+        return false;
+    };
+    std::erase_if(set.items, [&](Annotation& item) {
+        std::erase_if(item.also, isLost);
+        return item.on.empty() || std::any_of(item.on.begin(), item.on.end(), isLost);
     });
     return set;
 }

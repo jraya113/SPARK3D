@@ -4,6 +4,7 @@
 #include "spark3d/mbd/annotations.hpp"
 
 #include <functional>
+#include <map>
 #include <vector>
 
 namespace spark3d::mbd {
@@ -13,11 +14,13 @@ using TextLines = std::function<std::vector<std::vector<Vec2>>(const std::string
 
 /// Puts the annotations into a file. The parts of `file` must be the bodies of the session of `part`.
 /// Without `textLines` other programs see the frames and arrows, but not the texts.
-void AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLines& textLines, io::AssemblyDocument& file);
+/// Returns the places of the annotations in the file, by their IDs.
+std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLines& textLines, io::AssemblyDocument& file);
 
 struct FromFile {
     AnnotationSet set;
     int added = 0;
+    std::vector<int> ids; // Of each annotation of the file, or 0
     int leftOut = 0; // On faces that are gone, or of a kind that SPARK3D does not have
 };
 /// Adds the annotations of a file to `set`. `bodies` are those that the parts of the file have become,

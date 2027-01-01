@@ -107,7 +107,7 @@ drawing::ModelAnnotation SizeToDraw(const Annotation& annotation, const Size& si
     drawing::ModelSize shown;
     shown.places = PlacesOf(annotation, size.kind, part);
     auto& text = shown.text;
-    text.prefix = size.prefix;
+    text.prefix = CountText(annotation) + size.prefix;
     text.suffix = size.suffix;
     text.decimals = size.decimals;
     text.unit = part.Unit();
@@ -613,6 +613,13 @@ std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const Part
     return out;
 }
 
+std::string CountText(const Annotation& annotation) {
+    const auto* size = std::get_if<Size>(&annotation.content);
+    const auto digits = size ? size->prefix.find_first_not_of("0123456789") : 0;
+    const bool isCounted = size && digits != 0 && digits != std::string::npos && (size->prefix[digits] == 'x' || size->prefix[digits] == 'X');
+    return annotation.also.empty() || isCounted ? std::string() : std::to_string(annotation.also.size() + 1) + "X ";
+}
+
 std::string Describe(const Annotation& annotation, const PartFeatures& part, drawing::DimensionStandard standard) {
     if (const auto* note = std::get_if<Note>(&annotation.content)) {
         return note->text.substr(0, note->text.find('\n'));
@@ -644,7 +651,7 @@ std::string Describe(const Annotation& annotation, const PartFeatures& part, dra
             }
             return text;
         };
-        std::string text = rowText(*tolerance);
+        std::string text = CountText(annotation) + rowText(*tolerance);
         for (const auto& row : tolerance->more) {
             text += " / " + rowText(row);
         }

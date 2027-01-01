@@ -381,33 +381,28 @@ TEST_F(StepAnnotations, UnreadTolerancesAreCounted) {
     const auto read = ReadExactFile(file);
     ASSERT_TRUE(read) << read.error;
     ASSERT_EQ(read.value.annotations.size(), 4u);
-    for (const std::size_t i : {2u, 3u}) {
-        EXPECT_EQ(read.value.annotations[i].kind, StepAnnotation::Kind::Text);
-        EXPECT_TRUE(read.value.annotations[i].text.empty());
-    }
+    const auto& flat = read.value.annotations[2];
+    EXPECT_EQ(flat.kind, StepAnnotation::Kind::Tolerance);
+    EXPECT_EQ(flat.tolerance.kind, ToleranceKind::Flatness);
+    ASSERT_TRUE(flat.tolerance.each);
+    EXPECT_NEAR(flat.tolerance.each->length, 0.05, 1.0e-9);
+    EXPECT_EQ(read.value.annotations[3].kind, StepAnnotation::Kind::Text);
+    EXPECT_TRUE(read.value.annotations[3].text.empty());
 }
 
-/// Open CASCADE cannot write such a zone, but other programs do.
+/// Open CASCADE cannot write such a zone.
 TEST_F(StepAnnotations, ProjectedZonesAreRead) {
     const mbd::PartFeatures part(session);
     auto position = Start(StepAnnotation::Kind::Tolerance, "position", {part.ShapeOf(HoleFace())});
     position.tolerance = {ToleranceKind::Position, true, 0.2, MaterialCondition::Maximum, {}};
-    static_cast<void>(There({position}));
-    std::string text = FileText();
-    std::smatch length;
-    ASSERT_TRUE(std::regex_search(text, length, std::regex("GEOMETRIC_TOLERANCE\\(\\s*'[^']*',\\s*'[^']*',\\s*(#\\d+),\\s*(#\\d+)\\)")));
-    const std::string projected = "PROJECTED_ZONE_DEFINITION($1,()," + length[2].str() + "," + length[1].str() + ")";
-    text = std::regex_replace(text, std::regex("RUNOUT_ZONE_DEFINITION\\(\\s*(#\\d+)[^;]*\\)"), projected);
-    std::ofstream(file, std::ios::binary) << text;
-
-    const auto read = ReadExactFile(file);
-    ASSERT_TRUE(read) << read.error;
-    ASSERT_EQ(read.value.annotations.size(), 1u);
-    EXPECT_NEAR(read.value.annotations[0].tolerance.projected.value_or(0.0), 0.2, 1.0e-9) << text;
+    position.tolerance.projected = 20.0;
+    const auto read = There({position});
+    ASSERT_EQ(read.annotations.size(), 1u);
+    EXPECT_NEAR(read.annotations[0].tolerance.projected.value_or(0.0), 20.0, 1.0e-9) << FileText();
+    EXPECT_EQ(FileText().find("RUNOUT_ZONE"), std::string::npos); // Open CASCADE writes one for every round zone.
 
     AssemblyDocument out;
     out.roots.push_back({body, session.GetBodyShape(body).value, {}, false, {}, {}});
-    position.tolerance.projected = 20.0;
     position.tolerance.largest = 0.5;
     position.tolerance.signs = {"(F)", "CZ"};
     position.tolerance.datums = {{{"A", MaterialCondition::Least, {"[z]"}, StepSignValue{"(P)", 15.0}}, {"B", {}}}};
@@ -546,11 +541,7 @@ TEST_F(StepAnnotations, ADocumentReadsItsOwnFile) {
     const mbd::PartFeatures after(other);
     std::vector<std::string> wanted;
     for (const auto& item : set.items) {
-        const auto* note = std::get_if<mbd::Note>(&item.content);
-        const auto* sign = std::get_if<Sign>(&item.content);
-        wanted.push_back(note                                                              ? "Break all edges / 0.5 mm"
-                         : sign && std::holds_alternative<drawing::SurfaceTexture>(*sign) ? "Surface texture: Ra 1.6"
-                                                                                          : mbd::Describe(item, before));
+        wanted.push_back(mbd::Describe(item, before));
     }
     std::vector<std::string> got;
     for (const auto& item : taken.set.items) {

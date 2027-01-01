@@ -1,6 +1,7 @@
 #pragma once
 
 #include "annotation_commands.hpp"
+#include "annotation_view_commands.hpp"
 #include "drawing_item_commands.hpp"
 #include "drawing_sheet_commands.hpp"
 #include "drawing_style_commands.hpp"
@@ -29,6 +30,7 @@ private:
 
 public:
     AnnotationCommands annotations{workspace_};
+    AnnotationViewCommands annotationViews{workspace_};
     PointCloudCommands clouds{workspace_};
     DrawingViewCommands views{workspace_};
     DrawingItemCommands items{workspace_};

@@ -19,6 +19,7 @@ void ReadSigns(const XCAFDimTolObjects_GeomToleranceObject& from, StepTolerance&
 void ReadSigns(const XCAFDimTolObjects_DatumObject& from, StepDatum& to);
 /// Its middle is in the coordinates of the part.
 [[nodiscard]] StepTarget ReadTarget(XCAFDimTolObjects_DatumObject& from);
+void WriteTarget(const StepTarget& from, XCAFDimTolObjects_DatumObject& to);
 /// Such as "MAX". They become notes of the size.
 [[nodiscard]] std::vector<std::string> SizeSigns(const XCAFDimTolObjects_DimensionObject& from);
 

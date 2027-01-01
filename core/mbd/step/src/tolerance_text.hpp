@@ -18,8 +18,10 @@ using LengthText = std::function<std::string(double)>;
 [[nodiscard]] std::string DatumText(const io::StepDatum& datum, const std::string& letter, const LengthText& length);
 /// Such as "DATUM TARGET A1, \u00d810".
 [[nodiscard]] std::string TargetText(const io::StepTarget& target, const std::string& letter, const LengthText& length);
+/// Reads such a text again, without the place. Nothing for any other text, and for an area.
+[[nodiscard]] std::optional<io::StepTarget> TargetFromText(const std::string& text, double unit);
 
-/// Nothing when the texts say something that a STEP file has no word for, such as "0.1/100". `unit` is the
+/// Nothing when the texts say something that a STEP file has no word for, such as "0.1 FROM A TO B". `unit` is the
 /// length of the part's unit in mm.
 [[nodiscard]] std::optional<io::StepTolerance> ToFile(const drawing::GeometricTolerance& from, double unit);
 
