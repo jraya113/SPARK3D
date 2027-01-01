@@ -217,7 +217,7 @@ private:
     bool isDescending_ = false;
     std::optional<Recovery> recovery_;
     kernel::Result<flight::Flight> flown_;
-    FlightRecord* record_ = nullptr;
+    flight::FlightRecord* record_ = nullptr;
     FlightSample first_;
 };
 

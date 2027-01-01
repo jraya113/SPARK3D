@@ -48,7 +48,7 @@ private:
     void CutBodies(bool unfolds, std::vector<TopoDS_Shape>& left, const std::vector<FlatStretch>& flat, std::vector<Body>& turned,
                    std::map<std::string, const FlatStretch*>& homes, std::vector<Seam>& seams, StretchOutlines& stretches);
     void DrawBodies(std::vector<TopoDS_Shape>& left, std::vector<std::optional<double>>& levels, const BRep_Builder& builder,
-                    const TopoDS_Compound& all, bool unfolds, std::vector<Body>& turned, std::vector<TopoDS_Shape>& shown,
+                    TopoDS_Compound& all, bool unfolds, std::vector<Body>& turned, std::vector<TopoDS_Shape>& shown,
                     std::vector<const Body*>& owners);
     void AddDetails(bool unfolds, std::map<std::string, const FlatStretch*>& homes, const DrawnLines& drawn,
                     const std::vector<FlatStretch>& flat, const std::vector<TopoDS_Shape>& shown,
@@ -183,7 +183,7 @@ void ViewMaking::CutBodies(bool unfolds, std::vector<TopoDS_Shape>& left, const 
 }
 
 void ViewMaking::DrawBodies(std::vector<TopoDS_Shape>& left, std::vector<std::optional<double>>& levels,
-                            const BRep_Builder& builder, const TopoDS_Compound& all, bool unfolds, std::vector<Body>& turned,
+                            const BRep_Builder& builder, TopoDS_Compound& all, bool unfolds, std::vector<Body>& turned,
                             std::vector<TopoDS_Shape>& shown, std::vector<const Body*>& owners) {
     if (!cuts_.breakOuts.empty()) {
         const auto uncut = left;

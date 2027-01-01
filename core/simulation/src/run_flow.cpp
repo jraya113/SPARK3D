@@ -187,7 +187,7 @@ private:
 
     void Stage(RunStage s);
     bool Cancelled();
-    std::string ReadFlow();
+    std::string ReadDirection();
     void DescribeFlow();
     std::string RunSolver();
     kernel::Result<StudyResult> ReadResults();
@@ -223,7 +223,7 @@ kernel::Result<StudyResult> FlowRun::Run() {
     Stage(RunStage::Meshing);
     wind_ = WindOf((*study_));
     windSpeed_ = wind_ ? Times(Unit(wind_->direction), wind_->magnitude) : Vec3{};
-    if (const std::string problem = ReadFlow(); !problem.empty()) {
+    if (const std::string problem = ReadDirection(); !problem.empty()) {
         return Out::Failure(problem);
     }
     const auto space = wind_ ? SpaceAround(request_.shape, windSpeed_) : SpaceInside(request_.shape, openings_);
@@ -290,7 +290,7 @@ bool FlowRun::Cancelled() {
     return request_.cancel && request_.cancel->load();
 }
 
-std::string FlowRun::ReadFlow() {
+std::string FlowRun::ReadDirection() {
     for (const auto& load : study_->loads) {
         if (!IsOpening(load.kind)) {
             continue;
