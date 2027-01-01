@@ -1,5 +1,7 @@
 #include "air_solver.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include "air_system.hpp"
 #include "in_parallel.hpp"
 #include "vec.hpp"
@@ -21,8 +23,7 @@ namespace {
 
 using Place = std::array<std::size_t, 3>;
 
-constexpr double kZero = 273.15;
-constexpr double kStefanBoltzmann = 5.670374e-8; // W/(m2 K4)
+constexpr double kZero = constants::kZeroCelsius;
 constexpr double kTurbulentPrandtl = 0.9;
 constexpr double kSpeedRelaxation = 0.7;
 constexpr double kTemperatureRelaxation = 0.9;
@@ -649,7 +650,7 @@ void Solver::SolveTemperature(double relaxation, double reduction, int most) {
     for (auto& f : facing_) {
         const double own = f.surface + kZero;
         const double other = f.otherSurface + kZero;
-        const double c = f.area * f.emissivity * kStefanBoltzmann * (own * own + other * other) * (own + other);
+        const double c = f.area * f.emissivity * constants::kStefanBoltzmann * (own * own + other * other) * (own + other);
         const double whole = 1.0 / (1.0 / f.half + 1.0 / c + (f.other == kNone ? 0.0 : 1.0 / f.otherHalf));
         const double farMiddle = f.other == kNone ? problem_.ambient : temperature_[f.other];
         const std::size_t at = cells_.Place(f.cell);
@@ -660,7 +661,7 @@ void Solver::SolveTemperature(double relaxation, double reduction, int most) {
     for (auto& f : facing_) {
         const double own = f.surface + kZero;
         const double other = f.otherSurface + kZero;
-        const double c = f.area * f.emissivity * kStefanBoltzmann * (own * own + other * other) * (own + other);
+        const double c = f.area * f.emissivity * constants::kStefanBoltzmann * (own * own + other * other) * (own + other);
         const double farMiddle = f.other == kNone ? problem_.ambient : temperature_[f.other];
         const double flow = (temperature_[f.cell] - farMiddle) / (1.0 / f.half + 1.0 / c + (f.other == kNone ? 0.0 : 1.0 / f.otherHalf));
         f.surface = temperature_[f.cell] - flow / f.half;

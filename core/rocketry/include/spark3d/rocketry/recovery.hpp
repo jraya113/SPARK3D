@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include <string>
 
 namespace spark3d::rocketry {
@@ -23,6 +25,6 @@ struct Parachute {
 /// How fast a weight sinks under an open parachute, in meters per second near sea level.
 /// `dragCoefficient` counts for the flat diameter of the canopy. Most round ones have 0.75 to 0.8.
 [[nodiscard]] double DescentSpeed(double mass, double canopyDiameter, double dragCoefficient,
-                                  double airDensity = 1.225);
+                                  double airDensity = constants::kSeaLevelAirDensity);
 
 } // namespace spark3d::rocketry

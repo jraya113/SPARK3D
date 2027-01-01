@@ -994,4 +994,5 @@ if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
         PATTERN ".gitattributes" EXCLUDE)
 endif()
 
+target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::constants)
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

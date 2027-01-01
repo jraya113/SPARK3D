@@ -36,6 +36,7 @@ target_link_libraries(spark3d_motion
         spark3d::assembly
         spark3d::document
     PRIVATE
+        spark3d::constants
         ${_chrono_engine}
         nlohmann_json::nlohmann_json
         Threads::Threads

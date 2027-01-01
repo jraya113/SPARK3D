@@ -24,6 +24,7 @@ target_link_libraries(spark3d_simulation
         spark3d::kernel
         spark3d::materials
     PRIVATE
+        spark3d::constants
         spark3d::package
         nlohmann_json::nlohmann_json
 )
@@ -104,6 +105,7 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
             spark3d::simulation
             spark3d::meshing
         PRIVATE
+            spark3d::constants
             spark3d::solvers
             TKernel
             TKMath

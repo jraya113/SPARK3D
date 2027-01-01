@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/rocketry/rocket_design.hpp"
 #include "spark3d/rocketry/staging.hpp"
@@ -11,8 +12,8 @@ namespace spark3d::rocketry {
 struct LaunchConditions {
     double railLength = 1.0;
     double siteHeight = 0.0; ///< Above sea level.
-    double temperature = 288.15; ///< At sea level, in kelvin.
-    double pressure = 101325.0;  ///< At sea level, in pascal.
+    double temperature = constants::kSeaLevelTemperature; ///< At sea level, in kelvin.
+    double pressure = constants::kSeaLevelPressure;  ///< At sea level, in pascal.
 };
 
 /// A straight flight up to the highest point.

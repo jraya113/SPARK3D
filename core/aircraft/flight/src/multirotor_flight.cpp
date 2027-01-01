@@ -1,5 +1,7 @@
 #include "spark3d/aircraft/multirotor_flight.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -17,7 +19,7 @@ using kernel::Vec3;
 
 constexpr double kPi = std::numbers::pi;
 constexpr double kRadians = kPi / 180.0;
-constexpr double kGravity = 9.80665;
+constexpr double kGravity = constants::kStandardGravity;
 constexpr double kSampleSeconds = 0.02;
 
 Vec3 Plus(const Vec3& a, const Vec3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }

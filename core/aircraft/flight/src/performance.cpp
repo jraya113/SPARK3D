@@ -1,5 +1,7 @@
 #include "spark3d/aircraft/performance.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include "aero_table.hpp"
 
 #include <string>
@@ -9,7 +11,7 @@ namespace spark3d::aircraft {
 
 namespace {
 
-constexpr double kGravity = 9.80665;
+constexpr double kGravity = constants::kStandardGravity;
 constexpr double kStepMs = 0.5;
 constexpr double kFastestMs = 80.0;
 

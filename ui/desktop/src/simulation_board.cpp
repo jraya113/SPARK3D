@@ -3,6 +3,7 @@
 
 #include "parameter_dialog.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/document/document_session.hpp"
 
 #include <QComboBox>
@@ -149,7 +150,7 @@ void Simulation::AddBoardHeat(const electronics::Device& device, const electroni
     }
 
     ParameterDialog panel(tr("Board Heat"), &workspace_);
-    auto* air = panel.AddNumber(QStringLiteral("airTemperature"), tr("Air at:"), tr(" °C"), 25.0, -273.15, 1000.0, 1);
+    auto* air = panel.AddNumber(QStringLiteral("airTemperature"), tr("Air at:"), tr(" °C"), 25.0, -constants::kZeroCelsius, 1000.0, 1);
     auto* how = panel.AddChoice(QStringLiteral("cooledBy"), tr("Cooled by:"), {tr("Still air"), tr("Wind"), tr("A fixed number")});
     auto* wind = panel.AddNumber(QStringLiteral("windSpeed"), tr("Wind:"), tr(" m/s"), 2.0, 0.01, 1000.0, 2);
     auto* direction = panel.AddChoice(QStringLiteral("windDirection"), tr("It blows to:"), {tr("X"), tr("-X"), tr("Y"), tr("-Y"), tr("Z"), tr("-Z")});

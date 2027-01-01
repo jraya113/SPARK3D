@@ -5,6 +5,7 @@
 #include "picked_file.hpp"
 #include "spark3d/aircraft/performance.hpp"
 #include "spark3d/aircraft/stall.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 #include "tree_csv.hpp"
 
 #include <QComboBox>
@@ -28,7 +29,7 @@ using namespace aircraft_texts;
 
 namespace {
 
-constexpr double kGravity = 9.80665;
+constexpr double kGravity = spark3d::constants::kStandardGravity;
 
 /// What a flight takes from the battery besides the motors, and how much of it may be used.
 void AddBattery(AircraftReport& out, const aircraft::Battery& battery, double otherPowerW) {

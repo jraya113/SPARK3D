@@ -1,5 +1,7 @@
 #include "spark3d/aircraft/electric_drive.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -9,7 +11,7 @@ namespace spark3d::aircraft {
 
 namespace {
 
-constexpr double kGravity = 9.80665;
+constexpr double kGravity = constants::kStandardGravity;
 
 std::string Problem(const ElectricDrive& d, double airDensity) {
     if (d.motorCount < 1) {

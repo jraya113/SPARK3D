@@ -226,6 +226,7 @@ target_link_libraries(spark3d_bim
     PUBLIC
         spark3d_compile_options
     PRIVATE
+        spark3d::constants
         nlohmann_json::nlohmann_json
         spark3d::materials
 )

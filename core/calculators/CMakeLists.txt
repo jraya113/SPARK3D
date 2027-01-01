@@ -18,6 +18,7 @@ target_link_libraries(spark3d_calculators
         spark3d_compile_options
         spark3d::kernel
     PRIVATE
+        spark3d::constants
         spark3d::generators
         spark3d::mbd
 )

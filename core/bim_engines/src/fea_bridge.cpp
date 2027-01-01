@@ -1,5 +1,6 @@
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim_engines/bim_engines.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/simulation/run_study.hpp"
 
@@ -123,7 +124,7 @@ private:
         weight.id = 2;
         weight.name = "Own weight";
         weight.kind = simulation::LoadKind::Gravity;
-        weight.magnitude = 9.81;
+        weight.magnitude = constants::kRoundedGravity;
         weight.along = simulation::LoadDirection::Vector;
         study.loads.push_back(weight);
         if (gravityKpa > 0.0) {
