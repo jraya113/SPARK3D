@@ -72,6 +72,7 @@ add_library(spark3d_kernel STATIC
     src/body_joint.cpp
     src/print_parts.cpp
     src/bed_split.cpp
+    src/body_cut.cpp
     src/molded_part.cpp
     src/bonded_area.cpp
     src/ply.cpp

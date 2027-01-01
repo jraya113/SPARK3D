@@ -165,7 +165,6 @@ bool NeedsSketch(FeatureType type) {
     case FeatureType::EdgeJoint:
     case FeatureType::BendPart:
     case FeatureType::Mark:
-    case FeatureType::CutParts:
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:
@@ -203,6 +202,7 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::Weld:
     case FeatureType::CompositeLayup:
     case FeatureType::ConnectFaces:
+    case FeatureType::CutParts:
     case FeatureType::Finish:
     case FeatureType::Decal: return true;
     default: return document::BodyEffectOf(type) == document::BodyEffect::Changes;

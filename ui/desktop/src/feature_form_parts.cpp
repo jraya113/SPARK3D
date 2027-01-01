@@ -644,29 +644,61 @@ void FeatureForm::Mark() {
 }
 
 void FeatureForm::CutParts() {
+    const auto cutting = static_cast<std::size_t>(std::max(0, Whole(param::kCuttingParts, 0)));
+    auto* tool = panel_.AddChoice(QStringLiteral("cutWith"), Tr("Cut with:"), {Tr("A sketch"), Tr("Parts that pass through")});
+    tool->setCurrentIndex(IsNew() ? (workspace_.HasSketch() ? 0 : 1) : (start_.referenceFeatureId.empty() ? 1 : 0));
     auto* sketch = Profile();
-    Areas(sketch);
-    auto* parts = panel_.AddPickField(QStringLiteral("parts"), Tr("Parts:"),
-                                      {nullptr, Tr("Select the parts to cut"), {Kind::Body}, true, true, false, true, {}});
+    auto* areas = Areas(sketch);
+    const auto pick = [this](const char* name, const QString& label, const QString& request) {
+        return panel_.AddPickField(QLatin1String(name), label, {nullptr, request, {Kind::Body}, true, true, false, true, {}});
+    };
+    auto* parts = pick("parts", Tr("Parts:"), Tr("Select the parts to cut"));
+    auto* cutters = pick("cuttingParts", Tr("Cutting parts:"), Tr("Select the rods, tubes or other parts that pass through"));
     auto ids = start_.toolBodyIds;
     if (IsNew()) {
         ids = workspace_.SelectedBodies();
     } else {
         ids.insert(ids.begin(), start_.targetBodyId);
+        const auto first = ids.end() - static_cast<std::ptrdiff_t>(std::min(cutting, ids.size()));
+        Fill(cutters, Kind::Body, {}, {first, ids.end()});
+        ids.erase(first, ids.end());
     }
     Fill(parts, Kind::Body, {}, ids);
+    auto* clearance = Length(param::kClearance, "clearance", Tr("Clearance:"), 0.0, 0.0);
+    clearance->setToolTip(Tr("The space between a cutting part and its hole, on every side"));
     auto* side = Choice(param::kSide, "side", Tr("Direction:"),
                         {Tr("Default: out of the sketch plane"), Tr("Flipped: into the sketch plane"), Tr("Symmetric: half of the distance each way")}, 1);
     AsIcons(side, {"direction-default", "direction-flipped", "direction-symmetric"});
     auto* through = panel_.AddCheck(QStringLiteral("throughAll"), Tr("Through all of these parts"), Value(param::kDistance, 0.0) == 0.0);
     const double depth = Value(param::kDistance, 0.0);
     auto* distance = panel_.AddLength(QStringLiteral("distance"), Tr("Depth:"), depth > 0.0 ? depth : 10.0, 0.001, kReach);
-    OnChange([=, this]() { panel_.SetShown(distance, !through->isChecked()); });
+    OnChange([=, this]() {
+        const bool isSketch = tool->currentIndex() == 0;
+        panel_.SetShown(sketch, isSketch);
+        if (areas) {
+            panel_.SetShown(areas->button, isSketch);
+        }
+        panel_.SetShown(side, isSketch);
+        panel_.SetShown(through, isSketch);
+        panel_.SetShown(distance, isSketch && !through->isChecked());
+        panel_.SetShown(cutters->button, !isSketch);
+        panel_.SetShown(clearance, !isSketch);
+    });
     OnRead([=](FeatureNode& f) {
         auto bodies = parts->Ids(Kind::Body);
+        if (tool->currentIndex() == 0) {
+            Without(f, {param::kCuttingParts, param::kClearance});
+            f.parameters[param::kDistance] = through->isChecked() ? 0.0 : distance->value();
+        } else {
+            const auto tools = cutters->Ids(Kind::Body);
+            bodies.insert(bodies.end(), tools.begin(), tools.end());
+            Without(f, {param::kSide, param::kDistance});
+            f.parameters[param::kCuttingParts] = static_cast<double>(tools.size());
+            f.referenceFeatureId.clear();
+            f.areas.clear();
+        }
         f.targetBodyId = bodies.empty() ? std::string() : bodies.front();
         f.toolBodyIds = bodies.empty() ? bodies : std::vector<std::string>(bodies.begin() + 1, bodies.end());
-        f.parameters[param::kDistance] = through->isChecked() ? 0.0 : distance->value();
     });
 }
 

@@ -61,7 +61,7 @@ bool IsChoice(const std::string& parameter) {
                              param::kCornerRelief, param::kHeightFrom, param::kHeightExtent, param::kCorner,
                              param::kEnds, param::kEnd, param::kGrade, param::kMaterial, param::kMake,
                              param::kAlignU, param::kAlignV, param::kMiddleFaces,
-                             param::kSideFaces, param::kCopyNumber, param::kGrowth, param::kMakes}) {
+                             param::kSideFaces, param::kCopyNumber, param::kGrowth, param::kMakes, param::kCuttingParts}) {
         if (parameter == name) {
             return true;
         }

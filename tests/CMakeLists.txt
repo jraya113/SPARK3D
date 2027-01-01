@@ -10,6 +10,7 @@ add_executable(spark3d_core_tests
     linked_copies_tests.cpp
     linked_parts_tests.cpp
     assembly_reuse_tests.cpp
+    body_cut_tests.cpp
     part_parameters_tests.cpp
     document_changes_tests.cpp
     saved_feature_tests.cpp

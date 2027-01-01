@@ -317,6 +317,9 @@ inline constexpr char kFitting[] = "fitting"; // A CoolingFitting
 inline constexpr char kBehind[] = "behind"; // How far they stand out behind the core
 inline constexpr char kGuide[] = "guide";   // Length of the close fit
 inline constexpr char kClearance[] = "clearance";
+/// Of CutParts without a sketch: how many of `toolBodyIds`, the last ones, do the cutting and stay as they are.
+/// `kClearance` is the space around them.
+inline constexpr char kCuttingParts[] = "cuttingParts";
 inline constexpr char kAsBuilt[] = "asBuilt";   // 1 joins the parts where they are. Only toolBody has a face
 inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
 inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax

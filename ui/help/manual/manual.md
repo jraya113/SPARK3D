@@ -4001,11 +4001,19 @@ Use it for parts that were placed before they had iMates. An iMate that already 
 
 #### Cut Parts {#cutPartsButton asm.cut_parts icon=cut-parts}
 
-Drills or mills through several parts at once, such as a hole through a frame after welding.
+Drills or mills through several parts at once, such as a hole through a frame after welding or for a rod that passes through.
 
 1. Draw a sketch in the assembly, on a face of one of the parts, and click **Cut Parts**.
 2. Click the parts to cut. Others stay whole, even when they are in the way.
 3. Choose the direction and the depth, then **OK**.
+
+Without a sketch, parts can cut their own shape, such as rods, tubes and wires that pass through a frame:
+
+1. Click **Cut Parts** and set **Cut with** to **Parts that pass through**.
+2. Click the parts to cut. Then click **Cutting parts** and the rods or tubes.
+3. Enter a **Clearance** if they need play. It is the space on every side, so 0.1 mm makes a hole 0.2 mm wider. Then click **OK**.
+
+The cutting parts stay as they are. A tube leaves an open hole, without a plug inside it. When you move or change a cutting part, its hole follows.
 
 The cut belongs to the assembly. The files of the parts and other places where they are used do not change.
 
