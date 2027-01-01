@@ -26,7 +26,7 @@ namespace {
 
 constexpr const char* kVersion = "10.0"; // KiCad's folder for settings is named after it.
 constexpr std::string_view kOwnLine = "Spark Designer";
-constexpr std::string_view kEarlierLine = "Spark Designer"; // Its name before, which a new line replaces
+constexpr std::string_view kEarlierLine = "SPARK3D"; // Its name before, which a new line replaces
 constexpr std::string_view kTable = "Table";
 constexpr int kDeepest = 8;
 constexpr int kMostEntries = 100000; // Somebody can choose a whole disk.

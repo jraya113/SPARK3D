@@ -39,6 +39,7 @@ KEPT = re.compile(
     r"|SPARK3D-print-"             # Folders for a moment
     r"|SPARK3D-\*"                 # Downloads of older versions, which are still found
     r"|SPARK3D-BIM"                # The add-on that the Building tab came from
+    r"|\(name \\\"SPARK3D\\\""     # The line in KiCad's lists that the new one replaces, in a test
     r"|Hello SPARK3D"              # What a program in the tests writes on its display
     r"|\"SPARK3D (?:document|presentation|drawing)\""  # The format of a file, in JSON
     r"|SPARK3D\.(?:Document|Assembly|Drawing|Presentation)\b"  # File types in the registry of Windows
@@ -57,6 +58,7 @@ KEPT_TEXTS = {
 KEPT_IN = {
     "core/bim/src/ifc_file.hpp": "marks sizes in IFC files",
     "core/bim/src/ifc_reader.cpp": "the program that wrote an IFC file",
+    "core/electronics/src/kicad_libraries.cpp": "the line in KiCad's lists that the new one replaces",
     "core/package/src/manifest.cpp": "the program that wrote a file, which FILE_FORMAT.md names",
     "services/mcp/src/bridge.cpp": "the folder with the address for AI programs",
     "services/pdm/src/google_account.cpp": "settings",

@@ -201,13 +201,13 @@ TEST_F(UpdaterTest, DamagedSignaturesDontCrash) {
 
 /// Made by scripts/sign_release.py with a key that was thrown away, so that the two stay together.
 TEST(SignatureTest, TheScriptWritesWhatTheProgramReads) {
-    const std::string key = "RWRKcWzCWCycQ63PAnn4v+8LdJba5s+fxxuil+eWWD8uErP9FL/nSvqX";
+    const std::string key = "RWQ/q1r745007JaX1EFPxC+s2rA1ABB8YjCZA52g4E+yRGzrcfUFvHwY";
     const std::string sums = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  Spark-Designer-v0.9.0-linux-x64.deb\n";
     const std::string signature =
         "untrusted comment: signature of a release of Spark Designer\n"
-        "RURKcWzCWCycQ5z1Av9i/nwMwULnsTumLZCNW1GomdpdPlgC3jBrBclP5GACwjgrlVwXdsa0MKKfpQHI8lREISo9tg31000VwQY=\n"
+        "RUQ/q1r745007HQPVOCl0HXm6dbNJBhtGDgBPONyoIJddrEwiX83HsgQkq5BMVh7aXfOjfa/3d6XE1S/2DNm1O1mdNRK6WPn6gU=\n"
         "trusted comment: Spark Designer v0.9.0\n"
-        "YmQaa2qISOYfwP7UltE4mPZVo/Mlc2rRv7noHicHF9D41hAbiC5SmJTW3qJ779vclj1O92cuxL0QeN5ypUxsDA==\n";
+        "ACeJOiHUIPsvOwf1AuoMMe7w/RRNzJMXMGftRxgt2X8sasXUmWIBaYQtdCEmt9Vvq2H/Glczc/xX3paN5lsqCA==\n";
     const auto checked = CheckSums(sums, signature, key, "v0.9.0");
     ASSERT_TRUE(checked) << checked.error;
     EXPECT_EQ(checked.value.size(), 1u);
