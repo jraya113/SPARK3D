@@ -106,6 +106,8 @@ add_library(spark3d_document STATIC
     src/form_from_mesh.cpp
     src/frame_features.cpp
     src/generated_features.cpp
+    src/bolted_joints.cpp
+    src/bolted_joints.hpp
     src/track_features.cpp
     src/hole_place.cpp
     src/imported_body.cpp
