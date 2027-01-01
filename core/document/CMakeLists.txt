@@ -106,6 +106,8 @@ add_library(spark3d_document STATIC
     src/form_from_mesh.cpp
     src/frame_features.cpp
     src/generated_features.cpp
+    src/bolted_joints.cpp
+    src/bolted_joints.hpp
     src/track_features.cpp
     src/hole_place.cpp
     src/imported_body.cpp
@@ -147,6 +149,11 @@ add_library(spark3d_document STATIC
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp
+    src/sheet_metal_edits.cpp
+    src/sheet_metal_flanges.cpp
+    src/sheet_metal_forming.cpp
+    src/sheet_metal_support.cpp
+    src/sheet_metal_support.hpp
     src/shown_bodies.cpp
     src/stored_bodies.cpp
     src/thread_holes.cpp
