@@ -435,7 +435,7 @@ std::optional<VoiceControl::Answer> FeatureByVoice::FillChange() {
     fields_["body"] = body;
     if (type_ == "Fillet" || type_ == "Chamfer") {
         if (auto early = ChooseEdges(body)) {
-            return std::move(*early);
+            return early;
         }
     } else if (type_ == "Shell") {
         const auto which = fields_["faces"].get<std::string>();
@@ -453,7 +453,7 @@ std::optional<VoiceControl::Answer> FeatureByVoice::FillChange() {
     }
     if (type_ == "Hole") {
         if (auto early = PlaceHole(body)) {
-            return std::move(*early);
+            return early;
         }
     }
     if (fields_.contains("repeat")) {
