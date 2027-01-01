@@ -1,5 +1,6 @@
 #include "spark3d/motion/study_scene.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/document/constraint_items.hpp"
 #include "spark3d/kernel/body_inertia.hpp"
 #include "spark3d/motion/holds.hpp"
@@ -19,7 +20,7 @@ namespace {
 using assembly::ConstraintKind;
 using kernel::Result;
 
-constexpr double kGravity = 9806.65; // mm/s²
+constexpr double kGravity = 1000.0 * constants::kStandardGravity; // mm/s²
 
 class Builder {
 public:

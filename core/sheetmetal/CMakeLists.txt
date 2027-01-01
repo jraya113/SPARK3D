@@ -27,6 +27,9 @@ add_library(spark3d_sheetmetal STATIC
     src/section_chain.cpp
     src/sheet_check.cpp
     src/sheet_development.cpp
+    src/sheet_developer.hpp
+    src/sheet_developer.cpp
+    src/sheet_outline.cpp
     src/sheet_geometry.cpp
     src/sheet_motion.cpp
     src/sheetmetal_engine.cpp

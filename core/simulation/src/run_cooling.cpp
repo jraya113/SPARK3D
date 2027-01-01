@@ -2,6 +2,7 @@
 
 #include "air_solver.hpp"
 #include "cooling_grid.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "vec.hpp"
 
@@ -19,9 +20,7 @@ namespace spark3d::simulation {
 
 namespace {
 
-constexpr double kZero = 273.15;
-constexpr double kPressure = 101325.0; // Pa
-constexpr double kGas = 287.05;        // J/(kg K), of dry air
+constexpr double kZero = constants::kZeroCelsius;
 constexpr double kPerHour = 1.0 / 3600.0;
 // Above these Reynolds numbers the air has eddies. The parts on a board stir the air earlier than a smooth plate.
 constexpr double kTurbulentWind = 50000.0;
@@ -263,8 +262,8 @@ kernel::Result<StudyResult> RunCooling(const RunRequest& request) {
     options.margin[upAxis] = upward ? std::array{0.35, 0.8} : std::array{0.8, 0.35};
     double fanReynolds = 0.0;
     const double kelvin = study.air.celsius + kZero;
-    const double density = kPressure / (kGas * kelvin);
-    const double viscosity = 1.716e-5 * std::pow(kelvin / 273.15, 1.5) * (273.15 + 110.4) / (kelvin + 110.4); // Sutherland's law
+    const double density = constants::kSeaLevelPressure / (constants::kRoundedDryAirGasConstant * kelvin);
+    const double viscosity = 1.716e-5 * std::pow(kelvin / kZero, 1.5) * (kZero + 110.4) / (kelvin + 110.4); // Sutherland's law
     for (const auto& load : study.loads) {
         if (load.kind == LoadKind::Wind) {
             wind = Times(Unit(load.direction), load.magnitude);
@@ -314,9 +313,9 @@ kernel::Result<StudyResult> RunCooling(const RunRequest& request) {
     problem.ambient = study.air.celsius;
     problem.density = density;
     problem.viscosity = viscosity;
-    problem.conductivity = 0.0241 * std::pow(kelvin / 273.15, 0.81);
+    problem.conductivity = 0.0241 * std::pow(kelvin / kZero, 0.81);
     problem.wind = wind;
-    problem.gravity = Times(Vec3{upAxis == 0 ? 1.0 : 0.0, upAxis == 1 ? 1.0 : 0.0, upAxis == 2 ? 1.0 : 0.0}, upward ? -9.80665 : 9.80665);
+    problem.gravity = Times(Vec3{upAxis == 0 ? 1.0 : 0.0, upAxis == 1 ? 1.0 : 0.0, upAxis == 2 ? 1.0 : 0.0}, upward ? -constants::kStandardGravity : constants::kStandardGravity);
     problem.cancel = request.cancel;
     problem.onIteration = request.onIteration;
     const Boxes boxes(problem.grid);

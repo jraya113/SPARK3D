@@ -7,6 +7,7 @@ if(SPARK3D_MOBILE)
     set(SPARK3D_ENABLE_LOCAL_SOLVERS OFF CACHE BOOL "" FORCE)
 endif()
 
+add_subdirectory(constants)
 add_subdirectory(process)
 add_subdirectory(package)
 add_subdirectory(materials)

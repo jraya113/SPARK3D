@@ -16,6 +16,8 @@ add_library(spark3d_sketch STATIC
     src/sketch_relations.cpp
     src/sketch_relations.hpp
     src/sketch_shapes.cpp
+    src/sketch_slots_polygons.cpp
+    src/sketch_shape_sizes.cpp
     src/sketch_geometry.hpp
     src/sketch_solve.cpp
     src/sketch_first_size.cpp

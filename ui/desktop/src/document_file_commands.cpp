@@ -23,6 +23,7 @@
 #include "rocket_tab.hpp"
 #include "title_label.hpp"
 #include "view_cube_controller.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/imported_body.hpp"
@@ -174,7 +175,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     session_.Reset();
     UseUnitOfNewDocuments();
     SetSheet({});
-    drawing_.Reset(FreshDrawing());
+    drawing_.Reset(commands_->sheets.FreshDrawing());
     drawingStarted_ = false;
     if (drawingCanvas_) {
         drawingCanvas_->FitAll();
@@ -254,7 +255,7 @@ document::DocumentState DesktopWorkspace::WholeState(const QString& file, QStrin
     auto state = session_.ExportState();
     StoreMaterial(state);
     // A document whose drawing was never used stays free of it.
-    if (const auto text = drawing::Serialize(drawing_.Get()); drawingFile_ || text != drawing::Serialize(FreshDrawing())) {
+    if (const auto text = drawing::Serialize(drawing_.Get()); drawingFile_ || text != drawing::Serialize(commands_->sheets.FreshDrawing())) {
         state.properties[kDrawing] = text;
     }
     if (auto studies = SaveSimulation(); !studies.empty()) {
@@ -548,9 +549,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         return it == state.value.properties.end() ? QString() : QString::fromStdString(it->second);
     };
     const QString sheets = property(kDrawing);
-    auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(FreshDrawing())
+    auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(commands_->sheets.FreshDrawing())
                                     : drawing::Parse(sheets.toStdString());
-    drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
+    drawing_.Reset(drawing ? std::move(drawing.value) : commands_->sheets.FreshDrawing());
     drawingStarted_ = !sheets.isEmpty();
     if (drawingCanvas_) {
         drawingCanvas_->FitAll();

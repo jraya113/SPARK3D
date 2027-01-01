@@ -11,7 +11,7 @@
 namespace spark3d::ui::desktop {
 
 /// The annotations of the document as it is now, and what they are about.
-struct DesktopWorkspace::AnnotationModel {
+struct AnnotationModel {
     AnnotationModel(const document::ICommandSession& session)
         : contentId(session.ContentId())
         , part(session) {

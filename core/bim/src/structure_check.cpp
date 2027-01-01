@@ -3,6 +3,7 @@
 #include "structure_model.hpp"
 
 #include "spark3d/bim/part_amounts.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/materials/material_library.hpp"
 
 #include <algorithm>
@@ -16,7 +17,7 @@ namespace spark3d::bim {
 
 namespace {
 
-constexpr double kGravity = 9.81;
+constexpr double kGravity = constants::kRoundedGravity;
 constexpr double kKilo = 1000.0;
 
 /// How much of the weight, the use of the floors and the wind

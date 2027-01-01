@@ -1,16 +1,20 @@
 // Draft and overlay views, automatic center lines, and the menus of the right mouse button on a sheet.
 
+#include "drawing_view_commands.hpp"
+
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "parameter_dialog.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/drawing/arrange.hpp"
 
 #include <QActionGroup>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -35,20 +39,20 @@ using Tool = DrawingCanvas::Tool;
 
 // --- Draft views ---
 
-void DesktopWorkspace::OnDraftView() {
-    GoToSheet();
-    drawingCanvas_->SetTool(Tool::Select);
-    const auto& sheet = drawingCanvas_->CurrentSheet();
-    ParameterDialog panel(tr("Draft View"), this);
+void DrawingViewCommands::OnDraftView() {
+    workspace_.GoToSheet();
+    workspace_.drawingCanvas_->SetTool(Tool::Select);
+    const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
+    ParameterDialog panel(tr("Draft View"), &workspace_);
     auto* scale = AddScale(panel, {});
     scale->setCurrentText(QString::fromStdString(drawing::ScaleText(sheet.views.empty() ? 1.0 : drawing::MainScale(sheet))));
     auto* name = panel.AddText(QStringLiteral("name"), tr("Name of the view:"), {});
     auto* label = panel.AddCheck(QStringLiteral("label"), tr("Name on the sheet"), false);
     panel.AddNote(QStringLiteral("draftHelp"))->setText(tr("What you draw inside its frame belongs to the view, at this scale. Dimensions measure it."));
-    const auto& model = drawingCanvas_->CurrentModel();
+    const auto& model = workspace_.drawingCanvas_->CurrentModel();
     View view;
     view.kind = ViewKind::Draft;
-    const auto place = drawing::FreeCenter(sheet, model, view, drawing::TakenAreas(drawing_.Get(), static_cast<std::size_t>(drawingCanvas_->SheetIndex()), model, DrawingInfo()));
+    const auto place = drawing::FreeCenter(sheet, model, view, drawing::TakenAreas(workspace_.drawing_.Get(), static_cast<std::size_t>(workspace_.drawingCanvas_->SheetIndex()), model, workspace_.DrawingInfo()));
     int added = 0;
     const auto change = [&](Drawing& drawing, Sheet& on) {
         view.scale = ScaleOf(scale).value_or(view.scale);
@@ -57,31 +61,31 @@ void DesktopWorkspace::OnDraftView() {
         added = drawing::PlaceView(drawing, on, model, view, place);
     };
     panel.SetCheck([&]() { return ScaleOf(scale) ? QString() : ScaleHelp(); });
-    if (RunDrawingPanel(panel, tr("Draft View"), change, [&]() { panel.SetMessage(ScaleOf(scale) ? QString() : ScaleHelp()); })) {
-        drawingCanvas_->SelectItem(added);
-        emit StatusMessage(tr("Draw in the frame with Line, Rectangle, Circle or Arc."));
+    if (workspace_.RunDrawingPanel(panel, tr("Draft View"), change, [&]() { panel.SetMessage(ScaleOf(scale) ? QString() : ScaleHelp()); })) {
+        workspace_.drawingCanvas_->SelectItem(added);
+        emit workspace_.StatusMessage(tr("Draw in the frame with Line, Rectangle, Circle or Arc."));
     }
 }
 
 // --- Overlay views ---
 
-std::vector<DesktopWorkspace::OverlayChoice> DesktopWorkspace::OverlayChoices(int source) const {
-    if (drawingFile_) {
-        const auto drawn = drawingFile_->models.find(source);
-        return drawn == drawingFile_->models.end() ? std::vector<OverlayChoice>{} : drawn->second.overlays;
+std::vector<OverlayChoice> DrawingViewCommands::OverlayChoices(int source) const {
+    if (workspace_.drawingFile_) {
+        const auto drawn = workspace_.drawingFile_->models.find(source);
+        return drawn == workspace_.drawingFile_->models.end() ? std::vector<OverlayChoice>{} : drawn->second.overlays;
     }
     std::vector<OverlayChoice> choices;
-    if (session_.ListBodies().size() > 1) {
-        for (const auto& [name, id] : DrawingArrangements()) {
+    if (workspace_.session_.ListBodies().size() > 1) {
+        for (const auto& [name, id] : workspace_.DrawingArrangements()) {
             choices.push_back({name, {Overlay::Kind::Arrangement, id}});
         }
     }
-    if (presentation_) {
+    if (workspace_.presentation_) {
         return choices; // Its model belongs to another file.
     }
 #ifdef SPARK3D_HAS_ASSEMBLY
-    const auto joints = session_.GetAssemblyState().joints;
-    for (const auto& feature : session_.ListFeatures()) {
+    const auto joints = workspace_.session_.GetAssemblyState().joints;
+    for (const auto& feature : workspace_.session_.ListFeatures()) {
         const auto position = joints.find(feature.id);
         const auto kind = feature.parameters.find(document::param::kKind);
         if (position == joints.end() || kind == feature.parameters.end()) {
@@ -97,14 +101,14 @@ std::vector<DesktopWorkspace::OverlayChoice> DesktopWorkspace::OverlayChoices(in
         }
     }
 #endif
-    for (const auto& p : session_.ListGlobalParameters()) {
+    for (const auto& p : workspace_.session_.ListGlobalParameters()) {
         choices.push_back({tr("Parameter %1").arg(QString::fromStdString(p.name)), {Overlay::Kind::Parameter, 0, p.name, p.value}});
     }
     return choices;
 }
 
-void DesktopWorkspace::OnOverlayView(int id) {
-    const auto& sheet = drawingCanvas_->CurrentSheet();
+void DrawingViewCommands::OnOverlayView(int id) {
+    const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
     const auto* chosen = drawing::FindView(sheet, id);
     if (!chosen) {
         return;
@@ -114,10 +118,10 @@ void DesktopWorkspace::OnOverlayView(int id) {
     auto choices = OverlayChoices(drawing::SourceOf(sheet, old));
     std::erase_if(choices, [&](const OverlayChoice& each) { return each.now.kind == Overlay::Kind::Arrangement && each.now.arrangement == arrangement; });
     if (choices.empty()) {
-        Refuse(tr("Nothing in this model can move. An overlay needs an assembly with a joint, an exploded view or a parameter."));
+        workspace_.Refuse(tr("Nothing in this model can move. An overlay needs an assembly with a joint, an exploded view or a parameter."));
         return;
     }
-    ParameterDialog panel(tr("Overlay View"), this);
+    ParameterDialog panel(tr("Overlay View"), &workspace_);
     QStringList names;
     for (const auto& each : choices) {
         names << each.name;
@@ -155,7 +159,7 @@ void DesktopWorkspace::OnOverlayView(int id) {
     const auto problem = [&]() {
         View trial = old;
         trial.overlays = {built()};
-        return QString::fromStdString(drawingCanvas_->CurrentModel().Geometry(drawingCanvas_->CurrentSheet(), trial)->overlayError);
+        return QString::fromStdString(workspace_.drawingCanvas_->CurrentModel().Geometry(workspace_.drawingCanvas_->CurrentSheet(), trial)->overlayError);
     };
     const auto show = [&]() {
         const auto kind = current().now.kind;
@@ -169,26 +173,26 @@ void DesktopWorkspace::OnOverlayView(int id) {
                                                                                                   : value->textFromValue(current().now.value)));
         panel.SetMessage(problem());
     };
-    connect(drawingCanvas_, &DrawingCanvas::ViewFinished, &panel, show);
+    connect(workspace_.drawingCanvas_, &DrawingCanvas::ViewFinished, &panel, show);
     panel.SetCheck(problem);
-    if (RunDrawingPanel(panel, tr("Overlay View"), change, show)) {
-        drawingCanvas_->SelectItem(id);
+    if (workspace_.RunDrawingPanel(panel, tr("Overlay View"), change, show)) {
+        workspace_.drawingCanvas_->SelectItem(id);
     }
 }
 
 // --- Automatic center lines ---
 
-void DesktopWorkspace::OnAutoCenters() {
-    GoToSheet();
-    const auto views = ViewsToChange();
+void DrawingViewCommands::OnAutoCenters() {
+    workspace_.GoToSheet();
+    const auto views = workspace_.ViewsToChange();
     if (views.empty()) {
-        Refuse(tr("Put a straight view on the sheet first."));
+        workspace_.Refuse(tr("Put a straight view on the sheet first."));
         return;
     }
-    const auto& first = *drawing::FindView(drawingCanvas_->CurrentSheet(), views.front());
+    const auto& first = *drawing::FindView(workspace_.drawingCanvas_->CurrentSheet(), views.front());
     const bool isOn = first.centerMarks;
     const auto old = first.centers;
-    ParameterDialog panel(tr("Automatic Center Lines"), this);
+    ParameterDialog panel(tr("Automatic Center Lines"), &workspace_);
     auto* marks = panel.AddCheck(QStringLiteral("marks"), tr("Circles seen from the front"), isOn && old.marks);
     auto* lines = panel.AddCheck(QStringLiteral("lines"), tr("Round faces seen from the side"), isOn && old.lines);
     auto* arcs = panel.AddCheck(QStringLiteral("arcs"), tr("Rounded corners"), isOn && old.arcs);
@@ -208,46 +212,46 @@ void DesktopWorkspace::OnAutoCenters() {
     };
     const auto problem = [&]() { return largest->value() > 0.0 && largest->value() < smallest->value() ? tr("The largest radius is smaller than the smallest one.") : QString(); };
     panel.SetCheck(problem);
-    static_cast<void>(RunDrawingPanel(panel, tr("Automatic Center Lines"), change, [&]() { panel.SetMessage(problem()); }));
+    static_cast<void>(workspace_.RunDrawingPanel(panel, tr("Automatic Center Lines"), change, [&]() { panel.SetMessage(problem()); }));
 }
 
 // --- Menus ---
 
-void DesktopWorkspace::OnFreeView(int id, bool isFree) {
-    drawingCanvas_->Edit(isFree ? tr("Break Alignment") : tr("Restore Alignment"), [&](Drawing& drawing, Sheet& sheet) {
+void DrawingViewCommands::OnFreeView(int id, bool isFree) {
+    workspace_.drawingCanvas_->Edit(isFree ? tr("Break Alignment") : tr("Restore Alignment"), [&](Drawing& drawing, Sheet& sheet) {
         drawing::FindView(sheet, id)->isFree = isFree;
         drawing::UpdateDependents(drawing, sheet);
     });
 }
 
-void DesktopWorkspace::ShowDrawingToolMenu(const QPoint& at) {
+void DrawingViewCommands::ShowDrawingToolMenu(const QPoint& at) {
     QMenu menu;
-    if (drawingCanvas_->CanFinishCuttingLine()) {
-        menu.addAction(tr("Continue"), this, [this]() { drawingCanvas_->FinishCuttingLine(); });
-        menu.addAction(tr("Back"), this, [this]() { drawingCanvas_->Cancel(); });
+    if (workspace_.drawingCanvas_->CanFinishCuttingLine()) {
+        menu.addAction(tr("Continue"), this, [this]() { workspace_.drawingCanvas_->FinishCuttingLine(); });
+        menu.addAction(tr("Back"), this, [this]() { workspace_.drawingCanvas_->Cancel(); });
     } else {
         auto* shapes = new QActionGroup(&menu);
         for (const bool isRectangle : {false, true}) {
-            auto* shape = menu.addAction(isRectangle ? tr("Rectangle") : tr("Circle"), this, [this, isRectangle]() { drawingCanvas_->SetRectangularDetails(isRectangle); });
+            auto* shape = menu.addAction(isRectangle ? tr("Rectangle") : tr("Circle"), this, [this, isRectangle]() { workspace_.drawingCanvas_->SetRectangularDetails(isRectangle); });
             shape->setCheckable(true);
-            shape->setChecked(drawingCanvas_->HasRectangularDetails() == isRectangle);
+            shape->setChecked(workspace_.drawingCanvas_->HasRectangularDetails() == isRectangle);
             shapes->addAction(shape);
         }
     }
     menu.addSeparator();
-    menu.addAction(tr("Cancel"), this, [this]() { drawingCanvas_->SetTool(Tool::Select); });
+    menu.addAction(tr("Cancel"), this, [this]() { workspace_.drawingCanvas_->SetTool(Tool::Select); });
     menu.exec(at);
 }
 
-void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
-    const int id = drawingCanvas_->Selected();
-    const auto& sheet = drawingCanvas_->CurrentSheet();
+void DrawingViewCommands::ShowDrawingMenu(const QPoint& at) {
+    const int id = workspace_.drawingCanvas_->Selected();
+    const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
     QMenu menu;
     const auto tool = [this](QMenu& in, const QString& text, Tool which) {
-        in.addAction(text, this, [this, which]() { drawingCanvas_->SetTool(which); });
+        in.addAction(text, this, [this, which]() { workspace_.drawingCanvas_->SetTool(which); });
     };
     const auto command = [this](QMenu& in, const QString& text, auto run) {
-        return in.addAction(text, this, [this, run]() { ParameterDialog::RunCommand(this, run); });
+        return in.addAction(text, this, [this, run]() { ParameterDialog::RunCommand(&workspace_, run); });
     };
     if (id == 0) {
         command(menu, tr("Base View..."), [this]() { OnBaseView(); });
@@ -259,20 +263,20 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
         }
         tool(menu, tr("Text"), Tool::Text);
         menu.addSeparator();
-        menu.addAction(tr("Fit Sheet"), this, [this]() { drawingCanvas_->FitAll(); });
-        command(menu, tr("New Sheet"), [this]() { OnNewSheet(); });
-        command(menu, tr("Edit Sheet..."), [this]() { OnEditSheet(); });
-        command(menu, tr("Sheet Setup..."), [this]() { OnSheetSetup(); });
-        command(menu, tr("Delete Sheet"), [this]() { OnDeleteSheet(); })->setEnabled(drawing_.Get().sheets.size() > 1);
+        menu.addAction(tr("Fit Sheet"), this, [this]() { workspace_.drawingCanvas_->FitAll(); });
+        command(menu, tr("New Sheet"), [this]() { workspace_.commands_->sheets.OnNewSheet(); });
+        command(menu, tr("Edit Sheet..."), [this]() { workspace_.commands_->sheets.OnEditSheet(); });
+        command(menu, tr("Sheet Setup..."), [this]() { workspace_.commands_->sheets.OnSheetSetup(); });
+        command(menu, tr("Delete Sheet"), [this]() { workspace_.commands_->sheets.OnDeleteSheet(); })->setEnabled(workspace_.drawing_.Get().sheets.size() > 1);
         menu.exec(at);
         return;
     }
-    menu.addAction(tr("Edit..."), this, [this, id]() { OnEditDrawingItem(id); });
-    menu.addAction(tr("Delete"), this, [this]() { drawingCanvas_->DeleteSelected(); });
-    AddLookMenus(menu, id);
+    menu.addAction(tr("Edit..."), this, [this, id]() { workspace_.commands_->items.OnEditDrawingItem(id); });
+    menu.addAction(tr("Delete"), this, [this]() { workspace_.drawingCanvas_->DeleteSelected(); });
+    workspace_.commands_->styles.AddLookMenus(menu, id);
     if (drawing::FindDimension(sheet, id)) {
         menu.addSeparator();
-        command(menu, tr("Arrange Dimensions"), [this]() { OnArrangeDimensions(); });
+        command(menu, tr("Arrange Dimensions"), [this]() { workspace_.commands_->items.OnArrangeDimensions(); });
     }
     const auto* view = drawing::FindView(sheet, id);
     if (view && view->kind == ViewKind::Draft) {
@@ -284,8 +288,8 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
     } else if (view) {
         const bool isFolded = view->flat.empty();
         const bool isWhole = isFolded && view->kind != ViewKind::Detail;
-        if (const auto* source = drawing::FindSource(drawing_.Get(), drawing::SourceOf(sheet, *view)); source && drawingFile_) {
-            command(menu, tr("Open Model"), [this, file = QString::fromStdString(source->file)]() { OpenInTab(file); });
+        if (const auto* source = drawing::FindSource(workspace_.drawing_.Get(), drawing::SourceOf(sheet, *view)); source && workspace_.drawingFile_) {
+            command(menu, tr("Open Model"), [this, file = QString::fromStdString(source->file)]() { workspace_.OpenInTab(file); });
         }
         menu.addSeparator();
         auto* create = menu.addMenu(tr("Create View"));
@@ -312,14 +316,14 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
             }
             auto* annotate = menu.addMenu(tr("Annotate"));
             tool(*annotate, tr("Dimension"), Tool::Dimension);
-            command(*annotate, tr("Automatic Dimensions..."), [this]() { OnAutoDimension(); });
-            command(*annotate, tr("Retrieve Model Dimensions..."), [this]() { OnRetrieveDimensions(); });
+            command(*annotate, tr("Automatic Dimensions..."), [this]() { workspace_.commands_->items.OnAutoDimension(); });
+            command(*annotate, tr("Retrieve Model Dimensions..."), [this]() { workspace_.commands_->items.OnRetrieveDimensions(); });
             command(*annotate, tr("Automatic Center Lines..."), [this]() { OnAutoCenters(); });
         }
         menu.addSeparator();
         const auto toggle = [&](const QString& text, bool View::*what) {
             auto* action = menu.addAction(text, this, [this, id, text, what]() {
-                drawingCanvas_->Edit(text, [&](Drawing&, Sheet& on) {
+                workspace_.drawingCanvas_->Edit(text, [&](Drawing&, Sheet& on) {
                     auto& changed = *drawing::FindView(on, id);
                     changed.*what = !(changed.*what);
                 });
@@ -347,6 +351,93 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
         }
     }
     menu.exec(at);
+}
+
+void DrawingViewCommands::OnFlatView() {
+    if (!workspace_.RequireBodiesToDraw()) {
+        return;
+    }
+    const auto model = workspace_.DrawingModel();
+    std::vector<drawing::FlatSheet> flats; // Of all files that the drawing shows
+    std::vector<int> sources;
+    for (const int id : workspace_.DrawnIds()) {
+        const auto& own = model->Flats(id);
+        flats.insert(flats.end(), own.begin(), own.end());
+        sources.insert(sources.end(), own.size(), id);
+    }
+    if (flats.empty()) {
+        workspace_.Refuse(tr("The model has no sheet metal part that can be unfolded. Make one in the Sheet Metal tab first."));
+        return;
+    }
+    workspace_.GoToSheet();
+    workspace_.drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
+
+    ParameterDialog panel(tr("Flat Pattern"), &workspace_);
+    QStringList names;
+    int current = 0;
+    for (std::size_t i = 0; workspace_.drawingFile_ && i < flats.size(); ++i) {
+        const auto& drawn = workspace_.drawingFile_->models.at(sources[i]);
+        const auto body = std::find_if(drawn.bodies.begin(), drawn.bodies.end(), [&](const auto& each) { return each.id == flats[i].body; });
+        names << QFileInfo(drawn.file).completeBaseName() + QStringLiteral(": ") + body->name;
+    }
+    for (const auto& flat : flats) {
+        for (const auto& body : workspace_.session_.ListBodies()) {
+            if (body.id == flat.body) {
+                current = !workspace_.selectedItems_.empty() && workspace_.selectedItems_.back().bodyId == body.id ? static_cast<int>(names.size()) : current;
+                names << QString::fromStdString(body.name.empty() ? body.id : body.name);
+            }
+        }
+    }
+    auto* part = panel.AddChoice(QStringLiteral("part"), tr("Part:"), names);
+    part->setCurrentIndex(current);
+    panel.SetShown(part, names.size() > 1);
+    auto* scale = AddScale(panel, tr("Automatic"));
+    auto* notes = panel.AddCheck(QStringLiteral("bendNotes"), tr("Angle and radius at each bend"), true);
+    auto* table = panel.AddCheck(QStringLiteral("bendTable"), tr("Bend table"), true);
+    auto* sizes = panel.AddCheck(QStringLiteral("dimensions"), tr("Overall dimensions"), true);
+    int added = 0;
+    const auto index = static_cast<std::size_t>(workspace_.drawingCanvas_->SheetIndex());
+    const auto info = workspace_.DrawingInfo();
+    const auto taken = drawing::TakenAreas(workspace_.drawing_.Get(), index, *model, info);
+    const auto change = [&](Drawing& drawing, Sheet& sheet) {
+        const auto& flat = flats[static_cast<std::size_t>(std::max(0, part->currentIndex()))];
+        View view;
+        view.frame = drawing::FrameOf(drawing::StandardView::Top);
+        view.flat = flat.body;
+        view.source = sources[static_cast<std::size_t>(std::max(0, part->currentIndex()))];
+        view.showLabel = true;
+        view.centerMarks = true;
+        view.bendNotes = notes->isChecked();
+        const auto geometry = model->Geometry(sheet, view);
+        view.scale = ScaleOf(scale).value_or(0.0);
+        if (view.scale <= 0.0) {
+            const double room = sheet.views.empty() ? 0.6 : 0.4;
+            view.scale = drawing::kScales.back();
+            for (const double usual : drawing::kScales) { // From large to small
+                if ((geometry->high.u - geometry->low.u) * usual < room * sheet.width && (geometry->high.v - geometry->low.v) * usual < room * sheet.height) {
+                    view.scale = usual;
+                    break;
+                }
+            }
+        }
+        added = drawing::PlaceView(drawing, sheet, *model, view, drawing::FreeCenter(sheet, *model, view, taken));
+        if (sizes->isChecked()) {
+            for (auto& dimension : drawing::OverallDimensions(*drawing::FindView(std::as_const(sheet), added), *geometry)) {
+                drawing::AddDimension(drawing, sheet, std::move(dimension));
+            }
+        }
+        if (table->isChecked() && !flat.bends.empty()) {
+            const auto kind = drawing::TableKind::Bends;
+            const int list = drawing::AddTable(drawing, sheet, {0, kind, drawing::TablePlace(sheet, kind), added, {}, {}});
+            drawing::MoveToFreePlace(drawing, index, list, *model, info);
+        }
+    };
+    const auto isScaleGood = [&]() { return ScaleOf(scale) || scale->currentText() == scale->itemText(0); };
+    panel.SetCheck([&]() { return isScaleGood() ? QString() : ScaleHelp(); });
+    if (workspace_.RunDrawingPanel(panel, tr("Flat Pattern"), change, [&]() { panel.SetMessage(isScaleGood() ? QString() : ScaleHelp()); })) {
+        workspace_.drawingCanvas_->SelectItem(added);
+        emit workspace_.StatusMessage(tr("The flat pattern follows the part. Drag it or its table to move them."));
+    }
 }
 
 } // namespace spark3d::ui::desktop

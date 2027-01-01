@@ -1,4 +1,6 @@
 // The panel that works out how far a distance may be off.
+#include "annotation_commands.hpp"
+
 #include "annotation_model.hpp"
 #include "file_dialogs.hpp"
 #include "parameter_dialog.hpp"
@@ -111,22 +113,22 @@ QString StepText(const mbd::Contributor& step, LengthUnit unit) {
 
 } // namespace
 
-void DesktopWorkspace::OnStackUp() {
+void AnnotationCommands::OnStackUp() {
     if (!MayAnnotate()) {
         return;
     }
-    auto stored = mbd::ParseStackUps(session_.Record(mbd::kStackUpsRecord));
+    auto stored = mbd::ParseStackUps(workspace_.session_.Record(mbd::kStackUpsRecord));
     if (!stored) {
-        Refuse(tr("The stack-ups of this document cannot be read: %1").arg(QString::fromStdString(stored.error)));
+        workspace_.Refuse(tr("The stack-ups of this document cannot be read: %1").arg(QString::fromStdString(stored.error)));
         return;
     }
     auto set = std::move(stored.value);
     const auto annotations = annotations_; // Stays while the panel is open.
-    const mbd::StackModel model(session_, annotations->part, annotations->set);
+    const mbd::StackModel model(workspace_.session_, annotations->part, annotations->set);
 
-    const auto unit = Unit();
+    const auto unit = workspace_.Unit();
     const double scale = document::MillimetersIn(unit);
-    ParameterDialog panel(tr("Tolerance Stack-up"), this);
+    ParameterDialog panel(tr("Tolerance Stack-up"), &workspace_);
     PickField wanted;
     wanted.request = tr("Select the two faces, holes or edges that the distance is between");
     wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
@@ -192,8 +194,8 @@ void DesktopWorkspace::OnStackUp() {
         if (field->items.size() > 2) {
             // The oldest makes room for the newest.
             const std::vector<SelectionInfo> newest(field->items.end() - 2, field->items.end());
-            if (viewport_) {
-                viewport_->SetSelectedItems(newest);
+            if (workspace_.viewport_) {
+                workspace_.viewport_->SetSelectedItems(newest);
                 return; // Comes back here
             }
             panel.SetItems(field, newest);
@@ -262,7 +264,7 @@ void DesktopWorkspace::OnStackUp() {
         steps->clear();
         std::vector<SelectionInfo> items;
         if (at < 0) {
-            for (const auto& each : selectedItems_) {
+            for (const auto& each : workspace_.selectedItems_) {
                 if (each.kind == SelectionKind::Face || each.kind == SelectionKind::Edge) {
                     items.push_back(each);
                 }
@@ -284,7 +286,7 @@ void DesktopWorkspace::OnStackUp() {
         showTrial();
         update();
     };
-    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
+    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
     connect(which, &QComboBox::currentIndexChanged, &panel, load);
     connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
     connect(steps, &QListWidget::currentRowChanged, &panel, [&]() {
@@ -298,12 +300,12 @@ void DesktopWorkspace::OnStackUp() {
         panel.Activate(nullptr); // Showing the step must not change what was picked.
         if (annotation != 0) {
             SelectAnnotation(annotation);
-        } else if (viewport_) {
+        } else if (workspace_.viewport_) {
             std::vector<SelectionInfo> items;
             for (const auto& reference : on) {
                 items.push_back(ItemOf(reference));
             }
-            viewport_->SetSelectedItems(items);
+            workspace_.viewport_->SetSelectedItems(items);
         }
     });
     connect(save, &QPushButton::clicked, &panel, [&]() {
@@ -339,11 +341,11 @@ void DesktopWorkspace::OnStackUp() {
     });
     load();
     const bool accepted = panel.Run();
-    ResetPicking();
+    workspace_.ResetPicking();
     RefreshAnnotations();
     if (isRemoved) {
         std::erase_if(set.items, [&](const auto& item) { return item.id == now.id; });
-        Report(session_.SetRecord(mbd::kStackUpsRecord, set.items.empty() ? std::string() : mbd::Serialize(set)), tr("Deleted the stack-up."));
+        workspace_.Report(workspace_.session_.SetRecord(mbd::kStackUpsRecord, set.items.empty() ? std::string() : mbd::Serialize(set)), tr("Deleted the stack-up."));
     } else if (accepted) {
         const auto old = std::find_if(set.items.begin(), set.items.end(), [&](const auto& item) { return item.id == now.id; });
         if (old != set.items.end()) {
@@ -352,10 +354,10 @@ void DesktopWorkspace::OnStackUp() {
             now.id = set.nextId++;
             set.items.push_back(now);
         }
-        Report(session_.SetRecord(mbd::kStackUpsRecord, mbd::Serialize(set)),
-               tr("%1: %2 to %3 %4 in the worst case")
-                   .arg(QString::fromStdString(now.name), Size(result.lowest, unit), Size(result.highest, unit),
-                        QLatin1String(document::SymbolOf(unit))));
+        workspace_.Report(workspace_.session_.SetRecord(mbd::kStackUpsRecord, mbd::Serialize(set)),
+                          tr("%1: %2 to %3 %4 in the worst case")
+                              .arg(QString::fromStdString(now.name), Size(result.lowest, unit), Size(result.highest, unit),
+                                   QLatin1String(document::SymbolOf(unit))));
     }
 }
 

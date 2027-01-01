@@ -163,6 +163,11 @@ add_library(spark3d_document STATIC
     src/sketch_data.cpp
     src/sketch_sizes.cpp
     src/openrocket_import.cpp
+    src/openrocket_importer.hpp
+    src/openrocket_items.cpp
+    src/openrocket_weights.cpp
+    src/openrocket_weights.hpp
+    src/openrocket_motors.cpp
     src/openrocket_parts.cpp
     src/parameter_sheet.cpp
     src/table_file.cpp

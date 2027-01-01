@@ -47,6 +47,7 @@ target_link_libraries(spark3d_bim_engines
         spark3d::drawing
         spark3d::kernel
     PRIVATE
+        spark3d::constants
         spark3d::document
         spark3d::generators
         spark3d::io

@@ -1,5 +1,7 @@
 #include "spark3d/aircraft/stall.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -10,7 +12,7 @@ namespace spark3d::aircraft {
 
 namespace {
 
-constexpr double kGravity = 9.80665;
+constexpr double kGravity = constants::kStandardGravity;
 /// A wing stalls first where it carries most, so as a whole it reaches less than its airfoil.
 constexpr double kWholeWing = 0.9;
 

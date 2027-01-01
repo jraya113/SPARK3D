@@ -1,4 +1,6 @@
 // The sheets of a drawing.
+#include "drawing_sheet_commands.hpp"
+
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
@@ -28,35 +30,35 @@ using drawing::Sheet;
 
 // --- Sheets ---
 
-void DesktopWorkspace::OnNewSheet() {
-    GoToSheet();
-    drawingCanvas_->Edit(tr("New Sheet"), [](Drawing& drawing, Sheet&) { drawing::AddSheet(drawing); });
-    sheetTabs_->setCurrentIndex(sheetTabs_->count() - 1);
-    drawingCanvas_->FitAll();
+void DrawingSheetCommands::OnNewSheet() {
+    workspace_.GoToSheet();
+    workspace_.drawingCanvas_->Edit(tr("New Sheet"), [](Drawing& drawing, Sheet&) { drawing::AddSheet(drawing); });
+    workspace_.sheetTabs_->setCurrentIndex(workspace_.sheetTabs_->count() - 1);
+    workspace_.drawingCanvas_->FitAll();
 }
 
-void DesktopWorkspace::OnDeleteSheet() {
-    if (drawing_.Get().sheets.size() < 2) {
+void DrawingSheetCommands::OnDeleteSheet() {
+    if (workspace_.drawing_.Get().sheets.size() < 2) {
         return;
     }
-    const auto index = drawingCanvas_->SheetIndex();
-    drawingCanvas_->Edit(tr("Delete Sheet"), [index](Drawing& drawing, Sheet&) { drawing.sheets.erase(drawing.sheets.begin() + index); });
+    const auto index = workspace_.drawingCanvas_->SheetIndex();
+    workspace_.drawingCanvas_->Edit(tr("Delete Sheet"), [index](Drawing& drawing, Sheet&) { drawing.sheets.erase(drawing.sheets.begin() + index); });
 }
 
-void DesktopWorkspace::OnSheetSetup() { EditSheet(true); }
+void DrawingSheetCommands::OnSheetSetup() { EditSheet(true); }
 
-void DesktopWorkspace::OnEditSheet() { EditSheet(false); }
+void DrawingSheetCommands::OnEditSheet() { EditSheet(false); }
 
 /// The panel of the sheet that is shown, with or without what all sheets share.
-void DesktopWorkspace::EditSheet(bool withDrawing) {
-    GoToSheet();
-    const Drawing old = drawing_.Get();
-    const Sheet& sheet = drawingCanvas_->CurrentSheet();
-    const auto info = DrawingInfo();
-    const auto& model = drawingCanvas_->CurrentModel();
+void DrawingSheetCommands::EditSheet(bool withDrawing) {
+    workspace_.GoToSheet();
+    const Drawing old = workspace_.drawing_.Get();
+    const Sheet& sheet = workspace_.drawingCanvas_->CurrentSheet();
+    const auto info = workspace_.DrawingInfo();
+    const auto& model = workspace_.drawingCanvas_->CurrentModel();
 
     const QString command = withDrawing ? tr("Sheet Setup") : tr("Edit Sheet");
-    ParameterDialog panel(command, this);
+    ParameterDialog panel(command, &workspace_);
     auto* name = panel.AddText(QStringLiteral("sheetName"), tr("Sheet name:"), QString::fromStdString(sheet.name));
     QStringList sizes;
     std::vector<drawing::SheetSize> papers;
@@ -151,15 +153,15 @@ void DesktopWorkspace::EditSheet(bool withDrawing) {
         }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
-        Drawing next = drawing_.Get();
-        change(next, next.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())]);
-        drawingCanvas_->SetPreview(std::move(next));
+        Drawing next = workspace_.drawing_.Get();
+        change(next, next.sheets[static_cast<std::size_t>(workspace_.drawingCanvas_->SheetIndex())]);
+        workspace_.drawingCanvas_->SetPreview(std::move(next));
     });
-    drawingCanvas_->SetPreview(drawing_.Get()); // Nothing else changes the sheet while the panel is open.
+    workspace_.drawingCanvas_->SetPreview(workspace_.drawing_.Get()); // Nothing else changes the sheet while the panel is open.
     const bool accepted = panel.Run();
-    drawingCanvas_->SetPreview(std::nullopt);
+    workspace_.drawingCanvas_->SetPreview(std::nullopt);
     if (accepted) {
-        drawingCanvas_->Edit(command, change);
+        workspace_.drawingCanvas_->Edit(command, change);
     }
 }
 

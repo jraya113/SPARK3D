@@ -1,0 +1,17 @@
+{
+  "battery current at throttle 0.3": 3.975026657375781,
+  "battery current at throttle 0.6": 25.069085084688673,
+  "battery current at throttle 1.0": 86.23396653938866,
+  "battery voltage at throttle 0.3": 14.720499466852486,
+  "battery voltage at throttle 0.6": 14.298618298306227,
+  "battery voltage at throttle 1.0": 13.075320669212228,
+  "hover minutes": 23.690650177749887,
+  "hover throttle": 0.4155189096849971,
+  "thrust at throttle 0.3": 5.707485587945052,
+  "thrust at throttle 0.6": 22.58693244539944,
+  "thrust at throttle 1.0": 49.654396542953066,
+  "thrust to weight": 3.943904334044416,
+  "turns at throttle 0.3": 3921.5017138634535,
+  "turns at throttle 0.6": 7233.24073643684,
+  "turns at throttle 1.0": 10482.692645498411
+}

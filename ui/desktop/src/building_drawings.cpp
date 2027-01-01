@@ -7,6 +7,7 @@
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "parameter_dialog.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim_engines/building_drawing.hpp"
 #include "spark3d/document/length_unit.hpp"
@@ -260,7 +261,7 @@ void BuildingController::MakeDrawing() {
 
 void BuildingController::ShowDrawing(Drawing made) {
     if (workspace_.byTouch_) { // A tablet has no tabs, so its drawings stay with their model.
-        if (!workspace_.IsDrawingUntouched() &&
+        if (!workspace_.commands_->sheets.IsDrawingUntouched() &&
             QMessageBox::question(ParameterDialog::HostOr(&workspace_), tr("Building Drawing"),
                                   tr("This takes the place of the drawing in this document. Undo brings it back.")) != QMessageBox::Yes) {
             return;

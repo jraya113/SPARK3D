@@ -1,5 +1,7 @@
 #include "spark3d/rocketry/atmosphere.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -7,8 +9,8 @@
 namespace spark3d::rocketry {
 
 Air StandardAir(double height, double seaLevelTemperature, double seaLevelPressure) {
-    constexpr double kGravity = 9.80665;
-    constexpr double kGasConstant = 287.053;
+    constexpr double kGravity = constants::kStandardGravity;
+    constexpr double kGasConstant = constants::kDryAirGasConstant;
     struct Layer {
         double base;
         double lapse; ///< Kelvin per meter.

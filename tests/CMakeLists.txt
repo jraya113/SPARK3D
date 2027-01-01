@@ -1486,3 +1486,39 @@ endif()
 if(TARGET spark3d::bim)
     add_subdirectory(bim)
 endif()
+
+# Results that the program calculated before. README.md says how to renew them.
+add_executable(spark3d_reference_tests
+    reference_results/calculator_results_tests.cpp
+    reference_results/drawing_results_tests.cpp
+    reference_results/flight_results_tests.cpp
+    reference_results/reference_results.cpp
+    reference_results/reference_results.hpp
+    reference_results/rocket_results_tests.cpp
+    reference_results/sheet_metal_results_tests.cpp
+)
+target_link_libraries(spark3d_reference_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::aircraft
+        spark3d::calculators
+        spark3d::drawing
+        spark3d::rocketry
+        spark3d::sheetmetal
+        nlohmann_json::nlohmann_json
+        GTest::gtest
+        GTest::gtest_main
+)
+target_compile_definitions(spark3d_reference_tests
+    PRIVATE SPARK3D_REFERENCE_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/reference_results/values")
+if(TARGET spark3d::aircraft_flight AND TARGET spark3d::rocket_flight)
+    target_link_libraries(spark3d_reference_tests PRIVATE spark3d::aircraft_flight spark3d::rocket_flight)
+    target_compile_definitions(spark3d_reference_tests PRIVATE SPARK3D_REFERENCE_FLIGHTS)
+endif()
+if(TARGET spark3d::simulation_run)
+    target_sources(spark3d_reference_tests PRIVATE reference_results/study_results_tests.cpp)
+    target_link_libraries(spark3d_reference_tests PRIVATE spark3d::simulation_run)
+endif()
+gtest_discover_tests(spark3d_reference_tests DISCOVERY_TIMEOUT 60
+    PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+)

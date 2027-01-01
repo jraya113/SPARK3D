@@ -8,6 +8,7 @@
 #include "sketch_command_parts.hpp"
 #include "sketch_diagnostics.hpp"
 #include "view_cube_controller.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/hole_place.hpp"
 #include "spark3d/sketch/sketch_steps.hpp"
@@ -163,7 +164,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         sketchCanvas_->SetEvaluator(FormulaEvaluator());
         sketchCanvas_->SetSnaps(SavedSnaps());
         sketchCanvas_->SetFaceFinder([this](const QPointF& at) { return EdgesOfFaceAt(at); });
-        connect(sketchCanvas_, &SketchCanvas::Picked, this, &DesktopWorkspace::OnSketchPicked);
+        connect(sketchCanvas_, &SketchCanvas::Picked, &commands_->sketchConstraints, &SketchConstraintCommands::OnSketchPicked);
         connect(sketchCanvas_, &SketchCanvas::ShapePlaced, this, [this]() {
             if (firstShape_ != FirstShape::None) {
                 QTimer::singleShot(0, this, &DesktopWorkspace::FinishAndResume); // The canvas must return first.
@@ -171,11 +172,11 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         });
         connect(sketchCanvas_, &SketchCanvas::ToolChanged, this, &DesktopWorkspace::UpdateSketchButtons);
         connect(sketchCanvas_, &SketchCanvas::Message, this, &DesktopWorkspace::StatusMessage);
-        connect(sketchCanvas_, &SketchCanvas::DimensionActivated, this, &DesktopWorkspace::OnEditDimension);
+        connect(sketchCanvas_, &SketchCanvas::DimensionActivated, &commands_->sketchConstraints, &SketchConstraintCommands::OnEditDimension);
         connect(sketchCanvas_, &SketchCanvas::TextPlaced, this,
-                [this](const std::function<int()>& putAnchor) { OnSketchText(0, putAnchor); });
-        connect(sketchCanvas_, &SketchCanvas::TextActivated, this, [this](int text) { OnSketchText(text, {}); });
-        connect(sketchCanvas_, &SketchCanvas::EquationActivated, this, &DesktopWorkspace::OnSketchEquation);
+                [this](const std::function<int()>& putAnchor) { commands_->sketchShapes.OnSketchText(0, putAnchor); });
+        connect(sketchCanvas_, &SketchCanvas::TextActivated, this, [this](int text) { commands_->sketchShapes.OnSketchText(text, {}); });
+        connect(sketchCanvas_, &SketchCanvas::EquationActivated, &commands_->sketchShapes, &SketchShapeCommands::OnSketchEquation);
         connect(sketchCanvas_, &SketchCanvas::ImageActivated, this, &DesktopWorkspace::OnSketchPicture);
         connect(sketchCanvas_, &SketchCanvas::MenuRequested, this, &DesktopWorkspace::ShowMarkingMenu);
     }

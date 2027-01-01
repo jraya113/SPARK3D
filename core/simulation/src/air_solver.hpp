@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <array>
@@ -47,7 +48,7 @@ struct AirProblem {
     std::array<std::array<kernel::Vec3, 2>, 3> wallSpeed{};    // m/s, of closed sides that slide
     std::vector<AirDrive> drives;
     kernel::Vec3 wind;                                         // m/s, of the surroundings
-    kernel::Vec3 gravity{0.0, 0.0, -9.81};                     // m/s2
+    kernel::Vec3 gravity{0.0, 0.0, -constants::kRoundedGravity};                     // m/s2
     double ambient = 25.0;                                     // Celsius
     double density = 1.184;                                    // kg/m3, at the temperature of the surroundings
     double viscosity = 1.849e-5;                               // Pa s

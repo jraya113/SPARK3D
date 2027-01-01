@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/aircraft/battery_types.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <vector>
@@ -63,7 +64,7 @@ struct DriveState {
 /// What the drive does at a throttle and a speed through the air along the propeller shaft. Other
 /// devices on the battery draw `otherPowerW`.
 [[nodiscard]] kernel::Result<DriveState> RunDrive(const ElectricDrive& drive, double throttle, double speedMps = 0.0,
-                                                  double airDensity = 1.225, double otherPowerW = 0.0);
+                                                  double airDensity = constants::kSeaLevelAirDensity, double otherPowerW = 0.0);
 
 struct HoverEstimate {
     DriveState hover;
@@ -74,6 +75,6 @@ struct HoverEstimate {
 
 /// Fails when the drive can't lift the mass. Other devices on the battery draw `otherPowerW`.
 [[nodiscard]] kernel::Result<HoverEstimate> EstimateHover(const ElectricDrive& drive, double massKg,
-                                                          double otherPowerW = 0.0, double airDensity = 1.225);
+                                                          double otherPowerW = 0.0, double airDensity = constants::kSeaLevelAirDensity);
 
 } // namespace spark3d::aircraft

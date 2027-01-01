@@ -12,6 +12,7 @@
 #include "file_path.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/imported_body.hpp"
 #include "spark3d/document/length_unit.hpp"
@@ -69,7 +70,7 @@ void DesktopWorkspace::OnNewDrawing() {
         }
         model = documentPath_;
     }
-    const auto paper = AskForPaper(true);
+    const auto paper = commands_->sheets.AskForPaper(true);
     if (!paper) {
         return;
     }
@@ -82,7 +83,7 @@ void DesktopWorkspace::OnNewDrawing() {
 
 void DesktopWorkspace::OnDrawingOfDocument() {
     // A drawing that was started already is shown as it is.
-    if (IsDrawingUntouched() && !StartDrawing()) {
+    if (commands_->sheets.IsDrawingUntouched() && !commands_->sheets.StartDrawing()) {
         return;
     }
     OpenDrawing();
@@ -206,7 +207,7 @@ void DesktopWorkspace::TakeDrawnModel(int id, DrawnModel& into, double unit) {
     }
     drawing::SetSource(id, into.info);
     into.arrangements = DrawingArrangements();
-    into.overlays = OverlayChoices();
+    into.overlays = commands_->views.OverlayChoices();
     into.shown = presentation_ ? presentation_->shown : 0;
     into.kind = presentation_ ? DrawnModel::Kind::Presentation : IsAssembly() ? DrawnModel::Kind::Assembly : DrawnModel::Kind::Part;
     into.bodies = BodiesToDraw(id);

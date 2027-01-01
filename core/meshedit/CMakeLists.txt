@@ -4,6 +4,7 @@ add_library(spark3d_meshedit STATIC
     src/lattice.cpp
     src/lattice_cells.cpp
     src/quads.cpp
+    src/quad_press.cpp
     src/remesh.cpp
     src/repair.cpp
     src/section.cpp

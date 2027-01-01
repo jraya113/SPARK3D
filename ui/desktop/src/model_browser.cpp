@@ -1,4 +1,5 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "workspace_commands.hpp"
 
 #ifdef SPARK3D_HAS_AIRCRAFT
 #include "aircraft.hpp"
@@ -90,11 +91,9 @@ void DesktopWorkspace::BuildModelBrowser() {
         if (const QString feature = item->data(0, kRoleFeatureId).toString(); !feature.isEmpty()) {
             EditFeature(feature);
         } else if (const int annotation = item->data(0, kRoleAnnotation).toInt(); annotation != 0) {
-            OnAnnotationActivated(annotation);
-        } else if (const auto cloud = PointCloudOf(item)) {
-            QMetaObject::invokeMethod(this, [this, link = *cloud]() {
-                ParameterDialog::RunCommand(this, [this, link]() { EditPointCloud(link, false); });
-            }, Qt::QueuedConnection);
+            commands_->annotations.OnAnnotationActivated(annotation);
+        } else if (const auto cloud = commands_->clouds.PointCloudOf(item)) {
+            QMetaObject::invokeMethod(this, [this, link = *cloud]() { ParameterDialog::RunCommand(this, [this, link]() { commands_->clouds.EditPointCloud(link, false); }); }, Qt::QueuedConnection);
         } else if (const int view = item->data(0, kRoleView).toInt(); view != 0) {
             // The tree must not be rebuilt while it handles the click.
             QMetaObject::invokeMethod(this, [this, view]() {
@@ -267,7 +266,7 @@ void DesktopWorkspace::MarkHiddenBody(QTreeWidgetItem* item) const {
 void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
     if (const int annotation = item ? item->data(0, kRoleAnnotation).toInt() : 0; annotation != 0) {
         if (!ParameterDialog::Current()) {
-            SelectAnnotation(annotation);
+            commands_->annotations.SelectAnnotation(annotation);
         }
         return;
     }
@@ -415,7 +414,7 @@ int DesktopWorkspace::FocusedView() const {
 
 int DesktopWorkspace::FocusedAnnotation() const {
     const auto* item = modelBrowser_->hasFocus() ? modelBrowser_->currentItem() : nullptr;
-    return item ? item->data(0, kRoleAnnotation).toInt() : selectedAnnotation_;
+    return item ? item->data(0, kRoleAnnotation).toInt() : commands_->annotations.Selected();
 }
 
 } // namespace spark3d::ui::desktop

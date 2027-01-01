@@ -2,6 +2,7 @@
 
 #include "ifc_file.hpp"
 #include "spark3d/bim/plain_text.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,7 +15,7 @@ namespace spark3d::bim {
 namespace {
 
 constexpr int kDeepest = 8; // Units in units
-constexpr double kCelsius = 273.15;
+constexpr double kCelsius = constants::kZeroCelsius;
 
 constexpr std::array kUnits{
     WrittenUnit{"LENGTHUNIT", "", "METRE"},
