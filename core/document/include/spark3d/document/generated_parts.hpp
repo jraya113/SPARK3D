@@ -12,6 +12,8 @@
 #include "spark3d/generators/springs.hpp"
 #include "spark3d/generators/tracks.hpp"
 
+#include <vector>
+
 namespace spark3d::document {
 
 // What the numbers of a feature say about the part that it makes. The values that a feature leaves
@@ -24,6 +26,9 @@ namespace spark3d::document {
 [[nodiscard]] kernel::Result<double> SpringGap(const kernel::Plane3& stand, const kernel::Plane3& end);
 [[nodiscard]] generators::DriveSpec DriveOf(const FeatureNode& feature);
 [[nodiscard]] generators::TrackSpec TrackOf(const FeatureNode& feature);
+/// Makes and measures the parts of a Track, which takes long on a tablet. May run on any thread, because it touches no
+/// document. Afterwards the feature only has to put copies of them in place.
+std::vector<kernel::Shape> MakeTrackAhead(const FeatureNode& feature);
 [[nodiscard]] generators::CamSpec CamOf(const FeatureNode& feature);
 [[nodiscard]] generators::SplineSpec SplineOf(const FeatureNode& feature);
 

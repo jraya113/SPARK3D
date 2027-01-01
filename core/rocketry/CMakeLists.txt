@@ -27,6 +27,7 @@ target_include_directories(spark3d_rocketry
 target_link_libraries(spark3d_rocketry
     PUBLIC
         spark3d_compile_options
+        spark3d::constants
     PRIVATE
         spark3d::package
 )

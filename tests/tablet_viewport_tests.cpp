@@ -1,4 +1,5 @@
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/kernel/program_end.hpp"
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 #include "spark3d/viewport/camera_math.hpp"
@@ -543,5 +544,5 @@ int main(int argc, char** argv) {
 #endif
     QQuickVTKItem::setGraphicsApi();
     QApplication app(argc, argv);
-    return RUN_ALL_TESTS();
+    return spark3d::kernel::EndProgram(RUN_ALL_TESTS());
 }

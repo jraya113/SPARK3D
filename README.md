@@ -4,7 +4,7 @@
 
 Modular C++20 CAD/CAE platform with a headless geometry and simulation engine, unified VTK + Open CASCADE viewport, and a switchable Desktop/Tablet Qt 6 UI.
 
-See [CLAUDE.md](CLAUDE.md) for mandatory engineering, architecture, and dependency governance rules.
+See [CLAUDE.md](CLAUDE.md) for mandatory engineering, architecture, and dependency governance rules, and [CONTRIBUTING.md](CONTRIBUTING.md) for how to build and test.
 
 ## Experimental Parts
 

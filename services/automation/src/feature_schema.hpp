@@ -17,8 +17,10 @@ struct ApiError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
-/// Every kind of feature: what it does, what it can refer to and its parameters.
-[[nodiscard]] json DescribeFeatureTypes();
+/// Every kind of feature in a few words. With "types", what these kinds do, what they can refer to and their parameters.
+[[nodiscard]] json DescribeFeatureTypes(const json& arguments);
+/// The kind with this name, in upper or lower case. Throws when there is none.
+[[nodiscard]] document::FeatureType TypeIn(const std::string& name);
 
 /// A feature in the form that a command takes, so that it can be added again. `withGeometry` puts
 /// in the contents of a sketch.

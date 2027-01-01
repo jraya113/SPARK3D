@@ -1,6 +1,7 @@
 // The commands Weld and Weld All Joints.
 #include "desktop_test_fixture.hpp"
 #include "spark3d/document/welds.hpp"
+#include "spark3d/ui/sheets/drawn_document.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -126,6 +127,41 @@ TEST_F(DesktopWeldTest, WeldAllJointsWeldsWhatIsChecked) {
     EXPECT_EQ(weld.text, "E7018");
     ASSERT_TRUE(session.Undo().ok) << "one step";
     EXPECT_EQ(session.ListBodies().size(), 3u);
+}
+
+TEST_F(DesktopWeldTest, AnExplodedViewLeavesTheWeldOut) {
+    AddBox(200, 200, 10);
+    const auto post = AddBox(50, 50, 80, {60, 60, 10});
+    Select(Face(post, {1, 0, 0}));
+    ClickAndUse(QStringLiteral("weldButton"), [&](QDialog& panel) {
+        Select(Face(session.ListBodies().front().id, {0, 0, 1}));
+        Accept(panel, {{"leg", 5}});
+    });
+    const auto weld = session.ListFeatures().back().outputBodyId;
+    const auto model = spark3d::ui::sheets::MakeModel(session, {}, 0, {});
+    const auto bodiesIn = [&](const spark3d::ui::sheets::Spread& spread) {
+        std::size_t hidden = 0;
+        for (const auto& shift : spark3d::ui::sheets::ShiftsOf(session, spread)) {
+            hidden += shift.hidden ? 1 : 0;
+            EXPECT_TRUE(!shift.hidden || shift.bodyId == weld);
+        }
+        return session.ListBodies().size() - hidden;
+    };
+    EXPECT_EQ(bodiesIn({}), 2U);
+    EXPECT_EQ(bodiesIn({0.0, {}}), 3U);
+
+    // A view of the weld alone
+    spark3d::drawing::Sheet sheet;
+    spark3d::drawing::View view;
+    view.id = 1;
+    view.frame = spark3d::drawing::FrameOf(spark3d::drawing::StandardView::Top);
+    view.bodies = {weld};
+    sheet.views = {view};
+    EXPECT_EQ(model->Geometry(sheet, view)->error, "");
+    EXPECT_FALSE(model->Geometry(sheet, view)->curves.empty());
+    view.arrangement = spark3d::ui::sheets::kExplodedParts;
+    sheet.views = {view};
+    EXPECT_TRUE(model->Geometry(sheet, view)->curves.empty());
 }
 
 TEST_F(DesktopWeldTest, AFileGetsTheWeldsOrLeavesThemOut) {

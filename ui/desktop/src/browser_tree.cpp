@@ -2,6 +2,7 @@
 
 #include "browser_rows.hpp"
 #include "theme.hpp"
+#include "workspace_commands.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
 #endif
@@ -122,7 +123,7 @@ void BrowserTree::Fill() {
     if (!workspace_.presentation_) {
         workspace_.AddRepresentationRows(root_);
     }
-    workspace_.AddPointCloudRows(root_);
+    workspace_.commands_->clouds.AddPointCloudRows(root_);
     AddAnnotations();
     if (workspace_.presentation_) {
         Finish(); // The steps belong to the file of the model.
@@ -241,7 +242,7 @@ void BrowserTree::AddConfigurations() {
 }
 
 void BrowserTree::AddAnnotations() {
-    if (const auto rows = workspace_.AnnotationRows(); !rows.empty()) {
+    if (const auto rows = workspace_.commands_->annotations.AnnotationRows(); !rows.empty()) {
         auto* group = Add(root_, DesktopWorkspace::tr("Annotations (%1)").arg(rows.size()), QStringLiteral("annotations"));
         group->setData(0, kRoleGroup, QStringLiteral("annotations"));
         for (const auto& row : rows) {

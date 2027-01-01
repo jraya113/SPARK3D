@@ -390,6 +390,8 @@ void FeatureForm::Bearing() {
 void FeatureForm::BoltedJoint() {
     using generators::BoltHead;
     auto* place = panel_.AddChoice(QStringLiteral("place"), Tr("Place:"), {Tr("At one point of a face")});
+    const auto inHoles = [place]() { return place->currentData().toBool(); };
+    auto* holes = BoltHoles(inHoles); // First, because it takes the holes that were selected before the command.
     HolePlaceInputs at = AddHolePlace(Tr("Click where the bolt goes on the flat face under its head"));
     auto* face = at.face;
     at.onFace = [place]() { return place->currentIndex() == 0; };
@@ -402,14 +404,10 @@ void FeatureForm::BoltedJoint() {
         place->setCurrentIndex((IsNew() ? hasPoints : !start_.referenceFeatureId.empty()) ? 1 : 0);
     }
     place->addItem(Tr("In holes that are there"), true);
-    auto* holes = Pick("holes", Tr("Holes:"), Tr("Select the walls of holes in the part under the heads"), {Kind::Face}, true);
-    if (!start_.targetFaceIds.empty()) {
-        Fill(holes, Kind::Face, start_.targetBodyId, start_.targetFaceIds);
+    if (!holes->items.empty()) {
         place->setCurrentIndex(place->count() - 1);
     }
-    const auto inHoles = [place]() { return place->currentData().toBool(); };
-    OnRead([place, sketch, at, holes, inHoles](FeatureNode& f) {
-        f.targetFaceIds = inHoles() ? holes->Ids(Kind::Face) : std::vector<std::string>();
+    OnRead([place, sketch, at](FeatureNode& f) {
         f.referenceFeatureId = place->currentIndex() == 1 && sketch ? sketch->currentData().toString().toStdString() : std::string();
         ReadHolePlace(at, f);
     });
@@ -449,6 +447,10 @@ void FeatureForm::BoltedJoint() {
         // The bodies behind the click, until the user picks others. The bolt skips those that it misses.
         auto filled = std::make_shared<std::vector<std::string>>(bodies->Ids(Kind::Body));
         OnChange([=, this]() {
+            if (inHoles() && !filled->empty() && bodies->Ids(Kind::Body) == *filled) {
+                filled->clear(); // Each hole finds the bodies under it.
+                panel_.SetItems(bodies, {});
+            }
             const auto axis = HoleAt(at);
             if (!axis || bodies->Ids(Kind::Body) != *filled) {
                 return;
@@ -489,6 +491,8 @@ void FeatureForm::BoltedJoint() {
                               .arg(strength.torque, 0, 'g', 3));
         }
     });
+    FitBoltToHoles(size, holes, inHoles);
+    ReadBoltHoles(holes, at.face, inHoles); // Last, because it copies all other choices.
 }
 
 } // namespace spark3d::ui::desktop

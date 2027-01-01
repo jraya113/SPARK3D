@@ -1,3 +1,5 @@
+#include "drawing_sheet_commands.hpp"
+
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
@@ -62,40 +64,40 @@ void RememberStart(const Drawing* start) {
 
 } // namespace
 
-bool DesktopWorkspace::IsDrawingUntouched() const {
-    return !drawingStarted_ && !drawing_.CanUndo() && drawing::Serialize(drawing_.Get()) == drawing::Serialize(FreshDrawing());
+bool DrawingSheetCommands::IsDrawingUntouched() const {
+    return !workspace_.drawingStarted_ && !workspace_.drawing_.CanUndo() && drawing::Serialize(workspace_.drawing_.Get()) == drawing::Serialize(FreshDrawing());
 }
 
-std::optional<Drawing> DesktopWorkspace::AskForPaper(bool isEmpty) {
-    NewDrawingDialog dialog(drawing::NewDrawing(), StartTemplate(), isEmpty ? UnitOfNewDocuments() : Unit(), isEmpty, byTouch_, ParameterDialog::HostOr(this));
+std::optional<Drawing> DrawingSheetCommands::AskForPaper(bool isEmpty) {
+    NewDrawingDialog dialog(drawing::NewDrawing(), StartTemplate(), isEmpty ? workspace_.UnitOfNewDocuments() : workspace_.Unit(), isEmpty, workspace_.byTouch_, ParameterDialog::HostOr(&workspace_));
     if (dialog.exec() != QDialog::Accepted) {
         return std::nullopt;
     }
     if (isEmpty) {
-        RememberUnit(dialog.Unit());
+        workspace_.RememberUnit(dialog.Unit());
     }
     return dialog.Chosen();
 }
 
-bool DesktopWorkspace::StartDrawing() {
-    const bool isEmpty = session_.ListFeatures().empty(); // Otherwise the drawing has the unit of the model.
+bool DrawingSheetCommands::StartDrawing() {
+    const bool isEmpty = workspace_.session_.ListFeatures().empty(); // Otherwise the drawing has the unit of the model.
     const auto paper = AskForPaper(isEmpty);
     if (!paper) {
         return false;
     }
     if (isEmpty) {
-        UseUnitOfNewDocuments();
+        workspace_.UseUnitOfNewDocuments();
     }
-    drawing_.Reset(*paper);
-    drawingStarted_ = true;
-    if (drawingCanvas_) {
-        drawingCanvas_->ShowSheet(0);
+    workspace_.drawing_.Reset(*paper);
+    workspace_.drawingStarted_ = true;
+    if (workspace_.drawingCanvas_) {
+        workspace_.drawingCanvas_->ShowSheet(0);
     }
-    emit DocumentMutated();
+    emit workspace_.DocumentMutated();
     return true;
 }
 
-std::optional<Drawing> DesktopWorkspace::StartTemplate() const {
+std::optional<Drawing> DrawingSheetCommands::StartTemplate() const {
     const QString text = Settings().value(kStartTemplate).toString();
     if (!text.isEmpty()) {
         if (auto start = drawing::Parse(text.toStdString())) {
@@ -105,12 +107,12 @@ std::optional<Drawing> DesktopWorkspace::StartTemplate() const {
     return std::nullopt;
 }
 
-Drawing DesktopWorkspace::FreshDrawing() const {
+Drawing DrawingSheetCommands::FreshDrawing() const {
     if (auto start = StartTemplate()) {
         return *std::move(start);
     }
     auto drawing = drawing::NewDrawing();
-    if (Unit() == document::LengthUnit::Inch) {
+    if (workspace_.Unit() == document::LengthUnit::Inch) {
         const auto sheet = std::find_if(drawing::kSheetSizes.begin(), drawing::kSheetSizes.end(),
                                         [](const auto& size) { return std::string_view(size.name) == "ANSI B"; });
         drawing.sheets.front().width = sheet->width;
@@ -119,9 +121,9 @@ Drawing DesktopWorkspace::FreshDrawing() const {
     return drawing;
 }
 
-void DesktopWorkspace::OnOpenTemplate() {
-    GoToSheet();
-    ParameterDialog panel(tr("Open Template"), this);
+void DrawingSheetCommands::OnOpenTemplate() {
+    workspace_.GoToSheet();
+    ParameterDialog panel(tr("Open Template"), &workspace_);
     auto* from = panel.AddChoice(QStringLiteral("template"), tr("Template:"), {tr("From a file"), tr("Standard sheet")});
     auto* start = panel.AddCheck(QStringLiteral("start"), tr("Start new drawings with it"), false);
     panel.AddNote(QStringLiteral("note"))
@@ -133,13 +135,13 @@ void DesktopWorkspace::OnOpenTemplate() {
     const bool isStandard = from->currentIndex() == 1;
     Drawing chosen = drawing::NewDrawing();
     if (!isStandard) {
-        const QString file = files::OpenFileName(this, tr("Open Template"), QString(), TemplateFilter());
+        const QString file = files::OpenFileName(&workspace_, tr("Open Template"), QString(), TemplateFilter());
         if (file.isEmpty()) {
             return;
         }
         auto read = drawing::ReadTemplate(ToPath(PickedFile(file).ReadablePath()));
         if (!read) {
-            Refuse(tr("%1 was not opened. %2").arg(NameWithEnding(file), QString::fromStdString(read.error)));
+            workspace_.Refuse(tr("%1 was not opened. %2").arg(NameWithEnding(file), QString::fromStdString(read.error)));
             return;
         }
         chosen = std::move(read.value);
@@ -147,17 +149,17 @@ void DesktopWorkspace::OnOpenTemplate() {
     if (start->isChecked()) {
         RememberStart(isStandard ? nullptr : &chosen);
     }
-    const auto& model = drawingCanvas_->CurrentModel();
-    drawingCanvas_->Edit(tr("Open Template"), [&](Drawing& drawing, Sheet& sheet) {
+    const auto& model = workspace_.drawingCanvas_->CurrentModel();
+    workspace_.drawingCanvas_->Edit(tr("Open Template"), [&](Drawing& drawing, Sheet& sheet) {
         drawing::UseTemplate(drawing, sheet, chosen, [&model](const Sheet& on, const View& view) { return model.Geometry(on, view)->Center(); });
     });
-    emit StatusMessage(start->isChecked() ? tr("The sheet uses the template now, and new drawings start with it.")
-                                          : tr("The sheet uses the template now."));
+    emit workspace_.StatusMessage(start->isChecked() ? tr("The sheet uses the template now, and new drawings start with it.")
+                                                     : tr("The sheet uses the template now."));
 }
 
-void DesktopWorkspace::OnSaveTemplate() {
-    GoToSheet();
-    ParameterDialog panel(tr("Save Template"), this);
+void DrawingSheetCommands::OnSaveTemplate() {
+    workspace_.GoToSheet();
+    ParameterDialog panel(tr("Save Template"), &workspace_);
     auto* start = panel.AddCheck(QStringLiteral("start"), tr("Start new drawings with it"), true);
     panel.AddNote(QStringLiteral("note"))
         ->setText(tr("The template keeps the paper, the projection, the title block, the notes without an arrow, and the tables of parts "
@@ -165,25 +167,25 @@ void DesktopWorkspace::OnSaveTemplate() {
     if (!panel.Run()) {
         return;
     }
-    const QString file = AskWhereToSave(this, tr("Save Template"), tr("Sheet"), TemplateFilter(), kSuffix);
+    const QString file = AskWhereToSave(&workspace_, tr("Save Template"), tr("Sheet"), TemplateFilter(), kSuffix);
     if (file.isEmpty()) {
         return;
     }
-    const Drawing made = drawing::MakeTemplate(drawing_.Get(), drawingCanvas_->CurrentSheet());
+    const Drawing made = drawing::MakeTemplate(workspace_.drawing_.Get(), workspace_.drawingCanvas_->CurrentSheet());
     const auto written = WritePickedFile(
         file, [&made](const std::filesystem::path& path) { return drawing::WriteTemplate(made, path); });
     if (written && start->isChecked()) {
         RememberStart(&made);
     }
-    ReportFile(written, tr("Saved the template: %1").arg(ShownFile(file)));
+    workspace_.ReportFile(written, tr("Saved the template: %1").arg(ShownFile(file)));
 }
 
-void DesktopWorkspace::OnTitleBlock() {
-    GoToSheet();
+void DrawingSheetCommands::OnTitleBlock() {
+    workspace_.GoToSheet();
     enum { kRead,
            kStandard,
            kWrite };
-    ParameterDialog panel(tr("Title Block"), this);
+    ParameterDialog panel(tr("Title Block"), &workspace_);
     auto* what = panel.AddChoice(QStringLiteral("titleBlock"), tr("Title block:"),
                                  {tr("My own, from a DXF file"), tr("Standard"), tr("Save this one as DXF")});
     auto* note = panel.AddNote(QStringLiteral("note"));
@@ -204,34 +206,34 @@ void DesktopWorkspace::OnTitleBlock() {
     if (!panel.Run()) {
         return;
     }
-    const auto shown = drawingCanvas_->CurrentSheet().block;
+    const auto shown = workspace_.drawingCanvas_->CurrentSheet().block;
     std::shared_ptr<const drawing::OwnTitleBlock> block;
     int leftOut = 0;
     if (what->currentIndex() == kWrite) {
-        const QString file = AskWhereToSave(this, tr("Save Title Block"), tr("Title Block"), DxfFilter(), QStringLiteral("dxf"));
+        const QString file = AskWhereToSave(&workspace_, tr("Save Title Block"), tr("Title Block"), DxfFilter(), QStringLiteral("dxf"));
         if (!file.isEmpty()) {
-            ReportFile(WritePickedFile(file, [&shown](const std::filesystem::path& path) {
-                           return drawing::WriteTitleBlockDxf(shown.get(), path);
-                       }),
-                       tr("Saved the title block: %1").arg(ShownFile(file)));
+            workspace_.ReportFile(WritePickedFile(file, [&shown](const std::filesystem::path& path) {
+                                      return drawing::WriteTitleBlockDxf(shown.get(), path);
+                                  }),
+                                  tr("Saved the title block: %1").arg(ShownFile(file)));
         }
         return;
     }
     if (what->currentIndex() == kRead) {
-        const QString file = files::OpenFileName(this, tr("Open Title Block"), QString(), DxfFilter());
+        const QString file = files::OpenFileName(&workspace_, tr("Open Title Block"), QString(), DxfFilter());
         if (file.isEmpty()) {
             return;
         }
         auto read = drawing::ReadTitleBlockDxf(ToPath(PickedFile(file).ReadablePath()));
         if (!read) {
-            Refuse(tr("%1 was not opened. %2").arg(NameWithEnding(file), QString::fromStdString(read.error)));
+            workspace_.Refuse(tr("%1 was not opened. %2").arg(NameWithEnding(file), QString::fromStdString(read.error)));
             return;
         }
-        for (const auto& sheet : drawing_.Get().sheets) {
+        for (const auto& sheet : workspace_.drawing_.Get().sheets) {
             if (!drawing::Fits(read.value.block, sheet)) {
-                Refuse(tr("The title block is %1 x %2. That is too large for %3.")
-                           .arg(viewport::LengthText(read.value.block.width, Unit(), 0), viewport::LengthText(read.value.block.height, Unit(), 0))
-                           .arg(QString::fromStdString(sheet.name)));
+                workspace_.Refuse(tr("The title block is %1 x %2. That is too large for %3.")
+                                      .arg(viewport::LengthText(read.value.block.width, workspace_.Unit(), 0), viewport::LengthText(read.value.block.height, workspace_.Unit(), 0))
+                                      .arg(QString::fromStdString(sheet.name)));
                 return;
             }
         }
@@ -239,12 +241,12 @@ void DesktopWorkspace::OnTitleBlock() {
         block = std::make_shared<const drawing::OwnTitleBlock>(std::move(read.value.block));
     }
     const bool asksMore = block && !drawing::ExtraFields(*block).empty();
-    drawingCanvas_->Edit(tr("Title Block"), [&](Drawing& drawing, Sheet&) { drawing::SetTitleBlock(drawing, block); });
+    workspace_.drawingCanvas_->Edit(tr("Title Block"), [&](Drawing& drawing, Sheet&) { drawing::SetTitleBlock(drawing, block); });
     if (leftOut > 0) {
-        Refuse(tr("The title block is on the sheets, but %1 things in the file can't be shown, such as pictures and hatches.").arg(leftOut));
+        workspace_.Refuse(tr("The title block is on the sheets, but %1 things in the file can't be shown, such as pictures and hatches.").arg(leftOut));
     } else {
-        emit StatusMessage(asksMore ? tr("The title block is on the sheets. Fill in its fields in Sheet Setup.")
-                                    : tr("The title block is on the sheets."));
+        emit workspace_.StatusMessage(asksMore ? tr("The title block is on the sheets. Fill in its fields in Sheet Setup.")
+                                               : tr("The title block is on the sheets."));
     }
 }
 

@@ -154,8 +154,10 @@ void FeatureForm::Changed() {
         if (workspace_.viewport_) {
             workspace_.viewport_->ClearPreview();
         }
+        const QString why = Tr("This takes a while to calculate. Press OK to see the result.");
+        panel_.SetHint(why); // A tablet has no status bar.
         panel_.SetMessage({});
-        emit workspace_.StatusMessage(Tr("This takes a while to calculate. Press OK to see the result."));
+        emit workspace_.StatusMessage(why);
     }
 }
 
@@ -186,9 +188,13 @@ void FeatureForm::ShowPreview() {
     }
     auto preview = problem_.isEmpty() ? (previewWith_ ? previewWith_(feature) : workspace_.session_.PreviewFeature(feature))
                                       : kernel::Result<document::FeaturePreview>::Failure(problem_.toStdString());
-    for (std::size_t i = 0; preview && i < alsoFor_.size(); ++i) {
-        feature.targetBodyId = alsoFor_[i];
-        auto more = workspace_.session_.PreviewFeature(feature);
+    std::vector<FeatureNode> others = alsoMake_;
+    for (const auto& body : alsoFor_) {
+        others.push_back(feature);
+        others.back().targetBodyId = body;
+    }
+    for (std::size_t i = 0; preview && i < others.size(); ++i) {
+        auto more = workspace_.session_.PreviewFeature(others[i]);
         if (!more) {
             preview = std::move(more);
             break;

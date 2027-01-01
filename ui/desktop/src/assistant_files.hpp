@@ -1,11 +1,15 @@
 #pragma once
 
 #include "assistant_connection.hpp"
+#include "assistant_paths.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -30,6 +34,17 @@ public:
     };
     /// The open documents, in the order of their tabs.
     [[nodiscard]] static std::vector<Entry> Documents(const DesktopWorkspace& workspace);
+
+private:
+    class Drawings;
+
+    [[nodiscard]] static QJsonArray List(const DesktopWorkspace& workspace);
+    /// Shows an open document by its name or file. Returns why not, if it can't.
+    [[nodiscard]] static std::optional<QString> Show(DesktopWorkspace& workspace, const QString& asked);
+    /// The folder of the open document, where files go that are named without one
+    [[nodiscard]] static QString FolderOf(const DesktopWorkspace& workspace);
+    [[nodiscard]] static services::mcp::ToolAnswer Save(DesktopWorkspace& workspace, FileLimits& limits, const QJsonObject& input);
+    [[nodiscard]] static services::mcp::ToolAnswer ExportModel(DesktopWorkspace& workspace, FileLimits& limits, const QJsonObject& input);
 };
 
 } // namespace spark3d::ui::desktop

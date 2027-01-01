@@ -157,15 +157,20 @@ private:
 
 /// Keeps a text that nobody writes in as it is while a finger rests on it. Android marks the word under such a finger
 /// by an event for text that is typed, and with each of these events the text jumps back to its cursor.
+/// Movements only arrive here where there is nothing to scroll, and would mark the text on their way.
 class NothingIsTyped final : public QObject {
 public:
     explicit NothingIsTyped(QAbstractScrollArea& area)
         : QObject(&area),
           area_(area) {
         area.installEventFilter(this);
+        area.viewport()->installEventFilter(this);
     }
 
-    bool eventFilter(QObject* /*watched*/, QEvent* event) override {
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched != &area_) {
+            return event->type() == QEvent::MouseMove && static_cast<const QMouseEvent*>(event)->buttons() != Qt::NoButton;
+        }
         return event->type() == QEvent::InputMethod && area_.inputMethodQuery(Qt::ImReadOnly).toBool();
     }
 

@@ -3,6 +3,7 @@
 
 #include "spark3d/bim/part_amounts.hpp"
 #include "spark3d/bim/part_form.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +13,7 @@ namespace spark3d::bim {
 
 namespace {
 
-constexpr double kGravity = 9.81;
+constexpr double kGravity = constants::kRoundedGravity;
 
 struct Line {
     Point2 a{};

@@ -5,6 +5,7 @@
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "parameter_dialog.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/drawing/first_drawing.hpp"
 
 #include <QCheckBox>
@@ -47,7 +48,7 @@ void DesktopWorkspace::OnAutoDrawing() {
     const bool isNewSheet = !drawingCanvas_->CurrentSheet().views.empty();
     const int before = drawingCanvas_->SheetIndex();
     if (isNewSheet) {
-        OnNewSheet();
+        commands_->sheets.OnNewSheet();
     }
     const auto index = static_cast<std::size_t>(drawingCanvas_->SheetIndex());
 
@@ -127,7 +128,7 @@ void DesktopWorkspace::OnAutoDrawing() {
     }
     if (!accepted || !made) {
         if (isNewSheet) {
-            OnDeleteSheet();
+            commands_->sheets.OnDeleteSheet();
             sheetTabs_->setCurrentIndex(before);
         }
         return;

@@ -1,5 +1,6 @@
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/drawing/view_store.hpp"
+#include "spark3d/kernel/program_end.hpp"
 #include "spark3d/ui/desktop/app_image.hpp"
 #include "spark3d/ui/help/plain_labels.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
@@ -48,7 +49,9 @@
 #include <iostream>
 #include <string>
 
-int main(int argc, char* argv[]) {
+namespace {
+
+int RunProgram(int argc, char* argv[]) {
     // CRITICAL on Windows: QQuickWidget defaults to D3D11, which is incompatible with
     // QOpenGLWidget / QVTKOpenGLNativeWidget and causes a SOLID BLACK 3D viewport!
     // Force Qt Quick's RHI scene graph onto OpenGL on ALL platforms.
@@ -244,4 +247,10 @@ int main(int argc, char* argv[]) {
     }
 
     return app.exec();
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    return spark3d::kernel::EndProgram(RunProgram(argc, argv));
 }

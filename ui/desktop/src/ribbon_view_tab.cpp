@@ -1,4 +1,5 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "workspace_commands.hpp"
 
 #ifdef SPARK3D_HAS_CHAT
 #include "chat_controller.hpp"
@@ -52,32 +53,33 @@ void DesktopWorkspace::BuildManageTab() {
                MakeLargeButton(this, CommandItem("saveFeatureButton", tr("Save\nFeature"), "model.save_feature",
                                                  tr("Keeps features in a file, to use them again in other parts")))}},
              {tr("Automation"),
-              {MakeLargeButton(this, {QStringLiteral("rulesButton"), tr("Rules"), QStringLiteral("rules"),
-                                      [this]() { OnShowRules(); }, tr("Set parameters and switch features by your own rules")}),
-               MakeLargeButton(this, {QStringLiteral("formsButton"), tr("Forms"), QStringLiteral("forms"),
-                                      [this]() { OnShowForms(); }, tr("Windows with the values that matter, for people who only use the part")}),
+              {
+                  MakeLargeButton(this, {QStringLiteral("rulesButton"), tr("Rules"), QStringLiteral("rules"),
+                                         [this]() { OnShowRules(); }, tr("Set parameters and switch features by your own rules")}),
+                  MakeLargeButton(this, {QStringLiteral("formsButton"), tr("Forms"), QStringLiteral("forms"),
+                                         [this]() { OnShowForms(); }, tr("Windows with the values that matter, for people who only use the part")}),
 #ifdef SPARK3D_HAS_SCRIPTING
-               MakeLargeButton(this, {QStringLiteral("scriptsButton"), tr("Scripts"), QStringLiteral("script"),
-                                      [this]() { OnShowScripts(); }, tr("Build and change the part with your own scripts")}),
+                  MakeLargeButton(this, {QStringLiteral("scriptsButton"), tr("Scripts"), QStringLiteral("script"),
+                                         [this]() { OnShowScripts(); }, tr("Build and change the part with your own scripts")}),
 #endif
 #ifdef SPARK3D_HAS_CHAT
-               MakeLargeButton(this, {QStringLiteral("chatButton"), tr("AI\nChat"), QStringLiteral("ai-chat"),
-                                      [this]() { ChatController::Of(*this)->Show(); }, tr("Say what to build or change, and it happens in this window")}),
+                  MakeLargeButton(this, {QStringLiteral("chatButton"), tr("AI\nChat"), QStringLiteral("ai-chat"),
+                                         [this]() { ChatController::Of(*this)->Show(); }, tr("Say what to build or change, and it happens in this window")}),
 #endif
 #ifdef SPARK3D_HAS_ASSISTANT
-               MakeLargeButton(this, {QStringLiteral("assistantButton"), tr("AI\nAssistant"), QStringLiteral("assistant"),
-                                      [this]() { OnShowAssistant(); }, tr("Let an AI assistant build and rebuild parts with you")}),
+                  MakeLargeButton(this, {QStringLiteral("assistantButton"), tr("AI\nAssistant"), QStringLiteral("assistant"),
+                                         [this]() { OnShowAssistant(); }, tr("Let an AI assistant build and rebuild parts with you")}),
 #endif
 #ifdef SPARK3D_HAS_VOICE
-               MakeLargeButton(this, {QStringLiteral("voiceButton"), tr("Voice\nControl"), QStringLiteral("voice"),
-                                      [this]() { OnShowVoice(); }, tr("Build the part by speaking")}),
+                  MakeLargeButton(this, {QStringLiteral("voiceButton"), tr("Voice\nControl"), QStringLiteral("voice"),
+                                         [this]() { OnShowVoice(); }, tr("Build the part by speaking")}),
 #endif
               }},
              {tr("Import"),
               {MakeLargeButton(this, {QStringLiteral("importButton"), tr("Import"), QStringLiteral("import-model"),
                                       [this]() { OnImport(); }, tr("Opens a file from another program in a new tab")}),
                MakeLargeButton(this, {QStringLiteral("pointCloudButton"), tr("Point\nCloud"), QStringLiteral("point-cloud"),
-                                      [this]() { OnAttachPointCloud(); }, tr("Shows the points of a 3D scanner beside the model")})}},
+                                      [this]() { commands_->clouds.OnAttachPointCloud(); }, tr("Shows the points of a 3D scanner beside the model")})}},
              {tr("Mesh"),
               {MakeLargeButton(this, {QStringLiteral("meshToSolidButton"), tr("Convert\nto Solid"), QStringLiteral("mesh-to-solid"),
                                       [this]() { OnMeshToSolid(); }, tr("Makes a solid from an imported mesh")}),

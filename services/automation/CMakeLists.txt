@@ -6,7 +6,11 @@ add_library(spark3d_automation STATIC
     src/feature_choices.hpp
     src/feature_schema.cpp
     src/feature_schema.hpp
+    src/list_geometry.cpp
+    src/list_geometry.hpp
     src/model_api.cpp
+    src/request_checks.cpp
+    src/request_checks.hpp
     src/rule_engine.cpp
 )
 add_library(spark3d::automation ALIAS spark3d_automation)

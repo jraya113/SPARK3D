@@ -1,5 +1,6 @@
 add_library(spark3d_sketch STATIC
     src/sketch_solver.cpp
+    src/datum_projection.cpp
     src/parametric_sketch.cpp
     src/profile_check.cpp
     src/sketch_auto_dimension.cpp
@@ -16,6 +17,8 @@ add_library(spark3d_sketch STATIC
     src/sketch_relations.cpp
     src/sketch_relations.hpp
     src/sketch_shapes.cpp
+    src/sketch_slots_polygons.cpp
+    src/sketch_shape_sizes.cpp
     src/sketch_geometry.hpp
     src/sketch_solve.cpp
     src/sketch_first_size.cpp

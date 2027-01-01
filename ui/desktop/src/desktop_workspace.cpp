@@ -2,7 +2,9 @@
 
 #include "assemble_tool.hpp"
 #include "automatic_saving.hpp"
+#include "command_runner.hpp"
 #include "document_tiles.hpp"
+#include "workspace_commands.hpp"
 #ifdef SPARK3D_HAS_CHAT
 #include "chat_controller.hpp"
 #endif
@@ -38,13 +40,12 @@
 #include "whole_value_clicks.hpp"
 #ifdef SPARK3D_HAS_PDM
 #include "pdm_page.hpp"
+#endif
 #ifdef SPARK3D_HAS_PLUGINS
 #include "plugin_controller.hpp"
 #endif
-#endif
 #ifdef SPARK3D_HAS_BUILDINGS
 #include "building_controller.hpp"
-#include "command_runner.hpp"
 #endif
 
 #include <QApplication>
@@ -77,6 +78,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowTabbedDocks);
     setContextMenuPolicy(Qt::NoContextMenu); // Otherwise a right-click offers to hide the ribbon.
 
+    commands_ = new WorkspaceCommands(*this);
     SetCommandRunner(&ParameterDialog::RunCommand);
     WholeValueClicks::Install();
     AskAboutServers();
@@ -103,7 +105,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
         statusBar()->showMessage(message);
     });
 
-    drawing_.Reset(FreshDrawing());
+    drawing_.Reset(commands_->sheets.FreshDrawing());
     render_ = savedRender_ = std::make_shared<const RenderSettings>();
 
     help_ = help::HelpPopup::Install(this);
@@ -127,7 +129,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
     automaticSaving_ = new AutomaticSaving(*this);
     UseUnitOfNewDocuments();
-    drawing_.Reset(FreshDrawing()); // The sheet goes with the unit.
+    drawing_.Reset(commands_->sheets.FreshDrawing()); // The sheet goes with the unit.
     MarkSaved();
     statusBar()->showMessage(tr("Ready"));
 }
@@ -158,7 +160,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildDesignTab();
     rocket_ = new RocketTab(*this);
     BuildInspectTab();
-    BuildAnnotateTab();
+    commands_->annotations.BuildAnnotateTab();
     BuildToolsTab();
     BuildManageTab();
     BuildViewTab();
@@ -197,11 +199,11 @@ void DesktopWorkspace::BuildRibbon() {
     ribbon_->setCurrentIndex(0);
     // Opening the Drawing tab for the first time starts a drawing. This comes before the tab changes.
     connect(ribbon_, &QTabWidget::tabBarClicked, this, [this](int index) {
-        if (index != drawingTabIndex_ || drawingShown_ || !IsDrawingUntouched()) {
+        if (index != drawingTabIndex_ || drawingShown_ || !commands_->sheets.IsDrawingUntouched()) {
             return;
         }
         QTimer::singleShot(0, this, [this, before = ribbon_->currentIndex()]() {
-            if (drawingShown_ && !StartDrawing()) {
+            if (drawingShown_ && !commands_->sheets.StartDrawing()) {
                 ribbon_->setCurrentIndex(before);
             }
         });
@@ -268,7 +270,7 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     connect(unitButton_, &QToolButton::clicked, this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnDocumentUnits(); }); });
     connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::FollowBoard);
     connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::ShowUnit);
-    connect(this, &DesktopWorkspace::DocumentMutated, this, [this]() { ShowPointClouds(); });
+    connect(this, &DesktopWorkspace::DocumentMutated, this, [this]() { commands_->clouds.ShowPointClouds(); });
     statusBar()->addPermanentWidget(unitButton_);
     ShowUnit();
     statusBar()->addPermanentWidget(bodyCountLabel_);
@@ -342,11 +344,11 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
             this, &DesktopWorkspace::UpdateNavigationButtons, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::AnnotationClicked,
-            this, &DesktopWorkspace::SelectAnnotation, Qt::UniqueConnection);
+            &commands_->annotations, &AnnotationCommands::SelectAnnotation, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::AnnotationActivated,
-            this, &DesktopWorkspace::OnAnnotationActivated, Qt::UniqueConnection);
+            &commands_->annotations, &AnnotationCommands::OnAnnotationActivated, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::AnnotationDragged,
-            this, &DesktopWorkspace::DragAnnotation, Qt::UniqueConnection);
+            &commands_->annotations, &AnnotationCommands::DragAnnotation, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::BodyDragStarted,
             this, &DesktopWorkspace::StartBodyDrag, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::BodyDragged,

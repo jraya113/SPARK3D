@@ -4,6 +4,7 @@
 #include "parameter_dialog.hpp"
 #include "simulation_names.hpp"
 #include "simulation_panel_parts.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <QComboBox>
@@ -41,7 +42,7 @@ Preset PresetOf(LoadKind kind) {
     case LoadKind::Bearing: return {100.0, kLargest, 3};
     case LoadKind::Pressure: return {1.0, 1.0e6, 6};
     case LoadKind::Moment: return {10.0, kLargest, 4};
-    case LoadKind::Gravity: return {9.81, 1.0e6, 4};
+    case LoadKind::Gravity: return {constants::kRoundedGravity, 1.0e6, 4};
     case LoadKind::Spin: return {1000.0, 1.0e7, 2};
     case LoadKind::Warming: return {50.0, 5000.0, 2};
     case LoadKind::Temperature: return {100.0, 5000.0, 2};
@@ -91,7 +92,7 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
     QDoubleSpinBox* height = nullptr;
     QDoubleSpinBox* friction = nullptr;
     if (hits) {
-        constexpr double kTwice = 2.0 * 9.80665 * 1.0e-3; // Speed squared for each mm of the fall
+        constexpr double kTwice = 2.0 * constants::kStandardGravity * 1.0e-3; // Speed squared for each mm of the fall
         height = panel.AddLength(QStringLiteral("dropHeight"), tr("Height:"), load.magnitude * load.magnitude / kTwice, 0.0, 1.0e8, 3);
         friction = panel.AddNumber(QStringLiteral("floorFriction"), tr("Friction:"), {}, load.friction, 0.0, 2.0, 3);
         auto* note = panel.AddNote(QStringLiteral("loadNote"));
@@ -130,7 +131,7 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
     }
     QDoubleSpinBox* ambient = nullptr;
     if (load.kind == LoadKind::Convection) {
-        ambient = panel.AddNumber(QStringLiteral("ambient"), tr("Air or liquid at:"), tr(" °C"), load.ambient, -273.15, 5000.0, 2);
+        ambient = panel.AddNumber(QStringLiteral("ambient"), tr("Air or liquid at:"), tr(" °C"), load.ambient, -constants::kZeroCelsius, 5000.0, 2);
     }
     QDoubleSpinBox* diameter = nullptr;
     std::array<QDoubleSpinBox*, 3> at{};
@@ -303,7 +304,7 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         if ((now.kind == LoadKind::Convection || now.kind == LoadKind::Wind || now.kind == LoadKind::Fan || now.kind == LoadKind::Preload || hits) && now.magnitude < 0.0) {
             return tr("The size must be greater than 0.");
         }
-        if (now.kind == LoadKind::Temperature && now.magnitude < -273.15) {
+        if (now.kind == LoadKind::Temperature && now.magnitude < -constants::kZeroCelsius) {
             return tr("Nothing can be colder than -273.15 °C.");
         }
         if (now.along == LoadDirection::Vector && needsDirection && now.direction.x == 0.0 && now.direction.y == 0.0 && now.direction.z == 0.0) {

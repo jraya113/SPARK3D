@@ -60,19 +60,26 @@ private:
 
 /// Copies topology but shares surfaces and curves. OCCT builders add curves and tolerances to
 /// the shapes they are given, and those shapes may be shared with the document's undo steps.
-TopoDS_Shape WorkingCopy(const TopoDS_Shape& shape, TopologyTracker* tracker = nullptr);
+/// `withGeometry` copies surfaces and curves too.
+TopoDS_Shape WorkingCopy(const TopoDS_Shape& shape, TopologyTracker* tracker = nullptr, bool withGeometry = false);
 
-/// Runs one boolean without modifying `object` or `tool`. Returns a null shape on failure.
+/// Whether an edge of one shape runs on the same curve in memory as one of the other, as in two pieces of one body.
+bool ShareCurves(const TopoDS_Shape& one, const TopoDS_Shape& other);
+
+/// Runs one boolean without modifying `object` or `tool`. Returns a null shape on failure. Shapes closer than `nearly` count as
+/// touching.
 template <typename BooleanAlgo>
 TopoDS_Shape RunBoolean(
-    const TopoDS_Shape& object, const TopoDS_Shape& tool, TopologyTracker* tracker = nullptr) {
+    const TopoDS_Shape& object, const TopoDS_Shape& tool, TopologyTracker* tracker = nullptr, double nearly = 0.0) {
     ShapeList objects;
-    objects.Append(WorkingCopy(object, tracker));
+    // The library joins copies wrongly when they still share a curve.
+    objects.Append(WorkingCopy(object, tracker, ShareCurves(object, tool)));
     ShapeList tools;
     tools.Append(WorkingCopy(tool, tracker));
     BooleanAlgo algo;
     algo.SetArguments(objects);
     algo.SetTools(tools);
+    algo.SetFuzzyValue(nearly);
     // The order of the faces and edges stays the same, see KernelTest.CutsGiveTheSameResultEveryTime.
     algo.SetRunParallel(HasFaces(object, 250) || HasFaces(tool, 250));
     algo.Build();

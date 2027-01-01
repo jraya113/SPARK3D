@@ -5,6 +5,11 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(spark3d_plc STATIC
     plc/plc_blocks.cpp
     plc/plc_compiler.cpp
+    plc/plc_lexer.cpp
+    plc/plc_declarations.cpp
+    plc/plc_tasks.cpp
+    plc/plc_statements.cpp
+    plc/plc_expressions.cpp
     plc/plc_functions.cpp
     plc/plc_runner.cpp
 )
@@ -30,6 +35,9 @@ add_library(spark3d_electronics STATIC
     src/heat.cpp
     src/kicad_board.cpp
     src/kicad_cli.cpp
+    src/kicad_libraries.cpp
+    src/kicad_library_names.cpp
+    src/kicad_library_table.cpp
     src/kicad_project.cpp
     src/kicad_windows.cpp
     src/loads.cpp

@@ -1,5 +1,6 @@
 #include "spark3d/rocketry/rocket_flight.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/flight/flight_engine.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
@@ -37,7 +38,7 @@ Vec3 Compass(double degrees) {
 }
 
 double Gravity(double altitude) {
-    return 9.80665 * std::pow(6371000.0 / (6371000.0 + altitude), 2);
+    return constants::kStandardGravity * std::pow(constants::kEarthRadius / (constants::kEarthRadius + altitude), 2);
 }
 
 /// Moments of inertia of what is left at this time. The propellant counts half.

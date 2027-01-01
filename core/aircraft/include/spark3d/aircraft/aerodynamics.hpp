@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/aircraft/wing.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -32,7 +33,7 @@ struct AirplaneShape {
 
 struct Airflow {
     double speedMs = 15.0;
-    double density = 1.225;               // kg / m^3
+    double density = constants::kSeaLevelAirDensity;               // kg / m^3
     double kinematicViscosity = 1.461e-5; // m^2 / s
     std::vector<double> anglesDeg{-2.0, 0.0, 2.0, 4.0, 6.0};
 };

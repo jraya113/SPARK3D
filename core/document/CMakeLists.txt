@@ -131,6 +131,8 @@ add_library(spark3d_document STATIC
     src/face_edits.cpp
     src/press_pull.cpp
     src/fastener_fill.cpp
+    src/fastener_places.cpp
+    src/hole_walls.cpp
     src/glue_joints.cpp
     src/weld_features.cpp
     src/weld_features.hpp
@@ -163,6 +165,11 @@ add_library(spark3d_document STATIC
     src/sketch_data.cpp
     src/sketch_sizes.cpp
     src/openrocket_import.cpp
+    src/openrocket_importer.hpp
+    src/openrocket_items.cpp
+    src/openrocket_weights.cpp
+    src/openrocket_weights.hpp
+    src/openrocket_motors.cpp
     src/openrocket_parts.cpp
     src/parameter_sheet.cpp
     src/table_file.cpp

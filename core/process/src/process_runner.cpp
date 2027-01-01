@@ -19,9 +19,56 @@
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #endif
+
+extern char** environ; // POSIX asks programs to declare it.
 #endif
 
 namespace spark3d::process {
+
+namespace {
+
+using Variables = std::vector<std::pair<std::string, std::string>>;
+
+#ifdef _WIN32
+/// The variables of this program with others on top, as CreateProcessW takes them
+std::wstring EnvironmentBlock(const Variables& variables) {
+    std::vector<std::wstring> entries;
+    if (wchar_t* const own = GetEnvironmentStringsW()) {
+        for (const wchar_t* at = own; *at != L'\0'; at += entries.back().size() + 1) {
+            entries.emplace_back(at);
+        }
+        FreeEnvironmentStringsW(own);
+    }
+    for (const auto& [name, value] : variables) {
+        const std::wstring start = Utf8ToWide(name) + L"=";
+        std::erase_if(entries, [&start](const std::wstring& entry) { return _wcsnicmp(entry.c_str(), start.c_str(), start.size()) == 0; });
+        entries.push_back(start + Utf8ToWide(value));
+    }
+    std::wstring block;
+    for (const auto& entry : entries) {
+        block += entry;
+        block += L'\0';
+    }
+    block += L'\0';
+    return block;
+}
+#elif !defined(__APPLE__) || !TARGET_OS_IPHONE
+/// The variables of this program with others on top, each as "name=value"
+std::vector<std::string> EnvironmentEntries(const Variables& variables) {
+    std::vector<std::string> entries;
+    for (char** at = environ; at != nullptr && *at != nullptr; ++at) {
+        entries.emplace_back(*at);
+    }
+    for (const auto& [name, value] : variables) {
+        const std::string start = name + "=";
+        std::erase_if(entries, [&start](const std::string& entry) { return entry.starts_with(start); });
+        entries.push_back(start + value);
+    }
+    return entries;
+}
+#endif
+
+} // namespace
 
 std::string PathToUtf8(const std::filesystem::path& path) {
     const std::u8string text = path.u8string();
@@ -94,8 +141,9 @@ int RunProcess(const std::vector<std::string>& argv, [[maybe_unused]] const RunO
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
+    std::wstring environment = options.variables.empty() ? std::wstring() : EnvironmentBlock(options.variables);
     if (!CreateProcessW(program.empty() ? nullptr : program.c_str(), cmd.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW, nullptr,
+                        CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, environment.empty() ? nullptr : environment.data(),
                         options.workingDirectory.empty() ? nullptr : options.workingDirectory.c_str(),
                         &si, &pi)) {
         return -1;
@@ -123,6 +171,13 @@ int RunProcess(const std::vector<std::string>& argv, [[maybe_unused]] const RunO
     }
     cArgs.push_back(nullptr);
     const char* workingDirectory = options.workingDirectory.empty() ? nullptr : options.workingDirectory.c_str();
+    std::vector<std::string> entries = EnvironmentEntries(options.variables);
+    std::vector<char*> cEntries;
+    cEntries.reserve(entries.size() + 1);
+    for (auto& entry : entries) {
+        cEntries.push_back(entry.data());
+    }
+    cEntries.push_back(nullptr);
 
     const pid_t pid = fork();
     if (pid < 0) {
@@ -132,6 +187,7 @@ int RunProcess(const std::vector<std::string>& argv, [[maybe_unused]] const RunO
         if (workingDirectory != nullptr && chdir(workingDirectory) != 0) {
             _exit(127);
         }
+        environ = cEntries.data();
         execvp(cArgs[0], cArgs.data());
         _exit(127);
     }

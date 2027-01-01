@@ -26,6 +26,21 @@ Licenses
   it under the same license.
 - The demo projects: Creative Commons Attribution-ShareAlike 4.0.
 
+Libraries of other makers
+-------------------------
+
+SPARK3D adds two more libraries to KiCad. They are in the folder toolchains/kicad-libraries, with their symbols,
+footprints and 3D models:
+
+- SparkFun KiCad Libraries 10.0.0, by SparkFun Electronics
+  (https://github.com/sparkfun/SparkFun-KiCad-Libraries): Creative Commons Attribution 4.0, whose text is in
+  CC-BY-4.0.txt. The files are unchanged.
+- Espressif KiCad Libraries 4.0.0, by Espressif Systems (https://github.com/espressif/kicad-libraries): Creative Commons
+  Attribution-ShareAlike 4.0, with the same exception for designs as above. Changed by the SPARK3D project: the footprints
+  look for their 3D models in the folder of SPARK3D.
+
+Neither SparkFun nor Espressif is part of the SPARK3D project or recommends it.
+
 Source code
 -----------
 

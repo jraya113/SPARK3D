@@ -31,6 +31,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "workspace_commands.hpp"
 
 #include <QDir>
 #include <QFileInfo>
@@ -76,7 +77,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(surroundings_, with.surroundings);
     viewCube_->Exchange(with.documentView, with.savedDocumentView, with.viewLock);
     swap(lastSketchId_, with.lastSketchId);
-    swap(selectedAnnotation_, with.selectedAnnotation);
+    commands_->annotations.ExchangeSelected(with.selectedAnnotation);
 #ifdef SPARK3D_HAS_SIMULATION
     simulation_->Exchange(with.simulation);
 #endif
@@ -157,7 +158,7 @@ void DesktopWorkspace::WithDocument(OpenDocument& other, const std::function<voi
               modelId(owner.drawingModelId_),
               hasPartColors(owner.drawingHasPartColors_),
               exploded(owner.drawingExploded_),
-              annotations(owner.annotations_) {
+              annotations(owner.commands_->annotations.Kept()) {
             workspace.ExchangeForDrawing(with);
             ++workspace.withDocument_;
         }
@@ -168,7 +169,7 @@ void DesktopWorkspace::WithDocument(OpenDocument& other, const std::function<voi
             workspace.drawingModelId_ = modelId;
             workspace.drawingHasPartColors_ = hasPartColors;
             workspace.drawingExploded_ = exploded;
-            workspace.annotations_ = std::move(annotations);
+            workspace.commands_->annotations.Keep(std::move(annotations));
         }
         Exchanged(const Exchanged&) = delete;
         Exchanged& operator=(const Exchanged&) = delete;

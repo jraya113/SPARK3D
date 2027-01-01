@@ -23,15 +23,17 @@ constexpr double kStraightDegrees = 3.0;
 } // namespace
 
 std::vector<Vec2> SketchCanvas::WholeAxis(const document::SketchCurve& axis) const {
-    const Vec2 way = document::GeometryOf(editor_.Data(), axis).points[1];
+    const auto line = document::GeometryOf(editor_.Data(), axis).points;
+    const Vec2 middle = FootOnLine(line[0], line[1], {});
+    const Vec2 way{line[1].u - line[0].u, line[1].v - line[0].v}; // 1 or 2 long
     const double reach = AxisReach();
-    return {{-reach * way.u, -reach * way.v}, {reach * way.u, reach * way.v}};
+    return {{middle.u - reach * way.u, middle.v - reach * way.v}, {middle.u + reach * way.u, middle.v + reach * way.v}};
 }
 
 bool SketchCanvas::IsAxisEnd(int point) const {
     const auto& curves = editor_.Data().curves;
     return std::any_of(curves.begin(), curves.end(), [&](const auto& curve) {
-        return sketch::SketchEditor::IsAxisLine(curve) && curve.points[1] == point;
+        return IsEndless(curve) && (curve.points[1] == point || (curve.points[0] == point && sketch::SketchEditor::IsDatumLine(curve)));
     });
 }
 
@@ -39,12 +41,12 @@ int SketchCanvas::CurveAt(const QPointF& screen) const {
     int nearest = 0;
     double reach = reach_ * kCurveReach;
     for (const auto& curve : editor_.Data().curves) {
-        const auto samples = sketch::SketchEditor::IsAxisLine(curve)
+        const auto samples = IsEndless(curve)
                                  ? WholeAxis(curve)
                                  : kernel::SampleCurve(document::GeometryOf(editor_.Data(), curve), 96);
         const double distance = PixelsTo(samples, screen);
         // An axis runs through much, so anything else at the same place comes first.
-        if (distance + (sketch::SketchEditor::IsAxisLine(curve) ? 1.0 : 0.0) < reach) {
+        if (distance + (IsEndless(curve) ? 1.0 : 0.0) < reach) {
             reach = distance;
             nearest = curve.id;
         }
@@ -76,7 +78,7 @@ SketchCanvas::Snap SketchCanvas::PickAt(const QPointF& screen) const {
         const auto& curve = *document::FindCurve(editor_.Data(), id);
         const auto shape = document::GeometryOf(editor_.Data(), curve);
         snap.curve = id;
-        if (sketch::SketchEditor::IsAxisLine(curve)) {
+        if (IsEndless(curve)) {
             snap.at = FootOnLine(shape.points[0], shape.points[1], snap.at);
             return snap;
         }
@@ -171,6 +173,9 @@ void SketchCanvas::SelectWithin(const QRectF& box) {
     selection_ = {};
     const auto& drawn = editor_.Data();
     for (const auto& curve : drawn.curves) {
+        if (sketch::SketchEditor::IsDatumLine(curve)) {
+            continue; // No box holds all of it.
+        }
         const auto samples = kernel::SampleCurve(document::GeometryOf(drawn, curve), 24);
         if (std::all_of(samples.begin(), samples.end(), [&](const auto& p) { return box.contains(ToScreen(p)); })) {
             selection_.curves.push_back(curve.id);

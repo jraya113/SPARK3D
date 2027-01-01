@@ -98,7 +98,7 @@ public:
         std::vector<std::vector<std::size_t>> groups;
         std::vector<std::size_t> first;
         for (std::size_t i = 0; i < pieces_.size(); ++i) {
-            if (pieces_[i].distance < kTogether) {
+            if (pieces_[i].distance < kTogether && pieces_[i].before.empty()) {
                 first.push_back(i);
                 done_.insert(i);
             }

@@ -23,7 +23,7 @@ struct ManualBody {
     std::string id;
     kernel::Shape shape;
     /// From its place to where the exploded view shows it. It goes on the opposite way. Zero for a part
-    /// that is there from the beginning.
+    /// that is there from the beginning, and for one that is made in its place after others, such as a weld.
     kernel::Vec3 apart{};
     std::vector<std::string> after{};          // Bodies that have to be in place before it, such as those that a screw holds
     std::array<double, 3> color{0.72, 0.76, 0.81}; // Red, green and blue from 0 to 1

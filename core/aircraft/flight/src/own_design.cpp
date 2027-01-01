@@ -2,6 +2,7 @@
 
 #include "drive_json.hpp"
 #include "spark3d/aircraft/propeller_estimate.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/package/json_numbers.hpp"
 
@@ -20,8 +21,8 @@ namespace {
 using json = nlohmann::json;
 using kernel::Vec3;
 
-constexpr double kGravity = 9.80665;
-constexpr double kAirDensity = 1.225;
+constexpr double kGravity = constants::kStandardGravity;
+constexpr double kAirDensity = constants::kSeaLevelAirDensity;
 constexpr double kPi = std::numbers::pi;
 constexpr double kCarbonKgMm3 = 1.6e-6;
 constexpr double kBatteryKgMm3 = 2.0e-6;

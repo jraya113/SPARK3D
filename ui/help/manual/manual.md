@@ -1422,9 +1422,17 @@ Double-click the text to change it. Use [Emboss](#embossButton) to raise or engr
 
 #### Project Geometry {#sketch.project icon=project-edge}
 
-Uses edges of the model, a whole face, an axis or the center point in the sketch.
+Uses edges of the model, a whole face, an axis, a plane, the origin or a work point in the sketch.
 
 Click a face, away from its edges, to add all of its edges at once. Click close to an edge to add only that one. What the click would add lights up first.
+
+While the tool is on, the planes and axes of the model show as dash-dotted lines, and points as small circles. Their name shows at the pointer. You can also click them in the model browser, under Origin or in the list of features. This helps when an edge lies at the same place. The browser takes nothing else until you choose another tool.
+
+- **A plane** gives the line where it crosses the sketch. A plane that is parallel to the sketch gives nothing.
+- **An axis** gives a line, or a point when it stands upright on the sketch.
+- **The center point and work points** give a point.
+
+These lines have no ends. Use them for dimensions, for constraints such as Coincident and Symmetric, and as the mirror line. Work features that come after the sketch in the model browser can't be used.
 
 The sketch follows when the model changes. The lines are only references, so a projected circle cuts no hole. Draw on them to cut or add material.
 
@@ -1948,7 +1956,9 @@ See it done step by step: [Chamfer and cut - shaft with a keyway](#example-003).
 
 Hollows a body out and leaves the selected faces open.
 
-The walls go inside the shape, outside, or to both sides with a thickness for each. Tick **Another thickness for some faces** to give the walls at some faces a thickness of their own. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes.
+The walls go inside the shape, outside, or to both sides with a thickness for each. Tick **Another thickness for some faces** to give the walls at some faces a thickness of their own. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes. Parts of a body that are too narrow for two walls, such as the teeth of a gear, stay full.
+
+Use Shell before you round small details. Fillets on grooves or teeth can keep it from finding the walls.
 
 #### Draft {#draftButton model.draft icon=draft}
 
@@ -2101,13 +2111,13 @@ Makes a body larger or smaller around a point.
 
 Turns an imported part, or a solid made from a 3D scan, into features that you can edit.
 
-A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them.
+A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them. It also finds even walls around one open face (Shell), bent pipes whose path stays in one plane (Sweep), and smooth shoulders between two round ends (Loft).
 
 1. Open the file and start the command. In Tablet mode it is in the **Tools** menu. With several parts, select one first.
 2. A panel shows what was found, and how well the new part matches the original. **Cancel** leaves everything as it was.
 3. Click **OK**. The features take the place of the import in the model browser. Double-click one to change it.
 
-Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Free-form surfaces stay as they are, and threads are not recognized. Difficult parts take a minute or longer.
+Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Other free-form surfaces stay as they are, and threads are not recognized. Difficult parts take a minute or longer.
 
 **Solids from a 3D scan**
 
@@ -2911,7 +2921,7 @@ print(plate.volume);
 | `model.sketch(place, shapes)` | Draw on `"XY"`, `"XZ"`, `"YZ"`, a flat face or a work plane. Shapes are `rectangle`, `circle`, `line`, `polyline`, `arc`, `slot`, `polygon`, `ellipse`, `spline` and `point` |
 | `model.extrude(sketch, distance)`, `model.revolve(sketch)`, `model.sweep(sketch, path)`, `model.loft(sketches)` | Make a body from sketches. With `{ body: plate, operation: "Cut" }` at the end, it changes that body instead |
 | `model.hole(face, diameter)`, `model.fillet(edges, radius)`, `model.chamfer(edges, distance)`, `model.shell(openFaces, thickness)` | Change a body |
-| `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` lists all of them |
+| `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` names all of them, and `print(model.featureTypes("Rib"))` says what this one takes |
 | `model.feature("Hole1").set({ diameter: 8 })` | Change a feature. `suppress()` and `remove()` work too |
 | `body.faces()`, `body.edges()`, `body.face("top")`, `body.volume`, `body.size` | Look at a body. Faces and edges have `kind`, `center`, `normal`, `radius`, `area` or `length` |
 | `face.inSketch(face.center)` | Get the place `[x, y]` of a point in a sketch on that flat face |
@@ -2958,7 +2968,7 @@ For an AI inside SPARK3D itself, use [AI Chat](#chatButton). The AI Assistant is
    - **Claude Code**: Run `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
    - **Google Antigravity**: Open the file `.gemini/config/mcp_config.json` in your user folder, add `"spark3d": { "serverUrl": "http://127.0.0.1:8765/mcp" }` inside `mcpServers`, and start Antigravity again. After a new version of SPARK3D, start it again too, so that it sees new tools.
    - **Other programs**: Add the address as an MCP server of the type HTTP.
-3. Ask for what you need in your AI program, such as "Build a 60 mm wide L bracket with two 6 mm holes in each leg" or "Add a 6 mm hole in each corner of the plate". The part grows in SPARK3D while the assistant works.
+3. Ask for what you need in your AI program, such as "Build a 60 mm wide L bracket with two 6 mm holes in each leg" or "Add a 6 mm hole in each corner of the plate". The part grows in SPARK3D while the assistant works. It can also start new parts and assemblies, place saved parts in an assembly, and import STEP, IGES and BREP files.
 
 To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant first tries [Find Features](#findFeaturesButton), which replaces the import when it explains the whole shape. Otherwise it measures the part, makes a second body beside it, and compares both until they match. In that case the original stays, so check the result against it before you delete it.
 
@@ -3802,9 +3812,12 @@ Adds a standard part from the library, metric or in inches, such as a screw, pin
 
 1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1. Or type a few letters of a name, a standard or the model of a hobby part under **Find** and choose from the list.
 2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
-3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
-4. Choose the **Material**. The first one is what the part is usually made of. The panel shows its density, stiffness and strength, and the mass of the part.
-5. Choose **OK**, or **+** to place another one.
+3. For the same part in several places, click them all, on any part of the assembly. **Select Equal Holes** adds the other holes of the same size on the same level. One **OK** puts a part in each place, and one Undo takes them all away.
+4. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
+5. Choose the **Material**. The first one is what the part is usually made of. The panel shows its density, stiffness and strength, and the mass of the part.
+6. Choose **OK**, or **+** to place another one.
+
+Parts that are placed together are all alike. If the places need screws of different lengths, all get the longest one, and the panel says so. Afterwards each part is changed on its own.
 
 On a hole or shaft, an [Insert constraint](#constrainButton) holds the part there, so it goes along when the hole or the part around it moves. To let go, delete the constraint in the browser. On a flat face, the part only stands in its place.
 
@@ -4069,7 +4082,7 @@ Copies the selected parts together with the joints, constraints and groups among
 
 Draws the parts apart, to show how they go together. The model itself does not change.
 
-A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. Screws from the [Content Center](#fastenerButton) come out toward their heads, after the parts that they hold, and nuts the other way. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
+A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. Screws from the [Content Center](#fastenerButton) come out toward their heads, after the parts that they hold, and nuts the other way. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part. [Welds](#weldButton) and their symbols are hidden while the parts are apart.
 
 After **OK**, drag a part to move it along the X, Y or Z axis. In Tablet mode, double-tap the part first. Choose **Exploded View** again to put the parts together. The document keeps the spacing and what you moved.
 
@@ -4282,6 +4295,8 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 2. Check the **Other bodies** that the bolts go through. The bodies below the bolt are filled in for you.
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
+
+For holes that are there already, choose **In holes that are there** under **Place** and click all of them, by their edges under the heads or by their walls. They can be on several faces and bodies. **Select Equal Holes** adds the other holes of the same size on the same level. The size of the bolts follows the narrowest hole, each bolt holds the bodies that lie on each other at its hole, and holes that have a screw already are left out. Each face with heads on it becomes one Bolted Joint in the browser, and one Undo takes them all away. If you select the walls or edges of holes first, the command starts this way.
 
 The bolt length follows the thickness of the bodies and takes the next standard length. On a beam or a channel, the bolt ends at the first flange. Through a tube it goes through both walls, because a nut inside could not be reached. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. The 3D view draws the threads. The solids stay smooth, and a threaded hole has the diameter of its drill. Check **Cut the threads into the solids** to model the threads of the bolts, the nuts and the threaded holes.
 
@@ -5368,11 +5383,29 @@ What did not change on the board stays where it is, with everything that you add
 
 Opens KiCad's own start window, with all of its tools.
 
-The editor for symbols, KiCad's add-ons and the projects that you opened last are only there. It is under **KiCad Tools**, like the next five commands.
+The editor for symbols, KiCad's add-ons and the projects that you opened last are only there. It is under **KiCad Tools**, like the next six commands.
 
 #### Footprint Editor {#footprintEditorButton icon=kicad-footprint}
 
 Draws footprints, the pads on a board that a component is soldered to. Use it for a component that the libraries don't have.
+
+KiCad's start window opens: click **Footprint Editor** there. KiCad loads the libraries only this way.
+
+#### KiCad Libraries {#kicadLibrariesButton icon=kicad-libraries}
+
+Brings more symbols and footprints into KiCad than it has itself: the libraries of SparkFun and Espressif, which come with SPARK3D, and your own from a folder.
+
+1. Choose the folder with your libraries. SPARK3D finds the symbols (`.kicad_sym`) and footprints (`.pretty`) in it and in the folders below it.
+2. Click **OK**. KiCad shows the libraries at its next start.
+
+SPARK3D looks through the folder again each time it starts KiCad, so new libraries appear by themselves. It adds one line with the name SPARK3D to KiCad's list of libraries and leaves the others as they are. This needs KiCad 10, which comes with SPARK3D.
+
+- **On several computers**, keep the folder in [Spark Vault](#pdm) or on a shared drive, and choose it once on each computer. With Spark Vault, choose the folder in your copies. Use **Get Latest** to get what others have changed, and **Check Out** before you change a library.
+- **A library with the name of another one** is left out, because KiCad tells them apart by their names. A message lists it. Give the file or folder another name.
+- **3D models** of your own footprints are found on every computer if their path in the footprint starts with `${SPARK3D_LIBRARY_FOLDER}`, which is the folder that you chose. KiCad has to be started from SPARK3D for that, and for the 3D models of SparkFun and Espressif.
+- **Before you remove SPARK3D** and keep a KiCad 10 of your own, clear the folder and the check mark here. Otherwise KiCad reports that the list is missing.
+
+Libraries that you download elsewhere, such as from the maker of a part, work too: save them in your folder.
 
 #### Gerber Viewer {#gerberViewerButton icon=kicad-gerber}
 

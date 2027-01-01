@@ -6,6 +6,7 @@
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "show_in_folder.hpp"
+#include "workspace_commands.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
 #endif
@@ -451,7 +452,7 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addSeparator();
     }
     AddRepresentationActions(menu, item);
-    AddPointCloudActions(menu, item);
+    commands_->clouds.AddPointCloudActions(menu, item);
     if (item && item == modelBrowser_->topLevelItem(0)) {
         AddDocumentActions(menu);
     }
@@ -525,11 +526,11 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, view]() { DeleteView(view); }));
         menu.addSeparator();
     } else if (const int annotation = item ? item->data(0, kRoleAnnotation).toInt() : 0; annotation != 0) {
-        const auto rows = AnnotationRows();
+        const auto rows = commands_->annotations.AnnotationRows();
         const bool isHidden = std::any_of(rows.begin(), rows.end(), [&](const auto& row) { return row.id == annotation && row.hidden; });
-        menu.addAction(tr("Edit Annotation"), this, [this, annotation]() { OnAnnotationActivated(annotation); });
-        menu.addAction(isHidden ? tr("Show") : tr("Hide"), this, run([this, annotation, isHidden]() { HideAnnotation(annotation, !isHidden); }));
-        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, annotation]() { DeleteAnnotation(annotation); }));
+        menu.addAction(tr("Edit Annotation"), this, [this, annotation]() { commands_->annotations.OnAnnotationActivated(annotation); });
+        menu.addAction(isHidden ? tr("Show") : tr("Hide"), this, run([this, annotation, isHidden]() { commands_->annotations.HideAnnotation(annotation, !isHidden); }));
+        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, annotation]() { commands_->annotations.DeleteAnnotation(annotation); }));
         menu.addSeparator();
     } else if (const std::string body = item ? item->data(0, kRoleBodyId).toString().toStdString() : std::string(); !body.empty()) {
         // The row under the pointer, or all selected bodies when it is one of them.

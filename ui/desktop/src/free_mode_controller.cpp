@@ -3,6 +3,7 @@
 #include "motion_forms.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
@@ -21,7 +22,7 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-constexpr double kGravity = 9806.65; // mm/s²
+constexpr double kGravity = 1000.0 * constants::kStandardGravity; // mm/s²
 constexpr int kFrameMs = 16;
 
 } // namespace

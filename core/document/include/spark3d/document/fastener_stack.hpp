@@ -6,6 +6,7 @@
 
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -66,6 +67,9 @@ struct Fastener {
 /// that is there, or through the parts and a nut. Nothing when there are no parts, or for a part without a length.
 [[nodiscard]] std::optional<double> LengthForParts(const ICommandSession& session, const generators::LibraryItem& item,
                                                    const kernel::Plane3& place);
+/// The same for several screws of one kind, each with its head at one of `places`.
+[[nodiscard]] std::vector<std::optional<double>> LengthsForParts(const ICommandSession& session, const generators::LibraryItem& item,
+                                                                 std::span<const kernel::Plane3> places);
 
 /// Takes out the overlaps of a screw with its nut or tapped hole that are only the thread. Returns how many.
 int LeaveOutThreads(assembly::ClearanceReport& report, const ICommandSession& session);

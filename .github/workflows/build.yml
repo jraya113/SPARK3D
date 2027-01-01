@@ -50,7 +50,7 @@ jobs:
 
       - name: Install CalculiX, KiCad, Open Image Denoise, cadmpeg, the speech model, the chip simulators and NSIS
         shell: pwsh
-        run: ./scripts/setup_tools.ps1 -Tools calculix, kicad, oidn, cadmpeg, speech, rp2040js, esp32sim, renode, nsis
+        run: ./scripts/setup_tools.ps1 -Tools calculix, kicad, kicad-libraries, oidn, cadmpeg, speech, rp2040js, esp32sim, renode, nsis
 
       # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
       # past the 260-character limit of Windows paths, so packages are built in D:/b.
@@ -223,7 +223,7 @@ jobs:
         run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
 
       - name: Install Open Image Denoise, CalculiX and KiCad
-        run: ./scripts/setup_tools.sh --tools oidn,calculix,kicad
+        run: ./scripts/setup_tools.sh --tools oidn,calculix,kicad,kicad-libraries
 
       - name: Build dependencies
         run: |
@@ -359,7 +359,7 @@ jobs:
         run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
 
       - name: Install Open Image Denoise, CalculiX and KiCad
-        run: ./scripts/setup_tools.sh --tools oidn,calculix,kicad
+        run: ./scripts/setup_tools.sh --tools oidn,calculix,kicad,kicad-libraries
 
       - name: Get the speech model and the chip simulators
         run: ./scripts/setup_tools.sh --tools cadmpeg,speech,rp2040js,esp32sim,renode

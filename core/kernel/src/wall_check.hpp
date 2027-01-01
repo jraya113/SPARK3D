@@ -15,4 +15,8 @@ namespace spark3d::kernel::detail {
 /// faults of more than about a tenth of the thickness. The rim where a wall ends at an open face counts as right.
 [[nodiscard]] bool WallsAreRight(const TopoDS_Shape& body, const ShapeMap& open, const TopoDS_Shape& walls, double thickness);
 
+/// The same for walls of two thicknesses: those along the faces in `others` are `otherThickness` thick.
+[[nodiscard]] bool WallsAreRight(const TopoDS_Shape& body, const ShapeMap& open, const ShapeMap& others, const TopoDS_Shape& walls,
+                                 double thickness, double otherThickness);
+
 } // namespace spark3d::kernel::detail

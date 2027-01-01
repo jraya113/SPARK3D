@@ -84,6 +84,8 @@ enum class SceneStyle {
 struct BodyShift {
     std::string bodyId;
     kernel::Plane3 motion{}; // Where the origin and the axes of the model go
+    bool hidden = false;     // Not drawn, as a weld in an exploded view
+    bool exploded = false;   // By an exploded view with its parts apart, which shows no symbols of welds either
 };
 
 /// How one body looks when it differs from the rest.

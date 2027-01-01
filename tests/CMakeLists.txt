@@ -1,5 +1,6 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
+    core_tests_main.cpp
     datum_tests.cpp
     face_pattern_tests.cpp
     work_feature_tests.cpp
@@ -57,7 +58,10 @@ add_executable(spark3d_core_tests
     part_command_tests.cpp
     smooth_fillet_tests.cpp
     library_fault_tests.cpp
+    shell_details_tests.cpp
     shell_walls_tests.cpp
+    seam_tests.cpp
+    side_work_tests.cpp
     rounds_and_bridges_tests.cpp
     bend_part_tests.cpp
     unwrap_tests.cpp
@@ -71,6 +75,7 @@ add_executable(spark3d_core_tests
     goal_seek_tests.cpp
     model_review_tests.cpp
     fastener_fill_tests.cpp
+    fastener_places_tests.cpp
     part_fit_tests.cpp
     motion_solver_tests.cpp
     configuration_tests.cpp
@@ -100,6 +105,7 @@ if(TARGET OpenXLSX::OpenXLSX)
     target_link_libraries(spark3d_core_tests PRIVATE OpenXLSX::OpenXLSX)
 endif()
 
+target_include_directories(spark3d_core_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/kernel/src) # For side_work.hpp alone
 target_link_libraries(spark3d_core_tests
     PRIVATE
         spark3d_compile_options
@@ -110,20 +116,19 @@ target_link_libraries(spark3d_core_tests
         spark3d::mbd
         spark3d::package
         GTest::gtest
-        GTest::gtest_main
 )
 
 if(TARGET spark3d::sketch)
     target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_HAS_SKETCH=1)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::sketch)
     target_sources(spark3d_core_tests PRIVATE sketch_tests.cpp sketch_shape_tests.cpp sketch_link_tests.cpp
-        sketch_repair_tests.cpp sketch_steps_tests.cpp)
+        sketch_datum_tests.cpp sketch_repair_tests.cpp sketch_steps_tests.cpp)
 endif()
 if(TARGET spark3d::recognition)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
     target_include_directories(spark3d_core_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
     target_link_directories(spark3d_core_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
-    target_sources(spark3d_core_tests PRIVATE placed_copy_tests.cpp recognition_tests.cpp recognition_limits_tests.cpp design_history_tests.cpp
+    target_sources(spark3d_core_tests PRIVATE placed_copy_tests.cpp recognition_tests.cpp recognition_forms_tests.cpp recognition_limits_tests.cpp design_history_tests.cpp
         sheet_metal_history_tests.cpp)
     target_link_libraries(spark3d_core_tests PRIVATE nlohmann_json::nlohmann_json)
 endif()
@@ -387,6 +392,7 @@ if(TARGET spark3d::electronics)
         circuit_tests.cpp
         electronics_tests.cpp
         esp32_firmware_tests.cpp
+        kicad_library_tests.cpp
         kicad_program_tests.cpp
         plc_tests.cpp
         raspberry_pi_tests.cpp
@@ -822,6 +828,7 @@ if(TARGET spark3d::scene)
         actor_cut_tests.cpp
         camera_tests.cpp
         colored_parts_tests.cpp
+        exploded_weld_tests.cpp
         many_bodies_tests.cpp
         model_scene_select_tests.cpp
         model_scene_tests.cpp
@@ -872,6 +879,7 @@ if(TARGET spark3d::ui_phone)
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_phone_tests
         phone_tests.cpp
+        surface_turn_tests.cpp
         text_input_pause_tests.cpp
     )
     target_link_libraries(spark3d_phone_tests
@@ -883,6 +891,7 @@ if(TARGET spark3d::ui_phone)
             Qt6::Test
             GTest::gtest
     )
+    target_include_directories(spark3d_phone_tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/tablet/src)
     gtest_discover_tests(spark3d_phone_tests DISCOVERY_TIMEOUT 60
         PROPERTIES RESOURCE_LOCK display ${_spark3d_qml_test_properties}
     )
@@ -1062,6 +1071,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_mold_tests.cpp
         desktop_smart_edit_tests.cpp
         desktop_fitting_tests.cpp
+        desktop_fastener_places_tests.cpp
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_start_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_view_tests.cpp>
@@ -1120,7 +1130,7 @@ if(TARGET spark3d::ui_desktop)
     # keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${SPARK3D_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_keys_tests.cpp desktop_panel_place_tests.cpp desktop_part_parameter_tests.cpp desktop_presets_tests.cpp desktop_quick_tests.cpp desktop_select_tests.cpp desktop_sketch_repair_tests.cpp desktop_sketch_tests.cpp desktop_stale_tests.cpp)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_keys_tests.cpp desktop_panel_place_tests.cpp desktop_part_parameter_tests.cpp desktop_presets_tests.cpp desktop_quick_tests.cpp desktop_select_tests.cpp desktop_sketch_datum_tests.cpp desktop_sketch_repair_tests.cpp desktop_sketch_tests.cpp desktop_stale_tests.cpp)
     endif()
     if(TARGET spark3d::presentation AND TARGET spark3d::io)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::io)
@@ -1250,6 +1260,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME CalculixPackageTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/calculix_package_tests.py"
     )
+    add_test(NAME KicadLibrariesSetupTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/kicad_libraries_setup_tests.py"
+    )
     add_test(NAME PersonalInfoCheckTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/personal_info_tests.py"
     )
@@ -1338,6 +1351,7 @@ endif()
 if(TARGET spark3d::scripting)
     add_executable(spark3d_scripting_tests
         model_api_tests.cpp
+        model_requests_tests.cpp
         scripting_tests.cpp
     )
     target_link_libraries(spark3d_scripting_tests
@@ -1488,3 +1502,39 @@ endif()
 if(TARGET spark3d::bim)
     add_subdirectory(bim)
 endif()
+
+# Results that the program calculated before. README.md says how to renew them.
+add_executable(spark3d_reference_tests
+    reference_results/calculator_results_tests.cpp
+    reference_results/drawing_results_tests.cpp
+    reference_results/flight_results_tests.cpp
+    reference_results/reference_results.cpp
+    reference_results/reference_results.hpp
+    reference_results/rocket_results_tests.cpp
+    reference_results/sheet_metal_results_tests.cpp
+)
+target_link_libraries(spark3d_reference_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::aircraft
+        spark3d::calculators
+        spark3d::drawing
+        spark3d::rocketry
+        spark3d::sheetmetal
+        nlohmann_json::nlohmann_json
+        GTest::gtest
+        GTest::gtest_main
+)
+target_compile_definitions(spark3d_reference_tests
+    PRIVATE SPARK3D_REFERENCE_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/reference_results/values")
+if(TARGET spark3d::aircraft_flight AND TARGET spark3d::rocket_flight)
+    target_link_libraries(spark3d_reference_tests PRIVATE spark3d::aircraft_flight spark3d::rocket_flight)
+    target_compile_definitions(spark3d_reference_tests PRIVATE SPARK3D_REFERENCE_FLIGHTS)
+endif()
+if(TARGET spark3d::simulation_run)
+    target_sources(spark3d_reference_tests PRIVATE reference_results/study_results_tests.cpp)
+    target_link_libraries(spark3d_reference_tests PRIVATE spark3d::simulation_run)
+endif()
+gtest_discover_tests(spark3d_reference_tests DISCOVERY_TIMEOUT 60
+    PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+)

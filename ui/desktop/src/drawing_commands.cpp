@@ -9,6 +9,7 @@
 #include "picked_file.hpp"
 #include "sheet_painter.hpp"
 #include "view_cube_controller.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/drawing/dimensions.hpp"
@@ -112,13 +113,13 @@ void DesktopWorkspace::ShowDrawing(bool show) {
             RefreshDrawingBrowser();
         });
         connect(sheetTabs_, &QTabBar::tabBarDoubleClicked, this,
-                [this](int) { ParameterDialog::RunCommand(this, [this]() { OnEditSheet(); }); });
+                [this](int) { ParameterDialog::RunCommand(this, [this]() { commands_->sheets.OnEditSheet(); }); });
         connect(sheetTabs_, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
             if (const int index = sheetTabs_->tabAt(at); index >= 0) {
                 sheetTabs_->setCurrentIndex(index);
                 QMenu menu;
-                menu.addAction(tr("Edit Sheet..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnEditSheet(); }); });
-                menu.addAction(tr("Delete Sheet"), this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnDeleteSheet(); }); })
+                menu.addAction(tr("Edit Sheet..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { commands_->sheets.OnEditSheet(); }); });
+                menu.addAction(tr("Delete Sheet"), this, [this]() { ParameterDialog::RunCommand(this, [this]() { commands_->sheets.OnDeleteSheet(); }); })
                     ->setEnabled(drawing_.Get().sheets.size() > 1);
                 menu.exec(sheetTabs_->mapToGlobal(at));
             }
@@ -131,33 +132,33 @@ void DesktopWorkspace::ShowDrawing(bool show) {
         connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::MarkInDrawingBrowser);
         connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::UpdateDrawingButtons);
         connect(drawingCanvas_, &DrawingCanvas::Message, this, &DesktopWorkspace::StatusMessage);
-        connect(drawingCanvas_, &DrawingCanvas::EditRequested, this, &DesktopWorkspace::OnEditDrawingItem);
+        connect(drawingCanvas_, &DrawingCanvas::EditRequested, &commands_->items, &DrawingItemCommands::OnEditDrawingItem);
         connect(drawingCanvas_, &DrawingCanvas::NotePlaced, this, [this](const drawing::Note& note) {
             ParameterDialog::RunCommand(this, [this, note, isAgain = std::make_shared<bool>(false)]() {
                 if (std::exchange(*isAgain, true)) { // The next text gets a place of its own.
                     drawingCanvas_->SetTool(note.view != 0 ? DrawingCanvas::Tool::Leader : DrawingCanvas::Tool::Text);
                 } else {
-                    EditDrawingNote(note);
+                    commands_->items.EditDrawingNote(note);
                 }
             });
         });
         connect(drawingCanvas_, &DrawingCanvas::SymbolPlaced, this, [this](const drawing::Symbol& symbol) {
-            ParameterDialog::RunCommand(this, [this, symbol]() { EditDrawingSymbol(symbol); });
+            ParameterDialog::RunCommand(this, [this, symbol]() { commands_->items.EditDrawingSymbol(symbol); });
         });
         connect(drawingCanvas_, &DrawingCanvas::SymbolFramed, this, [this](const kernel::Vec2& corner, const kernel::Vec2& other) {
-            ParameterDialog::RunCommand(this, [this, corner, other]() { MakeOwnSymbol(drawing::ShapeFrom(drawingCanvas_->CurrentSheet(), corner, other, drawing_.Get().styles)); });
+            ParameterDialog::RunCommand(this, [this, corner, other]() { commands_->symbols.MakeOwnSymbol(drawing::ShapeFrom(drawingCanvas_->CurrentSheet(), corner, other, drawing_.Get().styles)); });
         });
         connect(drawingCanvas_, &DrawingCanvas::BreakOutDrawn, this, [this](int view, const drawing::BreakOut& breakOut) {
             ParameterDialog::RunCommand(this, [this, view, breakOut]() {
                 if (const auto* opened = drawing::FindView(drawingCanvas_->CurrentSheet(), view)) {
-                    EditBreakOut(view, opened->breakOuts.size(), breakOut);
+                    commands_->views.EditBreakOut(view, opened->breakOuts.size(), breakOut);
                 }
             });
         });
-        connect(drawingCanvas_, &DrawingCanvas::MenuRequested, this, &DesktopWorkspace::ShowDrawingMenu);
-        connect(drawingCanvas_, &DrawingCanvas::ToolMenuRequested, this, &DesktopWorkspace::ShowDrawingToolMenu);
+        connect(drawingCanvas_, &DrawingCanvas::MenuRequested, &commands_->views, &DrawingViewCommands::ShowDrawingMenu);
+        connect(drawingCanvas_, &DrawingCanvas::ToolMenuRequested, &commands_->views, &DrawingViewCommands::ShowDrawingToolMenu);
         connect(drawingCanvas_, &DrawingCanvas::OverlayWanted, this, [this](int view) {
-            ParameterDialog::RunCommand(this, [this, view]() { OnOverlayView(view); });
+            ParameterDialog::RunCommand(this, [this, view]() { commands_->views.OnOverlayView(view); });
         });
         connect(drawingCanvas_, &DrawingCanvas::Changed, this, &DesktopWorkspace::SheetStateChanged);
         connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::SheetStateChanged);
@@ -248,7 +249,7 @@ std::shared_ptr<drawing::Model> DesktopWorkspace::MakeDrawingModel(int source) {
     if (presentation_) {
         arranged.views = PresentedViews();
     }
-    auto model = sheets::MakeModel(session_, arranged, source, ShownAnnotations());
+    auto model = sheets::MakeModel(session_, arranged, source, commands_->annotations.ShownAnnotations());
     model->WorkInBackground(); // Large models take a while, and the window must not freeze meanwhile.
     return model;
 }
@@ -467,6 +468,40 @@ void DesktopWorkspace::OnExportDrawing(DrawingFormat format) {
     } else if (written && leavesPicturesOut) {
         emit StatusMessage(tr("Exported without the pictures and shaded faces, which a %1 file cannot hold: %2").arg(dwg ? QStringLiteral("DWG") : QStringLiteral("DXF"), ShownFile(file)));
     }
+}
+
+bool DesktopWorkspace::RunDrawingPanel(ParameterDialog& panel, const QString& step, const std::function<void(Drawing&, Sheet&)>& change,
+                                       const std::function<void()>& show) {
+    const auto preview = [&]() {
+        if (show) {
+            show();
+        }
+        Drawing next = drawing_.Get();
+        change(next, next.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())]);
+        drawingCanvas_->SetPreview(std::move(next)); // Nothing else changes the sheet while the panel is open.
+    };
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, preview);
+    preview();
+    const bool accepted = panel.Run();
+    drawingCanvas_->SetPreview(std::nullopt);
+    if (accepted) {
+        drawingCanvas_->Edit(step, change);
+    }
+    return accepted;
+}
+
+std::vector<int> DesktopWorkspace::ViewsToChange(bool pictorial) const {
+    const auto& sheet = drawingCanvas_->CurrentSheet();
+    if (const auto* view = drawing::FindView(sheet, drawingCanvas_->Selected()); view && view->kind != drawing::ViewKind::Draft && (pictorial || !view->pictorial)) {
+        return {view->id};
+    }
+    std::vector<int> all;
+    for (const auto& view : sheet.views) {
+        if (view.kind != drawing::ViewKind::Draft && (pictorial || !view.pictorial)) {
+            all.push_back(view.id);
+        }
+    }
+    return all;
 }
 
 } // namespace spark3d::ui::desktop

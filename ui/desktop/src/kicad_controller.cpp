@@ -3,11 +3,13 @@
 #include "document_address.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "kicad_library_panel.hpp"
 #include "parameter_dialog.hpp"
 
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/electronics/board_update.hpp"
 #include "spark3d/electronics/kicad.hpp"
+#include "spark3d/electronics/kicad_libraries.hpp"
 #include "spark3d/electronics/kicad_project.hpp"
 #include "spark3d/ui/desktop/app_image.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -43,13 +45,17 @@ QStringList Words(const std::vector<std::string>& command) {
     return words;
 }
 
-/// KiCad on Linux is an AppImage too, and must not take the one of SPARK3D for its own.
+/// KiCad on Linux is an AppImage too, and must not take the one of SPARK3D for its own. It finds the 3D models of the
+/// libraries from SPARK3D by variables.
 QProcessEnvironment EnvironmentOfKicad() {
     auto environment = QProcessEnvironment::systemEnvironment();
     if (!OwnAppImage().isEmpty()) {
         for (const auto* name : {"APPDIR", "APPIMAGE", "ARGV0", "OWD"}) {
             environment.remove(QString::fromLatin1(name));
         }
+    }
+    for (const auto& [name, value] : electronics::KicadLibraryVariables()) {
+        environment.insert(QString::fromStdString(name), QString::fromStdString(value));
     }
     return environment;
 }
@@ -105,6 +111,8 @@ RibbonGroup KicadController::Panel() {
                                    tr("Opens KiCad's own start window, with the editor for symbols, the add-ons and all other tools")},
                                   {QStringLiteral("footprintEditorButton"), tr("Footprint Editor"), QStringLiteral("kicad-footprint"),
                                    open(KicadWindow::FootprintEditor), tr("Draws the pads that a component is soldered to")},
+                                  {QStringLiteral("kicadLibrariesButton"), tr("KiCad Libraries"), QStringLiteral("kicad-libraries"),
+                                   [this]() { ChooseLibraries(); }, tr("Brings your own symbols and footprints into KiCad, from a folder that several computers can share")},
                                   {QStringLiteral("gerberViewerButton"), tr("Gerber Viewer"), QStringLiteral("kicad-gerber"), open(KicadWindow::GerberViewer),
                                    tr("Shows the files that a board is manufactured from")},
                                   {QStringLiteral("imageConverterButton"), tr("Image Converter"), QStringLiteral("kicad-image"),
@@ -124,11 +132,11 @@ void KicadController::NewCircuit() {
     ParameterDialog panel(tr("New Circuit"), &workspace_);
     const auto* length = panel.AddLength(QStringLiteral("boardLength"), tr("Board length:"), 60.0, kSmallestBoard, kLargestBoard);
     const auto* width = panel.AddLength(QStringLiteral("boardWidth"), tr("Board width:"), 40.0, kSmallestBoard, kLargestBoard);
-    panel.AddNote(QStringLiteral("circuitNote"))->setText(tr("The outline can be changed in KiCad at any time."));
+    panel.AddNote(QStringLiteral("circuitNote"))->setText(tr("Next you choose where to save the circuit. Then KiCad opens with it. The outline can be changed there at any time."));
     if (!panel.Run()) {
         return;
     }
-    const QString chosen = files::SaveFileName(&workspace_, tr("New Circuit"), tr("Circuit") + QStringLiteral(".kicad_pro"), tr("KiCad Projects (*.kicad_pro)"));
+    const QString chosen = files::SaveFileName(&workspace_, tr("Save the New Circuit"), tr("Circuit") + QStringLiteral(".kicad_pro"), tr("KiCad Projects (*.kicad_pro)"));
     if (chosen.isEmpty()) {
         return;
     }
@@ -173,19 +181,42 @@ void KicadController::OpenFile(const QString& file) {
     Follow(board);
 }
 
-void KicadController::Open(KicadWindow window, const QString& file) {
-    const auto cli = electronics::FindKicadCli();
+std::filesystem::path KicadController::Program() {
+    auto cli = electronics::FindKicadCli();
     if (cli.empty()) {
 #ifdef Q_OS_ANDROID
         workspace_.Refuse(tr("KiCad runs on computers with Windows or Linux, not on this device."));
 #else
         workspace_.Refuse(tr("KiCad is missing. Install SPARK3D again, or get KiCad from www.kicad.org."));
 #endif
+    }
+    return cli;
+}
+
+void KicadController::ChooseLibraries() {
+    const auto cli = Program();
+    if (cli.empty()) {
         return;
     }
+    if (const QString result = RunKicadLibraryPanel(&workspace_, cli); !result.isEmpty()) {
+        Tell(result);
+    }
+}
+
+void KicadController::Open(KicadWindow window, const QString& file) {
+    const auto cli = Program();
+    if (cli.empty()) {
+        return;
+    }
+    const QString problem = ListKicadLibraries(cli);
     const QString folder = file.isEmpty() ? QString() : QFileInfo(file).absolutePath();
     const auto command = Words(electronics::KicadWindowCommand(cli, window, file.isEmpty() ? std::filesystem::path() : ToPath(file)));
     emit workspace_.StatusMessage(tr("KiCad is starting…"));
+    if (!problem.isEmpty()) {
+        Tell(problem);
+    } else if (window == KicadWindow::FootprintEditor) {
+        Tell(tr("KiCad is starting. Click Footprint Editor there."));
+    }
     const auto check = Words(electronics::KicadCheckCommand(cli));
     if (check.isEmpty()) {
         Start(command, folder);

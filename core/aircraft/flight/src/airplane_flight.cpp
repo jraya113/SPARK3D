@@ -1,5 +1,7 @@
 #include "spark3d/aircraft/airplane_flight.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include "aero_table.hpp"
 
 #include <algorithm>
@@ -19,7 +21,7 @@ using kernel::Result;
 using kernel::Vec3;
 
 constexpr double kRadians = std::numbers::pi / 180.0;
-constexpr double kGravity = 9.80665;
+constexpr double kGravity = constants::kStandardGravity;
 constexpr double kMostElevatorDeg = 25.0;
 
 /// From the axes of the wings in mm to those of the vehicle in m.

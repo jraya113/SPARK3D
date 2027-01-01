@@ -22,6 +22,7 @@ target_include_directories(spark3d_aircraft
 target_link_libraries(spark3d_aircraft
     PUBLIC
         spark3d_compile_options
+        spark3d::constants
         spark3d::hobby
         spark3d::kernel
     PRIVATE

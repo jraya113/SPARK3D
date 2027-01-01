@@ -554,7 +554,7 @@ ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string&
     const auto& counts = found.value.counts;
     const auto& difference = found.value.comparison;
     const QJsonObject answer{
-        {"found", QJsonObject{{"extrusions", counts.extrusions}, {"revolutions", counts.revolutions}, {"pockets", counts.pockets}, {"holes", counts.holes}, {"fillets", counts.fillets}, {"chamfers", counts.chamfers}, {"patterns", counts.patterns}}},
+        {"found", QJsonObject{{"extrusions", counts.extrusions}, {"revolutions", counts.revolutions}, {"shells", counts.shells}, {"sweeps", counts.sweeps}, {"lofts", counts.lofts}, {"pockets", counts.pockets}, {"holes", counts.holes}, {"fillets", counts.fillets}, {"chamfers", counts.chamfers}, {"patterns", counts.patterns}}},
         {"complete", found.value.complete}, // Else the first feature is a fixed shape with the rest.
         {"matches", difference.Matches()},
         {"originalVolume", difference.originalVolume},

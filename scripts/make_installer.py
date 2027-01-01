@@ -111,6 +111,8 @@ def kilobytes(folder):
 
 def make_windows(app, folder, output, version, runtime, makensis):
     kicad = folder / "toolchains" / "kicad"
+    libraries = folder / "toolchains" / "kicad-libraries"
+    kicad_size = kilobytes(kicad) + kilobytes(libraries)
     with tempfile.TemporaryDirectory() as work:
         files = Path(work, "uninstall.nsh")
         files.write_text(uninstall_list(folder), encoding="utf-8-sig")
@@ -122,11 +124,13 @@ def make_windows(app, folder, output, version, runtime, makensis):
             "ICON": app.folder / f"{app.icon}.ico",
             "SIDE_PICTURE": app.folder / "windows" / app.side_picture,
             "UNINSTALL_LIST": files,
-            "SIZE_KB": kilobytes(folder) - kilobytes(kicad),
+            "SIZE_KB": kilobytes(folder) - kicad_size,
             "RUNTIME_MINOR": runtime_minor(runtime),
         }
         if kicad.is_dir():
-            definitions |= {"WITH_KICAD": 1, "KICAD_KB": kilobytes(kicad)}
+            definitions |= {"WITH_KICAD": 1, "KICAD_KB": kicad_size}
+            if libraries.is_dir():
+                definitions["WITH_KICAD_LIBRARIES"] = 1
         subprocess.run([*makensis, "-V2", "-WX", "-INPUTCHARSET", "UTF8",
                         *(f"-D{name}={value}" for name, value in definitions.items()),
                         str(app.folder / "windows" / app.script)], check=True)

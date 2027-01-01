@@ -74,6 +74,7 @@ TEST_F(DesktopAircraftTest, DesignOpensWithItsAuthorAndStaysInTheDocument) {
         const auto* sum = dialog.findChild<QLabel*>(QStringLiteral("massSum"));
         const QString before = sum->text();
         const int rows = masses->rowCount();
+        EXPECT_GE(masses->columnWidth(0), 120); // Room for the names at the size in which it opens
         dialog.findChild<QPushButton*>(QStringLiteral("addMass"))->click();
         ASSERT_EQ(masses->rowCount(), rows + 1);
         qobject_cast<QDoubleSpinBox*>(masses->cellWidget(rows, 1))->setValue(180.0);
