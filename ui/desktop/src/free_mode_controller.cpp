@@ -114,6 +114,9 @@ void FreeModeController::Start() {
     study.collides = collides_->isChecked();
     QApplication::setOverrideCursor(Qt::WaitCursor); // Dividing the parts into convex pieces can take a moment.
     auto scene = motion::SceneOf(workspace_.session_, study, [this](const std::string& body) { return workspace_.MaterialOfBody(body).density; }, true);
+    if (scene) {
+        scene.value.scene.gravity = Gravity(); // From the first moment, or the parts would go on drifting without it.
+    }
     auto live = scene ? motion::LiveMotion::Start(std::move(scene.value)) : kernel::Result<std::unique_ptr<motion::LiveMotion>>::Failure(scene.error);
     QApplication::restoreOverrideCursor();
     if (!live) {
@@ -121,7 +124,6 @@ void FreeModeController::Start() {
         return;
     }
     live_ = std::move(live.value);
-    TurnGravity();
     workspace_.formDrag_ = [this](const std::string& body, const kernel::Vec3& point, bool begins) {
         if (!live_) {
             return;
@@ -154,12 +156,15 @@ void FreeModeController::Tick() {
 }
 
 void FreeModeController::TurnGravity() {
-    if (!live_) {
-        return;
+    if (live_) {
+        live_->SetGravity(Gravity());
     }
+}
+
+kernel::Vec3 FreeModeController::Gravity() const {
     const int index = gravity_->currentIndex();
     const auto way = index < gravity_->count() - 1 ? MotionForms::DirectionAt(index) : kernel::Vec3{};
-    live_->SetGravity({way.x * kGravity, way.y * kGravity, way.z * kGravity});
+    return {way.x * kGravity, way.y * kGravity, way.z * kGravity};
 }
 
 void FreeModeController::End() {

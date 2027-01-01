@@ -26,6 +26,9 @@ protected:
 };
 
 TEST_F(LinuxCopyTest, TheListOfTheSystemSaysWhichPackageItIs) {
+#ifdef Q_OS_WIN
+    GTEST_SKIP() << "needs the links of Linux";
+#endif
     EXPECT_EQ(Installed(), Kind::LinuxFolder) << "unpacked by hand";
     QDir().mkpath(In("/var/lib/rpm"));
     EXPECT_EQ(Installed(), Kind::LinuxFolder) << "a system with rpm, still unpacked by hand";

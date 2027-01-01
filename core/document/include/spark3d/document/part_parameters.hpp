@@ -49,6 +49,7 @@ struct PartChange {
 struct PartEdit {
     std::vector<PartDriver> drivers; // All that the assembly has from then on
     std::optional<PartChange> change; // What goes straight into the part
+    std::string file{};               // Of the part
 };
 
 [[nodiscard]] std::vector<PartDriver> ReadPartDrivers(const ICommandSession& session);
@@ -66,6 +67,11 @@ CommandResult WritePartDrivers(ICommandSession& session, ComponentLibrary& libra
 
 /// In the open document of the part, as one step for Undo
 CommandResult ChangePart(ICommandSession& part, const PartChange& change);
+/// Why the part cannot have these sizes, or nothing. Changes nothing.
+[[nodiscard]] std::optional<std::string> WhyRefused(const PartChange& change, ComponentLibrary& library);
+/// The sizes that the assembly wants and a part does not have, with their names in the assembly. Commas between them.
+[[nodiscard]] std::string SizesNotReached(const std::vector<PlacedParameter>& all);
+[[nodiscard]] bool IsReached(const PlacedParameter& size);
 /// In memory only, see PartDrafts. The file stays as it is.
 [[nodiscard]] kernel::Result<bool> ChangeDraft(const PartChange& change, ComponentLibrary& library);
 

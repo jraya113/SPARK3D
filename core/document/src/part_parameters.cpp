@@ -272,7 +272,7 @@ kernel::Result<PartEdit> PlanPartEdit(const ICommandSession& session, ComponentL
             reachesOutside = reachesOutside || std::any_of(all.value.begin(), all.value.end(), [&](const auto& p) { return Lower(p.name) == used; });
         }
     }
-    PartEdit out{kept.drivers, std::nullopt};
+    PartEdit out{kept.drivers, std::nullopt, found->file};
     std::erase_if(out.drivers, [&](const auto& d) {
         return d.featureId == found->own.featureId && d.parameter == found->own.parameter &&
                std::find(placed->places.begin(), placed->places.end(), d.componentId) != placed->places.end();
@@ -324,8 +324,11 @@ kernel::Result<std::vector<PartChange>> ChangesFromDrivers(const ICommandSession
 
 CommandResult ChangePart(ICommandSession& part, const PartChange& change) { return part.ChangeParameters({change.parameters, {}, change.links}); }
 
-kernel::Result<bool> ChangeDraft(const PartChange& change, ComponentLibrary& library) {
-    using Out = kernel::Result<bool>;
+namespace {
+
+/// The part with the change, as it would be saved
+kernel::Result<DocumentState> Changed(const PartChange& change, ComponentLibrary& library) {
+    using Out = kernel::Result<DocumentState>;
     const auto draft = library.Drafts().Find(change.file);
     const auto state = draft ? kernel::Result<DocumentState>::Success(*draft) : LoadDocument(PresentPath(change.file), &library);
     if (!state) {
@@ -340,8 +343,38 @@ kernel::Result<bool> ChangeDraft(const PartChange& change, ComponentLibrary& lib
     }
     auto now = part.ExportState();
     now.properties = state.value.properties; // The material and the like, which a session does not know
-    library.Drafts().Put(change.file, std::move(now));
-    return Out::Success(true);
+    return Out::Success(std::move(now));
+}
+
+} // namespace
+
+std::optional<std::string> WhyRefused(const PartChange& change, ComponentLibrary& library) {
+    const auto changed = Changed(change, library);
+    return changed ? std::nullopt : std::optional(changed.error);
+}
+
+bool IsReached(const PlacedParameter& size) {
+    // One that is fixed gets no number from the assembly, and says why.
+    return size.driver.empty() || !size.whyFixed.empty() || IsSame(size.value, size.own.value);
+}
+
+std::string SizesNotReached(const std::vector<PlacedParameter>& all) {
+    std::string out;
+    for (const auto& size : all) {
+        if (!IsReached(size)) {
+            out += (out.empty() ? "" : ", ") + size.name;
+        }
+    }
+    return out;
+}
+
+kernel::Result<bool> ChangeDraft(const PartChange& change, ComponentLibrary& library) {
+    auto changed = Changed(change, library);
+    if (!changed) {
+        return kernel::Result<bool>::Failure(changed.error);
+    }
+    library.Drafts().Put(change.file, std::move(changed.value));
+    return kernel::Result<bool>::Success(true);
 }
 
 std::vector<std::string> DraftsUsedBy(const ICommandSession& session, const ComponentLibrary& library) {

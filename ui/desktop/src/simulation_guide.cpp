@@ -59,7 +59,7 @@ void Simulation::FollowGuide(StudyStepKind step) {
     }
     switch (step) {
     case StudyStepKind::Study: OnEditStudy(); break;
-    case StudyStepKind::Bodies: OnMaterial(); break;
+    case StudyStepKind::Bodies: OnMaterial(simulation::BodyToGiveMaterial(*study)); break;
     case StudyStepKind::Printing: OnPrinting(); break;
     case StudyStepKind::Fluid: OnFluid(); break;
     case StudyStepKind::Contacts: OnContacts(); break;

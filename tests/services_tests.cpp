@@ -322,6 +322,25 @@ TEST(ServicesTest, McpReturnsErrorsForBadlyTypedInput) {
     EXPECT_TRUE(session.ListBodies().empty());
 }
 
+TEST(ServicesTest, McpLeavesOutOptionsThatHoldNothing) {
+    DocumentSession session;
+    McpServer server(session);
+    std::string got;
+    server.AddTool({"make", "Makes it", R"({"type":"object","required":["name"],"additionalProperties":false,"properties":{
+        "name":{"type":"string"},"note":{"type":"string"},"sketch":{"type":"string"},"size":{"type":"number"},"way":{"type":"string","enum":["up","down"]},
+        "parts":{"type":"array","items":{"type":"object","properties":{"at":{"type":"array","items":{"type":"number"}}}}}}})",
+                    false, [&](const std::string& arguments) {
+                        got = arguments;
+                        return spark3d::services::mcp::ToolAnswer{};
+                    }});
+    const auto response = CallTool(server, "make",
+                                   {{"name", "box"}, {"note", ""}, {"sketch", nullptr}, {"size", ""}, {"way", ""}, {"parts", {{{"at", nullptr}}, {{"at", {1}}}}}});
+    ASSERT_FALSE(response.contains("error")) << response;
+    EXPECT_EQ(json::parse(got), json::parse(R"({"name":"box","note":"","parts":[{},{"at":[1]}]})")) << got;
+    EXPECT_TRUE(CallTool(server, "make", {{"name", nullptr}}).contains("error")) << "it is needed";
+    EXPECT_TRUE(CallTool(server, "make", {{"name", "box"}, {"size", "big"}}).contains("error"));
+}
+
 TEST(ServicesTest, McpToolsPublishInputSchemas) {
     DocumentSession session;
     McpServer server(session);

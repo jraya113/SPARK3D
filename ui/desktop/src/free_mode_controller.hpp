@@ -40,6 +40,8 @@ private:
     void PlaceBar();
     void Tick();
     void TurnGravity();
+    /// As the user chose, in mm/s²
+    [[nodiscard]] kernel::Vec3 Gravity() const;
     void End();
 
     DesktopWorkspace& workspace_;

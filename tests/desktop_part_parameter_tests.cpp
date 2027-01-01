@@ -220,3 +220,31 @@ TEST_F(DesktopPartParameterTest, SavingAsksBeforeItUndoesWhatAnotherProgramChang
     Run("file.save");
     EXPECT_EQ(WidthInFile(File("Box")), "45");
 }
+
+TEST_F(DesktopPartParameterTest, ASizeThatThePartRefusesIsNotKept) {
+    MakeAssembly();
+    for (const char* formula : {"0 - Plate_width", "-5"}) {
+        UsePage([&](QDialog& dialog, QTableWidget& page) {
+            page.item(Row(page, QStringLiteral("Box_width")), 1)->setText(QString::fromLatin1(formula));
+            QCoreApplication::processEvents();
+            EXPECT_TRUE(dialog.findChild<QLabel*>(QStringLiteral("parameterProblem"))->text().contains(QStringLiteral("Box cannot have this size")));
+            EXPECT_EQ(page.item(Row(page, QStringLiteral("Box_width")), 1)->text(), QStringLiteral("20"));
+        });
+        EXPECT_TRUE(ReadPartDrivers(session).empty()) << formula;
+    }
+    Type(QStringLiteral("Box_width"), QStringLiteral("Plate_width / 2"));
+    EXPECT_NEAR(Width(0), 30.0, 1e-6) << Error();
+}
+
+TEST_F(DesktopPartParameterTest, OpeningTellsWhichSizesAPartDoesNotHave) {
+    MakeAssembly();
+    Type(QStringLiteral("Box_width"), QStringLiteral("Plate_width / 2"));
+    const auto drivers = ReadPartDrivers(session);
+    Type(QStringLiteral("Box_width"), QStringLiteral("20"));
+    Run("file.save");
+    ComponentLibrary library;
+    ASSERT_TRUE(WritePartDrivers(session, library, drivers).ok); // As versions before could save it
+    ASSERT_TRUE(SaveDocument(session.ExportState(), File("Other").toStdString()));
+    ASSERT_TRUE(workspace.OpenInTab(File("Other"))) << status;
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return (status + Error()).find("Box_width") != std::string::npos; }, 5000)) << status << Error();
+}

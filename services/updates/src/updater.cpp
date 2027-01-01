@@ -177,13 +177,18 @@ void Updater::GetPackage(const std::shared_ptr<Job>& job) {
     connect(reply, &QNetworkReply::finished, this, [this, reply, file, hash, job, take]() {
         reply->deleteLater();
         reply_ = nullptr;
+        const auto refuse = [&file, &job](const std::string& why) {
+            file->cancelWriting();
+            file->commit(); // Takes away what is there so far, before anyone hears of it.
+            job->Fail(why);
+        };
         if (const std::string problem = Problem(*reply); !problem.empty()) {
-            job->Fail(file->error() == QFileDevice::NoError ? problem : "The download could not be written: " + file->errorString().toStdString());
+            refuse(file->error() == QFileDevice::NoError ? problem : "The download could not be written: " + file->errorString().toStdString());
             return;
         }
         take();
         if (HexOf(*hash) != job->sum) {
-            job->Fail("The download was refused: it is damaged or was changed");
+            refuse("The download was refused: it is damaged or was changed");
         } else if (!file->commit()) {
             job->Fail("The download could not be written: " + file->errorString().toStdString());
         } else {

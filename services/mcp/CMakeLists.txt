@@ -2,6 +2,8 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(spark3d_mcp STATIC
     src/mcp_server.cpp
+    src/tool_arguments.cpp
+    src/tool_arguments.hpp
 )
 add_library(spark3d::mcp ALIAS spark3d_mcp)
 
