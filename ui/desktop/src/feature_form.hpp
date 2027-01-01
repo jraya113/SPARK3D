@@ -49,8 +49,10 @@ public:
     [[nodiscard]] const std::string& HideAfter() const { return hideAfter_; }
     /// More bodies that get a feature like this one, or nothing.
     [[nodiscard]] const std::vector<std::string>& AlsoFor() const { return alsoFor_; }
-    /// The edge or face that was picked for a standard part to sit on, or nothing.
-    [[nodiscard]] const std::string& SeatItem() const { return seatItem_; }
+    /// More features that are made in the same step, such as the same screw in other holes, or nothing.
+    [[nodiscard]] const std::vector<document::FeatureNode>& AlsoMake() const { return alsoMake_; }
+    /// The edges or faces that were picked for a standard part to sit on: one for the feature, and one for each of AlsoMake.
+    [[nodiscard]] const std::vector<std::string>& SeatItems() const { return seatItems_; }
     /// The standard part goes in from the other side than before.
     [[nodiscard]] bool IsTurnedOver() const { return isTurnedOver_; }
     /// The user touched an input.
@@ -95,6 +97,8 @@ private:
                     bool many = false, bool optional = false);
     /// Puts items of the feature that is being edited into a field.
     void Fill(PickField* field, Kind kind, const std::string& bodyId, const std::vector<std::string>& ids);
+    /// A button that adds the holes which are like those in the field.
+    void AddEqualHoles(PickField* field, std::function<bool()> isUsed);
     PickField* TargetFace(const QString& request);
     PickField* TargetFaces(const QString& label, const QString& request);
     PickField* TargetBody(const QString& request);
@@ -350,6 +354,12 @@ private:
     void Spring();
     void Bearing();
     void BoltedJoint();
+    /// The holes that get the bolts, on any face and any body.
+    PickField* BoltHoles(const std::function<bool()>& inHoles);
+    /// Turns the choices of the panel into one joint for each face with heads, while `inHoles` says so.
+    void ReadBoltHoles(const PickField* holes, const PickField* face, std::function<bool()> inHoles);
+    /// Chooses the size that fits the holes, until the user chooses one.
+    void FitBoltToHoles(QComboBox* size, const PickField* holes, std::function<bool()> inHoles);
     void Frame();
     void TrimMember();
     void EndCap();
@@ -451,7 +461,8 @@ private:
     std::function<QString()> problemOfInputs_; // Why Read() could not use the inputs, or nothing
     mutable std::string hideAfter_; // Set by Read()
     mutable std::vector<std::string> alsoFor_; // Set by Read()
-    mutable std::string seatItem_;             // Set by Read()
+    mutable std::vector<document::FeatureNode> alsoMake_; // Set by Read()
+    mutable std::vector<std::string> seatItems_; // Set by Read()
     mutable bool isTurnedOver_ = false;        // Set by Read()
     std::string partInPreview_;                // Type and size from the Content Center
     ValueBox* aroundAxis_ = nullptr;           // Where a hole is on a round face

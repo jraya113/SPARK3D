@@ -2,6 +2,7 @@
 
 #include "feature_support.hpp"
 #include "generated_features.hpp"
+#include "hole_walls.hpp"
 #include "spark3d/document/generated_parts.hpp"
 #include "spark3d/kernel/solid_features.hpp"
 #include "thread_holes.hpp"
@@ -17,6 +18,8 @@
 namespace spark3d::document {
 
 using namespace support;
+using hole_walls::Span;
+using hole_walls::SpansUnder;
 
 namespace {
 
@@ -91,31 +94,6 @@ kernel::Result<std::vector<BoltPlace>> BoltPlaces(const FeatureNode& f, const Fe
     return Out::Success(std::move(places));
 }
 
-struct Span {
-    double from = 0.0;
-    double to = 0.0;
-};
-/// The depths between which a body has material around the screw, one span for each of its walls.
-std::vector<Span> SpansUnder(const Shape& body, const BoltPlace& place, double diameter) {
-    const double reach = kernel::ReachAlong(body, place.at, place.into);
-    if (reach <= kTolerance) {
-        return {};
-    }
-    const auto drill = KernelAdapter::MakeCylinder(0.5 * diameter, reach + 1.0, {place.at, place.into});
-    if (!drill) {
-        return {};
-    }
-    const auto core = KernelAdapter::Boolean(body, drill.value, kernel::BooleanOp::Common);
-    if (!core || Volume(core.value) <= kTolerance) {
-        return {};
-    }
-    std::vector<Span> out;
-    for (const auto& [from, to] : kernel::StretchesAlong(core.value, place.at, place.into)) {
-        out.push_back({from, to});
-    }
-    return out;
-}
-
 /// True when a body has next to nothing where this shape goes.
 bool HasRoomFor(const Shape& body, const kernel::Result<Shape>& part, double diameter) {
     if (!part) {
@@ -148,7 +126,7 @@ struct Clamped {
 std::vector<Layer> LayersUnder(std::vector<Clamped>& bodies, const BoltPlace& place, double diameter) {
     std::vector<std::pair<Clamped*, std::vector<Span>>> found;
     for (auto& body : bodies) {
-        if (auto spans = SpansUnder(*body.body.shape, place, diameter); !spans.empty()) {
+        if (auto spans = SpansUnder(*body.body.shape, {place.at, place.into}, diameter); !spans.empty()) {
             found.push_back({&body, std::move(spans)});
         }
     }

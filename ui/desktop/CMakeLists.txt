@@ -316,6 +316,7 @@ add_library(spark3d_ui_desktop STATIC
     src/selection_json.cpp
     src/selection_json.hpp
     src/feature_form.cpp
+    src/feature_form_bolts.cpp
     src/feature_form_picks.cpp
     src/feature_form_repeats.cpp
     src/feature_form_sketches.cpp
@@ -396,6 +397,7 @@ add_library(spark3d_ui_desktop STATIC
     src/properties_window.cpp
     src/library_commands.cpp
     src/library_picker.cpp
+    src/seat_places.cpp
     src/library_picker.hpp
     src/custom_part_files.cpp
     src/custom_part_files.hpp

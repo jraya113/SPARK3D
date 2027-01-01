@@ -7,6 +7,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Added
 - **Assemblies for AI programs**: AI programs can start a new part or assembly, place saved parts into an assembly, and import STEP, IGES and BREP files. They can also ask which edges a face has and which faces meet at an edge.
 - **Find Features finds more**: Boxes with even walls come back as a Shell, bent pipes as a Sweep with their bore, and smooth shoulders between two round ends as a Loft. Round grooves that run all the way through a curved body, such as the grips of a knob, become one cut.
+- **The same fastener in many places at once**: In the Content Center and in Bolted Joint, click all holes that get the same screws, washers or nuts, on any part, and place them with one OK. Select Equal Holes finds the other holes of the same size on the same level. One Undo takes them all away.
 - **Solid welds**: Weld on the Assemble and Design tabs makes real welds between two parts, or two bodies of a part: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The 3D view draws ripples on them. The bill of materials adds up the weld metal by filler.
 - **Ground vehicles**: Vehicle on the Environments tab calculates the torque, speed, slopes, grip and running time of a vehicle on wheels or tracks, from its mass, motors and battery.
 - **Track**: Makes the track of a tracked vehicle from links with pads and pins, around two toothed wheels. One link alone lies flat for a 3D printer.
@@ -337,6 +338,7 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Fixed
 - **Welds in exploded views**: Welds and their symbols are hidden while the parts are apart, in the 3D view, presentations, animations, shared views and drawings. An assembly manual shows a weld in its place, after the parts that it joins.
+- **Bolted Joint in holes that are there**: The command refused the holes that were selected, and made no bolts. Joints from Fill Holes can be changed again.
 - **Draft**: Some faces that cannot lean, such as a few of a cylinder or of a part with a hole, closed the program. They are refused now.
 - **Volume and weight of round bodies that touch their axis**: A circle turned around an axis that it touches could show about a quarter too much until the file was opened again.
 - **Holes and roundings in a shell**: After Shell, a later step could move to another wall when the part was built again or changed its size, because the new faces got their names by their order. Each wall now keeps its name by the outside face that it lies behind. Parts from earlier versions take their walls over as they were saved. Only where the outside of a wall is gone, check the steps after a Shell once.

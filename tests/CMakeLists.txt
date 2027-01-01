@@ -75,6 +75,7 @@ add_executable(spark3d_core_tests
     goal_seek_tests.cpp
     model_review_tests.cpp
     fastener_fill_tests.cpp
+    fastener_places_tests.cpp
     part_fit_tests.cpp
     motion_solver_tests.cpp
     configuration_tests.cpp
@@ -1069,6 +1070,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_mold_tests.cpp
         desktop_smart_edit_tests.cpp
         desktop_fitting_tests.cpp
+        desktop_fastener_places_tests.cpp
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_view_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_shapes_tests.cpp>
