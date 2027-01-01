@@ -901,8 +901,11 @@ if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
     target_sources(spark3d_ui_desktop PRIVATE
         src/aircraft.cpp
         src/aircraft.hpp
+        src/aircraft_analysis.cpp
+        src/aircraft_analysis.hpp
         src/aircraft_dialogs.cpp
         src/aircraft_dialogs.hpp
+        src/aircraft_texts.hpp
         src/flight_player.cpp
         src/flight_player.hpp
     )

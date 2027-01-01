@@ -1,5 +1,6 @@
 #include "aircraft.hpp"
 
+#include "aircraft_analysis.hpp"
 #include "aircraft_dialogs.hpp"
 #include "file_path.hpp"
 #include "flight_player.hpp"

@@ -1,5 +1,6 @@
 #include "spark3d/aircraft/ready_designs.hpp"
 
+#include "drive_json.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/package/json_numbers.hpp"
 
@@ -72,25 +73,6 @@ MassSum Weigh(const std::vector<MassItem>& masses, const Axes& axes) {
         throw std::runtime_error(sum.error);
     }
     return sum.value;
-}
-
-ElectricDrive ReadDrive(const json& in, int motors) {
-    ElectricDrive out;
-    out.motorCount = motors;
-    const json& motor = in.at("motor");
-    out.motor = {motor.at("turnsPerVolt").get<double>(), motor.at("resistanceOhm").get<double>(),
-                 motor.at("noLoadCurrentA").get<double>(), motor.at("maxCurrentA").get<double>()};
-    const json& propeller = in.at("propeller");
-    out.propeller.diameterMm = propeller.at("diameterMm").get<double>();
-    for (const json& point : propeller.at("points")) {
-        const Vec3 p = ReadVector(point);
-        out.propeller.points.push_back({p.x, p.y, p.z});
-    }
-    const json& battery = in.at("battery");
-    out.battery = {package::WholeNumber(battery.at("cells")), battery.at("cellVoltage").get<double>(),
-                   battery.at("capacityMah").get<double>(), battery.at("resistanceOhm").get<double>(),
-                   battery.at("usablePart").get<double>()};
-    return out;
 }
 
 Multirotor ReadMultirotor(const json& in, const Axes& axes, const std::vector<MassItem>& masses) {
@@ -303,16 +285,9 @@ kernel::Result<std::string> ChangeDesign(const std::string& data, const DesignCh
     }
     out["masses"] = std::move(masses);
     json& drive = out["drive"];
-    drive["motor"] = {{"turnsPerVolt", m.turnsPerVolt},
-                      {"resistanceOhm", m.resistanceOhm},
-                      {"noLoadCurrentA", m.noLoadCurrentA},
-                      {"maxCurrentA", m.maxCurrentA}};
+    drive["motor"] = MotorJson(m);
     drive["propeller"]["diameterMm"] = change.drive.propeller.diameterMm;
-    drive["battery"] = {{"cells", b.cells},
-                        {"cellVoltage", b.cellVoltage},
-                        {"capacityMah", b.capacityMah},
-                        {"resistanceOhm", b.resistanceOhm},
-                        {"usablePart", b.usablePart}};
+    drive["battery"] = BatteryJson(b);
     if (before.value.airplane) {
         out["cruiseMs"] = change.cruiseMs;
     }

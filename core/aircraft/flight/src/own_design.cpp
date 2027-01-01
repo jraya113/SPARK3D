@@ -1,5 +1,6 @@
 #include "spark3d/aircraft/own_design.hpp"
 
+#include "drive_json.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/package/json_numbers.hpp"
 
@@ -108,25 +109,6 @@ json MassJson(const std::string& name, double kg, const Vec3& at, const Vec3& si
             {"g", Round(1000.0 * kg, 0.1)},
             {"at", {Round(at.x, 0.1), Round(at.y, 0.1), Round(at.z, 0.1)}},
             {"sizeMm", {Round(size.x, 0.1), Round(size.y, 0.1), Round(size.z, 0.1)}}};
-}
-
-json DriveJson(const Motor& motor, const Propeller& propeller, const Battery& battery) {
-    json points = json::array();
-    for (const auto& p : propeller.points) {
-        points.push_back({p.advanceRatio, p.thrustCoefficient, p.powerCoefficient});
-    }
-    return {{"motor",
-             {{"turnsPerVolt", motor.turnsPerVolt},
-              {"resistanceOhm", motor.resistanceOhm},
-              {"noLoadCurrentA", motor.noLoadCurrentA},
-              {"maxCurrentA", motor.maxCurrentA}}},
-            {"propeller", {{"diameterMm", propeller.diameterMm}, {"points", std::move(points)}}},
-            {"battery",
-             {{"cells", battery.cells},
-              {"cellVoltage", battery.cellVoltage},
-              {"capacityMah", battery.capacityMah},
-              {"resistanceOhm", battery.resistanceOhm},
-              {"usablePart", battery.usablePart}}}};
 }
 
 json StartOf(const std::string& name, const char* kind, const char* summary) {
