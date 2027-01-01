@@ -115,7 +115,7 @@ Item {
             usable: tabletBridge.hasHost
             helpId: "tablet.file"
             width: Math.min(280, implicitWidth)
-            icon: "part"
+            icon: buildingsFirst ? "building" : "part"
             text: tabletBridge.title.length > 0 ? tabletBridge.title : qsTr("Model")
             active: root.menu === "File"
             onClicked: root.openMenu("File")

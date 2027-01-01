@@ -1108,6 +1108,7 @@ if(TARGET spark3d::ui_desktop)
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>
             $<TARGET_NAME_IF_EXISTS:spark3d::voice>
             $<TARGET_NAME_IF_EXISTS:spark3d::plugins>
+            $<TARGET_NAME_IF_EXISTS:spark3d::bim_engines>
             $<TARGET_NAME_IF_EXISTS:spark3d::trade>
             $<TARGET_NAME_IF_EXISTS:spark3d::ai>
             $<TARGET_NAME_IF_EXISTS:spark3d::cloud>

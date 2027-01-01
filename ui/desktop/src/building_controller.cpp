@@ -94,6 +94,7 @@ BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&w
 #endif
     connect(workspace_.ribbon_, &QTabWidget::currentChanged, this, &BuildingController::ShowPanel);
     connect(&workspace_, &DesktopWorkspace::DocumentMutated, this, &BuildingController::Refresh);
+    dock_->setVisible(IsTabOpen()); // The first tab is open from the start, and nothing tells that.
 }
 
 BuildingController::~BuildingController() = default;

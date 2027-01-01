@@ -3,6 +3,7 @@
 #include "desktop_test_fixture.hpp"
 #include "settings.hpp"
 #include "spark3d/bim/authoring.hpp"
+#include "spark3d/bim/building_edit.hpp"
 #include "spark3d/bim_engines/building_files.hpp"
 #include "spark3d/ui/desktop/open_handover.hpp"
 #include "spark3d/ui/shell/program_setup.hpp"
