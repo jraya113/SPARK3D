@@ -54,7 +54,7 @@ Vec3 WayOut(const ExplodedPart& part, const BoundingBox& base, double slack) {
     constexpr std::array<Vec3, 6> kWays{{{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}}};
     // Beside the base: away from it. Inside it: where it sticks out most.
     const Vec3* apart = nullptr;
-    const Vec3* longest = nullptr;
+    const Vec3* longest = kWays.data(); // Also for a box without a size, which compares as neither more nor less
     double widestGap = 0.0;
     double most = -std::numeric_limits<double>::infinity();
     for (const auto& way : kWays) {

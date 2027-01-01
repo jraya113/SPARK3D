@@ -7,6 +7,7 @@
 #include <QClipboard>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QMouseEvent>
 
 #include <vtkGenericOpenGLRenderWindow.h>
 
@@ -307,6 +308,39 @@ TEST_F(DesktopSelectTest, ClicksAddFacesOfOtherBodies) {
         EXPECT_EQ(view->SelectedItems().size(), 2U);
         panel.reject();
     });
+}
+
+TEST_F(DesktopSelectTest, SelectOtherListsWhatLiesUnderThePointer) {
+    const auto lower = AddBox(60, 40, 5);
+    const auto upper = AddBox(60, 40, 5, {0, 0, 20});
+    view->resize(1000, 600);
+    ShowModel();
+    view->SetStandardView(spark3d::viewport::StandardView::Top);
+    Filter("Faces");
+    const auto rest = [&](const QPointF& at) {
+        QMouseEvent move(QEvent::MouseMove, at, view->mapToGlobal(at), Qt::NoButton, Qt::NoButton, {});
+        QCoreApplication::sendEvent(view, &move);
+    };
+    // The button is offered when the pointer rests, and not beside the model.
+    rest({5, 5});
+    QTest::qWait(1200);
+    auto* button = workspace.findChild<QToolButton*>(QStringLiteral("selectOtherButton"));
+    ASSERT_NE(button, nullptr);
+    EXPECT_FALSE(button->isVisible());
+    rest({500, 300});
+    ASSERT_TRUE(QTest::qWaitFor([&]() { return button->isVisible(); }, 10000));
+    button->click();
+    EXPECT_FALSE(button->isVisible());
+
+    auto* menu = workspace.findChild<QMenu*>(QStringLiteral("selectOtherMenu"));
+    ASSERT_NE(menu, nullptr);
+    ASSERT_EQ(menu->actions().size(), 4);
+    emit menu->actions().at(2)->hovered();
+    EXPECT_EQ(Count(SelectionKind::Face), 0U) << "only shown, not selected yet";
+    menu->actions().at(2)->trigger();
+    menu->close();
+    EXPECT_EQ(view->CurrentSelection().subId, Face(lower, {0, 0, 1})) << "the top of the lower plate, behind the upper one";
+    EXPECT_NE(view->CurrentSelection().bodyId, upper);
 }
 
 } // namespace
