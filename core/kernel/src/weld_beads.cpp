@@ -1,6 +1,7 @@
 #include "spark3d/kernel/weld_beads.hpp"
 
 #include "solid_helpers.hpp"
+#include "weld_borders.hpp"
 #include "weld_sweep.hpp"
 
 #include <BRep_Builder.hxx>
@@ -20,17 +21,23 @@ struct Legs {
     double second = 0.0;
 };
 
-Legs LegsAt(const FilletBead& bead, const Station& station) {
+/// The weld that was asked for, and what the faces have room for.
+struct Fillet : FilletBead {
+    Legs most{1.0e9, 1.0e9};
+};
+
+Legs LegsAt(const Fillet& bead, const Station& station) {
+    Legs legs{bead.firstLeg, bead.secondLeg > 0.0 ? bead.secondLeg : bead.firstLeg};
     if (bead.isThroat) {
-        const double leg = bead.firstLeg / std::cos(0.5 * station.Angle());
-        return {leg, leg};
+        legs.first = bead.firstLeg / std::cos(0.5 * station.Angle());
+        legs.second = legs.first;
     }
-    return {bead.firstLeg, bead.secondLeg > 0.0 ? bead.secondLeg : bead.firstLeg};
+    return {std::min(legs.first, bead.most.first), std::min(legs.second, bead.most.second)};
 }
 
 /// The section of a fillet: from the root along both faces, and straight or round in between. `depth` moves the
 /// root into the parts, for faces that are curved across the weld.
-std::optional<Outline> FilletOutline(const FilletBead& bead, const Seam& seam, double parameter, double depth) {
+std::optional<Outline> FilletOutline(const Fillet& bead, const Seam& seam, double parameter, double depth) {
     const auto station = StationAt(seam, parameter);
     if (!station) {
         return std::nullopt;
@@ -70,7 +77,7 @@ std::optional<Outline> FilletOutline(const FilletBead& bead, const Seam& seam, d
 }
 
 /// How far the ends of the legs are from the faces, which are flat across most welds.
-double SagOf(const FilletBead& bead, const Chain& chain) {
+double SagOf(const Fillet& bead, const Chain& chain) {
     double most = 0.0;
     for (const auto& seam : chain.seams) {
         for (const double share : {0.0, 0.25, 0.5, 0.75, 1.0}) {
@@ -98,12 +105,47 @@ std::array<double, 2> ThicknessAt(const Seam& seam, const WeldFaces& first, cons
     return {under(seam.first), under(seam.second)};
 }
 
-std::optional<WeldSection> FilletSection(const FilletBead& bead, const Seam& seam, double parameter, const std::array<double, 2>& thickness) {
+Legs RoomAt(const Seam& seam, const Station& station, const Ground& ground, const Legs& wanted) {
+    return {ground.WidthAt(0, station.root.Translated(station.first * seam.gap), station.first, wanted.first),
+            ground.WidthAt(1, station.root, station.second, wanted.second)};
+}
+
+/// The widest that the faces are along the chain, up to the size of the weld. Where they are narrower in places, the
+/// weld is cut at their edge.
+Legs RoomFor(const Fillet& bead, const Chain& chain, const Ground& ground) {
+    Legs most;
+    for (const auto& seam : chain.seams) {
+        for (const double share : {0.05, 0.25, 0.5, 0.75, 0.95}) {
+            if (const auto station = StationAt(seam, std::lerp(seam.from, seam.to, share))) {
+                const Legs legs = LegsAt(bead, *station);
+                const Legs room = RoomAt(seam, *station, ground, legs);
+                most = {std::max(most.first, room.first), std::max(most.second, room.second)};
+            }
+        }
+    }
+    return most;
+}
+
+bool IsLargerThan(const Fillet& bead, const Chain& chain, const Legs& room) {
+    return std::any_of(chain.seams.begin(), chain.seams.end(), [&](const Seam& seam) {
+        const auto station = StationAt(seam, 0.5 * (seam.from + seam.to));
+        const Legs legs = station ? LegsAt(bead, *station) : Legs{};
+        return legs.first > room.first + 0.01 || legs.second > room.second + 0.01;
+    });
+}
+
+/// `edges` when the weld is cut at the edges of its faces.
+std::optional<WeldSection> FilletSection(const Fillet& bead, const Seam& seam, double parameter, const std::array<double, 2>& thickness, const Ground* edges) {
     const auto station = StationAt(seam, parameter);
     if (!station) {
         return std::nullopt;
     }
-    const Legs legs = LegsAt(bead, *station);
+    const Legs whole = LegsAt(bead, *station);
+    const Legs legs = edges ? RoomAt(seam, *station, *edges, whole) : whole;
+    constexpr double kLeast = 0.5; // Of a leg. A smaller end at a slanting edge counts as holding nothing
+    if (legs.first < kLeast * whole.first || legs.second < kLeast * whole.second) {
+        return std::nullopt;
+    }
     const gp_Pnt one = station->root.Translated(station->first * (legs.first + seam.gap));
     const gp_Pnt two = station->root.Translated(station->second * legs.second);
     const gp_Vec face = gp_Vec(one, two).Normalized();
@@ -119,19 +161,6 @@ std::optional<WeldSection> FilletSection(const FilletBead& bead, const Seam& sea
     };
     out.toes = {toe(seam.first, one, station->first, thickness[0]), toe(seam.second, two, station->second, thickness[1])};
     return out;
-}
-
-bool StandsOver(const FilletBead& bead, const Chain& chain) {
-    return std::any_of(chain.seams.begin(), chain.seams.end(), [&](const Seam& seam) {
-        const auto station = StationAt(seam, 0.5 * (seam.from + seam.to));
-        if (!station) {
-            return false;
-        }
-        const Legs legs = LegsAt(bead, *station);
-        const gp_Pnt one = OnSurface(seam.first, station->root.Translated(station->first * (legs.first + seam.gap)));
-        const gp_Pnt two = OnSurface(seam.second, station->root.Translated(station->second * legs.second));
-        return DistanceTo(seam.first, one) > 0.01 || DistanceTo(seam.second, two) > 0.01;
-    });
 }
 
 std::vector<TopoDS_Shape> PartsOf(const WeldFaces& first, const WeldFaces& second) {
@@ -156,11 +185,28 @@ const char* ProblemOf(const FilletBead& bead) {
     return bead.bulge < -0.2 * small ? "The face of the weld cannot be hollow by more than 20 % of its size" : nullptr;
 }
 
-Result<Shape> FilletPiece(const Chain& piece, const FilletBead& bead, double depth, const std::vector<TopoDS_Shape>& parts) {
+/// More than the weld is across.
+double SizeOf(const Fillet& bead, const Chain& piece) {
+    double most = 0.0;
+    for (const auto& seam : piece.seams) {
+        if (const auto station = StationAt(seam, 0.5 * (seam.from + seam.to))) {
+            const Legs legs = LegsAt(bead, *station);
+            most = std::max(most, legs.first + legs.second + seam.gap);
+        }
+    }
+    return 2.0 * most + std::abs(bead.bulge);
+}
+
+Result<Shape> FilletPiece(const Chain& piece, const Fillet& bead, double depth, const std::vector<TopoDS_Shape>& parts, const Ground& ground, bool& isCut) {
     const auto outlineAt = [&](const Seam& seam, double parameter) { return FilletOutline(bead, seam, parameter, depth); };
     TopoDS_Shape solid = Sweep(piece, outlineAt, bead.corner);
     if (!solid.IsNull()) {
         solid = OutsideOf(solid, parts, depth > 0.0);
+    }
+    if (!solid.IsNull()) {
+        const TopoDS_Shape trimmed = ground.Trimmed(solid, SizeOf(bead, piece));
+        isCut = !trimmed.IsSame(solid);
+        solid = trimmed;
     }
     return Checked(solid, "The weld cannot follow these faces. A smaller size may work");
 }
@@ -180,7 +226,7 @@ Result<WeldBead> MakeFilletBead(const WeldFaces& first, const WeldFaces& second,
         if (!corners) {
             return Out::Failure(corners.error);
         }
-        FilletBead bead = wanted;
+        Fillet bead{wanted, {}};
         if (corners.value.isSwapped && bead.secondLeg > 0.0) {
             std::swap(bead.firstLeg, bead.secondLeg);
         }
@@ -192,19 +238,24 @@ Result<WeldBead> MakeFilletBead(const WeldFaces& first, const WeldFaces& second,
         out.isClosed = std::all_of(corners.value.chains.begin(), corners.value.chains.end(), [](const Chain& chain) { return chain.isClosed; });
         for (const auto* side : {&corners.value.chains, &corners.value.back}) {
             for (const auto& chain : *side) {
+                const Ground ground(chain, parts);
+                bead.most = {1.0e9, 1.0e9};
+                const Legs room = RoomFor(bead, chain, ground);
+                out.standsOver = out.standsOver || IsLargerThan(bead, chain, room);
+                bead.most = room;
                 const double sag = SagOf(bead, chain);
                 const double depth = sag > 1.0e-5 ? std::max(0.1 * bead.firstLeg, 2.0 * sag) : 0.0;
-                out.standsOver = out.standsOver || StandsOver(bead, chain);
                 const auto thickness = ThicknessAt(chain.seams.front(), first, second);
-                const auto sectionAt = [&](const Seam& seam, double parameter) { return FilletSection(bead, seam, parameter, thickness); };
                 for (const auto& piece : PiecesOf(chain, bead.spans, side == &corners.value.back)) {
-                    const auto solid = FilletPiece(piece, bead, depth, parts);
+                    bool isCut = false;
+                    const auto solid = FilletPiece(piece, bead, depth, parts, ground, isCut);
                     if (!solid) {
                         return Out::Failure(solid.error);
                     }
                     if (out.length == 0.0) {
                         out.middle = MiddleOf(piece);
                     }
+                    const auto sectionAt = [&](const Seam& seam, double parameter) { return FilletSection(bead, seam, parameter, thickness, isCut ? &ground : nullptr); };
                     Measure(piece, sectionAt, bead.firstLeg, out);
                     builder.Add(all, UnwrapShape(solid.value));
                 }

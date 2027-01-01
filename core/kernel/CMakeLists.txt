@@ -52,6 +52,7 @@ add_library(spark3d_kernel STATIC
     src/wall_check.cpp
     src/wall_check.hpp
     src/weld_beads.cpp
+    src/weld_borders.cpp
     src/weld_grooves.cpp
     src/weld_joints.cpp
     src/weld_others.cpp

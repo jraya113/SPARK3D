@@ -272,10 +272,50 @@ TEST(WeldBeadTest, GoesAroundASquareTubeOnAPipe) {
     EXPECT_LT(Volume(made.shape), made.length * 12.5 * 1.3);
 }
 
-TEST(WeldBeadTest, SaysWhenItIsLargerThanTheFace) {
-    const Shape strip = Box({-50, 0, 0}, {100, 40, 4}); // On top of the plate, so the leg goes over its edge
-    const auto bead = Make(Face(strip, {0, -1, 0}), Face(Plate(), {0, 0, 1}), {});
+TEST(WeldBeadTest, IsAsSmallAsTheFaceHasRoomFor) {
+    const Shape strip = Box({-50, 0, 0}, {100, 40, 4}); // On top of the plate, and lower than the leg
+    FilletBead wanted;
+    wanted.firstLeg = 6.0;
+    const auto bead = Make(Face(strip, {0, -1, 0}), Face(Plate(), {0, 0, 1}), wanted);
     EXPECT_TRUE(bead.standsOver);
+    EXPECT_NEAR(Volume(bead.shape), 100.0 * 0.5 * 4.0 * 6.0, 1.0);
+    EXPECT_LT(BesideOf(bead.shape, Box({-50, -50, 0}, {100, 100, 4})), 1.0e-3);
+    wanted.firstLeg = 3.0;
+    EXPECT_FALSE(Make(Face(strip, {0, -1, 0}), Face(Plate(), {0, 0, 1}), wanted).standsOver);
+}
+
+TEST(WeldBeadTest, EndsAtASlantingEdge) {
+    // A block whose side crosses the round top of a disk away from its middle
+    const Shape disk = Rod(60.0, 20.0);
+    const Shape block = Box({-100, -100, 20}, {200, 140, 30});
+    FilletBead wanted;
+    wanted.firstLeg = 5.0;
+    const auto bead = Make(Face(disk, {0, 0, 1}), Face(block, {0, 1, 0}), wanted);
+    EXPECT_EQ(KernelAdapter::Validate(bead.shape).solidCount, 1);
+    EXPECT_FALSE(bead.standsOver);
+    EXPECT_LT(BesideOf(bead.shape, Rod(60.0, 100.0)), 1.0e-3);
+    const double whole = bead.length * 12.5;
+    EXPECT_NEAR(bead.length, 2.0 * std::sqrt(3600.0 - 1600.0), 0.01);
+    EXPECT_NEAR(Volume(bead.shape), whole - 39.5, 0.3); // By hand: the corners beyond the rim, 19.7 at each end
+    ASSERT_FALSE(bead.sections.empty());
+    for (const auto& section : bead.sections) {
+        EXPECT_GT(section.size, 0.0);
+        for (const auto& toe : section.toes) {
+            EXPECT_LT(std::hypot(toe.at.x, toe.at.y), 60.01);
+        }
+    }
+}
+
+TEST(WeldBeadTest, KeepsWhatIsOverBothFacesOfALeaningWall) {
+    const Plane3 side{{-50, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    // First 60 degrees between the plate and the wall, then 120
+    const Shape wall = Pushed({{0, 0}, {-34.641, 60}, {60, 60}, {60, 0}}, {100, 0, 0}, side);
+    const Shape away = Pushed({{0, 0}, {34.641, 60}, {60, 60}, {60, 0}}, {100, 0, 0}, side);
+    FilletBead wanted;
+    wanted.firstLeg = 5.0;
+    const double area = 0.5 * 25.0 * std::sin(kPi / 3.0); // The same for both
+    EXPECT_NEAR(Volume(Make(Face(wall, {0, -0.8660254, -0.5}), Face(Plate(), {0, 0, 1}), wanted).shape), 100.0 * area, 0.1);
+    EXPECT_NEAR(Volume(Make(Face(away, {0, -0.8660254, 0.5}), Face(Plate(), {0, 0, 1}), wanted).shape), 100.0 * area, 0.1);
 }
 
 TEST(WeldBeadTest, RefusesWhatCannotBe) {

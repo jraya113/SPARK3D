@@ -52,6 +52,24 @@ GrooveWeld MakeBetween(const Plates& plates, const GrooveBead& bead) {
     return Make(Face(plates.left, {0, 0, 1}), Face(plates.right, {0, 0, 1}), bead);
 }
 
+TEST(WeldGrooveTest, EndsAtTheSlantingEndsOfThePlates) {
+    const auto plate = [](double from, double to) {
+        return Pushed({{from, 0.5 * from}, {to, 0.5 * to}, {to, kLong + 0.5 * to}, {from, kLong + 0.5 * from}}, {0, 0, 10});
+    };
+    GrooveBead bead;
+    bead.rootGap = 2.0;
+    bead.rootFace = 2.0;
+    const double area = 10.0 * 2.0 + 64.0 * Tan(30.0);
+    for (const double gap : {0.0, 2.0}) {
+        const Shape left = plate(-60.0, 0.0);
+        const Shape right = plate(gap, 60.0);
+        const auto made = Make(Face(left, {0, 0, 1}), Face(right, {0, 0, 1}), bead);
+        const Shape whole = Pushed({{-60, -30}, {60, 30}, {60, kLong + 30}, {-60, kLong - 30}}, {0, 0, 40}, {{0, 0, -10}});
+        EXPECT_LT(BesideOf(made.bead.shape, whole), 0.01) << gap;
+        EXPECT_GT(Volume(made.bead.shape), 0.93 * area * kLong) << gap;
+    }
+}
+
 TEST(WeldGrooveTest, CutsAndFillsAV) {
     GrooveBead bead;
     bead.rootGap = 2.0;
