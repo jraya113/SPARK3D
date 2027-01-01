@@ -15,6 +15,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -55,40 +56,7 @@ void ReadOnlyRows(QTableWidget* table) {
 
 } // namespace
 
-MaterialsWindow::MaterialsWindow(const materials::Material& current, double modelVolumeMm3, QWidget* parent)
-    : QDialog(parent), current_(current), volumeMm3_(modelVolumeMm3) {
-    setWindowTitle(tr("Materials"));
-    setObjectName(QStringLiteral("materialsWindow"));
-    resize(1120, 660);
-    auto* layout = new QVBoxLayout(this);
-
-    auto* top = new QHBoxLayout;
-    search_ = new QLineEdit(this);
-    search_->setObjectName(QStringLiteral("materialSearch"));
-    search_->setPlaceholderText(tr("Search by name, number or standard"));
-    search_->setClearButtonEnabled(true);
-    top->addWidget(search_, 1);
-    count_ = new QLabel(this);
-    count_->setObjectName(QStringLiteral("materialCount"));
-    top->addWidget(count_);
-    layout->addLayout(top);
-
-    auto* parts = new QSplitter(this);
-    categories_ = new QListWidget(parts);
-    categories_->setObjectName(QStringLiteral("materialCategories"));
-    table_ = new QTableWidget(0, kColumns, parts);
-    table_->setObjectName(QStringLiteral("materialTable"));
-    table_->setHorizontalHeaderLabels(
-        {tr("Name"), tr("Category"), tr("Density\nkg/m³"), tr("Stiffness\nGPa"), tr("Yield\nMPa"), tr("Tensile\nMPa")});
-    ReadOnlyRows(table_);
-    table_->horizontalHeader()->setSectionResizeMode(kName, QHeaderView::Stretch);
-    table_->setColumnWidth(kCategory, 120);
-    for (int column = kDensity; column < kColumns; ++column) {
-        table_->setColumnWidth(column, 70);
-    }
-    table_->setSortingEnabled(true);
-    table_->sortByColumn(-1, Qt::AscendingOrder); // The order of the library until a header is clicked
-
+void MaterialsWindow::AddDetails(QSplitter* parts) {
     auto* details = new QWidget(parts);
     auto* column = new QVBoxLayout(details);
     column->setContentsMargins(6, 0, 0, 0);
@@ -115,11 +83,9 @@ MaterialsWindow::MaterialsWindow(const materials::Material& current, double mode
     about_->setTextFormat(Qt::PlainText);
     about_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     column->addWidget(about_);
+}
 
-    parts->setStretchFactor(1, 1);
-    parts->setSizes({175, 610, 310});
-    layout->addWidget(parts, 1);
-
+void MaterialsWindow::AddButtons(QVBoxLayout* layout) {
     auto* buttons = new QHBoxLayout;
     const auto addButton = [this, buttons](const char* name, const QString& text, auto run) {
         auto* button = new QPushButton(text, this);
@@ -154,6 +120,49 @@ MaterialsWindow::MaterialsWindow(const materials::Material& current, double mode
     assignButton_ = addButton("assignMaterial", tr("Use for This Document"), [this]() { Assign(); });
     addButton("closeMaterials", tr("Close"), [this]() { reject(); });
     layout->addLayout(buttons);
+}
+
+MaterialsWindow::MaterialsWindow(const materials::Material& current, double modelVolumeMm3, QWidget* parent)
+    : QDialog(parent), current_(current), volumeMm3_(modelVolumeMm3) {
+    setWindowTitle(tr("Materials"));
+    setObjectName(QStringLiteral("materialsWindow"));
+    resize(1120, 660);
+    auto* layout = new QVBoxLayout(this);
+
+    auto* top = new QHBoxLayout;
+    search_ = new QLineEdit(this);
+    search_->setObjectName(QStringLiteral("materialSearch"));
+    search_->setPlaceholderText(tr("Search by name, number or standard"));
+    search_->setClearButtonEnabled(true);
+    top->addWidget(search_, 1);
+    count_ = new QLabel(this);
+    count_->setObjectName(QStringLiteral("materialCount"));
+    top->addWidget(count_);
+    layout->addLayout(top);
+
+    auto* parts = new QSplitter(this);
+    categories_ = new QListWidget(parts);
+    categories_->setObjectName(QStringLiteral("materialCategories"));
+    table_ = new QTableWidget(0, kColumns, parts);
+    table_->setObjectName(QStringLiteral("materialTable"));
+    table_->setHorizontalHeaderLabels(
+        {tr("Name"), tr("Category"), tr("Density\nkg/m³"), tr("Stiffness\nGPa"), tr("Yield\nMPa"), tr("Tensile\nMPa")});
+    ReadOnlyRows(table_);
+    table_->horizontalHeader()->setSectionResizeMode(kName, QHeaderView::Stretch);
+    table_->setColumnWidth(kCategory, 120);
+    for (int column = kDensity; column < kColumns; ++column) {
+        table_->setColumnWidth(column, 70);
+    }
+    table_->setSortingEnabled(true);
+    table_->sortByColumn(-1, Qt::AscendingOrder); // The order of the library until a header is clicked
+
+    AddDetails(parts);
+
+    parts->setStretchFactor(1, 1);
+    parts->setSizes({175, 610, 310});
+    layout->addWidget(parts, 1);
+
+    AddButtons(layout);
 
     connect(search_, &QLineEdit::textChanged, this, [this]() { FillTable(); });
     connect(categories_, &QListWidget::currentRowChanged, this, [this]() { FillTable(); });

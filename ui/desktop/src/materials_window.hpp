@@ -13,7 +13,9 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QSplitter;
 class QTableWidget;
+class QVBoxLayout;
 
 namespace spark3d::ui::desktop {
 
@@ -28,6 +30,8 @@ public:
     void OnAssign(std::function<void(const materials::Material&)> assign) { assign_ = std::move(assign); }
 
 private:
+    void AddDetails(QSplitter* parts);
+    void AddButtons(QVBoxLayout* layout);
     void Load();
     void FillCategories();
     void FillTable();

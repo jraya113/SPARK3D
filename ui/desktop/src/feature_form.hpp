@@ -65,6 +65,12 @@ private:
     friend class LoftForm; // The questions of a Loft
     friend class FaceForm; // The questions of a change to faces
     friend class FilletForm; // The questions of a Fillet
+    friend class LatticeForm; // The questions of a Lattice
+    friend class DecalForm; // The questions of a Decal
+    friend class BridgeForm; // The questions of a curve between two others
+    friend class ExtrudeForm; // The questions of an Extrude
+    friend class AreaPicks; // The choice of the areas of a sketch
+    friend class EdgeFoldForm; // The questions of a flange or hem at an edge
     using Kind = viewport::SelectionKind;
     using FeatureType = document::FeatureType;
     enum class Shape { Any, Closed, Open, Lines, Points, Outline }; // Which sketches to offer first

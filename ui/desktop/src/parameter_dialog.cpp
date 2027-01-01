@@ -62,21 +62,7 @@ document::LengthUnit UnitOf(const QWidget* widget) {
 
 } // namespace
 
-ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
-    : QDialog(HostOr(parent)), unit_(UnitOf(parent)), workspace_(const_cast<DesktopWorkspace*>(WorkspaceOf(parent))) {
-    setObjectName(QStringLiteral("commandPanel"));
-    setWindowTitle(title);
-    setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
-    setAttribute(Qt::WA_StyledBackground);
-    const bool byTouch = State().host != nullptr;
-    setStyleSheet(PanelStyle(CurrentTheme()) + (byTouch ? TouchPanelStyle() : QString()));
-    width_ = byTouch ? kTouchWidth : kWidth;
-    setFixedWidth(width_);
-
-    auto* column = new QVBoxLayout(this);
-    column->setContentsMargins(1, 1, 1, 1);
-    column->setSpacing(0);
-
+void ParameterDialog::MakeHeader(const QString& title, bool byTouch, QVBoxLayout* column) {
     header_ = new QWidget(this);
     header_->setObjectName(QStringLiteral("panelHeader"));
     header_->setCursor(Qt::SizeAllCursor);
@@ -107,29 +93,9 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     connect(close, &QToolButton::clicked, this, &QDialog::reject);
     headerRow->addWidget(close);
     column->addWidget(header_);
+}
 
-    // The inputs scroll when the panel would be taller than the view. The buttons stay in sight.
-    scroll_ = new QScrollArea(this);
-    scroll_->setObjectName(QStringLiteral("panelScroll"));
-    scroll_->setFrameShape(QFrame::NoFrame);
-    scroll_->setWidgetResizable(true);
-    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll_->setFocusPolicy(Qt::NoFocus);
-    scroll_->setFixedHeight(0);
-    auto* inputs = new QWidget(scroll_);
-    inputs->setObjectName(QStringLiteral("panelInputs"));
-    auto* inputColumn = new QVBoxLayout(inputs);
-    inputColumn->setContentsMargins(0, 0, 0, 0);
-    inputColumn->setSpacing(0);
-    for (auto*& slot : slots_) {
-        slot = new QWidget(inputs);
-        slot->hide();
-        inputColumn->addWidget(slot);
-    }
-    inputColumn->addStretch(1);
-    scroll_->setWidget(inputs);
-    column->addWidget(scroll_);
-
+void ParameterDialog::MakeFooter(QVBoxLayout* column, bool byTouch) {
     message_ = new QLabel(this);
     message_->setObjectName(QStringLiteral("panelMessage"));
     message_->setWordWrap(true);
@@ -163,6 +129,48 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
         column->addWidget(keys_);
     }
     column->addStretch(1);
+}
+
+ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
+    : QDialog(HostOr(parent)), unit_(UnitOf(parent)), workspace_(const_cast<DesktopWorkspace*>(WorkspaceOf(parent))) {
+    setObjectName(QStringLiteral("commandPanel"));
+    setWindowTitle(title);
+    setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
+    setAttribute(Qt::WA_StyledBackground);
+    const bool byTouch = State().host != nullptr;
+    setStyleSheet(PanelStyle(CurrentTheme()) + (byTouch ? TouchPanelStyle() : QString()));
+    width_ = byTouch ? kTouchWidth : kWidth;
+    setFixedWidth(width_);
+
+    auto* column = new QVBoxLayout(this);
+    column->setContentsMargins(1, 1, 1, 1);
+    column->setSpacing(0);
+
+    MakeHeader(title, byTouch, column);
+
+    // The inputs scroll when the panel would be taller than the view. The buttons stay in sight.
+    scroll_ = new QScrollArea(this);
+    scroll_->setObjectName(QStringLiteral("panelScroll"));
+    scroll_->setFrameShape(QFrame::NoFrame);
+    scroll_->setWidgetResizable(true);
+    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll_->setFocusPolicy(Qt::NoFocus);
+    scroll_->setFixedHeight(0);
+    auto* inputs = new QWidget(scroll_);
+    inputs->setObjectName(QStringLiteral("panelInputs"));
+    auto* inputColumn = new QVBoxLayout(inputs);
+    inputColumn->setContentsMargins(0, 0, 0, 0);
+    inputColumn->setSpacing(0);
+    for (auto*& slot : slots_) {
+        slot = new QWidget(inputs);
+        slot->hide();
+        inputColumn->addWidget(slot);
+    }
+    inputColumn->addStretch(1);
+    scroll_->setWidget(inputs);
+    column->addWidget(scroll_);
+
+    MakeFooter(column, byTouch);
 }
 
 ParameterDialog::~ParameterDialog() = default;

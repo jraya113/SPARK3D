@@ -32,6 +32,7 @@ class QRubberBand;
 class QScrollArea;
 class QSpinBox;
 class QToolButton;
+class QVBoxLayout;
 
 namespace spark3d::ui::desktop {
 
@@ -218,6 +219,8 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    void MakeHeader(const QString& title, bool byTouch, QVBoxLayout* column);
+    void MakeFooter(QVBoxLayout* column, bool byTouch);
     struct Pick {
         QLabel* value = nullptr;
         QString request;

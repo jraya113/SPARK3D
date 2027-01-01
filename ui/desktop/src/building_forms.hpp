@@ -95,6 +95,7 @@ public:
 
 private:
     friend class TypePanel; // The panel for the types of building parts
+    friend class PartEditing; // The panel of a building part
     using Make = std::function<bim::Result<std::string>(bim::IfcDocument&)>;
     /// Tries `make` on a copy of the building after each change of the panel, and shows it. What the user clicks in the
     /// view goes to the level that `level` names.

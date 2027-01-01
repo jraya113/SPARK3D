@@ -1329,6 +1329,24 @@ private:
     friend class ScanPlacing; // The panel that moves a scan to the model
     friend class StudyComparison; // The window that shows two studies side by side
     friend class ComponentMaking; // Makes a part of each body
+    friend class AutomaticDrawing; // The panel that makes drawings by itself
+    friend class VersionComparison; // The panel that compares two versions of a part
+    friend class SheetPanel; // The panel of a sheet of a drawing
+    friend class LatticeForm; // The questions of a Lattice
+    friend class DecalForm; // The questions of a Decal
+    friend class BridgeForm; // The questions of a curve between two others
+    friend class ExtrudeForm; // The questions of an Extrude
+    friend class AreaPicks; // The choice of the areas of a sketch
+    friend class FlatPatternPanel; // The panel with the flat pattern of a part
+    friend class DrawingReading; // The panel that makes a part from a drawing
+    friend class PrinterSending; // Sends a part to the program of a 3D printer
+    friend class EdgeFoldForm; // The questions of a flange or hem at an edge
+    friend class ContactPanel; // The panel for what happens where parts touch
+    friend class ShapeWindow; // The window with the lighter shapes that were found
+    friend class StudyQuestions; // The panel for a new or changed study
+    friend class SuggestionPanel; // The panel that suggests constraints
+    friend class CombPanel; // The panel that shows how edges and curves bend
+    friend class TableEditing; // The panel of a table with own texts
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

@@ -129,6 +129,12 @@ protected:
     void hideEvent(QHideEvent* event) override;
 
 private:
+    /// The lamps that the user places
+    void AddLamps(QWidget* page, QFormLayout* form);
+    void AddPlace(std::array<QDoubleSpinBox*, 3>& boxes, const std::array<const char*, 3>& names, const QString& title,
+                  const QString& spoken, kernel::Vec3 RenderLamp::*member, const std::array<QString, 3>& axes, QFormLayout* form,
+                  QWidget* page);
+    QWidget* ConnectLighting(QWidget* page);
     struct Body {
         std::string id;
         QString name;

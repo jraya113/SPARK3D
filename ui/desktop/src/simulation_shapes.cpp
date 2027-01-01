@@ -160,133 +160,177 @@ void Simulation::OnLighterShapes() {
     ShowLighterShapes(*study, found.value);
 }
 
-void Simulation::ShowLighterShapes(const Study& study, const simulation::LighterShapes& found) {
-    const int count = static_cast<int>(found.shapes.size());
-    const QString name = workspace_.NameOfPart(study.bodyId);
+/// The window with the lighter shapes that were found
+class ShapeWindow {
+public:
+    ShapeWindow(Simulation& workspace, const Simulation::Study& study, const simulation::LighterShapes& found, int count,
+                const QString& name)
+        : workspace_(workspace), study_(study), found_(found), count_(count), name_(name) {}
 
-    QDialog window(&workspace_);
-    window.setObjectName(QStringLiteral("shapesWindow"));
-    window.setWindowTitle(tr("Lighter Shapes of %1").arg(name));
-    window.resize(std::min(1300, std::max(700, workspace_.width() - 60)), std::min(800, std::max(480, workspace_.height() - 60)));
-    auto* column = new QVBoxLayout(&window);
-    auto* view = new viewport::CompareView(count, &window);
-    view->setObjectName(QStringLiteral("shapesView"));
-    view->setMinimumHeight(260);
-    view->SetBackground(CurrentTheme().canvasTop, CurrentTheme().canvasBottom);
-    column->addWidget(view, 3);
+    void Run();
 
-    auto* table = new QTableWidget(&window);
+private:
+    void BuildTable();
+    void BuildButtons();
+    void OnAddShape();
+
+    Simulation& workspace_;
+    const Simulation::Study& study_;
+    const simulation::LighterShapes& found_;
+    int count_;
+    const QString& name_;
+    QDialog window_{&workspace_.workspace_};
+    QVBoxLayout* column_ = nullptr;
+    viewport::CompareView* view_ = nullptr;
+    QStringList titles_;
+    QComboBox* choice_ = nullptr;
+    QCheckBox* hide_ = nullptr;
+    QPushButton* add_ = nullptr;
+    QLabel* message_ = nullptr;
+    std::set<int> added_;
+};
+
+void ShapeWindow::Run() {
+    window_.setObjectName(QStringLiteral("shapesWindow"));
+    window_.setWindowTitle(QObject::tr("Lighter Shapes of %1").arg(name_));
+    window_.resize(std::min(1300, std::max(700, workspace_.workspace_.width() - 60)),
+                   std::min(800, std::max(480, workspace_.workspace_.height() - 60)));
+    column_ = new QVBoxLayout(&window_);
+    view_ = new viewport::CompareView(count_, &window_);
+    view_->setObjectName(QStringLiteral("shapesView"));
+    view_->setMinimumHeight(260);
+    view_->SetBackground(CurrentTheme().canvasTop, CurrentTheme().canvasBottom);
+    column_->addWidget(view_, 3);
+
+    BuildTable();
+
+    BuildButtons();
+
+    QObject::connect(choice_, &QComboBox::currentIndexChanged, &window_, [&](int now) { add_->setEnabled(!added_.contains(now)); });
+    QObject::connect(add_, &QPushButton::clicked, &window_, [this] { OnAddShape(); });
+    window_.exec();
+    if (!added_.empty()) {
+        const QSignalBlocker quiet(workspace_.show_);
+        workspace_.show_->setChecked(false); // The results would hide the new shape.
+        workspace_.UpdateView();
+        emit workspace_.workspace_.StatusMessage(
+            QObject::tr("The lighter shape is a mesh. To check it with a study or to change it, use Convert to Solid first."));
+    }
+}
+
+void ShapeWindow::BuildTable() {
+    auto* table = new QTableWidget(&window_);
     table->setObjectName(QStringLiteral("shapesTable"));
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->verticalHeader()->hide();
-    table->setColumnCount(count + 2);
+    table->setColumnCount(count_ + 2);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    column->addWidget(table, 1);
-    QStringList titles{tr("Result"), name};
-    const auto grams = [](double kg) { return tr("%1 g").arg(QString::fromStdString(simulation::NumberText(1000.0 * kg))); };
+    column_->addWidget(table, 1);
+    titles_ = QStringList{QObject::tr("Result"), name_};
+    const auto grams = [](double kg) { return QObject::tr("%1 g").arg(QString::fromStdString(simulation::NumberText(1000.0 * kg))); };
     const auto safety = [](double value) {
-        return value <= 0.0 ? tr("Not known") : value >= simulation::kMaxSafety ? tr("%1 or more").arg(simulation::kMaxSafety) : QLocale().toString(value, 'f', 1);
+        return value <= 0.0 ? QObject::tr("Not known") : value >= simulation::kMaxSafety ? QObject::tr("%1 or more").arg(simulation::kMaxSafety)
+                                                                                         : QLocale().toString(value, 'f', 1);
     };
-    const bool hasMass = found.massBefore > 0.0;
-    std::vector<QStringList> rows{{tr("Weight"), hasMass ? grams(found.massBefore) : tr("Not known")},
-                                  {tr("Weight, compared"), Percent(1.0)},
-                                  {tr("Stiffness, compared"), Percent(1.0)},
-                                  {tr("Safety factor, estimated"), safety(found.safetyBefore)},
-                                  {tr("Closed spaces inside"), QString()}};
-    for (int i = 0; i < count; ++i) {
-        const auto& shape = found.shapes[static_cast<std::size_t>(i)];
-        titles << tr("Shape %1").arg(i + 1);
-        rows[0] << (hasMass ? grams(shape.massKg) : tr("Not known"));
-        rows[1] << Percent(hasMass ? shape.massKg / found.massBefore : shape.share);
+    const bool hasMass = found_.massBefore > 0.0;
+    std::vector<QStringList> rows{{QObject::tr("Weight"), hasMass ? grams(found_.massBefore) : QObject::tr("Not known")},
+                                  {QObject::tr("Weight, compared"), Percent(1.0)},
+                                  {QObject::tr("Stiffness, compared"), Percent(1.0)},
+                                  {QObject::tr("Safety factor, estimated"), safety(found_.safetyBefore)},
+                                  {QObject::tr("Closed spaces inside"), QString()}};
+    for (int i = 0; i < count_; ++i) {
+        const auto& shape = found_.shapes[static_cast<std::size_t>(i)];
+        titles_ << QObject::tr("Shape %1").arg(i + 1);
+        rows[0] << (hasMass ? grams(shape.massKg) : QObject::tr("Not known"));
+        rows[1] << Percent(hasMass ? shape.massKg / found_.massBefore : shape.share);
         rows[2] << Percent(shape.stiffness);
         rows[3] << safety(shape.safety);
-        rows[4] << (shape.hollow ? tr("Yes, only for 3D printing") : tr("None"));
-        view->ShowResult(i, Plain(shape.surface));
+        rows[4] << (shape.hollow ? QObject::tr("Yes, only for 3D printing") : QObject::tr("None"));
+        view_->ShowResult(i, Plain(shape.surface));
     }
-    table->setHorizontalHeaderLabels(titles);
+    table->setHorizontalHeaderLabels(titles_);
     table->setRowCount(static_cast<int>(rows.size()));
     for (int r = 0; r < table->rowCount(); ++r) {
         for (int c = 0; c < rows[static_cast<std::size_t>(r)].size(); ++c) {
             table->setItem(r, c, new QTableWidgetItem(rows[static_cast<std::size_t>(r)][c]));
         }
     }
-    view->FitAll();
+    view_->FitAll();
+}
 
-    auto* note = new QLabel(&window);
+void ShapeWindow::BuildButtons() {
+    auto* note = new QLabel(&window_);
     note->setObjectName(QStringLiteral("shapesNote"));
     note->setWordWrap(true);
     QStringList notes;
-    for (const auto& warning : found.warnings) {
-        notes << tr("%1.").arg(QString::fromStdString(warning));
+    for (const auto& warning : found_.warnings) {
+        notes << QObject::tr("%1.").arg(QString::fromStdString(warning));
     }
-    notes << tr("The safety factor is an estimate. Check the shape that you choose before you rely on it.");
+    notes << QObject::tr("The safety factor is an estimate. Check the shape that you choose before you rely on it.");
     note->setText(notes.join(QLatin1Char(' ')));
-    column->addWidget(note);
+    column_->addWidget(note);
 
     auto* line = new QHBoxLayout;
-    auto* choice = new QComboBox(&window);
-    choice->setObjectName(QStringLiteral("shapeChoice"));
-    for (int i = 0; i < count; ++i) {
-        choice->addItem(titles[i + 2]);
+    choice_ = new QComboBox(&window_);
+    choice_->setObjectName(QStringLiteral("shapeChoice"));
+    for (int i = 0; i < count_; ++i) {
+        choice_->addItem(titles_[i + 2]);
     }
-    auto* hide = new QCheckBox(tr("Hide %1").arg(name), &window);
-    hide->setObjectName(QStringLiteral("hideOriginal"));
-    hide->setChecked(true);
-    auto* add = new QPushButton(tr("Add to Document"), &window);
-    add->setObjectName(QStringLiteral("addShapeButton"));
+    hide_ = new QCheckBox(QObject::tr("Hide %1").arg(name_), &window_);
+    hide_->setObjectName(QStringLiteral("hideOriginal"));
+    hide_->setChecked(true);
+    add_ = new QPushButton(QObject::tr("Add to Document"), &window_);
+    add_->setObjectName(QStringLiteral("addShapeButton"));
 #ifdef SPARK3D_HAS_IO
-    auto* save = new QPushButton(tr("Save as STL…"), &window);
+    auto* save = new QPushButton(QObject::tr("Save as STL…"), &window_);
     save->setObjectName(QStringLiteral("saveShapeButton"));
 #endif
-    auto* message = new QLabel(&window);
-    message->setObjectName(QStringLiteral("shapesMessage"));
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &window);
-    connect(buttons, &QDialogButtonBox::rejected, &window, &QDialog::reject);
-    line->addWidget(choice);
-    line->addWidget(add);
+    message_ = new QLabel(&window_);
+    message_->setObjectName(QStringLiteral("shapesMessage"));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &window_);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &window_, &QDialog::reject);
+    line->addWidget(choice_);
+    line->addWidget(add_);
 #ifdef SPARK3D_HAS_IO
     line->addWidget(save);
-    connect(save, &QPushButton::clicked, &window, [&]() {
-        const int chosen = choice->currentIndex();
-        const auto& shape = found.shapes.at(static_cast<std::size_t>(chosen));
-        SaveShape(window, tr("%1, %2").arg(name, titles[chosen + 2]), shape.surface, *message);
+    QObject::connect(save, &QPushButton::clicked, &window_, [&]() {
+        const int chosen = choice_->currentIndex();
+        const auto& shape = found_.shapes.at(static_cast<std::size_t>(chosen));
+        SaveShape(window_, QObject::tr("%1, %2").arg(name_, titles_[chosen + 2]), shape.surface, *message_);
     });
 #endif
-    line->addWidget(hide);
-    line->addWidget(message, 1);
+    line->addWidget(hide_);
+    line->addWidget(message_, 1);
     line->addWidget(buttons);
-    column->addLayout(line);
+    column_->addLayout(line);
+}
 
-    std::set<int> added;
-    connect(choice, &QComboBox::currentIndexChanged, &window, [&](int now) { add->setEnabled(!added.contains(now)); });
-    connect(add, &QPushButton::clicked, &window, [&]() {
-        const int chosen = choice->currentIndex();
-        const auto& shape = found.shapes.at(static_cast<std::size_t>(chosen));
-        const auto mesh = kernel::MakeMeshShape(shape.surface);
-        auto changed = document::CommandResult::Failure("Lighter Shapes", mesh.error);
-        if (mesh) {
-            const auto body = document::MakeImportedBody(tr("%1, %2").arg(name, Percent(shape.share)).toStdString(), mesh.value);
-            changed = body ? workspace_.session_.AddFeatures({body.value}) : document::CommandResult::Failure("Lighter Shapes", body.error);
-        }
-        if (!changed.ok) {
-            message->setText(tr("%1 was not added. %2").arg(titles[chosen + 2], QString::fromStdString(changed.error)));
-            return;
-        }
-        added.insert(chosen);
-        add->setEnabled(false);
-        emit workspace_.DocumentMutated();
-        if (hide->isChecked()) {
-            workspace_.HideBodies({study.bodyId});
-        }
-        message->setText(tr("%1 is now a body of the document.").arg(titles[chosen + 2]));
-    });
-    window.exec();
-    if (!added.empty()) {
-        const QSignalBlocker quiet(show_);
-        show_->setChecked(false); // The results would hide the new shape.
-        UpdateView();
-        emit workspace_.StatusMessage(tr("The lighter shape is a mesh. To check it with a study or to change it, use Convert to Solid first."));
+void ShapeWindow::OnAddShape() {
+    const int chosen = choice_->currentIndex();
+    const auto& shape = found_.shapes.at(static_cast<std::size_t>(chosen));
+    const auto mesh = kernel::MakeMeshShape(shape.surface);
+    auto changed = document::CommandResult::Failure("Lighter Shapes", mesh.error);
+    if (mesh) {
+        const auto body = document::MakeImportedBody(QObject::tr("%1, %2").arg(name_, Percent(shape.share)).toStdString(), mesh.value);
+        changed = body ? workspace_.workspace_.session_.AddFeatures({body.value}) : document::CommandResult::Failure("Lighter Shapes", body.error);
     }
+    if (!changed.ok) {
+        message_->setText(QObject::tr("%1 was not added. %2").arg(titles_[chosen + 2], QString::fromStdString(changed.error)));
+        return;
+    }
+    added_.insert(chosen);
+    add_->setEnabled(false);
+    emit workspace_.workspace_.DocumentMutated();
+    if (hide_->isChecked()) {
+        workspace_.workspace_.HideBodies({study_.bodyId});
+    }
+    message_->setText(QObject::tr("%1 is now a body of the document.").arg(titles_[chosen + 2]));
+}
+
+void Simulation::ShowLighterShapes(const Study& study, const simulation::LighterShapes& found) {
+    const int count = static_cast<int>(found.shapes.size());
+    const QString name = workspace_.NameOfPart(study.bodyId);
+    ShapeWindow(*this, study, found, count, name).Run();
 }
 
 } // namespace spark3d::ui::desktop

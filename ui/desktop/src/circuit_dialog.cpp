@@ -56,27 +56,7 @@ QString WithUnit(double value, const QString& unit) {
 
 } // namespace
 
-CircuitDialog::CircuitDialog(
-    const electronics::Device& device, const electronics::CircuitSetup& setup, std::filesystem::path program, QWidget* parent,
-    std::vector<std::string> warnings)
-    : QDialog(parent), device_(device), program_(std::move(program)), warnings_(std::move(warnings)) {
-    setObjectName(QStringLiteral("circuitDialog"));
-    setWindowTitle(tr("Simulate Circuit"));
-    resize(1040, 640);
-    for (const auto& net : device_.Nets()) {
-        if (!net.starts_with("unconnected-") && net.find("/unconnected-") == std::string::npos) {
-            nets_ << Text(net);
-        }
-    }
-
-    auto* left = new QWidget(this);
-    auto* form = new QFormLayout(left);
-    form->setRowWrapPolicy(QFormLayout::WrapAllRows);
-    form->setContentsMargins(0, 0, 0, 0);
-    ground_ = MakeNetList(Text(setup.ground));
-    ground_->setObjectName(QStringLiteral("circuitGround"));
-    form->addRow(tr("Ground (0 V):"), ground_);
-
+void CircuitDialog::AddSupplies(QWidget* left, QFormLayout* form) {
     supplies_ = new QTableWidget(0, 2, left);
     supplies_->setObjectName(QStringLiteral("circuitSupplies"));
     supplies_->setHorizontalHeaderLabels({tr("Connection"), tr("Voltage")});
@@ -95,10 +75,9 @@ CircuitDialog::CircuitDialog(
     form->addRow(edit);
     connect(add, &QPushButton::clicked, this, [this]() { AddSupply(QString(), 5.0); });
     connect(remove, &QPushButton::clicked, this, [this]() { supplies_->removeRow(supplies_->currentRow() < 0 ? supplies_->rowCount() - 1 : supplies_->currentRow()); });
+}
 
-    AddPrograms(form, setup);
-    AddOperations(form, setup);
-
+void CircuitDialog::AddRunning(QWidget* left, const electronics::CircuitSetup& setup, QFormLayout* form) {
     milliseconds_ = new QDoubleSpinBox(left);
     milliseconds_->setObjectName(QStringLiteral("circuitTime"));
     milliseconds_->setRange(0.001, 1e6);
@@ -122,7 +101,9 @@ CircuitDialog::CircuitDialog(
     }
     form->addRow(message_);
     connect(start_, &QPushButton::clicked, this, &CircuitDialog::Start);
+}
 
+void CircuitDialog::MakePages() {
     pages_ = new QTabWidget(this);
     auto* voltages = new QSplitter(pages_);
     netList_ = new QListWidget(voltages);
@@ -152,6 +133,37 @@ CircuitDialog::CircuitDialog(
         pages_->addTab(serial_, tr("Serial output"));
     }
     screenPage_ = MakeScreens();
+}
+
+CircuitDialog::CircuitDialog(
+    const electronics::Device& device, const electronics::CircuitSetup& setup, std::filesystem::path program, QWidget* parent,
+    std::vector<std::string> warnings)
+    : QDialog(parent), device_(device), program_(std::move(program)), warnings_(std::move(warnings)) {
+    setObjectName(QStringLiteral("circuitDialog"));
+    setWindowTitle(tr("Simulate Circuit"));
+    resize(1040, 640);
+    for (const auto& net : device_.Nets()) {
+        if (!net.starts_with("unconnected-") && net.find("/unconnected-") == std::string::npos) {
+            nets_ << Text(net);
+        }
+    }
+
+    auto* left = new QWidget(this);
+    auto* form = new QFormLayout(left);
+    form->setRowWrapPolicy(QFormLayout::WrapAllRows);
+    form->setContentsMargins(0, 0, 0, 0);
+    ground_ = MakeNetList(Text(setup.ground));
+    ground_->setObjectName(QStringLiteral("circuitGround"));
+    form->addRow(tr("Ground (0 V):"), ground_);
+
+    AddSupplies(left, form);
+
+    AddPrograms(form, setup);
+    AddOperations(form, setup);
+
+    AddRunning(left, setup, form);
+
+    MakePages();
 
     auto* halves = new QHBoxLayout;
     left->setFixedWidth(programs_ || operations_ ? 380 : 270); // Room for the names of the files and the times

@@ -46,111 +46,158 @@ QString StartedMessage(const simulation::Study& study) {
 
 } // namespace
 
-bool Simulation::StudyPanel(Study& study, bool isNew) {
-    ParameterDialog panel(isNew ? tr("New Study") : tr("Edit Study"), &workspace_);
+/// The panel for a new or changed study
+class StudyQuestions {
+public:
+    StudyQuestions(Simulation& workspace, Simulation::Study& study, bool isNew) : workspace_(workspace), study_(study), isNew_(isNew) {}
+
+    bool Run();
+
+private:
+    void BuildPanel();
+    const StudyChoice& ChosenOne();
+    void Update();
+    void TakeAnswers();
+
+    Simulation& workspace_;
+    Simulation::Study& study_;
+    bool isNew_;
+    ParameterDialog panel_{isNew_ ? QObject::tr("New Study") : QObject::tr("Edit Study"), &workspace_.workspace_};
+    PickField* pick_ = nullptr;
+    QLineEdit* name_ = nullptr;
+    QComboBox* kind_ = nullptr;
+    QSpinBox* modes_ = nullptr;
+    QCheckBox* large_ = nullptr;
+    QCheckBox* yields_ = nullptr;
+    ValueBox* lasts_ = nullptr;
+    FatigueFields fatigue_{panel_, study_.fatigue};
+    StudyWeldFields welds_{panel_, workspace_.workspace_.session_, study_.welds, isNew_};
+    QLabel* note_ = nullptr;
+    bool accepted_ = false;
+};
+
+bool StudyQuestions::Run() {
+    BuildPanel();
+    panel_.SetCheck([this, pick = pick_]() {
+        const auto chosen = ChosenOne().kind;
+        if (pick->items.size() > 1 && !simulation::TakesMoreParts(chosen)) {
+            return QObject::tr("A study of the kind %1 is about one body. Select only one.").arg(QObject::tr(simulation::TitleOf(chosen)));
+        }
+        for (const auto& item : pick->items) {
+            const auto shape = workspace_.workspace_.session_.GetBodyShape(item.bodyId);
+            if (shape && kernel::IsMesh(shape.value)) {
+                return QObject::tr("%1 is a mesh. Convert it to a solid first.").arg(workspace_.workspace_.NameOfPart(item.bodyId));
+            }
+        }
+        return chosen == StudyKind::Fatigue ? fatigue_.Problem() : QString();
+    });
+    Update();
+    accepted_ = panel_.Run();
+    TakeAnswers();
+    workspace_.EndPanel();
+    return accepted_;
+}
+
+void StudyQuestions::BuildPanel() {
     PickField body;
-    body.request = tr("Select the bodies to simulate");
+    body.request = QObject::tr("Select the bodies to simulate");
     body.kinds = {SelectionKind::Body};
     body.many = body.manyBodies = true;
-    const auto bodies = workspace_.session_.ListBodies();
+    const auto bodies = workspace_.workspace_.session_.ListBodies();
     const auto offer = [&](const std::string& id) {
-        if (workspace_.session_.GetBodyShape(id) && std::ranges::find(body.items, id, &SelectionInfo::bodyId) == body.items.end()) {
+        if (workspace_.workspace_.session_.GetBodyShape(id) && std::ranges::find(body.items, id, &SelectionInfo::bodyId) == body.items.end()) {
             body.items.push_back({SelectionKind::Body, id, {}, -1, id});
         }
     };
-    for (const auto& id : simulation::BodiesOf(study)) {
+    for (const auto& id : simulation::BodiesOf(study_)) {
         offer(id);
     }
     if (body.items.empty()) {
-        for (const auto& item : workspace_.selectedItems_) {
+        for (const auto& item : workspace_.workspace_.selectedItems_) {
             offer(item.bodyId);
         }
     }
     if (bodies.size() == 1) {
         offer(bodies.front().id);
     }
-    auto* pick = panel.AddPickField(QStringLiteral("studyBody"), tr("Bodies:"), std::move(body));
-    auto* name = panel.AddText(QStringLiteral("studyName"), tr("Name:"), Text(study.name));
+    pick_ = panel_.AddPickField(QStringLiteral("studyBody"), QObject::tr("Bodies:"), std::move(body));
+    name_ = panel_.AddText(QStringLiteral("studyName"), QObject::tr("Name:"), Text(study_.name));
     QStringList kinds;
     for (const auto& entry : StudyChoices()) {
         kinds << entry.title;
     }
-    auto* kind = panel.AddChoice(QStringLiteral("studyKind"), tr("Study:"), kinds);
-    kind->setCurrentIndex(ChoiceOf(study.kind));
-    const auto chosenOne = [kind]() -> const StudyChoice& { return StudyChoices().at(static_cast<std::size_t>(std::max(0, kind->currentIndex()))); };
-    auto* modes = panel.AddCount(QStringLiteral("studyModes"), tr("Shapes to find:"), study.modes, 1, 50);
-    auto* large = panel.AddCheck(QStringLiteral("largeMovement"), tr("Large movements"), study.largeMovement);
-    large->setToolTip(tr("For thin parts that bend so far that the load acts on them in another way. Takes longer."));
-    auto* yields = panel.AddCheck(QStringLiteral("yields"), tr("The material can bend for good"), study.yields);
-    yields->setToolTip(tr("Above its yield strength, the material gives way. The study also shows what stays after the load is gone. Takes longer."));
-    auto* lasts = panel.AddNumber(QStringLiteral("impactMs"), tr("Follow it for:"), tr(" ms"), study.impactMs, 0.0, 1000.0, 4);
-    lasts->setToolTip(tr("0 goes on until the parts are apart again."));
-    FatigueFields fatigue(panel, study.fatigue);
-    StudyWeldFields welds(panel, workspace_.session_, study.welds, isNew);
-    auto* note = panel.AddNote(QStringLiteral("studyNote"));
-    note->setWordWrap(true);
-    connect(kind, &QComboBox::currentIndexChanged, &panel, [chosenOne, yields]() {
-        if (chosenOne().bends) {
+    kind_ = panel_.AddChoice(QStringLiteral("studyKind"), QObject::tr("Study:"), kinds);
+    kind_->setCurrentIndex(ChoiceOf(study_.kind));
+    modes_ = panel_.AddCount(QStringLiteral("studyModes"), QObject::tr("Shapes to find:"), study_.modes, 1, 50);
+    large_ = panel_.AddCheck(QStringLiteral("largeMovement"), QObject::tr("Large movements"), study_.largeMovement);
+    large_->setToolTip(QObject::tr("For thin parts that bend so far that the load acts on them in another way. Takes longer."));
+    yields_ = panel_.AddCheck(QStringLiteral("yields"), QObject::tr("The material can bend for good"), study_.yields);
+    yields_->setToolTip(QObject::tr(
+        "Above its yield strength, the material gives way. The study also shows what stays after the load is gone. Takes longer."));
+    lasts_ = panel_.AddNumber(QStringLiteral("impactMs"), QObject::tr("Follow it for:"), QObject::tr(" ms"), study_.impactMs, 0.0, 1000.0, 4);
+    lasts_->setToolTip(QObject::tr("0 goes on until the parts are apart again."));
+    note_ = panel_.AddNote(QStringLiteral("studyNote"));
+    note_->setWordWrap(true);
+    QObject::connect(kind_, &QComboBox::currentIndexChanged, &panel_, [this, yields = yields_]() {
+        if (ChosenOne().bends) {
             yields->setChecked(true);
         }
     });
-    const auto update = [&]() {
-        const auto& chosen = chosenOne();
-        panel.SetShown(modes, chosen.kind == StudyKind::Vibration || chosen.kind == StudyKind::Buckling);
-        panel.SetShown(large, chosen.kind == StudyKind::Stress);
-        panel.SetShown(lasts, chosen.kind == StudyKind::Impact);
-        panel.SetShown(yields, chosen.kind == StudyKind::Stress);
-        fatigue.Show(chosen.kind == StudyKind::Fatigue);
-        welds.Show(pick->Ids(SelectionKind::Body), chosen.kind);
-        note->setText(chosen.kind == StudyKind::Flow && !study.rocketId.empty() ? tr("How the air flows around the whole rocket. Select another body to study that one instead.") : chosen.note);
-    };
-    connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
-    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
-    panel.SetCheck([this, pick, chosenOne, &fatigue]() {
-        const auto chosen = chosenOne().kind;
-        if (pick->items.size() > 1 && !simulation::TakesMoreParts(chosen)) {
-            return tr("A study of the kind %1 is about one body. Select only one.").arg(tr(simulation::TitleOf(chosen)));
-        }
-        for (const auto& item : pick->items) {
-            const auto shape = workspace_.session_.GetBodyShape(item.bodyId);
-            if (shape && kernel::IsMesh(shape.value)) {
-                return tr("%1 is a mesh. Convert it to a solid first.").arg(workspace_.NameOfPart(item.bodyId));
-            }
-        }
-        return chosen == StudyKind::Fatigue ? fatigue.Problem() : QString();
-    });
-    update();
-    const bool accepted = panel.Run();
-    if (accepted) {
-        const std::string bodyBefore = study.bodyId;
-        const auto before = simulation::BodiesOf(study);
+    QObject::connect(&panel_, &ParameterDialog::ValueChanged, &panel_, [this]() { Update(); });
+    QObject::connect(&panel_, &ParameterDialog::FieldActivated, &workspace_,
+                     [this]() { workspace_.workspace_.ShowPickField(*panel_.ActiveField()); });
+}
+
+const StudyChoice& StudyQuestions::ChosenOne() {
+    return StudyChoices().at(static_cast<std::size_t>(std::max(0, kind_->currentIndex())));
+}
+
+void StudyQuestions::Update() {
+    const auto& chosen = ChosenOne();
+    panel_.SetShown(modes_, chosen.kind == StudyKind::Vibration || chosen.kind == StudyKind::Buckling);
+    panel_.SetShown(large_, chosen.kind == StudyKind::Stress);
+    panel_.SetShown(lasts_, chosen.kind == StudyKind::Impact);
+    panel_.SetShown(yields_, chosen.kind == StudyKind::Stress);
+    fatigue_.Show(chosen.kind == StudyKind::Fatigue);
+    welds_.Show(pick_->Ids(SelectionKind::Body), chosen.kind);
+    note_->setText(chosen.kind == StudyKind::Flow && !study_.rocketId.empty()
+                       ? QObject::tr("How the air flows around the whole rocket. Select another body to study that one instead.")
+                       : chosen.note);
+}
+
+void StudyQuestions::TakeAnswers() {
+    if (accepted_) {
+        const std::string bodyBefore = study_.bodyId;
+        const auto before = simulation::BodiesOf(study_);
         // Faces belong to a body. The user picks them again on the ones that are new.
-        simulation::SetBodies(study, welds.WithWelds(pick->Ids(SelectionKind::Body), chosenOne().kind));
-        study.welds = welds.Read();
-        const auto own = document::BodyMaterials(workspace_.session_);
-        const auto features = workspace_.session_.ListFeatures();
-        for (auto& part : study.others) {
+        simulation::SetBodies(study_, welds_.WithWelds(pick_->Ids(SelectionKind::Body), ChosenOne().kind));
+        study_.welds = welds_.Read();
+        const auto own = document::BodyMaterials(workspace_.workspace_.session_);
+        const auto features = workspace_.workspace_.session_.ListFeatures();
+        for (auto& part : study_.others) {
             if (std::ranges::find(before, part.bodyId) == before.end() && (own.contains(part.bodyId) || document::ComponentOfBody(features, part.bodyId).component)) {
-                part.material = simulation::FromLibrary(workspace_.MaterialOfBody(part.bodyId));
+                part.material = simulation::FromLibrary(workspace_.workspace_.MaterialOfBody(part.bodyId));
             }
         }
-        if (study.bodyId != bodyBefore) {
-            study.rocketId.clear();
+        if (study_.bodyId != bodyBefore) {
+            study_.rocketId.clear();
         }
-        ApplyChoice(study, chosenOne(), study.kind);
-        study.impactMs = lasts->value();
-        study.modes = modes->value();
-        study.largeMovement = large->isChecked();
-        study.yields = yields->isChecked();
-        if (study.kind == StudyKind::Fatigue) {
-            study.fatigue = fatigue.Read();
+        ApplyChoice(study_, ChosenOne(), study_.kind);
+        study_.impactMs = lasts_->value();
+        study_.modes = modes_->value();
+        study_.largeMovement = large_->isChecked();
+        study_.yields = yields_->isChecked();
+        if (study_.kind == StudyKind::Fatigue) {
+            study_.fatigue = fatigue_.Read();
         }
-        if (const auto text = name->text().trimmed(); !text.isEmpty()) {
-            study.name = text.toStdString();
+        if (const auto text = name_->text().trimmed(); !text.isEmpty()) {
+            study_.name = text.toStdString();
         }
     }
-    EndPanel();
-    return accepted;
+}
+
+bool Simulation::StudyPanel(Study& study, bool isNew) {
+    return StudyQuestions(*this, study, isNew).Run();
 }
 
 void Simulation::OnNewStudy() {

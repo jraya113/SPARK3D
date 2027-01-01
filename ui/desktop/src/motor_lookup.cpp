@@ -14,6 +14,8 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <optional>
+
 namespace spark3d::ui::desktop {
 
 using services::motors::ListedMotor;
@@ -27,114 +29,150 @@ QString Tr(const char* text) {
 
 } // namespace
 
-std::optional<rocketry::Motor> LookUpMotor(QWidget* parent, double largest, const QUrl& address) {
-    QDialog dialog(parent);
-    dialog.setObjectName(QStringLiteral("motorLookup"));
-    dialog.setWindowTitle(Tr("Look Up Motor"));
-    dialog.resize(940, 520);
-    auto* column = new QVBoxLayout(&dialog);
+namespace {
+
+/// The window that looks for rocket motors
+class MotorSearch {
+public:
+    MotorSearch(QWidget* parent, double largest, const QUrl& address) : parent_(parent), largest_(largest), address_(address) {}
+
+    std::optional<rocketry::Motor> Run();
+
+private:
+    void BuildWindow();
+    void Find();
+    void Take();
+
+    QWidget* parent_;
+    double largest_;
+    const QUrl& address_;
+    QDialog dialog_{parent_};
+    QLineEdit* text_ = nullptr;
+    QPushButton* search_ = nullptr;
+    QTreeWidget* list_ = nullptr;
+    QLabel* note_ = nullptr;
+    QDialogButtonBox* buttons_ = nullptr;
+    QPushButton* ok_ = nullptr;
+    ThrustCurveClient client_{address_.isEmpty() ? ThrustCurveClient() : ThrustCurveClient(address_)};
+    std::vector<ListedMotor> motors_;
+    std::optional<rocketry::Motor> chosen_;
+};
+
+std::optional<rocketry::Motor> MotorSearch::Run() {
+    BuildWindow();
+
+    QObject::connect(search_, &QPushButton::clicked, &dialog_, [this]() { Find(); });
+    QObject::connect(list_, &QTreeWidget::itemSelectionChanged, &dialog_,
+                     [&] { ok_->setEnabled(!list_->selectedItems().isEmpty()); });
+    QObject::connect(list_, &QTreeWidget::itemDoubleClicked, &dialog_, [this]() { Take(); });
+    QObject::connect(buttons_, &QDialogButtonBox::accepted, &dialog_, [this]() { Take(); });
+    QObject::connect(buttons_, &QDialogButtonBox::rejected, &dialog_, &QDialog::reject);
+    list_->header()->setSortIndicator(-1, Qt::AscendingOrder);
+    list_->setSortingEnabled(true);
+    text_->setFocus();
+    return dialog_.exec() == QDialog::Accepted ? chosen_ : std::nullopt;
+}
+
+void MotorSearch::BuildWindow() {
+    dialog_.setObjectName(QStringLiteral("motorLookup"));
+    dialog_.setWindowTitle(Tr("Look Up Motor"));
+    dialog_.resize(940, 520);
+    auto* column = new QVBoxLayout(&dialog_);
     auto* line = new QHBoxLayout;
-    auto* text = new QLineEdit(&dialog);
-    text->setObjectName(QStringLiteral("lookupText"));
-    text->setPlaceholderText(Tr("A motor such as C6 or a class such as H, and the maker if you like"));
-    text->setClearButtonEnabled(true);
-    auto* search = new QPushButton(Tr("Search"), &dialog);
-    search->setObjectName(QStringLiteral("lookupSearch"));
-    search->setDefault(true);
-    line->addWidget(text);
-    line->addWidget(search);
+    text_ = new QLineEdit(&dialog_);
+    text_->setObjectName(QStringLiteral("lookupText"));
+    text_->setPlaceholderText(Tr("A motor such as C6 or a class such as H, and the maker if you like"));
+    text_->setClearButtonEnabled(true);
+    search_ = new QPushButton(Tr("Search"), &dialog_);
+    search_->setObjectName(QStringLiteral("lookupSearch"));
+    search_->setDefault(true);
+    line->addWidget(text_);
+    line->addWidget(search_);
     column->addLayout(line);
-    auto* list = new QTreeWidget(&dialog);
-    list->setObjectName(QStringLiteral("lookupRows"));
-    list->setHeaderLabels({Tr("Maker"), Tr("Motor"), Tr("Class"), Tr("Diameter (mm)"), Tr("Length (mm)"), Tr("Impulse (Ns)"),
-                           Tr("Average thrust (N)"), Tr("Burn time (s)"), Tr("Sold")});
-    list->setRootIsDecorated(false);
-    list->setUniformRowHeights(true);
-    column->addWidget(list);
-    auto* note = new QLabel(Tr("The search goes to ThrustCurve.org. Only what you type here is sent."), &dialog);
-    note->setObjectName(QStringLiteral("lookupNote"));
-    note->setWordWrap(true);
-    column->addWidget(note);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    auto* ok = buttons->button(QDialogButtonBox::Ok);
-    ok->setAutoDefault(false);
-    ok->setEnabled(false);
-    column->addWidget(buttons);
+    list_ = new QTreeWidget(&dialog_);
+    list_->setObjectName(QStringLiteral("lookupRows"));
+    list_->setHeaderLabels({Tr("Maker"), Tr("Motor"), Tr("Class"), Tr("Diameter (mm)"), Tr("Length (mm)"), Tr("Impulse (Ns)"),
+                            Tr("Average thrust (N)"), Tr("Burn time (s)"), Tr("Sold")});
+    list_->setRootIsDecorated(false);
+    list_->setUniformRowHeights(true);
+    column->addWidget(list_);
+    note_ = new QLabel(Tr("The search goes to ThrustCurve.org. Only what you type here is sent."), &dialog_);
+    note_->setObjectName(QStringLiteral("lookupNote"));
+    note_->setWordWrap(true);
+    column->addWidget(note_);
+    buttons_ = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog_);
+    ok_ = buttons_->button(QDialogButtonBox::Ok);
+    ok_->setAutoDefault(false);
+    ok_->setEnabled(false);
+    column->addWidget(buttons_);
+}
 
-    ThrustCurveClient client = address.isEmpty() ? ThrustCurveClient() : ThrustCurveClient(address);
-    std::vector<ListedMotor> motors;
-    std::optional<rocketry::Motor> chosen;
-
-    const auto find = [&] {
-        const auto query = services::motors::ReadQuery(text->text().toStdString());
-        if (!query) {
-            note->setText(Tr("Type a motor such as C6 or a class such as H."));
+void MotorSearch::Find() {
+    const auto query = services::motors::ReadQuery(text_->text().toStdString());
+    if (!query) {
+        note_->setText(Tr("Type a motor such as C6 or a class such as H."));
+        return;
+    }
+    note_->setText(Tr("Searching..."));
+    list_->clear();
+    motors_.clear();
+    client_.Search(*query, [&](services::motors::MotorList found) {
+        if (!found.error.empty()) {
+            note_->setText(QString::fromStdString(found.error));
             return;
         }
-        note->setText(Tr("Searching..."));
-        list->clear();
-        motors.clear();
-        client.Search(*query, [&](services::motors::MotorList found) {
-            if (!found.error.empty()) {
-                note->setText(QString::fromStdString(found.error));
-                return;
+        int tooThick = 0;
+        QList<QTreeWidgetItem*> rows;
+        for (auto& listed : found.motors) {
+            const auto& m = listed.motor;
+            if (largest_ > 0.0 && m.diameter > largest_) {
+                ++tooThick;
+                continue;
             }
-            int tooThick = 0;
-            QList<QTreeWidgetItem*> rows;
-            for (auto& listed : found.motors) {
-                const auto& m = listed.motor;
-                if (largest > 0.0 && m.diameter > largest) {
-                    ++tooThick;
-                    continue;
-                }
-                auto* row = NewRow({QString::fromStdString(m.manufacturer), QString::fromStdString(m.name),
-                                    QString::fromStdString(listed.impulseClass), QString::number(1000.0 * m.diameter, 'f', 1),
-                                    QString::number(1000.0 * m.length, 'f', 1), QString::number(listed.impulse, 'f', 1),
-                                    QString::number(listed.averageThrust, 'f', 1), QString::number(listed.burnTime, 'f', 1),
-                                    listed.isSold ? Tr("Yes") : Tr("No longer")});
-                row->setData(0, Qt::UserRole, static_cast<qulonglong>(motors.size()));
-                rows << row;
-                motors.push_back(std::move(listed));
-            }
-            list->addTopLevelItems(rows);
-            for (int i = 0; i < list->columnCount(); ++i) {
-                list->resizeColumnToContents(i);
-            }
-            QString result = rows.isEmpty() ? Tr("No motor was found.") : Tr("%1 motors found.").arg(rows.size());
-            if (tooThick > 0) {
-                result += QLatin1Char(' ') + Tr("Too thick for this rocket: %1 more.").arg(tooThick);
-            }
-            note->setText(result);
-        });
-    };
-    const auto take = [&] {
-        const auto selected = list->selectedItems();
-        if (selected.isEmpty()) {
-            return;
+            auto* row = NewRow({QString::fromStdString(m.manufacturer), QString::fromStdString(m.name),
+                                QString::fromStdString(listed.impulseClass), QString::number(1000.0 * m.diameter, 'f', 1),
+                                QString::number(1000.0 * m.length, 'f', 1), QString::number(listed.impulse, 'f', 1),
+                                QString::number(listed.averageThrust, 'f', 1), QString::number(listed.burnTime, 'f', 1),
+                                listed.isSold ? Tr("Yes") : Tr("No longer")});
+            row->setData(0, Qt::UserRole, static_cast<qulonglong>(motors_.size()));
+            rows << row;
+            motors_.push_back(std::move(listed));
         }
-        ok->setEnabled(false);
-        note->setText(Tr("Downloading the thrust of the motor..."));
-        client.Download(motors[static_cast<std::size_t>(selected.front()->data(0, Qt::UserRole).toULongLong())],
-                        [&](services::motors::FoundMotor found) {
-                            if (found.motor) {
-                                chosen = std::move(found.motor);
-                                dialog.accept();
-                                return;
-                            }
-                            note->setText(QString::fromStdString(found.error));
-                            ok->setEnabled(!list->selectedItems().isEmpty());
-                        });
-    };
-    QObject::connect(search, &QPushButton::clicked, &dialog, find);
-    QObject::connect(list, &QTreeWidget::itemSelectionChanged, &dialog,
-                     [&] { ok->setEnabled(!list->selectedItems().isEmpty()); });
-    QObject::connect(list, &QTreeWidget::itemDoubleClicked, &dialog, take);
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, take);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    list->header()->setSortIndicator(-1, Qt::AscendingOrder);
-    list->setSortingEnabled(true);
-    text->setFocus();
-    return dialog.exec() == QDialog::Accepted ? chosen : std::nullopt;
+        list_->addTopLevelItems(rows);
+        for (int i = 0; i < list_->columnCount(); ++i) {
+            list_->resizeColumnToContents(i);
+        }
+        QString result = rows.isEmpty() ? Tr("No motor was found.") : Tr("%1 motors found.").arg(rows.size());
+        if (tooThick > 0) {
+            result += QLatin1Char(' ') + Tr("Too thick for this rocket: %1 more.").arg(tooThick);
+        }
+        note_->setText(result);
+    });
+}
+
+void MotorSearch::Take() {
+    const auto selected = list_->selectedItems();
+    if (selected.isEmpty()) {
+        return;
+    }
+    ok_->setEnabled(false);
+    note_->setText(Tr("Downloading the thrust of the motor..."));
+    client_.Download(motors_[static_cast<std::size_t>(selected.front()->data(0, Qt::UserRole).toULongLong())],
+                     [&](services::motors::FoundMotor found) {
+                         if (found.motor) {
+                             chosen_ = std::move(found.motor);
+                             dialog_.accept();
+                             return;
+                         }
+                         note_->setText(QString::fromStdString(found.error));
+                         ok_->setEnabled(!list_->selectedItems().isEmpty());
+                     });
+}
+
+} // namespace
+
+std::optional<rocketry::Motor> LookUpMotor(QWidget* parent, double largest, const QUrl& address) {
+    return MotorSearch(parent, largest, address).Run();
 }
 
 } // namespace spark3d::ui::desktop

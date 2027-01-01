@@ -230,109 +230,163 @@ void DesktopWorkspace::OnCheckOverhang() {
     RunCheck(panel, show);
 }
 
-void DesktopWorkspace::OnSendToPrinter() {
 #if defined(SPARK3D_HAS_PRESENTATION) && QT_CONFIG(process)
-    if (!RequireBodies()) {
+
+/// Sends a part to the program of a 3D printer
+class PrinterSending {
+public:
+    PrinterSending(DesktopWorkspace& workspace, const QString& key) : workspace_(workspace), key_(key) {}
+
+    void Run();
+
+private:
+    bool Ask();
+    void TurnUpward();
+    void WriteFile();
+
+    DesktopWorkspace& workspace_;
+    const QString& key_;
+    QSettings settings_ = Settings();
+    std::vector<PrintProgram> programs_;
+    QString last_;
+    std::optional<ParameterDialog> panel_;
+    std::optional<Standing> standing_;
+    QSpinBox* infill_ = nullptr;
+    CheckedBody checked_;
+    kernel::Result<kernel::Shape> shape_;
+    PrintProgram chosen_;
+    io::SlicerProject project_;
+};
+
+void PrinterSending::Run() {
+    programs_ = FindPrintPrograms();
+    last_ = settings_.value(key_).toString(); // Chosen by the user in this window before
+    if (!last_.isEmpty() && QFileInfo(last_).isFile() &&
+        std::none_of(programs_.begin(), programs_.end(), [this](const auto& p) { return p.path == last_; })) {
+        programs_.push_back({QFileInfo(last_).completeBaseName(), last_, KindOf(last_)});
+    }
+    programs_.push_back({DesktopWorkspace::tr("Default 3MF program"), {}, io::Slicer::PrusaSlicer});
+
+    if (!Ask()) {
         return;
     }
-    const QString key = QStringLiteral("print/program");
-    auto settings = Settings();
-    auto programs = FindPrintPrograms();
-    const QString last = settings.value(key).toString(); // Chosen by the user in this window before
-    if (!last.isEmpty() && QFileInfo(last).isFile()
-        && std::none_of(programs.begin(), programs.end(), [&last](const auto& p) { return p.path == last; })) {
-        programs.push_back({QFileInfo(last).completeBaseName(), last, KindOf(last)});
-    }
-    programs.push_back({tr("Default 3MF program"), {}, io::Slicer::PrusaSlicer});
 
-    ParameterDialog panel(tr("Send to 3D Printing"), this);
-    auto* body = AddCheckedBody(panel);
-    Standing standing(panel, Unit());
-    auto* infill = panel.AddCount(QStringLiteral("infill"), tr("Infill in percent:"), 20, 0, 100);
+    project_.name = workspace_.NameOfPart(checked_.id).toStdString();
+    project_.body = io::SurfaceForPrinting(shape_.value);
+    project_.infill = infill_->value() / 100.0;
+    TurnUpward();
+
+    WriteFile();
+}
+
+bool PrinterSending::Ask() {
+    panel_.emplace(DesktopWorkspace::tr("Send to 3D Printing"), &workspace_);
+    auto* body = workspace_.AddCheckedBody((*panel_));
+    standing_.emplace((*panel_), workspace_.Unit());
+    infill_ = panel_->AddCount(QStringLiteral("infill"), DesktopWorkspace::tr("Infill in percent:"), 20, 0, 100);
     QStringList names;
     int start = 0;
-    for (std::size_t i = 0; i < programs.size(); ++i) {
-        names << programs[i].name;
-        if (!last.isEmpty() && programs[i].path == last) {
+    for (std::size_t i = 0; i < programs_.size(); ++i) {
+        names << programs_[i].name;
+        if (!last_.isEmpty() && programs_[i].path == last_) {
             start = static_cast<int>(i);
         }
     }
-    names << tr("Another program\u2026");
-    auto* program = panel.AddChoice(QStringLiteral("program"), tr("Open in:"), names);
+    names << DesktopWorkspace::tr("Another program\u2026");
+    auto* program = panel_->AddChoice(QStringLiteral("program"), DesktopWorkspace::tr("Open in:"), names);
     program->setCurrentIndex(start);
-    CheckedBody checked;
     std::string offered;
     const auto offer = [&]() {
-        checked.Follow(session_, *body);
-        if (checked.surface && offered != checked.id) {
-            offered = checked.id;
-            standing.Offer(checked.surface.value, kUsualAngle);
+        checked_.Follow(workspace_.session_, *body);
+        if (checked_.surface && offered != checked_.id) {
+            offered = checked_.id;
+            standing_->Offer(checked_.surface.value, kUsualAngle);
         }
     };
-    connect(&panel, &ParameterDialog::ValueChanged, &panel, offer);
-    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
+    QObject::connect(&(*panel_), &ParameterDialog::ValueChanged, &(*panel_), offer);
+    QObject::connect(&(*panel_), &ParameterDialog::FieldActivated, &workspace_, [this]() { workspace_.ShowPickField(*panel_->ActiveField()); });
     offer();
-    const bool accepted = panel.Run();
-    ResetPicking();
+    const bool accepted = panel_->Run();
+    workspace_.ResetPicking();
     if (!accepted) {
-        return;
+        return false;
     }
-    const auto shape = session_.GetBodyShape(checked.id);
-    if (!shape) {
-        Refuse(QString::fromStdString(shape.error));
-        return;
+    shape_ = workspace_.session_.GetBodyShape(checked_.id);
+    if (!shape_) {
+        workspace_.Refuse(QString::fromStdString(shape_.error));
+        return false;
     }
-    PrintProgram chosen;
-    if (const auto index = static_cast<std::size_t>(program->currentIndex()); index < programs.size()) {
-        chosen = programs[index];
+    if (const auto index = static_cast<std::size_t>(program->currentIndex()); index < programs_.size()) {
+        chosen_ = programs_[index];
     } else {
-        const QString path = files::OpenFileName(this, tr("Program for the 3D Printer"), {}, tr("All Files (*)"));
+        const QString path = files::OpenFileName(&workspace_, DesktopWorkspace::tr("Program for the 3D Printer"), {},
+                                                 DesktopWorkspace::tr("All Files (*)"));
         if (path.isEmpty()) {
-            return;
+            return false;
         }
-        chosen = {QFileInfo(path).completeBaseName(), path, KindOf(path)};
+        chosen_ = {QFileInfo(path).completeBaseName(), path, KindOf(path)};
     }
+    return true;
+}
 
-    io::SlicerProject project;
-    project.name = NameOfPart(checked.id).toStdString();
-    project.body = io::SurfaceForPrinting(shape.value);
-    project.infill = infill->value() / 100.0;
+void PrinterSending::TurnUpward() {
     // As the part stands on the bed, with the X axis of the model along that of the bed where that is possible
-    const Vec3 up = standing.Up();
+    const Vec3 up = standing_->Up();
     const Vec3 beside = std::abs(up.x) < 0.9 ? Vec3{1, 0, 0} : Vec3{0, 1, 0};
     const double along = Dot(beside, up);
     Vec3 first{beside.x - along * up.x, beside.y - along * up.y, beside.z - along * up.z};
     const double length = std::sqrt(Dot(first, first));
     first = {first.x / length, first.y / length, first.z / length};
     const Vec3 second{up.y * first.z - up.z * first.y, up.z * first.x - up.x * first.z, up.x * first.y - up.y * first.x};
-    for (auto& p : project.body.points) {
+    for (auto& p : project_.body.points) {
         p = {Dot(p, first), Dot(p, second), Dot(p, up)};
     }
+}
 
+void PrinterSending::WriteFile() {
     // The other program reads the file after this command has ended, so it stays there for some days.
-    const QString place = ProjectFolder(chosen.path);
+    const QString place = ProjectFolder(chosen_.path);
     RemoveOldFolders(place);
     QTemporaryDir folder(place + QLatin1Char('/') + kFolderStart + QStringLiteral("XXXXXX"));
     folder.setAutoRemove(false);
     static const QRegularExpression kUnsafe(QStringLiteral("[^\\w .-]"), QRegularExpression::UseUnicodePropertiesOption);
-    QString name = QString::fromStdString(project.name).replace(kUnsafe, QStringLiteral("_")).trimmed();
+    QString name = QString::fromStdString(project_.name).replace(kUnsafe, QStringLiteral("_")).trimmed();
     if (name.isEmpty() || name.startsWith(QLatin1Char('.')) || name.startsWith(QLatin1Char('-'))) {
         name = QStringLiteral("part");
     }
     const QString file = folder.filePath(name + QStringLiteral(".3mf"));
-    const auto written = folder.isValid() ? io::WriteSlicerProject(project, chosen.kind, ToPath(file)) : kernel::Result<bool>::Failure("The folder for temporary files cannot be written to");
+    const auto written = folder.isValid() ? io::WriteSlicerProject(project_, chosen_.kind, ToPath(file))
+                                          : kernel::Result<bool>::Failure("The folder for temporary files cannot be written to");
     if (!written) {
-        Refuse(tr("%1.").arg(QString::fromStdString(written.error)));
+        workspace_.Refuse(DesktopWorkspace::tr("%1.").arg(QString::fromStdString(written.error)));
         return;
     }
-    const bool started = chosen.path.isEmpty() ? QDesktopServices::openUrl(QUrl::fromLocalFile(file)) : QProcess::startDetached(chosen.path, {file});
+    const bool started = chosen_.path.isEmpty() ? QDesktopServices::openUrl(QUrl::fromLocalFile(file))
+                                                : QProcess::startDetached(chosen_.path, {file});
     if (!started) {
         QDir(folder.path()).removeRecursively();
-        Refuse(chosen.path.isEmpty() ? tr("No program on this computer opens 3MF files. Choose one with Another program.") : tr("%1 did not start.").arg(chosen.name));
+        workspace_.Refuse(
+            chosen_.path.isEmpty()
+                ? DesktopWorkspace::tr("No program on this computer opens 3MF files. Choose one with Another program.")
+                : DesktopWorkspace::tr("%1 did not start.").arg(chosen_.name));
         return;
     }
-    settings.setValue(key, chosen.path);
-    emit StatusMessage(chosen.path.isEmpty() ? tr("Sent the part to the program for 3MF files.") : tr("Sent the part to %1. Choose your printer and material there.").arg(chosen.name));
+    settings_.setValue(key_, chosen_.path);
+    emit workspace_.StatusMessage(
+        chosen_.path.isEmpty()
+            ? DesktopWorkspace::tr("Sent the part to the program for 3MF files.")
+            : DesktopWorkspace::tr("Sent the part to %1. Choose your printer and material there.").arg(chosen_.name));
+}
+
+#endif
+
+void DesktopWorkspace::OnSendToPrinter() {
+#if defined(SPARK3D_HAS_PRESENTATION) && QT_CONFIG(process)
+    if (!RequireBodies()) {
+        return;
+    }
+    const QString key = QStringLiteral("print/program");
+    PrinterSending(*this, key).Run();
 #else
     Refuse(tr("This build cannot send parts to a 3D printing program."));
 #endif

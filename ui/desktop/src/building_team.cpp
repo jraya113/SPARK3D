@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -232,106 +233,157 @@ bool BuildingTeam::Decide(const std::vector<bim::MergeConflict>& conflicts, std:
     return true;
 }
 
-void BuildingTeam::ShowAreas() {
-    ParameterDialog panel(tr("Work Together"), ParameterDialog::HostOr(host_.window));
-    auto* synchronize = panel.AddButton(QStringLiteral("synchronize"), tr("Synchronize"));
-    auto* table = AddTable(panel, "workAreas", {tr("Level or work area"), tr("Parts"), tr("Taken by")});
-    auto* take = panel.AddButton(QStringLiteral("takeArea"), tr("Take"));
-    auto* giveBack = panel.AddButton(QStringLiteral("giveBackArea"), tr("Give Back"));
-    auto* put = panel.AddButton(QStringLiteral("putIntoArea"), tr("Put Selected Parts In"));
-    auto* remove = panel.AddButton(QStringLiteral("deleteArea"), tr("Delete Work Area"));
-    auto* name = panel.AddText(QStringLiteral("areaName"), tr("New work area:"), {});
-    name->setPlaceholderText(tr("Such as Facade"));
-    auto* add = panel.AddButton(QStringLiteral("addArea"), tr("Add Work Area"));
-    auto* leave = panel.AddButton(QStringLiteral("stopSharing"), tr("Stop Sharing Here"));
-    const std::string me = host_.vault().UserName();
-    std::string current;
-    QString told; // What the last exchange did
-    std::vector<bim::WorkArea> areas;
-    const auto update = [&]() {
-        const auto area = std::find_if(areas.begin(), areas.end(), [&](const auto& each) { return each.id == current; });
-        const bool isAny = area != areas.end();
-        take->setEnabled(isAny && area->takenBy.empty());
-        giveBack->setEnabled(isAny && !area->takenBy.empty());
-        put->setEnabled(isAny && !area->isLevel);
-        remove->setEnabled(isAny && !area->isLevel && area->takenBy.empty());
-    };
-    const auto list = [&]() {
-        {
-            const QSignalBlocker quiet(table);
-            table->clear();
-            areas = bim::WorkAreasOf(*host_.building());
-            for (const auto& area : areas) {
-                auto* row = new QTreeWidgetItem(table, {TextFrom(area.name), QString::number(area.parts), area.takenBy == me && !me.empty() ? tr("You") : TextFrom(area.takenBy)});
-                row->setData(0, kId, TextFrom(area.id));
-                if (area.id == current) {
-                    table->setCurrentItem(row);
-                }
-            }
-        }
-        FitColumns(table);
-        const auto place = Place();
-        const QString version = place ? tr("You have version %1. Others see your changes after Synchronize.").arg(place->version) : QString();
-        panel.SetHint(told.isEmpty() ? version : told + QLatin1Char('\n') + version);
-        update();
-    };
-    connect(table, &QTreeWidget::currentItemChanged, &panel, [&](QTreeWidgetItem* row) {
-        current = row ? row->data(0, kId).toString().toStdString() : std::string();
-        update();
+/// The panel for the areas of the people who work together
+class AreaPanel {
+public:
+    explicit AreaPanel(BuildingTeam& team) : team_(team) {}
+
+    void Run();
+
+private:
+    void BuildPanel();
+    void Update();
+    void List();
+    /// Others have to know at once who has taken what.
+    void Exchange(const BuildingTeam::Edit& edit);
+    void Change(const BuildingTeam::Edit& edit, const QString& message);
+
+    BuildingTeam& team_;
+    ParameterDialog panel_{BuildingTeam::tr("Work Together"), ParameterDialog::HostOr(team_.host_.window)};
+    QPushButton* synchronize_ = nullptr;
+    QTreeWidget* table_ = nullptr;
+    QPushButton* take_ = nullptr;
+    QPushButton* giveBack_ = nullptr;
+    QPushButton* put_ = nullptr;
+    QPushButton* remove_ = nullptr;
+    QLineEdit* name_ = nullptr;
+    QPushButton* add_ = nullptr;
+    QPushButton* leave_ = nullptr;
+    std::string me_;
+    std::string current_;
+    QString told_; // What the last exchange did
+    std::vector<bim::WorkArea> areas_;
+};
+
+void AreaPanel::Run() {
+    BuildPanel();
+    QObject::connect(table_, &QTreeWidget::currentItemChanged, &panel_, [&](QTreeWidgetItem* row) {
+        current_ = row ? row->data(0, kId).toString().toStdString() : std::string();
+        Update();
     });
-    // Others have to know at once who has taken what.
-    const auto exchange = [&](const Edit& edit) {
-        panel.setEnabled(false);
-        const auto outcome = Synchronize(edit);
-        panel.setEnabled(true);
-        panel.SetMessage(outcome.problem);
-        told = outcome.told;
-        if (Place()) {
-            list();
-        }
-    };
-    const auto change = [&](const Edit& edit, const QString& message) {
-        auto building = *host_.building();
-        const auto done = edit(building);
-        panel.SetMessage(done ? QString() : TextFrom(done.error));
-        if (done && host_.store(std::move(building), message)) {
-            list();
-        }
-    };
-    connect(synchronize, &QPushButton::clicked, &panel, [&]() { exchange({}); });
-    connect(take, &QPushButton::clicked, &panel, [&]() { exchange([&](IfcDocument& building) { return bim::TakeWorkArea(building, current, me); }); });
-    connect(giveBack, &QPushButton::clicked, &panel, [&]() {
-        const auto area = std::find_if(areas.begin(), areas.end(), [&](const auto& each) { return each.id == current; });
-        if (area->takenBy != me && QMessageBox::question(&panel, tr("Give Back"), tr("%1 has taken this and may still be working on it. Give it back all the same?").arg(TextFrom(area->takenBy))) != QMessageBox::Yes) {
+    QObject::connect(synchronize_, &QPushButton::clicked, &panel_, [&]() { Exchange({}); });
+    QObject::connect(take_, &QPushButton::clicked, &panel_,
+                     [&]() { Exchange([&](IfcDocument& building) { return bim::TakeWorkArea(building, current_, me_); }); });
+    QObject::connect(giveBack_, &QPushButton::clicked, &panel_, [&]() {
+        const auto area = std::find_if(areas_.begin(), areas_.end(), [&](const auto& each) { return each.id == current_; });
+        if (area->takenBy != me_ &&
+            QMessageBox::question(&panel_, BuildingTeam::tr("Give Back"),
+                                  BuildingTeam::tr("%1 has taken this and may still be working on it. Give it back all the same?")
+                                      .arg(TextFrom(area->takenBy))) != QMessageBox::Yes) {
             return;
         }
-        exchange([&](IfcDocument& building) { return bim::TakeWorkArea(building, current, {}); });
+        Exchange([&](IfcDocument& building) { return bim::TakeWorkArea(building, current_, {}); });
     });
-    connect(put, &QPushButton::clicked, &panel, [&]() {
-        if (const auto parts = host_.selected(); parts.empty()) {
-            panel.SetMessage(tr("Select parts of the building first."));
+    QObject::connect(put_, &QPushButton::clicked, &panel_, [&]() {
+        if (const auto parts = team_.host_.selected(); parts.empty()) {
+            panel_.SetMessage(BuildingTeam::tr("Select parts of the building first."));
         } else {
-            change([&](IfcDocument& building) { return bim::PutIntoWorkArea(building, parts, current); }, tr("Changed the work area of %1 parts.").arg(parts.size()));
+            Change([&](IfcDocument& building) { return bim::PutIntoWorkArea(building, parts, current_); },
+                   BuildingTeam::tr("Changed the work area of %1 parts.").arg(parts.size()));
         }
     });
-    connect(remove, &QPushButton::clicked, &panel, [&]() {
-        change([&](IfcDocument& building) { return bim::RemoveWorkArea(building, current); }, tr("Deleted the work area. Its parts stay."));
+    QObject::connect(remove_, &QPushButton::clicked, &panel_, [&]() {
+        Change([&](IfcDocument& building) { return bim::RemoveWorkArea(building, current_); },
+               BuildingTeam::tr("Deleted the work area. Its parts stay."));
     });
-    connect(add, &QPushButton::clicked, &panel, [&]() {
-        change([&](IfcDocument& building) {
-            const auto made = bim::AddWorkArea(building, name->text().trimmed().toStdString());
-            current = made ? made.value : current;
+    QObject::connect(add_, &QPushButton::clicked, &panel_, [&]() {
+        Change([&](IfcDocument& building) {
+            const auto made = bim::AddWorkArea(building, name_->text().trimmed().toStdString());
+            current_ = made ? made.value : current_;
             return made ? bim::Result<bool>::Success(true) : bim::Result<bool>::Failure(made.error);
-        }, tr("Added a work area."));
+        },
+               BuildingTeam::tr("Added a work area."));
     });
-    connect(leave, &QPushButton::clicked, &panel, [&]() {
-        if (host_.storeFromVault(bim::WithoutTeam(*host_.building(), true), tr("This copy is no longer shared. Undo brings that back."))) {
-            panel.reject();
+    QObject::connect(leave_, &QPushButton::clicked, &panel_, [&]() {
+        if (team_.host_.storeFromVault(bim::WithoutTeam(*team_.host_.building(), true),
+                                       BuildingTeam::tr("This copy is no longer shared. Undo brings that back."))) {
+            panel_.reject();
         }
     });
-    list();
-    panel.OnlyClose();
-    static_cast<void>(panel.Run());
+    List();
+    panel_.OnlyClose();
+    static_cast<void>(panel_.Run());
+}
+
+void AreaPanel::BuildPanel() {
+    synchronize_ = panel_.AddButton(QStringLiteral("synchronize"), BuildingTeam::tr("Synchronize"));
+    table_ = AddTable(panel_, "workAreas", {BuildingTeam::tr("Level or work area"), BuildingTeam::tr("Parts"), BuildingTeam::tr("Taken by")});
+    take_ = panel_.AddButton(QStringLiteral("takeArea"), BuildingTeam::tr("Take"));
+    giveBack_ = panel_.AddButton(QStringLiteral("giveBackArea"), BuildingTeam::tr("Give Back"));
+    put_ = panel_.AddButton(QStringLiteral("putIntoArea"), BuildingTeam::tr("Put Selected Parts In"));
+    remove_ = panel_.AddButton(QStringLiteral("deleteArea"), BuildingTeam::tr("Delete Work Area"));
+    name_ = panel_.AddText(QStringLiteral("areaName"), BuildingTeam::tr("New work area:"), {});
+    name_->setPlaceholderText(BuildingTeam::tr("Such as Facade"));
+    add_ = panel_.AddButton(QStringLiteral("addArea"), BuildingTeam::tr("Add Work Area"));
+    leave_ = panel_.AddButton(QStringLiteral("stopSharing"), BuildingTeam::tr("Stop Sharing Here"));
+    me_ = team_.host_.vault().UserName();
+}
+
+void AreaPanel::Update() {
+    const auto area = std::find_if(areas_.begin(), areas_.end(), [&](const auto& each) { return each.id == current_; });
+    const bool isAny = area != areas_.end();
+    take_->setEnabled(isAny && area->takenBy.empty());
+    giveBack_->setEnabled(isAny && !area->takenBy.empty());
+    put_->setEnabled(isAny && !area->isLevel);
+    remove_->setEnabled(isAny && !area->isLevel && area->takenBy.empty());
+}
+
+void AreaPanel::List() {
+    {
+        const QSignalBlocker quiet(table_);
+        table_->clear();
+        areas_ = bim::WorkAreasOf(*team_.host_.building());
+        for (const auto& area : areas_) {
+            auto* row = new QTreeWidgetItem(
+                table_, {TextFrom(area.name), QString::number(area.parts),
+                         area.takenBy == me_ && !me_.empty() ? BuildingTeam::tr("You") : TextFrom(area.takenBy)});
+            row->setData(0, kId, TextFrom(area.id));
+            if (area.id == current_) {
+                table_->setCurrentItem(row);
+            }
+        }
+    }
+    FitColumns(table_);
+    const auto place = team_.Place();
+    const QString version =
+        place ? BuildingTeam::tr("You have version %1. Others see your changes after Synchronize.").arg(place->version)
+              : QString();
+    panel_.SetHint(told_.isEmpty() ? version : told_ + QLatin1Char('\n') + version);
+    Update();
+}
+
+void AreaPanel::Exchange(const BuildingTeam::Edit& edit) {
+    panel_.setEnabled(false);
+    const auto outcome = team_.Synchronize(edit);
+    panel_.setEnabled(true);
+    panel_.SetMessage(outcome.problem);
+    told_ = outcome.told;
+    if (team_.Place()) {
+        List();
+    }
+}
+
+void AreaPanel::Change(const BuildingTeam::Edit& edit, const QString& message) {
+    auto building = *team_.host_.building();
+    const auto done = edit(building);
+    panel_.SetMessage(done ? QString() : TextFrom(done.error));
+    if (done && team_.host_.store(std::move(building), message)) {
+        List();
+    }
+}
+
+void BuildingTeam::ShowAreas() {
+    AreaPanel(*this).Run();
 }
 
 } // namespace spark3d::ui::desktop

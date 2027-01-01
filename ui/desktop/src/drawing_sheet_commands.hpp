@@ -34,6 +34,7 @@ public:
     void OnTitleBlock();
 
 private:
+    friend class SheetPanel; // The panel of a sheet of a drawing
     void EditSheet(bool withDrawing);
     /// The template that the user starts new drawings with, or nothing.
     [[nodiscard]] std::optional<drawing::Drawing> StartTemplate() const;

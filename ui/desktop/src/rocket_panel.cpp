@@ -33,6 +33,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -53,35 +54,7 @@ constexpr qint64 kLargestMotorFile = 20 * 1024 * 1024;
 
 } // namespace
 
-RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* parent)
-    : QWidget(parent), session_(session) {
-    setObjectName(QStringLiteral("rocketPane"));
-    setAttribute(Qt::WA_StyledBackground);
-    auto* outer = new QVBoxLayout(this);
-    outer->setContentsMargins(0, 0, 0, 0);
-    scroll_ = new QScrollArea(this);
-    scroll_->setObjectName(QStringLiteral("rocketScroll"));
-    scroll_->setWidgetResizable(true);
-    scroll_->setFrameShape(QFrame::NoFrame);
-    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    outer->addWidget(scroll_);
-    auto* content = new QWidget(scroll_);
-    content->setObjectName(QStringLiteral("rocketContent"));
-    scroll_->setWidget(content);
-    auto* column = new QVBoxLayout(content);
-    column->setContentsMargins(8, 8, 8, 8);
-
-    rocketChoice_ = new QComboBox(content);
-    rocketChoice_->setObjectName(QStringLiteral("rocketChoice"));
-    connect(rocketChoice_, &QComboBox::activated, this, &RocketPanel::Refresh);
-    column->addWidget(rocketChoice_);
-
-    stageChoice_ = new QComboBox(content);
-    stageChoice_->setObjectName(QStringLiteral("rocketStage"));
-    stageChoice_->setToolTip(tr("Each stage has its own motor"));
-    connect(stageChoice_, &QComboBox::activated, this, &RocketPanel::ShowSetup);
-    column->addWidget(stageChoice_);
-
+void RocketPanel::AddMotorChoice(QWidget* content, QVBoxLayout* column) {
     motorName_ = new QLabel(content);
     motorName_->setObjectName(QStringLiteral("rocketMotor"));
     motorName_->setWordWrap(true);
@@ -112,6 +85,57 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     connect(read, &QPushButton::clicked, this, &RocketPanel::AskForMotorFile);
     connect(removeMotor_, &QPushButton::clicked, this,
             [this]() { TakeMotor(std::nullopt); });
+}
+
+void RocketPanel::AddLaunch(QWidget* content, QVBoxLayout* column) {
+    auto* launch = new QFormLayout;
+    const auto length = [&](const char* name, const QString& label, int decimals) { // ShowSetup gives it its unit.
+        auto* field = new QDoubleSpinBox(content);
+        field->setObjectName(QLatin1String(name));
+        field->setDecimals(decimals);
+        field->setKeyboardTracking(false);
+        launch->addRow(label, field);
+        return field;
+    };
+    rail_ = length("railLength", tr("Launch rail:"), 2);
+    site_ = length("siteHeight", tr("Site above sea level:"), 0);
+    connect(rail_, &QDoubleSpinBox::valueChanged, this,
+            [this](double v) { ChangeSetup([v, this](rocketry::FlightSetup& s) { s.railLength = v * Units().MetersInHeight(); }); });
+    connect(site_, &QDoubleSpinBox::valueChanged, this,
+            [this](double v) { ChangeSetup([v, this](rocketry::FlightSetup& s) { s.siteHeight = v * Units().MetersInHeight(); }); });
+    column->addLayout(launch);
+}
+
+RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* parent)
+    : QWidget(parent), session_(session) {
+    setObjectName(QStringLiteral("rocketPane"));
+    setAttribute(Qt::WA_StyledBackground);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    scroll_ = new QScrollArea(this);
+    scroll_->setObjectName(QStringLiteral("rocketScroll"));
+    scroll_->setWidgetResizable(true);
+    scroll_->setFrameShape(QFrame::NoFrame);
+    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    outer->addWidget(scroll_);
+    auto* content = new QWidget(scroll_);
+    content->setObjectName(QStringLiteral("rocketContent"));
+    scroll_->setWidget(content);
+    auto* column = new QVBoxLayout(content);
+    column->setContentsMargins(8, 8, 8, 8);
+
+    rocketChoice_ = new QComboBox(content);
+    rocketChoice_->setObjectName(QStringLiteral("rocketChoice"));
+    connect(rocketChoice_, &QComboBox::activated, this, &RocketPanel::Refresh);
+    column->addWidget(rocketChoice_);
+
+    stageChoice_ = new QComboBox(content);
+    stageChoice_->setObjectName(QStringLiteral("rocketStage"));
+    stageChoice_->setToolTip(tr("Each stage has its own motor"));
+    connect(stageChoice_, &QComboBox::activated, this, &RocketPanel::ShowSetup);
+    column->addWidget(stageChoice_);
+
+    AddMotorChoice(content, column);
 
     staging_ = new QWidget(content);
     auto* staging = new QFormLayout(staging_);
@@ -138,22 +162,7 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     lightLabel_ = qobject_cast<QLabel*>(staging->labelForField(light_));
     column->addWidget(staging_);
 
-    auto* launch = new QFormLayout;
-    const auto length = [&](const char* name, const QString& label, int decimals) { // ShowSetup gives it its unit.
-        auto* field = new QDoubleSpinBox(content);
-        field->setObjectName(QLatin1String(name));
-        field->setDecimals(decimals);
-        field->setKeyboardTracking(false);
-        launch->addRow(label, field);
-        return field;
-    };
-    rail_ = length("railLength", tr("Launch rail:"), 2);
-    site_ = length("siteHeight", tr("Site above sea level:"), 0);
-    connect(rail_, &QDoubleSpinBox::valueChanged, this,
-            [this](double v) { ChangeSetup([v, this](rocketry::FlightSetup& s) { s.railLength = v * Units().MetersInHeight(); }); });
-    connect(site_, &QDoubleSpinBox::valueChanged, this,
-            [this](double v) { ChangeSetup([v, this](rocketry::FlightSetup& s) { s.siteHeight = v * Units().MetersInHeight(); }); });
-    column->addLayout(launch);
+    AddLaunch(content, column);
 
     results_ = new RocketResults(content);
     column->addWidget(results_);

@@ -81,110 +81,161 @@ QPixmap SmallPicture(const document::SketchData& sketch, const std::vector<Drawn
 
 } // namespace
 
-void DesktopWorkspace::OnPartFromDrawing() {
-    ParameterDialog panel(tr("Part from Drawing"), this);
-    auto* choice = panel.AddChoice(QStringLiteral("sketch"), tr("Sketch:"), {});
-    AddReferences(choice, FeatureType::Sketch);
-    if (choice->count() == 0) {
-        Refuse(tr("Draw the views of the part in a sketch first, or insert a DXF, DWG, SVG or PDF file into one."));
+/// The panel that makes a part from a drawing
+class DrawingReading {
+public:
+    explicit DrawingReading(DesktopWorkspace& workspace) : workspace_(workspace) {}
+
+    void Run();
+
+private:
+    bool BuildPanel();
+    bool IsTaken(const std::string& id);
+    document::ViewsToPart Wanted();
+    void ShowUnused();
+    void ShowDepth();
+    void ReadDrawing();
+
+    DesktopWorkspace& workspace_;
+    ParameterDialog panel_{DesktopWorkspace::tr("Part from Drawing"), &workspace_};
+    QComboBox* choice_ = nullptr;
+    QLabel* picture_ = nullptr;
+    QComboBox* angle_ = nullptr;
+    std::vector<QComboBox*> sides_;
+    QComboBox* inner_ = nullptr;
+    ValueBox* depth_ = nullptr;
+    QCheckBox* isPart_ = nullptr;
+    QLabel* unused_ = nullptr;
+    document::SketchData sketch_;
+    std::vector<DrawnView> views_;
+    bool hasBorder_ = false;
+};
+
+void DrawingReading::Run() {
+    if (!BuildPanel()) {
         return;
     }
-    if (const int focused = choice->findData(FocusedFeature()); focused >= 0) {
-        choice->setCurrentIndex(focused);
-    }
-    auto* picture = new QLabel(&panel);
-    picture->setObjectName(QStringLiteral("picture"));
-    panel.AddWidget(picture);
-    auto* angle = panel.AddChoice(QStringLiteral("projection"), tr("Projection:"),
-                                  {tr("Third angle (ASME), top view above"), tr("First angle (ISO), top view below")});
-    std::vector<QComboBox*> sides;
-    for (std::size_t i = 0; i < kMostViews; ++i) {
-        sides.push_back(panel.AddChoice(QStringLiteral("view%1").arg(i + 1), tr("View %1:").arg(i + 1),
-                                        {tr("Not used"), tr("Front"), tr("Back"), tr("Top"), tr("Bottom"), tr("Left"), tr("Right")}));
-    }
-    auto* inner = panel.AddChoice(QStringLiteral("inner"), tr("Lines inside a view:"),
-                                  {tr("Circles are holes"), tr("Every closed line is a hole"), tr("They are only edges")});
-    auto* depth = panel.AddLength(QStringLiteral("depth"), tr("Depth, which no view shows:"), 10.0, 0.001, 1.0e6);
-    auto* isPart = panel.AddCheck(QStringLiteral("borderIsPart"), tr("The outer rectangle is an edge of the part"), false);
-    auto* unused = panel.AddNote(QStringLiteral("unusedViews"));
 
-    document::SketchData sketch;
-    std::vector<DrawnView> views;
-    const auto isTaken = [this](const std::string& id) {
-        const auto features = session_.ListFeatures(); // Also those that are suppressed and have no body now
-        return std::any_of(features.begin(), features.end(), [&](const auto& f) { return f.id == id || f.outputBodyId == id; });
-    };
-    const auto wanted = [&]() {
-        document::ViewsToPart all{views, static_cast<document::InnerLoops>(inner->currentIndex()), depth->value()};
-        for (std::size_t i = 0; i < all.views.size(); ++i) {
-            all.views[i].side = i < sides.size() ? static_cast<DrawnSide>(sides[i]->currentIndex()) : DrawnSide::None;
-        }
-        return all;
-    };
-    bool hasBorder = false;
-    const auto showUnused = [&]() {
-        QStringList names;
-        for (std::size_t i = 0; i < views.size() && i < sides.size(); ++i) {
-            if (sides[i]->currentIndex() == 0) {
-                names << QString::number(i + 1);
-            }
-        }
-        unused->setText(tr("Not used, so nothing in it will be in the part: view %1").arg(names.join(QStringLiteral(", "))));
-        panel.SetShown(unused, !names.isEmpty());
-    };
-    const auto showDepth = [&]() {
-        showUnused();
-        const auto has = [&](DrawnSide a, DrawnSide b) -> int {
-            for (std::size_t i = 0; i < views.size() && i < sides.size(); ++i) {
-                const auto side = static_cast<DrawnSide>(sides[i]->currentIndex());
-                if (side == a || side == b) {
-                    return 1;
-                }
-            }
-            return 0;
-        };
-        // Two views from different directions show all three sizes.
-        panel.SetShown(depth, has(DrawnSide::Front, DrawnSide::Back) + has(DrawnSide::Top, DrawnSide::Bottom) +
-                                      has(DrawnSide::Left, DrawnSide::Right) == 1);
-    };
-    const auto read = [&]() {
-        const auto f = session_.GetFeature(choice->currentData().toString().toStdString());
-        sketch = f && f->sketch ? *f->sketch : document::SketchData{};
-        views = document::FindDrawnViews(sketch, angle->currentIndex() == 1);
-        hasBorder = document::HasSheetBorder(sketch);
-        panel.SetShown(isPart, hasBorder);
-        picture->setPixmap(SmallPicture(sketch, views, panel.palette(), panel.devicePixelRatioF()));
-        for (std::size_t i = 0; i < sides.size(); ++i) {
-            const QSignalBlocker quiet(sides[i]);
-            panel.SetShown(sides[i], i < views.size());
-            sides[i]->setCurrentIndex(i < views.size() ? static_cast<int>(views[i].side) : 0);
-        }
-        showDepth();
-    };
-    read();
-    connect(choice, &QComboBox::currentIndexChanged, &panel, read);
-    connect(angle, &QComboBox::currentIndexChanged, &panel, read);
-    for (auto* side : sides) {
-        connect(side, &QComboBox::currentIndexChanged, &panel, showDepth);
+    ReadDrawing();
+    QObject::connect(choice_, &QComboBox::currentIndexChanged, &panel_, [this]() { ReadDrawing(); });
+    QObject::connect(angle_, &QComboBox::currentIndexChanged, &panel_, [this]() { ReadDrawing(); });
+    for (auto* side : sides_) {
+        QObject::connect(side, &QComboBox::currentIndexChanged, &panel_, [this]() { ShowDepth(); });
     }
     std::vector<document::FeatureNode> made;
-    panel.SetCheck([&]() {
-        if (views.size() > kMostViews) {
-            return tr("This sketch has %1 separate groups of lines. Delete what is not a view, such as a frame.").arg(views.size());
+    panel_.SetCheck([&]() {
+        if (views_.size() > kMostViews) {
+            return DesktopWorkspace::tr(
+                       "This sketch has %1 separate groups of lines. Delete what is not a view, such as a frame.")
+                .arg(views_.size());
         }
-        if (hasBorder && !isPart->isChecked()) {
-            return tr("A rectangle goes around all other lines. It looks like the border of the sheet, and the part would become as large as the sheet. "
-                      "Delete the border, the title block and the dimensions from the sketch, or insert the file again without their layers.");
+        if (hasBorder_ && !isPart_->isChecked()) {
+            return DesktopWorkspace::tr(
+                "A rectangle goes around all other lines. It looks like the border of the sheet, and the part would become as large as the sheet. "
+                "Delete the border, the title block and the dimensions from the sketch, or insert the file again without their layers.");
         }
-        auto parts = document::PartFromViews(sketch, wanted(), isTaken);
+        auto parts = document::PartFromViews(sketch_, Wanted(), [this](const std::string& id) { return IsTaken(id); });
         made = parts ? std::move(parts.value) : std::vector<document::FeatureNode>();
         return QString::fromStdString(parts.error);
     });
-    if (!panel.Run()) {
+    if (!panel_.Run()) {
         return;
     }
-    Report(session_.AddFeatures(made), tr("Made a part from %n view(s). Change it with its sketches in the browser.", nullptr,
-                                          static_cast<int>(made.size() / 2)));
+    workspace_.Report(workspace_.session_.AddFeatures(made),
+                      DesktopWorkspace::tr("Made a part from %n view(s). Change it with its sketches in the browser.", nullptr,
+                                           static_cast<int>(made.size() / 2)));
+}
+
+bool DrawingReading::BuildPanel() {
+    choice_ = panel_.AddChoice(QStringLiteral("sketch"), DesktopWorkspace::tr("Sketch:"), {});
+    workspace_.AddReferences(choice_, FeatureType::Sketch);
+    if (choice_->count() == 0) {
+        workspace_.Refuse(DesktopWorkspace::tr("Draw the views of the part in a sketch first, or insert a DXF, DWG, SVG or PDF file into one."));
+        return false;
+    }
+    if (const int focused = choice_->findData(workspace_.FocusedFeature()); focused >= 0) {
+        choice_->setCurrentIndex(focused);
+    }
+    picture_ = new QLabel(&panel_);
+    picture_->setObjectName(QStringLiteral("picture"));
+    panel_.AddWidget(picture_);
+    angle_ = panel_.AddChoice(
+        QStringLiteral("projection"), DesktopWorkspace::tr("Projection:"),
+        {DesktopWorkspace::tr("Third angle (ASME), top view above"), DesktopWorkspace::tr("First angle (ISO), top view below")});
+    for (std::size_t i = 0; i < kMostViews; ++i) {
+        sides_.push_back(
+            panel_.AddChoice(QStringLiteral("view%1").arg(i + 1), DesktopWorkspace::tr("View %1:").arg(i + 1),
+                             {DesktopWorkspace::tr("Not used"), DesktopWorkspace::tr("Front"), DesktopWorkspace::tr("Back"),
+                              DesktopWorkspace::tr("Top"), DesktopWorkspace::tr("Bottom"), DesktopWorkspace::tr("Left"),
+                              DesktopWorkspace::tr("Right")}));
+    }
+    inner_ = panel_.AddChoice(QStringLiteral("inner"), DesktopWorkspace::tr("Lines inside a view:"),
+                              {DesktopWorkspace::tr("Circles are holes"), DesktopWorkspace::tr("Every closed line is a hole"),
+                               DesktopWorkspace::tr("They are only edges")});
+    depth_ = panel_.AddLength(QStringLiteral("depth"), DesktopWorkspace::tr("Depth, which no view shows:"), 10.0, 0.001, 1.0e6);
+    isPart_ = panel_.AddCheck(QStringLiteral("borderIsPart"), DesktopWorkspace::tr("The outer rectangle is an edge of the part"), false);
+    unused_ = panel_.AddNote(QStringLiteral("unusedViews"));
+    return true;
+}
+
+bool DrawingReading::IsTaken(const std::string& id) {
+    const auto features = workspace_.session_.ListFeatures(); // Also those that are suppressed and have no body now
+    return std::any_of(features.begin(), features.end(), [&](const auto& f) { return f.id == id || f.outputBodyId == id; });
+}
+
+document::ViewsToPart DrawingReading::Wanted() {
+    document::ViewsToPart all{views_, static_cast<document::InnerLoops>(inner_->currentIndex()), depth_->value()};
+    for (std::size_t i = 0; i < all.views.size(); ++i) {
+        all.views[i].side = i < sides_.size() ? static_cast<DrawnSide>(sides_[i]->currentIndex()) : DrawnSide::None;
+    }
+    return all;
+}
+
+void DrawingReading::ShowUnused() {
+    QStringList names;
+    for (std::size_t i = 0; i < views_.size() && i < sides_.size(); ++i) {
+        if (sides_[i]->currentIndex() == 0) {
+            names << QString::number(i + 1);
+        }
+    }
+    unused_->setText(DesktopWorkspace::tr("Not used, so nothing in it will be in the part: view %1").arg(names.join(QStringLiteral(", "))));
+    panel_.SetShown(unused_, !names.isEmpty());
+}
+
+void DrawingReading::ShowDepth() {
+    ShowUnused();
+    const auto has = [&](DrawnSide a, DrawnSide b) -> int {
+        for (std::size_t i = 0; i < views_.size() && i < sides_.size(); ++i) {
+            const auto side = static_cast<DrawnSide>(sides_[i]->currentIndex());
+            if (side == a || side == b) {
+                return 1;
+            }
+        }
+        return 0;
+    };
+    // Two views from different directions show all three sizes.
+    panel_.SetShown(depth_, has(DrawnSide::Front, DrawnSide::Back) + has(DrawnSide::Top, DrawnSide::Bottom) +
+                                    has(DrawnSide::Left, DrawnSide::Right) ==
+                                1);
+}
+
+void DrawingReading::ReadDrawing() {
+    const auto f = workspace_.session_.GetFeature(choice_->currentData().toString().toStdString());
+    sketch_ = f && f->sketch ? *f->sketch : document::SketchData{};
+    views_ = document::FindDrawnViews(sketch_, angle_->currentIndex() == 1);
+    hasBorder_ = document::HasSheetBorder(sketch_);
+    panel_.SetShown(isPart_, hasBorder_);
+    picture_->setPixmap(SmallPicture(sketch_, views_, panel_.palette(), panel_.devicePixelRatioF()));
+    for (std::size_t i = 0; i < sides_.size(); ++i) {
+        const QSignalBlocker quiet(sides_[i]);
+        panel_.SetShown(sides_[i], i < views_.size());
+        sides_[i]->setCurrentIndex(i < views_.size() ? static_cast<int>(views_[i].side) : 0);
+    }
+    ShowDepth();
+}
+
+void DesktopWorkspace::OnPartFromDrawing() {
+    DrawingReading(*this).Run();
 }
 
 } // namespace spark3d::ui::desktop

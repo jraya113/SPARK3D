@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -85,127 +86,160 @@ bool FeatureForm::HasArrows() const {
 
 // --- Areas of a sketch ---
 
-PickField* FeatureForm::Areas(QComboBox* sketch) {
-    if (!OnDesktop()) {
+/// The choice of the areas of a sketch
+class AreaPicks final : public QObject {
+public:
+    AreaPicks(FeatureForm& form, QComboBox* sketch) : QObject(&form.panel_), form_(form), sketch_(sketch) {}
+
+    PickField* Run();
+
+private:
+    std::string Current();
+    void Find(const std::string& id);
+    void Show();
+    /// What is chosen without a click
+    void Choose(bool stored);
+    void FollowSketch();
+
+    FeatureForm& form_;
+    QComboBox* sketch_;
+    PickField* field_ = nullptr;
+};
+
+PickField* AreaPicks::Run() {
+    if (!form_.OnDesktop()) {
         return nullptr;
     }
-    const auto current = [sketch]() { return sketch->currentData().toString().toStdString(); };
-    const auto find = [this](const std::string& id) {
-        if (areas_.contains(id)) {
-            return;
-        }
-        const auto f = workspace_.session_.GetFeature(id);
-        if (f && f->sketch) {
-            if (auto found = document::AreasOf(*f->sketch, f->plane)) {
-                areas_[id] = std::move(found.value);
-            }
-        }
-    };
-    const auto show = [this]() {
-        if (!workspace_.viewport_) {
-            return;
-        }
-        std::vector<viewport::AreaGeometry> all;
-        for (const auto& [id, areas] : areas_) {
-            for (std::size_t i = 0; i < areas.size(); ++i) {
-                all.push_back({id, static_cast<int>(i), areas[i].face});
-            }
-        }
-        workspace_.viewport_->SetAreas(all);
-    };
-    for (int i = 0; i < sketch->count(); ++i) {
-        if (const auto id = sketch->itemData(i).toString().toStdString(); id == current() || !workspace_.IsSketchUsed(id, start_.id)) {
-            find(id);
+    for (int i = 0; i < sketch_->count(); ++i) {
+        if (const auto id = sketch_->itemData(i).toString().toStdString(); id == Current() || !form_.workspace_.IsSketchUsed(id, form_.start_.id)) {
+            Find(id);
         }
     }
-    show();
+    Show();
 
-    auto* field = panel_.AddPickField(QStringLiteral("profiles"), Tr("Profiles:"),
-                                      {nullptr, Tr("Click the areas to use"), {Kind::Area}, true, false, false, true, {}});
-    // What is chosen without a click
-    const auto choose = [this, field, current](bool stored) {
-        const auto known = areas_.find(current());
-        const auto f = workspace_.session_.GetFeature(current());
-        std::vector<viewport::SelectionInfo> items;
-        if (known != areas_.end() && f) {
-            const auto& areas = known->second;
-            const auto add = [&](int index) { items.push_back(viewport::AreaItem(known->first, index)); };
-            if (stored && start_.areas.empty()) {
-                for (std::size_t i = 0; i < areas.size(); ++i) {
-                    if (areas[i].filled) {
-                        add(static_cast<int>(i));
-                    }
+    field_ = form_.panel_.AddPickField(QStringLiteral("profiles"), form_.Tr("Profiles:"),
+                                       {nullptr, form_.Tr("Click the areas to use"), {FeatureForm::Kind::Area}, true, false, false, true, {}});
+    FollowSketch();
+    return field_;
+}
+
+std::string AreaPicks::Current() {
+    return sketch_->currentData().toString().toStdString();
+}
+
+void AreaPicks::Find(const std::string& id) {
+    if (form_.areas_.contains(id)) {
+        return;
+    }
+    const auto f = form_.workspace_.session_.GetFeature(id);
+    if (f && f->sketch) {
+        if (auto found = document::AreasOf(*f->sketch, f->plane)) {
+            form_.areas_[id] = std::move(found.value);
+        }
+    }
+}
+
+void AreaPicks::Show() {
+    if (!form_.workspace_.viewport_) {
+        return;
+    }
+    std::vector<viewport::AreaGeometry> all;
+    for (const auto& [id, areas] : form_.areas_) {
+        for (std::size_t i = 0; i < areas.size(); ++i) {
+            all.push_back({id, static_cast<int>(i), areas[i].face});
+        }
+    }
+    form_.workspace_.viewport_->SetAreas(all);
+}
+
+void AreaPicks::Choose(bool stored) {
+    const auto known = form_.areas_.find(Current());
+    const auto f = form_.workspace_.session_.GetFeature(Current());
+    std::vector<viewport::SelectionInfo> items;
+    if (known != form_.areas_.end() && f) {
+        const auto& areas = known->second;
+        const auto add = [&](int index) { items.push_back(viewport::AreaItem(known->first, index)); };
+        if (stored && form_.start_.areas.empty()) {
+            for (std::size_t i = 0; i < areas.size(); ++i) {
+                if (areas[i].filled) {
+                    add(static_cast<int>(i));
                 }
-            } else if (stored) {
-                for (const auto& ref : start_.areas) {
-                    if (const int index = document::FindArea(areas, f->plane, ref); index >= 0) {
-                        add(index);
-                    }
+            }
+        } else if (stored) {
+            for (const auto& ref : form_.start_.areas) {
+                if (const int index = document::FindArea(areas, f->plane, ref); index >= 0) {
+                    add(index);
                 }
-            } else if (areas.size() == 1) {
-                add(0);
-            } else if (f->sketch->curves.empty()) {
-                for (std::size_t i = 0; i < areas.size(); ++i) {
-                    if (areas[i].filled) {
-                        add(static_cast<int>(i)); // The letters of a text
-                    }
+            }
+        } else if (areas.size() == 1) {
+            add(0);
+        } else if (f->sketch->curves.empty()) {
+            for (std::size_t i = 0; i < areas.size(); ++i) {
+                if (areas[i].filled) {
+                    add(static_cast<int>(i)); // The letters of a text
                 }
             }
         }
-        const bool wasActive = panel_.ActiveField() == field;
-        panel_.SetItems(field, std::move(items));
-        if (wasActive || field->items.empty()) {
-            panel_.Activate(field);
-        }
-    };
-    choose(!IsNew());
-    connect(sketch, &QComboBox::currentIndexChanged, field->button, [=]() {
-        if (field->BodyId() != current()) {
-            find(current());
-            show();
-            choose(false);
+    }
+    const bool wasActive = form_.panel_.ActiveField() == field_;
+    form_.panel_.SetItems(field_, std::move(items));
+    if (wasActive || field_->items.empty()) {
+        form_.panel_.Activate(field_);
+    }
+}
+
+void AreaPicks::FollowSketch() {
+    Choose(!form_.IsNew());
+    QObject::connect(sketch_, &QComboBox::currentIndexChanged, field_->button, [this]() {
+        if (field_->BodyId() != Current()) {
+            Find(Current());
+            Show();
+            Choose(false);
         }
     });
-    auto seen = std::make_shared<std::string>(field->BodyId()); // The sketch of the areas after the last change
-    OnChange([=, this]() {
-        const bool clicked = *seen != field->BodyId(); // Otherwise the user chose another sketch in the list.
-        *seen = field->BodyId();
-        const int at = field->items.empty() ? -1 : sketch->findData(QString::fromStdString(field->BodyId()));
-        if (clicked && at >= 0 && at != sketch->currentIndex()) {
-            sketch->setCurrentIndex(at); // The user clicked an area of another sketch.
+    auto seen = std::make_shared<std::string>(field_->BodyId()); // The sketch of the areas after the last change
+    form_.OnChange([=, this]() {
+        const bool clicked = *seen != field_->BodyId(); // Otherwise the user chose another sketch in the list.
+        *seen = field_->BodyId();
+        const int at = field_->items.empty() ? -1 : sketch_->findData(QString::fromStdString(field_->BodyId()));
+        if (clicked && at >= 0 && at != sketch_->currentIndex()) {
+            sketch_->setCurrentIndex(at); // The user clicked an area of another sketch.
         }
-        const auto* result = panel_.findChild<QComboBox*>(QStringLiteral("operation"));
-        const bool isSurface = result && result->currentText() == Tr("New surface");
-        const auto known = areas_.find(current());
-        const bool hasAreas = known != areas_.end() && !known->second.empty() && !isSurface; // An open line has none.
-        panel_.SetShown(field->button, hasAreas);
-        panel_.SetShown(sketch, !hasAreas || sketch->count() > 1);
+        const auto* result = form_.panel_.findChild<QComboBox*>(QStringLiteral("operation"));
+        const bool isSurface = result && result->currentText() == form_.Tr("New surface");
+        const auto known = form_.areas_.find(Current());
+        const bool hasAreas = known != form_.areas_.end() && !known->second.empty() && !isSurface; // An open line has none.
+        form_.panel_.SetShown(field_->button, hasAreas);
+        form_.panel_.SetShown(sketch_, !hasAreas || sketch_->count() > 1);
     });
-    const auto before = field->items;
-    OnRead([=, this](FeatureNode& f) {
-        const auto known = areas_.find(f.referenceFeatureId);
-        if (!field->shown || known == areas_.end() || known->second.size() < 2) {
+    const auto before = field_->items;
+    form_.OnRead([=, this](FeatureNode& f) {
+        const auto known = form_.areas_.find(f.referenceFeatureId);
+        if (!field_->shown || known == form_.areas_.end() || known->second.size() < 2) {
             f.areas.clear(); // The whole sketch
             return;
         }
-        if (!IsNew() && field->items == before) {
+        if (!form_.IsNew() && field_->items == before) {
             return;
         }
         f.areas.clear();
-        const auto sketched = workspace_.session_.GetFeature(f.referenceFeatureId);
+        const auto sketched = form_.workspace_.session_.GetFeature(f.referenceFeatureId);
         const auto letters = std::count_if(known->second.begin(), known->second.end(), [](const auto& area) { return area.filled; });
         if (sketched && sketched->sketch && sketched->sketch->curves.empty() &&
-            static_cast<std::ptrdiff_t>(field->items.size()) == letters &&
-            std::all_of(field->items.begin(), field->items.end(), [&](const auto& item) {
+            static_cast<std::ptrdiff_t>(field_->items.size()) == letters &&
+            std::all_of(field_->items.begin(), field_->items.end(), [&](const auto& item) {
                 return known->second.at(static_cast<std::size_t>(item.occtIndex)).filled;
             })) {
             return; // The whole text, also after its words change
         }
-        for (const auto& item : field->items) {
+        for (const auto& item : field_->items) {
             f.areas.push_back(known->second.at(static_cast<std::size_t>(item.occtIndex)).ref);
         }
     });
-    return field;
+}
+
+PickField* FeatureForm::Areas(QComboBox* sketch) {
+    return (new AreaPicks(*this, sketch))->Run();
 }
 
 std::optional<Vec3> FeatureForm::MiddleOfAreas(const QComboBox* sketch, const PickField* areas) const {

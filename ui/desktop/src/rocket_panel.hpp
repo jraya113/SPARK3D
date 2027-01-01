@@ -83,6 +83,8 @@ signals:
     void FlightOutdated();
 
 private:
+    void AddMotorChoice(QWidget* content, QVBoxLayout* column);
+    void AddLaunch(QWidget* content, QVBoxLayout* column);
     void ChooseMotor();
     void LookUpMotorOnline();
     void TakeMotor(std::optional<rocketry::Motor> motor);

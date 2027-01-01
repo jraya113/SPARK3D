@@ -90,6 +90,7 @@ private:
     int id_ = 0;
     double total_ = 0.0;
     std::vector<simulation::Load> parts_; // The same heat for a study with air, from inside the components that have a shape
+    std::optional<ParameterDialog> panel_;
     ValueBox* air_ = nullptr;
     QComboBox* how_ = nullptr;
     ValueBox* wind_ = nullptr;
@@ -108,7 +109,6 @@ void BoardHeatPanel::Run() {
         return;
     }
     box_ = &board_->bounds;
-    // The largest flat faces at the top and at the bottom
     if (!FindAreas()) {
         return;
     }
@@ -140,6 +140,7 @@ std::vector<document::BodySummary>::const_iterator BoardHeatPanel::BodyOf(const 
 }
 
 bool BoardHeatPanel::FindAreas() {
+    // The largest flat faces at the top and at the bottom
     double topArea = 0.0;
     double bottomArea = 0.0;
     for (const auto& face : workspace_.workspace_.session_.ListFaces(board_->id)) {
@@ -206,19 +207,19 @@ void BoardHeatPanel::BuildStudy() {
 }
 
 void BoardHeatPanel::Ask() {
-    ParameterDialog panel(QObject::tr("Board Heat"), &workspace_.workspace_);
-    air_ = panel.AddNumber(QStringLiteral("airTemperature"), QObject::tr("Air at:"), QObject::tr(" °C"), 25.0, -constants::kZeroCelsius, 1000.0, 1);
-    how_ = panel.AddChoice(QStringLiteral("cooledBy"), QObject::tr("Cooled by:"),
-                           {QObject::tr("Still air"), QObject::tr("Wind"), QObject::tr("A fixed number")});
-    wind_ = panel.AddNumber(QStringLiteral("windSpeed"), QObject::tr("Wind:"), QObject::tr(" m/s"), 2.0, 0.01, 1000.0, 2);
-    direction_ = panel.AddChoice(
+    panel_.emplace(QObject::tr("Board Heat"), &workspace_.workspace_);
+    air_ = panel_->AddNumber(QStringLiteral("airTemperature"), QObject::tr("Air at:"), QObject::tr(" °C"), 25.0, -constants::kZeroCelsius, 1000.0, 1);
+    how_ = panel_->AddChoice(QStringLiteral("cooledBy"), QObject::tr("Cooled by:"),
+                             {QObject::tr("Still air"), QObject::tr("Wind"), QObject::tr("A fixed number")});
+    wind_ = panel_->AddNumber(QStringLiteral("windSpeed"), QObject::tr("Wind:"), QObject::tr(" m/s"), 2.0, 0.01, 1000.0, 2);
+    direction_ = panel_->AddChoice(
         QStringLiteral("windDirection"), QObject::tr("It blows to:"),
         {QObject::tr("X"), QObject::tr("-X"), QObject::tr("Y"), QObject::tr("-Y"), QObject::tr("Z"), QObject::tr("-Z")});
-    up_ = panel.AddChoice(QStringLiteral("airUp"), QObject::tr("Upward is:"), Simulation::UpwardNames());
-    cooling_ = panel.AddNumber(QStringLiteral("cooling"), QObject::tr("Cooling:"), QObject::tr(" W/(m² K)"), 10.0, 0.1, 10000.0, 1);
-    layers_ = panel.AddCount(QStringLiteral("copperLayers"), QObject::tr("Copper layers:"), 2, 1, 32);
-    coverage_ = panel.AddNumber(QStringLiteral("copperCoverage"), QObject::tr("Copper covers:"), QObject::tr(" %"), 50.0, 0.0, 100.0, 0);
-    auto* note = panel.AddNote(QStringLiteral("boardHeatNote"));
+    up_ = panel_->AddChoice(QStringLiteral("airUp"), QObject::tr("Upward is:"), Simulation::UpwardNames());
+    cooling_ = panel_->AddNumber(QStringLiteral("cooling"), QObject::tr("Cooling:"), QObject::tr(" W/(m² K)"), 10.0, 0.1, 10000.0, 1);
+    layers_ = panel_->AddCount(QStringLiteral("copperLayers"), QObject::tr("Copper layers:"), 2, 1, 32);
+    coverage_ = panel_->AddNumber(QStringLiteral("copperCoverage"), QObject::tr("Copper covers:"), QObject::tr(" %"), 50.0, 0.0, 100.0, 0);
+    auto* note = panel_->AddNote(QStringLiteral("boardHeatNote"));
     note->setWordWrap(true);
     QStringList lines{QObject::tr("%n component(s) make %1 W of heat.", nullptr, static_cast<int>(study_.loads.size()))
                           .arg(QLocale().toString(total_, 'g', 3))};
@@ -235,15 +236,15 @@ void BoardHeatPanel::Ask() {
         lines << QObject::tr("The heat of %1 is left out, because most of the power becomes movement.").arg(names(heat_.movers));
     }
     note->setText(lines.join(QStringLiteral("\n\n")));
-    const auto show = [this, &panel, how = how_, wind = wind_, direction = direction_, up = up_, cooling = cooling_]() {
-        panel.SetShown(wind, how->currentIndex() == 1);
-        panel.SetShown(direction, how->currentIndex() == 1);
-        panel.SetShown(up, how->currentIndex() != 2);
-        panel.SetShown(cooling, how->currentIndex() == 2);
+    const auto show = [this, how = how_, wind = wind_, direction = direction_, up = up_, cooling = cooling_]() {
+        panel_->SetShown(wind, how->currentIndex() == 1);
+        panel_->SetShown(direction, how->currentIndex() == 1);
+        panel_->SetShown(up, how->currentIndex() != 2);
+        panel_->SetShown(cooling, how->currentIndex() == 2);
     };
-    QObject::connect(how_, &QComboBox::currentIndexChanged, &panel, show);
+    QObject::connect(how_, &QComboBox::currentIndexChanged, &(*panel_), show);
     show();
-    accepted_ = panel.Run();
+    accepted_ = panel_->Run();
 }
 
 void BoardHeatPanel::AddStudy() {

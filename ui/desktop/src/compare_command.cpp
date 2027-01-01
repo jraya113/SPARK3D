@@ -26,6 +26,125 @@
 
 namespace spark3d::ui::desktop {
 
+/// The panel that compares two versions of a part
+class VersionComparison {
+public:
+    VersionComparison(DesktopWorkspace& workspace, const QString& file, const std::unique_ptr<document::DocumentSession>& other)
+        : workspace_(workspace), file_(file), other_(other) {}
+
+    void Run();
+
+private:
+    using Kind = document::BodyChange::Kind;
+
+    /// Green was added and red was taken away. The rest of the model steps back.
+    void Paint();
+    void Compare();
+
+    DesktopWorkspace& workspace_;
+    const QString& file_;
+    const std::unique_ptr<document::DocumentSession>& other_;
+    ParameterDialog panel_{DesktopWorkspace::tr("Compare Versions"), &workspace_};
+    QComboBox* which_ = nullptr;
+    QLabel* summary_ = nullptr;
+    QListWidget* bodies_ = nullptr;
+    QListWidget* values_ = nullptr;
+    document::VersionChanges changes_;
+};
+
+void VersionComparison::Run() {
+    which_ = panel_.AddChoice(QStringLiteral("which"), DesktopWorkspace::tr("%1 is:").arg(QFileInfo(file_).fileName()),
+                              {DesktopWorkspace::tr("The older version"), DesktopWorkspace::tr("The newer version")});
+    panel_.SetSection(ParameterDialog::Section::Output);
+    summary_ = panel_.AddNote(QStringLiteral("summary"));
+    bodies_ = panel_.AddList(QStringLiteral("bodies"), DesktopWorkspace::tr("Bodies. Click one to see only that:"), false);
+    values_ = panel_.AddList(QStringLiteral("values"), DesktopWorkspace::tr("Sizes and features:"), false);
+    values_->setWordWrap(true);
+
+    QObject::connect(which_, &QComboBox::currentIndexChanged, &panel_, [this]() { Compare(); });
+    QObject::connect(bodies_, &QListWidget::currentRowChanged, &panel_, [this]() { Paint(); });
+    Compare();
+    panel_.OnlyClose();
+    static_cast<void>(panel_.Run());
+    if (workspace_.viewport_) {
+        workspace_.viewport_->ClearPreview();
+    }
+}
+
+void VersionComparison::Paint() {
+    if (!workspace_.viewport_) {
+        return;
+    }
+    document::FeaturePreview preview;
+    const int row = bodies_->currentRow();
+    for (const auto& body : workspace_.session_.ListBodies()) {
+        preview.removedBodyIds.push_back(body.id);
+    }
+    for (std::size_t i = 0; i < changes_.bodies.size(); ++i) {
+        if (row >= 0 && static_cast<std::size_t>(row) != i) {
+            continue;
+        }
+        for (const auto& region : changes_.bodies[i].difference.extra) {
+            preview.changes.push_back({kernel::BooleanOp::Fuse, region.shape});
+        }
+        for (const auto& region : changes_.bodies[i].difference.missing) {
+            preview.changes.push_back({kernel::BooleanOp::Cut, region.shape});
+        }
+    }
+    workspace_.viewport_->ShowPreview(preview);
+}
+
+void VersionComparison::Compare() {
+    const bool isOlder = which_->currentIndex() == 0;
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    changes_ = isOlder ? document::CompareVersions(*other_, workspace_.session_, workspace_.Unit())
+                       : document::CompareVersions(workspace_.session_, *other_, workspace_.Unit());
+    QGuiApplication::restoreOverrideCursor();
+    const QSignalBlocker quiet(bodies_);
+    bodies_->clear();
+    values_->clear();
+    for (const auto& body : changes_.bodies) {
+        const QString name = QString::fromStdString(body.name);
+        double added = 0.0;
+        double removed = 0.0;
+        for (const auto& region : body.difference.extra) {
+            added += region.volume;
+        }
+        for (const auto& region : body.difference.missing) {
+            removed += region.volume;
+        }
+        switch (body.kind) {
+        case Kind::Same: bodies_->addItem(DesktopWorkspace::tr("%1: the same").arg(name)); break;
+        case Kind::Changed:
+            bodies_->addItem(
+                DesktopWorkspace::tr("%1: +%2, \u2212%3")
+                    .arg(name, viewport::VolumeText(added, workspace_.Unit()), viewport::VolumeText(removed, workspace_.Unit())));
+            break;
+        case Kind::Added: bodies_->addItem(DesktopWorkspace::tr("%1: new").arg(name)); break;
+        case Kind::Removed: bodies_->addItem(DesktopWorkspace::tr("%1: gone").arg(name)); break;
+        case Kind::Unknown: bodies_->addItem(DesktopWorkspace::tr("%1: cannot be compared. %2").arg(name, QString::fromStdString(body.error))); break;
+        }
+    }
+    for (const auto& value : changes_.values) {
+        const QString what = QString::fromStdString(value.value.empty() ? value.what : value.what + ", " + value.value);
+        const QString before = QString::fromStdString(value.before);
+        const QString after = QString::fromStdString(value.after);
+        if (value.isFeature) {
+            values_->addItem(before.isEmpty() ? DesktopWorkspace::tr("%1: new").arg(what) : DesktopWorkspace::tr("%1: gone").arg(what));
+            continue;
+        }
+        values_->addItem(before.isEmpty()  ? DesktopWorkspace::tr("%1: new, %2").arg(what, after)
+                         : after.isEmpty() ? DesktopWorkspace::tr("%1: gone, was %2").arg(what, before)
+                                           : DesktopWorkspace::tr("%1: %2 \u2192 %3").arg(what, before, after));
+    }
+    panel_.SetShown(values_, values_->count() > 0);
+    summary_->setText(changes_.IsSame() ? DesktopWorkspace::tr("The two versions are the same.")
+                                        : DesktopWorkspace::tr("Added (green): %1\nTaken away (red): %2")
+                                              .arg(viewport::VolumeText(changes_.added, workspace_.Unit()),
+                                                   viewport::VolumeText(changes_.removed, workspace_.Unit())));
+    Paint();
+}
+
 void DesktopWorkspace::OnCompareVersions() {
     if (!RequireBodies()) {
         return;
@@ -59,89 +178,7 @@ void DesktopWorkspace::OnCompareVersions() {
             return;
         }
     }
-
-    ParameterDialog panel(tr("Compare Versions"), this);
-    auto* which = panel.AddChoice(QStringLiteral("which"), tr("%1 is:").arg(QFileInfo(file).fileName()), {tr("The older version"), tr("The newer version")});
-    panel.SetSection(ParameterDialog::Section::Output);
-    auto* summary = panel.AddNote(QStringLiteral("summary"));
-    auto* bodies = panel.AddList(QStringLiteral("bodies"), tr("Bodies. Click one to see only that:"), false);
-    auto* values = panel.AddList(QStringLiteral("values"), tr("Sizes and features:"), false);
-    values->setWordWrap(true);
-
-    using Kind = document::BodyChange::Kind;
-    document::VersionChanges changes;
-    // Green was added and red was taken away. The rest of the model steps back.
-    const auto paint = [&]() {
-        if (!viewport_) {
-            return;
-        }
-        document::FeaturePreview preview;
-        const int row = bodies->currentRow();
-        for (const auto& body : session_.ListBodies()) {
-            preview.removedBodyIds.push_back(body.id);
-        }
-        for (std::size_t i = 0; i < changes.bodies.size(); ++i) {
-            if (row >= 0 && static_cast<std::size_t>(row) != i) {
-                continue;
-            }
-            for (const auto& region : changes.bodies[i].difference.extra) {
-                preview.changes.push_back({kernel::BooleanOp::Fuse, region.shape});
-            }
-            for (const auto& region : changes.bodies[i].difference.missing) {
-                preview.changes.push_back({kernel::BooleanOp::Cut, region.shape});
-            }
-        }
-        viewport_->ShowPreview(preview);
-    };
-    const auto compare = [&]() {
-        const bool isOlder = which->currentIndex() == 0;
-        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        changes = isOlder ? document::CompareVersions(*other, session_, Unit()) : document::CompareVersions(session_, *other, Unit());
-        QGuiApplication::restoreOverrideCursor();
-        const QSignalBlocker quiet(bodies);
-        bodies->clear();
-        values->clear();
-        for (const auto& body : changes.bodies) {
-            const QString name = QString::fromStdString(body.name);
-            double added = 0.0;
-            double removed = 0.0;
-            for (const auto& region : body.difference.extra) {
-                added += region.volume;
-            }
-            for (const auto& region : body.difference.missing) {
-                removed += region.volume;
-            }
-            switch (body.kind) {
-            case Kind::Same: bodies->addItem(tr("%1: the same").arg(name)); break;
-            case Kind::Changed: bodies->addItem(tr("%1: +%2, \u2212%3").arg(name, viewport::VolumeText(added, Unit()), viewport::VolumeText(removed, Unit()))); break;
-            case Kind::Added: bodies->addItem(tr("%1: new").arg(name)); break;
-            case Kind::Removed: bodies->addItem(tr("%1: gone").arg(name)); break;
-            case Kind::Unknown: bodies->addItem(tr("%1: cannot be compared. %2").arg(name, QString::fromStdString(body.error))); break;
-            }
-        }
-        for (const auto& value : changes.values) {
-            const QString what = QString::fromStdString(value.value.empty() ? value.what : value.what + ", " + value.value);
-            const QString before = QString::fromStdString(value.before);
-            const QString after = QString::fromStdString(value.after);
-            if (value.isFeature) {
-                values->addItem(before.isEmpty() ? tr("%1: new").arg(what) : tr("%1: gone").arg(what));
-                continue;
-            }
-            values->addItem(before.isEmpty() ? tr("%1: new, %2").arg(what, after) : after.isEmpty() ? tr("%1: gone, was %2").arg(what, before) : tr("%1: %2 \u2192 %3").arg(what, before, after));
-        }
-        panel.SetShown(values, values->count() > 0);
-        summary->setText(changes.IsSame() ? tr("The two versions are the same.")
-                                          : tr("Added (green): %1\nTaken away (red): %2").arg(viewport::VolumeText(changes.added, Unit()), viewport::VolumeText(changes.removed, Unit())));
-        paint();
-    };
-    connect(which, &QComboBox::currentIndexChanged, &panel, compare);
-    connect(bodies, &QListWidget::currentRowChanged, &panel, paint);
-    compare();
-    panel.OnlyClose();
-    static_cast<void>(panel.Run());
-    if (viewport_) {
-        viewport_->ClearPreview();
-    }
+    VersionComparison(*this, file, other).Run();
 }
 
 } // namespace spark3d::ui::desktop

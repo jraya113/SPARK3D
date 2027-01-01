@@ -38,6 +38,7 @@ public:
     void Show();
 
 private:
+    friend class AreaPanel; // The panel for the areas of the people who work together
     using Edit = std::function<bim::Result<bool>(bim::IfcDocument&)>;
     void ShowStart();
     void ShowAreas();

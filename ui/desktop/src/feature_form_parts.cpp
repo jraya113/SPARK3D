@@ -27,6 +27,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -471,83 +472,116 @@ void FeatureForm::GlueJoint() {
     });
 }
 
-void FeatureForm::Decal() {
-    auto picture = std::make_shared<std::shared_ptr<const document::PictureFile>>(start_.picture);
-    auto* choose = panel_.AddButton(QStringLiteral("picture"), Tr("Picture..."));
-    auto* faces = TargetFaces(Tr("Faces:"), Tr("Click the face for the picture, and others that it reaches onto"));
-    auto* width = Positive(param::kWidth, "width", Tr("Width:"), 20.0);
-    auto* u = Length(param::kOffsetU, "offsetU", Tr("To the right:"), 0.0);
-    auto* v = Length(param::kOffsetV, "offsetV", Tr("Up:"), 0.0);
-    auto* turn = Angle(param::kTurnDeg, "turn", Tr("Turned by:"), 0.0);
-    Check(param::kFlipped, "flipped", Tr("Mirrored"));
-    Number(param::kOpacity, "opacity", Tr("Opacity in percent:"), Unit::Ratio, 100.0, 0.0, 100.0);
-    OnRead([picture](FeatureNode& f) { f.picture = *picture; });
-    connect(choose, &QPushButton::clicked, &panel_, [=, this]() {
-        const QString file = AskForPicture(&panel_, Tr("Decal"), FolderWith(workspace_.documentPath_));
-        QString problem;
-        if (file.isEmpty()) {
-            return;
-        }
-        if (auto read = ReadPictureFile(file, problem)) {
-            *picture = std::move(read);
-            Changed();
-        } else {
-            panel_.SetMessage(problem);
-        }
-    });
+/// The questions of a Decal
+class DecalForm final : public QObject {
+public:
+    explicit DecalForm(FeatureForm& form) : QObject(&form.panel_), form_(form) {}
 
-    // Where the picture is with these numbers, seen from the face
-    const auto placed = [=, this](double toRight, double up, double turned) -> std::optional<kernel::DecalPlace> {
-        FeatureNode f = start_;
-        f.targetBodyId = faces->BodyId();
-        f.targetFaceIds = faces->Ids(Kind::Face);
-        f.picture = *picture;
-        f.parameters = {{param::kWidth, width->value()}, {param::kOffsetU, toRight}, {param::kOffsetV, up}, {param::kTurnDeg, turned}};
-        const auto decal = document::DecalOf(workspace_.session_, f);
-        if (decal.faces.empty()) {
-            return std::nullopt;
-        }
-        auto place = decal.place;
-        const double out = place.isHole ? -place.radius : place.radius; // From the axis to the wall
-        place.middle = {place.middle.x + out * place.normal.x, place.middle.y + out * place.normal.y, place.middle.z + out * place.normal.z};
-        return place;
-    };
+    void Run();
+
+private:
+    void OnChoose();
+    /// Where the picture is with these numbers, seen from the face
+    std::optional<kernel::DecalPlace> Placed(double toRight, double up, double turned);
+    void FitToFace();
+    void AddArrows();
+
+    FeatureForm& form_;
+    std::shared_ptr<std::shared_ptr<const document::PictureFile>> picture_;
+    QPushButton* choose_ = nullptr;
+    PickField* faces_ = nullptr;
+    ValueBox* width_ = nullptr;
+    ValueBox* u_ = nullptr;
+    ValueBox* v_ = nullptr;
+    ValueBox* turn_ = nullptr;
+    std::shared_ptr<std::string> fits_;
+};
+
+void DecalForm::Run() {
+    picture_ = std::make_shared<std::shared_ptr<const document::PictureFile>>(form_.start_.picture);
+    choose_ = form_.panel_.AddButton(QStringLiteral("picture"), form_.Tr("Picture..."));
+    faces_ = form_.TargetFaces(form_.Tr("Faces:"), form_.Tr("Click the face for the picture, and others that it reaches onto"));
+    width_ = form_.Positive(param::kWidth, "width", form_.Tr("Width:"), 20.0);
+    u_ = form_.Length(param::kOffsetU, "offsetU", form_.Tr("To the right:"), 0.0);
+    v_ = form_.Length(param::kOffsetV, "offsetV", form_.Tr("Up:"), 0.0);
+    turn_ = form_.Angle(param::kTurnDeg, "turn", form_.Tr("Turned by:"), 0.0);
+    form_.Check(param::kFlipped, "flipped", form_.Tr("Mirrored"));
+    form_.Number(param::kOpacity, "opacity", form_.Tr("Opacity in percent:"), FeatureForm::Unit::Ratio, 100.0, 0.0, 100.0);
+    form_.OnRead([this, picture = picture_](FeatureNode& f) { f.picture = *picture; });
+    QObject::connect(choose_, &QPushButton::clicked, &form_.panel_, [this] { OnChoose(); });
+
     // A new picture fills most of the face, until the user says how wide it is.
-    auto fits = std::make_shared<std::string>(IsNew() ? "none" : "");
-    connect(width, &QDoubleSpinBox::valueChanged, &panel_, [=, this]() {
-        if (!updating_) {
-            fits->clear();
+    fits_ = std::make_shared<std::string>(form_.IsNew() ? "none" : "");
+    QObject::connect(width_, &QDoubleSpinBox::valueChanged, &form_.panel_, [this]() {
+        if (!form_.updating_) {
+            fits_->clear();
         }
     });
-    OnChange([=, this]() {
-        const auto shown = *picture ? PictureOf(**picture) : QImage();
-        choose->setIcon(shown.isNull() ? QIcon() : QIcon(QPixmap::fromImage(shown.scaled(32, 32, Qt::KeepAspectRatio, Qt::SmoothTransformation))));
-        choose->setText(*picture ? QString::fromStdString((*picture)->name) : Tr("Picture..."));
-        const std::string face = faces->FirstId() + (*picture ? (*picture)->name : std::string());
-        if (fits->empty() || *fits == face || faces->items.empty()) {
-            return;
-        }
-        const auto info = InfoOf(faces);
-        const auto place = placed(0.0, 0.0, 0.0);
-        if (!info || !place) {
-            return;
-        }
-        const auto across = [&](const Vec3& way) {
-            const auto& b = info->bounds;
-            return std::abs(way.x) * (b.max.x - b.min.x) + std::abs(way.y) * (b.max.y - b.min.y) + std::abs(way.z) * (b.max.z - b.min.z);
-        };
-        const double most = 0.6 * std::min(across(place->right), across(place->up) / (*picture)->aspect);
-        const double step = std::pow(10.0, std::floor(std::log10(std::max(most, 1.0e-3))) - 1.0);
-        width->setValue(std::max(step, std::round(most / step) * step));
-        *fits = face;
-    });
-    OnChange([=, this]() {
-        FeatureNode f = Read();
-        const auto now = document::DecalOf(workspace_.session_, f);
-        workspace_.previewedDecal_ = now;
-        workspace_.ShowBodyLooks();
+    form_.OnChange([this] { FitToFace(); });
+    form_.OnChange([this]() {
+        FeatureNode f = form_.Read();
+        const auto now = document::DecalOf(form_.workspace_.session_, f);
+        form_.workspace_.previewedDecal_ = now;
+        form_.workspace_.ShowBodyLooks();
     });
 
+    AddArrows();
+}
+
+void DecalForm::OnChoose() {
+    const QString file = AskForPicture(&form_.panel_, form_.Tr("Decal"), FolderWith(form_.workspace_.documentPath_));
+    QString problem;
+    if (file.isEmpty()) {
+        return;
+    }
+    if (auto read = ReadPictureFile(file, problem)) {
+        *picture_ = std::move(read);
+        form_.Changed();
+    } else {
+        form_.panel_.SetMessage(problem);
+    }
+}
+
+std::optional<kernel::DecalPlace> DecalForm::Placed(double toRight, double up, double turned) {
+    FeatureNode f = form_.start_;
+    f.targetBodyId = faces_->BodyId();
+    f.targetFaceIds = faces_->Ids(FeatureForm::Kind::Face);
+    f.picture = *picture_;
+    f.parameters = {{param::kWidth, width_->value()}, {param::kOffsetU, toRight}, {param::kOffsetV, up}, {param::kTurnDeg, turned}};
+    const auto decal = document::DecalOf(form_.workspace_.session_, f);
+    if (decal.faces.empty()) {
+        return std::nullopt;
+    }
+    auto place = decal.place;
+    const double out = place.isHole ? -place.radius : place.radius; // From the axis to the wall
+    place.middle = {place.middle.x + out * place.normal.x, place.middle.y + out * place.normal.y, place.middle.z + out * place.normal.z};
+    return place;
+}
+
+void DecalForm::FitToFace() {
+    const auto shown = *picture_ ? PictureOf(**picture_) : QImage();
+    choose_->setIcon(shown.isNull() ? QIcon() : QIcon(QPixmap::fromImage(shown.scaled(32, 32, Qt::KeepAspectRatio, Qt::SmoothTransformation))));
+    choose_->setText(*picture_ ? QString::fromStdString((*picture_)->name) : form_.Tr("Picture..."));
+    const std::string face = faces_->FirstId() + (*picture_ ? (*picture_)->name : std::string());
+    if (fits_->empty() || *fits_ == face || faces_->items.empty()) {
+        return;
+    }
+    const auto info = form_.InfoOf(faces_);
+    const auto place = Placed(0.0, 0.0, 0.0);
+    if (!info || !place) {
+        return;
+    }
+    const auto across = [&](const Vec3& way) {
+        const auto& b = info->bounds;
+        return std::abs(way.x) * (b.max.x - b.min.x) + std::abs(way.y) * (b.max.y - b.min.y) + std::abs(way.z) * (b.max.z - b.min.z);
+    };
+    const double most = 0.6 * std::min(across(place->right), across(place->up) / (*picture_)->aspect);
+    const double step = std::pow(10.0, std::floor(std::log10(std::max(most, 1.0e-3))) - 1.0);
+    width_->setValue(std::max(step, std::round(most / step) * step));
+    *fits_ = face;
+}
+
+void DecalForm::AddArrows() {
     const auto arrow = [](const Vec3& from, const Vec3& way, double value) {
         viewport::Handle handle;
         handle.origin = from;
@@ -555,23 +589,27 @@ void FeatureForm::Decal() {
         handle.value = value;
         return handle;
     };
-    AddArrow("offsetU", u, [=]() -> std::optional<viewport::Handle> {
-        const auto place = placed(0.0, v->value(), 0.0);
-        return place ? std::optional(arrow(place->middle, place->right, u->value())) : std::nullopt;
+    form_.AddArrow("offsetU", u_, [=, this]() -> std::optional<viewport::Handle> {
+        const auto place = Placed(0.0, v_->value(), 0.0);
+        return place ? std::optional(arrow(place->middle, place->right, u_->value())) : std::nullopt;
     });
-    AddArrow("offsetV", v, [=]() -> std::optional<viewport::Handle> {
-        const auto place = placed(u->value(), 0.0, 0.0);
-        return place ? std::optional(arrow(place->middle, place->up, v->value())) : std::nullopt;
+    form_.AddArrow("offsetV", v_, [=, this]() -> std::optional<viewport::Handle> {
+        const auto place = Placed(u_->value(), 0.0, 0.0);
+        return place ? std::optional(arrow(place->middle, place->up, v_->value())) : std::nullopt;
     });
-    AddArrow("width", width, [=]() -> std::optional<viewport::Handle> {
-        const auto place = placed(u->value(), v->value(), turn->value());
+    form_.AddArrow("width", width_, [=, this]() -> std::optional<viewport::Handle> {
+        const auto place = Placed(u_->value(), v_->value(), turn_->value());
         if (!place) {
             return std::nullopt;
         }
-        auto handle = arrow(place->middle, {-place->right.x, -place->right.y, -place->right.z}, width->value());
+        auto handle = arrow(place->middle, {-place->right.x, -place->right.y, -place->right.z}, width_->value());
         handle.travel = 0.5;
         return handle;
     });
+}
+
+void FeatureForm::Decal() {
+    (new DecalForm(*this))->Run();
 }
 
 // --- Bend Part, Unwrap and Mark ---

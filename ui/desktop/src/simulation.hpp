@@ -105,6 +105,9 @@ private:
     friend class MaterialPanel; // The panel for the material of a study
     friend class SymbolDrawing; // The signs of loads and supports in the 3D view
     friend class StudyComparison; // The window that shows two studies side by side
+    friend class ContactPanel; // The panel for what happens where parts touch
+    friend class ShapeWindow; // The window with the lighter shapes that were found
+    friend class StudyQuestions; // The panel for a new or changed study
     using Study = simulation::Study;
 
     void OnNewStudy();

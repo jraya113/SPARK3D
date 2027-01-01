@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+class QVBoxLayout;
 class QComboBox;
 class QLabel;
 class QTableWidget;
@@ -37,6 +38,8 @@ public:
     Q_INVOKABLE bool SaveList(const QString& file);
 
 private:
+    void FindContacts(const std::map<std::string, kernel::Plane3>& places);
+    QPushButton* AddConnectorRow(QVBoxLayout* layout);
     struct End {
         electronics::WireEnd end;
         kernel::Vec3 position{}; // In the assembly

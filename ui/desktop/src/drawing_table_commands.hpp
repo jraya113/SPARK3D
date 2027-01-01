@@ -31,6 +31,7 @@ public:
     void EditCustomTable(int id);
 
 private:
+    friend class TableEditing; // The panel of a table with own texts
     /// A table that follows the model. Selects the one that is there already.
     void AddModelTable(drawing::TableKind kind, const QString& title);
 

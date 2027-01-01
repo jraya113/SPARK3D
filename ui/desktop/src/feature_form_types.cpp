@@ -364,109 +364,163 @@ bool FeatureForm::AddInputs() {
     }
 }
 
-void FeatureForm::Extrude() {
-    auto* sketch = Profile(Shape::Outline);
-    const auto* areas = Areas(sketch);
-    auto* endFace = ToolFace("endFace", Tr("To:"), Tr("Select the face to end at"));
-    auto* side = Choice(param::kSide, "side", Tr("Direction:"),
-                        {Tr("Default: out of the sketch plane"), Tr("Flipped: into the sketch plane"),
-                         Tr("Symmetric: half of the distance each way"), Tr("Asymmetric: a distance for each way")}, 0);
-    auto* extent = Choice(param::kExtent, "extent", Tr("Extents:"),
-                          {Tr("Distance"), Tr("Through All"), Tr("To Next: up to the next face"), Tr("To: up to a face")}, 0);
-    auto* distance = Positive(param::kDistance, "distance", Tr("Distance A:"), 10.0);
-    auto* second = Positive(param::kDistance2, "distance2", Tr("Distance B:"), 10.0);
-    auto* taper = Angle(param::kTaperDeg, "taper", Tr("Taper:"), 0.0, -80.0, 80.0);
-    taper->setToolTip(Tr("Positive makes the shape narrower towards its end"));
-    auto* start = Choice(param::kStart, "start", Tr("Start:"),
-                         {Tr("Sketch: at the sketch plane"), Tr("Offset: at a distance from the sketch"),
-                          Tr("Face: at a face that is parallel to the sketch")}, 0);
-    auto* offset = Length(param::kOffset, "startOffset", Tr("Start offset:"), 5.0);
-    auto* startFace = Pick("startFace", Tr("Start at:"), Tr("Select the face to start at"), {Kind::Face});
-    if (!start_.targetFaceIds.empty()) {
-        Fill(startFace, Kind::Face, document::BodyOfItem(start_.targetFaceIds.front()), {start_.targetFaceIds.front()});
+/// The questions of an Extrude
+class ExtrudeForm final : public QObject {
+public:
+    explicit ExtrudeForm(FeatureForm& form) : QObject(&form.panel_), form_(form) {}
+
+    void Run();
+
+private:
+    void AskSizes();
+    bool IsSurface();
+    void OnWall(bool on);
+    void ReadExtrude(FeatureNode& f);
+    void OnInput();
+
+    FeatureForm& form_;
+    PickField* endFace_ = nullptr;
+    QComboBox* side_ = nullptr;
+    QComboBox* extent_ = nullptr;
+    ValueBox* distance_ = nullptr;
+    ValueBox* second_ = nullptr;
+    ValueBox* taper_ = nullptr;
+    QComboBox* start_ = nullptr;
+    ValueBox* offset_ = nullptr;
+    PickField* startFace_ = nullptr;
+    QCheckBox* wall_ = nullptr;
+    ValueBox* thickness_ = nullptr;
+    QComboBox* wallSide_ = nullptr;
+    QComboBox* result_ = nullptr;
+};
+
+void ExtrudeForm::Run() {
+    AskSizes();
+    // A wall is a solid. With one of the two, the other goes.
+    QObject::connect(wall_, &QCheckBox::toggled, result_, [this](bool on) { OnWall(on); });
+    QObject::connect(result_, &QComboBox::currentIndexChanged, wall_, [this]() {
+        if (IsSurface()) {
+            wall_->setChecked(false);
+        }
+    });
+    form_.OnRead([this](FeatureNode& f) { ReadExtrude(f); });
+    form_.OnChange([this] { OnInput(); });
+}
+
+void ExtrudeForm::AskSizes() {
+    auto* sketch = form_.Profile(FeatureForm::Shape::Outline);
+    const auto* areas = form_.Areas(sketch);
+    endFace_ = form_.ToolFace("endFace", form_.Tr("To:"), form_.Tr("Select the face to end at"));
+    side_ = form_.Choice(param::kSide, "side", form_.Tr("Direction:"),
+                         {form_.Tr("Default: out of the sketch plane"), form_.Tr("Flipped: into the sketch plane"),
+                          form_.Tr("Symmetric: half of the distance each way"), form_.Tr("Asymmetric: a distance for each way")},
+                         0);
+    extent_ = form_.Choice(
+        param::kExtent, "extent", form_.Tr("Extents:"),
+        {form_.Tr("Distance"), form_.Tr("Through All"), form_.Tr("To Next: up to the next face"), form_.Tr("To: up to a face")},
+        0);
+    distance_ = form_.Positive(param::kDistance, "distance", form_.Tr("Distance A:"), 10.0);
+    second_ = form_.Positive(param::kDistance2, "distance2", form_.Tr("Distance B:"), 10.0);
+    taper_ = form_.Angle(param::kTaperDeg, "taper", form_.Tr("Taper:"), 0.0, -80.0, 80.0);
+    taper_->setToolTip(form_.Tr("Positive makes the shape narrower towards its end"));
+    start_ = form_.Choice(param::kStart, "start", form_.Tr("Start:"),
+                          {form_.Tr("Sketch: at the sketch plane"), form_.Tr("Offset: at a distance from the sketch"),
+                           form_.Tr("Face: at a face that is parallel to the sketch")},
+                          0);
+    offset_ = form_.Length(param::kOffset, "startOffset", form_.Tr("Start offset:"), 5.0);
+    startFace_ = form_.Pick("startFace", form_.Tr("Start at:"), form_.Tr("Select the face to start at"), {FeatureForm::Kind::Face});
+    if (!form_.start_.targetFaceIds.empty()) {
+        form_.Fill(startFace_, FeatureForm::Kind::Face, document::BodyOfItem(form_.start_.targetFaceIds.front()),
+                   {form_.start_.targetFaceIds.front()});
     }
-    auto* wall = panel_.AddCheck(QStringLiteral("thinWall"), Tr("Thin wall along the lines"), Value(param::kThickness, 0.0) > 0.0);
-    auto* thickness = Positive(param::kThickness, "thickness", Tr("Wall thickness:"), 2.0);
-    auto* wallSide = Choice(param::kWallSide, "wallSide", Tr("Wall:"),
-                            {Tr("Outside, or left of an open line"), Tr("Inside, or right of an open line"), Tr("Half on each side")}, 0);
-    auto* result = ResultInputs(sketch, side, true);
-    AsIcons(side, {"direction-default", "direction-flipped", "direction-symmetric", "direction-asymmetric"});
-    AsIcons(extent, {"extent-distance", "extent-through-all", "extent-to-next", "extent-to-face"});
-    AsIcons(start, {"start-sketch", "start-offset", "start-face"});
-    AsIcons(wallSide, {"wall-outside", "wall-inside", "wall-middle"});
+    wall_ = form_.panel_.AddCheck(QStringLiteral("thinWall"), form_.Tr("Thin wall along the lines"), form_.Value(param::kThickness, 0.0) > 0.0);
+    thickness_ = form_.Positive(param::kThickness, "thickness", form_.Tr("Wall thickness:"), 2.0);
+    wallSide_ = form_.Choice(param::kWallSide, "wallSide", form_.Tr("Wall:"),
+                             {form_.Tr("Outside, or left of an open line"), form_.Tr("Inside, or right of an open line"),
+                              form_.Tr("Half on each side")},
+                             0);
+    result_ = form_.ResultInputs(sketch, side_, true);
+    form_.AsIcons(side_, {"direction-default", "direction-flipped", "direction-symmetric", "direction-asymmetric"});
+    form_.AsIcons(extent_, {"extent-distance", "extent-through-all", "extent-to-next", "extent-to-face"});
+    form_.AsIcons(start_, {"start-sketch", "start-offset", "start-face"});
+    form_.AsIcons(wallSide_, {"wall-outside", "wall-inside", "wall-middle"});
     const auto plane = [this, sketch]() {
-        const auto f = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+        const auto f = form_.workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
         return f ? f->plane : kernel::Plane3{};
     };
-    ExtrudeArrows(sketch, areas, side, result, distance, second, [=, this]() {
-        if (start->currentIndex() == static_cast<int>(document::ExtrudeStart::Offset)) {
-            return offset->value();
+    form_.ExtrudeArrows(sketch, areas, side_, result_, distance_, second_, [=, this]() {
+        if (start_->currentIndex() == static_cast<int>(document::ExtrudeStart::Offset)) {
+            return offset_->value();
         }
-        const auto face = start->currentIndex() == static_cast<int>(document::ExtrudeStart::Face) ? InfoOf(startFace) : std::nullopt;
+        const auto face = start_->currentIndex() == static_cast<int>(document::ExtrudeStart::Face) ? form_.InfoOf(startFace_) : std::nullopt;
         const auto from = plane();
         return face ? (face->centroid.x - from.origin.x) * from.normal.x + (face->centroid.y - from.origin.y) * from.normal.y +
                           (face->centroid.z - from.origin.z) * from.normal.z
                     : 0.0;
     });
-    AddArrow("startOffset", offset, [=, this]() -> std::optional<viewport::Handle> {
-        const auto from = MiddleOfAreas(sketch, areas);
+    form_.AddArrow("startOffset", offset_, [=, this]() -> std::optional<viewport::Handle> {
+        const auto from = form_.MiddleOfAreas(sketch, areas);
         if (!from) {
             return std::nullopt;
         }
         viewport::Handle handle;
         handle.origin = *from;
         handle.direction = plane().normal;
-        handle.value = offset->value();
+        handle.value = offset_->value();
         return handle;
     });
-    const auto isSurface = [result]() { return result->currentIndex() == result->count() - 1; };
-    // A wall is a solid. With one of the two, the other goes.
-    connect(wall, &QCheckBox::toggled, result, [=](bool on) {
-        if (on && isSurface()) {
-            result->setCurrentIndex(0);
-        }
-    });
-    connect(result, &QComboBox::currentIndexChanged, wall, [=]() {
-        if (isSurface()) {
-            wall->setChecked(false);
-        }
-    });
-    OnRead([=](FeatureNode& f) {
-        if (isSurface()) { // It goes straight to a distance.
-            f.toolBodyId.clear();
-            f.toolFaceId.clear();
-            Drop(f, {param::kExtent, param::kTaperDeg});
-        }
-        if (wall->isChecked()) {
-            Drop(f, {param::kTaperDeg});
-        } else {
-            Drop(f, {param::kThickness, param::kWallSide});
-        }
-        const auto from = static_cast<document::ExtrudeStart>(start->currentIndex());
-        f.targetFaceIds = from == document::ExtrudeStart::Face ? startFace->Ids(Kind::Face) : std::vector<std::string>{};
-        if (from == document::ExtrudeStart::Sketch) {
-            Drop(f, {param::kStart});
-        }
-        if (from != document::ExtrudeStart::Offset) {
-            Drop(f, {param::kOffset});
-        }
-    });
-    OnChange([=, this]() {
-        const bool surface = isSurface();
-        panel_.SetShown(extent, !surface);
-        panel_.SetShown(taper, !surface && !wall->isChecked());
-        panel_.SetShown(thickness, wall->isChecked());
-        panel_.SetShown(wallSide, wall->isChecked());
-        panel_.SetShown(offset, start->currentIndex() == static_cast<int>(document::ExtrudeStart::Offset));
-        panel_.SetShown(startFace->button, start->currentIndex() == static_cast<int>(document::ExtrudeStart::Face));
-        const bool toDistance = surface || extent->currentIndex() == static_cast<int>(document::ExtrudeExtent::Distance);
-        panel_.SetShown(endFace->button, !surface && extent->currentIndex() == static_cast<int>(document::ExtrudeExtent::ToFace));
-        panel_.SetShown(distance, toDistance);
-        const bool oneWay = !surface && extent->currentIndex() == static_cast<int>(document::ExtrudeExtent::ToFace);
-        panel_.SetEntryShown(side, 2, !oneWay); // To a face goes one way only.
-        panel_.SetEntryShown(side, 3, !oneWay);
-        panel_.SetShown(second, toDistance && side->currentIndex() == static_cast<int>(document::ExtrudeSide::TwoDistances));
-    });
+}
+
+bool ExtrudeForm::IsSurface() {
+    return result_->currentIndex() == result_->count() - 1;
+}
+
+void ExtrudeForm::OnWall(bool on) {
+    if (on && IsSurface()) {
+        result_->setCurrentIndex(0);
+    }
+}
+
+void ExtrudeForm::ReadExtrude(FeatureNode& f) {
+    if (IsSurface()) { // It goes straight to a distance.
+        f.toolBodyId.clear();
+        f.toolFaceId.clear();
+        Drop(f, {param::kExtent, param::kTaperDeg});
+    }
+    if (wall_->isChecked()) {
+        Drop(f, {param::kTaperDeg});
+    } else {
+        Drop(f, {param::kThickness, param::kWallSide});
+    }
+    const auto from = static_cast<document::ExtrudeStart>(start_->currentIndex());
+    f.targetFaceIds = from == document::ExtrudeStart::Face ? startFace_->Ids(FeatureForm::Kind::Face) : std::vector<std::string>{};
+    if (from == document::ExtrudeStart::Sketch) {
+        Drop(f, {param::kStart});
+    }
+    if (from != document::ExtrudeStart::Offset) {
+        Drop(f, {param::kOffset});
+    }
+}
+
+void ExtrudeForm::OnInput() {
+    const bool surface = IsSurface();
+    form_.panel_.SetShown(extent_, !surface);
+    form_.panel_.SetShown(taper_, !surface && !wall_->isChecked());
+    form_.panel_.SetShown(thickness_, wall_->isChecked());
+    form_.panel_.SetShown(wallSide_, wall_->isChecked());
+    form_.panel_.SetShown(offset_, start_->currentIndex() == static_cast<int>(document::ExtrudeStart::Offset));
+    form_.panel_.SetShown(startFace_->button, start_->currentIndex() == static_cast<int>(document::ExtrudeStart::Face));
+    const bool toDistance = surface || extent_->currentIndex() == static_cast<int>(document::ExtrudeExtent::Distance);
+    form_.panel_.SetShown(endFace_->button, !surface && extent_->currentIndex() == static_cast<int>(document::ExtrudeExtent::ToFace));
+    form_.panel_.SetShown(distance_, toDistance);
+    const bool oneWay = !surface && extent_->currentIndex() == static_cast<int>(document::ExtrudeExtent::ToFace);
+    form_.panel_.SetEntryShown(side_, 2, !oneWay); // To a face goes one way only.
+    form_.panel_.SetEntryShown(side_, 3, !oneWay);
+    form_.panel_.SetShown(second_, toDistance && side_->currentIndex() == static_cast<int>(document::ExtrudeSide::TwoDistances));
+}
+
+void FeatureForm::Extrude() {
+    (new ExtrudeForm(*this))->Run();
 }
 
 void FeatureForm::Revolve() {
