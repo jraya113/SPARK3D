@@ -12,6 +12,7 @@
 #include "place_tool.hpp"
 #include "point_snap.hpp"
 #include "view_cube_controller.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
@@ -388,8 +389,8 @@ void DesktopWorkspace::OnSelectionChanged(const viewport::SelectionInfo& selecti
     } else if (selection.kind != SelectionKind::None) {
         selectedItems_ = {selection};
     }
-    if (std::exchange(selectedAnnotation_, 0) != 0 && !ParameterDialog::Current()) {
-        RefreshAnnotations();
+    if (commands_->annotations.Unselect() && !ParameterDialog::Current()) {
+        commands_->annotations.RefreshAnnotations();
     }
     if (showingPicks_) {
         ShowSelection(selection);

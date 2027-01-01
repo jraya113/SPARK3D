@@ -12,6 +12,7 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepLProp_SLProps.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
@@ -51,6 +52,7 @@ namespace {
 
 constexpr double kSmooth = 0.02; // Radians, about one degree
 constexpr int kMostFaces = 80;   // More take too long
+constexpr int kManyFaces = 20;   // Worth the work of several processor cores
 
 using FacesOfEdges = NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher>;
 
@@ -140,29 +142,6 @@ std::optional<gp_Ax1> AxisOf(const BRepAdaptor_Surface& surface) {
     }
 }
 
-/// Whether the face goes all around and only ends where the surface or a circle on it does.
-bool IsWholeTurn(const TopoDS_Face& face, double from, double to) {
-    if (std::abs(to - from - 2.0 * std::numbers::pi) > 1.0e-6) {
-        return false;
-    }
-    for (TopExp_Explorer border(face, TopAbs_EDGE); border.More(); border.Next()) {
-        double first = 0.0;
-        double last = 0.0;
-        const auto curve = BRep_Tool::CurveOnSurface(TopoDS::Edge(border.Current()), face, first, last);
-        if (curve.IsNull()) {
-            return false;
-        }
-        const gp_Pnt2d a = curve->Value(first);
-        for (const double at : {0.5 * (first + last), last}) {
-            const gp_Pnt2d b = curve->Value(at);
-            if (std::abs(a.X() - b.X()) > 1.0e-6 && std::abs(a.Y() - b.Y()) > 1.0e-6) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
 /// Closes the outline of a layer from `outer` to `inner`. The two sides of a pointed top leave a small gap at the axis.
 void AddEnd(BRepBuilderAPI_MakeWire& border, const gp_Pnt& outer, const gp_Pnt& inner, const gp_Ax1& axis, double thickness) {
     const gp_Lin middle(axis);
@@ -179,7 +158,27 @@ void AddEnd(BRepBuilderAPI_MakeWire& border, const gp_Pnt& outer, const gp_Pnt& 
     border.Add(BRepBuilderAPI_MakeEdge(deepest, inner).Edge());
 }
 
+/// Whether a layer is on the side of the face where the body is.
+bool LiesBehind(const TopoDS_Shape& layer, const TopoDS_Face& face, double thickness) {
+    gp_Pnt at;
+    gp_Pnt2d onSurface;
+    if (BOPTools_AlgoTools3D::PointInFace(face, at, onSurface, new IntTools_Context) != 0) {
+        return false;
+    }
+    gp_Vec u;
+    gp_Vec v;
+    BRepAdaptor_Surface(face).D1(onSurface.X(), onSurface.Y(), at, u, v);
+    gp_Vec inwards = face.Orientation() == TopAbs_REVERSED ? u.Crossed(v) : v.Crossed(u);
+    if (inwards.Magnitude() < gp::Resolution()) {
+        return false;
+    }
+    const gp_Pnt middle = at.Translated(inwards.Normalized() * (0.5 * thickness));
+    return BRepClass3d_SolidClassifier(layer, middle, 1.0e-7).State() == TopAbs_IN;
+}
+
 /// A layer turned around an axis. The library cannot thicken a face that closes in a point on it, like the top of a dome.
+/// Where such a face has notches, the layer goes on above them. That takes nothing more away, because whatever is nearer to
+/// the missing piece than the thickness is also that near to the sides of the notch.
 TopoDS_Shape TurnedLayer(const TopoDS_Face& face, double thickness) {
     const auto axis = AxisOf(BRepAdaptor_Surface(face));
     double u1 = 0.0;
@@ -187,7 +186,7 @@ TopoDS_Shape TurnedLayer(const TopoDS_Face& face, double thickness) {
     double v1 = 0.0;
     double v2 = 0.0;
     BRepTools::UVBounds(face, u1, u2, v1, v2);
-    if (!axis || !IsWholeTurn(face, u1, u2)) {
+    if (!axis) {
         return {};
     }
     const auto line = Handle(Geom_Circle)::DownCast(BRep_Tool::Surface(face)->UIso(u1));
@@ -216,25 +215,16 @@ TopoDS_Shape TurnedLayer(const TopoDS_Face& face, double thickness) {
         return {};
     }
     const TopoDS_Face profile = BRepBuilderAPI_MakeFace(border.Wire(), true).Face();
-    return FacingOutwards(BRepPrimAPI_MakeRevol(profile, *axis).Shape());
-}
-
-/// Whether a layer is on the side of the face where the body is.
-bool LiesBehind(const TopoDS_Shape& layer, const TopoDS_Face& face, double thickness) {
-    gp_Pnt at;
-    gp_Pnt2d onSurface;
-    if (BOPTools_AlgoTools3D::PointInFace(face, at, onSurface, new IntTools_Context) != 0) {
-        return false;
+    if (u2 - u1 > 2.0 * std::numbers::pi - 1.0e-6) {
+        return FacingOutwards(BRepPrimAPI_MakeRevol(profile, *axis).Shape());
     }
-    gp_Vec u;
-    gp_Vec v;
-    BRepAdaptor_Surface(face).D1(onSurface.X(), onSurface.Y(), at, u, v);
-    gp_Vec inwards = face.Orientation() == TopAbs_REVERSED ? u.Crossed(v) : v.Crossed(u);
-    if (inwards.Magnitude() < gp::Resolution()) {
-        return false;
+    for (const gp_Ax1& way : {*axis, axis->Reversed()}) {
+        const TopoDS_Shape layer = FacingOutwards(BRepPrimAPI_MakeRevol(profile, way, u2 - u1).Shape());
+        if (LiesBehind(layer, face, thickness)) {
+            return layer;
+        }
     }
-    const gp_Pnt middle = at.Translated(inwards.Normalized() * (0.5 * thickness));
-    return BRepClass3d_SolidClassifier(layer, middle, 1.0e-7).State() == TopAbs_IN;
+    return {};
 }
 
 TopoDS_Shape LayerOf(const TopoDS_Face& face, double thickness) {
@@ -291,6 +281,7 @@ TopoDS_Shape Cut(const TopoDS_Shape& body, const ShapeList& tools, TimeLimit& li
     BRepAlgoAPI_Cut cut;
     cut.SetArguments(bodies);
     cut.SetTools(tools);
+    cut.SetRunParallel(HasFaces(body, kManyFaces));
     cut.Build(limit.Range());
     return cut.IsDone() && !limit.IsOver() ? cut.Shape() : TopoDS_Shape();
 }
@@ -379,12 +370,30 @@ bool FillCorners(const TopoDS_Shape& body, const ShapeMap& open, const ShapeMap&
     return true;
 }
 
+/// Whether the face bulges out with a radius below the thickness, as a small rounding does. The layers of its neighbours reach
+/// further in than its own, so it needs none.
+bool IsTightlyRounded(const TopoDS_Face& face, double thickness) {
+    gp_Pnt at;
+    gp_Pnt2d place;
+    if (BOPTools_AlgoTools3D::PointInFace(face, at, place, new IntTools_Context) != 0) {
+        return false;
+    }
+    const BRepAdaptor_Surface surface(face);
+    BRepLProp_SLProps bend(surface, place.X(), place.Y(), 2, 1.0e-7);
+    if (!bend.IsCurvatureDefined()) {
+        return false;
+    }
+    const double outwards = face.Orientation() == TopAbs_REVERSED ? 1.0 : -1.0;
+    return outwards * (outwards > 0.0 ? bend.MaxCurvature() : bend.MinCurvature()) * thickness > 1.0 - 1.0e-3;
+}
+
 /// The space inside the walls.
 TopoDS_Shape InsideOf(const TopoDS_Shape& body, const ShapeMap& open, double thickness, CutOrder order, TimeLimit& limit) {
     Pieces pieces;
     const ShapeMap faces = SubShapes(body, TopAbs_FACE);
     for (int i = 1; i <= faces.Extent(); ++i) {
-        if (!open.Contains(faces(i)) && !pieces.Add(LayerOf(TopoDS::Face(faces(i)), thickness))) {
+        const TopoDS_Face& face = TopoDS::Face(faces(i));
+        if (!open.Contains(face) && !IsTightlyRounded(face, thickness) && !pieces.Add(LayerOf(face, thickness))) {
             return {};
         }
     }

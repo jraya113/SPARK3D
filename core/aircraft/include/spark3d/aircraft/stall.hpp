@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/aircraft/wing.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 
 namespace spark3d::aircraft {
 
@@ -21,7 +22,7 @@ struct Stall {
 };
 
 /// The slowest speed at which this wing carries the mass, without flaps and without turning.
-[[nodiscard]] kernel::Result<Stall> EstimateStall(const WingSpec& wing, double massKg, double airDensity = 1.225,
+[[nodiscard]] kernel::Result<Stall> EstimateStall(const WingSpec& wing, double massKg, double airDensity = constants::kSeaLevelAirDensity,
                                                   double kinematicViscosity = 1.461e-5);
 
 } // namespace spark3d::aircraft

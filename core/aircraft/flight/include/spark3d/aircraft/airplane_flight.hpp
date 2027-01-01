@@ -2,6 +2,7 @@
 
 #include "spark3d/aircraft/aerodynamics.hpp"
 #include "spark3d/aircraft/electric_drive.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/flight/flight_engine.hpp"
 
 #include <cstddef>
@@ -35,7 +36,7 @@ struct Trim {
 
 /// Finds how to fly level at this speed. Fails when the airplane would stall, when the motor is too
 /// weak, or when the elevator would have to turn more than 25 degrees.
-[[nodiscard]] kernel::Result<Trim> FindTrim(const Airplane& airplane, double speedMs, double airDensity = 1.225);
+[[nodiscard]] kernel::Result<Trim> FindTrim(const Airplane& airplane, double speedMs, double airDensity = constants::kSeaLevelAirDensity);
 
 /// The airplane for JSBSim, without the propeller. The property "controls/surface-<n>-deg" turns control
 /// surface n. Past the stall the forces are only a rough estimate.

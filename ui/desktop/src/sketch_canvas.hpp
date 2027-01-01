@@ -3,6 +3,7 @@
 #include "formula_reader.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/sketch_sizes.hpp"
+#include "spark3d/sketch/datum_projection.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
 #include "spark3d/sketch/sketch_shapes.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
@@ -115,6 +116,11 @@ public:
     /// side that the plane faces away from, with its first axis running left.
     void Open(document::SketchData sketch, const kernel::Plane3& plane, std::vector<sketch::ProjectedEdge2D> model,
               std::vector<kernel::Vec3> around, bool fromBehind = false);
+
+    /// The planes, axes and points of the model that the Project tool takes. Call after Open.
+    void SetDatums(std::vector<sketch::ProjectedDatum> datums);
+    /// Projects one that was clicked outside the canvas. False when the Project tool is not on.
+    bool TakeDatum(const std::string& id);
 
     [[nodiscard]] sketch::SketchEditor& Editor() { return editor_; }
     [[nodiscard]] const sketch::SketchEditor& Editor() const { return editor_; }
@@ -265,6 +271,7 @@ private:
         int constraint = 0;
         Axis axis = Axis::None;
         std::vector<std::size_t> edges{}; // Of the model, for the Project tool
+        std::optional<std::size_t> datum{};
 
         bool operator==(const Hover&) const = default;
     };
@@ -299,16 +306,32 @@ private:
     [[nodiscard]] bool IsCenter(int point) const;
     [[nodiscard]] QString NameOf(const Snap& snap) const;
     void DrawSnap(QPainter& painter, const Snap& snap, bool named) const;
-    /// The edges of the model that the Project tool takes at a place: the one there, or all of a face.
-    [[nodiscard]] std::vector<std::size_t> EdgesAt(const QPointF& screen) const;
+    /// Writes a name to the upper left of a place on the screen.
+    void DrawName(QPainter& painter, const QPointF& at, const QString& name) const;
+    /// What the Project tool takes at a place: an edge, an axis of the sketch, a plane, axis or point of the
+    /// model, or all edges of a face.
+    [[nodiscard]] Hover ProjectableAt(const QPointF& screen) const;
+    [[nodiscard]] std::optional<std::size_t> EdgeAt(const QPointF& screen) const;
     [[nodiscard]] Axis AxisAt(const QPointF& screen) const;
     void HoverOver(const QPointF& screen);
     void DrawHover(QPainter& painter) const;
 
+    // --- Planes, axes and points of the model, in sketch_canvas_datums.cpp ---
+    [[nodiscard]] static bool IsOffered(const sketch::ProjectedDatum& datum);
+    [[nodiscard]] std::vector<kernel::Vec2> TraceOf(const sketch::ProjectedDatum& datum) const;
+    [[nodiscard]] std::optional<std::size_t> DatumAt(const QPointF& screen) const;
+    void ProjectDatum(const sketch::ProjectedDatum& datum);
+    void DrawDatums(QPainter& painter) const;
+    void DrawDatumHover(QPainter& painter, std::size_t index) const;
+
     [[nodiscard]] std::vector<kernel::Vec2> SamplesOf(const sketch::ProjectedEdge2D& edge) const;
     void DrawEdge(QPainter& painter, const sketch::ProjectedEdge2D& edge) const;
     [[nodiscard]] int CurveAt(const QPointF& screen) const;
-    /// An axis of the sketch as far as it is drawn. Its curve is only a short piece of it.
+    /// Whether a curve runs through the whole view: an axis of the sketch, or a plane or axis of the model.
+    [[nodiscard]] static bool IsEndless(const document::SketchCurve& curve) {
+        return sketch::SketchEditor::IsAxisLine(curve) || sketch::SketchEditor::IsDatumLine(curve);
+    }
+    /// Such a curve as far as it is drawn. What the sketch keeps is only a short piece of it.
     [[nodiscard]] std::vector<kernel::Vec2> WholeAxis(const document::SketchCurve& axis) const;
     [[nodiscard]] bool IsAxisEnd(int point) const;
     [[nodiscard]] static std::optional<sketch::Shape> ShapeOf(Tool tool);
@@ -402,6 +425,7 @@ private:
     sketch::SketchEditor editor_;
     document::LengthUnit unit_ = document::LengthUnit::Millimeter;
     std::vector<sketch::ProjectedEdge2D> model_;
+    std::vector<sketch::ProjectedDatum> datums_;
     Tool tool_ = Tool::Select;
     bool construction_ = false;
     sketch::SketchSelection selection_;

@@ -289,6 +289,8 @@ VoiceControl::Answer VoiceControl::Draw(const std::string& shape) {
             const double u = way == "right" ? length : way == "left" ? -length : 0.0;
             const double v = way == "up" ? length : way == "down" ? -length : 0.0;
             what["to"] = {start.u + u, start.v + v};
+            what.erase("length"); // The drawing knows lines by their ends only.
+            what.erase("direction");
         }
     }
     const auto error = services::automation::DrawInSketch(editor, workspace_.openSketch_.plane, workspace_.session_, what.dump());

@@ -5,6 +5,10 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Assemblies for AI programs**: AI programs can start a new part or assembly, place saved parts into an assembly, and import STEP, IGES and BREP files. They can also ask which edges a face has and which faces meet at an edge.
+- **Find Features finds more**: Boxes with even walls come back as a Shell, bent pipes as a Sweep with their bore, and smooth shoulders between two round ends as a Loft. Round grooves that run all the way through a curved body, such as the grips of a knob, become one cut.
+- **The same fastener in many places at once**: In the Content Center and in Bolted Joint, click all holes that get the same screws, washers or nuts, on any part, and place them with one OK. Select Equal Holes finds the other holes of the same size on the same level. One Undo takes them all away.
+- **Project planes, axes and the origin into a sketch**: Project Geometry also takes the planes and axes of the origin, the center point, and work planes, work axes and work points. Click them in the sketch, where they show while the tool is on, or in the model browser. They carry dimensions and constraints, and the sketch follows when a work feature moves.
 - **Solid welds**: Weld on the Assemble and Design tabs makes real welds between two parts, or two bodies of a part: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The 3D view draws ripples on them. The bill of materials adds up the weld metal by filler.
 - **Ground vehicles**: Vehicle on the Environments tab calculates the torque, speed, slopes, grip and running time of a vehicle on wheels or tracks, from its mass, motors and battery.
 - **Track**: Makes the track of a tracked vehicle from links with pads and pins, around two toothed wheels. One link alone lies flat for a 3D printer.
@@ -21,6 +25,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Weld All Joints**: Finds every place where parts meet and proposes a weld for each. It also turns the weld symbols of a model into solid welds, at all of their places.
 - **Strength of welds**: Studies with solid welds hold the parts together only where they are welded, and say how much of its strength each weld uses, by EN 1993-1-8 or AISC 360. Fatigue studies say how long each weld lasts and where a crack starts first.
 - **KiCad in SPARK3D**: KiCad 10 comes with SPARK3D for Windows and Linux, with its libraries of symbols, footprints and 3D models. New Circuit on the Electronics tab starts a schematic and a board, Edit Circuit opens the ones of a device, and KiCad Tools has the footprint editor, Gerber viewer, image converter, calculator and drawing sheet editor. SPARK3D says when a board was saved in KiCad. It makes the downloads larger: the Windows setup by about 0.6 GB, the Linux ones by about 0.5 GB.
+- **KiCad Libraries**: KiCad also gets the symbols, footprints and 3D models of SparkFun and Espressif, and your own libraries from a folder that you choose once on each computer, such as one in Spark Vault. SPARK3D keeps KiCad's list of libraries up to date.
 - **Check for Updates**: SPARK3D looks once a day whether there is a new version, shows what is new, and opens its download page. You choose between stable and review versions, or turn it off. It sends nothing about you or your computer.
 - **Add-ons that come with SPARK3D**: Switch them on in the Add-On Manager. They make cabinets and whole kitchens, Gridfinity bins and baseplates, building bricks and models of them, guards, openings and wheels for fans, and base, end and fin plates for steel frames. In an assembly, every piece becomes a part of its own.
 - **New Add-On and Reload**: The Add-On Manager writes a small add-on that you can change to what you need, and reads it again after each change.
@@ -334,12 +339,23 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Preview of a track**: On a slow device it stayed away after the first change. A panel whose preview takes too long now says so itself, not only in the status bar.
+- **Calculators by touch**: A finger marks nothing in formulas that fit their place.
+- **Zoom Window in a perspective view**: A window around a part that is nearer than the middle of the model ended in an empty view.
+- **Aircraft Data**: The names under Weights were cut off at the size in which the window opens.
+- **New Circuit**: It says now that you choose where to save the circuit, and that KiCad opens with it.
+- **Welds in exploded views**: Welds and their symbols are hidden while the parts are apart, in the 3D view, presentations, animations, shared views and drawings. An assembly manual shows a weld in its place, after the parts that it joins.
+- **Bolted Joint in holes that are there**: The command refused the holes that were selected, and made no bolts. Joints from Fill Holes can be changed again.
 - **Draft**: Some faces that cannot lean, such as a few of a cylinder or of a part with a hole, closed the program. They are refused now.
 - **Volume and weight of round bodies that touch their axis**: A circle turned around an axis that it touches could show about a quarter too much until the file was opened again.
 - **Holes and roundings in a shell**: After Shell, a later step could move to another wall when the part was built again or changed its size, because the new faces got their names by their order. Each wall now keeps its name by the outside face that it lies behind. Parts from earlier versions take their walls over as they were saved. Only where the outside of a wall is gone, check the steps after a Shell once.
 - **Sketch at a place of its own**: A sketch that lies on no face or plane, such as one from another document, no longer moves by its old offset each time the part is built again.
 - **Exploded view**: A part whose size cannot be measured no longer closes the program.
+- **Screen readers on Android**: With TalkBack or another screen reader, opening a window on a busy device could close the program.
 - **Long menus on the tablet**: A finger scrolls them, where it closed the menu and turned the model before. Commands at the end of a long menu, such as Return to Assembly, can be reached again.
+- **Help after a swipe on the tablet**: The description of a command no longer opens by itself and covers the menu after a finger has scrolled it. Hold the command to read it, or rest a mouse on it.
+- **Track**: The preview comes faster and OK takes a moment instead of seconds, because all links are copies of one. Where the track still takes time to make, the panel says so, and the program goes on answering.
+- **Calculators on the tablet**: A finger scrolls the values, the results and the formulas. Long formulas scroll in a part of their own, so that at least five results stay in sight.
 - **Create Part in Place on Android**: The panel no longer asks for a name while the keyboard still underlines the one that you type.
 - **About Spark Vault**: It no longer names software that only SPARK3D uses.
 - **Manuals on Android**: A finger scrolls the manual, the About window and the answers of Ask the Manual, where it marked the text before, also after it has rested.
@@ -347,6 +363,11 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Clicks right after a panel opens**: New Study, Interference and other panels take bodies that you click as soon as they are open, also when nothing was selected before.
 - **Names on the Simulate tab**: After a study with a weld, all names of the panels can be read. The button for the strength of welds is now called Welds.
 
+- **Shell on gears and grooved knobs**: Gears can be hollowed in a few seconds. Teeth that are too narrow for two walls stay full. Turned bodies with a curved end can be hollowed even when grooves cut through that end.
+- **Shell always ends**: A Shell that took minutes now stops in less than a minute and says so, also in the middle of a long step. Walls of two thicknesses are now checked like even ones.
+- **Halves of a round part join again**: A rod or another body that was split could not be joined again, or gave a damaged body.
+- **Shell after a smooth loft**: Joining a loft to the bodies at its ends left tiny faces behind, and Shell refused the body.
+- **AI programs change the right feature**: After a Constraint, SPARK3D named another feature as the new one. It now also refuses unknown settings, unclear requests and wrong spellings with a hint instead of ignoring them, and says that angles in formulas are in radians.
 - **Shell on more bodies**: Shell also works where an open face has an inside corner, runs smoothly into the next one or ends in a point, and checks that the walls are as thick as you asked. Otherwise it says why it can't: the wall is too thick, the walls would fall into loose pieces, or it takes too long.
 - **Fillets and chamfers that are too large**: Some of them damaged the body without a message, for example by filling a hole. They are refused now. Edges that are divided into pieces can be rounded.
 - **Windows above the keyboard on Android**: While you type, a high window such as Edit Properties in Spark Vault becomes lower, so that its buttons stay above the keyboard. When the keyboard closes, the window goes back to its place and its height. The gray hint in a field with several lines no longer shows through a word that the keyboard underlines.

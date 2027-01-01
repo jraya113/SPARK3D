@@ -124,6 +124,9 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, document::Leng
     const QString symbol = QLatin1String(document::SymbolOf(unit_));
     masses_->setHorizontalHeaderLabels({tr("Part"), tr("Grams"), tr("Forward, %1").arg(symbol), tr("Left, %1").arg(symbol), tr("Up, %1").arg(symbol)});
     masses_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    for (int column = 1; column < masses_->columnCount(); ++column) { // Or they leave no room for the names.
+        masses_->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+    }
     masses_->verticalHeader()->hide();
     masses_->setSelectionBehavior(QAbstractItemView::SelectRows);
     for (const auto& item : change_.masses) {

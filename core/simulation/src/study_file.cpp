@@ -1,6 +1,7 @@
 // Studies in the file of a document.
 #include "spark3d/simulation/study.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/package/json_numbers.hpp"
 
 #include <algorithm>
@@ -413,7 +414,7 @@ Study ReadStudy(const json& j) {
     if (j.contains("air")) {
         const auto& air = j.at("air");
         const auto& up = air.at("up");
-        s.air = {std::max(-273.15, Number(air.at("celsius"))), {Number(up.at(0)), Number(up.at(1)), Number(up.at(2))}, std::clamp(Number(air.at("emissivity")), 0.0, 1.0), Number(air.at("limit"))};
+        s.air = {std::max(-constants::kZeroCelsius, Number(air.at("celsius"))), {Number(up.at(0)), Number(up.at(1)), Number(up.at(2))}, std::clamp(Number(air.at("emissivity")), 0.0, 1.0), Number(air.at("limit"))};
     }
     if (j.contains("fatigue")) {
         s.fatigue = ReadFatigue(j.at("fatigue"));

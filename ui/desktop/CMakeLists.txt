@@ -211,6 +211,9 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
     src/annotation_commands.cpp
+    src/annotation_commands.hpp
+    src/workspace_commands.cpp
+    src/workspace_commands.hpp
     src/stack_up_chart.cpp
     src/stack_up_chart.hpp
     src/stack_up_commands.cpp
@@ -225,6 +228,7 @@ add_library(spark3d_ui_desktop STATIC
     src/component_commands.cpp
     src/partial_loading.cpp
     src/point_cloud_commands.cpp
+    src/point_cloud_commands.hpp
     src/part_from_drawing.cpp
     src/composite_commands.cpp
     src/server_question.cpp
@@ -259,9 +263,12 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_files.cpp
     src/drawing_cut_tools.cpp
     src/drawing_view_commands.cpp
+    src/drawing_view_commands.hpp
     src/drawing_model_sizes.cpp
     src/drawing_style_commands.cpp
+    src/drawing_style_commands.hpp
     src/drawing_symbol_commands.cpp
+    src/drawing_symbol_commands.hpp
     src/drawing_placing.cpp
     src/new_drawing_dialog.cpp
     src/new_drawing_dialog.hpp
@@ -270,10 +277,14 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_command_parts.hpp
     src/drawing_item_panels.cpp
     src/drawing_sheet_commands.cpp
+    src/drawing_sheet_commands.hpp
     src/drawing_table_commands.cpp
+    src/drawing_table_commands.hpp
     src/drawing_view_panels.cpp
+    src/drawing_table_panels.cpp
     src/drawing_panel.hpp
     src/drawing_item_commands.cpp
+    src/drawing_item_commands.hpp
     src/print_drawings.cpp
     src/drawing_template_commands.cpp
     src/sheet_painter.hpp
@@ -296,6 +307,8 @@ add_library(spark3d_ui_desktop STATIC
     src/electronics_commands.cpp
     src/kicad_controller.cpp
     src/kicad_controller.hpp
+    src/kicad_library_panel.cpp
+    src/kicad_library_panel.hpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
     src/wiring_dialog.cpp
@@ -305,6 +318,7 @@ add_library(spark3d_ui_desktop STATIC
     src/selection_json.cpp
     src/selection_json.hpp
     src/feature_form.cpp
+    src/feature_form_bolts.cpp
     src/feature_form_picks.cpp
     src/feature_form_repeats.cpp
     src/feature_form_sketches.cpp
@@ -385,6 +399,7 @@ add_library(spark3d_ui_desktop STATIC
     src/properties_window.cpp
     src/library_commands.cpp
     src/library_picker.cpp
+    src/seat_places.cpp
     src/library_picker.hpp
     src/custom_part_files.cpp
     src/custom_part_files.hpp
@@ -414,6 +429,8 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_loft.cpp
     src/feature_form_points.cpp
     src/feature_form_space.cpp
+    src/space_drawing.cpp
+    src/space_drawing.hpp
     src/material_commands.cpp
     src/material_form.cpp
     src/materials_window.cpp
@@ -688,12 +705,17 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_badge.hpp
         src/assistant_connection.cpp
         src/assistant_connection.hpp
+        src/assistant_answers.cpp
+        src/assistant_answers.hpp
+        src/assistant_drawings.cpp
+        src/assistant_drawings.hpp
         src/assistant_files.cpp
         src/assistant_files.hpp
         src/assistant_folders.cpp
         src/assistant_folders.hpp
         src/assistant_job.cpp
         src/assistant_job.hpp
+        src/assistant_parts.cpp
         src/assistant_paths.cpp
         src/assistant_paths.hpp
         src/assistant_selection.cpp
@@ -872,6 +894,9 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas_paint.cpp
         src/sketch_canvas_parts.hpp
         src/sketch_canvas_dimensions.cpp
+        src/datum_rows.cpp
+        src/datum_rows.hpp
+        src/sketch_canvas_datums.cpp
         src/sketch_canvas_marks.cpp
         src/sketch_canvas_shapes.cpp
         src/sketch_canvas_snaps.cpp
@@ -880,7 +905,9 @@ if(TARGET spark3d::sketch)
         src/sketch_command_parts.hpp
         src/sketch_open_commands.cpp
         src/sketch_constraint_commands.cpp
+        src/sketch_constraint_commands.hpp
         src/sketch_shape_commands.cpp
+        src/sketch_shape_commands.hpp
         src/sketch_diagnostics.cpp
         src/sketch_diagnostics.hpp
         src/sketch_insert.cpp
@@ -981,4 +1008,5 @@ if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
         PATTERN ".gitattributes" EXCLUDE)
 endif()
 
+target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::constants)
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

@@ -421,6 +421,37 @@
         }
       ]
     },
+    "kicad-libraries": {
+      "version": "2027-01-01",
+      "description": "Symbols, footprints and 3D models of other makers, which SPARK3D adds to KiCad. Shipped with the app",
+      "libraries": [
+        {
+          "name": "sparkfun",
+          "version": "10.0.0",
+          "homepage": "https://github.com/sparkfun/SparkFun-KiCad-Libraries",
+          "license": "CC-BY-4.0",
+          "url": "https://codeload.github.com/sparkfun/SparkFun-KiCad-Libraries/tar.gz/refs/tags/v10.0.0",
+          "archiveName": "sparkfun-kicad-libraries-10.0.0.tar.gz",
+          "sha256": "d2966a0bee2b270f1a57a65b596b59963cd6654f7399ad23c28f7c3358e1f859",
+          "sizeBytes": 39788843,
+          "topFolders": 1
+        },
+        {
+          "name": "espressif",
+          "version": "4.0.0",
+          "homepage": "https://github.com/espressif/kicad-libraries",
+          "license": "CC-BY-SA-4.0 with an exception for designs",
+          "url": "https://github.com/espressif/kicad-libraries/releases/download/4.0.0/espressif-kicad-addon.zip",
+          "archiveName": "espressif-kicad-addon-4.0.0.zip",
+          "sha256": "d4bf66a05c94b2138a6fbc770156961ba4d31728448ec21dceedff139049336d",
+          "sizeBytes": 68601782,
+          "paths": {
+            "${KICAD8_3RD_PARTY}/3dmodels/com_github_espressif_kicad-libraries/": "${SPARK3D_KICAD_LIBRARIES}/espressif/3dmodels/",
+            "${KICAD9_3RD_PARTY}/3dmodels/com_github_espressif_kicad-libraries/": "${SPARK3D_KICAD_LIBRARIES}/espressif/3dmodels/"
+          }
+        }
+      ]
+    },
     "renode": {
       "version": "1.17.1",
       "upstreamTag": "v1.17.1",

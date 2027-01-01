@@ -1,3 +1,4 @@
+#include "spark3d/kernel/program_end.hpp"
 #include "desktop_test_fixture.hpp"
 #include "parameter_dialog.hpp"
 
@@ -439,5 +440,5 @@ int main(int argc, char** argv) {
     const QTemporaryDir settings; // The tests must not touch the settings of the person who runs them.
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     ::testing::InitGoogleTest(&argc, argv);
-    return RUN_ALL_TESTS();
+    return spark3d::kernel::EndProgram(RUN_ALL_TESTS());
 }

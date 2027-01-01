@@ -8,6 +8,8 @@
 #include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
+#include "drawing_item_commands.hpp"
+
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QCheckBox>
@@ -26,15 +28,15 @@ namespace spark3d::ui::desktop {
 using drawing::Drawing;
 using drawing::Sheet;
 
-void DesktopWorkspace::OnRetrieveDimensions() {
-    GoToSheet();
-    drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
-    const auto views = ViewsToChange();
+void DrawingItemCommands::OnRetrieveDimensions() {
+    workspace_.GoToSheet();
+    workspace_.drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
+    const auto views = workspace_.ViewsToChange();
     if (views.empty()) {
-        Refuse(tr("Add a base view first."));
+        workspace_.Refuse(tr("Add a base view first."));
         return;
     }
-    if (!WaitUntilDrawn()) {
+    if (!workspace_.WaitUntilDrawn()) {
         return;
     }
     struct Found {
@@ -44,11 +46,11 @@ void DesktopWorkspace::OnRetrieveDimensions() {
     };
     std::vector<Found> found;
     std::vector<std::string> names; // Of sketches and features, in the order of the model
-    const auto& shown = drawingCanvas_->CurrentSheet();
+    const auto& shown = workspace_.drawingCanvas_->CurrentSheet();
     bool hasSizes = false;
     for (const int id : views) {
         const auto& view = *drawing::FindView(shown, id);
-        const auto geometry = drawingCanvas_->CurrentModel().Geometry(shown, view);
+        const auto geometry = workspace_.drawingCanvas_->CurrentModel().Geometry(shown, view);
         hasSizes = hasSizes || !geometry->sizes.empty();
         for (const auto* size : drawing::SizesToRetrieve(shown, view, *geometry)) {
             found.push_back({size->id, mbd::OriginOfSize(size->id).constraint > 0, size->feature});
@@ -58,11 +60,11 @@ void DesktopWorkspace::OnRetrieveDimensions() {
         }
     }
     if (found.empty()) {
-        Refuse(hasSizes ? tr("The sheet has all sizes that these views can show.")
-                        : tr("These views show no sizes of sketches or features. Parts of an assembly have them in their own drawings."));
+        workspace_.Refuse(hasSizes ? tr("The sheet has all sizes that these views can show.")
+                                   : tr("These views show no sizes of sketches or features. Parts of an assembly have them in their own drawings."));
         return;
     }
-    ParameterDialog panel(tr("Retrieve Model Dimensions"), this);
+    ParameterDialog panel(tr("Retrieve Model Dimensions"), &workspace_);
     auto* sketches = panel.AddCheck(QStringLiteral("sketches"), tr("Dimensions of sketches"), true);
     auto* features = panel.AddCheck(QStringLiteral("features"), tr("Sizes of features"), true);
     QStringList choices{tr("All")};
@@ -80,42 +82,42 @@ void DesktopWorkspace::OnRetrieveDimensions() {
                 wanted.insert(each.id);
             }
         }
-        added = wanted.empty() ? 0 : drawing::RetrieveSizes(drawing, sheet, views, drawingCanvas_->CurrentModel(), wanted, DrawingInfo().unit);
+        added = wanted.empty() ? 0 : drawing::RetrieveSizes(drawing, sheet, views, workspace_.drawingCanvas_->CurrentModel(), wanted, workspace_.DrawingInfo().unit);
     };
     panel.SetCheck([&]() { return added > 0 ? QString() : tr("There are no such sizes in these views."); });
-    if (RunDrawingPanel(panel, tr("Retrieve Model Dimensions"), change)) {
-        emit StatusMessage(tr("Added %n dimension(s). Double-click one to change the part.", nullptr, added));
+    if (workspace_.RunDrawingPanel(panel, tr("Retrieve Model Dimensions"), change)) {
+        emit workspace_.StatusMessage(tr("Added %n dimension(s). Double-click one to change the part.", nullptr, added));
     }
 }
 
-QString DesktopWorkspace::WithDrawnDocument(int source, const std::function<void()>& use) {
-    if (!drawingFile_) {
+QString DrawingItemCommands::WithDrawnDocument(int source, const std::function<void()>& use) {
+    if (!workspace_.drawingFile_) {
         use();
         return {};
     }
-    const auto drawn = drawingFile_->models.find(source);
-    if (drawn == drawingFile_->models.end()) {
+    const auto drawn = workspace_.drawingFile_->models.find(source);
+    if (drawn == workspace_.drawingFile_->models.end()) {
         return tr("The drawing does not know this model any more.");
     }
     const QString file = drawn->second.file;
-    const auto open = DocumentAt(file);
+    const auto open = workspace_.DocumentAt(file);
     if (!open) {
         return tr("Open %1 to change this size in the part.").arg(QFileInfo(file).fileName());
     }
-    WithDocument(*open, use);
+    workspace_.WithDocument(*open, use);
     return {};
 }
 
-DesktopWorkspace::SizeInPart DesktopWorkspace::SizeOfPart(const std::string& id) const {
+DrawingItemCommands::SizeInPart DrawingItemCommands::SizeOfPart(const std::string& id) const {
     const auto origin = mbd::OriginOfSize(id);
     SizeInPart out;
-    const auto feature = session_.GetFeature(origin.feature);
+    const auto feature = workspace_.session_.GetFeature(origin.feature);
     if (!feature) {
         out.problem = tr("The part no longer has this size.");
         return out;
     }
     out.feature = QString::fromStdString(feature->name);
-    if (session_.EditedFeatureId() != "") {
+    if (workspace_.session_.EditedFeatureId() != "") {
         out.problem = tr("Finish the open command in the part first.");
         return out;
     }
@@ -151,14 +153,14 @@ DesktopWorkspace::SizeInPart DesktopWorkspace::SizeOfPart(const std::string& id)
     return out;
 }
 
-bool DesktopWorkspace::ChangeSizeOfPart(int source, const std::string& id, double value, const QString& formula) {
+bool DrawingItemCommands::ChangeSizeOfPart(int source, const std::string& id, double value, const QString& formula) {
     const auto origin = mbd::OriginOfSize(id);
     document::CommandResult result;
     QString failed;
     QString name;
     const auto change = [&](document::LaterFailures later) {
         const QString problem = WithDrawnDocument(source, [&]() {
-            auto feature = session_.GetFeature(origin.feature);
+            auto feature = workspace_.session_.GetFeature(origin.feature);
             if (!feature) {
                 result.ok = false;
                 result.error = tr("The part no longer has this size.").toStdString();
@@ -166,7 +168,7 @@ bool DesktopWorkspace::ChangeSizeOfPart(int source, const std::string& id, doubl
             }
             name = QString::fromStdString(feature->name);
             if (origin.constraint > 0) {
-                result.error = ResizeSketch(*feature, origin.constraint, value, formula.toStdString());
+                result.error = workspace_.ResizeSketch(*feature, origin.constraint, value, formula.toStdString());
                 result.ok = result.error.empty();
                 if (!result.ok) {
                     return;
@@ -178,8 +180,8 @@ bool DesktopWorkspace::ChangeSizeOfPart(int source, const std::string& id, doubl
                     feature->formulas[origin.parameter] = formula.toStdString();
                 }
             }
-            result = session_.UpdateFeature(*feature, later);
-            failed = NamesOf(result.failedFeatureIds);
+            result = workspace_.session_.UpdateFeature(*feature, later);
+            failed = workspace_.NamesOf(result.failedFeatureIds);
         });
         if (!problem.isEmpty()) {
             result = {};
@@ -189,19 +191,19 @@ bool DesktopWorkspace::ChangeSizeOfPart(int source, const std::string& id, doubl
     };
     change(document::LaterFailures::Refuse);
     if (!result.ok && !result.failedFeatureIds.empty()) {
-        const auto answer = QMessageBox::question(this, tr("Later Features Fail"),
+        const auto answer = QMessageBox::question(&workspace_, tr("Later Features Fail"),
                                                   tr("After this change, these features of the part no longer work: %1.\n\nKeep the change anyway? They stay in "
                                                      "the history, marked with the reason, until you fix them.")
                                                       .arg(failed),
                                                   QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
         if (answer != QMessageBox::Yes) {
-            emit StatusMessage(tr("The part was not changed."));
+            emit workspace_.StatusMessage(tr("The part was not changed."));
             return false;
         }
         change(document::LaterFailures::Keep);
     }
     // Also when another document changed, because the sheet follows it.
-    return Report(result, tr("Changed %1 in the part. To take it back, use Undo in the part.").arg(name));
+    return workspace_.Report(result, tr("Changed %1 in the part. To take it back, use Undo in the part.").arg(name));
 }
 
 } // namespace spark3d::ui::desktop

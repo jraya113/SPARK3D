@@ -53,7 +53,10 @@ class PackageTest(unittest.TestCase):
 
     def test_the_files_of_kicad_may_name_folders_of_its_authors(self):
         folder = self.folder / "package/toolchains/kicad"
+        libraries = self.folder / "package/toolchains/kicad-libraries"
         folder.mkdir(parents=True)
+        libraries.mkdir()
+        (libraries / "other.step").write_text(LINUX_HOME + "/other")
         (folder / "part.step").write_text(LINUX_HOME + "/part")
         (folder / "test.zip").write_bytes(b"no archive")
         self.assertEqual(list(check.check_package(self.folder / "package")), [])

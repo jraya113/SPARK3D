@@ -403,7 +403,7 @@ void SketchCanvas::EnlargeSmallShape() {
     }
     QPolygonF drawn;
     for (const auto& curve : editor_.Data().curves) {
-        if (!sketch::SketchEditor::IsAxisLine(curve)) {
+        if (!IsEndless(curve)) {
             for (const auto& at : kernel::SampleCurve(document::GeometryOf(editor_.Data(), curve), 24)) {
                 drawn << ToScreen(at);
             }

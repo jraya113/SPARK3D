@@ -1,4 +1,6 @@
 // How the lines, texts and dimensions of a drawing look
+#include "drawing_style_commands.hpp"
+
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
@@ -109,16 +111,16 @@ void Use(Drawing& drawing, const Styles& styles, const std::set<int>& gone) {
 
 } // namespace
 
-void DesktopWorkspace::OnDrawingStyles() {
-    GoToSheet();
-    drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
+void DrawingStyleCommands::OnDrawingStyles() {
+    workspace_.GoToSheet();
+    workspace_.drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     enum { kDimensions,
            kTexts };
-    Styles styles = drawing_.Get().styles;
+    Styles styles = workspace_.drawing_.Get().styles;
     std::set<int> gone;
     int nextId = drawing::NextStyleId(styles);
 
-    ParameterDialog panel(tr("Styles"), this);
+    ParameterDialog panel(tr("Styles"), &workspace_);
     auto* kind = panel.AddChoice(QStringLiteral("kind"), tr("Styles of:"), {tr("Dimensions"), tr("Texts")});
     auto* which = panel.AddChoice(QStringLiteral("which"), tr("Style:"), {});
     auto* another = panel.AddButton(QStringLiteral("newStyle"), tr("New Style"));
@@ -263,13 +265,13 @@ void DesktopWorkspace::OnDrawingStyles() {
         }
         panel.SetMessage(checkName());
     };
-    RunDrawingPanel(panel, tr("Styles"), [&](Drawing& drawing, Sheet&) { Use(drawing, styles, gone); }, show);
+    workspace_.RunDrawingPanel(panel, tr("Styles"), [&](Drawing& drawing, Sheet&) { Use(drawing, styles, gone); }, show);
 }
 
-void DesktopWorkspace::OnDrawingLayers(int item) {
-    GoToSheet();
-    drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
-    Styles styles = drawing_.Get().styles;
+void DrawingStyleCommands::OnDrawingLayers(int item) {
+    workspace_.GoToSheet();
+    workspace_.drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
+    Styles styles = workspace_.drawing_.Get().styles;
     std::set<int> gone;
     int nextId = drawing::NextStyleId(styles);
     constexpr int kUsual = static_cast<int>(drawing::kPens.size());
@@ -281,7 +283,7 @@ void DesktopWorkspace::OnDrawingLayers(int item) {
     }
     const int added = item == 0 ? 0 : styles.layers.back().id;
 
-    ParameterDialog panel(tr("Layers"), this);
+    ParameterDialog panel(tr("Layers"), &workspace_);
     auto* which = panel.AddChoice(QStringLiteral("which"), tr("Layer:"), {});
     auto* another = panel.AddButton(QStringLiteral("newLayer"), tr("New Layer"));
     auto* remove = panel.AddButton(QStringLiteral("deleteLayer"), tr("Delete Layer"));
@@ -379,7 +381,7 @@ void DesktopWorkspace::OnDrawingLayers(int item) {
         }
     });
     connect(moreColors, &QPushButton::clicked, &panel, [&]() {
-        if (const QColor chosen = QColorDialog::getColor(color->currentData().value<QColor>(), this); chosen.isValid()) {
+        if (const QColor chosen = QColorDialog::getColor(color->currentData().value<QColor>(), &workspace_); chosen.isValid()) {
             color->setCurrentIndex(EntryOf(*color, drawing::Color{static_cast<std::uint8_t>(chosen.red()), static_cast<std::uint8_t>(chosen.green()), static_cast<std::uint8_t>(chosen.blue())}));
         }
     });
@@ -405,21 +407,21 @@ void DesktopWorkspace::OnDrawingLayers(int item) {
             sheet.layers[item] = added;
         }
     };
-    RunDrawingPanel(panel, tr("Layers"), change, show);
+    workspace_.RunDrawingPanel(panel, tr("Layers"), change, show);
 }
 
-void DesktopWorkspace::AddLookMenus(QMenu& menu, int id) {
-    const auto& sheet = drawingCanvas_->CurrentSheet();
+void DrawingStyleCommands::AddLookMenus(QMenu& menu, int id) {
+    const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
     if (drawing::FindView(sheet, id) || drawing::FindMagnet(sheet, id) || drawing::FindPicture(sheet, id)) {
         return;
     }
     menu.addSeparator();
     const auto add = [this](QMenu& in, const QString& text, bool isOn, const QString& step, std::function<void(Sheet&)> change) {
-        auto* action = in.addAction(text, this, [this, step, change = std::move(change)]() { drawingCanvas_->Edit(step, [&](Drawing&, Sheet& on) { change(on); }); });
+        auto* action = in.addAction(text, this, [this, step, change = std::move(change)]() { workspace_.drawingCanvas_->Edit(step, [&](Drawing&, Sheet& on) { change(on); }); });
         action->setCheckable(true);
         action->setChecked(isOn);
     };
-    const auto& styles = drawing_.Get().styles;
+    const auto& styles = workspace_.drawing_.Get().styles;
     auto* layers = menu.addMenu(tr("Layer"));
     const auto on = sheet.layers.find(id);
     const int now = on == sheet.layers.end() ? 0 : on->second;
@@ -428,7 +430,7 @@ void DesktopWorkspace::AddLookMenus(QMenu& menu, int id) {
         add(*layers, QString::fromStdString(layer.name), now == layer.id, tr("Layer"), [id, to = layer.id](Sheet& changed) { changed.layers[id] = to; });
     }
     layers->addSeparator();
-    layers->addAction(tr("New Layer..."), this, [this, id]() { ParameterDialog::RunCommand(this, [this, id]() { OnDrawingLayers(id); }); });
+    layers->addAction(tr("New Layer..."), this, [this, id]() { ParameterDialog::RunCommand(&workspace_, [this, id]() { OnDrawingLayers(id); }); });
 
     const auto* dimension = drawing::FindDimension(sheet, id);
     const auto* note = drawing::FindNote(sheet, id);
@@ -456,7 +458,7 @@ void DesktopWorkspace::AddLookMenus(QMenu& menu, int id) {
         }
     }
     looks->addSeparator();
-    looks->addAction(tr("Styles..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnDrawingStyles(); }); });
+    looks->addAction(tr("Styles..."), this, [this]() { ParameterDialog::RunCommand(&workspace_, [this]() { OnDrawingStyles(); }); });
 }
 
 } // namespace spark3d::ui::desktop

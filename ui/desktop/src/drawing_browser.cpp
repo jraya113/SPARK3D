@@ -6,6 +6,7 @@
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "parameter_dialog.hpp"
+#include "workspace_commands.hpp"
 
 #include <QDir>
 #include <QFileInfo>
@@ -116,7 +117,7 @@ void DesktopWorkspace::BuildDrawingBrowser(QWidget* pane) {
         QMetaObject::invokeMethod(this, [this, id, index = sheet.toInt()]() {
             sheetTabs_->setCurrentIndex(index);
             if (id != 0) {
-                OnEditDrawingItem(id);
+                commands_->items.OnEditDrawingItem(id);
             }
         }, Qt::QueuedConnection);
     });
@@ -234,7 +235,7 @@ void DesktopWorkspace::ShowDrawingBrowserMenu(const QPoint& at) {
         if (id != 0) {
             menu.addAction(tr("Edit..."), this, [this, index, id]() {
                 sheetTabs_->setCurrentIndex(index);
-                OnEditDrawingItem(id);
+                commands_->items.OnEditDrawingItem(id);
             });
             menu.addAction(tr("Delete"), this, [this, index, id]() {
                 sheetTabs_->setCurrentIndex(index);
@@ -245,17 +246,17 @@ void DesktopWorkspace::ShowDrawingBrowserMenu(const QPoint& at) {
             menu.addAction(tr("Activate"), this, [this, index]() { sheetTabs_->setCurrentIndex(index); })->setEnabled(index != drawingCanvas_->SheetIndex());
             menu.addAction(tr("Edit Sheet..."), this, run([this, index]() {
                                sheetTabs_->setCurrentIndex(index);
-                               OnEditSheet();
+                               commands_->sheets.OnEditSheet();
                            }));
             menu.addAction(tr("Delete Sheet"), this, run([this, index]() {
                                sheetTabs_->setCurrentIndex(index);
-                               OnDeleteSheet();
+                               commands_->sheets.OnDeleteSheet();
                            }))
                 ->setEnabled(drawing_.Get().sheets.size() > 1);
         }
         menu.addSeparator();
     }
-    menu.addAction(tr("New Sheet"), this, run([this]() { OnNewSheet(); }));
+    menu.addAction(tr("New Sheet"), this, run([this]() { commands_->sheets.OnNewSheet(); }));
     menu.exec(drawingBrowser_->viewport()->mapToGlobal(at));
 }
 

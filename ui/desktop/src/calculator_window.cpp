@@ -6,6 +6,7 @@
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/viewport/measurement.hpp"
+#include "spark3d/ui/touch/finger_lists.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 #include "choice_search.hpp"
 #include "material_catalog.hpp"
@@ -28,6 +29,7 @@
 #include <QScrollBar>
 #include <QSplitter>
 #include <QTableWidget>
+#include <QTextEdit>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -51,6 +53,7 @@ using calculators::Source;
 using calculators::Verdict;
 
 constexpr int kRoleValue = Qt::UserRole;
+constexpr int kLeastResults = 5; // Rows that stay in sight
 
 /// What the window asks the workspace for.
 struct CalculatorHost {
@@ -62,6 +65,7 @@ struct CalculatorHost {
     std::function<void(const QString&)> tell;
     document::LengthUnit unit = document::LengthUnit::Millimeter;
     QStringList materials;
+    bool byTouch = false;
 };
 
 /// Never narrower than its longest name.
@@ -176,11 +180,13 @@ public:
         bold.setBold(true);
         heading->setFont(bold);
         rightColumn->addWidget(heading);
-        formulas_ = new QLabel(right);
-        formulas_->setWordWrap(true);
-        formulas_->setTextFormat(Qt::PlainText);
-        formulas_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        rightColumn->addWidget(formulas_);
+        formulas_ = new QTextEdit(right); // Scrolls, so that long ones leave room for the results
+        formulas_->setObjectName(QStringLiteral("calculatorFormulas"));
+        formulas_->setReadOnly(true);
+        formulas_->setFrameShape(QFrame::NoFrame);
+        formulas_->viewport()->setAutoFillBackground(false);
+        formulas_->setMinimumHeight(4 * formulas_->fontMetrics().lineSpacing());
+        rightColumn->addWidget(formulas_, 2);
 
         parts->setStretchFactor(0, 0);
         parts->setStretchFactor(1, 1);
@@ -214,6 +220,12 @@ public:
             Fill();
         });
         connect(list_, &QListWidget::currentRowChanged, this, [this](int row) { Show(row); });
+        if (host_.byTouch) {
+            touch::UseByFinger(*list_);
+            touch::ScrollByFinger(*scroll_);
+            touch::UseByFinger(*results_);
+            touch::ReadByFinger(*formulas_);
+        }
         list_->setCurrentRow(0);
     }
 
@@ -256,7 +268,7 @@ private:
             TakeMass();
         }
         about_->setText(Tr(now_->about.c_str()));
-        formulas_->setText(QString::fromStdString(now_->formulas));
+        formulas_->setPlainText(QString::fromStdString(now_->formulas));
         name_->clear();
         Fill();
         if (isNew) {
@@ -390,6 +402,11 @@ private:
             results_->setItem(row, 2, verdict);
             ++row;
         }
+        int height = results_->horizontalHeader()->sizeHint().height() + 2 * results_->frameWidth();
+        for (int i = 0; i < std::min(row, kLeastResults); ++i) {
+            height += results_->rowHeight(i);
+        }
+        results_->setMinimumHeight(height);
         if (selected >= 0 && selected < row) {
             results_->setCurrentCell(selected, 0);
         }
@@ -440,7 +457,7 @@ private:
     QFormLayout* form_ = nullptr;
     QTableWidget* results_ = nullptr;
     QLabel* notes_ = nullptr;
-    QLabel* formulas_ = nullptr;
+    QTextEdit* formulas_ = nullptr;
     QLineEdit* name_ = nullptr;
     QPushButton* save_ = nullptr;
 };
@@ -458,6 +475,7 @@ void DesktopWorkspace::OnShowCalculators(const QString& id) {
     CalculatorHost host;
     host.evaluate = FormulaEvaluator();
     host.unit = document::UnitOf(session_);
+    host.byTouch = byTouch_;
     host.material = [this](const QString& name) {
         if (!name.isEmpty()) {
             return MaterialNamed(name.toStdString());

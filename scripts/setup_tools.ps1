@@ -10,7 +10,7 @@
 .PARAMETER InstallDir
     Override installation directory (defaults to manifest installDir, i.e., toolchains/).
 .PARAMETER Tools
-    Subset of tools to process: all, qt6, calculix, oidn, cadmpeg, kicad, openfoam, speech, rp2040js, esp32sim, mesa, renode, nsis. "all" leaves
+    Subset of tools to process: all, qt6, calculix, oidn, cadmpeg, kicad, kicad-libraries, openfoam, speech, rp2040js, esp32sim, mesa, renode, nsis. "all" leaves
     out mesa, a software OpenGL for running the tests on computers without a graphics card, renode, which only the
     simulation of ARM and RISC-V chips needs, and nsis, which makes the Windows installer. esp32sim includes the start
     programs of the ESP32 chips, and building with it needs Rust.
@@ -19,7 +19,7 @@
 param(
     [switch]$VerifyOnly,
     [string]$InstallDir = "",
-    [ValidateSet("all", "qt6", "calculix", "oidn", "cadmpeg", "kicad", "openfoam", "speech", "rp2040js", "esp32sim", "mesa", "renode", "nsis")]
+    [ValidateSet("all", "qt6", "calculix", "oidn", "cadmpeg", "kicad", "kicad-libraries", "openfoam", "speech", "rp2040js", "esp32sim", "mesa", "renode", "nsis")]
     [string[]]$Tools = @("all")
 )
 
@@ -37,7 +37,7 @@ if ([string]::IsNullOrWhiteSpace($InstallDir)) {
 }
 $DownloadsDir = Join-Path $InstallDir "_downloads"
 
-$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "cadmpeg", "kicad", "openfoam", "speech", "rp2040js", "esp32sim") } else { $Tools }
+$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "cadmpeg", "kicad", "kicad-libraries", "openfoam", "speech", "rp2040js", "esp32sim") } else { $Tools }
 
 # A server that is busy for a moment does not stop the setup. Windows PowerShell 5 has no retry of its own.
 function Save-Download {
@@ -382,6 +382,19 @@ if ($Selected -contains "kicad") {
         if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
         if (-not (Test-Path $kicadMarker)) { throw "The archive has no $($plat.verifyFile)" }
         Write-Host "  [OK] KiCad $($kicad.version) ready in $kicadDir" -ForegroundColor Green
+    }
+}
+
+# --- Libraries for KiCad ---
+if ($Selected -contains "kicad-libraries") {
+    Write-Host "==> Libraries of other makers for KiCad" -ForegroundColor Yellow
+    $script = Join-Path $PSScriptRoot "setup_kicad_libraries.py"
+    if ($VerifyOnly) {
+        & python $script $InstallDir --verify-only
+        if ($LASTEXITCODE -ne 0) { $Failures++ }
+    } else {
+        & python $script $InstallDir
+        if ($LASTEXITCODE -ne 0) { throw "The libraries for KiCad could not be set up" }
     }
 }
 

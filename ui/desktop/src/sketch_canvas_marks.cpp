@@ -25,7 +25,7 @@ void SketchCanvas::DrawMarks(QPainter& painter) const {
             continue; // Gone since the check
         }
         painter.setPen(QPen(red, 3.0));
-        if (sketch::SketchEditor::IsAxisLine(*curve)) {
+        if (IsEndless(*curve)) {
             painter.drawPath(PathThrough(WholeAxis(*curve)));
         } else {
             DrawCurve(painter, document::GeometryOf(drawn, *curve));

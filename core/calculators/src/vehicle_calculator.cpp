@@ -1,6 +1,8 @@
 // What the motors and the battery of a vehicle on wheels or tracks have to do.
 #include "calculator_parts.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -13,7 +15,7 @@ namespace spark3d::calculators {
 
 namespace {
 
-constexpr double kGravity = 9.81;
+constexpr double kGravity = constants::kRoundedGravity;
 enum class Drive { Steered,   // Wheels that are steered
                    SkidWheels, // Turns because its left and right wheels have different speeds
                    Tracks };

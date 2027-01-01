@@ -12,7 +12,7 @@ enum class KicadWindow {
     Project,
     Schematic, // Alone, for a file without a project
     Board,     // Alone, for a file without a project
-    FootprintEditor,
+    FootprintEditor, // The project window, because only that one loads the libraries for it
     GerberViewer,
     ImageConverter,
     Calculator,

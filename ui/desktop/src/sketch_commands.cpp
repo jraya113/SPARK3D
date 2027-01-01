@@ -6,6 +6,7 @@
 #include "sketch_canvas.hpp"
 #include "sketch_command_parts.hpp"
 #include "sketch_diagnostics.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -181,15 +182,15 @@ void DesktopWorkspace::UpdateSketchButtons() {
         const std::string id = button->property("command").toString().toStdString();
         const auto tool = tools.find(id);
         const bool isOn = inSketch_ && (tool != tools.end()
-                                                      ? tool->second == sketchCanvas_->CurrentTool()
-                                                      : (id == "sketch.construction" && sketchCanvas_->ConstructionMode()) ||
-                                                            (id == "sketch.centerline" && sketchCanvas_->CenterlineMode()) ||
-                                                            (id == "sketch.driven" && sketchCanvas_->DrivenMode()) ||
-                                                            (id == "sketch.open_ends" && sketchCanvas_->OpenEndsShown()) ||
-                                                            (id == "sketch.keep_relations" && sketchCanvas_->RelationsKept()) ||
-                                                            (id == "sketch.slice" && sketchSliced_) ||
-                                                            (id == "sketch.snaps" && sketchCanvas_->Snaps().on) ||
-                                                            (sketchCanvas_->CurrentTool() == Tool::Constrain && id == constraintTool_));
+                                            ? tool->second == sketchCanvas_->CurrentTool()
+                                            : (id == "sketch.construction" && sketchCanvas_->ConstructionMode()) ||
+                                                  (id == "sketch.centerline" && sketchCanvas_->CenterlineMode()) ||
+                                                  (id == "sketch.driven" && sketchCanvas_->DrivenMode()) ||
+                                                  (id == "sketch.open_ends" && sketchCanvas_->OpenEndsShown()) ||
+                                                  (id == "sketch.keep_relations" && sketchCanvas_->RelationsKept()) ||
+                                                  (id == "sketch.slice" && sketchSliced_) ||
+                                                  (id == "sketch.snaps" && sketchCanvas_->Snaps().on) ||
+                                                  (sketchCanvas_->CurrentTool() == Tool::Constrain && id == commands_->sketchConstraints.Current()));
         button->setChecked(isOn);
     }
     emit SketchStateChanged();
@@ -242,17 +243,38 @@ bool DesktopWorkspace::EditedSketch(const std::string& error, const QString& suc
 bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
     auto& editor = sketchCanvas_->Editor();
     const auto selection = sketchCanvas_->Selection();
-    if (id == "sketch.polygon") { OnSketchPolygon(); return true; }
-    if (id == "sketch.fillet") { OnSketchCorner(true); return true; }
-    if (id == "sketch.chamfer") { OnSketchCorner(false); return true; }
+    if (id == "sketch.polygon") {
+        commands_->sketchShapes.OnSketchPolygon();
+        return true;
+    }
+    if (id == "sketch.fillet") {
+        commands_->sketchShapes.OnSketchCorner(true);
+        return true;
+    }
+    if (id == "sketch.chamfer") {
+        commands_->sketchShapes.OnSketchCorner(false);
+        return true;
+    }
     if (id == "sketch.insert_drawing") { OnInsertDrawing(); return true; }
     if (id == "sketch.insert_points") { OnInsertPoints(); return true; }
     if (id == "sketch.mesh_section") { OnMeshSection(); return true; }
-    if (id == "sketch.auto_dimension") { OnSketchAutoDimension(); return true; }
-    if (id == "sketch.stretch") { OnSketchStretch(); return true; }
+    if (id == "sketch.auto_dimension") {
+        commands_->sketchShapes.OnSketchAutoDimension();
+        return true;
+    }
+    if (id == "sketch.stretch") {
+        commands_->sketchShapes.OnSketchStretch();
+        return true;
+    }
     if (id == "sketch.insert_picture") { OnInsertPicture(); return true; }
-    if (id == "sketch.equation") { OnSketchEquation(0); return true; }
-    if (id == "sketch.dimension") { OnSketchDimension(); return true; }
+    if (id == "sketch.equation") {
+        commands_->sketchShapes.OnSketchEquation(0);
+        return true;
+    }
+    if (id == "sketch.dimension") {
+        commands_->sketchConstraints.OnSketchDimension();
+        return true;
+    }
     if (id == "sketch.fix_conflict") { sketchCanvas_->findChild<SketchDiagnosticsController*>()->FixConflict(); return true; }
     if (id == "sketch.check_profile") { sketchCanvas_->findChild<SketchDiagnosticsController*>()->CheckProfile(); return true; }
     if (const auto tool = DrawingTools().find(id); tool != DrawingTools().end()) {
@@ -260,7 +282,10 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
         sketchCanvas_->setFocus();
         return true;
     }
-    if (ConstraintTools().contains(id)) { OnSketchConstraint(id); return true; }
+    if (ConstraintTools().contains(id)) {
+        commands_->sketchConstraints.OnSketchConstraint(id);
+        return true;
+    }
     if (id == "sketch.construction") {
         if (selection.curves.empty()) {
             sketchCanvas_->SetConstructionMode(!sketchCanvas_->ConstructionMode());
@@ -327,12 +352,30 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
         }
         return true;
     }
-    if (id == "sketch.offset") { OnSketchOffset(); return true; }
-    if (id == "sketch.move") { OnSketchMove(false); return true; }
-    if (id == "sketch.copy") { OnSketchMove(true); return true; }
-    if (id == "sketch.rotate") { OnSketchRotate(); return true; }
-    if (id == "sketch.pattern_rect") { OnSketchPatternRectangular(); return true; }
-    if (id == "sketch.pattern_circ") { OnSketchPatternCircular(); return true; }
+    if (id == "sketch.offset") {
+        commands_->sketchShapes.OnSketchOffset();
+        return true;
+    }
+    if (id == "sketch.move") {
+        commands_->sketchShapes.OnSketchMove(false);
+        return true;
+    }
+    if (id == "sketch.copy") {
+        commands_->sketchShapes.OnSketchMove(true);
+        return true;
+    }
+    if (id == "sketch.rotate") {
+        commands_->sketchShapes.OnSketchRotate();
+        return true;
+    }
+    if (id == "sketch.pattern_rect") {
+        commands_->sketchShapes.OnSketchPatternRectangular();
+        return true;
+    }
+    if (id == "sketch.pattern_circ") {
+        commands_->sketchShapes.OnSketchPatternCircular();
+        return true;
+    }
     if (id == "sketch.mirror") {
         if (EditedSketch(editor.Mirror(selection), tr("Mirrored the selection."))) {
             sketchCanvas_->ClearSelection();
@@ -340,6 +383,24 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
         return true;
     }
     return false;
+}
+
+std::string DesktopWorkspace::ResizeSketch(document::FeatureNode& sketch, int constraint, double value, const std::string& formula) {
+    sketch::SketchEditor editor(*sketch.sketch);
+    if (const std::string error = editor.SetDimension(constraint, value, formula); !error.empty()) {
+        return error;
+    }
+    sketch.sketch = std::make_shared<const document::SketchData>(editor.Data());
+    return {};
+}
+
+bool DesktopWorkspace::RequireSketchSelection() {
+    const auto& selection = sketchCanvas_->Selection();
+    if (selection.points.empty() && selection.curves.empty()) {
+        Refuse(tr("Select lines, circles or points in the sketch first."));
+        return false;
+    }
+    return true;
 }
 
 } // namespace spark3d::ui::desktop

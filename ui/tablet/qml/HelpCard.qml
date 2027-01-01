@@ -3,7 +3,7 @@ import QtQuick
 // What an icon does, with a link to its section in the manual. A finger that held the icon leaves
 // the card open until the next touch. A mouse has to stay on the icon or go to the card.
 Item {
-    id: layer
+    id: shade
     readonly property var help: tabletBridge.help
     readonly property bool open: help.id !== undefined
     readonly property bool held: open && help.held
@@ -14,23 +14,23 @@ Item {
 
     MouseArea {
         anchors.fill: parent
-        enabled: layer.held
+        enabled: shade.held
         onPressed: tabletBridge.hideHelp()
     }
 
     Rectangle {
         id: card
         objectName: "helpCard"
-        visible: layer.open
+        visible: shade.open
         // Clear of the finger: below icons at the top, otherwise beside the icon.
-        readonly property bool below: layer.iconY < 80
-        readonly property bool toTheRight: layer.iconX + layer.iconWidth / 2 < layer.width / 2
-        x: Math.max(Theme.gap, Math.min(layer.width - width - Theme.gap,
-               below ? layer.iconX + layer.iconWidth / 2 - width / 2
-                     : toTheRight ? layer.iconX + layer.iconWidth + Theme.gap
-                                  : layer.iconX - width - Theme.gap))
-        y: Math.max(Theme.gap, Math.min(layer.height - height - Theme.gap,
-               below ? layer.iconY + layer.iconHeight + Theme.gap : layer.iconY))
+        readonly property bool below: shade.iconY < 80
+        readonly property bool toTheRight: shade.iconX + shade.iconWidth / 2 < shade.width / 2
+        x: Math.max(Theme.gap, Math.min(shade.width - width - Theme.gap,
+               below ? shade.iconX + shade.iconWidth / 2 - width / 2
+                     : toTheRight ? shade.iconX + shade.iconWidth + Theme.gap
+                                  : shade.iconX - width - Theme.gap))
+        y: Math.max(Theme.gap, Math.min(shade.height - height - Theme.gap,
+               below ? shade.iconY + shade.iconHeight + Theme.gap : shade.iconY))
         width: 280
         height: column.implicitHeight + 20
         radius: Theme.radius
@@ -41,7 +41,7 @@ Item {
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
-            onContainsMouseChanged: if (layer.open) tabletBridge.hoverHelp(layer.help.id, containsMouse)
+            onContainsMouseChanged: if (shade.open) tabletBridge.hoverHelp(shade.help.id, containsMouse)
         }
 
         Column {
@@ -52,7 +52,7 @@ Item {
             spacing: 6
             Text {
                 width: parent.width
-                text: layer.open ? layer.help.title : ""
+                text: shade.open ? shade.help.title : ""
                 textFormat: Text.PlainText
                 color: Theme.ink
                 font.pixelSize: 15
@@ -61,7 +61,7 @@ Item {
             }
             Text {
                 width: parent.width
-                text: layer.open ? layer.help.text : ""
+                text: shade.open ? shade.help.text : ""
                 textFormat: Text.StyledText
                 color: Theme.ink
                 font.pixelSize: 13
@@ -74,7 +74,7 @@ Item {
                 icon: "help"
                 text: qsTr("Open in the manual")
                 active: true
-                helpId: layer.open ? layer.help.id : "" // A mouse on the link keeps the card open too
+                helpId: shade.open ? shade.help.id : "" // A mouse on the link keeps the card open too
                 keepsHelp: true
                 onClicked: tabletBridge.openManual()
             }
@@ -85,7 +85,7 @@ Item {
                 x: -8
                 icon: "voice"
                 text: qsTr("Ask a question")
-                helpId: layer.open ? layer.help.id : ""
+                helpId: shade.open ? shade.help.id : ""
                 keepsHelp: true
                 onClicked: tabletBridge.askManual()
             }

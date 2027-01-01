@@ -1,5 +1,7 @@
 #include "spark3d/materials/material_library.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include "material_data.hpp"
 
 #include <algorithm>
@@ -324,7 +326,7 @@ std::string Problem(const Material& material) {
                 return label + " must be between -1 and 0.5.";
             }
         } else if (property.value == &Material::meltingPoint) {
-            if (*value < -273.15) {
+            if (*value < -constants::kZeroCelsius) {
                 return label + " is below absolute zero.";
             }
         } else if (property.value != &Material::expansion && *value < 0.0) {

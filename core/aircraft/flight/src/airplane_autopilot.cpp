@@ -1,6 +1,7 @@
 #include "aero_table.hpp"
 #include "spark3d/aircraft/attitude.hpp"
 #include "spark3d/aircraft/airplane_flight.hpp"
+#include "spark3d/constants/physical_constants.hpp"
 
 #include <memory>
 #include <numbers>
@@ -13,8 +14,8 @@ namespace {
 using flight::FlightSample;
 
 constexpr double kRadians = std::numbers::pi / 180.0;
-constexpr double kGravity = 9.80665;
-constexpr double kDensity = 1.225;
+constexpr double kGravity = constants::kStandardGravity;
+constexpr double kDensity = constants::kSeaLevelAirDensity;
 constexpr double kMostBank = 45.0 * kRadians;
 constexpr double kMostSurfaceDeg = 22.0;
 constexpr double kMostClimb = 0.2;   // As the slope of the path

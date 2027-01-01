@@ -1,5 +1,6 @@
 #include "model_scene_impl.hpp"
 
+#include "annotation_layer.hpp"
 #include "bead_look.hpp"
 #include "body_cut.hpp"
 #include "body_looks.hpp"
@@ -20,7 +21,6 @@
 #include <IVtkTools_ShapeObject.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
@@ -194,6 +194,11 @@ void ModelScene::Impl::ApplyVisibility(const std::string& bodyId, BodyRenderEntr
 
 void ModelScene::Impl::UpdateHidden() {
     hidden = askedToHide;
+    for (const auto& shift : exploded) {
+        if (shift.hidden) {
+            hidden.insert(shift.bodyId);
+        }
+    }
     for (const auto& [id, entry] : bodies) {
         if (entry.isSurface && !kinds.surfaces) {
             hidden.insert(id);
@@ -202,6 +207,11 @@ void ModelScene::Impl::UpdateHidden() {
     for (auto& [id, entry] : bodies) {
         ApplyDisplayMode(id, entry);
     }
+}
+
+void ModelScene::Impl::ShowAnnotationKinds() {
+    const bool isExploded = std::any_of(exploded.begin(), exploded.end(), [](const BodyShift& shift) { return shift.exploded; });
+    annotations->SetShown(kinds.annotations, kinds.welds && !isExploded);
 }
 
 SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
@@ -238,7 +248,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
         }
         rebuilt.insert(body.id);
         const auto shared = impl_->sharedLooks.Of(body);
-        const TopoDS_Shape occt = shared         ? shared->occtShape.Moved(TopLoc_Location(kernel::OriginOf(body.shape)->place))
+        const TopoDS_Shape occt = shared         ? MovedShape(*shared, body.shape)
                                   : body.display ? kernel::OcctShape(body.display)
                                                  : CopyForDisplay(body.shape);
         if (occt.IsNull()) {

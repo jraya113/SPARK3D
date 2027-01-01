@@ -1,5 +1,7 @@
 #include "spark3d/aircraft/flight_plan.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -16,7 +18,7 @@ using kernel::Vec3;
 using Out = kernel::Result<PlannedFlight>;
 
 constexpr double kRadians = std::numbers::pi / 180.0;
-constexpr double kGravity = 9.80665;
+constexpr double kGravity = constants::kStandardGravity;
 constexpr double kClimbMs = 3.0;
 constexpr double kDroneStartM = 1.0;
 

@@ -30,6 +30,8 @@ target_include_directories(spark3d_materials
 target_link_libraries(spark3d_materials
     PUBLIC
         spark3d_compile_options
+    PRIVATE
+        spark3d::constants
 )
 
 target_compile_features(spark3d_materials PUBLIC cxx_std_20)

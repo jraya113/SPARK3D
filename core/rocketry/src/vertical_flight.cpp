@@ -1,5 +1,6 @@
 #include "spark3d/rocketry/vertical_flight.hpp"
 
+#include "spark3d/constants/physical_constants.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 
@@ -35,7 +36,7 @@ VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
         const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(time);
         const double drag = 0.5 * air.density * speed * std::abs(speed) * aerodynamics.ReferenceArea()
                             * aerodynamics.Drag(speed, air).Total();
-        const double gravity = 9.80665 * std::pow(6371000.0 / (6371000.0 + altitude), 2);
+        const double gravity = constants::kStandardGravity * std::pow(constants::kEarthRadius / (constants::kEarthRadius + altitude), 2);
         return (rocket.Thrust(time) - drag) / rocket.Mass(time) - gravity;
     };
 

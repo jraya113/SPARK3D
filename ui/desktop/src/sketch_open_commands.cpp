@@ -2,12 +2,14 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "app_options.hpp"
+#include "datum_rows.hpp"
 #include "parameter_dialog.hpp"
 #include "settings.hpp"
 #include "sketch_canvas.hpp"
 #include "sketch_command_parts.hpp"
 #include "sketch_diagnostics.hpp"
 #include "view_cube_controller.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/hole_place.hpp"
 #include "spark3d/sketch/sketch_steps.hpp"
@@ -163,19 +165,20 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         sketchCanvas_->SetEvaluator(FormulaEvaluator());
         sketchCanvas_->SetSnaps(SavedSnaps());
         sketchCanvas_->SetFaceFinder([this](const QPointF& at) { return EdgesOfFaceAt(at); });
-        connect(sketchCanvas_, &SketchCanvas::Picked, this, &DesktopWorkspace::OnSketchPicked);
+        connect(sketchCanvas_, &SketchCanvas::Picked, &commands_->sketchConstraints, &SketchConstraintCommands::OnSketchPicked);
         connect(sketchCanvas_, &SketchCanvas::ShapePlaced, this, [this]() {
             if (firstShape_ != FirstShape::None) {
                 QTimer::singleShot(0, this, &DesktopWorkspace::FinishAndResume); // The canvas must return first.
             }
         });
         connect(sketchCanvas_, &SketchCanvas::ToolChanged, this, &DesktopWorkspace::UpdateSketchButtons);
+        new DatumRows(*sketchCanvas_, *modelBrowser_);
         connect(sketchCanvas_, &SketchCanvas::Message, this, &DesktopWorkspace::StatusMessage);
-        connect(sketchCanvas_, &SketchCanvas::DimensionActivated, this, &DesktopWorkspace::OnEditDimension);
+        connect(sketchCanvas_, &SketchCanvas::DimensionActivated, &commands_->sketchConstraints, &SketchConstraintCommands::OnEditDimension);
         connect(sketchCanvas_, &SketchCanvas::TextPlaced, this,
-                [this](const std::function<int()>& putAnchor) { OnSketchText(0, putAnchor); });
-        connect(sketchCanvas_, &SketchCanvas::TextActivated, this, [this](int text) { OnSketchText(text, {}); });
-        connect(sketchCanvas_, &SketchCanvas::EquationActivated, this, &DesktopWorkspace::OnSketchEquation);
+                [this](const std::function<int()>& putAnchor) { commands_->sketchShapes.OnSketchText(0, putAnchor); });
+        connect(sketchCanvas_, &SketchCanvas::TextActivated, this, [this](int text) { commands_->sketchShapes.OnSketchText(text, {}); });
+        connect(sketchCanvas_, &SketchCanvas::EquationActivated, &commands_->sketchShapes, &SketchShapeCommands::OnSketchEquation);
         connect(sketchCanvas_, &SketchCanvas::ImageActivated, this, &DesktopWorkspace::OnSketchPicture);
         connect(sketchCanvas_, &SketchCanvas::MenuRequested, this, &DesktopWorkspace::ShowMarkingMenu);
     }
@@ -187,17 +190,10 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
 
     // Projected edges may have moved since the sketch was drawn, so bring them up to date.
     sketch::SketchEditor refreshed(std::move(contents));
+    auto datums = sketch::ProjectDatums(session_, place);
     QStringList lost;
-    for (const auto& curve : document::SketchData(refreshed.Data()).curves) {
-        if (curve.sourceEdgeId.empty()) {
-            continue;
-        }
-        const auto edge = std::find_if(model.begin(), model.end(), [&](const auto& e) {
-            return e.bodyId == curve.sourceBodyId && e.edgeId == curve.sourceEdgeId;
-        });
-        if (edge == model.end() || !refreshed.Project(*edge).empty()) {
-            lost << QString::fromStdString(curve.sourceEdgeId);
-        }
+    for (const auto& name : sketch::RefreshProjections(refreshed, model, datums)) {
+        lost << QString::fromStdString(name);
     }
     if (surroundings_ && !hidesSurroundings_) {
         for (const auto& shape : surroundings_->shapes) {
@@ -217,6 +213,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
     // The XZ plane of the origin, and the planes along it, face the back of the model.
     const bool fromBehind = place.targetFaceId.empty() && place.plane.normal.y > 0.99999;
     sketchCanvas_->Open(refreshed.Data(), place.plane, std::move(model), std::move(corners), fromBehind);
+    sketchCanvas_->SetDatums(std::move(datums));
     UseParametersInSketch();
     if (viewport_) {
         viewport_->FinishTurn();
@@ -233,7 +230,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
     UpdateSketchDofStatus();
     sketchCanvas_->findChild<SketchDiagnosticsController*>()->Refresh(); // A parameter may have broken it.
     if (!lost.isEmpty()) {
-        Refuse(tr("These projected edges no longer match the model and keep their old place: %1")
+        Refuse(tr("These projected edges, planes or axes no longer match the model and keep their old place: %1")
                    .arg(lost.join(QStringLiteral(", "))));
     }
     if (firstShape_ != FirstShape::None) {

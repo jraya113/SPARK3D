@@ -51,6 +51,7 @@ add_library(spark3d_io STATIC
     src/flat_curves.cpp
     src/flat_curves.hpp
     src/pdf_reader.cpp
+    src/pdf_file.cpp
     src/point_cloud.cpp
     src/svg_reader.cpp
 )

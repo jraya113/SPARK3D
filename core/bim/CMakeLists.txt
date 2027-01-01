@@ -131,6 +131,9 @@ add_library(spark3d_bim STATIC
     src/ifc_classes.cpp
     src/ifc_quantities.cpp
     src/ifc_reader.cpp
+    src/ifc_reader.hpp
+    src/ifc_reader_types.cpp
+    src/ifc_reader_parts.cpp
     src/ifc_styles.cpp
     src/ifc_sweeps.cpp
     src/ifc_text.cpp
@@ -141,6 +144,9 @@ add_library(spark3d_bim STATIC
     src/ifc_shapes.hpp
     src/mesh_cut.hpp
     src/ifc_writer.cpp
+    src/ifc_writer.hpp
+    src/ifc_writer_project.cpp
+    src/ifc_writer_parts.cpp
     include/spark3d/bim/plain_text.hpp
     src/plain_text.cpp
     src/polygon.cpp
@@ -171,6 +177,11 @@ add_library(spark3d_bim STATIC
     src/project_sidecar.cpp
     src/model_diff.cpp
     src/mcp_server.cpp
+    src/mcp_edit_tools.cpp
+    src/mcp_check_tools.cpp
+    src/mcp_file_tools.cpp
+    src/mcp_look_tools.cpp
+    src/mcp_tool_list.cpp
     src/bim_constraints.cpp
     src/building_systems.cpp
     src/building_types.cpp
@@ -220,6 +231,7 @@ target_link_libraries(spark3d_bim
     PUBLIC
         spark3d_compile_options
     PRIVATE
+        spark3d::constants
         nlohmann_json::nlohmann_json
         spark3d::materials
 )

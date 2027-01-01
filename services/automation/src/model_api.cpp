@@ -1,6 +1,8 @@
 #include "spark3d/services/automation/model_api.hpp"
 
 #include "feature_schema.hpp"
+#include "list_geometry.hpp"
+#include "request_checks.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/compare.hpp"
@@ -18,33 +20,6 @@ namespace spark3d::services::automation {
 using namespace document;
 
 namespace {
-
-constexpr std::array kSurfaceNames{"plane", "cylinder", "cone", "sphere", "torus", "spline", "bezier", "other"};
-constexpr std::array kCurveNames{"line", "circle", "other"};
-
-json BoxToJson(const kernel::BoundingBox& box) {
-    return {{"min", ToJson(box.min)}, {"max", ToJson(box.max)}, {"size", ToJson({box.SizeX(), box.SizeY(), box.SizeZ()})}};
-}
-
-std::string TextOf(const json& arguments, const char* name) {
-    const auto it = arguments.find(name);
-    if (it == arguments.end() || !it->is_string()) {
-        throw ApiError(std::string("'") + name + "' is missing or is not a text");
-    }
-    return it->get<std::string>();
-}
-
-/// The named body, or the only one there is.
-std::string BodyOf(const json& arguments, const ICommandSession& session) {
-    if (arguments.contains("body")) {
-        return FindBody(TextOf(arguments, "body"), session);
-    }
-    const auto bodies = session.ListBodies();
-    if (bodies.size() != 1) {
-        throw ApiError(bodies.empty() ? "There is no body yet" : "Say which body");
-    }
-    return bodies.front().id;
-}
 
 json Done(const CommandResult& result) {
     if (!result.ok) {
@@ -104,46 +79,6 @@ json ListParameters(ICommandSession& session, const json&) {
     return list;
 }
 
-json ListFaces(ICommandSession& session, const json& arguments) {
-    const auto body = BodyOf(arguments, session);
-    const auto shape = session.GetBodyShape(body);
-    json list = json::array();
-    for (const auto& face : session.ListFaces(body)) {
-        const auto& info = face.info;
-        json j{{"id", face.id}, {"body", body}, {"kind", kSurfaceNames.at(static_cast<std::size_t>(info.surfaceType))}, {"center", ToJson(info.centroid)}, {"normal", ToJson(info.normal)}, {"area", Tidy(info.area)}, {"box", BoxToJson(info.bounds)}};
-        if (info.surfaceType == kernel::FaceSurfaceType::Cylinder && shape) {
-            if (const auto round = kernel::DescribeCylinderFace(shape.value, face.currentIndex)) {
-                j["radius"] = Tidy(round.value.radius);
-                j["axis"] = {{"origin", ToJson(round.value.axis.origin)}, {"direction", ToJson(round.value.axis.direction)}};
-            }
-        }
-        list.push_back(std::move(j));
-    }
-    return list;
-}
-
-json EdgeToJson(const kernel::EdgeInfo& info) {
-    json j{{"kind", kCurveNames.at(static_cast<std::size_t>(info.curveType))}, {"length", Tidy(info.length)}, {"start", ToJson(info.start)}, {"middle", ToJson(info.midpoint)}, {"end", ToJson(info.end)}};
-    if (info.curveType == kernel::EdgeCurveType::Circle) {
-        j["radius"] = Tidy(info.radius);
-        j["center"] = ToJson(info.center);
-        j["axis"] = ToJson(info.axis);
-    }
-    return j;
-}
-
-json ListEdges(ICommandSession& session, const json& arguments) {
-    const auto body = BodyOf(arguments, session);
-    json list = json::array();
-    for (const auto& edge : session.ListEdges(body)) {
-        json j = EdgeToJson(edge.info);
-        j["id"] = edge.id;
-        j["body"] = body;
-        list.push_back(std::move(j));
-    }
-    return list;
-}
-
 kernel::Shape ShapeOf(const std::string& body, const ICommandSession& session) {
     const auto shape = session.GetBodyShape(body);
     if (!shape) {
@@ -186,7 +121,7 @@ json CrossSection(ICommandSession& session, const json& arguments) {
     }
     json edges = json::array();
     for (const auto& edge : kernel::KernelAdapter::EnumerateEdges(cut.value)) {
-        edges.push_back(EdgeToJson(edge));
+        edges.push_back(EdgeToJson(edge, cut.value));
     }
     return {{"area", Tidy(area)}, {"edges", edges}};
 }
@@ -266,10 +201,18 @@ std::string NewName(FeatureType type, const ICommandSession& session) {
 json AddFeature(ICommandSession& session, const json& arguments) {
     FeatureNode f;
     ApplyFields(f, arguments, session);
-    if (f.name.empty()) {
-        f.name = NewName(f.type, session);
+    CheckSizes(f);
+    const std::string asked = f.name;
+    f.name = asked.empty() ? NewName(f.type, session) : FreeName(asked, session);
+    auto result = session.AddFeature(f);
+    result.error = WithRemedy(result.error, f);
+    if (!asked.empty() && f.name != asked) {
+        result.notes.push_back("Another feature is called '" + asked + "', so this one is '" + f.name + "'");
     }
-    const auto result = session.AddFeature(f);
+    if (f.type == FeatureType::Hole && f.referenceFeatureId.empty() && f.targetEdgeIds.empty() && !arguments.contains("at") &&
+        !f.parameters.contains(param::kOffsetU) && !f.parameters.contains(param::kOffsetV)) {
+        result.notes.emplace_back("The hole is at the center of the face, because the request names no place");
+    }
     json j = Done(result);
     const auto added = session.GetFeature(result.affectedFeatureIds.at(0));
     j["name"] = added->name;
@@ -290,8 +233,12 @@ json AddFeature(ICommandSession& session, const json& arguments) {
 json ChangeFeature(ICommandSession& session, const json& arguments) {
     const auto id = FindFeature(TextOf(arguments, "feature"), session);
     auto f = *session.GetFeature(id);
+    const std::string before = f.name;
     ApplyFields(f, arguments, session);
-    return Done(session.UpdateFeature(f));
+    f.name = f.name == before ? before : FreeName(f.name, session);
+    auto result = session.UpdateFeature(f);
+    result.error = WithRemedy(result.error, f);
+    return Done(result);
 }
 
 json RemoveFeature(ICommandSession& session, const json& arguments) {
@@ -377,9 +324,10 @@ std::vector<Entry> MakeEntries() {
         {"description",
          "What a Sketch holds, in the coordinates of its plane in mm. Each shape has a kind: "
          "rectangle {corner or center, width, height}, circle {center, diameter or radius}, line {from, to}, "
-         "polyline {points, closed}, arc {center, from, to, counter-clockwise}, slot {from, to, width}, "
+         "polyline {points, closed}, arc {center, from, to}, which always runs counterclockwise around the normal of the plane, or the other way with clockwise: true, slot {from, to, width}, "
          "polygon {center, corner, sides}, ellipse {center, to, other}, spline {points}, point {at}. "
-         "Points are [x, y] on the plane, or [x, y, z] in the space of the part. Sizes may be formulas. construction: true keeps a shape out of the profile"}};
+         "Points are [x, y] on the plane, or [x, y, z] in the space of the part. The first axis of a sketch on XY points to X, on YZ to Y, "
+         "and on XZ to -X, so there it is safer to give all three. Sizes may be formulas. construction: true keeps a shape out of the profile"}};
     const json fields = {
         {"type", Text("Kind of feature, from list_feature_types")},
         {"name", Text("Name in the model browser")},
@@ -426,7 +374,8 @@ std::vector<Entry> MakeEntries() {
     };
     const char* const kMore =
         ". The parameters of the kind go beside the other fields, for example {type: Hole, face: top, diameter: 6, "
-        "throughAll: true}. Numbers may be formulas such as \"width / 2\". Lengths are in mm, angles in degrees";
+        "throughAll: true}. Numbers may be formulas such as \"width / 2\". Lengths are in mm, angles in degrees. "
+        "But sin, cos and tan in a formula take radians: write sin(deg2rad(30))";
     json changed = fields;
     changed.erase("type");
     changed["feature"] = feature;
@@ -434,10 +383,11 @@ std::vector<Entry> MakeEntries() {
     return {
         {{"list_bodies", "Every body with its size and volume", Schema(json::object())}, ListBodies},
         {{"list_features", "The feature tree: every feature with its parameters, in order", Schema(json::object())}, ListFeatures},
-        {{"list_feature_types", "Every kind of feature that can be added, with the fields and parameters it takes", Schema(json::object())},
-         [](ICommandSession&, const json&) { return DescribeFeatureTypes(); }},
-        {{"list_faces", "The faces of a body with their IDs, kind, position, normal and radius", Schema({{"body", body}})}, ListFaces},
-        {{"list_edges", "The edges of a body with their IDs, kind, position and radius", Schema({{"body", body}})}, ListEdges},
+        {{"list_feature_types", "The kinds of features that can be added, in a few words. With types, the fields and parameters that these kinds take, and what happens when one is left out. Ask for the kinds you need before you add them",
+          Schema({{"types", {{"type", "array"}, {"items", text}, {"description", "Such as [\"Hole\", \"Fillet\"]"}}}})},
+         [](ICommandSession&, const json& arguments) { return DescribeFeatureTypes(arguments); }},
+        {{"list_faces", "The faces of a body with their IDs, kind, position, normal and radius", Schema({{"body", body}, {"edge", Text("Edge ID, for only the faces that meet there")}})}, ListFaces},
+        {{"list_edges", "The edges of a body with their IDs, kind, position and radius. middle is the point halfway along the edge", Schema({{"body", body}, {"face", Text("Face ID, or a side such as top, for only the edges around it")}})}, ListEdges},
         {{"list_parameters", "The parameters of the part with their formulas and values", Schema(json::object())}, ListParameters},
         {{"measure", "The size of a body, face or edge, or with 'to' the distance and angle between two of them",
           Schema({{"item", Text("Body, face or edge ID")}, {"to", Text("Second body, face or edge ID")}}, {"item"})},
@@ -448,7 +398,7 @@ std::vector<Entry> MakeEntries() {
         {{"compare", "Compares a rebuilt body with the original, where they are. Gives the match from 0 to 1, and where material is missing or too much",
           Schema({{"original", Text("Body ID or name")}, {"rebuilt", Text("Body ID or name")}}, {"original", "rebuilt"})},
          Compare},
-        {{"evaluate", "The value of a formula, which can use the parameters of the part", Schema({{"formula", text}}, {"formula"})}, Evaluate},
+        {{"evaluate", "The value of a formula, which can use the parameters of the part. sin, cos and tan take radians, as in sin(deg2rad(30))", Schema({{"formula", text}}, {"formula"})}, Evaluate},
         {{"add_feature", std::string("Adds a feature to the part") + kMore, Schema(fields, {"type"}), true}, AddFeature},
         {{"change_feature", std::string("Changes some fields of a feature and rebuilds the part") + kMore, Schema(changed, {"feature"}), true}, ChangeFeature},
         {{"remove_feature", "Deletes a feature. withDependents also deletes those that need it",
@@ -547,7 +497,8 @@ kernel::Result<std::string> ModelApi::WriteScript() const {
     std::map<std::string, std::string> variables;
     const auto features = session_.ListFeatures();
     int number = 0;
-    for (const auto& f : features) {
+    for (auto f : features) {
+        FillSizes(f);
         if (f.type == FeatureType::ImportedBody) {
             return Out::Failure("A script cannot make the imported body \"" + f.name + "\"");
         }

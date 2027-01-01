@@ -40,47 +40,47 @@ Panel {
             Repeater {
                 model: tabletBridge.history
                 delegate: Column {
-                    id: step
+                    id: row
                     required property var modelData
                     readonly property bool open: panel.openStep === modelData.id
                     width: steps.width
                     IconButton {
                         wide: true
                         width: parent.width
-                        text: step.modelData.name
-                        icon: step.modelData.icon
-                        active: step.open
-                        opacity: step.modelData.suppressed || step.modelData.rolledBack ? 0.45 : 1.0
+                        text: row.modelData.name
+                        icon: row.modelData.icon
+                        active: row.open
+                        opacity: row.modelData.suppressed || row.modelData.rolledBack ? 0.45 : 1.0
                         onClicked: {
-                            if (step.modelData.isSketch) {
-                                tabletBridge.selectItem(step.modelData.id)
+                            if (row.modelData.isSketch) {
+                                tabletBridge.selectItem(row.modelData.id)
                             }
-                            panel.openStep = step.open ? "" : step.modelData.id
+                            panel.openStep = row.open ? "" : row.modelData.id
                         }
                     }
                     Text {
                         textFormat: Text.PlainText
-                        visible: step.modelData.error.length > 0
+                        visible: row.modelData.error.length > 0
                         width: parent.width
                         leftPadding: 46
                         rightPadding: 8
                         bottomPadding: 6
-                        text: step.modelData.error
+                        text: row.modelData.error
                         wrapMode: Text.WordWrap
                         color: "#b3261e"
                         font.pixelSize: 12
                     }
                     StepCommands {
-                        visible: step.open && tabletBridge.hasHost
+                        visible: row.open && tabletBridge.hasHost
                         width: parent.width
-                        step: step.modelData
+                        step: row.modelData
                     }
                     Repeater {
-                        model: step.open ? step.modelData.parameters : []
+                        model: row.open ? row.modelData.parameters : []
                         delegate: Item {
                             id: line
                             required property var modelData
-                            width: step.width
+                            width: row.width
                             height: Theme.touch
                             Text {
                                 textFormat: Text.PlainText
@@ -114,9 +114,9 @@ Panel {
                                 anchors.fill: parent
                                 onClicked: {
                                     if (line.modelData.isSwitch) {
-                                        tabletBridge.setFeatureParameter(step.modelData.id, line.modelData.name, line.modelData.value !== 0 ? 0 : 1)
+                                        tabletBridge.setFeatureParameter(row.modelData.id, line.modelData.name, line.modelData.value !== 0 ? 0 : 1)
                                     } else {
-                                        panel.editValue(step.modelData.id, line.modelData)
+                                        panel.editValue(row.modelData.id, line.modelData)
                                     }
                                 }
                             }

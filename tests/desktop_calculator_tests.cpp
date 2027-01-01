@@ -5,8 +5,10 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QTableWidget>
 #include <QTest>
+#include <QTextEdit>
 
 #include <algorithm>
 
@@ -126,6 +128,55 @@ TEST_F(DesktopCalculatorTest, FieldsStayInsideWithATabletsLargeText) {
         QTest::qWait(20);
         EXPECT_LE(area->widget()->width(), area->viewport()->width()) << list->item(row)->text().toStdString();
     }
+}
+
+TEST_F(DesktopCalculatorTest, ResultsStayInSightAboveLongFormulas) {
+    auto* window = Open("Ground Vehicle");
+    window->setStyleSheet("* { font-size: 20px; }");
+    window->resize(980, 600);
+    window->show();
+    QTest::qWait(20);
+    window->findChild<QDoubleSpinBox*>("mass")->setValue(3.0); // Lists the results again, now in the large text
+    QTest::qWait(20);
+    auto* results = window->findChild<QTableWidget*>("calculatorResults");
+    ASSERT_GT(results->rowCount(), 5);
+    EXPECT_GE(results->viewport()->height(), 5 * results->rowHeight(0));
+    EXPECT_FALSE(window->findChild<QTextEdit*>("calculatorFormulas")->toPlainText().isEmpty());
+}
+
+TEST_F(DesktopCalculatorTest, AFingerScrollsTheFieldsAndMarksNoFormulas) {
+    workspace.UseByTouch(true);
+    auto* window = Open("Ground Vehicle");
+    window->resize(980, 560);
+    window->show();
+    QTest::qWait(20);
+    const auto swipe = [](QWidget* on, const QPoint& from) {
+        QTest::mousePress(on, Qt::LeftButton, {}, from);
+        for (int step = 1; step <= 10; ++step) {
+            QTest::qWait(15);
+            QTest::mouseMove(on, from - QPoint(0, 8 * step));
+        }
+        QTest::mouseRelease(on, Qt::LeftButton, {}, from - QPoint(0, 80));
+        QTest::qWait(300);
+    };
+    auto* fields = window->findChild<QScrollArea*>("calculatorFields");
+    ASSERT_GT(fields->verticalScrollBar()->maximum(), 60);
+    const double mass = window->findChild<QDoubleSpinBox*>("mass")->value();
+    swipe(fields->viewport(), QPoint(12, fields->viewport()->height() - 15));
+    EXPECT_GT(fields->verticalScrollBar()->value(), 30);
+    EXPECT_DOUBLE_EQ(window->findChild<QDoubleSpinBox*>("mass")->value(), mass);
+    auto* formulas = window->findChild<QTextEdit*>("calculatorFormulas");
+    const int height = formulas->viewport()->height();
+    const int way = formulas->verticalScrollBar()->maximum();
+    swipe(formulas->viewport(), QPoint(20, height - 5));
+    EXPECT_TRUE(formulas->textCursor().selectedText().isEmpty())
+        << formulas->textCursor().selectedText().size() << " letters are marked, height " << height << ", to scroll " << way;
+    formulas->setPlainText(QStringLiteral("All of it is in sight.\n").repeated(4));
+    formulas->setMinimumHeight(140);
+    QTest::qWait(20);
+    ASSERT_EQ(formulas->verticalScrollBar()->maximum(), 0);
+    swipe(formulas->viewport(), QPoint(40, 95));
+    EXPECT_TRUE(formulas->textCursor().selectedText().isEmpty()) << "where there is nothing to scroll";
 }
 
 } // namespace

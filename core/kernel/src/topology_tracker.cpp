@@ -6,6 +6,8 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepTools_History.hxx>
+#include <BRep_Tool.hxx>
+#include <Geom_Curve.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_Map.hxx>
 #include <Precision.hxx>
@@ -13,6 +15,7 @@
 #include <Standard_Failure.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
@@ -206,8 +209,30 @@ void TopologyTracker::MatchEdgesByNeighbours(const TopoDS_Shape& result) const {
     }
 }
 
-TopoDS_Shape WorkingCopy(const TopoDS_Shape& shape, TopologyTracker* tracker) {
-    BRepBuilderAPI_Copy copy(shape, false);
+bool ShareCurves(const TopoDS_Shape& one, const TopoDS_Shape& other) {
+    const auto curvesOf = [](const TopoDS_Shape& shape) {
+        ShapeMap edges;
+        TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+        std::vector<const Geom_Curve*> curves;
+        for (int i = 1; i <= edges.Extent(); ++i) {
+            TopLoc_Location place;
+            double first = 0.0;
+            double last = 0.0;
+            if (const auto curve = BRep_Tool::Curve(TopoDS::Edge(edges(i)), place, first, last); !curve.IsNull()) {
+                curves.push_back(curve.get());
+            }
+        }
+        std::sort(curves.begin(), curves.end());
+        return curves;
+    };
+    const auto ofOne = curvesOf(one);
+    const auto ofOther = curvesOf(other);
+    return std::any_of(ofOne.begin(), ofOne.end(),
+                       [&](const Geom_Curve* curve) { return std::binary_search(ofOther.begin(), ofOther.end(), curve); });
+}
+
+TopoDS_Shape WorkingCopy(const TopoDS_Shape& shape, TopologyTracker* tracker, bool withGeometry) {
+    BRepBuilderAPI_Copy copy(shape, withGeometry);
     if (tracker != nullptr) {
         ShapeList arguments;
         arguments.Append(shape);

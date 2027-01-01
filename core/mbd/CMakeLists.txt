@@ -8,6 +8,8 @@ add_library(spark3d_mbd STATIC
     src/part_features.cpp
     src/sketch_sizes.cpp
     src/stack_up.cpp
+    src/stack_model_sizes.cpp
+    src/stack_up_report.cpp
     src/tolerances.cpp
     src/weld_symbols.cpp
     src/welds.cpp

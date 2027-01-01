@@ -30,6 +30,30 @@ void ApplyCamera(vtkCamera& camera, const CameraState& state) {
     camera.SetParallelProjection(state.parallelProjection ? 1 : 0);
 }
 
+/// How far in front of the camera the nearest body in a window of the view is. Looks at a few places only.
+std::optional<double> NearestDepth(const ModelScene& scene, vtkCamera& camera, const std::array<double, 2>& from, const std::array<double, 2>& to) {
+    constexpr int kPlaces = 7; // In each direction
+    std::array<double, 3> eye{};
+    std::array<double, 3> way{};
+    camera.GetPosition(eye.data());
+    camera.GetDirectionOfProjection(way.data());
+    std::optional<double> nearest;
+    for (int i = 0; i < kPlaces * kPlaces; ++i) {
+        const double right = (i % kPlaces + 0.5) / kPlaces;
+        const double up = (i / kPlaces + 0.5) / kPlaces;
+        const auto hit = scene.BodyPointAt(from[0] + right * (to[0] - from[0]), from[1] + up * (to[1] - from[1]));
+        if (!hit) {
+            continue;
+        }
+        const auto& [x, y, z] = hit->second;
+        const double depth = (x - eye[0]) * way[0] + (y - eye[1]) * way[1] + (z - eye[2]) * way[2];
+        if (depth > 0.0 && (!nearest || depth < *nearest)) {
+            nearest = depth;
+        }
+    }
+    return nearest;
+}
+
 } // namespace
 
 void ModelScene::Impl::FitCamera() {
@@ -238,6 +262,12 @@ void ModelScene::ZoomToWindow(double x0, double y0, double x1, double y1) {
     const int* size = impl_->renderer->GetSize();
     if (width < 1.0 || height < 1.0) {
         return;
+    }
+    if (vtkCamera* cam = impl_->renderer->GetActiveCamera(); cam && !cam->GetParallelProjection()) {
+        // The camera moves towards its focal point, and would pass a part that lies in front of it.
+        if (const auto depth = NearestDepth(*this, *cam, {x0, y0}, {x1, y1})) {
+            cam->SetDistance(*depth);
+        }
     }
     PanByPixels(0.5 * (size[0] - x0 - x1), 0.5 * (size[1] - y0 - y1));
     ZoomAt(0.5 * size[0], 0.5 * size[1], std::min(size[0] / width, size[1] / height));

@@ -212,14 +212,7 @@ Spread ReadSpread(const std::string& text) {
 }
 
 std::vector<viewport::BodyShift> ShiftsOf(const document::ICommandSession& session, const Spread& spread) {
-    auto shifts = viewport::ExplodedShifts(session, spread.spacing);
-    for (auto& shift : shifts) {
-        if (const auto hand = spread.moved.find(shift.bodyId); hand != spread.moved.end()) {
-            const kernel::Vec3& by = shift.motion.origin;
-            shift.motion.origin = {by.x + hand->second.x, by.y + hand->second.y, by.z + hand->second.z};
-        }
-    }
-    return shifts;
+    return viewport::ExplodedShifts(session, spread.spacing, spread.moved);
 }
 
 std::shared_ptr<drawing::Model> MakeModel(const document::ICommandSession& session, const Arranged& arranged, int source,
@@ -253,13 +246,16 @@ std::shared_ptr<drawing::Model> MakeModel(const document::ICommandSession& sessi
         arrangement.id = id;
         for (const auto& shift : ShiftsOf(session, spread)) {
             arrangement.moved[shift.bodyId] = shift.motion.origin;
+            if (shift.hidden) {
+                arrangement.hidden.insert(shift.bodyId);
+            }
         }
         return arrangement;
     };
     if (arranged.views) {
         for (const auto& view : arranged.views->views) {
             auto& arrangement = add(view.id, {view.spacing, view.moved});
-            arrangement.hidden = {view.hidden.begin(), view.hidden.end()};
+            arrangement.hidden.insert(view.hidden.begin(), view.hidden.end());
             arrangement.trails = view.trails;
         }
     } else {

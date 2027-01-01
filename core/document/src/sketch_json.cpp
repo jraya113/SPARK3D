@@ -149,6 +149,9 @@ json ToJson(const SketchData& sketch) {
     for (const auto& p : sketch.points) {
         j["points"].push_back(
             {{"id", p.id}, {"at", json::array({Finite(p.at.u), Finite(p.at.v)})}, {"fixed", p.fixed}});
+        if (!p.source.empty()) {
+            j["points"].back()["source"] = p.source;
+        }
     }
     j["curves"] = json::array();
     for (const auto& c : sketch.curves) {
@@ -223,7 +226,7 @@ SketchData SketchFrom(const json& j) {
     for (const auto& p : j.at("points")) {
         sketch.points.push_back({package::WholeNumber(p.at("id")),
                                  {p.at("at").at(0).get<double>(), p.at("at").at(1).get<double>()},
-                                 p.at("fixed").get<bool>()});
+                                 p.at("fixed").get<bool>(), p.value("source", std::string())});
     }
     for (const auto& c : j.at("curves")) {
         sketch.curves.push_back({package::WholeNumber(c.at("id")), ValueOf(kCurveKinds, c.at("kind").get<std::string>()),

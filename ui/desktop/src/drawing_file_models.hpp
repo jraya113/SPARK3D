@@ -18,7 +18,7 @@ namespace spark3d::ui::desktop {
 inline constexpr const char* kDrawingFileProperty = "drawingFile";
 
 /// Something that an overlay view can move: an exploded view, a joint or a parameter.
-struct DesktopWorkspace::OverlayChoice {
+struct OverlayChoice {
     QString name;
     drawing::Overlay now; // With the value in the document
 };

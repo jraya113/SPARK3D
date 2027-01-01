@@ -16,6 +16,8 @@ set(SPARK3D_ASM_OCCT_LIBS
 
 add_library(spark3d_assembly STATIC
     src/assembly_engine.cpp
+    src/assembly_mates.cpp
+    src/assembly_clearance.cpp
     src/constraint_solver.cpp
     src/constraint_equations.cpp
     src/constraint_equations.hpp

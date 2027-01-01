@@ -7,6 +7,7 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/fastener_stack.hpp"
+#include "spark3d/document/welds.hpp"
 #include "spark3d/ui/sheets/sheet_painter.hpp"
 
 #include <QCoreApplication>
@@ -64,6 +65,15 @@ std::map<std::string, std::vector<std::string>> OrderOfFasteners(const document:
     return after;
 }
 
+/// A weld is made where it is, once all of its parts are there.
+void AddWelds(const document::ICommandSession& session, std::map<std::string, std::vector<std::string>>& after) {
+    for (const auto& feature : session.ListFeatures()) {
+        if (feature.type == document::FeatureType::Weld) {
+            after[feature.outputBodyId] = document::JoinedBodies(feature);
+        }
+    }
+}
+
 presentation::ManualModel ModelOf(const ManualSource& source) {
     presentation::ManualModel model;
     model.title = source.title.toStdString();
@@ -83,6 +93,7 @@ presentation::ManualModel ModelOf(const ManualSource& source) {
         apart[shift.bodyId] = shift.motion.origin;
     }
     auto after = OrderOfFasteners(source.session);
+    AddWelds(source.session, after);
     for (const auto& body : source.session.ListBodies()) {
         auto shape = source.session.GetBodyShape(body.id);
         if (!shape || source.hidden.contains(body.id)) {
