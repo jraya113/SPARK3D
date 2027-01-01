@@ -56,6 +56,7 @@ public:
 
 private:
     friend class StackUpPanel; // The panel for the tolerances that add up
+    friend class AnnotationEditing; // The panel of an annotation in the 3D view
     bool StoreAnnotations(const mbd::AnnotationSet& set, const QString& success);
     void ShowOnModel(std::vector<drawing::ModelAnnotation> annotations, int selected);
     [[nodiscard]] viewport::SelectionInfo ItemOf(const mbd::Reference& reference) const;

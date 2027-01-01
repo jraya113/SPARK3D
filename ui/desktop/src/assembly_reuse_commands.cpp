@@ -23,6 +23,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -50,6 +51,161 @@ viewport::SelectionInfo DesktopWorkspace::ItemOnBody(const std::string& itemId) 
     return {IsEdgeItem(itemId) ? SelectionKind::Edge : SelectionKind::Face, body, itemId, *index, itemId};
 }
 
+/// The panel for iMates
+class MatePanel {
+public:
+    MatePanel(DesktopWorkspace& workspace, std::vector<document::IMate>& all, std::vector<document::IMate>& next, QString& said)
+        : workspace_(workspace), all_(all), next_(next), said_(said) {}
+
+    void Run();
+
+private:
+    void BuildPanel();
+    QString FreeName();
+    assembly::ConstraintKind Kind();
+    void OnInput();
+    void OnWhichChosen(int index);
+    void ReadAnswers();
+
+    DesktopWorkspace& workspace_;
+    std::vector<document::IMate>& all_;
+    std::vector<document::IMate>& next_;
+    QString& said_;
+    std::optional<ParameterDialog> panel_;
+    QComboBox* which_ = nullptr;
+    PickField* place_ = nullptr;
+    QLineEdit* name_ = nullptr;
+    QComboBox* type_ = nullptr;
+    ValueBox* offset_ = nullptr;
+    ValueBox* angle_ = nullptr;
+    QCheckBox* flipped_ = nullptr;
+    QCheckBox* removed_ = nullptr;
+    std::string suggestedFor_;
+};
+
+void MatePanel::Run() {
+    {
+        BuildPanel();
+
+        QObject::connect(which_, &QComboBox::currentIndexChanged, &(*panel_), [this](int index) { OnWhichChosen(index); });
+        QObject::connect(&(*panel_), &ParameterDialog::ValueChanged, &(*panel_), [this]() { OnInput(); });
+        QObject::connect(&(*panel_), &ParameterDialog::FieldActivated, &workspace_, [this]() { workspace_.ShowPickField(*panel_->ActiveField()); });
+        panel_->SetCheck([&]() {
+            ReadAnswers();
+            // Nothing is written when it fails.
+            const auto done = document::WriteIMates(workspace_.session_, next_);
+            return done.ok ? QString() : QString::fromStdString(done.error);
+        });
+        name_->setText(FreeName());
+        const auto before = workspace_.selection_;
+        if (place_->Takes(before.kind)) {
+            panel_->SetItems(place_, {before});
+        } else {
+            panel_->Activate(place_);
+        }
+        OnInput();
+        const bool accepted = panel_->Run();
+        workspace_.ResetPicking();
+        if (!accepted) {
+            return;
+        }
+        panel_.reset();
+    }
+    workspace_.Report(document::CommandResult::Success("IMates"), said_);
+}
+
+void MatePanel::BuildPanel() {
+    panel_.emplace(DesktopWorkspace::tr("iMate"), &workspace_);
+    panel_->SetSection(ParameterDialog::Section::Input);
+    which_ = panel_->AddChoice(QStringLiteral("which"), DesktopWorkspace::tr("iMate:"), {DesktopWorkspace::tr("New iMate")});
+    for (const auto& mate : all_) {
+        which_->addItem(QString::fromStdString(mate.name));
+    }
+    panel_->SetShown(which_, !all_.empty());
+    PickField wanted;
+    wanted.request = DesktopWorkspace::tr("Click the face or edge that belongs against another part");
+    wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
+    place_ = panel_->AddPickField(QStringLiteral("place"), DesktopWorkspace::tr("Face or edge:"), wanted);
+    panel_->SetSection(ParameterDialog::Section::Behavior);
+    name_ = panel_->AddText(QStringLiteral("mateName"), DesktopWorkspace::tr("Name:"), QString());
+    name_->setToolTip(DesktopWorkspace::tr("Parts connect where their iMates have the same name and type"));
+    type_ = panel_->AddChoice(QStringLiteral("type"), DesktopWorkspace::tr("Type:"), {});
+    const auto list = [this, type = type_](const auto& kinds) {
+        for (const auto& k : kinds) {
+            if (document::CanBeIMate(k.kind)) {
+                type->addItem(QCoreApplication::translate("DesktopWorkspace", k.label), static_cast<int>(k.kind));
+            }
+        }
+    };
+    list(kConstraints);
+    list(kJoints);
+    offset_ = panel_->AddLength(QStringLiteral("offset"), DesktopWorkspace::tr("Distance:"), 0.0, -kFar, kFar);
+    angle_ = panel_->AddAngle(QStringLiteral("angle"), DesktopWorkspace::tr("Angle:"), 0.0, -360.0, 360.0);
+    flipped_ = panel_->AddCheck(QStringLiteral("flipped"), DesktopWorkspace::tr("The other way round"), false);
+    removed_ = panel_->AddCheck(QStringLiteral("removed"), DesktopWorkspace::tr("Delete this iMate"), false);
+}
+
+QString MatePanel::FreeName() {
+    for (int i = 1;; ++i) {
+        const auto wantedName = "iMate" + std::to_string(i);
+        if (std::none_of(all_.begin(), all_.end(), [&](const auto& mate) { return mate.name == wantedName; })) {
+            return QString::fromStdString(wantedName);
+        }
+    }
+}
+
+assembly::ConstraintKind MatePanel::Kind() {
+    return static_cast<ConstraintKind>(type_->currentData().toInt());
+}
+
+void MatePanel::OnInput() {
+    const bool isNew = which_->currentIndex() == 0;
+    if (isNew && place_->FirstId() != suggestedFor_) {
+        suggestedFor_ = place_->FirstId();
+        const auto held = document::FindHeldItem(workspace_.session_, place_->BodyId(), suggestedFor_, false);
+        const bool isRim = held && held.value.form == assembly::Datum::Form::Circle;
+        const QSignalBlocker quiet(type_);
+        type_->setCurrentIndex(type_->findData(static_cast<int>(isRim ? ConstraintKind::Insert : ConstraintKind::Mate)));
+    }
+    const auto k = Kind();
+    panel_->SetShown(offset_, k == ConstraintKind::Mate || k == ConstraintKind::Flush || k == ConstraintKind::Insert || k == ConstraintKind::Rigid ||
+                                  k == ConstraintKind::Rotational || k == ConstraintKind::Planar);
+    panel_->SetShown(angle_, k == ConstraintKind::Angle || k == ConstraintKind::Rigid || k == ConstraintKind::Slider);
+    panel_->SetShown(flipped_, k == ConstraintKind::Insert || k == ConstraintKind::Tangent || (assembly::IsJoint(k) && k != ConstraintKind::Ball));
+    panel_->SetShown(removed_, !isNew);
+}
+
+void MatePanel::OnWhichChosen(int index) {
+    const auto mate = index > 0 ? all_.at(static_cast<std::size_t>(index) - 1) : document::IMate{FreeName().toStdString()};
+    name_->setText(QString::fromStdString(mate.name));
+    type_->setCurrentIndex(std::max(0, type_->findData(static_cast<int>(mate.kind))));
+    offset_->setValue(mate.offset);
+    angle_->setValue(mate.angleDeg);
+    flipped_->setChecked(mate.flipped);
+    removed_->setChecked(false);
+    const auto item = mate.itemId.empty() ? viewport::SelectionInfo{} : workspace_.ItemOnBody(mate.itemId);
+    panel_->SetItems(place_, item.kind == SelectionKind::None ? std::vector<viewport::SelectionInfo>{} : std::vector{item});
+    OnInput();
+}
+
+void MatePanel::ReadAnswers() {
+    next_ = all_;
+    const auto at = static_cast<std::size_t>(std::max(0, which_->currentIndex() - 1));
+    const bool isNew = which_->currentIndex() == 0;
+    if (!isNew && removed_->isChecked()) {
+        next_.erase(next_.begin() + static_cast<std::ptrdiff_t>(at));
+        said_ = DesktopWorkspace::tr("Deleted the iMate %1.").arg(which_->currentText());
+        return;
+    }
+    document::IMate mate{name_->text().trimmed().toStdString(), Kind(), place_->FirstId()};
+    mate.offset = offset_->isVisibleTo(&(*panel_)) ? offset_->value() : 0.0;
+    mate.angleDeg = angle_->isVisibleTo(&(*panel_)) ? angle_->value() : 0.0;
+    mate.flipped = flipped_->isVisibleTo(&(*panel_)) && flipped_->isChecked();
+    said_ = DesktopWorkspace::tr("The iMate %1 connects this part wherever another part has one with this name.")
+                .arg(QString::fromStdString(mate.name));
+    isNew ? next_.push_back(std::move(mate)) : void(next_.at(at) = std::move(mate));
+}
+
 void DesktopWorkspace::OnIMate() {
     if (session_.ListBodies().empty()) {
         Refuse(tr("An iMate sits on a face or an edge. Make the part first."));
@@ -58,113 +214,7 @@ void DesktopWorkspace::OnIMate() {
     auto all = document::ReadIMates(session_);
     std::vector<document::IMate> next;
     QString said;
-    {
-        ParameterDialog panel(tr("iMate"), this);
-        panel.SetSection(ParameterDialog::Section::Input);
-        auto* which = panel.AddChoice(QStringLiteral("which"), tr("iMate:"), {tr("New iMate")});
-        for (const auto& mate : all) {
-            which->addItem(QString::fromStdString(mate.name));
-        }
-        panel.SetShown(which, !all.empty());
-        PickField wanted;
-        wanted.request = tr("Click the face or edge that belongs against another part");
-        wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
-        auto* place = panel.AddPickField(QStringLiteral("place"), tr("Face or edge:"), wanted);
-        panel.SetSection(ParameterDialog::Section::Behavior);
-        auto* name = panel.AddText(QStringLiteral("mateName"), tr("Name:"), QString());
-        name->setToolTip(tr("Parts connect where their iMates have the same name and type"));
-        auto* type = panel.AddChoice(QStringLiteral("type"), tr("Type:"), {});
-        const auto list = [type](const auto& kinds) {
-            for (const auto& k : kinds) {
-                if (document::CanBeIMate(k.kind)) {
-                    type->addItem(QCoreApplication::translate("DesktopWorkspace", k.label), static_cast<int>(k.kind));
-                }
-            }
-        };
-        list(kConstraints);
-        list(kJoints);
-        auto* offset = panel.AddLength(QStringLiteral("offset"), tr("Distance:"), 0.0, -kFar, kFar);
-        auto* angle = panel.AddAngle(QStringLiteral("angle"), tr("Angle:"), 0.0, -360.0, 360.0);
-        auto* flipped = panel.AddCheck(QStringLiteral("flipped"), tr("The other way round"), false);
-        auto* removed = panel.AddCheck(QStringLiteral("removed"), tr("Delete this iMate"), false);
-
-        const auto freeName = [&all]() {
-            for (int i = 1;; ++i) {
-                const auto wantedName = "iMate" + std::to_string(i);
-                if (std::none_of(all.begin(), all.end(), [&](const auto& mate) { return mate.name == wantedName; })) {
-                    return QString::fromStdString(wantedName);
-                }
-            }
-        };
-        const auto kind = [type]() { return static_cast<ConstraintKind>(type->currentData().toInt()); };
-        std::string suggestedFor;
-        const auto changed = [&]() {
-            const bool isNew = which->currentIndex() == 0;
-            if (isNew && place->FirstId() != suggestedFor) {
-                suggestedFor = place->FirstId();
-                const auto held = document::FindHeldItem(session_, place->BodyId(), suggestedFor, false);
-                const bool isRim = held && held.value.form == assembly::Datum::Form::Circle;
-                const QSignalBlocker quiet(type);
-                type->setCurrentIndex(type->findData(static_cast<int>(isRim ? ConstraintKind::Insert : ConstraintKind::Mate)));
-            }
-            const auto k = kind();
-            panel.SetShown(offset, k == ConstraintKind::Mate || k == ConstraintKind::Flush || k == ConstraintKind::Insert || k == ConstraintKind::Rigid ||
-                                       k == ConstraintKind::Rotational || k == ConstraintKind::Planar);
-            panel.SetShown(angle, k == ConstraintKind::Angle || k == ConstraintKind::Rigid || k == ConstraintKind::Slider);
-            panel.SetShown(flipped, k == ConstraintKind::Insert || k == ConstraintKind::Tangent || (assembly::IsJoint(k) && k != ConstraintKind::Ball));
-            panel.SetShown(removed, !isNew);
-        };
-        connect(which, &QComboBox::currentIndexChanged, &panel, [&](int index) {
-            const auto mate = index > 0 ? all.at(static_cast<std::size_t>(index) - 1) : document::IMate{freeName().toStdString()};
-            name->setText(QString::fromStdString(mate.name));
-            type->setCurrentIndex(std::max(0, type->findData(static_cast<int>(mate.kind))));
-            offset->setValue(mate.offset);
-            angle->setValue(mate.angleDeg);
-            flipped->setChecked(mate.flipped);
-            removed->setChecked(false);
-            const auto item = mate.itemId.empty() ? viewport::SelectionInfo{} : ItemOnBody(mate.itemId);
-            panel.SetItems(place, item.kind == SelectionKind::None ? std::vector<viewport::SelectionInfo>{} : std::vector{item});
-            changed();
-        });
-        connect(&panel, &ParameterDialog::ValueChanged, &panel, changed);
-        connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
-        const auto read = [&]() {
-            next = all;
-            const auto at = static_cast<std::size_t>(std::max(0, which->currentIndex() - 1));
-            const bool isNew = which->currentIndex() == 0;
-            if (!isNew && removed->isChecked()) {
-                next.erase(next.begin() + static_cast<std::ptrdiff_t>(at));
-                said = tr("Deleted the iMate %1.").arg(which->currentText());
-                return;
-            }
-            document::IMate mate{name->text().trimmed().toStdString(), kind(), place->FirstId()};
-            mate.offset = offset->isVisibleTo(&panel) ? offset->value() : 0.0;
-            mate.angleDeg = angle->isVisibleTo(&panel) ? angle->value() : 0.0;
-            mate.flipped = flipped->isVisibleTo(&panel) && flipped->isChecked();
-            said = tr("The iMate %1 connects this part wherever another part has one with this name.").arg(QString::fromStdString(mate.name));
-            isNew ? next.push_back(std::move(mate)) : void(next.at(at) = std::move(mate));
-        };
-        panel.SetCheck([&]() {
-            read();
-            // Nothing is written when it fails.
-            const auto done = document::WriteIMates(session_, next);
-            return done.ok ? QString() : QString::fromStdString(done.error);
-        });
-        name->setText(freeName());
-        const auto before = selection_;
-        if (place->Takes(before.kind)) {
-            panel.SetItems(place, {before});
-        } else {
-            panel.Activate(place);
-        }
-        changed();
-        const bool accepted = panel.Run();
-        ResetPicking();
-        if (!accepted) {
-            return;
-        }
-    }
-    Report(document::CommandResult::Success("IMates"), said);
+    MatePanel(*this, all, next, said).Run();
 }
 
 void DesktopWorkspace::ConnectIMates(const std::string& bodyId) {
@@ -191,148 +241,202 @@ void DesktopWorkspace::OnConnectIMates() {
     ConnectIMates({});
 }
 
-void DesktopWorkspace::OnAdaptSize() {
+/// The panel for parts that take their size from others
+class SizeAdapting {
+public:
+    explicit SizeAdapting(DesktopWorkspace& workspace) : workspace_(workspace) {}
+
+    void Run();
+
+private:
     struct Part {
         std::string id;
         std::string bodyId;
         QString name;
     };
-    std::vector<Part> parts;
-    for (const auto& f : session_.ListFeatures()) {
+
+    void BuildPanel();
+    void ListParameters();
+    bool IsDistance();
+    document::AdaptiveSize ReadAnswers();
+    void OnInput();
+    void OnWhichChosen(int index);
+
+    DesktopWorkspace& workspace_;
+    std::vector<Part> parts_;
+    std::vector<document::AdaptiveSize> all_;
+    std::optional<document::FeatureNode> chosen_;
+    std::optional<ParameterDialog> panel_;
+    QComboBox* which_ = nullptr;
+    QComboBox* part_ = nullptr;
+    QComboBox* parameter_ = nullptr;
+    QComboBox* measure_ = nullptr;
+    PickField* first_ = nullptr;
+    PickField* second_ = nullptr;
+    ValueBox* added_ = nullptr;
+    QCheckBox* removed_ = nullptr;
+    QLabel* note_ = nullptr;
+};
+
+void SizeAdapting::Run() {
+    for (const auto& f : workspace_.session_.ListFeatures()) {
         if (f.type == FeatureType::Component && document::IsActive(f) && f.component && !f.component->parameters.empty()) {
-            parts.push_back({f.id, f.outputBodyId, QString::fromStdString(f.name)});
+            parts_.push_back({f.id, f.outputBodyId, QString::fromStdString(f.name)});
         }
     }
-    if (parts.empty()) {
-        Refuse(HasComponents() ? tr("No part here has parameters. Give the size a name in the part first, under Parameters.") : tr("Place a part first."));
+    if (parts_.empty()) {
+        workspace_.Refuse(
+            workspace_.HasComponents()
+                ? DesktopWorkspace::tr("No part here has parameters. Give the size a name in the part first, under Parameters.")
+                : DesktopWorkspace::tr("Place a part first."));
         return;
     }
-    const auto all = document::ReadAdaptiveSizes(session_);
-    const auto chosen = SelectedComponent();
+    all_ = document::ReadAdaptiveSizes(workspace_.session_);
+    chosen_ = workspace_.SelectedComponent();
     std::vector<document::AdaptiveSize> next;
     std::string agreed; // The panel says that this file changes.
     {
-        ParameterDialog panel(tr("Adapt Size"), this);
-        panel.SetSection(ParameterDialog::Section::Input);
-        auto* which = panel.AddChoice(QStringLiteral("which"), tr("Size:"), {tr("New size")});
-        for (const auto& size : all) {
-            const auto found = std::find_if(parts.begin(), parts.end(), [&](const auto& part) { return part.id == size.componentId; });
-            which->addItem((found == parts.end() ? tr("(gone)") : found->name) + QStringLiteral(" · ") + QString::fromStdString(size.parameter));
-        }
-        panel.SetShown(which, !all.empty());
-        auto* part = panel.AddChoice(QStringLiteral("part"), tr("Part that changes:"), {});
-        for (const auto& each : parts) {
-            part->addItem(each.name, QString::fromStdString(each.id));
-        }
-        if (chosen) {
-            part->setCurrentIndex(std::max(0, part->findData(QString::fromStdString(chosen->id))));
-        }
-        auto* parameter = panel.AddChoice(QStringLiteral("parameter"), tr("Its parameter:"), {});
-        auto* measure = panel.AddChoice(QStringLiteral("measure"), tr("Follows:"), {tr("A distance"), tr("A diameter")});
-        PickField wanted;
-        wanted.request = tr("Click a face or an edge of another part");
-        wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
-        auto* first = panel.AddPickField(QStringLiteral("first"), tr("From:"), wanted);
-        wanted.request = tr("Click the face or edge to measure to");
-        auto* second = panel.AddPickField(QStringLiteral("second"), tr("To:"), wanted);
-        panel.SetSection(ParameterDialog::Section::Behavior);
-        auto* added = panel.AddLength(QStringLiteral("added"), tr("Add to it:"), 0.0, -kFar, kFar);
-        added->setToolTip(tr("Such as a play. Below 0 makes the part smaller"));
-        auto* removed = panel.AddCheck(QStringLiteral("removed"), tr("Stop following"), false);
-        auto* note = panel.AddNote(QStringLiteral("facts"));
+        BuildPanel();
 
-        const auto listParameters = [&]() {
-            const auto f = session_.GetFeature(part->currentData().toString().toStdString());
-            const auto before = parameter->currentText();
-            const QSignalBlocker quiet(parameter);
-            parameter->clear();
-            if (f && f->component) {
-                for (const auto& [parameterName, value] : f->component->parameters) {
-                    parameter->addItem(QString::fromStdString(parameterName));
-                }
-            }
-            parameter->setCurrentIndex(std::max(0, parameter->findText(before)));
-        };
-        const auto isDistance = [measure]() { return measure->currentIndex() == static_cast<int>(document::AdaptiveMeasure::Distance); };
-        const auto read = [&]() {
-            return document::AdaptiveSize{part->currentData().toString().toStdString(), parameter->currentText().toStdString(),
-                                          static_cast<document::AdaptiveMeasure>(measure->currentIndex()), first->FirstId(),
-                                          isDistance() ? second->FirstId() : std::string(), added->value()};
-        };
-        const auto changed = [&]() {
-            panel.SetShown(second->button, isDistance());
-            panel.SetLabel(first->button, isDistance() ? tr("From:") : tr("Round face:"));
-            panel.SetShown(removed, which->currentIndex() > 0);
-            const auto size = read();
-            const auto f = session_.GetFeature(size.componentId);
-            const auto now = f && f->component ? f->component->parameters.find(size.parameter) : std::map<std::string, double>::const_iterator{};
-            if (!panel.IsComplete() || !f || !f->component || now == f->component->parameters.end()) {
-                panel.SetShown(note, false);
-                return;
-            }
-            const auto will = document::MeasureFor(session_, size);
-            note->setText(will ? tr("%1 is %2 now and becomes %3. This changes the file of the part.")
-                                     .arg(QString::fromStdString(size.parameter), viewport::LengthText(now->second, panel.Unit()),
-                                          viewport::LengthText(will.value, panel.Unit()))
-                               : QString::fromStdString(will.error));
-            panel.SetShown(note, true);
-        };
-        connect(part, &QComboBox::currentIndexChanged, &panel, [&]() {
-            listParameters();
-            changed();
+        QObject::connect(part_, &QComboBox::currentIndexChanged, &(*panel_), [&]() {
+            ListParameters();
+            OnInput();
         });
-        connect(which, &QComboBox::currentIndexChanged, &panel, [&](int index) {
-            const auto size = index > 0 ? all.at(static_cast<std::size_t>(index) - 1) : document::AdaptiveSize{};
-            if (index > 0) {
-                part->setCurrentIndex(part->findData(QString::fromStdString(size.componentId)));
-                parameter->setCurrentIndex(parameter->findText(QString::fromStdString(size.parameter)));
-            }
-            measure->setCurrentIndex(static_cast<int>(size.measure));
-            added->setValue(size.added);
-            removed->setChecked(false);
-            for (const auto& [field, id] : {std::pair{first, size.firstItem}, {second, size.secondItem}}) {
-                const auto item = id.empty() ? viewport::SelectionInfo{} : ItemOnBody(id);
-                panel.SetItems(field, item.kind == SelectionKind::None ? std::vector<viewport::SelectionInfo>{} : std::vector{item});
-            }
-            changed();
-        });
-        connect(&panel, &ParameterDialog::ValueChanged, &panel, changed);
-        connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
-        panel.SetCheck([&]() {
-            next = all;
-            const auto at = static_cast<std::size_t>(std::max(0, which->currentIndex() - 1));
-            if (which->currentIndex() == 0) {
-                next.push_back(read());
-            } else if (removed->isChecked()) {
+        QObject::connect(which_, &QComboBox::currentIndexChanged, &(*panel_), [this](int index) { OnWhichChosen(index); });
+        QObject::connect(&(*panel_), &ParameterDialog::ValueChanged, &(*panel_), [this]() { OnInput(); });
+        QObject::connect(&(*panel_), &ParameterDialog::FieldActivated, &workspace_, [this]() { workspace_.ShowPickField(*panel_->ActiveField()); });
+        panel_->SetCheck([&]() {
+            next = all_;
+            const auto at = static_cast<std::size_t>(std::max(0, which_->currentIndex() - 1));
+            if (which_->currentIndex() == 0) {
+                next.push_back(ReadAnswers());
+            } else if (removed_->isChecked()) {
                 next.erase(next.begin() + static_cast<std::ptrdiff_t>(at));
             } else {
-                next.at(at) = read();
+                next.at(at) = ReadAnswers();
             }
-            const auto done = document::WriteAdaptiveSizes(session_, next);
+            const auto done = document::WriteAdaptiveSizes(workspace_.session_, next);
             return done.ok ? QString() : QString::fromStdString(done.error);
         });
-        listParameters();
-        panel.Activate(first);
-        changed();
-        const bool accepted = panel.Run();
-        ResetPicking();
+        ListParameters();
+        panel_->Activate(first_);
+        OnInput();
+        const bool accepted = panel_->Run();
+        workspace_.ResetPicking();
         if (!accepted) {
             return;
         }
-        if (const auto f = session_.GetFeature(read().componentId); f && !removed->isChecked()) {
+        if (const auto f = workspace_.session_.GetFeature(ReadAnswers().componentId); f && !removed_->isChecked()) {
             agreed = f->componentFile;
         }
+        panel_.reset();
     }
-    const auto adapted = AdaptParts(agreed);
+    const auto adapted = workspace_.AdaptParts(agreed);
     if (!adapted.problem.isEmpty()) {
-        emit DocumentMutated();
-        Refuse(adapted.problem);
+        emit workspace_.DocumentMutated();
+        workspace_.Refuse(adapted.problem);
         return;
     }
-    Report(document::CommandResult::Success("Adaptive"),
-           adapted.declined && adapted.files.isEmpty() ? tr("The files of the parts stay as they are.")
-           : adapted.files.isEmpty()                   ? tr("The part fits. Update Parts checks it again.")
-                                                       : tr("Changed %1 to fit.").arg(adapted.files.join(QStringLiteral(", "))));
+    workspace_.Report(
+        document::CommandResult::Success("Adaptive"),
+        adapted.declined && adapted.files.isEmpty() ? DesktopWorkspace::tr("The files of the parts stay as they are.")
+        : adapted.files.isEmpty()                   ? DesktopWorkspace::tr("The part fits. Update Parts checks it again.")
+                                                    : DesktopWorkspace::tr("Changed %1 to fit.").arg(adapted.files.join(QStringLiteral(", "))));
+}
+
+void SizeAdapting::BuildPanel() {
+    panel_.emplace(DesktopWorkspace::tr("Adapt Size"), &workspace_);
+    panel_->SetSection(ParameterDialog::Section::Input);
+    which_ = panel_->AddChoice(QStringLiteral("which"), DesktopWorkspace::tr("Size:"), {DesktopWorkspace::tr("New size")});
+    for (const auto& size : all_) {
+        const auto found = std::find_if(parts_.begin(), parts_.end(), [&](const auto& part) { return part.id == size.componentId; });
+        which_->addItem((found == parts_.end() ? DesktopWorkspace::tr("(gone)") : found->name) + QStringLiteral(" · ") +
+                        QString::fromStdString(size.parameter));
+    }
+    panel_->SetShown(which_, !all_.empty());
+    part_ = panel_->AddChoice(QStringLiteral("part"), DesktopWorkspace::tr("Part that changes:"), {});
+    for (const auto& each : parts_) {
+        part_->addItem(each.name, QString::fromStdString(each.id));
+    }
+    if (chosen_) {
+        part_->setCurrentIndex(std::max(0, part_->findData(QString::fromStdString(chosen_->id))));
+    }
+    parameter_ = panel_->AddChoice(QStringLiteral("parameter"), DesktopWorkspace::tr("Its parameter:"), {});
+    measure_ = panel_->AddChoice(QStringLiteral("measure"), DesktopWorkspace::tr("Follows:"),
+                                 {DesktopWorkspace::tr("A distance"), DesktopWorkspace::tr("A diameter")});
+    PickField wanted;
+    wanted.request = DesktopWorkspace::tr("Click a face or an edge of another part");
+    wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
+    first_ = panel_->AddPickField(QStringLiteral("first"), DesktopWorkspace::tr("From:"), wanted);
+    wanted.request = DesktopWorkspace::tr("Click the face or edge to measure to");
+    second_ = panel_->AddPickField(QStringLiteral("second"), DesktopWorkspace::tr("To:"), wanted);
+    panel_->SetSection(ParameterDialog::Section::Behavior);
+    added_ = panel_->AddLength(QStringLiteral("added"), DesktopWorkspace::tr("Add to it:"), 0.0, -kFar, kFar);
+    added_->setToolTip(DesktopWorkspace::tr("Such as a play. Below 0 makes the part smaller"));
+    removed_ = panel_->AddCheck(QStringLiteral("removed"), DesktopWorkspace::tr("Stop following"), false);
+    note_ = panel_->AddNote(QStringLiteral("facts"));
+}
+
+void SizeAdapting::ListParameters() {
+    const auto f = workspace_.session_.GetFeature(part_->currentData().toString().toStdString());
+    const auto before = parameter_->currentText();
+    const QSignalBlocker quiet(parameter_);
+    parameter_->clear();
+    if (f && f->component) {
+        for (const auto& [parameterName, value] : f->component->parameters) {
+            parameter_->addItem(QString::fromStdString(parameterName));
+        }
+    }
+    parameter_->setCurrentIndex(std::max(0, parameter_->findText(before)));
+}
+
+bool SizeAdapting::IsDistance() {
+    return measure_->currentIndex() == static_cast<int>(document::AdaptiveMeasure::Distance);
+}
+
+document::AdaptiveSize SizeAdapting::ReadAnswers() {
+    return document::AdaptiveSize{part_->currentData().toString().toStdString(), parameter_->currentText().toStdString(),
+                                  static_cast<document::AdaptiveMeasure>(measure_->currentIndex()), first_->FirstId(),
+                                  IsDistance() ? second_->FirstId() : std::string(), added_->value()};
+}
+
+void SizeAdapting::OnInput() {
+    panel_->SetShown(second_->button, IsDistance());
+    panel_->SetLabel(first_->button, IsDistance() ? DesktopWorkspace::tr("From:") : DesktopWorkspace::tr("Round face:"));
+    panel_->SetShown(removed_, which_->currentIndex() > 0);
+    const auto size = ReadAnswers();
+    const auto f = workspace_.session_.GetFeature(size.componentId);
+    const auto now = f && f->component ? f->component->parameters.find(size.parameter) : std::map<std::string, double>::const_iterator{};
+    if (!panel_->IsComplete() || !f || !f->component || now == f->component->parameters.end()) {
+        panel_->SetShown(note_, false);
+        return;
+    }
+    const auto will = document::MeasureFor(workspace_.session_, size);
+    note_->setText(will ? DesktopWorkspace::tr("%1 is %2 now and becomes %3. This changes the file of the part.")
+                              .arg(QString::fromStdString(size.parameter), viewport::LengthText(now->second, panel_->Unit()),
+                                   viewport::LengthText(will.value, panel_->Unit()))
+                        : QString::fromStdString(will.error));
+    panel_->SetShown(note_, true);
+}
+
+void SizeAdapting::OnWhichChosen(int index) {
+    const auto size = index > 0 ? all_.at(static_cast<std::size_t>(index) - 1) : document::AdaptiveSize{};
+    if (index > 0) {
+        part_->setCurrentIndex(part_->findData(QString::fromStdString(size.componentId)));
+        parameter_->setCurrentIndex(parameter_->findText(QString::fromStdString(size.parameter)));
+    }
+    measure_->setCurrentIndex(static_cast<int>(size.measure));
+    added_->setValue(size.added);
+    removed_->setChecked(false);
+    for (const auto& [field, id] : {std::pair{first_, size.firstItem}, {second_, size.secondItem}}) {
+        const auto item = id.empty() ? viewport::SelectionInfo{} : workspace_.ItemOnBody(id);
+        panel_->SetItems(field, item.kind == SelectionKind::None ? std::vector<viewport::SelectionInfo>{} : std::vector{item});
+    }
+    OnInput();
+}
+
+void DesktopWorkspace::OnAdaptSize() {
+    SizeAdapting(*this).Run();
 }
 
 bool DesktopWorkspace::MayAdapt(const std::vector<std::string>& files) {

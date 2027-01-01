@@ -136,53 +136,119 @@ QVBoxLayout* Titled(const char* title, QWidget* content, QWidget* parent) {
 
 } // namespace
 
-void TestSpaceMouse(SpaceMouseController& device, QWidget* parent) {
-    SpaceMousePanel dialog(SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "SpaceMouse Test")),
-                           SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Test Device")), parent);
-    dialog.setObjectName(QStringLiteral("spaceMouseTest"));
-    auto* root = &dialog.Body();
+namespace {
 
-    auto* status = new QLabel(&dialog);
-    status->setTextFormat(Qt::RichText);
-    status->setObjectName(QStringLiteral("spaceMouseStatus"));
-    status->setWordWrap(true);
-    root->addWidget(status);
+/// The window that shows what a 3D mouse sends
+class SpaceMouseTest {
+public:
+    SpaceMouseTest(SpaceMouseController& device, QWidget* parent) : device_(device), parent_(parent) {}
 
-    auto* cap = new SpaceMouseCap(&dialog);
-    cap->setMinimumSize(260, 230);
-    auto* part = new PartPicture(&dialog);
-    auto* pictures = new QHBoxLayout();
-    pictures->addLayout(Titled(QT_TRANSLATE_NOOP("SpaceMouse", "Your cap"), cap, &dialog), 1);
-    pictures->addLayout(Titled(QT_TRANSLATE_NOOP("SpaceMouse", "A part, with your settings"), part, &dialog), 1);
-    root->addLayout(pictures, 1);
+    void Run();
 
+private:
     struct Row {
         SpaceMouseBar* bar = nullptr;
         QLabel* reached = nullptr;
         int lowest = 0;
         int highest = 0;
     };
-    std::array<Row, std::size(kSpaceMouseAxes)> rows{};
-    auto* values = new QWidget(&dialog);
+
+    void BuildAxes();
+    void BuildLights();
+    void Show();
+    void ShowButtons();
+    void ShowStatus(double now);
+
+    SpaceMouseController& device_;
+    QWidget* parent_;
+    SpaceMousePanel dialog_{SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "SpaceMouse Test")),
+                            SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Test Device")), parent_};
+    QVBoxLayout* root_ = nullptr;
+    QLabel* status_ = nullptr;
+    SpaceMouseCap* cap_ = nullptr;
+    PartPicture* part_ = nullptr;
+    std::array<Row, std::size(kSpaceMouseAxes)> rows_{};
+    std::array<QLabel*, kMostButtons> buttons_{};
+    uint32_t pressedOnce_ = 0;
+    uint64_t wheelsBefore_ = 0;
+    uint64_t counted_ = 0;
+    double countedAt_ = 0.0;
+    int perSecond_ = 0;
+    double movedAt_ = 0.0;
+};
+
+void SpaceMouseTest::Run() {
+    dialog_.setObjectName(QStringLiteral("spaceMouseTest"));
+    root_ = &dialog_.Body();
+
+    status_ = new QLabel(&dialog_);
+    status_->setTextFormat(Qt::RichText);
+    status_->setObjectName(QStringLiteral("spaceMouseStatus"));
+    status_->setWordWrap(true);
+    root_->addWidget(status_);
+
+    cap_ = new SpaceMouseCap(&dialog_);
+    cap_->setMinimumSize(260, 230);
+    part_ = new PartPicture(&dialog_);
+    auto* pictures = new QHBoxLayout();
+    pictures->addLayout(Titled(QT_TRANSLATE_NOOP("SpaceMouse", "Your cap"), cap_, &dialog_), 1);
+    pictures->addLayout(Titled(QT_TRANSLATE_NOOP("SpaceMouse", "A part, with your settings"), part_, &dialog_), 1);
+    root_->addLayout(pictures, 1);
+
+    BuildAxes();
+
+    BuildLights();
+
+    auto* reset = dialog_.AddButton(SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Start Again")));
+    reset->setObjectName(QStringLiteral("spaceMouseReset"));
+
+    wheelsBefore_ = device_.WheelCount();
+    counted_ = device_.ReportCount();
+    countedAt_ = SpaceMouseNow();
+    movedAt_ = countedAt_;
+
+    QObject::connect(reset, &QPushButton::clicked, &dialog_, [&]() {
+        part_->Reset();
+        pressedOnce_ = 0;
+        wheelsBefore_ = device_.WheelCount();
+        for (auto& row : rows_) {
+            row.lowest = row.highest = 0;
+        }
+        Show();
+    });
+
+    QTimer timer;
+    timer.setTimerType(Qt::PreciseTimer);
+    QObject::connect(&timer, &QTimer::timeout, &dialog_, [this]() { Show(); });
+    device_.SetTested(true);
+    Show();
+    timer.start(kStepMs);
+    dialog_.exec();
+    device_.SetTested(false);
+}
+
+void SpaceMouseTest::BuildAxes() {
+    auto* values = new QWidget(&dialog_);
     auto* grid = new QGridLayout(values);
     grid->setContentsMargins(0, 0, 0, 0);
     grid->addWidget(new QLabel(SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Reached")), values), 0, 2);
-    for (std::size_t i = 0; i < rows.size(); ++i) {
+    for (std::size_t i = 0; i < rows_.size(); ++i) {
         const int line = static_cast<int>(i) + 1;
-        rows[i].bar = new SpaceMouseBar(values);
-        rows[i].reached = new QLabel(values);
-        rows[i].reached->setMinimumWidth(90);
+        rows_[i].bar = new SpaceMouseBar(values);
+        rows_[i].reached = new QLabel(values);
+        rows_[i].reached->setMinimumWidth(90);
         grid->addWidget(new QLabel(SpaceMouseText(kSpaceMouseAxes[i].label), values), line, 0);
-        grid->addWidget(rows[i].bar, line, 1);
-        grid->addWidget(rows[i].reached, line, 2);
+        grid->addWidget(rows_[i].bar, line, 1);
+        grid->addWidget(rows_[i].reached, line, 2);
     }
     grid->setColumnStretch(1, 1);
-    root->addLayout(Titled(QT_TRANSLATE_NOOP("SpaceMouse", "Movements"), values, &dialog));
+    root_->addLayout(Titled(QT_TRANSLATE_NOOP("SpaceMouse", "Movements"), values, &dialog_));
+}
 
-    auto* lights = new QWidget(&dialog);
+void SpaceMouseTest::BuildLights() {
+    auto* lights = new QWidget(&dialog_);
     auto* lightGrid = new QGridLayout(lights);
     lightGrid->setContentsMargins(0, 0, 0, 0);
-    std::array<QLabel*, kMostButtons> buttons{};
     constexpr int kColumns = 4;
     for (int i = 0; i < kMostButtons; ++i) {
         auto* light = new QLabel(QString::fromUtf8(SpaceMouseController::DefaultButtonLabel(i)), lights);
@@ -190,102 +256,88 @@ void TestSpaceMouse(SpaceMouseController& device, QWidget* parent) {
         light->setAlignment(Qt::AlignCenter);
         light->setMargin(5);
         lightGrid->addWidget(light, i / kColumns, i % kColumns);
-        buttons[static_cast<std::size_t>(i)] = light;
+        buttons_[static_cast<std::size_t>(i)] = light;
     }
-    root->addLayout(Titled(QT_TRANSLATE_NOOP("SpaceMouse", "Buttons (they light up, and run no command here)"), lights, &dialog));
+    root_->addLayout(Titled(QT_TRANSLATE_NOOP("SpaceMouse", "Buttons (they light up, and run no command here)"), lights, &dialog_));
+}
 
-    auto* reset = dialog.AddButton(SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Start Again")));
-    reset->setObjectName(QStringLiteral("spaceMouseReset"));
+void SpaceMouseTest::Show() {
+    const double now = SpaceMouseNow();
+    const double seconds = std::clamp(now - movedAt_, 0.0, kLongestStep);
+    movedAt_ = now;
+    const SpaceMousePacket held = device_.Held(now);
+    cap_->Show(held);
+    if (const auto motion = device_.Motion(now); !motion.IsNone()) {
+        part_->Move(motion, seconds, device_.Config());
+    }
+    for (std::size_t i = 0; i < rows_.size(); ++i) {
+        const auto& axis = kSpaceMouseAxes[i];
+        const int value = axis.sign * held.*axis.raw;
+        rows_[i].lowest = std::min(rows_[i].lowest, value);
+        rows_[i].highest = std::max(rows_[i].highest, value);
+        rows_[i].bar->SetValue(value);
+        rows_[i].reached->setText(QStringLiteral("%1 / %2").arg(rows_[i].lowest).arg(rows_[i].highest));
+    }
 
-    uint32_t pressedOnce = 0;
-    uint64_t wheelsBefore = device.WheelCount();
-    uint64_t counted = device.ReportCount();
-    double countedAt = SpaceMouseNow();
-    int perSecond = 0;
-    double movedAt = countedAt;
+    ShowButtons();
 
-    const auto show = [&]() {
-        const double now = SpaceMouseNow();
-        const double seconds = std::clamp(now - movedAt, 0.0, kLongestStep);
-        movedAt = now;
-        const SpaceMousePacket held = device.Held(now);
-        cap->Show(held);
-        if (const auto motion = device.Motion(now); !motion.IsNone()) {
-            part->Move(motion, seconds, device.Config());
-        }
-        for (std::size_t i = 0; i < rows.size(); ++i) {
-            const auto& axis = kSpaceMouseAxes[i];
-            const int value = axis.sign * held.*axis.raw;
-            rows[i].lowest = std::min(rows[i].lowest, value);
-            rows[i].highest = std::max(rows[i].highest, value);
-            rows[i].bar->SetValue(value);
-            rows[i].reached->setText(QStringLiteral("%1 / %2").arg(rows[i].lowest).arg(rows[i].highest));
-        }
+    ShowStatus(now);
+}
 
-        const uint32_t down = device.LastButtonMask();
-        pressedOnce |= down;
-        const int usual = SpaceMouseController::ButtonCount(device.ActiveModel());
-        const Theme& theme = CurrentTheme();
-        for (int i = 0; i < kMostButtons; ++i) {
-            const uint32_t bit = 1u << i;
-            auto* light = buttons[static_cast<std::size_t>(i)];
-            light->setVisible(i < usual || (pressedOnce & bit) != 0);
-            const bool lit = (down & bit) != 0;
-            const bool worked = (pressedOnce & bit) != 0;
-            const QString style = QStringLiteral("border: %1px solid %2; background: %3; color: %4;")
-                                      .arg(worked ? 2 : 1)
-                                      .arg((worked ? theme.accent : theme.border).name(),
-                                           (lit ? theme.accent : theme.field).name(),
-                                           (lit ? theme.accentText : theme.text).name());
-            if (light->styleSheet() != style) {
-                light->setStyleSheet(style);
-            }
+void SpaceMouseTest::ShowButtons() {
+    const uint32_t down = device_.LastButtonMask();
+    pressedOnce_ |= down;
+    const int usual = SpaceMouseController::ButtonCount(device_.ActiveModel());
+    const Theme& theme = CurrentTheme();
+    for (int i = 0; i < kMostButtons; ++i) {
+        const uint32_t bit = 1u << i;
+        auto* light = buttons_[static_cast<std::size_t>(i)];
+        light->setVisible(i < usual || (pressedOnce_ & bit) != 0);
+        const bool lit = (down & bit) != 0;
+        const bool worked = (pressedOnce_ & bit) != 0;
+        const QString style = QStringLiteral("border: %1px solid %2; background: %3; color: %4;")
+                                  .arg(worked ? 2 : 1)
+                                  .arg((worked ? theme.accent : theme.border).name(),
+                                       (lit ? theme.accent : theme.field).name(),
+                                       (lit ? theme.accentText : theme.text).name());
+        if (light->styleSheet() != style) {
+            light->setStyleSheet(style);
         }
+    }
+}
 
-        if (now - countedAt >= 0.5) {
-            perSecond = static_cast<int>(std::lround(static_cast<double>(device.ReportCount() - counted) / (now - countedAt)));
-            counted = device.ReportCount();
-            countedAt = now;
-        }
-        QString text = SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Device: <b>%1</b>"))
-                           .arg(SpaceMouseName(device).toHtmlEscaped());
-        text += QStringLiteral("<br/>");
-        if (device.ReportCount() == 0) {
-            text += SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Nothing received yet. Move the cap."));
-        } else if (device.Motion(now).IsNone()) {
-            text += SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "The device works. Its cap is at rest."));
-        } else if (perSecond == 0) {
-            text += SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "The cap is moved."));
-        } else {
-            text += SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Receiving %1 reports per second.")).arg(perSecond);
-        }
-        if (device.WheelCount() > wheelsBefore) {
-            text += QStringLiteral("<br/>") +
-                    SpaceMouseText(QT_TRANSLATE_NOOP(
-                        "SpaceMouse", "The 3Dconnexion driver also sends mouse wheel movements. SPARK3D leaves them out."));
-        }
-        if (status->text() != text) {
-            status->setText(text);
-        }
-    };
-    QObject::connect(reset, &QPushButton::clicked, &dialog, [&]() {
-        part->Reset();
-        pressedOnce = 0;
-        wheelsBefore = device.WheelCount();
-        for (auto& row : rows) {
-            row.lowest = row.highest = 0;
-        }
-        show();
-    });
+void SpaceMouseTest::ShowStatus(double now) {
+    if (now - countedAt_ >= 0.5) {
+        perSecond_ = static_cast<int>(std::lround(static_cast<double>(device_.ReportCount() - counted_) / (now - countedAt_)));
+        counted_ = device_.ReportCount();
+        countedAt_ = now;
+    }
+    QString text = SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Device: <b>%1</b>"))
+                       .arg(SpaceMouseName(device_).toHtmlEscaped());
+    text += QStringLiteral("<br/>");
+    if (device_.ReportCount() == 0) {
+        text += SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Nothing received yet. Move the cap."));
+    } else if (device_.Motion(now).IsNone()) {
+        text += SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "The device works. Its cap is at rest."));
+    } else if (perSecond_ == 0) {
+        text += SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "The cap is moved."));
+    } else {
+        text += SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Receiving %1 reports per second.")).arg(perSecond_);
+    }
+    if (device_.WheelCount() > wheelsBefore_) {
+        text += QStringLiteral("<br/>") +
+                SpaceMouseText(QT_TRANSLATE_NOOP(
+                    "SpaceMouse", "The 3Dconnexion driver also sends mouse wheel movements. SPARK3D leaves them out."));
+    }
+    if (status_->text() != text) {
+        status_->setText(text);
+    }
+}
 
-    QTimer timer;
-    timer.setTimerType(Qt::PreciseTimer);
-    QObject::connect(&timer, &QTimer::timeout, &dialog, show);
-    device.SetTested(true);
-    show();
-    timer.start(kStepMs);
-    dialog.exec();
-    device.SetTested(false);
+} // namespace
+
+void TestSpaceMouse(SpaceMouseController& device, QWidget* parent) {
+    SpaceMouseTest(device, parent).Run();
 }
 
 } // namespace spark3d::ui::desktop

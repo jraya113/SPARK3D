@@ -308,6 +308,167 @@ void DesktopWorkspace::OnAnalyzeInterference() {
     InterferencePanel(*this, update, settings).Run();
 }
 
+/// The panel that looks for a way to take a part out
+class RemovalPanel {
+public:
+    explicit RemovalPanel(DesktopWorkspace& workspace) : workspace_(workspace) {}
+
+    void Run();
+
+private:
+    void BuildBar();
+    void ShowAt(int step);
+    void Clear();
+    void Find();
+
+    DesktopWorkspace& workspace_;
+    ParameterDialog panel_{DesktopWorkspace::tr("Removal Path"), &workspace_};
+    PickField* field_ = nullptr;
+    const QCheckBox* turns_ = nullptr;
+    QLabel* note_ = nullptr;
+    QWidget* bar_ = nullptr;
+    QToolButton* play_ = nullptr;
+    QSlider* slider_ = nullptr;
+    std::optional<assembly::RemovalPath> path_;
+    std::vector<std::string> bodies_;
+    QTimer* timer_ = nullptr;
+};
+
+void RemovalPanel::Run() {
+    PickField wanted;
+    wanted.request = DesktopWorkspace::tr("Select what comes out");
+    wanted.kinds = {SelectionKind::Body};
+    wanted.many = wanted.manyBodies = true;
+    field_ = panel_.AddPickField(QStringLiteral("parts"), DesktopWorkspace::tr("Parts:"), wanted);
+    turns_ = panel_.AddCheck(QStringLiteral("turns"), DesktopWorkspace::tr("The parts may turn"), true);
+    auto* find = panel_.AddButton(QStringLiteral("removalFind"), DesktopWorkspace::tr("Find a Way"));
+    note_ = panel_.AddNote(QStringLiteral("removalNote"));
+
+    BuildBar();
+
+    timer_ = new QTimer(&panel_);
+    timer_->setInterval(kFrameMs);
+    QObject::connect(find, &QPushButton::clicked, &panel_, [this]() { Find(); });
+    QObject::connect(slider_, &QSlider::valueChanged, &panel_, [this](int step) { ShowAt(step); });
+    QObject::connect(slider_, &QSlider::sliderPressed, timer_, &QTimer::stop);
+    QObject::connect(timer_, &QTimer::timeout, &panel_, [&]() {
+        slider_->setValue(slider_->value() + static_cast<int>(kSliderSteps * kFrameMs / (1000.0 * kPlaySeconds)));
+        if (slider_->value() == slider_->maximum()) {
+            timer_->stop();
+        }
+    });
+    QObject::connect(play_, &QToolButton::clicked, &panel_, [&]() {
+        if (slider_->value() == slider_->maximum()) {
+            slider_->setValue(0);
+        }
+        timer_->isActive() ? timer_->stop() : timer_->start();
+    });
+    QObject::connect(&panel_, &ParameterDialog::ValueChanged, &panel_, [this]() { Clear(); });
+    QObject::connect(&panel_, &ParameterDialog::FieldActivated, &workspace_, [this]() { workspace_.ShowPickField(*panel_.ActiveField()); });
+    if (const auto items = BodiesOf(workspace_.selectedItems_); !items.empty()) {
+        panel_.SetItems(field_, items);
+    }
+    Clear();
+    panel_.OnlyClose();
+    static_cast<void>(panel_.Run());
+    Clear();
+}
+
+void RemovalPanel::BuildBar() {
+    bar_ = new QWidget(&panel_);
+    auto* row = new QHBoxLayout(bar_);
+    row->setContentsMargins(0, 0, 0, 0);
+    play_ = new QToolButton(bar_);
+    play_->setObjectName(QStringLiteral("removalPlay"));
+    play_->setToolTip(DesktopWorkspace::tr("Play"));
+    SetThemedIcon(play_, QStringLiteral("play"), 20);
+    slider_ = new QSlider(Qt::Horizontal, bar_);
+    slider_->setObjectName(QStringLiteral("removalSlider"));
+    slider_->setRange(0, kSliderSteps);
+    row->addWidget(play_);
+    row->addWidget(slider_);
+    panel_.AddWidget(bar_);
+}
+
+void RemovalPanel::ShowAt(int step) {
+    if (!workspace_.viewport_ || !path_) {
+        return;
+    }
+    const auto motion = path_->MotionAt(path_->Length() * step / kSliderSteps);
+    std::vector<viewport::BodyShift> shifts;
+    for (const auto& body : bodies_) {
+        shifts.push_back({body, motion});
+    }
+    workspace_.viewport_->SetBodyShifts(shifts);
+}
+
+void RemovalPanel::Clear() {
+    timer_->stop();
+    path_.reset();
+    note_->clear();
+    bar_->setEnabled(false);
+    const QSignalBlocker quiet(slider_);
+    slider_->setValue(0);
+    if (workspace_.viewport_) {
+        workspace_.viewport_->SetBodyShifts({});
+        workspace_.viewport_->ShowPreview({});
+    }
+}
+
+void RemovalPanel::Find() {
+    Clear();
+    bodies_.clear();
+    for (const auto& item : field_->items) {
+        bodies_.push_back(item.bodyId);
+    }
+    if (bodies_.empty()) {
+        note_->setText(DesktopWorkspace::tr("Select what comes out."));
+        return;
+    }
+    std::vector<std::shared_ptr<const ContactSurface>> moving;
+    std::vector<std::shared_ptr<const ContactSurface>> others;
+    std::vector<std::string> otherIds;
+    for (const auto& body : workspace_.session_.ListBodies()) {
+        const bool moves = std::find(bodies_.begin(), bodies_.end(), body.id) != bodies_.end();
+        if (!moves && workspace_.hiddenBodies_.contains(body.id)) { // As if it had been taken out before
+            continue;
+        }
+        const auto shape = workspace_.session_.GetBodyShape(body.id);
+        const auto surface = shape ? ContactSurface::Make(shape.value) : kernel::Result<std::shared_ptr<const ContactSurface>>::Failure(shape.error);
+        if (!surface) {
+            note_->setText(DesktopWorkspace::tr("%1 cannot be used: %2").arg(workspace_.NameOfPart(body.id), QString::fromStdString(surface.error)));
+            return;
+        }
+        (moves ? moving : others).push_back(surface.value);
+        if (!moves) {
+            otherIds.push_back(body.id);
+        }
+    }
+    QProgressDialog progress(DesktopWorkspace::tr("Looking for a way out…"), DesktopWorkspace::tr("Cancel"), 0, 1000, &panel_);
+    assembly::RemovalOptions options;
+    options.mayTurn = turns_->isChecked();
+    const auto found = assembly::FindRemovalPath(moving, others, options, Reporter(progress));
+    if (!found) {
+        note_->setText(QString::fromStdString(found.error) + QLatin1Char('.'));
+        return;
+    }
+    path_ = found.value;
+    QStringList lines{DesktopWorkspace::tr("Comes out in %n step(s).", nullptr, static_cast<int>(path_->places.size()) - 1)};
+    for (const auto index : path_->leftOut) {
+        lines << DesktopWorkspace::tr("%1 overlaps it from the start, so it was left out.").arg(workspace_.NameOfPart(otherIds.at(index)));
+    }
+    note_->setText(lines.join(QLatin1Char('\n')));
+    bar_->setEnabled(true);
+    if (workspace_.viewport_) {
+        document::FeaturePreview line;
+        auto& points = line.lines.emplace_back();
+        for (int i = 0; i <= 100; ++i) {
+            points.push_back(document::PointIn(path_->MotionAt(path_->Length() * i / 100.0), path_->center));
+        }
+        workspace_.viewport_->ShowPreview(line);
+    }
+}
+
 void DesktopWorkspace::OnRemovalPath() {
     if (session_.ListBodies().size() < 2) {
         Refuse(tr("Add at least 2 bodies or parts first."));
@@ -315,135 +476,7 @@ void DesktopWorkspace::OnRemovalPath() {
     }
     FinishTools();
     LeaveExplodedView();
-
-    ParameterDialog panel(tr("Removal Path"), this);
-    PickField wanted;
-    wanted.request = tr("Select what comes out");
-    wanted.kinds = {SelectionKind::Body};
-    wanted.many = wanted.manyBodies = true;
-    auto* field = panel.AddPickField(QStringLiteral("parts"), tr("Parts:"), wanted);
-    const auto* turns = panel.AddCheck(QStringLiteral("turns"), tr("The parts may turn"), true);
-    auto* find = panel.AddButton(QStringLiteral("removalFind"), tr("Find a Way"));
-    auto* note = panel.AddNote(QStringLiteral("removalNote"));
-
-    auto* bar = new QWidget(&panel);
-    auto* row = new QHBoxLayout(bar);
-    row->setContentsMargins(0, 0, 0, 0);
-    auto* play = new QToolButton(bar);
-    play->setObjectName(QStringLiteral("removalPlay"));
-    play->setToolTip(tr("Play"));
-    SetThemedIcon(play, QStringLiteral("play"), 20);
-    auto* slider = new QSlider(Qt::Horizontal, bar);
-    slider->setObjectName(QStringLiteral("removalSlider"));
-    slider->setRange(0, kSliderSteps);
-    row->addWidget(play);
-    row->addWidget(slider);
-    panel.AddWidget(bar);
-
-    std::optional<assembly::RemovalPath> path;
-    std::vector<std::string> bodies;
-    auto* timer = new QTimer(&panel);
-    timer->setInterval(kFrameMs);
-    const auto showAt = [&](int step) {
-        if (!viewport_ || !path) {
-            return;
-        }
-        const auto motion = path->MotionAt(path->Length() * step / kSliderSteps);
-        std::vector<viewport::BodyShift> shifts;
-        for (const auto& body : bodies) {
-            shifts.push_back({body, motion});
-        }
-        viewport_->SetBodyShifts(shifts);
-    };
-    const auto clear = [&]() {
-        timer->stop();
-        path.reset();
-        note->clear();
-        bar->setEnabled(false);
-        const QSignalBlocker quiet(slider);
-        slider->setValue(0);
-        if (viewport_) {
-            viewport_->SetBodyShifts({});
-            viewport_->ShowPreview({});
-        }
-    };
-    const auto run = [&]() {
-        clear();
-        bodies.clear();
-        for (const auto& item : field->items) {
-            bodies.push_back(item.bodyId);
-        }
-        if (bodies.empty()) {
-            note->setText(tr("Select what comes out."));
-            return;
-        }
-        std::vector<std::shared_ptr<const ContactSurface>> moving;
-        std::vector<std::shared_ptr<const ContactSurface>> others;
-        std::vector<std::string> otherIds;
-        for (const auto& body : session_.ListBodies()) {
-            const bool moves = std::find(bodies.begin(), bodies.end(), body.id) != bodies.end();
-            if (!moves && hiddenBodies_.contains(body.id)) { // As if it had been taken out before
-                continue;
-            }
-            const auto shape = session_.GetBodyShape(body.id);
-            const auto surface = shape ? ContactSurface::Make(shape.value) : kernel::Result<std::shared_ptr<const ContactSurface>>::Failure(shape.error);
-            if (!surface) {
-                note->setText(tr("%1 cannot be used: %2").arg(NameOfPart(body.id), QString::fromStdString(surface.error)));
-                return;
-            }
-            (moves ? moving : others).push_back(surface.value);
-            if (!moves) {
-                otherIds.push_back(body.id);
-            }
-        }
-        QProgressDialog progress(tr("Looking for a way out…"), tr("Cancel"), 0, 1000, &panel);
-        assembly::RemovalOptions options;
-        options.mayTurn = turns->isChecked();
-        const auto found = assembly::FindRemovalPath(moving, others, options, Reporter(progress));
-        if (!found) {
-            note->setText(QString::fromStdString(found.error) + QLatin1Char('.'));
-            return;
-        }
-        path = found.value;
-        QStringList lines{tr("Comes out in %n step(s).", nullptr, static_cast<int>(path->places.size()) - 1)};
-        for (const auto index : path->leftOut) {
-            lines << tr("%1 overlaps it from the start, so it was left out.").arg(NameOfPart(otherIds.at(index)));
-        }
-        note->setText(lines.join(QLatin1Char('\n')));
-        bar->setEnabled(true);
-        if (viewport_) {
-            document::FeaturePreview line;
-            auto& points = line.lines.emplace_back();
-            for (int i = 0; i <= 100; ++i) {
-                points.push_back(document::PointIn(path->MotionAt(path->Length() * i / 100.0), path->center));
-            }
-            viewport_->ShowPreview(line);
-        }
-    };
-    connect(find, &QPushButton::clicked, &panel, run);
-    connect(slider, &QSlider::valueChanged, &panel, showAt);
-    connect(slider, &QSlider::sliderPressed, timer, &QTimer::stop);
-    connect(timer, &QTimer::timeout, &panel, [&]() {
-        slider->setValue(slider->value() + static_cast<int>(kSliderSteps * kFrameMs / (1000.0 * kPlaySeconds)));
-        if (slider->value() == slider->maximum()) {
-            timer->stop();
-        }
-    });
-    connect(play, &QToolButton::clicked, &panel, [&]() {
-        if (slider->value() == slider->maximum()) {
-            slider->setValue(0);
-        }
-        timer->isActive() ? timer->stop() : timer->start();
-    });
-    connect(&panel, &ParameterDialog::ValueChanged, &panel, clear);
-    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
-    if (const auto items = BodiesOf(selectedItems_); !items.empty()) {
-        panel.SetItems(field, items);
-    }
-    clear();
-    panel.OnlyClose();
-    static_cast<void>(panel.Run());
-    clear();
+    RemovalPanel(*this).Run();
 }
 
 } // namespace spark3d::ui::desktop

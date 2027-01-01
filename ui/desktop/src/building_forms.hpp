@@ -94,6 +94,7 @@ public:
     bool AskCopy(bim::IfcDocument& building, std::vector<std::string>& ids);
 
 private:
+    friend class TypePanel; // The panel for the types of building parts
     using Make = std::function<bim::Result<std::string>(bim::IfcDocument&)>;
     /// Tries `make` on a copy of the building after each change of the panel, and shows it. What the user clicks in the
     /// view goes to the level that `level` names.

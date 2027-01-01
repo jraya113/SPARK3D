@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 namespace spark3d::ui::desktop {
 
@@ -19,143 +20,200 @@ using document::FeatureNode;
 using kernel::Vec3;
 namespace param = document::param;
 
-void FeatureForm::EditFaces() {
-    auto* faces = TargetFaces(Tr("Faces:"), Tr("Select the faces to change"));
-    const auto diameterNow = [this, faces]() {
-        if (faces->items.empty()) {
-            return -1.0;
-        }
-        const auto body = workspace_.session_.GetBodyShape(faces->BodyId());
-        const auto index = workspace_.session_.ResolveFaceIndex(faces->BodyId(), faces->FirstId());
-        return body && index ? 2.0 * kernel::RadiusOfFace(body.value, *index) : -1.0;
-    };
-    auto* kind = Choice(param::kKind, "kind", Tr("Change:"),
-                        {Tr("Offset"), Tr("Move"), Tr("Turn"), Tr("Diameter"), Tr("Align with a face"), Tr("Copy")},
-                        static_cast<int>(diameterNow() > 0.0 ? FaceEdit::Diameter : FaceEdit::Offset));
-    const auto is = [kind](FaceEdit edit) { return kind->currentIndex() == static_cast<int>(edit); };
+/// The questions of a change to faces
+class FaceForm final : public QObject {
+public:
+    explicit FaceForm(FeatureForm& form) : QObject(&form.panel_), form_(form) {}
 
-    auto* target = Pick("alignFace", Tr("Align with:"), Tr("Select a flat face, or a round one"), {Kind::Face});
-    if (is(FaceEdit::Align) && !start_.toolFaceId.empty()) {
-        Fill(target, Kind::Face, start_.toolBodyId, {start_.toolFaceId});
-    }
-    auto* offset = Length(param::kOffset, "offset", Tr("Distance (negative goes in):"), IsNew() && !is(FaceEdit::Align) ? 5.0 : 0.0);
-    auto* diameter = Positive(param::kDiameter, "diameter", Tr("Diameter:"), std::max(diameterNow(), 1.0));
-    auto* x = Length(param::kDx, "x", Tr("X:"), 0.0);
-    auto* y = Length(param::kDy, "y", Tr("Y:"), 0.0);
-    auto* z = Length(param::kDz, "z", Tr("Z:"), 0.0);
-    auto* count = Count(param::kCount, "count", Tr("Copies:"), 1);
-    auto* angle = Angle(param::kAngleDeg, "angle", Tr("Angle:"), 0.0);
-    auto* axis = AxisInputs("axis", Tr("Around:"), true);
-    if (!is(FaceEdit::Turn) && axis->currentIndex() > 2) {
-        axis->setCurrentIndex(2); // The other face is one to align with
-    }
-    auto* axisFace = panel_.findChild<QToolButton*>(QStringLiteral("axisFace"));
+    void Run();
 
-    auto* plane = Check(param::kFollowPlane, "followPlane", Tr("Also faces in the same plane"), true);
-    auto* around = Check(param::kFollowAxis, "followAxis", Tr("Also faces around the same axis"), true);
-    auto* parallel = Check(param::kFollowParallel, "followParallel", Tr("Also parallel faces"));
-    Check(param::kFollowSize, "followSize", Tr("Also round faces of the same size"));
-    Check(param::kFollowSmooth, "followSmooth", Tr("Also faces that go on smoothly"));
-    auto* mirrored = Choice(param::kMirrored, "mirrored", Tr("Keep symmetric:"), {Tr("No"), Tr("Left and right (X)"), Tr("Front and back (Y)"), Tr("Top and bottom (Z)")}, 0);
-    auto* note = panel_.AddNote(QStringLiteral("facts"));
+private:
+    double DiameterNow();
+    bool Is(FaceEdit edit);
+    void AskTarget();
+    void ReadEdit(FeatureNode& f);
+    void OnInput();
+    void OnKind(int index);
+
+    FeatureForm& form_;
+    PickField* faces_ = nullptr;
+    QComboBox* kind_ = nullptr;
+    PickField* target_ = nullptr;
+    ValueBox* offset_ = nullptr;
+    ValueBox* diameter_ = nullptr;
+    ValueBox* x_ = nullptr;
+    ValueBox* y_ = nullptr;
+    ValueBox* z_ = nullptr;
+    ValueBox* count_ = nullptr;
+    ValueBox* angle_ = nullptr;
+    QComboBox* axis_ = nullptr;
+    QToolButton* axisFace_ = nullptr;
+    QCheckBox* plane_ = nullptr;
+    QCheckBox* around_ = nullptr;
+    QCheckBox* parallel_ = nullptr;
+    QComboBox* mirrored_ = nullptr;
+    QLabel* note_ = nullptr;
+    std::shared_ptr<std::string> known_;
+};
+
+void FaceForm::Run() {
+    faces_ = form_.TargetFaces(form_.Tr("Faces:"), form_.Tr("Select the faces to change"));
+    kind_ = form_.Choice(param::kKind, "kind", form_.Tr("Change:"),
+                         {form_.Tr("Offset"), form_.Tr("Move"), form_.Tr("Turn"), form_.Tr("Diameter"),
+                          form_.Tr("Align with a face"), form_.Tr("Copy")},
+                         static_cast<int>(DiameterNow() > 0.0 ? FaceEdit::Diameter : FaceEdit::Offset));
+
+    AskTarget();
 
     // What the chosen change does not use is not stored either.
-    OnRead([=](FeatureNode& f) {
-        const auto drop = [&f](std::initializer_list<const char*> names) {
-            for (const char* name : names) {
-                f.parameters.erase(name);
-                f.formulas.erase(name);
-            }
-        };
-        const bool moves = is(FaceEdit::Move) || is(FaceEdit::Copy);
-        if (!moves) {
-            drop({param::kDx, param::kDy, param::kDz});
-        }
-        if (!is(FaceEdit::Copy)) {
-            drop({param::kCount});
-        } else {
-            drop({param::kMirrored});
-        }
-        if (!is(FaceEdit::Offset) && !is(FaceEdit::Align)) {
-            drop({param::kOffset});
-        }
-        if (!is(FaceEdit::Diameter)) {
-            drop({param::kDiameter});
-        } else {
-            drop({param::kFollowPlane, param::kFollowAxis});
-        }
-        if (is(FaceEdit::Offset)) {
-            drop({param::kFollowAxis});
-        }
-        if (!is(FaceEdit::Turn)) {
-            drop({param::kAngleDeg, param::kAxis, param::kFollowParallel});
-            f.referenceFeatureId.clear();
-            const bool aligns = is(FaceEdit::Align) && !target->items.empty();
-            f.toolBodyId = aligns ? target->BodyId() : std::string();
-            f.toolFaceId = aligns ? target->FirstId() : std::string();
-        }
-    });
+    form_.OnRead([this](FeatureNode& f) { ReadEdit(f); });
 
     // Another face shows the diameter that it has.
-    const auto known = std::make_shared<std::string>(faces->items.empty() ? std::string() : faces->FirstId());
-    OnChange([=, this]() {
-        const std::string first = faces->items.empty() ? std::string() : faces->FirstId();
-        if (first != *known) {
-            *known = first;
-            if (const double now = diameterNow(); now > 0.0) {
-                diameter->setValue(now);
-            }
-        }
-        const bool moves = is(FaceEdit::Move) || is(FaceEdit::Copy);
-        const bool turns = is(FaceEdit::Turn);
-        panel_.SetShown(target->button, is(FaceEdit::Align));
-        target->shown = is(FaceEdit::Align);
-        panel_.SetShown(offset, is(FaceEdit::Offset) || is(FaceEdit::Align));
-        panel_.SetShown(diameter, is(FaceEdit::Diameter));
-        for (auto* box : {x, y, z}) {
-            panel_.SetShown(box, moves);
-        }
-        panel_.SetShown(count, is(FaceEdit::Copy));
-        panel_.SetShown(angle, turns);
-        panel_.SetShown(axis, turns);
-        if (!turns && axisFace) {
-            panel_.SetShown(axisFace, false);
-        }
-        panel_.SetShown(plane, !is(FaceEdit::Diameter));
-        panel_.SetShown(around, !is(FaceEdit::Diameter) && !is(FaceEdit::Offset));
-        panel_.SetShown(parallel, turns);
-        panel_.SetShown(mirrored, !is(FaceEdit::Copy));
+    known_ = std::make_shared<std::string>(faces_->items.empty() ? std::string() : faces_->FirstId());
+    form_.OnChange([this] { OnInput(); });
+    QObject::connect(kind_, &QComboBox::currentIndexChanged, &form_.panel_, [this](int index) { OnKind(index); });
 
-        FeatureNode f = start_;
-        for (const auto& write : writers_) {
-            write(f);
-        }
-        note->clear();
-        if (f.targetFaceIds.empty()) {
-            return;
-        }
-        const auto all = document::FacesOfEdit(workspace_.session_, f);
-        if (!all) {
-            note->setText(QString::fromStdString(all.error));
-        } else if (const auto more = all.value.size() - std::min(all.value.size(), f.targetFaceIds.size()); more > 0) {
-            note->setText(more == 1 ? Tr("1 more face changes with them.") : Tr("%1 more faces change with them.").arg(more));
-        }
-    });
-    connect(kind, &QComboBox::currentIndexChanged, &panel_, [=](int index) {
-        // An aligned face goes right to the other one, unless a distance is typed afterwards.
-        if (index == static_cast<int>(FaceEdit::Align)) {
-            offset->setValue(0.0);
-        }
-        if (index != static_cast<int>(FaceEdit::Turn)) {
-            axis->setCurrentIndex(2); // Asks for no face of an axis
-        }
-    });
-
-    ArrowOnFace("offset", offset, faces);
-    ArrowsAlongAxes({x, y, z}, [this, faces]() -> std::optional<Vec3> {
-        const auto info = InfoOf(faces);
+    form_.ArrowOnFace("offset", offset_, faces_);
+    form_.ArrowsAlongAxes({x_, y_, z_}, [this, faces = faces_]() -> std::optional<Vec3> {
+        const auto info = form_.InfoOf(faces);
         return info ? std::optional(info->centroid) : std::nullopt;
     });
+}
+
+double FaceForm::DiameterNow() {
+    if (faces_->items.empty()) {
+        return -1.0;
+    }
+    const auto body = form_.workspace_.session_.GetBodyShape(faces_->BodyId());
+    const auto index = form_.workspace_.session_.ResolveFaceIndex(faces_->BodyId(), faces_->FirstId());
+    return body && index ? 2.0 * kernel::RadiusOfFace(body.value, *index) : -1.0;
+}
+
+bool FaceForm::Is(FaceEdit edit) {
+    return kind_->currentIndex() == static_cast<int>(edit);
+}
+
+void FaceForm::AskTarget() {
+    target_ = form_.Pick("alignFace", form_.Tr("Align with:"), form_.Tr("Select a flat face, or a round one"), {FeatureForm::Kind::Face});
+    if (Is(FaceEdit::Align) && !form_.start_.toolFaceId.empty()) {
+        form_.Fill(target_, FeatureForm::Kind::Face, form_.start_.toolBodyId, {form_.start_.toolFaceId});
+    }
+    offset_ = form_.Length(param::kOffset, "offset", form_.Tr("Distance (negative goes in):"), form_.IsNew() && !Is(FaceEdit::Align) ? 5.0 : 0.0);
+    diameter_ = form_.Positive(param::kDiameter, "diameter", form_.Tr("Diameter:"), std::max(DiameterNow(), 1.0));
+    x_ = form_.Length(param::kDx, "x", form_.Tr("X:"), 0.0);
+    y_ = form_.Length(param::kDy, "y", form_.Tr("Y:"), 0.0);
+    z_ = form_.Length(param::kDz, "z", form_.Tr("Z:"), 0.0);
+    count_ = form_.Count(param::kCount, "count", form_.Tr("Copies:"), 1);
+    angle_ = form_.Angle(param::kAngleDeg, "angle", form_.Tr("Angle:"), 0.0);
+    axis_ = form_.AxisInputs("axis", form_.Tr("Around:"), true);
+    if (!Is(FaceEdit::Turn) && axis_->currentIndex() > 2) {
+        axis_->setCurrentIndex(2); // The other face is one to align with
+    }
+    axisFace_ = form_.panel_.findChild<QToolButton*>(QStringLiteral("axisFace"));
+
+    plane_ = form_.Check(param::kFollowPlane, "followPlane", form_.Tr("Also faces in the same plane"), true);
+    around_ = form_.Check(param::kFollowAxis, "followAxis", form_.Tr("Also faces around the same axis"), true);
+    parallel_ = form_.Check(param::kFollowParallel, "followParallel", form_.Tr("Also parallel faces"));
+    form_.Check(param::kFollowSize, "followSize", form_.Tr("Also round faces of the same size"));
+    form_.Check(param::kFollowSmooth, "followSmooth", form_.Tr("Also faces that go on smoothly"));
+    mirrored_ = form_.Choice(
+        param::kMirrored, "mirrored", form_.Tr("Keep symmetric:"),
+        {form_.Tr("No"), form_.Tr("Left and right (X)"), form_.Tr("Front and back (Y)"), form_.Tr("Top and bottom (Z)")}, 0);
+    note_ = form_.panel_.AddNote(QStringLiteral("facts"));
+}
+
+void FaceForm::ReadEdit(FeatureNode& f) {
+    const auto drop = [&f](std::initializer_list<const char*> names) {
+        for (const char* name : names) {
+            f.parameters.erase(name);
+            f.formulas.erase(name);
+        }
+    };
+    const bool moves = Is(FaceEdit::Move) || Is(FaceEdit::Copy);
+    if (!moves) {
+        drop({param::kDx, param::kDy, param::kDz});
+    }
+    if (!Is(FaceEdit::Copy)) {
+        drop({param::kCount});
+    } else {
+        drop({param::kMirrored});
+    }
+    if (!Is(FaceEdit::Offset) && !Is(FaceEdit::Align)) {
+        drop({param::kOffset});
+    }
+    if (!Is(FaceEdit::Diameter)) {
+        drop({param::kDiameter});
+    } else {
+        drop({param::kFollowPlane, param::kFollowAxis});
+    }
+    if (Is(FaceEdit::Offset)) {
+        drop({param::kFollowAxis});
+    }
+    if (!Is(FaceEdit::Turn)) {
+        drop({param::kAngleDeg, param::kAxis, param::kFollowParallel});
+        f.referenceFeatureId.clear();
+        const bool aligns = Is(FaceEdit::Align) && !target_->items.empty();
+        f.toolBodyId = aligns ? target_->BodyId() : std::string();
+        f.toolFaceId = aligns ? target_->FirstId() : std::string();
+    }
+}
+
+void FaceForm::OnInput() {
+    const std::string first = faces_->items.empty() ? std::string() : faces_->FirstId();
+    if (first != *known_) {
+        *known_ = first;
+        if (const double now = DiameterNow(); now > 0.0) {
+            diameter_->setValue(now);
+        }
+    }
+    const bool moves = Is(FaceEdit::Move) || Is(FaceEdit::Copy);
+    const bool turns = Is(FaceEdit::Turn);
+    form_.panel_.SetShown(target_->button, Is(FaceEdit::Align));
+    target_->shown = Is(FaceEdit::Align);
+    form_.panel_.SetShown(offset_, Is(FaceEdit::Offset) || Is(FaceEdit::Align));
+    form_.panel_.SetShown(diameter_, Is(FaceEdit::Diameter));
+    for (auto* box : {x_, y_, z_}) {
+        form_.panel_.SetShown(box, moves);
+    }
+    form_.panel_.SetShown(count_, Is(FaceEdit::Copy));
+    form_.panel_.SetShown(angle_, turns);
+    form_.panel_.SetShown(axis_, turns);
+    if (!turns && axisFace_) {
+        form_.panel_.SetShown(axisFace_, false);
+    }
+    form_.panel_.SetShown(plane_, !Is(FaceEdit::Diameter));
+    form_.panel_.SetShown(around_, !Is(FaceEdit::Diameter) && !Is(FaceEdit::Offset));
+    form_.panel_.SetShown(parallel_, turns);
+    form_.panel_.SetShown(mirrored_, !Is(FaceEdit::Copy));
+
+    FeatureNode f = form_.start_;
+    for (const auto& write : form_.writers_) {
+        write(f);
+    }
+    note_->clear();
+    if (f.targetFaceIds.empty()) {
+        return;
+    }
+    const auto all = document::FacesOfEdit(form_.workspace_.session_, f);
+    if (!all) {
+        note_->setText(QString::fromStdString(all.error));
+    } else if (const auto more = all.value.size() - std::min(all.value.size(), f.targetFaceIds.size()); more > 0) {
+        note_->setText(more == 1 ? form_.Tr("1 more face changes with them.") : form_.Tr("%1 more faces change with them.").arg(more));
+    }
+}
+
+void FaceForm::OnKind(int index) {
+    // An aligned face goes right to the other one, unless a distance is typed afterwards.
+    if (index == static_cast<int>(FaceEdit::Align)) {
+        offset_->setValue(0.0);
+    }
+    if (index != static_cast<int>(FaceEdit::Turn)) {
+        axis_->setCurrentIndex(2); // Asks for no face of an axis
+    }
+}
+
+void FeatureForm::EditFaces() {
+    (new FaceForm(*this))->Run();
 }
 
 } // namespace spark3d::ui::desktop

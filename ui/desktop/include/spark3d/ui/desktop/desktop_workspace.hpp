@@ -1313,6 +1313,22 @@ private:
     friend class PrintingPanel; // The panel for how a part is printed
     friend class SymbolDrawing; // The signs of loads and supports in the 3D view
     friend class DimensionEditing; // The panel of a dimension of a drawing
+    friend class AnnotationEditing; // The panel of an annotation in the 3D view
+    friend class SizeAdapting; // The panel for parts that take their size from others
+    friend class MatePanel; // The panel for iMates
+    friend class AssistantWindow; // The window for the link with AI programs
+    friend class RemovalPanel; // The panel that looks for a way to take a part out
+    friend class CostPanel; // The panel that estimates what a part costs
+    friend class Deriving; // Takes bodies, sketches, and parameters of another part
+    friend class LayerPanel; // The panel for the layers of a drawing
+    friend class StylePanel; // The panel for the styles of a drawing
+    friend class StackWindow; // The window with the fasteners and what they hold
+    friend class FaceForm; // The questions of a change to faces
+    friend class FilletForm; // The questions of a Fillet
+    friend class DeviationPanel; // The panel that compares a scan with the model
+    friend class ScanPlacing; // The panel that moves a scan to the model
+    friend class StudyComparison; // The window that shows two studies side by side
+    friend class ComponentMaking; // Makes a part of each body
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

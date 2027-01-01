@@ -29,6 +29,7 @@
 #include <array>
 #include <cmath>
 #include <iterator>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -340,6 +341,211 @@ void AnnotationCommands::HideAnnotation(int id, bool hide) {
     }
 }
 
+/// The panel of an annotation in the 3D view
+class AnnotationEditing {
+public:
+    AnnotationEditing(AnnotationCommands& workspace, Annotation item, const std::shared_ptr<AnnotationModel>& model,
+                      const mbd::PartFeatures& part, bool isNew, mbd::AnnotationSet& set,
+                      std::variant<drawing::Balloon, drawing::Datum, drawing::SurfaceTexture, drawing::GeometricTolerance,
+                                   drawing::Weld, drawing::OwnSign> const* sign,
+                      mbd::Size const* size, const QString& title, bool isWeld, bool takesTwo)
+        : workspace_(workspace),
+          item_(std::move(item)),
+          model_(model),
+          part_(part),
+          isNew_(isNew),
+          set_(set),
+          sign_(sign),
+          size_(size),
+          title_(title),
+          isWeld_(isWeld),
+          takesTwo_(takesTwo) {}
+
+    void Run();
+
+private:
+    void BuildPanel();
+    void Place();
+    void Update();
+    void ShowSizes(bool isMoved);
+    void ShowPreview(bool isMoved);
+    void Finish();
+
+    AnnotationCommands& workspace_;
+    Annotation item_;
+    const std::shared_ptr<AnnotationModel>& model_;
+    const mbd::PartFeatures& part_;
+    bool isNew_;
+    mbd::AnnotationSet& set_;
+    std::variant<drawing::Balloon, drawing::Datum, drawing::SurfaceTexture, drawing::GeometricTolerance, drawing::Weld,
+                 drawing::OwnSign> const* sign_;
+    mbd::Size const* size_;
+    const QString& title_;
+    bool isWeld_;
+    bool takesTwo_;
+    ParameterDialog panel_{title_, &workspace_.workspace_};
+    PickField* field_ = nullptr;
+    SizeForm sizes_;
+    SignForm signs_;
+    QPlainTextEdit* text_ = nullptr;
+    QLabel* made_ = nullptr;
+    QCheckBox* turn_ = nullptr;
+    Annotation before_;
+    bool isPlaced_ = false;
+    bool isOffered_ = false;
+    std::vector<SelectionInfo> items_;
+};
+
+void AnnotationEditing::Run() {
+    BuildPanel();
+
+    before_ = item_;
+    isPlaced_ = !isNew_;
+    QObject::connect(&panel_, &ParameterDialog::ValueChanged, &panel_, [this]() { Update(); });
+    QObject::connect(&panel_, &ParameterDialog::FieldActivated, &workspace_,
+                     [this]() { workspace_.workspace_.ShowPickField(*panel_.ActiveField()); });
+    panel_.SetCheck([&]() {
+        Update();
+        if (size_) {
+            const auto nominal = mbd::Nominal(item_, part_);
+            return !nominal
+                       ? AnnotationCommands::tr(
+                             "These have no size in common. Pick a round face or edge, a straight edge, or two flat or round ones.")
+                       : sizes_.Problem(*nominal);
+        }
+        return sign_ ? signs_.check() : std::get<mbd::Note>(item_.content).text.empty() ? AnnotationCommands::tr("Write the text first.")
+                                                                                        : QString();
+    });
+    if (isNew_) {
+        for (const auto& each : workspace_.workspace_.selectedItems_) {
+            if (each.kind == SelectionKind::Face || each.kind == SelectionKind::Edge) {
+                items_.push_back(each);
+            }
+        }
+    } else {
+        for (const auto& reference : item_.on) {
+            if (auto each = workspace_.ItemOf(reference); each.kind != SelectionKind::None) {
+                items_.push_back(std::move(each));
+            }
+        }
+    }
+    Finish();
+}
+
+void AnnotationEditing::BuildPanel() {
+    PickField wanted;
+    wanted.request = isWeld_     ? AnnotationCommands::tr("Select the two faces that are welded together, or one face or edge")
+                     : takesTwo_ ? AnnotationCommands::tr("Select one or two faces or edges")
+                                 : AnnotationCommands::tr("Select a face or an edge");
+    wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
+    wanted.many = wanted.manyBodies = wanted.mixed = true;
+    field_ = panel_.AddPickField(QStringLiteral("items"), AnnotationCommands::tr("On:"), wanted);
+    if (size_) {
+        sizes_.AddTo(panel_, *size_);
+    } else if (sign_) {
+        signs_ = AddSignFields(panel_, *sign_, set_.standard);
+    } else {
+        text_ = panel_.AddLines(QStringLiteral("text"), AnnotationCommands::tr("Text:"),
+                                QString::fromStdString(std::get<mbd::Note>(item_.content).text));
+    }
+    made_ = isWeld_ ? panel_.AddNote(QStringLiteral("weldResult")) : nullptr;
+    turn_ = isNew_ ? nullptr : panel_.AddCheck(QStringLiteral("turn"), AnnotationCommands::tr("Place it again for this view"), false);
+}
+
+void AnnotationEditing::Place() {
+    const auto camera = workspace_.workspace_.viewport_ ? SightOf(workspace_.workspace_.viewport_->CaptureCameraState()) : mbd::Sight{};
+    mbd::Place(item_, part_, camera, set_.textHeight, mbd::Shown(model_->set, part_));
+    isPlaced_ = true;
+}
+
+void AnnotationEditing::Update() {
+    const std::size_t most = takesTwo_ ? 2 : 1;
+    if (field_->items.size() > most) {
+        // The oldest makes room for the newest.
+        const std::vector<SelectionInfo> newest(field_->items.end() - static_cast<std::ptrdiff_t>(most), field_->items.end());
+        if (workspace_.workspace_.viewport_) {
+            workspace_.workspace_.viewport_->SetSelectedItems(newest);
+            return; // Comes back here
+        }
+        panel_.SetItems(field_, newest);
+    }
+    const auto on = ReferencesOf(field_->items);
+    const bool isMoved = on != item_.on;
+    item_.on = on;
+    ShowSizes(isMoved);
+    ShowPreview(isMoved);
+}
+
+void AnnotationEditing::ShowSizes(bool isMoved) {
+    if (size_) {
+        const auto old = std::get<mbd::Size>(item_.content).kind;
+        if (isMoved || !isOffered_) {
+            sizes_.Offer(mbd::PossibleSizes(item_.on, part_), old);
+            isOffered_ = true;
+        }
+        const auto now = sizes_.Read(old);
+        isPlaced_ = isPlaced_ && now.kind == old;
+        item_.content = now;
+    } else if (sign_) {
+        item_.content = signs_.read();
+        signs_.show();
+    } else {
+        item_.content = mbd::Note{text_->toPlainText().trimmed().toStdString()};
+    }
+}
+
+void AnnotationEditing::ShowPreview(bool isMoved) {
+    if (!item_.on.empty() && (isMoved || !isPlaced_)) {
+        Place();
+    } else if (turn_ && turn_->isChecked()) {
+        Place();
+    } else if (turn_ && item_.on == before_.on) {
+        item_.frame = before_.frame;
+        item_.tip = before_.tip;
+        item_.offset = before_.offset;
+    }
+    if (size_) {
+        sizes_.Show(panel_, mbd::Nominal(item_, part_), set_);
+    }
+    if (made_) {
+        const auto& weldSign = std::get<drawing::Weld>(std::get<drawing::Sign>(item_.content));
+        made_->setText(item_.on.size() == 2
+                           ? WeldText(mbd::WeldOf(weldSign, item_.on, part_), drawing::SplitTail(weldSign.tail).places,
+                                      workspace_.workspace_.activeMaterialDensityKgM3_, workspace_.workspace_.Unit())
+                           : AnnotationCommands::tr("Pick both faces of the joint to see the weld with its length and weight."));
+    }
+    auto shown = set_;
+    *shown.Find(item_.id) = item_;
+    if (item_.on.empty()) {
+        std::erase_if(shown.items, [&](const auto& each) { return each.id == item_.id; });
+    }
+    if (workspace_.workspace_.viewport_) {
+        workspace_.ShowOnModel(mbd::Shown(shown, part_), item_.id);
+    }
+}
+
+void AnnotationEditing::Finish() {
+    if (items_.size() > (takesTwo_ ? 2U : 1U)) {
+        items_.erase(items_.begin(), items_.end() - (takesTwo_ ? 2 : 1));
+    }
+    panel_.SetItems(field_, items_);
+    panel_.Activate(field_);
+    if (text_) {
+        text_->setFocus();
+    }
+    Update();
+    const bool accepted = panel_.Run();
+    workspace_.workspace_.ResetPicking();
+    if (accepted) {
+        *set_.Find(item_.id) = item_;
+        workspace_.selectedAnnotation_ = item_.id;
+        workspace_.StoreAnnotations(set_,
+                                    AnnotationCommands::tr("%1: %2").arg(
+                                        title_, QString::fromStdString(mbd::Describe(item_, part_, set_.standard)).simplified()));
+    }
+    workspace_.RefreshAnnotations();
+}
+
 void AnnotationCommands::EditAnnotation(Annotation item) {
     if (!MayAnnotate()) {
         return;
@@ -364,131 +570,7 @@ void AnnotationCommands::EditAnnotation(Annotation item) {
     const QString title = sign ? SignTitle(*sign) : size ? tr("Size") : tr("Note");
     const bool isWeld = sign && std::holds_alternative<drawing::Weld>(*sign);
     const bool takesTwo = size || isWeld || (sign && (std::holds_alternative<drawing::Datum>(*sign) || std::holds_alternative<drawing::GeometricTolerance>(*sign)));
-
-    ParameterDialog panel(title, &workspace_);
-    PickField wanted;
-    wanted.request = isWeld ? tr("Select the two faces that are welded together, or one face or edge") : takesTwo ? tr("Select one or two faces or edges") : tr("Select a face or an edge");
-    wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
-    wanted.many = wanted.manyBodies = wanted.mixed = true;
-    auto* field = panel.AddPickField(QStringLiteral("items"), tr("On:"), wanted);
-    SizeForm sizes;
-    SignForm signs;
-    QPlainTextEdit* text = nullptr;
-    if (size) {
-        sizes.AddTo(panel, *size);
-    } else if (sign) {
-        signs = AddSignFields(panel, *sign, set.standard);
-    } else {
-        text = panel.AddLines(QStringLiteral("text"), tr("Text:"), QString::fromStdString(std::get<mbd::Note>(item.content).text));
-    }
-    auto* made = isWeld ? panel.AddNote(QStringLiteral("weldResult")) : nullptr;
-    auto* turn = isNew ? nullptr : panel.AddCheck(QStringLiteral("turn"), tr("Place it again for this view"), false);
-
-    const Annotation before = item;
-    bool isPlaced = !isNew;
-    bool isOffered = false;
-    const auto place = [&]() {
-        const auto camera = workspace_.viewport_ ? SightOf(workspace_.viewport_->CaptureCameraState()) : mbd::Sight{};
-        mbd::Place(item, part, camera, set.textHeight, mbd::Shown(model->set, part));
-        isPlaced = true;
-    };
-    const auto update = [&]() {
-        const std::size_t most = takesTwo ? 2 : 1;
-        if (field->items.size() > most) {
-            // The oldest makes room for the newest.
-            const std::vector<SelectionInfo> newest(field->items.end() - static_cast<std::ptrdiff_t>(most), field->items.end());
-            if (workspace_.viewport_) {
-                workspace_.viewport_->SetSelectedItems(newest);
-                return; // Comes back here
-            }
-            panel.SetItems(field, newest);
-        }
-        const auto on = ReferencesOf(field->items);
-        const bool isMoved = on != item.on;
-        item.on = on;
-        if (size) {
-            const auto old = std::get<mbd::Size>(item.content).kind;
-            if (isMoved || !isOffered) {
-                sizes.Offer(mbd::PossibleSizes(item.on, part), old);
-                isOffered = true;
-            }
-            const auto now = sizes.Read(old);
-            isPlaced = isPlaced && now.kind == old;
-            item.content = now;
-        } else if (sign) {
-            item.content = signs.read();
-            signs.show();
-        } else {
-            item.content = mbd::Note{text->toPlainText().trimmed().toStdString()};
-        }
-        if (!item.on.empty() && (isMoved || !isPlaced)) {
-            place();
-        } else if (turn && turn->isChecked()) {
-            place();
-        } else if (turn && item.on == before.on) {
-            item.frame = before.frame;
-            item.tip = before.tip;
-            item.offset = before.offset;
-        }
-        if (size) {
-            sizes.Show(panel, mbd::Nominal(item, part), set);
-        }
-        if (made) {
-            const auto& weldSign = std::get<drawing::Weld>(std::get<drawing::Sign>(item.content));
-            made->setText(item.on.size() == 2 ? WeldText(mbd::WeldOf(weldSign, item.on, part), drawing::SplitTail(weldSign.tail).places, workspace_.activeMaterialDensityKgM3_, workspace_.Unit())
-                                              : tr("Pick both faces of the joint to see the weld with its length and weight."));
-        }
-        auto shown = set;
-        *shown.Find(item.id) = item;
-        if (item.on.empty()) {
-            std::erase_if(shown.items, [&](const auto& each) { return each.id == item.id; });
-        }
-        if (workspace_.viewport_) {
-            ShowOnModel(mbd::Shown(shown, part), item.id);
-        }
-    };
-    connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
-    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
-    panel.SetCheck([&]() {
-        update();
-        if (size) {
-            const auto nominal = mbd::Nominal(item, part);
-            return !nominal ? tr("These have no size in common. Pick a round face or edge, a straight edge, or two flat or round ones.")
-                            : sizes.Problem(*nominal);
-        }
-        return sign ? signs.check() : std::get<mbd::Note>(item.content).text.empty() ? tr("Write the text first.") : QString();
-    });
-    std::vector<SelectionInfo> items;
-    if (isNew) {
-        for (const auto& each : workspace_.selectedItems_) {
-            if (each.kind == SelectionKind::Face || each.kind == SelectionKind::Edge) {
-                items.push_back(each);
-            }
-        }
-    } else {
-        for (const auto& reference : item.on) {
-            if (auto each = ItemOf(reference); each.kind != SelectionKind::None) {
-                items.push_back(std::move(each));
-            }
-        }
-    }
-    if (items.size() > (takesTwo ? 2U : 1U)) {
-        items.erase(items.begin(), items.end() - (takesTwo ? 2 : 1));
-    }
-    panel.SetItems(field, items);
-    panel.Activate(field);
-    if (text) {
-        text->setFocus();
-    }
-    update();
-    const bool accepted = panel.Run();
-    workspace_.ResetPicking();
-    if (accepted) {
-        *set.Find(item.id) = item;
-        selectedAnnotation_ = item.id;
-        StoreAnnotations(set, tr("%1: %2").arg(title, QString::fromStdString(mbd::Describe(item, part, set.standard)).simplified()));
-    }
-    RefreshAnnotations();
+    AnnotationEditing(*this, std::move(item), model, part, isNew, set, sign, size, title, isWeld, takesTwo).Run();
 }
 
 void AnnotationCommands::OnAnnotationSettings() {

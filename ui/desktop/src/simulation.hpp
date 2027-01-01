@@ -104,6 +104,7 @@ private:
     friend class PrintingPanel; // The panel for how a part is printed
     friend class MaterialPanel; // The panel for the material of a study
     friend class SymbolDrawing; // The signs of loads and supports in the 3D view
+    friend class StudyComparison; // The window that shows two studies side by side
     using Study = simulation::Study;
 
     void OnNewStudy();

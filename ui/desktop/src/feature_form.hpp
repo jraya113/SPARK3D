@@ -63,6 +63,8 @@ private:
     friend class LayupForm; // The questions of a composite layup
     friend class HarnessForm; // The questions of a wire harness
     friend class LoftForm; // The questions of a Loft
+    friend class FaceForm; // The questions of a change to faces
+    friend class FilletForm; // The questions of a Fillet
     using Kind = viewport::SelectionKind;
     using FeatureType = document::FeatureType;
     enum class Shape { Any, Closed, Open, Lines, Points, Outline }; // Which sketches to offer first
