@@ -325,6 +325,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Shell on more bodies**: Shell also works where an open face has an inside corner, runs smoothly into the next one or ends in a point, and checks that the walls are as thick as you asked. Otherwise it says why it can't: the wall is too thick, the walls would fall into loose pieces, or it takes too long.
 - **Fillets and chamfers that are too large**: Some of them damaged the body without a message, for example by filling a hole. They are refused now. Edges that are divided into pieces can be rounded.
 - **Windows above the keyboard on Android**: While you type, a high window such as Edit Properties in Spark Vault becomes lower, so that its buttons stay above the keyboard. When the keyboard closes, the window goes back to its place and its height. The gray hint in a field with several lines no longer shows through a word that the keyboard underlines.
+- **Texts on the model on Android**: Weld symbols, sizes, and notes on the model show their numbers and words, not only their lines. On all systems, the words stand at the height of their lines instead of a little above it.
 - **Control Points on the tablet**: The chosen point has its arrow, or one for each axis, and you drag it with a finger. The panels of commands scroll with a swipe.
 - **Comments in Spark Vault**: Close asks before it discards a comment or a drawing that you did not add yet.
 - **Low screens**: On a foldable on its side, the main menu of the tablet is lower, so that the bar of the view no longer covers Undo and Redo.
