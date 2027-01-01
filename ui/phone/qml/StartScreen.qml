@@ -29,7 +29,7 @@ Rectangle {
                 source: "image://spark-icons/logo"
                 // Qt itself asks for as many pixels as the screen has for this height. No mipmap: on
                 // OpenGL ES the smaller pictures of one can stay empty, and nothing shows.
-                sourceSize.height: 136
+                sourceSize.height: 109
                 smooth: true
                 Accessible.role: Accessible.Graphic
                 Accessible.name: "Spark Designer"

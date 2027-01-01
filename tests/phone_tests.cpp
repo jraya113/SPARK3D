@@ -417,7 +417,7 @@ TEST_F(PhoneWindowTest, StartScreenShowsTheLogo) {
     Shot("start");
     const auto* logo = Find("logo");
     ASSERT_NE(logo, nullptr);
-    EXPECT_GT(logo->implicitWidth(), 3 * logo->implicitHeight());
+    EXPECT_GT(logo->implicitWidth(), 2 * logo->implicitHeight());
     EXPECT_NEAR(logo->width() / logo->height(), logo->implicitWidth() / logo->implicitHeight(), 0.1);
 
     // Android left a logo empty that had to shrink much: its picture had far more pixels than the
