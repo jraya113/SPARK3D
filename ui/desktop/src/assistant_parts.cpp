@@ -4,6 +4,7 @@
 #include "assistant_tools.hpp"
 #include "document_address.hpp"
 #include "file_path.hpp"
+#include "numbered_name.hpp"
 #include "own_files.hpp"
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "spark3d/io/file_formats.hpp"
@@ -149,7 +150,7 @@ services::mcp::ToolAnswer AssistantTools::PlacePart(DesktopWorkspace& workspace,
         return Failed(Tr("%1 cannot be placed in itself.").arg(workspace.documentName_));
     }
     const std::string name = input["name"].toString().simplified().toStdString();
-    f.name = name.empty() ? f.component->name + ":" : name;
+    f.name = name.empty() ? NumberedName(f.component->name + ":", workspace.session_.ListFeatures()) : name;
     const auto features = workspace.session_.ListFeatures();
     const bool isFirst = std::none_of(features.begin(), features.end(), [](const auto& other) { return other.type == FeatureType::Component; });
     f.parameters[document::param::kGrounded] = input["grounded"].toBool(isFirst) ? 1.0 : 0.0;

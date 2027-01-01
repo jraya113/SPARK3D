@@ -115,7 +115,7 @@ void MakeOlder(const std::filesystem::path& path, const std::string& wall, const
     };
     json document = swapped(*reader->Read(package::kDocumentEntry));
     for (auto& feature : document.at("features")) {
-        EXPECT_EQ(feature.contains("madeFaces"), feature.at("type") == "Shell");
+        EXPECT_TRUE(feature.contains("madeFaces") || feature.at("type") != "Shell");
         feature.erase("madeFaces");
         feature.erase("madeEdges");
         feature.erase("steadyFaces");

@@ -134,7 +134,7 @@ private:
     std::vector<int> mark_;
     int marks_ = 0;
     std::vector<int> patch_;
-    unsigned long least_ = 0;
+    std::size_t least_ = 0;
     std::vector<std::uint32_t> piece_;
 };
 

@@ -569,6 +569,7 @@ TEST_F(DesktopAssistantFilesTest, AnAssistantBuildsAnAssembly) {
 
     const auto first = Answer("place_part", {{"part", "Plate"}});
     EXPECT_TRUE(first["grounded"].toBool());
+    EXPECT_EQ(first["name"], "Plate:1");
     const auto second = Answer("place_part", {{"part", Path("Plate.SPARK")}, {"name", "Lid"}, {"position", QJsonArray{0, 0, 50}}});
     EXPECT_FALSE(second["grounded"].toBool());
     EXPECT_EQ(second["name"], "Lid");
