@@ -6,6 +6,7 @@
 #include "mass_properties.hpp"
 #include "open_shells.hpp"
 #include "shell_bodies.hpp"
+#include "steady_order.hpp"
 #include "topology_tracker.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
@@ -157,10 +158,11 @@ Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double 
         }
         TopologyTracker tracker(body, history);
         const double before = VolumeOf(body);
-        if (std::abs(VolumeOf(builder.Shape()) - before) <= 1.0e-9 * before) {
+        const TopoDS_Shape walls = OffsetInSteadyOrder(body, builder);
+        if (std::abs(VolumeOf(walls) - before) <= 1.0e-9 * before) {
             return Result<Shape>::Failure("Walls of different thickness do not work at these faces. Choose whole flat sides");
         }
-        return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
+        return tracker.Finish(CheckResult("HollowSolid", walls));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }
@@ -255,14 +257,24 @@ namespace {
 TopoDS_Shape LeanFaces(const TopoDS_Shape& body, const ShapeList& faces, const gp_Dir& pull, double degrees,
                        const gp_Pln& neutral, TopologyTracker& tracker) {
     BRepOffsetAPI_DraftAngle draft(body);
-    for (const TopoDS_Shape& face : faces) {
-        draft.Add(TopoDS::Face(face), pull, degrees * 3.14159265358979323846 / 180.0, neutral, false);
-        if (!draft.AddDone()) {
-            return {};
-        }
+    bool isDone = true;
+    try {
+        // Some round and slanted faces make the library use a face that it did not find.
+        GuardLibrary([&] {
+            for (const TopoDS_Shape& face : faces) {
+                draft.Add(TopoDS::Face(face), pull, degrees * 3.14159265358979323846 / 180.0, neutral, false);
+                isDone = isDone && draft.AddDone();
+                if (!isDone) {
+                    return;
+                }
+            }
+            draft.Build();
+            isDone = draft.IsDone();
+        });
+    } catch (const Standard_Failure&) {
+        return {};
     }
-    draft.Build();
-    if (!draft.IsDone()) {
+    if (!isDone) {
         return {};
     }
     // A draft replaces shapes one for one, but Modified() leaves out the drafted faces.

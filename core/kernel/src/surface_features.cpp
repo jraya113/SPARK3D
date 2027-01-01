@@ -1,6 +1,7 @@
 #include "spark3d/kernel/surface_features.hpp"
 
 #include "occt_helpers.hpp"
+#include "steady_order.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -526,15 +527,16 @@ Result<Shape> OffsetFaces(const Shape& body, const std::vector<int>& faces, doub
             return joined;
         }
         const char* failure = "The faces cannot be moved this far. A curve in them may be too tight";
+        const TopoDS_Shape shell = ShellOf(UnwrapShape(joined.value));
         BRepOffsetAPI_MakeOffsetShape offset;
         GuardLibrary([&] {
-            offset.PerformByJoin(ShellOf(UnwrapShape(joined.value)), distance, 1.0e-4, BRepOffset_Skin, false, false,
+            offset.PerformByJoin(shell, distance, 1.0e-4, BRepOffset_Skin, false, false,
                                  GeomAbs_Intersection);
         });
         if (!offset.IsDone()) {
             return Out::Failure(failure);
         }
-        return CheckedSurface(Sewn({offset.Shape()}), failure);
+        return CheckedSurface(Sewn({detail::OffsetInSteadyOrder(shell, offset)}), failure);
     });
 }
 
@@ -555,14 +557,15 @@ Result<Shape> ThickenFaces(const Shape& body, const std::vector<int>& faces, dou
             }
         }
         const char* failure = "The faces cannot be made this thick. A curve in them may be too tight";
+        const TopoDS_Shape shell = ShellOf(UnwrapShape(base.value));
         BRepOffset_MakeOffset maker;
-        maker.Initialize(ShellOf(UnwrapShape(base.value)), thickness, 1.0e-4, BRepOffset_Skin, false, false,
+        maker.Initialize(shell, thickness, 1.0e-4, BRepOffset_Skin, false, false,
                          GeomAbs_Intersection, true);
         GuardLibrary([&maker] { maker.MakeOffsetShape(); });
         if (!maker.IsDone()) {
             return Out::Failure(failure);
         }
-        const ShapeMap solids = SubShapes(maker.Shape(), TopAbs_SOLID);
+        const ShapeMap solids = SubShapes(detail::OffsetInSteadyOrder(shell, maker), TopAbs_SOLID);
         if (solids.Extent() != 1) {
             return Out::Failure(failure);
         }

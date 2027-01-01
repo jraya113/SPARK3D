@@ -45,6 +45,8 @@ add_executable(spark3d_core_tests
     surface_samples_tests.cpp
     surface_history_tests.cpp
     body_features_tests.cpp
+    random_editing_tests.cpp
+    steady_order_tests.cpp
     plastic_features_tests.cpp
     flat_outline_tests.cpp
     print_features_tests.cpp
@@ -1056,6 +1058,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_content_center_tests.cpp
         desktop_mold_tests.cpp
         desktop_smart_edit_tests.cpp
+        desktop_fitting_tests.cpp
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_view_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_shapes_tests.cpp>
@@ -1119,7 +1122,7 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
     endif()
     if(TARGET spark3d::pdm)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_changes_tests.cpp desktop_pdm_find_tests.cpp desktop_guide_preview_tests.cpp desktop_pdm_instructions_tests.cpp desktop_pdm_items_tests.cpp desktop_pdm_mail_tests.cpp desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_reviews_tests.cpp desktop_pdm_rules_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_changes_tests.cpp desktop_pdm_find_tests.cpp desktop_guide_preview_tests.cpp desktop_pdm_instructions_tests.cpp desktop_pdm_items_tests.cpp desktop_pdm_mail_tests.cpp desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_reviews_tests.cpp desktop_pdm_rules_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp desktop_pdm_users_tests.cpp
                 $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_pdm_assistant_tests.cpp>
             $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_team_tests.cpp>)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm OpenSSL::Crypto)
@@ -1412,7 +1415,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
     target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
     if(TARGET spark3d::ai)
         target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_HAS_AI=1)
-        target_sources(spark3d_services_tests PRIVATE chat_tests.cpp)
+        target_sources(spark3d_services_tests PRIVATE chat_client_tests.cpp chat_tests.cpp)
         target_link_libraries(spark3d_services_tests PRIVATE spark3d::ai)
     endif()
     if(TARGET spark3d::cloud)

@@ -36,6 +36,8 @@ add_library(spark3d_kernel STATIC
     src/layered_walls.hpp
     src/open_shells.cpp
     src/open_shells.hpp
+    src/steady_order.cpp
+    src/steady_order.hpp
     src/shell_bodies.cpp
     src/shell_bodies.hpp
     src/time_limit.hpp

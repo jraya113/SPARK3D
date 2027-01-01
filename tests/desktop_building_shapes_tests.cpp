@@ -5,6 +5,7 @@
 #include "spark3d/bim/element_shape.hpp"
 #include "spark3d/bim/roofs.hpp"
 #include "spark3d/bim/stairs.hpp"
+#include "spark3d/document/document_file.hpp"
 
 #include <QCheckBox>
 
@@ -111,6 +112,58 @@ TEST_F(BuildingShapesPanelTest, RampsRailingsGlassWallsAndCeilings) {
     EXPECT_NEAR(spark3d::bim::SolidVolume(Only(IfcElementType::CurtainWall)) / before, 2.0, 0.05);
     Add("floorButton", {{"kind", 4}, {"below", 2400}});
     EXPECT_NEAR(Only(IfcElementType::Ceiling).bounds.min.z, 2.4, 1e-6);
+}
+
+TEST_F(BuildingShapesPanelTest, APartFromAFileIsPutIntoTheBuilding) {
+    DocumentSession part;
+    FeatureNode block;
+    block.type = FeatureType::Box;
+    block.parameters = {{"dx", 400}, {"dy", 300}, {"dz", 1000}};
+    ASSERT_TRUE(part.AddFeature(block).ok);
+    const QString file = folder.filePath(QStringLiteral("cabinet.SPARK"));
+    ASSERT_TRUE(spark3d::document::SaveDocument(part.ExportState(), file.toStdString()).ok);
+
+    bool sawPanel = false;
+    const auto whenOpen = [&](const auto& self, int tries) -> void { // The file is read in the background first.
+        QTimer::singleShot(10, &workspace, [&, self, tries]() {
+            if (auto* panel = OpenPanel()) {
+                sawPanel = true;
+                EXPECT_EQ(panel->findChild<QLineEdit*>(QStringLiteral("partName"))->text(), QStringLiteral("cabinet"));
+                Accept(*panel, {{"kind", 2}, {"level", 1}, {"atX", 2000}, {"atY", 1000}, {"above", 100}, {"angle", 90}});
+            } else if (tries > 0) {
+                self(self, tries - 1);
+            }
+        });
+    };
+    PickFile(file);
+    whenOpen(whenOpen, 1000);
+    Click(QStringLiteral("placedPartButton"));
+    ASSERT_TRUE(sawPanel) << status;
+    EXPECT_EQ(refusal, "");
+    const auto placed = Only(IfcElementType::Column);
+    EXPECT_EQ(placed.name, "cabinet");
+    const auto building = Building();
+    const auto level = *std::find_if(building.Levels().begin(), building.Levels().end(), [&](const auto& each) { return each.globalId == placed.levelGlobalId; });
+    EXPECT_GT(level.elevationMeters, 1.0) << "the upper level";
+    EXPECT_NEAR(placed.bounds.SizeX(), 0.3, 1e-6) << "turned by 90 degrees";
+    EXPECT_NEAR(placed.bounds.SizeY(), 0.4, 1e-6);
+    EXPECT_NEAR(placed.bounds.Center().x, 2.0, 1e-6);
+    EXPECT_NEAR(placed.bounds.Center().y, 1.0, 1e-6);
+    EXPECT_NEAR(placed.bounds.min.z, level.elevationMeters + 0.1, 1e-6);
+}
+
+TEST_F(BuildingShapesPanelTest, AFileThatIsNoPartIsRefused) {
+    const QString path = folder.filePath(QStringLiteral("notes.step"));
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("not a model");
+    file.close();
+    const auto before = Building().Elements().size();
+    PickFile(path);
+    Click(QStringLiteral("placedPartButton"));
+    EXPECT_EQ(OpenPanel(), nullptr);
+    EXPECT_NE(Error().find("notes.step could not be placed"), std::string::npos) << Error();
+    EXPECT_EQ(Building().Elements().size(), before);
 }
 
 } // namespace

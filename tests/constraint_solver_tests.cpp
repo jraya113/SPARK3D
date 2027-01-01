@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 
 namespace {
 
@@ -456,6 +457,17 @@ TEST(ExplodeTest, AKnownAxisDecidesTheDirection) {
     const ExplodedPart block{{{0, -40, 0}, {20, -10, 20}}, false, {}};
     EXPECT_LT(Explode({base, block}, 5.0)[1].y, -4.9);
     EXPECT_NEAR(Explode({base}, 5.0)[0].x, 0.0, 0.0);
+}
+
+TEST(ExplodeTest, ABoxThatCouldNotBeMeasuredDoesNoHarm) {
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    const ExplodedPart base{{{0, 0, 0}, {100, 100, 100}}, true, {}};
+    const ExplodedPart broken{{{none, none, none}, {none, none, none}}, false, {}};
+    const ExplodedPart lid{{{0, 0, 100}, {100, 100, 110}}, false, {}};
+    const auto out = Explode({base, broken, lid}, 5.0);
+    ASSERT_EQ(out.size(), 3u);
+    EXPECT_GE(out[2].z, 5.0) << "the other parts still come apart";
+    EXPECT_TRUE(std::isfinite(out[2].z));
 }
 
 } // namespace

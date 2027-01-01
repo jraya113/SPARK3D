@@ -106,6 +106,10 @@ TEST(CalculatorTest, BearingLife) {
     EXPECT_NEAR(Number("bearing", pushed, "Load that"), 1000.0, 1e-9);
     pushed["kind"] = 1;
     EXPECT_FALSE(Problem("bearing", pushed).empty());
+    // The published example of a 6309 with 10 kN at 3000 rpm: 169 million turns, or 940 hours
+    const Values example{{"dynamic", 55.3}, {"static", 31.5}, {"radial", 10000}, {"speed", 3000}};
+    EXPECT_NEAR(Number("bearing", example, "Life"), 169.0, 0.5);
+    EXPECT_NEAR(Number("bearing", example, "Life in hours"), 940.0, 2.0);
     // The rating that the wanted hours need gives just these hours.
     auto enough = v;
     enough["dynamic"] = Number("bearing", v, "Rating C");
@@ -136,6 +140,24 @@ TEST(CalculatorTest, JointsHoldWhatTheTextbookSays) {
     EXPECT_NEAR(Number("bolts", bolts, "Preload"), 25.2, 0.3);
     EXPECT_EQ(Result("bolts", {{"pull", 1.0e6}}, "Clamping").verdict, Verdict::Bad);
     EXPECT_NEAR(Number("key", {{"diameter", 30}, {"torque", 100}, {"length", 48}}, "Force on"), 6666.667, 1e-2);
+}
+
+TEST(CalculatorTest, GearTeethAgreeWithTheTableOfLewisAndTheFormulaOfHertz) {
+    Values gears{{"module", 2}, {"width", 20}, {"power", 1}, {"speed", 1000}, {"service", 1}, {"quality", 0}};
+    // The form factors for full teeth of 20 degrees. The formula is a little below the smaller ones.
+    for (const auto& [teeth, factor] : std::vector<std::pair<double, double>>{{16, 0.296}, {20, 0.322}, {50, 0.409}, {100, 0.447}}) {
+        gears["teeth"] = gears["teeth2"] = teeth;
+        const double force = 1.0e6 / (std::numbers::pi * 1000.0 / 30.0 * teeth); // 1 kW at a radius in mm that is the number of teeth
+        const double velocity = std::numbers::pi * 2.0 * teeth * 1000.0 / 60000.0;
+        const double load = force * (6.1 + velocity) / 6.1;
+        EXPECT_NEAR(Number("gears", gears, "Bending stress, first"), 0.5 * load / (20.0 * factor), 0.06 * 0.5 * load / (20.0 * factor)) << teeth;
+        // Two cylinders with the radii that the flanks have at the pitch point
+        const double angle = std::numbers::pi / 9.0;
+        const double radius = teeth * std::sin(angle);
+        const double stiffness = 206000.0 / (2.0 * (1.0 - 0.3 * 0.3));
+        const double pressure = std::sqrt(load / std::cos(angle) / 20.0 * (2.0 / radius) * stiffness / std::numbers::pi);
+        EXPECT_NEAR(Number("gears", gears, "Contact stress"), pressure, 0.002 * pressure) << teeth;
+    }
 }
 
 TEST(CalculatorTest, Drives) {

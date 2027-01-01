@@ -19,6 +19,17 @@
 
 namespace spark3d::document {
 
+namespace {
+
+/// A sketch at a place of its own, such as one that came from another document.
+bool LiesFree(const FeatureNode& f) {
+    const auto plane = f.parameters.find(param::kPlane);
+    return f.type == FeatureType::Sketch && f.targetFaceId.empty() && f.referenceFeatureId.empty() && plane != f.parameters.end() &&
+           plane->second == static_cast<double>(StandardPlane::Free);
+}
+
+} // namespace
+
 std::string UnknownParameterError(FeatureType type, std::string_view name) {
     if (IsKnownParameter(type, name)) {
         return {};
@@ -206,6 +217,11 @@ CommandResult DocumentSession::SetParameter(
             }
             if (auto error = UnknownParameterError(f->type, paramName); !error.empty()) {
                 return CommandResult::Failure("SetParameter", std::move(error));
+            }
+            if (paramName == param::kOffset && LiesFree(*f)) {
+                return CommandResult::Failure("SetParameter",
+                                              "This sketch does not lie on a face or a work plane, so it has no offset. "
+                                              "Redefine it on a plane first");
             }
             const FeatureNode before = *f;
             f->parameters[std::string(paramName)] = value;

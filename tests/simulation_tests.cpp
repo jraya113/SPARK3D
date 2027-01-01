@@ -613,6 +613,18 @@ TEST_F(SolveTest, WarmingGrowsAFreePartWithoutStress) {
     EXPECT_LT(Highest(r.value, Quantity::VonMises), 0.1);
 }
 
+TEST_F(SolveTest, WarmingAClampedBarGivesTheKnownStress) {
+    const Shape bar = KernelAdapter::MakeBox(60.0, 10.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Stress, 5.0);
+    for (const auto& [axis, place] : {std::pair{&Vec3::x, 0.0}, std::pair{&Vec3::x, 60.0}, std::pair{&Vec3::y, 0.0}, std::pair{&Vec3::z, 0.0}}) {
+        AddSupport(s, SupportKind::Frictionless, FlatAt(bar, axis, place));
+    }
+    AddLoad(s, LoadKind::Warming, 50.0);
+    SOLVE(r, bar, s);
+    // E times the expansion that the walls hold back: 200000 MPa x 0.000012 x 50 K
+    EXPECT_NEAR(Highest(r.value, Quantity::VonMises), 120.0, 0.2);
+}
+
 TEST_F(SolveTest, ASlantedSupportWithADistanceMovesThePart) {
     // A box turned by 30 degrees slides on its faces, and one end is pulled by 0.1 mm.
     const double c = std::cos(kPi / 6.0);
