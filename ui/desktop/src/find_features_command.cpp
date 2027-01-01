@@ -32,6 +32,9 @@ QString ListOf(const recognition::FeatureCounts& counts) {
     };
     add(DesktopWorkspace::tr("Extrusions"), counts.extrusions);
     add(DesktopWorkspace::tr("Turned bodies"), counts.revolutions);
+    add(DesktopWorkspace::tr("Shells"), counts.shells);
+    add(DesktopWorkspace::tr("Bent bars and pipes"), counts.sweeps);
+    add(DesktopWorkspace::tr("Lofts"), counts.lofts);
     add(DesktopWorkspace::tr("Pockets"), counts.pockets);
     add(DesktopWorkspace::tr("Holes"), counts.holes);
     add(DesktopWorkspace::tr("Fillets"), counts.fillets);

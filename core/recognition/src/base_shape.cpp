@@ -2,7 +2,9 @@
 #include "steps.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
@@ -14,7 +16,9 @@
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Circ.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
@@ -455,6 +459,38 @@ std::optional<PrismStep> AsFlatSide(const TopoDS_Shape& piece, const FaceGraph& 
     return step;
 }
 
+/// A round cutter that ran all the way through a curved body, such as the one for the grips of a knob.
+std::optional<PrismStep> AsRoundCut(const TopoDS_Shape& piece, const FaceGraph& graph, const TopoDS_Shape& cover, const TopoDS_Shape& part) {
+    const GraphFace* wall = nullptr;
+    for (const auto& face : graph.faces) {
+        if (DistanceToSurface(face.middle, cover) > 1.0e-4) {
+            if (wall != nullptr || face.type != GeomAbs_Cylinder) {
+                return std::nullopt;
+            }
+            wall = &face;
+        }
+    }
+    if (wall == nullptr) {
+        return std::nullopt;
+    }
+    const gp_Dir away = wall->axis.X() + wall->axis.Y() + wall->axis.Z() > 0.0 ? wall->axis : wall->axis.Reversed();
+    const Extent reach = ExtentAlong(cover, away);
+    const gp_Pnt start = wall->center.Translated(gp_Vec(away) * (reach.low - Along(away, wall->center)));
+    const TopoDS_Edge ring = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(start, away), wall->radius)).Edge();
+    PrismStep step;
+    step.op = kernel::BooleanOp::Cut;
+    step.direction = away;
+    step.length = reach.Length();
+    step.through = true;
+    step.profile = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(ring).Wire(), true).Face();
+    const TopoDS_Shape cutter = Extruded(step.profile, away, step.length);
+    const TopoDS_Shape common = Common(cover, cutter), kept = Common(part, cutter);
+    if (common.IsNull() || kept.IsNull() || !CloseTo(VolumeOf(common), VolumeOf(piece), 1.0e-5) || VolumeOf(kept) > 1.0e-5 * VolumeOf(piece)) {
+        return std::nullopt;
+    }
+    return step;
+}
+
 /// Steps for one piece that is added to or cut from the cover.
 std::vector<Step> ExplainPiece(const TopoDS_Shape& solid, kernel::BooleanOp op, const TopoDS_Shape& cover,
                                const TopoDS_Shape& part) {
@@ -469,6 +505,10 @@ std::vector<Step> ExplainPiece(const TopoDS_Shape& solid, kernel::BooleanOp op, 
         if (auto turned = AsTurned(piece, graph)) {
             turned->op = op;
             out.push_back({*turned});
+            return out;
+        }
+        if (auto round = op == kernel::BooleanOp::Cut ? AsRoundCut(piece, graph, cover, part) : std::nullopt) {
+            out.push_back({std::move(*round)});
             return out;
         }
         // Where a plane meets a cone, the border is no curve that a sketch could give a size.
@@ -634,6 +674,15 @@ std::vector<Cover> CoversOf(const TopoDS_Shape& part, const FaceGraph& graph) {
             }
         }
     }
+    for (const auto& sweep : SweepsIn(graph)) {
+        Cover cover;
+        cover.solid = SolidOf(sweep);
+        cover.step.what = sweep;
+        if (!cover.solid.IsNull()) {
+            cover.misfit = std::abs(VolumeOf(cover.solid) - volume) / volume;
+            out.push_back(std::move(cover));
+        }
+    }
     std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.misfit < b.misfit; });
     if (out.size() > kMostCovers) {
         out.resize(kMostCovers);
@@ -692,7 +741,8 @@ Explanation ExplainFrom(const Cover& cover, const TopoDS_Shape& part, double vol
         }
     }
     const double start = VolumeOf(cover.solid);
-    if (!CloseTo(start + change, volume, 1.0e-6)) {
+    // Where two round faces cross, the border between them is not exact.
+    if (!CloseTo(start + change, volume, 1.0e-6) && std::abs(start + change - volume) > 3.0e-5 * AreaOf(part)) {
         return {};
     }
     JoinPrisms(added);
@@ -717,6 +767,9 @@ std::vector<Step> ExplainBase(const TopoDS_Shape& part, const Deadline& deadline
         }
         if (auto turned = AsTurned(part, graph)) {
             return {{*turned, volume}};
+        }
+        if (auto layers = ExplainLayers(graph, deadline); !layers.empty()) {
+            return layers;
         }
         Explanation best;
         for (const auto& cover : CoversOf(part, graph)) {

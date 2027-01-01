@@ -444,11 +444,17 @@ TEST(Recognition, FilletsOfDifferentSizesThatMeet) {
     EXPECT_EQ(found.counts.extrusions, 1);
 }
 
+/// A body with a waist. No flat face shows the outline there.
+kernel::Result<Shape> Waisted() {
+    const auto lower = KernelAdapter::MakeRectangleFace(60, 40, {{-30, -20, 0}, {0, 0, 1}, {1, 0, 0}});
+    const auto waist = KernelAdapter::MakeCircleFace(12, {{3, 0, 14}, {0, 0, 1}, {1, 0, 0}});
+    const auto upper = KernelAdapter::MakeRectangleFace(50, 40, {{-25, -20, 30}, {0, 0, 1}, {1, 0, 0}});
+    return KernelAdapter::Loft({lower.value, waist.value, upper.value});
+}
+
 TEST(Recognition, KeepsWhatItCannotExplain) {
     // A free form body with a drilled hole: the hole becomes a feature, the rest stays.
-    const auto lower = KernelAdapter::MakeRectangleFace(60, 40, {{-30, -20, 0}, {0, 0, 1}, {1, 0, 0}});
-    const auto upper = KernelAdapter::MakeCircleFace(15, {{0, 0, 30}, {0, 0, 1}, {1, 0, 0}});
-    const auto body = KernelAdapter::Loft({lower.value, upper.value});
+    const auto body = Waisted();
     ASSERT_TRUE(body.ok) << body.error;
     const Shape part = Drill(body.value, Through(8.0, {0, 0, 30}));
     const auto found = Recognize(part);
@@ -459,9 +465,7 @@ TEST(Recognition, KeepsWhatItCannotExplain) {
 }
 
 TEST(Recognition, SaysWhenThereIsNothingToFind) {
-    const auto lower = KernelAdapter::MakeRectangleFace(60, 40);
-    const auto upper = KernelAdapter::MakeCircleFace(15, {{0, 0, 30}, {0, 0, 1}, {1, 0, 0}});
-    const auto found = recognition::RecognizeFeatures(KernelAdapter::Loft({lower.value, upper.value}).value);
+    const auto found = recognition::RecognizeFeatures(Waisted().value);
     EXPECT_FALSE(found.ok);
     EXPECT_FALSE(found.error.empty());
     EXPECT_FALSE(recognition::RecognizeFeatures({}).ok);

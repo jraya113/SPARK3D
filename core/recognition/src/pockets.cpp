@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <optional>
 #include <set>
 
@@ -143,11 +144,16 @@ std::optional<Peeled> TakeOff(const TopoDS_Shape& part, const Island& island) {
 
 } // namespace
 
-std::vector<Peeled> PeelPockets(const TopoDS_Shape& part, const Deadline& deadline, double /*slack*/) {
+std::vector<Peeled> PeelPockets(const TopoDS_Shape& part, const Deadline& deadline, double slack) {
     std::vector<Peeled> out;
     TopoDS_Shape current = part;
     for (bool progress = true; progress && !deadline.Passed();) {
         progress = false;
+        // What stood inside may be gone by now.
+        if (auto hollow = PeelShells(current, deadline, slack); !hollow.empty()) {
+            current = hollow.back().rest;
+            std::move(hollow.begin(), hollow.end(), std::back_inserter(out));
+        }
         const FaceGraph graph(current);
         for (int f = 0; f < graph.Count() && !progress; ++f) {
             const GraphFace& face = graph.Face(f);

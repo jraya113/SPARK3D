@@ -18,12 +18,15 @@ add_library(spark3d_recognition STATIC
     src/base_shape.cpp
     src/blends.cpp
     src/cadir.cpp
+    src/closing.cpp
     src/design_history.cpp
     src/face_graph.cpp
     src/feature_list.cpp
     src/feature_recognition.cpp
+    src/form_steps.cpp
     src/geometry.cpp
     src/holes.cpp
+    src/lofts.cpp
     src/plain_geometry.cpp
     src/pockets.cpp
     src/profile_faces.cpp
@@ -32,6 +35,8 @@ add_library(spark3d_recognition STATIC
     src/scan_features.cpp
     src/shape_signature.cpp
     src/sheet_bends.cpp
+    src/shells.cpp
+    src/sweeps.cpp
 )
 add_library(spark3d::recognition ALIAS spark3d_recognition)
 
