@@ -2,6 +2,7 @@
 
 #include "file_path.hpp"
 #include "file_preview.hpp"
+#include "pdm_copies.hpp"
 #include "pdm_marks.hpp"
 #include "pdm_model_compare.hpp"
 
@@ -12,6 +13,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
@@ -138,8 +140,7 @@ QWidget* PdmCommentsDialog::CommentSide() {
     column->addWidget(text_);
     row = new QHBoxLayout;
     row->addStretch();
-    AddButton(*row, "pdmCommentsAdd", tr("Add Comment"),
-              [this]() { return !text_->toPlainText().trimmed().isEmpty() || (!Selected() && !picture_->Marks().lines.empty()); }, [this]() { Add(); });
+    AddButton(*row, "pdmCommentsAdd", tr("Add Comment"), [this]() { return HasNewComment(); }, [this]() { Add(); });
     column->addLayout(row);
     return side;
 }
@@ -222,7 +223,7 @@ void PdmCommentsDialog::ShowVersion(int version) {
     session_.Run<PdmCopies>(
         {},
         [id = file_.id, version](PdmSession::Access& access) {
-            const auto list = access.client->FetchList({id}, version);
+            const auto list = FetchVersion(*access.client, id, version);
             std::int64_t size = 0;
             for (const auto& item : list) {
                 size += item.size;
@@ -277,6 +278,19 @@ void PdmCommentsDialog::Paint() {
             UpdateButtons();
         }, Qt::QueuedConnection);
     });
+}
+
+bool PdmCommentsDialog::HasNewComment() const {
+    // The lines of a selected comment are in the vault already.
+    return !text_->toPlainText().trimmed().isEmpty() || (!Selected() && !picture_->Marks().lines.empty());
+}
+
+void PdmCommentsDialog::reject() {
+    if (HasNewComment() && QMessageBox::question(this, windowTitle(), tr("Close without adding your comment?"),
+                                                 QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Discard) {
+        return;
+    }
+    PdmListDialog::reject();
 }
 
 void PdmCommentsDialog::Add() {

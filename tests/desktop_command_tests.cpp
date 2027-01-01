@@ -171,6 +171,16 @@ TEST_F(DesktopCommandTest, ABoxIsDrawnFromItsCenterAndThenGivenAHeight) {
     EXPECT_NEAR(bounds.max.z, 15.0, 1.0e-6);
 }
 
+TEST_F(DesktopCommandTest, ACanceledBoxLeavesNoSketch) {
+    Click(QStringLiteral("boxButton"));
+    ClickRow("XY Plane");
+    ASSERT_NE(Canvas(), nullptr);
+    ClickAt(0, 0);
+    ThenPanel([&]() { ClickAt(20, 10); }, [&](QDialog& panel) { panel.reject(); });
+    QTest::qWait(30);
+    EXPECT_TRUE(session.ListFeatures().empty());
+}
+
 TEST_F(DesktopCommandTest, ACylinderStandsOnTheSelectedFace) {
     const auto box = AddBox(60, 60, 20);
     Select(Face(box, up));

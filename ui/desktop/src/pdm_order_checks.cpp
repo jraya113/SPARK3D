@@ -109,7 +109,7 @@ void PdmOrderChecks::Check(const Checked& file, int number) {
     session_.Run<PdmCopies>(
         {},
         [id = file.file, version = file.version](PdmSession::Access& access) {
-            const auto list = access.client->FetchList({id}, version);
+            const auto list = FetchVersion(*access.client, id, version);
             std::int64_t size = 0;
             for (const auto& item : list) {
                 size += item.size;

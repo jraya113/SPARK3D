@@ -60,6 +60,7 @@
 #include <numbers>
 #include <set>
 #include <system_error>
+#include <memory>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -236,7 +237,13 @@ void DesktopWorkspace::ShowDrawing(bool show) {
         connect(drawingCanvas_, &DrawingCanvas::Message, this, &DesktopWorkspace::StatusMessage);
         connect(drawingCanvas_, &DrawingCanvas::EditRequested, this, &DesktopWorkspace::OnEditDrawingItem);
         connect(drawingCanvas_, &DrawingCanvas::NotePlaced, this, [this](const drawing::Note& note) {
-            ParameterDialog::RunCommand(this, [this, note]() { EditDrawingNote(note); });
+            ParameterDialog::RunCommand(this, [this, note, isAgain = std::make_shared<bool>(false)]() {
+                if (std::exchange(*isAgain, true)) { // The next text gets a place of its own.
+                    drawingCanvas_->SetTool(note.view != 0 ? DrawingCanvas::Tool::Leader : DrawingCanvas::Tool::Text);
+                } else {
+                    EditDrawingNote(note);
+                }
+            });
         });
         connect(drawingCanvas_, &DrawingCanvas::SymbolPlaced, this, [this](const drawing::Symbol& symbol) {
             ParameterDialog::RunCommand(this, [this, symbol]() { EditDrawingSymbol(symbol); });

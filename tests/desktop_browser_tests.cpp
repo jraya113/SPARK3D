@@ -327,6 +327,23 @@ TEST_F(DesktopBrowserTest, SketchesAreSharedShownAndMeasured) {
     EXPECT_TRUE(Notes().sketchDimensions.contains(sketch));
 }
 
+TEST_F(DesktopBrowserTest, ADoubleClickOpensASketchThatAFeatureUses) {
+    AddSolidFromSketch();
+    workspace.resize(1200, 800);
+    workspace.show();
+    QTest::qWait(50);
+    auto* row = Row("Sketch1");
+    ASSERT_NE(row, nullptr);
+    Row("Extrusion1")->setExpanded(true);
+    row->setSelected(true); // As after a first look at it
+    const QPoint at = Tree()->visualItemRect(row).center();
+    QTest::mouseClick(Tree()->viewport(), Qt::LeftButton, {}, at);
+    QTest::mouseDClick(Tree()->viewport(), Qt::LeftButton, {}, at);
+    QTest::qWait(QApplication::doubleClickInterval() + 100);
+    EXPECT_TRUE(workspace.SketchState().open);
+    EXPECT_EQ(Tree()->viewport()->findChild<QLineEdit*>(), nullptr) << "it is not being renamed";
+}
+
 TEST_F(DesktopBrowserTest, ASketchIsRedefinedOnAnotherPlane) {
     const auto sketch = AddSolidFromSketch();
     EXPECT_NEAR(session.ListBodies()[0].bounds.SizeZ(), 5.0, 1e-3);

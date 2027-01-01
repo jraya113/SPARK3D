@@ -19,6 +19,8 @@ set(SPARK3D_OCCT_LIBS
 )
 
 add_library(spark3d_kernel STATIC
+    src/edge_checks.cpp
+    src/edge_checks.hpp
     src/kernel_booleans.cpp
     src/kernel_brep_text.cpp
     src/kernel_direct_edit.cpp
@@ -30,8 +32,24 @@ add_library(spark3d_kernel STATIC
     src/kernel_queries.cpp
     src/kernel_shape.cpp
     src/kernel_shell_draft.cpp
+    src/layered_walls.cpp
+    src/layered_walls.hpp
+    src/open_shells.cpp
+    src/open_shells.hpp
     src/shell_bodies.cpp
     src/shell_bodies.hpp
+    src/time_limit.hpp
+    src/wall_check.cpp
+    src/wall_check.hpp
+    src/weld_beads.cpp
+    src/weld_grooves.cpp
+    src/weld_joints.cpp
+    src/weld_others.cpp
+    src/weld_pieces.cpp
+    src/weld_seam.cpp
+    src/weld_seam.hpp
+    src/weld_sweep.cpp
+    src/weld_sweep.hpp
     src/kernel_surfaces.cpp
     src/kernel_sweeps.cpp
     src/topology_tracker.cpp
@@ -104,6 +122,7 @@ add_library(spark3d_kernel STATIC
     src/mesh_simplify.cpp
     src/shape_triangles.cpp
     src/body_inertia.cpp
+    src/mirror_symmetry.cpp
     src/mass_properties.cpp
 )
 add_library(spark3d::kernel ALIAS spark3d_kernel)

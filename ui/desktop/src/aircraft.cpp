@@ -7,7 +7,9 @@
 #include "ribbon_builder.hpp"
 #include "spark3d/aircraft/own_design.hpp"
 #include "spark3d/aircraft/performance.hpp"
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/imported_body.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
@@ -130,6 +132,18 @@ kernel::Result<Features> MakeFeatures(const ReadyDesign& design) {
         out.push_back(std::move(f));
     }
     return out.empty() ? Out::Failure("The design has no parts") : Out::Success(std::move(out));
+}
+
+/// The document of a design. Its bodies are called as in the design, and its sizes show in `unit`.
+document::DocumentState ReadyDocument(Features features, document::LengthUnit unit) {
+    auto state = document::DocumentOf(std::move(features));
+    document::BrowserNotes notes;
+    for (const auto& f : state.features) {
+        notes.bodyNames[f.outputBodyId] = f.name;
+    }
+    state.records[std::string(document::kBrowserRecord)] = document::BrowserRecord(notes);
+    document::SetUnit(state, unit);
+    return state;
 }
 
 QString NameOf(Maneuver maneuver) {
@@ -349,9 +363,12 @@ bool Aircraft::Open(const ReadyDesign& design) {
         workspace_.Refuse(tr("%1 was not opened. %2").arg(Text(design.name), Text(features.error)));
         return false;
     }
-    const auto load = [&]() {
+    const auto load = [&, unit = workspace_.Unit()]() {
         workspace_.ClearDocument(tr("Aircraft%1"));
-        const auto loaded = workspace_.session_.LoadState(document::DocumentOf(std::move(features.value)));
+        if (!design.name.empty()) {
+            workspace_.documentName_ = Text(design.name);
+        }
+        const auto loaded = workspace_.session_.LoadState(ReadyDocument(std::move(features.value), unit));
         if (!loaded.ok) {
             workspace_.Refuse(tr("%1 was not opened. %2").arg(Text(design.name), Text(loaded.error)));
         }
@@ -366,6 +383,7 @@ bool Aircraft::Open(const ReadyDesign& design) {
         workspace_.MarkSaved(); // Opening a ready design again costs nothing, so there is nothing to lose yet.
     }
     emit workspace_.DocumentMutated();
+    workspace_.ribbon_->setCurrentIndex(workspace_.aircraftTabIndex_); // Its commands are the next step.
     workspace_.GoHome(false);
     emit workspace_.StatusMessage(design.author.empty() ? tr("Made %1. Analyze shows how well it flies.").arg(Text(design.name)) : tr("Opened %1 by %2, license %3.").arg(Text(design.name), Text(design.author), Text(design.license)));
     return true;

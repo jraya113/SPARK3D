@@ -2,7 +2,9 @@
 ;   APP      the name of the program
 ;   PROGRAM  its file
 ;   ABOUT    a sentence that says what it is
-; and the macro WaitUntilClosed. scripts/make_installer.py passes the other definitions and runs NSIS.
+;   PACKED_ONE_BY_ONE  only for a program with more than 2 GB of files
+;   APART    only for files that have a section of their own: what File needs to leave them out
+; and the macro WaitUntilClosed, and OnStart if there is something to do before the first page. scripts/make_installer.py passes the other definitions and runs NSIS.
 ;
 ; They install for the person who starts them, so they need no administrator rights. Microsoft's Visual
 ; C++ runtime is not inside, because the GPL may not allow shipping it with the program. When it is
@@ -14,7 +16,14 @@
 Unicode true
 ManifestDPIAware true
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+!ifdef PACKED_ONE_BY_ONE
+    SetCompressor lzma ; NSIS cannot keep more than 2 GB in one piece.
+!else
+    SetCompressor /SOLID lzma
+!endif
+!ifndef APART
+    !define APART ""
+!endif
 SetCompressorDictSize 32
 
 !include "FileFunc.nsh"
@@ -137,7 +146,7 @@ FunctionEnd
     !insertmacro WaitUntilClosed "$INSTDIR"
 
     SetOutPath "$INSTDIR"
-    File /r "${SOURCE}\*"
+    File /r ${APART} "${SOURCE}\*"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 
     CreateShortCut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${PROGRAM}"
@@ -188,6 +197,9 @@ Function .onInit
     ${AndIfNot} ${FileExists} "$DESKTOP\${APP}.lnk"
         !insertmacro UnselectSection ${SectionDesktop}
     ${EndIf}
+    !ifmacrodef OnStart
+        !insertmacro OnStart
+    !endif
 
     StrCpy $IsUpdate 0
     ${GetParameters} $0

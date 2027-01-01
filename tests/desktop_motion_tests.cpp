@@ -108,6 +108,39 @@ TEST_F(DesktopMotionTest, WithoutAnAssemblyThereIsNothingToMove) {
     EXPECT_TRUE(Book().studies.empty());
 }
 
+TEST_F(DesktopMotionTest, WithoutGravityALoosePartStaysAndWithItIsNotShownTooFarAway) {
+    const auto loose = Place("loose", 10, 10, 10, {0, 200, 0}, false);
+    workspace.RefreshFromDocument();
+    auto* free = FreeModeController::Of(workspace);
+    auto* view = new spark3d::viewport::ViewportWidget(&workspace);
+    workspace.AttachViewport(view);
+    double away = 0.0;
+    QObject::connect(view, &spark3d::viewport::ViewportWidget::BodiesShifted, &workspace, [&](const std::vector<spark3d::viewport::BodyShift>& shifts) {
+        for (const auto& shift : shifts) {
+            if (shift.bodyId == loose) {
+                away = std::abs(shift.motion.origin.z);
+            }
+        }
+    });
+    Click(QStringLiteral("freeModeButton")); // Makes the bar with the choices.
+    ASSERT_TRUE(free->IsRunning()) << status << Error();
+    QTest::qWait(1500);
+    EXPECT_GT(away, 500.0) << "it falls";
+    EXPECT_LT(away, 4000.0);
+    Click(QStringLiteral("freeModePutBack"));
+    auto* gravity = workspace.findChild<QComboBox*>(QStringLiteral("freeModeGravity"));
+    ASSERT_NE(gravity, nullptr);
+    gravity->setCurrentIndex(gravity->count() - 1);
+    Click(QStringLiteral("freeModeButton"));
+    ASSERT_TRUE(free->IsRunning());
+    away = 0.0;
+    QTest::qWait(500);
+    EXPECT_LT(away, 1e-3);
+    Click(QStringLiteral("freeModePutBack"));
+    workspace.AttachViewport(nullptr);
+    delete view;
+}
+
 TEST_F(DesktopMotionTest, FreeModePutsEverythingBackOrKeepsIt) {
     auto* free = FreeModeController::Of(workspace);
     ASSERT_NE(free, nullptr);

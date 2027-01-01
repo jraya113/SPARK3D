@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.14. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.15. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -93,18 +93,20 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.14, after v0.8.0-review.13:
+These came with v0.8.0-review.15, after v0.8.0-review.14:
 
+- **Update all devices together:** older versions can't read everything that this version saves. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs the same version as the programs.
+- **AI Chat:** say what to build or change, and [it happens in the window](#chatButton).
 - **Motion:** the new [Motion tab](#motion) moves assemblies with motors, springs and forces and shows the loads, and [Free Mode](#freeModeButton) lets all parts go.
-- **Update all devices together:** older versions can't read everything that this version saves, and don't find parts that were renamed in a vault. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs this version too.
-- **Spark Vault:** it is also [a program of its own](#spark-vault-app), which opens files in SPARK3D or Instructor.
-- **Working with a vault:** part numbers from the vault, pictures in the lists, and [files for production](#pdmProductionButton) that are made at a release. [Find](#pdmFindButton) looks by properties and keeps your searches.
-- **Drawing buildings:** [draw in the view](#building-drawing), with [types](#buildingTypesButton) and layers, sloped roofs and stairs. [Building Drawing](#buildingDrawingButton) makes plans, elevations and sections.
-- **Planning buildings:** [structure](#building-structure), [ducts, pipes and electricity](#building-services), the [site](#building-site), and work by several people in one building.
-- **Pictures of buildings:** the Render tab shows [materials, rooms and the sun](#building-pictures) of any place and time.
-- **STEP files:** more kinds of [tolerances](#annotations-step) are read.
+- **Studies:** [fatigue](#fatigue), [tightened bolts](#preloadButton), [Refine](#refineButton) for reliable highest stresses, and the [Study Guide](#studyGuideButton), which shows what to do next.
+- **Welds:** [solid welds](#weldButton) with grooves, weight and symbols, [Weld All Joints](#weldAllButton), and [studies](#studyWelds) that say whether they hold.
+- **KiCad:** it comes with SPARK3D and [opens from the Electronics tab](#kicadButton).
+- **Spark Vault:** [comments](#pdmCommentsButton) and approvals, [items](#pdmItemsButton) with costs, [What Changed](#pdmWhatChangedButton) between two versions, and [e-mail notices](#pdmMailButton).
+- **Assemblies:** [sizes of parts](#partParameters) can be changed from the assembly, and one part can follow another.
+- **Add-ons:** some [come with SPARK3D](#addon-bundled), such as cabinets, Gridfinity bins and bricks.
+- **New versions:** SPARK3D [says when there is one](#updates).
 
-New in the version before: [one file](#one-file) for an assembly with its parts and drawings, and the tabs [CAM](#cam), [Building](#building) and [Addons](#addons).
+New in the version before: [Spark Vault as a program of its own](#spark-vault-app), [drawing buildings in the view](#building-drawing), and [pictures of buildings](#building-pictures).
 
 ## The window {#window}
 
@@ -331,13 +333,13 @@ Switches between the desktop layout and the touch layout. Your model and the vie
 
 See [Tablet mode](#tablet).
 
-#### Manual {#helpButton help.manual vaultManualButton icon=help}
+#### Manual {#helpButton help.manual icon=help}
 
 Opens this manual in its own window. It is part of the program and needs no internet connection.
 
 When the description of an icon is showing, the shortcut opens the manual at that command.
 
-#### About SPARK3D {#aboutButton help.about vaultAboutButton icon=about}
+#### About SPARK3D {#aboutButton help.about icon=about}
 
 Shows the version and date of SPARK3D, its license, and the open source software in it.
 
@@ -1273,7 +1275,7 @@ At first the axes, the center point and work planes are visible, and the three o
 
 In Desktop mode, one button holds all kinds of a shape. Its picture draws the kind you used last. Click the name below it to choose another one.
 
-**Type exact sizes:** while you draw, the sizes show beside the pointer. Type a number or a formula for the marked size, press **Tab** for the next one, and press **Enter** or click. Each size you typed becomes a dimension of the sketch. Before the first click, the sizes are X and Y, the distances from the center point.
+**Type exact sizes:** while you draw, the sizes show beside the pointer. Type a number or a formula for the marked size, press **Tab** for the next one or click it, and press **Enter** or click in the drawing. Each size you typed becomes a dimension of the sketch. Before the first click, the sizes are X and Y, the distances from the center point.
 
 ![A rectangle while it is drawn. Two boxes beside the pointer show the typed width of 60 and height of 40.](images/sketch-sizes.png)
 
@@ -1423,7 +1425,7 @@ Uses edges of the model, a whole face, an axis or the center point in the sketch
 
 Click a face, away from its edges, to add all of its edges at once. Click close to an edge to add only that one. What the click would add lights up first.
 
-The sketch follows when the model changes.
+The sketch follows when the model changes. The lines are only references, so a projected circle cuts no hole. Draw on them to cut or add material.
 
 #### Insert Picture {#sketch.insert_picture icon=insert-picture}
 
@@ -3469,7 +3471,7 @@ To show the annotations on a drawing, check **Annotations of the model** in [Bas
 
 - Hidden annotations are in the file as well.
 - A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
-- Weld beads are not in the file.
+- Beads that come from a weld symbol alone are not in the file. [Solid welds](#weldButton) are parts of their own and can be in it.
 - A size without a number gets the one of the model. A note without a face stands where the file puts it.
 - SPARK3D leaves out what it cannot find the face or the words of, and sizes that do not fit the model. It says how many annotations that were.
 - When a part of a file stands in several places, only the first one gets the annotations.
@@ -3522,7 +3524,7 @@ Pick **both faces of the joint** to get the weld itself. The faces must form an 
 - **Length:** leave it empty to weld the whole joint. `30` is one piece in the middle, `30-60` a piece of 30 every 60, and `3x30 (60)` three pieces with gaps of 60.
 - **Other side** is the back of the same wall. **All around** welds every wall of the part that meets the larger face.
 
-Fillets appear as solid beads in the 3D view and in the views of a drawing. They are not part of the bodies, so they do not change the weight or the export of the model. Grooves have a length, and a weight for square, V and bevel grooves with a depth, but no bead. At corners, beads end square.
+Fillets appear as beads in the 3D view and in the views of a drawing. They are only a picture: they do not change the weight or the export of the model, and they end square at corners. Grooves have a length, and a weight for square, V and bevel grooves with a depth, but no bead. For welds that are really there, with grooves, clean corners, weight and strength, use [Weld](#weldButton). [Weld All Joints](#weldAllButton) turns the weld symbols of a model into such welds.
 
 See it done step by step: [Weld Symbol - fillet welds on a frame](#example-023).
 
@@ -4049,7 +4051,7 @@ While the parts are apart, you can select their faces, but not their edges.
 
 Checks all visible parts against each other. Lists the ones that overlap, and those that are closer than the smallest gap.
 
-Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on. The thread of a screw from the [Content Center](#fastenerButton) in its nut or tapped hole is not an overlap, and the panel only counts such screws. The document keeps the gap and the accepted pairs.
+Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on. The thread of a screw from the [Content Center](#fastenerButton) in its nut or tapped hole is not an overlap, and the panel only counts such screws. The document keeps the gap and the accepted pairs. [Welds](#weldButton) that run into each other in a corner are no overlap either.
 
 See it done step by step: [Interference - find overlaps and tight gaps](#example-009).
 
@@ -4058,6 +4060,55 @@ See it done step by step: [Interference - find overlaps and tight gaps](#example
 Takes parts out of a large assembly to make it faster, or loads them again. The bill of materials still counts them.
 
 Uncheck the parts that you don't need now. What holds on to them rests until they are back. To open a large file without waiting for all of its parts, choose **File > Open Partly**. A plain **Open** always loads everything.
+
+#### Weld {#weldButton bodyWeldButton asm.weld icon=weld}
+
+Joins two parts with a solid weld that has a weight, goes into files and can carry loads in a study.
+
+The command is on the Assemble tab and on the Design tab. In a part, it welds the bodies of the part, such as the tubes of a frame.
+
+Select a face of the first part beside the weld, then the face of the second part beside it. The panel shows the length and the volume of the weld. The weld is a row and a body of its own in the browser, and it follows the parts when they change.
+
+**Weld** says which kind it is:
+
+| Kind | Where it goes |
+| --- | --- |
+| Fillet | Into the inside corner between two parts |
+| Square, V, bevel, U and J groove | Between the edges of two plates or pipes, or where a plate stands on another part. A bevel and a J slope only the first part |
+| Flare V, flare bevel | Between two round parts, or a round part and a flat one |
+| Plug or slot | Into a hole of the first part, down to the second one |
+| Spot, seam | Through two sheets, at the points or along the straight lines of a sketch. They melt the parts and need no filler |
+| Back or backing | On the back of a joint |
+| Surfacing | As a layer on a face |
+| Edge | On the edges of two sheets that lie on each other |
+
+- **Leg** is the size of a fillet along the parts. Check **The size is the throat (a)** when your drawing gives the thickness from the root to the face instead.
+- **Outward curve** makes the weld round to the outside, and a negative value makes it hollow.
+- **Angle of the groove**, **Root gap**, **Root face** and **Depth** are those of the groove. SPARK3D cuts the groove into both parts. Uncheck **Cut the groove into the parts** when they must stay as they are. A groove that is there already is filled.
+- **All around** goes around the whole part. **On both sides** also welds the back of the wall.
+- **Length of a piece** makes a weld in pieces. **From middle to middle** is their distance, and **Staggered** shifts those on the other side by half of it.
+- **At corners**, a fillet is mitered or rounded.
+- **Largest gap** is how far apart the parts may be. The weld fills the gap. Further apart, there is no weld.
+- **Filler** is the wire or electrode, such as `ER70S-6`. The bill of materials adds up the weld metal of each filler in one line, and does not list the welds as parts to buy.
+- **Show the weld symbol** writes the [weld symbol](#modelWeldButton) on the model. It always says what the weld is. Drag it to another place, or double-click it to change the weld.
+
+A cut groove also changes the drawings and the weight of the parts, so draw the parts after the welds. Placed parts keep their own files as they are. When you export the whole model, SPARK3D asks whether the welds go into the file.
+
+The ripples on fillets and grooves are only a picture on the bead. The solid is smooth, and so are files and photorealistic pictures. Heat, warping and cracks from welding are not calculated. [Studies](#studyWelds) say whether the welds hold and how long they last.
+
+#### Weld All Joints {#weldAllButton bodyWeldAllButton asm.weld_all icon=weld-all}
+
+Finds all places where parts meet, and welds them in one go.
+
+1. Select the parts, or nothing for all of them, and click **Weld All Joints**.
+2. The list shows a weld for each joint: a fillet in an inside corner, and a groove where edges meet. Uncheck the ones that you don't want.
+3. Enter the filler if you like, and click **OK**. One Undo takes all of them back.
+
+**Fillet leg by thickness** sets the size of the fillets from the thinner part of each joint, from 3 to 12 mm. **Largest gap between the parts** says how far apart parts may be to count as a joint. Joints that have a weld already are left out.
+
+Weld symbols that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint come first, with their own size. A symbol for several places, such as TYP 4 PLACES, also welds the other joints of the same length. The solid welds then take the place of the symbol.
+
+The sizes are a start for the design, not a proof that the welds hold.
 
 #### Glue Joint {#glueJointButton asm.glue_joint icon=glue-joint}
 
@@ -4106,7 +4157,7 @@ Lists the parts of the document, how many of each there are, and their mass.
 - **Parts only** leaves the assemblies out and counts every single part.
 - **Model data** lists everything that is placed, also what the other two leave out.
 
-Double-click a cell to change it. Item, Part Number, BOM Structure, Description, Revision and your own columns can be changed. What you type is saved in this assembly and does not change the files of the parts. Clear a cell to get the value from the file back.
+Double-click a cell to change it. Item, Part Number, BOM Structure, Mass, Description, Revision and your own columns can be changed. One click and typing does the same. What you type is saved in this assembly and does not change the files of the parts. Clear a cell to get the value from the file back.
 
 **BOM Structure** says how a part counts:
 
@@ -4115,9 +4166,13 @@ Double-click a cell to change it. Item, Part Number, BOM Structure, Description,
 - **Reference** leaves the part out of the list and out of the total mass. Use it for a part that is only there to look at. **Model data** still shows it.
 - **Purchased** and **Inseparable** count an assembly as one part in **Parts only**.
 
-Click a heading to sort by it, and **Renumber** to give the rows the numbers 1, 2, 3 in that order. **Add Column** adds a column, such as Vendor or Cost. When it has the name of a [property](#properties), it shows what each part says there. What you type into a cell counts for this list only.
+Click a heading to sort by it. Rows stay where they are while you type. Click **Renumber** to give the rows the numbers 1, 2, 3 in that order. **Add Column** adds a column, such as Vendor or Cost. When it has the name of a [property](#properties), it shows what each part says there. What you type into a cell counts for this list only.
 
-Placed parts from the same file share a line, and an opposite hand has its own. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
+With a column whose name holds **Cost** or **Price**, such as Cost or Unit Price, the list adds a column **Total Cost** and shows the cost of everything below it. Type the cost of one piece, with or without a currency, such as `$4.50` or `4,50 EUR`. An assembly without a cost of its own costs what its parts cost. Lines without a cost are counted beside the total, and amounts in different currencies stay apart.
+
+The mass follows from the volume and the material. Type the real **Mass** of a part that is not solid, such as a battery or a motor: `0.85`, `850 g`, `1.9 lb` or `30 oz`. It counts in this list, its total and the drawings, and not in Mass Properties.
+
+Placed parts from the same file share a line. So does a mirrored part whose mirror image is the same part, such as a plate. A real opposite hand has a line of its own, and its part number ends with **-MIR**. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
 
 The [parts list](#partsListButton) of a drawing shows the first level of this list, and its balloons have the same numbers.
 
@@ -4261,6 +4316,8 @@ These are the formulas of textbooks for a first design. They don't replace the p
 #### Cut List {#cutListButton icon=cut-list}
 
 Lists the members of frames, pipes, bent tubes and wires with their length, the angles of their ends and their mass.
+
+Straight bars and tubes that were made in another way, such as an extruded circle or a placed part, follow below them. They count when they have the same section almost all along and are at least three times as long as wide. The cut list on a drawing has only what Frame, Pipe and Harness made.
 
 Members that are the same share a line, and copies made with Mirror or a pattern count one by one. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Plates, elbows and flanges are counted. Save the list as a CSV file to open it in a spreadsheet.
 
@@ -4543,7 +4600,7 @@ A rocket with several stages has a list above the motor. Choose a stage there to
 
 **Detailed Airflow** prepares a study of the air around the whole rocket in the Simulate tab, to check the quick estimate of its drag. It needs OpenFOAM and takes some minutes. The study uses the highest speed of the flight, but no more than 80 m/s, because it leaves out that faster air is squeezed together. The tubes count as closed, and launch lugs are left out. The result opens as a cut through the axis of the rocket, and the list in the ribbon also shows the pressure on its walls. The browser shows the drag beside **Results**, and the wind has the quick estimate in its name. The study follows the rocket when you change it. Press **Simulate** again then.
 
-**Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
+**Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens, in seconds after burnout. 0 opens it at the top. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
 
 **Show in 3D** then plays the flight in the 3D view, with graphs of its height, speed and angles. The view follows the rocket or shows the whole path. The flight ends when you change the rocket or open another tab.
 
@@ -4825,6 +4882,27 @@ A study of stress has two more choices. Both take longer:
 
 The list beside the button switches between the studies of the document.
 
+### Welds in a study {#studyWelds}
+
+Select the parts in [New Study](#newStudyButton) and leave **Take the welds between them** checked. The solid [welds](#weldButton) then belong to the study, and the parts hold together only at their welds, not over the whole area where they touch. Studies of stress, vibration, buckling and fatigue do this. Between welded parts, nothing presses from one part to the other beside the weld. That is on the safe side for most joints. Set another [contact](#contactsButton) for the pair when you want it.
+
+**Enter loads that have their safety factors in them.** Both standards compare the strength of a weld with such loads:
+
+| Check welds by | How |
+|---|---|
+| EN 1993-1-8 (Europe) | The directional method, with the tensile strength of the weaker part and a safety factor of 1.25 |
+| AISC 360 (USA) | Load and resistance factors, with **Strength of the filler**: 482 MPa for E70. SPARK3D reads it from fillers such as `E7018` or `ER70S-6`. **Welds are stronger across their length** allows up to 1.5 times as much for fillets that are pulled across. Not for the ends of rectangular tubes, or when some welds of a joint carry the load along and others across it |
+
+After [Simulate](#solveButton), the browser says how much of its strength each weld uses, and [Weld Strength](#weldStrengthButton) lists the numbers.
+
+- The force and the moment of a joint spread over all welds between the same two parts, as in a calculation by hand. When one spot carries much more than its share, the list says so.
+- Grooves that go through the whole thickness are as strong as the part and are compared with its yield strength.
+- For plug, slot, spot, seam, flare, back, edge and surfacing welds, the list has only the force.
+- A fillet on one side only opens at its root when the joint bends. SPARK3D does not check this. Weld both sides, or hold the parts so that they can't bend.
+- Right beside a weld, the model has a sharper corner than a real part, and the stress in the colors grows with smaller elements. Go by the list for the welds.
+
+Welds need small elements, so such a study takes longer.
+
 ### Fatigue {#fatigue}
 
 A part can break under a load that it holds easily once, if the load comes and goes often enough. A fatigue study takes the largest loads, and these settings:
@@ -4838,6 +4916,13 @@ A part can break under a load that it holds easily once, if the load comes and g
 | Has to be true for | How many of 100 parts have to last that long |
 
 All loads come and go together. In a load history, SPARK3D finds the single swings with the rainflow method of ASTM E1049 and adds up their damage with Miner's rule.
+
+**Welds.** A fatigue study with solid [welds](#studyWelds) also finds how long each weld lasts, and [Weld Strength](#weldStrengthButton) lists it. It uses the methods of the International Institute of Welding:
+
+- **Beside the weld** it takes the stress on the part at 0.4 and 1.0 times its thickness from the edge of the weld (the hot-spot method), with class 90 for steel and 36 for aluminum. The result errs a little to the safe side.
+- **From the root** through a weld that does not go through the whole thickness, it takes the stress in the throat, with class 36 for steel and 12 for aluminum.
+
+The surface and the steady part of the load do not count at welds, because the stress that welding leaves behind is high anyway. Shear along a weld is not checked. More than 95 of 100 good welds last longer than the result.
 
 Some aluminum alloys and stainless steels in the materials library have values from fatigue tests. For all others, SPARK3D estimates the life from the strength, which can be off by ten times and more. Large parts last a little less than small test samples, which is not included. Do not use the result as the only proof for a part on which safety depends.
 
@@ -4881,7 +4966,7 @@ Says what happens where the parts of a study touch: glued, sliding, or able to c
 
 A study of stress, vibration, buckling or heat can be about several bodies. Select them all in **New Study** or **Edit Study**. Then choose for all parts that touch, or for one pair:
 
-- **Glued**: They move together, as when they are welded or bonded.
+- **Glued**: They move together over the whole area, as when they are bonded. For parts that are welded only at their edges, take the [welds](#studyWelds) into the study instead.
 - **Sliding**: They slide along each other without friction, but stay together.
 - **Touching**: They press on each other, rub, and can come apart. This takes longer.
 - **No contact**: They go through each other as if the other one was not there.
@@ -5139,6 +5224,20 @@ Shows how the force of an impact grows and fades. The button is there after an i
 
 The line marks the moment that is shown. Animate plays all moments, and the list under Results picks one.
 
+#### Weld Strength {#weldStrengthButton icon=weld}
+
+Lists what each weld carries and how much of its strength that uses. The button is there after a study with [welds](#studyWelds) is solved.
+
+| Column | What it says |
+|---|---|
+| Force | What passes from one part to the other through the whole weld |
+| Throat | The thickness of the weld that carries the load |
+| Stress | At the place of the weld that is used most, as the standard counts it |
+| Allowed | What the standard allows there |
+| Used | The stress as a share of what is allowed. Above 100 %, the weld does not hold, and the row is bold |
+
+After a [fatigue study](#fatigue), the list shows for each weld where a crack starts first, how long that takes, and by how much the loads can grow.
+
 #### Lighter Shapes {#lighterShapesButton icon=study-lighter}
 
 Finds shapes that carry the loads of a stress study with less material, and shows several of them side by side.
@@ -5153,9 +5252,32 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 ## Electronics tab {#electronics}
 
-An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer. A PLC can be made without KiCad, with [New PLC](#newPlcButton).
+An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program with windows of its own, and open the board here. A PLC can be made without it, with [New PLC](#newPlcButton).
+
+KiCad 10 comes with SPARK3D for Windows and Linux, with its libraries of symbols, footprints and 3D models. They have thousands of parts, among them resistors, connectors, voltage regulators, ESP32 modules and other microcontrollers. KiCad does not run on Android, but finished devices open there.
+
+- **At its first start**, KiCad asks a few questions. The answers that it suggests are fine.
+- **On Windows**, KiCad is a choice in the setup of SPARK3D. If you left it out, start the setup again and choose it, or install KiCad 7 or newer yourself. KiCad's add-ons that need the Python package numpy do not run in the KiCad of SPARK3D. Install KiCad from [kicad.org](https://www.kicad.org) for them.
+- **On Linux**, KiCad needs the system's package `fuse3`. The packages of SPARK3D install it. With the AppImage or the `.tar.gz` file, install it yourself if KiCad does not start.
 
 Click **Electronics** in the [Environments tab](#environments) to open it.
+
+#### New Circuit {#newCircuitButton icon=circuit-new}
+
+Starts a schematic and a circuit board in KiCad.
+
+1. Enter the length and width of the board, and click **OK**. You can change its outline in KiCad later.
+2. Choose a name and a folder. The project gets a folder of its own there, because KiCad saves several files.
+3. KiCad opens with the new project. Double-click the schematic, the file that ends in `.kicad_sch`.
+4. Press **A** to choose a component from the libraries, such as `ESP32-WROOM-32E`, and click where it belongs. Press **W** to draw a wire between two pins.
+5. Save, then choose **Tools > Update PCB from Schematic**. Place the components on the board and draw the tracks between them.
+6. Save the board. SPARK3D notices it, and [Open Board](#openKicadBoardButton) makes a 3D device from it.
+
+#### Edit Circuit {#editCircuitButton icon=circuit-edit}
+
+Opens the schematic and the board of this device in KiCad. If the document is not a device, or its board has moved, choose the KiCad file.
+
+After you save the board in KiCad, [Update Board](#updateBoardButton) brings the changes in.
 
 #### Open Board {#openKicadBoardButton icon=circuit-board}
 
@@ -5179,12 +5301,38 @@ Brings in what has changed in KiCad since the board was opened.
 
 What did not change on the board stays where it is, with everything that you added to it here. **Undo** brings the old board back.
 
+#### KiCad {#kicadButton icon=kicad-project}
+
+Opens KiCad's own start window, with all of its tools.
+
+The editor for symbols, KiCad's add-ons and the projects that you opened last are only there. It is under **KiCad Tools**, like the next five commands.
+
+#### Footprint Editor {#footprintEditorButton icon=kicad-footprint}
+
+Draws footprints, the pads on a board that a component is soldered to. Use it for a component that the libraries don't have.
+
+#### Gerber Viewer {#gerberViewerButton icon=kicad-gerber}
+
+Shows Gerber and drill files, which a board is manufactured from. Check them here before you order a board.
+
+#### Image Converter {#imageConverterButton icon=kicad-image}
+
+Makes a symbol or a footprint of a picture, such as a logo to print on the board.
+
+#### Circuit Calculator {#circuitCalculatorButton icon=kicad-calculator}
+
+Calculates values for circuits, such as the width of a track for a current, resistors for a voltage regulator, and distances between tracks.
+
+#### Drawing Sheet Editor {#circuitSheetButton icon=kicad-sheet}
+
+Changes the frame and the title block around a schematic or a board in KiCad. [Drawings](#drawings) of SPARK3D do not use it.
+
 #### New PLC {#newPlcButton icon=plc}
 
 Makes a programmable logic controller (PLC) as a new document: a housing for a mounting rail with two rows of terminals. It is of no maker.
 
 1. Enter how many inputs and outputs it has. The digital ones are for 24 V, the analog ones for 0 to 10 V.
-2. Click **OK**, and save the document.
+2. Click **OK**, and save the document. It opens in a tab of its own.
 3. Choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
 
 X1 has the supply (24V and GND) and the inputs, X2 has the outputs.
@@ -5367,7 +5515,7 @@ Makes a drone from your own dimensions, with motors that can lift it.
 3. Read the line below, which shows the weight, the time it hovers and the motor that fits. It changes with every number. **Kv** is how many turns per minute a motor makes for each volt.
 4. Click **OK**.
 
-SPARK3D works out the frame, the motors and all weights. These are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
+SPARK3D works out the frame, the motors and all weights. The new document has the unit of the one before, and its bodies are named. The weights are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
 
 **Change the dimensions later:** click **New Drone** again while the drone is open. The panel then starts with its numbers. OK makes a new document, so changes to the 3D model and to the aircraft data are not in it.
 
@@ -6175,7 +6323,7 @@ A sheet that already has views stays as it is, and the drawing gets a new one. T
 - **Bodies**: all of them, or only the ones you check, as in [Base View](#baseViewsButton).
 - **Parts list and balloons** for an assembly. An assembly only gets its overall dimensions, because its parts have drawings of their own.
 
-A long round part lies level, as in a lathe. The scale is the largest usual one at which nothing overlaps. Check the drawing before you give it to someone: the program does not know which sizes matter for the function of the part.
+A long round part lies level, as in a lathe. The scale is the largest usual one at which nothing overlaps, but at least half of the largest that fits, so a few texts can touch in a crowded drawing. Check the drawing before you give it to someone: the program does not know which sizes matter for the function of the part.
 
 #### Projected View {#projectedViewButton icon=projected-view}
 
@@ -6537,7 +6685,7 @@ See it done step by step: [Drawing - assembly with section, parts list and ballo
 
 Lists the welds of the model with their type, size, length, process and weight.
 
-It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. **QTY** is the number of places of each symbol. **LENGTH** is that of one weld, and the weights and the total count all places. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
+It lists the solid [welds](#weldButton), also those whose symbol is hidden, and the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. **QTY** is the number of places of each symbol. **LENGTH** is that of one weld, and the weights and the total count all places. The table follows the model. The weight of a solid weld is that of its body. The others use the density of the document's material, and leave out what stands proud of a groove.
 
 #### Cut List on a drawing {#cutTableButton icon=cut-list}
 
@@ -6653,7 +6801,7 @@ To make your own:
 2. Change it in a program that draws DXF files. Use lines, circles, arcs and texts. Pictures and hatches are left out.
 3. Choose **My own, from a DXF file** and open it. It goes to the lower right corner of the sheet.
 
-These texts are replaced by their values: `<TITLE>`, `<NUMBER>`, `<AUTHOR>`, `<MATERIAL>`, `<DATE>`, `<SCALE>`, `<REVISION>`, `<SHEET>`, `<SHEETS>`, `<PROJECTION>`. Any other name in capital letters, such as `<COMPANY>`, gets its own line in **Sheet Setup**.
+These texts are replaced by their values: `<TITLE>`, `<NUMBER>`, `<AUTHOR>`, `<MATERIAL>`, `<DATE>`, `<SCALE>`, `<REVISION>`, `<SHEET>`, `<SHEETS>`, `<PROJECTION>`. Any other name in capital letters, such as `<COMPANY>`, gets its own line in **Sheet Setup**. A long text gets smaller, down to half its height, before it is cut off.
 
 #### Export Drawing as PDF {#exportDrawingButton icon=export-pdf}
 
@@ -7079,7 +7227,7 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 **The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
 
-**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
+**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, its history, and its [work instructions](#work-instructions). **Checked Out** at the left lists what everyone is working on. The search field looks in names, properties and the comments of all versions. **Right-click** a file for what you can do with it. [Find](#pdmFindButton) looks for more than words, and keeps your searches in the list at the left.
 
 ### Set up a vault {#pdm-set-up}
 
@@ -7092,8 +7240,8 @@ First choose where the vault is. The rest works the same way in both, and you ca
 | Away from your network | Works anywhere with internet | Needs a VPN |
 | Without internet | Only with files that are already on the device | Works in your own network |
 | Users and what they may do | Whoever can open the Google account can do everything | [Users](#pdmUsersButton) with roles |
-| [Share View](#pdmShareViewButton) | Not possible | Possible |
-| Where the models are | At Google, not encrypted by SPARK3D, and every version counts toward your storage | On your computer |
+| [Share View](#pdmShareViewButton){either:| in SPARK3D} | Not possible | Possible |
+| Where the models are | At Google, not encrypted by {app}, and every version counts toward your storage | On your computer |
 
 **In Google Drive:** go on with [Set up a vault in Google Drive](#pdm-drive).
 
@@ -7111,7 +7259,7 @@ Never put the folder of a server's vault into the folder of OneDrive, Google Dri
 
 ### Set up a vault in Google Drive {#pdm-drive}
 
-SPARK3D signs in to Google Drive itself. No server and no other program from Google is needed. It can only see the files that it made there itself, not the rest of your Google Drive.
+{app} signs in to Google Drive itself. No server and no other program from Google is needed. It can only see the files that it made there itself, not the rest of your Google Drive.
 
 **Get the client files from Google.** Google wants to know which program signs in. You tell it once, with a free project of your own, and get a small file for it. The names on Google's pages can change a little.
 
@@ -7127,12 +7275,12 @@ The names of the files start with `client_secret`. They work like a key, so do n
 
 1. Open the **Spark Vault** tab and click [Connect](#pdmConnectButton).
 2. At **The vault is**, choose **In Google Drive**.
-3. **Google client file:** choose the file for computers. SPARK3D remembers it.
+3. **Google client file:** choose the file for computers. {app} remembers it.
 4. **Your name** is shown beside your changes. Use the same one on all your devices.
 5. **Folder for the copies:** choose a folder on this computer, such as `C:\SPARK3D Copies`. It must not be a folder that Google Drive or another cloud service copies.
-6. Click **Connect**. Your web browser opens. Choose your Google account and allow SPARK3D to use its files. Then go back to SPARK3D.
+6. Click **Connect**. Your web browser opens. Choose your Google account and allow {app} to use its files. Then go back to {app}.
 7. Choose **A new vault**, give it a name and click **Open**.
-8. Put your first models into it with [Add Files](#pdmAddFilesButton), or with [Add This Document](#pdmAddDocumentButton) for the one that is open.
+8. Put your first models into it with [Add Files](#pdmAddFilesButton){either:, or with [Add This Document](#pdmAddDocumentButton) for the one that is open|}.
 
 ![The window Connect to a Vault for a vault in Google Drive, with the client file, a name and the folder for the copies.](images/pdm-drive-connect.png)
 
@@ -7148,10 +7296,10 @@ Copy the client file for Android to the device first, for example with a USB cab
 
 **On a tablet:**
 
-1. In Tablet mode, tap the name of the document at the top left, then **Spark Vault**, then **Connect**.
+1. {either:In Tablet mode, tap the name of the document at the top left, then **Spark Vault**, then **Connect**|Open Spark Vault and tap **Connect**}.
 2. Choose **In Google Drive** and the client file for Android. Type your name and tap **Connect**.
-3. SPARK3D shows a code. Tap **Open Google's Page**, sign in with the same Google account as on the computer, and give the code there. You can also open `www.google.com/device` on another device.
-4. Go back to SPARK3D. Choose the vault and tap **Open**.
+3. {app} shows a code. Tap **Open Google's Page**, sign in with the same Google account as on the computer, and give the code there. You can also open `www.google.com/device` on another device.
+4. Go back to {app}. Choose the vault and tap **Open**.
 
 ![The window Sign In at Google with a code and the button Open Google's Page.](images/pdm-drive-code.png)
 
@@ -7159,10 +7307,10 @@ Then [work on the files](#pdm-tablet) as with a server.
 
 **On a phone:**
 
-1. On the start screen of SPARK3D, tap **Open from Spark Vault**, then **Google Drive**.
+1. {either:On the start screen of SPARK3D, tap **Open from Spark Vault**, then|Open Spark Vault and tap} **Google Drive**.
 2. Tap **Choose the Google Client File** and choose the file for Android. Then tap **Connect**.
-3. Tap **Open Google's Page**, sign in with the same Google account, and give the code that SPARK3D shows.
-4. Go back to SPARK3D. If you have several vaults, choose one. Tap a model or a drawing to look at it.
+3. Tap **Open Google's Page**, sign in with the same Google account, and give the code that {app} shows.
+4. Go back to {app}. If you have several vaults, choose one. Tap a model or a drawing to look at it{either:| in SPARK3D}.
 
 ![Three screens of a phone: choosing Google Drive, the code for Google's page, and the files of the vault.](images/pdm-drive-phone.png)
 
@@ -7170,8 +7318,8 @@ Then [work on the files](#pdm-tablet) as with a server.
 
 - **Check in when you stop.** Other devices only see what is checked in.
 - **Check out while you have internet.** You can then work without it, and check in when you are back.
-- **Leave the folder of the vault in Google Drive alone.** Do not rename, move or delete anything in it, not even the folder. Use SPARK3D for that.
-- **Use the same version of SPARK3D on all devices.**
+- **Leave the folder of the vault in Google Drive alone.** Do not rename, move or delete anything in it, not even the folder. Use {app} for that.
+- **Use the same version of SPARK3D and Spark Vault on all devices.**
 - **Keep a second copy elsewhere.** From time to time, select all files in each folder of the vault, click [Get Latest](#pdmGetLatestButton), and copy the folder for the copies to another disk. It holds the newest versions, not the older ones.
 - **When you give a device away**, click [Server Info](#pdmServerInfoButton), then **Sign Out of Google**. On a phone, tap **Sign Out**. If a device is lost, take its access back in your Google account, under the programs that are connected to it.
 
@@ -7179,13 +7327,13 @@ If a part was changed on two devices, only the one that had it checked out can c
 
 ### Set up the computer with the vault {#pdm-set-up-desktop}
 
-1. Open the **Spark Vault** tab, at the right end of the ribbon. The [Home page](#home) has it too.
+1. Open the **Spark Vault** tab{either:, at the right end of the ribbon. The [Home page](#home) has it too|}.
 2. Click [Connect](#pdmConnectButton).
 3. Click **Set Up a Server on This Computer**.
 4. Give the vault a name, such as `Workshop`. It cannot be changed later.
 5. **Folder of the vault:** choose a new, empty folder on a disk of this computer, such as `C:\SPARK3D Vault`. Do not use a folder that OneDrive or another cloud service copies, or a network drive. On many Windows computers the suggested folder, **Documents**, belongs to OneDrive. A cloud or a green check mark beside the files there shows it.
 6. **Folder for the copies:** choose another folder for the files that you work on, such as `C:\SPARK3D Copies`.
-7. Choose your user name and a password with at least 8 characters. You are the first administrator. SPARK3D cannot tell you the password later, so write it down in a safe place.
+7. Choose your user name and a password with at least 8 characters. You are the first administrator. {app} cannot tell you the password later, so write it down in a safe place.
 8. Turn on **Let other computers in the network connect** if other computers, tablets or phones will use the vault.
 9. Click **Set Up**.
 
@@ -7193,9 +7341,9 @@ If a part was changed on two devices, only the one that had it checked out can c
 
 [Play the video: set up a vault and add the first part](videos/pdm-set-up.gif)
 
-If Windows asks whether `spark3d-pdm-server` may use the network, allow it for **private networks**. If you clicked it away, search for **Allow an app through Windows Firewall** in the Start menu, click **Change settings** and then **Allow another app**, and choose `spark3d-pdm-server.exe` in the folder of SPARK3D. That is `%LOCALAPPDATA%\Programs\SPARK3D` if you used the installer.
+If Windows asks whether `spark3d-pdm-server` may use the network, allow it for **private networks**. If you clicked it away, search for **Allow an app through Windows Firewall** in the Start menu, click **Change settings** and then **Allow another app**, and choose `spark3d-pdm-server.exe` in the folder of {app}. That is `%LOCALAPPDATA%\Programs\{app}` if you used the installer.
 
-**Put your first files into it:** open a model and click [Add This Document](#pdmAddDocumentButton). [Add Files](#pdmAddFilesButton) takes many files at once.
+**Put your first files into it:** {either:open a model and click [Add This Document](#pdmAddDocumentButton). [Add Files](#pdmAddFilesButton) takes many files at once|click [Add Files](#pdmAddFilesButton) and choose them. The parts of an assembly come along by themselves}.
 
 ### Add the people who may use it {#pdm-add-people}
 
@@ -7216,12 +7364,12 @@ Tablets and phones often cannot find a computer by its name. They need its numbe
 
 ### Connect another computer {#pdm-connect-desktop}
 
-1. Install SPARK3D and start it. Then open the **Spark Vault** tab and click [Connect](#pdmConnectButton).
+1. Install {app} and start it. Then open the **Spark Vault** tab and click [Connect](#pdmConnectButton).
 2. **Server:** type the address from **Server Info**, such as `workshop-pc` or `192.168.1.20`.
 3. Type your user name and password.
 4. Choose a folder for the copies on this computer. It must not be a folder that a cloud service or another computer shares.
 5. Click **Connect**.
-6. The first time, SPARK3D shows the fingerprint of the server. Compare it with the one under **Server Info** on the computer with the vault. Click **Trust This Server** if they are the same.
+6. The first time, {app} shows the fingerprint of the server. Compare it with the one under **Server Info** on the computer with the vault. Click **Trust This Server** if they are the same.
 
 ![The window Connect to a Vault with the address of the server, a user name and the folder for the copies.](images/pdm-connect.png)
 
@@ -7311,7 +7459,7 @@ The server for others runs until the computer is turned off. It starts again whe
 2. Open **Task Scheduler** from the Start menu and click **Create Task**.
 3. **General:** give it a name, and choose **Run whether user is logged on or not**.
 4. **Triggers:** click **New** and choose **At startup**.
-5. **Actions:** click **New**. Under **Program/script**, browse to `spark3d-pdm-server.exe` in the folder of SPARK3D. Under **Add arguments**, type `--vault "C:\SPARK3D Vault" --network` with your folder.
+5. **Actions:** click **New**. Under **Program/script**, browse to `spark3d-pdm-server.exe` in the folder of {app}. Under **Add arguments**, type `--vault "C:\SPARK3D Vault" --network` with your folder.
 6. **Conditions:** turn off **Start the task only if the computer is on AC power** on a laptop.
 7. **Settings:** turn off **Stop the task if it runs longer than**.
 8. Click **OK**, then right-click the task and choose **Run**.
@@ -7325,7 +7473,7 @@ After=network.target
 
 [Service]
 User=owner
-ExecStart=/opt/spark3d/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --network
+ExecStart=/opt/{either:spark3d|spark-vault}/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --network
 Restart=on-failure
 
 [Install]
@@ -7346,8 +7494,8 @@ A backup is a complete copy of the vault, with every version of every file. Maki
 
 1. Install the program of your cloud service on the computer with the vault, and sign in. It makes a folder that it copies to the cloud, such as **OneDrive**, **Google Drive** or **Dropbox**.
 2. Make a folder in it, such as `SPARK3D Backups`.
-3. In SPARK3D on the computer with the vault, click [Server Info](#pdmServerInfoButton), then **Back Up**.
-4. Choose the folder from step 2. SPARK3D makes a folder in it with the name of the vault, the day and the time.
+3. In {app} on the computer with the vault, click [Server Info](#pdmServerInfoButton), then **Back Up**.
+4. Choose the folder from step 2. {app} makes a folder in it with the name of the vault, the day and the time.
 5. Wait until the cloud service has copied everything before you turn the computer off.
 
 ![A folder for backups inside the folder of a cloud service, with a backup of the vault Workshop.](images/pdm-backup.png)
@@ -7362,7 +7510,7 @@ The backup is not locked with a password. Whoever can open your cloud folder can
 
 **On Linux**, type `crontab -e` and add a line, here for 2 o'clock each night:
 
-`0 2 * * * /opt/spark3d/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --backup "$HOME/Dropbox/SPARK3D Backups/Nightly"`
+`0 2 * * * /opt/{either:spark3d|spark-vault}/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --backup "$HOME/Dropbox/SPARK3D Backups/Nightly"`
 
 If it says that the backup is not complete, the cloud service was just reading the old one. The next run finishes it.
 
@@ -7375,7 +7523,7 @@ Try this once before you need it. You then know that your backup works.
 3. **Copy** the backup folder to the place where the vault was, with the same name as before, such as `C:\SPARK3D Vault`. Never use the folder in the cloud itself.
 4. Click [Connect](#pdmConnectButton). **This computer** is still filled in under **Server**. Sign in as before.
 
-**On a new computer**, install SPARK3D, copy the backup to a folder such as `C:\SPARK3D Vault`, and start the server as in [Keep the server running](#pdm-keep-running). Then connect to `localhost`.
+**On a new computer**, install {app}, copy the backup to a folder such as `C:\SPARK3D Vault`, and start the server as in [Keep the server running](#pdm-keep-running). Then connect to `localhost`.
 
 The server then has a new fingerprint. Everyone sees **This is not the server that you used before** once. Tell them the new fingerprint from **Server Info**, and that they can trust it. What was checked in after the backup is missing, but the files are still in the folders for the copies. Copy them to another place before you connect.
 
@@ -7418,7 +7566,7 @@ Each user has one of four roles: view and get files, change files, change and re
 
 Opens a vault in Google Drive or on a server, or sets up a new one.
 
-See [Set up a vault](#pdm-set-up). SPARK3D remembers the place and your name. It asks for the password of a server each time, but keeps the sign-in at Google in the password store of your computer.
+See [Set up a vault](#pdm-set-up). {app} remembers the place and your name. It asks for the password of a server each time, but keeps the sign-in at Google in the password store of your computer.
 
 #### Users {#pdmUsersButton icon=pdm-users}
 
@@ -7507,7 +7655,7 @@ A new assembly that uses parts from outside the vault is saved in a folder of yo
 
 Puts files from this computer into the vault, with all parts that they use.
 
-Any kind of file can be added, such as a PDF or a STEP file. SPARK3D only knows the parts of its own documents.
+Any kind of file can be added, such as a PDF or a STEP file. {either:SPARK3D only knows the parts of its own documents|Spark Vault only knows the parts of files from SPARK3D, and the model of a work instruction from Instructor}.
 
 #### New Folder {#pdmNewFolderButton icon=pdm-new-folder}
 
@@ -7523,7 +7671,7 @@ Others can still open the last version, but not change it. Files that are not ch
 
 Stores your changes as a new version, and lets others change the files again.
 
-The open document is saved first. Other parts of an assembly that you have checked out are listed too, and you can leave them out. Turn on **Keep the files checked out** to store a version and go on working. A file that you didn't change gets no new version, and its comment isn't kept. SPARK3D names such files afterwards.
+{either:The open document is saved first|Save and close the file in its program first}. Other parts of an assembly that you have checked out are listed too, and you can leave them out. Turn on **Keep the files checked out** to store a version and go on working. A file that you didn't change gets no new version, and its comment isn't kept. {app} names such files afterwards.
 
 #### Undo Check-Out {#pdmUndoCheckOutButton pdmTouchUndo icon=pdm-undo-check-out}
 
@@ -7545,9 +7693,9 @@ The vault does not change. **Get Latest** brings the newest version back.
 
 #### Open {#pdmOpenButton pdmTouchOpen icon=pdm-open}
 
-Gets the newest version of the file and opens it. You can also double-click the file.
+Gets the newest version of the file and opens it{either:| in SPARK3D or Instructor}. You can also double-click the file.
 
-For a file that SPARK3D cannot read, its folder opens instead.
+For a file that {either:SPARK3D cannot read|neither of them can read}, its folder opens instead.
 
 #### Place in Assembly {#pdmPlaceButton icon=pdm-place}
 
@@ -7559,7 +7707,7 @@ Lists all parts of the selected assembly at all levels, with how many it needs o
 
 **Levels** shows what is inside each assembly. **Totals** has each part once, with its quantity in the whole assembly, and **Export** saves it for Excel or another spreadsheet. Standard parts, such as screws, are listed too. Suppressed parts count as 0.
 
-A question mark stands for a file that an older version of SPARK3D checked in. SPARK3D counts its parts when someone who may change files opens its **Parts List**.
+A question mark stands for a file that an older version of SPARK3D checked in. {app} counts its parts when someone who may change files opens its **Parts List**.
 
 **Compare Versions** shows which parts are new, gone, or there in another quantity or version. Choose the two versions of the assembly at the top. It starts with the last released version and the newest one.
 
@@ -7733,7 +7881,7 @@ A file can be in one open order at a time, and can't be released, revised or del
 
 The findings are a help and stop nobody. The questions of **Send to Review**, **Approve** and **Release** repeat how many there are. They are not stored, so everyone who opens the page gets them for the versions as they are now.
 
-**Record** shows who did what, when and why, with the versions before and after. Nobody can change it in SPARK3D. If someone changes it with another program, a warning appears.
+**Record** shows who did what, when and why, with the versions before and after. Nobody can change it in {app}. If someone changes it with another program, a warning appears.
 
 #### Branches {#pdmBranchesButton icon=pdm-branches}
 
@@ -7744,7 +7892,7 @@ Tries out a change beside the main version. Later you take it over, or drop it.
 3. Click **Show in Vault**. The files of the branch are in the folder `Branches`, below its name. Check them out, change them and check them in as always. An assembly in the branch uses the parts in the branch.
 4. When the change is good, check everything in, click **Branches**, then **Take Over**. Each file that changed becomes the newest version of the main file, and new files are added.
 
-To use another part of the main version in the branch, select it, click **Branches**, then **Add Selected Files**. Place the one in the branch, not the main one. SPARK3D refuses to take over an assembly that uses files outside the branch, or parts with another name or folder than in the main version, because it would not find them there.
+To use another part of the main version in the branch, select it, click **Branches**, then **Add Selected Files**. Place the one in the branch, not the main one. {app} refuses to take over an assembly that uses files outside the branch, or parts with another name or folder than in the main version, because it would not find them there.
 
 **Drop** ends the branch without a change to the main version. Its files go to **Deleted Files**.
 
@@ -7753,7 +7901,7 @@ To use another part of the main version in the branch, select it, click **Branch
 | Main version stays | The branch did not change this file |
 | New version from the branch | Only the branch changed this file |
 | New file | The file was made in the branch |
-| Both changed: choose one | The main version changed after the branch began. Select the file, and click **Use from Branch** or **Keep Main Version**. SPARK3D can't mix two models |
+| Both changed: choose one | The main version changed after the branch began. Select the file, and click **Use from Branch** or **Keep Main Version**. {app} can't mix two models |
 | Main file was deleted: choose | Restore it first to use the one from the branch, or click **Keep Main Version** |
 
 Main files must be in work, and not checked out. Either the whole branch is taken over or nothing. New names, moved files and [Part Versions](#pdmPartVersionsButton) that you set in the branch are not taken over.
@@ -7820,7 +7968,7 @@ Assemblies and drawings find the file in its new folder, as after [Rename](#pdmR
 
 #### Refresh {#pdmRefreshButton icon=pdm-refresh}
 
-Reads the vault again. SPARK3D also does this by itself when someone changes something.
+Reads the vault again. {app} also does this by itself when someone changes something.
 
 #### Delete {#pdmDeleteButton icon=pdm-delete}
 
@@ -7846,11 +7994,26 @@ Opens the other commands of the vault in Tablet mode, such as Release, Get Versi
 
 Closes the vault in Tablet mode and shows the model again. You stay connected.
 
+### Work instructions in the vault {#work-instructions}
+
+A work instruction made with Instructor (`.winst`) stays a file of its own in the vault, and {app} knows which model it was made from.
+
+- **When you add an instruction,** its assembly goes into the vault with it, unless it is there already.
+- **Select the assembly** and open the tab **Instructions** below the list of files. It lists every instruction for it. Double-click one to {either:get it. Spark Vault as a [program of its own](#spark-vault-app) opens it in Instructor|open it in Instructor}.
+- **Made from version** says which version of the assembly the instruction shows. When the assembly has a newer one, the number is bold: look whether the instruction is still right.
+- **Rename or move** either file as you like. The instruction still finds its assembly.
+
+An instruction holds its own copy of the model, so it also opens when the assembly is missing. The vault treats it like a drawing of the assembly: to release it, release the assembly first or together with it, and an assembly that an instruction uses cannot be deleted.
+
+Use this version of SPARK3D and Spark Vault on all devices. An older one does not see the link when it checks an instruction in.
+
 ### Spark Vault as a program of its own {#spark-vault-app}
 
 Spark Vault is also a program of its own, for people who work with files from a vault without SPARK3D open. It opens each file in SPARK3D or in Instructor, the program for work instructions.
 
 It has the same commands and works with the same vaults as the **Spark Vault** tab, which stays in SPARK3D. On one computer both use the same connection and the same folder with copies. A file that you check out in one of them is checked out in the other too.
+
+It has a manual of its own: click **Manual** on its **View** tab. **About** beside it lists the open source software in it.
 
 **Install it:** it has a download of its own.
 
@@ -8100,7 +8263,7 @@ Looks on GitHub for a newer version and shows what is new in it. You find it in 
 | PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
 | glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
 | OpenRocket design | .ork | A model rocket, see [Rocket tab](#rockets) | Open only | No |
-| KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, with KiCad installed | No |
+| KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, on Windows and Linux | No |
 
 Colors, textures and materials are not imported from mesh files.
 
@@ -8482,7 +8645,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | New features appear in the middle of the history | Right-click **End of Part** and choose **Move to the End** |
 | “Pick a straight edge where the sheet ends” | A fold needs a straight edge between the large face of a sheet and its narrow side. An edge that already has a fold does not work |
 | “Part of the body is not a sheet of the same thickness” | Remove what is not sheet metal, such as a block or a rib, before you unfold the part |
-| “Opening a KiCad board needs KiCad 7 or newer” | Install KiCad from [kicad.org](https://www.kicad.org), then open the board again |
+| “Opening a KiCad board needs KiCad 7 or newer” | KiCad comes with SPARK3D for Windows and Linux. Run the setup of SPARK3D again and choose KiCad, or install it from [kicad.org](https://www.kicad.org), then open the board again |
 | “CalculiX, which does the calculation, is not installed” | Get it as described in [CalculiX](#calculix) |
 | “OpenFOAM, which calculates flows, is not installed” | Install it as described in [New Study](#newStudyButton) |
 | Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |

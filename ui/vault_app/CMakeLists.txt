@@ -48,6 +48,7 @@ if(TARGET spark3d::ui_vault AND TARGET spark3d::ui_tablet)
             Qt6::QuickWidgets
         PRIVATE
             spark3d::document
+            spark3d::ui_help
             spark3d::ui_icons
             spark3d::ui_tablet
     )

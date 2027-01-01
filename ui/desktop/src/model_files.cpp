@@ -6,6 +6,7 @@
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
+#include "weld_commands.hpp"
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/imported_body.hpp"
@@ -717,6 +718,10 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
     if (!RequireBodies()) {
         return;
     }
+    const auto exported = bodies.empty() ? WeldCommands(*this).BodiesToExport() : std::optional(bodies);
+    if (!exported) {
+        return;
+    }
     QStringList filters;
     QStringList endings;
     for (const auto& format : io::FileFormats()) {
@@ -747,7 +752,7 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
         return;
     }
     const QString file = dialog.selectedFiles().front();
-    const auto written = WriteBodies(file, bodies);
+    const auto written = WriteBodies(file, *exported);
     if (!written) {
         Refuse(QString::fromStdString(written.error));
         return;
@@ -762,7 +767,7 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
         return;
     }
     ClearError();
-    const auto count = bodies.empty() ? session_.ListBodies().size() : bodies.size();
+    const auto count = exported->empty() ? session_.ListBodies().size() : exported->size();
     emit StatusMessage(count == 1 ? tr("Exported 1 body to %1.").arg(ShownFile(file)) : tr("Exported %1 bodies to %2.").arg(count).arg(ShownFile(file)));
 #else
     static_cast<void>(title);

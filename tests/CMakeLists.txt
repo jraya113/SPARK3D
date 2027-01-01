@@ -5,6 +5,7 @@ add_executable(spark3d_core_tests
     work_feature_tests.cpp
     animation_tests.cpp
     component_tests.cpp
+    bom_totals_tests.cpp
     body_to_part_tests.cpp
     linked_copies_tests.cpp
     linked_parts_tests.cpp
@@ -51,6 +52,7 @@ add_executable(spark3d_core_tests
     part_command_tests.cpp
     smooth_fillet_tests.cpp
     library_fault_tests.cpp
+    shell_walls_tests.cpp
     rounds_and_bridges_tests.cpp
     bend_part_tests.cpp
     unwrap_tests.cpp
@@ -77,6 +79,14 @@ add_executable(spark3d_core_tests
     mbd_tests.cpp
     model_sizes_tests.cpp
     stack_up_tests.cpp
+    weld_bead_tests.cpp
+    weld_groove_tests.cpp
+    weld_other_tests.cpp
+    weld_feature_tests.cpp
+    weld_symbol_tests.cpp
+    weld_base_tests.cpp
+    weld_document_fixture.hpp
+    weld_test_shapes.hpp
     weld_tests.cpp
 )
 
@@ -368,6 +378,7 @@ if(TARGET spark3d::electronics)
         circuit_tests.cpp
         electronics_tests.cpp
         esp32_firmware_tests.cpp
+        kicad_program_tests.cpp
         plc_tests.cpp
         raspberry_pi_tests.cpp
         wiring_tests.cpp
@@ -605,6 +616,7 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_step_annotation_tests
         step_annotation_tests.cpp
+        weld_file_tests.cpp
     )
     target_link_libraries(spark3d_step_annotation_tests
         PRIVATE
@@ -806,7 +818,9 @@ if(TARGET spark3d::scene)
         model_scene_tests.cpp
         render_image_tests.cpp
         surroundings_tests.cpp
+        text_shape_tests.cpp
         thread_look_tests.cpp
+        bead_look_tests.cpp
     )
     target_link_libraries(spark3d_model_scene_tests
         PRIVATE
@@ -903,6 +917,21 @@ if(TARGET spark3d::ui_tablet AND TARGET spark3d::mcp AND TARGET spark3d::bim_eng
     gtest_discover_tests(spark3d_tablet_controls_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ${_spark3d_qml_test_properties}
     )
+
+    add_executable(spark3d_tablet_commands_tests
+        tablet_commands_tests.cpp
+    )
+    target_link_libraries(spark3d_tablet_commands_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_tablet
+            spark3d::ui_icons
+            spark3d::document
+            GTest::gtest
+            GTest::gtest_main
+    )
+    target_include_directories(spark3d_tablet_commands_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/tablet/src)
+    gtest_discover_tests(spark3d_tablet_commands_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::ui_help AND TARGET spark3d::ui_tablet)
@@ -989,6 +1018,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_browser_tests.cpp
         desktop_component_tests.cpp
+        desktop_bom_tests.cpp
         desktop_part_tools_tests.cpp
         desktop_derive_tests.cpp
         desktop_file_contents_tests.cpp
@@ -1005,6 +1035,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_feature_tests.cpp
         desktop_part_command_tests.cpp
         desktop_print_feature_tests.cpp
+        desktop_weld_tests.cpp
         desktop_frame_tests.cpp
         desktop_calculator_tests.cpp
         desktop_generator_tests.cpp
@@ -1039,6 +1070,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp
+        desktop_kicad_tests.cpp
         desktop_recovery_tests.cpp
         desktop_units_tests.cpp
         desktop_workspace_tests.cpp
@@ -1083,7 +1115,7 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
     endif()
     if(TARGET spark3d::pdm)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_changes_tests.cpp desktop_pdm_find_tests.cpp desktop_pdm_items_tests.cpp desktop_pdm_mail_tests.cpp desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_reviews_tests.cpp desktop_pdm_rules_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_changes_tests.cpp desktop_pdm_find_tests.cpp desktop_pdm_instructions_tests.cpp desktop_pdm_items_tests.cpp desktop_pdm_mail_tests.cpp desktop_pdm_names_tests.cpp desktop_pdm_production_tests.cpp desktop_pdm_reviews_tests.cpp desktop_pdm_rules_tests.cpp desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp
                 $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_pdm_assistant_tests.cpp>
             $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_team_tests.cpp>)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm OpenSSL::Crypto)
@@ -1252,6 +1284,8 @@ if(TARGET spark3d::simulation_run)
         impact_tests.cpp
         optimize_shape_tests.cpp
         simulation_tests.cpp
+        weld_strength_tests.cpp
+        weld_test_shapes.hpp
     )
     target_include_directories(spark3d_simulation_tests PRIVATE ${CMAKE_SOURCE_DIR}/core/simulation/src) # For the air solver alone
     target_link_libraries(spark3d_simulation_tests
@@ -1404,8 +1438,9 @@ if(TARGET spark3d::pdm)
     endif()
     gtest_discover_tests(spark3d_pdm_tests DISCOVERY_TIMEOUT 60)
 
-    add_executable(spark3d_drive_vault_tests drive_vault_tests.cpp google_stand_in.hpp pdm_find_tests.cpp pdm_names_tests.cpp pdm_production_tests.cpp pdm_items_tests.cpp pdm_reviews_tests.cpp pdm_rights_tests.cpp shared_vault.hpp)
+    add_executable(spark3d_drive_vault_tests drive_vault_tests.cpp google_stand_in.hpp pdm_find_tests.cpp pdm_instructions_tests.cpp pdm_names_tests.cpp pdm_production_tests.cpp pdm_items_tests.cpp pdm_reviews_tests.cpp pdm_rights_tests.cpp shared_vault.hpp)
     target_link_libraries(spark3d_drive_vault_tests PRIVATE spark3d_compile_options spark3d::pdm GTest::gtest)
+    target_compile_definitions(spark3d_drive_vault_tests PRIVATE SPARK3D_INSTRUCTION_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data/instruction")
     gtest_discover_tests(spark3d_drive_vault_tests DISCOVERY_TIMEOUT 60)
 endif()
 

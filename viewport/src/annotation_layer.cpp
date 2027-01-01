@@ -1,6 +1,7 @@
 #include "annotation_layer.hpp"
 
 #include "spark3d/kernel/occt_shape.hpp"
+#include "text_shape.hpp"
 
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Tool.hxx>
@@ -11,7 +12,6 @@
 #include <vtkActor.h>
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
-#include <vtkMatrix4x4.h>
 #include <vtkNew.h>
 #include <vtkPlane.h>
 #include <vtkPoints.h>
@@ -19,8 +19,6 @@
 #include <vtkPolyDataMapper.h>
 #include <vtkProperty.h>
 #include <vtkRenderer.h>
-#include <vtkTextActor3D.h>
-#include <vtkTextProperty.h>
 
 #include <algorithm>
 #include <array>
@@ -33,7 +31,7 @@ using kernel::Vec3;
 
 namespace {
 
-constexpr int kFontPixels = 64; // Size of the picture that a text is drawn into
+constexpr int kFontSize = 64; // That the shapes of the letters are made with
 
 double Dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
@@ -129,9 +127,6 @@ void AnnotationLayer::Set(const std::vector<drawing::ModelAnnotation>& annotatio
 void AnnotationLayer::Remove(const Item& item) {
     renderer_->RemoveActor(item.actor);
     renderer_->RemoveActor(item.weld);
-    for (const auto& text : item.texts) {
-        renderer_->RemoveActor(text);
-    }
 }
 
 drawing::Frame AnnotationLayer::FrameNow(const drawing::ModelAnnotation& annotation, const drawing::Frame& before) const {
@@ -159,6 +154,9 @@ void AnnotationLayer::FaceCamera() {
 }
 
 void AnnotationLayer::Build(const drawing::ModelAnnotation& annotation) {
+    if (annotation.isListedOnly) {
+        return;
+    }
     Item item;
     item.annotation = annotation;
     item.frame = FrameNow(annotation, annotation.frame);
@@ -213,23 +211,6 @@ void AnnotationLayer::Draw(Item& item) {
             shapes->InsertCellPoint(addPoint(p));
         }
     }
-    vtkNew<vtkPolyData> data;
-    data->SetPoints(points);
-    data->SetLines(lines);
-    data->SetPolys(shapes);
-    vtkNew<vtkPolyDataMapper> mapper;
-    mapper->SetInputData(data);
-    // Lines that lie in a face stay visible on it.
-    mapper->SetResolveCoincidentTopologyToPolygonOffset();
-    mapper->SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -8.0);
-    mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(0.0, -8.0);
-    item.actor = vtkSmartPointer<vtkActor>::New();
-    item.actor->SetMapper(mapper);
-    item.actor->PickableOff();
-    item.actor->GetProperty()->LightingOff();
-    item.actor->GetProperty()->SetLineWidth(1.6F);
-    renderer_->AddActor(item.actor);
-
     for (const auto& label : graphics.labels) {
         const double width = drawing::TextWidth(label.text, label.height, label.bold);
         const Vec2 along{std::cos(label.angle), std::sin(label.angle)};
@@ -241,41 +222,37 @@ void AnnotationLayer::Draw(Item& item) {
         };
         item.boxes.push_back({corner(0.0, -0.5), corner(width, -0.5), corner(width, label.height + 0.5), corner(0.0, label.height + 0.5)});
 
-        const auto text = vtkSmartPointer<vtkTextActor3D>::New();
-        text->SetInput(label.text.c_str());
-        text->PickableOff();
-        auto* style = text->GetTextProperty();
-        style->SetFontFamilyToArial();
-        style->SetFontSize(kFontPixels);
-        style->SetBold(label.bold ? 1 : 0);
-        style->SetJustificationToLeft();
-        style->SetVerticalJustificationToBottom();
-        style->UseTightBoundingBoxOff();
-        std::array<int, 4> box{}; // Of the picture, whose origin is on the base line
-        text->GetBoundingBox(box.data());
+        const auto text = ShapeOfText(label.text, kFontSize, label.bold);
         // VTK's own font is not as wide as the one that the drawing was laid out for.
-        const double scale = drawing::FontSize(label.height) * unit / kFontPixels;
-        const double inPixels = std::max(1, box[1] - box[0]);
-        const double stretch = std::clamp(width * unit / (scale * inPixels), 0.8, 1.25);
-        const Vec3 origin = place(start);
-        const auto way = [&](double u, double v) {
-            return Vec3{u * right.x + v * up.x, u * right.y + v * up.y, u * right.z + v * up.z};
-        };
-        const Vec3 x = way(along.u, along.v);
-        const Vec3 y = way(-along.v, along.u);
-        vtkNew<vtkMatrix4x4> matrix;
-        const std::array<std::array<double, 4>, 3> rows{{{x.x, y.x, toward.x, origin.x}, {x.y, y.y, toward.y, origin.y}, {x.z, y.z, toward.z, origin.z}}};
-        for (int row = 0; row < 3; ++row) {
-            const auto& from = rows[static_cast<std::size_t>(row)];
-            matrix->SetElement(row, 0, from[0] * scale * stretch);
-            matrix->SetElement(row, 1, from[1] * scale);
-            matrix->SetElement(row, 2, from[2] * scale);
-            matrix->SetElement(row, 3, from[3]);
+        const double scale = drawing::FontSize(label.height) / kFontSize;
+        const double stretch = std::clamp(width / (scale * std::max(1.0, text.width)), 0.8, 1.25);
+        const vtkIdType first = points->GetNumberOfPoints();
+        for (const auto& p : text.points) {
+            const Vec3 at = corner(p.u * scale * stretch, p.v * scale);
+            points->InsertNextPoint(at.x, at.y, at.z);
         }
-        text->SetUserMatrix(matrix);
-        renderer_->AddActor(text);
-        item.texts.push_back(text);
+        for (const auto& [a, b, c] : text.triangles) {
+            shapes->InsertNextCell({first + a, first + b, first + c});
+        }
     }
+    vtkNew<vtkPolyData> data;
+    data->SetPoints(points);
+    data->SetLines(lines);
+    data->SetPolys(shapes);
+    vtkNew<vtkPolyDataMapper> mapper;
+    mapper->SetInputData(data);
+    mapper->SetVBOShiftScaleMethod(vtkPolyDataMapper::DISABLE_SHIFT_SCALE); // Or Android moves the lines away from the shapes.
+    // Lines that lie in a face stay visible on it.
+    mapper->SetResolveCoincidentTopologyToPolygonOffset();
+    mapper->SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -8.0);
+    mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(0.0, -8.0);
+    item.actor = vtkSmartPointer<vtkActor>::New();
+    item.actor->SetMapper(mapper);
+    item.actor->PickableOff();
+    item.actor->GetProperty()->LightingOff();
+    item.actor->GetProperty()->SetLineWidth(1.6F);
+    renderer_->AddActor(item.actor);
+
     if (annotation.weld && !annotation.weld->beads.empty()) {
         item.weld = WeldActor(annotation.weld->beads);
         renderer_->AddActor(item.weld);
@@ -312,9 +289,6 @@ void AnnotationLayer::Show(const Item& item) const {
     if (item.weld) {
         item.weld->SetVisibility(shown);
     }
-    for (const auto& text : item.texts) {
-        text->SetVisibility(shown);
-    }
 }
 
 void AnnotationLayer::Color(Item& item) const {
@@ -324,9 +298,6 @@ void AnnotationLayer::Color(Item& item) const {
     }
     const std::array<double, 3> color = item.id == selected_ && selected_ != 0 ? std::array{0.85, 0.35, 0.0} : std::array{0.05, 0.16, 0.42};
     item.actor->GetProperty()->SetColor(color[0], color[1], color[2]);
-    for (const auto& text : item.texts) {
-        text->GetTextProperty()->SetColor(color[0], color[1], color[2]);
-    }
 }
 
 void AnnotationLayer::Select(int id) {

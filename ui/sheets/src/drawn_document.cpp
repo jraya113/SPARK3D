@@ -295,7 +295,8 @@ QString PartNumberOf(const document::BomLine& line) {
         return QString::fromStdString(line.partNumber);
     }
     const bool hasOwnName = !line.file.empty() || line.isFastener; // Such as Hex bolt M16 x 55, which is all one needs to order it
-    return QString::fromStdString(hasOwnName ? line.name : PartNumberOfBody(line.bodies.front()));
+    const std::string number = hasOwnName ? line.name : PartNumberOfBody(line.bodies.front());
+    return QString::fromStdString(line.mirrored ? number + document::kOppositeHand : number);
 }
 
 QString PartNameOf(const document::BomLine& line) {
@@ -329,6 +330,11 @@ drawing::DocumentInfo InfoOf(const document::ICommandSession& session, const std
         cut.mass = row.volume * 1.0e-9 * (row.material.empty() ? density : densityOf(row.material, nullptr));
     }
     info.density = density;
+    for (const auto& line : lines) {
+        for (const auto& body : line.isWeld ? line.bodies : std::vector<std::string>{}) {
+            info.weldDensities[body] = densityOf(line.material, nullptr);
+        }
+    }
     info.unit = document::MillimetersIn(document::UnitOf(session));
     if (const auto annotations = mbd::Parse(session.Record(mbd::kAnnotationsRecord))) {
         info.tolerances = mbd::GeneralNote(annotations.value, info.unit);

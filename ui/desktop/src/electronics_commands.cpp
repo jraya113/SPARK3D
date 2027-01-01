@@ -3,6 +3,7 @@
 #include "circuit_dialog.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "kicad_controller.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
@@ -13,6 +14,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/cut_list.hpp"
 #include "spark3d/document/imported_body.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/electronics/kicad_device.hpp"
 #include "spark3d/electronics/plc_device.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -107,20 +109,19 @@ void DesktopWorkspace::BuildElectronicsTab() {
                                             [this]() { OnSimulateCircuit(); }, tr("Applies voltages to the board and shows what its circuit does")});
     auto* wiring = MakeLargeButton(this, {QStringLiteral("wiringButton"), tr("Wiring"), QStringLiteral("wiring"),
                                           [this]() { OnWiring(); }, tr("Connects the electronic devices of an assembly with wires")});
-    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Device"), {open, update, plc, device}}, {tr("Circuit"), {wiring, simulate}}}), tr("Electronics"));
+    auto* kicad = new KicadController(*this);
+    ribbon_->addTab(MakeRibbonTab(ribbon_, {kicad->Panel(), {tr("Device"), {open, update, plc, device}}, {tr("Circuit"), {wiring, simulate}}}), tr("Electronics"));
 }
 
 void DesktopWorkspace::OnOpenKicadBoard() {
-    const QString file = files::OpenFileName(this, tr("Open Board"), QString(), tr("KiCad Boards (*.kicad_pcb)"));
+    const auto* kicad = KicadController::Of(*this);
+    const QString file = files::OpenFileName(this, tr("Open Board"), kicad->Board(), kicad->BoardFilter());
     if (!file.isEmpty()) {
         OpenInTab(file);
     }
 }
 
 void DesktopWorkspace::OnNewPlc() {
-    if (!ConfirmDiscard()) {
-        return;
-    }
     ParameterDialog panel(tr("New PLC"), this);
     constexpr int kMost = 64;
     const electronics::PlcTerminals usual;
@@ -137,12 +138,21 @@ void DesktopWorkspace::OnNewPlc() {
         Refuse(Text(bodies.error) + QLatin1Char('.'));
         return;
     }
-    ClearDocument(tr("PLC%1"));
-    if (const auto loaded = session_.LoadState(document::DocumentOf(std::move(bodies.value))); !loaded.ok) {
-        Refuse(Text(loaded.error));
+    auto state = document::DocumentOf(std::move(bodies.value));
+    document::SetUnit(state, Unit()); // As other new documents have it
+    const bool isOpen = InNewTab([&]() {
+        ClearDocument(tr("PLC%1"));
+        const auto loaded = session_.LoadState(state);
+        if (!loaded.ok) {
+            Refuse(Text(loaded.error));
+            return false;
+        }
+        device_ = made.value.device;
+        return true;
+    });
+    if (!isOpen) {
         return;
     }
-    device_ = made.value.device;
     emit DocumentMutated();
     GoHome(false);
     emit StatusMessage(tr("Made a PLC. Choose its program in Simulate Circuit, or save it and place it in an assembly."));

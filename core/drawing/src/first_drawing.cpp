@@ -501,8 +501,11 @@ kernel::Result<FirstDrawing> MakeFirstDrawing(Drawing& drawing, std::size_t inde
     const Plan plan = maker.Needed(start, index);
     std::optional<std::pair<Drawing, FirstDrawing>> best;
     int fewest = 0;
-    int tries = 0;
+    double largest = 0.0; // That fits
     for (const double scale : kScales) {
+        if (scale < 0.49 * largest) {
+            break; // Much smaller views are no better than some texts that touch.
+        }
         Drawing next = start;
         FirstDrawing made;
         if (!maker.Make(next, next.sheets[index], plan, scale, made)) {
@@ -514,8 +517,8 @@ kernel::Result<FirstDrawing> MakeFirstDrawing(Drawing& drawing, std::size_t inde
             made.isCrowded = conflicts > 0;
             best = {std::move(next), std::move(made)};
         }
-        constexpr int kMostTries = 4; // Much smaller views are no better than some texts that touch.
-        if (fewest == 0 || ++tries == kMostTries) {
+        largest = std::max(largest, scale);
+        if (fewest == 0) {
             break;
         }
     }

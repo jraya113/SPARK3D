@@ -1,7 +1,9 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 
+#include "edge_checks.hpp"
 #include "kernel_helpers.hpp"
+#include "time_limit.hpp"
 #include "topology_tracker.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
@@ -26,9 +28,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace spark3d::kernel {
@@ -97,7 +101,8 @@ std::vector<RadiusAt> RadiiForChord(const TopoDS_Shape& solid, const TopoDS_Edge
 /// Builds a fillet or a chamfer. False when Open CASCADE cannot do it, in whatever way it says so.
 bool CanBuild(BRepBuilderAPI_MakeShape& maker) {
     try {
-        GuardLibrary([&maker] { maker.Build(); });
+        const Handle(TimeLimit) limit = new TimeLimit(std::chrono::seconds(30));
+        GuardLibrary([&] { maker.Build(limit->Range()); });
     } catch (const Standard_Failure&) {
         return false;
     }
@@ -116,28 +121,7 @@ void AddRadii(BRepFilletAPI_MakeFillet& fillet, const TopoDS_Edge& edge, const s
     fillet.Add(law, edge);
 }
 
-} // namespace
-
-Result<Shape> KernelAdapter::FilletEdges(
-    const Shape& solid,
-    const std::vector<int>& edgeIndices,
-    double radius,
-    TopologyHistory* history) {
-    return FilletEdges(solid, FilletSpec{edgeIndices, radius}, history);
-}
-
-Result<Shape> KernelAdapter::ChamferEdges(
-    const Shape& solid,
-    const std::vector<int>& edgeIndices,
-    double distance,
-    TopologyHistory* history) {
-    return ChamferEdges(solid, ChamferSpec{edgeIndices, distance}, history);
-}
-
-Result<Shape> KernelAdapter::FilletEdges(
-    const Shape& solid,
-    const FilletSpec& spec,
-    TopologyHistory* history) {
+Result<Shape> FilletOnce(const Shape& solid, const FilletSpec& spec, TopologyHistory* history) {
     const std::vector<int>& edgeIndices = spec.edgeIndices;
     const double radius = spec.radius;
     const char* const kNoRoom = "These edges cannot be rounded with this radius. A face beside them may be too narrow for it. Try a smaller one";
@@ -189,6 +173,17 @@ Result<Shape> KernelAdapter::FilletEdges(
         if (!CanBuild(fillet)) {
             return Result<Shape>::Failure(kNoRoom);
         }
+        // The widest radius there is
+        double widest = std::max({radius, spec.endRadius, spec.middleRadius});
+        for (const double own : spec.ownRadii) {
+            widest = std::max(widest, own);
+        }
+        const auto section = [&](double turn) {
+            return RoundCrossSection(turn, spec.isChord && turn > 0.01 ? 0.5 * widest / std::sin(0.5 * turn) : widest);
+        };
+        if (!ChangesOnlyEdges(UnwrapShape(solid), fillet, fillet.Shape(), widest, section)) {
+            return Result<Shape>::Failure(kNoRoom);
+        }
         TopologyTracker tracker(UnwrapShape(solid), history);
         ShapeList arguments;
         arguments.Append(UnwrapShape(solid));
@@ -200,7 +195,45 @@ Result<Shape> KernelAdapter::FilletEdges(
     }
 }
 
+} // namespace
+
+Result<Shape> KernelAdapter::FilletEdges(
+    const Shape& solid,
+    const std::vector<int>& edgeIndices,
+    double radius,
+    TopologyHistory* history) {
+    return FilletEdges(solid, FilletSpec{edgeIndices, radius}, history);
+}
+
+Result<Shape> KernelAdapter::ChamferEdges(
+    const Shape& solid,
+    const std::vector<int>& edgeIndices,
+    double distance,
+    TopologyHistory* history) {
+    return ChamferEdges(solid, ChamferSpec{edgeIndices, distance}, history);
+}
+
+Result<Shape> KernelAdapter::FilletEdges(
+    const Shape& solid,
+    const FilletSpec& spec,
+    TopologyHistory* history) {
+    auto made = FilletOnce(solid, spec, history);
+    // Merged edges can start and end elsewhere, so a radius that changes along them stays as it is.
+    if (made || !spec.ownRadii.empty() || spec.endRadius > kEps || spec.middleRadius > kEps || spec.radius <= kEps) {
+        return made;
+    }
+    auto again = OnMergedFaces(solid, spec.edgeIndices, history, [&](const Shape& body, const std::vector<int>& edges, TopologyHistory* step) {
+        FilletSpec same = spec;
+        same.edgeIndices = edges;
+        return FilletOnce(body, same, step);
+    });
+    return again && *again ? std::move(*again) : made;
+}
+
 namespace {
+
+constexpr const char* kNoRoomForChamfer =
+    "These edges cannot be chamfered with this distance. A face beside them may be too narrow for it. Try a smaller one";
 
 /// A chamfer on a piece of one straight edge. What the chamfer of the whole edge takes away is cut off
 /// square at the ends of the piece.
@@ -244,19 +277,11 @@ Result<Shape> ChamferPart(const Shape& solid, const ChamferSpec& spec, TopologyH
     }
 }
 
-} // namespace
-
-Result<Shape> KernelAdapter::ChamferEdges(
-    const Shape& solid,
-    const ChamferSpec& spec,
-    TopologyHistory* history) {
+Result<Shape> ChamferOnce(const Shape& solid, const ChamferSpec& spec, TopologyHistory* history) {
     const std::vector<int>& edgeIndices = spec.edgeIndices;
     const double distance = spec.distance;
     if (solid.IsNull()) {
         return Result<Shape>::Failure("ChamferEdges: input solid is null");
-    }
-    if (spec.partLength > 0.0) {
-        return ChamferPart(solid, spec, history);
     }
     if (spec.secondDistance < 0.0 || spec.angleDegrees < 0.0 || spec.angleDegrees >= 90.0) {
         return Result<Shape>::Failure("The chamfer angle must be less than 90 degrees, and no size negative");
@@ -293,8 +318,16 @@ Result<Shape> KernelAdapter::ChamferEdges(
             }
         }
         if (!CanBuild(chamfer)) {
-            return Result<Shape>::Failure(
-                "ChamferEdges: failed to build chamfer with distance " + std::to_string(distance));
+            return Result<Shape>::Failure(kNoRoomForChamfer);
+        }
+        const auto section = [&](double turn) {
+            const double angle = spec.angleDegrees * 3.14159265358979323846 / 180.0;
+            const double across = spec.angleDegrees > kEps ? distance * std::sin(angle) / std::sin(turn - angle)
+                                                           : std::max(distance, spec.secondDistance);
+            return across > 0.0 ? 0.5 * distance * across * std::sin(turn) : -1.0;
+        };
+        if (!ChangesOnlyEdges(UnwrapShape(solid), chamfer, chamfer.Shape(), std::max(distance, spec.secondDistance), section)) {
+            return Result<Shape>::Failure(kNoRoomForChamfer);
         }
         TopologyTracker tracker(UnwrapShape(solid), history);
         ShapeList arguments;
@@ -304,6 +337,28 @@ Result<Shape> KernelAdapter::ChamferEdges(
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("ChamferEdges", ex));
     }
+}
+
+} // namespace
+
+Result<Shape> KernelAdapter::ChamferEdges(
+    const Shape& solid,
+    const ChamferSpec& spec,
+    TopologyHistory* history) {
+    if (!solid.IsNull() && spec.partLength > 0.0) {
+        return ChamferPart(solid, spec, history);
+    }
+    auto made = ChamferOnce(solid, spec, history);
+    // Two different sizes need the order of the two faces, which can change when faces are merged.
+    if (made || spec.secondDistance > kEps || spec.angleDegrees > kEps || spec.distance <= kEps) {
+        return made;
+    }
+    auto again = OnMergedFaces(solid, spec.edgeIndices, history, [&](const Shape& body, const std::vector<int>& edges, TopologyHistory* step) {
+        ChamferSpec same = spec;
+        same.edgeIndices = edges;
+        return ChamferOnce(body, same, step);
+    });
+    return again && *again ? std::move(*again) : made;
 }
 
 } // namespace spark3d::kernel

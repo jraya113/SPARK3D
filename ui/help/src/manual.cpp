@@ -1,8 +1,8 @@
 #include "spark3d/ui/help/manual.hpp"
 
+#include "manual_source.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
 
-#include <QFile>
 #include <QRegularExpression>
 
 // Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
@@ -38,20 +38,20 @@ QString WithKeys(QString line) {
 } // namespace
 
 const Manual& Manual::Instance() {
-    static const Manual manual;
+    if (CurrentProgram() == Program::SparkVault) {
+        static const Manual vault(Program::SparkVault);
+        return vault;
+    }
+    static const Manual manual(Program::Spark3d);
     return manual;
 }
 
-Manual::Manual() {
+Manual::Manual(Program program) {
     InitHelpResources();
-    QFile file(QStringLiteral(":/spark3d/ui/help/manual.md"));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return;
-    }
     // "#### Extrude {#extrudeButton model.extrude icon=extrude}"
     static const QRegularExpression kHeading(QStringLiteral("^(#{1,4}) (.+?)(?: \\{#([^}]+)\\})?$"));
     bool inSummary = false;
-    for (const auto& written : QString::fromUtf8(file.readAll()).remove(QLatin1Char('\r')).split(QLatin1Char('\n'))) {
+    for (const auto& written : ManualSource(program).split(QLatin1Char('\n'))) {
         const QString line = WithKeys(written);
         const auto heading = kHeading.match(line);
         if (heading.hasMatch()) {

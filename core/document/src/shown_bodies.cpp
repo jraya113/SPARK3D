@@ -2,6 +2,7 @@
 // Other programs show the model with them. core/package/FILE_FORMAT.md describes them.
 #include "shape_signatures.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/copy_names.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -279,6 +280,17 @@ std::vector<package::Entry> StoreShownBodies(
         const auto placed = ComponentOfBody(finished.features, body.id);
         if (placed.component && placed.component->component && kernel::WayToCopy(placed.component->component->shape, body.shape)) {
             withShape.parts.emplace(placed.component->component.get(), &body);
+        }
+    }
+    // Other programs show these names, and "Mirror1" does not say which part it is.
+    std::vector<std::string> ids;
+    for (const auto& body : finished.bodies) {
+        ids.push_back(body.id);
+    }
+    const auto names = NamesOfCopies(finished.features, ids);
+    for (auto& body : bodies) {
+        if (const auto name = names.find(body.at("id").get<std::string>()); name != names.end()) {
+            body["name"] = name->second;
         }
     }
     json shapes{{"version", kVersion}, {"history", history}, {"displayOnly", true}, {"bodies", std::move(bodies)}};

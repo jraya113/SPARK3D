@@ -53,6 +53,8 @@ using Properties = std::map<std::string, std::string>; // Such as "Material"
 inline constexpr const char* kNumberProperty = "Part number";
 /// Of the other parts in the same file, with ", " between them
 inline constexpr const char* kInnerNumbersProperty = "Part numbers inside";
+/// Which version of its model a work instruction was made from. Not there when nobody knows
+inline constexpr const char* kMadeFromProperty = "Made from version";
 /// The property that says what a file of SPARK3D is, with its values. Drawings and presentations that an older version
 /// stored do not have it.
 inline constexpr const char* kTypeProperty = "Type";

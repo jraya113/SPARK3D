@@ -34,6 +34,7 @@ using Folder = std::filesystem::path;
 [[nodiscard]] Files OneFile(const Folder& folder);
 [[nodiscard]] Files DocumentText(const Folder& folder);
 [[nodiscard]] Files SheetFile(const Folder& folder);
+[[nodiscard]] Files Instruction(const Folder& folder);
 [[nodiscard]] Files Presentation(const Folder& folder);
 [[nodiscard]] Files DrawingText(const Folder& folder);
 [[nodiscard]] Files Annotations(const Folder& folder);

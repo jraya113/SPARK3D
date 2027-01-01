@@ -3,6 +3,7 @@
 
 #include "beside.hpp"
 #include "file_path.hpp"
+#include "pdm_copies.hpp"
 
 #include <QComboBox>
 #include <QFormLayout>
@@ -293,8 +294,8 @@ void PdmModelCompareDialog::Fetch() {
     session_.Run<Copies>(
         {},
         [id = file_.id, before = before_->currentData().toInt(), after = after_->currentData().toInt()](PdmSession::Access& access) {
-            const auto older = access.client->FetchList({id}, before);
-            const auto newer = access.client->FetchList({id}, after);
+            const auto older = FetchVersion(*access.client, id, before);
+            const auto newer = FetchVersion(*access.client, id, after);
             std::int64_t size = 0;
             for (const auto* list : {&older, &newer}) {
                 for (const auto& item : *list) {
@@ -354,7 +355,7 @@ void PdmModelCompareDialog::Show(const std::shared_ptr<const ModelVersions>& mod
         bodies_->addItems(model->Bodies());
         values_->addItems(model->Values());
     }
-    picture_->SetModel(model, tr("No picture. %1").arg(problem));
+    picture_->SetModel(model, model ? tr("Drawing the picture...") : tr("No picture. %1").arg(problem));
     Choose();
 }
 

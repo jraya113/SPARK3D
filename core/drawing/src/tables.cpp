@@ -233,7 +233,7 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         for (const auto& annotation : annotations) {
             const auto* sign = std::get_if<Sign>(&annotation.content);
             const auto* weld = sign ? std::get_if<Weld>(sign) : nullptr;
-            if (!weld || !annotation.weld || annotation.weld->length <= 0.0) {
+            if (!weld || !annotation.weld || (annotation.weld->length <= 0.0 && annotation.weld->body.empty())) {
                 continue;
             }
             std::string kinds;
@@ -245,7 +245,8 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
                 }
             }
             const auto tail = SplitTail(weld->tail);
-            const double own = tail.places * annotation.weld->volume * info.density * 1.0e-6;
+            const auto metal = info.weldDensities.find(annotation.weld->body);
+            const double own = tail.places * annotation.weld->volume * (metal == info.weldDensities.end() ? info.density : metal->second) * 1.0e-6;
             length += tail.places * annotation.weld->length;
             welds += tail.places;
             weight += own;

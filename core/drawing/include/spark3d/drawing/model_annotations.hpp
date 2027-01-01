@@ -48,6 +48,7 @@ struct ModelWeld {
     double volume = 0.0;              // In mm3. 0 when the symbol does not say enough
     std::optional<Vec3> middle;       // Of the joint
     std::string problem;              // Why there is no weld, or no volume
+    std::string body{};               // Of the model, when the weld is one of its bodies. Then `beads` is empty
 };
 
 /// Something written on the model. It lies in a plane of its own, and everything about it is drawn there.
@@ -61,6 +62,7 @@ struct ModelAnnotation {
     std::optional<ModelWeld> weld{};
     double unit = 1.0; // Millimeters in the unit of a geometric tolerance
     DimensionStandard standard = DimensionStandard::Asme;
+    bool isListedOnly = false; // A weld without a symbol. It is in the weld table and nowhere else
 };
 
 /// The same plane with its directions turned around, so that a text along `right` is neither mirrored nor

@@ -235,6 +235,20 @@ TEST(StudyStepsTest, LeadThroughAStudy) {
     EXPECT_TRUE(Open(steps).empty());
 }
 
+TEST(StudyStepsTest, TheBodyWithoutAMaterialComesFirst) {
+    Study s;
+    s.bodyId = "a";
+    EXPECT_EQ(BodyToGiveMaterial(s), 0);
+    s.material = Steel();
+    s.others.resize(2);
+    s.others[0].bodyId = "b";
+    s.others[0].material = Steel();
+    s.others[1].bodyId = "c";
+    EXPECT_EQ(BodyToGiveMaterial(s), 2);
+    s.others[1].material = Steel();
+    EXPECT_EQ(BodyToGiveMaterial(s), 0);
+}
+
 /// The IDs of the faces that fit. In these tests an ID is the index as text.
 std::vector<std::string> Faces(const Shape& shape, const std::function<bool(const FaceInfo&)>& fits, const std::string& before = {}) {
     std::vector<std::string> out;

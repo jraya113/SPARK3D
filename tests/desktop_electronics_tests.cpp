@@ -9,6 +9,7 @@
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/electronics/circuit.hpp"
 #include "spark3d/electronics/kicad.hpp"
@@ -806,15 +807,25 @@ TEST_F(DesktopElectronicsTest, PicoAsksForNodeAndRunsItsProgram) {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, folder.path());
 }
 
+TEST_F(DesktopElectronicsTest, APlcHasTheUnitOfTheDocumentBefore) {
+    AddBox(10, 10, 10);
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Inch).ok);
+    ClickAndUse(QStringLiteral("newPlcButton"), [](QDialog& panel) { panel.accept(); });
+    EXPECT_GT(session.ListBodies().size(), 1U) << Error();
+    EXPECT_EQ(spark3d::document::UnitOf(session), spark3d::document::LengthUnit::Inch);
+}
+
 #ifdef SPARK3D_CIRCUIT_PROGRAM
 TEST_F(DesktopElectronicsTest, PlcIsMadeAndRunsItsProgram) {
     workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    AddBox(10, 10, 10); // Stays open in a tab of its own.
     ClickAndUse(QStringLiteral("newPlcButton"), [](QDialog& panel) {
         panel.findChild<QSpinBox*>(QStringLiteral("plcInputs"))->setValue(4);
         panel.findChild<QSpinBox*>(QStringLiteral("plcOutputs"))->setValue(3);
         panel.accept();
     });
     EXPECT_EQ(session.ListBodies().size(), 3u) << Error();
+    EXPECT_FALSE(workspace.findChildren<QToolButton*>(QStringLiteral("otherDocumentTab")).isEmpty());
 
     const auto write = [&](const char* name, const char* content) {
         const QString path = folder.filePath(QLatin1String(name));
@@ -934,8 +945,12 @@ protected:
                        "cp \"${last%.kicad_pcb}.step\" \"$out\"\n");
         QFile::setPermissions(program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         qputenv("PATH", QFile::encodeName(folder.path()) + ':' + path_);
+        qputenv("SPARK3D_TOOLCHAINS_DIR", QFile::encodeName(folder.path())); // Not the KiCad that comes with SPARK3D
     }
-    ~DesktopBoardUpdateTest() override { qputenv("PATH", path_); }
+    ~DesktopBoardUpdateTest() override {
+        qputenv("PATH", path_);
+        toolchains_.isNull() ? qunsetenv("SPARK3D_TOOLCHAINS_DIR") : qputenv("SPARK3D_TOOLCHAINS_DIR", toolchains_);
+    }
 
     static void Write(const QString& path, const std::string& text) {
         QFile file(path);
@@ -1023,6 +1038,7 @@ protected:
     }
 
     QByteArray path_ = qgetenv("PATH");
+    QByteArray toolchains_ = qgetenv("SPARK3D_TOOLCHAINS_DIR");
 };
 
 TEST_F(DesktopBoardUpdateTest, ChangesFromKicadComeInAndCanBeUndone) {

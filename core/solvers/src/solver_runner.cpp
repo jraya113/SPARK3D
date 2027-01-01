@@ -1,6 +1,7 @@
 #include "spark3d/solvers/solver_runner.hpp"
 
 #include "spark3d/process/process_runner.hpp"
+#include "spark3d/process/program_folders.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -329,13 +330,13 @@ std::filesystem::path SearchDirForExe(
     if (dir.empty() || !std::filesystem::exists(dir, ec)) {
         return {};
     }
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(
-             dir, std::filesystem::directory_options::skip_permission_denied, ec)) {
-        if (ec) {
-            break;
-        }
-        if (entry.is_regular_file(ec) && entry.path().filename() == name) {
-            return entry.path();
+    std::filesystem::recursive_directory_iterator it(dir, std::filesystem::directory_options::skip_permission_denied, ec);
+    for (const std::filesystem::recursive_directory_iterator end; !ec && it != end; it.increment(ec)) {
+        std::error_code unreadable;
+        if (it->path().filename() == "kicad" && it->is_directory(unreadable)) {
+            it.disable_recursion_pending(); // 30,000 files, and none of them is a solver
+        } else if (it->path().filename() == name && it->is_regular_file(unreadable)) {
+            return it->path();
         }
     }
     return {};
@@ -379,47 +380,6 @@ std::filesystem::path SearchPathEnv(const std::string& name) {
         start = end + 1;
     }
     return {};
-}
-
-std::filesystem::path ApplicationDir() {
-#ifdef _WIN32
-    std::wstring buffer(32768, L'\0');
-    const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-    if (length == 0 || length >= buffer.size()) {
-        return {};
-    }
-    buffer.resize(length);
-    return std::filesystem::path(buffer).parent_path();
-#else
-    std::error_code ec;
-    return std::filesystem::read_symlink("/proc/self/exe", ec).parent_path();
-#endif
-}
-
-/// SPARK3D_TOOLCHAINS_DIR, or toolchains/ next to the application. The current folder is not
-/// searched: it can be a downloaded project that holds a planted solver.
-std::filesystem::path DiscoverToolchainsRoot() {
-#ifdef _WIN32
-    char* envBuf = nullptr;
-    std::size_t envLen = 0;
-    if (_dupenv_s(&envBuf, &envLen, "SPARK3D_TOOLCHAINS_DIR") == 0 && envBuf) {
-        std::filesystem::path p(envBuf);
-        std::free(envBuf);
-        if (std::filesystem::exists(p)) {
-            return p;
-        }
-    }
-#else
-    if (const char* env = std::getenv("SPARK3D_TOOLCHAINS_DIR")) {
-        std::filesystem::path p(env);
-        if (std::filesystem::exists(p)) {
-            return p;
-        }
-    }
-#endif
-    std::error_code ec;
-    const auto candidate = ApplicationDir() / "toolchains";
-    return std::filesystem::is_directory(candidate, ec) ? candidate : std::filesystem::path{};
 }
 
 #ifdef _WIN32
@@ -568,7 +528,7 @@ std::filesystem::path SolverRunner::FindExecutable(
     if (auto found = SearchDirForExe(hintDir, name); !found.empty()) {
         return found;
     }
-    if (const auto toolchainsRoot = DiscoverToolchainsRoot(); !toolchainsRoot.empty()) {
+    if (const auto toolchainsRoot = process::ToolchainsFolder(); !toolchainsRoot.empty()) {
         if (auto found = SearchDirForExe(toolchainsRoot, name); !found.empty()) {
             return found;
         }

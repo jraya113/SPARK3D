@@ -34,6 +34,7 @@ add_library(spark3d_pdm_client STATIC
     src/workspace.cpp
     src/workspace_files.cpp
     src/workspace_hold.hpp
+    src/workspace_instructions.cpp
     src/workspace_links.cpp
     src/workspace_numbers.cpp
     src/workspace_numbers.hpp

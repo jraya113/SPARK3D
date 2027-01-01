@@ -34,6 +34,8 @@ add_library(spark3d_document STATIC
     src/saved_feature.cpp
     src/browser_notes.cpp
     src/bom_settings.cpp
+    src/bom_totals.cpp
+    src/copy_names.cpp
     src/representations.cpp
     src/point_clouds.cpp
     src/scan_regions.cpp
@@ -80,6 +82,7 @@ add_library(spark3d_document STATIC
     src/part_commands.cpp
     src/bar_cuts.cpp
     src/cut_list.cpp
+    src/other_bars.cpp
     src/datums.cpp
     src/form_from_mesh.cpp
     src/frame_features.cpp
@@ -106,6 +109,9 @@ add_library(spark3d_document STATIC
     src/press_pull.cpp
     src/fastener_fill.cpp
     src/glue_joints.cpp
+    src/weld_features.cpp
+    src/weld_features.hpp
+    src/welds.cpp
     src/goal_seek.cpp
     src/model_checks.cpp
     src/part_cost.cpp

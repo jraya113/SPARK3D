@@ -1,5 +1,6 @@
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 
+#include "form_arrows.hpp"
 #include "spark3d/ui/tablet/icon_provider.hpp"
 #include "spark3d/ui/tablet/page_view.hpp"
 
@@ -42,6 +43,8 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
     AddMaterialPictures(*qmlOverlay_->engine(), *bridge_);
     qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
     qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
+    formArrows_ = new FormArrows(qmlOverlay_);
+    qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("formArrows"), formArrows_);
     if (view == TabletView::QuickItem) {
         qmlOverlay_->setClearColor(Qt::black);
         qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletAndroidView.qml")));
@@ -104,6 +107,7 @@ void TabletWorkspace::SyncDocument() {
 
 void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_ = vp;
+    formArrows_->Attach(vp);
     if (!viewport_) {
         bridge_->SetViewport(nullptr);
         return;
@@ -173,6 +177,7 @@ void TabletWorkspace::FollowCamera(const viewport::CameraState& camera) {
 void TabletWorkspace::ReleaseViewport() {
     if (viewport_) {
         bridge_->SetShown(false);
+        formArrows_->Attach(nullptr);
         viewport_ = nullptr;
     }
 }

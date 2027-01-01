@@ -147,6 +147,8 @@ private:
     bool eventFilter(QObject* watched, QEvent* event) override;
     /// The interface with a mouse, and not the tablet's
     [[nodiscard]] bool OnDesktop() const;
+    /// Whether the arrows of AddArrow are shown. On the tablet only where its own arrows cannot do the same.
+    [[nodiscard]] bool HasArrows() const;
     /// Whether the body has something behind the plane of the sketch, and before it.
     [[nodiscard]] std::pair<bool, bool> SidesOfSketch(const QComboBox* sketch, const std::string& bodyId) const;
     /// Returns the choice of what the feature makes. With `surfaces`, its last item is a surface.
@@ -241,6 +243,7 @@ private:
     void Mark();
     void Finish();
     void GlueJoint();
+    void Weld();
     void CompositeLayup();
     void Decal();
     void Shell();

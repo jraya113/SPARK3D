@@ -147,6 +147,7 @@ struct SourceInfo {
     double density = 0.0;
     std::vector<std::vector<std::string>> versions{};
     std::vector<CutPart> cuts{};
+    std::map<std::string, double> weldDensities{};
 };
 
 /// What the document knows, for the title block and the parts list.
@@ -156,6 +157,7 @@ struct DocumentInfo {
     std::string date;
     std::vector<Part> parts{};
     double density = 0.0; // Of the welds, in kg/m3. 0 when it is not known
+    std::map<std::string, double> weldDensities{}; // Of the bodies that are welds, where it is another one
     double unit = 1.0;    // Millimeters in the unit of the dimensions and tables
     DimensionStandard standard = DimensionStandard::Asme; // Comes from the drawing
     std::string tolerances{};                             // The general tolerance of the model, as TitleBlock has it

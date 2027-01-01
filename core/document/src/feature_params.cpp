@@ -193,6 +193,13 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kMirrored};
         return kNames;
     }
+    case FeatureType::Weld: {
+        static const Names kNames{param::kKind, param::kLeg, param::kLeg2, param::kThroat, param::kBulge, param::kCorner, param::kMostGap,
+                                  param::kAllAround, param::kBothSides, param::kPieceLength, param::kPitch, param::kCount, param::kStaggered,
+                                  param::kDepth, param::kAngleDeg, param::kRootGap, param::kRootFace, param::kRootRadius, param::kCutsParts,
+                                  param::kWidth, param::kHeight, param::kThickness, param::kSymbol};
+        return kNames;
+    }
     case FeatureType::GlueJoint: {
         static const Names kNames{param::kThickness, param::kShearStrength, param::kSurplus};
         return kNames;
@@ -848,6 +855,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::CopyObject:
     case FeatureType::Unwrap:
     case FeatureType::PrintHinge:
+    case FeatureType::Weld:
     case FeatureType::FitCoupon:
         return BodyEffect::AddsNew;
     case FeatureType::Box:

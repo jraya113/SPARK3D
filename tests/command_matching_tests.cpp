@@ -18,6 +18,7 @@ const std::vector<SearchableCommand> kCommands{
     {"Grill", "3D Model", "", "Makes openings with ribs.", true},
     {"Rule Fillet", "3D Model", "", "Rounds edges by a rule.", true},
     {"Free Move", "Assemble", "V", "Moves a part by dragging it.", true},
+    {"Interference", "Assemble", "IA", "Finds parts that overlap.", true},
 };
 
 std::string First(std::string_view typed) {
@@ -48,6 +49,7 @@ TEST(CommandMatchingTest, KnowsOtherWords) {
     EXPECT_EQ(First("bevel"), "Chamfer");
     EXPECT_EQ(First("hollow"), "Shell");
     EXPECT_EQ(First("drill"), "Hole Wizard"); // Not Grill
+    EXPECT_EQ(First("clearance"), "Interference");
     EXPECT_FALSE(CommandsWithOtherWords().empty());
 }
 

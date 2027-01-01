@@ -400,6 +400,7 @@ void ViewportWidget::SetAreas(const std::vector<AreaGeometry>& areas) {
 void ViewportWidget::SetHandles(const std::vector<Handle>& handles) {
     impl_->scene->Handles().Set(impl_->mouseStyle == MouseStyle::Cad ? handles : std::vector<Handle>{});
     RefreshView();
+    emit HandlesShown(handles);
 }
 
 const std::vector<Handle>& ViewportWidget::Handles() const noexcept {

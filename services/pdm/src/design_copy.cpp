@@ -3,6 +3,7 @@
 #include "part_counts.hpp"
 #include "spark3d/package/file_links.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/instruction_link.hpp"
 #include "spark3d/services/pdm/workspace.hpp"
 #include "workspace_files.hpp"
 
@@ -75,7 +76,7 @@ void AddUsers(Design& design, Id file) {
 
 /// The copy in `file`, which was at `from` in the vault, will be at `to`.
 void MakeIndependent(const fs::path& file, const std::string& from, const std::string& to, const std::map<std::string, std::string>& copies) {
-    if (package::OwnFileAt(file) == package::OwnFile::None) {
+    if (package::OwnFileAt(file) == package::OwnFile::None && !package::IsInstructionAt(file)) {
         return;
     }
     const auto copyOf = [&](const std::string& link) {

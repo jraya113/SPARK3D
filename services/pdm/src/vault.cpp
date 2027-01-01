@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <set>
 #include <system_error>
 
@@ -316,13 +317,21 @@ std::vector<FileInfo> Vault::Search(const std::string& text) const {
         words.push_back(word.toStdString());
     }
     auto files = impl_->Read(impl_->db.Query(std::string(kFileColumns) + "WHERE f.deleted = 0 ORDER BY f.key"));
-    std::erase_if(files, [&words, archived = impl_->ArchivedFolders()](const FileInfo& f) {
+    std::map<Id, std::string> comments; // Of all versions
+    auto versions = impl_->db.Query("SELECT file, comment FROM versions WHERE comment <> ''");
+    while (versions.Next()) {
+        comments[versions.Number(0)] += "\n" + versions.Text(1);
+    }
+    std::erase_if(files, [&words, &comments, archived = impl_->ArchivedFolders()](const FileInfo& f) {
         if (archived.contains(f.folder)) {
             return true;
         }
         std::string all = f.path + "\n" + f.changedBy + "\n" + f.checkedOutBy + "\n" + (f.stage.empty() ? "" : f.stage + "\n") + NameOf(f.state) + "\nrevision " + f.revision;
         for (const auto& [name, value] : f.properties) {
             all += "\n" + value;
+        }
+        if (const auto said = comments.find(f.id); said != comments.end()) {
+            all += said->second;
         }
         const std::string key = KeyOf(all);
         return !std::ranges::all_of(words, [&key](const std::string& word) { return key.find(word) != std::string::npos; });

@@ -15,14 +15,18 @@ add_library(spark3d_ui_help STATIC
     include/spark3d/ui/help/manual.hpp
     include/spark3d/ui/help/manual_question.hpp
     include/spark3d/ui/help/manual_window.hpp
+    include/spark3d/ui/help/program.hpp
     src/about_window.cpp
     src/ask_window.cpp
     src/help_colors.hpp
     src/help_popup.cpp
     src/manual.cpp
     src/manual_question.cpp
+    src/manual_source.cpp
+    src/manual_source.hpp
     src/plain_labels.cpp
     src/manual_window.cpp
+    src/program.cpp
     src/recorded_video.cpp
     src/recorded_video.hpp
     src/video_window.cpp

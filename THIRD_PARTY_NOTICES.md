@@ -92,7 +92,8 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | LibreDWG (`libredwg`), in the program `spark3d-dwg` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/LibreDWG/libredwg |
 | cadmpeg, unchanged, which comes with SPARK3D and reads parts of SolidWorks and Inventor. The licenses of its libraries are in `licenses/cadmpeg-parts.txt` | Apache-2.0 | https://github.com/cadmpeg/cadmpeg |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
-| KiCad (`kicad-cli`), installed by the user | GPL-3.0-or-later | https://www.kicad.org |
+| KiCad 10, which comes with SPARK3D for Windows and Linux as unchanged programs of their own. Copyright (C) The KiCad Developers | GPL-3.0-or-later; the software inside it has the licenses in `licenses/kicad` | https://www.kicad.org |
+| KiCad's libraries of symbols, footprints and 3D models, which come with it unchanged. By the KiCad library contributors | CC-BY-SA-4.0 with an exception for designs that use them | https://www.kicad.org/libraries/license/ |
 | flow5, in the program `spark3d-aerodynamics` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/techwinder/flow5 |
 | XFoil (its C++ version is part of flow5) | GPL-2.0-or-later | https://github.com/techwinder/flow5 |
 | OpenBLAS (used by flow5) | BSD-3-Clause | https://github.com/OpenMathLib/OpenBLAS |
@@ -144,3 +145,9 @@ Creative Commons allows using CC-BY-SA-4.0 material under GPL-3.0.
 ## Corresponding source
 
 The exact versions are pinned in `vcpkg.json` (through its `builtin-baseline`), in the submodule under `external/`, and in `tools-manifest.json`. The source of a SPARK3D release is the repository at that release's tag.
+
+## In Spark Vault
+
+The program Spark Vault has fewer functions than SPARK3D. Of the software and methods above, it contains these, together with the values of the materials. Its About window reads this list.
+
+Open CASCADE Technology; Qt 6; VTK; Gmsh; SolveSpace libslvs; QtKeychain; lib3mf; OpenXLSX; pugixml; miniz; Manifold; Clipper2; CGAL; Boost; Expat; Embree; Open Image Denoise; oneTBB; libharu; OpenSSL; SQLite; ExprTk; JSON for Modern C++; zlib; OpenRocket (rocket; android-openssl; type2-runtime; xcb-util

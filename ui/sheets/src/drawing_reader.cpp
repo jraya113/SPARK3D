@@ -9,6 +9,7 @@
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/mbd/annotations.hpp"
+#include "spark3d/mbd/weld_symbols.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/ui/sheets/drawn_document.hpp"
 
@@ -120,8 +121,9 @@ Drawn Take(const Document& from, const std::string& name, int source, document::
     const auto lines = PartLines(from.session, material.name, densityOf);
     std::vector<drawing::ModelAnnotation> annotations;
     std::string tolerances;
-    if (const auto set = mbd::Parse(from.session.Record(mbd::kAnnotationsRecord))) {
-        annotations = mbd::Shown(set.value, mbd::PartFeatures(from.session));
+    const mbd::PartFeatures part(from.session);
+    if (const auto set = mbd::AnnotationsOf(from.session, part)) {
+        annotations = mbd::Shown(set.value, part);
         tolerances = mbd::GeneralNote(set.value, document::MillimetersIn(unit)); // In the unit of the drawing
     }
     Drawn out;
@@ -181,7 +183,7 @@ kernel::Result<ReadDrawing> ReadSheetFile(const fs::path& file, document::Compon
                 out.info.tolerances = drawn.info.tolerances;
                 out.info.properties = drawn.info.properties;
             }
-            out.info.sources[id] = {std::move(drawn.info.parts), drawn.info.density, std::move(drawn.info.versions), std::move(drawn.info.cuts)};
+            out.info.sources[id] = {std::move(drawn.info.parts), drawn.info.density, std::move(drawn.info.versions), std::move(drawn.info.cuts), std::move(drawn.info.weldDensities)};
             out.info.harnesses.insert(out.info.harnesses.end(), drawn.info.harnesses.begin(), drawn.info.harnesses.end());
         }
         if (!source.error.empty()) {

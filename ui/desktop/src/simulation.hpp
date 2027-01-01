@@ -131,6 +131,7 @@ private:
     void OnCompare();
     void OnLighterShapes();
     void OnForceCurve();
+    void OnWeldStrength();
     /// Shows the shapes side by side and adds those that the user picks.
     void ShowLighterShapes(const Study& study, const simulation::LighterShapes& found);
 
@@ -232,6 +233,7 @@ private:
     QComboBox* part_ = nullptr; // Which of several parts is shown
     QWidget* partColumn_ = nullptr;
     QWidget* curve_ = nullptr; // The button for the force of an impact
+    QWidget* welds_ = nullptr; // The button for the strength of welds
     QComboBox* scale_ = nullptr;
     QComboBox* flowView_ = nullptr;
     QSlider* cut_ = nullptr;

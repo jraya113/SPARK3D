@@ -3,6 +3,9 @@
 #include "pdm_marks.hpp"
 
 #include <QComboBox>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QTimer>
 
 namespace {
 
@@ -86,6 +89,40 @@ TEST_F(DesktopPdmReviewsTest, CommentsWithADrawing) {
     EXPECT_EQ(notes[1].text, "Like this?");
     EXPECT_EQ(MarksFrom(notes[1].marks).page, 2);
     EXPECT_EQ(MarksFrom(notes[1].marks).lines.size(), 1U);
+}
+
+TEST_F(DesktopPdmReviewsTest, ACommentThatWasNotAddedIsNotLostUnasked) {
+    Connect();
+    const auto part = AddPart();
+    Click("pdmRefreshButton");
+    Settle();
+    SelectFile(QStringLiteral("part.SPARK"));
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmCommentsDialog"));
+        const auto closeAnd = [&dialog](QMessageBox::StandardButton answer) {
+            bool isAsked = false;
+            QTimer::singleShot(0, &dialog, [&isAsked, answer]() {
+                if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                    isAsked = true;
+                    box->button(answer)->click();
+                }
+            });
+            dialog.reject();
+            return isAsked;
+        };
+        auto* text = dialog.findChild<QPlainTextEdit*>(QStringLiteral("pdmCommentsText"));
+        text->setPlainText(QStringLiteral("Like this?"));
+        EXPECT_TRUE(closeAnd(QMessageBox::Cancel));
+        EXPECT_TRUE(dialog.isVisible());
+        EXPECT_EQ(text->toPlainText(), QStringLiteral("Like this?"));
+        text->clear();
+        dialog.findChild<PdmMarkedPicture*>()->SetMarks({0, {{{0.2, 0.2}, {0.4, 0.4}}}});
+        EXPECT_TRUE(closeAnd(QMessageBox::Discard)) << "a drawing counts too";
+        EXPECT_FALSE(dialog.isVisible());
+    });
+    Click("pdmCommentsButton");
+    Settle();
+    EXPECT_TRUE(vault->Notes({part}).empty());
 }
 
 TEST_F(DesktopPdmReviewsTest, SaysWhatWaits) {

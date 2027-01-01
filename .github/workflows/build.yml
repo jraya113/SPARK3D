@@ -48,9 +48,9 @@ jobs:
       - name: Install GPIO Zero
         run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
 
-      - name: Install CalculiX, Open Image Denoise, cadmpeg, the speech model, the chip simulators and NSIS
+      - name: Install CalculiX, KiCad, Open Image Denoise, cadmpeg, the speech model, the chip simulators and NSIS
         shell: pwsh
-        run: ./scripts/setup_tools.ps1 -Tools calculix, oidn, cadmpeg, speech, rp2040js, esp32sim, renode, nsis
+        run: ./scripts/setup_tools.ps1 -Tools calculix, kicad, oidn, cadmpeg, speech, rp2040js, esp32sim, renode, nsis
 
       # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
       # past the 260-character limit of Windows paths, so packages are built in D:/b.
@@ -168,6 +168,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/make_calculix_source.py "SPARK3D-$env:TAG-calculix-source.tar"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/make_kicad_source.py "SPARK3D-$env:TAG-kicad-source.tar"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload the archive
         if: inputs.tag != ''
@@ -178,6 +180,7 @@ jobs:
             SPARK3D-*-windows-x64.zip
             SPARK3D-*-windows-x64-setup.exe
             SPARK3D-*-calculix-source.tar
+            SPARK3D-*-kicad-source.tar
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -219,8 +222,8 @@ jobs:
       - name: Install GPIO Zero
         run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
 
-      - name: Install Open Image Denoise and CalculiX
-        run: ./scripts/setup_tools.sh --tools oidn,calculix
+      - name: Install Open Image Denoise, CalculiX and KiCad
+        run: ./scripts/setup_tools.sh --tools oidn,calculix,kicad
 
       - name: Build dependencies
         run: |
@@ -355,8 +358,8 @@ jobs:
       - name: Install GPIO Zero
         run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
 
-      - name: Install Open Image Denoise and CalculiX
-        run: ./scripts/setup_tools.sh --tools oidn,calculix
+      - name: Install Open Image Denoise, CalculiX and KiCad
+        run: ./scripts/setup_tools.sh --tools oidn,calculix,kicad
 
       - name: Get the speech model and the chip simulators
         run: ./scripts/setup_tools.sh --tools cadmpeg,speech,rp2040js,esp32sim,renode

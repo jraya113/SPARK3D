@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|cadmpeg|openfoam|speech|rp2040js|esp32sim|renode|appimage|android-openssl]
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|cadmpeg|kicad|openfoam|speech|rp2040js|esp32sim|renode|appimage|android-openssl]
 "all" leaves out renode, which only the simulation of ARM and RISC-V chips needs, and appimage, which only
 scripts/make_installer.py needs.
 esp32sim includes the start programs of the ESP32 chips. Building with it needs Rust.
@@ -206,6 +206,34 @@ if has_tool "cadmpeg"; then
     tar -xJf "${DOWNLOADS_DIR}/${CMP_ARCH}" -C "${CMP_DIR}"
     [[ -e "${CMP_DIR}/${CMP_VERIFY}" ]] || { echo "ERROR: The archive has no ${CMP_VERIFY}" >&2; exit 1; }
     echo "  [OK] cadmpeg ${CMP_VER} ready in ${CMP_DIR}"
+  fi
+fi
+
+# --- KiCad ---
+if has_tool "kicad"; then
+  KI_VER="$(json_get 'tools.kicad.version')"
+  KI_ARCH="$(json_get 'tools.kicad.platforms.linux-x64.archiveName')"
+  KI_DIR="${INSTALL_DIR}/$(json_get 'tools.kicad.platforms.linux-x64.expectedSubdir')"
+  KI_FILE="${KI_DIR}/$(json_get 'tools.kicad.platforms.linux-x64.verifyFile')"
+  echo "==> KiCad ${KI_VER}"
+  if [[ -x "${KI_FILE}" ]]; then
+    echo "  [OK] Found ${KI_FILE}"
+  elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    echo "  [MISSING] KiCad ${KI_VER} not found in ${KI_DIR}"
+    FAILURES=$((FAILURES + 1))
+  else
+    mkdir -p "${DOWNLOADS_DIR}" "${KI_DIR}"
+    if [[ ! -f "${DOWNLOADS_DIR}/${KI_ARCH}" ]]; then
+      KI_URL="$(json_get 'tools.kicad.platforms.linux-x64.url')"
+      echo "  [DOWNLOAD] ${KI_URL}"
+      curl -fSL --retry 3 -o "${DOWNLOADS_DIR}/${KI_ARCH}.part" "${KI_URL}"
+      mv "${DOWNLOADS_DIR}/${KI_ARCH}.part" "${DOWNLOADS_DIR}/${KI_ARCH}"
+    fi
+    verify_checksum "${DOWNLOADS_DIR}/${KI_ARCH}" "$(json_get 'tools.kicad.platforms.linux-x64.checksum.algorithm')" \
+      "$(json_get 'tools.kicad.platforms.linux-x64.checksum.value')"
+    tar -xf "${DOWNLOADS_DIR}/${KI_ARCH}" -C "${KI_DIR}"
+    chmod 755 "${KI_FILE}"
+    echo "  [OK] KiCad ${KI_VER} ready in ${KI_DIR}"
   fi
 fi
 

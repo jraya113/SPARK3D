@@ -1,9 +1,11 @@
 #include "parameter_dialog.hpp"
 
+#include "finger_lists.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "theme.hpp"
 #include "touch_keys.hpp"
+#include "whole_value_clicks.hpp"
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -65,7 +67,14 @@ bool EndsList(const QKeyEvent& key) {
 }
 constexpr int kListRows = 5;
 constexpr int kDockEdge = 14; // How close to the edge of the 3D view the cursor docks a panel
+constexpr int kMessagePadding = 8; // Below the text, from the theme
 constexpr int kLeastInputs = 80; // Height of the inputs in a very low window
+
+/// Room for a message of up to two lines, less what it takes now. So it finds its place without taking any from the
+/// inputs, which would then move.
+int KeptFor(const QLabel& message, int across) {
+    return std::max(0, 2 * message.fontMetrics().lineSpacing() + kMessagePadding - (message.isHidden() ? 0 : message.heightForWidth(across)));
+}
 
 struct PanelState {
     QPointer<ParameterDialog> open;
@@ -272,12 +281,10 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     scroll_->setWidget(inputs);
     column->addWidget(scroll_);
 
-    column->addStretch(1);
     message_ = new QLabel(this);
     message_->setObjectName(QStringLiteral("panelMessage"));
     message_->setWordWrap(true);
     message_->hide();
-    column->addWidget(message_);
     auto* footer = new QHBoxLayout();
     footer->setContentsMargins(8, 8, 8, 8);
     footer->addStretch(1);
@@ -299,11 +306,14 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     footer->addWidget(cancel_);
     footer->addWidget(repeat_);
     column->addLayout(footer);
+    column->addWidget(message_); // Below the buttons and the fields, so that none of them moves when it comes and goes
     if (byTouch) {
+        ScrollByFinger(*scroll_);
         keys_ = new TouchKeys(this); // Below the buttons, which stay where they are
         keys_->hide();
         column->addWidget(keys_);
     }
+    column->addStretch(1);
 }
 
 ParameterDialog::~ParameterDialog() = default;
@@ -429,6 +439,8 @@ QListWidget* ParameterDialog::AddList(const QString& name, const QString& label,
         list->setToolTip(tr("Drag to change the order"));
         connect(list->model(), &QAbstractItemModel::rowsMoved, this, &ParameterDialog::ValueChanged);
         connect(list->model(), &QAbstractItemModel::rowsRemoved, this, &ParameterDialog::ValueChanged);
+    } else if (keys_) {
+        UseByFinger(*list);
     }
     connect(list, &QListWidget::itemChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(new QLabel(label, this));
@@ -720,6 +732,10 @@ void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& 
     if (taken == active_->items) {
         return;
     }
+    if (items.empty() && !active_->many && !active_->optional && !borrowed_) {
+        emit FieldActivated(); // A click beside the model leaves what the command needs, and shows it again.
+        return;
+    }
     active_->items = std::move(taken);
     if (borrowed_) {
         const auto tell = taken_; // It may give the field back.
@@ -936,11 +952,11 @@ bool ParameterDialog::Run() {
         choice->view()->installEventFilter(this);
     }
     const auto numbers = scroll_->widget()->findChildren<QAbstractSpinBox*>();
-    for (auto* number : numbers) {
-        number->findChild<QLineEdit*>()->installEventFilter(this);
-    }
     if (keys_ && !numbers.isEmpty()) {
         keys_->show();
+        for (auto* number : numbers) {
+            WholeValueClicks::AlwaysSelect(*number); // Its keys replace the whole value.
+        }
     }
     if (placeButton_) {
         GoTo(SavedPanelPlace(), std::nullopt);
@@ -1026,11 +1042,11 @@ void ParameterDialog::PlaceInHost() {
     }
     const auto [around, rows] = HeightsAt(*layout(), *scroll_, across);
     const int inputs = rows + (isNarrow ? scroll_->horizontalScrollBar()->sizeHint().height() : 0);
-    const int room = std::max(kLeastInputs, area.height() - (column ? 0 : 2 * kMargin) - around);
+    const int room = std::max(kLeastInputs, area.height() - (column ? 0 : 2 * kMargin) - around - KeptFor(*message_, across));
     // Without the room that a bar takes, a long label may need one line more, and that would bring the bar.
     scroll_->setVerticalScrollBarPolicy(inputs > room ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
     scroll_->setFixedHeight(column ? room : std::min(inputs, room));
-    resize(across, around + scroll_->minimumHeight());
+    resize(across, column ? std::max(area.height(), around + scroll_->minimumHeight()) : around + scroll_->minimumHeight());
     if (column) {
         move(area.topLeft());
     } else if (isWindow()) {
@@ -1130,7 +1146,7 @@ QRect ParameterDialog::LandingAt(PanelPlace next, const QPoint& cursor, const QP
     const auto* under = next == PanelPlace::Window ? QGuiApplication::screenAt(cursor) : nullptr;
     const int most = under ? under->availableGeometry().height() : area.height();
     const auto [around, inputs] = HeightsAt(*layout(), *scroll_, width_);
-    QRect landing(cursor - grabbed, QSize(width_, around + std::min(inputs, std::max(kLeastInputs, most - 2 * kMargin - around))));
+    QRect landing(cursor - grabbed, QSize(width_, around + std::min(inputs, std::max(kLeastInputs, most - 2 * kMargin - around - KeptFor(*message_, width_)))));
     // Moves up as far as needed to keep the buttons at its bottom in sight.
     const QRect room = next == PanelPlace::OverModel ? QRect(host->mapToGlobal(QPoint()), host->size()) : under ? under->availableGeometry() : landing;
     landing.moveTop(std::max(room.top(), std::min(landing.top(), room.bottom() + 1 - landing.height())));
@@ -1194,40 +1210,7 @@ bool ParameterDialog::event(QEvent* event) {
     return QDialog::event(event);
 }
 
-void ParameterDialog::SelectWholeNumber(QObject* watched, QEvent* event) {
-    auto* line = qobject_cast<QLineEdit*>(watched);
-    auto* number = qobject_cast<QAbstractSpinBox*>(line ? line->parentWidget() : watched);
-    if (!number) {
-        return;
-    }
-    if (!line) {
-        if (event->type() == QEvent::FocusIn) {
-            untouched_ = number;
-        } else if (event->type() == QEvent::KeyPress) {
-            untouched_ = nullptr;
-            clickedTwice_ = nullptr;
-        }
-        return;
-    }
-    if (event->type() == QEvent::MouseButtonDblClick) {
-        clickedTwice_ = number;
-    } else if (event->type() == QEvent::MouseButtonPress && clickedTwice_) {
-        // Qt measures the time to the third click, and a preview in between can take longer than that.
-        if (clickedTwice_ == number) {
-            untouched_ = number;
-        }
-        clickedTwice_ = nullptr;
-    } else if (event->type() == QEvent::MouseButtonRelease && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
-        // The keys on the screen always replace the whole value. Between two digits a finger hits nothing anyway.
-        if (keys_ || (untouched_ == number && !line->hasSelectedText())) {
-            number->selectAll();
-        }
-        untouched_ = nullptr;
-    }
-}
-
 bool ParameterDialog::eventFilter(QObject* watched, QEvent* event) {
-    SelectWholeNumber(watched, event);
     if (watched == parentWidget() && event->type() == QEvent::Resize) {
         PlaceInHost();
     } else if (event->type() == QEvent::ShortcutOverride && qobject_cast<QAbstractItemView*>(watched) &&

@@ -116,7 +116,9 @@ CutListRow RowOf(const HarnessWireInfo& wire) {
     return row;
 }
 
-void Append(std::vector<CutListRow>& rows, CutListRow row) {
+} // namespace
+
+void AddToCutList(std::vector<CutListRow>& rows, CutListRow row) {
     const auto same = std::find_if(rows.begin(), rows.end(), [&](const CutListRow& other) {
         return other.name == row.name && other.material == row.material && other.bent == row.bent && other.bends == row.bends &&
                std::abs(other.length - row.length) < 0.05 && std::abs(other.startAngle - row.startAngle) < 0.05 &&
@@ -134,8 +136,6 @@ void Append(std::vector<CutListRow>& rows, CutListRow row) {
         }
     }
 }
-
-} // namespace
 
 std::vector<HarnessWireInfo> HarnessWires(const ICommandSession& session) {
     std::vector<HarnessWireInfo> wires;
@@ -160,7 +160,7 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
         const bool isPipe = f.type == FeatureType::Pipe;
         if (IsActive(f) && f.type == FeatureType::Harness) {
             for (const auto& wire : WiresOf(f, session)) {
-                Append(rows, RowOf(wire));
+                AddToCutList(rows, RowOf(wire));
             }
             for (const auto& body : bodies) {
                 if (body.id.starts_with(f.outputBodyId + ".c")) { // A connector
@@ -176,7 +176,7 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
                     row.volume = body.volume;
                     row.bodyIds = {body.id};
                     row.material = materialOf(body.id);
-                    Append(rows, std::move(row));
+                    AddToCutList(rows, std::move(row));
                 }
             }
         }
@@ -232,7 +232,7 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
                         row.endAngle = Rounded(std::max(facts.startAngle, facts.endAngle), 0.1);
                     }
                 }
-                Append(rows, std::move(row));
+                AddToCutList(rows, std::move(row));
             }
         }
     }

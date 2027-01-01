@@ -68,6 +68,30 @@ std::vector<std::pair<PdmFolders::Id, QString>> PdmFolders::Choices() const {
     return choices;
 }
 
+std::optional<PdmFolders::Id> PdmFolders::PlaceForNew(const std::vector<QString>& uses, const std::vector<QString>& open,
+                                                      const std::optional<QString>& last) const {
+    const auto choices = Choices();
+    const auto find = [&](const QString& path) -> std::optional<Id> {
+        if (path.isEmpty()) {
+            return Id{0}; // The top of the vault
+        }
+        const auto at = std::ranges::find_if(choices, [&](const auto& each) { return each.second.compare(path, Qt::CaseInsensitive) == 0; });
+        return at == choices.end() ? std::nullopt : std::optional(at->first);
+    };
+    for (const auto* files : {&uses, &open}) {
+        std::set<QString> folders;
+        for (const auto& file : *files) {
+            folders.insert(file.contains(QLatin1Char('/')) ? file.section(QLatin1Char('/'), 0, -2) : QString());
+        }
+        if (folders.size() == 1) {
+            if (const auto found = find(*folders.begin())) {
+                return found;
+            }
+        }
+    }
+    return last ? find(*last) : std::nullopt;
+}
+
 void PdmFolders::Fill(QTreeWidget& tree, const QString& vault, const std::vector<std::pair<Id, QString>>& more, const Id* current) const {
     const QSignalBlocker quiet(&tree);
     std::set<Id> closed;

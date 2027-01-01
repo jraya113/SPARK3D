@@ -24,6 +24,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -128,7 +129,12 @@ QCheckBox* AddKeep(QFormLayout& form, const QString& text, bool keep) {
 }
 
 QString FolderProblem(const QLineEdit& folder) {
-    return QDir::isAbsolutePath(folder.text()) ? QString() : QObject::tr("Give the whole path of the folder.");
+    if (!QDir::isAbsolutePath(folder.text())) {
+        return QObject::tr("Give the whole path of the folder.");
+    }
+    // Two paths in one, such as "C:\\Copies G:\\Vault", when the old one was not selected before typing
+    static const QRegularExpression kSecondDrive(QStringLiteral(R"(.[A-Za-z]:[\\/])"));
+    return folder.text().trimmed().contains(kSecondDrive) ? QObject::tr("There are two paths in the field. Give one folder.") : QString();
 }
 
 } // namespace

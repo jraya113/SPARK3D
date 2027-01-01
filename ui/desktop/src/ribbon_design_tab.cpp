@@ -26,6 +26,10 @@ void DesktopWorkspace::BuildDesignTab() {
                large(CommandItem("gussetButton", tr("Gusset"), "design.gusset", tr("Stiffens a corner with a plate"))),
                large({QStringLiteral("cutListButton"), tr("Cut List"), QStringLiteral("cut-list"),
                       [this]() { OnShowCutList(); }, tr("Lists the lengths and angles to cut")})}},
+             {tr("Weld"), // Also on the tab Assemble, which a part does not have
+              {large(CommandItem("bodyWeldButton", tr("Weld"), "asm.weld", tr("Welds two parts together, with a solid bead and the groove for it"))),
+               large(CommandItem("bodyWeldAllButton", tr("Weld All\nJoints"), "asm.weld_all",
+                                 tr("Finds every place where parts meet and proposes a weld for each")))}},
              {tr("Pipe and Cable"),
               {large(CommandItem("pipeButton", tr("Pipe"), "design.pipe",
                                  tr("Runs a bent tube, or pipes with elbows and flanges, along lines"))),

@@ -26,6 +26,8 @@ using viewport::SelectionKind;
 
 namespace {
 
+constexpr std::array<double, 3> kWeldColor{0.85, 0.68, 0.36}; // Until the user picks another one
+
 /// The bodies of what is selected, each one once.
 std::vector<SelectionInfo> BodiesOf(const std::vector<SelectionInfo>& items) {
     std::vector<SelectionInfo> out;
@@ -103,6 +105,7 @@ void DesktopWorkspace::OnBodyMaterial() {
     choices.append(QStringList(names.begin(), names.end()));
     auto* choice = panel.AddChoice(QStringLiteral("material"), tr("Material:"), choices);
     SearchWhileTyping(*choice);
+    choice->setToolTip(tr("Type a part of a name, such as PETG, to search all materials"));
     choice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     choice->setMinimumContentsLength(18);
 
@@ -170,7 +173,13 @@ void DesktopWorkspace::ShowBodyLooks() {
         }
     }
     if (!partColors_) {
-        for (const auto& [body, color] : ShownColors()) {
+        auto colors = ShownColors();
+        for (const auto& f : session_.ListFeatures()) {
+            if (f.type == document::FeatureType::Weld) {
+                colors.try_emplace(f.outputBodyId, kWeldColor);
+            }
+        }
+        for (const auto& [body, color] : colors) {
             std::erase_if(looks, [&, id = body](const auto& look) { return look.bodyId == id; });
             looks.push_back({body, {}, color});
         }

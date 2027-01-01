@@ -153,6 +153,62 @@ TEST_F(DesktopPdmChangesTest, ShowsWhatIsNewInAVersion) {
     Settle();
 }
 
+TEST_F(DesktopPdmChangesTest, TheLatestVersionShowsThePartsAsTheyAreNow) {
+    Connect();
+    const auto place = std::filesystem::path(Copy("").toStdU16String());
+    std::filesystem::create_directories(place);
+    const auto saveBolt = [&](double height) {
+        document::DocumentSession part;
+        document::FeatureNode box;
+        box.type = document::FeatureType::Box;
+        box.parameters = {{"dx", 10}, {"dy", 10}, {"dz", height}};
+        EXPECT_TRUE(part.AddFeature(box).ok);
+        EXPECT_TRUE(document::SaveDocument(part.ExportState(), place / "bolt.SPARK"));
+    };
+    saveBolt(20);
+    document::ComponentLibrary library;
+    document::FeatureNode placed;
+    placed.type = document::FeatureType::Component;
+    placed.name = "Bolt";
+    placed.componentFile = document::ComponentFileName(place / "bolt.SPARK");
+    placed.component = library.Load(placed.componentFile);
+    ASSERT_TRUE(session.AddFeature(placed).ok);
+    NextNewFile(QStringLiteral("frame"), QStringLiteral("First"), true);
+    Click("pdmAddDocumentButton");
+    Settle();
+    AddBox(10, 10, 10, {60, 0, 0});
+    Run("file.save");
+    SelectFile(QStringLiteral("frame.SPARK"));
+    NextCheckIn(QStringLiteral("One more block"), false);
+    Click("pdmCheckInButton");
+    Settle();
+    ASSERT_EQ(vault->FilesAt({"frame.SPARK"}).at(0).version, 2) << Error();
+    // The part gets a version of its own, and the assembly does not.
+    SelectFile(QStringLiteral("bolt.SPARK"));
+    if (vault->FilesAt({"bolt.SPARK"}).at(0).checkedOutBy.empty()) {
+        Click("pdmCheckOutButton");
+        Settle();
+    }
+    saveBolt(50);
+    SelectFile(QStringLiteral("bolt.SPARK"));
+    NextCheckIn(QStringLiteral("Longer"), false);
+    Click("pdmCheckInButton");
+    Settle();
+    ASSERT_EQ(vault->FilesAt({"bolt.SPARK"}).at(0).version, 2) << Error();
+
+    SelectFile(QStringLiteral("frame.SPARK"));
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmModelCompareDialog"));
+        const auto* picture = dialog.findChild<PdmTurnedPicture*>();
+        ASSERT_TRUE(QTest::qWaitFor([&]() { return !picture->Picture().isNull(); }, 30000));
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("pdmModelAfter"))->currentData().toInt(), 2);
+        EXPECT_EQ(dialog.findChild<QListWidget*>(QStringLiteral("pdmModelBodies"))->count(), 2) << "the new block and the longer bolt";
+        dialog.reject();
+    });
+    Click("pdmWhatChangedButton");
+    Settle();
+}
+
 TEST_F(DesktopPdmChangesTest, ChecksFindWhatIsMissing) {
     AddBox(40, 20, 10);
     const auto plain = Save("plain.SPARK");

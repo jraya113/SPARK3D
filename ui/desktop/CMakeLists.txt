@@ -47,6 +47,8 @@ add_library(spark3d_ui_widgets STATIC
     src/tree_csv.hpp
     src/typed_text.cpp
     src/typed_text.hpp
+    src/whole_value_clicks.cpp
+    src/whole_value_clicks.hpp
 )
 add_library(spark3d::ui_widgets ALIAS spark3d_ui_widgets)
 set_target_properties(spark3d_ui_widgets PROPERTIES AUTOMOC ON)
@@ -103,6 +105,7 @@ if(TARGET spark3d::pdm_client)
         src/pdm_dialogs.hpp
         src/pdm_export.cpp
         src/pdm_export.hpp
+        src/pdm_file_menu.cpp
         src/pdm_finder.cpp
         src/pdm_finder.hpp
         src/pdm_folders.cpp
@@ -143,6 +146,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_storage.hpp
         src/pdm_structure.cpp
         src/pdm_structure.hpp
+        src/pdm_instructions.cpp
+        src/pdm_instructions.hpp
         src/pdm_mail.cpp
         src/pdm_mail.hpp
         src/pdm_tasks.cpp
@@ -214,6 +219,8 @@ add_library(spark3d_ui_desktop STATIC
     src/joint_forms.cpp
     src/body_material_commands.cpp
     src/bom_commands.cpp
+    src/bom_dialog.cpp
+    src/bom_dialog.hpp
     src/constraint_commands.cpp
     src/explode_commands.cpp
     src/document_address.cpp
@@ -223,6 +230,12 @@ add_library(spark3d_ui_desktop STATIC
     src/linked_files.cpp
     src/document_commands.cpp
     src/drawing_canvas.cpp
+    src/drawing_canvas_prompts.cpp
+    src/drawing_canvas_picking.cpp
+    src/drawing_canvas_items.cpp
+    src/drawing_canvas_input.cpp
+    src/drawing_canvas_paint.cpp
+    src/drawing_canvas_parts.hpp
     src/drawing_canvas.hpp
     src/drawing_browser.cpp
     src/drawing_file_models.hpp
@@ -258,6 +271,8 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/crash_reports.hpp
     src/board_update.cpp
     src/electronics_commands.cpp
+    src/kicad_controller.cpp
+    src/kicad_controller.hpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
     src/wiring_dialog.cpp
@@ -363,6 +378,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_pull.cpp
     src/feature_form_plastic.cpp
     src/feature_form_print.cpp
+    src/feature_form_weld.cpp
     src/feature_form_loft.cpp
     src/feature_form_points.cpp
     src/feature_form_space.cpp
@@ -395,6 +411,8 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_assemble_tab.cpp
     src/auto_drawing_command.cpp
     src/fill_holes_command.cpp
+    src/weld_commands.cpp
+    src/weld_commands.hpp
     src/goal_window.cpp
     src/input_form_window.cpp
     src/assembly_reuse_commands.cpp
@@ -783,6 +801,11 @@ target_sources(spark3d_ui_desktop PRIVATE src/picture_file.cpp src/picture_file.
 if(TARGET spark3d::sketch)
     target_sources(spark3d_ui_desktop PRIVATE
         src/sketch_canvas.cpp
+        src/sketch_canvas_camera.cpp
+        src/sketch_canvas_picking.cpp
+        src/sketch_canvas_input.cpp
+        src/sketch_canvas_paint.cpp
+        src/sketch_canvas_parts.hpp
         src/sketch_canvas_dimensions.cpp
         src/sketch_canvas_marks.cpp
         src/sketch_canvas_shapes.cpp
@@ -828,6 +851,8 @@ if(TARGET spark3d::simulation_run)
     target_sources(spark3d_ui_desktop PRIVATE
         src/fatigue_fields.cpp
         src/fatigue_fields.hpp
+        src/study_welds.cpp
+        src/study_welds.hpp
         src/simulation.cpp
         src/simulation.hpp
         src/simulation_board.cpp
@@ -838,6 +863,9 @@ if(TARGET spark3d::simulation_run)
         src/simulation_impact.cpp
         src/simulation_names.hpp
         src/simulation_panels.cpp
+        src/simulation_panel_parts.hpp
+        src/simulation_materials.cpp
+        src/simulation_loads.cpp
         src/simulation_printing.cpp
         src/simulation_refine.cpp
         src/simulation_ribbon.cpp

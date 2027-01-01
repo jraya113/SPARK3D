@@ -34,6 +34,11 @@ add_library(spark3d_drawing STATIC
     src/drawing.cpp
     src/drawing_editor.cpp
     src/drawing_file.cpp
+    src/drawing_json.hpp
+    src/view_json.cpp
+    src/item_json.cpp
+    src/sign_json.cpp
+    src/style_json.cpp
     src/dwg_export.cpp
     src/dxf_export.cpp
     src/feature_notes.cpp
@@ -46,11 +51,18 @@ add_library(spark3d_drawing STATIC
     src/magnetic_lines.cpp
     src/model.cpp
     src/model_annotations.cpp
+    src/model_sizes.cpp
+    src/model_sizes.hpp
     src/own_symbols.cpp
     src/painter.hpp
     src/shading.cpp
     src/shading.hpp
     src/sheet_graphics.cpp
+    src/draw_views.cpp
+    src/draw_dimensions.cpp
+    src/line_gaps.cpp
+    src/view_placing.cpp
+    src/sheet_parts.hpp
     src/sheet_items.cpp
     src/styles.cpp
     src/symbols.cpp
@@ -59,6 +71,13 @@ add_library(spark3d_drawing STATIC
     src/title_block.cpp
     src/title_block_dxf.cpp
     src/vec.hpp
+    src/view_compute.cpp
+    src/view_compute.hpp
+    src/view_cuts.cpp
+    src/view_edges.cpp
+    src/view_holes.cpp
+    src/view_lines.cpp
+    src/view_parts.hpp
     src/view_geometry.cpp
     src/view_print.cpp
     src/view_print.hpp

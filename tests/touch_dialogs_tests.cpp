@@ -15,6 +15,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
+#include <QTableWidget>
 #include <QTest>
 #include <QVBoxLayout>
 
@@ -23,6 +24,7 @@
 namespace {
 
 using spark3d::ui::desktop::AboveKeyboard;
+using spark3d::ui::desktop::FromPixels;
 using spark3d::ui::desktop::PressBack;
 using spark3d::ui::desktop::TouchDialogs;
 
@@ -46,11 +48,12 @@ protected:
 
     bool isOpenOverModel = false;
     bool isTyping = false; // Whether the keyboard is open
+    QRect keyboard;
     int asked = 0;
     const TouchDialogs touch{*qApp, [this]() {
         ++asked;
         return std::exchange(isOpenOverModel, false);
-    }, [this]() { return isTyping; }};
+    }, [this]() { return isTyping; }, [this]() { return keyboard; }};
     QDialog dialog;
     QComboBox list;
     QLineEdit text;
@@ -159,6 +162,92 @@ TEST_F(TouchDialogsTest, ADialogGoesUpForTypingAndHasAFrame) {
     EXPECT_TRUE(button.hasFocus());
 }
 
+TEST_F(TouchDialogsTest, ADialogIsLowerWhileTheKeyboardIsOpenAndShowsTheCell) {
+    QTableWidget table(12, 1);
+    for (int row = 0; row < table.rowCount(); ++row) {
+        table.setItem(row, 0, new QTableWidgetItem(QStringLiteral("Cell")));
+    }
+    several.hide();
+    static_cast<QVBoxLayout*>(dialog.layout())->insertWidget(0, &table);
+    dialog.resize(400, 600);
+    Show();
+    const int top = dialog.screen()->availableGeometry().top();
+    const auto isAboveKeyboard = [&]() {
+        const auto* field = QApplication::focusWidget();
+        return dialog.geometry().bottom() < keyboard.top() && button.mapToGlobal(QPoint(0, button.height())).y() <= keyboard.top() && field &&
+               table.viewport()->isAncestorOf(field) && table.viewport()->rect().contains(field->geometry().center());
+    };
+    table.setCurrentCell(11, 0);
+    table.editItem(table.item(11, 0));
+    keyboard = QRect(0, top + 350, 1000, 300); // Android tells it only once the keyboard is there.
+    emit QGuiApplication::inputMethod()->keyboardRectangleChanged();
+    EXPECT_TRUE(QTest::qWaitFor(isAboveKeyboard)) << dialog.height();
+    keyboard.setTop(top + 300); // Now with a line of suggestions
+    emit QGuiApplication::inputMethod()->keyboardRectangleChanged();
+    EXPECT_TRUE(QTest::qWaitFor(isAboveKeyboard)) << dialog.height();
+
+    const QRect open = std::exchange(keyboard, QRect()); // From one field to the next
+    emit QGuiApplication::inputMethod()->keyboardRectangleChanged();
+    QTest::qWait(100);
+    keyboard = open;
+    emit QGuiApplication::inputMethod()->keyboardRectangleChanged();
+    QTest::qWait(900);
+    EXPECT_LE(dialog.height(), 300);
+    keyboard = QRect();
+    emit QGuiApplication::inputMethod()->keyboardRectangleChanged();
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return dialog.height() == 600; })) << dialog.height();
+    dialog.hide();
+    dialog.layout()->removeWidget(&table);
+    table.setParent(nullptr);
+}
+
+TEST_F(TouchDialogsTest, ADialogGoesBackDownWhenTheKeyboardCloses) {
+    Show();
+    const int top = dialog.screen()->availableGeometry().top();
+    dialog.move(100, top + 250);
+    QTest::qWait(50);
+    const QRect before = dialog.geometry();
+    const auto tell = []() { emit QGuiApplication::inputMethod()->visibleChanged(); };
+    text.setFocus();
+    isTyping = true;
+    tell();
+    ASSERT_TRUE(QTest::qWaitFor([&]() { return dialog.frameGeometry().top() == top; }));
+    several.setFocus(); // On to the next field, for which the keyboard closes a moment
+    isTyping = false;
+    tell();
+    QTest::qWait(100);
+    isTyping = true;
+    tell();
+    QTest::qWait(900);
+    EXPECT_EQ(dialog.frameGeometry().top(), top);
+    isTyping = false;
+    tell();
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return dialog.geometry() == before; })) << dialog.y();
+    QTest::qWait(100);
+    EXPECT_EQ(dialog.geometry(), before) << "it stays there, although the field still has the focus";
+}
+
+TEST_F(TouchDialogsTest, AHintGoesWhileAWordIsUnderlined) {
+    const QString hint = QStringLiteral("Write a comment");
+    several.setPlaceholderText(hint);
+    Show();
+    several.setFocus();
+    const auto type = [this](const QString& underlined, const QString& finished) {
+        QInputMethodEvent event(underlined, {});
+        event.setCommitString(finished);
+        QApplication::sendEvent(&several, &event);
+    };
+    type(QStringLiteral("Rou"), {});
+    EXPECT_TRUE(several.placeholderText().isEmpty());
+    type(QStringLiteral("Round"), {});
+    type({}, {}); // Taken back
+    EXPECT_EQ(several.placeholderText(), hint);
+    type(QStringLiteral("Round"), {});
+    type({}, QStringLiteral("Round"));
+    EXPECT_EQ(several.toPlainText(), QStringLiteral("Round"));
+    EXPECT_EQ(several.placeholderText(), hint) << "for when the text is deleted";
+}
+
 TEST_F(TouchDialogsTest, TheBackButtonClosesWhatIsInFront) {
     QMainWindow main;
     main.show();
@@ -200,6 +289,12 @@ TEST_F(TouchDialogsTest, TheBackButtonClosesWhatIsInFront) {
     EXPECT_TRUE(QTest::qWaitFor([&]() { return !dialog.isVisible(); }));
     EXPECT_TRUE(main.isVisible());
     EXPECT_EQ(asked, 2);
+}
+
+TEST(AboveKeyboardTest, CountsLikeWindowsDo) {
+    // A tablet of 2560 x 1800 pixels with two of them to a unit
+    EXPECT_EQ(FromPixels(QRectF(0, 1100, 2560, 700), 2.0), QRect(0, 550, 1280, 350));
+    EXPECT_TRUE(FromPixels(QRectF(), 2.0).isEmpty());
 }
 
 TEST(AboveKeyboardTest, MovesADialogUpAndMakesItLowerOnlyWhenItMust) {

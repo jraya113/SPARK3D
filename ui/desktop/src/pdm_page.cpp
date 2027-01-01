@@ -11,7 +11,9 @@
 #include "pdm_copies.hpp"
 #include "pdm_model_compare.hpp"
 #include "pdm_design_copy.hpp"
+#include "pdm_file_menu.hpp"
 #include "pdm_finder.hpp"
+#include "pdm_instructions.hpp"
 #include "pdm_items.hpp"
 #include "pdm_mail.hpp"
 #include "pdm_manufacturing.hpp"
@@ -28,6 +30,7 @@
 #include "settings.hpp"
 #include "typed_text.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/instruction_link.hpp"
 #include "spark3d/services/pdm/google_account.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 
@@ -103,6 +106,9 @@ QString TypeText(const FileInfo& file) {
     case package::OwnFile::Assembly: return PdmPage::tr("Assembly");
     case package::OwnFile::None: break;
     default: return PdmPage::tr("Part");
+    }
+    if (package::IsInstruction(file.name)) {
+        return PdmPage::tr("Instruction");
     }
     const QString ending = QFileInfo(Q(file.name)).suffix();
     return ending.isEmpty() ? PdmPage::tr("File") : ending.toUpper();
@@ -321,6 +327,8 @@ void PdmPage::Build() {
     tabs_->addTab(uses_, tr("Uses"));
     tabs_->addTab(usedIn_, tr("Used In"));
     tabs_->addTab(history_, tr("History"));
+    instructions_ = new PdmInstructions(session_, *tabs_, this);
+    connect(instructions_, &PdmInstructions::Open, this, &PdmPage::OpenFromVault);
     preview_ = new PdmPreview(below);
     below->setStretchFactor(0, 1);
     below->setSizes({620, 280});
@@ -387,6 +395,12 @@ void PdmPage::Build() {
         Reload();
     });
     connect(table_, &QTableWidget::itemSelectionChanged, this, &PdmPage::Changed);
+    table_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(table_, &QTableWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        if (table_->itemAt(at)) {
+            ShowPdmFileMenu(*this, *table_->viewport(), at);
+        }
+    });
     connect(table_, &QTableWidget::cellDoubleClicked, this, [this]() {
         if (Can(PdmCommand::Open)) {
             Do(PdmCommand::Open);
@@ -1017,6 +1031,7 @@ void PdmPage::Changed() {
 
 void PdmPage::ClearDetails() {
     details_.reset();
+    instructions_->Clear();
     for (auto* table : {properties_, versions_, uses_, usedIn_, history_}) {
         table->setRowCount(0);
     }
@@ -1144,6 +1159,7 @@ void PdmPage::Show(const FileDetails& details) {
                           ? versions_->item(versions_->currentRow(), 0)->data(Qt::DisplayRole).toInt()
                           : 0;
     details_ = details;
+    instructions_->Show(details);
     const auto& file = details_->file;
     std::vector<std::pair<QString, QString>> facts{{tr("Path in the vault"), Q(file.path)}};
     const auto here = [this](const std::string& path) {
@@ -2116,6 +2132,19 @@ void PdmPage::ConnectFor(std::function<void()> then) {
     Connect();
 }
 
+PdmPage::Id PdmPage::FolderForNew() const {
+    const auto inVault = [this](const std::vector<QString>& files) {
+        std::vector<QString> paths;
+        for (const auto& file : files) {
+            if (const QString path = QDir::fromNativeSeparators(file); path.startsWith(root_ + QLatin1Char('/'), Qt::CaseInsensitive)) {
+                paths.push_back(path.mid(root_.size() + 1));
+            }
+        }
+        return paths;
+    };
+    return folders_.PlaceForNew(inVault(host_.usedFiles()), inVault(host_.openFiles(false)), lastSaved_).value_or(folder_);
+}
+
 bool PdmPage::SaveNew(QWidget* parent) {
     std::vector<PdmNewFileDialog::Folder> folders{{0, QString()}};
     for (const auto& [folder, path] : folders_.Choices()) {
@@ -2148,7 +2177,7 @@ bool PdmPage::SaveNew(QWidget* parent) {
         const auto reason = Wait(tr("Looking at the name"), [&](PdmSession::Access& access) { taken = access.client->FilesAt(names); });
         return reason ? *reason : taken.empty() ? QString() : tr("The vault has a file %1 already. Choose another name.").arg(Q(taken.front().path));
     };
-    PdmNewFileDialog dialog(VaultName(), host_.newName(), folders, folder_, problemWith, parent);
+    PdmNewFileDialog dialog(VaultName(), host_.newName(), folders, FolderForNew(), problemWith, parent);
     if (dialog.exec() != QDialog::Accepted) {
         return false;
     }
@@ -2161,6 +2190,7 @@ bool PdmPage::SaveNew(QWidget* parent) {
     if (!host_.saveAs(file)) {
         return false;
     }
+    lastSaved_ = dialog.FolderPath();
     std::size_t others = 0; // Parts that were in the folder and not in the vault yet
     const auto reason = Wait(tr("Adding files"), [&](PdmSession::Access& access) {
         const auto plan = access.files->PlanAdd({ToPath(file)}, {});

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/ui/help/program.hpp"
+
 #include <QHash>
 #include <QList>
 #include <QString>
@@ -19,10 +21,11 @@ struct Topic {
     int level = 1;    // 1 is the title of the manual, 4 a command
 };
 
-/// The user manual that is built into the program. manual/manual.md is its only source: the window
-/// shows all of it, and the pop-ups show the first paragraph of a command.
+/// The user manual that is built into the program: the window shows all of it, and the pop-ups show the first paragraph of a
+/// command. It is written in manual/manual.md, and for Spark Vault in manual/vault_manual.md, which takes chapters from there.
 class Manual {
 public:
+    /// That of the running program, see SetProgram
     static const Manual& Instance();
 
     /// Every heading, in reading order.
@@ -35,7 +38,7 @@ public:
     [[nodiscard]] const QString& Markdown() const noexcept { return markdown_; }
 
 private:
-    Manual();
+    explicit Manual(Program program);
 
     QList<Topic> topics_;
     QHash<QString, qsizetype> byId_;

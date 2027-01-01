@@ -47,6 +47,7 @@ private:
     QLineEdit* input_ = nullptr;
     QListWidget* list_ = nullptr;
     QTimer* timer_ = nullptr;
+    QTimer* nothing_; // Closes the box when no command fits
     std::vector<QString> found_;
     QPoint at_;
     QPointer<QWidget> before_; // What had the keyboard

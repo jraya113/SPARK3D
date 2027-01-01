@@ -214,6 +214,9 @@ enum class FeatureType {
     PrintHinge,  // Two new bodies that print in one go
     SplitForBed, // Cuts the target body into pieces that fit a printer
     FitCoupon,   // A new plate with holes or pegs in steps around a size
+    /// A new body that welds `targetFaceIds` to toolFaceId on toolBodyId. The kind is a WeldKind. A groove is cut into
+    /// both parts, and placed parts keep their files. `text` names the filler, and spots and seams lie on a sketch.
+    Weld,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -261,6 +264,21 @@ enum class KeepSide { Both, Front, Back }; // Front is where the normal of the p
 enum class RuledKind { Normal, Tangent, AlongAxis }; // Which way a RuledSurface leaves its edges
 enum class GearsMade { Both, First, Second };
 enum class FinOutline { Trapezoid, Elliptical, Free }; // Free has its corners in `polygon`
+/// In the order of drawing::WeldKind.
+enum class WeldKind { Fillet,
+                      Square,
+                      V,
+                      Bevel,
+                      U,
+                      J,
+                      FlareV,
+                      FlareBevel,
+                      Plug,
+                      Spot,
+                      Seam,
+                      Back,
+                      Surfacing,
+                      Edge };
 enum class RocketLoadKind { Parachute, Electronics, Ballast, Other };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class TrimKind { ToFace, AroundBody };

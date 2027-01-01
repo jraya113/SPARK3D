@@ -7,6 +7,7 @@
 #include "spark3d/document/clearance_settings.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/fastener_stack.hpp"
+#include "spark3d/document/welds.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/package/documents.hpp"
@@ -85,6 +86,7 @@ public:
         }
         auto report = assembly::CheckClearances(parts, {0.0, false, document::ReadClearanceSettings(session_).ignored}, [&goesOn](double) { return goesOn(); });
         document::LeaveOutThreads(report, session_);
+        document::LeaveOutMeetingWelds(report, session_);
         const auto unit = document::UnitOf(session_);
         for (const auto& pair : report.pairs) {
             if (pair.state == assembly::PairState::Overlap) {

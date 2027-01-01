@@ -1,4 +1,5 @@
 #include "spark3d/document/bom_settings.hpp"
+#include "spark3d/document/bom_totals.hpp"
 #include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
@@ -30,6 +31,25 @@ void Add(std::vector<BomLine>& lines, BomLine line) {
     same->bodies.insert(same->bodies.end(), line.bodies.begin(), line.bodies.end());
 }
 
+/// The mass that the user typed for a part takes the place of the one that follows from its shape.
+void UseTypedMass(BomLine& line, const BomSettings& settings) {
+    if (const auto typed = MassKgIn(settings.Cell(line, kMassCell))) {
+        line.massKg = *typed;
+        if (line.children.empty()) {
+            line.ownMassKg = *typed;
+        }
+    }
+}
+
+std::vector<BomLine> Weighed(std::vector<BomLine> lines, const BomSettings& settings) {
+    for (auto& line : lines) {
+        line.children = Weighed(std::move(line.children), settings);
+        line.massKg = line.ownMassKg + TotalMassKg(line.children);
+        UseTypedMass(line, settings);
+    }
+    return lines;
+}
+
 /// Leaves out what is for reference, and puts the parts of phantoms in their place.
 std::vector<BomLine> Arranged(const std::vector<BomLine>& lines, const BomSettings& settings) {
     std::vector<BomLine> out;
@@ -44,6 +64,7 @@ std::vector<BomLine> Arranged(const std::vector<BomLine>& lines, const BomSettin
         for (const auto& child : line.children) {
             line.volume += child.count * child.volume;
         }
+        UseTypedMass(line, settings);
         if (structure != BomStructure::Phantom) {
             Add(out, std::move(line));
             continue;
@@ -223,7 +244,7 @@ CommandResult StoreBomSettings(ICommandSession& session, const BomSettings& sett
 
 std::vector<BomRow> BomRows(const std::vector<BomLine>& lines, const BomSettings& settings, BomView view) {
     if (view == BomView::Model) {
-        auto rows = Numbered(lines, settings, "model" + std::string(kBelow), {});
+        auto rows = Numbered(Weighed(lines, settings), settings, "model" + std::string(kBelow), {});
         ClearItems(rows);
         return rows;
     }

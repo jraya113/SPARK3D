@@ -321,6 +321,8 @@ signals:
     void ColoredPartsInWindow(const std::vector<std::string>& ids, bool add);
     void ColoredPartsShown(const spark3d::viewport::ColoredParts& parts);
     void GuidesShown(const spark3d::viewport::Guides& guides);
+    /// Every arrow of SetHandles, also when this view does not show them itself. For views that show the same model.
+    void HandlesShown(const std::vector<spark3d::viewport::Handle>& handles);
     /// The user drags an arrow. `pixel` is the size of a pixel there, in the unit of `value`.
     void HandleDragged(const std::string& id, double value, double pixel, bool done);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);

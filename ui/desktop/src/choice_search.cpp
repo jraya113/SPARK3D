@@ -4,6 +4,7 @@
 
 #include <QComboBox>
 #include <QCompleter>
+#include <QCoreApplication>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -152,6 +153,10 @@ private:
                 item->setData(Qt::UserRole, i);
             }
         }
+        if (list_->count() == 0 && !wanted.isEmpty() && &field_ == &input_) {
+            auto* none = new QListWidgetItem(QCoreApplication::translate("ChoiceSearch", "Nothing found for \"%1\"").arg(wanted), list_);
+            none->setFlags(Qt::NoItemFlags);
+        }
         if (list_->count() == 0) {
             Close();
             return;
@@ -190,6 +195,9 @@ private:
     }
 
     void Take(const QListWidgetItem* item) {
+        if (!item->flags().testFlag(Qt::ItemIsEnabled)) {
+            return; // It only says that nothing was found.
+        }
         const int index = item->data(Qt::UserRole).toInt();
         Close();
         unfinished_.clear();

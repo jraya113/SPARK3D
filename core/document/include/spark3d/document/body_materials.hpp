@@ -13,6 +13,7 @@ namespace spark3d::document {
 
 /// The bodies that have a material of their own, by ID, with its name. All others have the material
 /// of the document. A placed part has the material of its file, so it is never in here.
+/// A weld has the material of its first part, unless it has been given another one.
 /// Bolts, washers and nuts made in the document are of steel unless they have been given another material.
 [[nodiscard]] std::map<std::string, std::string> BodyMaterials(const ICommandSession& session);
 /// Only those that were chosen, from the records of a document.

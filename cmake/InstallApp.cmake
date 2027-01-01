@@ -124,6 +124,24 @@ elseif(SPARK3D_REQUIRE_DEPS)
     message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but cadmpeg is missing. Run scripts/setup_tools with the tool \"cadmpeg\".")
 endif()
 
+# KiCad, which draws circuits and boards. The app looks for it in the folder "toolchains" beside itself.
+set(_kicad "${CMAKE_SOURCE_DIR}/toolchains/kicad/10.0.9")
+if(WIN32 AND EXISTS "${_kicad}/bin/kicad-cli.exe")
+    # Without Microsoft's runtime, as said above. The setup gets it from Microsoft, and Windows has the rest.
+    # KiCad's numpy has a copy under a name of its own, such as msvcp140-a4c2.dll, and does not work without it.
+    install(DIRECTORY "${_kicad}/" DESTINATION "${SPARK3D_APP_DIR}/toolchains/kicad"
+        REGEX "/(api-ms-win-|concrt|msvcp|ucrtbase|vcruntime)[^/]*\\.dll$" EXCLUDE)
+    set(_has_kicad ON)
+elseif(NOT WIN32 AND EXISTS "${_kicad}/kicad-10.0.9-x86_64.AppImage")
+    install(PROGRAMS "${_kicad}/kicad-10.0.9-x86_64.AppImage" DESTINATION "${SPARK3D_APP_DIR}/toolchains/kicad")
+    set(_has_kicad ON)
+elseif(SPARK3D_REQUIRE_DEPS)
+    message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but KiCad is missing. Run scripts/setup_tools with the tool \"kicad\".")
+endif()
+if(_has_kicad)
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/packaging/kicad/" DESTINATION "licenses/kicad")
+endif()
+
 # The program that writes DWG files, which the app starts from its own folder.
 set(SPARK3D_DWG_PROGRAM "")
 if(TARGET spark3d_dwg_program)

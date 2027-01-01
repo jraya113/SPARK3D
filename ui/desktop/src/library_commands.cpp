@@ -10,6 +10,7 @@
 #include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/fastener_stack.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
@@ -27,7 +28,8 @@ using document::FeatureType;
 
 void DesktopWorkspace::OnPlaceFastener() {
     if (lastStandardPart_.empty()) {
-        lastStandardPart_ = generators::LibraryKey({"iso-4017", "M8", 30.0});
+        lastStandardPart_ = generators::LibraryKey(Unit() == document::LengthUnit::Inch ? generators::LibraryItem{"asme-b18.2.1-hex", "1/4-20 UNC", 1.0}
+                                                                                        : generators::LibraryItem{"iso-4017", "M8", 30.0});
     }
     FeatureNode f = NewFeature(FeatureType::Component, "");
     f.componentFile = lastStandardPart_;

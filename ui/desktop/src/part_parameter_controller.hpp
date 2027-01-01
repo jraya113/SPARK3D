@@ -63,6 +63,8 @@ public:
     void DropUnused(const std::vector<std::shared_ptr<const document::ComponentPart>>& used);
 
 private:
+    /// Whether the part takes its new sizes. Asked before the assembly keeps anything.
+    [[nodiscard]] document::CommandResult Try(const document::PartEdit& edit);
     document::CommandResult Apply(const std::vector<document::PartChange>& changes);
 
     document::ICommandSession& session_;

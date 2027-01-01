@@ -269,15 +269,15 @@ void RocketPanel::BuildWind(QWidget* content, QVBoxLayout* column) {
                     &Setup::railDirection);
     delay_ = new QDoubleSpinBox(box);
     delay_->setObjectName(QStringLiteral("ejectionDelay"));
-    delay_->setRange(-0.1, 60.0);
+    delay_->setRange(0.0, 60.0); // Nobody opens a parachute at burnout, so 0 means the usual.
     delay_->setDecimals(1);
     delay_->setSuffix(tr(" s"));
     delay_->setSpecialValueText(tr("At the top"));
-    delay_->setToolTip(tr("Seconds from burnout until the parachute opens"));
+    delay_->setToolTip(tr("Seconds from burnout until the parachute opens. Type 0 to open it at the top"));
     delay_->setKeyboardTracking(false);
     form->addRow(tr("Parachute opens:"), delay_);
     connect(delay_, &QDoubleSpinBox::valueChanged, this, [this](double v) {
-        ChangeSetup([v](Setup& s) { s.ejectionDelay = v < 0.0 ? std::nullopt : std::optional(v); });
+        ChangeSetup([v](Setup& s) { s.ejectionDelay = v <= 0.0 ? std::nullopt : std::optional(v); });
     });
     fly_ = new QPushButton(tr("Fly in the Wind"), box);
     fly_->setObjectName(QStringLiteral("flyRocketButton"));
@@ -288,18 +288,18 @@ void RocketPanel::BuildWind(QWidget* content, QVBoxLayout* column) {
     flown_->setObjectName(QStringLiteral("rocketFlown"));
     flown_->setWordWrap(true);
     flown_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    form->addRow(flown_);
     play_ = new QPushButton(tr("Show in 3D"), box);
     play_->setObjectName(QStringLiteral("playRocketButton"));
     play_->setToolTip(tr("Plays the flight in the 3D view, with graphs"));
     play_->hide();
     connect(play_, &QPushButton::clicked, this, &RocketPanel::PlayRequested);
-    form->addRow(play_);
     map_ = new QPushButton(tr("Landing Map..."), box);
     map_->setObjectName(QStringLiteral("landingMapButton"));
     map_->setToolTip(tr("Flies the rocket many times with small differences, and shows where it may land"));
     connect(map_, &QPushButton::clicked, this, &RocketPanel::ShowLandingMap);
     form->addRow(map_);
+    form->addRow(play_);
+    form->addRow(flown_); // Last, so that no button moves when it gets its text.
     column->addWidget(box);
 #ifndef SPARK3D_HAS_ROCKET_FLIGHT
     box->hide(); // This build has no flight engine.
@@ -604,7 +604,7 @@ void RocketPanel::ShowSetup() {
     show(windFrom_, setup_.windFrom);
     show(tilt_, setup_.railTilt);
     show(tiltTo_, setup_.railDirection);
-    show(delay_, setup_.ejectionDelay.value_or(delay_->minimum()));
+    show(delay_, setup_.ejectionDelay ? std::max(*setup_.ejectionDelay, delay_->singleStep() / 10.0) : delay_->minimum());
     const int stages = StageCount();
     {
         const QSignalBlocker quiet(stageChoice_);

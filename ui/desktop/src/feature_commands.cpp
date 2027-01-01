@@ -3,6 +3,7 @@
 #include "numbered_name.hpp"
 #include "parameter_units.hpp"
 #include "picture_file.hpp"
+#include "weld_commands.hpp"
 
 #include "spark3d/document/constraint_items.hpp"
 #include "spark3d/kernel/surface_heal.hpp"
@@ -63,6 +64,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.fit_coupon", {FeatureType::FitCoupon, "Fit Coupon"}},
         {"model.lip", {FeatureType::Lip, "Lip"}},
         {"model.rest", {FeatureType::Rest, "Rest"}},
+        {"asm.weld", {FeatureType::Weld, "Weld"}},
         {"asm.glue_joint", {FeatureType::GlueJoint, "Glue Joint"}},
         {"model.composite", {FeatureType::CompositeLayup, "Layup"}},
         {"model.molded_part", {FeatureType::MoldedPart, "Molded Part"}},
@@ -198,6 +200,7 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::CopyObject:
     case FeatureType::Unwrap:
     case FeatureType::GlueJoint:
+    case FeatureType::Weld:
     case FeatureType::CompositeLayup:
     case FeatureType::ConnectFaces:
     case FeatureType::Finish:
@@ -223,6 +226,10 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
                 AddDecal(file);
             }
         }
+        return true;
+    }
+    if (id == "asm.weld_all") {
+        WeldCommands(*this).WeldAll();
         return true;
     }
     using document::SpaceSource;
@@ -333,7 +340,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         }
         start.picture = std::move(picture);
         FeatureForm form(*this, panel, start);
-        if (type == FeatureType::Sketch3D) { // Every point in it was drawn by hand.
+        if (type == FeatureType::Sketch3D || type == FeatureType::Harness) { // Every point or wire in it was made by hand.
             panel.SetUnsaved([&form]() { return form.WasChanged(); });
         }
         if (!form.Build() || !form.Run()) {

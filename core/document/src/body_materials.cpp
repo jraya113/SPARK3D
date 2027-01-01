@@ -52,6 +52,24 @@ std::map<std::string, std::string> OwnMaterials(const ICommandSession& session) 
     return BodyMaterials({{kRecord, session.Record(kRecord)}});
 }
 
+/// The metal of a weld is taken to be that of the first part, unless the user has said something else.
+void AddWelds(const ICommandSession& session, std::map<std::string, std::string>& all) {
+    const auto features = session.ListFeatures();
+    for (const auto& f : features) {
+        if (f.type != FeatureType::Weld || f.outputBodyId.empty()) {
+            continue;
+        }
+        if (const auto own = all.find(f.targetBodyId); own != all.end()) {
+            all.try_emplace(f.outputBodyId, own->second);
+        } else if (const auto placed = ComponentOfBody(features, f.targetBodyId); placed.component && placed.component->component) {
+            const auto& properties = placed.component->component->properties;
+            if (const auto material = properties.find("material"); material != properties.end() && !material->second.empty()) {
+                all.try_emplace(f.outputBodyId, material->second);
+            }
+        }
+    }
+}
+
 } // namespace
 
 std::map<std::string, std::string> BodyMaterials(const std::map<std::string, std::string>& records) {
@@ -76,6 +94,7 @@ std::map<std::string, std::string> BodyMaterials(const ICommandSession& session)
     for (const auto& body : FastenerBodies(session)) {
         all.try_emplace(body, kStandardPartMaterial);
     }
+    AddWelds(session, all);
     return all;
 }
 

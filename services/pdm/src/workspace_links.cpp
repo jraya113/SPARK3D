@@ -3,6 +3,7 @@
 #include "part_counts.hpp"
 #include "spark3d/package/file_links.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/instruction_link.hpp"
 #include "workspace_files.hpp"
 
 #include <algorithm>
@@ -128,7 +129,8 @@ void Workspace::FollowMoves(Fetched& result) {
         const auto found = entries_.find(id);
         const fs::path file = found == entries_.end() ? fs::path() : PathOf(found->second.path);
         std::error_code failed;
-        if (file.empty() || !fs::exists(file, failed) || package::OwnFileAt(file) == package::OwnFile::None ||
+        if (file.empty() || !fs::exists(file, failed) ||
+            (package::OwnFileAt(file) == package::OwnFile::None && !package::IsInstructionAt(file)) ||
             std::ranges::find(result.changed, file) != result.changed.end()) { // What just came is right already.
             continue;
         }

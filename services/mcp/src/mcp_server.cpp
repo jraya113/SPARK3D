@@ -3,6 +3,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/services/automation/model_api.hpp"
 #include "spark3d/services/automation/rule_engine.hpp"
+#include "tool_arguments.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -528,9 +529,8 @@ std::string McpServer::BuildToolsListResponse(const std::string& idJson) const {
 std::string McpServer::HandleToolCall(
     const std::string& idJson,
     const std::string& name,
-    const std::string& argsJson) {
+    const std::string& givenJson) {
     const json id = json::parse(idJson);
-    const json args = json::parse(argsJson);
 
     const auto isNamed = [&name](const auto& tool) { return tool.name == name; };
     const auto& builtIn = BuiltInTools();
@@ -540,6 +540,8 @@ std::string McpServer::HandleToolCall(
         return MakeError(id, -32602, "Unknown tool: " + name);
     }
     const json schema = tool != builtIn.end() ? tool->schema : json::parse(extra->schema);
+    const json args = WithoutEmptyOptions(json::parse(givenJson), schema);
+    const std::string argsJson = Dump(args);
     if (const auto error = CheckAgainstSchema(args, schema, "arguments"); !error.empty()) {
         return MakeError(id, -32602, "Invalid tool arguments: " + error);
     }

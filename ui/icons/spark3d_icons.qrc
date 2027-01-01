@@ -166,6 +166,14 @@
         <file>svg/close-document.svg</file>
         <file>svg/circuit-board.svg</file>
         <file>svg/circuit-board-update.svg</file>
+        <file>svg/circuit-new.svg</file>
+        <file>svg/circuit-edit.svg</file>
+        <file>svg/kicad-project.svg</file>
+        <file>svg/kicad-footprint.svg</file>
+        <file>svg/kicad-gerber.svg</file>
+        <file>svg/kicad-image.svg</file>
+        <file>svg/kicad-calculator.svg</file>
+        <file>svg/kicad-sheet.svg</file>
         <file>svg/clear-selection.svg</file>
         <file>svg/close.svg</file>
         <file>svg/coil.svg</file>
@@ -282,6 +290,8 @@
         <file>svg/history.svg</file>
         <file>svg/hole-table.svg</file>
         <file>svg/weld-table.svg</file>
+        <file>svg/weld.svg</file>
+        <file>svg/weld-all.svg</file>
         <file>svg/hole.svg</file>
         <file>svg/home-view.svg</file>
         <file>svg/horizontal.svg</file>
