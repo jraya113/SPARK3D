@@ -87,71 +87,60 @@ std::vector<double> PartsOf(const MeasuredLine& line, bool useCorners, double st
     return parts;
 }
 
-/// The same number of points on every outline, so that point i of one belongs to point i of the next.
-kernel::Result<std::vector<Section>> SectionsOf(const std::vector<kernel::Shape>& outlines, int around) {
+/// Divides lines into sections with the same number of points
+class SectionReading {
+public:
+    SectionReading(const std::vector<kernel::Shape>& outlines, int around) : outlines_(outlines), around_(around) {}
+
+    kernel::Result<std::vector<Section>> Run();
+
+private:
     using Sections = kernel::Result<std::vector<Section>>;
-    if (around < 1 || around > kMostAround) {
-        return Sections::Failure("A form can have 1 to " + std::to_string(kMostAround) + " faces along the outline");
-    }
-    std::vector<MeasuredLine> lines;
-    for (const auto& outline : outlines) {
-        lines.emplace_back(kernel::OcctShape(outline));
-        if (lines.back().Length() <= 0.0) {
-            return Sections::Failure("The lines of the sketch have to join end to end, in one row");
-        }
-        if (lines.back().IsClosed() != lines.front().IsClosed()) {
-            return Sections::Failure("The outlines must all be closed, or all be open");
-        }
-    }
-    const auto& first = lines.front();
-    const std::size_t corners = first.Corners().size();
-    const bool useCorners = std::all_of(lines.begin(), lines.end(), [&](const auto& l) { return l.Corners().size() == corners; });
 
     // Each outline is turned until it lies like the one before it.
     struct Pose {
         double start = 0.0;
         double turn = 1.0;
     };
-    std::vector<Pose> poses(lines.size());
-    const auto rough = [&](const MeasuredLine& line, const Pose& pose) {
-        constexpr int kSamples = 24;
-        std::vector<Vec3> points;
-        for (int i = 0; i < kSamples; ++i) {
-            const double t = static_cast<double>(i) / (line.IsClosed() ? kSamples : kSamples - 1);
-            points.push_back(line.PointAt(line.IsClosed() || pose.turn > 0.0 ? pose.start + pose.turn * t : 1.0 - t));
-        }
-        return points;
-    };
-    if (first.IsClosed() && useCorners && corners > 0) {
-        poses[0].start = first.Corners().front();
+
+    static std::vector<kernel::Vec3> Rough(const MeasuredLine& line, const Pose& pose);
+    /// Turns the sections so that their starts lie beside each other
+    void TurnAlike();
+
+    const std::vector<kernel::Shape>& outlines_;
+    int around_;
+    std::vector<MeasuredLine> lines_;
+    bool useCorners_ = false;
+    std::vector<Pose> poses_;
+};
+
+kernel::Result<std::vector<Section>> SectionReading::Run() {
+    if (around_ < 1 || around_ > kMostAround) {
+        return Sections::Failure("A form can have 1 to " + std::to_string(kMostAround) + " faces along the outline");
     }
-    for (std::size_t s = 1; s < lines.size(); ++s) {
-        const auto before = rough(lines[s - 1], poses[s - 1]);
-        std::vector<double> starts{0.0};
-        if (lines[s].IsClosed()) {
-            starts = useCorners ? lines[s].Corners() : std::vector<double>{};
-            if (starts.empty()) {
-                for (int i = 0; i < 48; ++i) {
-                    starts.push_back(i / 48.0);
-                }
-            }
+    for (const auto& outline : outlines_) {
+        lines_.emplace_back(kernel::OcctShape(outline));
+        if (lines_.back().Length() <= 0.0) {
+            return Sections::Failure("The lines of the sketch have to join end to end, in one row");
         }
-        double least = std::numeric_limits<double>::max();
-        for (const double start : starts) {
-            for (const double turn : {1.0, -1.0}) {
-                const double apart = Apart(before, rough(lines[s], {start, turn}));
-                if (apart < least * (1.0 - 1.0e-9)) {
-                    least = apart;
-                    poses[s] = {start, turn};
-                }
-            }
+        if (lines_.back().IsClosed() != lines_.front().IsClosed()) {
+            return Sections::Failure("The outlines must all be closed, or all be open");
         }
     }
+    const auto& first = lines_.front();
+    const std::size_t corners = first.Corners().size();
+    useCorners_ = std::all_of(lines_.begin(), lines_.end(), [&](const auto& l) { return l.Corners().size() == corners; });
+
+    poses_ = std::vector<Pose>(lines_.size());
+    if (first.IsClosed() && useCorners_ && corners > 0) {
+        poses_[0].start = first.Corners().front();
+    }
+    TurnAlike();
 
     // How many faces each part between two corners gets, by its length
     std::vector<std::vector<double>> parts;
-    for (std::size_t s = 0; s < lines.size(); ++s) {
-        parts.push_back(PartsOf(lines[s], useCorners, poses[s].start, poses[s].turn));
+    for (std::size_t s = 0; s < lines_.size(); ++s) {
+        parts.push_back(PartsOf(lines_[s], useCorners_, poses_[s].start, poses_[s].turn));
     }
     const std::size_t count = parts.front().size() - 1;
     std::vector<int> faces(count, 1);
@@ -161,7 +150,7 @@ kernel::Result<std::vector<Section>> SectionsOf(const std::vector<kernel::Shape>
             share[i] += (own[i + 1] - own[i]) / static_cast<double>(parts.size());
         }
     }
-    const int least = first.IsClosed() ? std::max(3, around) : around;
+    const int least = first.IsClosed() ? std::max(3, around_) : around_;
     for (int left = least - static_cast<int>(count); left > 0; --left) {
         std::size_t longest = 0;
         for (std::size_t i = 1; i < count; ++i) {
@@ -173,14 +162,14 @@ kernel::Result<std::vector<Section>> SectionsOf(const std::vector<kernel::Shape>
     }
 
     std::vector<Section> out;
-    for (std::size_t s = 0; s < lines.size(); ++s) {
-        const auto& line = lines[s];
+    for (std::size_t s = 0; s < lines_.size(); ++s) {
+        const auto& line = lines_[s];
         Section section;
         const auto add = [&](double t, bool corner) {
-            section.points.push_back(line.PointAt(line.IsClosed() || poses[s].turn > 0.0 ? poses[s].start + poses[s].turn * t : 1.0 - t));
+            section.points.push_back(line.PointAt(line.IsClosed() || poses_[s].turn > 0.0 ? poses_[s].start + poses_[s].turn * t : 1.0 - t));
             section.isCorner.push_back(corner);
         };
-        const bool hasCorners = useCorners && corners > 0;
+        const bool hasCorners = useCorners_ && corners > 0;
         for (std::size_t i = 0; i < count; ++i) {
             for (int k = 0; k < faces[i]; ++k) {
                 const double t = static_cast<double>(k) / faces[i];
@@ -193,6 +182,46 @@ kernel::Result<std::vector<Section>> SectionsOf(const std::vector<kernel::Shape>
         out.push_back(std::move(section));
     }
     return Sections::Success(std::move(out));
+}
+
+std::vector<kernel::Vec3> SectionReading::Rough(const MeasuredLine& line, const Pose& pose) {
+    constexpr int kSamples = 24;
+    std::vector<Vec3> points;
+    for (int i = 0; i < kSamples; ++i) {
+        const double t = static_cast<double>(i) / (line.IsClosed() ? kSamples : kSamples - 1);
+        points.push_back(line.PointAt(line.IsClosed() || pose.turn > 0.0 ? pose.start + pose.turn * t : 1.0 - t));
+    }
+    return points;
+}
+
+void SectionReading::TurnAlike() {
+    for (std::size_t s = 1; s < lines_.size(); ++s) {
+        const auto before = Rough(lines_[s - 1], poses_[s - 1]);
+        std::vector<double> starts{0.0};
+        if (lines_[s].IsClosed()) {
+            starts = useCorners_ ? lines_[s].Corners() : std::vector<double>{};
+            if (starts.empty()) {
+                for (int i = 0; i < 48; ++i) {
+                    starts.push_back(i / 48.0);
+                }
+            }
+        }
+        double least = std::numeric_limits<double>::max();
+        for (const double start : starts) {
+            for (const double turn : {1.0, -1.0}) {
+                const double apart = Apart(before, Rough(lines_[s], {start, turn}));
+                if (apart < least * (1.0 - 1.0e-9)) {
+                    least = apart;
+                    poses_[s] = {start, turn};
+                }
+            }
+        }
+    }
+}
+
+/// The same number of points on every outline, so that point i of one belongs to point i of the next.
+kernel::Result<std::vector<Section>> SectionsOf(const std::vector<kernel::Shape>& outlines, int around) {
+    return SectionReading(outlines, around).Run();
 }
 
 /// Makes the faces between the rows

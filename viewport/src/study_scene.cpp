@@ -315,6 +315,58 @@ StudyScene::~StudyScene() {
     impl_->renderer->RemoveViewProp(impl_->scale);
 }
 
+void StudyScene::ShowLines(const ResultSurface& surface) {
+    if (!surface.lines.empty()) {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> lines;
+        vtkNew<vtkDoubleArray> along;
+        for (const auto& line : surface.lines) {
+            lines->InsertNextCell(static_cast<int>(line.points.size()));
+            for (std::size_t i = 0; i < line.points.size(); ++i) {
+                const Vec3& p = line.points[i];
+                lines->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
+                along->InsertNextValue(line.values[i]);
+            }
+        }
+        impl_->paths->SetPoints(points);
+        impl_->paths->SetLines(lines);
+        impl_->paths->GetPointData()->SetScalars(along);
+    }
+
+    if (!surface.plainLines.empty()) {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> lines;
+        for (const auto& line : surface.plainLines) {
+            lines->InsertNextCell(static_cast<int>(line.size()));
+            for (const Vec3& p : line) {
+                lines->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
+            }
+        }
+        impl_->plain->SetPoints(points);
+        impl_->plain->SetLines(lines);
+    }
+}
+
+void StudyScene::ShowMarkers(const ResultSurface& surface) {
+    for (const auto& marker : surface.markers) {
+        auto label = vtkSmartPointer<vtkTextActor>::New();
+        label->SetInput(marker.text.c_str());
+        // Drawn over the model, which would hide a part of it.
+        label->GetPositionCoordinate()->SetCoordinateSystemToWorld();
+        label->PickableOff();
+        auto* text = label->GetTextProperty();
+        text->SetFontFamilyToArial();
+        text->SetFontSize(14);
+        text->SetColor(0.1, 0.12, 0.15);
+        text->SetBackgroundColor(1.0, 1.0, 1.0);
+        text->SetBackgroundOpacity(0.85);
+        text->FrameOn();
+        text->SetFrameColor(0.2, 0.22, 0.25);
+        impl_->renderer->AddViewProp(label);
+        impl_->labels.push_back(label);
+    }
+}
+
 bool StudyScene::ShowResult(const ResultSurface& surface) {
     ClearResult();
     const int count = static_cast<int>(surface.points.size());
@@ -348,35 +400,7 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
     impl_->surface->GetPointData()->SetScalars(values);
     impl_->flat->GetPointData()->SetScalars(values);
 
-    if (!surface.lines.empty()) {
-        vtkNew<vtkPoints> points;
-        vtkNew<vtkCellArray> lines;
-        vtkNew<vtkDoubleArray> along;
-        for (const auto& line : surface.lines) {
-            lines->InsertNextCell(static_cast<int>(line.points.size()));
-            for (std::size_t i = 0; i < line.points.size(); ++i) {
-                const Vec3& p = line.points[i];
-                lines->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
-                along->InsertNextValue(line.values[i]);
-            }
-        }
-        impl_->paths->SetPoints(points);
-        impl_->paths->SetLines(lines);
-        impl_->paths->GetPointData()->SetScalars(along);
-    }
-
-    if (!surface.plainLines.empty()) {
-        vtkNew<vtkPoints> points;
-        vtkNew<vtkCellArray> lines;
-        for (const auto& line : surface.plainLines) {
-            lines->InsertNextCell(static_cast<int>(line.size()));
-            for (const Vec3& p : line) {
-                lines->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
-            }
-        }
-        impl_->plain->SetPoints(points);
-        impl_->plain->SetLines(lines);
-    }
+    ShowLines(surface);
 
     // A field with one value everywhere still needs a scale with two ends.
     const double high = surface.high > surface.low ? surface.high
@@ -402,23 +426,7 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
     impl_->actor->GetProperty()->SetLighting(!surface.isCut);
 
     impl_->markers = surface.markers;
-    for (const auto& marker : surface.markers) {
-        auto label = vtkSmartPointer<vtkTextActor>::New();
-        label->SetInput(marker.text.c_str());
-        // Drawn over the model, which would hide a part of it.
-        label->GetPositionCoordinate()->SetCoordinateSystemToWorld();
-        label->PickableOff();
-        auto* text = label->GetTextProperty();
-        text->SetFontFamilyToArial();
-        text->SetFontSize(14);
-        text->SetColor(0.1, 0.12, 0.15);
-        text->SetBackgroundColor(1.0, 1.0, 1.0);
-        text->SetBackgroundOpacity(0.85);
-        text->FrameOn();
-        text->SetFrameColor(0.2, 0.22, 0.25);
-        impl_->renderer->AddViewProp(label);
-        impl_->labels.push_back(label);
-    }
+    ShowMarkers(surface);
     impl_->PlaceLabels(surface.points);
     impl_->shown = true;
     impl_->actor->SetVisibility(!surface.triangles.empty());

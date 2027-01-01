@@ -60,6 +60,46 @@ QuestionListener* QuestionListener::Current() {
     return Newest();
 }
 
+void AskWindow::ConnectListener() {
+    if (auto* listener = QuestionListener::Current()) {
+        connect(listener, &QuestionListener::Level, this, [this](double level, bool speaking) {
+            // Speech is quiet in numbers, so the bar shows decibels.
+            level_->setValue(static_cast<int>(std::clamp(100.0 + 40.0 * std::log10(std::max(level, 1e-5)), 0.0, 100.0)));
+            if (listening_ && speaking) {
+                silence_->start();
+                message_->setText(tr("Hearing you..."));
+            }
+        });
+        connect(listener, &QuestionListener::Thinking, this, [this]() {
+            waiting_ = true;
+            Listen(false); // One question at a time
+            message_->setText(tr("One moment..."));
+        });
+        connect(listener, &QuestionListener::Heard, this, [this](const QString& text) {
+            if (!waiting_) {
+                return;
+            }
+            waiting_ = false;
+            // The recognizer writes noises in brackets.
+            static const QRegularExpression kNoise(QStringLiteral("\\[[^\\]]*\\]|\\([^)]*\\)"));
+            const QString words = QString(text).remove(kNoise).trimmed();
+            if (words.isEmpty()) {
+                message_->setText(tr("That was not clear. Click Ask to try again."));
+                return;
+            }
+            question_->setText(words);
+            Answer(words);
+        });
+        connect(listener, &QuestionListener::Failed, this, [this](const QString& error) {
+            waiting_ = false;
+            message_->setText(error);
+        });
+    } else {
+        listen_->hide();
+        level_->hide();
+    }
+}
+
 AskWindow::AskWindow(QWidget* parent) : QWidget(parent, Qt::Tool) {
     setObjectName(QStringLiteral("askWindow"));
     setWindowTitle(tr("Ask the Manual"));
@@ -136,43 +176,7 @@ AskWindow::AskWindow(QWidget* parent) : QWidget(parent, Qt::Tool) {
         }
     });
 
-    if (auto* listener = QuestionListener::Current()) {
-        connect(listener, &QuestionListener::Level, this, [this](double level, bool speaking) {
-            // Speech is quiet in numbers, so the bar shows decibels.
-            level_->setValue(static_cast<int>(std::clamp(100.0 + 40.0 * std::log10(std::max(level, 1e-5)), 0.0, 100.0)));
-            if (listening_ && speaking) {
-                silence_->start();
-                message_->setText(tr("Hearing you..."));
-            }
-        });
-        connect(listener, &QuestionListener::Thinking, this, [this]() {
-            waiting_ = true;
-            Listen(false); // One question at a time
-            message_->setText(tr("One moment..."));
-        });
-        connect(listener, &QuestionListener::Heard, this, [this](const QString& text) {
-            if (!waiting_) {
-                return;
-            }
-            waiting_ = false;
-            // The recognizer writes noises in brackets.
-            static const QRegularExpression kNoise(QStringLiteral("\\[[^\\]]*\\]|\\([^)]*\\)"));
-            const QString words = QString(text).remove(kNoise).trimmed();
-            if (words.isEmpty()) {
-                message_->setText(tr("That was not clear. Click Ask to try again."));
-                return;
-            }
-            question_->setText(words);
-            Answer(words);
-        });
-        connect(listener, &QuestionListener::Failed, this, [this](const QString& error) {
-            waiting_ = false;
-            message_->setText(error);
-        });
-    } else {
-        listen_->hide();
-        level_->hide();
-    }
+    ConnectListener();
     Listen(false);
     UpdateColors();
 }

@@ -335,123 +335,164 @@ namespace spark3d::kernel {
 
 using namespace unwrapping;
 
-Result<Unwrapped> UnwrapFaces(const Shape& body, const std::vector<int>& indices, const Plane3& place) {
-    return Guarded("The faces could not be laid flat", [&]() -> Out {
-        const ShapeMap all = SubShapes(UnwrapShape(body), TopAbs_FACE);
-        std::vector<TopoDS_Face> faces;
+namespace {
+
+/// Lays faces flat
+class Unwrapping {
+public:
+    Unwrapping(const Shape& body, const std::vector<int>& indices, const Plane3& place) : body_(body), indices_(indices), place_(place) {}
+
+    Result<Unwrapped> Run();
+
+private:
+    void LayOut();
+    std::string MakeFaces();
+
+    const Shape& body_;
+    const std::vector<int>& indices_;
+    const Plane3& place_;
+    std::vector<TopoDS_Face> faces_;
+    Unwrapped result_;
+    double size_ = 0.0;
+    double tolerance_ = 0.0;
+    std::vector<Layout> lays_;
+    std::vector<char> placed_;
+    bool isExact_ = false;
+    std::vector<Piece> pieces_;
+    const char* overlap_ = nullptr;
+    BRepBuilderAPI_Sewing sewing_;
+    TopoDS_Shape flat_;
+};
+
+Result<Unwrapped> Unwrapping::Run() {
+    {
+        const ShapeMap all = SubShapes(UnwrapShape(body_), TopAbs_FACE);
         Bnd_Box box;
-        Unwrapped result;
-        for (const int index : indices) {
+        for (const int index : indices_) {
             if (index < 0 || index >= all.Extent()) {
                 return Out::Failure("A face is missing");
             }
             const TopoDS_Face face = TopoDS::Face(all(index + 1));
-            if (std::none_of(faces.begin(), faces.end(), [&](const TopoDS_Face& f) { return f.IsSame(face); })) {
-                faces.push_back(face);
+            if (std::none_of(faces_.begin(), faces_.end(), [&](const TopoDS_Face& f) { return f.IsSame(face); })) {
+                faces_.push_back(face);
                 BRepBndLib::AddOptimal(face, box, false);
-                result.sourceArea += SurfaceProperties(face).Mass();
+                result_.sourceArea += SurfaceProperties(face).Mass();
             }
         }
-        if (faces.empty()) {
+        if (faces_.empty()) {
             return Out::Failure("Select at least one face");
         }
-        const double size = std::sqrt(box.SquareExtent());
-        const double tolerance = 1.0e-6 * size;
+        size_ = std::sqrt(box.SquareExtent());
+        tolerance_ = 1.0e-6 * size_;
 
-        // Face by face, each beside one that has its place already. A ring of faces stays open where
-        // it would close, because the last face is put beside one neighbor only.
-        ShapeMap edges;
-        std::vector<std::vector<std::size_t>> owners;
-        std::vector<Layout> lays;
-        for (std::size_t i = 0; i < faces.size(); ++i) {
-            lays.push_back(LayoutOf(faces[i]));
-            for (TopExp_Explorer edge(faces[i], TopAbs_EDGE); edge.More(); edge.Next()) {
-                const std::size_t at = static_cast<std::size_t>(edges.Add(edge.Current())) - 1;
-                owners.resize(std::max(owners.size(), at + 1));
-                if (owners[at].empty() || owners[at].back() != i) {
-                    owners[at].push_back(i);
-                }
-            }
-        }
-        std::vector<char> placed(faces.size(), 0);
-        std::queue<std::size_t> waiting({0});
-        placed[0] = 1;
-        bool isExact = lays[0].Exact();
-        for (; !waiting.empty(); waiting.pop()) {
-            const std::size_t a = waiting.front();
-            for (TopExp_Explorer edge(faces[a], TopAbs_EDGE); edge.More(); edge.Next()) {
-                for (const std::size_t b : owners[static_cast<std::size_t>(edges.FindIndex(edge.Current())) - 1]) {
-                    if (!placed[b]) {
-                        placed[b] = 1;
-                        waiting.push(b);
-                        isExact = isExact && PutBeside(edge.Current(), faces[a], lays[a], faces[b], lays[b], tolerance);
-                    }
-                }
-            }
-        }
-        if (std::count(placed.begin(), placed.end(), 1) != static_cast<std::ptrdiff_t>(faces.size())) {
+        LayOut();
+        if (std::count(placed_.begin(), placed_.end(), 1) != static_cast<std::ptrdiff_t>(faces_.size())) {
             return Out::Failure("The faces must meet along shared edges");
         }
 
-        std::vector<Piece> pieces;
-        P2 middle(0.0, 0.0);
-        P2 along(1.0, 0.0); // Where U of the first face points in the flat faces
-        for (std::size_t i = 0; isExact && i < faces.size(); ++i) {
-            pieces.push_back(LaidOut(faces[i], lays[i], 100.0 * tolerance));
-            isExact = !pieces.back().empty();
+        if (const std::string problem = MakeFaces(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        if (isExact) {
-            double area = 0.0;
-            for (const Loop& loop : pieces[0]) {
-                area += AreaOf(loop, &middle);
-            }
-            middle /= area;
-            const gp_Pnt2d uv = MiddleOf(faces[0]);
-            along = lays[0].At(uv.Translated(gp_Vec2d(1.0e-3, 0.0))) - lays[0].At(uv);
-        } else {
-            pieces.assign(1, FlatMesh(faces, size, result, middle, along));
-            if (pieces[0].empty()) {
-                return Out::Failure("The faces go all the way around. Leave some out, so that they can be laid flat");
-            }
+        if (pieces_.size() > 1) {
+            sewing_.Perform();
+            flat_ = sewing_.SewedShape();
         }
-        const char* overlap = "The faces would lie on top of each other when laid flat. Choose fewer faces";
-        if (Crossing(pieces, 10.0 * tolerance)) {
-            return Out::Failure(overlap);
+        if (flat_.IsNull() || !BRepCheck_Analyzer(flat_, true).IsValid()) {
+            return Out::Failure(overlap_);
         }
+        result_.area = SurfaceProperties(flat_).Mass();
+        result_.shape = WrapShape(flat_);
+        return Out::Success(result_);
+    }
+}
 
-        const double turn = along.Modulus() > 0.0 ? -std::atan2(along.Y(), along.X()) : 0.0;
-        const gp_Dir normal = ToDirection(place.normal);
-        const gp_Vec x = ToVector(place.xDir);
-        const gp_Ax2 frame = x.Magnitude() > 0.0 && x.CrossMagnitude(normal) > 1.0e-9 * x.Magnitude()
-                                 ? gp_Ax2(ToPoint(place.origin), normal, gp_Dir(x))
-                                 : gp_Ax2(ToPoint(place.origin), normal);
-        BRepBuilderAPI_Sewing sewing(std::max(tolerance, 1.0e-6));
-        TopoDS_Shape flat;
-        for (Piece& piece : pieces) {
-            for (Loop& loop : piece) {
-                for (Line& line : loop) {
-                    for (P2& p : line) {
-                        p = Turned(p - middle, turn);
-                    }
+void Unwrapping::LayOut() {
+    // Face by face, each beside one that has its place already. A ring of faces stays open where
+    // it would close, because the last face is put beside one neighbor only.
+    ShapeMap edges;
+    std::vector<std::vector<std::size_t>> owners;
+    for (std::size_t i = 0; i < faces_.size(); ++i) {
+        lays_.push_back(LayoutOf(faces_[i]));
+        for (TopExp_Explorer edge(faces_[i], TopAbs_EDGE); edge.More(); edge.Next()) {
+            const std::size_t at = static_cast<std::size_t>(edges.Add(edge.Current())) - 1;
+            owners.resize(std::max(owners.size(), at + 1));
+            if (owners[at].empty() || owners[at].back() != i) {
+                owners[at].push_back(i);
+            }
+        }
+    }
+    placed_ = std::vector<char>(faces_.size(), 0);
+    std::queue<std::size_t> waiting({0});
+    placed_[0] = 1;
+    isExact_ = lays_[0].Exact();
+    for (; !waiting.empty(); waiting.pop()) {
+        const std::size_t a = waiting.front();
+        for (TopExp_Explorer edge(faces_[a], TopAbs_EDGE); edge.More(); edge.Next()) {
+            for (const std::size_t b : owners[static_cast<std::size_t>(edges.FindIndex(edge.Current())) - 1]) {
+                if (!placed_[b]) {
+                    placed_[b] = 1;
+                    waiting.push(b);
+                    isExact_ = isExact_ && PutBeside(edge.Current(), faces_[a], lays_[a], faces_[b], lays_[b], tolerance_);
                 }
             }
-            flat = FlatFace(piece, frame, isExact ? kExact : kSmooth);
-            if (flat.IsNull()) {
-                return Out::Failure("The border of the flat faces could not be drawn");
+        }
+    }
+}
+
+std::string Unwrapping::MakeFaces() {
+    P2 middle(0.0, 0.0);
+    P2 along(1.0, 0.0); // Where U of the first face points in the flat faces
+    for (std::size_t i = 0; isExact_ && i < faces_.size(); ++i) {
+        pieces_.push_back(LaidOut(faces_[i], lays_[i], 100.0 * tolerance_));
+        isExact_ = !pieces_.back().empty();
+    }
+    if (isExact_) {
+        double area = 0.0;
+        for (const Loop& loop : pieces_[0]) {
+            area += AreaOf(loop, &middle);
+        }
+        middle /= area;
+        const gp_Pnt2d uv = MiddleOf(faces_[0]);
+        along = lays_[0].At(uv.Translated(gp_Vec2d(1.0e-3, 0.0))) - lays_[0].At(uv);
+    } else {
+        pieces_.assign(1, FlatMesh(faces_, size_, result_, middle, along));
+        if (pieces_[0].empty()) {
+            return "The faces go all the way around. Leave some out, so that they can be laid flat";
+        }
+    }
+    overlap_ = "The faces would lie on top of each other when laid flat. Choose fewer faces";
+    if (Crossing(pieces_, 10.0 * tolerance_)) {
+        return overlap_;
+    }
+
+    const double turn = along.Modulus() > 0.0 ? -std::atan2(along.Y(), along.X()) : 0.0;
+    const gp_Dir normal = ToDirection(place_.normal);
+    const gp_Vec x = ToVector(place_.xDir);
+    const gp_Ax2 frame = x.Magnitude() > 0.0 && x.CrossMagnitude(normal) > 1.0e-9 * x.Magnitude()
+                             ? gp_Ax2(ToPoint(place_.origin), normal, gp_Dir(x))
+                             : gp_Ax2(ToPoint(place_.origin), normal);
+    sewing_ = BRepBuilderAPI_Sewing(std::max(tolerance_, 1.0e-6));
+    for (Piece& piece : pieces_) {
+        for (Loop& loop : piece) {
+            for (Line& line : loop) {
+                for (P2& p : line) {
+                    p = Turned(p - middle, turn);
+                }
             }
-            sewing.Add(flat);
         }
-        if (pieces.size() > 1) {
-            sewing.Perform();
-            flat = sewing.SewedShape();
+        flat_ = FlatFace(piece, frame, isExact_ ? kExact : kSmooth);
+        if (flat_.IsNull()) {
+            return "The border of the flat faces could not be drawn";
         }
-        if (flat.IsNull() || !BRepCheck_Analyzer(flat, true).IsValid()) {
-            return Out::Failure(overlap);
-        }
-        result.area = SurfaceProperties(flat).Mass();
-        result.shape = WrapShape(flat);
-        return Out::Success(result);
-    });
+        sewing_.Add(flat_);
+    }
+    return {};
+}
+
+} // namespace
+
+Result<Unwrapped> UnwrapFaces(const Shape& body, const std::vector<int>& indices, const Plane3& place) {
+    return Guarded("The faces could not be laid flat", [&]() { return Unwrapping(body, indices, place).Run(); });
 }
 
 } // namespace spark3d::kernel

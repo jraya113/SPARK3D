@@ -24,6 +24,8 @@ public:
     AirSolution Run();
 
 private:
+    AirSolution Finish(AirSolution& out);
+
     enum class State : unsigned char { Still, // A wall is there
                                        Free,
                                        Fixed };

@@ -463,6 +463,41 @@ void AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLin
     }
 }
 
+namespace {
+
+void ReadContent(const io::StepAnnotation& from, bool& fits, const Bodies& found, const PartFeatures& part, Annotation& item,
+                 std::map<std::string, std::string>& letters, const LengthText& length, const std::vector<std::string>& bodies) {
+    switch (from.kind) {
+    case StepAnnotation::Kind::Size:
+        fits = PlaceSize(from, found, part, item);
+        break;
+    case StepAnnotation::Kind::Datum:
+        item.content = drawing::Sign(drawing::Datum{letters.at(from.text)});
+        break;
+    case StepAnnotation::Kind::Tolerance:
+        item.content = drawing::Sign(ToleranceFromFile(from.tolerance, letters, length));
+        break;
+    case StepAnnotation::Kind::Target: {
+        const auto letter = letters.find(from.target.letter);
+        item.content = Note{TargetText(from.target, letter == letters.end() ? from.target.letter : letter->second, length)};
+        if (const auto face = from.target.middle ? FaceAt(*from.target.middle, bodies, part) : std::nullopt) {
+            item.on = {*face};
+            fits = true;
+        }
+        break;
+    }
+    case StepAnnotation::Kind::Text: {
+        // The names that other programs give, such as "Note.3", say nothing.
+        const bool isNote = from.text.starts_with(kNote);
+        fits = isNote ? fits || from.hasPlane : fits && (from.text.starts_with(kTexture) || from.text.starts_with(kWeld));
+        item.content = Note{isNote ? from.text.substr(kNote.size()) : from.text};
+        break;
+    }
+    }
+}
+
+} // namespace
+
 FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::string>& bodies,
                       const document::ICommandSession& session, AnnotationSet set) {
     FromFile out;
@@ -528,33 +563,7 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
             item.frame = {from.right, from.up};
         }
         bool fits = on.has_value();
-        switch (from.kind) {
-        case StepAnnotation::Kind::Size:
-            fits = PlaceSize(from, found, part, item);
-            break;
-        case StepAnnotation::Kind::Datum:
-            item.content = drawing::Sign(drawing::Datum{letters.at(from.text)});
-            break;
-        case StepAnnotation::Kind::Tolerance:
-            item.content = drawing::Sign(ToleranceFromFile(from.tolerance, letters, length));
-            break;
-        case StepAnnotation::Kind::Target: {
-            const auto letter = letters.find(from.target.letter);
-            item.content = Note{TargetText(from.target, letter == letters.end() ? from.target.letter : letter->second, length)};
-            if (const auto face = from.target.middle ? FaceAt(*from.target.middle, bodies, part) : std::nullopt) {
-                item.on = {*face};
-                fits = true;
-            }
-            break;
-        }
-        case StepAnnotation::Kind::Text: {
-            // The names that other programs give, such as "Note.3", say nothing.
-            const bool isNote = from.text.starts_with(kNote);
-            fits = isNote ? fits || from.hasPlane : fits && (from.text.starts_with(kTexture) || from.text.starts_with(kWeld));
-            item.content = Note{isNote ? from.text.substr(kNote.size()) : from.text};
-            break;
-        }
-        }
+        ReadContent(from, fits, found, part, item, letters, length, bodies);
         if (!fits) {
             ++out.leftOut;
             continue;

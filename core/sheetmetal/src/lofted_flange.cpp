@@ -315,6 +315,33 @@ struct Sections {
     bool areOpen = false;
 };
 
+kernel::Result<TopoDS_Shape> Thicken(bool isOpen, const std::vector<double>& directions, const Facets& exact,
+                                     const TopoDS_Shape& solid, const kernel::Result<TopoDS_Shape>& ring,
+                                     const Sections& sections, const LoftFlangeSpec& spec) {
+    using Out = kernel::Result<TopoDS_Shape>;
+    std::size_t widest = 0;
+    double width = 0.0;
+    for (std::size_t i = 0; !isOpen && i < directions.size(); ++i) {
+        const std::size_t next = (i + 1) % directions.size();
+        const double narrow = std::min(exact.low[i].Distance(exact.low[next]), exact.high[i].Distance(exact.high[next]));
+        if (narrow > width + kLengthTolerance) {
+            width = narrow;
+            widest = i;
+        }
+    }
+    const double size = 4.0 * ReachOf(solid);
+    TopoDS_Shape sheet = CutAway(ring.value, HalfSpace(sections.origin, gp_Dir(-sections.up), size));
+    sheet = CutAway(sheet, HalfSpace(sections.origin.Translated(sections.up), gp_Dir(sections.up), size));
+    if (!isOpen) {
+        sheet = CutAway(sheet, Seam(exact, widest, spec));
+    }
+    if (sheet.IsNull() || OnlySolid(sheet).IsNull()) {
+        return Out::Failure(isOpen ? "The sheet does not hold together at its ends. Use a smaller bend radius"
+                                   : "The seam does not fit on a flat piece. Use a smaller gap or fewer flat pieces");
+    }
+    return Out::Success(OnlySolid(sheet));
+}
+
 kernel::Result<TopoDS_Shape> Build(const Sections& sections, const LoftFlangeSpec& spec, double corner) {
     using Out = kernel::Result<TopoDS_Shape>;
     const bool isOpen = sections.areOpen;
@@ -402,27 +429,7 @@ kernel::Result<TopoDS_Shape> Build(const Sections& sections, const LoftFlangeSpe
         return ring;
     }
 
-    std::size_t widest = 0;
-    double width = 0.0;
-    for (std::size_t i = 0; !isOpen && i < directions.size(); ++i) {
-        const std::size_t next = (i + 1) % directions.size();
-        const double narrow = std::min(exact.low[i].Distance(exact.low[next]), exact.high[i].Distance(exact.high[next]));
-        if (narrow > width + kLengthTolerance) {
-            width = narrow;
-            widest = i;
-        }
-    }
-    const double size = 4.0 * ReachOf(solid);
-    TopoDS_Shape sheet = CutAway(ring.value, HalfSpace(sections.origin, gp_Dir(-sections.up), size));
-    sheet = CutAway(sheet, HalfSpace(sections.origin.Translated(sections.up), gp_Dir(sections.up), size));
-    if (!isOpen) {
-        sheet = CutAway(sheet, Seam(exact, widest, spec));
-    }
-    if (sheet.IsNull() || OnlySolid(sheet).IsNull()) {
-        return Out::Failure(isOpen ? "The sheet does not hold together at its ends. Use a smaller bend radius"
-                                   : "The seam does not fit on a flat piece. Use a smaller gap or fewer flat pieces");
-    }
-    return Out::Success(OnlySolid(sheet));
+    return Thicken(isOpen, directions, exact, solid, ring, sections, spec);
 }
 
 } // namespace

@@ -34,6 +34,13 @@ public:
     [[nodiscard]] int CellAt(const kernel::Vec3& at) const;
 
 private:
+    /// The coarser levels from the finest one
+    void MakeCoarse(const std::vector<double>& stiffness, const std::array<std::array<std::array<double, 8>, 8>, 8>& kShares);
+    /// What the smoothing on each level divides by
+    void FindDiagonals();
+    /// Solves the coarsest level directly
+    void FactorLast();
+
     static constexpr std::size_t kSize = 24;
     using Values24 = std::array<double, kSize * kSize>;
     struct Spot { // A place in a cell

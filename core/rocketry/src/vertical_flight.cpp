@@ -9,6 +9,35 @@
 
 namespace spark3d::rocketry {
 
+namespace {
+
+/// Keeps the largest values of the flight
+void KeepRecords(const StagedRocket& rocket, double& time, double kStep, double& height, double newHeight, double& speed,
+                 double newSpeed, const LaunchConditions& conditions, VerticalFlight& flight) {
+    const int last = rocket.LastStage(time);
+    const double before = time;
+    time += kStep;
+    height = newHeight;
+    speed = newSpeed;
+    const Air air = StandardAir(conditions.siteHeight + height, conditions.temperature, conditions.pressure);
+    double& pressure = flight.highestPressures[rocket.PhaseAt(before)];
+    pressure = std::max(pressure, 0.5 * air.density * speed * speed);
+    for (int i = last; i > rocket.LastStage(time); --i) {
+        flight.stages[static_cast<std::size_t>(i)].dropHeight = height;
+    }
+    for (int i = 0; i < rocket.SideCount(); ++i) {
+        if (rocket.HasSide(i, before) && !rocket.HasSide(i, time)) {
+            flight.sides[static_cast<std::size_t>(i)].dropHeight = height;
+        }
+    }
+    if (speed > flight.maxSpeed) {
+        flight.maxSpeed = speed;
+        flight.maxMach = speed / air.soundSpeed;
+    }
+}
+
+} // namespace
+
 VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
                                       const MotorPlan& motors,
                                       const LaunchConditions& conditions) {
@@ -95,26 +124,7 @@ VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
             time += kStep;
             continue;
         }
-        const int last = rocket.LastStage(time);
-        const double before = time;
-        time += kStep;
-        height = newHeight;
-        speed = newSpeed;
-        const Air air = StandardAir(conditions.siteHeight + height, conditions.temperature, conditions.pressure);
-        double& pressure = flight.highestPressures[rocket.PhaseAt(before)];
-        pressure = std::max(pressure, 0.5 * air.density * speed * speed);
-        for (int i = last; i > rocket.LastStage(time); --i) {
-            flight.stages[static_cast<std::size_t>(i)].dropHeight = height;
-        }
-        for (int i = 0; i < rocket.SideCount(); ++i) {
-            if (rocket.HasSide(i, before) && !rocket.HasSide(i, time)) {
-                flight.sides[static_cast<std::size_t>(i)].dropHeight = height;
-            }
-        }
-        if (speed > flight.maxSpeed) {
-            flight.maxSpeed = speed;
-            flight.maxMach = speed / air.soundSpeed;
-        }
+        KeepRecords(rocket, time, kStep, height, newHeight, speed, newSpeed, conditions, flight);
     }
     return flight;
 }

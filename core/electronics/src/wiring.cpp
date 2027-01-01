@@ -117,16 +117,79 @@ double WireCurrentLimit(double area) {
     return amps;
 }
 
-kernel::Result<WiredSystem> ConnectDevices(const std::vector<PlacedDevice>& devices, const std::vector<Wire>& wires) {
+namespace {
+
+/// Joins devices by their wires
+class DeviceWiring {
+public:
+    DeviceWiring(const std::vector<PlacedDevice>& devices, const std::vector<Wire>& wires) : devices_(devices), wires_(wires) {}
+
+    kernel::Result<WiredSystem> Run();
+
+private:
     using Res = kernel::Result<WiredSystem>;
-    if (devices.empty()) {
+
+    void AddDevices();
+    std::string AddWires();
+
+    const std::vector<PlacedDevice>& devices_;
+    const std::vector<Wire>& wires_;
+    WiredSystem out_;
+    std::vector<Supply> supplies_;
+    std::vector<std::string> grounds_; // In the order of the devices
+    double seconds_ = 0.0;
+    Groups groups_;
+    std::set<std::string> wired_; // Devices with at least one wire
+    int number_ = 0;
+};
+
+kernel::Result<WiredSystem> DeviceWiring::Run() {
+    if (devices_.empty()) {
         return Res::Failure("There is no electronic device in this assembly");
     }
-    WiredSystem out;
-    std::vector<Supply> supplies;
-    std::vector<std::string> grounds; // In the order of the devices
-    double seconds = 0.0;
-    for (const auto& placed : devices) {
+    AddDevices();
+    out_.setup.seconds = seconds_;
+
+    if (const std::string problem = AddWires(); !problem.empty()) {
+        return Res::Failure(problem);
+    }
+
+    // Everything is measured from one ground: that of the first device that has one.
+    std::string main;
+    for (std::size_t i = 0; i < devices_.size(); ++i) {
+        const auto& ground = grounds_[i];
+        if (ground.empty()) {
+            out_.notes.push_back("The ground of " + devices_[i].name +
+                                 " is not known. Choose it with Simulate Circuit in the document of this device.");
+        } else if (main.empty()) {
+            main = ground;
+        } else if (wired_.contains(devices_[i].id) && groups_.Of(ground) != groups_.Of(main)) {
+            out_.notes.push_back(devices_[i].name + " has no ground wire to " + main.substr(0, main.find('/')) + ".");
+        }
+        if (devices_.size() > 1 && !wired_.contains(devices_[i].id)) {
+            out_.notes.push_back("No wire leads to " + devices_[i].name + ".");
+        }
+    }
+    out_.setup.ground = main;
+
+    // A device that was tried alone had its own supply. In the assembly a wire brings that voltage.
+    std::set<std::string> fed;
+    for (const auto& component : out_.device.components) {
+        if (const Pin* output = RegulatorOutput(component)) {
+            fed.insert(groups_.Of(output->net));
+        } else if (IsBattery(component)) {
+            for (const auto& pin : component.pins) {
+                fed.insert(groups_.Of(pin.net));
+            }
+        }
+    }
+    std::ranges::copy_if(supplies_, std::back_inserter(out_.setup.supplies), [&](const Supply& s) { return !fed.contains(groups_.Of(s.net)); });
+    KeepOneSupply(out_.setup.supplies, groups_);
+    return Res::Success(std::move(out_));
+}
+
+void DeviceWiring::AddDevices() {
+    for (const auto& placed : devices_) {
         const auto setup = placed.setup ? *placed.setup : SuggestSetup(placed.device);
         for (auto component : placed.device.components) {
             for (auto& pin : component.pins) {
@@ -134,45 +197,43 @@ kernel::Result<WiredSystem> ConnectDevices(const std::vector<PlacedDevice>& devi
                 pin.net = NetName(placed, pin.net.empty() ? "unconnected-(" + component.reference + "-Pad" + pin.number + ")" : pin.net);
             }
             component.reference = PartName(placed, component.reference);
-            out.device.components.push_back(std::move(component));
+            out_.device.components.push_back(std::move(component));
         }
         const std::string ground = setup.ground.empty() ? std::string() : NetName(placed, setup.ground);
-        grounds.push_back(ground);
+        grounds_.push_back(ground);
         for (const auto& net : placed.device.Nets()) {
             if (!ground.empty()) {
-                out.device.groundOfNet[NetName(placed, net)] = ground;
+                out_.device.groundOfNet[NetName(placed, net)] = ground;
             }
         }
         for (const auto& supply : setup.supplies) {
-            supplies.push_back({NetName(placed, supply.net), supply.volts});
+            supplies_.push_back({NetName(placed, supply.net), supply.volts});
         }
         for (auto firmware : setup.firmware) {
             firmware.reference = PartName(placed, firmware.reference);
-            out.setup.firmware.push_back(std::move(firmware));
+            out_.setup.firmware.push_back(std::move(firmware));
         }
         for (auto operation : setup.operations) {
             operation.reference = PartName(placed, operation.reference);
-            out.setup.operations.push_back(std::move(operation));
+            out_.setup.operations.push_back(std::move(operation));
         }
-        seconds = std::max(seconds, setup.seconds);
+        seconds_ = std::max(seconds_, setup.seconds);
     }
-    out.setup.seconds = seconds;
+}
 
-    Groups groups;
-    std::set<std::string> wired; // Devices with at least one wire
-    int number = 0;
-    for (const auto& wire : wires) {
-        const std::string name = "Wire " + std::to_string(++number);
+std::string DeviceWiring::AddWires() {
+    for (const auto& wire : wires_) {
+        const std::string name = "Wire " + std::to_string(++number_);
         std::array<std::string, 2> nets;
         std::array<std::string, 2> places;
         for (std::size_t i = 0; i < 2; ++i) {
             const WireEnd& end = i == 0 ? wire.from : wire.to;
-            const auto placed = std::ranges::find(devices, end.device, &PlacedDevice::id);
-            if (placed == devices.end()) {
-                return Res::Failure(name + " leads to a device that is not in the assembly any more");
+            const auto placed = std::ranges::find(devices_, end.device, &PlacedDevice::id);
+            if (placed == devices_.end()) {
+                return name + " leads to a device that is not in the assembly any more";
             }
             const std::string reference = PartName(*placed, end.connector);
-            for (const auto& component : out.device.components) {
+            for (const auto& component : out_.device.components) {
                 const auto pin = component.reference == reference ? std::ranges::find(component.pins, end.pin, &Pin::number) : component.pins.end();
                 if (pin != component.pins.end()) {
                     nets[i] = pin->net;
@@ -180,53 +241,28 @@ kernel::Result<WiredSystem> ConnectDevices(const std::vector<PlacedDevice>& devi
                 }
             }
             if (nets[i].empty()) {
-                return Res::Failure(name + " leads to pin " + end.pin + " of " + reference + ", which is not there any more");
+                return name + " leads to pin " + end.pin + " of " + reference + ", which is not there any more";
             }
             places[i] = placed->name + " " + end.connector + "." + end.pin;
-            wired.insert(placed->id);
+            wired_.insert(placed->id);
         }
         if (wire.from == wire.to) {
-            return Res::Failure(name + " starts and ends at the same pin");
+            return name + " starts and ends at the same pin";
         }
         if (!(wire.area > 0.0) || !(wire.meters > 0.0) || !std::isfinite(wire.area) || !std::isfinite(wire.meters)) {
-            return Res::Failure(name + " needs a length and a cross-section");
+            return name + " needs a length and a cross-section";
         }
-        groups.Join(nets[0], nets[1]);
-        out.device.links.push_back({name + ": " + places[0] + " to " + places[1], nets[0], nets[1], WireResistance(wire.area, wire.meters),
-                                    WireCurrentLimit(wire.area)});
+        groups_.Join(nets[0], nets[1]);
+        out_.device.links.push_back({name + ": " + places[0] + " to " + places[1], nets[0], nets[1], WireResistance(wire.area, wire.meters),
+                                     WireCurrentLimit(wire.area)});
     }
+    return {};
+}
 
-    // Everything is measured from one ground: that of the first device that has one.
-    std::string main;
-    for (std::size_t i = 0; i < devices.size(); ++i) {
-        const auto& ground = grounds[i];
-        if (ground.empty()) {
-            out.notes.push_back("The ground of " + devices[i].name + " is not known. Choose it with Simulate Circuit in the document of this device.");
-        } else if (main.empty()) {
-            main = ground;
-        } else if (wired.contains(devices[i].id) && groups.Of(ground) != groups.Of(main)) {
-            out.notes.push_back(devices[i].name + " has no ground wire to " + main.substr(0, main.find('/')) + ".");
-        }
-        if (devices.size() > 1 && !wired.contains(devices[i].id)) {
-            out.notes.push_back("No wire leads to " + devices[i].name + ".");
-        }
-    }
-    out.setup.ground = main;
+} // namespace
 
-    // A device that was tried alone had its own supply. In the assembly a wire brings that voltage.
-    std::set<std::string> fed;
-    for (const auto& component : out.device.components) {
-        if (const Pin* output = RegulatorOutput(component)) {
-            fed.insert(groups.Of(output->net));
-        } else if (IsBattery(component)) {
-            for (const auto& pin : component.pins) {
-                fed.insert(groups.Of(pin.net));
-            }
-        }
-    }
-    std::ranges::copy_if(supplies, std::back_inserter(out.setup.supplies), [&](const Supply& s) { return !fed.contains(groups.Of(s.net)); });
-    KeepOneSupply(out.setup.supplies, groups);
-    return Res::Success(std::move(out));
+kernel::Result<WiredSystem> ConnectDevices(const std::vector<PlacedDevice>& devices, const std::vector<Wire>& wires) {
+    return DeviceWiring(devices, wires).Run();
 }
 
 std::string WireListCsv(

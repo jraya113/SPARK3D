@@ -3,6 +3,7 @@
 #include "text_parsing.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cctype>
 #include <cmath>
@@ -290,20 +291,11 @@ std::optional<Property> PropertyOf(const std::string& type, const std::string& n
     return out;
 }
 
-Out ReadPly(std::istream& in, Collector& points) {
-    std::string line;
-    std::string damage;
-    std::string format;
-    std::vector<Property> properties;
-    std::uint64_t count = 0;
-    bool inPoints = false;
-    bool isFirst = true; // No other element came before the points.
-    if (!NextLine(in, line, damage) || !line.starts_with("ply")) {
-        return Out::Failure("The file is not a PLY file");
-    }
+std::string ReadHeader(std::istream& in, std::string& line, std::string& damage, std::string& format, bool& inPoints,
+                       std::uint64_t& count, std::vector<Property>& properties, bool& isFirst) {
     for (int i = 0;; ++i) {
         if (i > 1000 || !NextLine(in, line, damage)) {
-            return Out::Failure("The file is damaged");
+            return "The file is damaged";
         }
         std::vector<std::string> words;
         for (std::size_t at = 0; at < line.size();) {
@@ -326,7 +318,7 @@ Out ReadPly(std::istream& in, Collector& points) {
             if (inPoints) {
                 const auto number = detail::ParseDouble(words[2]);
                 if (!number || *number < 0.0 || *number > 1.0e12) {
-                    return Out::Failure("The file is damaged");
+                    return "The file is damaged";
                 }
                 count = static_cast<std::uint64_t>(*number);
             } else if (properties.empty()) {
@@ -335,10 +327,27 @@ Out ReadPly(std::istream& in, Collector& points) {
         } else if (words[0] == "property" && inPoints && words.size() > 2) {
             const auto property = PropertyOf(words[1], words[2]);
             if (!property) {
-                return Out::Failure("The points of this PLY file cannot be read");
+                return "The points of this PLY file cannot be read";
             }
             properties.push_back(*property);
         }
+    }
+    return {};
+}
+
+Out ReadPly(std::istream& in, Collector& points) {
+    std::string line;
+    std::string damage;
+    std::string format;
+    std::vector<Property> properties;
+    std::uint64_t count = 0;
+    bool inPoints = false;
+    bool isFirst = true; // No other element came before the points.
+    if (!NextLine(in, line, damage) || !line.starts_with("ply")) {
+        return Out::Failure("The file is not a PLY file");
+    }
+    if (const std::string problem = ReadHeader(in, line, damage, format, inPoints, count, properties, isFirst); !problem.empty()) {
+        return Out::Failure(problem);
     }
     const auto find = [&](std::initializer_list<std::string_view> names) {
         for (std::size_t i = 0; i < properties.size(); ++i) {

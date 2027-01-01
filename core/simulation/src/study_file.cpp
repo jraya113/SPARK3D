@@ -343,13 +343,7 @@ json Write(const Study& s) {
     return out;
 }
 
-Study ReadStudy(const json& j) {
-    Study s;
-    s.id = package::WholeNumber(j.at("id"));
-    s.name = j.at("name").get<std::string>();
-    s.kind = ValueOf(kStudyKinds, j.at("kind"));
-    s.bodyId = j.at("body").get<std::string>();
-    s.material = ReadMaterial(j.at("material"));
+void ReadSupports(const json& j, Study& s) {
     for (const auto& entry : j.at("supports")) {
         Support support;
         support.id = package::WholeNumber(entry.at("id"));
@@ -371,6 +365,9 @@ Study ReadStudy(const json& j) {
         }
         s.supports.push_back(std::move(support));
     }
+}
+
+void ReadLoads(const json& j, Study& s) {
     for (const auto& entry : j.at("loads")) {
         Load load;
         load.id = package::WholeNumber(entry.at("id"));
@@ -394,6 +391,17 @@ Study ReadStudy(const json& j) {
         }
         s.loads.push_back(std::move(load));
     }
+}
+
+Study ReadStudy(const json& j) {
+    Study s;
+    s.id = package::WholeNumber(j.at("id"));
+    s.name = j.at("name").get<std::string>();
+    s.kind = ValueOf(kStudyKinds, j.at("kind"));
+    s.bodyId = j.at("body").get<std::string>();
+    s.material = ReadMaterial(j.at("material"));
+    ReadSupports(j, s);
+    ReadLoads(j, s);
     s.elementSize = std::max(0.0, Number(j.at("elementSize")));
     for (const auto& entry : j.at("localSizes")) {
         s.localSizes.push_back(

@@ -91,116 +91,160 @@ std::vector<int> FindCavities(ClosedMesh& mesh) {
     return owners;
 }
 
-std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Index>& regionOf) {
-    const auto count = static_cast<Index>(mesh.corners.size());
-    const double flat = mesh.Flatness();
-    std::vector<double> areas(count);
-    std::vector<Index> longest(count); // The longest half-edge of each triangle
-    std::vector<char> sliver(count);
-    for (Index t = 0; t < count; ++t) {
-        areas[t] = mesh.AreaVector(t).Magnitude();
-        const auto length = [&mesh](Index half) { return mesh.points[mesh.From(half)].Distance(mesh.points[mesh.To(half)]); };
-        longest[t] = std::max({3 * t, 3 * t + 1, 3 * t + 2}, [&](Index a, Index b) { return length(a) < length(b); });
-        sliver[t] = 2.0 * areas[t] <= flat * length(longest[t]) ? 1 : 0;
+namespace {
+
+/// Finds the flat regions of a closed mesh
+class FlatRegionFinding {
+public:
+    FlatRegionFinding(const ClosedMesh& mesh, std::vector<Index>& regionOf) : mesh_(mesh), regionOf_(regionOf) {}
+
+    std::vector<FlatRegion> Run();
+
+private:
+    void GrowRegions();
+    void GrowSeed();
+    void CollectRegions();
+
+    const ClosedMesh& mesh_;
+    std::vector<Index>& regionOf_;
+    Index count_ = 0;
+    double flat_ = 0.0;
+    std::vector<double> areas_;
+    std::vector<Index> longest_;
+    std::vector<char> sliver_;
+    std::vector<Index> order_;
+    double kSameDirection_ = 0.999998; // Cosine of 0.11 degrees
+    std::vector<Index> planeOf_;
+    std::vector<Index> passed_;
+    std::vector<Index> open_;
+    std::vector<Index> waiting_;
+    std::vector<FlatRegion> regions_;
+};
+
+std::vector<FlatRegion> FlatRegionFinding::Run() {
+    count_ = static_cast<Index>(mesh_.corners.size());
+    flat_ = mesh_.Flatness();
+    areas_ = std::vector<double>(count_);
+    longest_ = std::vector<Index>(count_); // The longest half-edge of each triangle
+    sliver_ = std::vector<char>(count_);
+    for (Index t = 0; t < count_; ++t) {
+        areas_[t] = mesh_.AreaVector(t).Magnitude();
+        const auto length = [this](Index half) { return mesh_.points[mesh_.From(half)].Distance(mesh_.points[mesh_.To(half)]); };
+        longest_[t] = std::max({3 * t, 3 * t + 1, 3 * t + 2}, [&](Index a, Index b) { return length(a) < length(b); });
+        sliver_[t] = 2.0 * areas_[t] <= flat_ * length(longest_[t]) ? 1 : 0;
     }
     // Large triangles know their plane best, and slivers do not know it at all.
-    std::vector<Index> order(count);
-    std::iota(order.begin(), order.end(), Index{0});
-    std::stable_sort(order.begin(), order.end(), [&areas](Index a, Index b) { return areas[a] > areas[b]; });
+    order_ = std::vector<Index>(count_);
+    std::iota(order_.begin(), order_.end(), Index{0});
+    std::stable_sort(order_.begin(), order_.end(), [this](Index a, Index b) { return areas_[a] > areas_[b]; });
 
-    constexpr double kSameDirection = 0.999998; // Cosine of 0.11 degrees
-    std::vector<Index> planeOf(count, kNone); // The triangle that gives the plane
-    std::vector<Index> passed(count, kNone);  // Slivers that the search went through, and for which plane
-    std::vector<Index> open;
-    for (const Index seed : order) {
-        if (planeOf[seed] != kNone || sliver[seed] != 0) {
-            continue;
-        }
-        const gp_Pnt origin = mesh.points[mesh.corners[seed][0]];
-        const gp_Vec normal = mesh.AreaVector(seed) / areas[seed];
-        const auto fits = [&](Index t) {
-            return std::all_of(mesh.corners[t].begin(), mesh.corners[t].end(), [&](Index p) {
-                       return std::abs(gp_Vec(origin, mesh.points[p]).Dot(normal)) <= flat;
-                   }) &&
-                   (sliver[t] != 0 || mesh.AreaVector(t).Dot(normal) >= kSameDirection * areas[t]);
-        };
-        planeOf[seed] = seed;
-        open.assign(1, seed);
-        while (!open.empty()) {
-            const Index t = open.back();
-            open.pop_back();
-            for (Index half = 3 * t; half < 3 * t + 3; ++half) {
-                const Index other = mesh.twins[half] / 3;
-                if (planeOf[other] != kNone || passed[other] == seed || !fits(other)) {
-                    continue;
-                }
-                (sliver[other] != 0 ? passed : planeOf)[other] = seed;
-                open.push_back(other);
-            }
-        }
-    }
+    planeOf_ = std::vector<Index>(count_, kNone); // The triangle that gives the plane
+    passed_ = std::vector<Index>(count_, kNone);  // Slivers that the search went through, and for which plane
+    GrowRegions();
 
     // A sliver goes to the triangle at its longest side. Its third corner lies on that side, so
     // the outline stays straight there. On any other side the outline would fold back on itself.
-    std::vector<Index> waiting;
-    std::copy_if(order.begin(), order.end(), std::back_inserter(waiting), [&](Index t) { return sliver[t] != 0; });
-    for (bool anySide = false; !waiting.empty();) {
-        std::vector<Index> rest;
-        for (const Index t : waiting) {
-            Index plane = planeOf[mesh.twins[longest[t]] / 3];
-            for (Index half = 3 * t; anySide && plane == kNone && half < 3 * t + 3; ++half) {
-                plane = planeOf[mesh.twins[half] / 3];
+    std::copy_if(order_.begin(), order_.end(), std::back_inserter(waiting_), [&](Index t) { return sliver_[t] != 0; });
+    GrowSeed();
+
+    // Each connected piece of a plane is a face of its own.
+    regionOf_.assign(count_, kNone);
+    CollectRegions();
+    return regions_;
+}
+
+void FlatRegionFinding::GrowRegions() {
+    for (const Index seed : order_) {
+        if (planeOf_[seed] != kNone || sliver_[seed] != 0) {
+            continue;
+        }
+        const gp_Pnt origin = mesh_.points[mesh_.corners[seed][0]];
+        const gp_Vec normal = mesh_.AreaVector(seed) / areas_[seed];
+        const auto fits = [&](Index t) {
+            return std::all_of(mesh_.corners[t].begin(), mesh_.corners[t].end(), [&](Index p) {
+                       return std::abs(gp_Vec(origin, mesh_.points[p]).Dot(normal)) <= flat_;
+                   }) &&
+                   (sliver_[t] != 0 || mesh_.AreaVector(t).Dot(normal) >= kSameDirection_ * areas_[t]);
+        };
+        planeOf_[seed] = seed;
+        open_.assign(1, seed);
+        while (!open_.empty()) {
+            const Index t = open_.back();
+            open_.pop_back();
+            for (Index half = 3 * t; half < 3 * t + 3; ++half) {
+                const Index other = mesh_.twins[half] / 3;
+                if (planeOf_[other] != kNone || passed_[other] == seed || !fits(other)) {
+                    continue;
+                }
+                (sliver_[other] != 0 ? passed_ : planeOf_)[other] = seed;
+                open_.push_back(other);
             }
-            planeOf[t] = plane;
+        }
+    }
+}
+
+void FlatRegionFinding::GrowSeed() {
+    for (bool anySide = false; !waiting_.empty();) {
+        std::vector<Index> rest;
+        for (const Index t : waiting_) {
+            Index plane = planeOf_[mesh_.twins[longest_[t]] / 3];
+            for (Index half = 3 * t; anySide && plane == kNone && half < 3 * t + 3; ++half) {
+                plane = planeOf_[mesh_.twins[half] / 3];
+            }
+            planeOf_[t] = plane;
             if (plane == kNone) {
                 rest.push_back(t);
             }
         }
-        if (rest.size() == waiting.size()) {
+        if (rest.size() == waiting_.size()) {
             if (anySide) {
-                planeOf[rest.front()] = rest.front(); // Nothing but slivers here
+                planeOf_[rest.front()] = rest.front(); // Nothing but slivers here
             }
             anySide = true;
         } else {
             anySide = false;
         }
-        waiting = std::move(rest);
-        std::erase_if(waiting, [&](Index t) { return planeOf[t] != kNone; });
+        waiting_ = std::move(rest);
+        std::erase_if(waiting_, [&](Index t) { return planeOf_[t] != kNone; });
     }
+}
 
-    // Each connected piece of a plane is a face of its own.
-    std::vector<FlatRegion> regions;
-    regionOf.assign(count, kNone);
-    for (Index first = 0; first < count; ++first) {
-        if (regionOf[first] != kNone) {
+void FlatRegionFinding::CollectRegions() {
+    for (Index first = 0; first < count_; ++first) {
+        if (regionOf_[first] != kNone) {
             continue;
         }
-        const auto id = static_cast<Index>(regions.size());
+        const auto id = static_cast<Index>(regions_.size());
         gp_Vec sum;
         gp_Vec slivers;
-        const auto add = [&](Index t) { (sliver[t] != 0 ? slivers : sum) += mesh.AreaVector(t); };
+        const auto add = [&](Index t) { (sliver_[t] != 0 ? slivers : sum) += mesh_.AreaVector(t); };
         add(first);
-        regionOf[first] = id;
-        open.assign(1, first);
-        while (!open.empty()) {
-            const Index t = open.back();
-            open.pop_back();
+        regionOf_[first] = id;
+        open_.assign(1, first);
+        while (!open_.empty()) {
+            const Index t = open_.back();
+            open_.pop_back();
             for (Index half = 3 * t; half < 3 * t + 3; ++half) {
-                const Index other = mesh.twins[half] / 3;
-                if (regionOf[other] == kNone && planeOf[other] == planeOf[first]) {
-                    regionOf[other] = id;
+                const Index other = mesh_.twins[half] / 3;
+                if (regionOf_[other] == kNone && planeOf_[other] == planeOf_[first]) {
+                    regionOf_[other] = id;
                     add(other);
-                    open.push_back(other);
+                    open_.push_back(other);
                 }
             }
         }
         // A sliver may belong to the face next door, so it only counts where there is nothing else.
         sum = sum.Magnitude() > 0.0 ? sum : slivers;
         const double size = sum.Magnitude();
-        regions.push_back({mesh.points[mesh.corners[planeOf[first]][0]], size > 0.0 ? sum / size : gp_Vec(0.0, 0.0, 1.0),
-                           mesh.parts[first]});
+        regions_.push_back({mesh_.points[mesh_.corners[planeOf_[first]][0]], size > 0.0 ? sum / size : gp_Vec(0.0, 0.0, 1.0),
+                            mesh_.parts[first]});
     }
-    return regions;
+}
+
+} // namespace
+
+std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Index>& regionOf) {
+    return FlatRegionFinding(mesh, regionOf).Run();
 }
 
 bool TakeApart(const ClosedMesh& mesh, const std::vector<char>& bad, std::vector<FlatRegion>& regions,

@@ -90,6 +90,11 @@ public:
     void SetScalePlace(double left, double width);
 
 private:
+    /// The lines of a result, such as those of a flow
+    void ShowLines(const ResultSurface& surface);
+    /// The signs for the largest values
+    void ShowMarkers(const ResultSurface& surface);
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

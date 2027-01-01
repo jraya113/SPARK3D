@@ -73,6 +73,8 @@ public:
     TopoDS_Shape Run();
 
 private:
+    void FindEnds(const CurveHandle& curve, double first, double last, const std::vector<int>& at, CurveHandle& now,
+                  const TopoDS_Vertex& start, const TopoDS_Vertex& end, double& from, double& to);
     [[nodiscard]] Patch& At(int face) { return patches_[static_cast<std::size_t>(face)]; }
 
     void ReadParts();

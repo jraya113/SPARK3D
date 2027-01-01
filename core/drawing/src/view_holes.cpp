@@ -111,10 +111,18 @@ void AddCenterMarks(ViewGeometry& out) {
     }
 }
 
-/// Center lines of the round faces that are seen from the side.
-void AddCenterLines(const TopoDS_Shape& shape, const Frame& frame, const DrawnLines& lines, ViewGeometry& out,
-                    const std::function<bool(const CenterLine&)>& isWanted) {
-    const Vec3 toward = TowardViewer(frame);
+namespace {
+
+/// Finds the center lines of a view
+class CenterLines {
+public:
+    CenterLines(const TopoDS_Shape& shape, const Frame& frame, const DrawnLines& lines, ViewGeometry& out,
+                const std::function<bool(const CenterLine&)>& isWanted)
+        : shape_(shape), frame_(frame), lines_(lines), out_(out), isWanted_(isWanted) {}
+
+    void Run();
+
+private:
     struct Span {
         Vec2 origin;
         Vec2 along;
@@ -123,7 +131,7 @@ void AddCenterLines(const TopoDS_Shape& shape, const Frame& frame, const DrawnLi
         bool hidden;
         double radius;
     };
-    std::vector<Span> spans;
+
     struct Wall {
         GeomAbs_SurfaceType type;
         double radius;
@@ -132,96 +140,124 @@ void AddCenterLines(const TopoDS_Shape& shape, const Frame& frame, const DrawnLi
         double turn;
         gp_Ax1 axis;
     };
-    std::vector<Wall> walls;
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
-    TopExp::MapShapes(shape, TopAbs_FACE, faces);
-    for (int i = 1; i <= faces.Extent(); ++i) {
-        const BRepAdaptor_Surface surface(TopoDS::Face(faces.FindKey(i)));
+
+    void ReadFace(int i);
+
+    const TopoDS_Shape& shape_;
+    const Frame& frame_;
+    const DrawnLines& lines_;
+    ViewGeometry& out_;
+    const std::function<bool(const CenterLine&)>& isWanted_;
+    Vec3 toward_;
+    std::vector<Span> spans_;
+    std::vector<Wall> walls_;
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces_;
+    std::size_t next_ = 0;
+};
+
+void CenterLines::Run() {
+    toward_ = TowardViewer(frame_);
+    TopExp::MapShapes(shape_, TopAbs_FACE, faces_);
+    for (int i = 1; i <= faces_.Extent(); ++i) {
+        const BRepAdaptor_Surface surface(TopoDS::Face(faces_.FindKey(i)));
         const auto type = surface.GetType();
         if (type == GeomAbs_Cylinder || type == GeomAbs_Cone) {
             const bool isRound = type == GeomAbs_Cylinder;
-            walls.push_back({type, isRound ? surface.Cylinder().Radius() : surface.Cone().RefRadius(), surface.FirstVParameter(), surface.LastVParameter(),
-                             surface.LastUParameter() - surface.FirstUParameter(), isRound ? surface.Cylinder().Axis() : surface.Cone().Axis()});
+            walls_.push_back({type, isRound ? surface.Cylinder().Radius() : surface.Cone().RefRadius(), surface.FirstVParameter(),
+                              surface.LastVParameter(), surface.LastUParameter() - surface.FirstUParameter(),
+                              isRound ? surface.Cylinder().Axis() : surface.Cone().Axis()});
         }
     }
-    std::size_t next = 0;
-    for (int i = 1; i <= faces.Extent(); ++i) {
-        const BRepAdaptor_Surface surface(TopoDS::Face(faces.FindKey(i)));
-        const bool isCone = surface.GetType() == GeomAbs_Cone;
-        if (surface.GetType() != GeomAbs_Cylinder && !isCone) {
-            continue;
-        }
-        const Wall& wall = walls[next++];
-        const gp_Ax1& axis = wall.axis;
-        const Vec3 direction = From(axis.Direction());
-        if (std::abs(Dot(direction, toward)) > 1.0e-6) {
-            continue;
-        }
-        // A fillet covers a quarter turn, a hole at least half of one. A cut can leave two pieces of that half, and
-        // a little less than half when its line was not drawn exactly through the middle.
-        constexpr double kNearlyHalf = kPi - 0.1;
-        double turn = wall.turn;
-        for (std::size_t k = 0; k < walls.size() && turn < kNearlyHalf; ++k) {
-            const Wall& other = walls[k];
-            const bool isSame = &other != &wall && other.type == wall.type && std::abs(other.radius - wall.radius) < kSame && std::abs(other.low - wall.low) < kSame &&
-                                std::abs(other.high - wall.high) < kSame && other.axis.Location().Distance(wall.axis.Location()) < kSame &&
-                                other.axis.Direction().IsEqual(wall.axis.Direction(), 1.0e-9);
-            turn += isSame ? other.turn : 0.0;
-        }
-        if (turn < kNearlyHalf) {
-            continue;
-        }
-        const double slope = isCone ? std::cos(surface.Cone().SemiAngle()) : 1.0;
-        const Vec2 origin = Project(frame, From(axis.Location()));
-        const Vec2 along = Unit(Project(frame, direction));
-        const double from = surface.FirstVParameter() * slope;
-        const double to = surface.LastVParameter() * slope;
-        const double grow = isCone ? std::sin(surface.Cone().SemiAngle()) : 0.0;
-        bool visible = false;
-        bool hidden = false;
-        double largest = 0.0;
-        for (const double part : {0.1, 0.3, 0.5, 0.7, 0.9}) {
-            const double v = surface.FirstVParameter() + part * (surface.LastVParameter() - surface.FirstVParameter());
-            const double radius = isCone ? std::abs(surface.Cone().RefRadius() + v * grow) : surface.Cylinder().Radius();
-            largest = std::max(largest, radius);
-            for (const double side : {-1.0, 1.0}) {
-                const Vec2 at = Add(Add(origin, Mul(along, v * slope)), Mul(Left(along), side * radius));
-                const double slack = 2.0e-3 * std::max(1.0, radius); // The edge of such a cut is that much nearer.
-                visible = visible || lines.On(at, false, slack);
-                hidden = hidden || lines.On(at, true, slack);
-            }
-        }
-        if (!visible && !hidden) {
-            continue;
-        }
-        Span span{origin, along, std::min(from, to), std::max(from, to), !visible, largest};
-        // Joins what lies on one axis, such as a hole and its counterbore.
-        const auto same = std::find_if(spans.begin(), spans.end(), [&](const Span& other) {
-            return other.hidden == span.hidden && std::abs(Cross(other.along, span.along)) < 1.0e-6 &&
-                   std::abs(Cross(Sub(span.origin, other.origin), other.along)) < kSame;
-        });
-        if (same == spans.end()) {
-            spans.push_back(span);
-            continue;
-        }
-        same->radius = std::max(same->radius, span.radius);
-        for (const double end : {span.low, span.high}) {
-            const double there = Dot(Sub(Add(span.origin, Mul(span.along, end)), same->origin), same->along);
-            same->low = std::min(same->low, there);
-            same->high = std::max(same->high, there);
-        }
+    for (int i = 1; i <= faces_.Extent(); ++i) {
+        ReadFace(i);
     }
-    for (const auto& span : spans) {
+    for (const auto& span : spans_) {
         const CenterLine line{Add(span.origin, Mul(span.along, span.low)), Add(span.origin, Mul(span.along, span.high)),
                               span.hidden, span.radius};
-        const bool drawn = std::any_of(out.centerLines.begin(), out.centerLines.end(), [&](const CenterLine& other) {
+        const bool drawn = std::any_of(out_.centerLines.begin(), out_.centerLines.end(), [&](const CenterLine& other) {
             return (Distance(other.from, line.from) < kSame && Distance(other.to, line.to) < kSame) ||
                    (Distance(other.from, line.to) < kSame && Distance(other.to, line.from) < kSame);
         });
-        if (!drawn && (!isWanted || isWanted(line))) {
-            out.centerLines.push_back(line);
+        if (!drawn && (!isWanted_ || isWanted_(line))) {
+            out_.centerLines.push_back(line);
         }
     }
+}
+
+void CenterLines::ReadFace(int i) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(faces_.FindKey(i)));
+    const bool isCone = surface.GetType() == GeomAbs_Cone;
+    if (surface.GetType() != GeomAbs_Cylinder && !isCone) {
+        return;
+    }
+    const Wall& wall = walls_[next_++];
+    const gp_Ax1& axis = wall.axis;
+    const Vec3 direction = From(axis.Direction());
+    if (std::abs(Dot(direction, toward_)) > 1.0e-6) {
+        return;
+    }
+    // A fillet covers a quarter turn, a hole at least half of one. A cut can leave two pieces of that half, and
+    // a little less than half when its line was not drawn exactly through the middle.
+    constexpr double kNearlyHalf = kPi - 0.1;
+    double turn = wall.turn;
+    for (std::size_t k = 0; k < walls_.size() && turn < kNearlyHalf; ++k) {
+        const Wall& other = walls_[k];
+        const bool isSame = &other != &wall && other.type == wall.type && std::abs(other.radius - wall.radius) < kSame &&
+                            std::abs(other.low - wall.low) < kSame && std::abs(other.high - wall.high) < kSame &&
+                            other.axis.Location().Distance(wall.axis.Location()) < kSame &&
+                            other.axis.Direction().IsEqual(wall.axis.Direction(), 1.0e-9);
+        turn += isSame ? other.turn : 0.0;
+    }
+    if (turn < kNearlyHalf) {
+        return;
+    }
+    const double slope = isCone ? std::cos(surface.Cone().SemiAngle()) : 1.0;
+    const Vec2 origin = Project(frame_, From(axis.Location()));
+    const Vec2 along = Unit(Project(frame_, direction));
+    const double from = surface.FirstVParameter() * slope;
+    const double to = surface.LastVParameter() * slope;
+    const double grow = isCone ? std::sin(surface.Cone().SemiAngle()) : 0.0;
+    bool visible = false;
+    bool hidden = false;
+    double largest = 0.0;
+    for (const double part : {0.1, 0.3, 0.5, 0.7, 0.9}) {
+        const double v = surface.FirstVParameter() + part * (surface.LastVParameter() - surface.FirstVParameter());
+        const double radius = isCone ? std::abs(surface.Cone().RefRadius() + v * grow) : surface.Cylinder().Radius();
+        largest = std::max(largest, radius);
+        for (const double side : {-1.0, 1.0}) {
+            const Vec2 at = Add(Add(origin, Mul(along, v * slope)), Mul(Left(along), side * radius));
+            const double slack = 2.0e-3 * std::max(1.0, radius); // The edge of such a cut is that much nearer.
+            visible = visible || lines_.On(at, false, slack);
+            hidden = hidden || lines_.On(at, true, slack);
+        }
+    }
+    if (!visible && !hidden) {
+        return;
+    }
+    Span span{origin, along, std::min(from, to), std::max(from, to), !visible, largest};
+    // Joins what lies on one axis, such as a hole and its counterbore.
+    const auto same = std::find_if(spans_.begin(), spans_.end(), [&](const Span& other) {
+        return other.hidden == span.hidden && std::abs(Cross(other.along, span.along)) < 1.0e-6 &&
+               std::abs(Cross(Sub(span.origin, other.origin), other.along)) < kSame;
+    });
+    if (same == spans_.end()) {
+        spans_.push_back(span);
+        return;
+    }
+    same->radius = std::max(same->radius, span.radius);
+    for (const double end : {span.low, span.high}) {
+        const double there = Dot(Sub(Add(span.origin, Mul(span.along, end)), same->origin), same->along);
+        same->low = std::min(same->low, there);
+        same->high = std::max(same->high, there);
+    }
+}
+
+} // namespace
+
+/// Center lines of the round faces that are seen from the side.
+void AddCenterLines(const TopoDS_Shape& shape, const Frame& frame, const DrawnLines& lines, ViewGeometry& out,
+                    const std::function<bool(const CenterLine&)>& isWanted) {
+    CenterLines(shape, frame, lines, out, isWanted).Run();
 }
 
 /// The distance from `from` to the first face of the shape in a direction, or nothing.

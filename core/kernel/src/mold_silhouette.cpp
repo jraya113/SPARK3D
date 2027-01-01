@@ -50,119 +50,163 @@ double Level(const BRepAdaptor_Surface& surface, double u0, double u1, double v0
     return NormalAt(surface, u, v, point, normal) ? normal.Z() : 0.0;
 }
 
-/// Traces where the normal of the surface is level, over the whole parameter rectangle of the face.
-/// Works on a grid: every crossing of a grid line is refined until it is exact, so for a cylinder,
-/// a cone and an upright sphere or torus the points lie exactly on one straight parameter line.
-std::vector<Trace> TraceLevelNormal(const BRepAdaptor_Surface& surface, double u0, double u1, double v0, double v1) {
-    const int n = kOutlineGrid;
-    const double du = (u1 - u0) / n;
-    const double dv = (v1 - v0) / n;
-    const auto level = [&](double u, double v) { return Level(surface, u0, u1, v0, v1, u, v); };
-    std::vector<char> above(static_cast<std::size_t>((n + 1) * (n + 1)));
-    const auto node = [&](int i, int j) -> char& { return above[static_cast<std::size_t>(j * (n + 1) + i)]; };
-    for (int j = 0; j <= n; ++j) {
-        for (int i = 0; i <= n; ++i) {
-            node(i, j) = level(u0 + i * du, v0 + j * dv) >= 0.0 ? 1 : 0;
+/// Finds the lines of a face where its normal lies level
+class LevelTracing {
+public:
+    LevelTracing(const BRepAdaptor_Surface& surface, double u0, double u1, double v0, double v1)
+        : surface_(surface), u0_(u0), u1_(u1), v0_(v0), v1_(v1) {}
+
+    std::vector<Trace> Run();
+
+private:
+    double LevelAt(double u, double v);
+    char& Node(int i, int j);
+    int Crossing(bool right, int i, int j);
+    void Link(int a, int b);
+    void LinkCells();
+    void Walk(int start);
+
+    const BRepAdaptor_Surface& surface_;
+    double u0_;
+    double u1_;
+    double v0_;
+    double v1_;
+    int n_ = 0;
+    double du_ = 0.0;
+    double dv_ = 0.0;
+    std::vector<char> above_;
+    std::map<int, gp_Pnt2d> crossings_;
+    std::map<int, std::vector<int>> links_;
+    std::vector<Trace> traces_;
+    std::map<int, bool> used_;
+};
+
+std::vector<Trace> LevelTracing::Run() {
+    n_ = kOutlineGrid;
+    du_ = (u1_ - u0_) / n_;
+    dv_ = (v1_ - v0_) / n_;
+    above_ = std::vector<char>(static_cast<std::size_t>((n_ + 1) * (n_ + 1)));
+    for (int j = 0; j <= n_; ++j) {
+        for (int i = 0; i <= n_; ++i) {
+            Node(i, j) = LevelAt(u0_ + i * du_, v0_ + j * dv_) >= 0.0 ? 1 : 0;
         }
     }
 
     // A crossing sits on the grid line that leaves node (i, j) to the right or upwards.
-    std::map<int, gp_Pnt2d> crossings;
-    const auto crossing = [&](bool right, int i, int j) {
-        const int id = (right ? 0 : (n + 1) * (n + 1)) + j * (n + 1) + i;
-        if (crossings.find(id) == crossings.end()) {
-            gp_Pnt2d a(u0 + i * du, v0 + j * dv);
-            gp_Pnt2d b = right ? gp_Pnt2d(a.X() + du, a.Y()) : gp_Pnt2d(a.X(), a.Y() + dv);
-            const bool aboveAtA = node(i, j) != 0;
-            for (int step = 0; step < 52; ++step) {
-                const gp_Pnt2d middle(0.5 * (a.X() + b.X()), 0.5 * (a.Y() + b.Y()));
-                ((level(middle.X(), middle.Y()) >= 0.0) == aboveAtA ? a : b) = middle;
-            }
-            crossings[id] = gp_Pnt2d(0.5 * (a.X() + b.X()), 0.5 * (a.Y() + b.Y()));
-        }
-        return id;
-    };
 
-    std::map<int, std::vector<int>> links;
-    const auto link = [&](int a, int b) {
-        links[a].push_back(b);
-        links[b].push_back(a);
-    };
-    for (int j = 0; j < n; ++j) {
-        for (int i = 0; i < n; ++i) {
-            const bool a = node(i, j) != 0;
-            const bool b = node(i + 1, j) != 0;
-            const bool c = node(i + 1, j + 1) != 0;
-            const bool d = node(i, j + 1) != 0;
+    LinkCells();
+
+    // Every crossing has one or two neighbors, so the links form plain chains and rings.
+    for (const auto& [id, neighbors] : links_) {
+        if (neighbors.size() == 1 && !used_[id]) {
+            Walk(id);
+        }
+    }
+    for (const auto& [id, neighbors] : links_) {
+        if (!used_[id]) {
+            Walk(id);
+        }
+    }
+    return traces_;
+}
+
+double LevelTracing::LevelAt(double u, double v) {
+    return Level(surface_, u0_, u1_, v0_, v1_, u, v);
+}
+
+char& LevelTracing::Node(int i, int j) {
+    return above_[static_cast<std::size_t>(j * (n_ + 1) + i)];
+}
+
+int LevelTracing::Crossing(bool right, int i, int j) {
+    const int id = (right ? 0 : (n_ + 1) * (n_ + 1)) + j * (n_ + 1) + i;
+    if (crossings_.find(id) == crossings_.end()) {
+        gp_Pnt2d a(u0_ + i * du_, v0_ + j * dv_);
+        gp_Pnt2d b = right ? gp_Pnt2d(a.X() + du_, a.Y()) : gp_Pnt2d(a.X(), a.Y() + dv_);
+        const bool aboveAtA = Node(i, j) != 0;
+        for (int step = 0; step < 52; ++step) {
+            const gp_Pnt2d middle(0.5 * (a.X() + b.X()), 0.5 * (a.Y() + b.Y()));
+            ((LevelAt(middle.X(), middle.Y()) >= 0.0) == aboveAtA ? a : b) = middle;
+        }
+        crossings_[id] = gp_Pnt2d(0.5 * (a.X() + b.X()), 0.5 * (a.Y() + b.Y()));
+    }
+    return id;
+}
+
+void LevelTracing::Link(int a, int b) {
+    links_[a].push_back(b);
+    links_[b].push_back(a);
+}
+
+void LevelTracing::LinkCells() {
+    for (int j = 0; j < n_; ++j) {
+        for (int i = 0; i < n_; ++i) {
+            const bool a = Node(i, j) != 0;
+            const bool b = Node(i + 1, j) != 0;
+            const bool c = Node(i + 1, j + 1) != 0;
+            const bool d = Node(i, j + 1) != 0;
             const int count = (a != b ? 1 : 0) + (b != c ? 1 : 0) + (c != d ? 1 : 0) + (d != a ? 1 : 0);
             if (count == 0) {
                 continue;
             }
             if (count == 4) {
                 // Two lines pass through the cell. The middle tells which corners they cut off.
-                const bool middle = level(u0 + (i + 0.5) * du, v0 + (j + 0.5) * dv) >= 0.0;
+                const bool middle = LevelAt(u0_ + (i + 0.5) * du_, v0_ + (j + 0.5) * dv_) >= 0.0;
                 if (middle == a) {
-                    link(crossing(true, i, j), crossing(false, i + 1, j));
-                    link(crossing(true, i, j + 1), crossing(false, i, j));
+                    Link(Crossing(true, i, j), Crossing(false, i + 1, j));
+                    Link(Crossing(true, i, j + 1), Crossing(false, i, j));
                 } else {
-                    link(crossing(false, i, j), crossing(true, i, j));
-                    link(crossing(false, i + 1, j), crossing(true, i, j + 1));
+                    Link(Crossing(false, i, j), Crossing(true, i, j));
+                    Link(Crossing(false, i + 1, j), Crossing(true, i, j + 1));
                 }
                 continue;
             }
             std::vector<int> ends;
             if (a != b) {
-                ends.push_back(crossing(true, i, j));
+                ends.push_back(Crossing(true, i, j));
             }
             if (b != c) {
-                ends.push_back(crossing(false, i + 1, j));
+                ends.push_back(Crossing(false, i + 1, j));
             }
             if (c != d) {
-                ends.push_back(crossing(true, i, j + 1));
+                ends.push_back(Crossing(true, i, j + 1));
             }
             if (d != a) {
-                ends.push_back(crossing(false, i, j));
+                ends.push_back(Crossing(false, i, j));
             }
-            link(ends[0], ends[1]);
+            Link(ends[0], ends[1]);
         }
     }
+}
 
-    // Every crossing has one or two neighbors, so the links form plain chains and rings.
-    std::vector<Trace> traces;
-    std::map<int, bool> used;
-    const auto walk = [&](int start) {
-        Trace trace;
-        int current = start;
-        while (true) {
-            used[current] = true;
-            trace.points.push_back(crossings[current]);
-            int next = -1;
-            for (const int candidate : links[current]) {
-                if (!used[candidate]) {
-                    next = candidate;
-                    break;
-                }
-            }
-            if (next < 0) {
+void LevelTracing::Walk(int start) {
+    Trace trace;
+    int current = start;
+    while (true) {
+        used_[current] = true;
+        trace.points.push_back(crossings_[current]);
+        int next = -1;
+        for (const int candidate : links_[current]) {
+            if (!used_[candidate]) {
+                next = candidate;
                 break;
             }
-            current = next;
         }
-        const auto& last = links[current];
-        trace.closed = trace.points.size() > 2 && std::find(last.begin(), last.end(), start) != last.end();
-        traces.push_back(std::move(trace));
-    };
-    for (const auto& [id, neighbors] : links) {
-        if (neighbors.size() == 1 && !used[id]) {
-            walk(id);
+        if (next < 0) {
+            break;
         }
+        current = next;
     }
-    for (const auto& [id, neighbors] : links) {
-        if (!used[id]) {
-            walk(id);
-        }
-    }
-    return traces;
+    const auto& last = links_[current];
+    trace.closed = trace.points.size() > 2 && std::find(last.begin(), last.end(), start) != last.end();
+    traces_.push_back(std::move(trace));
+}
+
+/// Traces where the normal of the surface is level, over the whole parameter rectangle of the face.
+/// Works on a grid: every crossing of a grid line is refined until it is exact, so for a cylinder,
+/// a cone and an upright sphere or torus the points lie exactly on one straight parameter line.
+std::vector<Trace> TraceLevelNormal(const BRepAdaptor_Surface& surface, double u0, double u1, double v0, double v1) {
+    return LevelTracing(surface, u0, u1, v0, v1).Run();
 }
 
 /// Puts an exact point of the silhouette between every two points of a trace, which makes the curve

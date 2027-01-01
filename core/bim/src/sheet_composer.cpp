@@ -705,114 +705,183 @@ Result<std::string> SheetComposer::ComposeDoorWindowLegendSheetSvg(const IfcDocu
     return Result<std::string>::Success(out.str());
 }
 
-Result<std::string> SheetComposer::ComposeScheduleSheetSvg(const IfcDocument& doc) {
+namespace {
+
+/// Draws a sheet with lists of parts as SVG
+class ScheduleDrawing {
+public:
+    explicit ScheduleDrawing(const IfcDocument& doc) : doc_(doc) {}
+
+    Result<std::string> Run();
+
+private:
+    void DrawTypes();
+    void DrawElements();
+
+    const IfcDocument& doc_;
+    std::ostringstream out_;
+    int y_ = 96;
+};
+
+Result<std::string> ScheduleDrawing::Run() {
     const int W = 1600;
     const int H = 1100;
     const int tbW = 260;
     const int tbX = W - tbW - 18;
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(1);
-    out << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-    out << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << W << "\" height=\"" << H
-        << "\" viewBox=\"0 0 " << W << " " << H << "\">\n";
-    out << "<rect width=\"100%\" height=\"100%\" fill=\"#f8fafc\"/>\n";
-    out << "<rect x=\"14\" y=\"14\" width=\"" << (W - 28) << "\" height=\"" << (H - 28)
-        << "\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"2.5\"/>\n";
+    out_ << std::fixed << std::setprecision(1);
+    out_ << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    out_ << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << W << "\" height=\"" << H
+         << "\" viewBox=\"0 0 " << W << " " << H << "\">\n";
+    out_ << "<rect width=\"100%\" height=\"100%\" fill=\"#f8fafc\"/>\n";
+    out_ << "<rect x=\"14\" y=\"14\" width=\"" << (W - 28) << "\" height=\"" << (H - 28)
+         << "\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"2.5\"/>\n";
 
     // Header
-    out << "<text x=\"40\" y=\"58\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"bold\" fill=\"#0f172a\">"
-        << EscapeXmlSheet(doc.ProjectName()) << " — Project Schedules</text>\n";
+    out_ << "<text x=\"40\" y=\"58\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"bold\" fill=\"#0f172a\">"
+         << EscapeXmlSheet(doc_.ProjectName()) << " — Project Schedules</text>\n";
 
+    DrawTypes();
+    DrawElements();
+
+    // Right-hand title block
+    out_ << "<rect x=\"" << tbX << "\" y=\"18\" width=\"" << tbW << "\" height=\"" << (H - 36)
+         << "\" fill=\"#f8fafc\" stroke=\"#0f172a\" stroke-width=\"2\"/>\n";
+    WriteProjectName(out_, doc_.ProjectName(), tbX, tbW);
+    out_ << "<rect x=\"" << tbX << "\" y=\"" << (H - 86) << "\" width=\"" << tbW
+         << "\" height=\"68\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
+    out_ << "<text x=\"" << (tbX + 12) << "\" y=\"" << (H - 66)
+         << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#475569\">SHEET NO.</text>\n";
+    out_
+        << "<text x=\"" << (tbX + tbW / 2) << "\" y=\"" << (H - 30)
+        << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"32\" font-weight=\"bold\" fill=\"#0f172a\">P101</text>\n";
+    out_ << "</svg>\n";
+    return Result<std::string>::Success(out_.str());
+}
+
+void ScheduleDrawing::DrawTypes() {
     // QTO & Cost Schedule Table
-    int y = 96;
-    out << "<text x=\"40\" y=\"" << y << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">QUANTITY TAKE-OFF</text>\n";
-    y += 12;
-    out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"26\" fill=\"#0f172a\"/>\n";
-    out << "<text x=\"50\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ENTITY</text>\n";
-    out << "<text x=\"240\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">LEVEL</text>\n";
-    out << "<text x=\"470\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">MATERIAL</text>\n";
-    out << "<text x=\"780\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">COUNT</text>\n";
-    out << "<text x=\"880\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">VOLUME (m3)</text>\n";
-    y += 26;
+    out_ << "<text x=\"40\" y=\"" << y_
+         << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">QUANTITY TAKE-OFF</text>\n";
+    y_ += 12;
+    out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"26\" fill=\"#0f172a\"/>\n";
+    out_ << "<text x=\"50\" y=\"" << (y_ + 18)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ENTITY</text>\n";
+    out_ << "<text x=\"240\" y=\"" << (y_ + 18)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">LEVEL</text>\n";
+    out_ << "<text x=\"470\" y=\"" << (y_ + 18)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">MATERIAL</text>\n";
+    out_ << "<text x=\"780\" y=\"" << (y_ + 18)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">COUNT</text>\n";
+    out_ << "<text x=\"880\" y=\"" << (y_ + 18)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">VOLUME (m3)</text>\n";
+    y_ += 26;
 
     int rowIdx = 0;
-    for (const auto& r : doc.BuildSchedule()) {
-        if (y > 680) break;
+    for (const auto& r : doc_.BuildSchedule()) {
+        if (y_ > 680) break;
         const char* bg = (rowIdx++ % 2 == 0) ? "#f8fafc" : "#ffffff";
-        out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"22\" fill=\"" << bg << "\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
-        out << "<text x=\"50\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(ToIfcEntityName(r.type)) << "</text>\n";
-        out << "<text x=\"240\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(r.levelName) << "</text>\n";
-        out << "<text x=\"470\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(r.materialName) << "</text>\n";
-        out << "<text x=\"780\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << r.count << "</text>\n";
-        out << "<text x=\"880\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << std::setprecision(2) << r.totalVolumeM3 << "</text>\n";
-        y += 22;
+        out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"22\" fill=\"" << bg << "\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
+        out_ << "<text x=\"50\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(ToIfcEntityName(r.type)) << "</text>\n";
+        out_ << "<text x=\"240\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(r.levelName) << "</text>\n";
+        out_ << "<text x=\"470\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(r.materialName) << "</text>\n";
+        out_ << "<text x=\"780\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << r.count << "</text>\n";
+        out_ << "<text x=\"880\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << std::setprecision(2) << r.totalVolumeM3 << "</text>\n";
+        y_ += 22;
     }
 
     // Door & Window Schedule
-    y += 52;
-    out << "<text x=\"40\" y=\"" << y << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">DOOR &amp; WINDOW SCHEDULE</text>\n";
-    y += 12;
-    out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"24\" fill=\"#334155\"/>\n";
-    out << "<text x=\"50\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ID</text>\n";
-    out << "<text x=\"180\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">TYPE</text>\n";
-    out << "<text x=\"330\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">NAME</text>\n";
-    out << "<text x=\"600\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">W x H (m)</text>\n";
-    out << "<text x=\"730\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">AREA (m2)</text>\n";
-    out << "<text x=\"860\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">FIRE</text>\n";
-    out << "<text x=\"960\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">MATERIAL</text>\n";
-    y += 24;
-    for (const auto& el : doc.Elements()) {
+    y_ += 52;
+    out_
+        << "<text x=\"40\" y=\"" << y_
+        << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">DOOR &amp; WINDOW SCHEDULE</text>\n";
+    y_ += 12;
+    out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"24\" fill=\"#334155\"/>\n";
+    out_ << "<text x=\"50\" y=\"" << (y_ + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ID</text>\n";
+    out_ << "<text x=\"180\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">TYPE</text>\n";
+    out_ << "<text x=\"330\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">NAME</text>\n";
+    out_ << "<text x=\"600\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">W x H (m)</text>\n";
+    out_ << "<text x=\"730\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">AREA (m2)</text>\n";
+    out_ << "<text x=\"860\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">FIRE</text>\n";
+    out_ << "<text x=\"960\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">MATERIAL</text>\n";
+    y_ += 24;
+}
+
+void ScheduleDrawing::DrawElements() {
+    for (const auto& el : doc_.Elements()) {
         if (el.type != IfcElementType::Door && el.type != IfcElementType::Window) continue;
-        if (y > 1030) break;
+        if (y_ > 1030) break;
         const double widthM = std::max(el.bounds.SizeX(), el.bounds.SizeY());
         const double heightM = el.bounds.SizeZ();
         const double areaM2 = widthM * heightM;
         const auto fireIt = el.properties.find("FireRating");
         const std::string fire = (fireIt != el.properties.end()) ? fireIt->second : "—";
-        out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"22\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
-        out << "<text x=\"50\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(el.globalId) << "</text>\n";
-        out << "<text x=\"180\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(ToIfcEntityName(el.type)) << "</text>\n";
-        out << "<text x=\"330\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(el.name) << "</text>\n";
-        out << "<text x=\"600\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << std::setprecision(2) << widthM << " x " << heightM << "</text>\n";
-        out << "<text x=\"730\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << std::setprecision(2) << areaM2 << "</text>\n";
-        out << "<text x=\"860\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(fire) << "</text>\n";
-        out << "<text x=\"960\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(el.materialName) << "</text>\n";
-        y += 22;
+        out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"22\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
+        out_ << "<text x=\"50\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(el.globalId) << "</text>\n";
+        out_ << "<text x=\"180\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(ToIfcEntityName(el.type)) << "</text>\n";
+        out_ << "<text x=\"330\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(el.name) << "</text>\n";
+        out_ << "<text x=\"600\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << std::setprecision(2) << widthM << " x " << heightM << "</text>\n";
+        out_ << "<text x=\"730\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << std::setprecision(2) << areaM2 << "</text>\n";
+        out_ << "<text x=\"860\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(fire) << "</text>\n";
+        out_ << "<text x=\"960\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(el.materialName) << "</text>\n";
+        y_ += 22;
     }
 
     // Room Area & Occupancy Schedule on P101
-    y += 42;
-    if (y < 960) {
-        out << "<text x=\"40\" y=\"" << y << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">ROOM &amp; OCCUPANCY SCHEDULE</text>\n";
-        y += 12;
-        out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"24\" fill=\"#475569\"/>\n";
-        out << "<text x=\"50\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ROOM ID</text>\n";
-        out << "<text x=\"220\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">NAME</text>\n";
-        out << "<text x=\"560\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">AREA (m2)</text>\n";
-        out << "<text x=\"740\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">OCCUPANCY</text>\n";
-        y += 24;
-        for (const auto& el : doc.Elements()) {
+    y_ += 42;
+    if (y_ < 960) {
+        out_
+            << "<text x=\"40\" y=\"" << y_
+            << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">ROOM &amp; OCCUPANCY SCHEDULE</text>\n";
+        y_ += 12;
+        out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"24\" fill=\"#475569\"/>\n";
+        out_ << "<text x=\"50\" y=\"" << (y_ + 16)
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ROOM ID</text>\n";
+        out_ << "<text x=\"220\" y=\"" << (y_ + 16)
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">NAME</text>\n";
+        out_ << "<text x=\"560\" y=\"" << (y_ + 16)
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">AREA (m2)</text>\n";
+        out_ << "<text x=\"740\" y=\"" << (y_ + 16)
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">OCCUPANCY</text>\n";
+        y_ += 24;
+        for (const auto& el : doc_.Elements()) {
             if (el.type != IfcElementType::Space) continue;
-            if (y > 1030) break;
+            if (y_ > 1030) break;
             const auto occIt = el.properties.find("Occupancy");
-            out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"22\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
-            out << "<text x=\"50\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(el.globalId) << "</text>\n";
-            out << "<text x=\"220\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(el.name) << "</text>\n";
-            out << "<text x=\"560\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << std::setprecision(1) << (el.bounds.SizeX() * el.bounds.SizeY()) << "</text>\n";
-            out << "<text x=\"740\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(occIt != el.properties.end() ? occIt->second : "") << "</text>\n";
-            y += 22;
+            out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"22\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
+            out_ << "<text x=\"50\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+                 << EscapeXmlSheet(el.globalId) << "</text>\n";
+            out_ << "<text x=\"220\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+                 << EscapeXmlSheet(el.name) << "</text>\n";
+            out_ << "<text x=\"560\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+                 << std::setprecision(1) << (el.bounds.SizeX() * el.bounds.SizeY()) << "</text>\n";
+            out_ << "<text x=\"740\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+                 << EscapeXmlSheet(occIt != el.properties.end() ? occIt->second : "") << "</text>\n";
+            y_ += 22;
         }
     }
+}
 
-    // Right-hand title block
-    out << "<rect x=\"" << tbX << "\" y=\"18\" width=\"" << tbW << "\" height=\"" << (H - 36)
-        << "\" fill=\"#f8fafc\" stroke=\"#0f172a\" stroke-width=\"2\"/>\n";
-    WriteProjectName(out, doc.ProjectName(), tbX, tbW);
-    out << "<rect x=\"" << tbX << "\" y=\"" << (H - 86) << "\" width=\"" << tbW << "\" height=\"68\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (H - 66) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#475569\">SHEET NO.</text>\n";
-    out << "<text x=\"" << (tbX + tbW / 2) << "\" y=\"" << (H - 30) << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"32\" font-weight=\"bold\" fill=\"#0f172a\">P101</text>\n";
-    out << "</svg>\n";
-    return Result<std::string>::Success(out.str());
+} // namespace
+
+Result<std::string> SheetComposer::ComposeScheduleSheetSvg(const IfcDocument& doc) {
+    return ScheduleDrawing(doc).Run();
 }
 
 } // namespace spark3d::bim

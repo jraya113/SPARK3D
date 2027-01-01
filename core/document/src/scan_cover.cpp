@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <utility>
 
 namespace spark3d::document {
@@ -269,122 +270,172 @@ std::optional<ScanCover> ScanCoverOf(std::string_view text,
   }
 }
 
+namespace {
+
+/// Covers a scan with surfaces
+class ScanCovering {
+public:
+    ScanCovering(const ICommandSession& session, const std::string& scanBodyId, const std::vector<std::string>& surfaceBodyIds,
+                 const std::function<bool(double)>& progress)
+        : session_(session), scanBodyId_(scanBodyId), surfaceBodyIds_(surfaceBodyIds), progress_(progress) {}
+
+    kernel::Result<CoveredScan> Run();
+
+private:
+    using Out = kernel::Result<CoveredScan>;
+
+    std::string FindRegions();
+    void FitRegions();
+    void KeepOwners();
+
+    const ICommandSession& session_;
+    const std::string& scanBodyId_;
+    const std::vector<std::string>& surfaceBodyIds_;
+    const std::function<bool(double)>& progress_;
+    kernel::Triangles mesh_;
+    std::optional<scan::ScanMesh> scan_;
+    double kForRegions_ = 0.3; // The share of the time, roughly
+    scan::Regions regions_;
+    CoveredScan out_;
+    ScanCover* cover_ = nullptr;
+    std::vector<Given> given_;
+    std::vector<int> ownerOf_;
+    std::vector<std::vector<int>> inRegion_;
+};
+
+kernel::Result<CoveredScan> ScanCovering::Run() {
+    const auto body = session_.GetBodyShape(scanBodyId_);
+    if (!body || !kernel::IsMesh(body.value)) {
+        return Out::Failure(body ? "The scan has to be a mesh" : body.error);
+    }
+    mesh_ = kernel::TrianglesOf(body.value);
+    scan_.emplace(mesh_);
+    if (const std::string problem = FindRegions(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+    FitRegions();
+    KeepOwners();
+
+    auto covered = scan_->CoverAll(
+        regions_, std::move(cover_->covering), cover_->limit, [&](double share) {
+            return !progress_ || progress_(kForRegions_ + (1.0 - kForRegions_) * share);
+        });
+    if (!covered) {
+        return Out::Failure(covered.error);
+    }
+    auto& [of, covers] = covered.value;
+    of = kernel::WithoutMisfits(mesh_, std::move(of), covers, cover_->tolerance);
+    if (cover_->isRough) { // What does not fit even without the errors of the
+                         // scanner stays open.
+        const auto moved =
+            kernel::MovedOnto(mesh_, of, covers, {cover_->tolerance, true});
+        of =
+            kernel::WithoutMisfits(moved, std::move(of), covers, 4.0 * cover_->limit);
+    }
+    cover_->covering = std::move(covered.value);
+    return Out::Success(std::move(out_));
+}
+
+std::string ScanCovering::FindRegions() {
+    if (auto stored = RegionsOf(session_, scanBodyId_, mesh_); !stored.of.empty()) {
+        std::vector<std::optional<scan::RegionKind>> kinds;
+        for (const int kind : stored.kinds) {
+            kinds.emplace_back(static_cast<scan::RegionKind>(kind));
+        }
+        regions_ = scan_->Fit(std::move(stored.of), kinds);
+    } else {
+        auto found = scan_->Find({}, [&](double share) {
+            return !progress_ || progress_(kForRegions_ * share);
+        });
+        if (!found) {
+            return found.error;
+        }
+        regions_ = std::move(found.value);
+    }
+
+    cover_ = &out_.cover;
+    cover_->isRough = !scan_->IsExact();
+    cover_->limit = scan_->UsualError();
+    // The points of a scanner lie farther from the surface than the surface from
+    // the part.
+    cover_->tolerance = cover_->isRough
+                            ? std::max(6.0 * scan_->Noise(), 4.0 * cover_->limit)
+                            : 4.0 * cover_->limit;
+
+    given_ = GivenOf(session_, surfaceBodyIds_, mesh_, cover_->limit);
+    ownerOf_ = std::vector<int>(mesh_.corners.size(), -1);
+    for (std::size_t g = 0; g < given_.size(); ++g) {
+        for (const int t : given_[g].triangles) {
+            ownerOf_[static_cast<std::size_t>(t)] = static_cast<int>(g);
+        }
+    }
+    inRegion_ = std::vector<std::vector<int>>(regions_.regions.size());
+    for (std::size_t t = 0; t < regions_.of.size(); ++t) {
+        if (regions_.of[t] >= 0 && ownerOf_[t] < 0) {
+            inRegion_[static_cast<std::size_t>(regions_.of[t])].push_back(
+                static_cast<int>(t));
+        }
+    }
+    return {};
+}
+
+void ScanCovering::FitRegions() {
+    for (const auto& triangles : inRegion_) {
+        constexpr std::size_t kEnough = 200;
+        const auto part = PartOf(mesh_, triangles, kEnough);
+        double most = 0.5; // A surface has to follow more than half of a region.
+        int best = -1;
+        for (std::size_t g = 0; g < given_.size(); ++g) {
+            if (!given_[g].triangles.empty()) {
+                continue;
+            }
+            if (const double share = ShareOn(part, given_[g], cover_->tolerance);
+                share > most) {
+                most = share;
+                best = static_cast<int>(g);
+            }
+        }
+        for (const int t : triangles) {
+            ownerOf_[static_cast<std::size_t>(t)] = best;
+        }
+    }
+    std::vector<MeshCover> surfaces;
+    for (const auto& each : given_) {
+        surfaces.push_back(each.cover);
+    }
+    ownerOf_ = kernel::WithoutMisfits(mesh_, std::move(ownerOf_), surfaces,
+                                      cover_->tolerance);
+}
+
+void ScanCovering::KeepOwners() {
+    // Only those that are used, in their order
+    std::vector<int> placeOf(given_.size(), -1);
+    for (const int owner : ownerOf_) {
+        if (owner >= 0) {
+            placeOf[static_cast<std::size_t>(owner)] = 0;
+        }
+    }
+    for (std::size_t g = 0; g < given_.size(); ++g) {
+        if (placeOf[g] == 0) {
+            placeOf[g] = static_cast<int>(out_.usedBodyIds.size());
+            out_.usedBodyIds.push_back(given_[g].bodyId);
+            cover_->covering.covers.push_back(given_[g].cover);
+        }
+    }
+    for (int& owner : ownerOf_) {
+        owner = owner >= 0 ? placeOf[static_cast<std::size_t>(owner)] : -1;
+    }
+    cover_->covering.of = std::move(ownerOf_);
+    cover_->bodies = out_.usedBodyIds.size();
+}
+
+} // namespace
+
 kernel::Result<CoveredScan>
-CoverScan(const ICommandSession &session, const std::string &scanBodyId,
-          const std::vector<std::string> &surfaceBodyIds,
-          const std::function<bool(double)> &progress) {
-  using Out = kernel::Result<CoveredScan>;
-  const auto body = session.GetBodyShape(scanBodyId);
-  if (!body || !kernel::IsMesh(body.value)) {
-    return Out::Failure(body ? "The scan has to be a mesh" : body.error);
-  }
-  const auto mesh = kernel::TrianglesOf(body.value);
-  const scan::ScanMesh scan(mesh);
-  constexpr double kForRegions = 0.3; // The share of the time, roughly
-  scan::Regions regions;
-  if (auto stored = RegionsOf(session, scanBodyId, mesh); !stored.of.empty()) {
-    std::vector<std::optional<scan::RegionKind>> kinds;
-    for (const int kind : stored.kinds) {
-      kinds.emplace_back(static_cast<scan::RegionKind>(kind));
-    }
-    regions = scan.Fit(std::move(stored.of), kinds);
-  } else {
-    auto found = scan.Find({}, [&](double share) {
-      return !progress || progress(kForRegions * share);
-    });
-    if (!found) {
-      return Out::Failure(found.error);
-    }
-    regions = std::move(found.value);
-  }
-
-  CoveredScan out;
-  auto &cover = out.cover;
-  cover.isRough = !scan.IsExact();
-  cover.limit = scan.UsualError();
-  // The points of a scanner lie farther from the surface than the surface from
-  // the part.
-  cover.tolerance = cover.isRough
-                        ? std::max(6.0 * scan.Noise(), 4.0 * cover.limit)
-                        : 4.0 * cover.limit;
-
-  auto given = GivenOf(session, surfaceBodyIds, mesh, cover.limit);
-  std::vector<int> ownerOf(mesh.corners.size(), -1);
-  for (std::size_t g = 0; g < given.size(); ++g) {
-    for (const int t : given[g].triangles) {
-      ownerOf[static_cast<std::size_t>(t)] = static_cast<int>(g);
-    }
-  }
-  std::vector<std::vector<int>> inRegion(regions.regions.size());
-  for (std::size_t t = 0; t < regions.of.size(); ++t) {
-    if (regions.of[t] >= 0 && ownerOf[t] < 0) {
-      inRegion[static_cast<std::size_t>(regions.of[t])].push_back(
-          static_cast<int>(t));
-    }
-  }
-  for (const auto &triangles : inRegion) {
-    constexpr std::size_t kEnough = 200;
-    const auto part = PartOf(mesh, triangles, kEnough);
-    double most = 0.5; // A surface has to follow more than half of a region.
-    int best = -1;
-    for (std::size_t g = 0; g < given.size(); ++g) {
-      if (!given[g].triangles.empty()) {
-        continue;
-      }
-      if (const double share = ShareOn(part, given[g], cover.tolerance);
-          share > most) {
-        most = share;
-        best = static_cast<int>(g);
-      }
-    }
-    for (const int t : triangles) {
-      ownerOf[static_cast<std::size_t>(t)] = best;
-    }
-  }
-  std::vector<MeshCover> surfaces;
-  for (const auto &each : given) {
-    surfaces.push_back(each.cover);
-  }
-  ownerOf = kernel::WithoutMisfits(mesh, std::move(ownerOf), surfaces,
-                                   cover.tolerance);
-  // Only those that are used, in their order
-  std::vector<int> placeOf(given.size(), -1);
-  for (const int owner : ownerOf) {
-    if (owner >= 0) {
-      placeOf[static_cast<std::size_t>(owner)] = 0;
-    }
-  }
-  for (std::size_t g = 0; g < given.size(); ++g) {
-    if (placeOf[g] == 0) {
-      placeOf[g] = static_cast<int>(out.usedBodyIds.size());
-      out.usedBodyIds.push_back(given[g].bodyId);
-      cover.covering.covers.push_back(given[g].cover);
-    }
-  }
-  for (int &owner : ownerOf) {
-    owner = owner >= 0 ? placeOf[static_cast<std::size_t>(owner)] : -1;
-  }
-  cover.covering.of = std::move(ownerOf);
-  cover.bodies = out.usedBodyIds.size();
-
-  auto covered = scan.CoverAll(
-      regions, std::move(cover.covering), cover.limit, [&](double share) {
-        return !progress || progress(kForRegions + (1.0 - kForRegions) * share);
-      });
-  if (!covered) {
-    return Out::Failure(covered.error);
-  }
-  auto &[of, covers] = covered.value;
-  of = kernel::WithoutMisfits(mesh, std::move(of), covers, cover.tolerance);
-  if (cover.isRough) { // What does not fit even without the errors of the
-                       // scanner stays open.
-    const auto moved =
-        kernel::MovedOnto(mesh, of, covers, {cover.tolerance, true});
-    of =
-        kernel::WithoutMisfits(moved, std::move(of), covers, 4.0 * cover.limit);
-  }
-  cover.covering = std::move(covered.value);
-  return Out::Success(std::move(out));
+CoverScan(const ICommandSession& session, const std::string& scanBodyId,
+          const std::vector<std::string>& surfaceBodyIds,
+          const std::function<bool(double)>& progress) {
+    return ScanCovering(session, scanBodyId, surfaceBodyIds, progress).Run();
 }
 
 kernel::Result<SolidAlongScan>

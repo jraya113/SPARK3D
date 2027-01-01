@@ -65,6 +65,8 @@ public:
     kernel::Result<ImpactOutput> Run();
 
 private:
+    void Record(double& curveFrom, double& curveEvery, double& pushed, ImpactResult& impact, double& peakAt, double& nextFrame, double& frameEvery);
+
     struct Triangle {
         std::array<int, 3> nodes{};
         std::size_t part = 0;

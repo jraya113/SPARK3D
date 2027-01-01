@@ -251,48 +251,10 @@ struct BodyGroups::Impl {
         }
     }
 
-    [[nodiscard]] vtkSmartPointer<vtkPolyData> MeshOf(const Group& group) const {
-        const Seen& first = members[group.members.front()].seen;
-        const bool hasNormals = first.mesh->GetPointData()->GetNormals() != nullptr;
-        const bool hasColors = HasOwnColors(members[group.members.front()].actor->GetMapper());
-        std::array<vtkIdType, 5> counts{}; // Points, polygons, their corners, lines and their corners
-        for (const std::size_t index : group.members) {
-            vtkPolyData* mesh = members[index].seen.mesh;
-            counts[0] += mesh->GetNumberOfPoints();
-            counts[1] += mesh->GetNumberOfPolys();
-            counts[2] += mesh->GetPolys()->GetNumberOfConnectivityIds();
-            counts[3] += mesh->GetNumberOfLines();
-            counts[4] += mesh->GetLines()->GetNumberOfConnectivityIds();
-        }
-        vtkNew<vtkFloatArray> places;
-        places->SetNumberOfComponents(3);
-        places->SetNumberOfTuples(counts[0]);
-        vtkNew<vtkFloatArray> normals;
-        normals->SetName("Normals");
-        normals->SetNumberOfComponents(3);
-        normals->SetNumberOfTuples(hasNormals ? counts[0] : 0);
-        vtkNew<vtkUnsignedCharArray> colors;
-        colors->SetName("FaceColors");
-        colors->SetNumberOfComponents(3);
-        colors->SetNumberOfTuples(hasColors ? counts[0] : 0);
-        // Threads and the ripples of welds. A mesh has only one of them.
-        const char* shown = first.mesh->GetPointData()->HasArray(kBeadPlaces) != 0 ? kBeadPlaces : kThreadPlaces;
-        const bool hasThreads = first.mesh->GetPointData()->HasArray(shown) != 0;
-        vtkNew<vtkFloatArray> threads;
-        threads->SetName(shown);
-        threads->SetNumberOfComponents(3);
-        threads->SetNumberOfTuples(hasThreads ? counts[0] : 0);
-        vtkNew<vtkCellArray> polygons;
-        polygons->Use32BitStorage();
-        polygons->AllocateExact(counts[1], counts[2]);
-        vtkNew<vtkCellArray> lines;
-        lines->Use32BitStorage();
-        lines->AllocateExact(counts[3], counts[4]);
-
-        float* place = places->GetPointer(0);
-        float* normal = hasNormals ? normals->GetPointer(0) : nullptr;
-        vtkIdType start = 0;
-        std::vector<vtkIdType> corners;
+    void AddMember(const Group& group, float*& place, bool hasNormals, float*& normal, bool hasColors,
+                   const vtkNew<vtkUnsignedCharArray>& colors, vtkIdType& start, bool hasThreads,
+                   const vtkNew<vtkFloatArray>& threads, const char* shown, const vtkNew<vtkCellArray>& polygons,
+                   const vtkNew<vtkCellArray>& lines, std::vector<vtkIdType>& corners) const {
         for (const std::size_t index : group.members) {
             const Member& member = members[index];
             vtkPolyData* mesh = member.seen.mesh;
@@ -338,6 +300,51 @@ struct BodyGroups::Impl {
             }
             start += count;
         }
+    }
+
+    [[nodiscard]] vtkSmartPointer<vtkPolyData> MeshOf(const Group& group) const {
+        const Seen& first = members[group.members.front()].seen;
+        const bool hasNormals = first.mesh->GetPointData()->GetNormals() != nullptr;
+        const bool hasColors = HasOwnColors(members[group.members.front()].actor->GetMapper());
+        std::array<vtkIdType, 5> counts{}; // Points, polygons, their corners, lines and their corners
+        for (const std::size_t index : group.members) {
+            vtkPolyData* mesh = members[index].seen.mesh;
+            counts[0] += mesh->GetNumberOfPoints();
+            counts[1] += mesh->GetNumberOfPolys();
+            counts[2] += mesh->GetPolys()->GetNumberOfConnectivityIds();
+            counts[3] += mesh->GetNumberOfLines();
+            counts[4] += mesh->GetLines()->GetNumberOfConnectivityIds();
+        }
+        vtkNew<vtkFloatArray> places;
+        places->SetNumberOfComponents(3);
+        places->SetNumberOfTuples(counts[0]);
+        vtkNew<vtkFloatArray> normals;
+        normals->SetName("Normals");
+        normals->SetNumberOfComponents(3);
+        normals->SetNumberOfTuples(hasNormals ? counts[0] : 0);
+        vtkNew<vtkUnsignedCharArray> colors;
+        colors->SetName("FaceColors");
+        colors->SetNumberOfComponents(3);
+        colors->SetNumberOfTuples(hasColors ? counts[0] : 0);
+        // Threads and the ripples of welds. A mesh has only one of them.
+        const char* shown = first.mesh->GetPointData()->HasArray(kBeadPlaces) != 0 ? kBeadPlaces : kThreadPlaces;
+        const bool hasThreads = first.mesh->GetPointData()->HasArray(shown) != 0;
+        vtkNew<vtkFloatArray> threads;
+        threads->SetName(shown);
+        threads->SetNumberOfComponents(3);
+        threads->SetNumberOfTuples(hasThreads ? counts[0] : 0);
+        vtkNew<vtkCellArray> polygons;
+        polygons->Use32BitStorage();
+        polygons->AllocateExact(counts[1], counts[2]);
+        vtkNew<vtkCellArray> lines;
+        lines->Use32BitStorage();
+        lines->AllocateExact(counts[3], counts[4]);
+
+        float* place = places->GetPointer(0);
+        float* normal = hasNormals ? normals->GetPointer(0) : nullptr;
+        vtkIdType start = 0;
+        std::vector<vtkIdType> corners;
+        AddMember(group, place, hasNormals, normal, hasColors, colors, start, hasThreads, threads, shown, polygons, lines, corners);
         vtkNew<vtkPoints> points;
         points->SetData(places);
         auto mesh = vtkSmartPointer<vtkPolyData>::New();

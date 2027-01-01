@@ -518,113 +518,164 @@ Result<std::string> Drawing2DGenerator::GenerateElevationSvg(
     return ElevationDrawing(doc, direction, opt).Run();
 }
 
-Result<std::string> Drawing2DGenerator::GenerateRcpSvg(
-    const IfcDocument& doc,
-    const std::string& levelGlobalId,
-    const Drawing2DOptions& opt) {
-    const auto lvl = doc.FindLevel(levelGlobalId);
+namespace {
+
+/// Draws the ceiling of a level as SVG
+class CeilingDrawing {
+public:
+    CeilingDrawing(const IfcDocument& doc, const std::string& levelGlobalId, const Drawing2DOptions& opt)
+        : doc_(doc), levelGlobalId_(levelGlobalId), opt_(opt) {}
+
+    Result<std::string> Run();
+
+private:
+    void FindScale();
+    double MapX(double x);
+    double MapY(double y);
+    void DrawRoom(const IfcElement& el);
+
+    const IfcDocument& doc_;
+    const std::string& levelGlobalId_;
+    const Drawing2DOptions& opt_;
+    double minX_ = 0.0;
+    double maxY_ = 12.0;
+    double scale_ = 0.0;
+    double offsetX_ = 0.0;
+    double offsetY_ = 0.0;
+    std::ostringstream out_;
+};
+
+Result<std::string> CeilingDrawing::Run() {
+    const auto lvl = doc_.FindLevel(levelGlobalId_);
     if (!lvl) {
-        return Result<std::string>::Failure("Level not found for RCP: " + levelGlobalId);
+        return Result<std::string>::Failure("Level not found for RCP: " + levelGlobalId_);
     }
 
-    double minX = 0.0, maxX = 16.0, minY = 0.0, maxY = 12.0;
-    bool any = false;
-    for (const auto& el : doc.Elements()) {
-        if (el.levelGlobalId != levelGlobalId) continue;
-        if (!any) {
-            minX = el.bounds.min.x; maxX = el.bounds.max.x;
-            minY = el.bounds.min.y; maxY = el.bounds.max.y;
-            any = true;
-        } else {
-            minX = std::min(minX, el.bounds.min.x); maxX = std::max(maxX, el.bounds.max.x);
-            minY = std::min(minY, el.bounds.min.y); maxY = std::max(maxY, el.bounds.max.y);
-        }
-    }
+    FindScale();
 
-    const double spanX = std::max(1.0, maxX - minX);
-    const double spanY = std::max(1.0, maxY - minY);
-    const double availW = static_cast<double>(opt.canvasWidthPx) - opt.marginPx * 2.0;
-    const double availH = static_cast<double>(opt.canvasHeightPx) - opt.marginPx * 2.0 - 80.0;
-    const double scale = std::min(availW / spanX, availH / spanY);
-    const double offsetX = opt.marginPx + (availW - spanX * scale) * 0.5;
-    const double offsetY = opt.marginPx + (availH - spanY * scale) * 0.5;
-
-    auto mapX = [&](double x) { return offsetX + (x - minX) * scale; };
-    auto mapY = [&](double y) { return offsetY + (maxY - y) * scale; };
-
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(1);
-    WriteSvgHeader(out, opt, doc.ProjectName() + " — " + lvl->name + " RCP");
+    out_ << std::fixed << std::setprecision(1);
+    WriteSvgHeader(out_, opt_, doc_.ProjectName() + " — " + lvl->name + " RCP");
 
     // 0.6m x 1.2m acoustical ceiling tile (ACT) grid + troffer lights & HVAC diffusers
-    for (const auto& el : doc.Elements()) {
-        if (el.levelGlobalId != levelGlobalId || el.type != IfcElementType::Space) continue;
-        const double sx0 = mapX(el.bounds.min.x);
-        const double sx1 = mapX(el.bounds.max.x);
-        const double sy0 = mapY(el.bounds.max.y);
-        const double sy1 = mapY(el.bounds.min.y);
-        out << "<rect x=\"" << sx0 << "\" y=\"" << sy0 << "\" width=\"" << (sx1 - sx0)
-            << "\" height=\"" << (sy1 - sy0) << "\" fill=\"#f8fafc\" stroke=\"#94a3b8\" stroke-width=\"1.0\"/>\n";
-
-        for (double gx = el.bounds.min.x + 1.2; gx < el.bounds.max.x - 0.1; gx += 1.2) {
-            const double px = mapX(gx);
-            out << "<line x1=\"" << px << "\" y1=\"" << sy0 << "\" x2=\"" << px << "\" y2=\"" << sy1
-                << "\" stroke=\"#cbd5e1\" stroke-width=\"0.6\"/>\n";
-        }
-        for (double gy = el.bounds.min.y + 0.6; gy < el.bounds.max.y - 0.1; gy += 0.6) {
-            const double py = mapY(gy);
-            out << "<line x1=\"" << sx0 << "\" y1=\"" << py << "\" x2=\"" << sx1 << "\" y2=\"" << py
-                << "\" stroke=\"#cbd5e1\" stroke-width=\"0.6\"/>\n";
-        }
-
-        // Auto-placed LED 2x4 troffer lights and square ceiling diffusers
-        int cell = 0;
-        for (double lx = el.bounds.min.x + 1.8; lx < el.bounds.max.x - 0.9; lx += 3.0) {
-            for (double ly = el.bounds.min.y + 1.5; ly < el.bounds.max.y - 0.9; ly += 2.4) {
-                const double cx = mapX(lx);
-                const double cy = mapY(ly);
-                if (cell % 2 == 0) {
-                    const double rw = 1.2 * scale;
-                    const double rh = 0.6 * scale;
-                    out << "<rect x=\"" << (cx - rw * 0.5) << "\" y=\"" << (cy - rh * 0.5)
-                        << "\" width=\"" << rw << "\" height=\"" << rh
-                        << "\" fill=\"#fef9c3\" stroke=\"#ca8a04\" stroke-width=\"1.2\"/>\n";
-                } else {
-                    const double d = 0.55 * scale;
-                    out << "<rect x=\"" << (cx - d * 0.5) << "\" y=\"" << (cy - d * 0.5)
-                        << "\" width=\"" << d << "\" height=\"" << d
-                        << "\" fill=\"#e0f2fe\" stroke=\"#0284c7\" stroke-width=\"1.2\"/>\n";
-                    out << "<line x1=\"" << (cx - d * 0.5) << "\" y1=\"" << (cy - d * 0.5)
-                        << "\" x2=\"" << (cx + d * 0.5) << "\" y2=\"" << (cy + d * 0.5)
-                        << "\" stroke=\"#0284c7\" stroke-width=\"0.9\"/>\n";
-                    out << "<line x1=\"" << (cx + d * 0.5) << "\" y1=\"" << (cy - d * 0.5)
-                        << "\" x2=\"" << (cx - d * 0.5) << "\" y2=\"" << (cy + d * 0.5)
-                        << "\" stroke=\"#0284c7\" stroke-width=\"0.9\"/>\n";
-                }
-                ++cell;
-            }
-        }
+    for (const auto& el : doc_.Elements()) {
+        DrawRoom(el);
     }
 
-    const bool hasRoom = std::any_of(doc.Elements().begin(), doc.Elements().end(), [&](const IfcElement& each) {
-        return each.type == IfcElementType::Space && each.levelGlobalId == levelGlobalId;
+    const bool hasRoom = std::any_of(doc_.Elements().begin(), doc_.Elements().end(), [&](const IfcElement& each) {
+        return each.type == IfcElementType::Space && each.levelGlobalId == levelGlobalId_;
     });
     if (!hasRoom) {
-        out << "<text x=\"" << (opt.canvasWidthPx * 0.5) << "\" y=\"" << (opt.canvasHeightPx * 0.5)
+        out_
+            << "<text x=\"" << (opt_.canvasWidthPx * 0.5) << "\" y=\"" << (opt_.canvasHeightPx * 0.5)
             << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">No rooms on this level, so there are no lamps</text>\n";
     }
 
     // Walls & Columns cut outline
-    for (const auto& el : doc.Elements()) {
-        if (el.levelGlobalId != levelGlobalId) continue;
+    for (const auto& el : doc_.Elements()) {
+        if (el.levelGlobalId != levelGlobalId_) continue;
         if (el.type != IfcElementType::Wall && el.type != IfcElementType::Column) continue;
-        out << "<path d=\"" << PathData(PlanOutline(el, lvl->elevationMeters + 1.2), [&](const Point2& p) { return Point2{mapX(p.x), mapY(p.y)}; })
-            << "\" fill=\"#334155\" stroke=\"#0f172a\" stroke-width=\"1.1\"/>\n";
+        out_ << "<path d=\"" << PathData(PlanOutline(el, lvl->elevationMeters + 1.2), [&](const Point2& p) { return Point2{MapX(p.x), MapY(p.y)}; })
+             << "\" fill=\"#334155\" stroke=\"#0f172a\" stroke-width=\"1.1\"/>\n";
     }
 
-    WriteTitleBlock(out, opt, doc.ProjectName(), lvl->name + " Reflected Ceiling Plan", scale);
-    out << "</svg>\n";
-    return Result<std::string>::Success(out.str());
+    WriteTitleBlock(out_, opt_, doc_.ProjectName(), lvl->name + " Reflected Ceiling Plan", scale_);
+    out_ << "</svg>\n";
+    return Result<std::string>::Success(out_.str());
+}
+
+void CeilingDrawing::FindScale() {
+    double maxX = 16.0;
+    double minY = 0.0;
+    bool any = false;
+    for (const auto& el : doc_.Elements()) {
+        if (el.levelGlobalId != levelGlobalId_) continue;
+        if (!any) {
+            minX_ = el.bounds.min.x;
+            maxX = el.bounds.max.x;
+            minY = el.bounds.min.y;
+            maxY_ = el.bounds.max.y;
+            any = true;
+        } else {
+            minX_ = std::min(minX_, el.bounds.min.x);
+            maxX = std::max(maxX, el.bounds.max.x);
+            minY = std::min(minY, el.bounds.min.y);
+            maxY_ = std::max(maxY_, el.bounds.max.y);
+        }
+    }
+
+    const double spanX = std::max(1.0, maxX - minX_);
+    const double spanY = std::max(1.0, maxY_ - minY);
+    const double availW = static_cast<double>(opt_.canvasWidthPx) - opt_.marginPx * 2.0;
+    const double availH = static_cast<double>(opt_.canvasHeightPx) - opt_.marginPx * 2.0 - 80.0;
+    scale_ = std::min(availW / spanX, availH / spanY);
+    offsetX_ = opt_.marginPx + (availW - spanX * scale_) * 0.5;
+    offsetY_ = opt_.marginPx + (availH - spanY * scale_) * 0.5;
+}
+
+double CeilingDrawing::MapX(double x) {
+    return offsetX_ + (x - minX_) * scale_;
+}
+
+double CeilingDrawing::MapY(double y) {
+    return offsetY_ + (maxY_ - y) * scale_;
+}
+
+void CeilingDrawing::DrawRoom(const IfcElement& el) {
+    if (el.levelGlobalId != levelGlobalId_ || el.type != IfcElementType::Space) return;
+    const double sx0 = MapX(el.bounds.min.x);
+    const double sx1 = MapX(el.bounds.max.x);
+    const double sy0 = MapY(el.bounds.max.y);
+    const double sy1 = MapY(el.bounds.min.y);
+    out_ << "<rect x=\"" << sx0 << "\" y=\"" << sy0 << "\" width=\"" << (sx1 - sx0)
+         << "\" height=\"" << (sy1 - sy0) << "\" fill=\"#f8fafc\" stroke=\"#94a3b8\" stroke-width=\"1.0\"/>\n";
+
+    for (double gx = el.bounds.min.x + 1.2; gx < el.bounds.max.x - 0.1; gx += 1.2) {
+        const double px = MapX(gx);
+        out_ << "<line x1=\"" << px << "\" y1=\"" << sy0 << "\" x2=\"" << px << "\" y2=\"" << sy1
+             << "\" stroke=\"#cbd5e1\" stroke-width=\"0.6\"/>\n";
+    }
+    for (double gy = el.bounds.min.y + 0.6; gy < el.bounds.max.y - 0.1; gy += 0.6) {
+        const double py = MapY(gy);
+        out_ << "<line x1=\"" << sx0 << "\" y1=\"" << py << "\" x2=\"" << sx1 << "\" y2=\"" << py
+             << "\" stroke=\"#cbd5e1\" stroke-width=\"0.6\"/>\n";
+    }
+
+    // Auto-placed LED 2x4 troffer lights and square ceiling diffusers
+    int cell = 0;
+    for (double lx = el.bounds.min.x + 1.8; lx < el.bounds.max.x - 0.9; lx += 3.0) {
+        for (double ly = el.bounds.min.y + 1.5; ly < el.bounds.max.y - 0.9; ly += 2.4) {
+            const double cx = MapX(lx);
+            const double cy = MapY(ly);
+            if (cell % 2 == 0) {
+                const double rw = 1.2 * scale_;
+                const double rh = 0.6 * scale_;
+                out_ << "<rect x=\"" << (cx - rw * 0.5) << "\" y=\"" << (cy - rh * 0.5)
+                     << "\" width=\"" << rw << "\" height=\"" << rh
+                     << "\" fill=\"#fef9c3\" stroke=\"#ca8a04\" stroke-width=\"1.2\"/>\n";
+            } else {
+                const double d = 0.55 * scale_;
+                out_ << "<rect x=\"" << (cx - d * 0.5) << "\" y=\"" << (cy - d * 0.5)
+                     << "\" width=\"" << d << "\" height=\"" << d
+                     << "\" fill=\"#e0f2fe\" stroke=\"#0284c7\" stroke-width=\"1.2\"/>\n";
+                out_ << "<line x1=\"" << (cx - d * 0.5) << "\" y1=\"" << (cy - d * 0.5)
+                     << "\" x2=\"" << (cx + d * 0.5) << "\" y2=\"" << (cy + d * 0.5)
+                     << "\" stroke=\"#0284c7\" stroke-width=\"0.9\"/>\n";
+                out_ << "<line x1=\"" << (cx + d * 0.5) << "\" y1=\"" << (cy - d * 0.5)
+                     << "\" x2=\"" << (cx - d * 0.5) << "\" y2=\"" << (cy + d * 0.5)
+                     << "\" stroke=\"#0284c7\" stroke-width=\"0.9\"/>\n";
+            }
+            ++cell;
+        }
+    }
+}
+
+} // namespace
+
+Result<std::string> Drawing2DGenerator::GenerateRcpSvg(
+    const IfcDocument& doc,
+    const std::string& levelGlobalId,
+    const Drawing2DOptions& opt) {
+    return CeilingDrawing(doc, levelGlobalId, opt).Run();
 }
 
 } // namespace spark3d::bim

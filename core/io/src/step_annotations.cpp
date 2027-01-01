@@ -646,27 +646,59 @@ void CorrectWrittenAnnotations(const handle<StepData_StepModel>& file, const std
     }
 }
 
-std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts, const handle<TDocStd_Document>& document,
-                                            const handle<Interface_InterfaceModel>& file) {
-    std::vector<StepAnnotation> out;
-    const auto tool = XCAFDoc_DocumentTool::DimTolTool(document->Main());
-    const Topology topology(parts);
-    const auto start = [&](const TDF_Label& label, TopLoc_Location& place) {
-        StepAnnotation annotation;
-        Labels on;
-        Labels to;
-        XCAFDoc_DimTolTool::GetRefShapeLabel(label, on, to);
-        TopLoc_Location other;
-        annotation.to = ItemsOf(to, topology, other);
-        annotation.on = ItemsOf(on, topology, place);
-        return annotation;
-    };
+namespace {
 
-    Labels labels;
-    tool->GetDatumLabels(labels);
-    std::map<std::string, std::size_t> datums;
-    std::set<std::pair<std::string, int>> targets;
-    for (const auto& label : labels) {
+/// Reads the annotations of a STEP file
+class AnnotationReading {
+public:
+    AnnotationReading(const std::vector<PartInFile>& parts, const handle<Interface_InterfaceModel>& file,
+                      std::vector<StepAnnotation>& out, const occ::handle<XCAFDoc_DimTolTool>& tool)
+        : parts_(parts), file_(file), out_(out), tool_(tool) {}
+
+    std::vector<StepAnnotation> Run();
+
+private:
+    StepAnnotation Start(const TDF_Label& label, TopLoc_Location& place);
+    void ReadDimensions();
+    void ReadTolerances();
+
+    const std::vector<PartInFile>& parts_;
+    const handle<Interface_InterfaceModel>& file_;
+    std::vector<StepAnnotation>& out_;
+    const occ::handle<XCAFDoc_DimTolTool>& tool_;
+    Topology topology_{parts_};
+    Labels labels_;
+    std::map<std::string, std::size_t> datums_;
+    std::set<std::pair<std::string, int>> targets_;
+    int tolerances_ = 0;
+};
+
+std::vector<StepAnnotation> AnnotationReading::Run() {
+    tool_->GetDatumLabels(labels_);
+    ReadDimensions();
+
+    labels_.Clear();
+    tool_->GetGeomToleranceLabels(labels_);
+    ReadTolerances();
+    const auto callouts = ReadCallouts(file_);
+    JoinPictures(out_, callouts);
+    AddMissing(out_, callouts, CountInFile(file_), tolerances_, static_cast<int>(targets_.size()));
+    return out_;
+}
+
+StepAnnotation AnnotationReading::Start(const TDF_Label& label, TopLoc_Location& place) {
+    StepAnnotation annotation;
+    Labels on;
+    Labels to;
+    XCAFDoc_DimTolTool::GetRefShapeLabel(label, on, to);
+    TopLoc_Location other;
+    annotation.to = ItemsOf(to, topology_, other);
+    annotation.on = ItemsOf(on, topology_, place);
+    return annotation;
+}
+
+void AnnotationReading::ReadDimensions() {
+    for (const auto& label : labels_) {
         handle<XCAFDoc_Datum> attribute;
         const auto object = label.FindAttribute(XCAFDoc_Datum::GetID(), attribute) ? attribute->GetObject() : nullptr;
         if (object.IsNull() || object->GetName().IsNull()) {
@@ -674,46 +706,45 @@ std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts
         }
         // Every tolerance has a copy of its datums, and only one of them may have a look.
         TopLoc_Location place;
-        auto datum = start(label, place);
+        auto datum = Start(label, place);
         if (object->IsDatumTarget()) {
             datum.kind = StepAnnotation::Kind::Target;
             datum.target = ReadTarget(*object);
-            if (targets.emplace(datum.target.letter, datum.target.number).second) {
+            if (targets_.emplace(datum.target.letter, datum.target.number).second) {
                 ReadLook(*object, place, datum);
                 PlaceTarget(place, datum.target);
-                out.push_back(std::move(datum));
+                out_.push_back(std::move(datum));
             }
             continue;
         }
         datum.kind = StepAnnotation::Kind::Datum;
         datum.text = FromText(object->GetName());
         ReadLook(*object, place, datum);
-        const auto [known, isNew] = datums.emplace(datum.text, out.size());
+        const auto [known, isNew] = datums_.emplace(datum.text, out_.size());
         if (isNew) {
-            out.push_back(std::move(datum));
-        } else if (out[known->second].on.empty() || (!out[known->second].hasPlane && datum.hasPlane && !datum.on.empty())) {
-            out[known->second] = std::move(datum);
+            out_.push_back(std::move(datum));
+        } else if (out_[known->second].on.empty() || (!out_[known->second].hasPlane && datum.hasPlane && !datum.on.empty())) {
+            out_[known->second] = std::move(datum);
         }
     }
 
-    labels.Clear();
-    tool->GetDimensionLabels(labels);
-    for (const auto& label : labels) {
+    labels_.Clear();
+    tool_->GetDimensionLabels(labels_);
+    for (const auto& label : labels_) {
         handle<XCAFDoc_Dimension> attribute;
         const auto object = label.FindAttribute(XCAFDoc_Dimension::GetID(), attribute) ? attribute->GetObject() : nullptr;
         if (object.IsNull()) {
             continue;
         }
         TopLoc_Location place;
-        auto size = ReadSize(*object, start(label, place));
+        auto size = ReadSize(*object, Start(label, place));
         ReadLook(*object, place, size);
-        out.push_back(std::move(size));
+        out_.push_back(std::move(size));
     }
+}
 
-    labels.Clear();
-    tool->GetGeomToleranceLabels(labels);
-    int tolerances = 0;
-    for (const auto& label : labels) {
+void AnnotationReading::ReadTolerances() {
+    for (const auto& label : labels_) {
         handle<XCAFDoc_GeomTolerance> attribute;
         const auto object = label.FindAttribute(XCAFDoc_GeomTolerance::GetID(), attribute) ? attribute->GetObject() : nullptr;
         const auto kind = object.IsNull() ? kKinds.end() : std::find_if(kKinds.begin(), kKinds.end(), [&](const auto& entry) {
@@ -723,7 +754,7 @@ std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts
             continue;
         }
         TopLoc_Location place;
-        auto annotation = start(label, place);
+        auto annotation = Start(label, place);
         annotation.kind = StepAnnotation::Kind::Tolerance;
         auto& tolerance = annotation.tolerance;
         tolerance.kind = kind->first;
@@ -754,13 +785,18 @@ std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts
             tolerance.datums.push_back(std::move(together));
         }
         ReadLook(*object, place, annotation);
-        out.push_back(std::move(annotation));
-        ++tolerances;
+        out_.push_back(std::move(annotation));
+        ++tolerances_;
     }
-    const auto callouts = ReadCallouts(file);
-    JoinPictures(out, callouts);
-    AddMissing(out, callouts, CountInFile(file), tolerances, static_cast<int>(targets.size()));
-    return out;
+}
+
+} // namespace
+
+std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts, const handle<TDocStd_Document>& document,
+                                            const handle<Interface_InterfaceModel>& file) {
+    std::vector<StepAnnotation> out;
+    const auto tool = XCAFDoc_DocumentTool::DimTolTool(document->Main());
+    return AnnotationReading(parts, file, out, tool).Run();
 }
 
 } // namespace spark3d::io

@@ -4,6 +4,7 @@
 #include "vec.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numeric>
 #include <utility>
@@ -340,15 +341,7 @@ void CellSolver::Multiply(Level& level, const std::vector<double>& in, std::vect
     }
 }
 
-void CellSolver::Prepare(const std::vector<double>& stiffness) {
-    levels_.front().scale = stiffness;
-    static const auto kShares = []() {
-        std::array<std::array<std::array<double, 8>, 8>, 8> out{};
-        for (std::size_t part = 0; part < 8; ++part) {
-            out[part] = SharesOfPart(static_cast<int>(part));
-        }
-        return out;
-    }();
+void CellSolver::MakeCoarse(const std::vector<double>& stiffness, const std::array<std::array<std::array<double, 8>, 8>, 8>& kShares) {
     for (std::size_t l = 1; l < levels_.size(); ++l) {
         const auto& fine = levels_[l - 1];
         auto& level = levels_[l];
@@ -379,6 +372,9 @@ void CellSolver::Prepare(const std::vector<double>& stiffness) {
             }
         });
     }
+}
+
+void CellSolver::FindDiagonals() {
     for (auto& level : levels_) {
         auto& own = level.inverse;
         std::fill(own.begin(), own.end(), 0.0);
@@ -417,7 +413,9 @@ void CellSolver::Prepare(const std::vector<double>& stiffness) {
             }
         }
     }
+}
 
+void CellSolver::FactorLast() {
     // The last level as a full matrix, split into a triangle and its mirror image
     auto& last = levels_.back();
     const std::size_t n = 3 * last.cellsOf.size();
@@ -451,6 +449,21 @@ void CellSolver::Prepare(const std::vector<double>& stiffness) {
             below[j] = loose ? 0.0 : (below[j] - std::inner_product(row, row + j, below, 0.0)) / row[j];
         }
     }
+}
+
+void CellSolver::Prepare(const std::vector<double>& stiffness) {
+    levels_.front().scale = stiffness;
+    static const auto kShares = []() {
+        std::array<std::array<std::array<double, 8>, 8>, 8> out{};
+        for (std::size_t part = 0; part < 8; ++part) {
+            out[part] = SharesOfPart(static_cast<int>(part));
+        }
+        return out;
+    }();
+    MakeCoarse(stiffness, kShares);
+    FindDiagonals();
+
+    FactorLast();
 }
 
 void CellSolver::SolveLast(const std::vector<double>& load, std::vector<double>& moved) const {
