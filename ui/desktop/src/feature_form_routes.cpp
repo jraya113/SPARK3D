@@ -67,12 +67,16 @@ QString PlaceText(const kernel::Vec3& at, document::LengthUnit unit) {
 
 } // namespace
 
-void FeatureForm::RouteInputs() {
-    panel_.SetSection(ParameterDialog::Section::Input);
-    enum Source { Sketches, Edges, Places };
-    const bool connects = start_.type != FeatureType::Frame;
-    auto* source = panel_.AddChoice(QStringLiteral("source"), Tr("Along:"), {Tr("Lines of sketches"), Tr("Edges of a body")});
-    PickField* places = nullptr;
+namespace {
+
+bool Usable(const FeatureNode& f) {
+    return document::IsActive(f) && ((f.type == document::FeatureType::Sketch && f.sketch && IsSkeleton(*f.sketch)) ||
+                                     (f.type == document::FeatureType::Sketch3D && IsSkeleton(f.curves)));
+}
+
+} // namespace
+
+void FeatureForm::AskRouteSource(bool connects, QComboBox* source, PickField*& places) {
     if (connects) {
         source->addItem(Tr("From one part to another"));
         PickField field;
@@ -92,25 +96,13 @@ void FeatureForm::RouteInputs() {
             Fill(places, id.find("/edge/") == std::string::npos ? Kind::Face : Kind::Edge, document::BodyOfItem(id), {id});
         }
     }
-    auto* sketches = panel_.AddList(QStringLiteral("sketches"), Tr("Sketches:"), false);
-    auto* edges = Pick("frameEdges", Tr("Edges:"), Tr("Select straight edges or arcs of one body"), {Kind::Edge}, true);
-    Fill(edges, Kind::Edge, start_.toolBodyId, start_.targetEdgeIds);
-    panel_.SetSection(ParameterDialog::Section::Behavior);
-    std::string newest = workspace_.lastSketchId_;
-    const auto features = workspace_.session_.ListFeatures();
-    const auto usable = [](const FeatureNode& f) {
-        return document::IsActive(f) && ((f.type == FeatureType::Sketch && f.sketch && IsSkeleton(*f.sketch)) ||
-                                         (f.type == FeatureType::Sketch3D && IsSkeleton(f.curves)));
-    };
-    if (std::none_of(features.begin(), features.end(), [&](const auto& f) { return usable(f) && f.id == newest; })) {
-        for (const auto& f : features) {
-            newest = usable(f) ? f.id : newest;
-        }
-    }
+}
+
+void FeatureForm::AddRouteSketches(const std::vector<document::FeatureNode>& features, const std::string& newest, QListWidget* sketches) {
     for (const auto& f : features) {
         const bool used = std::find(start_.referenceFeatureIds.begin(), start_.referenceFeatureIds.end(), f.id) !=
                           start_.referenceFeatureIds.end();
-        if (!usable(f) && !used) {
+        if (!Usable(f) && !used) {
             continue;
         }
         auto* item = new QListWidgetItem(QString::fromStdString(f.name.empty() ? f.id : f.name));
@@ -119,6 +111,29 @@ void FeatureForm::RouteInputs() {
         item->setCheckState(used || (IsNew() && f.id == newest) ? Qt::Checked : Qt::Unchecked);
         sketches->addItem(item);
     }
+}
+
+void FeatureForm::RouteInputs() {
+    panel_.SetSection(ParameterDialog::Section::Input);
+    enum Source { Sketches,
+                  Edges,
+                  Places };
+    const bool connects = start_.type != FeatureType::Frame;
+    auto* source = panel_.AddChoice(QStringLiteral("source"), Tr("Along:"), {Tr("Lines of sketches"), Tr("Edges of a body")});
+    PickField* places = nullptr;
+    AskRouteSource(connects, source, places);
+    auto* sketches = panel_.AddList(QStringLiteral("sketches"), Tr("Sketches:"), false);
+    auto* edges = Pick("frameEdges", Tr("Edges:"), Tr("Select straight edges or arcs of one body"), {Kind::Edge}, true);
+    Fill(edges, Kind::Edge, start_.toolBodyId, start_.targetEdgeIds);
+    panel_.SetSection(ParameterDialog::Section::Behavior);
+    std::string newest = workspace_.lastSketchId_;
+    const auto features = workspace_.session_.ListFeatures();
+    if (std::none_of(features.begin(), features.end(), [&](const auto& f) { return Usable(f) && f.id == newest; })) {
+        for (const auto& f : features) {
+            newest = Usable(f) ? f.id : newest;
+        }
+    }
+    AddRouteSketches(features, newest, sketches);
     const bool several = connects && workspace_.session_.ListBodies().size() > 1;
     source->setCurrentIndex(places && !places->items.empty()                 ? Places
                             : !edges->items.empty()                          ? Edges

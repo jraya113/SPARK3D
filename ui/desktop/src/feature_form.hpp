@@ -22,6 +22,8 @@
 #include <utility>
 #include <vector>
 
+class QListWidget;
+
 namespace spark3d::ui::desktop {
 
 class SweepTable;
@@ -57,6 +59,7 @@ public:
     [[nodiscard]] bool WasChanged() const { return changed_; }
 
 private:
+    friend class HolePlacing; // Places a hole by clicks
     friend class HoleForm; // The questions of a Hole
     friend class FormEditing; // The questions of a change to a freeform body
     friend class FormStarting; // The questions of a new freeform body
@@ -71,6 +74,12 @@ private:
     friend class ExtrudeForm; // The questions of an Extrude
     friend class AreaPicks; // The choice of the areas of a sketch
     friend class EdgeFoldForm; // The questions of a flange or hem at an edge
+
+    /// Asks between which connectors or along which lines
+    void AskRouteSource(bool connects, QComboBox* source, PickField*& places);
+    /// The sketches that a route can follow
+    void AddRouteSketches(const std::vector<document::FeatureNode>& features, const std::string& newest, QListWidget* sketches);
+
     using Kind = viewport::SelectionKind;
     using FeatureType = document::FeatureType;
     enum class Shape { Any, Closed, Open, Lines, Points, Outline }; // Which sketches to offer first
@@ -86,6 +95,8 @@ private:
     /// The index of the face in `field` when it is round, or -1.
     [[nodiscard]] int RoundFaceIn(const PickField* field) const;
     /// Turns `aroundAxis_` to where the user has clicked on the round face in `field`.
+    /// Where the 3D view was clicked last
+    [[nodiscard]] std::optional<kernel::Vec3> ClickedPoint() const;
     void TurnToClick(const PickField* field);
     [[nodiscard]] double Value(const char* param, double fallback) const;
     [[nodiscard]] int Whole(const char* param, int fallback) const;
@@ -201,6 +212,30 @@ private:
     static void ReadHolePlace(const HolePlaceInputs& in, document::FeatureNode& f);
     /// Where the hole starts, and which way it goes.
     [[nodiscard]] std::optional<kernel::Axis3> HoleAt(const HolePlaceInputs& in) const;
+    /// The questions of Press/Pull and of an offset face
+    void FaceOffsetInputs();
+    /// The questions of a moved face
+    void MoveFaceInputs();
+    /// The questions of a rib with plain sizes
+    void PlainRib();
+    /// The questions of a pattern in rows
+    void RowsInputs();
+    /// The questions of a pattern around an axis
+    void CircleInputs();
+    /// The questions of a pattern at the points of a sketch
+    void PointsInputs();
+    /// The questions of parts that follow a pattern inside another part; false when there is none
+    [[nodiscard]] bool FollowInputs();
+    /// The questions of a pattern along a path
+    void PathInputs();
+    /// The questions of a moved body
+    void MoveBodyInputs();
+    /// The questions of a scaled body
+    void ScaleInputs();
+    /// Lists the patterns inside placed parts
+    void ListPatternsInParts(QComboBox* pattern);
+    /// A field that takes the pattern of a clicked part
+    void PickFollowedPart(QComboBox* pattern);
     /// Lets clicks on the face and on edges place the hole, with arrows for its distances.
     void PlaceByClicks(const HolePlaceInputs& in);
     /// The edges of the model that a field holds.

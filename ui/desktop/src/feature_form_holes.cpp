@@ -108,148 +108,205 @@ std::vector<kernel::EdgeInfo> FeatureForm::EdgesIn(const PickField* field) const
     return found;
 }
 
+/// Lets clicks on the face and on edges place a hole. What the form calls later holds it.
+class HolePlacing : public std::enable_shared_from_this<HolePlacing> {
+public:
+    HolePlacing(FeatureForm& form, FeatureForm::HolePlaceInputs in)
+        : form_(form), in_(std::move(in)), knownFace_(in_.face->FirstId()), knownEdges_(in_.edges->items) {}
+
+    void Start();
+
+private:
+    [[nodiscard]] std::optional<kernel::Plane3> Plane() const;
+    /// Where the hole is without edges
+    [[nodiscard]] Vec3 Free(const kernel::Plane3& plane) const;
+    /// Where the hole is with the first edges
+    [[nodiscard]] Vec3 PlaceWith(const kernel::Plane3& plane, std::size_t count) const;
+    void MoveTo(const kernel::Plane3& plane, const Vec3& at);
+    void OnInput();
+    /// Puts the hole where the face was clicked.
+    void OnNewFace(const std::optional<kernel::Plane3>& plane, bool dropEdges);
+    /// A round edge gives the center alone, and of straight edges the last two count.
+    [[nodiscard]] std::vector<viewport::SelectionInfo> EdgesThatCount() const;
+    void OnNewEdges(const kernel::Plane3& plane);
+    /// The arrow for the distance from one of the edges
+    [[nodiscard]] std::optional<viewport::Handle> EdgeArrow(std::size_t i) const;
+    /// The arrow for the place along one direction of the face
+    [[nodiscard]] std::optional<viewport::Handle> OffsetArrow(bool first) const;
+
+    FeatureForm& form_;
+    FeatureForm::HolePlaceInputs in_;
+    std::string knownFace_;
+    std::vector<viewport::SelectionInfo> knownEdges_;
+};
+
+std::optional<kernel::Plane3> HolePlacing::Plane() const {
+    if (in_.face->items.empty() || !in_.face->shown) {
+        return std::nullopt;
+    }
+    const auto plane = form_.PlacePlane(in_.face);
+    return plane ? std::optional(plane.value) : std::nullopt;
+}
+
+Vec3 HolePlacing::Free(const kernel::Plane3& plane) const {
+    return Along(Along(plane.origin, plane.xDir, in_.u->value()), Across(plane), in_.v->value());
+}
+
+Vec3 HolePlacing::PlaceWith(const kernel::Plane3& plane, std::size_t count) const {
+    std::vector<document::EdgeDistance> edges;
+    for (const auto& edge : form_.EdgesIn(in_.edges)) {
+        if (edges.size() < count) {
+            edges.push_back({edge, in_.distances.at(std::min<std::size_t>(edges.size(), 1))->value()});
+        }
+    }
+    const auto at = document::PlaceHole(plane, Free(plane), edges);
+    return at ? at.value : Free(plane);
+}
+
+void HolePlacing::MoveTo(const kernel::Plane3& plane, const Vec3& at) {
+    const Vec3 from = Along(at, plane.origin, -1.0);
+    in_.u->setValue(Dot(from, plane.xDir));
+    in_.v->setValue(Dot(from, Across(plane)));
+}
+
+void HolePlacing::Start() {
+    const auto self = shared_from_this();
+    form_.OnChange([self]() { self->OnInput(); });
+    for (std::size_t i = 0; i < 2; ++i) {
+        form_.AddArrow(i == 0 ? "edge1" : "edge2", in_.distances.at(i), [self, i]() { return self->EdgeArrow(i); });
+    }
+    form_.AddArrow("offsetU", in_.u, [self]() { return self->OffsetArrow(true); });
+    form_.AddArrow("offsetV", in_.v, [self]() { return self->OffsetArrow(false); });
+}
+
+void HolePlacing::OnInput() {
+    if (!in_.onFace()) {
+        return;
+    }
+    const bool hadEdges = !in_.edges->items.empty();
+    // A click on a face puts the hole there, also while edges are being picked.
+    const auto clicked = std::find_if(in_.edges->items.begin(), in_.edges->items.end(),
+                                      [](const auto& item) { return item.kind == viewport::SelectionKind::Face; });
+    const bool onSame = clicked != in_.edges->items.end();
+    if (onSame) {
+        in_.face->items = {*clicked};
+        in_.edges->items.clear();
+        form_.panel_.SetItems(in_.face, in_.face->items);
+        form_.panel_.SetItems(in_.edges, {});
+    }
+    if (onSame || knownFace_ != in_.face->FirstId()) {
+        form_.TurnToClick(in_.face);
+    }
+    const auto plane = Plane();
+    if (onSame || knownFace_ != in_.face->FirstId()) {
+        OnNewFace(plane, !onSame && hadEdges);
+    }
+    if (plane && in_.edges->items != knownEdges_) {
+        OnNewEdges(*plane);
+    }
+    knownEdges_ = in_.edges->items;
+}
+
+void HolePlacing::OnNewFace(const std::optional<kernel::Plane3>& plane, bool dropEdges) {
+    knownFace_ = in_.face->FirstId();
+    if (dropEdges) {
+        form_.panel_.SetItems(in_.edges, {}); // They belong to another face.
+    }
+    const auto at = form_.ClickedPoint();
+    if (plane && at) {
+        MoveTo(*plane, *at);
+        for (auto* box : {in_.u, in_.v}) { // A click is not more exact than this.
+            box->setValue(std::round(10.0 * box->value()) / 10.0);
+        }
+    }
+    if (plane) {
+        form_.panel_.Activate(in_.edges);
+    }
+}
+
+std::vector<viewport::SelectionInfo> HolePlacing::EdgesThatCount() const {
+    auto items = in_.edges->items;
+    const auto infos = form_.EdgesIn(in_.edges);
+    if (infos.size() != items.size() || infos.empty()) {
+        return items;
+    }
+    if (infos.back().curveType == kernel::EdgeCurveType::Circle) {
+        items.erase(items.begin(), items.end() - 1);
+        return items;
+    }
+    for (std::size_t i = infos.size(); i-- > 0;) {
+        if (infos[i].curveType == kernel::EdgeCurveType::Circle) {
+            items.erase(items.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+    }
+    if (items.size() > 2) {
+        items.erase(items.begin(), items.end() - 2);
+    }
+    return items;
+}
+
+void HolePlacing::OnNewEdges(const kernel::Plane3& plane) {
+    const auto items = EdgesThatCount();
+    // The hole stays where it is until a distance changes.
+    const std::vector<viewport::SelectionInfo> before = knownEdges_;
+    in_.edges->items = before;
+    const Vec3 at = PlaceWith(plane, before.size());
+    in_.edges->items = items;
+    MoveTo(plane, at);
+    const auto left = form_.EdgesIn(in_.edges);
+    for (std::size_t i = 0; i < std::min<std::size_t>(left.size(), 2); ++i) {
+        if (const auto way = document::AwayFromEdge(plane, at, left[i])) {
+            in_.distances.at(i)->setValue(std::max(0.0, Dot(Along(at, left[i].start, -1.0), *way)));
+        }
+    }
+    knownEdges_ = items;
+    form_.panel_.SetItems(in_.edges, items);
+    form_.panel_.Activate(in_.edges);
+}
+
+std::optional<viewport::Handle> HolePlacing::EdgeArrow(std::size_t i) const {
+    const auto plane = Plane();
+    const auto edges = form_.EdgesIn(in_.edges);
+    if (!plane || i >= edges.size()) {
+        return std::nullopt;
+    }
+    const Vec3 at = PlaceWith(*plane, edges.size());
+    const auto way = document::AwayFromEdge(*plane, at, edges[i]);
+    if (!way) {
+        return std::nullopt;
+    }
+    viewport::Handle handle;
+    handle.value = in_.distances.at(i)->value();
+    handle.origin = Along(at, *way, -handle.value);
+    handle.direction = *way;
+    return handle;
+}
+
+std::optional<viewport::Handle> HolePlacing::OffsetArrow(bool first) const {
+    const auto plane = Plane();
+    if (!plane || !in_.edges->items.empty()) {
+        return std::nullopt;
+    }
+    auto handle = FeatureForm::OnPlane(*plane, first ? 0.0 : in_.u->value(), first ? in_.v->value() : 0.0, first ? 0 : 1);
+    handle.value = (first ? in_.u : in_.v)->value();
+    return handle;
+}
+
 void FeatureForm::PlaceByClicks(const HolePlaceInputs& in) {
-    const auto planeOf = [this, face = in.face]() -> std::optional<kernel::Plane3> {
-        if (face->items.empty() || !face->shown) {
-            return std::nullopt;
-        }
-        const auto plane = PlacePlane(face);
-        return plane ? std::optional(plane.value) : std::nullopt;
-    };
-    const auto start = [in](const kernel::Plane3& plane) {
-        return Along(Along(plane.origin, plane.xDir, in.u->value()), Across(plane), in.v->value());
-    };
-    const auto moveTo = [in](const kernel::Plane3& plane, const Vec3& at) {
-        const Vec3 from = Along(at, plane.origin, -1.0);
-        in.u->setValue(Dot(from, plane.xDir));
-        in.v->setValue(Dot(from, Across(plane)));
-    };
-    /// Where the hole is with the given edges
-    const auto placeWith = [this, in, start](const kernel::Plane3& plane, std::size_t count) {
-        std::vector<document::EdgeDistance> edges;
-        for (const auto& edge : EdgesIn(in.edges)) {
-            if (edges.size() < count) {
-                edges.push_back({edge, in.distances.at(std::min<std::size_t>(edges.size(), 1))->value()});
-            }
-        }
-        const auto at = document::PlaceHole(plane, start(plane), edges);
-        return at ? at.value : start(plane);
-    };
-    struct Known {
-        std::string face;
-        std::vector<viewport::SelectionInfo> edges;
-    };
-    auto known = std::make_shared<Known>(Known{in.face->FirstId(), in.edges->items});
+    const auto placing = std::make_shared<HolePlacing>(*this, in);
     if (OnDesktop() && !in.face->items.empty()) {
         panel_.Activate(in.edges);
     }
-    OnChange([=, this]() {
-        if (!in.onFace()) {
-            return;
-        }
-        const bool hadEdges = !in.edges->items.empty();
-        // A click on a face puts the hole there, also while edges are being picked.
-        const auto clicked = std::find_if(in.edges->items.begin(), in.edges->items.end(), [](const auto& item) { return item.kind == Kind::Face; });
-        const bool onSame = clicked != in.edges->items.end();
-        if (onSame) {
-            in.face->items = {*clicked};
-            in.edges->items.clear();
-            panel_.SetItems(in.face, in.face->items);
-            panel_.SetItems(in.edges, {});
-        }
-        if (onSame || known->face != in.face->FirstId()) {
-            TurnToClick(in.face);
-        }
-        const auto plane = planeOf();
-        if (onSame || known->face != in.face->FirstId()) {
-            known->face = in.face->FirstId();
-            if (!onSame && hadEdges) {
-                panel_.SetItems(in.edges, {}); // They belong to another face.
-            }
-            const auto at = workspace_.viewport_ ? workspace_.viewport_->ClickedPoint() : std::nullopt;
-            if (plane && at) {
-                moveTo(*plane, *at);
-                for (auto* box : {in.u, in.v}) { // A click is not more exact than this.
-                    box->setValue(std::round(10.0 * box->value()) / 10.0);
-                }
-            }
-            if (plane) {
-                panel_.Activate(in.edges);
-            }
-        }
-        if (plane && in.edges->items != known->edges) {
-            auto items = in.edges->items;
-            const auto infos = EdgesIn(in.edges);
-            // A round edge gives the center alone, and of straight edges the last two count.
-            if (infos.size() == items.size() && !infos.empty()) {
-                if (infos.back().curveType == kernel::EdgeCurveType::Circle) {
-                    items.erase(items.begin(), items.end() - 1);
-                } else {
-                    for (std::size_t i = infos.size(); i-- > 0;) {
-                        if (infos[i].curveType == kernel::EdgeCurveType::Circle) {
-                            items.erase(items.begin() + static_cast<std::ptrdiff_t>(i));
-                        }
-                    }
-                    if (items.size() > 2) {
-                        items.erase(items.begin(), items.end() - 2);
-                    }
-                }
-            }
-            // The hole stays where it is until a distance changes.
-            const std::vector<viewport::SelectionInfo> before = known->edges;
-            in.edges->items = before;
-            const Vec3 at = placeWith(*plane, before.size());
-            in.edges->items = items;
-            moveTo(*plane, at);
-            const auto left = EdgesIn(in.edges);
-            for (std::size_t i = 0; i < std::min<std::size_t>(left.size(), 2); ++i) {
-                if (const auto way = document::AwayFromEdge(*plane, at, left[i])) {
-                    in.distances.at(i)->setValue(std::max(0.0, Dot(Along(at, left[i].start, -1.0), *way)));
-                }
-            }
-            known->edges = items;
-            panel_.SetItems(in.edges, items);
-            panel_.Activate(in.edges);
-        }
-        known->edges = in.edges->items;
-    });
-    for (std::size_t i = 0; i < 2; ++i) {
-        AddArrow(i == 0 ? "edge1" : "edge2", in.distances.at(i), [=, this]() -> std::optional<viewport::Handle> {
-            const auto plane = planeOf();
-            const auto edges = EdgesIn(in.edges);
-            if (!plane || i >= edges.size()) {
-                return std::nullopt;
-            }
-            const Vec3 at = placeWith(*plane, edges.size());
-            const auto way = document::AwayFromEdge(*plane, at, edges[i]);
-            if (!way) {
-                return std::nullopt;
-            }
-            viewport::Handle handle;
-            handle.value = in.distances.at(i)->value();
-            handle.origin = Along(at, *way, -handle.value);
-            handle.direction = *way;
-            return handle;
-        });
-    }
-    const auto offset = [=](ValueBox* box, bool first) {
-        return [=]() -> std::optional<viewport::Handle> {
-            const auto plane = planeOf();
-            if (!plane || !in.edges->items.empty()) {
-                return std::nullopt;
-            }
-            auto handle = OnPlane(*plane, first ? 0.0 : in.u->value(), first ? in.v->value() : 0.0, first ? 0 : 1);
-            handle.value = box->value();
-            return handle;
-        };
-    };
-    AddArrow("offsetU", in.u, offset(in.u, true));
-    AddArrow("offsetV", in.v, offset(in.v, false));
+    placing->Start();
+}
+
+std::optional<Vec3> FeatureForm::ClickedPoint() const {
+    return workspace_.viewport_ ? workspace_.viewport_->ClickedPoint() : std::nullopt;
 }
 
 void FeatureForm::TurnToClick(const PickField* field) {
     const int round = aroundAxis_ ? RoundFaceIn(field) : -1;
-    const auto at = round >= 0 && workspace_.viewport_ ? workspace_.viewport_->ClickedPoint() : std::nullopt;
+    const auto at = round >= 0 ? ClickedPoint() : std::nullopt;
     const auto shape = at ? workspace_.session_.GetBodyShape(field->BodyId()) : kernel::Result<kernel::Shape>::Failure("");
     if (const auto angle = shape ? document::AngleOnRoundFace(shape.value, round, *at) : kernel::Result<double>::Failure("")) {
         aroundAxis_->setValue(std::round(10.0 * angle.value) / 10.0);

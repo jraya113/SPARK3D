@@ -138,23 +138,8 @@ bool FeatureForm::AddInputs() {
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;
     case Type::PushPullFace:
-    case Type::OffsetFace: {
-        const auto* face = TargetFace(Tr("Select a flat face"));
-        auto* offset = Length(param::kOffset, "offset", Tr("Distance (negative goes in):"), 5.0);
-        ArrowOnFace("offset", offset, face);
-        return true;
-    }
-    case Type::MoveFace: {
-        const auto* face = TargetFace(Tr("Select a flat face"));
-        auto* x = Length(param::kDx, "x", Tr("X:"), 0.0);
-        auto* y = Length(param::kDy, "y", Tr("Y:"), 0.0);
-        auto* z = Length(param::kDz, "z", Tr("Z:"), 0.0);
-        ArrowsAlongAxes({x, y, z}, [this, face]() -> std::optional<kernel::Vec3> {
-            const auto info = InfoOf(face);
-            return info ? std::optional(info->centroid) : std::nullopt;
-        });
-        return true;
-    }
+    case Type::OffsetFace: FaceOffsetInputs(); return true;
+    case Type::MoveFace: MoveFaceInputs(); return true;
     case Type::Draft: Draft(); return true;
     case Type::AlignBody: Align(); return true;
     case Type::Boss: Boss(); return true;
@@ -188,180 +173,68 @@ bool FeatureForm::AddInputs() {
     case Type::CompositeLayup: CompositeLayup(); return true;
     case Type::Decal: Decal(); return true;
     case Type::Sketch3D: SpaceSketchInputs(); return true;
-    case Type::Rib:
-        TargetFace(Tr("Select the flat face the rib stands on"));
-        Positive(param::kLength, "length", Tr("Length:"), 30.0);
-        Positive(param::kThickness, "thickness", Tr("Thickness:"), 4.0);
-        Positive(param::kDepth, "depth", Tr("Height:"), 12.0);
-        Angle(param::kAngleDeg, "angle", Tr("Turn on the face:"), 0.0);
-        return true;
-    case Type::PatternRectangular:
-        RepeatInputs();
-        DirectionInputs(0, 3);
-        DirectionInputs(1, IsNew() ? 2 : 1);
-        SkipInputs([this]() {
-            const auto count = [this](const char* name) {
-                const auto* box = panel_.findChild<ValueBox*>(QString::fromLatin1(name));
-                return static_cast<int>(std::lround(box->value()));
-            };
-            const int columns = count("countX");
-            const int rows = count("countY");
-            std::vector<std::pair<int, QString>> copies;
-            for (int row = 0; row < rows; ++row) {
-                for (int column = row == 0 ? 1 : 0; column < columns; ++column) {
-                    copies.push_back({document::PatternCopy(column, row),
-                                      rows == 1 ? Tr("Copy %1").arg(column)
-                                                : Tr("Place %1 in row %2").arg(column + 1).arg(row + 1)});
-                }
-            }
-            return copies;
-        });
-        return true;
-    case Type::PatternCircular: {
-        RepeatInputs();
-        AxisInputs("axis", Tr("Around:"), true);
-        const auto* count = Count(param::kCount, "count", Tr("Count:"), 6);
-        Angle(param::kAngleDeg, "angle", Tr("Angle:"), 360.0);
-        AsIcons(Choice(param::kTotal, "total", Tr("Angle is:"), {Tr("From one copy to the next"), Tr("Over all copies")}, 1),
-                {"spacing-each", "spacing-total"});
-        Check(param::kBothSides, "bothSides", Tr("To both sides of the original"));
-        SkipInputs(count);
-        return true;
-    }
+    case Type::Rib: PlainRib(); return true;
+    case Type::PatternRectangular: RowsInputs(); return true;
+    case Type::PatternCircular: CircleInputs(); return true;
     case Type::Mirror:
         RepeatInputs();
         PlaneInputs(Tr("Mirror plane:"), 0);
         return true;
-    case Type::PatternSketch: {
-        RepeatInputs();
-        auto* sketch = Profile(Shape::Points);
-        sketch->setToolTip(Tr("The first point stands for the original, and each other one gets a copy"));
-        SkipInputs([this, sketch]() {
-            const auto chosen = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
-            const std::size_t points = chosen && chosen->sketch ? document::LoosePointsOf(*chosen->sketch).size() : 0;
-            std::vector<std::pair<int, QString>> copies;
-            for (int i = 1; i < static_cast<int>(points); ++i) {
-                copies.push_back({document::PatternCopy(i), Tr("Copy %1").arg(i)});
-            }
-            return copies;
-        });
-        return true;
-    }
-    case Type::PatternFollow: {
-        PickField wanted;
-        wanted.request = Tr("Select the part to repeat");
-        wanted.kinds = {Kind::Body};
-        if (IsNew()) {
-            wanted.request = Tr("Select the parts to repeat");
-            wanted.many = wanted.manyBodies = true;
-            std::ranges::copy_if(offeredItems_, std::back_inserter(wanted.items), [](const auto& item) { return item.kind == Kind::Body; });
-            if (wanted.items.empty() && offered_.kind != Kind::None && !offered_.bodyId.empty()) {
-                wanted.items = {{Kind::Body, offered_.bodyId, {}, -1, offered_.bodyId}}; // The part of the selected face or edge
-            }
-            offered_ = {};
-        }
-        auto* parts = panel_.AddPickField(QStringLiteral("targetBody"), Tr("Parts:"), std::move(wanted));
-        if (!IsNew()) {
-            Fill(parts, Kind::Body, {}, {start_.targetBodyId});
-        }
-        auto* pattern = panel_.AddChoice(QStringLiteral("pattern"), Tr("Follows:"), {});
-        const auto features = workspace_.session_.ListFeatures();
-        for (const auto& f : features) {
-            if (f.type != Type::Component || !f.component || !document::IsActive(f)) {
-                continue;
-            }
-            for (const auto& each : f.component->patterns) {
-                pattern->addItem(Tr("%1 of %2").arg(QString::fromStdString(each.name), QString::fromStdString(f.name)),
-                                 QStringList{QString::fromStdString(f.outputBodyId), QString::fromStdString(each.id), QString::number(each.places.size())});
-                if (f.outputBodyId == start_.toolBodyId && each.id == start_.sourceId) {
-                    pattern->setCurrentIndex(pattern->count() - 1);
-                }
-            }
-        }
-        if (pattern->count() == 0) {
-            workspace_.Refuse(Tr("No placed part has a pattern inside. Open a part and add one, such as a circular pattern or a mirror of a hole."));
-            return false;
-        }
-        // A click on the other part takes its pattern. The list is there for parts with more than one.
-        auto* holder = Pick("patternPart", Tr("Pattern in:"), Tr("Click the part whose pattern it follows"), {Kind::Body});
-        const auto partNow = [pattern]() { return pattern->currentData().toStringList().value(0).toStdString(); };
-        Fill(holder, Kind::Body, {}, {partNow()}); // So the parts stay the ones to click, until someone clicks this field.
-        OnChange([this, pattern, holder, partNow]() {
-            if (holder->items.empty() || holder->BodyId() == partNow()) {
-                return;
-            }
-            for (int i = 0; i < pattern->count(); ++i) {
-                if (pattern->itemData(i).toStringList().value(0).toStdString() == holder->BodyId()) {
-                    pattern->setCurrentIndex(i);
-                    return;
-                }
-            }
-            workspace_.Refuse(Tr("%1 has no pattern inside.").arg(workspace_.NameOfPart(holder->BodyId())));
-            holder->items.clear();
-            Fill(holder, Kind::Body, {}, {partNow()});
-        });
-        QObject::connect(pattern, &QComboBox::activated, &panel_, [this, holder, partNow]() {
-            holder->items.clear();
-            Fill(holder, Kind::Body, {}, {partNow()});
-        });
-        OnRead([this, parts, pattern](FeatureNode& f) {
-            const auto chosen = pattern->currentData().toStringList();
-            f.toolBodyId = chosen.value(0).toStdString();
-            f.sourceId = chosen.value(1).toStdString();
-            auto repeated = parts->Ids(Kind::Body);
-            if (repeated.size() > 1) {
-                std::erase(repeated, f.toolBodyId); // Selected along with the others
-            }
-            f.targetBodyId = repeated.empty() ? std::string() : repeated.front();
-            alsoFor_.assign(repeated.begin() + (repeated.empty() ? 0 : 1), repeated.end());
-        });
-        auto* at = Count(param::kCopyNumber, "copyNumber", Tr("The part is at place:"), 1);
-        at->setToolTip(Tr("Place 1 is the first one of the pattern. Change it when the part sits at another one"));
-        SkipInputs([this, pattern]() {
-            std::vector<std::pair<int, QString>> copies;
-            for (int i = 1; i <= pattern->currentData().toStringList().value(2).toInt(); ++i) {
-                copies.push_back({document::PatternCopy(i), Tr("Copy %1").arg(i)});
-            }
-            return copies;
-        });
-        return true;
-    }
-    case Type::PatternPath: {
-        RepeatInputs();
-        auto* path = SketchChoice("sketch", Tr("Sketch:"), Shape::Open, start_.referenceFeatureId, true);
-        path->setToolTip(Tr("The start of the path stands for the original"));
-        OnRead([path](FeatureNode& f) { f.referenceFeatureId = path->currentData().toString().toStdString(); });
-        const auto* count = Count(param::kCount, "count", Tr("Count:"), 6);
-        Length(param::kSpacing, "spacing", Tr("Spacing (0 spreads them):"), 0.0, 0.0);
-        Check(param::kParallel, "parallel", Tr("Keep the direction of the original"));
-        SkipInputs(count);
-        return true;
-    }
-    case Type::MoveBody: {
-        const auto* body = TargetBody(Tr("Select a body"));
-        auto* x = Length(param::kDx, "x", Tr("X:"), 0.0);
-        auto* y = Length(param::kDy, "y", Tr("Y:"), 0.0);
-        auto* z = Length(param::kDz, "z", Tr("Z:"), 0.0);
-        ArrowsAlongAxes({x, y, z}, [this, body]() { return MiddleOfBody(body); });
-        Angle(param::kAngleDeg, "angle", Tr("Turn by:"), 0.0);
-        if (Whole(param::kFreeAxis, 0) == 0) {
-            AxisInputs("axis", Tr("Around:"), true);
-        } else {
-            panel_.AddNote(QStringLiteral("facts"))->setText(Tr("It turns around the axis that Place Scan found."));
-        }
-        return true;
-    }
-    case Type::ScaleBody: {
-        TargetBody(Tr("Select a body"));
-        Number(param::kFactor, "factor", Tr("Factor:"), Unit::Ratio, IsNew() ? 2.0 : 1.0, 0.001, 1000.0);
-        const auto* x = panel_.AddLength(QStringLiteral("x"), Tr("Around X:"), start_.origin.x, -kReach, kReach);
-        const auto* y = panel_.AddLength(QStringLiteral("y"), Tr("Around Y:"), start_.origin.y, -kReach, kReach);
-        const auto* z = panel_.AddLength(QStringLiteral("z"), Tr("Around Z:"), start_.origin.z, -kReach, kReach);
-        OnRead([x, y, z](FeatureNode& f) { f.origin = {x->value(), y->value(), z->value()}; });
-        return true;
-    }
+    case Type::PatternSketch: PointsInputs(); return true;
+    case Type::PatternFollow: return FollowInputs();
+    case Type::PatternPath: PathInputs(); return true;
+    case Type::MoveBody: MoveBodyInputs(); return true;
+    case Type::ScaleBody: ScaleInputs(); return true;
     default: return Values();
     }
+}
+
+void FeatureForm::FaceOffsetInputs() {
+    const auto* face = TargetFace(Tr("Select a flat face"));
+    auto* offset = Length(param::kOffset, "offset", Tr("Distance (negative goes in):"), 5.0);
+    ArrowOnFace("offset", offset, face);
+}
+
+void FeatureForm::MoveFaceInputs() {
+    const auto* face = TargetFace(Tr("Select a flat face"));
+    auto* x = Length(param::kDx, "x", Tr("X:"), 0.0);
+    auto* y = Length(param::kDy, "y", Tr("Y:"), 0.0);
+    auto* z = Length(param::kDz, "z", Tr("Z:"), 0.0);
+    ArrowsAlongAxes({x, y, z}, [this, face]() -> std::optional<kernel::Vec3> {
+        const auto info = InfoOf(face);
+        return info ? std::optional(info->centroid) : std::nullopt;
+    });
+}
+
+void FeatureForm::PlainRib() {
+TargetFace(Tr("Select the flat face the rib stands on"));
+    Positive(param::kLength, "length", Tr("Length:"), 30.0);
+    Positive(param::kThickness, "thickness", Tr("Thickness:"), 4.0);
+    Positive(param::kDepth, "depth", Tr("Height:"), 12.0);
+    Angle(param::kAngleDeg, "angle", Tr("Turn on the face:"), 0.0);
+}
+
+void FeatureForm::MoveBodyInputs() {
+    const auto* body = TargetBody(Tr("Select a body"));
+    auto* x = Length(param::kDx, "x", Tr("X:"), 0.0);
+    auto* y = Length(param::kDy, "y", Tr("Y:"), 0.0);
+    auto* z = Length(param::kDz, "z", Tr("Z:"), 0.0);
+    ArrowsAlongAxes({x, y, z}, [this, body]() { return MiddleOfBody(body); });
+    Angle(param::kAngleDeg, "angle", Tr("Turn by:"), 0.0);
+    if (Whole(param::kFreeAxis, 0) == 0) {
+        AxisInputs("axis", Tr("Around:"), true);
+    } else {
+        panel_.AddNote(QStringLiteral("facts"))->setText(Tr("It turns around the axis that Place Scan found."));
+    }
+}
+
+void FeatureForm::ScaleInputs() {
+    TargetBody(Tr("Select a body"));
+    Number(param::kFactor, "factor", Tr("Factor:"), Unit::Ratio, IsNew() ? 2.0 : 1.0, 0.001, 1000.0);
+    const auto* x = panel_.AddLength(QStringLiteral("x"), Tr("Around X:"), start_.origin.x, -kReach, kReach);
+    const auto* y = panel_.AddLength(QStringLiteral("y"), Tr("Around Y:"), start_.origin.y, -kReach, kReach);
+    const auto* z = panel_.AddLength(QStringLiteral("z"), Tr("Around Z:"), start_.origin.z, -kReach, kReach);
+    OnRead([x, y, z](FeatureNode& f) { f.origin = {x->value(), y->value(), z->value()}; });
 }
 
 /// The questions of an Extrude
