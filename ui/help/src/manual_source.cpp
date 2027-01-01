@@ -1,5 +1,7 @@
 #include "manual_source.hpp"
 
+#include "spark3d/package/instruction_program.hpp"
+
 #include <QFile>
 #include <QRegularExpression>
 #include <QSet>
@@ -14,11 +16,12 @@ QString ReadPage(const char* name) {
     return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll()).remove(QLatin1Char('\r')) : QString();
 }
 
-/// "{app}" is the name of the program, and "{either:A|B}" is A in SPARK3D and B in Spark Vault.
+/// "{instructor}" is the name of the program for work instructions, "{app}" is the name of the program, and "{either:A|B}" is A in SPARK3D and B in Spark Vault.
 QString ForProgram(QString text, Program program) {
+    text.replace(QLatin1String("{instructor}"), QLatin1String(package::kInstructionProgram));
     static const QRegularExpression kEither(QStringLiteral("\\{either:([^|{}]*)\\|([^{}]*)\\}"));
     text.replace(kEither, program == Program::SparkVault ? QStringLiteral("\\2") : QStringLiteral("\\1"));
-    return text.replace(QLatin1String("{app}"), program == Program::SparkVault ? QLatin1String("Spark Vault") : QLatin1String("SPARK3D"));
+    return text.replace(QLatin1String("{app}"), program == Program::SparkVault ? QLatin1String("Spark Vault") : QLatin1String("Spark Designer"));
 }
 
 /// The heading with this id and what follows it, up to the next heading

@@ -113,11 +113,15 @@ bool IsRoyalBlue(const QColor& color) {
 TEST(IconTest, LogoIsGoldOnRoyalBlue) {
     const QImage logo = RenderLogo(80);
     ASSERT_EQ(logo.height(), 80);
-    EXPECT_GT(logo.width(), 3 * logo.height());
+    EXPECT_GT(logo.width(), 2 * logo.height());
     EXPECT_GT(Share(logo, IsGold), 0.2);
     EXPECT_GT(Share(logo, IsRoyalBlue), 0.3);
-    // The sparks of the D reach close to its right end.
-    EXPECT_GT(Share(logo.copy(logo.width() * 5 / 6, 0, logo.width() / 10, 80), IsGold), 0.1);
+    // SPARK is above, and the longer DESIGNER below it. A white spark is in the A.
+    EXPECT_LT(Share(logo.copy(logo.width() * 3 / 4, 0, logo.width() / 5, 40), IsGold), 0.01);
+    EXPECT_GT(Share(logo.copy(logo.width() * 3 / 4, 40, logo.width() / 5, 40), IsGold), 0.2);
+    const QColor middle = logo.pixelColor(logo.width() * 187 / 713, 80 * 68 / 260);
+    EXPECT_GT(middle.blue(), 200);
+    EXPECT_GT(middle.red(), 200);
     EXPECT_TRUE(RenderLogo(0).isNull());
 }
 

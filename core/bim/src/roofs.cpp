@@ -181,7 +181,7 @@ double WallTopOn(const IfcDocument& building, const std::string& level) {
 Result<int> AttachWalls(IfcDocument& building, const std::string& roof, const std::vector<std::string>& walls) {
     const auto found = building.FindElement(roof);
     if (!found || found->type != IfcElementType::Roof || !found->form || found->form->slopes.empty()) {
-        return Result<int>::Failure("Walls can go up to a sloped roof that was drawn in SPARK3D.");
+        return Result<int>::Failure("Walls can go up to a sloped roof that was drawn in Spark Designer.");
     }
     constexpr double kHalfStory = 1.5;
     const Aabb3& box = found->bounds;

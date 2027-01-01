@@ -116,9 +116,9 @@ QString OpenFilter(bool withDocuments) {
         single << ModelFilter();
         if (kCoreCanOpenPickedFiles) { // Its model is in another file.
             all << PresentationPatterns();
-            single << Tr("SPARK3D Presentations (%1)").arg(PresentationPatterns());
+            single << Tr("Spark Designer Presentations (%1)").arg(PresentationPatterns());
             all << DrawingPatterns();
-            single << Tr("SPARK3D Drawings (%1)").arg(DrawingPatterns());
+            single << Tr("Spark Designer Drawings (%1)").arg(DrawingPatterns());
         }
         all << QStringLiteral("*.ork");
         single << Tr("OpenRocket Designs (*.ork)");
@@ -153,7 +153,7 @@ QString DesktopWorkspace::TakeLooks(const io::AssemblyDocument& file, ImportedPa
         }
     }
     return unknown.empty() ? QString()
-                           : tr("SPARK3D does not know these materials of the file, which has no density for them: %1.")
+                           : tr("Spark Designer does not know these materials of the file, which has no density for them: %1.")
                                  .arg(QStringList(unknown.begin(), unknown.end()).join(QStringLiteral(", ")));
 }
 
@@ -308,7 +308,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> FileImport::Run() {
     path_ = ToPath(file_);
     format_ = io::FormatOf(path_);
     if (!format_) {
-        return Out::Failure("SPARK3D cannot open this kind of file");
+        return Out::Failure("Spark Designer cannot open this kind of file");
     }
     fileName_ = QFileInfo(file_).completeBaseName().toStdString();
     if (auto early = ReadSolids()) {
@@ -343,7 +343,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> FileImport::Run() {
 #else
     static_cast<void>(file);
     static_cast<void>(into);
-    return Out::Failure("This build can only open SPARK3D documents");
+    return Out::Failure("This build can only open Spark Designer documents");
 #endif
 }
 
@@ -485,7 +485,7 @@ int DesktopWorkspace::AddFileAnnotations(const ImportedParts& parts, const std::
 }
 
 QString DesktopWorkspace::LeftOutAnnotations(int count) {
-    return tr("%n annotation(s) of the file were left out or read only in part, because SPARK3D cannot take over everything that they say.", nullptr, count);
+    return tr("%n annotation(s) of the file were left out or read only in part, because Spark Designer cannot take over everything that they say.", nullptr, count);
 }
 
 document::CommandResult DesktopWorkspace::AddFileLooks(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session) {

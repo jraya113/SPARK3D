@@ -204,7 +204,7 @@ TEST_F(VaultTouchTest, APhoneHandsAnAssemblyOver) {
     EXPECT_EQ(QFileInfo(opened.front()).fileName(), QStringLiteral("Machine.SPARK"));
     EXPECT_EQ(package::DocumentsIn(ToPath(HandOver(opened.front(), In("handed")).file)).size(), 2U);
 
-    window.Say(QStringLiteral("SPARK3D is not on this device."));
+    window.Say(QStringLiteral("Spark Designer is not on this device."));
     EXPECT_NE(Find(window.View()->rootObject(), QStringLiteral("vaultMessage")), nullptr);
     EXPECT_TRUE(window.GoBack()); // Closes the message.
     EXPECT_EQ(Find(window.View()->rootObject(), QStringLiteral("vaultMessage")), nullptr);
@@ -231,7 +231,7 @@ TEST_F(VaultTouchTest, ATabletHasOnlyCommandsThatNeedNoOpenDocument) {
         EXPECT_EQ(window.findChild<QAction*>(QString::fromLatin1(name)), nullptr) << name;
     }
     EXPECT_NE(window.findChild<QToolButton*>(QStringLiteral("pdmTouchCheckOut")), nullptr);
-    window.Say(QStringLiteral("SPARK3D is not on this device."), true);
+    window.Say(QStringLiteral("Spark Designer is not on this device."), true);
     EXPECT_FALSE(window.findChild<QLabel*>(QStringLiteral("pdmTouchMessage"))->isHidden());
 }
 

@@ -100,7 +100,7 @@ public:
     [[nodiscard]] static kernel::Result<bool> ExportDrawingSvg(
         const Drawing2D& drawing,
         const std::filesystem::path& path,
-        const std::string& title = "SPARK3D Drawing");
+        const std::string& title = "Spark Designer Drawing");
     /// Lines, shapes and paths. As in the file, the second coordinate points down.
     [[nodiscard]] static kernel::Result<Sketch2DData> ImportSvg(
         const std::filesystem::path& path);
@@ -112,7 +112,7 @@ public:
     [[nodiscard]] static kernel::Result<bool> ExportDrawingPdf2D(
         const Drawing2D& drawing,
         const std::filesystem::path& path,
-        const std::string& title = "SPARK3D Drawing");
+        const std::string& title = "Spark Designer Drawing");
 
     [[nodiscard]] static kernel::Result<bool> ExportDrawingDxf(
         const Drawing2D& drawing,
@@ -134,7 +134,7 @@ public:
     [[nodiscard]] static kernel::Result<bool> Export3dPdf(
         const AssemblyDocument& doc,
         const std::filesystem::path& path,
-        const std::string& title = "SPARK3D 3D Assembly",
+        const std::string& title = "Spark Designer 3D Assembly",
         double linearDeflection = 0.1);
 };
 

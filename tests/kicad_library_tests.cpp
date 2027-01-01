@@ -83,7 +83,7 @@ TEST_F(KicadLibraryTest, ANewListKeepsTheLibrariesOfKicad) {
     EXPECT_EQ(report.symbols, 1u);
     EXPECT_EQ(report.footprints, 0u);
     EXPECT_TRUE(Has(Read(Symbols()), "(uri \"${KICAD10_TEMPLATE_DIR}/sym-lib-table\")"));
-    EXPECT_TRUE(Has(Read(Symbols()), "(lib (name \"SPARK3D\")(type \"Table\")"));
+    EXPECT_TRUE(Has(Read(Symbols()), "(lib (name \"Spark Designer\")(type \"Table\")"));
     EXPECT_TRUE(Has(Read(places_.tables / "sym-lib-table"), "(name \"Motors\")(type \"KiCad\")(uri \"" + (places_.folder / "Motors.kicad_sym").generic_string()));
     EXPECT_FALSE(fs::exists(Footprints())) << "without footprints, KiCad makes its own list";
 }
@@ -107,11 +107,24 @@ TEST_F(KicadLibraryTest, ALineThatWasSwitchedOffInKicadStaysOff) {
     Write(places_.folder / "Motors.kicad_sym");
     List();
     auto text = Read(Symbols());
-    const auto end = text.find("))", text.find("SPARK3D\")"));
+    const auto end = text.find("))", text.find("Spark Designer\")"));
     text.insert(end + 1, "(disabled)");
     Write(Symbols(), text);
     List();
     EXPECT_EQ(Read(Symbols()), text);
+}
+
+TEST_F(KicadLibraryTest, TheLineWithTheEarlierNameIsReplaced) {
+    Write(places_.folder / "Motors.kicad_sym");
+    List();
+    const auto now = Read(Symbols());
+    auto before = now;
+    const auto name = before.find("(name \"Spark Designer\")");
+    ASSERT_NE(name, std::string::npos);
+    before.replace(name, 23, "(name \"SPARK3D\")");
+    Write(Symbols(), before);
+    List();
+    EXPECT_EQ(Read(Symbols()), now) << "one line, not two";
 }
 
 TEST_F(KicadLibraryTest, AMovedListGetsItsNewAddress) {
@@ -152,7 +165,7 @@ TEST_F(KicadLibraryTest, ANameThatIsTakenIsReported) {
 
 TEST_F(KicadLibraryTest, AnotherLibraryWithTheNameOfSpark3dIsAnError) {
     Write(places_.folder / "Motors.kicad_sym");
-    Write(Symbols(), "(sym_lib_table (lib (name \"SPARK3D\")(type \"KiCad\")(uri \"a.kicad_sym\")))");
+    Write(Symbols(), "(sym_lib_table (lib (name \"Spark Designer\")(type \"KiCad\")(uri \"a.kicad_sym\")))");
     EXPECT_FALSE(ListKicadLibraries(places_));
 }
 

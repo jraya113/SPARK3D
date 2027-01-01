@@ -523,7 +523,7 @@ void VaultViewer::State::FindVaults(VaultViewer* owner) {
             }
             places = *found;
             if (places.empty()) {
-                error = tr("There is no vault in this Google Drive. Make one with SPARK3D on a computer, with the same Google account.");
+                error = tr("There is no vault in this Google Drive. Make one with Spark Designer on a computer, with the same Google account.");
             } else if (places.size() == 1) {
                 OpenPlace(owner, places.front());
             } else {

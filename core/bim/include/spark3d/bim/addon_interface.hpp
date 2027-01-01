@@ -13,7 +13,7 @@ inline constexpr const char* kBimAddonApiVersion = "spark3d.bim.addon/v1";
 
 struct AddonDescriptor {
     std::string id = "org.spark3d.bim";
-    std::string displayName = "SPARK3D BIM (Native IFC4)";
+    std::string displayName = "Spark Designer BIM (Native IFC4)";
     std::string apiVersion = kBimAddonApiVersion;
     std::string addonVersion = "0.1.0";
     bool supportsWindows = true;

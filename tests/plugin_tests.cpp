@@ -129,7 +129,7 @@ TEST(PluginTest, OnlyPartsOfTheProgramHaveBuilders) {
     const auto source = [&](const std::string& name, std::size_t) { return name == "addon.json" ? std::optional(manifest) : std::nullopt; };
     const auto foreign = ReadPlugin(source);
     ASSERT_FALSE(foreign);
-    EXPECT_NE(foreign.error.find("come with SPARK3D"), std::string::npos) << foreign.error;
+    EXPECT_NE(foreign.error.find("come with Spark Designer"), std::string::npos) << foreign.error;
     const auto own = ReadPlugin(source, true);
     ASSERT_TRUE(own) << own.error;
     EXPECT_TRUE(own.value.isBuiltIn);

@@ -60,7 +60,7 @@ bool Compiler::Accept(std::string_view text) {
 [[noreturn]] void Compiler::Unexpected(std::string_view needed) const {
     const auto& t = Peek();
     if (t.sort == Token::Sort::Name && Unsupported().contains(t.text)) {
-        Fail(t.line, t.text + " is not supported by SPARK3D");
+        Fail(t.line, t.text + " is not supported by Spark Designer");
     }
     Fail(t.line, "There is " + (t.sort == Token::Sort::End ? t.text : "\"" + t.text + "\"") + " where " + std::string(needed) + " is needed");
 }

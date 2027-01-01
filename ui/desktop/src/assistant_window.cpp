@@ -41,10 +41,10 @@ const QString kStartSetting = QStringLiteral("assistantStart");
 
 QString DesktopWorkspace::BusyReason() const {
     if (inSketch_) {
-        return tr("A sketch is open in SPARK3D. The person has to finish it first.");
+        return tr("A sketch is open in Spark Designer. The person has to finish it first.");
     }
     if (ParameterDialog::Current() || QApplication::activeModalWidget() || !session_.EditedFeatureId().empty()) {
-        return tr("A command or a window is open in SPARK3D. The person has to finish it first.");
+        return tr("A command or a window is open in Spark Designer. The person has to finish it first.");
     }
     return {};
 }
@@ -166,7 +166,7 @@ void AssistantWindow::AddAddress() {
     readOnly_->setObjectName(QStringLiteral("assistantReadOnly"));
     readOnly_->setChecked(Settings().value(kReadOnlySetting, false).toBool());
     form->addRow(QString(), readOnly_);
-    start_ = new QCheckBox(DesktopWorkspace::tr("Turn on when SPARK3D starts"), window_);
+    start_ = new QCheckBox(DesktopWorkspace::tr("Turn on when Spark Designer starts"), window_);
     start_->setObjectName(QStringLiteral("assistantStart"));
     start_->setToolTip(DesktopWorkspace::tr("Every program on this computer can then work on the open part."));
     start_->setChecked(Settings().value(kStartSetting, false).toBool());
@@ -186,7 +186,7 @@ void AssistantWindow::AddButtons() {
     claude_->setObjectName(QStringLiteral("assistantClaude"));
     claude_->setAutoDefault(false);
     claude_->setToolTip(DesktopWorkspace::tr("Installs the connection in the Claude desktop app"));
-    extension_ = QCoreApplication::applicationDirPath() + QStringLiteral("/SPARK3D.mcpb");
+    extension_ = QCoreApplication::applicationDirPath() + QStringLiteral("/Spark-Designer.mcpb");
     claude_->setVisible(QFileInfo::exists(extension_));
     buttons->addWidget(claude_);
     buttons->addStretch();
@@ -217,7 +217,7 @@ void AssistantWindow::OnClaude(const QString& extension, QPushButton* toggle, QL
     message->setText(
         QDesktopServices::openUrl(QUrl::fromLocalFile(extension))
             ? DesktopWorkspace::tr(
-                  "Claude opens and asks whether to install SPARK3D. After that, tell Claude in a new chat what to build.")
+                  "Claude opens and asks whether to install Spark Designer. After that, tell Claude in a new chat what to build.")
             : DesktopWorkspace::tr(
                   "The Claude desktop app was not found. Install it, or in its settings under Extensions choose this file: %1")
                   .arg(QDir::toNativeSeparators(extension)));

@@ -78,7 +78,7 @@ void AnnounceSurfacesAgain() {
                                                 env.findClass("android/view/TextureView"),
                                                 env.findClass("android/view/SurfaceView"));
         if (count > 0) {
-            qWarning("SPARK3D waited for a drawing surface that Android had made already, and asked for it again (%d)",
+            qWarning("Spark Designer waited for a drawing surface that Android had made already, and asked for it again (%d)",
                      count);
         }
         return QVariant();

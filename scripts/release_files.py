@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gives the files of a release names that say which computer they are for.
 
-    python scripts/release_files.py v1.2.3 SPARK3D-v1.2.3-windows-x64-setup.exe SPARK3D-v1.2.3-linux-x64.deb
+    python scripts/release_files.py v1.2.3 Spark-Designer-v1.2.3-windows-x64-setup.exe Spark-Designer-v1.2.3-linux-x64.deb
 
 Prints one line for each file: its path, "#", and its label. `gh release upload` takes these lines as they
 are, and GitHub then shows the label in the list of files. The labels come from the table in

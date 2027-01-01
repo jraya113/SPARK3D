@@ -202,7 +202,7 @@ kernel::Result<Drawing> ReadTemplate(const std::filesystem::path& path) {
     const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
     auto read = Parse(text);
     if (!read) {
-        return Out::Failure("This is no template that SPARK3D can read. " + read.error);
+        return Out::Failure("This is no template that Spark Designer can read. " + read.error);
     }
     // Whatever else is in the file does not belong in a template.
     return Out::Success(MakeTemplate(read.value, read.value.sheets.front()));

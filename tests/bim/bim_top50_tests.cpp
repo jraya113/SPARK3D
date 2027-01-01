@@ -105,7 +105,7 @@ TEST(Top50Tests, Mcp42ToolsAndResourcesEndpoints) {
     EXPECT_NE(rList.find("bim://sheets/G001"), std::string::npos);
 
     const std::string rRead = srv.HandleJsonLine(R"({"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"bim://summary"}})");
-    EXPECT_NE(rRead.find("SPARK3D 3-Story Office"), std::string::npos);
+    EXPECT_NE(rRead.find("Spark Designer 3-Story Office"), std::string::npos);
 
     const std::string tList = srv.HandleJsonLine(R"({"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}})");
     EXPECT_NE(tList.find("bim_generate_bay_grid"), std::string::npos);

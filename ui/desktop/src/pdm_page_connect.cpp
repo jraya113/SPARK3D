@@ -61,6 +61,14 @@ QString DefaultFolder(const QString& name) {
     return QStandardPaths::writableLocation(kPlace) + QLatin1Char('/') + name;
 }
 
+/// A folder that an older version made has the name from when the program was called SPARK3D.
+QString OwnFolder(const QString& name, const QString& before) {
+    const QString old = DefaultFolder(before);
+    return QFileInfo(old).isDir() ? old : DefaultFolder(name);
+}
+
+QString CopiesFolder() { return OwnFolder(PdmPage::tr("Spark Designer Copies"), QStringLiteral("SPARK3D Copies")); }
+
 /// Where the fingerprint of a server is remembered.
 QString KnownKey(const ServerAddress& address) {
     return QStringLiteral("pdm/known/") + QString::fromLatin1(QUrl::toPercentEncoding(ToText(address).toLower()));
@@ -93,7 +101,7 @@ void PdmPage::Connect() {
         last.address.host.clear();
     }
     last.user = settings.value(QStringLiteral("pdm/user")).toString().toStdString();
-    last.folder = ToPath(settings.value(QStringLiteral("pdm/folder"), DefaultFolder(tr("SPARK3D Copies"))).toString());
+    last.folder = ToPath(settings.value(QStringLiteral("pdm/folder"), CopiesFolder()).toString());
     if (tried_) { // Nobody wants to type all of it again after a wrong password.
         last = *tried_;
         last.drive.reset();
@@ -131,8 +139,8 @@ void PdmPage::Connect() {
 
 void PdmPage::SetUpServer() {
     const auto settings = Settings();
-    const QString copies = settings.value(QStringLiteral("pdm/folder"), DefaultFolder(tr("SPARK3D Copies"))).toString();
-    PdmServerDialog dialog(DefaultFolder(tr("SPARK3D Vault")), copies, this);
+    const QString copies = settings.value(QStringLiteral("pdm/folder"), CopiesFolder()).toString();
+    PdmServerDialog dialog(OwnFolder(tr("Spark Designer Vault"), QStringLiteral("SPARK3D Vault")), copies, this);
     if (dialog.exec() != QDialog::Accepted) {
         whenConnected_ = nullptr;
         return;

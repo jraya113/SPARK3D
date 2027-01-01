@@ -36,7 +36,7 @@ kernel::Vec3 JsonToVec3(const json& j) {
 PresentationDocument JsonToDoc(const json& j) {
     PresentationDocument doc;
     doc.id = j.value("id", "pres_1");
-    doc.title = j.value("title", "SPARK3D Assembly Work Instructions");
+    doc.title = j.value("title", "Spark Designer Assembly Work Instructions");
     doc.revision = j.value("revision", "A");
 
     if (j.contains("partCatalog")) {

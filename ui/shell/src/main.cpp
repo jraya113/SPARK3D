@@ -78,6 +78,8 @@ void PrepareGraphics() {
 
 void PrepareApplication(QApplication& app) {
     spark3d::ui::help::KeepLabelsPlain(app);
+    // Not shown to anyone. The folders for recovery copies, pictures and updates have this name since the program was
+    // called SPARK3D, and have to be found again. What people see is help::ProgramName().
     app.setApplicationName(QStringLiteral("SPARK3D"));
 #ifdef Q_OS_ANDROID
     spark3d::ui::shell::PrepareSurroundings();
@@ -85,7 +87,7 @@ void PrepareApplication(QApplication& app) {
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION)); // With the name of a review version
 #ifdef Q_OS_LINUX
-    app.setDesktopFileName(QStringLiteral("spark3d")); // Links the window to its icon in the menu.
+    app.setDesktopFileName(QStringLiteral("spark-designer")); // Links the window to its icon in the menu.
 #endif
 
     // Fusion looks the same everywhere and follows the palette that the desktop workspace sets, so

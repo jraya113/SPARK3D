@@ -1,7 +1,7 @@
 # Installs a self-contained copy of the app: `cmake --install <build folder> --prefix <folder>`.
 #
-#   Linux:   bin/SPARK3D, lib/*.so*, <Qt plugins and QML at the same relative path as in Qt>
-#   Windows: SPARK3D.exe and its DLLs side by side, plus the Qt plugins and QML
+#   Linux:   bin/SparkDesigner, lib/*.so*, <Qt plugins and QML at the same relative path as in Qt>
+#   Windows: SparkDesigner.exe and its DLLs side by side, plus the Qt plugins and QML
 #
 # Libraries are found from the app and the Qt plugins, so a dependency that cannot be resolved
 # stops the install instead of producing an archive that does not start.

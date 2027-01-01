@@ -3,7 +3,7 @@
     "id": "hole-circle",
     "name": "Hole Circle",
     "version": "1.0",
-    "author": "SPARK3D",
+    "author": "Spark Designer",
     "description": "Drills holes that lie evenly on a circle around the middle of a flat face, such as those of a flange. A sample that shows how an add-on works on a selected face.",
     "commands": [
         {

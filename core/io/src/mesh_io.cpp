@@ -89,7 +89,7 @@ std::array<std::array<float, 3>, 4> StlFacet(
 void WriteBinaryStl(std::ostream& os, const TriangleMesh& mesh) {
     // The header must not start with "solid", which marks an ASCII file.
     std::vector<std::uint8_t> out(80, std::uint8_t{0});
-    constexpr std::string_view kTitle = "STL exported by SPARK3D";
+    constexpr std::string_view kTitle = "STL exported by Spark Designer";
     std::copy(kTitle.begin(), kTitle.end(), out.begin());
     constexpr std::size_t kPiece = 256 * 1024;
     out.reserve(kPiece + 50);
@@ -118,7 +118,7 @@ void WriteAsciiStl(std::ostream& os, const TriangleMesh& mesh) {
     const auto write = [&os](const char* label, const std::array<float, 3>& v) {
         os << label << v[0] << ' ' << v[1] << ' ' << v[2] << '\n';
     };
-    os << "solid SPARK3D\n";
+    os << "solid Spark Designer\n";
     for (const auto& triangle : mesh.triangles) {
         const auto facet = StlFacet(mesh, triangle);
         write("  facet normal ", facet[0]);
@@ -128,7 +128,7 @@ void WriteAsciiStl(std::ostream& os, const TriangleMesh& mesh) {
         }
         os << "    endloop\n  endfacet\n";
     }
-    os << "endsolid SPARK3D\n";
+    os << "endsolid Spark Designer\n";
 }
 
 } // namespace

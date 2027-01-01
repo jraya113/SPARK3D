@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Packs the source code of the CalculiX that comes with SPARK3D, and of the program that starts an AppImage.
+"""Packs the source code of the CalculiX that comes with Spark Designer, and of the program that starts an AppImage.
 
-    python scripts/make_calculix_source.py SPARK3D-v1.2.3-calculix-source.tar
+    python scripts/make_calculix_source.py Spark-Designer-v1.2.3-calculix-source.tar
 
 CalculiX is under the GPL, so whoever gets the program must be able to get its source code from the
 same place. The archives are the unchanged ones that scripts/build_calculix.py builds it from, with their
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 README = """Source code of CalculiX {version}
 ================================
 
-SPARK3D contains the CalculiX solver, in one file with the libraries that it needs: ccx.exe for Windows and
+Spark Designer contains the CalculiX solver, in one file with the libraries that it needs: ccx.exe for Windows and
 ccx for Linux.
 
 - downloads: the source code of CalculiX, of the libraries in it and of the compiler's runtime libraries

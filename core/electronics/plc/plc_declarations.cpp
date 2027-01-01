@@ -145,7 +145,7 @@ const Type& Compiler::TypeName() {
         double count = 1.0;
         do {
             if (Is("*")) {
-                Fail(line, "Lists of any length are not supported by SPARK3D");
+                Fail(line, "Lists of any length are not supported by Spark Designer");
             }
             const std::int64_t from = WholeConstant();
             Expect("..");
@@ -157,7 +157,7 @@ const Type& Compiler::TypeName() {
             count *= static_cast<double>(to - from) + 1.0;
         } while (Accept(","));
         if (count > 1e6) {
-            Fail(line, "The list is too long. SPARK3D supports a million places");
+            Fail(line, "The list is too long. Spark Designer supports a million places");
         }
         Expect("]");
         Expect("OF");

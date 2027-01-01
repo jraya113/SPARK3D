@@ -87,7 +87,7 @@ void CustomPartsWindow::AddButtons() {
     addOpen_->setEnabled(canAdd);
     addOpen_->setToolTip(canAdd ? tr("Adds a copy of the part or assembly that is open now") : tr("Open a part with a body first"));
     auto* files = button("addPartFiles", tr("Add Files..."), &CustomPartsWindow::AddFiles);
-    files->setToolTip(tr("Adds copies of SPARK3D files. Open STEP and other files first, and then add the open part"));
+    files->setToolTip(tr("Adds copies of Spark Designer files. Open STEP and other files first, and then add the open part"));
     files->setVisible(kCoreCanOpenPickedFiles);
     row->addStretch();
     forOne_ = {button("placeCustomPart", tr("Place"), &CustomPartsWindow::Place), button("editCustomPart", tr("Edit..."), &CustomPartsWindow::Edit),

@@ -15,6 +15,6 @@ void SetProgram(Program program) { Current() = program; }
 
 Program CurrentProgram() { return Current(); }
 
-QString ProgramName() { return Current() == Program::SparkVault ? QStringLiteral("Spark Vault") : QStringLiteral("SPARK3D"); }
+QString ProgramName() { return Current() == Program::SparkVault ? QStringLiteral("Spark Vault") : QStringLiteral("Spark Designer"); }
 
 } // namespace spark3d::ui::help

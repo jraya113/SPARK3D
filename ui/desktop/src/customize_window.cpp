@@ -517,7 +517,7 @@ void CustomizeWindow::Import() {
     picked::File source(file);
     const auto changes = source.open(QIODevice::ReadOnly) ? CustomizationFrom(source.readAll()) : std::nullopt;
     if (!changes) {
-        QMessageBox::warning(this, windowTitle(), tr("This file has no customization of SPARK3D."));
+        QMessageBox::warning(this, windowTitle(), tr("This file has no customization of Spark Designer."));
         return;
     }
     Change(*changes);

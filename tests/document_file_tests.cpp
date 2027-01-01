@@ -212,7 +212,7 @@ TEST_F(DocumentFileTest, DamagedOrForeignFilesAreRefused) {
     ASSERT_TRUE(ParseDocument(good).ok);
 
     for (const char* text : {"", "ISO-10303-21;", "[]", "{}", "null", "{\"format\":\"other\"}"}) {
-        EXPECT_NE(ParseDocument(text).error.find("not a SPARK3D document"), std::string::npos) << text;
+        EXPECT_NE(ParseDocument(text).error.find("not a Spark Designer document"), std::string::npos) << text;
     }
     EXPECT_FALSE(ParseDocument(good.substr(0, good.size() / 2)).ok);
 
@@ -453,7 +453,7 @@ TEST_F(DocumentFileTest, DamagedPackagesAreRefused) {
     EXPECT_NE(spark3d::document::LoadDocument(path).error.find("damaged"), std::string::npos);
     const std::vector<spark3d::package::Entry> other{{"mimetype", "something else"}};
     WriteBytes(path, *spark3d::package::Write(other));
-    EXPECT_NE(spark3d::document::LoadDocument(path).error.find("not a SPARK3D document"), std::string::npos);
+    EXPECT_NE(spark3d::document::LoadDocument(path).error.find("not a Spark Designer document"), std::string::npos);
 }
 
 /// Older programs cut threads that were often drawn wrong, and their files do not say how they were cut.

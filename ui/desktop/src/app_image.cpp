@@ -29,6 +29,13 @@ QString TypesPlace(const QString& dataFolder, const QString& package) {
     return dataFolder + QStringLiteral("/mime/packages/") + package + QStringLiteral(".xml");
 }
 
+QString IconPlace(const QString& dataFolder, const QString& package) {
+    return dataFolder + QStringLiteral("/icons/hicolor/scalable/apps/") + package + QStringLiteral(".svg");
+}
+
+/// The name of the package before the program was renamed. Empty for Spark Vault, which always had its name.
+QString EarlierPackage(const QString& package) { return package == QStringLiteral("spark-designer") ? QStringLiteral("spark3d") : QString(); }
+
 bool Write(const QString& path, const QByteArray& data) {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QSaveFile file(path);
@@ -81,12 +88,17 @@ bool IsInstalledToo(const QString& package, const QString& dataFolder) {
     return std::ranges::any_of(entries, [&](const QString& entry) { return entry != EntryPlace(dataFolder, package); });
 }
 
+/// Not the name of the application in Qt, which is still the one from before.
+QString ShownName() {
+    return EarlierPackage(QGuiApplication::desktopFileName()).isEmpty() ? QCoreApplication::applicationName() : QStringLiteral("Spark Designer");
+}
+
 enum class Answer { Add,
                     Later,
                     Never };
 
 Answer AskForMenu(QWidget* parent, bool hasFileTypes) {
-    const QString name = QCoreApplication::applicationName();
+    const QString name = ShownName();
     QMessageBox box(QMessageBox::Question, name, Tr("Add %1 to the menu?").arg(name), QMessageBox::NoButton, parent);
     const QString gain = hasFileTypes ? Tr("You then find it among your other programs, and its files open with a double-click.")
                                       : Tr("You then find it among your other programs.");
@@ -147,15 +159,22 @@ QString MenuEntryFor(const QString& entry, const QString& program) {
 
 bool AddToMenu(const QString& package, const QString& appImage, const QString& share, const QString& dataFolder) {
     const QByteArray entry = Read(EntryPlace(share, package));
-    const QString icon = QStringLiteral("/icons/hicolor/scalable/apps/%1.svg").arg(package);
-    if (entry.isEmpty() || !Write(dataFolder + icon, Read(share + icon))) {
+    if (entry.isEmpty() || !Write(IconPlace(dataFolder, package), Read(IconPlace(share, package)))) {
         return false;
     }
     if (QFileInfo::exists(TypesPlace(share, package)) && !Write(TypesPlace(dataFolder, package), Read(TypesPlace(share, package)))) {
         return false;
     }
     // Last, because it needs the others.
-    return Write(EntryPlace(dataFolder, package), MenuEntryFor(QString::fromUtf8(entry), appImage).toUtf8());
+    if (!Write(EntryPlace(dataFolder, package), MenuEntryFor(QString::fromUtf8(entry), appImage).toUtf8())) {
+        return false;
+    }
+    if (const QString earlier = EarlierPackage(package); !earlier.isEmpty()) {
+        for (const auto& place : {EntryPlace(dataFolder, earlier), TypesPlace(dataFolder, earlier), IconPlace(dataFolder, earlier)}) {
+            QFile::remove(place);
+        }
+    }
+    return true;
 }
 
 void OfferMenuEntry(QWidget* parent) {
@@ -166,9 +185,12 @@ void OfferMenuEntry(QWidget* parent) {
         return;
     }
     const QString share = QDir(qEnvironmentVariable("APPDIR")).filePath(QStringLiteral("share"));
-    const QString never = QStringLiteral("appImage/neverInMenu/") + package;
-    const bool isThere = QFileInfo::exists(EntryPlace(dataFolder, package));
-    if (isThere ? ProgramOfMenuEntry(EntryPlace(dataFolder, package)) == appImage : Settings().value(never).toBool()) {
+    const QString earlier = EarlierPackage(package);
+    const QString neverPlace = QStringLiteral("appImage/neverInMenu/");
+    const QString never = neverPlace + package;
+    const bool isThere = QFileInfo::exists(EntryPlace(dataFolder, package)) || (!earlier.isEmpty() && QFileInfo::exists(EntryPlace(dataFolder, earlier)));
+    const bool isUnwanted = Settings().value(never).toBool() || (!earlier.isEmpty() && Settings().value(neverPlace + earlier).toBool());
+    if (isThere ? ProgramOfMenuEntry(EntryPlace(dataFolder, package)) == appImage : isUnwanted) {
         return;
     }
     if (const Answer answer = isThere ? Answer::Add : AskForMenu(parent, QFileInfo::exists(TypesPlace(share, package))); answer != Answer::Add) {
@@ -180,7 +202,7 @@ void OfferMenuEntry(QWidget* parent) {
     if (AddToMenu(package, appImage, share, dataFolder)) {
         RenewLists(dataFolder);
     } else if (!isThere) {
-        QMessageBox::warning(parent, QCoreApplication::applicationName(), Tr("The menu entry could not be written to %1.").arg(QDir::toNativeSeparators(dataFolder)));
+        QMessageBox::warning(parent, ShownName(), Tr("The menu entry could not be written to %1.").arg(QDir::toNativeSeparators(dataFolder)));
     }
 }
 

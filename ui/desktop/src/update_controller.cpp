@@ -65,9 +65,9 @@ void UpdateController::Start() {
     const auto own = OwnVersion();
     if (!expected.isEmpty()) {
         if (own && QString::fromStdString(own->Text()) == expected) {
-            emit workspace_.StatusMessage(tr("SPARK3D is now version %1.").arg(expected));
+            emit workspace_.StatusMessage(tr("Spark Designer is now version %1.").arg(expected));
         } else {
-            workspace_.Refuse(tr("Version %1 was not installed. Close all windows of SPARK3D and calculations that are running, and try again.").arg(expected));
+            workspace_.Refuse(tr("Version %1 was not installed. Close all windows of Spark Designer and calculations that are running, and try again.").arg(expected));
         }
     }
     if (own && IsTime(QDateTime::currentDateTimeUtc())) { // Someone who builds SPARK3D knows what is new.
@@ -94,7 +94,7 @@ void UpdateController::Announce(const Release& release) {
     sign_ = new QPushButton(tr("Update to %1").arg(version), workspace_.statusBar());
     sign_->setObjectName(QStringLiteral("updateSign"));
     sign_->setFlat(true);
-    sign_->setToolTip(tr("There is a new version of SPARK3D. Click to see what is new."));
+    sign_->setToolTip(tr("There is a new version of Spark Designer. Click to see what is new."));
     connect(sign_, &QPushButton::clicked, this, &UpdateController::ShowWindow);
     workspace_.statusBar()->addPermanentWidget(sign_);
 }

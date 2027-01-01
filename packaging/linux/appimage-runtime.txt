@@ -4,7 +4,7 @@ The small program at the start of this AppImage
 It opens the rest of the file and starts the app. It is the type2-runtime of the AppImage project, version
 20251108, unchanged: https://github.com/AppImage/type2-runtime
 
-The source code of it, of libfuse and of squashfuse is in SPARK3D-<version>-calculix-source.tar, beside this
+The source code of it, of libfuse and of squashfuse is in Spark Designer-<version>-calculix-source.tar, beside this
 AppImage on the download page. To use another version of libfuse, build the program from it, start this
 AppImage with --appimage-extract, and pack the folder again with mksquashfs behind the new program.
 

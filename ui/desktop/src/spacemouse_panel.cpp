@@ -53,7 +53,7 @@ SpaceMousePanel::SpaceMousePanel(const QString& title, const QString& caption, Q
     headLayout->setSpacing(2);
     auto* small = new QLabel(caption, head);
     small->setObjectName(QStringLiteral("spaceMouseCaption"));
-    auto* program = new QLabel(QStringLiteral("SPARK3D"), head);
+    auto* program = new QLabel(QStringLiteral("Spark Designer"), head);
     program->setObjectName(QStringLiteral("spaceMouseProgram"));
     headLayout->addWidget(small);
     headLayout->addWidget(program);

@@ -55,7 +55,7 @@ ToolAnswer List(PluginController& plugins, const AssistantConnection::Runner& ru
         }
     });
     return ran ? ToolAnswer{true, QJsonDocument(QJsonObject{{"addons", all}}).toJson(QJsonDocument::Compact).toStdString(), {}}
-               : Failed(AssistantConnection::tr("SPARK3D has stopped the connection"));
+               : Failed(AssistantConnection::tr("Spark Designer has stopped the connection"));
 }
 
 /// Lets a builder work on a copy, in the thread of the request, so that the window stays usable.
@@ -66,7 +66,7 @@ ToolAnswer Build(const document::ICommandSession& session, const AssistantConnec
             before = session.ContentId();
             copy = session.Copy();
         })) {
-        return Failed(AssistantConnection::tr("SPARK3D has stopped the connection"));
+        return Failed(AssistantConnection::tr("Spark Designer has stopped the connection"));
     }
     const auto work = MakeWork(command, false);
     QString note;
@@ -106,7 +106,7 @@ ToolAnswer RunCommand(PluginController& plugins, const document::ICommandSession
         command = plugins.ScriptOf(asked["addon"].toString().toStdString(), asked["command"].toString().toStdString());
     });
     if (!ran) {
-        return Failed(AssistantConnection::tr("SPARK3D has stopped the connection"));
+        return Failed(AssistantConnection::tr("Spark Designer has stopped the connection"));
     }
     if (!problem.isEmpty()) {
         return Failed(problem);

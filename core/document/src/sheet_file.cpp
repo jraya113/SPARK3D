@@ -49,11 +49,11 @@ kernel::Result<SheetFile> LoadSheetFile(const std::filesystem::path& path) {
     }
     const json j = json::parse(opened.value.text, nullptr, false);
     if (!j.is_object() || j.value("format", json()) != kFormatName) {
-        return Out::Failure("This file is not a SPARK3D drawing, or it is damaged");
+        return Out::Failure("This file is not a Spark Designer drawing, or it is damaged");
     }
     try {
         if (package::WholeNumber(j.at("version")) > kSheetFileVersion) {
-            return Out::Failure("This drawing was saved by a newer version of SPARK3D");
+            return Out::Failure("This drawing was saved by a newer version of Spark Designer");
         }
         SheetFile out;
         for (const auto& model : j.at("models")) {

@@ -2,7 +2,7 @@
 
 !define APP "Spark Vault"
 !define PROGRAM "SparkVault.exe"
-!define ABOUT "Spark Vault keeps the files of SPARK3D and Instructor in a vault, with every version."
+!define ABOUT "Spark Vault keeps the files of Spark Designer and work instructions in a vault, with every version."
 !include "common.nsh"
 
 !macro WaitUntilClosed FOLDER

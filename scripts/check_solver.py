@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Checks that CalculiX, which calculates most studies, works in a finished package.
 
-    python scripts/check_solver.py package/SPARK3D           the CalculiX in the package
+    python scripts/check_solver.py package/SparkDesigner           the CalculiX in the package
     python3 scripts/check_solver.py                          the ccx of the system
-    python scripts/check_solver.py package/SPARK3D --repeat 1000
-    python scripts/check_solver.py package/SPARK3D --large
+    python scripts/check_solver.py package/SparkDesigner --repeat 1000
+    python scripts/check_solver.py package/SparkDesigner --large
 
 It takes a steel beam that is held at one end, and calculates how far a force bends it, how fast it
 vibrates, which force buckles it, and how warm it gets. It compares each result with the formula for it.

@@ -77,7 +77,7 @@ Answer AddonHost::Do(Running& from, const Call& call) {
         }
         const auto found = std::find_if(kFunctions.begin(), kFunctions.end(), [&](const auto& each) { return name == each.name; });
         if (found == kFunctions.end()) {
-            return Answer::Failure("SPARK3D has no function " + name);
+            return Answer::Failure("Spark Designer has no function " + name);
         }
         // The window that says that the add-on is working would keep the person from answering another one.
         const QPointer<QProgressDialog> aside = found->opensWindow && waiting_ && waiting_->isVisible() ? waiting_ : nullptr;
@@ -234,7 +234,7 @@ Answer AddonHost::ShowMessage(Running&, const QJsonObject& arguments) {
     QMessageBox box(asks                               ? QMessageBox::Question
                     : kind == QLatin1String("warning") ? QMessageBox::Warning
                                                        : QMessageBox::Information,
-                    arguments["title"].toString(QStringLiteral("SPARK3D")), arguments["text"].toString(),
+                    arguments["title"].toString(QStringLiteral("Spark Designer")), arguments["text"].toString(),
                     asks ? QMessageBox::Yes | QMessageBox::No : QMessageBox::Ok, &workspace_);
     box.setTextFormat(Qt::PlainText);
     return Done({{"yes", box.exec() == QMessageBox::Yes}});

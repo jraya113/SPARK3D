@@ -492,7 +492,7 @@ void PrintingPanel::Show() {
         note_->setText(QObject::tr("Measured. In percent of the values along the layers. Source: %1.")
                            .arg(QString::fromUtf8(presets_.at(static_cast<std::size_t>(layers_->currentIndex())).source)));
     } else if (!measured_) {
-        note_->setText(QObject::tr("In percent of the values along the layers. SPARK3D has no measured values for %1, so test your own prints.")
+        note_->setText(QObject::tr("In percent of the values along the layers. Spark Designer has no measured values for %1, so test your own prints.")
                            .arg(study_->material.name.empty() ? QObject::tr("this material") : Text(study_->material.name)));
     } else {
         note_->setText(QObject::tr("In percent of the values along the layers."));

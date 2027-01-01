@@ -99,8 +99,9 @@ void ShowCrashReports(QWidget* parent) {
                          &box, [&reports]() { QDesktopServices::openUrl(QUrl::fromLocalFile(reports.front().absolutePath())); });
     }
     box.setInformativeText(QCoreApplication::translate(
-        "CrashReports", "SPARK3D writes a report when it crashes, and never sends it. It helps to find the fault. A report holds a part of the "
-                        "program's memory, which can include names of folders and pieces of your document. Give it only to people you trust."));
+        "CrashReports",
+        "Spark Designer writes a report when it crashes, and never sends it. It helps to find the fault. A report holds a part of the "
+        "program's memory, which can include names of folders and pieces of your document. Give it only to people you trust."));
     box.addButton(QMessageBox::Close);
     box.exec();
 }

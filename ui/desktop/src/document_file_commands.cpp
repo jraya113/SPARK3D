@@ -127,7 +127,7 @@ void DesktopWorkspace::UpdateDocumentTitle() {
                            : drawingFile_ ? MakeCadIcon(QStringLiteral("new-drawing"), 16)
                                           : QIcon());
     tiles_->SetTitle(title);
-    titleLabel_->SetTitle(tr("%1  -  SPARK3D").arg(title), title);
+    titleLabel_->SetTitle(tr("%1  -  Spark Designer").arg(title), title);
     if (title != documentTitle_) {
         documentTitle_ = title;
         emit DocumentTitleChanged(title);
@@ -414,7 +414,7 @@ QString DesktopWorkspace::WithNewEnding(const QString& file, package::OwnFile ki
         return file;
     }
     MoveRecentFile(file, named);
-    note = tr("Opened %1. SPARK3D gave it the new ending.").arg(named);
+    note = tr("Opened %1. Spark Designer gave it the new ending.").arg(named);
     return named;
 }
 
@@ -693,7 +693,7 @@ void DocumentReading::Report() {
     } else if (!unknownMaterial_.isEmpty()) {
         workspace_.Refuse(
             DesktopWorkspace::tr(
-                "Opened %1, but this version of SPARK3D does not know its material %2. It now has the material Generic, "
+                "Opened %1, but this version of Spark Designer does not know its material %2. It now has the material Generic, "
                 "so choose another one before you use its mass.")
                 .arg(shownName_, unknownMaterial_));
     } else if (!simulationError_.empty()) {

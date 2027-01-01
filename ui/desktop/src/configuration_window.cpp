@@ -189,7 +189,7 @@ void ConfigurationWindow::Run() {
     for (const auto& [text, ending] :
          {std::pair{DesktopWorkspace::tr("STEP Files..."), "step"}, std::pair{DesktopWorkspace::tr("STL Files..."), "stl"},
           std::pair{DesktopWorkspace::tr("3MF Files..."), "3mf"},
-          std::pair{DesktopWorkspace::tr("SPARK3D Documents..."), "spark3d"}}) {
+          std::pair{DesktopWorkspace::tr("Spark Designer Documents..."), "spark3d"}}) {
         auto* action = exportMenu_->addAction(text, &dialog_, [&, kind = QString::fromLatin1(ending)]() { ExportTo(kind); });
         action->setObjectName(QStringLiteral("export_") + QString::fromLatin1(ending));
     }

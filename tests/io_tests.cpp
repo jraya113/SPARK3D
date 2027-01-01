@@ -775,7 +775,7 @@ TEST(IoTest, Hlr2dDrawingsSvgPdfDxfAnd3dPdfExport) {
 
     // 2D PDF export (libHaru)
     const auto pdf2dPath = tmp.File("iso_2d.pdf");
-    const auto pdf2dRes = IoPipeline::ExportDrawingPdf2D(dwg.value, pdf2dPath, "SPARK3D 2D");
+    const auto pdf2dRes = IoPipeline::ExportDrawingPdf2D(dwg.value, pdf2dPath, "Spark Designer 2D");
     ASSERT_TRUE(pdf2dRes.ok) << pdf2dRes.error;
     EXPECT_TRUE(ReadAllText(pdf2dPath).starts_with("%PDF-"));
 
@@ -791,7 +791,7 @@ TEST(IoTest, Hlr2dDrawingsSvgPdfDxfAnd3dPdfExport) {
     doc.name = "Bracket3D";
     doc.roots.push_back({"Bracket", box.value, {}, false, {}, {}});
     const auto pdf3dPath = tmp.File("assembly_3d.pdf");
-    const auto pdf3dRes = IoPipeline::Export3dPdf(doc, pdf3dPath, "SPARK3D 3D PDF");
+    const auto pdf3dRes = IoPipeline::Export3dPdf(doc, pdf3dPath, "Spark Designer 3D PDF");
     ASSERT_TRUE(pdf3dRes.ok) << pdf3dRes.error;
     const std::string pdfBytes = ReadAllText(pdf3dPath);
     EXPECT_TRUE(pdfBytes.starts_with("%PDF-"));

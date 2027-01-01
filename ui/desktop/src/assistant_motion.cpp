@@ -49,7 +49,7 @@ constexpr auto kRunSchema = R"({"type": "object", "required": ["id"], "propertie
   "values_of": {"type": "array", "items": {"type": "string"}, "description": "Names of curves from an earlier answer, to get their values over time too"}}})";
 
 ToolAnswer Failed(const QString& reason) { return {false, reason.toStdString(), {}}; }
-ToolAnswer Stopped() { return Failed(AssistantConnection::tr("SPARK3D has stopped the connection")); }
+ToolAnswer Stopped() { return Failed(AssistantConnection::tr("Spark Designer has stopped the connection")); }
 ToolAnswer Done(const QJsonObject& answer) { return {true, QJsonDocument(answer).toJson(QJsonDocument::Compact).toStdString(), {}}; }
 QJsonObject Parse(const std::string& text) { return QJsonDocument::fromJson(QByteArray::fromStdString(text)).object(); }
 

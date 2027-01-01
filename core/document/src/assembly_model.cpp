@@ -110,7 +110,7 @@ void ConstraintReading::Run() {
             continue;
         }
         if (kind < 0 || kind > static_cast<int>(ConstraintKind::Symmetry)) {
-            model_.constraints_.push_back({f.id, false, "This version of SPARK3D does not know this type of constraint", std::nullopt});
+            model_.constraints_.push_back({f.id, false, "This version of Spark Designer does not know this type of constraint", std::nullopt});
             continue;
         }
         if (!ReadSet(known, f)) {

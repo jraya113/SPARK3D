@@ -80,7 +80,7 @@ kernel::Result<std::string> CheckSignature(std::string_view content, std::string
     using Out = kernel::Result<std::string>;
     const auto key = FromBase64(publicKey, kKeyKind.size() + kIdSize + kKeySize);
     if (!key || !key->starts_with(kKeyKind)) {
-        return Out::Failure("this copy of SPARK3D has no key to check downloads with");
+        return Out::Failure("this copy of Spark Designer has no key to check downloads with");
     }
     const auto lines = Lines(signature);
     if (lines.size() < 4 || !lines[2].starts_with(kComment)) {
@@ -112,7 +112,7 @@ kernel::Result<std::map<std::string, std::string>> CheckSums(std::string_view su
     if (!comment) {
         return Out::Failure(comment.error);
     }
-    if (comment.value != "SPARK3D " + std::string(tag)) {
+    if (comment.value != "Spark Designer " + std::string(tag)) {
         return Out::Failure("the signature belongs to another version");
     }
     std::map<std::string, std::string> out;

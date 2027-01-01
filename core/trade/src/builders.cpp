@@ -99,7 +99,7 @@ kernel::Result<Design> Plan(std::string_view builder, const std::string& answers
     using Out = kernel::Result<Design>;
     const auto* found = FindBuilder(builder);
     if (!found) {
-        return Out::Failure("SPARK3D has no builder \"" + std::string(builder) + "\"");
+        return Out::Failure("Spark Designer has no builder \"" + std::string(builder) + "\"");
     }
     try {
         return Out::Success(found->plan(Answers(answers), session));

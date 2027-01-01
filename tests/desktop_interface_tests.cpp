@@ -180,7 +180,7 @@ TEST_F(DesktopInterfaceTest, ASmallWindowShowsTheTitleAndEveryButtonAtTheTop) {
 TEST_F(DesktopInterfaceTest, ALongNameKeepsItsBeginningAndItsEnd) {
     spark3d::ui::desktop::TitleLabel label(nullptr);
     const QString name = QStringLiteral("Gearbox of the conveyor in hall 2, left side *");
-    label.SetTitle(name + QStringLiteral("  -  SPARK3D"), name);
+    label.SetTitle(name + QStringLiteral("  -  Spark Designer"), name);
     label.resize(2000, 20);
     EXPECT_EQ(label.Shown(), label.text());
     label.resize(150, 20);

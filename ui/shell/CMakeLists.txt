@@ -10,7 +10,7 @@ qt_add_executable(spark3d_app
 
 set_target_properties(spark3d_app PROPERTIES
     AUTOMOC ON
-    OUTPUT_NAME "SPARK3D"
+    OUTPUT_NAME "SparkDesigner"
     WIN32_EXECUTABLE ON # Otherwise Windows opens a black text window beside the app.
 )
 
@@ -44,8 +44,8 @@ target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${_shown_version
 
 if(WIN32)
     set(SPARK3D_ICON "${CMAKE_SOURCE_DIR}/packaging/app-icon.ico")
-    set(SPARK3D_PROGRAM_NAME "SPARK3D")
-    set(SPARK3D_PROGRAM_FILE "SPARK3D.exe")
+    set(SPARK3D_PROGRAM_NAME "Spark Designer")
+    set(SPARK3D_PROGRAM_FILE "SparkDesigner.exe")
     configure_file("${CMAKE_SOURCE_DIR}/packaging/windows/program.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" @ONLY)
     target_sources(spark3d_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc")
     # Without this, a build in an existing folder keeps the old icon in the program.

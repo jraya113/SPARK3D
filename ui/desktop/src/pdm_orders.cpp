@@ -330,7 +330,7 @@ void PdmOrdersDialog::ShowDetails() {
     }
     record_->resizeRowsToContents();
     if (!shown_->isIntact) {
-        about_->setText(about_->text() + QLatin1Char('\n') + tr("Warning: someone changed the record of this vault outside SPARK3D."));
+        about_->setText(about_->text() + QLatin1Char('\n') + tr("Warning: someone changed the record of this vault outside Spark Designer."));
     }
 }
 

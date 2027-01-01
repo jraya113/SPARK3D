@@ -68,7 +68,7 @@ std::uint16_t ColumnCount(const OpenXLSX::XLWorksheet& sheet, std::uint32_t rows
 
 kernel::Result<SheetCells> ReadExcel(const std::filesystem::path& file, std::string_view preferredSheet) {
     using Out = kernel::Result<SheetCells>;
-    constexpr const char* kUnreadable = "This is not an Excel file that SPARK3D can read, or another program is using it";
+    constexpr const char* kUnreadable = "This is not an Excel file that Spark Designer can read, or another program is using it";
     try {
         std::ifstream in(file, std::ios::binary);
         const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -132,9 +132,9 @@ kernel::Result<bool> WriteExcel(const std::vector<std::vector<ExcelCell>>& rows,
         OpenXLSX::XLDocument book;
         book.create(Utf8Name(file), OpenXLSX::XLForceOverwrite);
         // The library signs new files with the name of its author.
-        book.setProperty(OpenXLSX::XLProperty::Creator, "SPARK3D");
-        book.setProperty(OpenXLSX::XLProperty::LastModifiedBy, "SPARK3D");
-        book.setProperty(OpenXLSX::XLProperty::Application, "SPARK3D");
+        book.setProperty(OpenXLSX::XLProperty::Creator, "Spark Designer");
+        book.setProperty(OpenXLSX::XLProperty::LastModifiedBy, "Spark Designer");
+        book.setProperty(OpenXLSX::XLProperty::Application, "Spark Designer");
         const auto now = TimeNow();
         book.setProperty(OpenXLSX::XLProperty::CreationDate, now);
         book.setProperty(OpenXLSX::XLProperty::ModificationDate, now);

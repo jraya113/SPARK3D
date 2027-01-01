@@ -7,8 +7,8 @@
   "revision": "212ccd2ee59b6b308644e7e33e53d8cd6f8c1d0e",
   "license": "CERN-OHL-S-2.0",
   "licenseFile": "../licenses/CERN-OHL-S-2.0.txt",
-  "changes": "None. The files are from releases/rev2.3/step. SPARK3D places the four arms.",
-  "notes": "The frame is the work of its author. The motor, propeller, battery and masses are typical values that SPARK3D adds for the flight, not measurements. The author measured 170 g for the frame without its printed parts.",
+  "changes": "None. The files are from releases/rev2.3/step. Spark Designer places the four arms.",
+  "notes": "The frame is the work of its author. The motor, propeller, battery and masses are typical values that Spark Designer adds for the flight, not measurements. The author measured 170 g for the frame without its printed parts.",
   "forward": "-y",
   "up": "+z",
   "parts": [

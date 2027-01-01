@@ -62,7 +62,7 @@ void RocketPanel::AddMotorChoice(QWidget* content, QVBoxLayout* column) {
     auto* buttons = new QHBoxLayout;
     auto* choose = new QPushButton(tr("Choose..."), content);
     choose->setObjectName(QStringLiteral("chooseMotorButton"));
-    choose->setToolTip(tr("Takes one of the motors that come with SPARK3D"));
+    choose->setToolTip(tr("Takes one of the motors that come with Spark Designer"));
     connect(choose, &QPushButton::clicked, this, &RocketPanel::ChooseMotor);
     auto* read = new QPushButton(tr("Read File..."), content);
     read->setObjectName(QStringLiteral("readMotorButton"));

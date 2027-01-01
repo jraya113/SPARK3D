@@ -114,7 +114,7 @@ void RocketImporter::AddItem(const Item& item) {
         AddLoad(item, RocketLoadKind::Parachute);
     } else {
         if (Is(n, "tubefinset")) {
-            Note(NameOf(n) + " counts with its weight only. SPARK3D has no fins made of tubes, so the rocket is less stable here.");
+            Note(NameOf(n) + " counts with its weight only. Spark Designer has no fins made of tubes, so the rocket is less stable here.");
         } else if (Is(n, "streamer")) {
             Note(NameOf(n) + " counts with its weight only. It does not slow the rocket down here.");
         }

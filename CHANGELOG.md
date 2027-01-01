@@ -1,8 +1,13 @@
 # Changelog
 
-All notable changes to **SPARK3D** are documented in this file.
+All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0-review.15, are documented in this file.
 
 ## [Unreleased]
+
+### Changed
+- **New name**: SPARK3D is now called Spark Designer, in its windows, messages, manual, installers, packages and downloads. The program file is `SparkDesigner.exe`, or `SparkDesigner` on Linux. The setup and the Linux packages replace an installed SPARK3D. Files, settings, recovery copies, vaults and the connection to AI programs stay as they are, and Spark Vault finds the program under both names.
+- **New logo and icon**: The name in gold letters, with a spark in the A. The icon is the frame of a cube with a spark at its front corner. Spark Vault keeps its safe.
+- **Spark Assembler**: The program for work instructions was called Instructor before. Spark Vault calls it by its new name, and finds it under both.
 
 ### Added
 - **Assemblies for AI programs**: AI programs can start a new part or assembly, place saved parts into an assembly, and import STEP, IGES and BREP files. They can also ask which edges a face has and which faces meet at an edge.

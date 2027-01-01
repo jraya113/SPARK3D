@@ -29,15 +29,15 @@ Rectangle {
                 source: "image://spark-icons/logo"
                 // Qt itself asks for as many pixels as the screen has for this height. No mipmap: on
                 // OpenGL ES the smaller pictures of one can stay empty, and nothing shows.
-                sourceSize.height: 80
+                sourceSize.height: 136
                 smooth: true
                 Accessible.role: Accessible.Graphic
-                Accessible.name: "SPARK3D"
+                Accessible.name: "Spark Designer"
             }
             Text {
                 textFormat: Text.PlainText
                 width: parent.width
-                text: qsTr("Look at 3D models, assemblies and drawings: SPARK3D documents, STEP, IGES, BREP, STL, 3MF, OBJ, PLY and glTF.")
+                text: qsTr("Look at 3D models, assemblies and drawings: Spark Designer documents, STEP, IGES, BREP, STL, 3MF, OBJ, PLY and glTF.")
                 color: Theme.quiet
                 wrapMode: Text.WordWrap
                 font.pixelSize: 15
@@ -141,7 +141,7 @@ Rectangle {
             IconButton {
                 anchors.centerIn: parent
                 wide: true
-                text: qsTr("About SPARK3D")
+                text: qsTr("About Spark Designer")
                 onClicked: tabletBridge.run("help.about")
             }
         }

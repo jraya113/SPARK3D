@@ -58,7 +58,7 @@ kernel::Result<OpenedFile> OpenEntries(const std::filesystem::path& path, std::s
         return Out::Failure(problem);
     }
     if (!entries->Has(mainEntry)) {
-        return Out::Failure("This file is not a SPARK3D " + what);
+        return Out::Failure("This file is not a Spark Designer " + what);
     }
     auto text = entries->Read(mainEntry);
     return text ? Out::Success({std::move(*text), std::move(entries)})

@@ -220,7 +220,7 @@ void ThrustCurveClient::Ask(const QUrl& url, Answer answer) {
 void ThrustCurveClient::Send(const QUrl& url, const Answer& answer) {
     last_.start();
     QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("SPARK3D"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Spark Designer"));
     request.setTransferTimeout(kTimeoutMs);
     QNetworkReply* reply = network_.get(request);
     reply_ = reply;

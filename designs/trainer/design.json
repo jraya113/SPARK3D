@@ -2,7 +2,7 @@
   "name": "Trainer",
   "kind": "airplane",
   "summary": "A calm airplane with a high wing of 1.2 m, a good first design to change and fly.",
-  "author": "SPARK3D",
+  "author": "Spark Designer",
   "license": "GPL-3.0-or-later",
   "notes": "The motor, propeller and masses are typical values.",
   "wings": [

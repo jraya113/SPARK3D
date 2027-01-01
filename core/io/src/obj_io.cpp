@@ -56,7 +56,7 @@ kernel::Result<bool> IoPipeline::ExportObj(
     if (auto opened = OpenForWriting(path, file); !opened) {
         return opened;
     }
-    file << "# Exported by SPARK3D, in millimeters\n";
+    file << "# Exported by Spark Designer, in millimeters\n";
     std::size_t base = 1;
     for (const auto& part : parts) {
         const auto mesh = JoinedTriangles(part.mesh);

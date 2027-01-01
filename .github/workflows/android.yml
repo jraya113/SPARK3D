@@ -164,7 +164,7 @@ jobs:
           fi
           built="$(find "$BUILD_DIR" -path '*/outputs/apk/*' -name '*.apk')"
           [ "$(wc -l <<< "$built")" = 1 ] || { echo "::error::Expected one app file, found: $built"; exit 1; }
-          app="apk/SPARK3D-${TAG:+$TAG-}android-arm64.apk"
+          app="apk/Spark-Designer-${TAG:+$TAG-}android-arm64.apk"
           mkdir -p apk
           "$tools/zipalign" -f -P 16 4 "$built" "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" sign --ks "$key" --ks-pass env:KEYSTORE_PASSWORD \

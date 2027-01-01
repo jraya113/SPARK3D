@@ -310,7 +310,7 @@ ReadFacet FacetFrom(const XmlElement& from) {
         if (std::find(kKnown.begin(), kKnown.end(), Upper(word)) != kKnown.end()) {
             keep({&*name}, [&] { return std::make_unique<AttributeFacet>(word, value); });
         } else {
-            out.open = "SPARK3D does not keep the attribute " + word + ".";
+            out.open = "Spark Designer does not keep the attribute " + word + ".";
         }
     } else if (from.name == "property") {
         const auto set = IdsValueAt(from, "propertySet");
@@ -327,12 +327,12 @@ ReadFacet FacetFrom(const XmlElement& from) {
             if (IsWholeKept(relation, *whole)) {
                 keep({&*whole, kind ? &*kind : &*whole}, [&] { return std::make_unique<WholeFacet>(relation, *whole, kind); });
             } else {
-                out.open = "SPARK3D does not keep which " + whole->Words() + " a part belongs to in this way.";
+                out.open = "Spark Designer does not keep which " + whole->Words() + " a part belongs to in this way.";
             }
         }
     }
     if (!out.facet && out.open.empty()) {
-        out.open = from.name == "classification" ? "SPARK3D does not keep classifications." : "SPARK3D does not know this kind of condition: " + from.name + ".";
+        out.open = from.name == "classification" ? "Spark Designer does not keep classifications." : "Spark Designer does not know this kind of condition: " + from.name + ".";
     }
     return out;
 }
@@ -401,7 +401,7 @@ RequirementResult Check(const XmlElement& specification, const std::vector<Subje
         const auto* entity = applicability->Child("entity");
         const auto name = entity ? IdsValueAt(*entity, "name") : std::nullopt;
         if (name && !bim::IsPartKind(name->Words())) {
-            result.open = "SPARK3D checks parts and rooms, but not " + name->Words() + ".";
+            result.open = "Spark Designer checks parts and rooms, but not " + name->Words() + ".";
         } else {
             result.failures.push_back({"", "The building has no such part"});
         }

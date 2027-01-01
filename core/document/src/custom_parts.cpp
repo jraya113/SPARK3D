@@ -131,7 +131,7 @@ Result<Parts> CustomPartFolder::List() const {
         return Out::Failure("The list of custom parts is damaged");
     }
     if (const auto version = j.find("version"); version == j.end() || !version->is_number_integer() || version->get<int>() > kVersion) {
-        return Out::Failure("The list of custom parts was made by a newer version of SPARK3D");
+        return Out::Failure("The list of custom parts was made by a newer version of Spark Designer");
     }
     Parts parts;
     for (const auto& row : j["parts"]) {

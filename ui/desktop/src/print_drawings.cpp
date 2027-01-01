@@ -208,7 +208,7 @@ void DrawingPrinting::Add(const QString& name, const QString& file, int document
 
 void DrawingPrinting::OnFiles() {
     for (const auto& file : files::OpenFileNames(&workspace_, DesktopWorkspace::tr("Drawings to Print"), QString(),
-                                                 DesktopWorkspace::tr("SPARK3D Documents and Drawings (%1)")
+                                                 DesktopWorkspace::tr("Spark Designer Documents and Drawings (%1)")
                                                      .arg(ModelPatterns() + QLatin1Char(' ') + DrawingPatterns()))) {
         bool isThere = false;
         for (int row = 0; row < list_->count(); ++row) {
@@ -315,7 +315,7 @@ bool DrawingPrinting::WriteOne() {
 void DrawingPrinting::Print() {
     QPrinter printer(QPrinter::HighResolution);
     printer.setDocName(jobs_.size() == 1 ? jobs_.front().name : DesktopWorkspace::tr("Drawings"));
-    printer.setCreator(QStringLiteral("SPARK3D"));
+    printer.setCreator(QStringLiteral("Spark Designer"));
     QPrintDialog dialog(&printer, &workspace_);
     dialog.setOptions(QAbstractPrintDialog::PrintToFile | QAbstractPrintDialog::PrintShowPageSize);
     if (dialog.exec() != QDialog::Accepted) {

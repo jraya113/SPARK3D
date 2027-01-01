@@ -43,7 +43,7 @@ const char* const kShowSchema =
 
 const char* const kSaveSchema =
     R"({"type": "object", "required": [], "properties": {
-  "file": {"type": "string", "description": "Whole path of the new file, or only a name to put it beside the document, or into the Documents folder when it has no file yet. SPARK3D adds the ending. Left out: the file that the document has"},
+  "file": {"type": "string", "description": "Whole path of the new file, or only a name to put it beside the document, or into the Documents folder when it has no file yet. Spark Designer adds the ending. Left out: the file that the document has"},
   "replace": {"type": "boolean", "description": "Replace another file that is there already. Only when the person wants that. They can forbid it"}}})";
 
 const char* const kExportSchema =
@@ -54,7 +54,7 @@ const char* const kExportSchema =
 
 const char* const kMakeSchema =
     R"({"type": "object", "required": [], "properties": {
-  "model": {"type": "string", "description": "For a sheet that shows another file than the one before, such as a single part of an assembly: the name of an open part or assembly, or the whole path of its SPARK3D file"},
+  "model": {"type": "string", "description": "For a sheet that shows another file than the one before, such as a single part of an assembly: the name of an open part or assembly, or the whole path of its Spark Designer file"},
   "bodies": {"type": "array", "items": {"type": "string"}, "description": "For a sheet of some of the bodies, such as one leg of a frame: their IDs, their whole names, or the names of the features that made them. A name that ends in * stands for all that begin like that. The parts list, balloons and sizes follow. All when left out"},
   "sheet_name": {"type": "string", "description": "Shown on the tab of the sheet"},
   "paper": {"type": "string", "enum": ["A4", "A3", "A2", "A1", "A0", "ANSI A", "ANSI B", "ANSI C", "ANSI D", "ANSI E"], "description": "The usual paper of the person when left out"},
@@ -211,7 +211,7 @@ ToolAnswer DesktopWorkspace::AssistantFiles::ExportModel(DesktopWorkspace& works
     // Only the binary form of glTF is written.
     if (!format || (format->kind == io::FileKind::Gltf && !wanted.file.endsWith(QStringLiteral(".glb"), Qt::CaseInsensitive))) {
         return Failed(Tr(
-            "The name has to end in .step, .iges, .brep, .stl, .3mf, .obj, .ply or .glb. Use save_document for SPARK3D's own files and export_drawing for .pdf, .dxf and .dwg"));
+            "The name has to end in .step, .iges, .brep, .stl, .3mf, .obj, .ply or .glb. Use save_document for Spark Designer's own files and export_drawing for .pdf, .dxf and .dwg"));
     }
 #endif
     if (const QString reason = limits.WhyNot(wanted.file, input, FolderOf(workspace)); !reason.isEmpty()) {
@@ -259,7 +259,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
              return problem ? Failed(*problem) : Done({{"documents", List(*w)}});
          })},
         {"save_document",
-         "Saves the document that is shown as a SPARK3D file: a part, an assembly or a drawing. It can be opened and changed later",
+         "Saves the document that is shown as a Spark Designer file: a part, an assembly or a drawing. It can be opened and changed later",
          kSaveSchema, true, once([w, limits](const QJsonObject& input) { return Save(*w, *limits, input); })},
         {"export_model",
          "Writes the bodies of the part or assembly that is shown to a file for other programs: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or GLB",

@@ -29,7 +29,7 @@ public:
         enable_ = j.at("enable").get<std::string>();
         bootPin_ = p.at("bootPin").get<int>();
         if (!library_.Load(path("library"))) {
-            throw std::runtime_error("The part that runs programs of the ESP32 is missing. Install SPARK3D again");
+            throw std::runtime_error("The part that runs programs of the ESP32 is missing. Install Spark Designer again");
         }
         const auto flash = Read(path("image"));
         const auto rom = Read(path("rom"));
@@ -123,7 +123,7 @@ private:
         std::ifstream in(file, std::ios::binary);
         std::vector<std::uint8_t> out(std::istreambuf_iterator<char>(in), {});
         if (out.empty()) {
-            throw std::runtime_error("A file for the simulation of the ESP32 is missing. Install SPARK3D again");
+            throw std::runtime_error("A file for the simulation of the ESP32 is missing. Install Spark Designer again");
         }
         return out;
     }

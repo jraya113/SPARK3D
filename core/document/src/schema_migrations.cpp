@@ -45,7 +45,7 @@ std::span<const SchemaMigration> DocumentMigrations() {
 std::string Migrate(json& file, std::span<const SchemaMigration> steps, int newest, const std::string& what) {
     int version = package::WholeNumber(file.at("version"));
     if (version > newest) {
-        return "This " + what + " was saved by a newer version of SPARK3D";
+        return "This " + what + " was saved by a newer version of Spark Designer";
     }
     while (version < newest) {
         const auto step = std::ranges::find(steps, version, &SchemaMigration::fromVersion);

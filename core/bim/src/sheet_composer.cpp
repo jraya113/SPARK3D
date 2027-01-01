@@ -53,7 +53,7 @@ void WriteProjectName(std::ostringstream& out, const std::string& project, int l
     out << "<rect x=\"" << left << "\" y=\"18\" width=\"" << width << "\" height=\"76\" fill=\"#0f172a\"/>\n";
     out << "<text x=\"" << (left + 16) << "\" y=\"52\" font-family=\"sans-serif\" font-size=\"" << FontFor(project, 20.0, width - 32.0)
         << "\" font-weight=\"bold\" fill=\"#ffffff\">" << EscapeXmlSheet(project) << "</text>\n";
-    out << "<text x=\"" << (left + 16) << "\" y=\"76\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#cbd5e1\">Made with SPARK3D</text>\n";
+    out << "<text x=\"" << (left + 16) << "\" y=\"76\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#cbd5e1\">Made with Spark Designer</text>\n";
 }
 
 } // namespace
@@ -365,7 +365,7 @@ Result<std::string> SheetComposer::ComposeCoverSheetSvg(const IfcDocument& doc) 
     out << "<text x=\"1090\" y=\"408\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">Family Types: " << doc.FamilyTypes().size() << "</text>\n";
     out << "<text x=\"1090\" y=\"440\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">Elements: " << doc.Elements().size() << "</text>\n";
     out << "<text x=\"1090\" y=\"472\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">Active Clashes: " << doc.DetectClashes(true, 0.0).size() << "</text>\n";
-    out << "<text x=\"1090\" y=\"520\" font-family=\"sans-serif\" font-size=\"13\" fill=\"#64748b\">Made with SPARK3D</text>\n";
+    out << "<text x=\"1090\" y=\"520\" font-family=\"sans-serif\" font-size=\"13\" fill=\"#64748b\">Made with Spark Designer</text>\n";
     out << "<text x=\"1090\" y=\"544\" font-family=\"sans-serif\" font-size=\"13\" fill=\"#64748b\">ISO-10303-21 IFC4 Native Model</text>\n";
 
     out << "<text x=\"1480\" y=\"1035\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"48\" font-weight=\"bold\" fill=\"#0f172a\">G001</text>\n";

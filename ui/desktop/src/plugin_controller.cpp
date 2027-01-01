@@ -114,7 +114,7 @@ void PluginController::SetOn(const std::string& id, bool on) {
 
 kernel::Result<bool> PluginController::Add(const Plugin& plugin) {
     if (const Plugin* old = Find(plugin.id); old && old->isBuiltIn) {
-        return kernel::Result<bool>::Failure("An add-on that comes with SPARK3D has the same ID, " + plugin.id);
+        return kernel::Result<bool>::Failure("An add-on that comes with Spark Designer has the same ID, " + plugin.id);
     }
     SetOn(plugin.id, false);
     auto added = Copies().Add(plugin);

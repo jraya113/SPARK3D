@@ -308,7 +308,7 @@ TEST_F(DesktopPluginTest, ANewAddOnMakesAPlateAndReloadTakesItsChanges) {
     EXPECT_EQ(made.value, "quick-plate");
     EXPECT_TRUE(Plugins().IsOn(made.value));
     EXPECT_FALSE(Plugins().MakeNew("Quick Plate")) << "it would replace the first one";
-    EXPECT_FALSE(Plugins().MakeNew("Cabinets")) << "the ID of one that comes with SPARK3D";
+    EXPECT_FALSE(Plugins().MakeNew("Cabinets")) << "the ID of one that comes with Spark Designer";
     ClickAndAccept(QStringLiteral("plugin.quick-plate.make"));
     ASSERT_EQ(session.ListBodies().size(), 1u) << refusal << status;
     EXPECT_NEAR(session.ListBodies().front().volume, (60.0 * 40.0 - kPi * 25.0) * 5.0, 0.1);

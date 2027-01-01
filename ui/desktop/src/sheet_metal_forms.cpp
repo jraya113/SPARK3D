@@ -521,7 +521,7 @@ void FeatureForm::SheetCorner() {
 
 void FeatureForm::SheetConvert() {
     TargetFace(Tr("Select the flat face that stays in place"));
-    auto* edges = Pick("edges", Tr("Bends:"), Tr("Select the edges to bend, or none to let SPARK3D choose"), {Kind::Edge},
+    auto* edges = Pick("edges", Tr("Bends:"), Tr("Select the edges to bend, or none to let Spark Designer choose"), {Kind::Edge},
                        true, true);
     Fill(edges, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
     OnRead([edges](FeatureNode& f) { f.targetEdgeIds = edges->Ids(Kind::Edge); });

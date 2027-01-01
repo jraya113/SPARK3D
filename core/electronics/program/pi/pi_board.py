@@ -505,7 +505,7 @@ def explain(error, name):
     if isinstance(error, ModuleNotFoundError) and error.name:
         package = error.name.split(".")[0]
         if package in ("board", "busio", "digitalio", "adafruit_blinka", "pigpio", "lgpio", "gpiod", "picamera", "picamera2", "sense_hat"):
-            return f"The program uses {package}{where}, which SPARK3D doesn't simulate. GPIO Zero and RPi.GPIO work"
+            return f"The program uses {package}{where}, which Spark Designer doesn't simulate. GPIO Zero and RPi.GPIO work"
         python = "py" if sys.platform == "win32" else "python3"
         return (
             f"The program needs {package}{where}, which is not installed on this computer. "

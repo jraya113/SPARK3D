@@ -694,7 +694,7 @@ kernel::Result<MeshStats> GmshMesher::WriteStructuredHexMeshInp(
         return 1 + k * (nx + 1) * (ny + 1) + j * (nx + 1) + i;
     };
 
-    ofs << "*HEADING\nSPARK3D Cantilever Beam Structured C3D8R Mesh\n";
+    ofs << "*HEADING\nSpark Designer Cantilever Beam Structured C3D8R Mesh\n";
     ofs << "*NODE, NSET=NALL\n";
     ofs << std::fixed << std::setprecision(6);
     std::vector<int> fixedNodes;

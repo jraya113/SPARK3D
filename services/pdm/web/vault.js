@@ -153,7 +153,7 @@ async function ordersPage() {
     return ["Changes", orders.length ? table([["Number", "number"], ["Title", "name"], ["State"], ["Files", "number less"], ["Author", "less"], ["Last change", "less"]],
         orders.map(order => [make("a", { href: "#/order/" + order.id }, String(order.id)), make("a", { href: "#/order/" + order.id }, order.title), kOrderStates[order.state],
             String(order.files), order.author, time(order.changed)]))
-        : make("p", {}, "There are no change orders yet. SPARK3D and Spark Vault make them.")];
+        : make("p", {}, "There are no change orders yet. Spark Designer and Spark Vault make them.")];
 }
 
 /// A comment and the buttons that send it along. `moves` are [text, run with the comment, may do without one].
@@ -168,16 +168,16 @@ const kOrderMoves = [ // From, to, the role for it, the button
 
 async function orderPage(id) {
     const { order, files, impact, record, isIntact } = await ask("order", { order: id });
-    const effect = ["In this order too", "Takes the new version", "Holds the old version: decide in SPARK3D", "Keeps the old version", "Still uses the obsolete part"];
+    const effect = ["In this order too", "Takes the new version", "Holds the old version: decide in Spark Designer", "Keeps the old version", "Still uses the obsolete part"];
     const move = async (to, reason) => {
         await ask("move-order", { order: id, state: to, reason });
         await show();
-        say(`Change order ${id} is now: ${kOrderStates[to]}.` + (to === 3 ? " SPARK3D makes its PDF, DXF and STEP files when you open the vault there." : ""));
+        say(`Change order ${id} is now: ${kOrderStates[to]}.` + (to === 3 ? " Spark Designer makes its PDF, DXF and STEP files when you open the vault there." : ""));
     };
     const moves = kOrderMoves.filter(([from, , role]) => from === order.state && highestRole() >= role).map(([, to, , text]) => [text, reason => move(to, reason)]);
     return [`Change ${id}`, make("p", { class: "path" }, make("a", { href: "#/orders" }, "Changes"), ` / ${id}`),
         make("h1", {}, order.title),
-        isIntact ? null : make("p", { class: "error" }, "Warning: someone changed the record of this vault outside SPARK3D."),
+        isIntact ? null : make("p", { class: "error" }, "Warning: someone changed the record of this vault outside Spark Designer."),
         about([["State", kOrderStates[order.state]], ["Reason", order.reason], ["Author", order.author], ["Last change", time(order.changed)]]),
         moves.length ? section("Decide", decision("Comment, for the record", moves)) : null,
         section("Files", files.length ? table([["File", "name"], ["Change"], ["Released before", "less"], ["Version"], ["State"]],
@@ -200,7 +200,7 @@ function fileMoves(file) {
     return moves.filter(([from, , needed]) => from === file.state && role >= needed).map(([, to, , text]) => [text, async comment => {
         await ask("set-state", { files: [file.id], state: to, comment });
         await show();
-        say(`${file.name} is now: ${kStates[to]}.` + (to === 2 ? " SPARK3D makes its PDF, DXF and STEP files when you open the vault there." : ""));
+        say(`${file.name} is now: ${kStates[to]}.` + (to === 2 ? " Spark Designer makes its PDF, DXF and STEP files when you open the vault there." : ""));
     }]);
 }
 
@@ -210,7 +210,7 @@ function notesSection(file, notes) {
     const words = make("textarea", { id: "note", rows: 3, maxlength: 4000 });
     return section("Comments",
         make("ul", { class: "notes" }, notes.map(note => make("li", {}, make("strong", {}, note.author), ` ${time(note.time)}, version ${note.version}`,
-            note.doneBy ? `, done by ${note.doneBy}` : "", make("p", {}, note.text), note.marks ? make("p", { class: "faint" }, "With a drawing on the picture. SPARK3D shows it.") : null,
+            note.doneBy ? `, done by ${note.doneBy}` : "", make("p", {}, note.text), note.marks ? make("p", { class: "faint" }, "With a drawing on the picture. Spark Designer shows it.") : null,
             mayWrite ? make("div", { class: "row" }, finish(note, !note.doneBy)) : null))),
         mayWrite ? make("div", { class: "decide" }, make("label", { for: "note" }, "New comment"), words, make("div", { class: "row" }, button("Add Comment", async () => {
             if (!words.value.trim()) {
@@ -251,7 +251,7 @@ async function partsSection(file) {
     };
     add(0, 0);
     return section("Parts list", table([["Part", "name"], ["Part number"], ["Title", "less"], ["Material", "less"], ["Quantity", "number"], ["Version", "less"], ["State"]], lines),
-        lines.length >= kMost ? make("p", { class: "faint" }, `Only the first ${kMost} lines. SPARK3D shows all.`) : null);
+        lines.length >= kMost ? make("p", { class: "faint" }, `Only the first ${kMost} lines. Spark Designer shows all.`) : null);
 }
 
 async function filePage(id) {

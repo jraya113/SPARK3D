@@ -327,7 +327,7 @@ void SpaceMouseTest::ShowStatus(double now) {
     if (device_.WheelCount() > wheelsBefore_) {
         text += QStringLiteral("<br/>") +
                 SpaceMouseText(QT_TRANSLATE_NOOP(
-                    "SpaceMouse", "The 3Dconnexion driver also sends mouse wheel movements. SPARK3D leaves them out."));
+                    "SpaceMouse", "The 3Dconnexion driver also sends mouse wheel movements. Spark Designer leaves them out."));
     }
     if (status_->text() != text) {
         status_->setText(text);

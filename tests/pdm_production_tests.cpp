@@ -108,7 +108,7 @@ TEST_F(ProductionTest, AReleaseWaitsForItsFiles) {
     const Id other = Add("arm.stl");
     vault->SetState(approver, {part, other}, State::Released, {});
     const auto due = vault->DueReleases("Ann");
-    ASSERT_EQ(due.size(), 1U) << "only files of SPARK3D";
+    ASSERT_EQ(due.size(), 1U) << "only files of Spark Designer";
     EXPECT_EQ(due[0].path, "arm.SPARK");
     EXPECT_EQ(due[0].version, 1);
     EXPECT_TRUE(vault->DueReleases("Ed").empty());

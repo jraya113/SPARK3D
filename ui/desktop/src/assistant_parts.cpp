@@ -43,7 +43,7 @@ const char* const kNewSchema =
 
 const char* const kPlaceSchema =
     R"({"type": "object", "required": ["part"], "properties": {
-  "part": {"type": "string", "description": "The name of an open part or assembly that has a file, or the whole path of a SPARK3D file"},
+  "part": {"type": "string", "description": "The name of an open part or assembly that has a file, or the whole path of a Spark Designer file"},
   "version": {"type": "string", "description": "A row of the part's table of sizes. The one that the file shows when left out"},
   "name": {"type": "string", "description": "What this copy is called in the assembly"},
   "position": {"type": "array", "items": {"type": "number"}, "description": "Where the origin of the part goes: [x, y, z] in mm. Beside the other parts when left out"},
@@ -92,7 +92,7 @@ WantedPath PartNamed(const QString& asked, const std::vector<Entry>& open) {
     }
     const auto kind = OwnFileOf(path);
     if (!IsLocalPath(asked, path) || (kind != OwnFile::Part && kind != OwnFile::Assembly) || !QFileInfo(path).isFile()) {
-        return {{}, Tr("There is no saved part or assembly '%1'. Give the name of an open one, or the whole path of a SPARK3D file").arg(asked)};
+        return {{}, Tr("There is no saved part or assembly '%1'. Give the name of an open one, or the whole path of a Spark Designer file").arg(asked)};
     }
     return {path, {}};
 }
@@ -214,7 +214,7 @@ std::vector<ExtraTool> AssistantTools::PartTools(DesktopWorkspace& workspace, co
     auto* const w = &workspace;
     const auto once = [w, host](std::function<ToolAnswer(const QJsonObject&)> use) {
         return [w, host, use = std::move(use)](const std::string& arguments) {
-            ToolAnswer answer = Failed(Tr("SPARK3D has stopped the connection"));
+            ToolAnswer answer = Failed(Tr("Spark Designer has stopped the connection"));
             static_cast<void>(host.run([&]() {
                 const QString busy = w->BusyReason();
                 answer = busy.isEmpty() ? use(QJsonDocument::fromJson(QByteArray::fromStdString(arguments)).object()) : Failed(busy);

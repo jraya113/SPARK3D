@@ -236,7 +236,7 @@ public:
             }
             std::this_thread::sleep_for(kPause);
         }
-        return {false, Tr("SPARK3D has stopped the connection").toStdString(), {}};
+        return {false, Tr("Spark Designer has stopped the connection").toStdString(), {}};
     }
     [[nodiscard]] static ToolAnswer NotConnected() {
         return {false, Tr("The person is not connected to a vault. Ask them to click Connect in the Spark Vault tab").toStdString(), {}};

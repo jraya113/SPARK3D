@@ -19,7 +19,7 @@ services::mcp::ExtraTool SelectionTool(std::function<std::vector<viewport::Selec
                 QJsonArray items;
                 const bool ran = run([&]() { items = DescribeSelection(selected()); });
                 if (!ran) {
-                    return {false, AssistantConnection::tr("SPARK3D has stopped the connection").toStdString(), {}};
+                    return {false, AssistantConnection::tr("Spark Designer has stopped the connection").toStdString(), {}};
                 }
                 return {true, QJsonDocument(QJsonObject{{"selected", items}}).toJson(QJsonDocument::Compact).toStdString(), {}};
             }};

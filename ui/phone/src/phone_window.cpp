@@ -31,7 +31,7 @@ using tablet::TabletBridge;
 PhoneWindow::PhoneWindow(const QString& folder, QWidget* parent)
     : QMainWindow(parent) {
     InitPhoneResources();
-    setWindowTitle(QStringLiteral("SPARK3D"));
+    setWindowTitle(QStringLiteral("Spark Designer"));
     resize(412, 892);
     // Shows beside the camera hole and the system bars.
     QPalette colors = palette();

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Packs the source code of the KiCad that comes with SPARK3D.
+"""Packs the source code of the KiCad that comes with Spark Designer.
 
-    python scripts/make_kicad_source.py SPARK3D-v1.2.3-kicad-source.tar
+    python scripts/make_kicad_source.py Spark-Designer-v1.2.3-kicad-source.tar
 
 KiCad is under the GPL, so whoever gets the program must be able to get its source code from the same place. The
 archives are the unchanged ones of the KiCad project, with their addresses and checksums in tools-manifest.json. The
@@ -17,14 +17,14 @@ from make_calculix_source import ROOT, download, pack
 README = """Source code of KiCad {version}
 ============================
 
-SPARK3D contains the finished programs of KiCad, as the KiCad project publishes them. This archive holds:
+Spark Designer contains the finished programs of KiCad, as the KiCad project publishes them. This archive holds:
 
 - kicad-{version}.tar.gz: the source code
 - kicad-win-builder.tar.gz: what the KiCad project builds and packs the programs for Windows with
 - kicad-appimage.tar.gz: the same for Linux
 
 The two builders name the libraries that they take from vcpkg and from Debian, and get their source code from there.
-License: GNU General Public License, version 3 or later. You don't need any of this to use SPARK3D.
+License: GNU General Public License, version 3 or later. You don't need any of this to use Spark Designer.
 """
 
 

@@ -243,7 +243,7 @@ TEST(BimEngines, AStepFileHasExactSolids) {
 TEST(BimEngines, SheetsHaveNoInventedDetails) {
     const auto sheet = SheetComposer::ComposeByNumber(BimViewerSession::BuildDemoOfficeBuilding(), "A101");
     ASSERT_TRUE(sheet) << sheet.error;
-    for (const char* invented : {"Main Street", "Lead Architect", "Coordination Review", "SPARK3D Owner", "1:100"}) {
+    for (const char* invented : {"Main Street", "Lead Architect", "Coordination Review", "Spark Designer Owner", "1:100"}) {
         EXPECT_EQ(sheet.value.find(invented), std::string::npos) << invented;
     }
 }

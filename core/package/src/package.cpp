@@ -114,7 +114,7 @@ std::optional<Reader> Reader::From(Archive archive, std::string* problem) {
     if (const auto list = archive.Read(kManifestEntry)) {
         archive.manifest = ParseManifest(*list);
         if (archive.manifest && archive.manifest->version > kContainerVersion) {
-            return fail("This file was saved by a newer version of SPARK3D");
+            return fail("This file was saved by a newer version of Spark Designer");
         }
     }
     return Reader(std::make_shared<const Archive>(std::move(archive)));
@@ -222,7 +222,7 @@ std::optional<std::string> DocumentText(std::string_view bytes, std::string& err
         return std::nullopt;
     }
     if (!reader->Has(kDocumentEntry)) {
-        error = "This file is not a SPARK3D document";
+        error = "This file is not a Spark Designer document";
         return std::nullopt;
     }
     auto text = reader->Read(kDocumentEntry);
