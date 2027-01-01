@@ -97,149 +97,61 @@ private:
 
 } // namespace
 
-std::vector<int> ScanMesh::FindIn(const std::vector<char>& inside, const FindOptions& options, double error,
-                                  std::vector<FittedShape>& shapes, const Progress& progress) const {
-    const double smallest = options.smallest;
-    std::vector<int> label(points_.size(), kNone);
-    std::vector<int> mark(points_.size(), 0);
-    int marks = 0;
-    std::vector<int> patch(points_.size(), kNone);
+/// Finds the shapes in a part of a scan
+class RegionSearch {
+public:
+    RegionSearch(const ScanMesh& workspace, const std::vector<char>& inside, const FindOptions& options, double error,
+                 std::vector<FittedShape>& shapes, const Progress& progress)
+        : workspace_(workspace), inside_(inside), options_(options), error_(error), shapes_(shapes), progress_(progress) {}
 
-    // Numbers patches of neighbors among the marked points.
-    const auto patchesOf = [&](const std::vector<std::uint32_t>& group) {
-        constexpr std::size_t kPatch = 60;
-        const int mine = ++marks;
-        for (const auto i : group) {
-            mark[i] = mine;
-        }
-        int patches = 0;
-        for (const auto i : group) {
-            patch[i] = kNone;
-        }
-        std::vector<std::uint32_t> front;
-        for (const auto start : group) {
-            if (patch[start] != kNone) {
-                continue;
-            }
-            front.assign(1, start);
-            patch[start] = patches;
-            for (std::size_t at = 0; at < front.size() && front.size() < kPatch; ++at) {
-                for (std::size_t k = firstNext_[front[at]]; k < firstNext_[front[at] + 1] && front.size() < kPatch; ++k) {
-                    if (const auto n = next_[k]; mark[n] == mine && patch[n] == kNone) {
-                        patch[n] = patches;
-                        front.push_back(n);
-                    }
-                }
-            }
-            ++patches;
-        }
-        std::vector<int> out;
-        out.reserve(group.size());
-        for (const auto i : group) {
-            out.push_back(patch[i]);
-        }
-        return out;
-    };
-    const auto samplesOf = [&](const std::vector<std::uint32_t>& group) {
-        std::vector<Sample> samples;
-        samples.reserve(group.size());
-        for (const auto i : group) {
-            samples.push_back({points_[i], around_[i].normal});
-        }
-        return samples;
-    };
+    std::vector<int> Run();
+
+private:
+    using Offer = std::tuple<double, std::size_t, int>; // How bad, triangle, region
+
+    /// Numbers patches of neighbors among the marked points.
+    std::vector<int> PatchesOf(const std::vector<std::uint32_t>& group);
+    std::vector<Sample> SamplesOf(const std::vector<std::uint32_t>& group);
     /// The points of a group without those near its rim, which may lie on what comes next.
-    const auto innerOf = [&](const std::vector<std::uint32_t>& group) {
-        auto inner = group;
-        for (int ring = 0; ring < 3; ++ring) {
-            const int mine = ++marks;
-            for (const auto i : inner) {
-                mark[i] = mine;
-            }
-            std::vector<std::uint32_t> kept;
-            for (const auto i : inner) {
-                const auto isIn = [&](std::uint32_t n) { return mark[n] == mine; };
-                const auto at = [&](std::size_t k) { return next_.begin() + static_cast<std::ptrdiff_t>(k); };
-                if (std::all_of(at(firstNext_[i]), at(firstNext_[i + 1]), isIn)) {
-                    kept.push_back(i);
-                }
-            }
-            inner = std::move(kept);
-        }
-        return 3 * inner.size() > group.size() ? inner : group;
-    };
+    std::vector<std::uint32_t> InnerOf(const std::vector<std::uint32_t>& group);
     /// The shape that explains the points best.
-    const auto explain = [&](const std::vector<std::uint32_t>& all, const FittedShape& found) -> std::optional<FittedShape> {
-        const auto group = innerOf(all);
-        const auto samples = samplesOf(group);
-        const Judge judge(samples, patchesOf(group), error);
-        std::optional<FittedShape> best;
-        for (const auto kind : kKinds) {
-            const auto start = kind == found.kind ? std::optional(found) : Guess(kind, samples);
-            const auto fitted = start ? Refine(*start, samples, 6000) : std::nullopt;
-            // A ring also comes close to a bevel together with the round face below it.
-            const bool isLoose = fitted && kind == RegionKind::Ring && fitted->error > kMostErrorOfRing * error;
-            if (fitted && !isLoose && judge.Accepts(*fitted) && IsRingEnough(*fitted, samples) && IsBetter(*fitted, best, samples, error)) {
-                best = fitted;
-            }
-        }
-        return best;
-    };
+    std::optional<FittedShape> Explain(const std::vector<std::uint32_t>& all, const FittedShape& found);
+    double Bias(const std::vector<std::uint32_t>& group, const FittedShape& shape);
+    /// Low walls that meet at edges also lie close to one cone. When flat faces explain such pieces better, this returns the pieces with their planes.
+    std::vector<std::pair<std::vector<std::uint32_t>, FittedShape>> FlatPieces(const std::vector<std::uint32_t>& group, const FittedShape& shape);
+    void TakeShape(const FoundShape& each, const std::vector<std::uint32_t>& who, const SearchOptions& search, bool& isNew);
+    /// Goes on over the mesh as far as the shape fits.
+    std::vector<std::uint32_t> Grow(const FittedShape& shape, double distance, std::vector<std::uint32_t>& group);
+    void TakeLeftovers();
+    std::vector<int> AssignTriangles();
 
-    const auto bias = [&](const std::vector<std::uint32_t>& group, const FittedShape& shape) {
-        const auto samples = samplesOf(group);
-        return Judge(samples, patchesOf(group), error).Bias(shape);
-    };
+    const ScanMesh& workspace_;
+    const std::vector<char>& inside_;
+    const FindOptions& options_;
+    double error_;
+    std::vector<FittedShape>& shapes_;
+    const Progress& progress_;
+    std::vector<int> label_;
+    std::vector<int> mark_;
+    int marks_ = 0;
+    std::vector<int> patch_;
+    unsigned long least_ = 0;
+    std::vector<std::uint32_t> piece_;
+};
 
-    /// Low walls that meet at edges also lie close to one cone. When flat faces explain such pieces better, this
-    /// returns the pieces with their planes.
-    const auto flatPieces = [&](const std::vector<std::uint32_t>& group, const FittedShape& shape) {
-        std::vector<std::pair<std::vector<std::uint32_t>, FittedShape>> out;
-        if (shape.kind == RegionKind::Plane) {
-            return out;
-        }
-        const int mine = ++marks;
-        for (const auto i : group) {
-            mark[i] = mine;
-        }
-        double squares = 0.0, before = 0.0;
-        for (const auto start : group) {
-            if (mark[start] != mine) {
-                continue;
-            }
-            std::vector<std::uint32_t> piece{start};
-            mark[start] = 0;
-            for (std::size_t at = 0; at < piece.size(); ++at) {
-                for (std::size_t k = firstNext_[piece[at]]; k < firstNext_[piece[at] + 1]; ++k) {
-                    if (const auto n = next_[k]; mark[n] == mine) {
-                        mark[n] = 0;
-                        piece.push_back(n);
-                    }
-                }
-            }
-            if (piece.size() < kLeastOfFlat) {
-                continue; // Decides nothing
-            }
-            const auto flat = explain(piece, {});
-            if (!flat || flat->kind != RegionKind::Plane) {
-                return decltype(out){};
-            }
-            for (const auto i : piece) {
-                squares += std::pow(flat->Distance(points_[i]), 2);
-                before += std::pow(shape.Distance(points_[i]), 2);
-            }
-            out.emplace_back(std::move(piece), *flat);
-        }
-        return out.size() > 1 && std::sqrt(squares) < std::sqrt(before) ? out : decltype(out){};
-    };
+std::vector<int> RegionSearch::Run() {
+    const double smallest = options_.smallest;
+    label_ = std::vector<int>(workspace_.points_.size(), kNone);
+    mark_ = std::vector<int>(workspace_.points_.size(), 0);
+    patch_ = std::vector<int>(workspace_.points_.size(), kNone);
 
-    const double pointArea = area_ / static_cast<double>(std::max<std::size_t>(points_.size(), 1));
-    const auto least = std::max<std::size_t>(40, static_cast<std::size_t>(smallest / std::max(pointArea, 1.0e-300)));
+    const double pointArea = workspace_.area_ / static_cast<double>(std::max<std::size_t>(workspace_.points_.size(), 1));
+    least_ = std::max<std::size_t>(40, static_cast<std::size_t>(smallest / std::max(pointArea, 1.0e-300)));
     constexpr int kRounds = 4;
     for (int round = 0; round < kRounds; ++round) {
         std::vector<std::uint32_t> open;
-        for (std::uint32_t i = 0; i < points_.size(); ++i) {
-            if (inside[i] && label[i] == kNone && !around_[i].crease) {
+        for (std::uint32_t i = 0; i < workspace_.points_.size(); ++i) {
+            if (inside_[i] && label_[i] == kNone && !workspace_.around_[i].crease) {
                 open.push_back(i);
             }
         }
@@ -250,93 +162,24 @@ std::vector<int> ScanMesh::FindIn(const std::vector<char>& inside, const FindOpt
         std::vector<Sample> samples;
         std::vector<std::uint32_t> who;
         for (std::size_t k = 0; k < open.size(); k += stride) {
-            samples.push_back({around_[open[k]].smooth, around_[open[k]].normal});
+            samples.push_back({workspace_.around_[open[k]].smooth, workspace_.around_[open[k]].normal});
             who.push_back(open[k]);
         }
         SearchOptions search;
-        search.distance = error * (round == 0 ? 1.0 : 0.5);
-        search.gap = 3.0 * spacing_ * std::sqrt(static_cast<double>(stride));
+        search.distance = error_ * (round == 0 ? 1.0 : 0.5);
+        search.gap = 3.0 * workspace_.spacing_ * std::sqrt(static_cast<double>(stride));
         search.leastCosine = 0.95;
-        search.least = std::max<std::size_t>(30, least / stride / 2);
+        search.least = std::max<std::size_t>(30, least_ / stride / 2);
         auto found = SearchShapes(samples, search, [&](double share) {
-            return !progress || progress((round + 0.8 * share) / kRounds);
+            return !progress_ || progress_((round + 0.8 * share) / kRounds);
         });
-        if (progress && !progress((round + 0.8) / kRounds)) {
+        if (progress_ && !progress_((round + 0.8) / kRounds)) {
             return {};
         }
         std::sort(found.begin(), found.end(), [](const FoundShape& a, const FoundShape& b) { return a.samples.size() > b.samples.size(); });
         bool isNew = false;
         for (const auto& each : found) {
-            std::vector<std::uint32_t> group;
-            for (const auto s : each.samples) {
-                if (label[who[s]] == kNone) {
-                    group.push_back(who[s]);
-                }
-            }
-            if (group.size() < search.least) {
-                continue;
-            }
-            // Goes on over the mesh as far as the shape fits.
-            const auto grow = [&](const FittedShape& shape, double distance) {
-                const int mine = ++marks;
-                std::vector<std::uint32_t> grown;
-                const auto take = [&](std::uint32_t i) {
-                    if (inside[i] && label[i] == kNone && !around_[i].crease && mark[i] != mine &&
-                        std::abs(shape.Distance(around_[i].smooth)) < distance &&
-                        CosineTo(shape, around_[i].smooth, around_[i].normal) > kLeastCosine) {
-                        mark[i] = mine;
-                        grown.push_back(i);
-                    }
-                };
-                std::for_each(group.begin(), group.end(), take);
-                for (std::size_t at = 0; at < grown.size(); ++at) {
-                    for (std::size_t k = firstNext_[grown[at]]; k < firstNext_[grown[at] + 1]; ++k) {
-                        take(next_[k]);
-                    }
-                }
-                return grown;
-            };
-            auto shape = explain(group, each.shape);
-            for (int pass = 0; shape && pass < 2; ++pass) {
-                group = grow(*shape, kReach * error);
-                shape = group.size() < least ? std::nullopt : explain(group, *shape);
-            }
-            if (!shape) {
-                continue;
-            }
-            if (auto pieces = flatPieces(group, *shape); !pieces.empty()) {
-                for (auto& [piece, flat] : pieces) {
-                    group = std::move(piece);
-                    auto whole = grow(flat, kReach * error); // The cone may have covered only a part of it.
-                    if (const auto again = explain(whole, flat); again && again->kind == RegionKind::Plane) {
-                        flat = *again;
-                        group = std::move(whole);
-                    }
-                    for (const auto i : group) {
-                        label[i] = static_cast<int>(shapes.size());
-                    }
-                    shapes.push_back(flat);
-                }
-                isNew = true;
-                continue;
-            }
-            // A piece of a sculpted surface also looks flat or round for a while. But there, a wider limit takes
-            // in more and more of the surface, while a real face ends at its edges.
-            auto wide = grow(*shape, 2.0 * kReach * error);
-            const bool isBiased = bias(group, *shape) > kLittleBias * error;
-            const double most = shape->kind == RegionKind::Plane ? kMostGrowthOfPlane : isBiased ? kMostGrowth
-                                                                                                 : kMostGrowthOfGood;
-            if (static_cast<double>(wide.size()) > most * static_cast<double>(group.size())) {
-                continue;
-            }
-            if (isBiased) {
-                group = std::move(wide); // The scan has slow waves here, which would leave islands.
-            }
-            for (const auto i : group) {
-                label[i] = static_cast<int>(shapes.size());
-            }
-            shapes.push_back(*shape);
-            isNew = true;
+            TakeShape(each, who, search, isNew);
         }
         if (!isNew && round > 0) {
             break;
@@ -344,65 +187,274 @@ std::vector<int> ScanMesh::FindIn(const std::vector<char>& inside, const FindOpt
     }
 
     // What is left in one piece between edges and exact shapes is a free region.
-    std::vector<std::uint32_t> piece;
-    for (std::uint32_t i = 0; i < points_.size(); ++i) {
-        if (!inside[i] || label[i] != kNone || around_[i].crease) {
+    TakeLeftovers();
+    for (auto& each : label_) {
+        each = std::max(each, kNone);
+    }
+
+    return AssignTriangles();
+}
+
+std::vector<int> RegionSearch::PatchesOf(const std::vector<std::uint32_t>& group) {
+    constexpr std::size_t kPatch = 60;
+    const int mine = ++marks_;
+    for (const auto i : group) {
+        mark_[i] = mine;
+    }
+    int patches = 0;
+    for (const auto i : group) {
+        patch_[i] = kNone;
+    }
+    std::vector<std::uint32_t> front;
+    for (const auto start : group) {
+        if (patch_[start] != kNone) {
             continue;
         }
-        const int mine = static_cast<int>(shapes.size());
-        piece.assign(1, i);
-        label[i] = mine;
+        front.assign(1, start);
+        patch_[start] = patches;
+        for (std::size_t at = 0; at < front.size() && front.size() < kPatch; ++at) {
+            for (std::size_t k = workspace_.firstNext_[front[at]]; k < workspace_.firstNext_[front[at] + 1] && front.size() < kPatch; ++k) {
+                if (const auto n = workspace_.next_[k]; mark_[n] == mine && patch_[n] == kNone) {
+                    patch_[n] = patches;
+                    front.push_back(n);
+                }
+            }
+        }
+        ++patches;
+    }
+    std::vector<int> out;
+    out.reserve(group.size());
+    for (const auto i : group) {
+        out.push_back(patch_[i]);
+    }
+    return out;
+}
+
+std::vector<Sample> RegionSearch::SamplesOf(const std::vector<std::uint32_t>& group) {
+    std::vector<Sample> samples;
+    samples.reserve(group.size());
+    for (const auto i : group) {
+        samples.push_back({workspace_.points_[i], workspace_.around_[i].normal});
+    }
+    return samples;
+}
+
+std::vector<std::uint32_t> RegionSearch::InnerOf(const std::vector<std::uint32_t>& group) {
+    auto inner = group;
+    for (int ring = 0; ring < 3; ++ring) {
+        const int mine = ++marks_;
+        for (const auto i : inner) {
+            mark_[i] = mine;
+        }
+        std::vector<std::uint32_t> kept;
+        for (const auto i : inner) {
+            const auto isIn = [&](std::uint32_t n) { return mark_[n] == mine; };
+            const auto at = [&](std::size_t k) { return workspace_.next_.begin() + static_cast<std::ptrdiff_t>(k); };
+            if (std::all_of(at(workspace_.firstNext_[i]), at(workspace_.firstNext_[i + 1]), isIn)) {
+                kept.push_back(i);
+            }
+        }
+        inner = std::move(kept);
+    }
+    return 3 * inner.size() > group.size() ? inner : group;
+}
+
+std::optional<FittedShape> RegionSearch::Explain(const std::vector<std::uint32_t>& all, const FittedShape& found) {
+    const auto group = InnerOf(all);
+    const auto samples = SamplesOf(group);
+    const Judge judge(samples, PatchesOf(group), error_);
+    std::optional<FittedShape> best;
+    for (const auto kind : kKinds) {
+        const auto start = kind == found.kind ? std::optional(found) : Guess(kind, samples);
+        const auto fitted = start ? Refine(*start, samples, 6000) : std::nullopt;
+        // A ring also comes close to a bevel together with the round face below it.
+        const bool isLoose = fitted && kind == RegionKind::Ring && fitted->error > kMostErrorOfRing * error_;
+        if (fitted && !isLoose && judge.Accepts(*fitted) && IsRingEnough(*fitted, samples) && IsBetter(*fitted, best, samples, error_)) {
+            best = fitted;
+        }
+    }
+    return best;
+}
+
+double RegionSearch::Bias(const std::vector<std::uint32_t>& group, const FittedShape& shape) {
+    const auto samples = SamplesOf(group);
+    return Judge(samples, PatchesOf(group), error_).Bias(shape);
+}
+
+std::vector<std::pair<std::vector<std::uint32_t>, FittedShape>> RegionSearch::FlatPieces(const std::vector<std::uint32_t>& group,
+                                                                                         const FittedShape& shape) {
+    std::vector<std::pair<std::vector<std::uint32_t>, FittedShape>> out;
+    if (shape.kind == RegionKind::Plane) {
+        return out;
+    }
+    const int mine = ++marks_;
+    for (const auto i : group) {
+        mark_[i] = mine;
+    }
+    double squares = 0.0;
+    double before = 0.0;
+    for (const auto start : group) {
+        if (mark_[start] != mine) {
+            continue;
+        }
+        std::vector<std::uint32_t> piece{start};
+        mark_[start] = 0;
         for (std::size_t at = 0; at < piece.size(); ++at) {
-            for (std::size_t k = firstNext_[piece[at]]; k < firstNext_[piece[at] + 1]; ++k) {
-                if (const auto n = next_[k]; inside[n] && label[n] == kNone && !around_[n].crease) {
-                    label[n] = mine;
+            for (std::size_t k = workspace_.firstNext_[piece[at]]; k < workspace_.firstNext_[piece[at] + 1]; ++k) {
+                if (const auto n = workspace_.next_[k]; mark_[n] == mine) {
+                    mark_[n] = 0;
                     piece.push_back(n);
                 }
             }
         }
-        // The search now and then misses a small face that has edges all around.
-        const auto shape = piece.size() < kLeastOfFlat ? std::nullopt : explain(piece, {});
-        const bool isFlat = shape && shape->kind == RegionKind::Plane;
-        shapes.push_back(shape && (isFlat || piece.size() >= least) ? *shape : FittedShape{});
-        if (piece.size() < least && !isFlat) {
-            for (const auto k : piece) {
-                label[k] = -2; // Joins a neighbor
-            }
-            shapes.pop_back();
+        if (piece.size() < kLeastOfFlat) {
+            continue; // Decides nothing
+        }
+        const auto flat = Explain(piece, {});
+        if (!flat || flat->kind != RegionKind::Plane) {
+            return decltype(out){};
+        }
+        for (const auto i : piece) {
+            squares += std::pow(flat->Distance(workspace_.points_[i]), 2);
+            before += std::pow(shape.Distance(workspace_.points_[i]), 2);
+        }
+        out.emplace_back(std::move(piece), *flat);
+    }
+    return out.size() > 1 && std::sqrt(squares) < std::sqrt(before) ? out : decltype(out){};
+}
+
+void RegionSearch::TakeShape(const FoundShape& each, const std::vector<std::uint32_t>& who, const SearchOptions& search, bool& isNew) {
+    std::vector<std::uint32_t> group;
+    for (const auto s : each.samples) {
+        if (label_[who[s]] == kNone) {
+            group.push_back(who[s]);
         }
     }
-    for (auto& each : label) {
-        each = std::max(each, kNone);
+    if (group.size() < search.least) {
+        return;
     }
+    auto shape = Explain(group, each.shape);
+    for (int pass = 0; shape && pass < 2; ++pass) {
+        group = Grow(*shape, kReach * error_, group);
+        shape = group.size() < least_ ? std::nullopt : Explain(group, *shape);
+    }
+    if (!shape) {
+        return;
+    }
+    if (auto pieces = FlatPieces(group, *shape); !pieces.empty()) {
+        for (auto& [piece, flat] : pieces) {
+            group = std::move(piece);
+            auto whole = Grow(flat, kReach * error_, group); // The cone may have covered only a part of it.
+            if (const auto again = Explain(whole, flat); again && again->kind == RegionKind::Plane) {
+                flat = *again;
+                group = std::move(whole);
+            }
+            for (const auto i : group) {
+                label_[i] = static_cast<int>(shapes_.size());
+            }
+            shapes_.push_back(flat);
+        }
+        isNew = true;
+        return;
+    }
+    // A piece of a sculpted surface also looks flat or round for a while. But there, a wider limit takes
+    // in more and more of the surface, while a real face ends at its edges.
+    auto wide = Grow(*shape, 2.0 * kReach * error_, group);
+    const bool isBiased = Bias(group, *shape) > kLittleBias * error_;
+    const double most = shape->kind == RegionKind::Plane ? kMostGrowthOfPlane : isBiased ? kMostGrowth
+                                                                                         : kMostGrowthOfGood;
+    if (static_cast<double>(wide.size()) > most * static_cast<double>(group.size())) {
+        return;
+    }
+    if (isBiased) {
+        group = std::move(wide); // The scan has slow waves here, which would leave islands.
+    }
+    for (const auto i : group) {
+        label_[i] = static_cast<int>(shapes_.size());
+    }
+    shapes_.push_back(*shape);
+    isNew = true;
+}
 
+std::vector<std::uint32_t> RegionSearch::Grow(const FittedShape& shape, double distance, std::vector<std::uint32_t>& group) {
+    const int mine = ++marks_;
+    std::vector<std::uint32_t> grown;
+    const auto take = [&](std::uint32_t i) {
+        if (inside_[i] && label_[i] == kNone && !workspace_.around_[i].crease && mark_[i] != mine &&
+            std::abs(shape.Distance(workspace_.around_[i].smooth)) < distance &&
+            CosineTo(shape, workspace_.around_[i].smooth, workspace_.around_[i].normal) > kLeastCosine) {
+            mark_[i] = mine;
+            grown.push_back(i);
+        }
+    };
+    std::for_each(group.begin(), group.end(), take);
+    for (std::size_t at = 0; at < grown.size(); ++at) {
+        for (std::size_t k = workspace_.firstNext_[grown[at]]; k < workspace_.firstNext_[grown[at] + 1]; ++k) {
+            take(workspace_.next_[k]);
+        }
+    }
+    return grown;
+}
+
+void RegionSearch::TakeLeftovers() {
+    for (std::uint32_t i = 0; i < workspace_.points_.size(); ++i) {
+        if (!inside_[i] || label_[i] != kNone || workspace_.around_[i].crease) {
+            continue;
+        }
+        const int mine = static_cast<int>(shapes_.size());
+        piece_.assign(1, i);
+        label_[i] = mine;
+        for (std::size_t at = 0; at < piece_.size(); ++at) {
+            for (std::size_t k = workspace_.firstNext_[piece_[at]]; k < workspace_.firstNext_[piece_[at] + 1]; ++k) {
+                if (const auto n = workspace_.next_[k]; inside_[n] && label_[n] == kNone && !workspace_.around_[n].crease) {
+                    label_[n] = mine;
+                    piece_.push_back(n);
+                }
+            }
+        }
+        // The search now and then misses a small face that has edges all around.
+        const auto shape = piece_.size() < kLeastOfFlat ? std::nullopt : Explain(piece_, {});
+        const bool isFlat = shape && shape->kind == RegionKind::Plane;
+        shapes_.push_back(shape && (isFlat || piece_.size() >= least_) ? *shape : FittedShape{});
+        if (piece_.size() < least_ && !isFlat) {
+            for (const auto k : piece_) {
+                label_[k] = -2; // Joins a neighbor
+            }
+            shapes_.pop_back();
+        }
+    }
+}
+
+std::vector<int> RegionSearch::AssignTriangles() {
     // From points to triangles. Those at edges go to the neighbor whose shape is the nearest.
-    std::vector<int> of(corners_.size(), kNone);
-    using Offer = std::tuple<double, std::size_t, int>; // How bad, triangle, region
+    std::vector<int> of(workspace_.corners_.size(), kNone);
     std::priority_queue<Offer, std::vector<Offer>, std::greater<>> offers;
     const auto badness = [&](std::size_t t, int region) {
-        const auto& c = corners_[t];
-        const auto& shape = shapes[static_cast<std::size_t>(region)];
+        const auto& c = workspace_.corners_[t];
+        const auto& shape = shapes_[static_cast<std::size_t>(region)];
         if (shape.kind == RegionKind::Free) {
-            return 0.5 * error;
+            return 0.5 * error_;
         }
-        const Vec3 middle = Times(Add(Add(points_[c[0]], points_[c[1]]), points_[c[2]]), 1.0 / 3.0);
+        const Vec3 middle = Times(Add(Add(workspace_.points_[c[0]], workspace_.points_[c[1]]), workspace_.points_[c[2]]), 1.0 / 3.0);
         return std::abs(shape.Distance(middle));
     };
-    const auto isInside = [&](std::size_t t) { return inside[corners_[t][0]] && inside[corners_[t][1]] && inside[corners_[t][2]]; };
+    const auto isInside = [&](std::size_t t) {
+        return inside_[workspace_.corners_[t][0]] && inside_[workspace_.corners_[t][1]] && inside_[workspace_.corners_[t][2]];
+    };
     const auto offerFrom = [&](std::size_t t) {
-        for (const int n : beside_[t]) {
+        for (const int n : workspace_.beside_[t]) {
             if (n >= 0 && of[static_cast<std::size_t>(n)] == kNone && isInside(static_cast<std::size_t>(n))) {
                 offers.emplace(badness(static_cast<std::size_t>(n), of[t]), static_cast<std::size_t>(n), of[t]);
             }
         }
     };
-    for (std::size_t t = 0; t < corners_.size(); ++t) {
-        const auto& c = corners_[t];
-        if (label[c[0]] != kNone && label[c[0]] == label[c[1]] && label[c[1]] == label[c[2]]) {
-            of[t] = label[c[0]];
+    for (std::size_t t = 0; t < workspace_.corners_.size(); ++t) {
+        const auto& c = workspace_.corners_[t];
+        if (label_[c[0]] != kNone && label_[c[0]] == label_[c[1]] && label_[c[1]] == label_[c[2]]) {
+            of[t] = label_[c[0]];
         }
     }
-    for (std::size_t t = 0; t < corners_.size(); ++t) {
+    for (std::size_t t = 0; t < workspace_.corners_.size(); ++t) {
         if (of[t] != kNone) {
             offerFrom(t);
         }
@@ -415,8 +467,13 @@ std::vector<int> ScanMesh::FindIn(const std::vector<char>& inside, const FindOpt
             offerFrom(t);
         }
     }
-    JoinCrumbs(of, shapes, error);
+    workspace_.JoinCrumbs(of, shapes_, error_);
     return of;
+}
+
+std::vector<int> ScanMesh::FindIn(const std::vector<char>& inside, const FindOptions& options, double error,
+                                  std::vector<FittedShape>& shapes, const Progress& progress) const {
+    return RegionSearch(*this, inside, options, error, shapes, progress).Run();
 }
 
 void ScanMesh::JoinCrumbs(std::vector<int>& of, const std::vector<FittedShape>& shapes, double error) const {

@@ -297,163 +297,88 @@ namespace spark3d::kernel {
 
 using namespace rounding;
 
-Result<Shape> FullRoundFillet(const Shape& solid, const FullRoundSpec& spec, TopologyHistory* history) {
-    const TopoDS_Shape& body = UnwrapShape(solid);
-    const ShapeMap all = SubShapes(body, TopAbs_FACE);
-    std::array<Wall, 3> walls;
-    const std::array<const std::vector<int>*, 3> chosen{&spec.firstSide, &spec.middle, &spec.secondSide};
-    ShapeMap used;
-    for (std::size_t i = 0; i < 3; ++i) {
-        for (const int index : *chosen[i]) {
-            if (index < 0 || index >= all.Extent() || used.Contains(all.FindKey(index + 1))) {
-                return Out::Failure(kNoSides);
-            }
-            used.Add(all.FindKey(index + 1));
-            walls[i].faces.push_back(TopoDS::Face(all.FindKey(index + 1)));
-            walls[i].surfaces.push_back(new ShapeAnalysis_Surface(BRep_Tool::Surface(walls[i].faces.back())));
-        }
-        if (walls[i].faces.empty()) {
-            return Out::Failure(kNoSides);
-        }
+namespace {
+
+/// Replaces a narrow face by a round that touches its neighbors
+class FullRound {
+public:
+    FullRound(const Shape& solid, const FullRoundSpec& spec, TopologyHistory* history) : solid_(solid), spec_(spec), history_(history) {}
+
+    Result<Shape> Run();
+
+private:
+    std::string FindWalls();
+    std::string PlaceWalls();
+    /// Past its ends the rail goes on as its curves do, so that the rounding passes through the faces there
+    void Station(double at, gp_Pnt& on, gp_Vec& along);
+    bool BallAt(double at, Ball& ball);
+    std::string MakeRound();
+    void CutBySurfaces();
+    bool Join();
+    void JoinByBooleans();
+    void RecordHistory();
+    /// What goes away or comes lies between the rounding and the middle faces. A face that is much smaller than those and was not there before is a splinter that a failed cut left
+    static double AreaOf(const TopoDS_Shape& face);
+
+    const Shape& solid_;
+    const FullRoundSpec& spec_;
+    TopologyHistory* history_;
+    const TopoDS_Shape* body_ = nullptr;
+    ShapeMap all_;
+    std::array<Wall, 3> walls_;
+    std::array<const std::vector<int>*, 3> chosen_;
+    ShapeMap used_;
+    FacesOfEdges facesOf_;
+    std::array<TopoDS_Wire, 2> rails_;
+    BRepAdaptor_CompCurve rail_;
+    double from_ = 0.0;
+    double to_ = 0.0;
+    bool closed_ = false;
+    gp_Pnt on_;
+    gp_Vec outOfMiddle_;
+    gp_Vec width_;
+    double sign_ = 0.0;
+    double fit_ = 0.0;
+    std::map<double, Ball> solved_;
+    Ball start_;
+    std::vector<Ball> balls_;
+    double reach_ = 0.0;
+    NCollection_Array1<double> joints_;
+    std::array<TopoDS_Face, 2> strips_;
+    TopoDS_Face rounding_;
+    ShapeList tools_;
+    TopoDS_Shape copy_;
+    ShapeList parts_;
+    TopoDS_Shape pieces_;
+    TopologyHistory cutting_;
+    bool isJoined_ = false;
+    TopoDS_Shape made_;
+    TopologyHistory merging_;
+};
+
+Result<Shape> FullRound::Run() {
+    body_ = &UnwrapShape(solid_);
+    all_ = SubShapes((*body_), TopAbs_FACE);
+    chosen_ = std::array<const std::vector<int>*, 3>{&spec_.firstSide, &spec_.middle, &spec_.secondSide};
+    if (const std::string problem = FindWalls(); !problem.empty()) {
+        return Out::Failure(problem);
     }
-    return Guarded(kNoRound, [&]() -> Out {
+    {
         // The edges where the sides meet the middle
-        FacesOfEdges facesOf;
-        TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, facesOf);
-        std::array<TopoDS_Wire, 2> rails;
-        for (std::size_t side = 0; side < 2; ++side) {
-            Handle(NCollection_HSequence<TopoDS_Shape>) edges = new NCollection_HSequence<TopoDS_Shape>;
-            for (int i = 1; i <= facesOf.Extent(); ++i) {
-                const ShapeList& pair = facesOf.FindFromIndex(i);
-                const auto isOf = [&](const Wall& wall, const TopoDS_Shape& face) {
-                    return std::any_of(wall.faces.begin(), wall.faces.end(),
-                                       [&](const TopoDS_Face& own) { return own.IsSame(face); });
-                };
-                if (pair.Extent() == 2 && ((isOf(walls[1], pair.First()) && isOf(walls[2 * side], pair.Last())) ||
-                                           (isOf(walls[1], pair.Last()) && isOf(walls[2 * side], pair.First())))) {
-                    edges->Append(facesOf.FindKey(i));
-                }
-            }
-            const Out rail = ChainOf(edges);
-            if (!rail) {
-                return Out::Failure("Each side must meet the middle faces along one line of edges");
-            }
-            rails[side] = TopoDS::Wire(UnwrapShape(rail.value));
+        TopExp::MapShapesAndAncestors((*body_), TopAbs_EDGE, TopAbs_FACE, facesOf_);
+        if (const std::string problem = PlaceWalls(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        const BRepAdaptor_CompCurve rail(rails[0], true); // By its length, so that it runs evenly from edge to edge
-        const double from = rail.FirstParameter();
-        const double to = rail.LastParameter();
-        const bool closed = rail.Value(from).Distance(rail.Value(to)) < kNear;
-        // Past its ends the rail goes on as its curves do, so that the rounding passes through the faces there
-        const auto station = [&](double at, gp_Pnt& on, gp_Vec& along) {
-            rail.D1(at, on, along);
-            along.Normalize();
-        };
-        // A first ball in the middle of the rail, half as wide as the middle faces there
-        gp_Pnt on;
-        gp_Vec along;
-        station(0.5 * (from + to), on, along);
-        const BRepExtrema_DistShapeShape opposite(BRepBuilderAPI_MakeVertex(on).Vertex(), rails[1]);
-        gp_Pnt foot;
-        gp_Vec outwards;
-        gp_Vec outOfMiddle;
-        if (!opposite.IsDone() || opposite.NbSolution() < 1 || !walls[0].Touch(on, foot, outwards)) {
-            return Out::Failure(kNoRound);
+        start_.radius = 0.5 * width_.Magnitude();
+        start_.center = on_.Translated(width_ * 0.5 + outOfMiddle_ * (sign_ * start_.radius));
+        if (const std::string problem = MakeRound(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        const gp_Vec width(on, opposite.PointOnShape2(1));
-        const double sign = width.Dot(outwards) > 0.0 ? 1.0 : -1.0; // -1 where the rounding takes material away
-        if (width.Magnitude() < kNear || !walls[1].Touch(on.Translated(width * 0.5), foot, outOfMiddle) ||
-            !walls[2].Touch(opposite.PointOnShape2(1), foot, outwards) || (width.Dot(outwards) < 0.0) != (sign > 0.0)) {
-            return Out::Failure(kNoRound);
-        }
-        // Surfaces that end at their faces go on, for the balls past the ends of the rail. A place on a free
-        // surface is found less exactly than on a plane or a cylinder
-        double fit = kFit;
-        for (Wall& wall : walls) {
-            for (Handle(ShapeAnalysis_Surface) & surface : wall.surfaces) {
-                fit = surface->Surface()->IsKind(STANDARD_TYPE(Geom_ElementarySurface)) ? fit : 20.0 * kFit;
-                Handle(Geom_BoundedSurface) wider = Handle(Geom_BoundedSurface)::DownCast(surface->Surface()->Copy());
-                for (int end = 0; end < 4 && !wider.IsNull(); ++end) {
-                    if (end < 2 ? !surface->Surface()->IsUPeriodic() : !surface->Surface()->IsVPeriodic()) {
-                        GeomLib::ExtendSurfByLength(wider, 2.0 * width.Magnitude(), 2, end < 2, end % 2 == 0);
-                    }
-                }
-                if (!wider.IsNull()) {
-                    surface = new ShapeAnalysis_Surface(wider);
-                }
-            }
-        }
-        std::map<double, Ball> solved;
-        Ball start;
-        start.radius = 0.5 * width.Magnitude();
-        start.center = on.Translated(width * 0.5 + outOfMiddle * (sign * start.radius));
-        const auto ballAt = [&](double at, Ball& ball) {
-            if (const auto known = solved.find(at); known != solved.end()) {
-                ball = known->second;
-                return true;
-            }
-            // From the nearest ball that is known
-            auto next = solved.lower_bound(at);
-            if (next == solved.end() || (next != solved.begin() && at - std::prev(next)->first < next->first - at)) {
-                next = next == solved.begin() ? next : std::prev(next);
-            }
-            ball = solved.empty() ? start : next->second;
-            gp_Pnt place;
-            gp_Vec way;
-            station(at, place, way);
-            if (!ball.Roll(walls, sign, place, way)) {
-                return false;
-            }
-            solved[at] = ball;
-            return true;
-        };
-        Ball ball;
-        constexpr int kSteps = 16;
-        std::vector<Ball> balls;
-        for (int i = 0; i <= kSteps; ++i) { // From the middle outwards, each from the one before
-            const int index = i == 0 ? kSteps / 2 : i <= kSteps / 2 ? kSteps / 2 - i
-                                                                    : i;
-            if (!ballAt(from + (to - from) * index / kSteps, ball)) {
-                return Out::Failure(kNoRound);
-            }
-        }
-        double reach = 0.0;
-        for (const auto& known : solved) {
-            balls.push_back(known.second);
-            reach = std::max(reach, 2.0 * known.second.radius);
-        }
-        NCollection_Array1<double> joints(1, rail.NbIntervals(GeomAbs_C2) + 1);
-        rail.Intervals(joints, GeomAbs_C2);
-        // A strip stands on each side where the rounding touches it. The body is cut more reliably along a
-        // face that crosses it than along one that only touches it
-        std::array<TopoDS_Face, 2> strips;
-        TopoDS_Face rounding = ExactRounding(balls, closed, {reach, reach}, strips);
-        // No one cylinder, cone or torus along all of the rail: then one for each of its edges, if there is
-        ShapeList tools;
-        for (int part = joints.Lower(); rounding.IsNull() && joints.Length() > 2 && part < joints.Upper(); ++part) {
-            std::vector<Ball> some;
-            for (int i = 0; i <= kSteps; ++i) {
-                if (!ballAt(joints(part) + (joints(part + 1) - joints(part)) * i / kSteps, ball)) {
-                    return Out::Failure(kNoRound);
-                }
-                some.push_back(ball);
-            }
-            const double before = closed || part > joints.Lower() ? 0.0 : reach;
-            const double after = closed || part + 1 < joints.Upper() ? 0.0 : reach;
-            const TopoDS_Face piece = ExactRounding(some, false, {before, after}, strips);
-            if (piece.IsNull()) {
-                tools.Clear();
-                break;
-            }
-            tools.Append(piece);
-            tools.Append(strips[0]);
-            tools.Append(strips[1]);
-        }
-        if (rounding.IsNull() && tools.IsEmpty()) {
+        if (rounding_.IsNull() && tools_.IsEmpty()) {
             const auto swept = Swept(
                 [&](double at, Section& poles) {
                     Ball here;
-                    if (!ballAt(at, here)) {
+                    if (!BallAt(at, here)) {
                         return false;
                     }
                     poles = here.Poles();
@@ -464,193 +389,352 @@ Result<Shape> FullRoundFillet(const Shape& solid, const FullRoundSpec& spec, Top
                     }
                     return true;
                 },
-                closed ? from : from - reach, closed ? to : to + reach, closed,
-                {{5, 2, {0.0, 0.5, 1.0}}, {3, 1, {0.0, 0.5, 1.0}}, {3, 1, {0.0, 0.5, 1.0}}}, fit, {joints.begin(), joints.end()});
+                closed_ ? from_ : from_ - reach_, closed_ ? to_ : to_ + reach_, closed_,
+                {{5, 2, {0.0, 0.5, 1.0}}, {3, 1, {0.0, 0.5, 1.0}}, {3, 1, {0.0, 0.5, 1.0}}}, fit_, {joints_.begin(), joints_.end()});
             if (swept.empty()) {
                 return Out::Failure(kNoRound);
             }
-            rounding = BRepBuilderAPI_MakeFace(swept[0], kNear);
-            strips = {BRepBuilderAPI_MakeFace(swept[1], kNear).Face(), BRepBuilderAPI_MakeFace(swept[2], kNear).Face()};
+            rounding_ = BRepBuilderAPI_MakeFace(swept[0], kNear);
+            strips_ = {BRepBuilderAPI_MakeFace(swept[1], kNear).Face(), BRepBuilderAPI_MakeFace(swept[2], kNear).Face()};
         }
-        // The faces of the body and the rounding divide space into cells. The cells just outside the arcs lie
-        // between the rounding and the middle faces: they go away from the body, or come to it
-        const TopoDS_Shape copy = CopyOf(body);
-        ShapeList parts;
-        parts.Append(copy);
-        if (tools.IsEmpty()) {
-            tools.Append(rounding);
-            tools.Append(strips[0]);
-            tools.Append(strips[1]);
-        }
-        parts.Append(tools);
-        TopoDS_Shape pieces;
-        TopologyHistory cutting;
-        const auto join = [&]() {
-            BOPAlgo_MakerVolume maker;
-            maker.SetArguments(parts);
-            maker.SetIntersect(true);
-            maker.SetAvoidInternalShapes(true);
-            maker.SetRunParallel(false);
-            const Handle(detail::TimeLimit) limit = new detail::TimeLimit(std::chrono::seconds(20));
-            maker.Perform(limit->Range());
-            const ShapeMap cells = SubShapes(maker.HasErrors() ? TopoDS_Shape() : maker.Shape(), TopAbs_SOLID);
-            ShapeMap once;
-            ShapeMap twice; // Faces between two cells of the new body
-            bool isFound = false;
-            for (int i = 1; i <= cells.Extent(); ++i) {
-                const bool isBetween = std::any_of(balls.begin(), balls.end(), [&](const Ball& here) {
-                    for (const double share : {0.25, 0.75}) {
-                        const gp_Vec out = gp_Vec(here.ring.XDirection()) * std::cos(share * here.turn) +
-                                           gp_Vec(here.ring.YDirection()) * std::sin(share * here.turn);
-                        const gp_Pnt probe = here.ring.Location().Translated(out * (here.ringRadius + 1.0e-3 * here.radius));
-                        if (BRepClass3d_SolidClassifier(cells.FindKey(i), probe, 1.0e-7).State() == TopAbs_IN) {
-                            return true;
-                        }
-                    }
-                    return false;
-                });
-                isFound = isFound || isBetween;
-                if (isBetween ? sign < 0.0 : !LiesIn(body, cells.FindKey(i), 1.0e-3 * reach)) {
-                    continue;
-                }
-                for (TopExp_Explorer face(cells.FindKey(i), TopAbs_FACE); face.More(); face.Next()) {
-                    if (once.Contains(face.Current())) {
-                        twice.Add(face.Current());
-                    }
-                    once.Add(face.Current());
-                }
-            }
-            ShapeList faces;
-            for (int i = 1; i <= once.Extent(); ++i) {
-                if (!twice.Contains(once.FindKey(i))) {
-                    faces.Append(once.FindKey(i));
-                }
-            }
-            BOPAlgo_BuilderSolid joiner;
-            joiner.SetShapes(faces);
-            joiner.Perform();
-            if (!isFound || joiner.HasErrors() || joiner.Areas().Extent() != 1) {
-                return false;
-            }
-            pieces = joiner.Areas().First();
-            cutting = Followed(copy, pieces, [&](const TopoDS_Shape& shape) { return NowOf(*maker.History(), shape); });
-            return true;
-        };
-        bool isJoined = join();
+        CutBySurfaces();
+        isJoined_ = Join();
 
-        if (!isJoined && sign > 0.0) {
-            // A groove that is open at its ends: the faces there, made wider, close the space under the rounding
-            Bnd_Box around;
-            for (const TopoDS_Face& face : walls[1].faces) {
-                BRepBndLib::AddOptimal(face, around, false);
-            }
-            around.Enlarge(reach);
-            for (int i = 1; i <= facesOf.Extent(); ++i) {
-                const ShapeList& pair = facesOf.FindFromIndex(i);
-                for (const TopoDS_Shape& face : pair) {
-                    const TopoDS_Shape& other = face.IsSame(pair.First()) ? pair.Last() : pair.First();
-                    const auto isMiddle = [&](const TopoDS_Face& middle) { return middle.IsSame(other); };
-                    if (used.Contains(face) || std::none_of(walls[1].faces.begin(), walls[1].faces.end(), isMiddle)) {
-                        continue;
-                    }
-                    const Handle(ShapeAnalysis_Surface) wider = new ShapeAnalysis_Surface(BRep_Tool::Surface(TopoDS::Face(face)));
-                    Bnd_Box2d place;
-                    for (int corner = 0; corner < 8; ++corner) {
-                        const gp_Pnt low = around.CornerMin();
-                        const gp_Pnt high = around.CornerMax();
-                        place.Add(wider->ValueOfUV(gp_Pnt((corner & 1) != 0 ? high.X() : low.X(),
-                                                          (corner & 2) != 0 ? high.Y() : low.Y(),
-                                                          (corner & 4) != 0 ? high.Z() : low.Z()),
-                                                   kNear));
-                    }
-                    double u0 = 0.0;
-                    double v0 = 0.0;
-                    double u1 = 0.0;
-                    double v1 = 0.0;
-                    place.Get(u0, v0, u1, v1);
-                    parts.Append(BRepBuilderAPI_MakeFace(wider->Surface(), u0, u1, v0, v1, kNear).Face());
-                }
-            }
-            isJoined = join();
-        }
-        if (!isJoined) {
+        JoinByBooleans();
+        if (!isJoined_) {
             return Out::Failure(kNoRound);
         }
-        // The rounding comes in two pieces where it touches the middle faces, and the faces at the ends of a
-        // groove get pieces more. They become one face each; faces that were two before stay two
-        const ShapeMap facesNow = SubShapes(pieces, TopAbs_FACE);
-        std::vector<int> origin(static_cast<std::size_t>(facesNow.Extent()), -1);
-        for (std::size_t i = 0; i < cutting.faces.size(); ++i) {
-            for (const int image : cutting.faces[i]) {
-                origin[static_cast<std::size_t>(image)] = static_cast<int>(i);
-            }
-        }
-        FacesOfEdges besides;
-        TopExp::MapShapesAndAncestors(pieces, TopAbs_EDGE, TopAbs_FACE, besides);
-        NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> kept;
-        for (int i = 1; i <= besides.Extent(); ++i) {
-            const ShapeList& pair = besides.FindFromIndex(i);
-            const int one = origin[static_cast<std::size_t>(facesNow.FindIndex(pair.First()) - 1)];
-            const int two = origin[static_cast<std::size_t>(facesNow.FindIndex(pair.Last()) - 1)];
-            const TopoDS_Edge edge = TopoDS::Edge(besides.FindKey(i));
-            if (one < 0 || two < 0 || one == two) {
-                continue;
-            }
-            std::array<gp_Vec, 2> normals;
-            for (std::size_t side = 0; side < 2; ++side) {
-                const TopoDS_Face face = TopoDS::Face(side == 0 ? pair.First() : pair.Last());
-                double low = 0.0;
-                double high = 0.0;
-                const gp_Pnt2d uv = BRep_Tool::CurveOnSurface(edge, face, low, high)->Value(0.5 * (low + high));
-                gp_Pnt at;
-                gp_Vec alongU;
-                gp_Vec alongV;
-                BRep_Tool::Surface(face)->D1(uv.X(), uv.Y(), at, alongU, alongV);
-                normals[side] = alongU.Crossed(alongV);
-            }
-            if (normals[0].CrossMagnitude(normals[1]) < 1.0e-6 * normals[0].Magnitude() * normals[1].Magnitude()) {
-                kept.Add(edge);
-            }
-        }
-        ShapeUpgrade_UnifySameDomain unify(pieces, true, true, false);
-        unify.KeepShapes(kept);
-        unify.Build();
-        const TopoDS_Shape made = unify.Shape();
-        const TopologyHistory merging =
-            Followed(pieces, made, [&](const TopoDS_Shape& shape) { return NowOf(*unify.History(), shape); });
-        // What goes away or comes lies between the rounding and the middle faces. A face that is much smaller
-        // than those and was not there before is a splinter that a failed cut left
-        const auto areaOf = [](const TopoDS_Shape& face) {
-            GProp_GProps props;
-            BRepGProp::SurfaceProperties(face, props);
-            return props.Mass();
-        };
+        RecordHistory();
         double middleArea = 0.0;
-        for (const TopoDS_Face& face : walls[1].faces) {
-            middleArea += areaOf(face);
+        for (const TopoDS_Face& face : walls_[1].faces) {
+            middleArea += AreaOf(face);
         }
-        const ShapeMap before = SubShapes(copy, TopAbs_FACE);
-        const ShapeMap after = SubShapes(made, TopAbs_FACE);
+        const ShapeMap before = SubShapes(copy_, TopAbs_FACE);
+        const ShapeMap after = SubShapes(made_, TopAbs_FACE);
         for (int i = 1; i <= after.Extent(); ++i) {
-            if (!before.Contains(after.FindKey(i)) && areaOf(after.FindKey(i)) < 1.0e-4 * middleArea) {
+            if (!before.Contains(after.FindKey(i)) && AreaOf(after.FindKey(i)) < 1.0e-4 * middleArea) {
                 return Out::Failure(kNoRound);
             }
         }
-        const double moved = sign * (VolumeOf(made) - VolumeOf(body));
-        if (!(moved > 0.0) || moved > reach * middleArea || SubShapes(made, TopAbs_SOLID).Extent() != 1) {
+        const double moved = sign_ * (VolumeOf(made_) - VolumeOf((*body_)));
+        if (!(moved > 0.0) || moved > reach_ * middleArea || SubShapes(made_, TopAbs_SOLID).Extent() != 1) {
             return Out::Failure(kNoRound);
         }
-        const TopologyHistory steps = JoinHistories(cutting, merging);
-        for (const int index : spec.middle) {
+        const TopologyHistory steps = JoinHistories(cutting_, merging_);
+        for (const int index : spec_.middle) {
             if (!steps.faces[static_cast<std::size_t>(index)].empty()) {
                 return Out::Failure(kNoSides); // A middle face that is still there does not lie between the sides
             }
         }
-        if (history != nullptr) {
-            *history = steps;
+        if (history_ != nullptr) {
+            *history_ = steps;
         }
-        return Checked(made, kNoRound);
-    });
+        return Checked(made_, kNoRound);
+    }
+}
+
+std::string FullRound::FindWalls() {
+    for (std::size_t i = 0; i < 3; ++i) {
+        for (const int index : *chosen_[i]) {
+            if (index < 0 || index >= all_.Extent() || used_.Contains(all_.FindKey(index + 1))) {
+                return kNoSides;
+            }
+            used_.Add(all_.FindKey(index + 1));
+            walls_[i].faces.push_back(TopoDS::Face(all_.FindKey(index + 1)));
+            walls_[i].surfaces.push_back(new ShapeAnalysis_Surface(BRep_Tool::Surface(walls_[i].faces.back())));
+        }
+        if (walls_[i].faces.empty()) {
+            return kNoSides;
+        }
+    }
+    return {};
+}
+
+std::string FullRound::PlaceWalls() {
+    for (std::size_t side = 0; side < 2; ++side) {
+        Handle(NCollection_HSequence<TopoDS_Shape>) edges = new NCollection_HSequence<TopoDS_Shape>;
+        for (int i = 1; i <= facesOf_.Extent(); ++i) {
+            const ShapeList& pair = facesOf_.FindFromIndex(i);
+            const auto isOf = [&](const Wall& wall, const TopoDS_Shape& face) {
+                return std::any_of(wall.faces.begin(), wall.faces.end(),
+                                   [&](const TopoDS_Face& own) { return own.IsSame(face); });
+            };
+            if (pair.Extent() == 2 && ((isOf(walls_[1], pair.First()) && isOf(walls_[2 * side], pair.Last())) ||
+                                       (isOf(walls_[1], pair.Last()) && isOf(walls_[2 * side], pair.First())))) {
+                edges->Append(facesOf_.FindKey(i));
+            }
+        }
+        const Out rail = ChainOf(edges);
+        if (!rail) {
+            return "Each side must meet the middle faces along one line of edges";
+        }
+        rails_[side] = TopoDS::Wire(UnwrapShape(rail.value));
+    }
+    rail_ = BRepAdaptor_CompCurve(rails_[0], true); // By its length, so that it runs evenly from edge to edge
+    from_ = rail_.FirstParameter();
+    to_ = rail_.LastParameter();
+    closed_ = rail_.Value(from_).Distance(rail_.Value(to_)) < kNear;
+    // A first ball in the middle of the rail, half as wide as the middle faces there
+    gp_Vec along;
+    Station(0.5 * (from_ + to_), on_, along);
+    const BRepExtrema_DistShapeShape opposite(BRepBuilderAPI_MakeVertex(on_).Vertex(), rails_[1]);
+    gp_Pnt foot;
+    gp_Vec outwards;
+    if (!opposite.IsDone() || opposite.NbSolution() < 1 || !walls_[0].Touch(on_, foot, outwards)) {
+        return kNoRound;
+    }
+    width_ = gp_Vec(on_, opposite.PointOnShape2(1));
+    sign_ = width_.Dot(outwards) > 0.0 ? 1.0 : -1.0; // -1 where the rounding takes material away
+    if (width_.Magnitude() < kNear || !walls_[1].Touch(on_.Translated(width_ * 0.5), foot, outOfMiddle_) ||
+        !walls_[2].Touch(opposite.PointOnShape2(1), foot, outwards) || (width_.Dot(outwards) < 0.0) != (sign_ > 0.0)) {
+        return kNoRound;
+    }
+    // Surfaces that end at their faces go on, for the balls past the ends of the rail. A place on a free
+    // surface is found less exactly than on a plane or a cylinder
+    fit_ = kFit;
+    for (Wall& wall : walls_) {
+        for (Handle(ShapeAnalysis_Surface) & surface : wall.surfaces) {
+            fit_ = surface->Surface()->IsKind(STANDARD_TYPE(Geom_ElementarySurface)) ? fit_ : 20.0 * kFit;
+            Handle(Geom_BoundedSurface) wider = Handle(Geom_BoundedSurface)::DownCast(surface->Surface()->Copy());
+            for (int end = 0; end < 4 && !wider.IsNull(); ++end) {
+                if (end < 2 ? !surface->Surface()->IsUPeriodic() : !surface->Surface()->IsVPeriodic()) {
+                    GeomLib::ExtendSurfByLength(wider, 2.0 * width_.Magnitude(), 2, end < 2, end % 2 == 0);
+                }
+            }
+            if (!wider.IsNull()) {
+                surface = new ShapeAnalysis_Surface(wider);
+            }
+        }
+    }
+    return {};
+}
+
+void FullRound::Station(double at, gp_Pnt& on, gp_Vec& along) {
+    rail_.D1(at, on, along);
+    along.Normalize();
+}
+
+bool FullRound::BallAt(double at, Ball& ball) {
+    if (const auto known = solved_.find(at); known != solved_.end()) {
+        ball = known->second;
+        return true;
+    }
+    // From the nearest ball that is known
+    auto next = solved_.lower_bound(at);
+    if (next == solved_.end() || (next != solved_.begin() && at - std::prev(next)->first < next->first - at)) {
+        next = next == solved_.begin() ? next : std::prev(next);
+    }
+    ball = solved_.empty() ? start_ : next->second;
+    gp_Pnt place;
+    gp_Vec way;
+    Station(at, place, way);
+    if (!ball.Roll(walls_, sign_, place, way)) {
+        return false;
+    }
+    solved_[at] = ball;
+    return true;
+}
+
+std::string FullRound::MakeRound() {
+    Ball ball;
+    constexpr int kSteps = 16;
+    for (int i = 0; i <= kSteps; ++i) { // From the middle outwards, each from the one before
+        const int index = i == 0 ? kSteps / 2 : i <= kSteps / 2 ? kSteps / 2 - i
+                                                                : i;
+        if (!BallAt(from_ + (to_ - from_) * index / kSteps, ball)) {
+            return kNoRound;
+        }
+    }
+    for (const auto& known : solved_) {
+        balls_.push_back(known.second);
+        reach_ = std::max(reach_, 2.0 * known.second.radius);
+    }
+    joints_ = NCollection_Array1<double>(1, rail_.NbIntervals(GeomAbs_C2) + 1);
+    rail_.Intervals(joints_, GeomAbs_C2);
+    // A strip stands on each side where the rounding touches it. The body is cut more reliably along a
+    // face that crosses it than along one that only touches it
+    rounding_ = ExactRounding(balls_, closed_, {reach_, reach_}, strips_);
+    // No one cylinder, cone or torus along all of the rail: then one for each of its edges, if there is
+    for (int part = joints_.Lower(); rounding_.IsNull() && joints_.Length() > 2 && part < joints_.Upper(); ++part) {
+        std::vector<Ball> some;
+        for (int i = 0; i <= kSteps; ++i) {
+            if (!BallAt(joints_(part) + (joints_(part + 1) - joints_(part)) * i / kSteps, ball)) {
+                return kNoRound;
+            }
+            some.push_back(ball);
+        }
+        const double before = closed_ || part > joints_.Lower() ? 0.0 : reach_;
+        const double after = closed_ || part + 1 < joints_.Upper() ? 0.0 : reach_;
+        const TopoDS_Face piece = ExactRounding(some, false, {before, after}, strips_);
+        if (piece.IsNull()) {
+            tools_.Clear();
+            break;
+        }
+        tools_.Append(piece);
+        tools_.Append(strips_[0]);
+        tools_.Append(strips_[1]);
+    }
+    return {};
+}
+
+void FullRound::CutBySurfaces() {
+    // The faces of the body and the rounding divide space into cells. The cells just outside the arcs lie
+    // between the rounding and the middle faces: they go away from the body, or come to it
+    copy_ = CopyOf((*body_));
+    parts_.Append(copy_);
+    if (tools_.IsEmpty()) {
+        tools_.Append(rounding_);
+        tools_.Append(strips_[0]);
+        tools_.Append(strips_[1]);
+    }
+    parts_.Append(tools_);
+}
+
+bool FullRound::Join() {
+    BOPAlgo_MakerVolume maker;
+    maker.SetArguments(parts_);
+    maker.SetIntersect(true);
+    maker.SetAvoidInternalShapes(true);
+    maker.SetRunParallel(false);
+    const Handle(detail::TimeLimit) limit = new detail::TimeLimit(std::chrono::seconds(20));
+    maker.Perform(limit->Range());
+    const ShapeMap cells = SubShapes(maker.HasErrors() ? TopoDS_Shape() : maker.Shape(), TopAbs_SOLID);
+    ShapeMap once;
+    ShapeMap twice; // Faces between two cells of the new body
+    bool isFound = false;
+    for (int i = 1; i <= cells.Extent(); ++i) {
+        const bool isBetween = std::any_of(balls_.begin(), balls_.end(), [&](const Ball& here) {
+            for (const double share : {0.25, 0.75}) {
+                const gp_Vec out = gp_Vec(here.ring.XDirection()) * std::cos(share * here.turn) +
+                                   gp_Vec(here.ring.YDirection()) * std::sin(share * here.turn);
+                const gp_Pnt probe = here.ring.Location().Translated(out * (here.ringRadius + 1.0e-3 * here.radius));
+                if (BRepClass3d_SolidClassifier(cells.FindKey(i), probe, 1.0e-7).State() == TopAbs_IN) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        isFound = isFound || isBetween;
+        if (isBetween ? sign_ < 0.0 : !LiesIn((*body_), cells.FindKey(i), 1.0e-3 * reach_)) {
+            continue;
+        }
+        for (TopExp_Explorer face(cells.FindKey(i), TopAbs_FACE); face.More(); face.Next()) {
+            if (once.Contains(face.Current())) {
+                twice.Add(face.Current());
+            }
+            once.Add(face.Current());
+        }
+    }
+    ShapeList faces;
+    for (int i = 1; i <= once.Extent(); ++i) {
+        if (!twice.Contains(once.FindKey(i))) {
+            faces.Append(once.FindKey(i));
+        }
+    }
+    BOPAlgo_BuilderSolid joiner;
+    joiner.SetShapes(faces);
+    joiner.Perform();
+    if (!isFound || joiner.HasErrors() || joiner.Areas().Extent() != 1) {
+        return false;
+    }
+    pieces_ = joiner.Areas().First();
+    cutting_ = Followed(copy_, pieces_, [&](const TopoDS_Shape& shape) { return NowOf(*maker.History(), shape); });
+    return true;
+}
+
+void FullRound::JoinByBooleans() {
+    if (!isJoined_ && sign_ > 0.0) {
+        // A groove that is open at its ends: the faces there, made wider, close the space under the rounding
+        Bnd_Box around;
+        for (const TopoDS_Face& face : walls_[1].faces) {
+            BRepBndLib::AddOptimal(face, around, false);
+        }
+        around.Enlarge(reach_);
+        for (int i = 1; i <= facesOf_.Extent(); ++i) {
+            const ShapeList& pair = facesOf_.FindFromIndex(i);
+            for (const TopoDS_Shape& face : pair) {
+                const TopoDS_Shape& other = face.IsSame(pair.First()) ? pair.Last() : pair.First();
+                const auto isMiddle = [&](const TopoDS_Face& middle) { return middle.IsSame(other); };
+                if (used_.Contains(face) || std::none_of(walls_[1].faces.begin(), walls_[1].faces.end(), isMiddle)) {
+                    continue;
+                }
+                const Handle(ShapeAnalysis_Surface) wider = new ShapeAnalysis_Surface(BRep_Tool::Surface(TopoDS::Face(face)));
+                Bnd_Box2d place;
+                for (int corner = 0; corner < 8; ++corner) {
+                    const gp_Pnt low = around.CornerMin();
+                    const gp_Pnt high = around.CornerMax();
+                    place.Add(wider->ValueOfUV(gp_Pnt((corner & 1) != 0 ? high.X() : low.X(),
+                                                      (corner & 2) != 0 ? high.Y() : low.Y(),
+                                                      (corner & 4) != 0 ? high.Z() : low.Z()),
+                                               kNear));
+                }
+                double u0 = 0.0;
+                double v0 = 0.0;
+                double u1 = 0.0;
+                double v1 = 0.0;
+                place.Get(u0, v0, u1, v1);
+                parts_.Append(BRepBuilderAPI_MakeFace(wider->Surface(), u0, u1, v0, v1, kNear).Face());
+            }
+        }
+        isJoined_ = Join();
+    }
+}
+
+void FullRound::RecordHistory() {
+    // The rounding comes in two pieces where it touches the middle faces, and the faces at the ends of a
+    // groove get pieces more. They become one face each; faces that were two before stay two
+    const ShapeMap facesNow = SubShapes(pieces_, TopAbs_FACE);
+    std::vector<int> origin(static_cast<std::size_t>(facesNow.Extent()), -1);
+    for (std::size_t i = 0; i < cutting_.faces.size(); ++i) {
+        for (const int image : cutting_.faces[i]) {
+            origin[static_cast<std::size_t>(image)] = static_cast<int>(i);
+        }
+    }
+    FacesOfEdges besides;
+    TopExp::MapShapesAndAncestors(pieces_, TopAbs_EDGE, TopAbs_FACE, besides);
+    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> kept;
+    for (int i = 1; i <= besides.Extent(); ++i) {
+        const ShapeList& pair = besides.FindFromIndex(i);
+        const int one = origin[static_cast<std::size_t>(facesNow.FindIndex(pair.First()) - 1)];
+        const int two = origin[static_cast<std::size_t>(facesNow.FindIndex(pair.Last()) - 1)];
+        const TopoDS_Edge edge = TopoDS::Edge(besides.FindKey(i));
+        if (one < 0 || two < 0 || one == two) {
+            continue;
+        }
+        std::array<gp_Vec, 2> normals;
+        for (std::size_t side = 0; side < 2; ++side) {
+            const TopoDS_Face face = TopoDS::Face(side == 0 ? pair.First() : pair.Last());
+            double low = 0.0;
+            double high = 0.0;
+            const gp_Pnt2d uv = BRep_Tool::CurveOnSurface(edge, face, low, high)->Value(0.5 * (low + high));
+            gp_Pnt at;
+            gp_Vec alongU;
+            gp_Vec alongV;
+            BRep_Tool::Surface(face)->D1(uv.X(), uv.Y(), at, alongU, alongV);
+            normals[side] = alongU.Crossed(alongV);
+        }
+        if (normals[0].CrossMagnitude(normals[1]) < 1.0e-6 * normals[0].Magnitude() * normals[1].Magnitude()) {
+            kept.Add(edge);
+        }
+    }
+    ShapeUpgrade_UnifySameDomain unify(pieces_, true, true, false);
+    unify.KeepShapes(kept);
+    unify.Build();
+    made_ = unify.Shape();
+    merging_ =
+        Followed(pieces_, made_, [&](const TopoDS_Shape& shape) { return NowOf(*unify.History(), shape); });
+}
+
+double FullRound::AreaOf(const TopoDS_Shape& face) {
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(face, props);
+    return props.Mass();
+}
+
+} // namespace
+
+Result<Shape> FullRoundFillet(const Shape& solid, const FullRoundSpec& spec, TopologyHistory* history) {
+    return Guarded(kNoRound, [&]() { return FullRound(solid, spec, history).Run(); });
 }
 
 } // namespace spark3d::kernel

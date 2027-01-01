@@ -222,215 +222,317 @@ void Settle(std::vector<int>& joins) {
 
 } // namespace
 
-Result<Freeform> ScanMesh::FitFreeform(const std::vector<int>& triangles, const std::vector<Neighbor>& neighbors, const FreeformOptions& options,
-                                       const Progress& progress) const {
+/// Fits one smooth surface to a part of a scan
+class FreeformFitting {
+public:
+    FreeformFitting(const ScanMesh& workspace, const std::vector<int>& triangles, const std::vector<Neighbor>& neighbors,
+                    const FreeformOptions& options, const Progress& progress)
+        : workspace_(workspace), triangles_(triangles), neighbors_(neighbors), options_(options), progress_(progress) {}
+
+    Result<Freeform> Run();
+
+private:
     using Out = Result<Freeform>;
-    if (std::any_of(triangles.begin(), triangles.end(), [this](int t) { return t < 0 || static_cast<std::size_t>(t) >= corners_.size(); })) {
+
+    struct Strip { // A place on a smooth border, and which way leads out
+        Vec3 at{};
+        double outX = 0.0, outY = 0.0, length = 0.0;
+        int joins = -1;
+    };
+
+    kernel::Vec3 Flat(const Vec3& p);
+    void CollectHeights(std::tuple_element<0, const std::pair<kernel::Vec3, double>>::type& way);
+    void FollowNeighbors();
+    double ShareOfStep();
+    /// The least squares surface with pieces of about `step`.
+    bool Fit(double step, const std::vector<Height>& fixed);
+    /// How far the scan is from it, without the places near a fixed border.
+    bool Judge();
+    std::optional<double> Refine(double from, const std::function<std::vector<Height>(double)>& fixedFor);
+    void MeetNeighbors(std::tuple_element<0, const std::pair<kernel::Vec3, double>>::type& way);
+    void CollectBorders();
+    std::string JoinBorders(std::tuple_element<0, const std::pair<kernel::Vec3, double>>::type& way);
+    std::vector<Height> FixedFor(double size, const kernel::Plane3& place, const Vec3& y,
+                                 std::tuple_element<0, const std::pair<kernel::Vec3, double>>::type& way);
+
+    const ScanMesh& workspace_;
+    const std::vector<int>& triangles_;
+    const std::vector<Neighbor>& neighbors_;
+    const FreeformOptions& options_;
+    const Progress& progress_;
+    double area_ = 0.0;
+    std::vector<char> isMine_;
+    std::map<std::uint32_t, double> weights_; // By point: a third of the area of its triangles
+    Freeform out_;
+    kernel::HeightSurface* surface_ = nullptr;
+    double within_ = 0.0;
+    std::vector<Height> data_;
+    std::vector<Height> check_;
+    std::vector<Height> between_; // Places inside of large triangles, which are a little off a bent surface themselves
+    double lowX_ = 1.0e300;
+    double lowY_ = 1.0e300;
+    double highX_ = -1.0e300;
+    double highY_ = -1.0e300;
+    double width_ = 0.0;
+    std::map<std::uint32_t, std::vector<std::uint32_t>> next_;
+    std::set<std::uint32_t> atOpening_; // Where the scan ends
+    std::vector<Loop> loops_;
+    double extend_ = 0.0;
+    double finest_ = 0.0;
+    std::optional<double> step_;
+    double nearBy_ = 0.0;
+    bool joinsAny_ = false;
+    std::vector<Loop> kept_;
+    std::vector<Strip> strips_;
+    std::vector<BorderSpot> spots_;
+    std::vector<std::vector<Vec2>> polygons_;
+    double joined_ = 0.0;
+    double border_ = 0.0;
+    double joinReach_ = 0.0;
+};
+
+Result<Freeform> FreeformFitting::Run() {
+    if (std::any_of(triangles_.begin(), triangles_.end(),
+                    [this](int t) { return t < 0 || static_cast<std::size_t>(t) >= workspace_.corners_.size(); })) {
         return Out::Failure("The scan has changed. Fit the freeform surface again");
     }
-    const auto [way, hidden] = ViewOf(triangles);
-    double area = 0.0;
-    std::vector<char> isMine(corners_.size(), 0);
-    std::map<std::uint32_t, double> weights; // By point: a third of the area of its triangles
+    const auto [way, hidden] = workspace_.ViewOf(triangles_);
+    isMine_ = std::vector<char>(workspace_.corners_.size(), 0);
     std::vector<Vec3> points;
-    for (const int each : triangles) {
+    for (const int each : triangles_) {
         const auto t = static_cast<std::size_t>(each);
-        isMine[t] = 1;
-        area += areas_[t];
-        for (const auto i : corners_[t]) {
-            weights[i] += areas_[t] / 3.0;
+        isMine_[t] = 1;
+        area_ += workspace_.areas_[t];
+        for (const auto i : workspace_.corners_[t]) {
+            weights_[i] += workspace_.areas_[t] / 3.0;
         }
     }
-    for (const auto& [i, weight] : weights) {
-        points.push_back(points_[i]);
+    for (const auto& [i, weight] : weights_) {
+        points.push_back(workspace_.points_[i]);
     }
-    if (points.size() < 4 || !(area > 0.0)) {
+    if (points.size() < 4 || !(area_ > 0.0)) {
         return Out::Failure("The region is too small for a freeform surface");
     }
     if (hidden > 0.25) {
         return Out::Failure("The region turns over too far for one surface. Divide it first");
     }
 
-    Freeform out;
-    auto& surface = out.surface.surface;
-    surface.place = {points.front(), way, BestX(way, points)};
-    const auto flat = [&surface](const Vec3& p) { return surface.InPlace(p); };
-    const double within = options.within > 0.0 ? options.within : isExact_ ? UsualError() : std::max(0.75 * scatter_, 2.0e-5 * size_);
-    out.within = within;
+    surface_ = &out_.surface.surface;
+    surface_->place = {points.front(), way, BestX(way, points)};
+    within_ = options_.within > 0.0 ? options_.within : workspace_.isExact_ ? workspace_.UsualError()
+                                                                            : std::max(0.75 * workspace_.scatter_, 2.0e-5 * workspace_.size_);
+    out_.within = within_;
 
-    // What the surface has to follow. Points at edges are rounded off by the scanner and don't count.
-    std::vector<Height> data, check;
-    std::vector<Height> between; // Places inside of large triangles, which are a little off a bent surface themselves
-    double lowX = 1.0e300, lowY = 1.0e300, highX = -1.0e300, highY = -1.0e300;
-    const auto measure = [&](const Vec3& p) {
-        lowX = std::min(lowX, p.x);
-        lowY = std::min(lowY, p.y);
-        highX = std::max(highX, p.x);
-        highY = std::max(highY, p.y);
-    };
-    for (const auto& [i, weight] : weights) {
-        const Vec3 p = flat(points_[i]);
-        measure(p);
-        const double slant = std::max(0.15, Dot(around_[i].normal, way));
-        const bool isRough = !isExact_ && around_[i].crease;
-        data.push_back({p.x, p.y, p.z, weight * slant * slant * (isRough ? 0.02 : 1.0) / area});
-        if (!isRough) {
-            const Vec3 s = isExact_ ? p : flat(around_[i].smooth);
-            check.push_back({s.x, s.y, s.z, slant});
+    CollectHeights(way);
+
+    // The borders, with the region on the left. The names of neighbors follow from a first surface that ignores them.
+    FollowNeighbors();
+    if (loops_.empty()) {
+        return Out::Failure("The region has no border. Divide it first");
+    }
+    std::stable_sort(loops_.begin(), loops_.end(), [](const Loop& a, const Loop& b) { return std::abs(a.area) > std::abs(b.area); });
+
+    extend_ = options_.extend < 0.0 ? 0.04 * width_ : options_.extend;
+    out_.extend = extend_;
+    const double usualSide = std::sqrt(4.0 * area_ / (std::sqrt(3.0) * static_cast<double>(triangles_.size())));
+
+    finest_ = std::max(width_ / kMostPieces, (workspace_.isExact_ ? 0.7 : 1.5) * usualSide);
+    step_ = Refine(std::max(0.6 * width_, finest_), [](double) { return std::vector<Height>{}; });
+    if (!step_) {
+        return Out::Failure("Cancelled");
+    }
+    if (*step_ < 0.0) {
+        return Out::Failure("No smooth surface fits this region");
+    }
+
+    // Where a neighbor lies at the border and faces the same way, the surface runs into it.
+    nearBy_ = std::max(3.0 * workspace_.UsualReach(), 2.0 * within_);
+    MeetNeighbors(way);
+    // The surface also covers an opening with sharp edges, such as a hole, which is cut out later.
+    for (std::size_t i = 0; i < loops_.size(); ++i) {
+        if (i == 0 || std::any_of(loops_[i].joins.begin(), loops_[i].joins.end(), [](int j) { return j >= 0; })) {
+            kept_.push_back(loops_[i]);
         }
     }
-    const double width = std::max(highX - lowX, highY - lowY);
-    if (isExact_) {
+
+    CollectBorders();
+    out_.joined = border_ > 0.0 ? joined_ / border_ : 0.0;
+
+    if (const std::string problem = JoinBorders(way); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+    out_.surface.outlines = OutlinesAround(polygons_, spots_, extend_, std::max(joinReach_, 1.0e-3 * width_));
+    if (out_.surface.outlines.empty()) {
+        return Out::Failure("The region is too narrow for a freeform surface");
+    }
+    return Out::Success(std::move(out_));
+}
+
+kernel::Vec3 FreeformFitting::Flat(const Vec3& p) {
+    return surface_->InPlace(p);
+}
+
+void FreeformFitting::CollectHeights(std::tuple_element<0, const std::pair<kernel::Vec3, double>>::type& way) {
+    // What the surface has to follow. Points at edges are rounded off by the scanner and don't count.
+
+    const auto measure = [&](const Vec3& p) {
+        lowX_ = std::min(lowX_, p.x);
+        lowY_ = std::min(lowY_, p.y);
+        highX_ = std::max(highX_, p.x);
+        highY_ = std::max(highY_, p.y);
+    };
+    for (const auto& [i, weight] : weights_) {
+        const Vec3 p = Flat(workspace_.points_[i]);
+        measure(p);
+        const double slant = std::max(0.15, Dot(workspace_.around_[i].normal, way));
+        const bool isRough = !workspace_.isExact_ && workspace_.around_[i].crease;
+        data_.push_back({p.x, p.y, p.z, weight * slant * slant * (isRough ? 0.02 : 1.0) / area_});
+        if (!isRough) {
+            const Vec3 s = workspace_.isExact_ ? p : Flat(workspace_.around_[i].smooth);
+            check_.push_back({s.x, s.y, s.z, slant});
+        }
+    }
+    width_ = std::max(highX_ - lowX_, highY_ - lowY_);
+    if (workspace_.isExact_) {
         // Large triangles say little between their corners, but keep the surface from swinging there.
-        for (const int each : triangles) {
-            const auto& c = corners_[static_cast<std::size_t>(each)];
-            const Vec3 a = flat(points_[c[0]]), b = flat(points_[c[1]]), d = flat(points_[c[2]]);
+        for (const int each : triangles_) {
+            const auto& c = workspace_.corners_[static_cast<std::size_t>(each)];
+            const Vec3 a = Flat(workspace_.points_[c[0]]);
+            const Vec3 b = Flat(workspace_.points_[c[1]]);
+            const Vec3 d = Flat(workspace_.points_[c[2]]);
             const double longest = std::max({Norm(Minus(a, b)), Norm(Minus(b, d)), Norm(Minus(d, a))});
-            const int parts = std::min(24, static_cast<int>(longest / (0.04 * width)) + 1);
+            const int parts = std::min(24, static_cast<int>(longest / (0.04 * width_)) + 1);
             for (int i = 0; i <= parts; ++i) {
                 for (int k = 0; i + k <= parts; ++k) {
                     if (i == parts || k == parts || i + k == 0) {
                         continue; // The corners count in full.
                     }
                     const Vec3 p = Add(Add(Times(a, static_cast<double>(parts - i - k) / parts), b, static_cast<double>(i) / parts), d, static_cast<double>(k) / parts);
-                    data.push_back({p.x, p.y, p.z, 0.1 * areas_[static_cast<std::size_t>(each)] / (area * parts * parts)});
-                    between.push_back({p.x, p.y, p.z});
+                    data_.push_back({p.x, p.y, p.z, 0.1 * workspace_.areas_[static_cast<std::size_t>(each)] / (area_ * parts * parts)});
+                    between_.push_back({p.x, p.y, p.z});
                 }
             }
         }
     }
+}
 
-    // The borders, with the region on the left. The names of neighbors follow from a first surface that ignores them.
-    std::map<std::uint32_t, std::vector<std::uint32_t>> next;
-    std::set<std::uint32_t> atOpening; // Where the scan ends
-    for (const int each : triangles) {
+void FreeformFitting::FollowNeighbors() {
+    for (const int each : triangles_) {
         const auto t = static_cast<std::size_t>(each);
         for (std::size_t side = 0; side < 3; ++side) {
-            const int n = beside_[t][side];
-            if (n >= 0 && isMine[static_cast<std::size_t>(n)]) {
+            const int n = workspace_.beside_[t][side];
+            if (n >= 0 && isMine_[static_cast<std::size_t>(n)]) {
                 continue;
             }
-            next[corners_[t][side]].push_back(corners_[t][(side + 1) % 3]);
+            next_[workspace_.corners_[t][side]].push_back(workspace_.corners_[t][(side + 1) % 3]);
             if (n < 0) {
-                atOpening.insert({corners_[t][side], corners_[t][(side + 1) % 3]});
+                atOpening_.insert({workspace_.corners_[t][side], workspace_.corners_[t][(side + 1) % 3]});
             }
         }
     }
-    std::vector<Loop> loops;
-    while (!next.empty()) {
+    while (!next_.empty()) {
         Loop loop;
-        for (auto it = next.begin(); it != next.end();) {
+        for (auto it = next_.begin(); it != next_.end();) {
             loop.points.push_back(it->first);
             const auto to = it->second.back();
             it->second.pop_back();
             if (it->second.empty()) {
-                next.erase(it);
+                next_.erase(it);
             }
-            it = next.find(to);
+            it = next_.find(to);
         }
         for (std::size_t i = 0; i < loop.points.size(); ++i) {
-            const Vec3 a = flat(points_[loop.points[i]]), b = flat(points_[loop.points[(i + 1) % loop.points.size()]]);
+            const Vec3 a = Flat(workspace_.points_[loop.points[i]]);
+            const Vec3 b = Flat(workspace_.points_[loop.points[(i + 1) % loop.points.size()]]);
             loop.area += 0.5 * (a.x * b.y - b.x * a.y);
         }
         loop.joins.assign(loop.points.size(), -1);
         if (loop.points.size() > 2) {
-            loops.push_back(std::move(loop));
+            loops_.push_back(std::move(loop));
         }
     }
-    if (loops.empty()) {
-        return Out::Failure("The region has no border. Divide it first");
-    }
-    std::stable_sort(loops.begin(), loops.end(), [](const Loop& a, const Loop& b) { return std::abs(a.area) > std::abs(b.area); });
+}
 
-    const double extend = options.extend < 0.0 ? 0.04 * width : options.extend;
-    out.extend = extend;
-    const double usualSide = std::sqrt(4.0 * area / (std::sqrt(3.0) * static_cast<double>(triangles.size())));
-    const auto shareOfStep = [&]() { return options.meeting == Meeting::Curvature ? 2.0 : 0.6; };
+double FreeformFitting::ShareOfStep() {
+    return options_.meeting == Meeting::Curvature ? 2.0 : 0.6;
+}
 
-    /// The least squares surface with pieces of about `step`.
-    const auto fit = [&](double step, const std::vector<Height>& fixed) {
-        const double margin = extend + step * (1.5 + 1.5 * shareOfStep()) + 1.0e-3 * width;
-        const double wideX = highX - lowX + 2.0 * margin, wideY = highY - lowY + 2.0 * margin;
-        surface.fromX = lowX - margin;
-        surface.fromY = lowY - margin;
-        surface.piecesX = std::clamp(static_cast<int>(std::ceil(wideX / step)), 2, kMostPieces);
-        surface.piecesY = std::clamp(static_cast<int>(std::ceil(wideY / step)), 2, kMostPieces);
-        surface.stepX = wideX / surface.piecesX;
-        surface.stepY = wideY / surface.piecesY;
-        Solver solver(surface);
-        for (const auto& each : data) {
-            solver.Add(each);
-        }
-        for (const auto& each : fixed) {
-            solver.Add(each);
-        }
-        solver.AddBending(3.0e-3 * std::pow(step, 4));
-        return solver.Solve(surface.heights);
-    };
-    /// How far the scan is from it, without the places near a fixed border.
-    const auto judge = [&]() {
-        std::vector<double> distances;
-        double squares = 0.0;
-        for (const auto& each : check) {
-            const auto at = surface.At(each.x, each.y);
-            distances.push_back(std::abs(at.height - each.z) / std::sqrt(1.0 + at.slopeX * at.slopeX + at.slopeY * at.slopeY));
-            squares += distances.back() * distances.back();
-        }
-        out.usual = distances.empty() ? 0.0 : std::sqrt(squares / static_cast<double>(distances.size()));
-        out.most = Ranked(std::move(distances), 0.98);
-        std::vector<double> swings;
-        for (const auto& each : between) {
-            const auto at = surface.At(each.x, each.y);
-            swings.push_back(std::abs(at.height - each.z) / std::sqrt(1.0 + at.slopeX * at.slopeX + at.slopeY * at.slopeY));
-        }
-        out.keepsLimit = out.most <= within && Ranked(std::move(swings), 0.98) <= 2.0 * within;
-        return out.keepsLimit;
-    };
-    const double finest = std::max(width / kMostPieces, (isExact_ ? 0.7 : 1.5) * usualSide);
-    const auto refine = [&](double from, const std::function<std::vector<Height>(double)>& fixedFor) -> std::optional<double> {
-        for (double step = from;; step /= 1.5) {
-            step = std::max(step, finest);
-            if (progress && !progress(0.0)) {
-                return std::nullopt;
-            }
-            if (!fit(step, fixedFor(step))) {
-                return -1.0;
-            }
-            if (judge() || step <= finest) {
-                return step;
-            }
-        }
-    };
-    auto step = refine(std::max(0.6 * width, finest), [](double) { return std::vector<Height>{}; });
-    if (!step) {
-        return Out::Failure("Cancelled");
+bool FreeformFitting::Fit(double step, const std::vector<Height>& fixed) {
+    const double margin = extend_ + step * (1.5 + 1.5 * ShareOfStep()) + 1.0e-3 * width_;
+    const double wideX = highX_ - lowX_ + 2.0 * margin;
+    const double wideY = highY_ - lowY_ + 2.0 * margin;
+    surface_->fromX = lowX_ - margin;
+    surface_->fromY = lowY_ - margin;
+    surface_->piecesX = std::clamp(static_cast<int>(std::ceil(wideX / step)), 2, kMostPieces);
+    surface_->piecesY = std::clamp(static_cast<int>(std::ceil(wideY / step)), 2, kMostPieces);
+    surface_->stepX = wideX / surface_->piecesX;
+    surface_->stepY = wideY / surface_->piecesY;
+    Solver solver((*surface_));
+    for (const auto& each : data_) {
+        solver.Add(each);
     }
-    if (*step < 0.0) {
-        return Out::Failure("No smooth surface fits this region");
+    for (const auto& each : fixed) {
+        solver.Add(each);
     }
+    solver.AddBending(3.0e-3 * std::pow(step, 4));
+    return solver.Solve(surface_->heights);
+}
 
-    // Where a neighbor lies at the border and faces the same way, the surface runs into it.
-    const double nearBy = std::max(3.0 * UsualReach(), 2.0 * within);
-    bool joinsAny = false;
-    if (options.meeting != Meeting::Apart && !neighbors.empty()) {
+bool FreeformFitting::Judge() {
+    std::vector<double> distances;
+    double squares = 0.0;
+    for (const auto& each : check_) {
+        const auto at = surface_->At(each.x, each.y);
+        distances.push_back(std::abs(at.height - each.z) / std::sqrt(1.0 + at.slopeX * at.slopeX + at.slopeY * at.slopeY));
+        squares += distances.back() * distances.back();
+    }
+    out_.usual = distances.empty() ? 0.0 : std::sqrt(squares / static_cast<double>(distances.size()));
+    out_.most = Ranked(std::move(distances), 0.98);
+    std::vector<double> swings;
+    for (const auto& each : between_) {
+        const auto at = surface_->At(each.x, each.y);
+        swings.push_back(std::abs(at.height - each.z) / std::sqrt(1.0 + at.slopeX * at.slopeX + at.slopeY * at.slopeY));
+    }
+    out_.keepsLimit = out_.most <= within_ && Ranked(std::move(swings), 0.98) <= 2.0 * within_;
+    return out_.keepsLimit;
+}
+
+std::optional<double> FreeformFitting::Refine(double from, const std::function<std::vector<Height>(double)>& fixedFor) {
+    for (double step = from;; step /= 1.5) {
+        step = std::max(step, finest_);
+        if (progress_ && !progress_(0.0)) {
+            return std::nullopt;
+        }
+        if (!Fit(step, fixedFor(step))) {
+            return -1.0;
+        }
+        if (Judge() || step <= finest_) {
+            return step;
+        }
+    }
+}
+
+void FreeformFitting::MeetNeighbors(std::tuple_element<0, const std::pair<kernel::Vec3, double>>::type& way) {
+    if (options_.meeting != Meeting::Apart && !neighbors_.empty()) {
         std::set<int> beside;
-        for (auto& loop : loops) {
+        for (auto& loop : loops_) {
             for (std::size_t i = 0; i < loop.points.size(); ++i) {
-                if (atOpening.contains(loop.points[i])) {
+                if (atOpening_.contains(loop.points[i])) {
                     continue;
                 }
-                const Vec3& p = points_[loop.points[i]];
-                const Vec3 in = flat(p);
-                const auto at = surface.At(in.x, in.y);
-                const Vec3 y = Cross(way, surface.place.xDir);
-                const Vec3 normal = Unit(Add(Add(way, surface.place.xDir, -at.slopeX), y, -at.slopeY));
-                double nearest = nearBy;
-                for (std::size_t n = 0; n < neighbors.size(); ++n) {
-                    const Vec3 &low = neighbors[n].low, &high = neighbors[n].high;
-                    if (std::max({low.x - p.x, low.y - p.y, low.z - p.z, p.x - high.x, p.y - high.y, p.z - high.z}) > nearBy) {
+                const Vec3& p = workspace_.points_[loop.points[i]];
+                const Vec3 in = Flat(p);
+                const auto at = surface_->At(in.x, in.y);
+                const Vec3 y = Cross(way, surface_->place.xDir);
+                const Vec3 normal = Unit(Add(Add(way, surface_->place.xDir, -at.slopeX), y, -at.slopeY));
+                double nearest = nearBy_;
+                for (std::size_t n = 0; n < neighbors_.size(); ++n) {
+                    const Vec3& low = neighbors_[n].low;
+                    const Vec3& high = neighbors_[n].high;
+                    if (std::max({low.x - p.x, low.y - p.y, low.z - p.z, p.x - high.x, p.y - high.y, p.z - high.z}) > nearBy_) {
                         continue;
                     }
-                    const auto foot = neighbors[n].nearest(p);
+                    const auto foot = neighbors_[n].nearest(p);
                     const double away = foot ? Norm(Minus(foot->point, p)) : nearest;
                     if (away < nearest && std::abs(Dot(foot->normal, normal)) > kSmoothCosine) {
                         nearest = away;
@@ -440,47 +542,35 @@ Result<Freeform> ScanMesh::FitFreeform(const std::vector<int>& triangles, const 
             }
             beside.insert(loop.joins.begin(), loop.joins.end());
             Settle(loop.joins);
-            joinsAny = joinsAny || std::any_of(loop.joins.begin(), loop.joins.end(), [](int j) { return j >= 0; });
+            joinsAny_ = joinsAny_ || std::any_of(loop.joins.begin(), loop.joins.end(), [](int j) { return j >= 0; });
         }
         beside.erase(-1);
-        out.neighbors.assign(beside.begin(), beside.end());
+        out_.neighbors.assign(beside.begin(), beside.end());
     }
-    // The surface also covers an opening with sharp edges, such as a hole, which is cut out later.
-    std::vector<Loop> kept;
-    for (std::size_t i = 0; i < loops.size(); ++i) {
-        if (i == 0 || std::any_of(loops[i].joins.begin(), loops[i].joins.end(), [](int j) { return j >= 0; })) {
-            kept.push_back(loops[i]);
-        }
-    }
+}
 
-    struct Strip { // A place on a smooth border, and which way leads out
-        Vec3 at{};
-        double outX = 0.0, outY = 0.0, length = 0.0;
-        int joins = -1;
-    };
-    std::vector<Strip> strips;
-    std::vector<BorderSpot> spots;
-    std::vector<std::vector<Vec2>> polygons;
-    const double spacing = width / 500.0;
+void FreeformFitting::CollectBorders() {
+    const double spacing = width_ / 500.0;
     const auto addLine = [&](const Vec3& a, const Vec3& b, int joins) {
         const int parts = static_cast<int>(std::hypot(b.x - a.x, b.y - a.y) / spacing) + 1;
         for (int k = 0; k < parts; ++k) {
             const Vec3 p = Add(a, Minus(b, a), static_cast<double>(k) / parts);
-            spots.push_back({p.x, p.y, joins});
+            spots_.push_back({p.x, p.y, joins});
         }
     };
-    double joined = 0.0, border = 0.0;
-    for (const auto& loop : kept) {
+
+    for (const auto& loop : kept_) {
         const std::size_t n = loop.points.size();
         std::vector<Vec3> line;
-        polygons.emplace_back();
+        polygons_.emplace_back();
         for (const auto i : loop.points) {
-            line.push_back(flat(points_[i]));
-            polygons.back().push_back({line.back().x, line.back().y});
+            line.push_back(Flat(workspace_.points_[i]));
+            polygons_.back().push_back({line.back().x, line.back().y});
         }
         const std::size_t look = std::clamp<std::size_t>(n / 60, 1, 4);
         const auto directionAt = [&](std::size_t i) {
-            const Vec3 &a = line[(i + n - look) % n], &b = line[(i + look) % n];
+            const Vec3& a = line[(i + n - look) % n];
+            const Vec3& b = line[(i + look) % n];
             const double length = std::max(std::hypot(b.x - a.x, b.y - a.y), 1.0e-300);
             return Vec2{(b.x - a.x) / length, (b.y - a.y) / length};
         };
@@ -489,15 +579,15 @@ Result<Freeform> ScanMesh::FitFreeform(const std::vector<int>& triangles, const 
             const double length = std::hypot(line[after].x - line[i].x, line[after].y - line[i].y);
             const int joins = loop.joins[i] == loop.joins[after] ? loop.joins[i] : -1;
             addLine(line[i], line[after], joins);
-            if (&loop == &kept.front()) {
-                border += length;
-                joined += joins >= 0 ? length : 0.0;
+            if (&loop == &kept_.front()) {
+                border_ += length;
+                joined_ += joins >= 0 ? length : 0.0;
             }
             if (joins >= 0) {
                 const Vec2 along = directionAt(i);
-                const int parts = static_cast<int>(length / (0.02 * width)) + 1;
+                const int parts = static_cast<int>(length / (0.02 * width_)) + 1;
                 for (int k = 0; k < parts; ++k) { // Regions are on the left of their borders.
-                    strips.push_back({Add(line[i], Minus(line[after], line[i]), (k + 0.5) / parts), along.v, -along.u, length / parts, joins});
+                    strips_.push_back({Add(line[i], Minus(line[after], line[i]), (k + 0.5) / parts), along.v, -along.u, length / parts, joins});
                 }
             }
             // A smooth border goes on past its end, so that it crosses the surface that comes there.
@@ -508,75 +598,79 @@ Result<Freeform> ScanMesh::FitFreeform(const std::vector<int>& triangles, const 
                     continue;
                 }
                 const Vec2 along = directionAt((i + n + (side > 0 ? n - look : look)) % n);
-                const Vec3 to = Add(line[i], Vec3{along.u * side, along.v * side, 0.0}, 1.5 * extend);
+                const Vec3 to = Add(line[i], Vec3{along.u * side, along.v * side, 0.0}, 1.5 * extend_);
                 addLine(line[i], to, loop.joins[i]);
             }
         }
     }
-    out.joined = border > 0.0 ? joined / border : 0.0;
+}
 
-    double joinReach = 0.0;
-    if (joinsAny) {
-        const Vec3 y = Cross(way, surface.place.xDir);
-        const auto place = surface.place;
-        const Freeform apart = out;
-        const auto fixedFor = [&](double size) {
-            constexpr int kAcross = 5;
-            constexpr double kFirm = 2000.0; // Times the weight of the scan
-            const double wide = size * shareOfStep();
-            // The border of a region is not exact. The surface runs from it into the neighbor over about one piece.
-            const double start = std::min(size, 0.1 * width);
-            joinReach = start + 0.5 * wide;
-            std::vector<Height> fixed;
-            for (const auto& strip : strips) {
-                for (int k = 0; k < kAcross; ++k) {
-                    const double away = start + wide * k / (kAcross - 1);
-                    const double px = strip.at.x + strip.outX * away, py = strip.at.y + strip.outY * away;
-                    if (IsWithin(polygons, px, py)) {
-                        continue; // There, the scan itself says where the surface goes.
-                    }
-                    // Straight up or down from there to the neighbor, in a few steps along its slope
-                    double height = strip.at.z;
-                    std::optional<Neighbor::Foot> foot;
-                    for (int pass = 0; pass < 8; ++pass) {
-                        const Vec3 p = Add(Add(Add(place.origin, place.xDir, px), y, py), way, height);
-                        foot = neighbors[static_cast<std::size_t>(strip.joins)].nearest(p);
-                        const double up = foot ? Dot(foot->normal, way) : 0.0;
-                        if (std::abs(up) < 0.2) {
-                            foot.reset();
-                            break;
-                        }
-                        const double change = Dot(Minus(foot->point, p), foot->normal) / up;
-                        height += change;
-                        if (std::abs(change) < 1.0e-9 * size_) {
-                            break;
-                        }
-                    }
-                    if (foot && std::abs(height - strip.at.z) < 3.0 * away + 3.0 * nearBy) {
-                        fixed.push_back({px, py, height, kFirm * strip.length * wide / (kAcross * area)});
-                    }
-                }
-            }
-            return fixed;
-        };
-        step = refine(std::max(*step, finest), fixedFor);
-        if (!step || *step < 0.0) {
-            return Out::Failure(step ? "No smooth surface fits this region" : "Cancelled");
+std::string FreeformFitting::JoinBorders(std::tuple_element<0, const std::pair<kernel::Vec3, double>>::type& way) {
+    if (joinsAny_) {
+        const Vec3 y = Cross(way, surface_->place.xDir);
+        const auto place = surface_->place;
+        const Freeform apart = out_;
+        step_ = Refine(std::max(*step_, finest_), [this, &place, &y, &way](double size) { return FixedFor(size, place, y, way); });
+        if (!step_ || *step_ < 0.0) {
+            return step_ ? "No smooth surface fits this region" : "Cancelled";
         }
-        if (apart.keepsLimit && out.most > 3.0 * within) {
+        if (apart.keepsLimit && out_.most > 3.0 * within_) {
             // The neighbors don't go on where the scan does, so it is better to stay with the scan.
-            out = apart;
-            out.joined = 0.0;
-            for (auto& spot : spots) {
+            out_ = apart;
+            out_.joined = 0.0;
+            for (auto& spot : spots_) {
                 spot.joins = -1;
             }
         }
     }
-    out.surface.outlines = OutlinesAround(polygons, spots, extend, std::max(joinReach, 1.0e-3 * width));
-    if (out.surface.outlines.empty()) {
-        return Out::Failure("The region is too narrow for a freeform surface");
+    return {};
+}
+
+std::vector<Height> FreeformFitting::FixedFor(double size, const kernel::Plane3& place, const Vec3& y,
+                                              std::tuple_element<0, const std::pair<kernel::Vec3, double>>::type& way) {
+    constexpr int kAcross = 5;
+    constexpr double kFirm = 2000.0; // Times the weight of the scan
+    const double wide = size * ShareOfStep();
+    // The border of a region is not exact. The surface runs from it into the neighbor over about one piece.
+    const double start = std::min(size, 0.1 * width_);
+    joinReach_ = start + 0.5 * wide;
+    std::vector<Height> fixed;
+    for (const auto& strip : strips_) {
+        for (int k = 0; k < kAcross; ++k) {
+            const double away = start + wide * k / (kAcross - 1);
+            const double px = strip.at.x + strip.outX * away;
+            const double py = strip.at.y + strip.outY * away;
+            if (IsWithin(polygons_, px, py)) {
+                continue; // There, the scan itself says where the surface goes.
+            }
+            // Straight up or down from there to the neighbor, in a few steps along its slope
+            double height = strip.at.z;
+            std::optional<Neighbor::Foot> foot;
+            for (int pass = 0; pass < 8; ++pass) {
+                const Vec3 p = Add(Add(Add(place.origin, place.xDir, px), y, py), way, height);
+                foot = neighbors_[static_cast<std::size_t>(strip.joins)].nearest(p);
+                const double up = foot ? Dot(foot->normal, way) : 0.0;
+                if (std::abs(up) < 0.2) {
+                    foot.reset();
+                    break;
+                }
+                const double change = Dot(Minus(foot->point, p), foot->normal) / up;
+                height += change;
+                if (std::abs(change) < 1.0e-9 * workspace_.size_) {
+                    break;
+                }
+            }
+            if (foot && std::abs(height - strip.at.z) < 3.0 * away + 3.0 * nearBy_) {
+                fixed.push_back({px, py, height, kFirm * strip.length * wide / (kAcross * area_)});
+            }
+        }
     }
-    return Out::Success(std::move(out));
+    return fixed;
+}
+
+Result<Freeform> ScanMesh::FitFreeform(const std::vector<int>& triangles, const std::vector<Neighbor>& neighbors, const FreeformOptions& options,
+                                       const Progress& progress) const {
+    return FreeformFitting(*this, triangles, neighbors, options, progress).Run();
 }
 
 } // namespace spark3d::scan
