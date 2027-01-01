@@ -79,7 +79,7 @@ int SketchEditor::PointFor(const SketchClick& click) {
 
 int SketchEditor::OriginPoint() {
     const auto there = std::find_if(data_.points.begin(), data_.points.end(),
-                                    [](const auto& p) { return p.fixed && p.at.u == 0.0 && p.at.v == 0.0; });
+                                    [](const auto& p) { return p.fixed && p.source.empty() && p.at.u == 0.0 && p.at.v == 0.0; });
     if (there != data_.points.end()) {
         return there->id;
     }

@@ -1421,9 +1421,17 @@ Double-click the text to change it. Use [Emboss](#embossButton) to raise or engr
 
 #### Project Geometry {#sketch.project icon=project-edge}
 
-Uses edges of the model, a whole face, an axis or the center point in the sketch.
+Uses edges of the model, a whole face, an axis, a plane, the origin or a work point in the sketch.
 
 Click a face, away from its edges, to add all of its edges at once. Click close to an edge to add only that one. What the click would add lights up first.
+
+While the tool is on, the planes and axes of the model show as dash-dotted lines, and points as small circles. Their name shows at the pointer. You can also click them in the model browser, under Origin or in the list of features. This helps when an edge lies at the same place. The browser takes nothing else until you choose another tool.
+
+- **A plane** gives the line where it crosses the sketch. A plane that is parallel to the sketch gives nothing.
+- **An axis** gives a line, or a point when it stands upright on the sketch.
+- **The center point and work points** give a point.
+
+These lines have no ends. Use them for dimensions, for constraints such as Coincident and Symmetric, and as the mirror line. Work features that come after the sketch in the model browser can't be used.
 
 The sketch follows when the model changes. The lines are only references, so a projected circle cuts no hole. Draw on them to cut or add material.
 

@@ -395,6 +395,9 @@ private:
         for (auto& c : sketch->constraints) {
             c.formula = Renamed(c.formula);
         }
+        for (auto& p : sketch->points) {
+            p.source.clear();
+        }
         for (auto& c : sketch->curves) {
             c.sourceBodyId.clear(); // An edge that was projected is a line of its own now.
             c.sourceEdgeId.clear();
