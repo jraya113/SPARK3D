@@ -27,26 +27,9 @@ Vec3 Warping::SlopeOf(std::size_t corner) const {
             (kCorner[corner][2] ? 0.25 : -0.25) / size_[2]};
 }
 
-std::string Warping::Solve(int slice, const std::vector<Vec3>& loads, bool free) {
-    std::vector<int> number(nodes_.size(), -1);
-    std::vector<std::size_t> used;
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    out.precision(12);
-    out << "*HEADING\nSPARK3D\n*NODE, NSET=NALL\n";
-    for (std::size_t n = 0; n < nodes_.size(); ++n) {
-        if (from_[n] <= slice) {
-            number[n] = static_cast<int>(used.size()) + 1;
-            used.push_back(n);
-            out << number[n] << ", " << nodes_[n].x << ", " << nodes_[n].y << ", " << nodes_[n].z << '\n';
-        }
-    }
-    std::vector<std::vector<std::size_t>> groups(materials_.size());
-    for (std::size_t b = 0; b < bricks_.size(); ++b) {
-        if (bricks_[b].slice <= slice) {
-            groups[static_cast<std::size_t>(bricks_[b].material)].push_back(b);
-        }
-    }
+void Warping::WriteDeck(const std::vector<std::vector<std::size_t>>& groups, std::ostringstream& out,
+                        const std::vector<int>& number, bool free, const std::vector<std::size_t>& used,
+                        const std::vector<Vec3>& loads) {
     for (std::size_t m = 0; m < groups.size(); ++m) {
         if (groups[m].empty()) {
             continue;
@@ -85,6 +68,29 @@ std::string Warping::Solve(int slice, const std::vector<Vec3>& loads, bool free)
             }
         }
     }
+}
+
+std::string Warping::Solve(int slice, const std::vector<Vec3>& loads, bool free) {
+    std::vector<int> number(nodes_.size(), -1);
+    std::vector<std::size_t> used;
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out.precision(12);
+    out << "*HEADING\nSPARK3D\n*NODE, NSET=NALL\n";
+    for (std::size_t n = 0; n < nodes_.size(); ++n) {
+        if (from_[n] <= slice) {
+            number[n] = static_cast<int>(used.size()) + 1;
+            used.push_back(n);
+            out << number[n] << ", " << nodes_[n].x << ", " << nodes_[n].y << ", " << nodes_[n].z << '\n';
+        }
+    }
+    std::vector<std::vector<std::size_t>> groups(materials_.size());
+    for (std::size_t b = 0; b < bricks_.size(); ++b) {
+        if (bricks_[b].slice <= slice) {
+            groups[static_cast<std::size_t>(bricks_[b].material)].push_back(b);
+        }
+    }
+    WriteDeck(groups, out, number, free, used, loads);
     out << "*NODE FILE\nU, RF\n*END STEP\n";
     {
         std::ofstream file(folder_.Path() / (std::string(kJob) + ".inp"), std::ios::binary);

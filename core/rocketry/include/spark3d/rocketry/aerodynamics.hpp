@@ -62,6 +62,11 @@ public:
     [[nodiscard]] double TurnDamping(double mach, double around) const;
 
 private:
+    /// The sections of the body
+    void AddSections(const RocketDesign& design, int copies, double& start, int kSlices);
+    /// A set of fins
+    void AddFins(const FinSet& f, int copies, double turn, double position, const RocketDesign& design, int kSlices);
+
     struct Point {
         double mach;
         double value;
@@ -121,6 +126,8 @@ private:
 
     static double Interpolate(const std::vector<Point>& table, double mach);
     static std::vector<Point> NoseDragTable(const BodySection& section);
+    /// The table, continued to rest by a power curve
+    static std::vector<Point> WithLowSpeeds(std::vector<Point> table, double sine);
     static double FinSlope(const Fins& fins, double mach, double tilt);
     static double FinCenter(const Fins& fins, double mach);
 

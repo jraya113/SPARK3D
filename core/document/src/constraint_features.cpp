@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -155,6 +156,69 @@ Outcome AlignBody(const FeatureNode& f, const FeatureContext& context) {
     return outcome;
 }
 
+namespace {
+
+std::optional<Outcome> PlaceMate(const kernel::Result<Connector>& fixed, const kernel::Result<Connector>& moving, const Axis3& b,
+                                 const Axis3& a, double offset, int kind, kernel::Result<Shape>& moved, const Shape& start,
+                                 const FeatureNode& f) {
+    if (fixed.value.isCylinder || moving.value.isCylinder) {
+        return Fail("This constraint needs two flat faces. Use a joint for cylindrical faces");
+    }
+    const double along = Dot(b.origin - a.origin, a.direction);
+    const Vec3 slide = a.direction * (offset - along);
+    switch (static_cast<MateKind>(kind)) {
+    case MateKind::Mate:
+    case MateKind::Flush: {
+        const bool flush = static_cast<MateKind>(kind) == MateKind::Flush;
+        moved = TurnTowards(start, b.origin, b.direction, a.direction * (flush ? 1.0 : -1.0));
+        if (moved) {
+            moved = kernel::TranslateShape(moved.value, slide);
+        }
+        break;
+    }
+    case MateKind::Angle: {
+        const double wanted = Get(f, param::kAngleDeg, 0.0);
+        if (wanted < 0.0 || wanted > 180.0) {
+            return Fail("The angle must be between 0 and 180 degrees");
+        }
+        const Vec3 hinge =
+            UnitOr(Cross(a.direction, b.direction), AnyPerpendicular(a.direction));
+        moved = kernel::RotateShape(
+            start, {b.origin, hinge}, wanted - AngleBetweenDeg(a.direction, b.direction));
+        break;
+    }
+    default:
+        return Fail("Unknown constraint type");
+    }
+    return std::nullopt;
+}
+
+std::optional<Outcome> PlaceJoint(int kind, const kernel::Result<Connector>& fixed, const kernel::Result<Connector>& moving,
+                                  const Axis3& a, const Axis3& b, kernel::Result<Shape>& moved, const Shape& start, double offset,
+                                  const FeatureNode& f) {
+    if (kind < 0 || kind > static_cast<int>(JointKind::Cylindrical)) {
+        return Fail("Unknown joint type");
+    }
+    if (fixed.value.isCylinder != moving.value.isCylinder) {
+        return Fail("A joint needs two flat faces or two cylindrical faces");
+    }
+    const bool sameWay = fixed.value.isCylinder && Dot(a.direction, b.direction) >= 0.0;
+    moved = TurnTowards(start, b.origin, b.direction, a.direction * (sameWay ? 1.0 : -1.0));
+    const auto joint = static_cast<JointKind>(kind);
+    const bool slides = joint == JointKind::Slider || joint == JointKind::Cylindrical;
+    const bool turns = joint == JointKind::Rotational || joint == JointKind::Cylindrical;
+    if (moved) {
+        moved = kernel::TranslateShape(
+            moved.value, a.origin - b.origin + a.direction * (slides ? offset : 0.0));
+    }
+    if (moved && turns) {
+        moved = kernel::RotateShape(moved.value, a, Get(f, param::kAngleDeg, 0.0));
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 /// Moves f.targetBodyId so that its face meets the face on f.toolBodyId, which stays in place.
 Outcome Constrain(const FeatureNode& f, const FeatureContext& context) {
     if (f.targetBodyId == f.toolBodyId) {
@@ -173,53 +237,12 @@ Outcome Constrain(const FeatureNode& f, const FeatureContext& context) {
     kernel::Result<Shape> moved;
 
     if (f.type == FeatureType::Mate) {
-        if (fixed.value.isCylinder || moving.value.isCylinder) {
-            return Fail("This constraint needs two flat faces. Use a joint for cylindrical faces");
-        }
-        const double along = Dot(b.origin - a.origin, a.direction);
-        const Vec3 slide = a.direction * (offset - along);
-        switch (static_cast<MateKind>(kind)) {
-        case MateKind::Mate:
-        case MateKind::Flush: {
-            const bool flush = static_cast<MateKind>(kind) == MateKind::Flush;
-            moved = TurnTowards(start, b.origin, b.direction, a.direction * (flush ? 1.0 : -1.0));
-            if (moved) {
-                moved = kernel::TranslateShape(moved.value, slide);
-            }
-            break;
-        }
-        case MateKind::Angle: {
-            const double wanted = Get(f, param::kAngleDeg, 0.0);
-            if (wanted < 0.0 || wanted > 180.0) {
-                return Fail("The angle must be between 0 and 180 degrees");
-            }
-            const Vec3 hinge =
-                UnitOr(Cross(a.direction, b.direction), AnyPerpendicular(a.direction));
-            moved = kernel::RotateShape(
-                start, {b.origin, hinge}, wanted - AngleBetweenDeg(a.direction, b.direction));
-            break;
-        }
-        default:
-            return Fail("Unknown constraint type");
+        if (auto early = PlaceMate(fixed, moving, b, a, offset, kind, moved, start, f)) {
+            return std::move(*early);
         }
     } else {
-        if (kind < 0 || kind > static_cast<int>(JointKind::Cylindrical)) {
-            return Fail("Unknown joint type");
-        }
-        if (fixed.value.isCylinder != moving.value.isCylinder) {
-            return Fail("A joint needs two flat faces or two cylindrical faces");
-        }
-        const bool sameWay = fixed.value.isCylinder && Dot(a.direction, b.direction) >= 0.0;
-        moved = TurnTowards(start, b.origin, b.direction, a.direction * (sameWay ? 1.0 : -1.0));
-        const auto joint = static_cast<JointKind>(kind);
-        const bool slides = joint == JointKind::Slider || joint == JointKind::Cylindrical;
-        const bool turns = joint == JointKind::Rotational || joint == JointKind::Cylindrical;
-        if (moved) {
-            moved = kernel::TranslateShape(
-                moved.value, a.origin - b.origin + a.direction * (slides ? offset : 0.0));
-        }
-        if (moved && turns) {
-            moved = kernel::RotateShape(moved.value, a, Get(f, param::kAngleDeg, 0.0));
+        if (auto early = PlaceJoint(kind, fixed, moving, a, b, moved, start, offset, f)) {
+            return std::move(*early);
         }
     }
     if (!moved) {

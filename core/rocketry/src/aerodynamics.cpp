@@ -122,6 +122,27 @@ double RocketAerodynamics::Interpolate(const std::vector<Point>& table, double m
            + (after->value - before->value) * (mach - before->mach) / (after->mach - before->mach);
 }
 
+std::vector<RocketAerodynamics::Point> RocketAerodynamics::WithLowSpeeds(std::vector<Point> table, double sine) {
+    // Below the table: a power curve that meets it with the same slope.
+    const Point first = table.front();
+    if (first.value < 0.001) {
+        return table;
+    }
+    const double atRest = 0.8 * sine * sine;
+    const double slope = (Interpolate(table, first.mach + 0.01) - first.value) / 0.01;
+    if (atRest >= first.value - 0.01 || slope <= 0.01) {
+        return table;
+    }
+    const double power = first.mach * slope / (first.value - atRest);
+    const double factor = (first.value - atRest) / std::pow(first.mach, power);
+    std::vector<Point> below;
+    for (int i = 0; 0.05 * i < first.mach - 1e-9; ++i) {
+        below.push_back({0.05 * i, factor * std::pow(0.05 * i, power) + atRest});
+    }
+    table.insert(table.begin(), below.begin(), below.end());
+    return table;
+}
+
 std::vector<RocketAerodynamics::Point> RocketAerodynamics::NoseDragTable(const BodySection& section) {
     const double width = section.aftRadius - section.foreRadius;
     const double fineness = section.length / (2.0 * width);
@@ -205,25 +226,7 @@ std::vector<RocketAerodynamics::Point> RocketAerodynamics::NoseDragTable(const B
             point.value = stagnation * std::pow(point.value / stagnation, exponent);
         }
     }
-
-    // Below the table: a power curve that meets it with the same slope.
-    const Point first = table.front();
-    if (first.value < 0.001) {
-        return table;
-    }
-    const double atRest = 0.8 * sine * sine;
-    const double slope = (Interpolate(table, first.mach + 0.01) - first.value) / 0.01;
-    if (atRest >= first.value - 0.01 || slope <= 0.01) {
-        return table;
-    }
-    const double power = first.mach * slope / (first.value - atRest);
-    const double factor = (first.value - atRest) / std::pow(first.mach, power);
-    Table below;
-    for (int i = 0; 0.05 * i < first.mach - 1e-9; ++i) {
-        below.push_back({0.05 * i, factor * std::pow(0.05 * i, power) + atRest});
-    }
-    table.insert(table.begin(), below.begin(), below.end());
-    return table;
+    return WithLowSpeeds(std::move(table), sine);
 }
 
 RocketAerodynamics::RocketAerodynamics(const RocketDesign& design)
@@ -238,15 +241,7 @@ RocketAerodynamics::RocketAerodynamics(const RocketDesign& design)
     }
 }
 
-void RocketAerodynamics::AddBody(const RocketDesign& design, double position, int copies, double turn) {
-    constexpr int kSlices = 400;
-    for (const LaunchLug& lug : design.lugs) {
-        lugs_.push_back({lug, copies});
-    }
-    for (const RailButton& button : design.buttons) {
-        buttons_.push_back({button, copies});
-    }
-    double start = position;
+void RocketAerodynamics::AddSections(const RocketDesign& design, int copies, double& start, int kSlices) {
     for (const BodySection& s : design.body) {
         Section section;
         section.copies = copies;
@@ -279,66 +274,80 @@ void RocketAerodynamics::AddBody(const RocketDesign& design, double position, in
         sections_.push_back(std::move(section));
         start += s.length;
     }
+}
+
+void RocketAerodynamics::AddFins(const FinSet& f, int copies, double turn, double position, const RocketDesign& design, int kSlices) {
+    Fins fins;
+    fins.count = f.count;
+    fins.copies = copies;
+    for (int copy = 0; copy < copies; ++copy) {
+        for (int i = 0; i < f.count; ++i) {
+            const double angle = turn + 2.0 * kPi * copy / copies + f.turn + 2.0 * kPi * i / f.count;
+            fins.alongX += std::cos(2.0 * angle) / fins.Total();
+            fins.alongY += std::sin(2.0 * angle) / fins.Total();
+        }
+    }
+    fins.position = position + f.position;
+    fins.bodyRadius = design.RadiusAt(f.position + f.RootChord());
+    fins.thickness = f.thickness;
+    fins.crossSection = f.crossSection;
+    fins.span = f.Span();
+    const std::vector<FinStrip> strips = FinStrips(f.outline, kSlices);
+    double middleSweep = 0.0;
+    double leadSweep = 0.0;
+    double outlineArea = 0.0; // With notches in the edges filled
+    for (std::size_t i = 0; i < strips.size(); ++i) {
+        const FinStrip& s = strips[i];
+        const double area = s.chord * s.height;
+        outlineArea += area;
+        fins.area += s.solid * s.height;
+        fins.meanChord += area * s.chord;
+        fins.meanChordLead += area * s.lead;
+        length_ = std::max(length_, fins.position + s.lead + s.chord);
+        if (i > 0) {
+            const FinStrip& last = strips[i - 1];
+            const double dy = s.y - last.y;
+            const double lead = s.lead - last.lead;
+            const double middle = lead + (s.chord - last.chord) / 2.0;
+            middleSweep += dy / std::hypot(middle, dy);
+            leadSweep += dy / std::hypot(lead, dy);
+        }
+    }
+    fins.meanChord /= outlineArea;
+    fins.meanChordLead /= outlineArea;
+    fins.cosMiddleSweep = middleSweep / static_cast<double>(strips.size() - 1);
+    fins.cosLeadSweep = leadSweep / static_cast<double>(strips.size() - 1);
+    fins.aspectRatio = 2.0 * Square(fins.span) / fins.area;
+
+    // Fins side by side disturb each other from the fifth on.
+    int neighbors = 0;
+    for (const FinSet& other : design.fins) {
+        if (&other == &f || (other.position < f.position + f.RootChord() - 0.005 && other.position + other.RootChord() > f.position + 0.005)) {
+            neighbors += other.count;
+        }
+    }
+    constexpr std::array<double, 4> kInterference{0.948, 0.913, 0.854, 0.81};
+    if (neighbors > 8) {
+        fins.interference = 0.75;
+    } else if (neighbors > 4) {
+        fins.interference = kInterference[static_cast<std::size_t>(neighbors - 5)];
+    }
+    fins_.push_back(fins);
+}
+
+void RocketAerodynamics::AddBody(const RocketDesign& design, double position, int copies, double turn) {
+    constexpr int kSlices = 400;
+    for (const LaunchLug& lug : design.lugs) {
+        lugs_.push_back({lug, copies});
+    }
+    for (const RailButton& button : design.buttons) {
+        buttons_.push_back({button, copies});
+    }
+    double start = position;
+    AddSections(design, copies, start, kSlices);
 
     for (const FinSet& f : design.fins) {
-        Fins fins;
-        fins.count = f.count;
-        fins.copies = copies;
-        for (int copy = 0; copy < copies; ++copy) {
-            for (int i = 0; i < f.count; ++i) {
-                const double angle = turn + 2.0 * kPi * copy / copies + f.turn + 2.0 * kPi * i / f.count;
-                fins.alongX += std::cos(2.0 * angle) / fins.Total();
-                fins.alongY += std::sin(2.0 * angle) / fins.Total();
-            }
-        }
-        fins.position = position + f.position;
-        fins.bodyRadius = design.RadiusAt(f.position + f.RootChord());
-        fins.thickness = f.thickness;
-        fins.crossSection = f.crossSection;
-        fins.span = f.Span();
-        const std::vector<FinStrip> strips = FinStrips(f.outline, kSlices);
-        double middleSweep = 0.0;
-        double leadSweep = 0.0;
-        double outlineArea = 0.0; // With notches in the edges filled
-        for (std::size_t i = 0; i < strips.size(); ++i) {
-            const FinStrip& s = strips[i];
-            const double area = s.chord * s.height;
-            outlineArea += area;
-            fins.area += s.solid * s.height;
-            fins.meanChord += area * s.chord;
-            fins.meanChordLead += area * s.lead;
-            length_ = std::max(length_, fins.position + s.lead + s.chord);
-            if (i > 0) {
-                const FinStrip& last = strips[i - 1];
-                const double dy = s.y - last.y;
-                const double lead = s.lead - last.lead;
-                const double middle = lead + (s.chord - last.chord) / 2.0;
-                middleSweep += dy / std::hypot(middle, dy);
-                leadSweep += dy / std::hypot(lead, dy);
-            }
-        }
-        fins.meanChord /= outlineArea;
-        fins.meanChordLead /= outlineArea;
-        fins.cosMiddleSweep = middleSweep / static_cast<double>(strips.size() - 1);
-        fins.cosLeadSweep = leadSweep / static_cast<double>(strips.size() - 1);
-        fins.aspectRatio = 2.0 * Square(fins.span) / fins.area;
-
-        // Fins side by side disturb each other from the fifth on.
-        int neighbors = 0;
-        for (const FinSet& other : design.fins) {
-            if (&other == &f
-                || (other.position < f.position + f.RootChord() - 0.005
-                    && other.position + other.RootChord() > f.position + 0.005)) {
-                neighbors += other.count;
-            }
-        }
-        constexpr std::array<double, 4> kInterference{0.948, 0.913, 0.854, 0.81};
-        if (neighbors > 8) {
-            fins.interference = 0.75;
-        } else if (neighbors > 4) {
-            fins.interference = kInterference[static_cast<std::size_t>(neighbors - 5)];
-        }
-        fins_.push_back(fins);
+        AddFins(f, copies, turn, position, design, kSlices);
     }
 }
 

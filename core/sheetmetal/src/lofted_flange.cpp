@@ -432,6 +432,33 @@ kernel::Result<TopoDS_Shape> Build(const Sections& sections, const LoftFlangeSpe
     return Thicken(isOpen, directions, exact, solid, ring, sections, spec);
 }
 
+std::vector<Piece> Counterclockwise(std::vector<Piece> pieces) {
+    double area = 0.0;
+    for (const auto& piece : pieces) {
+        area += piece.from.X() * piece.to.Y() - piece.to.X() * piece.from.Y();
+        area += piece.IsLine() ? 0.0 : piece.Radius() * piece.Radius() * (piece.turn - std::sin(piece.turn));
+    }
+    if (area < 0.0) {
+        std::reverse(pieces.begin(), pieces.end());
+        std::transform(pieces.begin(), pieces.end(), pieces.begin(), [](const Piece& p) { return p.Reversed(); });
+    }
+    return pieces;
+}
+
+/// An open section turns to the left, so that the inside lies on the same side as in a closed one.
+std::vector<Piece> TurningLeft(std::vector<Piece> pieces) {
+    double turn = 0.0;
+    for (std::size_t i = 0; i < pieces.size(); ++i) {
+        turn += pieces[i].turn;
+        turn += i > 0 ? pieces[i - 1].Direction(true).Angle(pieces[i].Direction(false)) : 0.0;
+    }
+    if (turn < 0.0) {
+        std::reverse(pieces.begin(), pieces.end());
+        std::transform(pieces.begin(), pieces.end(), pieces.begin(), [](const Piece& p) { return p.Reversed(); });
+    }
+    return pieces;
+}
+
 } // namespace
 
 kernel::Result<kernel::Shape> SheetMetalEngine::MakeLoftedFlange(
@@ -481,34 +508,9 @@ kernel::Result<kernel::Shape> SheetMetalEngine::MakeLoftedFlange(
         for (auto& piece : high.value) {
             piece = {inFirst(piece.from), inFirst(piece.to), inFirst(piece.center), piece.turn * sense};
         }
-        const auto counterclockwise = [](std::vector<Piece> pieces) {
-            double area = 0.0;
-            for (const auto& piece : pieces) {
-                area += piece.from.X() * piece.to.Y() - piece.to.X() * piece.from.Y();
-                area += piece.IsLine() ? 0.0 : piece.Radius() * piece.Radius() * (piece.turn - std::sin(piece.turn));
-            }
-            if (area < 0.0) {
-                std::reverse(pieces.begin(), pieces.end());
-                std::transform(pieces.begin(), pieces.end(), pieces.begin(), [](const Piece& p) { return p.Reversed(); });
-            }
-            return pieces;
-        };
-        // An open section turns to the left, so that the inside lies on the same side as in a closed one.
-        const auto turningLeft = [](std::vector<Piece> pieces) {
-            double turn = 0.0;
-            for (std::size_t i = 0; i < pieces.size(); ++i) {
-                turn += pieces[i].turn;
-                turn += i > 0 ? pieces[i - 1].Direction(true).Angle(pieces[i].Direction(false)) : 0.0;
-            }
-            if (turn < 0.0) {
-                std::reverse(pieces.begin(), pieces.end());
-                std::transform(pieces.begin(), pieces.end(), pieces.begin(), [](const Piece& p) { return p.Reversed(); });
-            }
-            return pieces;
-        };
         sections.areOpen = areOpen;
-        sections.first = areOpen ? turningLeft(std::move(low.value)) : counterclockwise(std::move(low.value));
-        sections.second = areOpen ? turningLeft(std::move(high.value)) : counterclockwise(std::move(high.value));
+        sections.first = areOpen ? TurningLeft(std::move(low.value)) : Counterclockwise(std::move(low.value));
+        sections.second = areOpen ? TurningLeft(std::move(high.value)) : Counterclockwise(std::move(high.value));
 
         // The bends need some width at a sharp corner, and more of it the more the walls lean.
         const double skin = spec.radiusMm + (spec.outwards ? 0.0 : spec.thicknessMm);

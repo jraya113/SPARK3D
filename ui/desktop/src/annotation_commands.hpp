@@ -76,4 +76,7 @@ private:
     int selectedAnnotation_ = 0;
 };
 
+/// How the user looks at the model, for annotations
+mbd::Sight SightOf(const viewport::CameraState& camera);
+
 } // namespace spark3d::ui::desktop

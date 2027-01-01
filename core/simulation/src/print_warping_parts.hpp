@@ -44,6 +44,9 @@ public:
     kernel::Result<StudyResult> Run();
 
 private:
+    /// The bricks, what holds them, and the loads of the input file
+    void WriteDeck(const std::vector<std::vector<std::size_t>>& groups, std::ostringstream& out, const std::vector<int>& number,
+                   bool free, const std::vector<std::size_t>& used, const std::vector<kernel::Vec3>& loads);
     [[nodiscard]] bool Cancelled() const { return request_.cancel && request_.cancel->load(); }
 
     /// The body as it stands on the print bed, with the bed at Z = 0.

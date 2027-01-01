@@ -474,6 +474,43 @@ double VolumeOf(const TopoDS_Shape& shape) {
     return props.Mass();
 }
 
+/// Every knot as often as it counts. Around a closed curve of the length `turn`, some before and after it too.
+static std::vector<double> AllKnots(const std::vector<double>& knots, const std::vector<int>& repeats, int degree, bool isPeriodic,
+                                    double turn) {
+    std::vector<double> all;
+    for (int i = 0; i < degree && isPeriodic; ++i) {
+        all.push_back(knots[knots.size() - 1 - static_cast<std::size_t>(degree - i)] - turn);
+    }
+    for (std::size_t i = 0; i < knots.size(); ++i) {
+        all.insert(all.end(), static_cast<std::size_t>(repeats[i]), knots[i]);
+    }
+    for (int i = 1; i <= degree && isPeriodic; ++i) {
+        all.push_back(knots[static_cast<std::size_t>(i)] + turn);
+    }
+    return all;
+}
+
+/// How far the surfaces are from the sections between the places they go through. It stops above `fit`.
+static std::optional<double> FarthestFrom(const SectionAt& section, const std::vector<Handle(Geom_BSplineSurface)>& surfaces,
+                                          const std::vector<double>& at, double to, double fit) {
+    double worst = 0.0;
+    Section between;
+    for (std::size_t i = 0; i < at.size() && worst <= fit; ++i) {
+        const double middle = 0.5 * (at[i] + (i + 1 < at.size() ? at[i + 1] : to));
+        if (!section(middle, between)) {
+            return std::nullopt;
+        }
+        std::size_t row = 0;
+        for (const Handle(Geom_BSplineSurface) & surface : surfaces) {
+            const Handle(Geom_BSplineCurve) fitted = Handle(Geom_BSplineCurve)::DownCast(surface->VIso(middle));
+            for (int k = 1; k <= fitted->NbPoles(); ++k, ++row) {
+                worst = std::max(worst, fitted->Pole(k).XYZ().Subtracted(between[row].at).Modulus());
+            }
+        }
+    }
+    return worst;
+}
+
 std::vector<Handle(Geom_BSplineSurface)> Swept(const SectionAt& section, double from, double to, bool closed,
                                                const std::vector<Across>& curves, double fit,
                                                std::vector<double> breaks) {
@@ -496,22 +533,9 @@ std::vector<Handle(Geom_BSplineSurface)> Swept(const SectionAt& section, double 
         }
         knots.push_back(to);
         repeats.push_back(isPeriodic ? 1 : degree + 1);
-        // Every knot as often as it counts, and the places that the surface goes through
-        std::vector<double> all;
-        for (int i = 0; i < degree && isPeriodic; ++i) {
-            all.push_back(knots[knots.size() - 1 - static_cast<std::size_t>(degree - i)] - (to - from));
-        }
-        for (std::size_t i = 0; i < knots.size(); ++i) {
-            all.insert(all.end(), static_cast<std::size_t>(repeats[i]), knots[i]);
-        }
-        for (int i = 1; i <= degree && isPeriodic; ++i) {
-            all.push_back(knots[static_cast<std::size_t>(i)] + (to - from));
-        }
+        const std::vector<double> all = AllKnots(knots, repeats, degree, isPeriodic, to - from);
         const int count = isPeriodic ? static_cast<int>(knots.size()) - 1 : static_cast<int>(all.size()) - degree - 1;
-        NCollection_Array1<double> flat(1, static_cast<int>(all.size()));
-        for (int i = 1; i <= flat.Length(); ++i) {
-            flat.SetValue(i, all[static_cast<std::size_t>(i - 1)]);
-        }
+        const NCollection_Array1<double> flat(all.front(), 1, static_cast<int>(all.size())); // Reads `all`
         std::vector<double> at;
         for (int i = 1; i <= count; ++i) {
             double sum = 0.0;
@@ -575,22 +599,11 @@ std::vector<Handle(Geom_BSplineSurface)> Swept(const SectionAt& section, double 
             surfaces.push_back(new Geom_BSplineSurface(poles, weights, across, along, acrossRepeats, alongRepeats, curve.degree,
                                                        degree, false, isPeriodic));
         }
-        double worst = 0.0;
-        Section between;
-        for (std::size_t i = 0; i < at.size() && worst <= fit; ++i) {
-            const double middle = 0.5 * (at[i] + (i + 1 < at.size() ? at[i + 1] : to));
-            if (!section(middle, between)) {
-                return {};
-            }
-            row = 0;
-            for (const Handle(Geom_BSplineSurface) & surface : surfaces) {
-                const Handle(Geom_BSplineCurve) fitted = Handle(Geom_BSplineCurve)::DownCast(surface->VIso(middle));
-                for (int k = 1; k <= fitted->NbPoles(); ++k, ++row) {
-                    worst = std::max(worst, fitted->Pole(k).XYZ().Subtracted(between[row].at).Modulus());
-                }
-            }
+        const auto worst = FarthestFrom(section, surfaces, at, to, fit);
+        if (!worst) {
+            return {};
         }
-        if (worst <= fit) {
+        if (*worst <= fit) {
             return surfaces;
         }
     }

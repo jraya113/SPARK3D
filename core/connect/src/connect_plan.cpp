@@ -112,6 +112,10 @@ private:
     bool KeepsAway(const Vec3& p);
     bool IsClear(const Vec3& from, const Vec3& to);
     std::string PlaceArms();
+    /// Where each arm leaves its face
+    std::string FindTerminals();
+    /// More than three faces or none in a chain: all arms meet in one place
+    Result<Plan> ConnectAtHub();
     /// Sets the plane in which the arms lie, as well as there is one, from the corners of their middle lines.
     void SetPlane(const std::vector<std::vector<Vec3>>& lines);
     /// From the start of arm `a` to a place, around what is in the way, with as few corners as possible.
@@ -136,35 +140,20 @@ private:
     double share_ = 0.0;
     double widest_ = 0.0;
     std::optional<FreeSpace> space_;
-    FreeSpace withoutObstacles_ = (*space_);
+    std::optional<FreeSpace> withoutObstacles_;
     double needed_ = 0.0;
     std::vector<Vec3> starts_;
     std::vector<double>* lifts_ = nullptr;
-    const char* kNoWay_ = nullptr;
+    static constexpr const char* kNoWay =
+        "There is no way between the faces that keeps the distance. Enter a smaller distance or less material";
     std::vector<FreeSpace::Ways> ways_;
     double wide_ = 0.0;
     double distant_ = 0.0;
 };
 
 Result<Plan> Planning::Run() {
-    std::vector<Vec3> middles;
-    for (const auto& face : faces_) {
-        const auto middle = MiddleOf(face);
-        if (!middle) {
-            return Out::Failure(middle.error);
-        }
-        middles.push_back(middle.value);
-    }
-    for (std::size_t i = 0; i < faces_.size(); ++i) {
-        Vec3 towards{};
-        for (std::size_t j = 0; j < faces_.size(); ++j) {
-            towards = towards + (j == i ? Vec3{} : middles[j] * (1.0 / static_cast<double>(faces_.size() - 1)));
-        }
-        auto terminal = MakeTerminal(faces_[i], towards);
-        if (!terminal) {
-            return Out::Failure(terminal.error);
-        }
-        plan_.terminals.push_back(std::move(terminal.value));
+    if (const std::string problem = FindTerminals(); !problem.empty()) {
+        return Out::Failure(problem);
     }
     terminals_ = &plan_.terminals;
     count_ = terminals_->size();
@@ -194,8 +183,6 @@ Result<Plan> Planning::Run() {
     if (const std::string problem = PlaceArms(); !problem.empty()) {
         return Out::Failure(problem);
     }
-    kNoWay_ = "There is no way between the faces that keeps the distance. Enter a smaller distance or less material";
-
     for (const auto& s : starts_) {
         ways_.push_back(space_->WaysFrom(s));
     }
@@ -216,6 +203,33 @@ Result<Plan> Planning::Run() {
         return std::move(*early);
     }
 
+    return ConnectAtHub();
+}
+
+std::string Planning::FindTerminals() {
+    std::vector<Vec3> middles;
+    for (const auto& face : faces_) {
+        const auto middle = MiddleOf(face);
+        if (!middle) {
+            return middle.error;
+        }
+        middles.push_back(middle.value);
+    }
+    for (std::size_t i = 0; i < faces_.size(); ++i) {
+        Vec3 towards{};
+        for (std::size_t j = 0; j < faces_.size(); ++j) {
+            towards = towards + (j == i ? Vec3{} : middles[j] * (1.0 / static_cast<double>(faces_.size() - 1)));
+        }
+        auto terminal = MakeTerminal(faces_[i], towards);
+        if (!terminal) {
+            return terminal.error;
+        }
+        plan_.terminals.push_back(std::move(terminal.value));
+    }
+    return {};
+}
+
+Result<Plan> Planning::ConnectAtHub() {
     // The place with the shortest arms. The exact one serves when it is free, as it keeps symmetry.
     Vec3 exact{};
     for (const auto& s : starts_) {
@@ -234,7 +248,7 @@ Result<Plan> Planning::Run() {
     if (!std::all_of(starts_.begin(), starts_.end(), [&](const Vec3& s) { return IsClear(s, exact); })) {
         const auto place = space_->MeetingPlace(ways_);
         if (place.empty()) {
-            return Out::Failure(kNoWay_);
+            return Out::Failure(kNoWay);
         }
         exact = place.front();
     }
@@ -321,6 +335,7 @@ std::string Planning::CollectObstacles() {
     for (const auto& t : (*terminals_)) {
         space_->Open(t.center, t.center + t.out * (t.depth + plan_.radius + 2.0 * space_->Side()), std::max(plan_.radius, 1.2 * space_->Side()));
     }
+    withoutObstacles_ = space_;
     for (const auto& mesh : meshes) { // A way through the middles of free cubes can be half a cube nearer.
         space_->Block(mesh, spec_.clearance + widest_ * plan_.radius + 0.5 * space_->Side());
     }
@@ -340,7 +355,7 @@ bool Planning::IsClear(const Vec3& from, const Vec3& to) {
     if (space_->IsFree(from, to)) {
         return true;
     }
-    if (!withoutObstacles_.IsFree(from, to)) {
+    if (!withoutObstacles_->IsFree(from, to)) {
         return false;
     }
     const int steps = static_cast<int>(Length(to - from) / (0.25 * space_->Side())) + 1;
@@ -472,7 +487,7 @@ std::optional<Result<Plan>> Planning::ConnectTwo() {
     if (count_ == 2) {
         std::vector<Vec3> corners = WayFrom(0, starts_[1]);
         if (space_->LengthTo(ways_[0], starts_[1]) == FreeSpace::kFar && !IsClear(starts_[0], starts_[1])) {
-            return Out::Failure(kNoWay_);
+            return Out::Failure(kNoWay);
         }
         corners.insert(corners.begin(), (*terminals_)[0].center);
         corners.push_back((*terminals_)[1].center);
@@ -501,7 +516,7 @@ std::optional<Result<Plan>> Planning::ConnectInChain() {
                 }
             }
             if (shortest == FreeSpace::kFar) {
-                return Out::Failure(kNoWay_);
+                return Out::Failure(kNoWay);
             }
             links.push_back(pair);
             reached.insert(pair.second);

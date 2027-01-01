@@ -111,6 +111,62 @@ struct Course {
     Way way;
 };
 
+/// The shortest way between two places whose bends are wide enough
+void RunFreely(const HoseSpec& spec, Course& course, const Vec3& from, const Vec3& to, double distance) {
+    // Longer handles make wider bends and a longer hose, so the first that is wide enough is the shortest.
+    for (double handle = 0.15 * distance; handle < 6.0 * distance; handle *= 1.04) {
+        Way way = Measure({{from, Add(from, course.start.out, handle), Add(to, course.end.out, handle), to}});
+        const bool better = course.way.curves.empty() || way.tightest > course.way.tightest;
+        const bool enough = way.tightest >= 1.02 * spec.minRadius;
+        if (better) {
+            course.way = std::move(way);
+        }
+        if (enough) {
+            break;
+        }
+    }
+}
+
+/// The way of a hose with a given length. Returns the problem, if it is too short.
+std::string HangDown(const HoseSpec& spec, Course& course, const Vec3& from, const Vec3& to, const Vec3& arriving, double distance) {
+    // A hose with length to spare hangs down in the middle.
+    const Vec3 along = Unit(Minus(to, from));
+    const Vec3 down = Minus({}, spec.up);
+    Vec3 aside = Add(down, along, -Dot(down, along));
+    aside = Norm(aside) > 0.1 ? Unit(aside) : AnyAcross(along);
+    const Way direct = Measure({{from, Add(from, course.start.out, distance / 3.0), Add(to, course.end.out, distance / 3.0), to}});
+    const auto& c = direct.curves.front();
+    const Vec3 middleOfWay = Add(Add(Add(Add({}, c[0], 0.125), c[1], 0.375), c[2], 0.375), c[3], 0.125);
+    const auto hang = [&](double handle, double sag) {
+        return Measure(Through({from, Add(middleOfWay, aside, sag), to}, Add({}, course.start.out, handle), Add({}, arriving, handle)));
+    };
+    const double wanted = spec.length - 2.0 * course.straight;
+    double shortest = std::numeric_limits<double>::max();
+    // It can take up the length at its ends or in the middle. Of these shapes, the one with the widest bends.
+    for (double handle = 0.5; handle < 4.1; handle += 0.25) {
+        const double without = hang(handle, 0.0).length;
+        shortest = std::min(shortest, without);
+        if (wanted < without - 0.05) {
+            continue;
+        }
+        double least = 0.0;
+        double most = spec.length;
+        for (int i = 0; i < 40; ++i) {
+            const double half = 0.5 * (least + most);
+            (hang(handle, half).length < wanted ? least : most) = half;
+        }
+        Way way = hang(handle, 0.5 * (least + most));
+        if (course.way.curves.empty() || way.tightest > course.way.tightest) {
+            course.way = std::move(way);
+        }
+    }
+    if (course.way.curves.empty()) {
+        return "Between these places the hose needs at least " +
+                            std::to_string(std::lround(std::ceil(shortest + 2.0 * course.straight - 0.05))) + " mm";
+    }
+    return {};
+}
+
 Result<Course> Lay(const std::vector<RoutePort>& ports, const std::vector<FrameLine>& middle, const HoseSpec& spec) {
     using Out = Result<Course>;
     if (spec.outer <= 0.0 || spec.wall <= 0.0 || 2.0 * spec.wall >= spec.outer) {
@@ -159,53 +215,10 @@ Result<Course> Lay(const std::vector<RoutePort>& ports, const std::vector<FrameL
         }
         course.way = Measure(Through(points, course.start.out, arriving));
     } else if (spec.length <= 0.0) {
-        // Longer handles make wider bends and a longer hose, so the first that is wide enough is the shortest.
-        for (double handle = 0.15 * distance; handle < 6.0 * distance; handle *= 1.04) {
-            Way way = Measure({{from, Add(from, course.start.out, handle), Add(to, course.end.out, handle), to}});
-            const bool better = course.way.curves.empty() || way.tightest > course.way.tightest;
-            const bool enough = way.tightest >= 1.02 * spec.minRadius;
-            if (better) {
-                course.way = std::move(way);
-            }
-            if (enough) {
-                break;
-            }
-        }
+        RunFreely(spec, course, from, to, distance);
     } else {
-        // A hose with length to spare hangs down in the middle.
-        const Vec3 along = Unit(Minus(to, from));
-        const Vec3 down = Minus({}, spec.up);
-        Vec3 aside = Add(down, along, -Dot(down, along));
-        aside = Norm(aside) > 0.1 ? Unit(aside) : AnyAcross(along);
-        const Way direct = Measure({{from, Add(from, course.start.out, distance / 3.0), Add(to, course.end.out, distance / 3.0), to}});
-        const auto& c = direct.curves.front();
-        const Vec3 middleOfWay = Add(Add(Add(Add({}, c[0], 0.125), c[1], 0.375), c[2], 0.375), c[3], 0.125);
-        const auto hang = [&](double handle, double sag) {
-            return Measure(Through({from, Add(middleOfWay, aside, sag), to}, Add({}, course.start.out, handle), Add({}, arriving, handle)));
-        };
-        const double wanted = spec.length - 2.0 * course.straight;
-        double shortest = std::numeric_limits<double>::max();
-        // It can take up the length at its ends or in the middle. Of these shapes, the one with the widest bends.
-        for (double handle = 0.5; handle < 4.1; handle += 0.25) {
-            const double without = hang(handle, 0.0).length;
-            shortest = std::min(shortest, without);
-            if (wanted < without - 0.05) {
-                continue;
-            }
-            double least = 0.0;
-            double most = spec.length;
-            for (int i = 0; i < 40; ++i) {
-                const double half = 0.5 * (least + most);
-                (hang(handle, half).length < wanted ? least : most) = half;
-            }
-            Way way = hang(handle, 0.5 * (least + most));
-            if (course.way.curves.empty() || way.tightest > course.way.tightest) {
-                course.way = std::move(way);
-            }
-        }
-        if (course.way.curves.empty()) {
-            return Out::Failure("Between these places the hose needs at least " +
-                                std::to_string(std::lround(std::ceil(shortest + 2.0 * course.straight - 0.05))) + " mm");
+        if (std::string problem = HangDown(spec, course, from, to, arriving, distance); !problem.empty()) {
+            return Out::Failure(std::move(problem));
         }
     }
     if (course.way.tightest < spec.minRadius) {

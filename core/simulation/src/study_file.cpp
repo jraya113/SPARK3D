@@ -239,8 +239,7 @@ FatigueSettings ReadFatigue(const json& j) {
     return f;
 }
 
-json Write(const Study& s) {
-    json supports = json::array();
+void WriteSupports(const Study& s, json& supports) {
     for (const auto& support : s.supports) {
         json j{{"id", support.id},
                {"name", support.name},
@@ -258,7 +257,9 @@ json Write(const Study& s) {
         }
         supports.push_back(std::move(j));
     }
-    json loads = json::array();
+}
+
+void WriteLoads(const Study& s, json& loads) {
     for (const auto& load : s.loads) {
         loads.push_back({{"id", load.id},
                          {"name", load.name},
@@ -280,6 +281,13 @@ json Write(const Study& s) {
             loads.back()["friction"] = load.friction;
         }
     }
+}
+
+json Write(const Study& s) {
+    json supports = json::array();
+    WriteSupports(s, supports);
+    json loads = json::array();
+    WriteLoads(s, loads);
     json sizes = json::array();
     for (const auto& local : s.localSizes) {
         sizes.push_back({{"id", local.id}, {"faces", local.faceIds}, {"size", local.size}});

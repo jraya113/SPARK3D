@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -172,20 +173,71 @@ Out AroundOrThrow(const TopoDS_Shape& body, const Vec3& wind) {
     return Out::Success(std::move(space));
 }
 
-Out InsideOrThrow(const TopoDS_Shape& body, const std::vector<FlowOpening>& openings) {
-    const ShapeMap faces = FacesOf(body);
+/// Finds the space inside a body that a flow fills
+class InnerSpace {
+public:
+    InnerSpace(const TopoDS_Shape& body, const std::vector<FlowOpening>& openings) : body_(body), openings_(openings) {}
+
+    Out Run();
+
+private:
     struct Lid {
         TopoDS_Face face;
         int loadId = 0;
     };
-    std::vector<Lid> lids;
-    std::map<int, int> direct; // Load by index of the face, for faces without holes
-    for (const auto& opening : openings) {
+
+    std::optional<Out> CloseOpenings();
+    const Lid* LoadOf(const TopoDS_Shape& face);
+    std::string ChooseSpace();
+
+    const TopoDS_Shape& body_;
+    const std::vector<FlowOpening>& openings_;
+    ShapeMap faces_;
+    std::vector<Lid> lids_;
+    std::map<int, int> direct_; // Load by index of the face, for faces without holes
+    FlowSpace space_;
+    BOPAlgo_MakerVolume maker_;
+    std::string open_;
+    std::vector<std::pair<double, TopoDS_Shape>> found_; // With the volume
+    std::size_t blind_ = 0;
+};
+
+Out InnerSpace::Run() {
+    faces_ = FacesOf(body_);
+    if (auto early = CloseOpenings()) {
+        return std::move(*early);
+    }
+
+    // The lids share their edges with the body, so nothing has to be intersected, and the faces stay
+    // the same ones.
+    NCollection_List<TopoDS_Shape> parts;
+    for (int i = 1; i <= faces_.Extent(); ++i) {
+        parts.Append(faces_.FindKey(i));
+    }
+    for (const auto& lid : lids_) {
+        parts.Append(lid.face);
+    }
+    maker_.SetArguments(parts);
+    maker_.SetIntersect(false);
+    maker_.SetAvoidInternalShapes(true);
+    maker_.Perform();
+    open_ = "The space inside the body is not closed. Give every hole that leads out of it a speed, a flow or a pressure";
+    if (maker_.HasErrors()) {
+        return Out::Failure(open_);
+    }
+    if (const std::string problem = ChooseSpace(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+    return Out::Success(std::move(space_));
+}
+
+std::optional<Out> InnerSpace::CloseOpenings() {
+    for (const auto& opening : openings_) {
         for (const int index : opening.faceIndices) {
-            if (index < 0 || index >= faces.Extent()) {
+            if (index < 0 || index >= faces_.Extent()) {
                 return Out::Failure("A face of an opening no longer exists");
             }
-            const TopoDS_Face face = TopoDS::Face(faces.FindKey(index + 1));
+            const TopoDS_Face face = TopoDS::Face(faces_.FindKey(index + 1));
             const GeomLib_IsPlanarSurface plane(BRep_Tool::Surface(face), 1.0e-5);
             if (!plane.IsPlanar()) {
                 return Out::Failure("An opening has to be in a flat face. Pick the flat face around the hole");
@@ -199,83 +251,70 @@ Out InsideOrThrow(const TopoDS_Shape& body, const std::vector<FlowOpening>& open
                 hasHole = true;
                 BRepBuilderAPI_MakeFace lid(plane.Plan(), TopoDS::Wire(it.Value()), true);
                 if (lid.IsDone()) {
-                    lids.push_back({lid.Face(), opening.loadId});
+                    lids_.push_back({lid.Face(), opening.loadId});
                 }
             }
             if (!hasHole) {
-                direct[index] = opening.loadId;
+                direct_[index] = opening.loadId;
             }
         }
     }
 
-    FlowSpace space;
-    if (lids.empty()) { // The body is the fluid itself.
-        space.shape = kernel::FromOcctShape(body);
-        space.faces.resize(static_cast<std::size_t>(faces.Extent()));
-        for (const auto& [index, load] : direct) {
-            space.faces[static_cast<std::size_t>(index)] = {FlowBoundary::Opening, load};
+    if (lids_.empty()) { // The body is the fluid itself.
+        space_.shape = kernel::FromOcctShape(body_);
+        space_.faces.resize(static_cast<std::size_t>(faces_.Extent()));
+        for (const auto& [index, load] : direct_) {
+            space_.faces[static_cast<std::size_t>(index)] = {FlowBoundary::Opening, load};
         }
-        return Out::Success(std::move(space));
+        return Out::Success(std::move(space_));
     }
-    if (!direct.empty()) {
+    if (!direct_.empty()) {
         return Out::Failure("One of the faces picked has no hole. Pick the flat face around each hole that the fluid passes");
     }
+    return std::nullopt;
+}
 
-    // The lids share their edges with the body, so nothing has to be intersected, and the faces stay
-    // the same ones.
-    BOPAlgo_MakerVolume maker;
-    NCollection_List<TopoDS_Shape> parts;
-    for (int i = 1; i <= faces.Extent(); ++i) {
-        parts.Append(faces.FindKey(i));
-    }
-    for (const auto& lid : lids) {
-        parts.Append(lid.face);
-    }
-    maker.SetArguments(parts);
-    maker.SetIntersect(false);
-    maker.SetAvoidInternalShapes(true);
-    maker.Perform();
-    const std::string open = "The space inside the body is not closed. Give every hole that leads out of it a speed, a flow or a pressure";
-    if (maker.HasErrors()) {
-        return Out::Failure(open);
-    }
-    const auto loadOf = [&lids](const TopoDS_Shape& face) -> const Lid* {
-        const auto it = std::find_if(lids.begin(), lids.end(), [&](const Lid& lid) { return lid.face.IsSame(face); });
-        return it == lids.end() ? nullptr : &*it;
-    };
-    std::vector<std::pair<double, TopoDS_Shape>> found; // With the volume
-    std::size_t blind = 0;
-    for (const auto& solid : SolidsOf(maker.Shape())) {
+const InnerSpace::Lid* InnerSpace::LoadOf(const TopoDS_Shape& face) {
+    const auto it = std::find_if(lids_.begin(), lids_.end(), [&](const Lid& lid) { return lid.face.IsSame(face); });
+    return it == lids_.end() ? nullptr : &*it;
+}
+
+std::string InnerSpace::ChooseSpace() {
+    for (const auto& solid : SolidsOf(maker_.Shape())) {
         std::set<int> loads;
         for (TopExp_Explorer it(solid, TopAbs_FACE); it.More(); it.Next()) {
-            if (const Lid* lid = loadOf(it.Current())) {
+            if (const Lid* lid = LoadOf(it.Current())) {
                 loads.insert(lid->loadId);
             }
         }
         if (loads.size() == 1) {
-            ++blind; // Such as a threaded hole beside the opening
+            ++blind_; // Such as a threaded hole beside the opening
         } else if (loads.size() > 1) {
             GProp_GProps props;
             BRepGProp::VolumeProperties(solid, props);
-            found.emplace_back(std::abs(props.Mass()), solid);
+            found_.emplace_back(std::abs(props.Mass()), solid);
         }
     }
-    if (found.empty()) {
-        return Out::Failure(blind > 0 ? "The openings are not connected with each other inside the body" : open);
+    if (found_.empty()) {
+        return blind_ > 0 ? "The openings are not connected with each other inside the body" : open_;
     }
     // Bolt holes can lead from one opening face to the other as well, but they are much smaller.
-    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-    if (found.size() > 1 && found[1].first > 0.3 * found[0].first) {
-        return Out::Failure("The openings lead to separate spaces inside the body. Make a study for each of them");
+    std::sort(found_.begin(), found_.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    if (found_.size() > 1 && found_[1].first > 0.3 * found_[0].first) {
+        return "The openings lead to separate spaces inside the body. Make a study for each of them";
     }
-    const TopoDS_Shape& fluid = found.front().second;
+    const TopoDS_Shape& fluid = found_.front().second;
     const ShapeMap inside = FacesOf(fluid);
     for (int i = 1; i <= inside.Extent(); ++i) {
-        const Lid* lid = loadOf(inside.FindKey(i));
-        space.faces.push_back(lid ? FlowSpace::Face{FlowBoundary::Opening, lid->loadId} : FlowSpace::Face{});
+        const Lid* lid = LoadOf(inside.FindKey(i));
+        space_.faces.push_back(lid ? FlowSpace::Face{FlowBoundary::Opening, lid->loadId} : FlowSpace::Face{});
     }
-    space.shape = kernel::FromOcctShape(fluid);
-    return Out::Success(std::move(space));
+    space_.shape = kernel::FromOcctShape(fluid);
+    return {};
+}
+
+Out InsideOrThrow(const TopoDS_Shape& body, const std::vector<FlowOpening>& openings) {
+    return InnerSpace(body, openings).Run();
 }
 
 } // namespace

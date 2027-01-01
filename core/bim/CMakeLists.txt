@@ -171,6 +171,7 @@ add_library(spark3d_bim STATIC
     src/dxf_exporter.cpp
     src/sheet_annotations.cpp
     src/sheet_composer.cpp
+    src/default_sheets.cpp
     src/sheet_list.cpp
     src/model_audit.cpp
     src/project_report.cpp

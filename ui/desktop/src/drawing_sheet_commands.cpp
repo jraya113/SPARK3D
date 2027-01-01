@@ -68,7 +68,7 @@ private:
     const Sheet& sheet_;
     const drawing::DocumentInfo& info_;
     const drawing::Model& model_;
-    QString command_;
+    QString command_ = withDrawing_ ? DrawingSheetCommands::tr("Sheet Setup") : DrawingSheetCommands::tr("Edit Sheet");
     ParameterDialog panel_{command_, &workspace_.workspace_};
     QLineEdit* name_ = nullptr;
     std::vector<drawing::SheetSize> papers_;
@@ -117,7 +117,6 @@ void SheetPanel::Run() {
 }
 
 void SheetPanel::BuildPanel() {
-    command_ = withDrawing_ ? DrawingSheetCommands::tr("Sheet Setup") : DrawingSheetCommands::tr("Edit Sheet");
     name_ = panel_.AddText(QStringLiteral("sheetName"), DrawingSheetCommands::tr("Sheet name:"), QString::fromStdString(sheet_.name));
     QStringList sizes;
     int current = -1;

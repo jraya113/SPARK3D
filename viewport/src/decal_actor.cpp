@@ -21,19 +21,11 @@
 
 namespace spark3d::viewport {
 
-vtkSmartPointer<vtkActor> MakeDecalActor(vtkPolyData* mesh, const std::function<bool(vtkIdType)>& isBelow, const DecalLook& decal, int layer) {
-    const auto& image = decal.image;
-    const std::size_t row = image && image->width > 0 ? static_cast<std::size_t>(image->width) * 4 : 0;
-    if (row == 0 || image->height <= 0 || image->rgba.size() != row * static_cast<std::size_t>(image->height)) {
-        return nullptr;
-    }
-    vtkNew<vtkPoints> points;
-    vtkNew<vtkCellArray> cells;
-    vtkNew<vtkFloatArray> normals;
-    normals->SetNumberOfComponents(3);
-    vtkNew<vtkFloatArray> places;
-    places->SetNumberOfComponents(2);
-    auto* normalsBelow = mesh->GetPointData()->GetNormals();
+namespace {
+
+void CutTriangles(vtkPolyData* mesh, const std::function<bool(vtkIdType)>& isBelow, vtkDataArray* normalsBelow,
+                  const DecalLook& decal, const vtkNew<vtkCellArray>& cells, const vtkNew<vtkPoints>& points,
+                  const vtkNew<vtkFloatArray>& normals, const vtkNew<vtkFloatArray>& places) {
     for (vtkIdType cell = 0; cell < mesh->GetNumberOfCells(); ++cell) {
         if (mesh->GetCellType(cell) != VTK_TRIANGLE || !isBelow(cell)) {
             continue;
@@ -77,17 +69,9 @@ vtkSmartPointer<vtkActor> MakeDecalActor(vtkPolyData* mesh, const std::function<
             }
         }
     }
-    if (cells->GetNumberOfCells() == 0) {
-        return nullptr;
-    }
-    vtkNew<vtkPolyData> data;
-    data->SetPoints(points);
-    data->SetPolys(cells);
-    data->GetPointData()->SetTCoords(places);
-    if (normalsBelow) {
-        data->GetPointData()->SetNormals(normals);
-    }
+}
 
+vtkNew<vtkTexture> MakeTexture(const std::shared_ptr<const DecalImage>& image, std::size_t row) {
     vtkNew<vtkImageData> pixels;
     pixels->SetDimensions(image->width, image->height, 1);
     pixels->AllocateScalars(VTK_UNSIGNED_CHAR, 4);
@@ -101,6 +85,37 @@ vtkSmartPointer<vtkActor> MakeDecalActor(vtkPolyData* mesh, const std::function<
     texture->InterpolateOn();
     texture->MipmapOn();
     texture->SetWrap(vtkTexture::ClampToEdge);
+    return texture;
+}
+
+} // namespace
+
+vtkSmartPointer<vtkActor> MakeDecalActor(vtkPolyData* mesh, const std::function<bool(vtkIdType)>& isBelow, const DecalLook& decal, int layer) {
+    const auto& image = decal.image;
+    const std::size_t row = image && image->width > 0 ? static_cast<std::size_t>(image->width) * 4 : 0;
+    if (row == 0 || image->height <= 0 || image->rgba.size() != row * static_cast<std::size_t>(image->height)) {
+        return nullptr;
+    }
+    vtkNew<vtkPoints> points;
+    vtkNew<vtkCellArray> cells;
+    vtkNew<vtkFloatArray> normals;
+    normals->SetNumberOfComponents(3);
+    vtkNew<vtkFloatArray> places;
+    places->SetNumberOfComponents(2);
+    auto* normalsBelow = mesh->GetPointData()->GetNormals();
+    CutTriangles(mesh, isBelow, normalsBelow, decal, cells, points, normals, places);
+    if (cells->GetNumberOfCells() == 0) {
+        return nullptr;
+    }
+    vtkNew<vtkPolyData> data;
+    data->SetPoints(points);
+    data->SetPolys(cells);
+    data->GetPointData()->SetTCoords(places);
+    if (normalsBelow) {
+        data->GetPointData()->SetNormals(normals);
+    }
+
+    auto texture = MakeTexture(image, row);
 
     vtkNew<vtkPolyDataMapper> mapper;
     mapper->SetInputData(data);

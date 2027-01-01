@@ -30,6 +30,9 @@ public:
 
 private:
     /// Heat at one place of a face
+    std::string AddBearing(const Load& load, const std::vector<int>& faces, const FaceFrame& frame, const Vec3& along);
+    std::string AddMoment(const Load& load, const std::vector<int>& faces, const FaceFrame& frame, const Vec3& along);
+    void AddHeatFlow(const Load& load, const std::vector<int>& faces, const FaceFrame& frame);
     std::optional<std::string> AddHeatSpot(const Load& load, const std::vector<int>& faces);
     /// Heat that arises in a body
     std::optional<std::string> AddHeatSource(const Load& load);

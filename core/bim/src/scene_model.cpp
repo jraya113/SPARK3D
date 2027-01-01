@@ -6,6 +6,7 @@
 #include "spark3d/bim/plain_text.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -115,6 +116,87 @@ Vec3 WalkthroughCamera::Target(double distance) const noexcept {
 BimViewerSession::BimViewerSession(IfcDocument document)
     : document_(std::move(document)) {}
 
+namespace {
+
+/// The types of parts of the sample building
+void AddDemoTypes(IfcDocument& doc) {
+    // Revit-style Family & Type Library
+    doc.AddFamilyType({"SL-C30", "Floor", "Concrete C30 250mm", IfcElementType::Slab, "Concrete C30", 0.25, 0.25, 165.0, "2HR", 0.0});
+    doc.AddFamilyType({"RF-FLAT", "Basic Roof", "Membrane + R-30", IfcElementType::Roof, "Membrane + Rigid Insulation", 0.30, 0.30, 210.0, "1HR", 30.0});
+    doc.AddFamilyType({"COL-W10X49", "W-Wide Flange Column", "W10x49", IfcElementType::Column, "Steel A992", 0.30, 7.20, 4200.0, "2HR", 0.0});
+    doc.AddFamilyType({"BM-W14X22", "W-Wide Flange", "W14x22", IfcElementType::Beam, "Steel A992", 0.25, 0.40, 4100.0, "2HR", 0.0});
+    doc.AddFamilyType({"FT-PAD", "Footing-Rectangular", "1300x1300x500mm", IfcElementType::Footing, "Concrete C30", 1.30, 0.50, 180.0, "", 0.0});
+    doc.AddFamilyType({"WT-BRICK", "Basic Wall", "Exterior Brick + Stud", IfcElementType::Wall, "Brick + Stud", 0.25, 3.35, 320.0, "2HR", 19.0});
+    doc.AddFamilyType({"WT-CMU200", "Basic Wall", "Generic - CMU 200mm", IfcElementType::Wall, "CMU 200mm", 0.25, 3.35, 240.0, "4HR", 8.0});
+    doc.AddFamilyType({"DR-SINGLE", "M_Single-Flush", "1800x2200mm", IfcElementType::Door, "Aluminum / Glass", 0.25, 2.20, 1850.0, "1HR", 0.0});
+    doc.AddFamilyType({"WN-GLAZED", "Curtain Glazing", "Low-E Double", IfcElementType::Window, "Low-E Curtain Wall", 0.12, 3.35, 1100.0, "", 4.5});
+    doc.AddFamilyType({"STR-MONOLITHIC", "Monolithic Stair", "12-Riser Run", IfcElementType::Stair, "Concrete / Steel", 1.40, 3.60, 620.0, "2HR", 0.0});
+    doc.AddFamilyType({"DT-SUPPLY", "Rectangular Duct", "Supply Trunk 400x300", IfcElementType::Duct, "Galvanized Steel", 0.40, 0.30, 950.0, "", 0.0});
+    doc.AddFamilyType({"PP-CHW", "Copper Pipe", "Type L 150mm", IfcElementType::Pipe, "Copper Type L", 0.15, 0.15, 1400.0, "", 0.0});
+}
+
+/// The walls of the sample building
+void AddDemoWalls(IfcDocument& doc) {
+    // Exterior walls with hosted door & windows (Level 1 East kept open/glazed for interior visibility)
+    doc.AddElement({"WALL_S",
+                    "South Curtain Wall",
+                    IfcElementType::Wall,
+                    IfcDiscipline::Architecture,
+                    "LVL_1",
+                    "",
+                    "Brick + Stud",
+                    "WT-BRICK",
+                    BimPhase::NewConstruction,
+                    {{0, 0, 0.0}, {12, 0.25, 3.35}},
+                    {}});
+    doc.AddElement({"DOOR_1",
+                    "Main Entry Door",
+                    IfcElementType::Door,
+                    IfcDiscipline::Architecture,
+                    "LVL_1",
+                    "WALL_S",
+                    "Aluminum / Glass",
+                    "DR-SINGLE",
+                    BimPhase::NewConstruction,
+                    {{2.2, 0.0, 0.0}, {4.0, 0.25, 2.2}},
+                    {{"Hardware", "Panic Bar"}}});
+    doc.AddElement({"WALL_N",
+                    "North Wall",
+                    IfcElementType::Wall,
+                    IfcDiscipline::Architecture,
+                    "LVL_1",
+                    "",
+                    "CMU 200mm",
+                    "WT-CMU200",
+                    BimPhase::NewConstruction,
+                    {{0, 11.75, 0.0}, {12, 12.0, 3.35}},
+                    {}});
+    doc.AddElement({"WIN_1",
+                    "North Window W1",
+                    IfcElementType::Window,
+                    IfcDiscipline::Architecture,
+                    "LVL_1",
+                    "WALL_N",
+                    "Double Glazing",
+                    "WN-GLAZED",
+                    BimPhase::NewConstruction,
+                    {{2.5, 11.75, 1.0}, {5.0, 12.0, 2.4}},
+                    {}});
+    doc.AddElement({"WALL_W",
+                    "West Shear Wall",
+                    IfcElementType::Wall,
+                    IfcDiscipline::Architecture,
+                    "LVL_1",
+                    "",
+                    "CMU 200mm",
+                    "WT-CMU200",
+                    BimPhase::NewConstruction,
+                    {{0.0, 0.25, 0.0}, {0.25, 11.75, 3.35}},
+                    {}});
+}
+
+} // namespace
+
 IfcDocument BimViewerSession::BuildDemoOfficeBuilding() {
     IfcDocument doc("SPARK3D 3-Story Office");
     doc.AddLevel({"LVL_1", "Level 1 (Ground)", 0.0});
@@ -129,19 +211,7 @@ IfcDocument BimViewerSession::BuildDemoOfficeBuilding() {
     doc.AddGridLine({"2", {0, 6, 0}, {12, 6, 0}});
     doc.AddGridLine({"3", {0, 12, 0}, {12, 12, 0}});
 
-    // Revit-style Family & Type Library
-    doc.AddFamilyType({"SL-C30", "Floor", "Concrete C30 250mm", IfcElementType::Slab, "Concrete C30", 0.25, 0.25, 165.0, "2HR", 0.0});
-    doc.AddFamilyType({"RF-FLAT", "Basic Roof", "Membrane + R-30", IfcElementType::Roof, "Membrane + Rigid Insulation", 0.30, 0.30, 210.0, "1HR", 30.0});
-    doc.AddFamilyType({"COL-W10X49", "W-Wide Flange Column", "W10x49", IfcElementType::Column, "Steel A992", 0.30, 7.20, 4200.0, "2HR", 0.0});
-    doc.AddFamilyType({"BM-W14X22", "W-Wide Flange", "W14x22", IfcElementType::Beam, "Steel A992", 0.25, 0.40, 4100.0, "2HR", 0.0});
-    doc.AddFamilyType({"FT-PAD", "Footing-Rectangular", "1300x1300x500mm", IfcElementType::Footing, "Concrete C30", 1.30, 0.50, 180.0, "", 0.0});
-    doc.AddFamilyType({"WT-BRICK", "Basic Wall", "Exterior Brick + Stud", IfcElementType::Wall, "Brick + Stud", 0.25, 3.35, 320.0, "2HR", 19.0});
-    doc.AddFamilyType({"WT-CMU200", "Basic Wall", "Generic - CMU 200mm", IfcElementType::Wall, "CMU 200mm", 0.25, 3.35, 240.0, "4HR", 8.0});
-    doc.AddFamilyType({"DR-SINGLE", "M_Single-Flush", "1800x2200mm", IfcElementType::Door, "Aluminum / Glass", 0.25, 2.20, 1850.0, "1HR", 0.0});
-    doc.AddFamilyType({"WN-GLAZED", "Curtain Glazing", "Low-E Double", IfcElementType::Window, "Low-E Curtain Wall", 0.12, 3.35, 1100.0, "", 4.5});
-    doc.AddFamilyType({"STR-MONOLITHIC", "Monolithic Stair", "12-Riser Run", IfcElementType::Stair, "Concrete / Steel", 1.40, 3.60, 620.0, "2HR", 0.0});
-    doc.AddFamilyType({"DT-SUPPLY", "Rectangular Duct", "Supply Trunk 400x300", IfcElementType::Duct, "Galvanized Steel", 0.40, 0.30, 950.0, "", 0.0});
-    doc.AddFamilyType({"PP-CHW", "Copper Pipe", "Type L 150mm", IfcElementType::Pipe, "Copper Type L", 0.15, 0.15, 1400.0, "", 0.0});
+    AddDemoTypes(doc);
 
     // Floor slabs & roof
     doc.AddElement({"SLAB_1", "Ground Slab", IfcElementType::Slab, IfcDiscipline::Structure,
@@ -172,18 +242,7 @@ IfcDocument BimViewerSession::BuildDemoOfficeBuilding() {
         }
     }
 
-    // Exterior walls with hosted door & windows (Level 1 East kept open/glazed for interior visibility)
-    doc.AddElement({"WALL_S", "South Curtain Wall", IfcElementType::Wall, IfcDiscipline::Architecture,
-                    "LVL_1", "", "Brick + Stud", "WT-BRICK", BimPhase::NewConstruction, {{0, 0, 0.0}, {12, 0.25, 3.35}}, {}});
-    doc.AddElement({"DOOR_1", "Main Entry Door", IfcElementType::Door, IfcDiscipline::Architecture,
-                    "LVL_1", "WALL_S", "Aluminum / Glass", "DR-SINGLE", BimPhase::NewConstruction, {{2.2, 0.0, 0.0}, {4.0, 0.25, 2.2}},
-                    {{"Hardware", "Panic Bar"}}});
-    doc.AddElement({"WALL_N", "North Wall", IfcElementType::Wall, IfcDiscipline::Architecture,
-                    "LVL_1", "", "CMU 200mm", "WT-CMU200", BimPhase::NewConstruction, {{0, 11.75, 0.0}, {12, 12.0, 3.35}}, {}});
-    doc.AddElement({"WIN_1", "North Window W1", IfcElementType::Window, IfcDiscipline::Architecture,
-                    "LVL_1", "WALL_N", "Double Glazing", "WN-GLAZED", BimPhase::NewConstruction, {{2.5, 11.75, 1.0}, {5.0, 12.0, 2.4}}, {}});
-    doc.AddElement({"WALL_W", "West Shear Wall", IfcElementType::Wall, IfcDiscipline::Architecture,
-                    "LVL_1", "", "CMU 200mm", "WT-CMU200", BimPhase::NewConstruction, {{0.0, 0.25, 0.0}, {0.25, 11.75, 3.35}}, {}});
+    AddDemoWalls(doc);
     // Level 2 low glazed curtain ribbon bands
     doc.AddElement({"WIN_L2_S", "L2 South Glazing Band", IfcElementType::Window, IfcDiscipline::Architecture,
                     "LVL_2", "", "Low-E Curtain Wall", "WN-GLAZED", BimPhase::NewConstruction, {{0.8, 0.0, 3.60}, {11.2, 0.12, 6.95}}, {}});

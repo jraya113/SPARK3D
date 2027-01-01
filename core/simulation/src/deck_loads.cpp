@@ -66,6 +66,46 @@ std::optional<std::string> DeckWriter::AddHeatSource(const Load& load) {
     return std::nullopt;
 }
 
+std::string DeckWriter::AddBearing(const Load& load, const std::vector<int>& faces, const FaceFrame& frame, const Vec3& along) {
+    if (load.along == LoadDirection::Face) {
+        return "\"" + load.name + "\" needs a direction";
+    }
+    const auto touch = [&](const Vec3& normal) { return std::max(0.0, -Dot(normal, along)); };
+    double sum = 0.0;
+    ForEachPoint(mesh_, faces, [&](const SurfacePoint& p) { sum += touch(p.normal) * touch(p.normal) * p.area; });
+    if (sum < 1.0e-6 * frame.area) {
+        return "\"" + load.name + "\" points along its face. Choose a direction across the axis";
+    }
+    Pull(faces, [&](const Vec3&, const Vec3& normal) { return Times(normal, -load.magnitude * touch(normal) / sum); });
+    return {};
+}
+
+std::string DeckWriter::AddMoment(const Load& load, const std::vector<int>& faces, const FaceFrame& frame, const Vec3& along) {
+    const auto arm = [&](const Vec3& at) {
+        const Vec3 r = Minus(at, frame.center);
+        return Minus(r, Times(along, Dot(r, along)));
+    };
+    double sum = 0.0;
+    ForEachPoint(mesh_, faces, [&](const SurfacePoint& p) { sum += Dot(arm(p.at), arm(p.at)) * p.area; });
+    if (!(sum > 0.0)) {
+        return "\"" + load.name + "\" cannot turn its face";
+    }
+    Pull(faces, [&](const Vec3& at, const Vec3&) {
+        return Times(Cross(along, arm(at)), load.magnitude * kMmPerM / sum);
+    });
+    return {};
+}
+
+void DeckWriter::AddHeatFlow(const Load& load, const std::vector<int>& faces, const FaceFrame& frame) {
+    ForEachPoint(mesh_, faces, [&](const SurfacePoint& p) {
+        for (std::size_t i = 0; i < 6; ++i) {
+            nodeHeat_[static_cast<std::size_t>((*p.triangle)[i])] +=
+                p.shape[i] * p.area * load.magnitude * kMilliwatt / frame.area;
+        }
+    });
+    deck_.totalHeat += load.magnitude;
+}
+
 std::string DeckWriter::AddLoads() {
     for (const auto& load : study_.loads) {
         if (!Accepts(study_.kind, load.kind)) {
@@ -101,34 +141,16 @@ std::string DeckWriter::AddLoads() {
         case LoadKind::Pressure:
             Pull(faces, [&](const Vec3&, const Vec3& normal) { return Times(normal, -load.magnitude); });
             break;
-        case LoadKind::Bearing: {
-            if (load.along == LoadDirection::Face) {
-                return "\"" + load.name + "\" needs a direction";
+        case LoadKind::Bearing:
+            if (std::string problem = AddBearing(load, faces, frame, along); !problem.empty()) {
+                return problem;
             }
-            const auto touch = [&](const Vec3& normal) { return std::max(0.0, -Dot(normal, along)); };
-            double sum = 0.0;
-            ForEachPoint(mesh_, faces, [&](const SurfacePoint& p) { sum += touch(p.normal) * touch(p.normal) * p.area; });
-            if (sum < 1.0e-6 * frame.area) {
-                return "\"" + load.name + "\" points along its face. Choose a direction across the axis";
-            }
-            Pull(faces, [&](const Vec3&, const Vec3& normal) { return Times(normal, -load.magnitude * touch(normal) / sum); });
             break;
-        }
-        case LoadKind::Moment: {
-            const auto arm = [&](const Vec3& at) {
-                const Vec3 r = Minus(at, frame.center);
-                return Minus(r, Times(along, Dot(r, along)));
-            };
-            double sum = 0.0;
-            ForEachPoint(mesh_, faces, [&](const SurfacePoint& p) { sum += Dot(arm(p.at), arm(p.at)) * p.area; });
-            if (!(sum > 0.0)) {
-                return "\"" + load.name + "\" cannot turn its face";
+        case LoadKind::Moment:
+            if (std::string problem = AddMoment(load, faces, frame, along); !problem.empty()) {
+                return problem;
             }
-            Pull(faces, [&](const Vec3& at, const Vec3&) {
-                return Times(Cross(along, arm(at)), load.magnitude * kMmPerM / sum);
-            });
             break;
-        }
         case LoadKind::Gravity:
             PullBody([&](const Vec3&, double density) { return Times(along, load.magnitude * kMmPerM * density * kTonPerMm3); });
             break;
@@ -148,15 +170,7 @@ std::string DeckWriter::AddLoads() {
                 }
             }
             break;
-        case LoadKind::HeatFlow:
-            ForEachPoint(mesh_, faces, [&](const SurfacePoint& p) {
-                for (std::size_t i = 0; i < 6; ++i) {
-                    nodeHeat_[static_cast<std::size_t>((*p.triangle)[i])] +=
-                        p.shape[i] * p.area * load.magnitude * kMilliwatt / frame.area;
-                }
-            });
-            deck_.totalHeat += load.magnitude;
-            break;
+        case LoadKind::HeatFlow: AddHeatFlow(load, faces, frame); break;
         case LoadKind::HeatSpot: {
             if (auto early = AddHeatSpot(load, faces)) {
                 return std::move(*early);

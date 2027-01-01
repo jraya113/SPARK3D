@@ -32,6 +32,7 @@
 #include <cmath>
 #include <functional>
 #include <numbers>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -513,106 +514,144 @@ Change MakeSnapWedges(const Shape& body, const SnapSpec& spec) {
     });
 }
 
-Result<LipShapes> MakeLip(const Shape& body, const LipSpec& given) {
+namespace {
+
+/// Makes a lip and a groove along an edge
+class LipMaking {
+public:
+    LipMaking(const Shape& body, const LipSpec& given) : body_(body), given_(given) {}
+
+    Result<LipShapes> Run();
+
+private:
     using Lip = Result<LipShapes>;
-    return Guarded("The lip could not be built", [&]() -> Lip {
-        LipSpec spec = given;
-        if (spec.edges.empty() && spec.rim >= 0) {
-            spec.edges = LoopOf(body, spec.rim, spec.outside);
-            if (spec.edges.empty()) {
+
+    std::string FindRim();
+    Out Band(double width);
+
+    const Shape& body_;
+    const LipSpec& given_;
+    LipSpec spec_;
+    TopoDS_Wire line_;
+    ShapeMap edges_;
+    TopoDS_Face rim_;
+    gp_Pln plane_;
+    gp_Dir out_;
+};
+
+Result<LipShapes> LipMaking::Run() {
+    {
+        spec_ = given_;
+        if (spec_.edges.empty() && spec_.rim >= 0) {
+            spec_.edges = LoopOf(body_, spec_.rim, spec_.outside);
+            if (spec_.edges.empty()) {
                 return Lip::Failure("The rim has no opening. Select its edges, or use its outside");
             }
         }
-        if (spec.width <= 0.0 || spec.height <= 0.0 || spec.clearance < 0.0) {
+        if (spec_.width <= 0.0 || spec_.height <= 0.0 || spec_.clearance < 0.0) {
             return Lip::Failure("The width and the height of the lip must be larger than zero");
         }
-        if (spec.draftDegrees < 0.0 || std::tan(spec.draftDegrees * kRadians) * spec.height * 2.0 >= spec.width) {
+        if (spec_.draftDegrees < 0.0 || std::tan(spec_.draftDegrees * kRadians) * spec_.height * 2.0 >= spec_.width) {
             return Lip::Failure("The draft angle leaves nothing of the top of the lip");
         }
-        const auto path = MakePathFromEdges(body, spec.edges);
+        const auto path = MakePathFromEdges(body_, spec_.edges);
         if (!path) {
-            return Lip::Failure(spec.edges.empty() ? "Select the edges of the rim" : "The edges must form one chain without branches");
+            return Lip::Failure(spec_.edges.empty() ? "Select the edges of the rim" : "The edges must form one chain without branches");
         }
-        const TopoDS_Wire line = TopoDS::Wire(UnwrapShape(path.value));
+        line_ = TopoDS::Wire(UnwrapShape(path.value));
 
-        // The rim is the flat face that the edges share. A single straight edge can have two of them.
-        const ShapeMap faces = SubShapes(UnwrapShape(body), TopAbs_FACE);
-        const ShapeMap edges = SubShapes(UnwrapShape(body), TopAbs_EDGE);
-        std::vector<TopoDS_Face> found;
-        for (int i = 1; i <= faces.Extent(); ++i) {
-            const ShapeMap around = SubShapes(faces.FindKey(i), TopAbs_EDGE);
-            const bool hasAll = std::all_of(spec.edges.begin(), spec.edges.end(), [&](int edge) {
-                return edge >= 0 && edge < edges.Extent() && around.Contains(edges.FindKey(edge + 1));
-            });
-            if (hasAll && PlaneOf(faces.FindKey(i)) && (spec.rim < 0 || spec.rim == i - 1)) {
-                found.push_back(TopoDS::Face(faces.FindKey(i)));
-            }
+        if (const std::string problem = FindRim(); !problem.empty()) {
+            return Lip::Failure(problem);
         }
-        if (found.empty()) {
-            return Lip::Failure("The edges must all lie on one flat rim");
-        }
-        if (found.size() > 1) {
-            return Lip::Failure("These edges lie on two flat faces. Select the rim too");
-        }
-        const TopoDS_Face rim = found.front();
-        const gp_Pln plane = *PlaneOf(rim);
-        const gp_Dir out = rim.Orientation() == TopAbs_REVERSED ? plane.Axis().Direction().Reversed() : plane.Axis().Direction();
 
-        const auto band = [&](double width) -> Out {
-            const char* failure = "The lip is too wide for the rim or its corners";
-            if (!BRep_Tool::IsClosed(line)) {
-                const auto isInside = [&](const Shape& strip) {
-                    const auto common = KernelAdapter::Boolean(
-                        body, WrapShape(BRepPrimAPI_MakePrism(UnwrapShape(strip), gp_Vec(out) * -0.05).Shape()), BooleanOp::Common);
-                    return common ? VolumeOf(common.value) : 0.0;
-                };
-                const auto left = BandAlong(line, plane, width, 0.0, failure);
-                const auto right = BandAlong(line, plane, 0.0, width, failure);
-                if (!left || !right) {
-                    return left ? left : right;
-                }
-                return isInside(left.value) > isInside(right.value) ? left : right;
-            }
-            // The rim lies inside its outer loop, and outside its other ones.
-            const TopoDS_Wire outer = BRepTools::OuterWire(rim);
-            const bool isOuter = SubShapes(outer, TopAbs_EDGE).Contains(edges.FindKey(spec.edges.front() + 1));
-            BRepOffsetAPI_MakeOffset offset(line, GeomAbs_Arc);
-            offset.Perform(isOuter ? -width : width);
-            const ShapeMap wires = SubShapes(offset.IsDone() ? offset.Shape() : TopoDS_Shape(), TopAbs_WIRE);
-            if (wires.Extent() != 1) {
-                return Out::Failure(failure);
-            }
-            const BRepBuilderAPI_MakeFace first(plane, line, true);
-            const BRepBuilderAPI_MakeFace second(plane, TopoDS::Wire(wires.FindKey(1)), true);
-            if (!first.IsDone() || !second.IsDone()) {
-                return Out::Failure(failure);
-            }
-            const auto& big = isOuter ? first : second;
-            const auto& small = isOuter ? second : first;
-            BRepBuilderAPI_MakeFace ring(plane, BRepTools::OuterWire(big.Face()), true);
-            ring.Add(TopoDS::Wire(BRepTools::OuterWire(small.Face()).Reversed()));
-            if (!ring.IsDone()) {
-                return Out::Failure(failure);
-            }
-            return Out::Success(WrapShape(ring.Face()));
-        };
-        const auto narrow = band(spec.width);
-        const auto wide = spec.clearance > 0.0 ? band(spec.width + spec.clearance) : narrow;
+        const auto narrow = Band(spec_.width);
+        const auto wide = spec_.clearance > 0.0 ? Band(spec_.width + spec_.clearance) : narrow;
         if (!narrow || !wide) {
             return Lip::Failure(narrow ? wide.error : narrow.error);
         }
-        const double deep = spec.height + spec.clearance;
+        const double deep = spec_.height + spec_.clearance;
         LipShapes shapes;
-        const auto lip = ExtrudeTapered(narrow.value, Times(out, spec.height), spec.draftDegrees);
-        const auto groove = ExtrudeTapered(wide.value, Times(out, deep), spec.draftDegrees);
-        const auto own = ExtrudeTapered(wide.value, Times(out, -deep), spec.draftDegrees);
+        const auto lip = ExtrudeTapered(narrow.value, Times(out_, spec_.height), spec_.draftDegrees);
+        const auto groove = ExtrudeTapered(wide.value, Times(out_, deep), spec_.draftDegrees);
+        const auto own = ExtrudeTapered(wide.value, Times(out_, -deep), spec_.draftDegrees);
         for (const auto* one : {&lip, &groove, &own}) {
             if (!*one) {
                 return Lip::Failure("The lip could not be built with these sizes");
             }
         }
         return Lip::Success({lip.value, groove.value, own.value});
-    });
+    }
+}
+
+std::string LipMaking::FindRim() {
+    // The rim is the flat face that the edges share. A single straight edge can have two of them.
+    const ShapeMap faces = SubShapes(UnwrapShape(body_), TopAbs_FACE);
+    edges_ = SubShapes(UnwrapShape(body_), TopAbs_EDGE);
+    std::vector<TopoDS_Face> found;
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        const ShapeMap around = SubShapes(faces.FindKey(i), TopAbs_EDGE);
+        const bool hasAll = std::all_of(spec_.edges.begin(), spec_.edges.end(), [&](int edge) {
+            return edge >= 0 && edge < edges_.Extent() && around.Contains(edges_.FindKey(edge + 1));
+        });
+        if (hasAll && PlaneOf(faces.FindKey(i)) && (spec_.rim < 0 || spec_.rim == i - 1)) {
+            found.push_back(TopoDS::Face(faces.FindKey(i)));
+        }
+    }
+    if (found.empty()) {
+        return "The edges must all lie on one flat rim";
+    }
+    if (found.size() > 1) {
+        return "These edges lie on two flat faces. Select the rim too";
+    }
+    rim_ = found.front();
+    plane_ = *PlaneOf(rim_);
+    out_ = rim_.Orientation() == TopAbs_REVERSED ? plane_.Axis().Direction().Reversed() : plane_.Axis().Direction();
+    return {};
+}
+
+Out LipMaking::Band(double width) {
+    const char* failure = "The lip is too wide for the rim or its corners";
+    if (!BRep_Tool::IsClosed(line_)) {
+        const auto isInside = [&](const Shape& strip) {
+            const auto common = KernelAdapter::Boolean(
+                body_, WrapShape(BRepPrimAPI_MakePrism(UnwrapShape(strip), gp_Vec(out_) * -0.05).Shape()), BooleanOp::Common);
+            return common ? VolumeOf(common.value) : 0.0;
+        };
+        const auto left = BandAlong(line_, plane_, width, 0.0, failure);
+        const auto right = BandAlong(line_, plane_, 0.0, width, failure);
+        if (!left || !right) {
+            return left ? left : right;
+        }
+        return isInside(left.value) > isInside(right.value) ? left : right;
+    }
+    // The rim lies inside its outer loop, and outside its other ones.
+    const TopoDS_Wire outer = BRepTools::OuterWire(rim_);
+    const bool isOuter = SubShapes(outer, TopAbs_EDGE).Contains(edges_.FindKey(spec_.edges.front() + 1));
+    BRepOffsetAPI_MakeOffset offset(line_, GeomAbs_Arc);
+    offset.Perform(isOuter ? -width : width);
+    const ShapeMap wires = SubShapes(offset.IsDone() ? offset.Shape() : TopoDS_Shape(), TopAbs_WIRE);
+    if (wires.Extent() != 1) {
+        return Out::Failure(failure);
+    }
+    const BRepBuilderAPI_MakeFace first(plane_, line_, true);
+    const BRepBuilderAPI_MakeFace second(plane_, TopoDS::Wire(wires.FindKey(1)), true);
+    if (!first.IsDone() || !second.IsDone()) {
+        return Out::Failure(failure);
+    }
+    const auto& big = isOuter ? first : second;
+    const auto& small = isOuter ? second : first;
+    BRepBuilderAPI_MakeFace ring(plane_, BRepTools::OuterWire(big.Face()), true);
+    ring.Add(TopoDS::Wire(BRepTools::OuterWire(small.Face()).Reversed()));
+    if (!ring.IsDone()) {
+        return Out::Failure(failure);
+    }
+    return Out::Success(WrapShape(ring.Face()));
+}
+
+} // namespace
+
+Result<LipShapes> MakeLip(const Shape& body, const LipSpec& given) {
+    return Guarded("The lip could not be built", [&]() { return LipMaking(body, given).Run(); });
 }
 
 Change MakeRest(const Shape& body, const RestSpec& spec) {

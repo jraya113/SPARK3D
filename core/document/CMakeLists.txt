@@ -45,6 +45,7 @@ add_library(spark3d_document STATIC
     src/schema_migrations.hpp
     src/scan_cover.cpp
     src/scan_solid.cpp
+    src/known_spaces.cpp
     src/free_surfaces.cpp
     src/simplify.cpp
     src/clearance_settings.cpp

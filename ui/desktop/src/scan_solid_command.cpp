@@ -40,7 +40,7 @@ private:
     void SetAside();
 
     DesktopWorkspace& workspace_;
-    QString title_;
+    QString title_ = DesktopWorkspace::tr("Make Solid");
     ParameterDialog panel_{title_, &workspace_};
     PickField* body_ = nullptr;
     PickField* surfaces_ = nullptr;
@@ -58,7 +58,6 @@ private:
 };
 
 void ScanSolidPanel::Run() {
-    title_ = DesktopWorkspace::tr("Make Solid");
     body_ = AddBody(panel_, QStringLiteral("scanBody"), DesktopWorkspace::tr("Scan:"), DesktopWorkspace::tr("Select a mesh"),
                     OnlyBody(workspace_.session_, workspace_.selection_.bodyId, true));
     surfaces_ = panel_.AddPickField(QStringLiteral("surfaces"), DesktopWorkspace::tr("Surfaces:"),
