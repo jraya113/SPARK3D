@@ -10,6 +10,8 @@ class QQuickWidget;
 
 namespace spark3d::ui::tablet {
 
+class FormArrows;
+
 /// Which 3D view the tablet workspace shows.
 enum class TabletView {
     SharedWidget, // The ViewportWidget it shares with the desktop, under a QML overlay
@@ -70,6 +72,7 @@ private:
     QuickVtkViewport* quickViewport_ = nullptr;
     QQuickWidget* qmlOverlay_ = nullptr;
     TabletBridge* bridge_ = nullptr;
+    FormArrows* formArrows_ = nullptr;
     bool cameraFromQuick_ = false; // The Qt Quick viewport moves the shared one now.
 };
 

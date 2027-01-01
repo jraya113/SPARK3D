@@ -26,6 +26,7 @@
         <file>qml/Theme.qml</file>
         <file>qml/ToolGrid.qml</file>
         <file>qml/ToolMenu.qml</file>
+        <file>qml/FormArrow.qml</file>
         <file>qml/ValueHandle.qml</file>
     </qresource>
 </RCC>

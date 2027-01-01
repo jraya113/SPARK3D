@@ -201,6 +201,53 @@ TEST_F(TouchDialogsTest, ADialogIsLowerWhileTheKeyboardIsOpenAndShowsTheCell) {
     table.setParent(nullptr);
 }
 
+TEST_F(TouchDialogsTest, ADialogGoesBackDownWhenTheKeyboardCloses) {
+    Show();
+    const int top = dialog.screen()->availableGeometry().top();
+    dialog.move(100, top + 250);
+    QTest::qWait(50);
+    const QRect before = dialog.geometry();
+    const auto tell = []() { emit QGuiApplication::inputMethod()->visibleChanged(); };
+    text.setFocus();
+    isTyping = true;
+    tell();
+    ASSERT_TRUE(QTest::qWaitFor([&]() { return dialog.frameGeometry().top() == top; }));
+    several.setFocus(); // On to the next field, for which the keyboard closes a moment
+    isTyping = false;
+    tell();
+    QTest::qWait(100);
+    isTyping = true;
+    tell();
+    QTest::qWait(900);
+    EXPECT_EQ(dialog.frameGeometry().top(), top);
+    isTyping = false;
+    tell();
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return dialog.geometry() == before; })) << dialog.y();
+    QTest::qWait(100);
+    EXPECT_EQ(dialog.geometry(), before) << "it stays there, although the field still has the focus";
+}
+
+TEST_F(TouchDialogsTest, AHintGoesWhileAWordIsUnderlined) {
+    const QString hint = QStringLiteral("Write a comment");
+    several.setPlaceholderText(hint);
+    Show();
+    several.setFocus();
+    const auto type = [this](const QString& underlined, const QString& finished) {
+        QInputMethodEvent event(underlined, {});
+        event.setCommitString(finished);
+        QApplication::sendEvent(&several, &event);
+    };
+    type(QStringLiteral("Rou"), {});
+    EXPECT_TRUE(several.placeholderText().isEmpty());
+    type(QStringLiteral("Round"), {});
+    type({}, {}); // Taken back
+    EXPECT_EQ(several.placeholderText(), hint);
+    type(QStringLiteral("Round"), {});
+    type({}, QStringLiteral("Round"));
+    EXPECT_EQ(several.toPlainText(), QStringLiteral("Round"));
+    EXPECT_EQ(several.placeholderText(), hint) << "for when the text is deleted";
+}
+
 TEST_F(TouchDialogsTest, TheBackButtonClosesWhatIsInFront) {
     QMainWindow main;
     main.show();

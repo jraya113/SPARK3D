@@ -12,6 +12,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
@@ -138,8 +139,7 @@ QWidget* PdmCommentsDialog::CommentSide() {
     column->addWidget(text_);
     row = new QHBoxLayout;
     row->addStretch();
-    AddButton(*row, "pdmCommentsAdd", tr("Add Comment"),
-              [this]() { return !text_->toPlainText().trimmed().isEmpty() || (!Selected() && !picture_->Marks().lines.empty()); }, [this]() { Add(); });
+    AddButton(*row, "pdmCommentsAdd", tr("Add Comment"), [this]() { return HasNewComment(); }, [this]() { Add(); });
     column->addLayout(row);
     return side;
 }
@@ -277,6 +277,19 @@ void PdmCommentsDialog::Paint() {
             UpdateButtons();
         }, Qt::QueuedConnection);
     });
+}
+
+bool PdmCommentsDialog::HasNewComment() const {
+    // The lines of a selected comment are in the vault already.
+    return !text_->toPlainText().trimmed().isEmpty() || (!Selected() && !picture_->Marks().lines.empty());
+}
+
+void PdmCommentsDialog::reject() {
+    if (HasNewComment() && QMessageBox::question(this, windowTitle(), tr("Close without adding your comment?"),
+                                                 QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Discard) {
+        return;
+    }
+    PdmListDialog::reject();
 }
 
 void PdmCommentsDialog::Add() {

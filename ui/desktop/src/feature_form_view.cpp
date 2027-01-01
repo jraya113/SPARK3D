@@ -63,9 +63,11 @@ bool FeatureForm::Build() {
     if (OnDesktop() && !pull_ && !panel_.findChildren<ValueBox*>().isEmpty()) {
         panel_.AddOnTop(new PresetRow(panel_, QString::fromStdString(document::FeatureTypeName(start_.type))));
     }
+    if (HasArrows() && workspace_.viewport_) {
+        connect(workspace_.viewport_, &viewport::ViewportWidget::HandleDragged, this, &FeatureForm::DragArrow);
+    }
     if (OnDesktop() && workspace_.viewport_) {
         auto* view = workspace_.viewport_;
-        connect(view, &viewport::ViewportWidget::HandleDragged, this, &FeatureForm::DragArrow);
         connect(view, &viewport::ViewportWidget::CameraChanged, this, &FeatureForm::PlaceArrows);
         view->installEventFilter(this); // The model also moves on the screen when the view changes its size.
         workspace_.typeValue_ = [this](const QKeyEvent& key) { return TypeValue(key); };
@@ -75,6 +77,10 @@ bool FeatureForm::Build() {
 
 bool FeatureForm::OnDesktop() const {
     return !workspace_.OnTablet();
+}
+
+bool FeatureForm::HasArrows() const {
+    return OnDesktop() || pointNet_;
 }
 
 // --- Areas of a sketch ---
@@ -409,7 +415,7 @@ void FeatureForm::ExtrudeArrows(QComboBox* sketch, const PickField* areas, QComb
 
 void FeatureForm::PlaceArrows() {
     auto* view = workspace_.viewport_;
-    if (!view || !OnDesktop() || arrows_.empty()) {
+    if (!view || !HasArrows() || arrows_.empty()) {
         return;
     }
     std::vector<Handle> handles;
