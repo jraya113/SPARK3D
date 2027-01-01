@@ -1,10 +1,10 @@
 #include "rocket_features.hpp"
 
 #include "feature_support.hpp"
+#include "rocket_solids.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/materials.hpp"
-#include "spark3d/rocketry/rocket_shapes.hpp"
 
 #include <algorithm>
 #include <map>
@@ -15,10 +15,9 @@ namespace spark3d::document {
 namespace {
 
 using namespace support;
-using rocketry::RocketShoulder;
 using rocketry::BodySection;
 using rocketry::NoseShape;
-using kernel::Vec2;
+using rocketry::RocketShoulder;
 
 constexpr double kMm = 0.001;
 constexpr double kGram = 0.001;
@@ -30,39 +29,12 @@ constexpr int kMostSides = 8;
 constexpr int kMostSideGroups = 6;
 /// How much smaller a shoulder is than the tube that it slides into, across the diameter.
 constexpr double kShoulderPlay = 0.1 * kMm;
-constexpr const char* kCopy = ".side";
 
 double Mm(const FeatureNode& f, const char* name, double fallback) {
     return kMm * Get(f, name, fallback);
 }
 
-struct Ring {
-    double start = 0.0;
-    double thickness = 0.0;
-    double outerRadius = 0.0;
-    double innerRadius = 0.0;
-};
-
-/// What one feature adds to a rocket. Lengths are in meters from the tip of the nose.
-struct Part {
-    std::size_t rocket = 0;
-    int stage = 0;
-    double start = 0.0;
-    double length = 0.0;
-    BodySection section; // Of a nose cone, a body tube or a transition
-    RocketShoulder front;
-    RocketShoulder rear;
-    bool isTube = false;
-    bool isTaken = false; // Another part follows this one
-    double innerRadius = 0.0; // At the back end
-    double outerRadius = 0.0; // Of a motor mount or a launch lug
-    rocketry::FinSet fins;
-    double bodyRadius = 0.0; // Under the fins or the launch lug
-    std::vector<Ring> rings;
-    std::vector<Vec2> tubes; // Of a motor mount, around the axis
-    int side = -1; // The group beside the rocket. Lengths then count from the tip of its own nose.
-};
-
+using Part = RocketPart;
 using Added = kernel::Result<Part>;
 
 double Volume(const BodySection& section) {
@@ -161,7 +133,7 @@ public:
 
 private:
     /// Each part of a side booster has copies on the other ones, such as body_7.side2.
-    static std::string OriginalOf(const std::string& bodyId) { return bodyId.substr(0, bodyId.find(kCopy)); }
+    static std::string OriginalOf(const std::string& bodyId) { return bodyId.substr(0, bodyId.find(kSideCopy)); }
 
     static std::string NameOf(const FeatureNode& f) { return f.name.empty() ? f.id : f.name; }
 
@@ -688,106 +660,6 @@ std::optional<RocketJoint> RocketJointOf(std::span<const FeatureNode> features, 
                        2.0 * part->innerRadius / kMm, part->length / kMm, part->isTube, !part->isTaken, part->side >= 0};
 }
 
-namespace {
-
-/// The solids of a part on the first body, with the nose tip of the rocket or the side booster at `tip`.
-Outcome MakeSolids(const FeatureNode& f, const Part& part, const Vec3& tip) {
-    /// Moves a solid from the axis at Z = 0 to its place along the rocket.
-    const auto place = [&](const kernel::Result<Shape>& solid, double start, const Vec3& aside = {}) {
-        return solid ? kernel::TranslateShape(solid.value, tip + aside + Vec3{0.0, 0.0, -start / kMm}) : solid;
-    };
-    switch (f.type) {
-    case FeatureType::RocketFins: {
-        FeatureOutcome outcome;
-        const double turn = Get(f, param::kTurnDeg, 0.0);
-        for (int i = 0; i < part.fins.count; ++i) {
-            const auto fin = place(rocketry::MakeRocketFin(part.fins, part.bodyRadius,
-                                                             turn + 360.0 * i / part.fins.count),
-                                   part.start);
-            if (!fin) {
-                return Fail(fin.error);
-            }
-            const std::string name = (f.name.empty() ? "Fin" : f.name) + " " + std::to_string(i + 1);
-            if (i == 0) {
-                outcome.shape = fin.value;
-                outcome.bodyName = name;
-            } else {
-                outcome.others.push_back({f.outputBodyId + ".fin" + std::to_string(i + 1), name, fin.value, {}});
-            }
-        }
-        return Outcome::Success(std::move(outcome));
-    }
-    case FeatureType::RocketMotorMount: {
-        const auto tube = rocketry::MakeRocketTube(part.length, part.outerRadius, part.innerRadius);
-        const auto tubeAt = [&](const Vec2& at) { return place(tube, part.start, {at.u / kMm, at.v / kMm, 0.0}); };
-        auto outcome = Done(tubeAt(part.tubes.front()));
-        for (std::size_t i = 1; outcome && i < part.tubes.size(); ++i) {
-            const auto next = tubeAt(part.tubes[i]);
-            if (!next) {
-                return Fail(next.error);
-            }
-            const std::string number = std::to_string(i + 1);
-            outcome.value.others.push_back({f.outputBodyId + ".tube" + number, "Motor tube " + number, next.value, {}});
-        }
-        for (std::size_t i = 0; outcome && i < part.rings.size(); ++i) {
-            const Ring& r = part.rings[i];
-            const auto ring = place(rocketry::MakeCenteringRing(r.thickness, r.outerRadius, part.outerRadius, part.tubes),
-                                    r.start);
-            if (!ring) {
-                return Fail(ring.error);
-            }
-            const std::string number = std::to_string(i + 1);
-            outcome.value.others.push_back({f.outputBodyId + ".ring" + number, "Centering ring " + number, ring.value, {}});
-        }
-        return outcome;
-    }
-    case FeatureType::RocketLug: {
-        const double turn = Get(f, param::kTurnDeg, 60.0) / kDegrees;
-        const double away = (part.bodyRadius + part.outerRadius) / kMm;
-        return Done(place(rocketry::MakeRocketTube(part.length, part.outerRadius, part.innerRadius), part.start,
-                          {away * std::cos(turn), away * std::sin(turn), 0.0}));
-    }
-    default: return Done(place(rocketry::MakeRocketSection(part.section, part.front, part.rear), part.start));
-    }
-}
-
-/// Puts copies of the solids around the rocket, one for each side booster of the group.
-Outcome AroundRocket(const FeatureNode& f, const Outcome& made, const Vec3& tip, const rocketry::SideGroup& side) {
-    if (!made) {
-        return made;
-    }
-    const FeatureOutcome& one = made.value;
-    const std::string name = !one.bodyName.empty() ? one.bodyName : f.name.empty() ? "Side booster" : f.name;
-    const kernel::Axis3 axis{tip, {0.0, 0.0, 1.0}};
-    FeatureOutcome all;
-    all.bodyName = one.bodyName;
-    for (int i = 0; i < side.count; ++i) {
-        const std::string number = std::to_string(i + 1);
-        const std::string copy = i == 0 ? std::string() : kCopy + number;
-        const std::string called = i == 0 ? std::string() : " (" + number + ")";
-        const double angle = side.turn * kDegrees + 360.0 * i / side.count;
-        const auto body = kernel::RotateShape(one.shape, axis, angle);
-        if (!body) {
-            return Fail(body.error);
-        }
-        if (i == 0) {
-            all.shape = body.value;
-        } else {
-            all.others.push_back({f.outputBodyId + copy, name + called, body.value, {}});
-        }
-        for (const auto& other : one.others) {
-            const auto turned = kernel::RotateShape(other.shape, axis, angle);
-            if (!turned) {
-                return Fail(turned.error);
-            }
-            all.others.push_back({other.id + copy, other.name + called, turned.value, {}});
-        }
-    }
-    return Outcome::Success(std::move(all));
-}
-
-} // namespace
-
 Outcome EvaluateRocketPart(const FeatureNode& f, const FeatureContext& context) {
     Builder builder = Build(context.earlierFeatures);
     const auto added = builder.Add(f);
@@ -800,12 +672,12 @@ Outcome EvaluateRocketPart(const FeatureNode& f, const FeatureContext& context) 
     }
     const Rocket rocket = builder.Take()[part.rocket];
     if (part.side < 0) {
-        return MakeSolids(f, part, rocket.tip);
+        return MakeRocketSolids(f, part, rocket.tip);
     }
     const auto& side = rocket.design.sides[static_cast<std::size_t>(part.side)];
     // Made to the right of the rocket first, so that "turn" of a fin or a lug counts from outward.
     const Vec3 tip = rocket.tip + Vec3{side.distance / kMm, 0.0, -side.position / kMm};
-    return AroundRocket(f, MakeSolids(f, part, tip), rocket.tip, side);
+    return AroundRocket(f, MakeRocketSolids(f, part, tip), rocket.tip, side);
 }
 
 } // namespace spark3d::document

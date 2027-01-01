@@ -123,6 +123,7 @@ add_library(spark3d_document STATIC
     src/plastic_rule.cpp
     src/rocket_features.cpp
     src/rocket_outside.cpp
+    src/rocket_solids.cpp
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp
