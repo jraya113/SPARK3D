@@ -75,6 +75,7 @@ QStringList WeldKindNames() {
 void FeatureForm::Weld() {
     auto* kind = Choice(param::kKind, "kind", Tr("Weld:"), WeldKindNames(), 0);
     auto* faces = TargetFaces(Tr("First part:"), Tr("Select a face of the first part, beside the weld"));
+    faces->goesOn = true;
     auto* other = ToolFace("otherFace", Tr("Second part:"), Tr("Select the face of the second part, beside the weld"));
     Profile(Shape::Points);
     using K = WeldKind;

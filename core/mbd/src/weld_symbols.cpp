@@ -93,7 +93,9 @@ void Follow(Annotation& item, const FeatureNode& weld, const document::ICommandS
     if (const auto facts = document::DescribeWeld(session, weld)) {
         made.length = facts.value.length;
         made.volume = facts.value.volume;
-        made.middle = facts.value.middle;
+        if (IsGroove(sign.arrow->kind)) {
+            made.middle = facts.value.middle; // The faces end beside the bead. Other welds lie at their faces.
+        }
         if (sign.arrow->kind == WeldKind::Spot) {
             sign.arrow->length = "(" + std::to_string(facts.value.pieces) + ")";
         }

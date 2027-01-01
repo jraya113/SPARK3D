@@ -4061,9 +4061,11 @@ Takes parts out of a large assembly to make it faster, or loads them again. The 
 
 Uncheck the parts that you don't need now. What holds on to them rests until they are back. To open a large file without waiting for all of its parts, choose **File > Open Partly**. A plain **Open** always loads everything.
 
-#### Weld {#weldButton asm.weld icon=weld}
+#### Weld {#weldButton bodyWeldButton asm.weld icon=weld}
 
 Joins two parts with a solid weld that has a weight, goes into files and can carry loads in a study.
+
+The command is on the Assemble tab and on the Design tab. In a part, it welds the bodies of the part, such as the tubes of a frame.
 
 Select a face of the first part beside the weld, then the face of the second part beside it. The panel shows the length and the volume of the weld. The weld is a row and a body of its own in the browser, and it follows the parts when they change.
 
@@ -4094,7 +4096,7 @@ A cut groove also changes the drawings and the weight of the parts, so draw the 
 
 The ripples on fillets and grooves are only a picture on the bead. The solid is smooth, and so are files and photorealistic pictures. Heat, warping and cracks from welding are not calculated. [Studies](#studyWelds) say whether the welds hold and how long they last.
 
-#### Weld All Joints {#weldAllButton asm.weld_all icon=weld-all}
+#### Weld All Joints {#weldAllButton bodyWeldAllButton asm.weld_all icon=weld-all}
 
 Finds all places where parts meet, and welds them in one go.
 
