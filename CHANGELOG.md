@@ -338,13 +338,13 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Fixed
 - **Draft**: Some faces that cannot lean, such as a few of a cylinder or of a part with a hole, closed the program. They are refused now.
 - **Volume and weight of round bodies that touch their axis**: A circle turned around an axis that it touches could show about a quarter too much until the file was opened again.
-- **Holes and roundings in a shell**: After Shell, a later step could move to another wall when the part was built again, because the new faces got their names in another order each time. They now keep their order. In a part from an earlier version, check once that such steps are still at the right wall.
+- **Holes and roundings in a shell**: After Shell, a later step could move to another wall when the part was built again or changed its size, because the new faces got their names by their order. Each wall now keeps its name by the outside face that it lies behind. Parts from earlier versions take their walls over as they were saved. Only where the outside of a wall is gone, check the steps after a Shell once.
 - **Sketch at a place of its own**: A sketch that lies on no face or plane, such as one from another document, no longer moves by its old offset each time the part is built again.
 - **Exploded view**: A part whose size cannot be measured no longer closes the program.
 - **Long menus on the tablet**: A finger scrolls them, where it closed the menu and turned the model before. Commands at the end of a long menu, such as Return to Assembly, can be reached again.
 - **Create Part in Place on Android**: The panel no longer asks for a name while the keyboard still underlines the one that you type.
 - **About Spark Vault**: It no longer names software that only SPARK3D uses.
-- **Manuals on Android**: A finger scrolls the manual, the About window and the answers of Ask the Manual, where it marked the text before.
+- **Manuals on Android**: A finger scrolls the manual, the About window and the answers of Ask the Manual, where it marked the text before, also after it has rested.
 - **Folder for a new file on Windows**: The first new file is offered the folder of the open one in Spark Vault, not only the second.
 - **Clicks right after a panel opens**: New Study, Interference and other panels take bodies that you click as soon as they are open, also when nothing was selected before.
 - **Names on the Simulate tab**: After a study with a weld, all names of the panels can be read. The button for the strength of welds is now called Welds.

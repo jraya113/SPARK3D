@@ -172,6 +172,8 @@ FeatureNode DocumentSession::Impl::Prepared(FeatureNode f, const FeatureNode& cu
     f = Prepared(std::move(f));
     f.rolledBack = current.rolledBack;
     f.error = current.error;
+    f.inLibraryOrder = f.type == current.type && current.inLibraryOrder;
+    f.madeNames = f.type == current.type && f.targetBodyId == current.targetBodyId ? current.madeNames : std::vector<MadeName>();
     const auto joins = [](const FeatureNode& node) {
         const auto asBuilt = node.parameters.find(param::kAsBuilt);
         return std::make_tuple(node.toolBodyId, node.toolFaceId, node.targetBodyId, node.toolBodyIds,

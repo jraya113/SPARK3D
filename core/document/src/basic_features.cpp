@@ -6,6 +6,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "target_bodies.hpp"
 #include "topology_ids.hpp"
+#include "wall_names.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -272,7 +273,7 @@ CommandResult EvaluatePushPullFace(const FeatureNode& f, TargetBodies& targets) 
     return CommandResult::Success("PushPullFace", {target->id}, {f.id});
 }
 
-CommandResult EvaluateShell(const FeatureNode& f, TargetBodies& targets) {
+CommandResult EvaluateShell(FeatureNode& f, TargetBodies& targets) {
     kernel::TopologyHistory shapeHistory;
     BodyRecord* target = targets.Find(f.targetBodyId);
     if (!target) {
@@ -301,7 +302,9 @@ CommandResult EvaluateShell(const FeatureNode& f, TargetBodies& targets) {
     if (!res) {
         return CommandResult::Failure("Shell", res.error);
     }
+    const BodyRecord before = *target;
     UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
+    KeepWallNames(f, before, *target);
     return CommandResult::Success("Shell", {target->id}, {f.id});
 }
 
@@ -385,7 +388,7 @@ CommandResult EvaluateRotateFace(const FeatureNode& f, TargetBodies& targets) {
 
 } // namespace
 
-CommandResult EvaluateBasicFeature(const FeatureNode& f, TargetBodies& targets) {
+CommandResult EvaluateBasicFeature(FeatureNode& f, TargetBodies& targets) {
     switch (f.type) {
     case FeatureType::Box:
         return EvaluateBox(f, targets);

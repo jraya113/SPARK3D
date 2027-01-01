@@ -12,7 +12,7 @@
 namespace spark3d::kernel::detail {
 
 /// The same faces, listed in the order of `known`, and then the others by the faces beside them and by their place. Gives
-/// back shapes that are not a solid, a shell or a compound of them as they are.
+/// back shapes that are not a solid, a shell or a compound of them as they are, and all shapes while LibraryFaceOrder is on.
 [[nodiscard]] TopoDS_Shape ListedLike(const TopoDS_Shape& made, const std::vector<TopoDS_Shape>& known);
 
 /// An offset of `body` by the library. It lists the faces in another order each time, because it sorts them by their
