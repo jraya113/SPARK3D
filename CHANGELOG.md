@@ -334,6 +334,8 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Draft**: Some faces that cannot lean, such as a few of a cylinder or of a part with a hole, closed the program. They are refused now.
+- **Volume and weight of round bodies that touch their axis**: A circle turned around an axis that it touches could show about a quarter too much until the file was opened again.
 - **Holes and roundings in a shell**: After Shell, a later step could move to another wall when the part was built again, because the new faces got their names in another order each time. They now keep their order. In a part from an earlier version, check once that such steps are still at the right wall.
 - **Sketch at a place of its own**: A sketch that lies on no face or plane, such as one from another document, no longer moves by its old offset each time the part is built again.
 - **Exploded view**: A part whose size cannot be measured no longer closes the program.

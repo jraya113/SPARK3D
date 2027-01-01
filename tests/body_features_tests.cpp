@@ -223,6 +223,46 @@ TEST_F(BodyFeaturesTest, CombineJoinsCutsAndIntersects) {
     Fails(f);
 }
 
+TEST_F(BodyFeaturesTest, ARingWithoutAHoleHasItsRealVolume) {
+    // A circle that touches the axis it turns around. Measured as a spline, its face gave a quarter too much.
+    const auto body = Box(13.5, 16.5, 12.5, {-4.5, -1, -10});
+    FeatureNode ring = From(FeatureType::RevolveSketch, Sketch(Drawing().Circle({-2.5, -7}, 7), StandardPlane::XY, 9.5), body);
+    ring.parameters = {{param::kAngleDeg, 360}, {param::kAxisLine, kSketchAxisU}};
+    Add(ring);
+    const auto text = kernel::KernelAdapter::SerializeBrep(session.GetBodyShape(body).value);
+    ASSERT_TRUE(text) << text.error;
+    EXPECT_NEAR(Volume(body), kernel::KernelAdapter::ComputeVolume(kernel::KernelAdapter::DeserializeBrep(text.value).value).value, 0.5);
+    EXPECT_NEAR(Volume(body), 9090.7, 0.5);
+}
+
+TEST_F(BodyFeaturesTest, ADraftThatTheLibraryCannotMakeIsRefused) {
+    // The library used a face that it did not find, which closed the program.
+    const auto drilled = Box(20, 20, 20);
+    AddHole(drilled, {10, 10});
+    FeatureNode round;
+    round.type = FeatureType::Cylinder;
+    round.parameters = {{param::kRadius, 7.5}, {param::kHeight, 7.5}};
+    const auto cylinder = BodyOf(Add(round));
+    const auto draft = [&](const std::string& body, const std::string& face, StandardAxis axis) {
+        FeatureNode f = On(FeatureType::Draft, body);
+        f.targetFaceIds = {face};
+        f.parameters = {{param::kAngleDeg, 5}, {param::kAxis, static_cast<double>(axis)}};
+        if (const auto done = session.AddFeature(f); done.ok) {
+            EXPECT_TRUE(session.ValidateBody(body).isValid);
+            ASSERT_TRUE(session.Undo().ok);
+        } else {
+            EXPECT_FALSE(done.error.empty());
+        }
+    };
+    for (const auto& body : {drilled, cylinder}) {
+        for (const auto& face : session.ListFaces(body)) {
+            for (const auto axis : {StandardAxis::X, StandardAxis::Y, StandardAxis::Z}) {
+                draft(body, face.id, axis);
+            }
+        }
+    }
+}
+
 TEST_F(BodyFeaturesTest, SplitMakesTwoBodiesOrTrims) {
     const auto body = Box(40, 40, 10);
     const auto top = FaceWhere(body, [](const auto& f) { return f.normal.z > 0.9; });

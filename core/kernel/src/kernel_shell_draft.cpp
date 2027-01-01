@@ -257,14 +257,24 @@ namespace {
 TopoDS_Shape LeanFaces(const TopoDS_Shape& body, const ShapeList& faces, const gp_Dir& pull, double degrees,
                        const gp_Pln& neutral, TopologyTracker& tracker) {
     BRepOffsetAPI_DraftAngle draft(body);
-    for (const TopoDS_Shape& face : faces) {
-        draft.Add(TopoDS::Face(face), pull, degrees * 3.14159265358979323846 / 180.0, neutral, false);
-        if (!draft.AddDone()) {
-            return {};
-        }
+    bool isDone = true;
+    try {
+        // Some round and slanted faces make the library use a face that it did not find.
+        GuardLibrary([&] {
+            for (const TopoDS_Shape& face : faces) {
+                draft.Add(TopoDS::Face(face), pull, degrees * 3.14159265358979323846 / 180.0, neutral, false);
+                isDone = isDone && draft.AddDone();
+                if (!isDone) {
+                    return;
+                }
+            }
+            draft.Build();
+            isDone = draft.IsDone();
+        });
+    } catch (const Standard_Failure&) {
+        return {};
     }
-    draft.Build();
-    if (!draft.IsDone()) {
+    if (!isDone) {
         return {};
     }
     // A draft replaces shapes one for one, but Modified() leaves out the drafted faces.
