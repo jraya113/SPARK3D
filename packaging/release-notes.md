@@ -47,7 +47,7 @@
   - Other systems: allow `SPARK3D-{TAG}-linux-x64.AppImage` to run as a program (`chmod +x`), then start it. Or extract the `.tar.gz` file and start `bin/SPARK3D`.
   - The packages are not signed yet, so your system may warn you.
 - **Android 9 or newer (tablets and phones with ARM, 64-bit)**: Open `SPARK3D-{TAG}-android-arm64.apk` on the device and allow the installation.
-  - Remove an older SPARK3D app first, because Android does not install this one over it. **That deletes the models that are only inside the app**, so save them to another place first: export them or check them in to your vault.
+  - Remove an older SPARK3D app first, because Android does not install this one over it. **That deletes everything that is only inside the app**: models, recovery copies, settings, the connection to your vault, and copies of vault files that you changed. So export your models or check them in to your vault first, and connect to the vault again afterwards.
   - On phones, SPARK3D only shows models and drawings.
 - **Checking a download**: GitHub shows the SHA-256 checksum of each file in the list below. On Linux, `sha256sum` and the name of the file shows the one of your download.
 - **Spark Vault as a program of its own**: you only need it to work with a vault without opening SPARK3D first. Its files start with `Spark-Vault-{TAG}` and are installed in the same way.

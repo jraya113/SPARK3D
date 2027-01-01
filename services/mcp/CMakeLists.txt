@@ -2,6 +2,12 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(spark3d_mcp STATIC
     src/mcp_server.cpp
+    src/builtin_tools.cpp
+    src/builtin_tools.hpp
+    src/json_rpc.cpp
+    src/json_rpc.hpp
+    src/mcp_http.cpp
+    src/stdout_guard.hpp
     src/tool_arguments.cpp
     src/tool_arguments.hpp
 )

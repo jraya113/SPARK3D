@@ -155,6 +155,32 @@ private:
     bool isReplaying_ = false;
 };
 
+/// Keeps a text that nobody writes in as it is while a finger rests on it. Android marks the word under such a finger
+/// by an event for text that is typed, and with each of these events the text jumps back to its cursor.
+class NothingIsTyped final : public QObject {
+public:
+    explicit NothingIsTyped(QAbstractScrollArea& area)
+        : QObject(&area),
+          area_(area) {
+        area.installEventFilter(this);
+    }
+
+    bool eventFilter(QObject* /*watched*/, QEvent* event) override {
+        return event->type() == QEvent::InputMethod && area_.inputMethodQuery(Qt::ImReadOnly).toBool();
+    }
+
+private:
+    QAbstractScrollArea& area_;
+};
+
+/// A press reaches the area only when the finger is lifted again.
+void KeepPressesBack(QAbstractScrollArea& area) {
+    auto* scroller = QScroller::scroller(area.viewport());
+    auto properties = scroller->scrollerProperties();
+    properties.setScrollMetric(QScrollerProperties::MousePressEventDelay, kPressKeptBack);
+    scroller->setScrollerProperties(properties);
+}
+
 } // namespace
 
 void UseByFinger(QAbstractItemView& list, bool on) {
@@ -172,7 +198,8 @@ void UseByFinger(QAbstractItemView& list, bool on) {
     if (taps) {
         return;
     }
-    ReadByFinger(list);
+    ScrollByFinger(list);
+    KeepPressesBack(list);
     new TapsOnly(list); // The viewport owns it.
 }
 
@@ -183,10 +210,8 @@ void ScrollByFinger(QAbstractScrollArea& area) {
 
 void ReadByFinger(QAbstractScrollArea& area) {
     ScrollByFinger(area);
-    auto* scroller = QScroller::scroller(area.viewport());
-    auto properties = scroller->scrollerProperties();
-    properties.setScrollMetric(QScrollerProperties::MousePressEventDelay, kPressKeptBack);
-    scroller->setScrollerProperties(properties);
+    KeepPressesBack(area);
+    new NothingIsTyped(area); // The area owns it.
 }
 
 } // namespace spark3d::ui::touch

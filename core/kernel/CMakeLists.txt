@@ -36,6 +36,8 @@ add_library(spark3d_kernel STATIC
     src/layered_walls.hpp
     src/open_shells.cpp
     src/open_shells.hpp
+    src/steady_order.cpp
+    src/steady_order.hpp
     src/shell_bodies.cpp
     src/shell_bodies.hpp
     src/time_limit.hpp
@@ -104,6 +106,7 @@ add_library(spark3d_kernel STATIC
     src/related_items.cpp
     src/edit_faces.cpp
     src/face_travel.cpp
+    src/faces_behind.cpp
     src/library_faults.cpp
     src/ejector_pins.cpp
     src/mold_cavities.cpp

@@ -184,6 +184,9 @@ protected:
     }
 
     void Click(const QString& text) {
+        // A menu that just opened gets its places only with its first frame. On a busy computer that can take longer than
+        // the wait after a click, and this click would miss its entry.
+        overlay_->grabFramebuffer();
         QQuickItem* item = FindText(overlay_->quickWindow()->contentItem(), text);
         ASSERT_NE(item, nullptr) << "no control says " << text.toStdString();
         for (auto* parent = item->parentItem(); parent != nullptr; parent = parent->parentItem()) {

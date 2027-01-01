@@ -8,6 +8,7 @@
 #include "linked_copies.hpp"
 #include "schema_migrations.hpp"
 #include "stored_bodies.hpp"
+#include "wall_names.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/linked_file.hpp"
@@ -27,6 +28,7 @@
 #include <filesystem>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -272,6 +274,11 @@ kernel::Result<DocumentState> ReadState(const std::filesystem::path& path) {
     auto state = DocumentFromJson(std::move(j));
     if (state && hasBodies) {
         state.value.finished = ReadBodies(*entries, history, state.value);
+        if (state.value.finished && ReadWallNames(state.value.features, state.value.finished->bodies)) {
+            auto finished = std::make_shared<FinishedBodies>(*state.value.finished);
+            finished->features = state.value.features;
+            state.value.finished = std::move(finished);
+        }
     }
     if (!state) {
         return state;
