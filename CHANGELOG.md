@@ -342,7 +342,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Long menus on the tablet**: A finger scrolls them, where it closed the menu and turned the model before. Commands at the end of a long menu, such as Return to Assembly, can be reached again.
 - **Create Part in Place on Android**: The panel no longer asks for a name while the keyboard still underlines the one that you type.
 - **About Spark Vault**: It no longer names software that only SPARK3D uses.
-- **Manuals on Android**: A finger scrolls the manual, the About window and the answers of Ask the Manual, where it marked the text before.
+- **Manuals on Android**: A finger scrolls the manual, the About window and the answers of Ask the Manual, where it marked the text before, also after it has rested.
 - **Folder for a new file on Windows**: The first new file is offered the folder of the open one in Spark Vault, not only the second.
 - **Clicks right after a panel opens**: New Study, Interference and other panels take bodies that you click as soon as they are open, also when nothing was selected before.
 - **Names on the Simulate tab**: After a study with a weld, all names of the panels can be read. The button for the strength of welds is now called Welds.

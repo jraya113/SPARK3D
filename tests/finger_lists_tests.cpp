@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QInputMethodEvent>
 #include <QHeaderView>
 #include <QPointingDevice>
 #include <QScrollBar>
@@ -159,6 +160,29 @@ TEST_F(FingerListsTest, AListForAMouseSelectsAtThePressAgain) {
     QTest::mousePress(table.viewport(), Qt::LeftButton, {}, table.visualItemRect(table.item(0, 0)).center());
     EXPECT_EQ(Marked(), 1);
     QTest::mouseRelease(table.viewport(), Qt::LeftButton, {}, table.visualItemRect(table.item(0, 0)).center());
+}
+
+/// Android marks the word under a resting finger by itself, with an event for text that is typed.
+TEST(FingerTextTest, ARestingFingerMarksNoWord) {
+    QTextBrowser text;
+    text.setHtml(QStringLiteral("<p>Some words of a manual.</p>").repeated(80));
+    text.resize(300, 260);
+    text.show();
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&text));
+    const auto rest = [&text] {
+        text.verticalScrollBar()->setValue(200);
+        QInputMethodEvent mark(QString(), {{QInputMethodEvent::Selection, 9, -5, QVariant()}});
+        QCoreApplication::sendEvent(&text, &mark);
+    };
+    rest();
+    EXPECT_TRUE(text.textCursor().hasSelection()) << "this is how the word gets marked";
+    EXPECT_NE(text.verticalScrollBar()->value(), 200) << "and why the text jumps";
+
+    text.setTextCursor(QTextCursor(text.document()));
+    ReadByFinger(text);
+    rest();
+    EXPECT_FALSE(text.textCursor().hasSelection());
+    EXPECT_EQ(text.verticalScrollBar()->value(), 200);
 }
 
 TEST(FingerTextTest, AMovingFingerScrollsATextAndATapOpensALink) {
