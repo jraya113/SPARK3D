@@ -3,6 +3,7 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
@@ -22,6 +23,7 @@
 #include <Message_ProgressScope.hxx>
 #include <NCollection_List.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <Precision.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
@@ -54,11 +56,30 @@ TopoDS_Shape Unified(const TopoDS_Shape& shape) {
 
 thread_local const std::function<bool()>* isOver = nullptr;
 
+/// Holds the question itself, because the algorithms also ask from threads of their own.
 class UntilOver : public Message_ProgressIndicator {
+public:
+    explicit UntilOver(const std::function<bool()>& over) : over_(over) {}
+
 protected:
-    bool UserBreak() override { return isOver != nullptr && (*isOver)(); }
+    bool UserBreak() override { return over_(); }
     void Show(const Message_ProgressScope& /*scope*/, const bool /*isForced*/) override {}
+
+private:
+    const std::function<bool()>& over_;
 };
+
+/// Runs an algorithm until it is done, or until the time is up. False when it was stopped.
+template <typename Algorithm>
+bool BuildInTime(Algorithm& algorithm) {
+    if (isOver == nullptr) {
+        algorithm.Build();
+        return true;
+    }
+    const occ::handle<UntilOver> progress = new UntilOver(*isOver);
+    algorithm.Build(progress->Start());
+    return !(*isOver)();
+}
 
 template <typename Algorithm>
 TopoDS_Shape RunBoolean(const TopoDS_Shape& a, const TopoDS_Shape& b) {
@@ -71,16 +92,7 @@ TopoDS_Shape RunBoolean(const TopoDS_Shape& a, const TopoDS_Shape& b) {
         Algorithm algorithm;
         algorithm.SetArguments(objects);
         algorithm.SetTools(tools);
-        if (isOver == nullptr) {
-            algorithm.Build();
-        } else {
-            const occ::handle<UntilOver> progress = new UntilOver;
-            algorithm.Build(progress->Start());
-            if ((*isOver)()) {
-                return {};
-            }
-        }
-        return algorithm.IsDone() ? algorithm.Shape() : TopoDS_Shape();
+        return BuildInTime(algorithm) && algorithm.IsDone() ? algorithm.Shape() : TopoDS_Shape();
     });
 }
 
@@ -93,9 +105,9 @@ struct Mass {
     gp_Pnt center;
     double inertia[3] = {0.0, 0.0, 0.0};
 };
-Mass MassOf(const TopoDS_Shape& shape) {
+Mass MassOf(const TopoDS_Shape& shape, double tolerance) {
     GProp_GProps volume;
-    BRepGProp::VolumeProperties(shape, volume, kMassTolerance);
+    BRepGProp::VolumeProperties(shape, volume, tolerance);
     Mass mass;
     mass.volume = volume.Mass();
     mass.area = AreaOf(shape);
@@ -198,18 +210,26 @@ bool AreSame(const TopoDS_Shape& a, const TopoDS_Shape& b, double apart) {
         return false;
     }
     return Try(false, [&] {
-        const Mass first = MassOf(a);
-        const Mass second = MassOf(b);
-        const double looser = std::max(1.0, apart / (1.0e-6 * std::max(std::abs(first.volume), 1.0e-9)));
-        const auto near = [looser](double x, double y, double tolerance) {
-            return std::abs(x - y) <= looser * tolerance * std::max(std::abs(x), std::abs(y));
-        };
         const double size = SizeOf(a);
-        return near(first.volume, second.volume, 1.0e-6) && near(first.area, second.area, 1.0e-5) &&
-               first.center.Distance(second.center) <= looser * (1.0e-6 * size + 1.0e-7) &&
-               near(first.inertia[0], second.inertia[0], 1.0e-5) &&
-               near(first.inertia[1], second.inertia[1], 1.0e-5) &&
-               near(first.inertia[2], second.inertia[2], 1.0e-5);
+        // How far they are apart, as a multiple of what may be.
+        const auto measure = [&](double tolerance) {
+            const Mass first = MassOf(a, tolerance);
+            const Mass second = MassOf(b, tolerance);
+            const double looser = std::max(1.0, apart / (1.0e-6 * std::max(std::abs(first.volume), 1.0e-9)));
+            const auto off = [](double x, double y, double allowed) {
+                const double larger = std::max(std::abs(x), std::abs(y));
+                return larger > 0.0 ? std::abs(x - y) / (allowed * larger) : 0.0;
+            };
+            return std::max({off(first.volume, second.volume, 1.0e-6), off(first.area, second.area, 1.0e-5),
+                             first.center.Distance(second.center) / (1.0e-6 * size + 1.0e-7),
+                             off(first.inertia[0], second.inertia[0], 1.0e-5), off(first.inertia[1], second.inertia[1], 1.0e-5),
+                             off(first.inertia[2], second.inertia[2], 1.0e-5)}) /
+                   looser;
+        };
+        const double off = measure(kMassTolerance);
+        // A round face whose border is in pieces can alone be off by this much. Then a closer look decides.
+        constexpr double kUnsure = 5.0;
+        return off <= 1.0 || (off <= kUnsure && measure(0.01 * kMassTolerance) <= 1.0);
     });
 }
 
@@ -227,6 +247,46 @@ double DistanceToSurface(const gp_Pnt& p, const TopoDS_Shape& shape) {
     return distance.IsDone() ? distance.Value() : 0.0;
 }
 
+SurfaceDistance::SurfaceDistance(const TopoDS_Shape& shape) {
+    const ShapeMap found = SubShapes(shape, TopAbs_FACE);
+    for (int i = 1; i <= found.Extent(); ++i) {
+        Bnd_Box box;
+        BRepBndLib::Add(found.FindKey(i), box, false);
+        if (!box.IsVoid()) {
+            faces_.push_back({found.FindKey(i), box.CornerMin(), box.CornerMax()});
+        }
+    }
+    // Where several boxes hold a point, small faces are asked first: they are quicker, and one that holds it ends the search.
+    std::sort(faces_.begin(), faces_.end(), [](const Boxed& a, const Boxed& b) {
+        return a.low.SquareDistance(a.high) < b.low.SquareDistance(b.high);
+    });
+}
+
+double SurfaceDistance::From(const gp_Pnt& p) const {
+    std::vector<std::pair<double, const TopoDS_Shape*>> order; // By the least that the distance can be
+    for (const auto& [face, low, high] : faces_) {
+        double square = 0.0;
+        for (int axis = 1; axis <= 3; ++axis) {
+            const double off = std::max({low.Coord(axis) - p.Coord(axis), p.Coord(axis) - high.Coord(axis), 0.0});
+            square += off * off;
+        }
+        order.emplace_back(std::sqrt(square), &face);
+    }
+    std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    const TopoDS_Shape point = BRepBuilderAPI_MakeVertex(p).Vertex();
+    double closest = -1.0;
+    for (const auto& [least, face] : order) {
+        if (closest >= 0.0 && least >= closest - Precision::Confusion()) {
+            break;
+        }
+        const BRepExtrema_DistShapeShape distance(point, *face);
+        if (distance.IsDone() && (closest < 0.0 || distance.Value() < closest)) {
+            closest = distance.Value();
+        }
+    }
+    return std::max(closest, 0.0);
+}
+
 gp_Pnt PointOn(const TopoDS_Edge& edge, double fraction) {
     const BRepAdaptor_Curve curve(edge);
     return curve.Value(curve.FirstParameter() + fraction * (curve.LastParameter() - curve.FirstParameter()));
@@ -240,6 +300,21 @@ TopoDS_Shape Cut(const TopoDS_Shape& a, const TopoDS_Shape& b) {
 }
 TopoDS_Shape Common(const TopoDS_Shape& a, const TopoDS_Shape& b) {
     return RunBoolean<BRepAlgoAPI_Common>(a, b);
+}
+TopoDS_Shape WithoutFaces(const TopoDS_Shape& part, const std::vector<int>& faces) {
+    return Try(TopoDS_Shape(), [&]() -> TopoDS_Shape {
+        const ShapeMap all = SubShapes(part, TopAbs_FACE);
+        BRepAlgoAPI_Defeaturing healing;
+        healing.SetShape(part);
+        for (const int face : faces) {
+            healing.AddFaceToRemove(all.FindKey(face + 1));
+        }
+        healing.SetRunParallel(true);
+        if (!BuildInTime(healing) || !healing.IsDone() || healing.HasErrors()) {
+            return {};
+        }
+        return Tidy(healing.Shape());
+    });
 }
 TopoDS_Shape Extruded(const TopoDS_Shape& faces, const gp_Dir& direction, double length) {
     return Try(TopoDS_Shape(), [&]() -> TopoDS_Shape {

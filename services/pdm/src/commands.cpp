@@ -4,7 +4,6 @@
 #include "command_rights.hpp"
 #include "wire.hpp"
 
-#include <QDateTime>
 
 #include <functional>
 #include <map>
@@ -60,8 +59,7 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"check-storage",
          [&] {
              constexpr std::int64_t kAtOnce = 64LL * 1024 * 1024; // Others wait meanwhile.
-             const auto since = number("since");
-             return json(vault.CheckContents(user, since > 0 ? since : QDateTime::currentSecsSinceEpoch(), kAtOnce));
+             return json(vault.CheckContents(user, number("since"), kAtOnce));
          }},
         {"clean-up", [&] { return json(vault.CleanUp(user)); }},
         {"replace-contents", [&] { return done([&] { vault.LogRepair(user, request.value("contents", std::vector<std::string>{})); }); }},

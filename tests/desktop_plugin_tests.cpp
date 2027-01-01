@@ -4,10 +4,19 @@
 #include "plugin_controller.hpp"
 #include "plugin_window.hpp"
 #include "settings.hpp"
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/document_file.hpp"
+#include "spark3d/services/plugins/plugin_answers.hpp"
+#include "spark3d/trade/builders.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
 
+#include <QInputDialog>
 #include <QListWidget>
 #include <QMenu>
 #include <QTabWidget>
+
+#include <filesystem>
+#include <set>
 
 namespace {
 
@@ -15,6 +24,7 @@ using spark3d::services::plugins::Command;
 using spark3d::services::plugins::Field;
 using spark3d::services::plugins::FieldKind;
 using spark3d::services::plugins::Plugin;
+using spark3d::ui::desktop::BundledPlugins;
 using spark3d::ui::desktop::PluginController;
 using spark3d::ui::desktop::PluginSamples;
 
@@ -66,6 +76,26 @@ protected:
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         return workspace.findChild<QToolButton*>(QString::fromLatin1(id)) != nullptr;
     }
+    /// Those that people added
+    std::size_t Added() const {
+        const auto& all = workspace.findChild<PluginController*>(QStringLiteral("pluginController"))->All();
+        return static_cast<std::size_t>(std::count_if(all.begin(), all.end(), [](const auto& entry) { return !entry.plugin || !entry.plugin.value.isBuiltIn; }));
+    }
+    /// An empty assembly that has a file, so that there is a place for its parts
+    void SaveAssembly() {
+        Click(QStringLiteral("homeTab"));
+        QTimer::singleShot(0, []() {
+            auto* ask = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(ask, nullptr);
+            ask->accept();
+        });
+        workspace.findChild<QToolButton*>(QStringLiteral("homeNewAssembly"))->click();
+        QApplication::processEvents();
+        PickFile(Whole());
+        Run("file.save_as");
+        ASSERT_TRUE(std::filesystem::exists(Whole().toStdString())) << Error();
+    }
+    [[nodiscard]] QString Whole() const { return folder.filePath(QStringLiteral("Whole.SPARK")); }
     static std::string Message(QDialog& panel) { return panel.findChild<QLabel*>(QStringLiteral("panelMessage"))->text().toStdString(); }
 
     QTemporaryDir settings;
@@ -94,7 +124,13 @@ TEST_F(DesktopPluginTest, TheTabIsThereAlwaysAndHasTheCommandsOfThoseThatAreOn) 
     ASSERT_TRUE(Plugins().Remove("divided-tray"));
     EXPECT_FALSE(HasCommand("plugin.divided-tray.make"));
     EXPECT_TRUE(TabShown());
-    EXPECT_TRUE(Plugins().All().empty());
+    EXPECT_EQ(Added(), 0u);
+}
+
+TEST_F(DesktopPluginTest, TheNameUnderAGroupIsAsItIsWritten) {
+    Plugins().SetOn("cabinets", true);
+    const auto captions = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"))->findChildren<QLabel*>(QStringLiteral("ribbonCaption"));
+    EXPECT_TRUE(std::any_of(captions.begin(), captions.end(), [](const QLabel* each) { return each->text() == QStringLiteral("Cabinet & Kitchen Builder"); }));
 }
 
 TEST_F(DesktopPluginTest, ATrayIsOneStep) {
@@ -179,15 +215,18 @@ TEST_F(DesktopPluginTest, TheWindowAddsSwitchesAndRemoves) {
         auto* window = QApplication::activeModalWidget();
         ASSERT_NE(window, nullptr);
         auto* list = window->findChild<QListWidget*>(QStringLiteral("pluginList"));
-        EXPECT_EQ(list->count(), 0);
+        const int bundled = static_cast<int>(BundledPlugins().size());
+        EXPECT_EQ(list->count(), bundled);
         for (auto* action : window->findChild<QPushButton*>(QStringLiteral("addPlugin"))->menu()->actions()) {
             if (action->objectName() == QStringLiteral("sample.hole-circle")) {
                 action->trigger();
             }
         }
-        ASSERT_EQ(list->count(), 1);
-        EXPECT_EQ(list->item(0)->checkState(), Qt::Unchecked);
-        list->item(0)->setCheckState(Qt::Checked);
+        ASSERT_EQ(list->count(), bundled + 1);
+        auto* item = list->item(bundled);
+        EXPECT_EQ(item->checkState(), Qt::Unchecked);
+        list->setCurrentItem(item);
+        item->setCheckState(Qt::Checked);
         EXPECT_TRUE(Plugins().IsOn("hole-circle"));
         EXPECT_TRUE(window->findChild<QLabel*>(QStringLiteral("pluginDetails"))->text().contains(QStringLiteral("version 1.0")));
         QTimer::singleShot(0, []() {
@@ -196,12 +235,118 @@ TEST_F(DesktopPluginTest, TheWindowAddsSwitchesAndRemoves) {
             question->button(QMessageBox::Yes)->click();
         });
         window->findChild<QPushButton*>(QStringLiteral("removePlugin"))->click();
-        EXPECT_EQ(list->count(), 0);
+        EXPECT_EQ(list->count(), bundled);
         window->findChild<QPushButton*>(QStringLiteral("closePlugins"))->click();
     });
     Click(QStringLiteral("addonsButton"));
     EXPECT_FALSE(Plugins().IsOn("hole-circle"));
     EXPECT_FALSE(HasCommand("plugin.hole-circle.drill"));
+}
+
+TEST_F(DesktopPluginTest, ThoseThatComeWithTheProgramAreWholeAndOff) {
+    const auto bundled = BundledPlugins();
+    ASSERT_EQ(bundled.size(), 5u);
+    const auto icons = spark3d::ui::icons::IconNames();
+    const auto known = spark3d::trade::BuilderIds();
+    std::set<std::string> used;
+    for (const auto& entry : bundled) {
+        ASSERT_TRUE(entry.plugin) << entry.id << ": " << entry.plugin.error;
+        EXPECT_FALSE(Plugins().IsOn(entry.id)) << entry.id;
+        EXPECT_FALSE(Plugins().Remove(entry.id)) << entry.id;
+        for (const auto& command : entry.plugin.value.commands) {
+            EXPECT_TRUE(icons.contains(QString::fromStdString(command.iconName))) << command.iconName;
+            EXPECT_TRUE(spark3d::trade::HasBuilder(command.builder)) << command.builder;
+            EXPECT_TRUE(used.insert(command.builder).second) << command.builder;
+            if (std::any_of(command.fields.begin(), command.fields.end(), [](const auto& field) { return field.kind == FieldKind::Pick; })) {
+                continue; // Needs a face.
+            }
+            const auto answers = spark3d::services::plugins::CompleteAnswers(command, "{}");
+            ASSERT_TRUE(answers) << command.builder << ": " << answers.error;
+            const auto design = spark3d::trade::Plan(command.builder, answers.value, session);
+            EXPECT_TRUE(design) << command.builder << ": " << design.error;
+        }
+    }
+    EXPECT_EQ(used.size(), known.size()) << "every builder has a command";
+}
+
+TEST_F(DesktopPluginTest, ACabinetInAPartIsOneStep) {
+    Plugins().SetOn("cabinets", true);
+    ClickAndAccept(QStringLiteral("plugin.cabinets.cabinet"), {{"answer_shelves", 2}});
+    ASSERT_TRUE(refusal.empty()) << refusal;
+    EXPECT_EQ(session.ListBodies().size(), 7u) << "two sides, top, bottom, back and two shelves";
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.ListBodies().empty());
+    EXPECT_FALSE(session.CanUndo());
+}
+
+TEST_F(DesktopPluginTest, ACabinetInAnAssemblyIsMadeOfParts) {
+    SaveAssembly();
+    Plugins().SetOn("cabinets", true);
+    ClickAndAccept(QStringLiteral("plugin.cabinets.cabinet"), {{"answer_shelves", 2}});
+    ASSERT_TRUE(refusal.empty()) << refusal << status;
+    const auto placed = session.ListFeatures();
+    ASSERT_EQ(placed.size(), 7u) << Error();
+    std::set<std::string> files;
+    for (const auto& component : placed) {
+        EXPECT_EQ(component.type, FeatureType::Component);
+        files.insert(component.componentFile);
+    }
+    EXPECT_LT(files.size(), placed.size()) << "equal panels are the same part";
+    EXPECT_EQ(session.ListBodies().size(), 7u);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.ListFeatures().empty());
+    ASSERT_TRUE(session.Redo().ok);
+    Run("file.save");
+    const auto saved = spark3d::document::LoadDocument(Whole().toStdString());
+    ASSERT_TRUE(saved) << saved.error;
+    EXPECT_EQ(saved.value.features.size(), 7u);
+}
+
+TEST_F(DesktopPluginTest, ANewAddOnMakesAPlateAndReloadTakesItsChanges) {
+    const auto made = Plugins().MakeNew("Quick Plate");
+    ASSERT_TRUE(made) << made.error;
+    EXPECT_EQ(made.value, "quick-plate");
+    EXPECT_TRUE(Plugins().IsOn(made.value));
+    EXPECT_FALSE(Plugins().MakeNew("Quick Plate")) << "it would replace the first one";
+    EXPECT_FALSE(Plugins().MakeNew("Cabinets")) << "the ID of one that comes with SPARK3D";
+    ClickAndAccept(QStringLiteral("plugin.quick-plate.make"));
+    ASSERT_EQ(session.ListBodies().size(), 1u) << refusal << status;
+    EXPECT_NEAR(session.ListBodies().front().volume, (60.0 * 40.0 - kPi * 25.0) * 5.0, 0.1);
+
+    QFile script(PluginController::Folder() + QStringLiteral("/quick-plate/script.js"));
+    ASSERT_TRUE(script.open(QIODevice::WriteOnly)) << script.fileName().toStdString();
+    script.write("model.box(1, 2, 3);");
+    script.close();
+    QTimer::singleShot(0, [&]() {
+        auto* window = QApplication::activeModalWidget();
+        ASSERT_NE(window, nullptr);
+        window->findChild<QPushButton*>(QStringLiteral("reloadPlugins"))->click();
+        window->findChild<QPushButton*>(QStringLiteral("closePlugins"))->click();
+    });
+    Click(QStringLiteral("addonsButton"));
+    EXPECT_TRUE(Plugins().IsOn(made.value));
+    ClickAndAccept(QStringLiteral("plugin.quick-plate.make"));
+    ASSERT_EQ(session.ListBodies().size(), 2u) << refusal << status;
+    EXPECT_NEAR(session.ListBodies().back().volume, 6.0, 1e-6);
+}
+
+TEST_F(DesktopPluginTest, NewAddOnAsksForAName) {
+    QTimer::singleShot(0, [&]() {
+        auto* window = QApplication::activeModalWidget();
+        ASSERT_NE(window, nullptr);
+        QTimer::singleShot(0, []() {
+            auto* question = qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(question, nullptr);
+            question->setTextValue(QStringLiteral("Lid"));
+            question->accept();
+        });
+        window->findChild<QPushButton*>(QStringLiteral("newPlugin"))->click();
+        EXPECT_EQ(window->findChild<QListWidget*>(QStringLiteral("pluginList"))->currentItem()->text(), QStringLiteral("Lid"));
+        window->findChild<QPushButton*>(QStringLiteral("closePlugins"))->click();
+    });
+    Click(QStringLiteral("addonsButton"));
+    EXPECT_TRUE(Plugins().IsOn("lid"));
+    EXPECT_TRUE(HasCommand("plugin.lid.make"));
 }
 
 TEST(CommandCatalogRemoveTest, TheOthersKeepTheirPlace) {

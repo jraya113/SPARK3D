@@ -35,7 +35,7 @@ constexpr std::array kStudyKinds{
     NamedValue<StudyKind>{StudyKind::Buckling, "buckling"}, NamedValue<StudyKind>{StudyKind::Heat, "heat"},
     NamedValue<StudyKind>{StudyKind::HeatStress, "heatStress"}, NamedValue<StudyKind>{StudyKind::Flow, "flow"},
     NamedValue<StudyKind>{StudyKind::Warping, "warping"}, NamedValue<StudyKind>{StudyKind::Impact, "impact"},
-    NamedValue<StudyKind>{StudyKind::Cooling, "cooling"}};
+    NamedValue<StudyKind>{StudyKind::Cooling, "cooling"}, NamedValue<StudyKind>{StudyKind::Fatigue, "fatigue"}};
 constexpr std::array kSupportKinds{
     NamedValue<SupportKind>{SupportKind::Fixed, "fixed"},
     NamedValue<SupportKind>{SupportKind::Frictionless, "frictionless"}, NamedValue<SupportKind>{SupportKind::Pin, "pin"},
@@ -49,10 +49,21 @@ constexpr std::array kLoadKinds{
     NamedValue<LoadKind>{LoadKind::HeatSource, "heatSource"}, NamedValue<LoadKind>{LoadKind::Wind, "wind"},
     NamedValue<LoadKind>{LoadKind::FlowSpeed, "flowSpeed"}, NamedValue<LoadKind>{LoadKind::FlowVolume, "flowVolume"},
     NamedValue<LoadKind>{LoadKind::FlowPressure, "flowPressure"}, NamedValue<LoadKind>{LoadKind::HeatSpot, "heatSpot"},
-    NamedValue<LoadKind>{LoadKind::Speed, "speed"}, NamedValue<LoadKind>{LoadKind::Fan, "fan"}};
+    NamedValue<LoadKind>{LoadKind::Speed, "speed"}, NamedValue<LoadKind>{LoadKind::Fan, "fan"},
+    NamedValue<LoadKind>{LoadKind::Preload, "preload"}};
 constexpr std::array kContactKinds{
     NamedValue<ContactKind>{ContactKind::Glued, "glued"}, NamedValue<ContactKind>{ContactKind::Sliding, "sliding"},
     NamedValue<ContactKind>{ContactKind::Touching, "touching"}, NamedValue<ContactKind>{ContactKind::None, "none"}};
+constexpr std::array kCycles{
+    NamedValue<LoadCycle>{LoadCycle::OnAndOff, "onAndOff"}, NamedValue<LoadCycle>{LoadCycle::BackAndForth, "backAndForth"},
+    NamedValue<LoadCycle>{LoadCycle::Ratio, "ratio"}, NamedValue<LoadCycle>{LoadCycle::History, "history"}};
+constexpr std::array kMeans{
+    NamedValue<MeanCorrection>{MeanCorrection::Goodman, "goodman"}, NamedValue<MeanCorrection>{MeanCorrection::Gerber, "gerber"},
+    NamedValue<MeanCorrection>{MeanCorrection::Soderberg, "soderberg"}, NamedValue<MeanCorrection>{MeanCorrection::None, "none"}};
+constexpr std::array kFinishes{
+    NamedValue<SurfaceFinish>{SurfaceFinish::Polished, "polished"}, NamedValue<SurfaceFinish>{SurfaceFinish::Ground, "ground"},
+    NamedValue<SurfaceFinish>{SurfaceFinish::Machined, "machined"}, NamedValue<SurfaceFinish>{SurfaceFinish::Rolled, "rolled"},
+    NamedValue<SurfaceFinish>{SurfaceFinish::Forged, "forged"}, NamedValue<SurfaceFinish>{SurfaceFinish::Welded, "welded"}};
 constexpr char kAfterBody = '#'; // Between the body and the face in a FaceKey
 constexpr std::array kDirections{NamedValue<LoadDirection>{LoadDirection::Face, "face"},
                                  NamedValue<LoadDirection>{LoadDirection::Vector, "vector"}};
@@ -100,6 +111,9 @@ json Write(const Material& m) {
     if (m.acrossWmK > 0.0) {
         out["across"] = m.acrossWmK;
     }
+    if (!m.fatigue.empty()) {
+        out["fatigue"] = m.fatigue;
+    }
     return out;
 }
 
@@ -118,6 +132,16 @@ Material ReadMaterial(const json& j) {
     if (j.contains("breaks")) {
         m.breakMPa = std::max(0.0, Number(j.at("breaks").at(0)));
         m.breakStretch = std::max(0.0, Number(j.at("breaks").at(1)));
+    }
+    if (j.contains("fatigue")) {
+        for (const auto& point : j.at("fatigue")) {
+            m.fatigue.push_back({Number(point.at(0)), Number(point.at(1))});
+            const auto& [cycles, stress] = m.fatigue.back();
+            const auto* before = m.fatigue.size() > 1 ? &m.fatigue[m.fatigue.size() - 2] : nullptr;
+            if (!(cycles >= 1.0) || !(stress > 0.0) || (before && (cycles <= (*before)[0] || stress >= (*before)[1]))) {
+                throw std::runtime_error("the fatigue values of a material are damaged");
+            }
+        }
     }
     return m;
 }
@@ -179,6 +203,33 @@ Printing ReadPrinting(const json& j) {
         }
     }
     return p;
+}
+
+json Write(const FatigueSettings& f) {
+    json out{{"cycle", NameOf(kCycles, f.cycle)}, {"mean", NameOf(kMeans, f.mean)}, {"finish", NameOf(kFinishes, f.finish)}, {"wanted", f.wantedCycles}, {"survive", f.survive}};
+    if (f.ratio != 0.0) {
+        out["ratio"] = f.ratio;
+    }
+    if (!f.history.empty()) {
+        out["history"] = f.history;
+    }
+    return out;
+}
+
+FatigueSettings ReadFatigue(const json& j) {
+    FatigueSettings f;
+    f.cycle = ValueOf(kCycles, j.at("cycle"));
+    f.mean = ValueOf(kMeans, j.at("mean"));
+    f.finish = ValueOf(kFinishes, j.at("finish"));
+    f.wantedCycles = std::clamp(Number(j.at("wanted")), 1.0, 1.0e12);
+    f.survive = std::clamp(Number(j.at("survive")), 0.5, 0.999);
+    f.ratio = j.contains("ratio") ? std::clamp(Number(j.at("ratio")), -1.0, 0.99) : 0.0;
+    if (j.contains("history")) {
+        for (const auto& value : j.at("history")) {
+            f.history.push_back(Number(value));
+        }
+    }
+    return f;
 }
 
 json Write(const Study& s) {
@@ -248,6 +299,9 @@ json Write(const Study& s) {
     }
     if (s.kind == StudyKind::Cooling) {
         out["air"] = {{"celsius", s.air.celsius}, {"up", {s.air.up.x, s.air.up.y, s.air.up.z}}, {"emissivity", s.air.emissivity}, {"limit", s.air.limit}};
+    }
+    if (s.kind == StudyKind::Fatigue) {
+        out["fatigue"] = Write(s.fatigue);
     }
     if (!s.rocketId.empty()) {
         out["rocket"] = s.rocketId;
@@ -351,6 +405,9 @@ Study ReadStudy(const json& j) {
         const auto& air = j.at("air");
         const auto& up = air.at("up");
         s.air = {std::max(-273.15, Number(air.at("celsius"))), {Number(up.at(0)), Number(up.at(1)), Number(up.at(2))}, std::clamp(Number(air.at("emissivity")), 0.0, 1.0), Number(air.at("limit"))};
+    }
+    if (j.contains("fatigue")) {
+        s.fatigue = ReadFatigue(j.at("fatigue"));
     }
     s.rocketId = j.value("rocket", std::string());
     s.largeMovement = j.value("largeMovement", false);
@@ -483,6 +540,7 @@ Material FromLibrary(const materials::Material& known) {
     m.expansionPerK = known.expansion.value_or(0.0);
     m.breakMPa = known.tensileStrength.value_or(0.0);
     m.breakStretch = 0.01 * known.elongation.value_or(0.0);
+    m.fatigue = known.fatigue;
     return m;
 }
 
@@ -517,8 +575,9 @@ bool Accepts(StudyKind study, LoadKind load) {
     case LoadKind::Bearing:
     case LoadKind::Moment:
     case LoadKind::Gravity:
-    case LoadKind::Spin: return study == StudyKind::Stress || study == StudyKind::Buckling || study == StudyKind::HeatStress;
-    case LoadKind::Warming: return study == StudyKind::Stress;
+    case LoadKind::Spin: return study == StudyKind::Stress || study == StudyKind::Buckling || study == StudyKind::HeatStress || study == StudyKind::Fatigue;
+    case LoadKind::Warming: return study == StudyKind::Stress || study == StudyKind::Fatigue;
+    case LoadKind::Preload: return study == StudyKind::Stress;
     case LoadKind::Temperature:
     case LoadKind::HeatFlow:
     case LoadKind::Convection: return study == StudyKind::Heat || study == StudyKind::HeatStress;
@@ -537,7 +596,7 @@ bool Accepts(StudyKind study, LoadKind load) {
 bool Accepts(StudyKind study, SupportKind support) {
     // A moved support is a load, which has no place where only shapes are looked for.
     return study != StudyKind::Heat && study != StudyKind::Flow && study != StudyKind::Warping && study != StudyKind::Cooling &&
-           (support != SupportKind::Displacement || study == StudyKind::Stress || study == StudyKind::HeatStress);
+           (support != SupportKind::Displacement || study == StudyKind::Stress || study == StudyKind::HeatStress || study == StudyKind::Fatigue);
 }
 
 bool UsesPrinting(StudyKind kind) {
@@ -555,6 +614,7 @@ const char* TitleOf(StudyKind kind) {
     case StudyKind::Warping: return "Warping in 3D printing";
     case StudyKind::Impact: return "Impact";
     case StudyKind::Cooling: return "Cooling with air";
+    case StudyKind::Fatigue: return "Fatigue";
     }
     return "";
 }
@@ -589,6 +649,7 @@ const char* TitleOf(LoadKind kind) {
     case LoadKind::FlowPressure: return "Flow Pressure";
     case LoadKind::Speed: return "Impact";
     case LoadKind::Fan: return "Fan";
+    case LoadKind::Preload: return "Bolt Preload";
     }
     return "";
 }
@@ -606,7 +667,8 @@ const char* TitleOf(ContactKind kind) {
 const char* UnitOf(LoadKind kind) {
     switch (kind) {
     case LoadKind::Force:
-    case LoadKind::Bearing: return "N";
+    case LoadKind::Bearing:
+    case LoadKind::Preload: return "N";
     case LoadKind::Pressure: return "MPa";
     case LoadKind::Moment: return "N m";
     case LoadKind::Gravity: return "m/s\u00B2";
@@ -823,6 +885,19 @@ std::string MissingInMaterial(const Study& study, const Material& m) {
     return {};
 }
 
+std::string MissingInFatigue(const Study& study) {
+    const auto& f = study.fatigue;
+    if (f.cycle == LoadCycle::History && (f.history.size() < 2 || std::ranges::all_of(f.history, [&f](double v) { return v == f.history.front(); }))) {
+        return "The load history needs at least two different values. Type or open it in Edit Study";
+    }
+    for (std::size_t i = 0; f.finish != SurfaceFinish::Welded && i <= study.others.size(); ++i) {
+        if (const Material& m = MaterialOf(study, i); !(m.breakMPa > 0.0)) {
+            return NotKnown(m, "tensile strength");
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 std::string MissingInput(const Study& study) {
@@ -900,7 +975,12 @@ std::string MissingInput(const Study& study) {
     });
     const bool loaded = std::any_of(study.loads.begin(), study.loads.end(),
                                     [&](const Load& l) { return Accepts(study.kind, l.kind) && l.magnitude != 0.0; });
-    if ((study.kind == StudyKind::Stress && !loaded && !pulled) || (study.kind == StudyKind::Buckling && !loaded)) {
+    if (study.kind == StudyKind::Fatigue) {
+        if (auto lacks = MissingInFatigue(study); !lacks.empty()) {
+            return lacks;
+        }
+    }
+    if (((study.kind == StudyKind::Stress || study.kind == StudyKind::Fatigue) && !loaded && !pulled) || (study.kind == StudyKind::Buckling && !loaded)) {
         return "Add a load";
     }
     return {};

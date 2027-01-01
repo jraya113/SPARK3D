@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -119,6 +120,16 @@ struct PartConstraint {
     double pitch = 1.0; // In mm of slide for a full turn
     /// Where the joints stand to each other, in degrees. Without it, they stay as they are now.
     std::optional<double> phaseDeg;
+};
+
+/// How two joints move together: `firstFactor` * (first motion) + `secondFactor` * (second motion) stays the same.
+/// Turns are in radians and slides in mm, of the second part of a joint against its first one.
+struct Coupling {
+    std::size_t firstJoint = 0; // Its turn
+    std::size_t secondJoint = 0;
+    bool secondSlides = false;
+    double firstFactor = 1.0;
+    double secondFactor = 1.0;
 };
 
 /// A part that is not bent by the constraints.

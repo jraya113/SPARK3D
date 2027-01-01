@@ -5,7 +5,25 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Check for Updates**: SPARK3D looks once a day whether there is a new version, shows what is new, and opens its download page. You choose between stable and review versions, or turn it off. It sends nothing about you or your computer.
+- **Add-ons that come with SPARK3D**: Switch them on in the Add-On Manager. They make cabinets and whole kitchens, Gridfinity bins and baseplates, building bricks and models of them, guards, openings and wheels for fans, and base, end and fin plates for steel frames. In an assembly, every piece becomes a part of its own.
+- **New Add-On and Reload**: The Add-On Manager writes a small add-on that you can change to what you need, and reads it again after each change.
+- **Send to 3D Printing on Linux**: It also finds PrusaSlicer, OrcaSlicer, Bambu Studio and Cura when they come from Flatpak.
+- **AI Chat**: Say in your own words what to build or change, and it happens in the window, as ordinary features. One Undo takes back everything that an answer has changed, and Stop ends it at any time. It works with Claude, OpenAI, Gemini and services like them with your own key, and with models on your own computer through Ollama or llama.cpp. Keys are kept only in the password store of the system.
+- **Motion**: A new tab moves an assembly under gravity, motors, springs, dampers and forces. It says in words what the motion comes to, draws speeds, joint loads and motor torques over time, and saves them as a table or a video. The studies are saved with the document, and AI programs can set them up and run them too.
+- **Fatigue**: A new kind of study says how often a load can come and go before a crack starts, for steady cycles or a load history from a spreadsheet, with the surface, the steady part of the load and the share of parts that has to last.
+- **Bolts and contact**: Bolt Preload tightens bolts before the other loads come. The results say how much each bolt pulls, and whether parts slip or come apart. Permanent bending and Contact and bolts are now in the list of New Study.
+- **Refine**: SPARK3D solves a study again with smaller elements at the highest stress until it stays the same, and tells a real peak from a sharp corner.
+- **Study Guide**: A list beside the model shows what a study has and what to do next. After Simulate, SPARK3D says in words what the results mean, such as "It holds, and could take 1.67× this load."
+- **Studies for AI programs**: AI programs can set up, solve and refine studies and make lighter shapes. Lighter Shapes also saves its shapes as STL files.
+- **Free Mode**: One button on the Assemble tab lets the whole assembly go. Parts fall and swing on their joints, and you pull them with the mouse, turn gravity around and switch collisions on. Afterwards everything goes back, or stays where it is.
+- **Recovery after a crash**: SPARK3D copies unsaved changes every minute instead of every five. After a crash, the window shows a picture of each document, where it was saved and when it was copied, with Restore, Save As and Discard. Old copies that nobody wanted are deleted.
+- **Sizes of parts from the assembly**: In an assembly, the Parameters window (Ctrl+P) has a page with the parameters of all placed parts, such as `Box_width`. Type a number, or a formula such as `Plate_width / 2` that makes one part follow another. The parts are saved with the assembly, and SPARK3D asks first when another program has changed one of their files meanwhile. An assembly also takes over changes from the tab of a part before they are saved.
+- **Crash reports**: When SPARK3D crashes on Windows or Linux, it writes a report on your computer, which helps to find the fault. It is never sent. Crash Reports in the File menu opens the folder.
 - **Spark Vault as a program of its own**: It has the commands of the Spark Vault tab, which stays in SPARK3D, and opens files in SPARK3D or in Instructor, the program for work instructions. It runs on Windows, Linux and Android and has downloads of its own. On one computer, both programs can use the same folder with checked-out files at the same time. It can be light or dark on every device.
+- **Linux beyond Ubuntu**: SPARK3D and Spark Vault have packages for Fedora, openSUSE and Red Hat 10 (`.rpm`), and for Arch Linux and Manjaro (`.pkg.tar.zst`). For other systems, an `.AppImage` file runs without installing, and offers to add itself to the menu.
+- **CalculiX in all Linux downloads**: The program that solves most studies comes with every download now, so nothing has to be installed for it.
+- **Downloads that say what they are for**: The list of files of a release names the system and the processor of each one, and so does the Windows setup.
 - **Part numbers from the vault**: Spark Vault can give each new part and assembly a part number after a pattern such as P-00001. No number is given twice, and the title block and the parts list show it. An administrator turns this on under Vault Settings.
 - **Pictures in the lists of the vault**: Each part, assembly and drawing shows a small picture beside its name, on computers, tablets and phones.
 - **Files for production**: Releasing a file in Spark Vault makes a PDF and DXF files of its drawings and STEP files of its parts and assemblies, with the revision in their names. Production Files opens and saves them. After this version changes a Google Drive vault, older versions can no longer open that vault.
@@ -298,7 +316,9 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Check of the files in a vault**: It reads every file again even when the clock of the computer was set back since the last check. Before, it could skip files and miss damage.
 - **Empty documents on tablets**: The grid shows at once after New Building, and in a new part after a building.
+- **Find Features on more parts**: Gears with rounded teeth are rebuilt with all their teeth. Pipe elbows give their bolt holes and knobs their pockets, where the search ran out of time before. All sizes of turned parts with bevels can be changed, and round outlines come back as arcs.
 - **Saving over the changes of another program**: SPARK3D asks before it saves a document whose file was changed since it was opened, for example by Spark Vault as a program of its own.
 - **Assemblies that you add to a vault**: They no longer say that their parts have changed right after the vault gave the parts their numbers. An assembly in a vault always uses its parts as they are in the vault, not older copies that it brought along, and so do its pictures, What Changed and the checks before a release.
 - **Edit Properties on a tablet**: Save stays visible above the keyboard.

@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/materials/material_library.hpp"
+#include "spark3d/simulation/fatigue_settings.hpp"
 #include "spark3d/simulation/printing.hpp"
 
 #include <array>
@@ -24,6 +25,8 @@ struct Material {
     double breakMPa = 0.0;            // Tensile strength. 0 when unknown
     double breakStretch = 0.0;        // How much longer it is when it breaks, 0.2 for 20 %. 0 when unknown
     double acrossWmK = 0.0;           // Heat conduction through the thickness of a plate, such as a circuit board. 0 when it is no different
+    /// From fatigue tests: how often a load can go back and forth, and its stress in MPa to each side. Often empty
+    std::vector<std::array<double, 2>> fatigue{};
 
     friend bool operator==(const Material&, const Material&) = default;
 };
@@ -55,6 +58,7 @@ enum class StudyKind {
     Warping,    // How a 3D printed part bends when its layers cool, and the stress that stays in it
     Impact,     // What happens in the short time in which a part hits the floor or another part
     Cooling,    // Steady temperatures of parts and of the air that flows between them
+    Fatigue,    // How often a load can come and go before a crack starts
 };
 
 enum class SupportKind {
@@ -99,6 +103,7 @@ enum class LoadKind {
     FlowPressure, // kPa at the holes in the faces, compared with the pressure around the body
     Speed,        // m/s, with which a part or all of them hit the floor or another part
     Fan,          // m3/h of air through a disc
+    Preload,      // N, with which a bolt is tightened. On its round shank, before the other loads come
 };
 
 enum class LoadDirection {
@@ -195,6 +200,7 @@ struct Study {
     int modes = 6;                 // Vibration and buckling: how many shapes to find
     double impactMs = 0.0;         // Impact only: how long to follow it. 0 goes on until the parts are apart again
     double freeTemperature = 20.0; // Celsius, at which the body is free of stress
+    FatigueSettings fatigue;       // Fatigue only
     Fluid fluid;                   // Flow only
     Surroundings air;              // Cooling only
     /// Flow only: the nose cone feature of a rocket. The study is then about the closed outside of

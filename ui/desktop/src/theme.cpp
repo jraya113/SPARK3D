@@ -283,6 +283,9 @@ QString PanelStyle(const Theme& theme) {
         QToolButton[choiceIcon="true"]:hover { border-color: @accent; }
         QToolButton[choiceIcon="true"]:checked { background: @pressed; border-color: @accent; }
         QWidget#presetRow { background: transparent; }
+        QLabel#chatQuestion { background: @pressed; color: @text; border-radius: 6px; padding: 6px; margin-top: 6px; }
+        QLabel#chatNote, QLabel#chatTool { color: @faintText; }
+        QLabel#chatProblem, QLabel#studyAnswer[bad="true"] { color: @error; }
         QLabel#panelMessage { color: @error; padding: 6px 10px 0 10px; }
         QLabel#panelMessage[hint="true"] { color: @text; }
         QCheckBox { color: @text; font-size: 12px; spacing: 6px; }

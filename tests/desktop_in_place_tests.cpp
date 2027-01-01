@@ -7,6 +7,7 @@
 
 #include <QListWidget>
 #include <QLineEdit>
+#include <QTabWidget>
 #include <QToolBar>
 
 #include <algorithm>
@@ -57,6 +58,8 @@ TEST_F(DesktopInPlaceTest, APartIsMadeInTheAssembly) {
     Run("asm.return");
     EXPECT_EQ(title, "table *") << Error();
     EXPECT_FALSE(ReturnIsShown());
+    const auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    EXPECT_EQ(ribbon->tabText(ribbon->currentIndex()), "Assemble");
     ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
     const auto leg = session.ListBodies()[1];
     EXPECT_NEAR(leg.volume, 5000, 1e-6);

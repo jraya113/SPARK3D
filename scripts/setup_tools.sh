@@ -26,8 +26,9 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|cadmpeg|openfoam|speech|rp2040js|esp32sim|renode|android-openssl]
-"all" leaves out renode, which only the simulation of ARM and RISC-V chips needs.
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|cadmpeg|openfoam|speech|rp2040js|esp32sim|renode|appimage|android-openssl]
+"all" leaves out renode, which only the simulation of ARM and RISC-V chips needs, and appimage, which only
+scripts/make_installer.py needs.
 esp32sim includes the start programs of the ESP32 chips. Building with it needs Rust.
 EOF
       exit 0
@@ -124,17 +125,29 @@ fi
 # --- CalculiX (ccx) ---
 if has_tool "calculix"; then
   CCX_VER="$(json_get 'tools.calculix.version')"
-  CCX_HINT="$(json_get 'tools.calculix.platforms.linux-x64.packageHint')"
-  CCX_SUBDIR="$(json_get 'tools.calculix.platforms.linux-x64.expectedSubdir')"
+  CCX_URL="$(json_get 'tools.calculix.platforms.linux-x64.url')"
+  CCX_ARCH="$(json_get 'tools.calculix.platforms.linux-x64.archiveName')"
+  CCX_ALGO="$(json_get 'tools.calculix.platforms.linux-x64.checksum.algorithm')"
+  CCX_SUM="$(json_get 'tools.calculix.platforms.linux-x64.checksum.value')"
+  CCX_DIR="${INSTALL_DIR}/$(json_get 'tools.calculix.platforms.linux-x64.expectedSubdir')"
+  CCX_FILE="${CCX_DIR}/${CCX_ARCH%.zip}/bin/ccx"
   echo "==> CalculiX ${CCX_VER} (ccx)"
-  if command -v ccx >/dev/null 2>&1 || [[ -x "${INSTALL_DIR}/${CCX_SUBDIR}/ccx" ]]; then
-    echo "  [OK] Found CalculiX ($(command -v ccx || echo "${INSTALL_DIR}/${CCX_SUBDIR}/ccx"))"
+  if [[ -x "${CCX_FILE}" ]]; then
+    echo "  [OK] Found ${CCX_FILE}"
   elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
-    echo "  [MISSING] CalculiX not found on PATH or in ${INSTALL_DIR}/${CCX_SUBDIR}"
+    echo "  [MISSING] CalculiX not found at ${CCX_FILE}"
     FAILURES=$((FAILURES + 1))
   else
-    echo "  [INFO] Install stock CalculiX via system package manager: ${CCX_HINT}"
-    FAILURES=$((FAILURES + 1))
+    mkdir -p "${DOWNLOADS_DIR}" "${CCX_DIR}"
+    if [[ ! -f "${DOWNLOADS_DIR}/${CCX_ARCH}" ]]; then
+      echo "  [DOWNLOAD] ${CCX_URL}"
+      curl -fSL --retry 3 -o "${DOWNLOADS_DIR}/${CCX_ARCH}.part" "${CCX_URL}"
+      mv "${DOWNLOADS_DIR}/${CCX_ARCH}.part" "${DOWNLOADS_DIR}/${CCX_ARCH}"
+    fi
+    verify_checksum "${DOWNLOADS_DIR}/${CCX_ARCH}" "${CCX_ALGO}" "${CCX_SUM}"
+    python3 -m zipfile -e "${DOWNLOADS_DIR}/${CCX_ARCH}" "${CCX_DIR}"
+    chmod +x "${CCX_FILE}" # Python leaves that out.
+    echo "  [OK] CalculiX ${CCX_VER} ready in ${CCX_DIR}"
   fi
 fi
 
@@ -306,6 +319,41 @@ if [[ ",${TOOLS}," == *",renode,"* ]]; then
     [[ -x "${RN_DIR}/${RN_FILE}" ]] || { echo "ERROR: Renode has no ${RN_FILE}" >&2; exit 1; }
     echo "  [OK] Renode ${RN_VER} ready in ${RN_DIR}"
   fi
+fi
+
+# --- The start program of an AppImage ---
+if [[ ",${TOOLS}," == *",appimage,"* ]]; then
+  AI_DIR="${INSTALL_DIR}/$(json_get 'tools.appimage.platforms.linux-x64.expectedSubdir')"
+  AI_FILE="${AI_DIR}/$(json_get 'tools.appimage.platforms.linux-x64.verifyFile')"
+  echo "==> Start program of an AppImage $(json_get 'tools.appimage.version')"
+  if [[ -f "${AI_FILE}" ]]; then
+    echo "  [OK] Found ${AI_FILE}"
+  elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    echo "  [MISSING] It is not in ${AI_DIR}"
+    FAILURES=$((FAILURES + 1))
+  else
+    mkdir -p "${AI_DIR}"
+    curl -fSL --retry 3 -o "${AI_FILE}.part" "$(json_get 'tools.appimage.platforms.linux-x64.url')"
+    verify_checksum "${AI_FILE}.part" "$(json_get 'tools.appimage.platforms.linux-x64.checksum.algorithm')" \
+      "$(json_get 'tools.appimage.platforms.linux-x64.checksum.value')"
+    mv "${AI_FILE}.part" "${AI_FILE}"
+  fi
+  # The small libraries that go into every AppImage, as packages of Ubuntu
+  while read -r AI_URL AI_SUM; do
+    AI_LIBRARY="${AI_DIR}/libraries/${AI_URL##*/}"
+    if [[ -f "${AI_LIBRARY}" ]]; then
+      continue
+    elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+      echo "  [MISSING] ${AI_LIBRARY}"
+      FAILURES=$((FAILURES + 1))
+    else
+      mkdir -p "${AI_DIR}/libraries"
+      curl -fsSL --retry 3 -o "${AI_LIBRARY}.part" "${AI_URL}"
+      verify_checksum "${AI_LIBRARY}.part" sha256 "${AI_SUM}"
+      mv "${AI_LIBRARY}.part" "${AI_LIBRARY}"
+    fi
+  done < <(python3 -c 'import json,sys
+for l in json.load(open(sys.argv[1]))["tools"]["appimage"]["libraries"]: print(l["url"], l["sha256"])' "${MANIFEST}")
 fi
 
 echo ""

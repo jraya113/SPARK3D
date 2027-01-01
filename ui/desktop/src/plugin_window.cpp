@@ -11,7 +11,9 @@
 #include <QDir>
 #include <QFile>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
@@ -23,29 +25,47 @@
 // Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
 static void InitPluginSamples() {
     Q_INIT_RESOURCE(plugin_samples);
+    Q_INIT_RESOURCE(bundled_addons);
 }
 
 namespace spark3d::ui::desktop {
 
 using services::plugins::Plugin;
 
-std::vector<Plugin> PluginSamples() {
+namespace {
+
+/// From one folder of the resources for each
+std::vector<services::plugins::PluginFolder::Entry> ReadResources(const QString& place, bool isBuiltIn) {
     InitPluginSamples();
-    std::vector<Plugin> samples;
-    const QDir folder(QStringLiteral(":/spark3d/plugins"));
+    std::vector<services::plugins::PluginFolder::Entry> all;
+    const QDir folder(place);
     for (const QString& name : folder.entryList(QDir::Dirs, QDir::Name)) {
-        const auto plugin = services::plugins::ReadPlugin([&](const std::string& file, std::size_t most) -> std::optional<std::string> {
+        auto plugin = services::plugins::ReadPlugin([&](const std::string& file, std::size_t most) -> std::optional<std::string> {
             QFile source(folder.filePath(name + QLatin1Char('/') + QString::fromStdString(file)));
             if (!source.open(QIODevice::ReadOnly) || static_cast<std::size_t>(source.size()) > most) {
                 return std::nullopt;
             }
             return source.readAll().toStdString();
-        });
-        if (plugin) {
-            samples.push_back(plugin.value);
+        }, isBuiltIn);
+        all.push_back({name.toStdString(), std::move(plugin)});
+    }
+    return all;
+}
+
+} // namespace
+
+std::vector<Plugin> PluginSamples() {
+    std::vector<Plugin> samples;
+    for (auto& entry : ReadResources(QStringLiteral(":/spark3d/plugins"), false)) {
+        if (entry.plugin) {
+            samples.push_back(std::move(entry.plugin.value));
         }
     }
     return samples;
+}
+
+std::vector<services::plugins::PluginFolder::Entry> BundledPlugins() {
+    return ReadResources(QStringLiteral(":/spark3d/addons"), true);
 }
 
 PluginWindow::PluginWindow(PluginController& plugins, QWidget* parent)
@@ -65,6 +85,7 @@ PluginWindow::PluginWindow(PluginController& plugins, QWidget* parent)
     auto* middle = new QHBoxLayout;
     list_ = new QListWidget(this);
     list_->setObjectName(QStringLiteral("pluginList"));
+    list_->setSpacing(2);
     details_ = new QLabel(this);
     details_->setObjectName(QStringLiteral("pluginDetails"));
     details_->setTextFormat(Qt::PlainText); // The texts come from the plugin.
@@ -130,6 +151,10 @@ void PluginWindow::AddButtons() {
     };
     auto* add = button("addPlugin", tr("Add"));
     remove_ = button("removePlugin", tr("Remove"));
+    auto* create = button("newPlugin", tr("New Add-On"));
+    create->setToolTip(tr("Makes a small add-on with a script, to write one of your own"));
+    auto* reload = button("reloadPlugins", tr("Reload"));
+    reload->setToolTip(tr("Reads the add-ons again, after you changed their files"));
     auto* files = button("pluginFiles", tr("Show Files"));
     row->addStretch();
     auto* close = button("closePlugins", tr("Close"));
@@ -152,7 +177,11 @@ void PluginWindow::AddButtons() {
     }
     add->setMenu(menu);
     connect(remove_, &QPushButton::clicked, this, &PluginWindow::Remove);
-    files->setVisible(kCoreCanOpenPickedFiles);
+    connect(create, &QPushButton::clicked, this, &PluginWindow::AskForNew);
+    connect(reload, &QPushButton::clicked, this, &PluginWindow::Reload);
+    for (auto* own : {create, reload, files}) { // Elsewhere, nobody can get at the files.
+        own->setVisible(kCoreCanOpenPickedFiles);
+    }
     connect(files, &QPushButton::clicked, this, []() {
         QDir().mkpath(PluginController::Folder());
         QDesktopServices::openUrl(QUrl::fromLocalFile(PluginController::Folder()));
@@ -175,6 +204,9 @@ void PluginWindow::Show() {
             item->setData(Qt::UserRole, QString::fromStdString(entry.id));
             item->setFlags(entry.plugin ? Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable : Qt::ItemIsEnabled | Qt::ItemIsSelectable);
             item->setCheckState(plugins_.IsOn(entry.id) ? Qt::Checked : Qt::Unchecked);
+            if (entry.plugin && entry.plugin.value.isBuiltIn) {
+                item->setToolTip(tr("Comes with SPARK3D"));
+            }
             if (entry.id == chosen || list_->count() == 1) {
                 list_->setCurrentItem(item);
             }
@@ -185,7 +217,8 @@ void PluginWindow::Show() {
 
 void PluginWindow::ShowDetails() {
     const auto chosen = Chosen();
-    remove_->setEnabled(!chosen.empty());
+    const Plugin* found = plugins_.Find(chosen);
+    remove_->setEnabled(!chosen.empty() && !(found && found->isBuiltIn));
     QStringList lines;
     for (const auto& entry : plugins_.All()) {
         if (entry.id != chosen) {
@@ -200,7 +233,9 @@ void PluginWindow::ShowDetails() {
         if (!plugin.author.empty()) {
             lines << tr("By %1").arg(QString::fromStdString(plugin.author)); // Nobody has checked it.
         }
-        lines << (plugin.HasProgram() ? tr("Runs a program of its own, which can do everything that you can do.") : tr("Changes nothing but the open part."));
+        lines << (plugin.isBuiltIn     ? tr("Comes with SPARK3D. It cannot be removed, only switched off.")
+                  : plugin.HasProgram() ? tr("Runs a program of its own, which can do everything that you can do.")
+                                        : tr("Changes nothing but the open part."));
         lines << QString() << QString::fromStdString(plugin.description) << QString() << tr("Commands:");
         for (const auto& command : plugin.commands) {
             lines << QStringLiteral("• ") + QString::fromStdString(command.title);
@@ -236,13 +271,46 @@ void PluginWindow::Add(const Plugin& plugin) {
     }
     const auto added = plugins_.Add(plugin);
     Show();
+    Choose(plugin.id);
+    message_->setText(added ? tr("%1 was added. Check its box to use it.").arg(QString::fromStdString(plugin.name))
+                            : QString::fromStdString(added.error));
+}
+
+void PluginWindow::Choose(const std::string& id) {
     for (int i = 0; i < list_->count(); ++i) {
-        if (list_->item(i)->data(Qt::UserRole).toString().toStdString() == plugin.id) {
+        if (list_->item(i)->data(Qt::UserRole).toString().toStdString() == id) {
             list_->setCurrentRow(i);
         }
     }
-    message_->setText(added ? tr("%1 was added. Check its box to use it.").arg(QString::fromStdString(plugin.name))
-                            : QString::fromStdString(added.error));
+}
+
+void PluginWindow::AskForNew() {
+    bool isOk = false;
+    const QString name = QInputDialog::getText(this, tr("New Add-On"), tr("Name:"), QLineEdit::Normal, tr("My Add-On"), &isOk).simplified();
+    if (!isOk || name.isEmpty()) {
+        return;
+    }
+    const auto made = plugins_.MakeNew(name.toStdString());
+    if (!made) {
+        message_->setText(QString::fromStdString(made.error));
+        return;
+    }
+    Show();
+    Choose(made.value);
+    message_->setText(tr("%1 is ready and makes a plate. Show Files opens the folder with its script %2/script.js. Change it, and click Reload.")
+                          .arg(name, QString::fromStdString(made.value)));
+}
+
+void PluginWindow::Reload() {
+    plugins_.Refresh();
+    Show();
+    QStringList damaged;
+    for (const auto& entry : plugins_.All()) {
+        if (!entry.plugin) {
+            damaged << tr("%1: %2").arg(QString::fromStdString(entry.id), QString::fromStdString(entry.plugin.error));
+        }
+    }
+    message_->setText(damaged.isEmpty() ? tr("All add-ons were read again.") : damaged.join(QLatin1Char('\n')));
 }
 
 void PluginWindow::Remove() {

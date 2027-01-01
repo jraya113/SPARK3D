@@ -309,7 +309,7 @@ TEST_F(DesktopPickedFilesTest, ARecoveredPartGoesBackIntoThePickedFile) {
     // The tablet cleared the copy away.
     ASSERT_TRUE(QDir(QFileInfo(CorePath(file)).path()).removeRecursively());
 
-    QTimer::singleShot(0, [&]() { QApplication::activeModalWidget()->findChild<QPushButton*>(QStringLiteral("recoveryOpen"))->click(); });
+    QTimer::singleShot(0, [&]() { QApplication::activeModalWidget()->findChild<QPushButton*>(QStringLiteral("recoveryRestore"))->click(); });
     workspace.OfferRecovery();
     EXPECT_EQ(title, "leg (in table) *") << Error();
     Run("file.save");

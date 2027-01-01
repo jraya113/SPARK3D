@@ -9,6 +9,7 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -21,6 +22,8 @@ public:
 
     void SetAnimation(document::Animation animation);
     [[nodiscard]] const document::Animation& Animation() const { return animation_; }
+    /// Shows a motion that was worked out before in place of actions. `shiftsAt` says how far the parts are from their places.
+    void SetMotion(double seconds, std::function<std::vector<viewport::BodyShift>(double)> shiftsAt);
 
     /// The picture at a time, or an empty one. Then Error() says why.
     [[nodiscard]] QImage At(double seconds, int width, int height);
@@ -39,6 +42,8 @@ private:
     viewport::PictureOptions look_;
     double explodedPercent_;
     document::Animation animation_;
+    double motionSeconds_ = 0.0;
+    std::function<std::vector<viewport::BodyShift>(double)> shiftsAt_;
     std::unique_ptr<document::ICommandSession> copy_;
     double shown_ = -1.0; // The time that the copy shows
     viewport::PicturePainter painter_;

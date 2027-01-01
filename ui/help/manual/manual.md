@@ -26,13 +26,19 @@ A newer version replaces the installed one, and your files and settings stay. To
 
 You can also use SPARK3D without installing it: unpack the whole zip file into a folder and open `SPARK3D.exe` there. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64.
 
-**On Linux:** it needs Ubuntu 24.04 or a system at least as new. On Ubuntu and systems based on it, open the `.deb` file with the software center, then start SPARK3D from the menu. On others, unpack the `.tar.gz` file and start `bin/SPARK3D`.
+**On Linux:** it needs Ubuntu 24.04 or a system at least as new. Open a terminal in the folder of the file that you downloaded, run the line for your system, then start SPARK3D from the menu.
+
+- **Ubuntu, Debian and Linux Mint:** `sudo apt install ./` and the name of the `.deb` file. You can also open that file with the software center.
+- **Fedora, Red Hat 10 and its relatives:** `sudo dnf install --nogpgcheck ./` and the name of the `.rpm` file.
+- **openSUSE:** `sudo zypper install --allow-unsigned-rpm ./` and the name of the `.rpm` file.
+- **Arch Linux and Manjaro:** `sudo pacman -U ./` and the name of the `.pkg.tar.zst` file.
+- **Others:** the `.AppImage` file runs without installing. Allow it to run as a program in its properties, then open it. The first time, it asks whether it should be in the menu and open its files with a double-click. Keep the file in one place after that, for example in a folder `Applications` of your own. If you delete it, the entry in the menu disappears too. If it doesn't start, unpack the `.tar.gz` file and start `bin/SPARK3D`.
 
 **On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. If Android refuses because an older SPARK3D is installed, remove that one first. This also deletes the files that are kept inside the app, so save them elsewhere before. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
 
 **On other systems:** there is no app for Mac, iPhone or iPad.
 
-[CalculiX](#calculix), which solves most simulations, comes with SPARK3D on Windows and with the `.deb` file on Ubuntu. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
+[CalculiX](#calculix), which solves most simulations, comes with SPARK3D on Windows and Linux. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
 
 SPARK3D opens with the [Home page](#home). Click **Part** to start. To practice, add a block with **Box** in the **3D Model** tab.
 
@@ -89,6 +95,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 These came with v0.8.0-review.14, after v0.8.0-review.13:
 
+- **Motion:** the new [Motion tab](#motion) moves assemblies with motors, springs and forces and shows the loads, and [Free Mode](#freeModeButton) lets all parts go.
 - **Update all devices together:** older versions can't read everything that this version saves, and don't find parts that were renamed in a vault. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs this version too.
 - **Spark Vault:** it is also [a program of its own](#spark-vault-app), which opens files in SPARK3D or Instructor.
 - **Working with a vault:** part numbers from the vault, pictures in the lists, and [files for production](#pdmProductionButton) that are made at a release. [Find](#pdmFindButton) looks by properties and keeps your searches.
@@ -290,7 +297,7 @@ It works until you make a new change.
 
 Takes over parts that were saved after this document read them.
 
-The lightning bolt lights up when a file that the document uses has changed, no matter if you saved it in another tab or someone else did with another program. Point at the bolt to see which parts changed. Nothing changes in your document until you click it or press **Ctrl+U**.
+The lightning bolt lights up when a file that the document uses has changed, no matter if you saved it in another tab or someone else did with another program. It also lights up for changes in another tab that are not saved yet. Point at the bolt to see which parts changed. Nothing changes in your document until you click it or press **Ctrl+U**.
 
 The tabs of other open documents turn amber when their parts have changed. Click the tab, then the bolt.
 
@@ -2678,6 +2685,10 @@ Opens the [Rocket tab](#rockets) for model rockets.
 
 Opens the [CAM tab](#cam), which makes programs for mills, routers, laser and plasma cutters.
 
+#### Motion {#openMotionButton icon=motion}
+
+Opens the [Motion tab](#motion), which shows how the parts of an assembly move and what forces that takes.
+
 #### Building {#openBuildingTabButton icon=building}
 
 Opens the [Building tab](#building) for walls, floors, stairs and ducts.
@@ -2707,7 +2718,7 @@ The unit is saved with the document. Panels, sketch dimensions, drawings, sizes 
 - Some sizes keep their own units: metric screws, wire sizes, line widths, motor catalogs, model rules, scripts, and results such as stresses.
 - In a spreadsheet, each row has its own unit. A row without one is in millimeters.
 
-#### Parameters {#parametersButton propertiesAction icon=parameters}
+#### Parameters {#parametersButton propertiesAction doc.parameters icon=parameters}
 
 Opens the table of named values. Number fields and sketch dimensions can use them.
 
@@ -2724,7 +2735,22 @@ The window also helps with larger parts:
 - **Comment** is for a note, and **Key** marks the values that matter. The search field and the filter beside it find them.
 - **List of Values** lets a parameter have only the values that you name.
 - **Export** makes a parameter a [property](#properties) too, for title blocks and lists.
+- **Parts**, in an assembly, lists the parameters of all placed parts. See [Sizes of parts in an assembly](#partParameters).
 - **Find Sizes** looks for the sizes that meet a goal, such as a weight, a volume or an overall length. Name the goal, check the sizes that may change and how far, and click **Find**. The model only changes when you choose **Use These Sizes**.
+
+#### Sizes of parts in an assembly {#partParameters icon=parameters}
+
+Shows and changes the sizes of all placed parts from the assembly.
+
+The page **Parts** of the Parameters window lists every parameter and every size of every placed part. The name of the part comes first, such as `Box_width`. Press **Ctrl+P** to open the window.
+
+- Type a number, and the part changes at once, with all its copies.
+- Type a formula with names of other parts or of the assembly, such as `Plate_width / 2`. The assembly keeps the formula, shown in bold, and the part follows the other part from now on. The part itself only gets the number, so it still opens on its own. Type a number to end this.
+- A formula that goes in a circle is refused, and the message names the parameters.
+
+The files of the parts change when you save the assembly. When such a part is also open in a tab, it changes there too, and SPARK3D asks before it saves it. **Undo** in the assembly takes back the formula, but not the number that a part has already got. Type the old number to go back.
+
+Changes in the tab of a part don't have to be saved first: the bolt of [Local Update](#localUpdateButton) lights up in the assembly and takes them over.
 
 #### Link Spreadsheet {#linkSheetButton icon=parameter-sheet}
 
@@ -2879,11 +2905,33 @@ print(plate.volume);
 - A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
 - The window keeps the last script. Use **Save As** to keep more than one.
 
+#### AI Chat {#chatButton icon=ai-chat}
+
+Builds and changes the open document from what you write, in a panel beside the model.
+
+1. Click **AI Chat**. The first time, click the button at the top of the panel and choose an AI service:
+   - **Claude**, **OpenAI** or **Gemini**: Enter your own key. The window says where you get one. The service charges you for what you use.
+   - **Ollama** or **llama.cpp**: These run a model on your own computer. It costs nothing and nothing leaves the computer. The model must be able to use tools, and small models make more mistakes.
+2. Click **Read List** and choose a model. This also shows whether the key is right.
+3. Write what you want, such as "Make a phone stand 80 mm wide that leans back 65 degrees", and press Enter. Shift+Enter starts a new line.
+
+The panel shows each step while the AI works, and the features appear in the browser as if you had made them. Change them like any others.
+
+- **Undo All of This** below an answer, or one **Undo**, takes back everything that the answer has changed. If you change the document yourself while the AI works, its changes stay separate steps.
+- **Stop** ends the answer. What was built before stays.
+- Select a face, an edge or a body first and say "this face". The line above the text box shows that the selection goes along.
+- **New Chat** starts again. The AI forgets what was said, and the document stays as it is.
+- The AI has the same tools and limits as programs that connect through the [AI Assistant](#assistantButton). It writes files only into the folders that are allowed there, and it waits while a sketch, a command or a window is open.
+- What you write, and what the AI looks at in the document, goes to the service that you have chosen. Check its terms before you use it for confidential parts.
+- Your key is kept in the password store of the system and never in a file. If the computer has none, SPARK3D forgets the key when it closes.
+- For another service that works like OpenAI, choose **OpenAI, or a service like it** and enter its **Address**. A key is only sent to addresses with https, or to your own computer.
+- An AI makes mistakes. Check sizes and strength before you make a part.
+
 #### AI Assistant {#assistantButton icon=assistant}
 
 Lets an AI program on your computer build parts, rebuild imported ones, plan [buildings](#building), make drawings, and save and export files.
 
-SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude or Google Antigravity. What that program does with your part, and what it costs, is up to its maker.
+For an AI inside SPARK3D itself, use [AI Chat](#chatButton). The AI Assistant is for programs of their own. It takes any program that supports the Model Context Protocol (MCP), such as Claude or Google Antigravity. What that program does with your part, and what it costs, is up to its maker.
 
 1. Click **AI Assistant** and then **Turn On**.
 2. Connect your AI program. This is needed only once:
@@ -3307,7 +3355,7 @@ Colors a body by how it comes out of a 3D printer, and shows which places need s
 
 Opens a body in the program of your 3D printer, such as PrusaSlicer, OrcaSlicer, Bambu Studio or Cura.
 
-SPARK3D lists the programs that it finds. Choose **Another program** for any other. It is in the **Inspect** tab, on the desktop only.
+SPARK3D lists the programs that it finds, on Linux also those from Flatpak. Choose **Another program** for any other. It is in the **Inspect** tab, on the desktop only.
 
 #### Model Rules {#modelRulesButton icon=model-rules}
 
@@ -3530,7 +3578,7 @@ It is the same command as [Measure](#measureButton) in the Inspect tab.
 
 Opens a window with what you prefer in every document. **Apply** shows a change without closing the window.
 
-- **General:** the note beside the pointer, the list of commands while you type letters, how long SPARK3D waits before it starts a command or offers [Select Other](#select), how close to a line you have to click, and how many files the Home page remembers.
+- **General:** the note beside the pointer, the list of commands while you type letters, how long SPARK3D waits before it starts a command or offers [Select Other](#select), how close to a line you have to click, how many files the Home page remembers, and whether SPARK3D looks for [new versions](#updates).
 - **Save:** whether and how often SPARK3D keeps [copies of unsaved changes](#automaticSavingAction).
 - **Colors:** light or dark.
 - **Display:** the visual style, the projection, smooth turns, the view cube and the direction of the mouse wheel.
@@ -3691,6 +3739,17 @@ Turns a part by hand, whatever holds it in place. The letter **G** starts it.
 3. Click another part to turn that one, or press **Esc**.
 
 As with [Free Move](#freeMoveButton), a part that relationships hold goes back with the next change.
+
+#### Free Mode {#freeModeButton asm.free_mode icon=free-mode}
+
+Lets the whole assembly go. Its parts fall and swing on their joints in real time, and you can pull them with the mouse.
+
+1. Click **Free Mode**.
+2. Drag a part to pull it. Grounded parts hold still.
+3. In the bar at the top, choose which way the parts fall, or **No gravity**. **Collisions** makes parts stop each other, except those that a joint connects.
+4. Click **Put Everything Back**, or press **Esc**. Every part is then exactly where it was. **Keep Position** leaves them where they are now, as one step for Undo.
+
+For a motion with motors, numbers and graphs, use the [Motion tab](#motion).
 
 #### Grid Snap {#gridSnapButton asm.grid_snap icon=grid-snap}
 
@@ -4731,8 +4790,7 @@ A simulation is only as good as its loads and supports. Check important parts wi
 CalculiX is a free program that solves most studies. SPARK3D starts it by itself, so you never open it.
 
 - **On Windows**, it is part of SPARK3D, in the folder `toolchains`. If it is missing, run the SPARK3D setup again.
-- **On Ubuntu**, the `.deb` file of SPARK3D installs it. With the `.tar.gz` file, run `sudo apt install calculix-ccx`.
-- **On other Linux systems**, install the package that has the program `ccx`.
+- **On Linux**, it is part of SPARK3D too. If it is missing, install SPARK3D again, or install the package of your system that has the program `ccx`.
 
 ### Set up and solve a study
 
@@ -4749,6 +4807,9 @@ Starts a study of one or more bodies. Choose what to find out:
 - **Cooling with air**: How hot boards, chips and cases get in still air, wind or the air of a [Fan](#fanButton). See [Fluid](#fluidButton) for the surroundings.
 - **Impact**: What happens in the short time in which parts fall on a floor or hit each other. See [Impact](#impactButton).
 - **Warping in 3D printing**: How a printed part bends when its layers cool, and the stress that stays in it. Loads and supports are not needed. See [3D Printing](#studyPrintingButton).
+- **Fatigue**: How often the loads can come and go before a crack starts. See [below](#fatigue).
+- **Permanent bending**: What gives way under the load, and how much bend is left after the load is gone. This is a stress study in which the material can bend for good.
+- **Contact and bolts**: Whether parts slip or come apart. This is a stress study in which parts only touch and rub. Tighten its bolts with [Bolt Preload](#preloadButton).
 
 Studies of stress, vibration, buckling, heat, impact and cooling can have several bodies that touch. [Contacts](#contactsButton) says how they hold together. Flows and warping take one body.
 
@@ -4763,6 +4824,28 @@ A study of stress has two more choices. Both take longer:
 - **Linux**: Install the package `openfoam` of your distribution.
 
 The list beside the button switches between the studies of the document.
+
+### Fatigue {#fatigue}
+
+A part can break under a load that it holds easily once, if the load comes and goes often enough. A fatigue study takes the largest loads, and these settings:
+
+| Setting | What it means |
+|---|---|
+| The loads change | From nothing to the full load, back and forth, down to a part of the load, or through a **Load history** that you paste as a column of numbers |
+| Should last for | How many cycles you need. The results show by how much the loads could grow until then |
+| Surface | Cracks start at the surface. A rough or welded one shortens the life a lot |
+| Steady part of the load | How a pull that never goes away counts. **Goodman** is usual, **Gerber** fits tests of tough metals best, and **Soderberg** is the most careful one |
+| Has to be true for | How many of 100 parts have to last that long |
+
+All loads come and go together. In a load history, SPARK3D finds the single swings with the rainflow method of ASTM E1049 and adds up their damage with Miner's rule.
+
+Some aluminum alloys and stainless steels in the materials library have values from fatigue tests. For all others, SPARK3D estimates the life from the strength, which can be off by ten times and more. Large parts last a little less than small test samples, which is not included. Do not use the result as the only proof for a part on which safety depends.
+
+#### Study Guide {#studyGuideButton icon=study-guide}
+
+Shows or hides the list beside the model that leads through a study: what is there, and in bold what to do next. Click a line to do it or to change it.
+
+After [Simulate](#solveButton), the guide says in words what the results mean, such as “It holds, and could take 1.67× this load.”
 
 #### Edit Study {#editStudyButton icon=study-settings}
 
@@ -4894,6 +4977,16 @@ Adds the weight of the body itself. The size is the acceleration, so 9.81 m/s² 
 
 Turns the whole body around the axis of a round face. The speed pulls the material outward.
 
+#### Bolt Preload {#preloadButton icon=load-preload}
+
+Tightens a bolt with a force in newtons. It needs a study of the kind **Contact and bolts**, with the bolt and the parts that it holds as bodies.
+
+1. Pick the round shank of the bolt, between its head and the nut or the thread.
+2. Enter the force. A steel bolt M8 of class 8.8 is usually tightened with about 17,000 N.
+3. Glue the thread with [Contacts](#contactsButton), because SPARK3D does not calculate the threads.
+
+The bolts are tightened first, and then the other loads come. The results say how much each bolt pulls under the load, and whether friction is enough to keep the parts from slipping.
+
 #### Impact {#impactButton icon=load-impact}
 
 Says how fast bodies hit a hard floor, another part, or their own supports. It needs a study of the kind Impact.
@@ -4986,17 +5079,25 @@ To see whether the elements are small enough, halve their size and simulate agai
 
 Uses smaller elements on some faces, for example on a fillet where the stress is highest. Flow studies choose small elements at the walls by themselves.
 
+#### Refine {#refineButton icon=mesh-refine}
+
+Solves a study of stress or fatigue again and again, each time with smaller elements where the stress is highest, until it hardly changes.
+
+A table shows the stress of each round. If it settles, the peak is real and you can trust the number. If it grows with every round, it comes from a sharp inner corner, where the calculation has no limit. Add the fillet that the real part has. Refine takes as long as all of its rounds together, and the settings of the study stay as they are.
+
 #### Simulate {#solveButton icon=simulate}
 
 Calculates the study. It takes from seconds to minutes, and **Cancel** stops it.
 
-If something is missing, such as a support that stops the body from sliding away, a message says what.
+If something is missing, such as a support that stops the body from sliding away, a message says what. Afterwards the message says in words what the results mean, and so does the [Study Guide](#studyGuideButton).
 
 #### Show Results {#showResultsButton icon=results-show}
 
 Switches between the results and the model with its loads.
 
 The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration or which moment of a print is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
+
+A study of fatigue shows the **Life** as powers of ten, so that 6 stands for a million cycles, and the **Fatigue safety factor**, by which the loads can grow so that the part still lasts as long as you want.
 
 For a flow, the lists choose the speed or the pressure, and where it is shown: as **Flow lines** that follow the fluid, on the **Walls**, or on a **Cut** through the fluid. The slider moves the cut.
 
@@ -5042,7 +5143,7 @@ The line marks the moment that is shown. Animate plays all moments, and the list
 
 Finds shapes that carry the loads of a stress study with less material, and shows several of them side by side.
 
-Set up a stress study of one body with its supports and loads. Say how much material should stay, and how the part is made: cut from all sides for a 3D printer, or straight through for a saw, a laser or a mill. Faces with supports and loads stay, and so do others that you pick. The window compares the weight, the stiffness and the safety factor of the shapes, and adds the one you choose as a new mesh body. The safety factor is an estimate. The part's own weight is left out.
+Set up a stress study of one body with its supports and loads. Say how much material should stay, and how the part is made: cut from all sides for a 3D printer, or straight through for a saw, a laser or a mill. Faces with supports and loads stay, and so do others that you pick. The window compares the weight, the stiffness and the safety factor of the shapes, and adds the one you choose as a new mesh body. **Save as STL** writes it to a file for a 3D printer. The safety factor is an estimate. The part's own weight is left out.
 
 #### Export Mesh {#meshButton icon=mesh}
 
@@ -5471,6 +5572,128 @@ One program becomes one file. For several, choose a folder: each sheet, and each
 - Move more than three axes at once, or turn on a lathe.
 - Measure the part in the machine, or send the program to it. Use the program of your controller for that.
 - Work out feeds and speeds for a material. Ask the maker of the tool.
+
+## Motion tab {#motion}
+
+The **Motion** tab lets the parts of an assembly move under gravity, motors, springs and forces, and shows how fast they get and what the joints and motors have to carry. Use it to find the torque of a motor, the load on a pin, or how long a lid takes to fall.
+
+Open it with [Motion](#openMotionButton) in the Environments tab. The **Motion** panel lists the studies of the document. They are saved with it, and Undo takes back each change. The assembly itself stays where it is, unless you choose [Keep Position](#motionKeepButton).
+
+To only try how an assembly moves, without numbers, use [Free Mode](#freeModeButton).
+
+### Make a motion study {#motion-first}
+
+1. Connect the parts with [joints](#jointButton) on the Assemble tab, and ground the one that stands still.
+2. Click **New Study** and enter how long the motion takes.
+3. Add a **Motor**, a **Spring** or a **Force**, or let gravity do the work.
+4. Click **Run**. The parts move, and the panel says what the motion comes to, for example which joint carries the most.
+5. Click **Output Grapher** to see the values over time.
+
+The check marks in the panel show what is done and what comes next.
+
+### The Motion panel {#motion-panel}
+
+Each study has two folders: **Joints** and **Motors and Loads**. Clear a check mark to leave a motor or a load out. A joint without a check mark only says where the parts are at the beginning. SPARK3D clears it by itself for angles and for joints that are held at a value.
+
+#### Edit {#motionEdit icon=edit-feature}
+
+Changes the selected study, motor or load. A double-click does the same.
+
+#### Copy this study {#motionCopy icon=copy-object}
+
+Adds a second study with the same values, for example to try another motor.
+
+#### Delete {#motionDelete icon=delete}
+
+Deletes the selected motor, load or study. Undo brings it back.
+
+#### Back to the beginning {#motionToStart icon=drive-start}
+
+Ends the playback and puts the parts back where the study begins.
+
+#### Play or pause {#motionPlay icon=play}
+
+Shows the solved motion in the view. The list beside it makes it slower, and the slider goes to any moment.
+
+#### Play again and again {#motionRepeat icon=play-repeat}
+
+Starts the motion again when it has come to its end.
+
+### Study
+
+#### New Study {#motionStudyButton motion.study icon=motion-study}
+
+Adds a motion study to the assembly.
+
+- **Things fall** is where gravity pulls. Clear **Gravity** for a machine where weight does not matter.
+- **Parts stop each other** makes parts bump into each other. This takes longer to work out. Parts that a joint connects still pass through each other, and so do parts that overlap at the beginning.
+- **Floor** catches what falls.
+
+#### Study Settings {#motionSettingsButton motion.settings icon=motion-settings}
+
+Changes the duration, gravity, floor and collisions of the selected study.
+
+### Motors and Loads
+
+#### Motor {#motionMotorButton motion.motor icon=motion-motor}
+
+Turns or slides a joint.
+
+- **Speed** keeps the joint at that speed. The motor starts gently, within about 0.05 seconds.
+- **Torque or force** pushes with the same strength all the time.
+- **Position** brings the joint to an angle or a distance and holds it there.
+
+**Strongest** limits what the motor can do. Enter the torque of your real motor there to see whether it is strong enough.
+
+#### Spring {#motionSpringButton motion.spring icon=motion-spring}
+
+Pulls two parts together or pushes them apart.
+
+Pick a face, an edge or a corner on each part, or let one end hold on to a fixed point. **Damping** makes the swinging die away. With a stiffness of 0 and some damping, it is a damper.
+
+#### Force {#motionForceButton motion.force icon=motion-force}
+
+Pushes on a face or an edge.
+
+**Turns with the part** keeps the direction the same as seen from the part, like a rocket motor. Without it, the force keeps pointing the same way.
+
+### Simulation Player
+
+#### Run {#motionRunButton motion.run icon=motion-run}
+
+Works out the motion of the selected study and plays it.
+
+Below the answer are the buttons of the player: go to the beginning, play or pause, repeat, and how fast it plays. Drag the slider to any moment. A result is kept until the document changes.
+
+#### Keep Position {#motionKeepButton motion.keep icon=motion-keep}
+
+Leaves the parts where the player shows them now. Undo puts them back.
+
+Relationships that hold the parts at a certain place, such as an angle, bring them back with the next change of the assembly.
+
+#### Save Video {#motionVideoButton motion.video icon=motion-video}
+
+Saves the motion as a video (AVI), or as numbered pictures.
+
+### Results
+
+#### Output Grapher {#motionGraphButton motion.graph icon=motion-graph}
+
+Draws the values over time: heights, speeds and accelerations of the parts, the loads in the joints, and what the motors and springs do.
+
+Set the check marks of the curves that you want to see. Click in the graph to move the parts to that moment.
+
+#### Save Table {#motionTableButton motion.table icon=motion-table}
+
+Saves all values over time as a table for a spreadsheet.
+
+### What motion studies cannot do {#motion-limits}
+
+- Joints have no friction of their own. Real machines need a little more torque.
+- Parts are stiff. To see how they bend, enter the load of a joint in a [stress study](#simulate).
+- When two hinges hold the same part, only their loads together are certain. How they share them depends on how stiff the parts are.
+- The load on the teeth of gears is not in the loads of the joints.
+- The mass comes from the material of each part, so give every part its material first.
 
 ## Building tab {#building}
 
@@ -6656,7 +6879,7 @@ Saves the assembly instructions as a PDF file.
 
 Add-ons bring new commands, panels and windows into SPARK3D without a new version of it. The **Addons** tab is always there, and has the commands of the add-ons that you switched on.
 
-There are two kinds:
+Some add-ons [come with SPARK3D](#addon-bundled). You only switch them on. Of the others, there are two kinds:
 
 | | With scripts | With a program of its own |
 | --- | --- | --- |
@@ -6672,7 +6895,7 @@ There are two kinds:
 
 Adds add-ons that you or other people made, switches them on and off, and removes them.
 
-1. Click **Add-On Manager** and then **Add**. Choose a ZIP file, a folder, or one of the two samples.
+1. Click **Add-On Manager**. For an add-on that comes with SPARK3D, go on with step 3. For another one, click **Add** and choose a ZIP file, a folder, or one of the two samples.
 2. Read on the right what the add-on says about itself, and whether it runs a program of its own.
 3. Check its box. SPARK3D asks whether you trust the author when the add-on is a program. Its commands are now in the **Addons** tab.
 4. Click a command and fill in its panel, if it has one. One **Undo** takes back all that a command did.
@@ -6686,9 +6909,51 @@ Adds add-ons that you or other people made, switches them on and off, and remove
 - An [AI program](#assistantButton) can use the add-ons with scripts that are on. It cannot use those with a program, add one or switch one on.
 - Add-ons with a program work on Windows and Linux, not on tablets and phones.
 
+### Add-ons that come with SPARK3D {#addon-bundled}
+
+They are in the list of the **Add-On Manager**, and off until you check their box. They have no program of their own and are safe to use.
+
+- **In a part**, a command makes bodies beside what is there.
+- **In an assembly**, it makes a part for each different piece, saves the parts in the file of the assembly and places them. The bill of materials, cut lists and drawings work as usual. The placed parts are grounded.
+- One **Undo** takes back all of it. For another size, take it back and run the command again, or edit the features.
+- An AI program can use them in parts, when they are on.
+
+**Cabinet & Kitchen Builder**
+
+- **Cabinet** makes a cabinet with a back and shelves from its outside sizes. **Tabs and slots** joins the panels for a CNC router or a laser cutter.
+- **Kitchen** makes a row of units with doors, drawers, worktop, sink and hob. Type the widths of the units, with `d` after a unit with drawers and `s` after the one with the sink, such as `600d, 600, 800s, 600`.
+
+**Gridfinity**
+
+- **Bin** makes a bin on the open Gridfinity grid, with compartments, a lip for stacking, a shelf for a label, a round floor to get small things out, and holes for magnets.
+- **Baseplate** fills a drawer. Type the inside sizes of the drawer. What is left over goes around the grid as a border.
+
+**Brick Builder**
+
+- **Brick** makes a brick, a plate or a tile with studs. **Stud fit** makes the studs a little larger or smaller, because every printer is different. Print one brick first, and change the fit until it holds well.
+- **Brick Model** makes a wall, a tower or steps out of bricks, or a list of your own. In the list, `2x4@0,0,0 red` is a brick with 2 by 4 studs at the place 0, 0, 0, and `2x4p@4,0,3 blue` is a plate. The third number counts in heights of a plate, and a brick is three plates high. In an assembly, [Assembly Manual](#assemblyManualButton) makes the building instructions, layer by layer.
+
+**Fans**
+
+- **Fan Guard** makes a guard with rings and screw holes for fans from 40 to 200 mm.
+- **Fan Opening** cuts the opening and the screw holes for a fan into a flat wall, with a grille if you like. Afterwards, a Cooling [study](#simulate) can blow through it.
+- **Fan Wheel** makes a propeller, an axial wheel or an impeller.
+
+**Steel Connections**
+
+Click the flat end or side of a steel member first. The commands work in parts, for example on the members of a [Frame](#frameButton).
+
+- **Base Plate** puts a plate with holes for anchors under a column, with ribs if you like.
+- **End Plates** puts two plates with bolts on the end of a beam.
+- **Fin Plate** puts a plate with bolt holes on the side of a member.
+
+They make shapes only. Whether a connection holds has to be [calculated](#simulate).
+
 ### Write an add-on with scripts {#addon-scripts}
 
-Add a sample and click **Show Files** to see how it is made. An add-on is a folder with a file `addon.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
+Click **New Add-On** in the Add-On Manager and type a name. SPARK3D writes a small add-on that makes a plate, and switches it on. Click **Show Files** to see its folder. Change the files, click **Reload**, and try the command again.
+
+The samples under **Add** show more. An add-on is a folder with a file `addon.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
 
 ```
 {
@@ -6719,7 +6984,7 @@ model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
 
 - `throw new Error("...")` shows its text in the panel and changes nothing. `print()` writes a line below the fields.
 - `"group"` puts a command into a panel of the ribbon with that name.
-- After a change to the files, add the folder again and check the box again.
+- After a change to the files in the folder that **Show Files** opens, click **Reload**. An add-on in another folder has to be added again.
 
 ### Write an add-on with a program {#addon-programs}
 
@@ -7590,7 +7855,7 @@ It has the same commands and works with the same vaults as the **Spark Vault** t
 **Install it:** it has a download of its own.
 
 - **Windows:** open the file that starts with `Spark-Vault` and ends in `-setup.exe`. It needs no administrator rights.
-- **Linux:** open the `.deb` file that starts with `Spark-Vault`, then start Spark Vault from the menu.
+- **Linux:** install the file that starts with `Spark-Vault` [in the same way as SPARK3D](#start-program), then start Spark Vault from the menu.
 - **Android:** open the `.apk` file that starts with `Spark-Vault`. SPARK3D has to be on the device too, because it shows the files.
 
 **Open a file:**
@@ -7787,17 +8052,38 @@ You can also click the **×** on its tab. When you leave SPARK3D, it asks about 
 
 #### Automatic Saving {#automaticSavingAction icon=automatic-saving}
 
-Keeps copies of unsaved changes, so that a crash or a power cut costs only a few minutes of work.
+Keeps copies of unsaved changes, so that a crash or a power cut costs only about a minute of work.
 
-SPARK3D makes a copy every five minutes while the document has unsaved changes, also of an open sketch. Under **File > Automatic Saving** you choose another time or turn it off. The copy is in a folder of its own on this computer. Your files only change when you save.
+SPARK3D makes a copy every minute while the document has unsaved changes, also of an open sketch. Under **File > Automatic Saving** you choose another time or turn it off. The copy is in a folder of its own on this computer. Your files only change when you save.
 
 When SPARK3D starts after a crash, it shows the documents with unsaved changes:
 
-- **Open** goes on from the copy. Save the document to keep the changes.
-- **Delete** throws the changes away.
-- **Later** asks again at the next start.
+- Each document has a picture, the time of its copy and the place where it was saved.
+- **Restore** goes on from the copy. Save the document to keep the changes.
+- **Save As** opens the copy and saves it under another name, so that you can compare it with your file.
+- **Discard** throws the changes away.
+- **Later** asks again at the next start. Such copies are deleted after 30 days, or earlier when all of them together need more than 2 GB.
 
 A copy waits until an open command panel or window is closed. When you save the document or close SPARK3D, its copy is deleted.
+
+#### Crash Reports {#help.crash_reports crashReportsAction icon=crash-reports}
+
+Shows whether SPARK3D wrote reports about crashes on this computer, and opens their folder. You find it in the **File** menu and in the search for commands.
+
+A report helps to find the fault that made SPARK3D stop. SPARK3D keeps the last five and never sends them. A report holds a part of the program's memory, which can include names of folders and pieces of your document, so give it only to people you trust. Tablets and phones write no reports.
+
+### New versions of SPARK3D {#updates}
+
+#### Check for Updates {#help.updates updatesAction icon=check-updates}
+
+Looks on GitHub for a newer version and shows what is new in it. You find it in the **File** menu and in the search for commands.
+
+- **Open Download Page** shows the new version on GitHub. Download the file for your system there, close SPARK3D, and install it over the old version.
+- When you use SPARK3D from a folder that you unpacked, or as an `.AppImage` file, use the new one in place of the old one.
+- **Skip This Version** hides it until the next one comes.
+- Once a day, SPARK3D looks by itself after it has started, and a button at the bottom of the window says when there is something new. It sends nothing about you, your computer or your version. GitHub only sees that a computer with your network address asks for the list. You can turn this off in the [Application Options](#optionsButton), on the page **General**.
+- **Stable versions** is the usual choice there. **Review versions too** also offers versions that are still being tried out.
+- On tablets and phones, install the new version yourself.
 
 ### Files from other programs {#formats}
 

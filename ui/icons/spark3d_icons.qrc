@@ -3,6 +3,8 @@
         <file>check-dark.png</file>
         <file>check-light.png</file>
         <file>svg/about.svg</file>
+        <file>svg/check-updates.svg</file>
+        <file>svg/crash-reports.svg</file>
         <file>svg/boss-head.svg</file>
         <file>svg/boss-thread.svg</file>
         <file>svg/boss.svg</file>
@@ -467,6 +469,7 @@
         <file>svg/plane-xz.svg</file>
         <file>svg/plane-yz.svg</file>
         <file>svg/play.svg</file>
+        <file>svg/play-repeat.svg</file>
         <file>svg/polygon.svg</file>
         <file>svg/presentation.svg</file>
         <file>svg/previous-view.svg</file>
@@ -574,12 +577,36 @@
         <file>svg/scale.svg</file>
         <file>svg/animation.svg</file>
         <file>svg/motion.svg</file>
+        <file>svg/free-mode.svg</file>
+        <file>svg/motion-force.svg</file>
+        <file>svg/motion-graph.svg</file>
+        <file>svg/motion-keep.svg</file>
+        <file>svg/motion-motor.svg</file>
+        <file>svg/motion-run.svg</file>
+        <file>svg/motion-settings.svg</file>
+        <file>svg/motion-spring.svg</file>
+        <file>svg/motion-study.svg</file>
+        <file>svg/motion-table.svg</file>
+        <file>svg/motion-video.svg</file>
+        <file>svg/ai-chat.svg</file>
         <file>svg/assistant.svg</file>
         <file>svg/voice.svg</file>
         <file>svg/curvature.svg</file>
         <file>svg/offset-surface.svg</file>
         <file>svg/script.svg</file>
         <file>svg/plugins.svg</file>
+        <file>svg/trade-cabinet.svg</file>
+        <file>svg/trade-kitchen.svg</file>
+        <file>svg/trade-bin.svg</file>
+        <file>svg/trade-baseplate.svg</file>
+        <file>svg/trade-brick.svg</file>
+        <file>svg/trade-brick-model.svg</file>
+        <file>svg/trade-fan-guard.svg</file>
+        <file>svg/trade-fan-opening.svg</file>
+        <file>svg/trade-fan-wheel.svg</file>
+        <file>svg/trade-base-plate.svg</file>
+        <file>svg/trade-end-plates.svg</file>
+        <file>svg/trade-fin-plate.svg</file>
         <file>svg/search.svg</file>
         <file>svg/section-view.svg</file>
         <file>svg/ground-plane.svg</file>
@@ -625,6 +652,9 @@
         <file>svg/study-compare.svg</file>
         <file>svg/study-lighter.svg</file>
         <file>svg/load-impact.svg</file>
+        <file>svg/load-preload.svg</file>
+        <file>svg/mesh-refine.svg</file>
+        <file>svg/study-guide.svg</file>
         <file>svg/impact-curve.svg</file>
         <file>svg/study-contacts.svg</file>
         <file>svg/study-material.svg</file>

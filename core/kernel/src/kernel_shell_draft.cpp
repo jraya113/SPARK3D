@@ -4,6 +4,7 @@
 
 #include "kernel_helpers.hpp"
 #include "mass_properties.hpp"
+#include "shell_bodies.hpp"
 #include "topology_tracker.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
@@ -39,6 +40,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace spark3d::kernel {
@@ -109,6 +113,9 @@ Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices
             facesToRemove.Append(faceMap.FindKey(idx + 1));
             open.Add(faceMap.FindKey(idx + 1));
         }
+        if (open.IsEmpty()) {
+            return HollowWithoutOpening(UnwrapShape(solid), thickness, history);
+        }
         if (open.Extent() == faceMap.Extent()) {
             return Result<Shape>::Failure("Every face is open, so no wall is left. Leave at least one face closed");
         }
@@ -169,51 +176,42 @@ Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices
     }
 }
 
-} // namespace
-
-Result<Shape> KernelAdapter::HollowSolid(
-    const Shape& solid,
-    const std::vector<int>& openFaceIndices,
-    double thickness,
-    TopologyHistory* history) {
-    auto made = Hollow(solid, openFaceIndices, thickness, history);
-    if (made || solid.IsNull() || thickness >= -kEps) {
+/// Runs a Shell that was refused again on the body with its divided faces merged. `spec` lists the
+/// faces, and `make` does the work. Nothing when there was nothing to merge.
+template <typename Make>
+std::optional<Result<Shape>> OnMergedFaces(const Shape& solid, HollowSpec spec, TopologyHistory* history, Make make) {
+    if (solid.IsNull()) {
+        return std::nullopt;
+    }
+    try {
+        std::vector<int> groups(static_cast<std::size_t>(SubShapeCount(UnwrapShape(solid), TopAbs_FACE)), 0);
+        for (const auto& [faces, group] : {std::pair(&spec.openFaces, 1), std::pair(&spec.otherFaces, 2)}) {
+            for (const int face : *faces) {
+                if (face < 0 || static_cast<std::size_t>(face) >= groups.size()) {
+                    return std::nullopt;
+                }
+                groups[static_cast<std::size_t>(face)] = group;
+            }
+        }
+        const auto merged = MergeFaces(solid, groups);
+        if (!merged) {
+            return std::nullopt;
+        }
+        spec.openFaces = FacesAfter(*merged, spec.openFaces);
+        spec.otherFaces = FacesAfter(*merged, spec.otherFaces);
+        TopologyHistory step;
+        auto made = make(merged->shape, spec, history != nullptr ? &step : nullptr);
+        if (made && history != nullptr) {
+            *history = JoinHistories(merged->history, step);
+        }
         return made;
+    } catch (const Standard_Failure&) {
+        return std::nullopt;
     }
-    // When thin walls work at these faces, only the thickness is wrong.
-    const auto box = ComputeBoundingBox(solid);
-    const double thin = box ? 0.01 * std::min({box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()}) : 0.0;
-    if (thin > kEps && thin < -thickness && Hollow(solid, openFaceIndices, -thin, nullptr)) {
-        return Result<Shape>::Failure("The wall is too thick for this body, so no room is left inside. Enter a thinner wall");
-    }
-    return made;
 }
 
-Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const HollowSpec& spec, TopologyHistory* history) {
-    if (spec.inside < 0.0 || spec.outside < 0.0 || spec.inside + spec.outside <= kEps) {
-        return Result<Shape>::Failure("The walls need a thickness");
-    }
-    if (spec.inside > kEps && spec.outside > kEps) {
-        if (!spec.otherFaces.empty()) {
-            return Result<Shape>::Failure("Walls to both sides have the same thickness everywhere");
-        }
-        TopologyHistory first;
-        TopologyHistory joined;
-        const auto inner = HollowSolid(solid, spec.openFaces, -spec.inside, &first);
-        const auto outer = inner ? HollowSolid(solid, spec.openFaces, spec.outside) : inner;
-        const auto both = outer ? Boolean(inner.value, outer.value, BooleanOp::Fuse, &joined) : outer;
-        if (both && history) {
-            *history = JoinHistories(first, joined);
-        }
-        return both;
-    }
-    const double thickness = spec.inside > kEps ? -spec.inside : spec.outside;
-    if (spec.otherFaces.empty()) {
-        return HollowSolid(solid, spec.openFaces, thickness, history);
-    }
-    if (solid.IsNull() || spec.otherThickness <= kEps) {
-        return Result<Shape>::Failure("The walls need a thickness");
-    }
+/// Walls of one thickness, and of another one at the other faces of `spec`.
+Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double thickness, TopologyHistory* history) {
     try {
         const TopoDS_Shape& body = UnwrapShape(solid);
         ShapeMap faces;
@@ -252,6 +250,77 @@ Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const HollowSpec& s
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }
+}
+
+} // namespace
+
+Result<Shape> KernelAdapter::HollowSolid(
+    const Shape& solid,
+    const std::vector<int>& openFaceIndices,
+    double thickness,
+    TopologyHistory* history) {
+    const auto hollow = [&](double wall, TopologyHistory* out) {
+        auto walls = Hollow(solid, openFaceIndices, wall, out);
+        if (!walls) {
+            HollowSpec spec;
+            spec.openFaces = openFaceIndices;
+            auto again = OnMergedFaces(solid, spec, out, [&](const Shape& body, const HollowSpec& faces, TopologyHistory* step) {
+                return Hollow(body, faces.openFaces, wall, step);
+            });
+            if (again && *again) {
+                return std::move(*again);
+            }
+        }
+        return walls;
+    };
+    auto made = hollow(thickness, history);
+    if (made || solid.IsNull() || thickness >= -kEps) {
+        return made;
+    }
+    // When thin walls work at these faces, only the thickness is wrong.
+    const auto box = ComputeBoundingBox(solid);
+    const double thin = box ? 0.01 * std::min({box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()}) : 0.0;
+    if (thin > kEps && thin < -thickness && hollow(-thin, nullptr)) {
+        return Result<Shape>::Failure("The wall is too thick for this body, so no room is left inside. Enter a thinner wall");
+    }
+    return made;
+}
+
+Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const HollowSpec& spec, TopologyHistory* history) {
+    if (spec.inside < 0.0 || spec.outside < 0.0 || spec.inside + spec.outside <= kEps) {
+        return Result<Shape>::Failure("The walls need a thickness");
+    }
+    if (spec.inside > kEps && spec.outside > kEps) {
+        if (!spec.otherFaces.empty()) {
+            return Result<Shape>::Failure("Walls to both sides have the same thickness everywhere");
+        }
+        TopologyHistory first;
+        TopologyHistory joined;
+        const auto inner = HollowSolid(solid, spec.openFaces, -spec.inside, &first);
+        const auto outer = inner ? HollowSolid(solid, spec.openFaces, spec.outside) : inner;
+        const auto both = outer ? Boolean(inner.value, outer.value, BooleanOp::Fuse, &joined) : outer;
+        if (both && history) {
+            *history = JoinHistories(first, joined);
+        }
+        return both;
+    }
+    const double thickness = spec.inside > kEps ? -spec.inside : spec.outside;
+    if (spec.otherFaces.empty()) {
+        return HollowSolid(solid, spec.openFaces, thickness, history);
+    }
+    if (solid.IsNull() || spec.otherThickness <= kEps) {
+        return Result<Shape>::Failure("The walls need a thickness");
+    }
+    auto made = HollowTwoWalls(solid, spec, thickness, history);
+    if (!made) {
+        auto again = OnMergedFaces(solid, spec, history, [&](const Shape& body, const HollowSpec& faces, TopologyHistory* step) {
+            return HollowTwoWalls(body, faces, thickness, step);
+        });
+        if (again && *again) {
+            return std::move(*again);
+        }
+    }
+    return made;
 }
 
 Result<Shape> KernelAdapter::MakeShell(

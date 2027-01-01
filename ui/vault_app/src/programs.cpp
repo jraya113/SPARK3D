@@ -3,6 +3,7 @@
 #include "own_files.hpp"
 #include "settings.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/ui/desktop/app_image.hpp"
 #include "spark3d/ui/desktop/open_handover.hpp"
 
 #include <QCoreApplication>
@@ -43,6 +44,24 @@ QString IfThere(const QString& path) {
     return !path.isEmpty() && info.isFile() && info.isExecutable() ? info.absoluteFilePath() : QString();
 }
 
+#ifndef Q_OS_WIN
+/// The AppImage of SPARK3D that the menu starts, then those in the folder of this program's own AppImage, the newest first
+QStringList SparkAppImages() {
+    QStringList files;
+    const QString entry = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, QStringLiteral("spark3d.desktop"));
+    if (const QString program = desktop::ProgramOfMenuEntry(entry); program.endsWith(QStringLiteral(".AppImage"))) {
+        files << program;
+    }
+    if (const QString own = desktop::OwnAppImage(); !own.isEmpty()) {
+        const auto beside = QFileInfo(own).dir().entryInfoList({QStringLiteral("SPARK3D-*.AppImage")}, QDir::Files, QDir::Time);
+        for (const auto& file : beside) {
+            files << file.absoluteFilePath();
+        }
+    }
+    return files;
+}
+#endif
+
 /// Where the setup of the program put it.
 QStringList PlacesOf(Program program, const QString& name) {
     QStringList places;
@@ -55,7 +74,7 @@ QStringList PlacesOf(Program program, const QString& name) {
     Q_UNUSED(program);
 #else
     if (program == Program::Spark3d) {
-        places << QStringLiteral("/opt/spark3d/bin/") + name;
+        places << QStringLiteral("/opt/spark3d/bin/") + name << SparkAppImages();
     }
 #endif
     return places;

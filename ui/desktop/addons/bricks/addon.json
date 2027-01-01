@@ -1,0 +1,42 @@
+{
+    "api": 1,
+    "id": "bricks",
+    "name": "Brick Builder",
+    "version": "1.0",
+    "author": "SPARK3D",
+    "description": "Building bricks with studs to print, and models made of them. In an assembly, Assembly Manual makes the building instructions.",
+    "commands": [
+        {
+            "id": "brick",
+            "title": "Brick",
+            "tip": "Makes a brick, a plate or a tile",
+            "builder": "bricks.brick",
+            "icon_name": "trade-brick",
+            "where": "anywhere",
+            "fields": [
+                { "name": "width", "label": "Studs in width", "kind": "count", "value": 2, "min": 1, "max": 24 },
+                { "name": "length", "label": "Studs in length", "kind": "count", "value": 4, "min": 1, "max": 24 },
+                { "name": "type", "label": "Type", "kind": "choice", "value": "Brick", "choices": ["Brick", "Plate", "Tile"] },
+                { "name": "color", "label": "Color", "kind": "choice", "value": "red", "choices": ["red", "blue", "yellow", "green", "white", "black", "gray"] },
+                { "name": "fit", "label": "Stud fit (+ is tighter)", "kind": "number", "value": 0, "min": -0.4, "max": 0.4 }
+            ]
+        },
+        {
+            "id": "model",
+            "title": "Brick Model",
+            "tip": "Makes a wall, a tower, steps or a list of your own out of bricks",
+            "builder": "bricks.model",
+            "icon_name": "trade-brick-model",
+            "where": "anywhere",
+            "fields": [
+                { "name": "shape", "label": "Shape", "kind": "choice", "value": "Wall", "choices": ["Wall", "Tower", "Steps", "Own list"] },
+                { "name": "width", "label": "Width in studs", "kind": "count", "value": 16, "min": 1, "max": 100 },
+                { "name": "depth", "label": "Depth in studs", "kind": "count", "value": 2, "min": 1, "max": 100 },
+                { "name": "layers", "label": "Layers", "kind": "count", "value": 4, "min": 1, "max": 50 },
+                { "name": "list", "label": "Own list", "kind": "text", "value": "2x4@0,0,0 red; 2x4@2,0,3 blue" },
+                { "name": "color", "label": "Color", "kind": "choice", "value": "red", "choices": ["red", "blue", "yellow", "green", "white", "black", "gray"] },
+                { "name": "fit", "label": "Stud fit (+ is tighter)", "kind": "number", "value": 0, "min": -0.4, "max": 0.4 }
+            ]
+        }
+    ]
+}

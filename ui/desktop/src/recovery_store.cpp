@@ -14,6 +14,7 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <utility>
 
@@ -24,15 +25,33 @@ namespace {
 constexpr auto kLock = "lock";
 constexpr auto kDocument = ".spark3d"; // Nobody sees the names of these copies, and older ones have it.
 constexpr auto kNote = ".json"; // Written last, so a copy without it is not complete.
+constexpr auto kPicture = ".png";
+constexpr auto kPostponed = ".later"; // An empty file
+constexpr QSize kPictureSize(192, 144);
+constexpr auto kCurrentFor = std::chrono::minutes(5); // `content` does not know every detail of a document.
 
-QString NoteOf(const QString& document) {
-    return document.chopped(static_cast<int>(qstrlen(kDocument))) + QLatin1String(kNote);
+QString Beside(const QString& document, const char* ending) {
+    return document.chopped(static_cast<int>(qstrlen(kDocument))) + QLatin1String(ending);
 }
 
-QString WriteCopy(const document::DocumentState& state, const QString& file, const QJsonObject& note) {
+QString NoteOf(const QString& document) { return Beside(document, kNote); }
+
+/// The note first, because a copy without it is not offered.
+void RemoveCopy(const QString& document) {
+    for (const char* ending : {kNote, kPicture, kPostponed, kDocument}) {
+        QFile::remove(Beside(document, ending));
+    }
+}
+
+qint64 SizeOf(const RecoveredDocument& left) { return QFileInfo(left.file).size(); }
+
+QString WriteCopy(const document::DocumentState& state, const QImage& picture, const QString& file, const QJsonObject& note) {
     const auto saved = document::SaveDocument(state, ToPath(file));
     if (!saved) {
         return QString::fromStdString(saved.error);
+    }
+    if (!picture.isNull()) { // The copy is good without it too.
+        picture.scaled(kPictureSize, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(Beside(file, kPicture));
     }
     QSaveFile out(NoteOf(file));
     const QByteArray text = QJsonDocument(note).toJson(QJsonDocument::Compact);
@@ -61,37 +80,49 @@ QString RecoveryStore::UsualFolder() {
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/recovery");
 }
 
-void RecoveryStore::Write(const QString& key, document::DocumentState state, const QString& name, const LastingPlace& original,
-                          std::function<void(const QString&)> done, const RecoveredDocument& replaced) {
-    if (!lock_) {
-        const QString own = folder_ + QLatin1Char('/') + QUuid::createUuid().toString(QUuid::WithoutBraces);
-        auto lock = std::make_unique<QLockFile>(own + QLatin1Char('/') + QLatin1String(kLock));
-        lock->setStaleLockTime(0); // However long the program runs
-        if (!QDir().mkpath(own) || !lock->tryLock()) {
-            if (done) {
-                done(QDir::toNativeSeparators(folder_));
-            }
-            return;
-        }
-        own_ = own;
-        lock_ = std::move(lock);
+bool RecoveryStore::TakeFolder() {
+    if (lock_) {
+        return true;
     }
-    const QJsonObject note{{QStringLiteral("name"), name},
-                           {QStringLiteral("original"), original.file},
-                           {QStringLiteral("inside"), original.inside},
+    const QString own = folder_ + QLatin1Char('/') + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    auto lock = std::make_unique<QLockFile>(own + QLatin1Char('/') + QLatin1String(kLock));
+    lock->setStaleLockTime(0); // However long the program runs
+    if (!QDir().mkpath(own) || !lock->tryLock()) {
+        return false;
+    }
+    own_ = own;
+    lock_ = std::move(lock);
+    return true;
+}
+
+void RecoveryStore::Write(UnsavedDocument unsaved, std::function<void(const QString&)> done, const RecoveredDocument& replaced) {
+    if (!TakeFolder()) {
+        if (done) {
+            done(QDir::toNativeSeparators(folder_));
+        }
+        return;
+    }
+    const QJsonObject note{{QStringLiteral("name"), unsaved.name},
+                           {QStringLiteral("original"), unsaved.original.file},
+                           {QStringLiteral("inside"), unsaved.original.inside},
                            {QStringLiteral("time"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
-    const QString file = own_ + QLatin1Char('/') + key + QLatin1String(kDocument);
-    auto shared = std::make_shared<const document::DocumentState>(std::move(state));
-    worker_.start([shared = std::move(shared), file, note, done = std::move(done), old = replaced.file]() {
+    const QString file = own_ + QLatin1Char('/') + unsaved.key + QLatin1String(kDocument);
+    auto failed = std::make_shared<std::atomic<bool>>(false);
+    auto& written = written_[unsaved.key];
+    written.content = unsaved.content;
+    written.age.start();
+    written.failed = failed;
+    auto shared = std::make_shared<const UnsavedDocument>(std::move(unsaved));
+    worker_.start([shared = std::move(shared), file, note, failed, done = std::move(done), old = replaced.file]() {
         QString error;
         try {
-            error = WriteCopy(*shared, file, note);
+            error = WriteCopy(shared->state, shared->picture, file, note);
         } catch (const std::exception& e) {
             error = QString::fromLocal8Bit(e.what());
         }
+        *failed = !error.isEmpty();
         if (error.isEmpty() && !old.isEmpty()) {
-            QFile::remove(NoteOf(old));
-            QFile::remove(old);
+            RemoveCopy(old);
         }
         if (done) {
             done(error);
@@ -99,14 +130,18 @@ void RecoveryStore::Write(const QString& key, document::DocumentState state, con
     });
 }
 
+bool RecoveryStore::IsCurrent(const QString& key, const QString& content) const {
+    const auto found = written_.constFind(key);
+    return found != written_.constEnd() && found->content == content && !*found->failed &&
+           !found->age.hasExpired(std::chrono::milliseconds(kCurrentFor).count());
+}
+
 void RecoveryStore::Forget(const QString& key) {
     if (!lock_) {
         return;
     }
-    worker_.start([file = own_ + QLatin1Char('/') + key + QLatin1String(kDocument)]() {
-        QFile::remove(NoteOf(file));
-        QFile::remove(file);
-    });
+    written_.remove(key);
+    worker_.start([file = own_ + QLatin1Char('/') + key + QLatin1String(kDocument)]() { RemoveCopy(file); });
 }
 
 QList<RecoveredDocument> RecoveryStore::Left() {
@@ -135,7 +170,8 @@ QList<RecoveredDocument> RecoveryStore::Left() {
             const QString name = note.value(QStringLiteral("name")).toString();
             out.push_back({copy.absoluteFilePath(), name.isEmpty() ? copy.completeBaseName() : name,
                            {note.value(QStringLiteral("original")).toString(), note.value(QStringLiteral("inside")).toString()},
-                           QDateTime::fromString(note.value(QStringLiteral("time")).toString(), Qt::ISODate).toLocalTime()});
+                           QDateTime::fromString(note.value(QStringLiteral("time")).toString(), Qt::ISODate).toLocalTime(),
+                           QFile::exists(Beside(copy.absoluteFilePath(), kPicture)) ? Beside(copy.absoluteFilePath(), kPicture) : QString()});
             isEmpty = false;
         }
         if (isEmpty) {
@@ -144,14 +180,33 @@ QList<RecoveredDocument> RecoveryStore::Left() {
         }
     }
     std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.time > b.time; });
+    DropPostponed(out);
     return out;
 }
 
-void RecoveryStore::Remove(const RecoveredDocument& left) {
-    worker_.start([file = left.file]() {
-        QFile::remove(NoteOf(file));
-        QFile::remove(file);
+void RecoveryStore::DropPostponed(QList<RecoveredDocument>& left) const {
+    const QDateTime oldest = QDateTime::currentDateTime().addDays(-kKeptDays);
+    qint64 bytes = 0;
+    left.removeIf([&](const RecoveredDocument& each) { // The newest come first.
+        bytes += SizeOf(each);
+        if (!QFile::exists(Beside(each.file, kPostponed)) || (each.time >= oldest && bytes <= kMostBytes)) {
+            return false;
+        }
+        bytes -= SizeOf(each);
+        RemoveCopy(each.file);
+        return true;
     });
+}
+
+void RecoveryStore::Postpone(const RecoveredDocument& left) {
+    QFile mark(Beside(left.file, kPostponed));
+    if (!mark.open(QIODevice::WriteOnly)) {
+        qWarning("Could not mark a recovered document as postponed");
+    }
+}
+
+void RecoveryStore::Remove(const RecoveredDocument& left) {
+    worker_.start([file = left.file]() { RemoveCopy(file); });
 }
 
 } // namespace spark3d::ui::desktop

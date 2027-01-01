@@ -317,9 +317,9 @@ std::optional<std::vector<Peeled>> TakeOff(const TopoDS_Shape& part, const std::
     for (const auto& hole : holes) {
         faces.insert(faces.end(), hole.faces.begin(), hole.faces.end());
     }
-    const auto healed = KernelAdapter::DeleteFaceAndHeal(kernel::FromOcctShape(part), faces);
-    const TopoDS_Shape rest = healed ? Tidy(kernel::OcctShape(healed.value)) : TopoDS_Shape();
-    if (rest.IsNull()) {
+    const TopoDS_Shape rest = WithoutFaces(part, faces);
+    // Where a bore goes on around a bend, closing its straight end can give the same part again.
+    if (rest.IsNull() || AreSame(part, rest)) {
         return std::nullopt;
     }
     // Drilling to the end is what the designer meant, unless there is something behind the hole.

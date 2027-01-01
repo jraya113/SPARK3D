@@ -1,0 +1,10 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/spark3d/addons">
+        <file alias="cabinets/addon.json">cabinets/addon.json</file>
+        <file alias="gridfinity/addon.json">gridfinity/addon.json</file>
+        <file alias="bricks/addon.json">bricks/addon.json</file>
+        <file alias="fans/addon.json">fans/addon.json</file>
+        <file alias="steel-connections/addon.json">steel-connections/addon.json</file>
+    </qresource>
+</RCC>

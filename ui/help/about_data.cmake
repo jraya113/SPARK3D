@@ -38,6 +38,7 @@ set(SPARK3D_PACKAGE_FACTS
     "seacas|BSD-3-Clause|"
     "soxr|LGPL-2.1-or-later|"
     "verdict|BSD-3-Clause|"
+    "v-hacd|BSD-3-Clause|"
     "vtk|BSD-3-Clause|"
     "vtk-compile-tools|BSD-3-Clause|"
     "libdxfrw||https://github.com/LibreCAD/libdxfrw"

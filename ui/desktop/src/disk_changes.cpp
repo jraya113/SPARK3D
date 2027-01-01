@@ -57,14 +57,14 @@ bool DiskChanges::HasChanged(const QString& file) const {
 }
 
 bool DiskChanges::MayReplace(const QString& file, QWidget* parent) const {
-    if (!HasChanged(file)) {
-        return true;
-    }
+    return !HasChanged(file) || Ask(file, tr("To keep both, save your work under another name, or close it and open the file again."), parent);
+}
+
+bool DiskChanges::Ask(const QString& file, const QString& advice, QWidget* parent) {
     QMessageBox box(QMessageBox::Warning, tr("Save"),
                     tr("%1 was changed by something else after you opened it here.").arg(NameWithEnding(file)), QMessageBox::Cancel, parent);
     box.setObjectName(QStringLiteral("diskChangesGuard"));
-    box.setInformativeText(tr("Saving would undo those changes, such as new properties or a newer version from the vault. To keep both, "
-                                       "save your work under another name, or close it and open the file again."));
+    box.setInformativeText(tr("Saving would undo those changes, such as new properties or a newer version from the vault. %1").arg(advice));
     const auto* replace = box.addButton(tr("Save Anyway"), QMessageBox::DestructiveRole);
     box.setDefaultButton(QMessageBox::Cancel);
     box.exec();

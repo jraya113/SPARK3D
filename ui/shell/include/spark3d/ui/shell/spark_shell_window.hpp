@@ -40,6 +40,8 @@ public:
 
     /// Offers what a crash left. Call it once the window is on screen.
     void OfferRecovery();
+    /// Looks for a new version when it is time, and opens what an update has closed.
+    void StartUpdates();
     /// What the desktop shows when no file was opened with the program.
     void ShowStartPage();
 

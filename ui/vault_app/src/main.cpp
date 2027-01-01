@@ -1,3 +1,4 @@
+#include "spark3d/ui/desktop/app_image.hpp"
 #include "spark3d/ui/help/plain_labels.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "vault_window.hpp"
@@ -30,8 +31,11 @@ int main(int argc, char* argv[]) {
         });
         return app.exec();
     }
-    if (spark3d::ui::desktop::PdmPage::KnowsVault()) {
-        QTimer::singleShot(0, &window, [&window]() { window.Page().Do(spark3d::ui::desktop::PdmCommand::Connect); });
-    }
+    QTimer::singleShot(0, &window, [&window]() {
+        spark3d::ui::desktop::OfferMenuEntry(&window);
+        if (spark3d::ui::desktop::PdmPage::KnowsVault()) {
+            window.Page().Do(spark3d::ui::desktop::PdmCommand::Connect);
+        }
+    });
     return app.exec();
 }

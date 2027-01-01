@@ -1,5 +1,6 @@
 #include "spark3d/simulation/deck.hpp"
 
+#include "bolt_cut.hpp"
 #include "contact_search.hpp"
 #include "integrate.hpp"
 #include "vec.hpp"
@@ -325,7 +326,8 @@ public:
           print_(printed),
           faceIndex_(faceIndex),
           parts_(parts),
-          nodeHeat_(mesh.nodes.size(), 0.0) {
+          nodeHeat_(mesh.nodes.size(), 0.0),
+          nextNode_(mesh.nodes.size() + 1) {
         if (parts_.empty()) {
             parts_.push_back({study.bodyId, study.bodyId, {0, mesh.nodes.size()}, {0, mesh.elements.size()}, {0, mesh.faces.size()}});
         }
@@ -774,6 +776,11 @@ private:
                 break;
             }
             case LoadKind::Convection: AddConvection(load, faces); break;
+            case LoadKind::Preload:
+                if (auto reason = Tighten(load, faces, frame); !reason.empty()) {
+                    return reason;
+                }
+                break;
             case LoadKind::Wind:
             case LoadKind::FlowSpeed:
             case LoadKind::FlowVolume:
@@ -806,6 +813,50 @@ private:
             }
         }
         return {};
+    }
+
+    /// Cuts the bolt where nothing else holds its nodes, and gives the upper side nodes of its own.
+    std::string Tighten(const Load& load, const std::vector<int>& faces, const FaceFrame& frame) {
+        BoltCut cut;
+        const auto taken = [this](int node) { return holds_.contains(node) || upperNodes_.contains(node); };
+        if (auto reason = CutBolt(mesh_, parts_, faces, frame, taken, cut); !reason.empty()) {
+            return "\"" + load.name + "\": " + reason;
+        }
+        for (const int node : cut.nodes) {
+            upperNodes_[node] = nextNode_++;
+        }
+        upperElements_.insert(cut.upper.begin(), cut.upper.end());
+        deck_.bolts.push_back({load.id, std::move(cut.nodes), frame.axis, load.magnitude});
+        boltNodes_.push_back(nextNode_++);
+        return {};
+    }
+
+    /// The nodes of the upper sides follow those of the lower ones, moved along the axis by what the
+    /// first coordinate of the node of the bolt says. A force on that node pulls the bolt together.
+    void WriteBolts() {
+        if (deck_.bolts.empty()) {
+            return;
+        }
+        out_ << "*NODE, NSET=NALL\n"; // They start as warm as the others.
+        for (const auto& [node, upper] : upperNodes_) {
+            const auto& p = mesh_.nodes[static_cast<std::size_t>(node)];
+            out_ << upper << ", " << p.x << ", " << p.y << ", " << p.z << '\n';
+        }
+        for (const auto node : boltNodes_) {
+            out_ << node << ", 0.0, 0.0, 0.0\n";
+        }
+        for (std::size_t b = 0; b < deck_.bolts.size(); ++b) {
+            const auto axis = Values(deck_.bolts[b].axis);
+            for (const int node : deck_.bolts[b].nodes) {
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const bool moved = std::abs(axis[i]) > 1.0e-12;
+                    out_ << "*EQUATION\n" << (moved ? 3 : 2) << '\n' << upperNodes_.at(node) << ", " << i + 1 << ", 1.0\n" << node + 1 << ", " << i + 1 << ", -1.0\n";
+                    if (moved) {
+                        out_ << boltNodes_[b] << ", 1, " << -axis[i] << '\n';
+                    }
+                }
+            }
+        }
     }
 
     /// Adds a force per area to the nodes of the faces.
@@ -868,6 +919,7 @@ private:
             const auto& p = mesh_.nodes[i];
             out_ << i + 1 << ", " << p.x << ", " << p.y << ", " << p.z << '\n';
         }
+        WriteBolts();
         if (print_) {
             WritePrinted();
         } else {
@@ -875,7 +927,14 @@ private:
                 const std::string name = "PART" + std::to_string(p + 1);
                 out_ << "*ELEMENT, TYPE=C3D10, ELSET=" << name << '\n';
                 for (std::size_t e = parts_[p].elements.begin; e < parts_[p].elements.end; ++e) {
-                    WriteElement(e, mesh_.elements[e]);
+                    auto nodes = mesh_.elements[e];
+                    if (upperElements_.contains(e)) {
+                        for (auto& node : nodes) {
+                            const auto upper = upperNodes_.find(node);
+                            node = upper == upperNodes_.end() ? node : static_cast<int>(upper->second) - 1;
+                        }
+                    }
+                    WriteElement(e, nodes);
                 }
                 WriteMaterial(name.c_str(), MaterialOf(study_, p), 1.0, nullptr);
                 out_ << "*SOLID SECTION, ELSET=" << name << ", MATERIAL=" << name << '\n';
@@ -992,7 +1051,8 @@ private:
             stream->imbue(std::locale::classic());
             stream->precision(12);
         }
-        std::size_t next = mesh_.nodes.size() + 1;
+        const std::size_t first = nextNode_;
+        auto& next = nextNode_;
         for (const auto& [node, hold] : holds_) {
             const std::size_t rows = hold.directions.size();
             std::array<std::array<double, 4>, 3> a{}; // One row for each direction: d . u = distance
@@ -1066,7 +1126,7 @@ private:
                 }
             }
         }
-        if (next > mesh_.nodes.size() + 1) {
+        if (next > first) {
             out_ << "*NODE\n" << extra.str();
         }
         out_ << equations.str();
@@ -1085,11 +1145,21 @@ private:
     void WriteStep() {
         const bool stress = study_.kind == StudyKind::Stress;
         const bool curved = stress && (study_.yields || study_.largeMovement);
-        const bool steps = stress && (curved || SolvesContacts());
+        const bool steps = stress && (curved || SolvesContacts() || !deck_.bolts.empty());
         const std::string begin = steps ? std::string("*STEP, INC=1000") + (study_.largeMovement ? ", NLGEOM\n" : "\n") : "*STEP\n";
         const char* sizes = !steps ? "*STATIC\n" : curved ? "*STATIC\n0.1, 1.0, 1.0e-6, 0.25\n" : "*STATIC\n1.0, 1.0, 1.0e-5, 1.0\n";
         out_ << begin;
+        if (!deck_.bolts.empty()) { // First, the bolts are tightened. Then their length stays, and the other loads come.
+            out_ << sizes;
+            WriteBoundaries();
+            out_ << "*CLOAD\n";
+            for (std::size_t b = 0; b < boltNodes_.size(); ++b) {
+                out_ << boltNodes_[b] << ", 1, " << -deck_.bolts[b].force << '\n';
+            }
+            out_ << "*END STEP\n" << begin;
+        }
         switch (study_.kind) {
+        case StudyKind::Fatigue: // Its stress is that of a stress study.
         case StudyKind::Stress: out_ << sizes; break;
         case StudyKind::Vibration: out_ << "*FREQUENCY\n" << study_.modes << '\n'; break;
         case StudyKind::Buckling: out_ << "*BUCKLE\n" << study_.modes << ", 1.0e-3\n"; break;
@@ -1121,7 +1191,14 @@ private:
                     }
                 }
             }
-            if (const auto text = loads.str(); !text.empty()) {
+            const auto text = loads.str();
+            if (!deck_.bolts.empty()) {
+                out_ << "*BOUNDARY, FIXED\n";
+                for (const auto node : boltNodes_) {
+                    out_ << node << ", 1, 1\n";
+                }
+                out_ << "*CLOAD, OP=NEW\n" << (text.empty() ? "1, 1, 0.0\n" : text);
+            } else if (!text.empty()) {
                 out_ << "*CLOAD\n" << text;
             }
         }
@@ -1140,6 +1217,7 @@ private:
             out_ << "*FILM\n" << text;
         }
         switch (study_.kind) {
+        case StudyKind::Fatigue:
         case StudyKind::Stress: // The stress in printed plastic is calculated from the displacements.
             out_ << "*NODE FILE" << (steps ? ", FREQUENCY=1000" : "") << "\nU, RF\n";
             if (!print_) {
@@ -1185,6 +1263,10 @@ private:
     bool moves_ = true;
     std::vector<double> fill_; // For each tetrahedron, the share of its infill that is plastic
     std::vector<PrintMesh::Wedge> wedges_;
+    std::size_t nextNode_ = 0;                // The number of the next node that the mesh does not have
+    std::map<int, std::size_t> upperNodes_;   // Of tightened bolts: the lower node, and the number of the one on it
+    std::set<std::size_t> upperElements_;     // That have the upper nodes
+    std::vector<std::size_t> boltNodes_;      // In the order of the bolts of the deck
 };
 
 } // namespace

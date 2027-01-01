@@ -24,6 +24,7 @@ struct Candidate {
     double size = 0.0;
     double secondSize = 0.0;
     std::vector<int> faces;
+    bool atFreeForm = false; // Beside a freely formed face that is no blend itself
 };
 
 bool SameSize(double a, double b) {
@@ -177,6 +178,20 @@ std::vector<Candidate> FindCandidates(const FaceGraph& graph) {
             }
         }
     }
+    std::vector<bool> isBlend(static_cast<std::size_t>(graph.Count()));
+    for (const auto& each : out) {
+        for (const int f : each.faces) {
+            isBlend[static_cast<std::size_t>(f)] = true;
+        }
+    }
+    for (auto& each : out) {
+        each.atFreeForm = std::any_of(each.faces.begin(), each.faces.end(), [&](int f) {
+            return std::any_of(graph.Face(f).edges.begin(), graph.Face(f).edges.end(), [&](int e) {
+                const int other = graph.Edge(e).Other(f);
+                return !isBlend[static_cast<std::size_t>(other)] && graph.Face(other).type >= GeomAbs_BezierSurface;
+            });
+        });
+    }
     // The smallest blends usually came last.
     std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.size < b.size; });
     return out;
@@ -188,13 +203,9 @@ struct Sharp {
     std::vector<int> edges;
 };
 
-std::optional<Sharp> WithoutFaces(const TopoDS_Shape& part, const std::vector<int>& faces, double size) {
-    const auto healed = KernelAdapter::DeleteFaceAndHeal(kernel::FromOcctShape(part), faces);
-    if (!healed) {
-        return std::nullopt;
-    }
+std::optional<Sharp> Sharpened(const TopoDS_Shape& part, const std::vector<int>& faces, double size) {
     Sharp out;
-    out.part = Tidy(kernel::OcctShape(healed.value));
+    out.part = WithoutFaces(part, faces);
     if (out.part.IsNull()) {
         return std::nullopt;
     }
@@ -243,7 +254,7 @@ double ApartBy(double slack, const FaceGraph& graph, const std::vector<int>& fac
 
 std::optional<Peeled> TakeOff(const TopoDS_Shape& part, const FaceGraph& graph, const Candidate& candidate, const std::vector<int>& faces,
                               double slack) {
-    const auto sharp = WithoutFaces(part, faces, candidate.size);
+    const auto sharp = Sharpened(part, faces, candidate.size);
     if (!sharp) {
         return std::nullopt;
     }
@@ -283,7 +294,7 @@ std::vector<Peeled> TakeAllOff(const TopoDS_Shape& part, const FaceGraph& graph,
     for (const auto& c : all) {
         faces.insert(faces.end(), c.faces.begin(), c.faces.end());
     }
-    const auto sharp = WithoutFaces(part, faces, all.front().size);
+    const auto sharp = Sharpened(part, faces, all.front().size);
     if (!sharp) {
         return {};
     }
@@ -342,7 +353,62 @@ std::vector<Peeled> TakeAllOff(const TopoDS_Shape& part, const FaceGraph& graph,
     return out;
 }
 
+/// Whether these faces go over smoothly into a smaller blend. That one was made later, so it has to come off first.
+bool RunIntoSmaller(const FaceGraph& graph, const std::vector<int>& faces, const std::vector<Candidate>& all, double size) {
+    return std::any_of(faces.begin(), faces.end(), [&](int f) {
+        return std::any_of(graph.Face(f).edges.begin(), graph.Face(f).edges.end(), [&](int e) {
+            const int other = graph.Edge(e).Other(f);
+            return graph.Edge(e).smooth && std::any_of(all.begin(), all.end(), [&](const Candidate& c) {
+                       return c.size < size && !SameSize(c.size, size) &&
+                              std::find(c.faces.begin(), c.faces.end(), other) != c.faces.end();
+                   });
+        });
+    });
+}
+
+/// One of the blends beside freely formed faces. Closing the gap there takes seconds to minutes for each edge, and
+/// Open CASCADE can't be stopped within one. So a single edge shows first whether it works at all.
+std::optional<Peeled> TakeOffAtFreeForm(const TopoDS_Shape& part, const FaceGraph& graph, const std::vector<Candidate>& all,
+                                        const Deadline& deadline, double slack) {
+    for (const auto& candidate : all) {
+        if (!candidate.atFreeForm) {
+            continue;
+        }
+        const auto groups = ConnectedGroups(graph, candidate.faces);
+        for (const auto& group : groups) {
+            if (deadline.Passed()) {
+                return std::nullopt;
+            }
+            if (RunIntoSmaller(graph, group, all, candidate.size)) {
+                continue;
+            }
+            const auto take = [&](const std::vector<int>& faces) {
+                return Try(std::optional<Peeled>(), [&] { return TakeOff(part, graph, candidate, faces, slack); });
+            };
+            if (auto one = take(group)) {
+                auto together = groups.size() > 1 ? take(candidate.faces) : std::nullopt;
+                return together ? std::move(together) : std::move(one);
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
+
+std::vector<Peeled> PeelBlendsAtFreeForms(const TopoDS_Shape& part, const Deadline& deadline, double slack) {
+    std::vector<Peeled> out;
+    while (!deadline.Passed()) {
+        const TopoDS_Shape current = out.empty() ? part : out.back().rest;
+        const FaceGraph graph(current);
+        auto found = TakeOffAtFreeForm(current, graph, FindCandidates(graph), deadline, slack);
+        if (!found) {
+            break;
+        }
+        out.push_back(std::move(*found));
+    }
+    return out;
+}
 
 std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadline, double slack) {
     std::vector<Peeled> out;
@@ -350,7 +416,8 @@ std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadlin
     for (bool progress = true; progress && !deadline.Passed();) {
         progress = false;
         const FaceGraph graph(current);
-        const auto candidates = FindCandidates(graph);
+        auto candidates = FindCandidates(graph);
+        std::erase_if(candidates, [](const Candidate& c) { return c.atFreeForm; });
         std::optional<Peeled> found;
         for (std::size_t i = 0; i < candidates.size() && !found && !deadline.Passed(); ++i) {
             found = Try(std::optional<Peeled>(), [&] { return TakeOff(current, graph, candidates[i], candidates[i].faces, slack); });

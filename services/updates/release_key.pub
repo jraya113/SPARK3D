@@ -1,0 +1,1 @@
+untrusted comment: The key of the releases. scripts/sign_release.py --new-key fills it in

@@ -978,6 +978,7 @@ TEST_F(DesktopComponentTest, IMatesConnectAPartWhenItIsPlaced) {
         Accept(panel);
     });
     EXPECT_EQ(session.Record("imates"), "");
+    ASSERT_TRUE(session.Undo().ok); // An assembly shows an open part as it is now, also when it is not saved.
     Run("file.new");
     Place(folder.filePath(QStringLiteral("base.SPARK")));
     ExpectAdded(FeatureType::Component, 1);

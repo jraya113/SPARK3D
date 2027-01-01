@@ -26,6 +26,7 @@ add_library(spark3d_recognition STATIC
     src/holes.cpp
     src/plain_geometry.cpp
     src/pockets.cpp
+    src/profile_faces.cpp
     src/profile_sketch.cpp
     src/repeats.cpp
     src/scan_features.cpp

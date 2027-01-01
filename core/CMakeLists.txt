@@ -22,6 +22,9 @@ add_subdirectory(inspection)
 add_subdirectory(scan)
 add_subdirectory(document)
 add_subdirectory(drawing)
+if(nlohmann_json_FOUND)
+    add_subdirectory(trade)
+endif()
 add_subdirectory(mbd)
 add_subdirectory(calculators)
 add_subdirectory(assembly)
@@ -43,6 +46,11 @@ if(JSBSim_FOUND)
     add_subdirectory(flight)
     add_subdirectory(aircraft/flight)
     add_subdirectory(rocketry/flight)
+endif()
+
+# Optional motion studies when Project Chrono and V-HACD are available.
+if(Chrono_FOUND AND SPARK3D_VHACD_INCLUDE_DIR AND nlohmann_json_FOUND)
+    add_subdirectory(motion)
 endif()
 
 # Optional Gmsh meshing bridge when gmsh is available.

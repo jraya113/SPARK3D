@@ -3,6 +3,7 @@
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/meshing/volume_mesh.hpp"
 #include "spark3d/simulation/cooling.hpp"
+#include "spark3d/simulation/fatigue.hpp"
 #include "spark3d/simulation/flow_results.hpp"
 #include "spark3d/simulation/study.hpp"
 
@@ -57,6 +58,8 @@ enum class Quantity {
     FlowSpeed,
     FlowPressure,
     AirTemperature,
+    Life,           // Powers of ten: 6 is a million cycles
+    FatigueReserve, // By how much the loads can grow so that the part lasts for the wanted cycles
 };
 inline constexpr double kMaxSafety = 15.0;
 
@@ -82,6 +85,18 @@ struct ContactForce {
     std::array<std::string, 2> bodyIds;
     ContactKind kind = ContactKind::Glued;
     kernel::Vec3 force; // N, with which the second one pushes or pulls the first one
+    // Only for parts that are touching on faces that are about flat
+    bool flat = false;
+    double pressed = 0.0;  // N, across the faces. 0 when the parts have come apart
+    double sideways = 0.0; // N, along the faces
+    double friction = 0.0; // The friction that the study has there
+};
+
+/// A bolt with a preload, after all loads are on.
+struct BoltForce {
+    int loadId = 0;
+    double preload = 0.0; // N
+    double force = 0.0;   // N, that pulls in its shank
 };
 
 struct Reaction {
@@ -123,6 +138,7 @@ struct StudyResult {
     std::vector<Reaction> reactions;
     std::vector<MeshPart> parts;        // More than one only in a study of several parts, in the order of BodiesOf
     std::vector<ContactForce> contacts; // Of the parts that touch, in a stress study
+    std::vector<BoltForce> bolts;       // In the order of the loads
     std::vector<SpotTemperature> spots; // In the order of the loads
     std::vector<InfillLoad> infill;     // Of a printed part with infill, in a stress study
     kernel::Vec3 appliedForce;
@@ -137,6 +153,8 @@ struct StudyResult {
     std::optional<ImpactResult> impact;
     /// Cooling studies only. Their mesh has faces without elements, one for each part.
     std::optional<CoolingResult> cooling;
+    /// Fatigue studies only. The stress is the one at the full load.
+    std::optional<FatigueResult> fatigue;
 };
 
 /// What the results of this step can show, the most useful one first.

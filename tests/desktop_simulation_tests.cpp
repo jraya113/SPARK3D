@@ -101,6 +101,59 @@ TEST_F(DesktopSimulationTest, EachKindOfStudyOffersItsLoads) {
     EXPECT_EQ(Choice("studyChoice").currentText(), "Study 2");
 }
 
+TEST_F(DesktopSimulationTest, AFatigueStudyKeepsItsSettings) {
+    ClickAndUse(QStringLiteral("newStudyButton"), [&](QDialog& panel) {
+        const auto shown = [&panel](const char* name) { return !panel.findChild<QWidget*>(QString::fromLatin1(name))->isHidden(); };
+        EXPECT_FALSE(shown("wantedCycles"));
+        panel.findChild<QComboBox*>(QStringLiteral("studyKind"))->setCurrentIndex(9);
+        EXPECT_TRUE(shown("wantedCycles"));
+        EXPECT_FALSE(shown("loadHistory"));
+        panel.findChild<QComboBox*>(QStringLiteral("loadCycle"))->setCurrentIndex(3);
+        EXPECT_TRUE(shown("loadHistory"));
+        panel.findChild<QLineEdit*>(QStringLiteral("loadHistory"))->setText(QStringLiteral("0 1 0.5"));
+        Accept(panel, {{"wantedCycles", 50000.0}, {"surfaceFinish", 0}});
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    ClickAndUse(QStringLiteral("editStudyButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("studyKind"))->currentIndex(), 9);
+        EXPECT_EQ(panel.findChild<QLineEdit*>(QStringLiteral("loadHistory"))->text(), "0 1 0.5");
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("wantedCycles"))->value(), 50000.0, 1.0e-6);
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("surfaceFinish"))->currentIndex(), 0);
+        Accept(panel, {});
+    });
+    EXPECT_FALSE(Button("preloadButton").isEnabled());
+    EXPECT_TRUE(Button("refineButton").isEnabled());
+}
+
+TEST_F(DesktopSimulationTest, TheStudyGuideSaysWhatComesNext) {
+    auto* view = new spark3d::viewport::ViewportWidget(&workspace);
+    workspace.AttachViewport(view);
+    OpenTab(QStringLiteral("3D Model")); // The guide opens with the tab.
+    OpenTab(QStringLiteral("Simulate"));
+    auto& guide = Button("studyGuideButton");
+    guide.setChecked(true);
+    const auto next = [&]() {
+        for (auto* step : workspace.findChild<QWidget*>(QStringLiteral("studyGuideDock"))->findChildren<QToolButton*>()) {
+            if (step->accessibleName().startsWith("Next: ")) {
+                return step->accessibleName();
+            }
+        }
+        return QString();
+    };
+    EXPECT_TRUE(next().contains("Start a study")) << next().toStdString();
+    MakeBar();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    EXPECT_TRUE(next().contains("Press Simulate")) << next().toStdString();
+    if (spark3d::simulation::SolverIsInstalled()) {
+        Click(QStringLiteral("solveButton"));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        EXPECT_TRUE(workspace.findChild<QLabel*>(QStringLiteral("studyAnswer"))->text().startsWith("It holds"));
+        EXPECT_TRUE(next().isEmpty()) << next().toStdString();
+    }
+    workspace.AttachViewport(nullptr);
+    delete view;
+}
+
 TEST_F(DesktopSimulationTest, HeatSpotStartsInTheMiddleOfItsFaceAndShowsItsTemperature) {
     ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 3}});
     ClickAndAccept(QStringLiteral("studyMaterialButton"), {{"conductivity", 50.0}});

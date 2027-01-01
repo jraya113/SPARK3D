@@ -5,6 +5,7 @@
 #include "spark3d/services/pdm/workspace.hpp"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QThread>
@@ -94,7 +95,6 @@ TEST_F(StorageTest, FindsAndRepairsDamagedAndMissingFiles) {
 
     Write(Stored("right"), "wrong");
     fs::remove(Stored("lost"));
-    QThread::msleep(1100); // A check starts with what was read before this second.
     std::int64_t done = 0;
     const auto report = client->CheckStorage([&](std::int64_t now, std::int64_t) { done = now; });
     EXPECT_EQ(done, 3);
@@ -110,8 +110,15 @@ TEST_F(StorageTest, FindsAndRepairsDamagedAndMissingFiles) {
     EXPECT_TRUE(client->Storage().problems.empty());
     EXPECT_TRUE(fs::exists(Stored("right")));
     EXPECT_FALSE(fs::exists(place / "damaged" / HashOf("right")));
-    QThread::msleep(1100);
     EXPECT_TRUE(client->CheckStorage().problems.empty());
+}
+
+TEST_F(StorageTest, AClockThatWasSetBackHidesNoDamage) {
+    Add("damaged.stl", "right");
+    const std::int64_t later = QDateTime::currentSecsSinceEpoch() + 5000;
+    OnServer([&] { EXPECT_EQ(server->Files().CheckContents(admin, later, 1000).done, 1); }); // As if the clock was ahead then
+    Write(Stored("right"), "wrong");
+    EXPECT_EQ(client->CheckStorage().problems.size(), 1U);
 }
 
 TEST_F(StorageTest, AFileThatCannotBeReadIsDamaged) {
@@ -133,7 +140,6 @@ TEST_F(StorageTest, AFileThatCannotBeReadIsDamaged) {
     EXPECT_EQ(client->Missing({HashOf("right")}).size(), 1U) << "a check-in brings it again too";
     EXPECT_EQ(files->Repair(report.problems), 1);
     EXPECT_TRUE(client->Storage().problems.empty());
-    QThread::msleep(1100);
     EXPECT_TRUE(client->CheckStorage().problems.empty());
 }
 

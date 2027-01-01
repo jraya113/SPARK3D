@@ -101,6 +101,11 @@ StorageReport Vault::Storage() const {
 
 StorageStep Vault::CheckContents(const User& by, std::int64_t since, std::int64_t mostBytes) {
     Need(by, Role::Administrator);
+    if (since <= 0) {
+        // After all earlier checks, also when the clock was set back since then. Otherwise they would count for this one.
+        auto newest = impl_->db.Query("SELECT COALESCE(MAX(time), 0) FROM content_checks");
+        since = newest.Next() ? std::max(Now(), newest.Number(0) + 1) : Now();
+    }
     std::set<std::string> done;
     for (auto rows = impl_->db.Query("SELECT content FROM content_checks WHERE time >= ?", since); rows.Next();) {
         done.insert(rows.Text(0));

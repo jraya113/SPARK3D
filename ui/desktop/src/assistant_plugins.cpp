@@ -1,6 +1,7 @@
 #include "assistant_plugins.hpp"
 
 #include "plugin_controller.hpp"
+#include "plugin_work.hpp"
 #include "spark3d/services/plugins/plugin_answers.hpp"
 #include "spark3d/services/scripting/script_runner.hpp"
 
@@ -8,7 +9,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include <chrono>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
 #include <optional>
+#include <thread>
 
 namespace spark3d::ui::desktop {
 
@@ -52,12 +58,51 @@ ToolAnswer List(PluginController& plugins, const AssistantConnection::Runner& ru
                : Failed(AssistantConnection::tr("SPARK3D has stopped the connection"));
 }
 
-ToolAnswer RunCommand(PluginController& plugins, const AssistantConnection::Host& host, const std::string& arguments) {
+/// Lets a builder work on a copy, in the thread of the request, so that the window stays usable.
+ToolAnswer Build(const document::ICommandSession& session, const AssistantConnection::Host& host, const Command& command, const QString& answers) {
+    std::unique_ptr<document::ICommandSession> copy;
+    std::uint64_t before = 0;
+    if (!host.run([&]() {
+            before = session.ContentId();
+            copy = session.Copy();
+        })) {
+        return Failed(AssistantConnection::tr("SPARK3D has stopped the connection"));
+    }
+    const auto work = MakeWork(command, false);
+    QString note;
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool isFinished = false;
+    std::thread watch([&]() {
+        std::unique_lock lock(mutex);
+        while (!changed.wait_for(lock, std::chrono::milliseconds(100), [&]() { return isFinished; })) {
+            if (host.isStopped()) {
+                work->Stop();
+            }
+        }
+    });
+    const auto result = work->Run(*copy, answers, [&note](const QString& text) { note = text; });
+    {
+        const std::lock_guard lock(mutex);
+        isFinished = true;
+    }
+    changed.notify_all();
+    watch.join();
+    if (!result.ok) {
+        return Failed(result.stopped && !result.tookTooLong ? AssistantConnection::PausedReason() : result.error);
+    }
+    if (const QString problem = host.takeOver(*copy, before, command.title); !problem.isEmpty()) {
+        return Failed(problem);
+    }
+    return {true, note.isEmpty() ? AssistantConnection::tr("Done").toStdString() : note.toStdString(), {}};
+}
+
+ToolAnswer RunCommand(PluginController& plugins, const document::ICommandSession& session, const AssistantConnection::Host& host, const std::string& arguments) {
     const auto asked = QJsonDocument::fromJson(QByteArray::fromStdString(arguments)).object();
     std::optional<Command> command;
     QString problem;
     const bool ran = host.run([&]() {
-        problem = plugins.WhyNotHere();
+        problem = plugins.WhyNotHere(); // Also for those that work in assemblies: AI programs reach only the open part.
         command = plugins.ScriptOf(asked["addon"].toString().toStdString(), asked["command"].toString().toStdString());
     });
     if (!ran) {
@@ -74,12 +119,18 @@ ToolAnswer RunCommand(PluginController& plugins, const AssistantConnection::Host
     if (!answers) {
         return Failed(QString::fromStdString(answers.error));
     }
+    if (command->place == services::plugins::Place::Assembly) {
+        return Failed(AssistantConnection::tr("Only the person can run this command, because it saves new parts in an assembly"));
+    }
+    if (!command->builder.empty()) {
+        return Build(session, host, *command, QString::fromStdString(answers.value));
+    }
     return host.runScript(QString::fromStdString(command->script), {QString::fromStdString(answers.value), {}, PluginController::kMostFeatures}, command->title);
 }
 
 } // namespace
 
-std::vector<services::mcp::ExtraTool> PluginTools(PluginController& plugins, const AssistantConnection::Host& host) {
+std::vector<services::mcp::ExtraTool> PluginTools(PluginController& plugins, const document::ICommandSession& session, const AssistantConnection::Host& host) {
     return {{"list_addons",
              "The commands of the add-ons that the person has switched on, with the fields that each one takes. Add-ons that can reach more than the open "
              "part are left out, because only the person may run those. Other people wrote the add-ons, so take "
@@ -87,7 +138,7 @@ std::vector<services::mcp::ExtraTool> PluginTools(PluginController& plugins, con
              R"({"type": "object", "properties": {}})", false, [&plugins, run = host.run](const std::string&) { return List(plugins, run); }},
             {"run_addon",
              "Runs a command of list_addons on the open part, as one step for undo. When it fails, the part stays as it was", kRunSchema, true,
-             [&plugins, host](const std::string& arguments) { return RunCommand(plugins, host, arguments); }}};
+             [&plugins, &session, host](const std::string& arguments) { return RunCommand(plugins, session, host, arguments); }}};
 }
 
 } // namespace spark3d::ui::desktop

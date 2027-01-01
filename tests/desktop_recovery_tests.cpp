@@ -1,7 +1,15 @@
 #include "desktop_test_fixture.hpp"
+#include "recovery_store.hpp"
+#include "spark3d/ui/desktop/crash_reports.hpp"
 
 #include <QDir>
 #include <QDirIterator>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+
+using spark3d::ui::desktop::RecoveryStore;
+using spark3d::ui::desktop::TrimCrashReports;
 
 namespace {
 
@@ -37,12 +45,16 @@ protected:
         workspace.SetRecoveryFolder(Folder());
     }
 
-    void UseOffer(const char* button) {
+    /// `saveAs` is the answer to the window that asks for a file afterwards.
+    void UseOffer(const char* button, const QString& saveAs = {}) {
         bool wasShown = false;
         QTimer::singleShot(0, [&]() {
             auto* dialog = QApplication::activeModalWidget();
             ASSERT_NE(dialog, nullptr);
             wasShown = true;
+            if (!saveAs.isEmpty()) {
+                PickFile(saveAs);
+            }
             dialog->findChild<QPushButton*>(QLatin1String(button))->click();
         });
         workspace.OfferRecovery();
@@ -74,7 +86,7 @@ TEST_F(DesktopRecoveryTest, ACrashLosesNothingThatWasCopied) {
     Answer(QMessageBox::Discard);
     Run("file.close"); // The next start begins without a document.
 
-    UseOffer("recoveryOpen");
+    UseOffer("recoveryRestore");
     EXPECT_EQ(session.ListBodies().size(), 2u) << status;
     EXPECT_EQ(title, "part *");
     EXPECT_TRUE(workspace.IsModified());
@@ -96,7 +108,7 @@ TEST_F(DesktopRecoveryTest, CopiesCanWaitOrBeDeleted) {
     UseOffer("recoveryLater");
     EXPECT_EQ(Copies().size(), 1);
     Answer(QMessageBox::Yes, {}, 199);
-    UseOffer("recoveryDelete");
+    UseOffer("recoveryDiscard");
     EXPECT_TRUE(Has(0));
     workspace.OfferRecovery(); // Shows nothing
 }
@@ -125,7 +137,7 @@ TEST_F(DesktopRecoveryTest, AnOpenPanelIsNotCopied) {
 
 TEST_F(DesktopRecoveryTest, TheTimeCanBeChosen) {
     auto* timer = workspace.findChild<QTimer*>(QStringLiteral("recoveryTimer"));
-    EXPECT_EQ(timer->interval(), 5 * 60 * 1000);
+    EXPECT_EQ(timer->interval(), 60 * 1000);
     QTimer::singleShot(0, [&]() { Accept(*OpenDialog(), {{"minutes", 2}}); });
     workspace.findChild<QAction*>(QStringLiteral("automaticSavingAction"))->trigger();
     EXPECT_EQ(timer->interval(), 2 * 60 * 1000);
@@ -135,4 +147,88 @@ TEST_F(DesktopRecoveryTest, TheTimeCanBeChosen) {
     QTimer::singleShot(0, [&]() { Accept(*OpenDialog(), {{"on", 1}}); });
     workspace.findChild<QAction*>(QStringLiteral("automaticSavingAction"))->trigger();
     EXPECT_TRUE(timer->isActive());
+}
+
+TEST_F(DesktopRecoveryTest, ACopyKnowsWhetherItIsCurrent) {
+    RecoveryStore store(Folder());
+    EXPECT_FALSE(store.IsCurrent(QStringLiteral("a"), QStringLiteral("1")));
+    store.Write({QStringLiteral("a"), session.ExportState(), QStringLiteral("Part"), {}, {}, QStringLiteral("1")});
+    EXPECT_TRUE(store.IsCurrent(QStringLiteral("a"), QStringLiteral("1")));
+    EXPECT_FALSE(store.IsCurrent(QStringLiteral("a"), QStringLiteral("2")));
+    EXPECT_FALSE(store.IsCurrent(QStringLiteral("b"), QStringLiteral("1")));
+    store.Forget(QStringLiteral("a"));
+    EXPECT_FALSE(store.IsCurrent(QStringLiteral("a"), QStringLiteral("1")));
+}
+
+TEST_F(DesktopRecoveryTest, APictureComesWithTheCopy) {
+    QImage picture(800, 600, QImage::Format_RGB32);
+    picture.fill(Qt::red);
+    {
+        RecoveryStore store(Folder());
+        store.Write({QStringLiteral("a"), session.ExportState(), QStringLiteral("Part"), {}, picture, {}});
+        store.Wait();
+        ASSERT_TRUE(QDir().mkpath(Folder() + QStringLiteral("/crashed")));
+        for (const QString& file : Copies(QStringLiteral("a.*"))) {
+            ASSERT_TRUE(QFile::copy(file, Folder() + QStringLiteral("/crashed/") + QFileInfo(file).fileName()));
+        }
+    }
+    RecoveryStore next(Folder());
+    const auto left = next.Left();
+    ASSERT_EQ(left.size(), 1);
+    EXPECT_EQ(QImage(left.front().picture).size(), QSize(192, 144));
+    next.Remove(left.front());
+    next.Wait();
+    EXPECT_TRUE(Copies(QStringLiteral("a.*")).isEmpty());
+}
+
+TEST_F(DesktopRecoveryTest, OnlyOldCopiesThatWereOfferedGo) {
+    AddBox(10, 20, 30);
+    workspace.SaveForRecovery();
+    Crash();
+    const QString note = Copies(QStringLiteral("*.json")).front();
+    QFile file(note);
+    ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+    auto text = QJsonDocument::fromJson(file.readAll()).object();
+    text[QStringLiteral("time")] = QDateTime::currentDateTimeUtc().addDays(-40).toString(Qt::ISODate);
+    ASSERT_TRUE(file.resize(0) && file.seek(0));
+    file.write(QJsonDocument(text).toJson());
+    file.close();
+    {
+        RecoveryStore store(Folder());
+        const auto left = store.Left();
+        ASSERT_EQ(left.size(), 1); // Nobody saw it yet.
+        store.Postpone(left.front());
+    }
+    EXPECT_TRUE(RecoveryStore(Folder()).Left().isEmpty());
+    EXPECT_TRUE(Copies().isEmpty());
+}
+
+TEST_F(DesktopRecoveryTest, ACopyCanGetAnotherName) {
+    AddBox(10, 20, 30);
+    const QString file = folder.filePath(QStringLiteral("part.SPARK"));
+    PickFile(file);
+    Run("file.save");
+    const auto before = QFileInfo(file).size();
+    AddBox(5, 5, 5, {50, 0, 0});
+    workspace.SaveForRecovery();
+    Crash();
+    Answer(QMessageBox::Discard);
+    Run("file.close");
+    const QString other = folder.filePath(QStringLiteral("other.SPARK"));
+    UseOffer("recoverySaveAs", other);
+    EXPECT_TRUE(QFile::exists(other)) << status;
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_EQ(QFileInfo(file).size(), before);
+    EXPECT_EQ(session.ListBodies().size(), 2u);
+}
+
+TEST(CrashReportsTest, OnlyTheNewestStay) {
+    QTemporaryDir folder;
+    for (int i = 0; i < 4; ++i) {
+        QFile file(folder.filePath(QStringLiteral("%1.dmp").arg(i)));
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        ASSERT_TRUE(file.setFileTime(QDateTime::currentDateTime().addDays(-i), QFileDevice::FileModificationTime));
+    }
+    TrimCrashReports(folder.path(), 2);
+    EXPECT_EQ(QDir(folder.path()).entryList({QStringLiteral("*.dmp")}, QDir::Files), (QStringList{QStringLiteral("0.dmp"), QStringLiteral("1.dmp")}));
 }

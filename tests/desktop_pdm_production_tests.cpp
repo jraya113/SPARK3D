@@ -139,7 +139,10 @@ TEST_F(DesktopPdmProductionTest, NewNumbersInPartsAreNoChangeForTheAssembly) {
         QCoreApplication::processEvents();
         EXPECT_EQ(FileAt((name.toStdString() + " bolt.SPARK").c_str()).properties.at("Part number").substr(0, 2), "P-");
         EXPECT_FALSE(QString::fromStdString(Error()).contains(QStringLiteral("hanged"))) << Error();
-        EXPECT_FALSE(workspace.findChild<QToolButton*>(QStringLiteral("localUpdateButton"))->isEnabled());
+        // The check of the parts comes a moment after each change. On a busy computer one falls between the new number and its reading.
+        QTest::qWait(300);
+        const auto* update = workspace.findChild<QToolButton*>(QStringLiteral("localUpdateButton"));
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return !update->isEnabled(); }, 5000));
         const auto features = session.ListFeatures();
         ASSERT_EQ(features.size(), 1U);
         EXPECT_TRUE(features[0].component->copy.empty());

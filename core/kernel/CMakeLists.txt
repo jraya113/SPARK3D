@@ -30,6 +30,8 @@ add_library(spark3d_kernel STATIC
     src/kernel_queries.cpp
     src/kernel_shape.cpp
     src/kernel_shell_draft.cpp
+    src/shell_bodies.cpp
+    src/shell_bodies.hpp
     src/kernel_surfaces.cpp
     src/kernel_sweeps.cpp
     src/topology_tracker.cpp
@@ -101,6 +103,7 @@ add_library(spark3d_kernel STATIC
     src/mesh_round_solid.cpp
     src/mesh_simplify.cpp
     src/shape_triangles.cpp
+    src/body_inertia.cpp
     src/mass_properties.cpp
 )
 add_library(spark3d::kernel ALIAS spark3d_kernel)

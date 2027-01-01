@@ -91,4 +91,8 @@ TopoDS_Shape RunBoolean(
 /// original. Keeps `shape` if the merge fails.
 TopoDS_Shape UnifyFaces(const TopoDS_Shape& shape, TopologyTracker& tracker);
 
+/// The same, but only the edges in `keep` stay between faces that could be one.
+TopoDS_Shape UnifyFaces(const TopoDS_Shape& shape, TopologyTracker& tracker,
+                        const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& keep);
+
 } // namespace spark3d::kernel::detail

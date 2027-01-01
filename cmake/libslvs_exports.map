@@ -1,0 +1,6 @@
+/* The sketch solver has its own version of Eigen inside. Without this list, Linux mixes it with the
+   one in other libraries, such as Project Chrono, and both calculate wrongly or crash. */
+{
+    global: Slvs_*;
+    local: *;
+};

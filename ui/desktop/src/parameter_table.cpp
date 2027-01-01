@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_units.hpp"
+#include "part_parameter_controller.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/parameter_notes.hpp"
 
@@ -292,6 +293,8 @@ void DesktopWorkspace::OnShowParameterTable() {
     connect(unlink, &QPushButton::clicked, &dialog, [&]() { useSheet([this]() { OnUnlinkSheet(); }); });
     connect(save, &QPushButton::clicked, &dialog, [&]() { useSheet([this]() { OnSaveSheet(); }); });
     connect(this, &DesktopWorkspace::DocumentMutated, &dialog, fill); // The spreadsheet can change while this is open.
+
+    findChild<PartParameterController*>()->AddPage(*pages, *search, changed);
 
     connect(search, &QLineEdit::textChanged, &dialog, sift);
     connect(filter, &QComboBox::currentIndexChanged, &dialog, sift);

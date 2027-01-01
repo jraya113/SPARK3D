@@ -123,6 +123,35 @@ TEST(PluginTest, RefusesWhatIsWrong) {
     EXPECT_NE(Read(files).error.find("not a PNG"), std::string::npos);
 }
 
+TEST(PluginTest, OnlyPartsOfTheProgramHaveBuilders) {
+    const std::string manifest = R"({"api": 1, "id": "boxes", "name": "Boxes", "version": "1", "commands": [
+      {"id": "box", "title": "Box", "builder": "cabinet.box", "icon_name": "trade-cabinet", "where": "anywhere"}]})";
+    const auto source = [&](const std::string& name, std::size_t) { return name == "addon.json" ? std::optional(manifest) : std::nullopt; };
+    const auto foreign = ReadPlugin(source);
+    ASSERT_FALSE(foreign);
+    EXPECT_NE(foreign.error.find("come with SPARK3D"), std::string::npos) << foreign.error;
+    const auto own = ReadPlugin(source, true);
+    ASSERT_TRUE(own) << own.error;
+    EXPECT_TRUE(own.value.isBuiltIn);
+    EXPECT_EQ(own.value.commands[0].builder, "cabinet.box");
+    EXPECT_EQ(own.value.commands[0].iconName, "trade-cabinet");
+    EXPECT_EQ(own.value.commands[0].place, Place::Anywhere);
+    EXPECT_TRUE(own.value.commands[0].script.empty());
+}
+
+TEST(PluginTest, ANewOneIsReadyToUse) {
+    const auto made = NewPlugin("My Clever Add-On 2!");
+    ASSERT_TRUE(made) << made.error;
+    EXPECT_EQ(made.value.id, "my-clever-add-on-2");
+    EXPECT_EQ(made.value.name, "My Clever Add-On 2!");
+    ASSERT_EQ(made.value.commands.size(), 1u);
+    EXPECT_EQ(made.value.commands[0].fields.size(), 4u);
+    EXPECT_FALSE(made.value.commands[0].script.empty());
+    EXPECT_EQ(NewPlugin("\xC3\x84\xC3\x96").value.id, "my-add-on") << "no letter that an ID can have";
+    EXPECT_FALSE(NewPlugin(""));
+    EXPECT_FALSE(NewPlugin(std::string(81, 'x')));
+}
+
 // A damaged file must end in an error or in a plugin, never in a crash.
 TEST(PluginTest, AnswersOfProgramsAreCheckedAndCompleted) {
     const auto plugin = Read(Files(kGood));

@@ -30,7 +30,6 @@ using kernel::SketchCurveKind;
 using kernel::Vec2;
 
 constexpr double kSamePoint = 1.0e-5;
-constexpr double kSameEnd = 1.0e-4; // Other programs leave gaps like this between the curves of an outline.
 constexpr std::size_t kMostCurves = 80; // More would keep the solver busy for a long time.
 constexpr int kSplinePoints = 40;
 
@@ -130,9 +129,12 @@ private:
 
     const Vec2& At(int point) const { return document::FindPoint(original_, point)->at; }
 
-    /// Adds them in one go, or one by one if some do not fit.
+    /// Adds them in one go, or in ever smaller parts to leave out the ones that do not fit.
     void AddAll(const std::vector<SketchConstraint>& all) {
-        if (all.empty()) {
+        if (all.size() < 2) {
+            for (const auto& c : all) {
+                editor_.TryConstrain(c);
+            }
             return;
         }
         SketchData trial = editor_.Data();
@@ -145,9 +147,9 @@ private:
             editor_ = std::move(next);
             return;
         }
-        for (const auto& c : all) {
-            editor_.TryConstrain(c);
-        }
+        const auto middle = all.begin() + static_cast<std::ptrdiff_t>(all.size() / 2);
+        AddAll({all.begin(), middle});
+        AddAll({middle, all.end()});
     }
 
     std::vector<SketchConstraint> Directions() const {
@@ -257,6 +259,21 @@ private:
         }
     }
 
+    /// Whether a line runs from one that lies level to one that stands upright.
+    [[nodiscard]] bool IsBevel(const SketchCurve& line) const {
+        const auto runsInto = [&](int point, bool level) {
+            return std::any_of(original_.curves.begin(), original_.curves.end(), [&](const SketchCurve& c) {
+                if (c.id == line.id || c.fixed || c.kind != SketchCurveKind::Line || (c.points[0] != point && c.points[1] != point)) {
+                    return false;
+                }
+                const Vec2 a = At(c.points[0]), b = At(c.points[1]);
+                return std::abs(level ? a.v - b.v : a.u - b.u) < kSamePoint;
+            });
+        };
+        return (runsInto(line.points[0], true) && runsInto(line.points[1], false)) ||
+               (runsInto(line.points[0], false) && runsInto(line.points[1], true));
+    }
+
     void Lengths() {
         std::vector<int> centers;
         std::vector<int> corners;
@@ -287,8 +304,8 @@ private:
                     continue; // Its length follows from the arcs, and would say little about where it is.
                 }
                 const Vec2 a = At(c.points[0]), b = At(c.points[1]);
-                if (rule_.slack > 0.0 && std::abs(a.u - b.u) > near_ && std::abs(a.v - b.v) > near_) {
-                    // Of a bevel, the two sides are round numbers, not its length.
+                if (std::abs(a.u - b.u) > near_ && std::abs(a.v - b.v) > near_ && (rule_.slack > 0.0 || IsBevel(c))) {
+                    // Of a bevel, the two sides are round numbers, not its length. They also let it move as a whole.
                     editor_.TryConstrain(Relation(SketchConstraintKind::HorizontalDistance, c.points, {}, std::abs(a.u - b.u)));
                     editor_.TryConstrain(Relation(SketchConstraintKind::VerticalDistance, c.points, {}, std::abs(a.v - b.v)));
                     continue;
@@ -446,18 +463,6 @@ int ProfileSketch::Draw(const TopoDS_Edge& edge, bool construction) {
     const int id = AddEdge(edge);
     data_.curves.back().construction = construction;
     return id;
-}
-
-void ProfileSketch::AddFaces(const TopoDS_Shape& faces) {
-    const ShapeMap edges = SubShapes(faces, TopAbs_EDGE);
-    for (const bool round : {true, false}) { // Arcs first, because they decide where their ends are.
-        for (int i = 1; i <= edges.Extent(); ++i) {
-            const TopoDS_Edge edge = TopoDS::Edge(edges.FindKey(i));
-            if ((BRepAdaptor_Curve(edge).GetType() == GeomAbs_Circle) == round) {
-                AddEdge(edge);
-            }
-        }
-    }
 }
 
 void ProfileSketch::AddMark(const gp_Pnt& at) {

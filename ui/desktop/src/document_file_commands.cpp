@@ -11,6 +11,7 @@
 #include "file_dialogs.hpp"
 #include "model_files.hpp"
 #include "own_files.hpp"
+#include "part_parameter_controller.hpp"
 #include "parameter_dialog.hpp"
 #include "part_files.hpp"
 #include "picked_file.hpp"
@@ -320,6 +321,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
         return false;
     }
 #endif
+    if (reason.isEmpty() && !presentation_ && !drawingFile_ && !findChild<PartParameterController*>()->SaveParts()) {
+        return false;
+    }
     if (reason.isEmpty()) {
         reason = WriteDocument(file);
     }
@@ -341,6 +345,7 @@ QString DesktopWorkspace::WriteDocument(const QString& file) {
         return saved.error.empty() ? tr("The file could not be written.") : QString::fromStdString(saved.error);
     }
     documentPath_ = file;
+    components_.DraftWasSaved(document::ComponentFileName(ToPath(file)));
     findChild<DiskChanges*>()->Note(file);
     documentName_ = QFileInfo(NameWithEnding(file)).completeBaseName();
     AddRecentFile(FileWith(LastingPlaceOf(file).file));
@@ -429,6 +434,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     QString note;
     QStringList differences; // Of a rocket from its design
     QString repairs;
+    bool isDraft = false;
     std::optional<electronics::Device> device;
     if (isPresentation) {
         presentation = Presentation{};
@@ -443,7 +449,10 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         state = LoadDrawingFile(path);
     } else if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        if (leaveOutOnOpen_.empty() || recovered) {
+        if (const auto draft = recovered ? nullptr : components_.Drafts().Find(document::ComponentFileName(ToPath(path)))) {
+            state = kernel::Result<document::DocumentState>::Success(*draft); // It has changes from an assembly.
+            isDraft = true;
+        } else if (leaveOutOnOpen_.empty() || recovered) {
             state = document::LoadDocument(ToPath(path), &components_);
         } else if (state = document::LoadDocumentWithoutParts(ToPath(path), components_); state) {
             document::LeaveOutParts(state.value, leaveOutOnOpen_, components_);
@@ -582,8 +591,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     ClearError();
     const bool modelMoved = presentation_ && !recovered && presentation_->model != presentation_->savedModel;
     MarkSaved();
-    if (recovered || modelMoved) {
+    if (recovered || modelMoved || isDraft) {
         isRecovered_ = true;
+        findChild<PartParameterController*>()->TabOpened(recoveryKey_, ContentText());
         UpdateDocumentTitle();
     }
     emit DocumentMutated();

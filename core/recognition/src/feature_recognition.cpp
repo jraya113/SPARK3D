@@ -36,6 +36,7 @@ using kernel::Plane3;
 using kernel::Shape;
 namespace param = document::param;
 
+constexpr double kShareOfTurn = 0.4; // Of the time that is left, for one look for blends, holes or pockets
 constexpr double kMostMoved = 6.0; // By round numbers, as a multiple of what one size may change
 constexpr int kMostFaces = 3000;
 constexpr std::size_t kMostSamples = 3000;
@@ -445,8 +446,9 @@ kernel::Result<Comparison> CompareSolids(const Shape& original, const Shape& reb
         out.originalArea = AreaOf(a);
         out.rebuiltArea = AreaOf(b);
         for (const auto& [from, to] : {std::pair(&a, &b), std::pair(&b, &a)}) {
+            const SurfaceDistance distance(*to);
             for (const auto& p : SurfacePoints(*from)) {
-                out.largestGap = std::max(out.largestGap, DistanceToSurface(p, *to));
+                out.largestGap = std::max(out.largestGap, distance.From(p));
             }
         }
         return Out::Success(out);
@@ -516,11 +518,13 @@ kernel::Result<Recognition> RecognizeFeatures(const Shape& solid, const Recognit
         TopoDS_Shape core = part;
         const Deadline peeling(0.6 * options.secondsAtMost, options.cancelled); // The base shape needs time as well.
         using Peel = std::vector<Peeled> (*)(const TopoDS_Shape&, const Deadline&, double);
-        constexpr Peel kPeels[] = {PeelBlends, PeelHoles, PeelPockets};
-        std::optional<StopBooleans> stop(std::in_place, [&peeling] { return peeling.Passed(); });
-        // Each one gets another chance after one of the others found something.
+        constexpr Peel kPeels[] = {PeelBlends, PeelHoles, PeelPockets, PeelBlendsAtFreeForms};
+        // Each one gets another chance after one of the others found something, or when its time was up. Without
+        // a share for each, blends that nothing can take off would leave no time to look for holes.
         for (std::size_t i = 0, idle = 0; idle < std::size(kPeels) && !peeling.Passed(); i = (i + 1) % std::size(kPeels)) {
-            auto found = kPeels[i](core, peeling, options.slack);
+            const Deadline turn = peeling.Share(kShareOfTurn);
+            const StopBooleans stop([&turn] { return turn.Passed(); });
+            auto found = kPeels[i](core, turn, options.slack);
             idle = found.empty() ? idle + 1 : 1;
             if (!found.empty()) {
                 core = found.back().rest;
@@ -533,9 +537,10 @@ kernel::Result<Recognition> RecognizeFeatures(const Shape& solid, const Recognit
             later.push_back(std::move(each.step));
         }
 
-        stop.emplace([&deadline] { return deadline.Passed(); });
-        auto base = ExplainBase(core, deadline);
-        stop.reset();
+        auto base = [&] {
+            const StopBooleans stop([&deadline] { return deadline.Passed(); });
+            return ExplainBase(core, deadline);
+        }();
         if (options.slack > 0.0) {
             base = JoinEqual(base, options.slack);
             later = JoinEqual(later, options.slack);

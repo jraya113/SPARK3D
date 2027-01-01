@@ -25,11 +25,16 @@ target_link_libraries(spark3d_ui_sheets
         Qt6::Core
         Qt6::Gui
     PRIVATE
-        spark3d::bim_engines
         spark3d::generators
         spark3d::materials
         spark3d::mbd
 )
+
+# The first configuration of a build folder has neither the constraint solver nor what needs it.
+if(TARGET spark3d::bim_engines)
+    target_link_libraries(spark3d_ui_sheets PRIVATE spark3d::bim_engines)
+    target_compile_definitions(spark3d_ui_sheets PRIVATE SPARK3D_HAS_BUILDINGS=1)
+endif()
 
 if(TARGET spark3d::sketch)
     target_link_libraries(spark3d_ui_sheets PRIVATE spark3d::sketch)

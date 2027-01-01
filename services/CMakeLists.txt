@@ -18,4 +18,7 @@ if(Qt6_FOUND)
         add_subdirectory(pdm)
     endif()
     add_subdirectory(motors)
+    if(OpenSSL_FOUND AND NOT ANDROID AND NOT IOS) # Their stores and installers bring new versions.
+        add_subdirectory(updates)
+    endif()
 endif()

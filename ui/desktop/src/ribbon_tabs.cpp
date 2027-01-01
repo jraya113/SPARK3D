@@ -2,6 +2,9 @@
 
 #include "flat_pattern_tab.hpp"
 #include "machining_controller.hpp"
+#ifdef SPARK3D_HAS_MOTION
+#include "motion_controller.hpp"
+#endif
 #include "ribbon_builder.hpp"
 #include "ribbon_preset_controller.hpp"
 #include "spark3d/document/component.hpp"
@@ -38,6 +41,10 @@ void DesktopWorkspace::BuildEnvironmentsTab() {
     };
     std::vector<QWidget*> simulate{open({"openSimulateButton", tr("Simulate"), "simulate", tr("Simulate"),
                                          tr("Strength, heat, vibration and airflow of the model")})};
+#ifdef SPARK3D_HAS_MOTION
+    simulate.push_back(open({"openMotionButton", tr("Motion"), "motion-study", tr("Motion"),
+                             tr("How the parts of an assembly move under motors, springs and gravity, and what the joints carry")}));
+#endif
     std::vector<QWidget*> present{open({"openRenderButton", tr("Render"), "render-picture", tr("Render"),
                                         tr("Makes a picture that looks like a photo")})};
     present.push_back(MakeLargeButton(this, {QStringLiteral("openDrawingButton"), tr("Drawing"), QStringLiteral("drawing"),
@@ -67,7 +74,7 @@ void DesktopWorkspace::SortTabs() {
         {tr("Inspect"), TabUse::Always},        {tr("Tools"), TabUse::Tools},             {tr("Manage"), TabUse::Model},
         {tr("View"), TabUse::Always},           {tr("Simulate"), TabUse::Environment},    {tr("Electronics"), TabUse::Environment},
         {tr("Aircraft"), TabUse::Environment},  {tr("Render"), TabUse::Environment},      {tr("Presentation"), TabUse::Presentation},
-        {tr("Environments"), TabUse::Model},    {tr("CAM"), TabUse::Environment},    {tr("Building"), TabUse::Environment},    {tr("Spark Vault"), TabUse::Always},
+        {tr("Environments"), TabUse::Model},    {tr("CAM"), TabUse::Environment},    {tr("Motion"), TabUse::Environment},    {tr("Building"), TabUse::Environment},    {tr("Spark Vault"), TabUse::Always},
         {tr("Addons"), TabUse::Tools}, // As in SolidWorks, add-ons are also there when nothing is open.
     };
     for (int i = 0; i < ribbon_->count(); ++i) {
@@ -128,6 +135,11 @@ bool DesktopWorkspace::HasContentsFor(int tab) const {
     if (const auto* cam = MachiningController::Of(*this); cam && tab == cam->Index()) {
         return cam->HasSetups();
     }
+#ifdef SPARK3D_HAS_MOTION
+    if (const auto* motion = MotionController::Of(*this); motion && tab == motion->Index()) {
+        return motion->HasStudies();
+    }
+#endif
 #ifdef SPARK3D_HAS_BUILDINGS
     if (auto* building = BuildingController::Of(*this); building && tab == building->Index()) {
         return building->Building() != nullptr;
