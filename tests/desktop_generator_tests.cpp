@@ -1,8 +1,11 @@
+#include "background_work.hpp"
 #include "desktop_test_fixture.hpp"
 #include "spark3d/document/noted_threads.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <map>
+#include <QThread>
+#include <QTimer>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTest>
@@ -373,6 +376,17 @@ TEST_F(DesktopGeneratorTest, ORingLiesInItsGrooveOnAShaftAndAFlatFace) {
     ExpectAdded(FeatureType::ORing, 4);
     EXPECT_LT(Volume(plate), full - 100.0);
     EXPECT_NE(NameOf(session.ListFeatures().back().outputBodyId).find("x 1.78"), std::string::npos);
+}
+
+TEST_F(DesktopGeneratorTest, LongWorkSaysSoWhileTheProgramGoesOn) {
+    int said = 0;
+    bool isAnswering = false;
+    QTimer::singleShot(300, &workspace, [&]() { isAnswering = true; });
+    spark3d::ui::desktop::WorkAside([]() { QThread::msleep(600); }, [&]() { ++said; });
+    EXPECT_EQ(said, 1);
+    EXPECT_TRUE(isAnswering);
+    spark3d::ui::desktop::WorkAside([]() {}, [&]() { ++said; });
+    EXPECT_EQ(said, 1) << "nothing to say about quick work";
 }
 
 } // namespace

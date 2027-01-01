@@ -103,13 +103,18 @@ void ModelScene::Impl::MakeGhost(const std::string& id) {
 
 void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
     using kernel::BooleanOp;
+    const auto lastLooks = impl_->sharedLooks.StartPreview(); // Until this one has taken what it needs of them
     impl_->ClearPreview();
     const auto add = [this](const kernel::Shape& source, const std::string& id) -> BodyRenderEntry* {
-        const TopoDS_Shape shape = CopyForDisplay(source);
+        const auto shared = impl_->sharedLooks.Of({id, source, {}, {}, {}});
+        const TopoDS_Shape shape = shared ? MovedShape(*shared, source) : CopyForDisplay(source);
         if (shape.IsNull()) {
             return nullptr;
         }
-        auto entry = impl_->BuildEntry({id, source, {}, {}, {}}, shape);
+        if (shared) {
+            impl_->sharedLooks.KeepForNext(shared);
+        }
+        auto entry = impl_->BuildEntry({id, source, {}, {}, {}}, shape, shared);
         entry.shadedActor->PickableOff();
         entry.edgeActor->PickableOff();
         entry.edgeActor->GetProperty()->SetColor(0.02, 0.45, 0.72);

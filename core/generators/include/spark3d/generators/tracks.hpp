@@ -25,6 +25,8 @@ struct TrackSpec {
     double window = 8.0;    // Width of the opening for the teeth of the wheels
     TrackPad pad = TrackPad::Bar;
     double padHeight = 2.0;
+
+    bool operator==(const TrackSpec&) const = default;
 };
 
 struct TrackFacts {
@@ -39,6 +41,8 @@ struct TrackFacts {
 };
 [[nodiscard]] kernel::Result<TrackFacts> DescribeTrack(const TrackSpec& spec);
 
+/// The wheels and the track of the last specs are kept, so that the same ones again take no time. Any thread may ask.
+///
 /// The first wheel turns around the Z axis and the second one lies on the +X side. The middle of all of them is at Z = 0.
 [[nodiscard]] kernel::Result<kernel::Shape> MakeTrackWheel(const TrackSpec& spec, bool second, const GearBody& body = {});
 /// All links with their pins.

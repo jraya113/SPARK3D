@@ -1028,6 +1028,27 @@ TEST_F(TabletHelpTest, CardDoesNotCoverTheMenuOfAClickedIcon) {
     EXPECT_TRUE(tablet->Bridge()->Help().isEmpty());
 }
 
+TEST_F(TabletHelpTest, AnIconThatScrollsBelowTheLastTouchOpensNoCard) {
+    // Qt tells an icon that a mouse is over it when it comes to where the finger was.
+    const auto* item = VisibleWith("helpId", QStringLiteral("tablet.add"));
+    ASSERT_NE(item, nullptr);
+    auto* screen = QTest::createTouchDevice();
+    const QPoint beside = overlay->mapTo(tablet.get(), QPoint(500, 600));
+    QTest::touchEvent(tablet->windowHandle(), screen).press(0, beside);
+    QTest::touchEvent(tablet->windowHandle(), screen).release(0, beside);
+    const QPoint at = CenterOf(item);
+    QMouseEvent made(QEvent::MouseMove, at, at, overlay->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier, Qt::MouseEventSynthesizedByQt);
+    QApplication::sendEvent(overlay, &made);
+    QTest::qWait(1000);
+    EXPECT_TRUE(tablet->Bridge()->Help().isEmpty());
+
+    // A mouse that is used afterwards still gets its card.
+    MoveMouse(QPoint(500, 600));
+    MoveMouse(at);
+    QTest::qWait(1000);
+    EXPECT_FALSE(tablet->Bridge()->Help().isEmpty());
+}
+
 TEST_F(TabletHelpTest, RestingMouseShowsTheCardUntilItLeaves) {
     const auto* item = VisibleWith("helpId", QStringLiteral("tablet.add"));
     ASSERT_NE(item, nullptr);

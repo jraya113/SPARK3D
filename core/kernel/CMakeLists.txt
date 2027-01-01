@@ -60,6 +60,8 @@ add_library(spark3d_kernel STATIC
     src/checked_brep.hpp
     src/placed_copy.cpp
     src/placed_copy.hpp
+    src/shape_groups.cpp
+    include/spark3d/kernel/shape_groups.hpp
     src/shape_placement.cpp
     src/decal_place.cpp
     src/sketch_profile.cpp

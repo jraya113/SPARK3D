@@ -3,6 +3,7 @@
 #include "command_menu.hpp"
 #include "context_actions.hpp"
 #include "feature_labels.hpp"
+#include "last_pointer.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/ask_window.hpp"
 #include "spark3d/ui/help/manual.hpp"
@@ -76,6 +77,7 @@ TabletBridge::TabletBridge(document::ICommandSession& session, QObject* parent)
     helpTimer_->setSingleShot(true);
     helpTimer_->setInterval(kHelpGraceMs);
     connect(helpTimer_, &QTimer::timeout, this, &TabletBridge::hideHelp);
+    FingerWasLast(); // Watches from now on
 }
 
 void TabletBridge::SetHost(shell::WorkspaceHost* host) {
@@ -459,7 +461,7 @@ void TabletBridge::run(const QString& command) {
 
 void TabletBridge::showHelp(const QString& id, const QRectF& icon, bool held) {
     const auto* topic = help::Manual::Instance().Find(id);
-    if (!topic || topic->summary.isEmpty()) {
+    if (!topic || topic->summary.isEmpty() || (!held && FingerWasLast())) {
         return;
     }
     helpTimer_->stop();

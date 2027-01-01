@@ -1,9 +1,11 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 #include "handle_layer.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/model_scene.hpp"
+#include "spark3d/viewport/prepared_shapes.hpp"
 #include "spark3d/viewport/section_cut.hpp"
 #include "spark3d/viewport/study_scene.hpp"
 
@@ -475,6 +477,38 @@ TEST_F(ModelSceneTest, APreviewGhostsTheBodyAndLeavesItPickable) {
     scene_.ClearPreview();
     EXPECT_NEAR(scene_.BodyActor("body_1")->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
     EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+}
+
+TEST_F(ModelSceneTest, CopiesInAPreviewStandInTheirPlaces) {
+    const auto part = kernel::KernelAdapter::MakeBox(10.0, 20.0, 30.0);
+    ASSERT_TRUE(part) << part.error;
+    viewport::PrepareParts({part.value});
+    const auto xOfPreview = [this]() {
+        double low = 1.0e9;
+        auto* actors = renderer_->GetActors();
+        actors->InitTraversal();
+        while (auto* actor = actors->GetNextActor()) {
+            if (actor->GetVisibility() != 0) {
+                low = std::min(low, actor->GetBounds()[0]);
+            }
+        }
+        return low;
+    };
+    for (const double x : {-200.0, -500.0, -300.0}) { // The next preview uses the triangles of the last one.
+        document::FeaturePreview preview;
+        const auto copy = kernel::PlaceCopy(part.value, {{x, 0.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}});
+        ASSERT_TRUE(copy);
+        preview.bodies.push_back({"body_new", copy.value});
+        scene_.ShowPreview(preview);
+        EXPECT_NEAR(xOfPreview(), x, 0.01);
+    }
+    scene_.ClearPreview();
+    auto bodies = CaptureBodies(session_);
+    const auto placed = kernel::PlaceCopy(part.value, {{-400.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}});
+    bodies.push_back({"body_new", placed.value, {}, {}, {}});
+    scene_.Sync(bodies);
+    EXPECT_NEAR(scene_.BodyActor("body_new")->GetBounds()[0], -400.0, 0.01);
+    EXPECT_NEAR(scene_.BodyActor("body_new")->GetBounds()[1], -390.0, 0.01);
 }
 
 TEST_F(ModelSceneTest, AWorkPlaneShowsBeforeItIsMade) {
