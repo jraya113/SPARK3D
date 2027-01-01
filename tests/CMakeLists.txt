@@ -19,6 +19,7 @@ add_executable(spark3d_core_tests
     large_assembly_tests.cpp
     constraint_solver_tests.cpp
     document_file_tests.cpp
+    old_files_tests.cpp
     document_schema_tests.cpp
     file_contents_tests.cpp
     presentation_file_tests.cpp
@@ -188,6 +189,7 @@ endif()
 
 # The build starts each test program to list its tests. On a busy computer that can take longer
 # than CMake's limit of 5 seconds.
+target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_OLD_FILES="${CMAKE_CURRENT_SOURCE_DIR}/data/old_files")
 gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(spark3d_generator_tests

@@ -1,0 +1,457 @@
+{
+ "bodyVolumes": {
+  "body_1": 78533.7166941154,
+  "body_2": 4618.141200776998
+ },
+ "boundaryGroups": [],
+ "features": [
+  {
+   "boolean": "Fuse",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "id": "feat_1",
+   "name": "Outline",
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outputBody": "",
+   "parameters": {
+    "offset": 0.0,
+    "plane": 2.0
+   },
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "xDir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "polygon": [],
+   "reference": "",
+   "sketch": {
+    "constraints": [],
+    "curves": [
+     {
+      "construction": false,
+      "fixed": false,
+      "id": 5,
+      "kind": "Line",
+      "points": [
+       1,
+       2
+      ],
+      "radius": 0.0,
+      "sourceBody": "",
+      "sourceEdge": ""
+     },
+     {
+      "construction": false,
+      "fixed": false,
+      "id": 6,
+      "kind": "Line",
+      "points": [
+       2,
+       3
+      ],
+      "radius": 0.0,
+      "sourceBody": "",
+      "sourceEdge": ""
+     },
+     {
+      "construction": false,
+      "fixed": false,
+      "id": 7,
+      "kind": "Line",
+      "points": [
+       3,
+       4
+      ],
+      "radius": 0.0,
+      "sourceBody": "",
+      "sourceEdge": ""
+     },
+     {
+      "construction": false,
+      "fixed": false,
+      "id": 8,
+      "kind": "Line",
+      "points": [
+       4,
+       1
+      ],
+      "radius": 0.0,
+      "sourceBody": "",
+      "sourceEdge": ""
+     }
+    ],
+    "nextId": 9,
+    "points": [
+     {
+      "at": [
+       0.0,
+       0.0
+      ],
+      "fixed": false,
+      "id": 1
+     },
+     {
+      "at": [
+       80.0,
+       0.0
+      ],
+      "fixed": false,
+      "id": 2
+     },
+     {
+      "at": [
+       80.0,
+       50.0
+      ],
+      "fixed": false,
+      "id": 3
+     },
+     {
+      "at": [
+       0.0,
+       50.0
+      ],
+      "fixed": false,
+      "id": 4
+     }
+    ]
+   },
+   "suppressed": false,
+   "targetBody": "",
+   "targetEdges": [],
+   "targetFace": "",
+   "targetFaces": [],
+   "toolBodies": [],
+   "toolBody": "",
+   "toolFace": "",
+   "type": "Sketch"
+  },
+  {
+   "boolean": "Fuse",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "formulas": {
+    "distance": "Height"
+   },
+   "id": "feat_2",
+   "name": "Plate",
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outputBody": "body_1",
+   "parameters": {
+    "distance": 20.0,
+    "extent": 0.0,
+    "side": 0.0
+   },
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "xDir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "polygon": [],
+   "reference": "feat_1",
+   "suppressed": false,
+   "targetBody": "",
+   "targetEdges": [],
+   "targetFace": "",
+   "targetFaces": [],
+   "toolBodies": [],
+   "toolBody": "",
+   "toolFace": "",
+   "type": "ExtrudeSketch"
+  },
+  {
+   "boolean": "Fuse",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "id": "feat_3",
+   "name": "Corners",
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outputBody": "",
+   "parameters": {
+    "radius": 6.0
+   },
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "xDir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "polygon": [],
+   "reference": "",
+   "suppressed": false,
+   "targetBody": "body_1",
+   "targetEdges": [
+    "body_1/edge/0",
+    "body_1/edge/1",
+    "body_1/edge/4",
+    "body_1/edge/7"
+   ],
+   "targetFace": "",
+   "targetFaces": [],
+   "toolBodies": [],
+   "toolBody": "",
+   "toolFace": "",
+   "type": "Fillet"
+  },
+  {
+   "boolean": "Fuse",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "id": "feat_4",
+   "name": "Hole",
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outputBody": "",
+   "parameters": {
+    "diameter": 5.0,
+    "offsetU": 10.0,
+    "offsetV": 5.0,
+    "throughAll": 1.0
+   },
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "xDir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "polygon": [],
+   "reference": "",
+   "suppressed": false,
+   "targetBody": "body_1",
+   "targetEdges": [],
+   "targetFace": "body_1/face/5",
+   "targetFaces": [],
+   "toolBodies": [],
+   "toolBody": "",
+   "toolFace": "",
+   "type": "Hole"
+  },
+  {
+   "boolean": "Fuse",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "id": "feat_5",
+   "name": "Second hole",
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outputBody": "",
+   "parameters": {
+    "diameter": 5.0,
+    "offsetU": -20.0,
+    "offsetV": 5.0,
+    "throughAll": 1.0
+   },
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "xDir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "polygon": [],
+   "reference": "",
+   "suppressed": false,
+   "targetBody": "body_1",
+   "targetEdges": [],
+   "targetFace": "body_1/face/5",
+   "targetFaces": [],
+   "toolBodies": [],
+   "toolBody": "",
+   "toolFace": "",
+   "type": "Hole"
+  },
+  {
+   "boolean": "Fuse",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "id": "feat_6",
+   "name": "Side hole",
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "outputBody": "",
+   "parameters": {
+    "depth": 5.0,
+    "diameter": 4.0
+   },
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "xDir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "polygon": [],
+   "reference": "",
+   "suppressed": false,
+   "targetBody": "body_1",
+   "targetEdges": [],
+   "targetFace": "body_1/face/1",
+   "targetFaces": [],
+   "toolBodies": [],
+   "toolBody": "",
+   "toolFace": "",
+   "type": "Hole"
+  },
+  {
+   "boolean": "Fuse",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "id": "feat_7",
+   "name": "Pin",
+   "origin": [
+    150.0,
+    0.0,
+    0.0
+   ],
+   "outputBody": "body_2",
+   "parameters": {
+    "height": 30.0,
+    "radius": 7.0
+   },
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "xDir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "polygon": [],
+   "reference": "",
+   "suppressed": false,
+   "targetBody": "",
+   "targetEdges": [],
+   "targetFace": "",
+   "targetFaces": [],
+   "toolBodies": [],
+   "toolBody": "",
+   "toolFace": "",
+   "type": "Cylinder"
+  }
+ ],
+ "format": "SPARK3D document",
+ "nextBody": 3,
+ "nextFeature": 8,
+ "parameters": {
+  "Height": "20"
+ },
+ "properties": {},
+ "version": 1
+}
