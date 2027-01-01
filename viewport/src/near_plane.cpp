@@ -53,4 +53,57 @@ void RaiseNearPlane(vtkRenderer* renderer) {
     }
 }
 
+void MakeRoomForGround(vtkRenderer* renderer, const std::array<double, 6>& floor) {
+    vtkCamera* camera = renderer->GetActiveCamera();
+    const double level = floor[4];
+    std::array<double, 3> eye{};
+    std::array<double, 3> forward{};
+    std::array<double, 2> range{};
+    camera->GetPosition(eye.data());
+    camera->GetDirectionOfProjection(forward.data());
+    camera->GetClippingRange(range.data());
+    const auto depthOf = [&](double x, double y, double z) {
+        return (x - eye[0]) * forward[0] + (y - eye[1]) * forward[1] + (z - eye[2]) * forward[2];
+    };
+    double closest = range[0];
+    double farthest = range[1];
+    for (std::size_t i = 0; i < 4; ++i) {
+        farthest = std::max(farthest, depthOf(floor[i % 2], floor[2 + i / 2], level));
+    }
+    const int* size = renderer->GetSize();
+    for (const double x : {0.0, 0.5, 1.0}) {
+        const auto world = [&](double z) {
+            renderer->SetDisplayPoint(x * size[0], 0.0, z);
+            renderer->DisplayToWorld();
+            std::array<double, 4> p{};
+            renderer->GetWorldPoint(p.data());
+            return std::array<double, 3>{p[0] / p[3], p[1] / p[3], p[2] / p[3]};
+        };
+        const auto a = world(0.0);
+        const auto b = world(1.0);
+        if (std::abs(b[2] - a[2]) < 1.0e-9) {
+            continue;
+        }
+        const double t = (level - a[2]) / (b[2] - a[2]);
+        const std::array<double, 3> p{a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), level};
+        const double reach = 0.5 * (floor[1] - floor[0]);
+        const double depth = depthOf(p[0], p[1], p[2]);
+        if (std::hypot(p[0] - 0.5 * (floor[0] + floor[1]), p[1] - 0.5 * (floor[2] + floor[3])) < 1.2 * reach) {
+            closest = std::min(closest, 0.95 * depth);
+        } else if (camera->GetParallelProjection() != 0 || depth > 0.0) {
+            // The border of the floor is in sight.
+            for (int i = 0; i < 24; ++i) {
+                const double angle = 2.0 * vtkMath::Pi() * i / 24.0;
+                const double edge = depthOf(0.5 * (floor[0] + floor[1]) + reach * std::cos(angle),
+                                            0.5 * (floor[2] + floor[3]) + reach * std::sin(angle), level);
+                closest = std::min(closest, camera->GetParallelProjection() != 0 ? edge : std::max(edge, 0.05 * range[0]));
+            }
+        }
+    }
+    if (camera->GetParallelProjection() == 0) {
+        closest = std::max(closest, 1.0e-3 * farthest);
+    }
+    camera->SetClippingRange(closest, farthest);
+}
+
 } // namespace spark3d::viewport
