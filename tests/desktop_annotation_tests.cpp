@@ -132,6 +132,7 @@ TEST_F(DesktopAnnotationTest, SettingsAndHiding) {
 }
 
 TEST_F(DesktopAnnotationTest, ViewsKeepTheirAnnotations) {
+    workspace.AttachViewport(new viewport::ViewportWidget);
     AddOn("modelDatumButton", Face(body, {0, 0, -1}));
     AddOn("modelDatumButton", Face(body, {1, 0, 0}));
     ClickAndUse(QStringLiteral("newAnnotationViewButton"), [&](QDialog& panel) {
