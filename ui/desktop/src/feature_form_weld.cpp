@@ -33,6 +33,37 @@ double UsualGap(WeldKind kind) {
     return IsOneOf(kind, {WeldKind::FlareV, WeldKind::FlareBevel, WeldKind::Spot, WeldKind::Seam}) ? 0.5 : 2.0;
 }
 
+/// Which welds an input belongs to. The inputs that are not here depend on more than the kind.
+struct InputOfKinds {
+    const char* input;
+    std::vector<WeldKind> kinds;
+};
+
+const std::vector<InputOfKinds>& InputsOfKinds() {
+    using K = WeldKind;
+    static const std::vector<InputOfKinds> inputs{
+        {"leg", {K::Fillet}},
+        {"leg2", {K::Fillet}},
+        {"throat", {K::Fillet}},
+        {"corner", {K::Fillet}},
+        {"depth", {K::Square, K::V, K::Bevel, K::U, K::J, K::FlareV, K::FlareBevel, K::Plug, K::Spot, K::Seam}},
+        {"angle", {K::V, K::Bevel, K::U, K::J}},
+        {"rootGap", {K::Square, K::V, K::Bevel, K::U, K::J}},
+        {"rootFace", {K::V, K::Bevel, K::U, K::J}},
+        {"rootRadius", {K::U, K::J}},
+        {"cutsParts", {K::Square, K::V, K::Bevel, K::U, K::J}},
+        {"width", {K::Spot, K::Seam, K::Back, K::Edge}},
+        {"height", {K::Back, K::Edge}},
+        {"thickness", {K::Surfacing}},
+        {"bulge", {K::Fillet, K::Square, K::V, K::Bevel, K::U, K::J}},
+        {"allAround", {K::Fillet, K::Square, K::V, K::Bevel, K::U, K::J, K::Back, K::Edge}},
+        {"bothSides", {K::Fillet, K::Square, K::V, K::Bevel, K::U, K::J, K::FlareV, K::FlareBevel}},
+        {"pieceLength", {K::Fillet, K::Square, K::V, K::Bevel, K::U, K::J, K::Back, K::Edge}},
+        {"sketch", {K::Spot, K::Seam}},
+    };
+    return inputs;
+}
+
 } // namespace
 
 QStringList WeldKindNames() {
@@ -45,28 +76,24 @@ void FeatureForm::Weld() {
     auto* kind = Choice(param::kKind, "kind", Tr("Weld:"), WeldKindNames(), 0);
     auto* faces = TargetFaces(Tr("First part:"), Tr("Select a face of the first part, beside the weld"));
     auto* other = ToolFace("otherFace", Tr("Second part:"), Tr("Select the face of the second part, beside the weld"));
-    auto* sketch = Profile(Shape::Points);
-    struct Row {
-        QWidget* input;
-        std::vector<WeldKind> kinds;
-    };
+    Profile(Shape::Points);
     using K = WeldKind;
-    auto* leg = Positive(param::kLeg, "leg", Tr("Leg:"), 6.0);
-    auto* leg2 = Length(param::kLeg2, "leg2", Tr("Leg on the second part (0 is the same):"), 0.0, 0.0);
-    auto* throat = Check(param::kThroat, "throat", Tr("The size is the throat (a), not the leg (z)"));
+    Positive(param::kLeg, "leg", Tr("Leg:"), 6.0);
+    Length(param::kLeg2, "leg2", Tr("Leg on the second part (0 is the same):"), 0.0, 0.0);
+    Check(param::kThroat, "throat", Tr("The size is the throat (a), not the leg (z)"));
     auto* depth = Length(param::kDepth, "depth", Tr("Depth (0 is through):"), 0.0, 0.0);
-    auto* angle = Angle(param::kAngleDeg, "angle", Tr("Angle of the groove:"), 60.0, 1.0, 150.0);
-    auto* rootGap = Length(param::kRootGap, "rootGap", Tr("Root gap:"), 2.0, 0.0);
-    auto* rootFace = Length(param::kRootFace, "rootFace", Tr("Root face:"), 0.0, 0.0);
-    auto* rootRadius = Positive(param::kRootRadius, "rootRadius", Tr("Radius at the root:"), 6.0);
-    auto* width = Positive(param::kWidth, "width", Tr("Width:"), 6.0);
-    auto* height = Positive(param::kHeight, "height", Tr("Height:"), 2.0);
-    auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness of the layer:"), 3.0);
-    auto* bulge = Length(param::kBulge, "bulge", Tr("Outward curve (negative is hollow):"), 0.0);
-    auto* corner = Choice(param::kCorner, "corner", Tr("At corners:"), {Tr("Mitered"), Tr("Rounded")}, 0);
-    auto* around = Check(param::kAllAround, "allAround", Tr("All around"));
+    Angle(param::kAngleDeg, "angle", Tr("Angle of the groove:"), 60.0, 1.0, 150.0);
+    Length(param::kRootGap, "rootGap", Tr("Root gap:"), 2.0, 0.0);
+    Length(param::kRootFace, "rootFace", Tr("Root face:"), 0.0, 0.0);
+    Positive(param::kRootRadius, "rootRadius", Tr("Radius at the root:"), 6.0);
+    Positive(param::kWidth, "width", Tr("Width:"), 6.0);
+    Positive(param::kHeight, "height", Tr("Height:"), 2.0);
+    Positive(param::kThickness, "thickness", Tr("Thickness of the layer:"), 3.0);
+    Length(param::kBulge, "bulge", Tr("Outward curve (negative is hollow):"), 0.0);
+    Choice(param::kCorner, "corner", Tr("At corners:"), {Tr("Mitered"), Tr("Rounded")}, 0);
+    Check(param::kAllAround, "allAround", Tr("All around"));
     auto* both = Check(param::kBothSides, "bothSides", Tr("On both sides"));
-    auto* cuts = Check(param::kCutsParts, "cutsParts", Tr("Cut the groove into the parts"), true);
+    Check(param::kCutsParts, "cutsParts", Tr("Cut the groove into the parts"), true);
     auto* piece = Length(param::kPieceLength, "pieceLength", Tr("Length of a piece (0 is all along):"), 0.0, 0.0);
     auto* pitch = Length(param::kPitch, "pitch", Tr("From middle to middle:"), 0.0, 0.0);
     auto* count = Count(param::kCount, "count", Tr("Pieces (0 is as many as fit):"), 0);
@@ -79,26 +106,6 @@ void FeatureForm::Weld() {
     Check(param::kSymbol, "symbol", Tr("Show the weld symbol"), true);
     auto* note = panel_.AddNote(QStringLiteral("facts"));
 
-    const std::vector<Row> rows{
-        {leg, {K::Fillet}},
-        {leg2, {K::Fillet}},
-        {throat, {K::Fillet}},
-        {corner, {K::Fillet}},
-        {depth, {K::Square, K::V, K::Bevel, K::U, K::J, K::FlareV, K::FlareBevel, K::Plug, K::Spot, K::Seam}},
-        {angle, {K::V, K::Bevel, K::U, K::J}},
-        {rootGap, {K::Square, K::V, K::Bevel, K::U, K::J}},
-        {rootFace, {K::V, K::Bevel, K::U, K::J}},
-        {rootRadius, {K::U, K::J}},
-        {cuts, {K::Square, K::V, K::Bevel, K::U, K::J}},
-        {width, {K::Spot, K::Seam, K::Back, K::Edge}},
-        {height, {K::Back, K::Edge}},
-        {thickness, {K::Surfacing}},
-        {bulge, {K::Fillet, K::Square, K::V, K::Bevel, K::U, K::J}},
-        {around, {K::Fillet, K::Square, K::V, K::Bevel, K::U, K::J, K::Back, K::Edge}},
-        {both, {K::Fillet, K::Square, K::V, K::Bevel, K::U, K::J, K::FlareV, K::FlareBevel}},
-        {piece, {K::Fillet, K::Square, K::V, K::Bevel, K::U, K::J, K::Back, K::Edge}},
-        {sketch, {K::Spot, K::Seam}},
-    };
     OnRead([=](FeatureNode& f) {
         f.text = text->text().trimmed().toStdString();
         if (!IsOneOf(static_cast<K>(kind->currentIndex()), {K::Spot, K::Seam})) {
@@ -108,8 +115,8 @@ void FeatureForm::Weld() {
     connect(kind, &QComboBox::currentIndexChanged, &panel_, [=](int index) { gap->setValue(UsualGap(static_cast<K>(index))); });
     OnChange([=, this]() {
         const auto now = static_cast<K>(kind->currentIndex());
-        for (const auto& row : rows) {
-            panel_.SetShown(row.input, IsOneOf(now, row.kinds));
+        for (const auto& [name, kinds] : InputsOfKinds()) {
+            panel_.SetShown(panel_.findChild<QWidget*>(QString::fromLatin1(name)), IsOneOf(now, kinds));
         }
         const bool inPieces = panel_.IsRowShown(piece).value_or(false) && piece->value() > 0.0;
         panel_.SetShown(pitch, inPieces);

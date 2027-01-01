@@ -5,6 +5,7 @@
 #include "spark3d/kernel/weld_joints.hpp"
 #include "weld_features.hpp"
 
+#include <iterator>
 #include <map>
 #include <algorithm>
 #include <cmath>

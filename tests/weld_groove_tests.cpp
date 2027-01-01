@@ -2,6 +2,7 @@
 #include "spark3d/kernel/sketch_profile.hpp"
 #include "weld_test_shapes.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 

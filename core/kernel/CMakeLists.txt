@@ -45,6 +45,7 @@ add_library(spark3d_kernel STATIC
     src/weld_grooves.cpp
     src/weld_joints.cpp
     src/weld_others.cpp
+    src/weld_pieces.cpp
     src/weld_seam.cpp
     src/weld_seam.hpp
     src/weld_sweep.cpp
