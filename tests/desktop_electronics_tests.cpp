@@ -9,6 +9,7 @@
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/electronics/circuit.hpp"
 #include "spark3d/electronics/kicad.hpp"
@@ -804,6 +805,14 @@ TEST_F(DesktopElectronicsTest, PicoAsksForNodeAndRunsItsProgram) {
         dialog.reject();
     });
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, folder.path());
+}
+
+TEST_F(DesktopElectronicsTest, APlcHasTheUnitOfTheDocumentBefore) {
+    AddBox(10, 10, 10);
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Inch).ok);
+    ClickAndUse(QStringLiteral("newPlcButton"), [](QDialog& panel) { panel.accept(); });
+    EXPECT_GT(session.ListBodies().size(), 1U) << Error();
+    EXPECT_EQ(spark3d::document::UnitOf(session), spark3d::document::LengthUnit::Inch);
 }
 
 #ifdef SPARK3D_CIRCUIT_PROGRAM

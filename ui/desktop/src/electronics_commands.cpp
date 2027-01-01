@@ -14,6 +14,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/cut_list.hpp"
 #include "spark3d/document/imported_body.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/electronics/kicad_device.hpp"
 #include "spark3d/electronics/plc_device.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -137,9 +138,11 @@ void DesktopWorkspace::OnNewPlc() {
         Refuse(Text(bodies.error) + QLatin1Char('.'));
         return;
     }
+    auto state = document::DocumentOf(std::move(bodies.value));
+    document::SetUnit(state, Unit()); // As other new documents have it
     const bool isOpen = InNewTab([&]() {
         ClearDocument(tr("PLC%1"));
-        const auto loaded = session_.LoadState(document::DocumentOf(std::move(bodies.value)));
+        const auto loaded = session_.LoadState(state);
         if (!loaded.ok) {
             Refuse(Text(loaded.error));
             return false;
