@@ -6,6 +6,10 @@
 #include "drawing_symbol_commands.hpp"
 #include "drawing_table_commands.hpp"
 #include "drawing_view_commands.hpp"
+#ifdef SPARK3D_HAS_SKETCH
+#include "sketch_constraint_commands.hpp"
+#include "sketch_shape_commands.hpp"
+#endif
 
 #include <QObject>
 
@@ -18,12 +22,20 @@ class WorkspaceCommands final : public QObject {
 public:
     explicit WorkspaceCommands(DesktopWorkspace& workspace);
 
-    DrawingViewCommands views;
-    DrawingItemCommands items;
-    DrawingSymbolCommands symbols;
-    DrawingStyleCommands styles;
-    DrawingTableCommands tables;
-    DrawingSheetCommands sheets;
+private:
+    DesktopWorkspace& workspace_; // Before those that it is handed to
+
+public:
+    DrawingViewCommands views{workspace_};
+    DrawingItemCommands items{workspace_};
+    DrawingSymbolCommands symbols{workspace_};
+    DrawingStyleCommands styles{workspace_};
+    DrawingTableCommands tables{workspace_};
+    DrawingSheetCommands sheets{workspace_};
+#ifdef SPARK3D_HAS_SKETCH
+    SketchShapeCommands sketchShapes{workspace_};
+    SketchConstraintCommands sketchConstraints{workspace_};
+#endif
 };
 
 } // namespace spark3d::ui::desktop

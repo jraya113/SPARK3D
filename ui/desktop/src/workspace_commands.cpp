@@ -6,11 +6,6 @@ namespace spark3d::ui::desktop {
 
 WorkspaceCommands::WorkspaceCommands(DesktopWorkspace& workspace)
     : QObject(&workspace),
-      views(workspace),
-      items(workspace),
-      symbols(workspace),
-      styles(workspace),
-      tables(workspace),
-      sheets(workspace) {}
+      workspace_(workspace) {}
 
 } // namespace spark3d::ui::desktop

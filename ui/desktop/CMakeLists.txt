@@ -889,7 +889,9 @@ if(TARGET spark3d::sketch)
         src/sketch_command_parts.hpp
         src/sketch_open_commands.cpp
         src/sketch_constraint_commands.cpp
+        src/sketch_constraint_commands.hpp
         src/sketch_shape_commands.cpp
+        src/sketch_shape_commands.hpp
         src/sketch_diagnostics.cpp
         src/sketch_diagnostics.hpp
         src/sketch_insert.cpp

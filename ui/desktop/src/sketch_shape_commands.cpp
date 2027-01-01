@@ -1,4 +1,6 @@
 // Commands that make or change curves of the open sketch, with a panel.
+#include "sketch_shape_commands.hpp"
+
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
@@ -53,42 +55,42 @@ kernel::Vec2 CenterOf(const document::SketchData& sketch, const SketchSelection&
 
 } // namespace
 
-void DesktopWorkspace::OnSketchPolygon() {
-    ParameterDialog dlg(tr("Polygon"), this);
-    const auto* sides = dlg.AddCount(QStringLiteral("sides"), tr("Number of sides:"), sketchCanvas_->Polygon().sides, 3, 120);
+void SketchShapeCommands::OnSketchPolygon() {
+    ParameterDialog dlg(tr("Polygon"), &workspace_);
+    const auto* sides = dlg.AddCount(QStringLiteral("sides"), tr("Number of sides:"), workspace_.sketchCanvas_->Polygon().sides, 3, 120);
     auto* fit = dlg.AddChoice(QStringLiteral("fit"), tr("Circle through:"), {tr("The corners (inscribed)"), tr("The middles of the sides (circumscribed)")});
-    fit->setCurrentIndex(sketchCanvas_->Polygon().circumscribed ? 1 : 0);
+    fit->setCurrentIndex(workspace_.sketchCanvas_->Polygon().circumscribed ? 1 : 0);
     if (dlg.Run()) {
-        sketchCanvas_->SetPolygon(sides->value(), fit->currentIndex() == 1);
-        sketchCanvas_->SetTool(Tool::Polygon);
-        sketchCanvas_->setFocus();
+        workspace_.sketchCanvas_->SetPolygon(sides->value(), fit->currentIndex() == 1);
+        workspace_.sketchCanvas_->SetTool(Tool::Polygon);
+        workspace_.sketchCanvas_->setFocus();
     }
-    UpdateSketchButtons();
+    workspace_.UpdateSketchButtons();
 }
 
-void DesktopWorkspace::OnSketchCorner(bool round) {
-    ParameterDialog dlg(round ? tr("Sketch Fillet") : tr("Sketch Chamfer"), this);
-    dlg.SetEvaluator(FormulaEvaluator());
+void SketchShapeCommands::OnSketchCorner(bool round) {
+    ParameterDialog dlg(round ? tr("Sketch Fillet") : tr("Sketch Chamfer"), &workspace_);
+    dlg.SetEvaluator(workspace_.FormulaEvaluator());
     const auto* size = dlg.AddLength(QStringLiteral("size"), round ? tr("Radius:") : tr("Distance:"),
-                                     sketchCanvas_->CornerSize(), 0.01, kReach);
+                                     workspace_.sketchCanvas_->CornerSize(), 0.01, kReach);
     if (!dlg.Run()) {
-        UpdateSketchButtons();
+        workspace_.UpdateSketchButtons();
         return;
     }
-    sketchCanvas_->SetCornerSize(size->value());
+    workspace_.sketchCanvas_->SetCornerSize(size->value());
     // Corners that are selected already are done at once. Otherwise the user clicks them next.
-    const auto corners = sketchCanvas_->Selection().points;
+    const auto corners = workspace_.sketchCanvas_->Selection().points;
     if (corners.empty()) {
-        sketchCanvas_->SetTool(round ? Tool::Fillet : Tool::Chamfer);
-    } else if (sketchCanvas_->CutCorners(corners, round)) {
-        sketchCanvas_->ClearSelection();
+        workspace_.sketchCanvas_->SetTool(round ? Tool::Fillet : Tool::Chamfer);
+    } else if (workspace_.sketchCanvas_->CutCorners(corners, round)) {
+        workspace_.sketchCanvas_->ClearSelection();
     }
-    sketchCanvas_->setFocus();
-    UpdateSketchButtons();
+    workspace_.sketchCanvas_->setFocus();
+    workspace_.UpdateSketchButtons();
 }
 
-void DesktopWorkspace::OnSketchText(int textId, const std::function<int()>& place) {
-    auto& editor = sketchCanvas_->Editor();
+void SketchShapeCommands::OnSketchText(int textId, const std::function<int()>& place) {
+    auto& editor = workspace_.sketchCanvas_->Editor();
     const auto& texts = editor.Data().texts;
     const auto found = std::find_if(texts.begin(), texts.end(), [&](const auto& t) { return t.id == textId; });
     document::SketchText text;
@@ -97,9 +99,9 @@ void DesktopWorkspace::OnSketchText(int textId, const std::function<int()>& plac
     } else if (!place) {
         return;
     }
-    ParameterDialog dlg(tr("Text"), this);
+    ParameterDialog dlg(tr("Text"), &workspace_);
     const auto* words = dlg.AddText(QStringLiteral("text"), tr("Text:"), QString::fromStdString(text.text));
-    const QString usual = text.font.empty() ? QFontInfo(font()).family() : QString::fromStdString(text.font);
+    const QString usual = text.font.empty() ? QFontInfo(workspace_.font()).family() : QString::fromStdString(text.font);
     auto* family = dlg.AddChoice(QStringLiteral("font"), tr("Font:"), QFontDatabase::families());
     if (family->findText(usual) < 0) {
         family->addItem(usual); // The font of a file from another computer
@@ -119,7 +121,7 @@ void DesktopWorkspace::OnSketchText(int textId, const std::function<int()>& plac
     if (text.outlines.empty() || oldText != text.text || oldFont != text.font || oldHeight != text.height) {
         text.outlines = TextOutlines(words->text(), family->currentText(), text.height);
     }
-    EditedSketch(editor.Edit([&]() -> EditError {
+    workspace_.EditedSketch(editor.Edit([&]() -> EditError {
         if (place) {
             text.anchor = place();
         }
@@ -128,13 +130,13 @@ void DesktopWorkspace::OnSketchText(int textId, const std::function<int()>& plac
                  place ? tr("Added the text. Double-click it to change it.") : tr("Changed the text."));
 }
 
-void DesktopWorkspace::OnSketchEquation(int curveId) {
+void SketchShapeCommands::OnSketchEquation(int curveId) {
     using Kind = document::CurveEquation::Kind;
-    auto& editor = sketchCanvas_->Editor();
+    auto& editor = workspace_.sketchCanvas_->Editor();
     const auto* drawn = document::FindCurve(editor.Data(), curveId);
     document::CurveEquation equation = drawn ? drawn->equation
                                              : document::CurveEquation{Kind::Parametric, "10 * t", "5 * sin(2 * pi * t)", "0", "1"};
-    ParameterDialog dlg(tr("Equation Curve"), this);
+    ParameterDialog dlg(tr("Equation Curve"), &workspace_);
     auto* kind = dlg.AddChoice(QStringLiteral("kind"), tr("Given by:"), {tr("x(t) and y(t)"), tr("Radius and angle, r(t) and a(t)"), tr("y(x)")});
     kind->setCurrentIndex(static_cast<int>(equation.kind));
     auto* first = dlg.AddText(QStringLiteral("first"), tr("x(t) in mm, or r(t):"), QString::fromStdString(equation.first));
@@ -150,39 +152,39 @@ void DesktopWorkspace::OnSketchEquation(int curveId) {
     enable(kind->currentIndex());
     connect(kind, &QComboBox::currentIndexChanged, first, enable);
     dlg.SetCheck([&]() {
-        const auto places = session_.EvaluateCurve(typed());
+        const auto places = workspace_.session_.EvaluateCurve(typed());
         return places ? QString() : QString::fromStdString(places.error);
     });
     if (!dlg.Run()) {
         return;
     }
     equation = typed();
-    const auto places = session_.EvaluateCurve(equation);
+    const auto places = workspace_.session_.EvaluateCurve(equation);
     if (!places) {
-        Refuse(QString::fromStdString(places.error));
+        workspace_.Refuse(QString::fromStdString(places.error));
         return;
     }
-    EditedSketch(editor.SetEquation(curveId, equation, places.value, sketchCanvas_->ConstructionMode()),
+    workspace_.EditedSketch(editor.SetEquation(curveId, equation, places.value, workspace_.sketchCanvas_->ConstructionMode()),
                  drawn ? tr("Changed the curve.") : tr("Added the curve. Double-click it to change its equation."));
 }
 
-void DesktopWorkspace::OnSketchOffset() {
-    if (!RequireSketchSelection()) {
+void SketchShapeCommands::OnSketchOffset() {
+    if (!workspace_.RequireSketchSelection()) {
         return;
     }
-    ParameterDialog dlg(tr("Offset"), this);
+    ParameterDialog dlg(tr("Offset"), &workspace_);
     const auto* distance = dlg.AddLength(QStringLiteral("distance"), tr("Distance (negative goes inwards):"), 5.0, -1000.0, 1000.0);
     if (dlg.Run()) {
-        EditedSketch(sketchCanvas_->Editor().Offset(sketchCanvas_->Selection().curves, distance->value()),
+        workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().Offset(workspace_.sketchCanvas_->Selection().curves, distance->value()),
                      tr("Added the offset curves."));
     }
 }
 
-void DesktopWorkspace::OnSketchMove(bool copyByDefault) {
-    if (!RequireSketchSelection()) {
+void SketchShapeCommands::OnSketchMove(bool copyByDefault) {
+    if (!workspace_.RequireSketchSelection()) {
         return;
     }
-    ParameterDialog dlg(tr("Move or Copy"), this);
+    ParameterDialog dlg(tr("Move or Copy"), &workspace_);
     const auto* u = dlg.AddLength(QStringLiteral("x"), tr("To the right:"), 10.0, -kReach, kReach);
     const auto* v = dlg.AddLength(QStringLiteral("y"), tr("Up:"), 0.0, -kReach, kReach);
     auto* copy = dlg.AddChoice(QStringLiteral("copy"), tr("Original:"), {tr("Move it"), tr("Keep it and add a copy")});
@@ -192,50 +194,50 @@ void DesktopWorkspace::OnSketchMove(bool copyByDefault) {
     }
     sketch::SketchTransform t;
     t.shift = {u->value(), v->value()};
-    EditedSketch(sketchCanvas_->Editor().Transform(sketchCanvas_->Selection(), t, copy->currentIndex() == 1),
+    workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().Transform(workspace_.sketchCanvas_->Selection(), t, copy->currentIndex() == 1),
                  copy->currentIndex() == 1 ? tr("Copied the selection.") : tr("Moved the selection."));
 }
 
-void DesktopWorkspace::OnSketchStretch() {
-    if (!RequireSketchSelection()) {
+void SketchShapeCommands::OnSketchStretch() {
+    if (!workspace_.RequireSketchSelection()) {
         return;
     }
-    ParameterDialog dlg(tr("Stretch"), this);
+    ParameterDialog dlg(tr("Stretch"), &workspace_);
     const auto* u = dlg.AddLength(QStringLiteral("x"), tr("To the right:"), 10.0, -kReach, kReach);
     const auto* v = dlg.AddLength(QStringLiteral("y"), tr("Up:"), 0.0, -kReach, kReach);
     if (dlg.Run()) {
-        EditedSketch(sketchCanvas_->Editor().Stretch(sketchCanvas_->Selection(), {u->value(), v->value()}),
+        workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().Stretch(workspace_.sketchCanvas_->Selection(), {u->value(), v->value()}),
                      tr("Stretched the sketch. Sizes in between follow."));
     }
 }
 
-void DesktopWorkspace::OnSketchAutoDimension() {
-    auto& editor = sketchCanvas_->Editor();
-    ParameterDialog dlg(tr("Auto Dimension"), this);
+void SketchShapeCommands::OnSketchAutoDimension() {
+    auto& editor = workspace_.sketchCanvas_->Editor();
+    ParameterDialog dlg(tr("Auto Dimension"), &workspace_);
     const auto* dimensions = dlg.AddCheck(QStringLiteral("dimensions"), tr("Dimensions"), true);
     const auto* constraints = dlg.AddCheck(QStringLiteral("constraints"), tr("Constraints"), true);
     const auto* center = dlg.AddCheck(QStringLiteral("center"), tr("Place from the center point"), true);
-    const auto& picked = sketchCanvas_->Selection();
+    const auto& picked = workspace_.sketchCanvas_->Selection();
     dlg.AddNote(QStringLiteral("note"))
         ->setText(picked.points.empty() && picked.curves.empty() ? tr("Applies to the whole sketch.") : tr("Applies to what is selected."));
     if (!dlg.Run()) {
         return;
     }
     int added = 0;
-    const auto error = editor.AutoDimension(sketchCanvas_->Selection(), {constraints->isChecked(), dimensions->isChecked(), center->isChecked()}, &added);
-    if (EditedSketch(error, {})) {
+    const auto error = editor.AutoDimension(workspace_.sketchCanvas_->Selection(), {constraints->isChecked(), dimensions->isChecked(), center->isChecked()}, &added);
+    if (workspace_.EditedSketch(error, {})) {
         const int left = editor.WaysToMove();
-        emit StatusMessage(editor.IsFullyConstrained() ? tr("Added %1. The sketch is fully constrained.").arg(added)
+        emit workspace_.StatusMessage(editor.IsFullyConstrained() ? tr("Added %1. The sketch is fully constrained.").arg(added)
                                      : tr("Added %1. The sketch can still move in %2 ways.").arg(added).arg(left));
     }
 }
 
-void DesktopWorkspace::OnSketchRotate() {
-    if (!RequireSketchSelection()) {
+void SketchShapeCommands::OnSketchRotate() {
+    if (!workspace_.RequireSketchSelection()) {
         return;
     }
-    const auto center = CenterOf(sketchCanvas_->Editor().Data(), sketchCanvas_->Selection());
-    ParameterDialog dlg(tr("Rotate or Scale"), this);
+    const auto center = CenterOf(workspace_.sketchCanvas_->Editor().Data(), workspace_.sketchCanvas_->Selection());
+    ParameterDialog dlg(tr("Rotate or Scale"), &workspace_);
     const auto* angle = dlg.AddAngle(QStringLiteral("angle"), tr("Angle:"), 45.0, -360.0, 360.0);
     const auto* scale = dlg.AddRatio(QStringLiteral("scale"), tr("Scale:"), 1.0, 0.01, 100.0);
     const auto* u = dlg.AddLength(QStringLiteral("x"), tr("Around X:"), center.u, -kReach, kReach);
@@ -245,37 +247,37 @@ void DesktopWorkspace::OnSketchRotate() {
         return;
     }
     const sketch::SketchTransform t{{}, {u->value(), v->value()}, angle->value(), scale->value()};
-    EditedSketch(sketchCanvas_->Editor().Transform(sketchCanvas_->Selection(), t, copy->currentIndex() == 1),
+    workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().Transform(workspace_.sketchCanvas_->Selection(), t, copy->currentIndex() == 1),
                  tr("Rotated or scaled the selection."));
 }
 
-void DesktopWorkspace::OnSketchPatternRectangular() {
-    if (!RequireSketchSelection()) {
+void SketchShapeCommands::OnSketchPatternRectangular() {
+    if (!workspace_.RequireSketchSelection()) {
         return;
     }
-    ParameterDialog dlg(tr("Rectangular Pattern"), this);
+    ParameterDialog dlg(tr("Rectangular Pattern"), &workspace_);
     const auto* columns = dlg.AddCount(QStringLiteral("countX"), tr("Columns:"), 3, 1, 100);
     const auto* wide = dlg.AddLength(QStringLiteral("spacingX"), tr("Column spacing:"), 20.0, -kReach, kReach);
     const auto* rows = dlg.AddCount(QStringLiteral("countY"), tr("Rows:"), 1, 1, 100);
     const auto* tall = dlg.AddLength(QStringLiteral("spacingY"), tr("Row spacing:"), 20.0, -kReach, kReach);
     if (dlg.Run()) {
-        EditedSketch(sketchCanvas_->Editor().PatternRectangular(sketchCanvas_->Selection(), columns->value(), rows->value(),
+        workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().PatternRectangular(workspace_.sketchCanvas_->Selection(), columns->value(), rows->value(),
                                                                 wide->value(), tall->value()),
                      tr("Added the pattern."));
     }
 }
 
-void DesktopWorkspace::OnSketchPatternCircular() {
-    if (!RequireSketchSelection()) {
+void SketchShapeCommands::OnSketchPatternCircular() {
+    if (!workspace_.RequireSketchSelection()) {
         return;
     }
-    ParameterDialog dlg(tr("Circular Pattern"), this);
+    ParameterDialog dlg(tr("Circular Pattern"), &workspace_);
     const auto* count = dlg.AddCount(QStringLiteral("count"), tr("Copies in all:"), 6, 2, 360);
     const auto* angle = dlg.AddAngle(QStringLiteral("angle"), tr("Total angle:"), 360.0, -360.0, 360.0);
     const auto* u = dlg.AddLength(QStringLiteral("x"), tr("Center X:"), 0.0, -kReach, kReach);
     const auto* v = dlg.AddLength(QStringLiteral("y"), tr("Center Y:"), 0.0, -kReach, kReach);
     if (dlg.Run()) {
-        EditedSketch(sketchCanvas_->Editor().PatternCircular(sketchCanvas_->Selection(), {u->value(), v->value()},
+        workspace_.EditedSketch(workspace_.sketchCanvas_->Editor().PatternCircular(workspace_.sketchCanvas_->Selection(), {u->value(), v->value()},
                                                              count->value(), angle->value()),
                      tr("Added the pattern."));
     }

@@ -1172,17 +1172,6 @@ private:
     /// Shows `success`, or the reason why the sketch refused an edit.
     bool EditedSketch(const std::string& error, const QString& success);
     bool RequireSketchSelection();
-    void OnSketchDimension();
-    /// Puts a constraint on the selection, or asks for what it needs.
-    void OnSketchConstraint(const std::string& id);
-    void OnSketchPicked();
-    /// Asks for the size of what is selected. False when it has none.
-    bool AskDimension();
-    void OnEditDimension(int constraintId);
-    void OnSketchPolygon();
-    void OnSketchCorner(bool round);
-    /// Asks for a text. `place` returns the anchor of a new one; null changes `textId` instead.
-    void OnSketchText(int textId, const std::function<int()>& place);
     /// For number fields that take formulas with the parameters of the document.
     [[nodiscard]] FormulaReader FormulaEvaluator() const;
     /// Like EvaluateFormula of the document, and also with the dimensions of the open sketch.
@@ -1192,22 +1181,13 @@ private:
     void OnSketchSnaps();
     /// The edges of the face that shows at a place of the 3D view, with the ID of their body.
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> EdgesOfFaceAt(const QPointF& at) const;
-    void OnSketchOffset();
-    /// Asks for the formulas of a new curve, or of this one.
-    void OnSketchEquation(int curveId);
     void OnInsertDrawing();
     void OnSketchSlice();
     void OnInsertPicture();
     void OnInsertPoints();
     /// Draws the section of a mesh in the plane of the sketch.
     void OnMeshSection();
-    void OnSketchStretch();
-    void OnSketchAutoDimension();
     void OnSketchPicture(int imageId);
-    void OnSketchMove(bool copyByDefault);
-    void OnSketchRotate();
-    void OnSketchPatternRectangular();
-    void OnSketchPatternCircular();
 
     // Annotations on the model: sizes, tolerances, datums, signs and notes
     struct AnnotationModel;
@@ -1355,6 +1335,8 @@ private:
     friend class DrawingStyleCommands;
     friend class DrawingTableCommands;
     friend class DrawingSheetCommands;
+    friend class SketchShapeCommands;
+    friend class SketchConstraintCommands;
     friend class WeldCommands;        // Many welds at once
     friend class CustomPartsWindow;   // The user's parts in the Content Center
 
@@ -1455,7 +1437,6 @@ private:
     std::shared_ptr<AnnotationModel> annotations_;
     int selectedAnnotation_ = 0;
     std::string selectedDatum_;
-    std::string constraintTool_; // The command that the clicks in the sketch are for
     bool choosingPlane_ = false; // For a new sketch
     QLabel* planeHint_ = nullptr;
     QLabel* pickHint_ = nullptr; // Beside the pointer
