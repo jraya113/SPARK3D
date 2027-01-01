@@ -154,8 +154,10 @@ void FeatureForm::Changed() {
         if (workspace_.viewport_) {
             workspace_.viewport_->ClearPreview();
         }
+        const QString why = Tr("This takes a while to calculate. Press OK to see the result.");
+        panel_.SetHint(why); // A tablet has no status bar.
         panel_.SetMessage({});
-        emit workspace_.StatusMessage(Tr("This takes a while to calculate. Press OK to see the result."));
+        emit workspace_.StatusMessage(why);
     }
 }
 

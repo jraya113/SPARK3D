@@ -166,8 +166,17 @@ TEST_F(DesktopCalculatorTest, AFingerScrollsTheFieldsAndMarksNoFormulas) {
     EXPECT_GT(fields->verticalScrollBar()->value(), 30);
     EXPECT_DOUBLE_EQ(window->findChild<QDoubleSpinBox*>("mass")->value(), mass);
     auto* formulas = window->findChild<QTextEdit*>("calculatorFormulas");
-    swipe(formulas->viewport(), QPoint(20, formulas->viewport()->height() - 5));
-    EXPECT_TRUE(formulas->textCursor().selectedText().isEmpty());
+    const int height = formulas->viewport()->height();
+    const int way = formulas->verticalScrollBar()->maximum();
+    swipe(formulas->viewport(), QPoint(20, height - 5));
+    EXPECT_TRUE(formulas->textCursor().selectedText().isEmpty())
+        << formulas->textCursor().selectedText().size() << " letters are marked, height " << height << ", to scroll " << way;
+    formulas->setPlainText(QStringLiteral("All of it is in sight.\n").repeated(4));
+    formulas->setMinimumHeight(140);
+    QTest::qWait(20);
+    ASSERT_EQ(formulas->verticalScrollBar()->maximum(), 0);
+    swipe(formulas->viewport(), QPoint(40, 95));
+    EXPECT_TRUE(formulas->textCursor().selectedText().isEmpty()) << "where there is nothing to scroll";
 }
 
 } // namespace

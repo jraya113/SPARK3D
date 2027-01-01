@@ -62,7 +62,8 @@ def copy_for_check(root, target):
             copy = target / folder / source.name
             copy.parent.mkdir(parents=True, exist_ok=True)
             text = source.read_text(encoding="utf-8")
-            copy.write_text(INSIDE.sub(r'"../../\1/qml"', text), encoding="utf-8")
+            # qmllint counts the characters of each line end, so a copy has the same ones on Windows.
+            copy.write_text(INSIDE.sub(r'"../../\1/qml"', text), encoding="utf-8", newline="\n")
             if source.suffix == ".qml":
                 copies.append(copy)
     return copies
