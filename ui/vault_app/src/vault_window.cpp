@@ -9,6 +9,7 @@
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/ui/help/program.hpp"
+#include "theme.hpp"
 #include "vault_host.hpp"
 #include "whole_value_clicks.hpp"
 
@@ -74,7 +75,7 @@ VaultWindow::VaultWindow(Starter start) : start_(std::move(start)) {
     connect(page_, &desktop::PdmPage::Message, statusBar(), [this](const QString& text) { statusBar()->showMessage(text); });
     connect(page_, &desktop::PdmPage::Refused, this, &VaultWindow::ShowError);
     help::HelpPopup::Install(this);
-    ApplyColors(*this, WantsDark());
+    ApplyColors(*this, desktop::RememberedTheme());
     UpdateButtons();
     if (!restoreGeometry(Settings().value(QLatin1String(kPlace)).toByteArray())) {
         resize(1280, 800);
@@ -106,14 +107,15 @@ void VaultWindow::BuildRibbon() {
 }
 
 QWidget* VaultWindow::MakeProgramTab() {
-    const auto theme = [this](bool dark) {
-        return [this, dark]() {
-            RememberDark(dark);
-            ApplyColors(*this, dark);
+    const auto theme = [this](desktop::ThemeName name) {
+        return [this, name]() {
+            desktop::RememberTheme(name);
+            ApplyColors(*this, name);
         };
     };
-    auto* colors = desktop::MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(false), {}},
-                                                    {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(true), {}}});
+    auto* colors = desktop::MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(desktop::ThemeName::Light), {}},
+                                                    {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(desktop::ThemeName::Dark), {}},
+                                                    {QStringLiteral("navyThemeButton"), tr("Navy"), QStringLiteral("navy-theme"), theme(desktop::ThemeName::Navy), {}}});
     const auto choose = [this](Program program) {
         return [this, program]() { ChooseProgram(program); };
     };

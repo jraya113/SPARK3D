@@ -1195,6 +1195,12 @@ Shows the desktop layout in dark colors.
 
 Spark Designer remembers the choice.
 
+#### Navy {#navyThemeButton icon=navy-theme}
+
+Shows the desktop layout in the blue of old blueprints, with white lines in sketches.
+
+Lines that can still move are thin and have light blue ends. Lines that are held by constraints and dimensions are thicker, with white ends. Spark Designer remembers the choice.
+
 #### Workspace {#workspaceButton icon=workspace-preset}
 
 Chooses which tabs and commands the ribbon shows.

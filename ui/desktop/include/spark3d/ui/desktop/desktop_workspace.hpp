@@ -115,6 +115,7 @@ class AssembleTool;
 class RelationMarks;
 class Simulation;
 class TitleLabel;
+enum class ThemeName;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Quick access row and tabbed Ribbon toolbar, whose panels fold when space is short
@@ -217,8 +218,8 @@ public:
     void SetPanelHost(QWidget* host);
     /// Shows the home view of the document.
     void GoHome(bool animate);
-    /// Switches between the light and the dark interface.
-    void ApplyTheme(bool dark);
+    /// Changes the colors of the interface.
+    void ApplyTheme(ThemeName name);
 
     // --- For the tablet interface, which shares the commands and the open sketch ---
     [[nodiscard]] std::vector<shell::HostCommand> Commands() const override;

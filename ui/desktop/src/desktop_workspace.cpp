@@ -125,7 +125,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     findChild<PluginController*>(QStringLiteral("pluginController"))->Refresh(); // Its commands join the catalog.
 #endif
     UseOptions();
-    ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
+    ApplyTheme(RememberedTheme());
     automaticSaving_ = new AutomaticSaving(*this);
     UseUnitOfNewDocuments();
     drawing_.Reset(commands_->sheets.FreshDrawing()); // The sheet goes with the unit.
@@ -272,18 +272,17 @@ void DesktopWorkspace::UpdateBodyCount(int count) {
     bodyCountLabel_->setText(tr("Bodies: %1").arg(count));
 }
 
-void DesktopWorkspace::ApplyTheme(bool dark) {
+void DesktopWorkspace::ApplyTheme(ThemeName name) {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject(); // It keeps the colors that it was opened with.
     }
-    SetCurrentTheme(dark);
-    icons::SetDesktopIconTheme(dark ? icons::IconTheme::DesktopDark : icons::IconTheme::DesktopLight);
+    UseTheme(name);
     const Theme& theme = CurrentTheme();
-    QApplication::setPalette(PaletteOf(theme));
     setStyleSheet(WorkspaceStyle(theme));
     RefreshThemedIcons(this);
     if (viewport_ && viewport_->parentWidget() == viewportHost_) {
         viewport_->SetBackground(theme.canvasTop, theme.canvasBottom);
+        viewport_->SetSketchColor(theme.sketchInModel);
     }
     if (inSketch_) {
         ribbon_->tabBar()->setTabTextColor(sketchTabIndex_, theme.sketchTab);
@@ -310,6 +309,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     options_.reset(); // The View tab changes some of them too.
     UseOptions();
     viewport_->SetBackground(CurrentTheme().canvasTop, CurrentTheme().canvasBottom);
+    viewport_->SetSketchColor(CurrentTheme().sketchInModel);
     if (inSketch_) {
         ShowSketchCanvas(true);
     }
@@ -369,6 +369,7 @@ void DesktopWorkspace::ReleaseViewport() {
     viewport_->SetReverseZoom(false);
     viewport_->SetSelectionFilter(viewport::SelectionFilter::FacesAndEdges);
     viewport_->SetBackground(QColor(0xad, 0xc2, 0xdb), QColor(0xed, 0xf2, 0xfa));
+    viewport_->SetSketchColor(LightTheme().sketchInModel);
     filterChoice_->setCurrentIndex(0);
 }
 

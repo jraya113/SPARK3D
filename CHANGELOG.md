@@ -10,6 +10,7 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 - **Spark Assembler**: The program for work instructions was called Instructor before. Spark Vault calls it by its new name, and finds it under both.
 
 ### Added
+- **Navy theme**: A third theme beside Light and Dark, in the blue of old blueprints. Sketches have white lines on blue. Choose it on the View tab or in Application Options. Spark Vault has it too.
 - **Assemblies for AI programs**: AI programs can start a new part or assembly, place saved parts into an assembly, and import STEP, IGES and BREP files. They can also ask which edges a face has and which faces meet at an edge.
 - **Find Features finds more**: Boxes with even walls come back as a Shell, bent pipes as a Sweep with their bore, and smooth shoulders between two round ends as a Loft. Round grooves that run all the way through a curved body, such as the grips of a knob, become one cut.
 - **The same fastener in many places at once**: In the Content Center and in Bolted Joint, click all holes that get the same screws, washers or nuts, on any part, and place them with one OK. Select Equal Holes finds the other holes of the same size on the same level. One Undo takes them all away.

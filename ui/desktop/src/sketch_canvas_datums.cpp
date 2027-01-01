@@ -92,7 +92,7 @@ void SketchCanvas::ProjectDatum(const sketch::ProjectedDatum& datum) {
 }
 
 void SketchCanvas::DrawDatums(QPainter& painter) const {
-    const QColor color = CurrentTheme().dark ? QColor(0xe0, 0xb0, 0x50) : QColor(0xa1, 0x62, 0x07);
+    const QColor color = CurrentTheme().sketchOutside;
     painter.save();
     painter.setBrush(Qt::NoBrush);
     for (const auto& datum : datums_) {

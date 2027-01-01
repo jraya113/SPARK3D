@@ -9,7 +9,11 @@ namespace spark3d::ui::icons {
 
 /// Every theme shows the same drawings in other colors. The desktop themes shade the solids, and
 /// the tablet themes are quiet line drawings with one accent color.
-enum class IconTheme { DesktopLight, DesktopDark, TabletLight, TabletDark };
+enum class IconTheme { DesktopLight,
+                       DesktopDark,
+                       DesktopNavy,
+                       TabletLight,
+                       TabletDark };
 
 /// Names of all drawings, sorted. Does not include the other names that FindIcon accepts.
 [[nodiscard]] QStringList IconNames();
@@ -20,7 +24,7 @@ enum class IconTheme { DesktopLight, DesktopDark, TabletLight, TabletDark };
 /// The colors that drawings may use, as the SVG files write them. Themes replace them.
 [[nodiscard]] QStringList ThemeColors();
 
-/// "desktop-light", "desktop-dark", "tablet-light" or "tablet-dark". Anything else is DesktopLight.
+/// "desktop-light", "desktop-dark", "desktop-navy", "tablet-light" or "tablet-dark". Anything else is DesktopLight.
 [[nodiscard]] IconTheme ThemeFromName(const QString& name);
 
 /// Draws an icon `pixels` device pixels wide and high. Null if there is no such icon.

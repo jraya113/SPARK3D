@@ -271,4 +271,9 @@ void ViewportWidget::SetBackground(const QColor& top, const QColor& bottom) {
     RefreshView();
 }
 
+void ViewportWidget::SetSketchColor(const QColor& color) {
+    impl_->scene->SetSketchColor({color.redF(), color.greenF(), color.blueF()});
+    RefreshView();
+}
+
 } // namespace spark3d::viewport

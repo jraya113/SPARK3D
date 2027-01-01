@@ -173,6 +173,12 @@ Shows Spark Vault in dark colors, which are easier on the eyes in a dark room.
 
 Spark Vault remembers the choice. Spark Designer on the same computer has the same colors after its next start.
 
+#### Navy {#navyThemeButton icon=navy-theme}
+
+Shows Spark Vault in the blue of old blueprints.
+
+Spark Vault remembers the choice. Spark Designer on the same computer has the same colors after its next start.
+
 #### More {#pdmTouchMore icon=pdm-server-info}
 
 Opens the other commands on a tablet, such as Release, Get Version and Server Info, and the colors and the help.

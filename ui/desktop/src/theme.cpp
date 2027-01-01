@@ -1,5 +1,10 @@
 #include "theme.hpp"
 
+#include "settings.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
+
+#include <QApplication>
+
 #include <initializer_list>
 #include <utility>
 
@@ -7,9 +12,12 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-bool& IsDark() {
-    static bool dark = false;
-    return dark;
+constexpr const char* kTheme = "theme";
+constexpr const char* kDark = "darkTheme"; // All that versions before the Navy theme know
+
+ThemeName& Shown() {
+    static ThemeName name = ThemeName::Light;
+    return name;
 }
 
 QString Fields() {
@@ -73,7 +81,9 @@ const Theme& LightTheme() {
         QColor(0x6b, 0x72, 0x7c), QColor(0xd4, 0xe7, 0xf7), QColor(0xb3, 0xd6, 0xf2),
         QColor(0x06, 0x74, 0xb8), QColor(0xff, 0xff, 0xff), QColor(0xb4, 0x23, 0x18),
         QColor(0xc3, 0xcd, 0xd9), QColor(0xf4, 0xf6, 0xf8),
-        QColor(0x1e, 0x7e, 0x34)};
+        QColor(0x1e, 0x7e, 0x34),
+        QColor(0x1a, 0x6f, 0xe8), QColor(0x1a, 0x6f, 0xe8), QColor(0x10, 0x14, 0x1a), QColor(0xa1, 0x62, 0x07), 2.0,
+        QColor(0x26, 0x63, 0xeb), QColor(0xb4, 0xbb, 0xc4), QColor(196, 198, 202), QColor(250, 252, 255), QColor(214, 221, 230, 210)};
     return kTheme;
 }
 
@@ -85,16 +95,62 @@ const Theme& DarkTheme() {
         QColor(0xa9, 0xb2, 0xbe), QColor(0x4c, 0x5a, 0x6e), QColor(0x33, 0x5f, 0x86),
         QColor(0x38, 0xab, 0xdf), QColor(0x10, 0x1a, 0x24), QColor(0xff, 0x9b, 0x8f),
         QColor(0x2b, 0x35, 0x43), QColor(0x5a, 0x68, 0x7a),
-        QColor(0x6f, 0xd6, 0x86)};
+        QColor(0x6f, 0xd6, 0x86),
+        QColor(0x4d, 0xa6, 0xff), QColor(0x4d, 0xa6, 0xff), QColor(0xff, 0xff, 0xff), QColor(0xe0, 0xb0, 0x50), 2.0,
+        QColor(0x26, 0x63, 0xeb), QColor(0x2b, 0x2f, 0x36), QColor(150, 152, 156), QColor(205, 207, 211), QColor(96, 106, 120, 190)};
+    return kTheme;
+}
+
+const Theme& NavyTheme() {
+    // Every line of a sketch is white, as on a blueprint. Those that can still move are thinner, with blue ends.
+    static const Theme kTheme{
+        true,
+        QColor(0x07, 0x1a, 0x38), QColor(0x0a, 0x22, 0x47), QColor(0x12, 0x32, 0x62),
+        QColor(0x0c, 0x26, 0x4e), QColor(0x3a, 0x5f, 0x96), QColor(0xf2, 0xf7, 0xff),
+        QColor(0xa9, 0xc3, 0xe6), QColor(0x1e, 0x4a, 0x86), QColor(0x2a, 0x5f, 0xa6),
+        QColor(0x7c, 0xc0, 0xf5), QColor(0x07, 0x1a, 0x38), QColor(0xff, 0xa7, 0x9b),
+        QColor(0x0b, 0x2a, 0x5b), QColor(0x24, 0x58, 0xa0),
+        QColor(0x9f, 0xd8, 0xff),
+        QColor(0xff, 0xff, 0xff), QColor(0x7c, 0xc8, 0xff), QColor(0xff, 0xff, 0xff), QColor(0xa8, 0xd0, 0xff), 1.2,
+        QColor(0xff, 0xff, 0xff), QColor(0x0b, 0x25, 0x4c), QColor(112, 148, 200), QColor(186, 212, 246), QColor(54, 98, 164, 190)};
     return kTheme;
 }
 
 const Theme& CurrentTheme() {
-    return IsDark() ? DarkTheme() : LightTheme();
+    switch (Shown()) {
+    case ThemeName::Dark: return DarkTheme();
+    case ThemeName::Navy: return NavyTheme();
+    default: return LightTheme();
+    }
 }
 
-void SetCurrentTheme(bool dark) {
-    IsDark() = dark;
+void SetCurrentTheme(ThemeName name) {
+    Shown() = name;
+}
+
+void UseTheme(ThemeName name) {
+    SetCurrentTheme(name);
+    icons::SetDesktopIconTheme(name == ThemeName::Navy   ? icons::IconTheme::DesktopNavy
+                               : name == ThemeName::Dark ? icons::IconTheme::DesktopDark
+                                                         : icons::IconTheme::DesktopLight);
+    QApplication::setPalette(PaletteOf(CurrentTheme()));
+}
+
+ThemeName RememberedTheme() {
+    const auto settings = Settings();
+    const bool isDark = settings.value(QLatin1String(kDark), false).toBool();
+    // An older version on the same computer may have gone back to light since.
+    return !isDark                                                                     ? ThemeName::Light
+           : settings.value(QLatin1String(kTheme)).toString() == QLatin1String("navy") ? ThemeName::Navy
+                                                                                       : ThemeName::Dark;
+}
+
+void RememberTheme(ThemeName name) {
+    auto settings = Settings();
+    settings.setValue(QLatin1String(kDark), name != ThemeName::Light);
+    settings.setValue(QLatin1String(kTheme), name == ThemeName::Navy   ? QLatin1String("navy")
+                                             : name == ThemeName::Dark ? QLatin1String("dark")
+                                                                       : QLatin1String("light"));
 }
 
 QPalette PaletteOf(const Theme& t) {

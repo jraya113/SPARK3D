@@ -279,7 +279,7 @@ void AskWindow::ShowOthers(const QStringList& topicIds) {
 
 void AskWindow::UpdateColors() {
     const auto theme = icons::DesktopIconTheme();
-    setPalette(WindowColors(theme == icons::IconTheme::DesktopDark));
+    setPalette(WindowColors(theme));
     for (auto* widget : findChildren<QWidget*>()) {
         widget->setPalette(palette());
     }

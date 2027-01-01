@@ -160,7 +160,7 @@ AboutWindow::AboutWindow() {
     setWindowIcon(icons::MakeIcon(QStringLiteral("about"), icons::IconTheme::DesktopLight));
     setAttribute(Qt::WA_QuitOnClose, false); // Closing the main window ends the program.
     setAttribute(Qt::WA_DeleteOnClose);
-    setPalette(WindowColors(icons::DesktopIconTheme() == icons::IconTheme::DesktopDark));
+    setPalette(WindowColors(icons::DesktopIconTheme()));
 
     auto* title = new QLabel(this);
     title->setObjectName(QStringLiteral("aboutLogo"));

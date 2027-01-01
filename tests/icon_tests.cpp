@@ -16,7 +16,7 @@ namespace {
 
 using namespace spark3d::ui::icons;
 
-constexpr std::array kThemes{IconTheme::DesktopLight, IconTheme::DesktopDark, IconTheme::TabletLight,
+constexpr std::array kThemes{IconTheme::DesktopLight, IconTheme::DesktopDark, IconTheme::DesktopNavy, IconTheme::TabletLight,
                              IconTheme::TabletDark};
 
 int VisiblePixels(const QImage& image) {

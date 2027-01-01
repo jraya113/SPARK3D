@@ -131,6 +131,8 @@ public:
     /// Draws these sketches in place of the earlier ones. SelectionFilter::Sketches and Everything pick
     /// them. True when a selected sketch is no longer drawn, which takes it out of the selection.
     bool SetSketches(const std::vector<SketchGeometry>& sketches);
+    /// Red, green and blue from 0 to 1. Visual styles on paper keep their own blue.
+    void SetSketchColor(const std::array<double, 3>& color);
     /// Shades these areas, so that they can be picked with SelectionFilter::Areas. Empty takes them away.
     void SetAreas(const std::vector<AreaGeometry>& areas);
     /// Empty takes them away.

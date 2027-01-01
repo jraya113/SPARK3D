@@ -604,6 +604,7 @@ constexpr Place kPlaces[] = {
     {"reverseZoomButton", "", nullptr},
     {"lightThemeButton", "", nullptr},
     {"darkThemeButton", "", nullptr},
+    {"navyThemeButton", "", nullptr},
 };
 
 QString Tr(const char* text) {

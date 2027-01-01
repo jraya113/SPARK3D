@@ -37,7 +37,7 @@
 namespace spark3d::viewport {
 
 void ModelScene::Impl::AddLineActors() {
-    sketchLines.actor->GetProperty()->SetColor(0.15, 0.39, 0.92);
+    ColorSketches();
     sketchLines.actor->GetProperty()->SetLineWidth(2.5);
     trails.actor->GetProperty()->SetColor(0.52, 0.58, 0.64);
     trails.actor->GetProperty()->SetLineWidth(1.5);
@@ -62,6 +62,11 @@ void ModelScene::Impl::AddLineActors() {
     renderer->AddActor(sketchLines.actor);
     renderer->AddActor(trails.actor);
     standIn = std::make_unique<StandInLayer>(renderer);
+}
+
+void ModelScene::Impl::ColorSketches() {
+    const bool isPaper = style == SceneStyle::Paper || PartsOf(displayMode).paper;
+    sketchLines.actor->GetProperty()->SetColor(isPaper ? std::array{0.15, 0.39, 0.92}.data() : sketchColor.data());
 }
 
 void ModelScene::Impl::DrawSketches() {

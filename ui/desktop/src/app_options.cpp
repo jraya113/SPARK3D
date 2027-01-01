@@ -36,7 +36,6 @@ constexpr auto kDragParts = "options/dragParts";
 // Named by the parts of the program that had them first
 constexpr auto kCopyUnsaved = "automaticSaving";
 constexpr auto kCopyMinutes = "automaticSavingMinutes";
-constexpr auto kDark = "darkTheme";
 constexpr auto kReverseZoom = "reverseZoom";
 constexpr auto kInches = "newDocumentsInInches";
 
@@ -122,7 +121,7 @@ AppOptions LoadAppOptions() {
     flag(kUpdateReviews, out.reviewVersions);
     flag(kCopyUnsaved, out.copyUnsaved);
     number(kCopyMinutes, out.copyMinutes, 1, 60);
-    flag(kDark, out.dark);
+    out.theme = RememberedTheme();
     flag(kReverseZoom, out.reverseZoom);
     flag(kFaceSketch, out.faceSketch);
     flag(kShowConstraints, out.showConstraints);
@@ -152,7 +151,6 @@ void SaveAppOptions(const AppOptions& options) {
     save(kUpdateReviews, options.reviewVersions);
     save(kCopyUnsaved, options.copyUnsaved);
     save(kCopyMinutes, options.copyMinutes);
-    save(kDark, options.dark);
     save(kReverseZoom, options.reverseZoom);
     save(kFaceSketch, options.faceSketch);
     save(kShowConstraints, options.showConstraints);
@@ -162,6 +160,7 @@ void SaveAppOptions(const AppOptions& options) {
     save(kKeepLinked, options.keepLinked);
     save(kDragParts, options.dragParts);
     save(kInches, options.inches);
+    RememberTheme(options.theme);
     SaveViewOptions(options.view);
 }
 
@@ -196,7 +195,8 @@ OptionsWindow::OptionsWindow(const AppOptions& options, const QStringList& style
     save.Number("copyMinutes", tr("Every:"), tr(" minutes"), options_.copyMinutes, 1, 60);
 
     Page colors(tabs, tr("Colors"));
-    colors.Choice("theme", tr("Theme:"), {tr("Light"), tr("Dark")}, options_.dark ? 1 : 0, [this](int at) { options_.dark = at == 1; });
+    colors.Choice("theme", tr("Theme:"), {tr("Light"), tr("Dark"), tr("Navy")}, static_cast<int>(options_.theme),
+                  [this](int at) { options_.theme = static_cast<ThemeName>(at); });
 
     Page display(tabs, tr("Display"));
     display.Choice("style", tr("Visual style:"), styles, options_.style, [this](int at) { options_.style = at; });

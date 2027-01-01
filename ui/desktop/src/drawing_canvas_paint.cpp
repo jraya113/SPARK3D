@@ -106,8 +106,7 @@ void DrawingCanvas::PaintTool(const View* view, QPainter& painter, const QColor&
 void DrawingCanvas::Paint(QPainter& painter) {
     const Theme& theme = CurrentTheme();
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillRect(rect(), theme.dark ? QColor(0x2b, 0x2f, 0x36) : byTouch_ ? QColor(0xe4, 0xe7, 0xeb)
-                                                                              : QColor(0xb4, 0xbb, 0xc4));
+    painter.fillRect(rect(), byTouch_ && !theme.dark ? QColor(0xe4, 0xe7, 0xeb) : theme.desk);
     const QRectF paper(origin_, scale_ * QSizeF(graphics_.width, graphics_.height));
     painter.fillRect(paper.translated(3, 3), QColor(0, 0, 0, 60));
     // The paper is light in the dark theme too. On the desktop it is cream, as in Inventor. It prints white.

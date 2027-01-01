@@ -131,6 +131,7 @@ void ModelScene::SetStyle(SceneStyle style) {
         renderer->SetGradientBackground(impl_->backdropGradient);
     }
     impl_->ShowDatumLayer();
+    impl_->ColorSketches();
     impl_->grid->SetVisible(isPaper);
     for (auto& [id, entry] : impl_->bodies) {
         impl_->looks->Apply(id, entry);
@@ -213,6 +214,12 @@ void ModelScene::SetDisplayMode(DisplayMode mode) {
         impl_->renderer->SetBackgroundTexture(onPaper ? impl_->paper.Get() : nullptr);
         impl_->renderer->SetTexturedBackground(onPaper);
     }
+    impl_->ColorSketches();
+}
+
+void ModelScene::SetSketchColor(const std::array<double, 3>& color) {
+    impl_->sketchColor = color;
+    impl_->ColorSketches();
 }
 
 DisplayMode ModelScene::CurrentDisplayMode() const noexcept {
