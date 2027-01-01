@@ -321,7 +321,10 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Fixed
 - **Shell on more bodies**: Shell also works where an open face has an inside corner, runs smoothly into the next one or ends in a point, and checks that the walls are as thick as you asked. Otherwise it says why it can't: the wall is too thick, the walls would fall into loose pieces, or it takes too long.
 - **Fillets and chamfers that are too large**: Some of them damaged the body without a message, for example by filling a hole. They are refused now. Edges that are divided into pieces can be rounded.
-- **Windows above the keyboard on Android**: While you type, a high window such as Edit Properties in Spark Vault becomes lower, so that its buttons stay above the keyboard. It gets its height back when the keyboard closes.
+- **Windows above the keyboard on Android**: While you type, a high window such as Edit Properties in Spark Vault becomes lower, so that its buttons stay above the keyboard. When the keyboard closes, the window goes back to its place and its height. The gray hint in a field with several lines no longer shows through a word that the keyboard underlines.
+- **Control Points on the tablet**: The chosen point has its arrow, or one for each axis, and you drag it with a finger. The panels of commands scroll with a swipe.
+- **Comments in Spark Vault**: Close asks before it discards a comment or a drawing that you did not add yet.
+- **Low screens**: On a foldable on its side, the main menu of the tablet is lower, so that the bar of the view no longer covers Undo and Redo.
 - **Typed values**: A click into a field selects its whole value, also in tables and windows, so typing replaces it. In the bill of materials, a value stays where you typed it. While you draw, the boxes with the sizes stand still as soon as you type, and a click chooses another one.
 - **Bill of materials**: It adds up the costs, takes a mass that you type for a bought part, counts mirrored parts that are the same as the original together, and marks those of the other hand with `-MIR`. The window can be enlarged.
 - **Cut list**: It also lists straight tubes and bars that were not made with Frame or Pipe.

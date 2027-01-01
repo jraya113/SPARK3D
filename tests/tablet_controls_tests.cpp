@@ -31,15 +31,18 @@
 #include <QJSValue>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QLocale>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QPointingDevice>
 #include <QPushButton>
+#include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QQuickWindow>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSet>
 #include <QStringList>
@@ -721,6 +724,90 @@ TEST_F(TabletControlsTest, OpenPanelTakesTheTaps) {
     EXPECT_EQ(picked, 2);
     ASSERT_EQ(session_.ListFeatures().size(), 2u) << Toast();
     EXPECT_EQ(session_.ListFeatures().back().targetEdgeIds.size(), 2u);
+}
+
+TEST_F(TabletControlsTest, ANetPointIsMovedByItsArrowAndThePanelScrolls) {
+    viewport::CameraState camera; // From the front and a little from above, so that the arrow points up
+    camera.position = {50, -1000, 300};
+    camera.focalPoint = {50, 30, 40};
+    camera.viewUp = {0, 0, 1};
+    camera.parallelProjection = true;
+    camera.parallelScale = 100;
+    viewport_->RestoreCameraState(camera);
+    SelectTopFace();
+    const auto arrows = [this]() { return overlay_->rootContext()->contextProperty("formArrows").value<QObject*>(); };
+    ASSERT_NE(arrows(), nullptr);
+    WhenPanelOpens([&](QDialog& panel) {
+        EXPECT_EQ(arrows()->property("count").toInt(), 0);
+        auto* points = panel.findChild<QListWidget*>("points");
+        const auto found = points->findItems("Row 3, column 3", Qt::MatchStartsWith);
+        ASSERT_EQ(found.size(), 1);
+        found.front()->setSelected(true);
+        ASSERT_EQ(arrows()->property("count").toInt(), 1);
+        const auto arrow = arrows()->property("list").toList().front().toMap();
+        ASSERT_TRUE(arrow.value("visible").toBool());
+        EXPECT_NEAR(arrow.value("angle").toDouble(), -90.0, 1.0);
+        const QPointF grip(arrow.value("x").toDouble(), arrow.value("y").toDouble() - 40.0);
+        Drag(grip, grip - QPointF(0, 60));
+        const auto* outward = panel.findChild<QDoubleSpinBox*>("outward");
+        EXPECT_GT(outward->value(), 10.0) << "60 pixels are at least 16 mm";
+        EXPECT_LT(outward->value(), 25.0);
+        EXPECT_NEAR(outward->value(), std::round(outward->value() * 2.0) / 2.0, 1.0e-6);
+
+        // The list lies in the area that scrolls, and scrolls itself.
+        const auto chosen = [points]() { return points->selectedItems().isEmpty() ? QString() : points->selectedItems().front()->text(); };
+        points->scrollToTop();
+        const QPoint second = points->visualItemRect(points->item(1)).center();
+        const auto dragUp = [](QWidget* on, const QPoint& start) {
+            QTest::mousePress(on, Qt::LeftButton, {}, start);
+            for (int step = 1; step <= 10; ++step) {
+                QTest::qWait(15);
+                QTest::mouseMove(on, start - QPoint(0, 8 * step));
+            }
+            QTest::mouseRelease(on, Qt::LeftButton, {}, start - QPoint(0, 80));
+            QTest::qWait(300);
+        };
+        dragUp(points->viewport(), QPoint(40, points->viewport()->height() - 10));
+        EXPECT_GT(points->verticalScrollBar()->value(), 30);
+        EXPECT_TRUE(chosen().startsWith("Row 3, column 3")) << "a swipe chooses nothing";
+        QTest::qWait(1500); // A tap on a list that still glides only stops it.
+        points->scrollToTop();
+        workspace_->move(-300, 0); // Qt finds the widget of a tap only on the screen, which is 800 pixels wide here.
+        QTest::mouseClick(points->viewport(), Qt::LeftButton, {}, second);
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return points->selectedItems().size() == 1 && points->item(1)->isSelected(); }));
+        points->clearSelection();
+        points->findItems("Row 3, column 3", Qt::MatchStartsWith).front()->setSelected(true);
+
+        workspace_->resize(1000, 420);
+        QTest::qWait(300);
+        auto* area = panel.findChild<QScrollArea*>("panelScroll");
+        ASSERT_GT(area->verticalScrollBar()->maximum(), 60);
+        area->verticalScrollBar()->setValue(0);
+        dragUp(area->viewport(), QPoint(12, area->viewport()->height() - 15));
+        EXPECT_GT(area->verticalScrollBar()->value(), 30);
+        panel.accept();
+    });
+    Bridge()->run("controlPointsButton");
+    QTest::qWait(1500);
+    ASSERT_EQ(session_.ListFeatures().size(), 2U) << Toast();
+    ASSERT_EQ(session_.ListFeatures().back().pointMoves.size(), 1U);
+    EXPECT_GT(session_.ListFeatures().back().pointMoves.front().offset.z, 10.0);
+    EXPECT_EQ(arrows()->property("count").toInt(), 0) << "they go with the panel";
+}
+
+TEST_F(TabletControlsTest, TheMainMenuEndsAboveTheBarOfTheView) {
+    const auto item = [this](const char* name) { return overlay_->rootObject()->findChild<QQuickItem*>(QString::fromLatin1(name)); };
+    const auto place = [&](const QQuickItem* of) { return of->mapRectToScene(of->boundingRect()); };
+    for (const int height : {600, 645, 750, 900}) { // 645 is a foldable of 2208 x 1840 pixels on its side.
+        workspace_->resize(841, height);
+        QTest::qWait(50);
+        const auto menu = place(item("mainMenu"));
+        EXPECT_LE(menu.bottom(), place(item("viewBar")).top()) << height;
+        if (height > 600) { // Lower ones scroll.
+            const auto redo = place(FindText(overlay_->quickWindow()->contentItem(), "Redo"));
+            EXPECT_LE(redo.bottom(), menu.bottom()) << height;
+        }
+    }
 }
 
 TEST_F(TabletControlsTest, WallsAreDrawnAndSelectedByTaps) {

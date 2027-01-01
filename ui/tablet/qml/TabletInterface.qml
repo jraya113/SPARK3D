@@ -74,6 +74,10 @@ Item {
             onTypeValue: handles.ask(index)
         }
     }
+    Repeater {
+        model: formArrows.count
+        delegate: FormArrow {}
+    }
 
     SketchControls {
         anchors.fill: parent
@@ -207,12 +211,17 @@ Item {
     // --- Left: the main menu ---
     Panel {
         id: mainMenu
+        objectName: "mainMenu"
         visible: !root.onPage
         x: Theme.gap
+        readonly property real room: viewBar.y - documentBar.y - documentBar.height - 16
+        readonly property int buttons: tabletBridge.hasHost ? 10 : 4
+        // On a low screen, such as that of a foldable on its side, all of them fit when they are a little lower.
+        readonly property int buttonHeight: Math.max(Theme.touch, Math.min(52, Math.floor((room - 9) / buttons)))
         anchors.top: documentBar.bottom
-        anchors.topMargin: Math.max(8, (parent.height - documentBar.height - height) / 2 - Theme.gap)
+        anchors.topMargin: Math.max(8, Math.min((parent.height - documentBar.height - height) / 2 - Theme.gap, room + 8 - height))
         width: 68
-        height: Math.min(parent.height - 160, menuColumn.implicitHeight + 8)
+        height: Math.min(room, menuColumn.implicitHeight + 8)
         Flickable {
             anchors.fill: parent
             anchors.margins: 4
@@ -235,6 +244,7 @@ Item {
                     ]
                     delegate: IconButton {
                         required property var modelData
+                        height: mainMenu.buttonHeight
                         visible: modelData.host !== true || tabletBridge.hasHost
                         text: modelData.label
                         icon: modelData.icon
@@ -252,6 +262,7 @@ Item {
                 }
                 Rectangle { width: 60; height: 1; color: Theme.line }
                 IconButton {
+                    height: mainMenu.buttonHeight
                     text: qsTr("Undo")
                     icon: "undo"
                     helpId: "edit.undo"
@@ -259,6 +270,7 @@ Item {
                     onClicked: tabletBridge.undo()
                 }
                 IconButton {
+                    height: mainMenu.buttonHeight
                     text: qsTr("Redo")
                     icon: "redo"
                     helpId: "edit.redo"
@@ -272,6 +284,7 @@ Item {
     // --- Bottom left: the view ---
     Panel {
         id: viewBar
+        objectName: "viewBar"
         visible: !root.onPage
         x: Theme.gap
         anchors.bottom: parent.bottom

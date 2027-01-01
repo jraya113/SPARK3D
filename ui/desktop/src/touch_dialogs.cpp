@@ -9,6 +9,7 @@
 #include <QDialog>
 #include <QEvent>
 #include <QInputMethod>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QMainWindow>
 #include <QMouseEvent>
@@ -125,6 +126,18 @@ QRect KeyboardPlace() {
 #endif
 }
 
+/// Qt looks only at the text that is already in the field, so the hint would shine through a word that is still underlined.
+void ShowHint(QPlainTextEdit& field, bool on) {
+    constexpr const char* kHidden = "hiddenHint";
+    if (!on && !field.placeholderText().isEmpty()) {
+        field.setProperty(kHidden, field.placeholderText());
+        field.setPlaceholderText({});
+    } else if (const QVariant hint = field.property(kHidden); on && hint.isValid()) {
+        field.setProperty(kHidden, {});
+        field.setPlaceholderText(hint.toString());
+    }
+}
+
 /// Shows the field again that someone types in, after its list or area has become lower.
 void ShowField(QWidget* field) {
     for (auto* above = field ? field->parentWidget() : nullptr; above && !above->isWindow(); above = above->parentWidget()) {
@@ -182,16 +195,16 @@ TouchDialogs::TouchDialogs(QApplication& app, std::function<bool()> goBack, std:
     app.installEventFilter(this);
     connect(QGuiApplication::inputMethod(), &QInputMethod::keyboardRectangleChanged, this, [this]() {
         if (auto* window = QApplication::activeWindow(); IsDialog(window)) {
-            MakeRoomSoon(window);
+            MakeRoomSoon(window, false);
         }
-        if (lowered_ && keyboard_().isEmpty()) {
-            QTimer::singleShot(kUntilClosed, this, &TouchDialogs::GiveHeightBack); // It may only go from one field to the next.
-        }
+        GoBackSoon();
     });
+    connect(QGuiApplication::inputMethod(), &QInputMethod::visibleChanged, this, &TouchDialogs::GoBackSoon);
 }
 
-void TouchDialogs::MakeRoomSoon(QWidget* dialog) {
+void TouchDialogs::MakeRoomSoon(QWidget* dialog, bool mayOpen) {
     const bool waits = !typing_.isNull();
+    mayOpen_ = mayOpen || (mayOpen_ && typing_ == dialog);
     typing_ = dialog;
     if (!waits) {
         QTimer::singleShot(0, this, [this]() { // The dialog may be in the middle of its own layout.
@@ -209,28 +222,38 @@ void TouchDialogs::MakeRoom(QWidget* dialog) {
     QRect place = dialog->geometry();
     const int top = dialog->screen()->availableGeometry().top() + place.top() - dialog->frameGeometry().top(); // Below a title bar
     if (const QRect keyboard = keyboard_(); !keyboard.isEmpty()) {
-        const int whole = lowered_ == dialog ? std::max(wholeHeight_, place.height()) : place.height();
-        place.setHeight(whole);
-        place = AboveKeyboard(place, top, keyboard.top());
-        if (place.height() < whole) {
-            lowered_ = dialog;
-            wholeHeight_ = whole;
+        if (moved_ == dialog) {
+            place.setHeight(std::max(heightBefore_, place.height()));
         }
-    } else {
+        place = AboveKeyboard(place, top, keyboard.top());
+    } else if (mayOpen_ || isTyping_()) { // Without a word from Android, the top of the screen is the best guess.
         place.moveTop(std::min(place.top(), top));
     }
-    if (place != dialog->geometry()) {
+    if (const QRect before = dialog->geometry(); place != before) {
+        if (moved_ != dialog) {
+            moved_ = dialog;
+            topBefore_ = before.top();
+            heightBefore_ = 0;
+        }
+        heightBefore_ = std::max(heightBefore_, before.height());
         dialog->setGeometry(place);
         ShowField(dialog->focusWidget());
     }
 }
 
-void TouchDialogs::GiveHeightBack() {
-    if (!lowered_ || !keyboard_().isEmpty()) {
+void TouchDialogs::GoBackSoon() {
+    if (moved_ && keyboard_().isEmpty() && !isTyping_()) {
+        QTimer::singleShot(kUntilClosed, this, &TouchDialogs::GoBackToPlace); // It may only go from one field to the next.
+    }
+}
+
+void TouchDialogs::GoBackToPlace() {
+    if (!moved_ || !keyboard_().isEmpty() || isTyping_()) {
         return;
     }
-    if (const QPointer<QWidget> dialog = std::exchange(lowered_, nullptr); dialog->isVisible()) {
-        dialog->resize(dialog->width(), std::max(wholeHeight_, dialog->height()));
+    if (const QPointer<QWidget> dialog = std::exchange(moved_, nullptr); dialog->isVisible()) {
+        const QRect now = dialog->geometry();
+        dialog->setGeometry(now.x(), topBefore_, now.width(), std::max(heightBefore_, now.height()));
     }
 }
 
@@ -319,7 +342,7 @@ bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::Resize:
         if (auto* dialog = qobject_cast<QWidget*>(watched); IsDialog(dialog)) {
             DialogFrame::Fit(dialog, event->type() == QEvent::Show);
-            MakeRoomSoon(dialog);
+            MakeRoomSoon(dialog, event->type() == QEvent::Show);
         }
         break;
     case QEvent::FocusIn:
@@ -328,7 +351,12 @@ bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
             field->setInputMethodHints(field->inputMethodHints() | Qt::ImhNoTextHandles);
         }
         if (auto* field = qobject_cast<QWidget*>(watched); field && IsDialog(field->window())) {
-            MakeRoomSoon(field->window());
+            MakeRoomSoon(field->window(), true);
+        }
+        break;
+    case QEvent::InputMethod:
+        if (auto* field = qobject_cast<QPlainTextEdit*>(watched)) {
+            ShowHint(*field, static_cast<const QInputMethodEvent*>(event)->preeditString().isEmpty());
         }
         break;
     default: break;

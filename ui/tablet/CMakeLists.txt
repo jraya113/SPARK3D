@@ -17,6 +17,8 @@ add_library(spark3d_ui_tablet STATIC
     src/context_release.cpp
     src/feature_labels.cpp
     src/feature_labels.hpp
+    src/form_arrows.cpp
+    src/form_arrows.hpp
     src/icon_provider.cpp
     src/keyboard_calls.cpp
     src/keyboard_calls.hpp

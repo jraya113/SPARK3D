@@ -29,7 +29,8 @@ namespace spark3d::ui::desktop {
 /// - A list opens when the finger is lifted. Qt opens it at the touch, and the same finger then
 ///   closes it again when it is lifted after a moment.
 /// - A dialog goes to the top of the screen for typing, or the keyboard would cover its buttons. One that is still too
-///   high is lower until the keyboard closes.
+///   high is made lower. When the keyboard closes, the dialog goes back.
+/// - The hint in an empty field with several lines goes while the keyboard underlines a word there.
 /// - A button of a dialog, such as OK, acts once the keyboard has closed. A word that the keyboard still underlines then
 ///   counts, and Qt can open the next window, which ends the program while the keyboard asks for the text.
 /// - The mark at the text cursor goes when the finger touches something else.
@@ -45,9 +46,10 @@ public:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    void MakeRoomSoon(QWidget* dialog);
+    void MakeRoomSoon(QWidget* dialog, bool mayOpen);
     void MakeRoom(QWidget* dialog);
-    void GiveHeightBack();
+    void GoBackSoon();
+    void GoBackToPlace();
     /// Whether the key was used up here.
     [[nodiscard]] bool GoBack(QWidget* receiver, QKeyEvent& event);
 
@@ -60,8 +62,10 @@ private:
     QPointer<QObject> pressed_; // The list or button under the finger
     QPointer<QWidget> closing_; // The window in which the back button went down
     QPointer<QWidget> typing_;  // A dialog that will be moved
-    QPointer<QWidget> lowered_; // A dialog that is lower because of the keyboard
-    int wholeHeight_ = 0;       // What it had before
+    bool mayOpen_ = false;      // Whether the keyboard may be about to open for it
+    QPointer<QWidget> moved_;   // A dialog that is higher up or lower because of the keyboard
+    int topBefore_ = 0;         // Where it was before
+    int heightBefore_ = 0;
 };
 
 } // namespace spark3d::ui::desktop

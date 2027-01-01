@@ -23,6 +23,8 @@ public:
     PdmCommentsDialog(PdmSession& session, services::pdm::FileInfo file, QWidget* parent);
     ~PdmCommentsDialog() override;
 
+    void reject() override; // Asks before a comment that was not added is lost
+
 private:
     using Note = services::pdm::Note;
     [[nodiscard]] QWidget* PictureSide();
@@ -33,6 +35,7 @@ private:
     void ShowVersion(int version);
     void Paint();
     void Add();
+    [[nodiscard]] bool HasNewComment() const;
     [[nodiscard]] const Note* Selected() const;
     [[nodiscard]] int Version() const;
 

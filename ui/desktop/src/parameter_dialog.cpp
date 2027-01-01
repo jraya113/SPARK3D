@@ -1,5 +1,6 @@
 #include "parameter_dialog.hpp"
 
+#include "finger_lists.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "theme.hpp"
@@ -307,6 +308,7 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     column->addLayout(footer);
     column->addWidget(message_); // Below the buttons and the fields, so that none of them moves when it comes and goes
     if (byTouch) {
+        ScrollByFinger(*scroll_);
         keys_ = new TouchKeys(this); // Below the buttons, which stay where they are
         keys_->hide();
         column->addWidget(keys_);
@@ -437,6 +439,8 @@ QListWidget* ParameterDialog::AddList(const QString& name, const QString& label,
         list->setToolTip(tr("Drag to change the order"));
         connect(list->model(), &QAbstractItemModel::rowsMoved, this, &ParameterDialog::ValueChanged);
         connect(list->model(), &QAbstractItemModel::rowsRemoved, this, &ParameterDialog::ValueChanged);
+    } else if (keys_) {
+        UseByFinger(*list);
     }
     connect(list, &QListWidget::itemChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(new QLabel(label, this));
