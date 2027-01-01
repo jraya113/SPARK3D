@@ -14,7 +14,8 @@ struct FaceBehind {
 };
 
 /// For each of `faces` of `made`, the faces of `from` that lie behind it, straight through the material and at most `reach` away, such as
-/// the outside of a wall behind its inside. Of several that lie behind one place, only the nearest in `allowed` counts.
+/// the outside of a wall behind its inside. Of several that lie behind one place, only the nearest in `allowed` counts,
+/// with those that meet it at an edge there.
 /// `allowed` and what is found are sorted, and all faces are given by their index.
 [[nodiscard]] std::vector<std::vector<FaceBehind>> FacesBehind(const Shape& made, const std::vector<int>& faces, const Shape& from,
                                                                const std::vector<int>& allowed, double reach);

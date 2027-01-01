@@ -36,8 +36,12 @@ double ThickestWall(const FeatureNode& f) {
 }
 
 /// The names of the faces of `from` behind each new wall of `body`, with "out:" before the name for a wall that was
-/// added on the outside. Empty for its other faces.
+/// added on the outside. Empty for its other faces. `from` is the body before the Shell or, in an older file, the finished
+/// one itself. There a face that got a wall on its outside looks into the hollow, so the Shell tells the side.
 std::vector<std::vector<std::string>> Behind(const FeatureNode& f, const BodyRecord& body, const BodyRecord& from) {
+    const bool isFinished = &from == &body;
+    const auto thickness = f.parameters.find(param::kThickness);
+    const bool goesOutwards = thickness != f.parameters.end() && thickness->second > 0.0;
     const std::string prefix = PrefixOf(f, body, false);
     std::vector<int> allowed;
     for (const auto& face : from.faces) {
@@ -59,7 +63,7 @@ std::vector<std::vector<std::string>> Behind(const FeatureNode& f, const BodyRec
     for (std::size_t w = 0; w < walls.size(); ++w) {
         auto& names = out[walls[w]];
         for (const auto& [index, looksSameWay] : found[w]) {
-            names.push_back((looksSameWay ? "out:" : "") + std::ranges::find(from.faces, index, &FaceRef::currentIndex)->id);
+            names.push_back(((isFinished ? goesOutwards : looksSameWay) ? "out:" : "") + std::ranges::find(from.faces, index, &FaceRef::currentIndex)->id);
         }
         std::ranges::sort(names);
     }
