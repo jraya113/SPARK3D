@@ -9,6 +9,7 @@ add_library(spark3d_scan STATIC
     src/outline.hpp
     src/placing.cpp
     src/regions.cpp
+    src/region_search.cpp
     src/scan_mesh.cpp
     src/shapes.cpp
 )
