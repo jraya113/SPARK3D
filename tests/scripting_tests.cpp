@@ -1,6 +1,7 @@
 // Scripts that build and change a part.
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/program_end.hpp"
 #include "spark3d/services/automation/model_api.hpp"
 #include "spark3d/services/scripting/script_runner.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
@@ -230,7 +231,7 @@ TEST_F(ScriptTest, ThePartCanBeWrittenAsAScript) {
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     ::testing::InitGoogleTest(&argc, argv);
-    return RUN_ALL_TESTS();
+    return spark3d::kernel::EndProgram(RUN_ALL_TESTS());
 }
 
 TEST_F(ScriptTest, FindsPlacesOnFacesForSketches) {

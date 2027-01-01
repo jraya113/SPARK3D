@@ -711,6 +711,7 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_folders.hpp
         src/assistant_job.cpp
         src/assistant_job.hpp
+        src/assistant_parts.cpp
         src/assistant_paths.cpp
         src/assistant_paths.hpp
         src/assistant_selection.cpp

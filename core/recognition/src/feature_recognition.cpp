@@ -2,6 +2,7 @@
 
 #include "face_graph.hpp"
 #include "feature_list.hpp"
+#include "form_steps.hpp"
 #include "profile_sketch.hpp"
 #include "repeats.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -83,10 +84,10 @@ std::vector<gp_Pnt> SurfacePoints(const TopoDS_Shape& shape) {
 }
 
 /// Turns the steps into features of a document of its own, and checks every one of them.
-class Builder : public FeatureList {
+class Builder : public FormSteps {
 public:
     explicit Builder(const RecognitionOptions& options)
-        : FeatureList(options.bodyId, options.firstFeatureNumber, {options.slack, options.roundTo}), options_(options) {}
+        : FormSteps(options.bodyId, options.firstFeatureNumber, {options.slack, options.roundTo}), options_(options) {}
 
     [[nodiscard]] bool StartWithShape(const TopoDS_Shape& shape) {
         *this = Builder(options_);
@@ -296,6 +297,8 @@ private:
         return true;
     }
 
+    using FormSteps::Make;
+
     bool Make(const TurnStep& step, std::optional<double> volume) {
         const Names before = Save();
         Plane3 plane;
@@ -420,7 +423,6 @@ private:
     }
 
     RecognitionOptions options_;
-    FeatureCounts counts_;
 };
 
 } // namespace
@@ -518,7 +520,7 @@ kernel::Result<Recognition> RecognizeFeatures(const Shape& solid, const Recognit
         TopoDS_Shape core = part;
         const Deadline peeling(0.6 * options.secondsAtMost, options.cancelled); // The base shape needs time as well.
         using Peel = std::vector<Peeled> (*)(const TopoDS_Shape&, const Deadline&, double);
-        constexpr Peel kPeels[] = {PeelBlends, PeelHoles, PeelPockets, PeelBlendsAtFreeForms};
+        constexpr Peel kPeels[] = {PeelShells, PeelBlends, PeelBores, PeelHoles, PeelPockets, PeelBlendsAtFreeForms};
         // Each one gets another chance after one of the others found something, or when its time was up. Without
         // a share for each, blends that nothing can take off would leave no time to look for holes.
         for (std::size_t i = 0, idle = 0; idle < std::size(kPeels) && !peeling.Passed(); i = (i + 1) % std::size(kPeels)) {

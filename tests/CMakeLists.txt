@@ -1,5 +1,6 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
+    core_tests_main.cpp
     datum_tests.cpp
     face_pattern_tests.cpp
     work_feature_tests.cpp
@@ -57,7 +58,10 @@ add_executable(spark3d_core_tests
     part_command_tests.cpp
     smooth_fillet_tests.cpp
     library_fault_tests.cpp
+    shell_details_tests.cpp
     shell_walls_tests.cpp
+    seam_tests.cpp
+    side_work_tests.cpp
     rounds_and_bridges_tests.cpp
     bend_part_tests.cpp
     unwrap_tests.cpp
@@ -100,6 +104,7 @@ if(TARGET OpenXLSX::OpenXLSX)
     target_link_libraries(spark3d_core_tests PRIVATE OpenXLSX::OpenXLSX)
 endif()
 
+target_include_directories(spark3d_core_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/kernel/src) # For side_work.hpp alone
 target_link_libraries(spark3d_core_tests
     PRIVATE
         spark3d_compile_options
@@ -110,7 +115,6 @@ target_link_libraries(spark3d_core_tests
         spark3d::mbd
         spark3d::package
         GTest::gtest
-        GTest::gtest_main
 )
 
 if(TARGET spark3d::sketch)
@@ -123,7 +127,7 @@ if(TARGET spark3d::recognition)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
     target_include_directories(spark3d_core_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
     target_link_directories(spark3d_core_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
-    target_sources(spark3d_core_tests PRIVATE placed_copy_tests.cpp recognition_tests.cpp recognition_limits_tests.cpp design_history_tests.cpp
+    target_sources(spark3d_core_tests PRIVATE placed_copy_tests.cpp recognition_tests.cpp recognition_forms_tests.cpp recognition_limits_tests.cpp design_history_tests.cpp
         sheet_metal_history_tests.cpp)
     target_link_libraries(spark3d_core_tests PRIVATE nlohmann_json::nlohmann_json)
 endif()
@@ -1338,6 +1342,7 @@ endif()
 if(TARGET spark3d::scripting)
     add_executable(spark3d_scripting_tests
         model_api_tests.cpp
+        model_requests_tests.cpp
         scripting_tests.cpp
     )
     target_link_libraries(spark3d_scripting_tests

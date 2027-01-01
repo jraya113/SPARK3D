@@ -10,6 +10,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/program_end.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/tablet/live_edit.hpp"
@@ -2245,5 +2246,5 @@ int main(int argc, char** argv) {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     const QTemporaryDir settings; // The tests must not touch the settings of the person who runs them.
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-    return RUN_ALL_TESTS();
+    return spark3d::kernel::EndProgram(RUN_ALL_TESTS());
 }

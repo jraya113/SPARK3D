@@ -1947,7 +1947,9 @@ See it done step by step: [Chamfer and cut - shaft with a keyway](#example-003).
 
 Hollows a body out and leaves the selected faces open.
 
-The walls go inside the shape, outside, or to both sides with a thickness for each. Tick **Another thickness for some faces** to give the walls at some faces a thickness of their own. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes.
+The walls go inside the shape, outside, or to both sides with a thickness for each. Tick **Another thickness for some faces** to give the walls at some faces a thickness of their own. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes. Parts of a body that are too narrow for two walls, such as the teeth of a gear, stay full.
+
+Use Shell before you round small details. Fillets on grooves or teeth can keep it from finding the walls.
 
 #### Draft {#draftButton model.draft icon=draft}
 
@@ -2100,13 +2102,13 @@ Makes a body larger or smaller around a point.
 
 Turns an imported part, or a solid made from a 3D scan, into features that you can edit.
 
-A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them.
+A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them. It also finds even walls around one open face (Shell), bent pipes whose path stays in one plane (Sweep), and smooth shoulders between two round ends (Loft).
 
 1. Open the file and start the command. In Tablet mode it is in the **Tools** menu. With several parts, select one first.
 2. A panel shows what was found, and how well the new part matches the original. **Cancel** leaves everything as it was.
 3. Click **OK**. The features take the place of the import in the model browser. Double-click one to change it.
 
-Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Free-form surfaces stay as they are, and threads are not recognized. Difficult parts take a minute or longer.
+Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Other free-form surfaces stay as they are, and threads are not recognized. Difficult parts take a minute or longer.
 
 **Solids from a 3D scan**
 
@@ -2910,7 +2912,7 @@ print(plate.volume);
 | `model.sketch(place, shapes)` | Draw on `"XY"`, `"XZ"`, `"YZ"`, a flat face or a work plane. Shapes are `rectangle`, `circle`, `line`, `polyline`, `arc`, `slot`, `polygon`, `ellipse`, `spline` and `point` |
 | `model.extrude(sketch, distance)`, `model.revolve(sketch)`, `model.sweep(sketch, path)`, `model.loft(sketches)` | Make a body from sketches. With `{ body: plate, operation: "Cut" }` at the end, it changes that body instead |
 | `model.hole(face, diameter)`, `model.fillet(edges, radius)`, `model.chamfer(edges, distance)`, `model.shell(openFaces, thickness)` | Change a body |
-| `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` lists all of them |
+| `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` names all of them, and `print(model.featureTypes("Rib"))` says what this one takes |
 | `model.feature("Hole1").set({ diameter: 8 })` | Change a feature. `suppress()` and `remove()` work too |
 | `body.faces()`, `body.edges()`, `body.face("top")`, `body.volume`, `body.size` | Look at a body. Faces and edges have `kind`, `center`, `normal`, `radius`, `area` or `length` |
 | `face.inSketch(face.center)` | Get the place `[x, y]` of a point in a sketch on that flat face |
@@ -2957,7 +2959,7 @@ For an AI inside SPARK3D itself, use [AI Chat](#chatButton). The AI Assistant is
    - **Claude Code**: Run `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
    - **Google Antigravity**: Open the file `.gemini/config/mcp_config.json` in your user folder, add `"spark3d": { "serverUrl": "http://127.0.0.1:8765/mcp" }` inside `mcpServers`, and start Antigravity again. After a new version of SPARK3D, start it again too, so that it sees new tools.
    - **Other programs**: Add the address as an MCP server of the type HTTP.
-3. Ask for what you need in your AI program, such as "Build a 60 mm wide L bracket with two 6 mm holes in each leg" or "Add a 6 mm hole in each corner of the plate". The part grows in SPARK3D while the assistant works.
+3. Ask for what you need in your AI program, such as "Build a 60 mm wide L bracket with two 6 mm holes in each leg" or "Add a 6 mm hole in each corner of the plate". The part grows in SPARK3D while the assistant works. It can also start new parts and assemblies, place saved parts in an assembly, and import STEP, IGES and BREP files.
 
 To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant first tries [Find Features](#findFeaturesButton), which replaces the import when it explains the whole shape. Otherwise it measures the part, makes a second body beside it, and compares both until they match. In that case the original stays, so check the result against it before you delete it.
 

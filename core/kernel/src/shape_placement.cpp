@@ -1,6 +1,7 @@
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include "shape_impl.hpp"
+#include "slivers.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
@@ -134,14 +135,25 @@ Result<Shape> UniteSolids(const std::vector<Shape>& shapes) {
         for (int i = 2; i <= solids.Extent(); ++i) {
             others.Append(solids.FindKey(i));
         }
-        BRepAlgoAPI_Fuse fuse;
-        fuse.SetArguments(first);
-        fuse.SetTools(others);
-        fuse.Build();
-        if (!fuse.IsDone() || fuse.Shape().IsNull()) {
+        const auto fused = [&](double nearly) {
+            BRepAlgoAPI_Fuse fuse;
+            fuse.SetArguments(first);
+            fuse.SetTools(others);
+            fuse.SetFuzzyValue(nearly);
+            fuse.Build();
+            return fuse.IsDone() ? fuse.Shape() : TopoDS_Shape();
+        };
+        TopoDS_Shape whole = fused(0.0);
+        if (whole.IsNull()) {
             return Result<Shape>::Failure("UniteSolids: could not unite the solids");
         }
-        ShapeUpgrade_UnifySameDomain unify(fuse.Shape(), true, true, false);
+        if (detail::HasSlivers(whole)) {
+            const TopoDS_Shape clean = fused(detail::kNearly);
+            if (!clean.IsNull() && detail::IsCleaner(clean, whole)) {
+                whole = clean;
+            }
+        }
+        ShapeUpgrade_UnifySameDomain unify(whole, true, true, false);
         unify.Build();
         const Shape united = WrapShape(unify.Shape());
         const auto report = KernelAdapter::Validate(united);

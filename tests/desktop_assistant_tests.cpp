@@ -561,6 +561,46 @@ TEST_F(DesktopAssistantFilesTest, FilesOfAVaultHaveToBeCheckedOut) {
     EXPECT_NE(Content(Path("a.step")), "from the vault");
 }
 
+TEST_F(DesktopAssistantFilesTest, AnAssistantBuildsAnAssembly) {
+    EXPECT_NE(Refusal("place_part", {{"part", "Plate"}}), "") << "a part is shown";
+    SavePlate();
+    EXPECT_EQ(Answer("new_document", {{"kind", "assembly"}})["kind"], "assembly");
+    EXPECT_TRUE(session.ListFeatures().empty());
+
+    const auto first = Answer("place_part", {{"part", "Plate"}});
+    EXPECT_TRUE(first["grounded"].toBool());
+    const auto second = Answer("place_part", {{"part", Path("Plate.SPARK")}, {"name", "Lid"}, {"position", QJsonArray{0, 0, 50}}});
+    EXPECT_FALSE(second["grounded"].toBool());
+    EXPECT_EQ(second["name"], "Lid");
+    ASSERT_EQ(session.ListBodies().size(), 2u);
+    EXPECT_NEAR(session.ListBodies().back().bounds.min.z, 50.0, 1e-6);
+    Answer("save_document", {{"file", Path("Both")}});
+
+    EXPECT_NE(Refusal("place_part", {{"part", "Nothing"}}), "");
+    EXPECT_NE(Refusal("place_part", {{"part", "Plate"}, {"position", QJsonArray{1, 2}}}), "");
+    EXPECT_NE(Refusal("place_part", {{"part", "Both"}}), "") << "an assembly in itself";
+    EXPECT_NE(Refusal("place_part", {{"part", "//server/share/Plate.SPARK"}}), "");
+    Answer("show_document", {{"document", "Plate"}});
+    Answer("add_feature", kBox);
+    Answer("show_document", {{"document", "Both"}});
+    EXPECT_NE(Refusal("place_part", {{"part", "Plate"}}).find("save_document"), std::string::npos) << "its file is older";
+}
+
+TEST_F(DesktopAssistantFilesTest, AnAssistantImportsAFile) {
+    SavePlate();
+    Answer("export_model", {{"file", Path("Plate.step")}});
+    Answer("export_model", {{"file", Path("Plate.stl")}});
+    Answer("new_document", {{"kind", "part"}});
+    EXPECT_EQ(Answer("import_file", {{"file", Path("Plate.step")}})["bodies"].toArray().size(), 1);
+    ASSERT_EQ(session.ListBodies().size(), 1u);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(session.ListBodies().empty()) << "one step for undo";
+
+    EXPECT_NE(Refusal("import_file", {{"file", Path("Plate.stl")}}).find("mesh"), std::string::npos);
+    EXPECT_NE(Refusal("import_file", {{"file", "Plate.step"}}), "") << "not a whole path";
+    EXPECT_NE(Refusal("import_file", {{"file", Path("None.step")}}), "");
+}
+
 TEST_F(DesktopAssistantFilesTest, AnAssistantExportsTheModel) {
     EXPECT_NE(Refusal("export_model", {{"file", Path("a.step")}}).find("no body"), std::string::npos);
     Answer("add_feature", kBox);

@@ -34,9 +34,12 @@ struct FeatureCounts {
     int holes = 0;   // Single ones, also when one feature drills several
     int fillets = 0; // Features, each of which may round many edges
     int chamfers = 0;
+    int shells = 0;
+    int sweeps = 0; // Their bores count as pockets
+    int lofts = 0;
     int patterns = 0; // Also mirrors. What they repeat counts once
 
-    [[nodiscard]] int Total() const { return extrusions + revolutions + pockets + holes + fillets + chamfers; } // Without patterns
+    [[nodiscard]] int Total() const { return extrusions + revolutions + pockets + holes + fillets + chamfers + shells + sweeps + lofts; } // Without patterns
 };
 
 struct Recognition {
@@ -60,7 +63,7 @@ struct RecognitionOptions {
     std::vector<double> roundTo{1.0, 0.5, 0.25, 0.1, 0.05, 0.01};
 };
 
-/// Finds holes, extrusions, pockets, fillets and chamfers in a single solid. Fails when there are
+/// Finds holes, extrusions, turned bodies, lofts, bent pipes, shells, pockets, fillets and chamfers in a single solid. Fails when there are
 /// none, or when the shape is no solid. The solid itself stays as it is.
 [[nodiscard]] kernel::Result<Recognition> RecognizeFeatures(
     const kernel::Shape& solid, const RecognitionOptions& options = {});

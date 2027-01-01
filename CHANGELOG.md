@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Assemblies for AI programs**: AI programs can start a new part or assembly, place saved parts into an assembly, and import STEP, IGES and BREP files. They can also ask which edges a face has and which faces meet at an edge.
+- **Find Features finds more**: Boxes with even walls come back as a Shell, bent pipes as a Sweep with their bore, and smooth shoulders between two round ends as a Loft. Round grooves that run all the way through a curved body, such as the grips of a knob, become one cut.
 - **Solid welds**: Weld on the Assemble and Design tabs makes real welds between two parts, or two bodies of a part: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The 3D view draws ripples on them. The bill of materials adds up the weld metal by filler.
 - **Ground vehicles**: Vehicle on the Environments tab calculates the torque, speed, slopes, grip and running time of a vehicle on wheels or tracks, from its mass, motors and battery.
 - **Track**: Makes the track of a tracked vehicle from links with pads and pins, around two toothed wheels. One link alone lies flat for a 3D printer.
@@ -351,6 +353,11 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Clicks right after a panel opens**: New Study, Interference and other panels take bodies that you click as soon as they are open, also when nothing was selected before.
 - **Names on the Simulate tab**: After a study with a weld, all names of the panels can be read. The button for the strength of welds is now called Welds.
 
+- **Shell on gears and grooved knobs**: Gears can be hollowed in a few seconds. Teeth that are too narrow for two walls stay full. Turned bodies with a curved end can be hollowed even when grooves cut through that end.
+- **Shell always ends**: A Shell that took minutes now stops in less than a minute and says so, also in the middle of a long step. Walls of two thicknesses are now checked like even ones.
+- **Halves of a round part join again**: A rod or another body that was split could not be joined again, or gave a damaged body.
+- **Shell after a smooth loft**: Joining a loft to the bodies at its ends left tiny faces behind, and Shell refused the body.
+- **AI programs change the right feature**: After a Constraint, SPARK3D named another feature as the new one. It now also refuses unknown settings, unclear requests and wrong spellings with a hint instead of ignoring them, and says that angles in formulas are in radians.
 - **Shell on more bodies**: Shell also works where an open face has an inside corner, runs smoothly into the next one or ends in a point, and checks that the walls are as thick as you asked. Otherwise it says why it can't: the wall is too thick, the walls would fall into loose pieces, or it takes too long.
 - **Fillets and chamfers that are too large**: Some of them damaged the body without a message, for example by filling a hole. They are refused now. Edges that are divided into pieces can be rounded.
 - **Windows above the keyboard on Android**: While you type, a high window such as Edit Properties in Spark Vault becomes lower, so that its buttons stay above the keyboard. When the keyboard closes, the window goes back to its place and its height. The gray hint in a field with several lines no longer shows through a word that the keyboard underlines.

@@ -1,6 +1,7 @@
 #include "spark3d/services/automation/live_drawing.hpp"
 
 #include "feature_schema.hpp"
+#include "request_checks.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -39,6 +40,7 @@ public:
         if (!shape.is_object() || !shape.contains("kind") || !shape["kind"].is_string()) {
             throw ApiError("Every shape needs a kind, such as rectangle or circle");
         }
+        CheckShapeFields(shape);
         shape_ = &shape;
         kind_ = shape["kind"].get<std::string>();
         construction_ = shape.value("construction", json(false)) == json(true);
@@ -52,8 +54,9 @@ public:
             Circle();
         } else if (kind_ == "arc") {
             const Vec2 center = Point("center");
-            const Vec2 from = Point("from");
-            const Vec2 to = Point("to");
+            const bool clockwise = shape.value("clockwise", json(false)) == json(true);
+            const Vec2 from = Point(clockwise ? "to" : "from");
+            const Vec2 to = Point(clockwise ? "from" : "to");
             if (std::abs(Distance(center, from) - Distance(center, to)) > 1e-3) {
                 throw ApiError("The arc must start and end at the same distance from its center");
             }
