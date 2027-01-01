@@ -694,7 +694,7 @@ How to generate structural steel along the lines of a sketch in Spark Designer: 
 
 #### Work plane and Frame - put a leg flush under a frame {#example-019 icon=frame}
 
-How to add a work plane through the middle of a tube, sketch the leg line and generate a leg that sits completely under the frame with flush sides in Spark Designer.
+How to add a work plane through the middle of a tube, sketch the leg line and generate a leg that sits completely under the frame with flush sides.
 
 1. Put a leg under the frame. It needs a sketch plane through the middle of the front tube. Click Plane. **Where:** 3D Model > Plane {key:model.work_plane}.
 2. Choose the XZ plane and type the offset -250, half the width of the frame. Minus goes to the front. **Where:** Work Plane > Parallel to, Offset. **Enter:** XZ Plane, -250.
@@ -3106,7 +3106,7 @@ The sizes are what fits the scan best, so a hole of 10 mm may read 9.98 mm. Chec
 
 #### Place Scan {#placeScanButton icon=scan-place}
 
-Moves and turns a scan so that its sides lie along the axes. A scanner does not know which way is up. If the scan has no regions yet, Spark Designer finds them first.
+Moves and turns a scan so that its sides lie along the axes. A scanner does not know which way is up. If the scan has no regions yet, it finds them first.
 
 1. Click a flat region of the scan, and choose which side it is, such as **Bottom**.
 2. If you like, click a second region for the direction: a flat side, or a round one with an axis. It turns to the nearest axis. **Turn it by** goes on in steps of 90°.
@@ -5394,7 +5394,7 @@ KiCad's start window opens: click **Footprint Editor** there. KiCad loads the li
 
 #### KiCad Libraries {#kicadLibrariesButton icon=kicad-libraries}
 
-Brings more symbols and footprints into KiCad than it has itself: the libraries of SparkFun and Espressif, which come with Spark Designer, and your own from a folder.
+Brings more symbols and footprints into KiCad than it has itself: those of SparkFun and Espressif, which come with Spark Designer, and your own from a folder.
 
 1. Choose the folder with your libraries. Spark Designer finds the symbols (`.kicad_sym`) and footprints (`.pretty`) in it and in the folders below it.
 2. Click **OK**. KiCad shows the libraries at its next start.
@@ -6089,7 +6089,7 @@ Adds a railing along a line, or on both sides of a stair. You choose its height,
 
 #### Glass Wall {#glassWallButton bim.glasswall icon=building-glass-wall}
 
-Adds a wall of glass panes in frames. You give the largest size of a pane, and Spark Designer divides the wall evenly. Rooms end at glass walls as at other walls.
+Adds a wall of glass panes in frames. You give the largest size of a pane, and the wall is divided evenly. Rooms end at glass walls as at other walls.
 
 #### Duct or Pipe {#ductButton bim.duct icon=building-duct}
 
@@ -8288,7 +8288,7 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a Spark Designer document, drawing or presentation, or a file from another program: a SolidWorks or Inventor part, STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a document, drawing or presentation, or a file from another program: a SolidWorks or Inventor part, STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
 All files of Spark Designer end in `.SPARK`, in capital or small letters. What is inside says whether it is a part, an assembly, a drawing or a presentation.
 
@@ -8353,7 +8353,7 @@ A copy waits until an open command panel or window is closed. When you save the 
 
 #### Crash Reports {#help.crash_reports crashReportsAction icon=crash-reports}
 
-Shows whether Spark Designer wrote reports about crashes on this computer, and opens their folder. You find it in the **File** menu and in the search for commands.
+Shows whether there are reports about crashes on this computer, and opens their folder. You find it in the **File** menu and in the search for commands.
 
 A report helps to find the fault that made Spark Designer stop. Spark Designer keeps the last five and never sends them. A report holds a part of the program's memory, which can include names of folders and pieces of your document, so give it only to people you trust. Tablets and phones write no reports.
 
