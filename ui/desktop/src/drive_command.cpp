@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 
 namespace spark3d::ui::desktop {
 
@@ -29,19 +30,43 @@ namespace {
 
 constexpr int kFrameMs = 33;
 constexpr double kReach = 1.0e5;
+constexpr double kNear = 1000.0; // mm. The view shows any motion up to here
 
 double Get(const document::FeatureNode& f, const char* name) {
     const auto it = f.parameters.find(name);
     return it == f.parameters.end() ? 0.0 : it->second;
 }
 
+double Distance(const kernel::Vec3& a, const kernel::Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
+
+/// How far from its place a part is still shown moving. Further away, the view could not show it together with the rest.
+double ShownReach(const document::ICommandSession& session) {
+    kernel::BoundingBox all;
+    bool isFirst = true;
+    for (const auto& body : session.ListBodies()) {
+        const auto& b = body.bounds;
+        all.min = isFirst ? b.min : kernel::Vec3{std::min(all.min.x, b.min.x), std::min(all.min.y, b.min.y), std::min(all.min.z, b.min.z)};
+        all.max = isFirst ? b.max : kernel::Vec3{std::max(all.max.x, b.max.x), std::max(all.max.y, b.max.y), std::max(all.max.z, b.max.z)};
+        isFirst = false;
+    }
+    return std::max(kNear, 10.0 * Distance(all.min, all.max));
+}
+
 } // namespace
 
 void DesktopWorkspace::ShowPlaces(const std::vector<document::ComponentPlace>& places) {
     std::vector<viewport::BodyShift> shifts;
+    std::optional<double> reach;
     for (const auto& part : places) {
         if (const auto f = session_.GetFeature(part.featureId)) {
-            shifts.push_back({part.bodyId, document::MotionBetween(f->plane, part.place)});
+            auto place = part.place;
+            if (const double moved = Distance(f->plane.origin, place.origin); moved > kNear) {
+                reach = reach ? reach : ShownReach(session_);
+                const double share = std::min(1.0, *reach / moved);
+                const auto& from = f->plane.origin;
+                place.origin = {std::lerp(from.x, place.origin.x, share), std::lerp(from.y, place.origin.y, share), std::lerp(from.z, place.origin.z, share)};
+            }
+            shifts.push_back({part.bodyId, document::MotionBetween(f->plane, place)});
         }
     }
     if (viewport_) {

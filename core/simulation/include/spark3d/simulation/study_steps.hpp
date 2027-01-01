@@ -23,4 +23,7 @@ enum class ResultState { None, OutOfDate, Current };
 /// The first step that is not done and not optional is the next one to do. Without a study, only the first step.
 [[nodiscard]] std::vector<StudyStep> StepsOf(const Study* study, ResultState results);
 
+/// The first body without a known material, in the order of BodiesOf. 0 when all have one.
+[[nodiscard]] int BodyToGiveMaterial(const Study& study);
+
 } // namespace spark3d::simulation

@@ -1,6 +1,7 @@
 #include "part_parameter_page.hpp"
 
 #include "parameter_units.hpp"
+#include "theme.hpp"
 
 #include <QHeaderView>
 #include <QLineEdit>
@@ -51,6 +52,7 @@ void PartParameterPage::Fill() {
     for (int row = 0; row < rowCount(); ++row) {
         const auto& p = shown_[static_cast<std::size_t>(row)];
         const bool isDriven = !p.driver.empty();
+        const bool isReached = document::IsReached(p);
         auto* formula = new QTableWidgetItem(units.Shown(isDriven ? p.driver : p.own.expression, p.own.kind));
         if (!p.whyFixed.empty()) {
             formula->setFlags(formula->flags() & ~Qt::ItemIsEditable);
@@ -61,9 +63,13 @@ void PartParameterPage::Fill() {
             formula->setFont(bold);
             formula->setToolTip(tr("The assembly keeps this formula. Type a number to end it"));
         }
+        if (!isReached) {
+            formula->setForeground(CurrentTheme().error);
+            formula->setToolTip(tr("The part does not have the size that this formula gives, %1").arg(units.ValueText(p.value, p.own.kind)));
+        }
         setItem(row, kName, Fixed(QString::fromStdString(p.name)));
         setItem(row, kFormula, formula);
-        setItem(row, kValue, Fixed(units.ValueText(isDriven ? p.value : p.own.value, p.own.kind)));
+        setItem(row, kValue, Fixed(units.ValueText(isDriven && isReached ? p.value : p.own.value, p.own.kind)));
         setItem(row, kPart, Fixed(QString::fromStdString(p.partName)));
     }
     Sift(wanted_);

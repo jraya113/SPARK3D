@@ -64,6 +64,7 @@ class MakeInstallerTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "libnew.so.1"):
             linux.arch_needs({"libnew.so.1": []})
 
+    @unittest.skipIf(os.name == "nt", "needs the links and rights of Linux")
     def test_layout(self):
         for app in make.APPS.values():
             with self.subTest(app=app.name), tempfile.TemporaryDirectory() as folder:

@@ -56,6 +56,20 @@ StudyStep LoadStep(const Study& study) {
 
 } // namespace
 
+int BodyToGiveMaterial(const Study& study) {
+    const auto count = BodiesOf(study).size();
+    for (std::size_t i = 0; i < count; ++i) {
+        Study alone = study;
+        alone.others.clear();
+        alone.contacts.clear();
+        alone.material = MaterialOf(study, i);
+        if (!MaterialsAreKnown(alone)) {
+            return static_cast<int>(i);
+        }
+    }
+    return 0;
+}
+
 std::vector<StudyStep> StepsOf(const Study* study, ResultState results) {
     std::vector<StudyStep> steps;
     if (!study) {

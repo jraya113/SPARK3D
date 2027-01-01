@@ -16,6 +16,10 @@ struct PdmCopies {
     std::filesystem::path file;
 };
 
+/// What to copy for a version of a file. The latest one has the latest versions of its parts, as when someone opens it, and
+/// an older one those of its time. Throws VaultError.
+[[nodiscard]] std::vector<services::pdm::FetchItem> FetchVersion(services::pdm::VaultClient& client, services::pdm::Id file, int version);
+
 /// `list` is that of VaultClient::FetchList for one file. Throws VaultError.
 [[nodiscard]] PdmCopies CopyAside(services::pdm::Workspace& files, const std::vector<services::pdm::FetchItem>& list);
 

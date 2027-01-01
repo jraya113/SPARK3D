@@ -2,6 +2,7 @@
 
 #include "file_path.hpp"
 #include "file_preview.hpp"
+#include "pdm_copies.hpp"
 #include "pdm_marks.hpp"
 #include "pdm_model_compare.hpp"
 
@@ -222,7 +223,7 @@ void PdmCommentsDialog::ShowVersion(int version) {
     session_.Run<PdmCopies>(
         {},
         [id = file_.id, version](PdmSession::Access& access) {
-            const auto list = access.client->FetchList({id}, version);
+            const auto list = FetchVersion(*access.client, id, version);
             std::int64_t size = 0;
             for (const auto& item : list) {
                 size += item.size;

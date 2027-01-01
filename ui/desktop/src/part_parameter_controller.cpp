@@ -23,6 +23,10 @@ constexpr const char* kCommand = "PartParameters";
 QString Text(const std::string& text) { return QString::fromStdString(text); }
 QString NameOf(const std::string& file) { return QFileInfo(Text(file)).completeBaseName(); }
 
+std::string CannotHave(const std::string& file, const std::string& why) {
+    return PartParameterController::tr("%1 cannot have this size. %2").arg(NameOf(file), Text(why)).toStdString();
+}
+
 /// The numbers that the assembly wants, as one text
 std::string WantedBy(const std::vector<document::PlacedParameter>& all) {
     std::string out;
@@ -67,6 +71,9 @@ CommandResult PartParameterController::Set(const std::string& name, const std::s
     if (!plan) {
         return CommandResult::Failure(kCommand, plan.error);
     }
+    if (const auto tried = Try(plan.value); !tried.ok) {
+        return tried;
+    }
     if (plan.value.drivers != document::ReadPartDrivers(session_)) {
         if (const auto kept = document::WritePartDrivers(session_, library_, plan.value.drivers); !kept.ok) {
             return kept;
@@ -78,6 +85,33 @@ CommandResult PartParameterController::Set(const std::string& name, const std::s
         }
     }
     return Follow(true); // Other parts can follow this one.
+}
+
+CommandResult PartParameterController::Try(const document::PartEdit& edit) {
+    const WaitCursor wait;
+    std::vector<document::PartChange> changes;
+    if (edit.change) {
+        changes.push_back(*edit.change);
+    } else {
+        const auto trial = session_.Copy();
+        if (const auto kept = document::WritePartDrivers(*trial, library_, edit.drivers); !kept.ok) {
+            return kept;
+        }
+        auto all = document::ChangesFromDrivers(*trial, library_);
+        if (!all) {
+            return CommandResult::Failure(kCommand, all.error);
+        }
+        changes = std::move(all.value);
+    }
+    for (const auto& change : changes) {
+        if (change.file != edit.file) {
+            continue; // Not what the user changes here
+        }
+        if (const auto why = document::WhyRefused(change, library_)) {
+            return CommandResult::Failure(kCommand, CannotHave(change.file, *why));
+        }
+    }
+    return CommandResult::Success(kCommand);
 }
 
 CommandResult PartParameterController::Follow(bool always) {
@@ -93,6 +127,9 @@ CommandResult PartParameterController::Follow(bool always) {
     const auto [last, isNew] = wanted_.try_emplace(host_.documentKey(), wanted);
     const bool isSame = last->second == wanted;
     last->second = wanted;
+    if (const auto missing = document::SizesNotReached(all.value); !always && isNew && !missing.empty()) {
+        return CommandResult::Failure(kCommand, tr("These sizes are not what the assembly wants: %1. See the page Parts in Parameters.").arg(Text(missing)).toStdString());
+    }
     if (!always && (isNew || isSame)) {
         return CommandResult::Success(kCommand);
     }
@@ -122,7 +159,7 @@ CommandResult PartParameterController::Apply(const std::vector<document::PartCha
                 out = CommandResult::Failure(kCommand, done.error);
             }
             if (!out.ok) {
-                out.error = tr("%1 cannot have this size. %2").arg(NameOf(change.file), Text(out.error)).toStdString();
+                out.error = CannotHave(change.file, out.error);
                 break;
             }
             names << NameOf(change.file);
