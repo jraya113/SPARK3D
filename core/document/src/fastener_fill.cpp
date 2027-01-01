@@ -1,56 +1,30 @@
 #include "spark3d/document/fastener_fill.hpp"
 
 #include "feature_support.hpp"
+#include "hole_walls.hpp"
 #include "spark3d/document/generated_parts.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
-#include "spark3d/kernel/related_items.hpp"
-#include "spark3d/kernel/shape_placement.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <optional>
-#include <set>
 
 namespace spark3d::document {
 
 using namespace support;
 using generators::BoltHead;
 using generators::BoltSize;
+using namespace hole_walls;
 
 namespace {
 
-constexpr double kOffAxis = 0.1;   // Holes that are further apart are not one
-constexpr double kTouching = 0.3;  // Between parts that lie on each other
-constexpr double kStraight = 1.0e-4;
-
-/// The wall of a round hole in one body.
-struct Wall {
-    std::size_t body = 0;
-    std::string face;
-    int index = -1;
-    Vec3 origin{}; // In the middle of its length
-    Vec3 way{};
-    double radius = 0.0;
-    double length = 0.0;
-};
+constexpr double kTouching = 0.3; // Between parts that lie on each other
 
 /// A wall in a stack of them, seen along the axis of the first one.
 struct Level {
     const Wall* wall = nullptr;
     double from = 0.0;
     double to = 0.0;
-};
-
-struct Seat {
-    std::string face; // Flat, under the head, or at the rim of a countersink
-    double rim = 0.0; // The largest radius around the hole on that face
-};
-
-struct Body {
-    std::string id;
-    Shape shape;
-    std::vector<FaceRef> faces;
-    kernel::BoundingBox bounds{};
 };
 
 const FaceRef* FindFaceIn(const std::vector<FaceRef>& faces, const std::string& id) {
@@ -63,76 +37,6 @@ double Extent(const Body& body, const Vec3& at, const Vec3& way) {
     const Vec3 far{way.x > 0 ? body.bounds.max.x : body.bounds.min.x, way.y > 0 ? body.bounds.max.y : body.bounds.min.y,
                    way.z > 0 ? body.bounds.max.z : body.bounds.min.z};
     return Dot(far - at, way);
-}
-
-/// The flat face around one end of a hole, also behind a chamfer, a rounded rim or a countersink.
-std::optional<Seat> SeatAt(const Body& body, const Wall& wall, const Vec3& up) {
-    std::vector<int> ring{wall.index};
-    std::set<int> seen{wall.index};
-    for (int step = 0; step < 3; ++step) {
-        std::vector<int> next;
-        for (const int face : ring) {
-            for (const int beside : kernel::NeighborFaces(body.shape, face)) {
-                if (!seen.insert(beside).second) {
-                    continue;
-                }
-                const auto known = std::find_if(body.faces.begin(), body.faces.end(), [&](const auto& f) { return f.currentIndex == beside; });
-                if (known == body.faces.end()) {
-                    continue;
-                }
-                const auto& info = known->info;
-                if (info.surfaceType == kernel::FaceSurfaceType::Plane) {
-                    if (Dot(info.normal, up) > 1.0 - kStraight && Dot(info.centroid - wall.origin, up) > 0.0) {
-                        Seat seat{known->id, wall.radius};
-                        for (const auto& edge : KernelAdapter::EnumerateEdges(body.shape)) {
-                            const Vec3 off = edge.center - wall.origin;
-                            const bool isAround = edge.radius > 0.0 && Length(off - up * Dot(off, up)) < kOffAxis &&
-                                                  std::abs(Dot(edge.center - info.centroid, up)) < 1.0e-3;
-                            // A counterbore ends at a wall further out, which is no part of the seat.
-                            if (isAround && step > 0) {
-                                seat.rim = seat.rim > wall.radius ? std::min(seat.rim, edge.radius) : edge.radius;
-                            }
-                        }
-                        return seat;
-                    }
-                } else if (info.surfaceType == kernel::FaceSurfaceType::Cone || info.surfaceType == kernel::FaceSurfaceType::Torus) {
-                    next.push_back(beside);
-                }
-            }
-        }
-        ring = std::move(next);
-    }
-    return std::nullopt;
-}
-
-std::vector<Wall> WallsOf(const std::vector<Body>& bodies) {
-    std::vector<Wall> out;
-    for (std::size_t b = 0; b < bodies.size(); ++b) {
-        for (const auto& face : bodies[b].faces) {
-            if (face.info.surfaceType != kernel::FaceSurfaceType::Cylinder || !kernel::IsHoleWall(bodies[b].shape, face.currentIndex)) {
-                continue;
-            }
-            const auto round = kernel::DescribeCylinderFace(bodies[b].shape, face.currentIndex);
-            if (!round || round.value.radius < 1.0 || round.value.radius > 25.0) {
-                continue;
-            }
-            // Less than half around is a rounded corner. Two halves count as one.
-            const double full = 2.0 * std::numbers::pi * round.value.radius * round.value.length;
-            if (face.info.area < 0.45 * full) {
-                continue;
-            }
-            Wall wall{b, face.id, face.currentIndex, {}, UnitOr(round.value.axis.direction, {0, 0, 1}), round.value.radius, round.value.length};
-            wall.origin = round.value.axis.origin + wall.way * (0.5 * wall.length);
-            const bool isKnown = std::any_of(out.begin(), out.end(), [&](const Wall& w) {
-                const Vec3 off = wall.origin - w.origin;
-                return w.body == b && std::abs(w.radius - wall.radius) < 1.0e-3 && Length(off) < 1.0e-3;
-            });
-            if (!isKnown) {
-                out.push_back(std::move(wall));
-            }
-        }
-    }
-    return out;
 }
 
 bool Fits(const BoltSize& size, FastenerFillOptions::Sizes sizes) {
@@ -153,26 +57,6 @@ const BoltSize* SizeFor(double hole, bool isTapped, FastenerFillOptions::Sizes s
         }
     }
     return best;
-}
-
-bool IsOccupied(const std::vector<Body>& all, const Vec3& at, const Vec3& way, double from, double to, double radius) {
-    const auto core = KernelAdapter::MakeCylinder(0.5 * radius, to - from, {at + way * from, way});
-    if (!core) {
-        return false;
-    }
-    const auto box = KernelAdapter::ComputeBoundingBox(core.value);
-    for (const auto& body : all) {
-        const auto& b = body.bounds;
-        if (box && (b.min.x > box.value.max.x || b.max.x < box.value.min.x || b.min.y > box.value.max.y || b.max.y < box.value.min.y ||
-                    b.min.z > box.value.max.z || b.max.z < box.value.min.z)) {
-            continue;
-        }
-        const auto shared = KernelAdapter::Boolean(body.shape, core.value, kernel::BooleanOp::Common);
-        if (shared && Volume(shared.value) > 0.02 * radius * radius * (to - from)) {
-            return true;
-        }
-    }
-    return false;
 }
 
 } // namespace
@@ -263,7 +147,7 @@ FastenerPlan PlanFasteners(const ICommandSession& session, const FastenerFillOpt
             const BoltSize* size = nullptr;
             bool isTapped = false;
             BoltHead head{};
-            Seat seat{};
+            HeadSeat seat{};
             int worth = -1;
             bool isForward = true;
             bool isBored = false;
