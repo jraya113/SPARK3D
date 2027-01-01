@@ -1,9 +1,11 @@
 #include "step_text.hpp"
 
+#include <TCollection_AsciiString.hxx>
 #include <TCollection_ExtendedString.hxx>
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstdio>
 #include <locale>
 #include <sstream>
@@ -331,6 +333,34 @@ std::string Quoted(const std::string& text) {
         out += c == '\'' ? "''" : std::string(1, c);
     }
     return out + "'";
+}
+
+std::string FromQuoted(std::string_view field) {
+    if (field.size() < 2 || field.front() != '\'' || field.back() != '\'') {
+        return {};
+    }
+    field = field.substr(1, field.size() - 2);
+    std::string out;
+    while (!field.empty()) {
+        if (field.starts_with("''") || field.starts_with("\\\\")) {
+            out += field.front();
+            field.remove_prefix(2);
+        } else if (field.starts_with("\\X2\\") && field.find("\\X0\\") != std::string_view::npos) {
+            const auto end = field.find("\\X0\\");
+            TCollection_ExtendedString letters;
+            for (std::size_t at = 4; at + 4 <= end; at += 4) {
+                unsigned number = 0;
+                std::from_chars(field.data() + at, field.data() + at + 4, number, 16);
+                letters += TCollection_ExtendedString(static_cast<char16_t>(number));
+            }
+            out += TCollection_AsciiString(letters).ToCString();
+            field.remove_prefix(end + 4);
+        } else {
+            out += field.front();
+            field.remove_prefix(1);
+        }
+    }
+    return out;
 }
 
 std::string WithMark(std::size_t which, const std::string& name) { return std::string(kMark) + std::to_string(which) + kMarkEnd + name; }

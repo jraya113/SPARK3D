@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -267,6 +268,37 @@ void SetName(StepFileText& file, int id, const std::string& name) {
     }
 }
 
+/// Open CASCADE only reads the datums that a tolerance names. Each other one gets a tolerance that is not in the file.
+void NameLoneDatums(StepFileText& file, std::map<int, ToleranceInFile>& tolerances) {
+    std::set<int> named;
+    const auto note = [&](const char* kind, std::size_t place) {
+        for (const int id : file.All(kind)) {
+            const auto fields = file.Fields(id, kind);
+            const auto some = fields && fields->size() > place ? (*fields)[place] : std::string();
+            if (const auto one = NumberIn(some)) {
+                named.insert(*one);
+            }
+        }
+    };
+    note("DATUM_REFERENCE_COMPARTMENT", 4);
+    note("DATUM_REFERENCE_ELEMENT", 4);
+    note("DATUM_REFERENCE", 1);
+    const auto units = file.All("LENGTH_UNIT");
+    for (const int id : units.empty() ? std::vector<int>{} : file.All("DATUM")) {
+        const auto fields = file.Fields(id, "DATUM");
+        if (!fields || fields->size() != 5 || named.contains(id)) {
+            continue;
+        }
+        const auto& part = (*fields)[2];
+        const int size = file.Add("LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.)," + Ref(units.front()) + ")");
+        const int place = file.Add("DATUM_REFERENCE_COMPARTMENT('',''," + part + ",.F.," + Ref(id) + ",$)");
+        const int system = file.Add("DATUM_SYSTEM('',''," + part + ",.F.,(" + Ref(place) + "))");
+        const int added = file.Add("PARALLELISM_TOLERANCE('','',$,$,$)"); // Its name has its own number.
+        file.Replace(added, "PARALLELISM_TOLERANCE(" + Quoted(WithMark(static_cast<std::size_t>(added), {})) + ",''," + Ref(size) + "," + part + ",(" + Ref(system) + "))");
+        tolerances[added].isMadeUp = true;
+    }
+}
+
 } // namespace
 
 void AddToleranceDetails(StepFileText& file, const std::vector<StepAnnotation>& annotations, const std::vector<WrittenAnnotation>& written) {
@@ -333,6 +365,7 @@ std::map<int, ToleranceInFile> TakeToleranceDetails(StepFileText& file) {
             }
         }
     }
+    NameLoneDatums(file, out);
     return out;
 }
 

@@ -65,7 +65,9 @@ private:
 [[nodiscard]] std::string RealText(double value);
 /// A text between quotes. Letters that are not ASCII are written as numbers, as ISO 10303-21 says.
 [[nodiscard]] std::string Quoted(const std::string& text);
-/// The same without the quotes, for what Open CASCADE writes.
+/// Back from there. Empty for a field that is no text.
+[[nodiscard]] std::string FromQuoted(std::string_view field);
+/// The same as Quoted without the quotes, for what Open CASCADE writes.
 [[nodiscard]] std::string WithoutSpecialLetters(const std::string& text);
 
 /// A name in a STEP file while it is written or read, which says which picture or tolerance it belongs to. Several annotations

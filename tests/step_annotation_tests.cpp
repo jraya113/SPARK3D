@@ -1,4 +1,6 @@
 // Sizes, tolerances and datums in STEP files.
+#include "plate_with_hole.hpp"
+
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -23,73 +25,8 @@ using document::FeatureNode;
 using document::FeatureType;
 using kernel::Vec3;
 
-/// A plate of 80 x 50 x 12 with a hole of 10 mm at (20, 15).
-class StepAnnotations : public ::testing::Test {
+class StepAnnotations : public PlateWithHole {
 protected:
-    StepAnnotations() {
-        FeatureNode plate;
-        plate.type = FeatureType::Box;
-        plate.parameters = {{"dx", 80.0}, {"dy", 50.0}, {"dz", 12.0}};
-        const auto made = session.AddFeature(plate);
-        EXPECT_TRUE(made.ok) << made.error;
-        body = made.affectedBodyIds.at(0);
-        FeatureNode hole;
-        hole.type = FeatureType::Hole;
-        hole.targetBodyId = body;
-        hole.targetFaceId = Flat({0.0, 0.0, 1.0}).item;
-        hole.origin = {20.0, 15.0, 12.0};
-        hole.parameters = {{"diameter", 10.0}, {"throughAll", 1.0}, {"offsetU", -10.0}, {"offsetV", -20.0}};
-        const auto cut = session.AddFeature(hole);
-        EXPECT_TRUE(cut.ok) << cut.error;
-    }
-    ~StepAnnotations() override { std::filesystem::remove(file); }
-
-    [[nodiscard]] mbd::Reference Flat(const Vec3& normal) const {
-        const mbd::PartFeatures part(session);
-        for (const auto& face : part.Faces()) {
-            const auto* feature = part.Find(face);
-            const auto& d = feature->direction;
-            if (feature->shape == mbd::Feature::Shape::Plane && d.x * normal.x + d.y * normal.y + d.z * normal.z > 0.999) {
-                return face;
-            }
-        }
-        ADD_FAILURE() << "No such face";
-        return {};
-    }
-    [[nodiscard]] mbd::Reference HoleFace() const {
-        const mbd::PartFeatures part(session);
-        for (const auto& face : part.Faces()) {
-            if (part.Find(face)->shape == mbd::Feature::Shape::Cylinder) {
-                return face;
-            }
-        }
-        ADD_FAILURE() << "No hole";
-        return {};
-    }
-
-    /// Writes the file and reads it again.
-    [[nodiscard]] AssemblyDocument There(const std::vector<StepAnnotation>& annotations) const {
-        AssemblyDocument out;
-        for (const auto& summary : session.ListBodies()) {
-            AssemblyNode node;
-            node.name = summary.id;
-            node.shape = session.GetBodyShape(summary.id).value;
-            out.roots.push_back(node);
-        }
-        out.annotations = annotations;
-        const auto written = WriteModelFile(out, file);
-        EXPECT_TRUE(written) << written.error;
-        auto read = ReadExactFile(file);
-        EXPECT_TRUE(read) << read.error;
-        return read.value;
-    }
-    [[nodiscard]] std::string FileText() const {
-        std::ifstream in(file, std::ios::binary);
-        std::ostringstream text;
-        text << in.rdbuf();
-        return text.str();
-    }
-
     static StepAnnotation Start(StepAnnotation::Kind kind, const char* text, std::vector<kernel::Shape> on) {
         StepAnnotation out;
         out.kind = kind;
@@ -100,11 +37,6 @@ protected:
         out.lines = {{{20.0, -5.0, 12.0}, {30.0, -5.0, 25.0}, {40.0, -5.0, 25.0}}};
         return out;
     }
-
-    document::DocumentSession session;
-    std::string body;
-    std::filesystem::path file = std::filesystem::temp_directory_path() /
-                                 (std::string("spark3d_") + ::testing::UnitTest::GetInstance()->current_test_info()->name() + ".step");
 };
 
 TEST_F(StepAnnotations, SizesKeepTheirToleranceAndFaces) {

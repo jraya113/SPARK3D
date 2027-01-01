@@ -96,7 +96,7 @@ public:
         }
         unit_ = UnitOf(NumberIn((*fields)[2]).value_or(0));
         StepView out;
-        out.name = fields->front().size() > 2 ? fields->front().substr(1, fields->front().size() - 2) : std::string();
+        out.name = FromQuoted(fields->front());
         bool hasCamera = false;
         for (const int item : NumbersIn((*fields)[1])) {
             if (const auto camera = hasCamera ? std::nullopt : CameraFields(item)) {

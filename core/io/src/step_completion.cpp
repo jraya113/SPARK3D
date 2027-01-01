@@ -117,6 +117,22 @@ void PutLimitsLast(StepFileText& file) {
     }
 }
 
+/// Open CASCADE writes other letters as they are, which not every program reads.
+std::string OnlyPlainLetters(const std::string& text) {
+    std::string out;
+    out.reserve(text.size());
+    const auto isPlain = [](char c) { return static_cast<unsigned char>(c) < 0x80; };
+    for (auto at = text.begin(); at != text.end();) {
+        const auto special = std::find_if_not(at, text.end(), isPlain);
+        out.append(at, special);
+        at = std::find_if(special, text.end(), isPlain);
+        if (special != at) {
+            out += WithoutSpecialLetters({special, at});
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 std::string CompleteStepFile(std::string text, const AssemblyDocument& document) {
@@ -126,7 +142,7 @@ std::string CompleteStepFile(std::string text, const AssemblyDocument& document)
     AddWords(file, document.annotations, written);
     AddViews(file, document.views, written);
     AddProduct(file, document.product);
-    return file.Done();
+    return OnlyPlainLetters(file.Done());
 }
 
 std::optional<PreparedStepFile> PrepareStepFile(std::string text) {

@@ -5,11 +5,14 @@
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/mbd/annotation_views.hpp"
 #include "spark3d/mbd/step_annotations.hpp"
+#include "spark3d/mbd/step_product.hpp"
+#include "spark3d/mbd/step_views.hpp"
 #include "spark3d/mbd/weld_symbols.hpp"
 #include "text_outlines.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -18,6 +21,17 @@ namespace spark3d::ui::desktop {
 namespace {
 
 constexpr const char* kNoMaterial = "Generic"; // What a new document has
+
+/// Those that AssemblyOf makes parts of, in the same order
+std::vector<std::string> WrittenBodies(const document::ICommandSession& session, const std::vector<std::string>& chosen) {
+    std::vector<std::string> out;
+    for (const auto& body : session.ListBodies()) {
+        if ((chosen.empty() || std::find(chosen.begin(), chosen.end(), body.id) != chosen.end()) && session.GetBodyShape(body.id)) {
+            out.push_back(body.id);
+        }
+    }
+    return out;
+}
 
 } // namespace
 
@@ -72,13 +86,11 @@ io::AssemblyDocument AssemblyOf(const document::ICommandSession& session, const 
 io::AssemblyDocument AnnotatedAssemblyOf(const document::ICommandSession& session, const std::string& name, const std::vector<std::string>& bodies,
                                          const MaterialByBody& materialOf) {
     auto assembly = AssemblyOf(session, name, bodies, materialOf);
-    if (!bodies.empty()) {
-        return assembly; // The annotations are about the whole model.
-    }
     const mbd::PartFeatures part(session);
     const auto set = mbd::AnnotationsOf(session, part);
-    if (!set || (set.value.items.empty() && set.value.general == mbd::GeneralTolerance::None)) {
-        return assembly;
+    mbd::AddProductToFile(session, set.value, WrittenBodies(session, bodies), assembly);
+    if (!bodies.empty() || !set) {
+        return assembly; // The annotations are about the whole model.
     }
     const auto lines = [](const std::string& text, double height, bool) {
         std::vector<std::vector<kernel::Vec2>> out;
@@ -91,7 +103,11 @@ io::AssemblyDocument AnnotatedAssemblyOf(const document::ICommandSession& sessio
         }
         return out;
     };
-    mbd::AddToFile(set.value, part, lines, assembly);
+    std::map<int, std::size_t> places;
+    if (!set.value.items.empty() || set.value.general != mbd::GeneralTolerance::None) {
+        places = mbd::AddToFile(set.value, part, lines, assembly);
+    }
+    mbd::AddViewsToFile(document::ReadRepresentations(session), places, assembly);
     return assembly;
 }
 
@@ -100,10 +116,17 @@ int TakeAnnotations(const io::AssemblyDocument& file, const std::vector<std::str
     if (!set) {
         return static_cast<int>(file.annotations.size());
     }
-    const auto general = set.value.general;
-    const auto read = mbd::ReadFromFile(file, bodies, session, std::move(set.value));
-    if (read.added > 0 || read.set.general != general) {
+    const auto before = set.value;
+    auto read = mbd::ReadFromFile(file, bodies, session, std::move(set.value));
+    const bool isNew = session.ListBodies().size() == bodies.size(); // Nothing but the file is in the document.
+    const bool hasData = isNew && mbd::TakeProductFromFile(file, session, read.set);
+    if (read.added > 0 || hasData || read.set.general != before.general) {
         mbd::StoreInActiveView(session, read.set);
+    }
+    if (isNew && !file.views.empty()) { // The views of a part say nothing about the others in the document.
+        auto representations = document::ReadRepresentations(session);
+        mbd::TakeViewsFromFile(file, read.ids, representations);
+        document::StoreRepresentations(session, representations);
     }
     return read.leftOut;
 }

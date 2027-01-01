@@ -8,6 +8,7 @@ add_library(spark3d_mbd STATIC
     src/annotation_views.cpp
     src/checks.cpp
     src/part_features.cpp
+    src/product_data.cpp
     src/sketch_sizes.cpp
     src/stack_up.cpp
     src/stack_model_sizes.cpp

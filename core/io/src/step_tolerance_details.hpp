@@ -29,6 +29,7 @@ struct ToleranceInFile {
     std::optional<double> outside;
     int upper = 0; // The row above it in its frame
     bool hasOwnSign = false;
+    bool isMadeUp = false; // Only there so that Open CASCADE reads a datum
 };
 /// By the numbers of the tolerances. Takes out of the file what would keep Open CASCADE from reading them at all.
 [[nodiscard]] std::map<int, ToleranceInFile> TakeToleranceDetails(StepFileText& file);

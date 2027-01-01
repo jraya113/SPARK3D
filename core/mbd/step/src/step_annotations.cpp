@@ -1,4 +1,5 @@
 #include "spark3d/mbd/step_annotations.hpp"
+#include "spark3d/mbd/product_data.hpp"
 
 #include "tolerance_text.hpp"
 
@@ -29,7 +30,7 @@ using io::StepAnnotation;
 using io::StepSize;
 using Shape = Feature::Shape;
 
-constexpr const char* kGeneral = "General tolerance";
+constexpr std::string_view kGeneral = kGeneralToleranceName;
 // What the texts start with that SPARK3D can read again.
 constexpr std::string_view kNote = io::kNoteText;
 constexpr std::string_view kTexture = "Surface texture: ";
@@ -458,7 +459,7 @@ std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeature
     std::map<int, std::size_t> places;
     if (set.general != GeneralTolerance::None) {
         for (auto& root : file.roots) {
-            root.pmi.push_back({kGeneral, GeneralNote(set, part.Unit())});
+            root.pmi.push_back({std::string(kGeneral), GeneralNote(set, part.Unit())});
         }
     }
     for (const auto& shown : Shown(set, part, true)) {

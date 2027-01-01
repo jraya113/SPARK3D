@@ -14,6 +14,7 @@
 #include "spark3d/document/imported_body.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/mbd/step_product.hpp"
 #include "spark3d/process/native_cad_reader.hpp"
 #include "spark3d/process/temporary_folder.hpp"
 #ifdef SPARK3D_HAS_RECOGNITION
@@ -226,7 +227,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportNativePa
 
     ImportedParts out;
     const QString materials = TakeLooks(model, out);
-    if (!model.annotations.empty()) {
+    if (mbd::HasDefinition(model)) {
         out.annotated = std::make_shared<const io::AssemblyDocument>(model);
     }
 #ifdef SPARK3D_HAS_RECOGNITION
@@ -360,7 +361,7 @@ std::optional<kernel::Result<DesktopWorkspace::ImportedParts>> FileImport::ReadS
             }
         }
         out_.note = DesktopWorkspace::TakeLooks(read.value, out_);
-        if (!read.value.annotations.empty()) {
+        if (mbd::HasDefinition(read.value)) {
             out_.annotated = std::make_shared<const io::AssemblyDocument>(read.value);
         }
         return out_.features.empty() ? Out::Failure("The file has no parts") : Out::Success(std::move(out_));

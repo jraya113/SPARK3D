@@ -632,8 +632,10 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_step_annotation_tests
         step_annotation_tests.cpp
+        step_definition_tests.cpp
         weld_file_tests.cpp
     )
+    target_include_directories(spark3d_step_annotation_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/io/src) # For step_text.hpp alone
     target_link_libraries(spark3d_step_annotation_tests
         PRIVATE
             spark3d_compile_options

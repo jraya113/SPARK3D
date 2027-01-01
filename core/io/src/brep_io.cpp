@@ -133,14 +133,14 @@ void AddNodeToXcaf(
         BRep_Builder builder;
         builder.MakeCompound(comp);
         label = shapeTool->NewShape();
-        TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str()));
+        TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str(), true));
         for (const auto& child : node.children) {
             AddNodeToXcaf(child, shapeTool, label, false, parts);
         }
         if (!isRoot && !parentLabel.IsNull()) {
             const TDF_Label compLbl = shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
             if (!node.name.empty() && !compLbl.IsNull()) {
-                TDataStd_Name::Set(compLbl, TCollection_ExtendedString(node.name.c_str()));
+                TDataStd_Name::Set(compLbl, TCollection_ExtendedString(node.name.c_str(), true));
             }
         }
     } else {
@@ -155,7 +155,7 @@ void AddNodeToXcaf(
             parts->push_back({solid, occt, label, {}});
         }
         if (!node.name.empty()) {
-            TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str()));
+            TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str(), true));
         }
         if (node.hasColor) {
             SetColorOfPart(label, node.color);
@@ -167,17 +167,31 @@ void AddNodeToXcaf(
             auto namedData = TDataStd_NamedData::Set(label);
             for (const auto& note : node.pmi) {
                 namedData->SetString(
-                    TCollection_ExtendedString(note.name.c_str()),
-                    TCollection_ExtendedString(note.text.c_str()));
+                    TCollection_ExtendedString(note.name.c_str(), true),
+                    TCollection_ExtendedString(note.text.c_str(), true));
             }
         }
         if (!isRoot && !parentLabel.IsNull()) {
             const TDF_Label compLbl = shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
             if (!node.name.empty() && !compLbl.IsNull()) {
-                TDataStd_Name::Set(compLbl, TCollection_ExtendedString(node.name.c_str()));
+                TDataStd_Name::Set(compLbl, TCollection_ExtendedString(node.name.c_str(), true));
             }
         }
     }
+}
+
+/// Open CASCADE takes each byte of a property for a letter of its own.
+std::string TextOfProperty(const TCollection_ExtendedString& read) {
+    std::string bytes;
+    for (int i = 1; i <= read.Length(); ++i) {
+        const auto letter = static_cast<unsigned>(read.Value(i));
+        if (letter > 0xFFU) {
+            return TCollection_AsciiString(read).ToCString();
+        }
+        bytes += static_cast<char>(letter);
+    }
+    const TCollection_AsciiString again(TCollection_ExtendedString(bytes.c_str(), true));
+    return bytes == again.ToCString() ? bytes : std::string(TCollection_AsciiString(read).ToCString());
 }
 
 AssemblyNode ReadXcafLabel(
@@ -226,10 +240,8 @@ AssemblyNode ReadXcafLabel(
             const auto& strings = namedData->GetStringsContainer();
             for (NCollection_DataMap<TCollection_ExtendedString, TCollection_ExtendedString>::Iterator it(strings);
                  it.More(); it.Next()) {
-                const TCollection_AsciiString keyAscii(it.Key());
-                const TCollection_AsciiString valAscii(it.Value());
-                const std::string keyStr = keyAscii.ToCString();
-                const std::string valStr = valAscii.ToCString();
+                const std::string keyStr = TextOfProperty(it.Key());
+                const std::string valStr = TextOfProperty(it.Value());
                 bool dup = false;
                 for (const auto& existing : node.pmi) {
                     if (existing.name == keyStr && existing.text == valStr) {
@@ -348,7 +360,7 @@ kernel::Result<bool> IoPipeline::ExportStep(
         }
         CorrectWrittenAnnotations(writer.ChangeWriter().Model(), grades);
         CorrectWrittenDensities(writer.ChangeWriter().Model());
-        const bool isComplete = schema != StepSchema::AP242 || (doc.annotations.empty() && !HasProduct(doc));
+        const bool isComplete = schema != StepSchema::AP242 || (doc.annotations.empty() && doc.views.empty() && !HasProduct(doc));
         if (isComplete ? writer.Write(process::PathToUtf8(path).c_str()) != IFSelect_RetDone : !WriteCompleted(writer, doc, path)) {
             return kernel::Result<bool>::Failure("The STEP file could not be written");
         }

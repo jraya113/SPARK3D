@@ -612,6 +612,8 @@ void AnnotationCommands::OnAnnotationSettings() {
     };
     show();
     auto* height = panel.AddLength(QStringLiteral("textHeight"), tr("Letter height:"), set.textHeight, 0.01, 10000.0);
+    auto* notes = panel.AddLines(QStringLiteral("generalNotes"), tr("General notes:"), QString::fromStdString(set.notes));
+    notes->setToolTip(tr("About the whole part, such as how to treat edges without a size. STEP files and web pages have them too."));
     const auto read = [&]() {
         set.general = mbd::kGeneralTolerances[static_cast<std::size_t>(general->currentIndex())];
         for (std::size_t i = 0; i < lengths.size(); ++i) {
@@ -620,6 +622,7 @@ void AnnotationCommands::OnAnnotationSettings() {
         set.byDecimals.angle = angle->value();
         set.standard = static_cast<drawing::DimensionStandard>(standard->currentIndex());
         set.textHeight = height->value();
+        set.notes = notes->toPlainText().trimmed().toStdString();
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
         read();

@@ -51,6 +51,7 @@ int TakeViewsFromFile(const io::AssemblyDocument& file, const std::vector<int>& 
     const int active = representations.activeView;
     int count = 0;
     for (const auto& from : file.views) {
+        representations.activeView = 0; // A new view would begin with what the one before shows.
         const int id = document::AddView(representations, from.name.empty() ? "View " + std::to_string(count + 1) : from.name);
         auto& view = *representations.FindView(id);
         document::PresentationCamera camera;
