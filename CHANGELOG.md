@@ -350,7 +350,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Names on the Simulate tab**: After a study with a weld, all names of the panels can be read. The button for the strength of welds is now called Welds.
 
 - **Shell on gears and grooved knobs**: Gears can be hollowed in a few seconds. Teeth that are too narrow for two walls stay full. Turned bodies with a curved end can be hollowed even when grooves cut through that end.
-- **Shell always ends**: A Shell that took minutes now stops after about half a minute and says so, also in the middle of a long step. Walls of two thicknesses are now checked like even ones.
+- **Shell always ends**: A Shell that took minutes now stops in less than a minute and says so, also in the middle of a long step. Walls of two thicknesses are now checked like even ones.
 - **Halves of a round part join again**: A rod or another body that was split could not be joined again, or gave a damaged body.
 - **Shell after a smooth loft**: Joining a loft to the bodies at its ends left tiny faces behind, and Shell refused the body.
 - **AI programs change the right feature**: After a Constraint, SPARK3D named another feature as the new one. It now also refuses unknown settings, unclear requests and wrong spellings with a hint instead of ignoring them, and says that angles in formulas are in radians.
