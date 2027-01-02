@@ -1,4 +1,4 @@
-// The panel that works out how far a distance may be off.
+// The panel that works out how far a distance or an angle may be off.
 #include "annotation_commands.hpp"
 
 #include "annotation_model.hpp"
@@ -42,37 +42,43 @@ QString Number(double value, int decimals = 3) {
     return text;
 }
 
-/// A length without its unit, which another part of the line names.
-QString Size(double mm, LengthUnit unit) {
-    return Number(mm / document::MillimetersIn(unit), unit == LengthUnit::Inch ? 4 : 3);
+/// How the panel writes the values of a stack-up: lengths in the unit of the document, or degrees.
+ValueFormat FormatOf(bool isAngle, LengthUnit unit) {
+    return isAngle ? ValueFormat{1.0, 3, QStringLiteral("\u00b0")}
+                   : ValueFormat{document::MillimetersIn(unit), unit == LengthUnit::Inch ? 4 : 3, QStringLiteral(" ") + QLatin1String(document::SymbolOf(unit))};
+}
+
+/// Without its unit, which another part of the line names.
+QString Size(double value, const ValueFormat& format) {
+    return Number(value / format.scale, format.decimals);
 }
 
 /// Nothing for an empty line. `isGood` turns false for a text that is no number.
-std::optional<double> Read(const QLineEdit* line, LengthUnit unit, bool& isGood) {
+std::optional<double> Read(const QLineEdit* line, const ValueFormat& format, bool& isGood) {
     const QString text = line->text().trimmed().replace(QLatin1Char(','), QLatin1Char('.'));
     if (text.isEmpty()) {
         return std::nullopt;
     }
     bool ok = false;
-    const double value = text.toDouble(&ok) * document::MillimetersIn(unit);
+    const double value = text.toDouble(&ok) * format.scale;
     isGood = isGood && ok && std::isfinite(value);
     return ok && std::isfinite(value) ? std::optional(value) : std::nullopt;
 }
 
-QString ResultText(const StackUp& stack, const StackResult& result, LengthUnit unit) {
+QString ResultText(const StackUp& stack, const StackResult& result, const ValueFormat& format) {
     const auto tr = [](const char* text) { return DesktopWorkspace::tr(text); };
     if (!result.problem.empty()) {
         return QString::fromStdString(result.problem) + QStringLiteral(".");
     }
     const bool isAsked = stack.lowest || stack.highest;
     const auto range = [&](const QString& name, double low, double high, std::optional<bool> fits) {
-        QString line = tr("%1: %2 to %3").arg(name, Size(low, unit), Size(high, unit));
+        QString line = tr("%1: %2 to %3").arg(name, Size(low, format), Size(high, format));
         if (isAsked && fits) {
             line += QStringLiteral(" ") + (*fits ? tr("(fits)") : tr("(does not fit)"));
         }
         return line;
     };
-    QStringList lines{tr("Nominal: %1 %2").arg(Size(result.nominal, unit), QLatin1String(document::SymbolOf(unit))),
+    QStringList lines{tr("Nominal: %1").arg(Size(result.nominal, format) + format.symbol),
                       range(tr("Worst case"), result.lowest, result.highest, result.fitsWorst),
                       range(tr("Statistical, 99.73 %"), result.statisticalLowest, result.statisticalHighest, result.fitsStatistical),
                       range(tr("Simulated, 99.73 %"), result.simulatedLowest, result.simulatedHighest, std::nullopt)};
@@ -84,8 +90,8 @@ QString ResultText(const StackUp& stack, const StackResult& result, LengthUnit u
     }
     if (!result.fitsWorst) {
         if (std::abs(result.shift) > 5.0e-4) {
-            lines << tr("The middle is off: a nominal distance of %1 %2 would be best.")
-                         .arg(Size(result.nominal + result.shift, unit), QLatin1String(document::SymbolOf(unit)));
+            lines << (stack.isAngle ? tr("The middle is off: a nominal angle of %1 would be best.") : tr("The middle is off: a nominal distance of %1 would be best."))
+                         .arg(Size(result.nominal + result.shift, format) + format.symbol);
         }
         if (result.scale && *result.scale < 1.0) {
             lines << tr("To fit in the worst case too, all tolerances have to be %1 % of now.").arg(static_cast<int>(100.0 * *result.scale));
@@ -97,7 +103,7 @@ QString ResultText(const StackUp& stack, const StackResult& result, LengthUnit u
     return lines.join(QLatin1Char('\n'));
 }
 
-QString StepText(const mbd::Contributor& step, LengthUnit unit) {
+QString StepText(const mbd::Contributor& step, const ValueFormat& format) {
     const QString name = QString::fromStdString(step.name).simplified();
     if (step.kind == mbd::Contributor::Kind::Contact) {
         return name;
@@ -108,8 +114,9 @@ QString StepText(const mbd::Contributor& step, LengthUnit unit) {
     if (step.limits.Width() <= 0.0) {
         return name;
     }
-    const double half = 0.5 * step.limits.Width();
-    return DesktopWorkspace::tr("%1: ±%2, %3 % of the spread").arg(name, Size(half, unit)).arg(std::lround(100.0 * step.statisticalShare));
+    const double half = 0.5 * step.limits.Width() / step.factor;
+    const QString text = DesktopWorkspace::tr("%1: ±%2, %3 % of the spread").arg(name, Size(half, format)).arg(std::lround(100.0 * step.statisticalShare));
+    return step.factor > 1.0 - 1.0e-6 ? text : DesktopWorkspace::tr("%1, counts by %2").arg(text, Number(step.factor, 2));
 }
 
 } // namespace
@@ -118,8 +125,8 @@ QString StepText(const mbd::Contributor& step, LengthUnit unit) {
 class StackUpPanel {
 public:
     StackUpPanel(AnnotationCommands& workspace, typename std::remove_reference<mbd::StackUpSet&>::type& set,
-                 const mbd::StackModel& model)
-        : workspace_(workspace), set_(set), model_(model) {}
+                 const mbd::StackModel& model, const mbd::PartFeatures& part)
+        : workspace_(workspace), set_(set), model_(model), part_(part) {}
 
     void Run();
 
@@ -128,6 +135,8 @@ private:
     void BuildOutputs();
     const mbd::Contributor* Chosen();
     void ShowTrial();
+    void TakePicks();
+    void ShowMeasure();
     void Update();
     void Load();
     void ConnectInputs();
@@ -137,11 +146,12 @@ private:
     AnnotationCommands& workspace_;
     typename std::remove_reference<mbd::StackUpSet&>::type& set_;
     const mbd::StackModel& model_;
-    document::LengthUnit unit_{};
-    double scale_ = 0.0;
+    const mbd::PartFeatures& part_;
+    ValueFormat format_;
     ParameterDialog panel_{AnnotationCommands::tr("Tolerance Stack-up"), &workspace_.workspace_};
     PickField* field_ = nullptr;
     QComboBox* which_ = nullptr;
+    QComboBox* measure_ = nullptr;
     QLineEdit* name_ = nullptr;
     QLineEdit* lowest_ = nullptr;
     QLineEdit* highest_ = nullptr;
@@ -158,6 +168,7 @@ private:
     bool isLoading_ = false;
     bool isGood_ = true;
     bool isRemoved_ = false;
+    bool isAngleByPicks_ = false; // The picked faces can only have an angle, and the user did not choose it.
 };
 
 void StackUpPanel::Run() {
@@ -184,17 +195,14 @@ void StackUpPanel::Run() {
             set_.items.push_back(now_);
         }
         workspace_.workspace_.Report(workspace_.workspace_.session_.SetRecord(mbd::kStackUpsRecord, mbd::Serialize(set_)),
-                                     AnnotationCommands::tr("%1: %2 to %3 %4 in the worst case")
-                                         .arg(QString::fromStdString(now_.name), Size(result_.lowest, unit_), Size(result_.highest, unit_),
-                                              QLatin1String(document::SymbolOf(unit_))));
+                                     AnnotationCommands::tr("%1: %2 to %3 in the worst case")
+                                         .arg(QString::fromStdString(now_.name), Size(result_.lowest, format_), Size(result_.highest, format_) + format_.symbol));
     }
 }
 
 void StackUpPanel::BuildInputs() {
-    unit_ = workspace_.workspace_.Unit();
-    scale_ = document::MillimetersIn(unit_);
     PickField wanted;
-    wanted.request = AnnotationCommands::tr("Select the two faces, holes or edges that the distance is between");
+    wanted.request = AnnotationCommands::tr("Select the two faces, holes or edges that the distance or angle is between");
     wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
     wanted.many = wanted.manyBodies = wanted.mixed = true;
     field_ = panel_.AddPickField(QStringLiteral("items"), AnnotationCommands::tr("Between:"), wanted);
@@ -204,9 +212,10 @@ void StackUpPanel::BuildInputs() {
     }
     which_ = panel_.AddChoice(QStringLiteral("stack"), AnnotationCommands::tr("Stack-up:"), names);
     panel_.SetShown(which_, !set_.items.empty());
+    measure_ = panel_.AddChoice(QStringLiteral("measure"), AnnotationCommands::tr("Work out the:"), {AnnotationCommands::tr("Distance"), AnnotationCommands::tr("Angle")});
     name_ = panel_.AddText(QStringLiteral("name"), AnnotationCommands::tr("Name:"), {});
-    lowest_ = panel_.AddText(QStringLiteral("lowest"), AnnotationCommands::tr("At least (%1):").arg(QLatin1String(document::SymbolOf(unit_))), {});
-    highest_ = panel_.AddText(QStringLiteral("highest"), AnnotationCommands::tr("At most (%1):").arg(QLatin1String(document::SymbolOf(unit_))), {});
+    lowest_ = panel_.AddText(QStringLiteral("lowest"), AnnotationCommands::tr("At least:"), {});
+    highest_ = panel_.AddText(QStringLiteral("highest"), AnnotationCommands::tr("At most:"), {});
     for (auto* line : {lowest_, highest_}) {
         line->setPlaceholderText(AnnotationCommands::tr("Any"));
     }
@@ -250,8 +259,42 @@ void StackUpPanel::ShowTrial() {
     const bool can = step && step->kind != mbd::Contributor::Kind::Contact;
     const QSignalBlocker quiet(trial_);
     const auto tried = can ? now_.tried.find(step->key) : now_.tried.end();
-    trial_->setText(tried == now_.tried.end() ? QString() : QString::number(tried->second / scale_));
+    trial_->setText(tried == now_.tried.end() ? QString() : QString::number(tried->second / format_.scale));
     trial_->setEnabled(can);
+}
+
+void StackUpPanel::TakePicks() {
+    const auto reference = [&](std::size_t at) {
+        return at < field_->items.size() ? mbd::Reference{field_->items[at].bodyId, field_->items[at].subId,
+                                                          field_->items[at].kind == SelectionKind::Edge}
+                                         : mbd::Reference{};
+    };
+    const auto from = reference(0);
+    const auto to = reference(1);
+    if (from != now_.from || to != now_.to) {
+        now_.from = from;
+        now_.to = to;
+        now_.tried.clear();
+        // What is not parallel has no distance. Back to parallel faces, the distance is what most ask for.
+        const bool isOnlyAngle = mbd::HaveOnlyAnAngle(part_, from, to);
+        if (isOnlyAngle ? measure_->currentIndex() == 0 : isAngleByPicks_) {
+            const QSignalBlocker quiet(measure_);
+            measure_->setCurrentIndex(isOnlyAngle ? 1 : 0);
+            isAngleByPicks_ = isOnlyAngle;
+        }
+    }
+    if (const bool isAngle = measure_->currentIndex() == 1; isAngle != now_.isAngle) {
+        now_.isAngle = isAngle;
+        now_.tried.clear(); // They were in the other unit.
+        ShowMeasure();
+    }
+}
+
+void StackUpPanel::ShowMeasure() {
+    format_ = FormatOf(now_.isAngle, workspace_.workspace_.Unit());
+    const QString unit = format_.symbol.trimmed();
+    panel_.SetLabel(lowest_, AnnotationCommands::tr("At least (%1):").arg(unit));
+    panel_.SetLabel(highest_, AnnotationCommands::tr("At most (%1):").arg(unit));
 }
 
 void StackUpPanel::Update() {
@@ -267,26 +310,15 @@ void StackUpPanel::Update() {
         }
         panel_.SetItems(field_, newest);
     }
-    const auto reference = [&](std::size_t at) {
-        return at < field_->items.size() ? mbd::Reference{field_->items[at].bodyId, field_->items[at].subId,
-                                                          field_->items[at].kind == SelectionKind::Edge}
-                                         : mbd::Reference{};
-    };
-    const auto from = reference(0);
-    const auto to = reference(1);
-    if (from != now_.from || to != now_.to) {
-        now_.from = from;
-        now_.to = to;
-        now_.tried.clear();
-    }
+    TakePicks();
     isGood_ = true;
     now_.name = name_->text().trimmed().toStdString();
-    now_.lowest = Read(lowest_, unit_, isGood_);
-    now_.highest = Read(highest_, unit_, isGood_);
+    now_.lowest = Read(lowest_, format_, isGood_);
+    now_.highest = Read(highest_, format_, isGood_);
     now_.spread = static_cast<mbd::Spread>(spread_->currentIndex());
     now_.capability = capability_->value();
     if (const auto* step = Chosen(); step && trial_->isEnabled()) {
-        if (const auto value = Read(trial_, unit_, isGood_)) {
+        if (const auto value = Read(trial_, format_, isGood_)) {
             now_.tried[step->key] = std::abs(*value);
         } else {
             now_.tried.erase(step->key);
@@ -295,9 +327,9 @@ void StackUpPanel::Update() {
     result_ = model_.Solve(now_);
     const bool has = result_.problem.empty();
     note_->setText(field_->items.size() < 2
-                       ? AnnotationCommands::tr("Pick two faces, holes or edges to see how far their distance can be off.")
-                       : ResultText(now_, result_, unit_));
-    chart_->Show(result_, now_.lowest, now_.highest, unit_);
+                       ? AnnotationCommands::tr("Pick two faces, holes or edges to see how far their distance or angle can be off.")
+                       : ResultText(now_, result_, format_));
+    chart_->Show(result_, now_.lowest, now_.highest, format_);
     {
         const QSignalBlocker quiet(steps_);
         const int before = steps_->currentRow();
@@ -306,7 +338,7 @@ void StackUpPanel::Update() {
             steps_->clear();
         }
         for (int i = 0; i < static_cast<int>(result_.chain.size()); ++i) {
-            const QString text = StepText(result_.chain[static_cast<std::size_t>(i)], unit_);
+            const QString text = StepText(result_.chain[static_cast<std::size_t>(i)], format_);
             if (isSame) {
                 steps_->item(i)->setText(text);
             } else {
@@ -328,9 +360,12 @@ void StackUpPanel::Load() {
     const int at = which_->currentIndex() - 1;
     now_ = at < 0 ? StackUp{} : set_.items[static_cast<std::size_t>(at)];
     isLoading_ = true;
+    isAngleByPicks_ = false;
+    measure_->setCurrentIndex(now_.isAngle ? 1 : 0);
+    ShowMeasure();
     name_->setText(at < 0 ? AnnotationCommands::tr("Stack-up %1").arg(set_.nextId) : QString::fromStdString(now_.name));
-    lowest_->setText(now_.lowest ? QString::number(*now_.lowest / scale_, 'g', 10) : QString());
-    highest_->setText(now_.highest ? QString::number(*now_.highest / scale_, 'g', 10) : QString());
+    lowest_->setText(now_.lowest ? QString::number(*now_.lowest / format_.scale, 'g', 10) : QString());
+    highest_->setText(now_.highest ? QString::number(*now_.highest / format_.scale, 'g', 10) : QString());
     spread_->setCurrentIndex(static_cast<int>(now_.spread));
     capability_->setValue(now_.capability);
     steps_->clear();
@@ -417,7 +452,7 @@ void StackUpPanel::OnSave() {
         return;
     }
     const QByteArray text = "\xEF\xBB\xBF" + QByteArray::fromStdString(mbd::ReportCsv(
-                                                 now_, result_, unit_)); // Excel needs the mark at the start for ± and Ø.
+                                                 now_, result_, workspace_.workspace_.Unit())); // Excel needs the mark at the start for ± and Ø.
     if (const auto written = WritePickedText(path, text); !written) {
         panel_.SetMessage(AnnotationCommands::tr("The report could not be saved: %1").arg(QString::fromStdString(written.error)));
     }
@@ -435,7 +470,7 @@ void AnnotationCommands::OnStackUp() {
     auto set = std::move(stored.value);
     const auto annotations = annotations_; // Stays while the panel is open.
     const mbd::StackModel model(workspace_.session_, annotations->part, annotations->set);
-    StackUpPanel(*this, set, model).Run();
+    StackUpPanel(*this, set, model, annotations->part).Run();
 }
 
 } // namespace spark3d::ui::desktop

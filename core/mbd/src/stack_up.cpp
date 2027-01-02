@@ -24,13 +24,13 @@ namespace {
 
 constexpr const char* kNotParallel = "These are not parallel, so there is no single distance between them";
 
+} // namespace
+
 Contributor Turned(Contributor step) {
     step.nominal = -step.nominal;
     step.limits = {-step.limits.lower, -step.limits.upper};
     return step;
 }
-
-} // namespace
 
 void StackModel::Impl::Read(const document::ICommandSession& session, const AnnotationSet& set) {
     layers.push_back({set, {}, true});
@@ -108,7 +108,13 @@ int StackModel::Impl::NodeFor(Graph& g, const Reference& reference, bool isAxis,
         found = same->second;
     }
     if (found < 0) {
-        found = AddNode(g, {reference.body, at, isAxis, point, axis, {}, -1, false, {}});
+        Node node;
+        node.body = reference.body;
+        node.at = at;
+        node.isAxis = isAxis;
+        node.point = point;
+        node.axis = axis;
+        found = AddNode(g, std::move(node));
         if (isAxis) {
             axes.push_back(found);
         } else {
@@ -153,19 +159,25 @@ std::optional<int> StackModel::Impl::NodeOf(Graph& g, const Reference& reference
 }
 
 Graph& StackModel::Impl::GraphFor(const Vec3& way) const {
-    if (!graph || Length(Sub(graph->way, way)) > 1.0e-9) {
-        Graph g;
-        g.way = way;
-        for (const auto& layer : layers) {
-            AddSizes(g, layer);
-            AddGeometric(g, layer);
-        }
-        JoinExact(g);
-        AddContacts(g);
-        AddClearances(g);
-        graph = std::move(g);
+    constexpr std::size_t kMost = 32; // More than one slanted distance asks for
+    const auto known = std::find_if(graphs.begin(), graphs.end(), [&](const Graph& each) { return Length(Sub(each.way, way)) < 1.0e-9; });
+    if (known != graphs.end()) {
+        graphs.splice(graphs.begin(), graphs, known);
+        return graphs.front();
     }
-    return *graph;
+    Graph& g = graphs.emplace_front();
+    g.way = way;
+    for (const auto& layer : layers) {
+        AddSizes(g, layer);
+        AddGeometric(g, layer);
+    }
+    JoinExact(g);
+    AddContacts(g);
+    AddClearances(g);
+    if (graphs.size() > kMost) {
+        graphs.pop_back();
+    }
+    return g;
 }
 
 Contributor StackModel::Impl::FromModel(const Node& a, const Node& b) const {
@@ -183,17 +195,19 @@ Contributor StackModel::Impl::FromModel(const Node& a, const Node& b) const {
     return step;
 }
 
-std::optional<std::vector<Contributor>> StackModel::Impl::Chain(const Graph& g, int from, int to) const {
+std::optional<Path> StackModel::Impl::Find(const Graph& g, int from, const Test& isEnd, const Filler& fromModel) {
     const std::size_t count = g.nodes.size();
     std::vector<double> cost(count, std::numeric_limits<double>::infinity());
     std::vector<std::pair<int, const Link*>> before(count, {-1, nullptr});
     std::priority_queue<std::pair<double, int>, std::vector<std::pair<double, int>>, std::greater<>> open;
     cost[static_cast<std::size_t>(from)] = 0.0;
     open.emplace(0.0, from);
+    int to = -1;
     while (!open.empty()) {
         const auto [now, index] = open.top();
         open.pop();
-        if (index == to) {
+        if (isEnd(index)) {
+            to = index;
             break;
         }
         if (now > cost[static_cast<std::size_t>(index)]) {
@@ -208,7 +222,7 @@ std::optional<std::vector<Contributor>> StackModel::Impl::Chain(const Graph& g, 
             }
         }
     }
-    if (std::isinf(cost[static_cast<std::size_t>(to)])) {
+    if (to < 0) {
         return std::nullopt;
     }
     std::vector<Contributor> chain;
@@ -219,14 +233,19 @@ std::optional<std::vector<Contributor>> StackModel::Impl::Chain(const Graph& g, 
             chain.push_back(link->forward ? step : Turned(step));
         } else if (g.nodes[static_cast<std::size_t>(previous)].body.empty()) { // By way of the hub
             const int start = before[static_cast<std::size_t>(previous)].first;
-            chain.push_back(FromModel(g.nodes[static_cast<std::size_t>(start)], g.nodes[static_cast<std::size_t>(at)]));
+            chain.push_back(fromModel(g.nodes[static_cast<std::size_t>(start)], g.nodes[static_cast<std::size_t>(at)]));
             at = start;
             continue;
         }
         at = previous;
     }
     std::reverse(chain.begin(), chain.end());
-    return chain;
+    return Path{std::move(chain), to};
+}
+
+std::optional<std::vector<Contributor>> StackModel::Impl::Chain(const Graph& g, int from, int to) const {
+    auto path = Find(g, from, [to](int index) { return index == to; }, [this](const Node& a, const Node& b) { return FromModel(a, b); });
+    return path ? std::optional(std::move(path->steps)) : std::nullopt;
 }
 
 StackModel::StackModel(const document::ICommandSession& session, const PartFeatures& part, const AnnotationSet& set)
@@ -279,7 +298,8 @@ void Prepare(const StackUp& stack, StackResult& out) {
             step.spread = stack.spread;
         }
         if (const auto tried = stack.tried.find(step.key); tried != stack.tried.end() && step.kind != Kind::Contact) {
-            step.limits = {std::abs(tried->second), -std::abs(tried->second)};
+            const double half = std::abs(tried->second) * step.factor;
+            step.limits = {half, -half};
             step.open = false;
         }
     }
@@ -287,43 +307,67 @@ void Prepare(const StackUp& stack, StackResult& out) {
         out.notes.push_back(std::to_string(open) + (open == 1 ? " step has" : " steps have") + " no tolerance and count" + (open == 1 ? "s" : "") + " as exact, so the real result is wider.");
     }
     if (count([](const auto& each) { return each.kind == Kind::Model; }) > 0) {
-        out.notes.emplace_back("A distance from the model has no size written on it. Write the sizes that are really measured.");
+        out.notes.emplace_back(stack.isAngle ? "An angle from the model has no size or tolerance written on it. Write those that are really measured."
+                                             : "A distance from the model has no size written on it. Write the sizes that are really measured.");
     }
+    if (count([](const auto& each) { return each.factor < 1.0 - 1.0e-6; }) > 0) {
+        out.notes.emplace_back("The distance is at an angle to some of the sizes. They count by the part of them that points along it.");
+    }
+}
+
+/// How many steps of a chain no size gives
+auto Unwritten(const std::vector<Contributor>& chain) {
+    return std::count_if(chain.begin(), chain.end(), [](const auto& step) { return step.kind == Kind::Model; });
 }
 
 } // namespace
 
-StackResult StackModel::Solve(const StackUp& stack) const {
-    StackResult out;
-    const auto fail = [&](std::string why) {
-        out.problem = std::move(why);
-        return out;
-    };
-    const Feature* from = impl_->part.Find(stack.from);
-    const Feature* to = impl_->part.Find(stack.to);
-    if (!from || !to) {
-        return fail("Pick two faces, holes or edges");
-    }
-    const auto way = WayBetween(*from, *to);
+kernel::Result<std::vector<Contributor>> StackModel::Impl::ChainOfDistance(const Reference& from, const Reference& to) const {
+    using Found = kernel::Result<std::vector<Contributor>>;
+    const auto way = WayBetween(*part.Find(from), *part.Find(to));
     if (!way) {
-        return fail(way.error);
+        return Found::Failure(way.error);
     }
-    Graph& graph = impl_->GraphFor(way.value);
-    const auto first = impl_->NodeOf(graph, stack.from);
-    const auto last = impl_->NodeOf(graph, stack.to);
+    Graph& g = GraphFor(way.value);
+    const auto first = NodeOf(g, from);
+    const auto last = NodeOf(g, to);
     if (!first || !last) {
-        return fail(kNotParallel);
+        return Found::Failure(kNotParallel);
     }
     if (*first == *last) {
-        return fail("Both lie in the same plane of one part");
+        return Found::Failure("Both lie in the same plane of one part");
     }
-    auto chain = impl_->Chain(graph, *first, *last);
-    if (!chain) {
-        return fail("No sizes and touching faces lead from one to the other. The parts between them have to touch, or a pin has to sit in a hole");
+    auto chain = Chain(g, *first, *last);
+    if (!chain || Unwritten(*chain) > 0) {
+        if (auto slanted = SlantedChain(g, *first, *last); slanted && (!chain || Unwritten(*slanted) < Unwritten(*chain))) {
+            chain = std::move(slanted);
+        }
     }
-    out.chain = std::move(*chain);
-    Prepare(stack, out);
-    WorkOut(stack, out);
+    return chain ? Found::Success(std::move(*chain))
+                 : Found::Failure("No sizes and touching faces lead from one to the other. The parts between them have to touch, or a pin has to sit in a hole");
+}
+
+StackResult StackModel::Solve(const StackUp& stack) const {
+    StackResult out;
+    if (!impl_->part.Find(stack.from) || !impl_->part.Find(stack.to)) {
+        out.problem = "Pick two faces, holes or edges";
+        return out;
+    }
+    double base = 0.0;
+    if (stack.isAngle) {
+        auto chain = impl_->ChainOfAngle(stack.from, stack.to);
+        out.problem = chain.error;
+        out.chain = std::move(chain.value.steps);
+        base = chain.value.base;
+    } else {
+        auto chain = impl_->ChainOfDistance(stack.from, stack.to);
+        out.problem = chain.error;
+        out.chain = std::move(chain.value);
+    }
+    if (out.problem.empty()) {
+        Prepare(stack, out);
+        WorkOut(stack, out, base);
+    }
     return out;
 }
 

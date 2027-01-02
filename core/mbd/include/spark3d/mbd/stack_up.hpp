@@ -17,14 +17,15 @@ enum class Spread { Normal,   // Mostly near the middle
                     Triangle, // Less so
                     Even };   // All equally often
 
-/// A question about how far a distance may be off: from one face or hole to another, through all sizes
-/// and touching parts between them.
+/// A question about how far a distance or an angle may be off: from one face or hole to another, through all
+/// sizes and touching parts between them.
 struct StackUp {
     int id = 0;
     std::string name;
+    bool isAngle = false; // All values are degrees then, and the smaller one of the two angles is meant.
     Reference from;
     Reference to;
-    std::optional<double> lowest; // What the distance must keep to
+    std::optional<double> lowest; // What the distance or angle must keep to
     std::optional<double> highest;
     Spread spread = Spread::Normal;
     double capability = 1.0; // Cp of the sizes with a normal spread: at 1, a tolerance is 6 standard deviations wide
@@ -48,15 +49,16 @@ inline constexpr const char* kStackUpsRecord = "stackUps";
 /// One step on the way from the first face to the second one.
 struct Contributor {
     enum class Kind { Size,       // Written on the model
-                      Geometric,  // A tolerance of position or profile
+                      Geometric,  // A tolerance of position or profile, and for angles of direction too
                       Model,      // Taken from the model, with the general tolerance when there is one
-                      Clearance,  // How far a shaft can move in its hole
+                      Clearance,  // How far a shaft can move or tilt in its hole
                       Contact };  // Two parts touch. Adds nothing
     Kind kind = Kind::Size;
     std::string key; // Stays the same while the model changes
     std::string name;
     double nominal = 0.0; // Along the way, so it can be negative
     Limits limits;        // Added to `nominal`
+    double factor = 1.0;  // Less than 1 for a size at an angle to the distance. `nominal` and `limits` have it already
     Spread spread = Spread::Normal;
     bool open = false; // Nothing says how far it may be off
     int annotation = 0; // Of this document. 0 when there is none, or when it is in the file of a part
@@ -111,6 +113,9 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+/// Whether the two can only have an angle, no distance: they are not parallel.
+[[nodiscard]] bool HaveOnlyAnAngle(const PartFeatures& part, const Reference& from, const Reference& to);
 
 /// A table of the chain and the results, as text for a spreadsheet.
 [[nodiscard]] std::string ReportCsv(const StackUp& stack, const StackResult& result,

@@ -6,6 +6,8 @@
 #include "spark3d/mbd/stack_up.hpp"
 
 #include <cstddef>
+#include <functional>
+#include <list>
 #include <map>
 #include <optional>
 #include <string>
@@ -47,7 +49,9 @@ struct Node {
     Vec3 axis{};
     std::vector<Reference> on;
     int exact = -1; // The node where it should be, by exact sizes
+    bool isExact = false; // Is such a node itself
     bool isDatum = false;
+    bool isCorner = false; // Where the datums in `on` meet. Exact sizes lead there in any direction
     std::optional<Contributor> geometric; // How far it may be from there
 };
 
@@ -66,6 +70,19 @@ struct Graph {
     std::map<std::string, std::map<double, int>> planes;
     std::map<std::string, std::vector<int>> axes;
     std::map<std::string, int> hubs; // One for each body, joined to all its nodes
+    std::map<std::string, int> corners; // By the letters of their datums
+};
+
+/// The steps from one node to another one
+struct Path {
+    std::vector<Contributor> steps;
+    int end = 0;
+};
+
+/// The chain of an angle
+struct AngleChain {
+    std::vector<Contributor> steps;
+    double base = 0.0; // Added to the sum of the steps, it gives the angle
 };
 
 /// The faces and edges that the letters of the datums stand for
@@ -83,8 +100,17 @@ struct Zone {
     bool isLarger = false; // By what the size of a hole adds to it
 };
 
-/// Works out the results from the chain.
-void WorkOut(const StackUp& stack, StackResult& out);
+/// Whether a tolerance says how far a face may be from its datums.
+[[nodiscard]] bool Locates(const drawing::GeometricTolerance& tolerance);
+/// What an annotation on one face is about: that face, and the other equal ones
+[[nodiscard]] std::vector<Reference> PlacesOfOne(const Annotation& item);
+/// Whether two faces come this close to each other
+[[nodiscard]] bool Meet(const PartFeatures& part, const Reference& a, const Reference& b, double within);
+/// The same step in the other direction
+[[nodiscard]] Contributor Turned(Contributor step);
+
+/// Works out the results from the chain. `base` is added to all of them.
+void WorkOut(const StackUp& stack, StackResult& out, double base = 0.0);
 
 struct StackModel::Impl {
     const PartFeatures& part;
@@ -92,7 +118,7 @@ struct StackModel::Impl {
     std::map<std::string, std::string> names;     // Of the bodies
     std::map<std::string, std::size_t> layerOf;   // Of the bodies
     std::vector<Face> faces;
-    mutable std::optional<Graph> graph; // For the last direction that was asked for
+    mutable std::list<Graph> graphs; // For the directions that were asked for last
 
     explicit Impl(const PartFeatures& features)
         : part(features) {}
@@ -146,8 +172,29 @@ struct StackModel::Impl {
     /// The step between two nodes of one body that no size joins.
     Contributor FromModel(const Node& a, const Node& b) const;
 
-    /// The cheapest way between two nodes. Empty when there is none.
-    std::optional<std::vector<Contributor>> Chain(const Graph& g, int from, int to) const;
+    /// The cheapest way from a node to one that `isEnd` accepts. Empty when there is none. `fromModel` gives the
+    /// step between two nodes of one body that no size joins.
+    using Test = std::function<bool(int)>;
+    using Filler = std::function<Contributor(const Node&, const Node&)>;
+    static std::optional<Path> Find(const Graph& g, int from, const Test& isEnd, const Filler& fromModel);
+    [[nodiscard]] std::optional<std::vector<Contributor>> Chain(const Graph& g, int from, int to) const;
+
+    /// The chain from one face to the other, straight or by way of sizes at an angle to it
+    [[nodiscard]] kernel::Result<std::vector<Contributor>> ChainOfDistance(const Reference& from, const Reference& to) const;
+
+    // --- Sizes at an angle to the distance, in stack_slanted.cpp ---
+
+    /// The place where the datums of a tolerance meet, when they say where it is along the way.
+    std::optional<int> CornerOf(Graph& g, const Layer& layer, const std::vector<std::string>& letters, const DatumFaces& datums) const;
+    /// The chain by way of sizes in two or three directions that are square to each other. Empty when there is none.
+    std::optional<std::vector<Contributor>> SlantedChain(const Graph& g, int from, int to) const;
+
+    // --- Angles, in stack_angles.cpp ---
+
+    struct Angles;
+    [[nodiscard]] kernel::Result<AngleChain> ChainOfAngle(const Reference& from, const Reference& to) const;
+    /// Plus and minus this many degrees, by the general tolerance
+    [[nodiscard]] std::optional<double> GeneralAngleOf(const std::string& body, double leg) const;
 };
 
 } // namespace spark3d::mbd

@@ -19,8 +19,6 @@
 // The sizes and tolerances that connect the faces of a stack-up.
 namespace spark3d::mbd {
 
-namespace {
-
 bool Locates(const drawing::GeometricTolerance& tolerance) {
     using drawing::Characteristic;
     switch (tolerance.characteristic) {
@@ -37,14 +35,12 @@ bool Locates(const drawing::GeometricTolerance& tolerance) {
     }
 }
 
-/// What an annotation on one face is about: that face, and the other equal ones
 std::vector<Reference> PlacesOfOne(const Annotation& item) {
     auto out = item.on;
     out.insert(out.end(), item.also.begin(), item.also.end());
     return out;
 }
 
-/// Whether two faces come this close to each other.
 bool Meet(const PartFeatures& part, const Reference& a, const Reference& b, double within) {
     const TopoDS_Shape first = kernel::OcctShape(part.ShapeOf(a));
     const TopoDS_Shape second = kernel::OcctShape(part.ShapeOf(b));
@@ -55,12 +51,11 @@ bool Meet(const PartFeatures& part, const Reference& a, const Reference& b, doub
     return distance.IsDone() && distance.Value() <= within;
 }
 
-} // namespace
-
 int StackModel::Impl::ExactOf(Graph& g, int index) {
     if (At(g, index).exact < 0) {
         Node twin = At(g, index);
         twin.exact = -1;
+        twin.isExact = true;
         const int made = AddNode(g, std::move(twin));
         At(g, index).exact = made;
     }
@@ -170,23 +165,30 @@ void StackModel::Impl::AddGeometricOn(Graph& g, const Layer& layer, const Annota
         known = std::move(step);
     }
     // The model itself says where the face is from its datums, whether or not exact sizes are written.
+    const auto join = [&](int from, const std::string& letters, std::vector<Reference> on) {
+        Contributor exact;
+        exact.kind = Kind::Size;
+        exact.key = KeyOf(layer, item) + ":" + letters;
+        exact.nominal = At(g, *node).at - At(g, from).at;
+        exact.name = (layer.own ? std::string() : NameOf(layer.prefix) + ": ") + "exact distance " + Number(std::abs(exact.nominal)) + " from " + letters;
+        exact.on = std::move(on);
+        exact.on.push_back(face);
+        const int to = ExactOf(g, *node);
+        // From the datum as it is, because it may be off from datums of its own.
+        Join(g, from, to, 1.5, AddStep(g, std::move(exact)));
+    };
+    bool isJoined = false;
     for (const auto& name : tolerance.datums) {
         const auto letter = datums.find(DatumLetter(name));
         for (const auto& on : letter == datums.end() ? std::vector<Reference>{} : letter->second) {
-            const auto datum = NodeOf(g, on);
-            if (!datum || *datum == *node) {
-                continue;
+            if (const auto datum = NodeOf(g, on); datum && *datum != *node) {
+                join(*datum, letter->first, {on});
+                isJoined = true;
             }
-            Contributor exact;
-            exact.kind = Kind::Size;
-            exact.key = KeyOf(layer, item) + ":" + letter->first;
-            exact.nominal = At(g, *node).at - At(g, *datum).at;
-            exact.name = (layer.own ? std::string() : NameOf(layer.prefix) + ": ") + "exact distance " + Number(std::abs(exact.nominal)) + " from " + letter->first;
-            exact.on = {on, face};
-            const int to = ExactOf(g, *node);
-            // From the datum as it is, because it may be off from datums of its own.
-            Join(g, *datum, to, 1.5, AddStep(g, std::move(exact)));
         }
+    }
+    if (const auto corner = isJoined ? std::nullopt : CornerOf(g, layer, tolerance.datums, datums)) {
+        join(*corner, "the datums", At(g, *corner).on);
     }
 }
 

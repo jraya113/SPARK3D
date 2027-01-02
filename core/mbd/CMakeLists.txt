@@ -20,7 +20,9 @@ add_library(spark3d_mbd STATIC
     src/sketch_sizes.cpp
     src/stack_calculation.cpp
     src/stack_up.cpp
+    src/stack_angles.cpp
     src/stack_model_sizes.cpp
+    src/stack_slanted.cpp
     src/stack_up_report.cpp
     src/tolerances.cpp
     src/weld_symbols.cpp

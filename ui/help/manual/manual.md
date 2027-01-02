@@ -3645,9 +3645,13 @@ Uncheck what you do not want, then choose **OK**. The values come from the size 
 
 #### Tolerance Stack-up {#stackUpButton icon=stack-up}
 
-Works out how far a gap or a distance can be off, through all sizes and touching parts between two faces.
+Works out how far a gap, a distance or an angle can be off, through all sizes and touching parts between two faces.
 
 Pick two faces, holes or edges. Spark Designer looks for the shortest chain from one to the other. It follows the sizes on the model, exact sizes with their tolerance of position or profile, faces of two parts that touch, and pins in holes. The parts of an assembly bring the sizes from their own files. Where no size is written, it takes the distance from the model with the general tolerance.
+
+**A distance at an angle to the sizes**, such as from hole to hole across a plate, goes by way of the sizes in both directions. Each of them counts by the part that points along the distance, and the list says by how much, such as *counts by 0.80*.
+
+**Work out the** angle instead of the distance to see how far two faces or holes can tilt. It is chosen by itself when they are not parallel, and the values are degrees then. The chain follows angles that are written, and tolerances of squareness, parallelism, angularity and position over the length of their face. A distance between parallel faces counts too, because it has to be right all over the face. Parts that lie on each other pass the angle on, and a pin tilts in its hole by its play. Of the two angles between two faces, the smaller one counts.
 
 The result has three answers. **Worst case** is when every size is off to the same side. **Statistical** is what 99.73 % of all assemblies keep to, by the root of the sum of squares. **Simulated** puts 100,000 assemblies together by chance and counts, and the chart shows them. Type what the distance must keep to, and the panel says whether it does, how many of a million do not, and what would help. Cp and Cpk above 1.33 usually count as good.
 
@@ -3655,7 +3659,7 @@ The list shows each step with its share of the spread, so the size that matters 
 
 ![The panel of a tolerance stack-up](images/stack-up.png)
 
-The chain runs along one direction. Angles, bending, and flatness or squareness inside the limits of a size do not count. A pin can move by half of its largest play to each side.
+Distances and angles are worked out on their own: what a tilted part adds to a distance does not count, and neither do bending and flatness. A pin can move by half of its largest play to each side.
 
 #### Annotation Settings {#annotationSettingsButton icon=annotation-settings}
 

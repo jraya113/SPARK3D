@@ -343,7 +343,7 @@ void AnnotationCommands::BuildAnnotateTab() {
     auto* check = MakeLargeButton(&workspace_, command("checkAnnotationsButton", tr("Check"), "annotation-check",
                                                        tr("Looks for annotations that are missing, wrong or in conflict"), [this]() { OnCheckAnnotations(); }));
     auto* stackUp = MakeLargeButton(&workspace_, command("stackUpButton", tr("Tolerance\nStack-up"), "stack-up",
-                                                         tr("Works out how far a gap or distance can be off, through all sizes and parts between"), [this]() { OnStackUp(); }));
+                                                         tr("Works out how far a gap, distance or angle can be off, through all sizes and parts between"), [this]() { OnStackUp(); }));
     auto* others = MakeSmallButtons(
         &workspace_, {command("suggestTolerancesButton", tr("Suggest"), "tolerance-advice", tr("Suggests datums and geometric tolerances for a part"),
                               [this]() { OnSuggestTolerances(); }),

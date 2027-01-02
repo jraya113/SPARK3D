@@ -92,7 +92,8 @@ void Simulate(const StackUp& stack, StackResult& out) {
 
 } // namespace
 
-void WorkOut(const StackUp& stack, StackResult& out) {
+void WorkOut(const StackUp& stack, StackResult& out, double base) {
+    out.nominal = out.lowest = out.highest = out.mean = base;
     double variance = 0.0;
     double width = 0.0;
     for (const auto& step : out.chain) {

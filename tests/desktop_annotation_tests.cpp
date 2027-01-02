@@ -345,6 +345,43 @@ TEST_F(DesktopAnnotationTest, WeldBetweenTwoFacesHasALengthAndGoesIntoATable) {
     EXPECT_TRUE(canvas.CurrentSheet().views.back().annotations);
 }
 
+TEST_F(DesktopAnnotationTest, StackUpOfAnAngleIsInDegrees) {
+    ClickAndAccept(QStringLiteral("annotationSettingsButton"), {{"general", 2}});
+    Select(Face(body, {0, 0, 1}));
+    ClickAndUse(QStringLiteral("stackUpButton"), [&](QDialog& panel) {
+        const auto* note = panel.findChild<QLabel*>(QStringLiteral("stackResult"));
+        auto* measure = panel.findChild<QComboBox*>(QStringLiteral("measure"));
+        EXPECT_EQ(measure->currentIndex(), 0);
+        Select(Face(body, {1, 0, 0}), true);
+        EXPECT_EQ(measure->currentIndex(), 1) << "Faces that are not parallel have no distance";
+        EXPECT_TRUE(note->text().contains(QStringLiteral("Nominal: 90.000\u00b0"))) << note->text().toStdString();
+        EXPECT_TRUE(note->text().contains(QStringLiteral("89.500 to 90.500"))) << note->text().toStdString();
+        panel.findChild<QLineEdit*>(QStringLiteral("highest"))->setText(QStringLiteral("90.2"));
+        EXPECT_TRUE(note->text().contains(QStringLiteral("does not fit"))) << note->text().toStdString();
+        Accept(panel);
+    });
+    auto stacks = mbd::ParseStackUps(session.Record(mbd::kStackUpsRecord)).value.items;
+    ASSERT_EQ(stacks.size(), 1U) << Error();
+    EXPECT_TRUE(stacks[0].isAngle);
+    EXPECT_NEAR(stacks[0].highest.value_or(0.0), 90.2, 1e-9);
+
+    // Parallel faces have a distance, and an angle when it is asked for.
+    Select(Face(body, {0, 0, 1}));
+    Select(Face(body, {0, 0, -1}), true);
+    ClickAndUse(QStringLiteral("stackUpButton"), [&](QDialog& panel) {
+        const auto* note = panel.findChild<QLabel*>(QStringLiteral("stackResult"));
+        auto* measure = panel.findChild<QComboBox*>(QStringLiteral("measure"));
+        EXPECT_EQ(measure->currentIndex(), 0);
+        EXPECT_TRUE(note->text().contains(QStringLiteral("Nominal: 20.000 mm"))) << note->text().toStdString();
+        measure->setCurrentIndex(1);
+        EXPECT_TRUE(note->text().contains(QStringLiteral("Nominal: 0.000\u00b0"))) << note->text().toStdString();
+        panel.findChild<QComboBox*>(QStringLiteral("stack"))->setCurrentIndex(1);
+        EXPECT_EQ(measure->currentIndex(), 1);
+        EXPECT_EQ(panel.findChild<QLineEdit*>(QStringLiteral("highest"))->text(), QStringLiteral("90.2"));
+        panel.reject();
+    });
+}
+
 TEST_F(DesktopAnnotationTest, StackUpIsSavedChangedAndDeleted) {
     const auto stacks = [&]() { return mbd::ParseStackUps(session.Record(mbd::kStackUpsRecord)).value.items; };
     const auto top = AddBox(60, 40, 30, {0, 0, 20});

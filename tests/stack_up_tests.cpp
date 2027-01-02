@@ -379,7 +379,7 @@ TEST_F(StackUps, AreSavedAsText) {
     EXPECT_FALSE(read.value.Find(1)->highest);
     EXPECT_TRUE(ParseStackUps("").value.items.empty());
     EXPECT_FALSE(ParseStackUps("{"));
-    EXPECT_FALSE(ParseStackUps(R"({"version": 2})"));
+    EXPECT_FALSE(ParseStackUps(R"({"version": 3})"));
 }
 
 } // namespace
