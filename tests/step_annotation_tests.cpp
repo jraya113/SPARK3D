@@ -1,4 +1,6 @@
 // Sizes, tolerances and datums in STEP files.
+#include "plate_with_hole.hpp"
+
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -23,73 +25,8 @@ using document::FeatureNode;
 using document::FeatureType;
 using kernel::Vec3;
 
-/// A plate of 80 x 50 x 12 with a hole of 10 mm at (20, 15).
-class StepAnnotations : public ::testing::Test {
+class StepAnnotations : public PlateWithHole {
 protected:
-    StepAnnotations() {
-        FeatureNode plate;
-        plate.type = FeatureType::Box;
-        plate.parameters = {{"dx", 80.0}, {"dy", 50.0}, {"dz", 12.0}};
-        const auto made = session.AddFeature(plate);
-        EXPECT_TRUE(made.ok) << made.error;
-        body = made.affectedBodyIds.at(0);
-        FeatureNode hole;
-        hole.type = FeatureType::Hole;
-        hole.targetBodyId = body;
-        hole.targetFaceId = Flat({0.0, 0.0, 1.0}).item;
-        hole.origin = {20.0, 15.0, 12.0};
-        hole.parameters = {{"diameter", 10.0}, {"throughAll", 1.0}, {"offsetU", -10.0}, {"offsetV", -20.0}};
-        const auto cut = session.AddFeature(hole);
-        EXPECT_TRUE(cut.ok) << cut.error;
-    }
-    ~StepAnnotations() override { std::filesystem::remove(file); }
-
-    [[nodiscard]] mbd::Reference Flat(const Vec3& normal) const {
-        const mbd::PartFeatures part(session);
-        for (const auto& face : part.Faces()) {
-            const auto* feature = part.Find(face);
-            const auto& d = feature->direction;
-            if (feature->shape == mbd::Feature::Shape::Plane && d.x * normal.x + d.y * normal.y + d.z * normal.z > 0.999) {
-                return face;
-            }
-        }
-        ADD_FAILURE() << "No such face";
-        return {};
-    }
-    [[nodiscard]] mbd::Reference HoleFace() const {
-        const mbd::PartFeatures part(session);
-        for (const auto& face : part.Faces()) {
-            if (part.Find(face)->shape == mbd::Feature::Shape::Cylinder) {
-                return face;
-            }
-        }
-        ADD_FAILURE() << "No hole";
-        return {};
-    }
-
-    /// Writes the file and reads it again.
-    [[nodiscard]] AssemblyDocument There(const std::vector<StepAnnotation>& annotations) const {
-        AssemblyDocument out;
-        for (const auto& summary : session.ListBodies()) {
-            AssemblyNode node;
-            node.name = summary.id;
-            node.shape = session.GetBodyShape(summary.id).value;
-            out.roots.push_back(node);
-        }
-        out.annotations = annotations;
-        const auto written = WriteModelFile(out, file);
-        EXPECT_TRUE(written) << written.error;
-        auto read = ReadExactFile(file);
-        EXPECT_TRUE(read) << read.error;
-        return read.value;
-    }
-    [[nodiscard]] std::string FileText() const {
-        std::ifstream in(file, std::ios::binary);
-        std::ostringstream text;
-        text << in.rdbuf();
-        return text.str();
-    }
-
     static StepAnnotation Start(StepAnnotation::Kind kind, const char* text, std::vector<kernel::Shape> on) {
         StepAnnotation out;
         out.kind = kind;
@@ -100,11 +37,6 @@ protected:
         out.lines = {{{20.0, -5.0, 12.0}, {30.0, -5.0, 25.0}, {40.0, -5.0, 25.0}}};
         return out;
     }
-
-    document::DocumentSession session;
-    std::string body;
-    std::filesystem::path file = std::filesystem::temp_directory_path() /
-                                 (std::string("spark3d_") + ::testing::UnitTest::GetInstance()->current_test_info()->name() + ".step");
 };
 
 TEST_F(StepAnnotations, SizesKeepTheirToleranceAndFaces) {
@@ -300,19 +232,21 @@ TEST_F(StepAnnotations, SizesFindTheFacesThatFit) {
     out.annotations.push_back(note);
 
     const auto taken = mbd::ReadFromFile(out, {body}, session, {});
-    EXPECT_EQ(taken.leftOut, 2);
-    ASSERT_EQ(taken.set.items.size(), 4u);
+    EXPECT_EQ(taken.leftOut, 1);
+    EXPECT_EQ(taken.asNotes, 1);
+    ASSERT_EQ(taken.set.items.size(), 5u);
     EXPECT_NEAR(mbd::Nominal(taken.set.items[0], part).value_or(0.0), 80.0, 1.0e-6);
     EXPECT_NEAR(mbd::Nominal(taken.set.items[1], part).value_or(0.0), 80.0, 1.0e-6);
     EXPECT_NEAR(mbd::Nominal(taken.set.items[2], part).value_or(0.0), 12.0, 1.0e-6);
-    const auto& general = taken.set.items[3];
+    EXPECT_EQ(std::get<mbd::Note>(taken.set.items[3].content).text, "70") << "What does not fit stays readable";
+    const auto& general = taken.set.items[4];
     EXPECT_TRUE(general.on.empty());
     EXPECT_EQ(std::get<mbd::Note>(general.content).text, "DO NOT SCALE");
     const auto tip = mbd::TipOf(general, part);
     EXPECT_NEAR(tip.z + general.offset.z, 60.0, 1.0e-6);
     const auto again = mbd::Parse(mbd::Serialize(taken.set));
     ASSERT_TRUE(again) << again.error;
-    EXPECT_EQ(again.value.items.size(), 4u);
+    EXPECT_EQ(again.value.items.size(), 5u);
 }
 
 /// Signs beside the number and the letters, each way.
@@ -381,33 +315,28 @@ TEST_F(StepAnnotations, UnreadTolerancesAreCounted) {
     const auto read = ReadExactFile(file);
     ASSERT_TRUE(read) << read.error;
     ASSERT_EQ(read.value.annotations.size(), 4u);
-    for (const std::size_t i : {2u, 3u}) {
-        EXPECT_EQ(read.value.annotations[i].kind, StepAnnotation::Kind::Text);
-        EXPECT_TRUE(read.value.annotations[i].text.empty());
-    }
+    const auto& flat = read.value.annotations[2];
+    EXPECT_EQ(flat.kind, StepAnnotation::Kind::Tolerance);
+    EXPECT_EQ(flat.tolerance.kind, ToleranceKind::Flatness);
+    ASSERT_TRUE(flat.tolerance.each);
+    EXPECT_NEAR(flat.tolerance.each->length, 0.05, 1.0e-9);
+    EXPECT_EQ(read.value.annotations[3].kind, StepAnnotation::Kind::Text);
+    EXPECT_TRUE(read.value.annotations[3].text.empty());
 }
 
-/// Open CASCADE cannot write such a zone, but other programs do.
+/// Open CASCADE cannot write such a zone.
 TEST_F(StepAnnotations, ProjectedZonesAreRead) {
     const mbd::PartFeatures part(session);
     auto position = Start(StepAnnotation::Kind::Tolerance, "position", {part.ShapeOf(HoleFace())});
     position.tolerance = {ToleranceKind::Position, true, 0.2, MaterialCondition::Maximum, {}};
-    static_cast<void>(There({position}));
-    std::string text = FileText();
-    std::smatch length;
-    ASSERT_TRUE(std::regex_search(text, length, std::regex("GEOMETRIC_TOLERANCE\\(\\s*'[^']*',\\s*'[^']*',\\s*(#\\d+),\\s*(#\\d+)\\)")));
-    const std::string projected = "PROJECTED_ZONE_DEFINITION($1,()," + length[2].str() + "," + length[1].str() + ")";
-    text = std::regex_replace(text, std::regex("RUNOUT_ZONE_DEFINITION\\(\\s*(#\\d+)[^;]*\\)"), projected);
-    std::ofstream(file, std::ios::binary) << text;
-
-    const auto read = ReadExactFile(file);
-    ASSERT_TRUE(read) << read.error;
-    ASSERT_EQ(read.value.annotations.size(), 1u);
-    EXPECT_NEAR(read.value.annotations[0].tolerance.projected.value_or(0.0), 0.2, 1.0e-9) << text;
+    position.tolerance.projected = 20.0;
+    const auto read = There({position});
+    ASSERT_EQ(read.annotations.size(), 1u);
+    EXPECT_NEAR(read.annotations[0].tolerance.projected.value_or(0.0), 20.0, 1.0e-9) << FileText();
+    EXPECT_EQ(FileText().find("RUNOUT_ZONE"), std::string::npos); // Open CASCADE writes one for every round zone.
 
     AssemblyDocument out;
     out.roots.push_back({body, session.GetBodyShape(body).value, {}, false, {}, {}});
-    position.tolerance.projected = 20.0;
     position.tolerance.largest = 0.5;
     position.tolerance.signs = {"(F)", "CZ"};
     position.tolerance.datums = {{{"A", MaterialCondition::Least, {"[z]"}, StepSignValue{"(P)", 15.0}}, {"B", {}}}};
@@ -546,11 +475,7 @@ TEST_F(StepAnnotations, ADocumentReadsItsOwnFile) {
     const mbd::PartFeatures after(other);
     std::vector<std::string> wanted;
     for (const auto& item : set.items) {
-        const auto* note = std::get_if<mbd::Note>(&item.content);
-        const auto* sign = std::get_if<Sign>(&item.content);
-        wanted.push_back(note                                                              ? "Break all edges / 0.5 mm"
-                         : sign && std::holds_alternative<drawing::SurfaceTexture>(*sign) ? "Surface texture: Ra 1.6"
-                                                                                          : mbd::Describe(item, before));
+        wanted.push_back(mbd::Describe(item, before));
     }
     std::vector<std::string> got;
     for (const auto& item : taken.set.items) {

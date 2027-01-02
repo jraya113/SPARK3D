@@ -63,7 +63,7 @@ WebAnswer AnswerSharedView(Vault& vault, const WebRequest& request, const std::f
     const bool isGet = request.method == "GET";
     if (isGet && request.target.startsWith("/view-files/")) {
         const QByteArray name = request.target.mid(12);
-        if (name != "viewer.js" && name != "viewer.css") {
+        if (name != "scene.js" && name != "viewer.js" && name != "viewer.css") {
             throw Refusal{404, QStringLiteral("There is no such page.")};
         }
         return Page(name, name.endsWith("js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8");

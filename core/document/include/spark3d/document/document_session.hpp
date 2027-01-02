@@ -107,6 +107,7 @@ public:
 
     [[nodiscard]] std::string Record(std::string_view name) const override;
     CommandResult SetRecord(std::string_view name, std::string text) override;
+    CommandResult SetRecords(std::map<std::string, std::string> texts) override;
     void AllowOnlyRecord(std::string_view name) override;
     [[nodiscard]] Animation GetAnimation() const override;
     CommandResult SetAnimation(Animation animation) override;

@@ -87,6 +87,9 @@ add_executable(spark3d_core_tests
     body_materials_tests.cpp
     browser_notes_tests.cpp
     properties_and_forms_tests.cpp
+    annotation_view_tests.cpp
+    definition_check_tests.cpp
+    hole_callout_tests.cpp
     mbd_tests.cpp
     model_sizes_tests.cpp
     stack_up_tests.cpp
@@ -632,8 +635,10 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_step_annotation_tests
         step_annotation_tests.cpp
+        step_definition_tests.cpp
         weld_file_tests.cpp
     )
+    target_include_directories(spark3d_step_annotation_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/io/src) # For step_text.hpp alone
     target_link_libraries(spark3d_step_annotation_tests
         PRIVATE
             spark3d_compile_options

@@ -1,8 +1,10 @@
 #include "spark3d/mbd/annotations.hpp"
 
 #include "math.hpp"
+#include "size_places.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
+#include "spark3d/mbd/hole_callout.hpp"
 #include "spark3d/mbd/welds.hpp"
 #include "spark3d/package/json_numbers.hpp"
 
@@ -17,86 +19,7 @@
 namespace spark3d::mbd {
 
 using namespace math;
-using nlohmann::json;
-
 namespace {
-
-/// The place of a face or edge for a size. Nothing for surfaces without one.
-std::optional<drawing::ModelPlace> PlaceOf(const Feature& feature) {
-    using Kind = drawing::ModelPlace::Kind;
-    using Shape = Feature::Shape;
-    drawing::ModelPlace out{Kind::Line, feature.point, feature.direction, feature.radius, feature.outline};
-    switch (feature.shape) {
-    case Shape::Plane:
-        out.kind = Kind::Plane;
-        return out;
-    case Shape::Cylinder:
-    case Shape::Cone:
-    case Shape::StraightEdge:
-    case Shape::RoundEdge:
-        return out;
-    case Shape::Sphere:
-    case Shape::Torus:
-        out.kind = Kind::Point;
-        return out;
-    case Shape::Other:
-        break;
-    }
-    return std::nullopt;
-}
-
-std::vector<drawing::ModelPlace> PlacesOf(const Annotation& annotation, SizeKind kind, const PartFeatures& part) {
-    std::vector<drawing::ModelPlace> out;
-    for (const auto& reference : annotation.on) {
-        const Feature* feature = part.Find(reference);
-        const auto place = feature ? PlaceOf(*feature) : std::nullopt;
-        if (!place) {
-            return {};
-        }
-        out.push_back(*place);
-    }
-    const bool isRound = kind == SizeKind::Diameter || kind == SizeKind::Radius;
-    if (kind == SizeKind::Distance && out.size() == 1) { // The length of an edge
-        if (part.Find(annotation.on[0])->shape != Feature::Shape::StraightEdge || out[0].outline.empty()) {
-            return {};
-        }
-        const auto ends = out[0].outline;
-        out = {{drawing::ModelPlace::Kind::Point, ends.front(), {}, 0.0, {}}, {drawing::ModelPlace::Kind::Point, ends.back(), {}, 0.0, {}}};
-    }
-    return out.size() == (isRound ? 1U : 2U) ? out : std::vector<drawing::ModelPlace>{};
-}
-
-std::optional<double> DistanceBetween(const drawing::ModelPlace& a, const drawing::ModelPlace& b) {
-    using Kind = drawing::ModelPlace::Kind;
-    if (b.kind == Kind::Plane && a.kind != Kind::Plane) {
-        return DistanceBetween(b, a);
-    }
-    if (a.kind == Kind::Plane) {
-        const bool fits = b.kind == Kind::Point || (b.kind == Kind::Plane ? Parallel(a.direction, b.direction) : Square(a.direction, b.direction));
-        return fits ? std::optional(std::abs(Dot(Sub(b.point, a.point), a.direction))) : std::nullopt;
-    }
-    if (a.kind == Kind::Line && b.kind == Kind::Line) {
-        return Parallel(a.direction, b.direction) ? std::optional(FromAxis(b.point, a.point, a.direction)) : std::nullopt;
-    }
-    if (a.kind == Kind::Line || b.kind == Kind::Line) {
-        const auto& line = a.kind == Kind::Line ? a : b;
-        return FromAxis(a.kind == Kind::Line ? b.point : a.point, line.point, line.direction);
-    }
-    return Length(Sub(b.point, a.point));
-}
-
-/// Between 0 and 180 degrees, before the place of the text decides which of the angles is meant.
-std::optional<double> AngleBetween(const drawing::ModelPlace& a, const drawing::ModelPlace& b) {
-    using Kind = drawing::ModelPlace::Kind;
-    if (a.kind == Kind::Point || b.kind == Kind::Point || Parallel(a.direction, b.direction)) {
-        // A plane and an axis with parallel directions are square to each other, which is no angle to write.
-        return std::nullopt;
-    }
-    if (a.kind != b.kind && Square(a.direction, b.direction)) {
-        return std::nullopt;
-    }
-    return std::acos(std::clamp(std::abs(Dot(a.direction, b.direction)), 0.0, 1.0)) * 180.0 / kPi;
-}
 
 drawing::ModelAnnotation SizeToDraw(const Annotation& annotation, const Size& size, const PartFeatures& part) {
     drawing::ModelAnnotation out;
@@ -107,7 +30,7 @@ drawing::ModelAnnotation SizeToDraw(const Annotation& annotation, const Size& si
     drawing::ModelSize shown;
     shown.places = PlacesOf(annotation, size.kind, part);
     auto& text = shown.text;
-    text.prefix = size.prefix;
+    text.prefix = CountText(annotation) + size.prefix;
     text.suffix = size.suffix;
     text.decimals = size.decimals;
     text.unit = part.Unit();
@@ -130,8 +53,38 @@ drawing::ModelAnnotation SizeToDraw(const Annotation& annotation, const Size& si
         text.suffix = "\u00b0" + text.suffix;
         break;
     }
+    if (size.kind == SizeKind::Angle && feature && annotation.on.size() == 1 && shown.places.size() == 2) {
+        // Beside a cone, its two sides make the other angle. So the text goes in front of its open end.
+        const Vec3 open = Unit(Add(shown.places[0].direction, shown.places[1].direction));
+        const Vec3 from = Sub(out.at, feature->tip);
+        if (const double reach = Length(from); Dot(from, open) < reach * std::cos(feature->halfAngle)) {
+            out.at = Add(feature->tip, Mul(open, reach));
+        }
+    }
     out.content = std::move(shown);
     return out;
+}
+
+/// A size that is written with an arrow, because it has several lines, or because no line in its plane can show it.
+void WriteOut(drawing::ModelAnnotation& shown, const drawing::Hole* hole, double unit, drawing::DimensionStandard standard) {
+    const auto& drawn = std::get<drawing::ModelSize>(shown.content);
+    auto text = drawn.text;
+    std::vector<std::string> lines;
+    if (hole) {
+        lines = HoleLines(*hole, unit, standard);
+        text.suffix = lines.front() + text.suffix;
+        lines.erase(lines.begin());
+    }
+    std::string all = drawing::DimensionText(text, drawn.value);
+    if (text.basic) {
+        all = "[" + all + "]";
+    }
+    for (const auto& line : lines) {
+        all += "\n" + line;
+    }
+    shown.standard = standard;
+    shown.unit = unit;
+    shown.content = std::move(all);
 }
 
 } // namespace
@@ -175,48 +128,6 @@ double SuggestTextHeight(const kernel::BoundingBox& box) {
     return best;
 }
 
-std::vector<SizeKind> PossibleSizes(const std::vector<Reference>& on, const PartFeatures& part) {
-    using Shape = Feature::Shape;
-    if (on.empty() || on.size() > 2) {
-        return {};
-    }
-    std::vector<const Feature*> features;
-    for (const auto& reference : on) {
-        features.push_back(part.Find(reference));
-        if (!features.back()) {
-            return {};
-        }
-    }
-    if (on.size() == 1) {
-        const auto& feature = *features[0];
-        switch (feature.shape) {
-        case Shape::Cylinder:
-        case Shape::RoundEdge:
-            // Half a circle or more has a diameter.
-            return feature.sweep > kPi - 1.0e-6 ? std::vector{SizeKind::Diameter, SizeKind::Radius} : std::vector{SizeKind::Radius, SizeKind::Diameter};
-        case Shape::Sphere:
-            return {SizeKind::Diameter, SizeKind::Radius};
-        case Shape::StraightEdge:
-            return {SizeKind::Distance};
-        default:
-            return {};
-        }
-    }
-    const auto a = PlaceOf(*features[0]);
-    const auto b = PlaceOf(*features[1]);
-    if (!a || !b) {
-        return {};
-    }
-    std::vector<SizeKind> out;
-    if (DistanceBetween(*a, *b).value_or(0.0) > 1.0e-6) {
-        out.push_back(SizeKind::Distance);
-    }
-    if (AngleBetween(*a, *b)) {
-        out.push_back(SizeKind::Angle);
-    }
-    return out;
-}
-
 Vec3 TipOf(const Annotation& annotation, const PartFeatures& part) {
     if (annotation.solid && annotation.solid->middle) {
         return *annotation.solid->middle;
@@ -233,6 +144,9 @@ std::optional<double> Nominal(const Annotation& annotation, const PartFeatures& 
     const auto* size = std::get_if<Size>(&annotation.content);
     if (!size) {
         return std::nullopt;
+    }
+    if (const auto* cone = size->kind == SizeKind::Angle && annotation.on.size() == 1 ? part.Find(annotation.on[0]) : nullptr) {
+        return cone->shape == Feature::Shape::Cone ? std::optional(2.0 * cone->halfAngle * 180.0 / kPi) : std::nullopt;
     }
     const auto places = PlacesOf(annotation, size->kind, part);
     if (places.empty()) {
@@ -608,9 +522,25 @@ std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const Part
         default:
             break;
         }
+        const auto* hole = WholeHoleOf(item, part);
+        if (hole || drawn.places.empty() || size->suffix.find('\n') != std::string::npos) {
+            WriteOut(shown, hole, part.Unit(), set.standard);
+        }
         out.push_back(std::move(shown));
     }
     return out;
+}
+
+const drawing::Hole* WholeHoleOf(const Annotation& annotation, const PartFeatures& part) {
+    const auto* size = std::get_if<Size>(&annotation.content);
+    return size && size->wholeHole && size->kind == SizeKind::Diameter && annotation.on.size() == 1 ? part.HoleAt(annotation.on[0]) : nullptr;
+}
+
+std::string CountText(const Annotation& annotation) {
+    const auto* size = std::get_if<Size>(&annotation.content);
+    const auto digits = size ? size->prefix.find_first_not_of("0123456789") : 0;
+    const bool isCounted = size && digits != 0 && digits != std::string::npos && (size->prefix[digits] == 'x' || size->prefix[digits] == 'X');
+    return annotation.also.empty() || isCounted ? std::string() : std::to_string(annotation.also.size() + 1) + "X ";
 }
 
 std::string Describe(const Annotation& annotation, const PartFeatures& part, drawing::DimensionStandard standard) {
@@ -621,11 +551,12 @@ std::string Describe(const Annotation& annotation, const PartFeatures& part, dra
         AnnotationSet one;
         one.standard = standard;
         one.items.push_back(annotation);
-        const auto shown = Shown(one, part, true);
-        const auto* size = std::get_if<drawing::ModelSize>(&shown.front().content);
-        if (!size) {
-            return "?";
+        auto shown = Shown(one, part, true);
+        if (auto* written = std::get_if<std::string>(&shown.front().content)) {
+            std::replace(written->begin(), written->end(), '\n', ' ');
+            return *written;
         }
+        const auto* size = std::get_if<drawing::ModelSize>(&shown.front().content);
         const auto text = drawing::DimensionText(size->text, size->value);
         return size->text.basic ? "[" + text + "]" : text;
     }
@@ -644,7 +575,7 @@ std::string Describe(const Annotation& annotation, const PartFeatures& part, dra
             }
             return text;
         };
-        std::string text = rowText(*tolerance);
+        std::string text = CountText(annotation) + rowText(*tolerance);
         for (const auto& row : tolerance->more) {
             text += " / " + rowText(row);
         }

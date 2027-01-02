@@ -18,6 +18,9 @@ inline constexpr const char* kMeasuredText = "<NOTE>";
 /// The size of a hole in pieces: the hole, its counterbore, its countersink and its thread. `unit` is in mm.
 [[nodiscard]] std::vector<std::string> HoleTexts(const Hole& hole, double unit, DimensionStandard standard);
 
+/// The round holes of a body that are open towards the viewer of `frame`, each with its thread and how many are the same.
+[[nodiscard]] std::vector<Hole> HolesOf(const kernel::Shape& body, const std::vector<ModelThread>& threads, const Frame& frame);
+
 /// The size of the hole or thread at a circle, with one piece on each line, and how many of the same there
 /// are. Nothing when there is none.
 [[nodiscard]] std::optional<std::string> HoleNoteText(const ViewGeometry& geometry, const Anchor& circle, double unit, DimensionStandard standard);

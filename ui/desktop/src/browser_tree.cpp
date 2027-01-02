@@ -256,6 +256,9 @@ void BrowserTree::AddAnnotations() {
             } else if (row.hidden) {
                 item->setForeground(0, CurrentTheme().faintText);
                 item->setToolTip(0, DesktopWorkspace::tr("Hidden. Right-click to show it again."));
+            } else if (row.otherView) {
+                item->setForeground(0, CurrentTheme().faintText);
+                item->setToolTip(0, DesktopWorkspace::tr("The design view that is shown leaves it out. Right-click to add it."));
             }
         }
     }

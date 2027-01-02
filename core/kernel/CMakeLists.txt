@@ -67,6 +67,7 @@ add_library(spark3d_kernel STATIC
     src/topology_tracker.hpp
     src/checked_brep.cpp
     src/checked_brep.hpp
+    src/like_shape.cpp
     src/placed_copy.cpp
     src/placed_copy.hpp
     src/shape_groups.cpp

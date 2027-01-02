@@ -1,6 +1,9 @@
 #include "view_parts.hpp"
 
 #include "bent_section.hpp"
+#include "spark3d/drawing/feature_notes.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
+#include "thread_lines.hpp"
 #include "vec.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
@@ -281,6 +284,7 @@ void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) 
         double radius; // The largest one of a cone
         double turn;
         bool cone;
+        double angle; // Of the whole cone, in degrees
     };
     std::map<std::pair<long long, long long>, std::vector<Wall>> axes;
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
@@ -312,7 +316,8 @@ void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) 
         }
         const Vec2 at = Project(frame, From(axis.Location()));
         auto& walls = axes[{std::llround(at.u * 1.0e3), std::llround(at.v * 1.0e3)}];
-        const Wall wall{std::min(a, b), std::max(a, b), std::max(radiusAt(from), radiusAt(to)), surface.LastUParameter() - surface.FirstUParameter(), isCone};
+        const Wall wall{std::min(a, b), std::max(a, b), std::max(radiusAt(from), radiusAt(to)), surface.LastUParameter() - surface.FirstUParameter(), isCone,
+                        isCone ? 2.0 * std::abs(surface.Cone().SemiAngle()) * 180.0 / kPi : 0.0};
         // Some shapes have a round wall in two halves.
         const auto half = std::find_if(walls.begin(), walls.end(), [&](const Wall& other) {
             return other.cone == wall.cone && std::abs(other.low - wall.low) < kSame && std::abs(other.high - wall.high) < kSame && std::abs(other.radius - wall.radius) < kSame;
@@ -355,6 +360,7 @@ void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) 
             }
             top = std::max(top, wall.high);
             if (wall.cone) {
+                hole.sinkAngle = 2.0 * wall.radius > hole.sinkDiameter ? wall.angle : hole.sinkAngle;
                 hole.sinkDiameter = std::max(hole.sinkDiameter, 2.0 * wall.radius);
             } else if (2.0 * wall.radius > hole.boreDiameter) {
                 hole.boreDiameter = 2.0 * wall.radius;
@@ -393,6 +399,24 @@ void AddThreads(const Body& body, const Frame& frame, ViewGeometry& out, std::pt
         hole->count = static_cast<int>(std::count_if(out.holes.begin() + first, out.holes.end(), [&](const Hole& other) { return key(other) == key(*hole); }));
     }
 }
+
+} // namespace spark3d::drawing::detail
+
+namespace spark3d::drawing {
+
+std::vector<Hole> HolesOf(const kernel::Shape& body, const std::vector<ModelThread>& threads, const Frame& frame) {
+    ViewGeometry out;
+    if (!body.IsNull()) {
+        const auto& shape = kernel::OcctShape(body);
+        detail::AddHoles(shape, frame, out);
+        detail::AddThreads({{}, shape, {}, {}, detail::PlacedThreads(shape, threads)}, frame, out, 0);
+    }
+    return std::move(out.holes);
+}
+
+} // namespace spark3d::drawing
+
+namespace spark3d::drawing::detail {
 
 /// A hole or shaft around a bend of the line is cut into pieces that are too small to have a center line of their own.
 void AddSeamCenters(const std::vector<Body>& bodies, const Frame& frame, const BentCut& cut, const std::vector<FlatStretch>& flat, const DrawnLines& lines,

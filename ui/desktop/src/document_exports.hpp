@@ -25,6 +25,9 @@ using MaterialByBody = std::function<materials::Material(const std::string& body
 [[nodiscard]] io::AssemblyDocument AnnotatedAssemblyOf(
     const document::ICommandSession& session, const std::string& name, const std::vector<std::string>& bodies = {}, const MaterialByBody& materialOf = {});
 
+/// The outlines of a text whose base line starts at (0, 0), with capital letters of this height, for mbd::AddToFile.
+[[nodiscard]] std::vector<std::vector<kernel::Vec2>> TextAsLines(const std::string& text, double height, bool bold);
+
 /// Adds the annotations of a file to those of the document, where the parts of the file have become
 /// `bodies`. Returns how many it had to leave out.
 int TakeAnnotations(const io::AssemblyDocument& file, const std::vector<std::string>& bodies, document::ICommandSession& session);

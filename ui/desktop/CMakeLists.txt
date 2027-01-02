@@ -215,6 +215,15 @@ add_library(spark3d_ui_desktop STATIC
     src/annotation_commands.cpp
     src/annotation_checks.cpp
     src/annotation_commands.hpp
+    src/annotation_view_commands.cpp
+    src/annotation_view_commands.hpp
+    src/annotation_reports.cpp
+    src/annotation_reports.hpp
+    src/model_page.cpp
+    src/model_page.hpp
+    src/shared_view.cpp
+    src/shared_view.hpp
+    web/model_page.qrc
     src/workspace_commands.cpp
     src/workspace_commands.hpp
     src/stack_up_chart.cpp
@@ -776,8 +785,6 @@ endif()
 if(TARGET spark3d::ui_vault_windows)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM=1)
     target_sources(spark3d_ui_desktop PRIVATE
-        src/shared_view.cpp
-        src/shared_view.hpp
         src/ribbon_pdm_tab.cpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::ui_vault_windows)

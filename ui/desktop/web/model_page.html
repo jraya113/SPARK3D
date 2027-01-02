@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-{{nonce}}'; script-src 'nonce-{{nonce}}'; base-uri 'none'; form-action 'none'">
+<title>{{title}}</title>
+<style nonce="{{nonce}}">
+{{style}}
+</style>
+</head>
+<body>
+<header>
+  <h1>{{title}}</h1>
+  <span id="revision"></span>
+  <button id="showPanel" type="button" aria-expanded="true" aria-controls="panel">Details</button>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="model" tabindex="0" aria-label="The model. Drag to turn it."></canvas>
+    <p id="notice" class="notice" role="status">Loading the model</p>
+    <div id="views" role="toolbar" aria-label="Directions">
+      <button type="button" data-view="fit">Fit</button>
+      <button type="button" data-view="front">Front</button>
+      <button type="button" data-view="right">Right</button>
+      <button type="button" data-view="top">Top</button>
+      <button type="button" data-view="iso">Corner</button>
+      <button type="button" id="showAnnotations" aria-pressed="true">Annotations</button>
+    </div>
+    <p id="hint">Drag to turn, right-drag or two fingers to move, wheel to zoom. Click a face to find what is written on it.</p>
+  </div>
+  <section id="panel" class="side" aria-label="Details">
+    <div id="viewBlock" hidden>
+      <h2>Views</h2>
+      <ul id="viewList" class="choices"></ul>
+    </div>
+    <h2 id="annotationTitle">Annotations</h2>
+    <p id="chosenFace" class="faint" hidden>On the face that you clicked. <button id="allAgain" type="button">Show all</button></p>
+    <ul id="annotationList" class="choices"></ul>
+    <p id="noAnnotations" class="faint" hidden>Nothing is written here.</p>
+    <div id="notesBlock" hidden>
+      <h2>General notes</h2>
+      <p id="notes"></p>
+    </div>
+    <h2>Part</h2>
+    <table id="about"></table>
+    <div id="partsBlock" hidden>
+      <h2>Bodies</h2>
+      <ul id="partList"></ul>
+    </div>
+  </section>
+</main>
+<script nonce="{{nonce}}">
+{{scene}}
+</script>
+<script nonce="{{nonce}}">
+const PAGE = {{page}};
+const MODEL = "{{model}}";
+const LINES = "{{lines}}";
+{{script}}
+</script>
+</body>
+</html>

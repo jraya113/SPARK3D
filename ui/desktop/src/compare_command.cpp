@@ -1,15 +1,18 @@
 // Compare Versions: what is different from an older or newer file of the same part.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "annotation_model.hpp"
 #include "document_address.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "model_files.hpp"
 #include "own_files.hpp"
 #include "parameter_dialog.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/version_compare.hpp"
+#include "spark3d/mbd/comparison.hpp"
 #include "spark3d/viewport/measurement.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
@@ -40,6 +43,8 @@ private:
     /// Green was added and red was taken away. The rest of the model steps back.
     void Paint();
     void Compare();
+    /// What is written on the two versions
+    void CompareWritten(bool isOlder);
 
     DesktopWorkspace& workspace_;
     const QString& file_;
@@ -49,6 +54,7 @@ private:
     QLabel* summary_ = nullptr;
     QListWidget* bodies_ = nullptr;
     QListWidget* values_ = nullptr;
+    QListWidget* written_ = nullptr;
     document::VersionChanges changes_;
 };
 
@@ -60,9 +66,16 @@ void VersionComparison::Run() {
     bodies_ = panel_.AddList(QStringLiteral("bodies"), DesktopWorkspace::tr("Bodies. Click one to see only that:"), false);
     values_ = panel_.AddList(QStringLiteral("values"), DesktopWorkspace::tr("Sizes and features:"), false);
     values_->setWordWrap(true);
+    written_ = panel_.AddList(QStringLiteral("annotationChanges"), DesktopWorkspace::tr("Annotations. Click one to see where it is:"), false);
+    written_->setWordWrap(true);
 
     QObject::connect(which_, &QComboBox::currentIndexChanged, &panel_, [this]() { Compare(); });
     QObject::connect(bodies_, &QListWidget::currentRowChanged, &panel_, [this]() { Paint(); });
+    QObject::connect(written_, &QListWidget::currentItemChanged, &panel_, [this](const QListWidgetItem* line) {
+        if (const int id = line ? line->data(Qt::UserRole).toInt() : 0; id > 0) {
+            workspace_.commands_->annotations.SelectAnnotation(id);
+        }
+    });
     Compare();
     panel_.OnlyClose();
     static_cast<void>(panel_.Run());
@@ -138,11 +151,33 @@ void VersionComparison::Compare() {
                                            : DesktopWorkspace::tr("%1: %2 \u2192 %3").arg(what, before, after));
     }
     panel_.SetShown(values_, values_->count() > 0);
-    summary_->setText(changes_.IsSame() ? DesktopWorkspace::tr("The two versions are the same.")
-                                        : DesktopWorkspace::tr("Added (green): %1\nTaken away (red): %2")
-                                              .arg(viewport::VolumeText(changes_.added, workspace_.Unit()),
-                                                   viewport::VolumeText(changes_.removed, workspace_.Unit())));
+    CompareWritten(isOlder);
+    summary_->setText(changes_.IsSame() && written_->count() == 0 ? DesktopWorkspace::tr("The two versions are the same.")
+                                                                  : DesktopWorkspace::tr("Added (green): %1\nTaken away (red): %2")
+                                                                        .arg(viewport::VolumeText(changes_.added, workspace_.Unit()),
+                                                                             viewport::VolumeText(changes_.removed, workspace_.Unit())));
     Paint();
+}
+
+void VersionComparison::CompareWritten(bool isOlder) {
+    using Change = mbd::AnnotationChange::Kind;
+    const AnnotationModel theirs(*other_);
+    const auto& ours = workspace_.commands_->annotations.Annotations();
+    const auto& before = isOlder ? theirs : ours;
+    const auto& after = isOlder ? ours : theirs;
+    const QSignalBlocker quiet(written_);
+    written_->clear();
+    for (const auto& change : mbd::CompareAnnotations(before.set, before.part, after.set, after.part)) {
+        const QString was = QString::fromStdString(change.was).simplified();
+        const QString is = QString::fromStdString(change.is).simplified();
+        auto* line = new QListWidgetItem(change.kind == Change::Added       ? DesktopWorkspace::tr("New: %1").arg(is)
+                                         : change.kind == Change::Removed   ? DesktopWorkspace::tr("Gone: %1").arg(was)
+                                         : change.kind == Change::Elsewhere ? DesktopWorkspace::tr("On another face: %1").arg(is)
+                                                                            : DesktopWorkspace::tr("%1 \u2192 %2").arg(was, is),
+                                         written_);
+        line->setData(Qt::UserRole, isOlder ? change.after : change.before);
+    }
+    panel_.SetShown(written_, written_->count() > 0);
 }
 
 void DesktopWorkspace::OnCompareVersions() {

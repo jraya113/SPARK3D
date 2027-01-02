@@ -896,7 +896,7 @@ private:
         std::optional<electronics::Device> device{}; // Of a circuit board
         electronics::BoardSource board{};            // The same board. Its features are known once they are in a document
         std::vector<std::string> references{};       // Of the board and its components, for each of `features`
-        std::shared_ptr<const io::AssemblyDocument> annotated{}; // The file itself, when it has annotations
+        std::shared_ptr<const io::AssemblyDocument> annotated{}; // The file itself, when it says more than shapes
         /// What the file says about the looks and the material of a part.
         struct Look {
             std::optional<std::array<double, 3>> color; // Red, green and blue from 0 to 1
@@ -1311,6 +1311,9 @@ private:
     friend class SketchShapeCommands;
     friend class SketchConstraintCommands;
     friend class AnnotationCommands;
+    friend class AnnotationViewCommands;
+    friend class AnnotationReports;
+    friend class PartsToShare;
     friend class PointCloudCommands;
     friend class WeldCommands;        // Many welds at once
     friend class CustomPartsWindow;   // The user's parts in the Content Center

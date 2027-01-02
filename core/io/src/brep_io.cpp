@@ -2,6 +2,7 @@
 
 #include "part_looks.hpp"
 #include "step_annotations.hpp"
+#include "step_completion.hpp"
 #include "step_cycles.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
@@ -24,6 +25,8 @@
 #include <STEPControl_Controller.hxx>
 #include <STEPControl_Reader.hxx>
 #include <Standard_Failure.hxx>
+#include <StepBasic_Product.hxx>
+#include <StepBasic_ProductDefinitionFormation.hxx>
 #include <TCollection_AsciiString.hxx>
 #include <TCollection_ExtendedString.hxx>
 #include <TDataStd_Name.hxx>
@@ -41,7 +44,9 @@
 #include <XSControl_WorkSession.hxx>
 
 #include <algorithm>
+#include <cstdint>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -128,14 +133,14 @@ void AddNodeToXcaf(
         BRep_Builder builder;
         builder.MakeCompound(comp);
         label = shapeTool->NewShape();
-        TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str()));
+        TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str(), true));
         for (const auto& child : node.children) {
             AddNodeToXcaf(child, shapeTool, label, false, parts);
         }
         if (!isRoot && !parentLabel.IsNull()) {
             const TDF_Label compLbl = shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
             if (!node.name.empty() && !compLbl.IsNull()) {
-                TDataStd_Name::Set(compLbl, TCollection_ExtendedString(node.name.c_str()));
+                TDataStd_Name::Set(compLbl, TCollection_ExtendedString(node.name.c_str(), true));
             }
         }
     } else {
@@ -150,7 +155,7 @@ void AddNodeToXcaf(
             parts->push_back({solid, occt, label, {}});
         }
         if (!node.name.empty()) {
-            TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str()));
+            TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str(), true));
         }
         if (node.hasColor) {
             SetColorOfPart(label, node.color);
@@ -162,17 +167,31 @@ void AddNodeToXcaf(
             auto namedData = TDataStd_NamedData::Set(label);
             for (const auto& note : node.pmi) {
                 namedData->SetString(
-                    TCollection_ExtendedString(note.name.c_str()),
-                    TCollection_ExtendedString(note.text.c_str()));
+                    TCollection_ExtendedString(note.name.c_str(), true),
+                    TCollection_ExtendedString(note.text.c_str(), true));
             }
         }
         if (!isRoot && !parentLabel.IsNull()) {
             const TDF_Label compLbl = shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
             if (!node.name.empty() && !compLbl.IsNull()) {
-                TDataStd_Name::Set(compLbl, TCollection_ExtendedString(node.name.c_str()));
+                TDataStd_Name::Set(compLbl, TCollection_ExtendedString(node.name.c_str(), true));
             }
         }
     }
+}
+
+/// Open CASCADE takes each byte of a property for a letter of its own.
+std::string TextOfProperty(const TCollection_ExtendedString& read) {
+    std::string bytes;
+    for (int i = 1; i <= read.Length(); ++i) {
+        const auto letter = static_cast<unsigned>(read.Value(i));
+        if (letter > 0xFFU) {
+            return TCollection_AsciiString(read).ToCString();
+        }
+        bytes += static_cast<char>(letter);
+    }
+    const TCollection_AsciiString again(TCollection_ExtendedString(bytes.c_str(), true));
+    return bytes == again.ToCString() ? bytes : std::string(TCollection_AsciiString(read).ToCString());
 }
 
 AssemblyNode ReadXcafLabel(
@@ -221,10 +240,8 @@ AssemblyNode ReadXcafLabel(
             const auto& strings = namedData->GetStringsContainer();
             for (NCollection_DataMap<TCollection_ExtendedString, TCollection_ExtendedString>::Iterator it(strings);
                  it.More(); it.Next()) {
-                const TCollection_AsciiString keyAscii(it.Key());
-                const TCollection_AsciiString valAscii(it.Value());
-                const std::string keyStr = keyAscii.ToCString();
-                const std::string valStr = valAscii.ToCString();
+                const std::string keyStr = TextOfProperty(it.Key());
+                const std::string valStr = TextOfProperty(it.Value());
                 bool dup = false;
                 for (const auto& existing : node.pmi) {
                     if (existing.name == keyStr && existing.text == valStr) {
@@ -283,6 +300,22 @@ void SetDensities(AssemblyNode& node, const std::map<std::string, double>& densi
     }
 }
 
+bool HasProduct(const AssemblyDocument& doc) {
+    const auto& product = doc.product;
+    return !product.number.empty() || !product.revision.empty() || !product.description.empty();
+}
+
+bool WriteCompleted(STEPCAFControl_Writer& writer, const AssemblyDocument& doc, const std::filesystem::path& path) {
+    std::ostringstream written;
+    if (writer.WriteStream(written) != IFSelect_RetDone) {
+        return false;
+    }
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << CompleteStepFile(std::move(written).str(), doc);
+    out.close();
+    return out.good();
+}
+
 } // namespace
 
 kernel::Result<bool> IoPipeline::ExportStep(
@@ -327,8 +360,8 @@ kernel::Result<bool> IoPipeline::ExportStep(
         }
         CorrectWrittenAnnotations(writer.ChangeWriter().Model(), grades);
         CorrectWrittenDensities(writer.ChangeWriter().Model());
-        const auto status = writer.Write(process::PathToUtf8(path).c_str());
-        if (status != IFSelect_RetDone) {
+        const bool isComplete = schema != StepSchema::AP242 || (doc.annotations.empty() && doc.views.empty() && !HasProduct(doc));
+        if (isComplete ? writer.Write(process::PathToUtf8(path).c_str()) != IFSelect_RetDone : !WriteCompleted(writer, doc, path)) {
             return kernel::Result<bool>::Failure("The STEP file could not be written");
         }
         return kernel::Result<bool>::Success(true);
@@ -347,6 +380,56 @@ bool ReadFile(Reader& reader, const std::filesystem::path& path) {
     bool isRead = false;
     kernel::GuardLibrary([&] { isRead = reader.ReadFile(name.c_str()) == IFSelect_RetDone; });
     return isRead;
+}
+
+/// Nothing for a file without annotations, and for one that is too large to be held as a text beside its shapes.
+std::optional<PreparedStepFile> Prepared(const std::filesystem::path& path) {
+    constexpr std::uintmax_t kMost = std::uintmax_t{1} << 29U;
+    std::error_code error;
+    if (const auto size = std::filesystem::file_size(path, error); error || size > kMost) {
+        return std::nullopt;
+    }
+    std::ifstream in(path, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return PrepareStepFile(std::move(text));
+}
+
+bool ReadText(STEPCAFControl_Reader& reader, const std::filesystem::path& path, const std::string& text) {
+    std::istringstream in(text);
+    bool isRead = false;
+    kernel::GuardLibrary([&] { isRead = reader.ReadStream(process::PathToUtf8(path).c_str(), in) == IFSelect_RetDone; });
+    return isRead;
+}
+
+/// The views of the file, with the places of their annotations in `doc` instead of the numbers of the pictures.
+void TakeViews(const PreparedStepFile& file, AssemblyDocument& doc) {
+    for (auto view : file.views) {
+        std::vector<std::size_t> places;
+        for (const auto number : view.annotations) {
+            const auto found = std::find_if(doc.annotations.begin(), doc.annotations.end(), [&](const auto& one) { return one.number > 0 && static_cast<std::size_t>(one.number) == number; });
+            if (found != doc.annotations.end()) {
+                places.push_back(static_cast<std::size_t>(found - doc.annotations.begin()));
+            }
+        }
+        view.annotations = std::move(places);
+        doc.views.push_back(std::move(view));
+    }
+}
+
+/// The number and revision of a file with one part. Many programs write the name of the part as its number.
+StepProduct ProductIn(const opencascade::handle<Interface_InterfaceModel>& model) {
+    StepProduct out;
+    int count = 0;
+    const auto text = [](const opencascade::handle<TCollection_HAsciiString>& value) { return value.IsNull() ? std::string() : std::string(value->ToCString()); };
+    for (int i = 1; i <= model->NbEntities(); ++i) {
+        if (const auto made = opencascade::handle<StepBasic_ProductDefinitionFormation>::DownCast(model->Value(i)); !made.IsNull() && !made->OfProduct().IsNull()) {
+            const auto product = made->OfProduct();
+            const auto number = text(product->Id());
+            out = {number == text(product->Name()) ? std::string() : number, text(made->Id()), text(product->Description())};
+            ++count;
+        }
+    }
+    return count == 1 ? out : StepProduct{};
 }
 
 /// Makes the shapes of what was read, with the same protection
@@ -411,7 +494,8 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         reader.SetMatMode(true);
         reader.SetGDTMode(true);
 
-        if (!ReadFile(reader, path)) {
+        const auto prepared = Prepared(path);
+        if (prepared ? !ReadText(reader, path, prepared->text) : !ReadFile(reader, path)) {
             return kernel::Result<AssemblyDocument>::Failure("This is not a readable STEP file");
         }
         const auto whole = std::filesystem::absolute(path);
@@ -439,7 +523,11 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         for (auto& root : doc.roots) {
             SetDensities(root, densities);
         }
-        doc.annotations = ReadAnnotations(parts, xcafDoc, reader.Reader().WS()->Model());
+        doc.annotations = ReadAnnotations(parts, xcafDoc, reader.Reader().WS()->Model(), prepared ? prepared->tolerances : std::map<int, ToleranceInFile>{});
+        doc.product = ProductIn(reader.Reader().WS()->Model());
+        if (prepared) {
+            TakeViews(*prepared, doc);
+        }
         return kernel::Result<AssemblyDocument>::Success(std::move(doc));
     } catch (const Standard_Failure& ex) {
         return kernel::Result<AssemblyDocument>::Failure(

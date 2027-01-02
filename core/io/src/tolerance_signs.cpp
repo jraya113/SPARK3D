@@ -5,14 +5,14 @@
 #include <StepDimTol_DatumReferenceElement.hxx>
 #include <StepDimTol_DatumTarget.hxx>
 #include <StepDimTol_DatumReferenceModifier.hxx>
-#include <StepDimTol_GeoTolAndGeoTolWthDatRefAndUneqDisGeoTol.hxx>
 #include <StepDimTol_GeometricTolerance.hxx>
 #include <StepDimTol_NonUniformZoneDefinition.hxx>
-#include <StepDimTol_UnequallyDisposedGeometricTolerance.hxx>
 #include <TCollection_HAsciiString.hxx>
 #include <XCAFDimTolObjects_DatumObject.hxx>
 #include <XCAFDimTolObjects_DimensionObject.hxx>
 #include <XCAFDimTolObjects_GeomToleranceObject.hxx>
+
+#include <gp_Ax2.hxx>
 
 #include <algorithm>
 #include <array>
@@ -196,6 +196,24 @@ StepTarget ReadTarget(XCAFDimTolObjects_DatumObject& from) {
     return out;
 }
 
+void WriteTarget(const StepTarget& from, XCAFDimTolObjects_DatumObject& to) {
+    to.IsDatumTarget(true);
+    to.SetDatumTargetNumber(from.number);
+    switch (from.kind) {
+    case StepTarget::Kind::Point: to.SetDatumTargetType(XCAFDimTolObjects_DatumTargetType_Point); break;
+    case StepTarget::Kind::Line: to.SetDatumTargetType(XCAFDimTolObjects_DatumTargetType_Line); break;
+    case StepTarget::Kind::Rectangle: to.SetDatumTargetType(XCAFDimTolObjects_DatumTargetType_Rectangle); break;
+    case StepTarget::Kind::Circle: to.SetDatumTargetType(XCAFDimTolObjects_DatumTargetType_Circle); break;
+    case StepTarget::Kind::Area: to.SetDatumTargetType(XCAFDimTolObjects_DatumTargetType_Area); break;
+    }
+    if (from.middle) {
+        const auto& away = from.away;
+        to.SetDatumTargetAxis(gp_Ax2(gp_Pnt(from.middle->x, from.middle->y, from.middle->z), gp_Dir(away.x, away.y, away.z)));
+        to.SetDatumTargetLength(from.length);
+        to.SetDatumTargetWidth(from.width);
+    }
+}
+
 std::vector<std::string> SizeSigns(const XCAFDimTolObjects_DimensionObject& from) {
     auto out = SignsOf(kSizes, from.GetModifiers());
     switch (from.GetQualifier()) {
@@ -261,9 +279,7 @@ InFile CountInFile(const handle<Interface_InterfaceModel>& file) {
         } else if (entity->IsKind(STANDARD_TYPE(StepDimTol_DatumTarget))) {
             ++out.targets;
         }
-        if (entity->IsKind(STANDARD_TYPE(StepDimTol_UnequallyDisposedGeometricTolerance)) ||
-            entity->IsKind(STANDARD_TYPE(StepDimTol_GeoTolAndGeoTolWthDatRefAndUneqDisGeoTol)) ||
-            entity->IsKind(STANDARD_TYPE(StepDimTol_NonUniformZoneDefinition)) || HasMixedDatums(entity)) {
+        if (entity->IsKind(STANDARD_TYPE(StepDimTol_NonUniformZoneDefinition)) || HasMixedDatums(entity)) {
             ++out.partly;
         }
     }
