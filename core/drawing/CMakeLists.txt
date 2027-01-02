@@ -43,6 +43,10 @@ add_library(spark3d_drawing STATIC
     src/dxf_export.cpp
     src/feature_notes.cpp
     src/first_drawing.cpp
+    src/first_drawing_room.cpp
+    src/first_drawing_room.hpp
+    src/first_drawing_sizes.cpp
+    src/first_drawing_sizes.hpp
     src/glyphs.cpp
     src/glyphs.hpp
     src/harness.cpp

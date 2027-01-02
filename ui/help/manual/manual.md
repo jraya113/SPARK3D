@@ -6543,7 +6543,7 @@ A sheet that already has views stays as it is, and the drawing gets a new one. T
 - **Bodies**: all of them, or only the ones you check, as in [Base View](#baseViewsButton).
 - **Parts list and balloons** for an assembly. An assembly only gets its overall dimensions, because its parts have drawings of their own.
 
-A long round part lies level, as in a lathe. The scale is the largest usual one at which nothing overlaps, but at least half of the largest that fits, so a few texts can touch in a crowded drawing. Check the drawing before you give it to someone: the program does not know which sizes matter for the function of the part.
+A long round part lies level, as in a lathe. The scale is the largest usual one at which nothing overlaps, but at least a quarter of the largest that fits, so a few texts can touch in a crowded drawing. Check the drawing before you give it to someone: the program does not know which sizes matter for the function of the part.
 
 #### Projected View {#projectedViewButton icon=projected-view}
 
@@ -6707,7 +6707,7 @@ Click the edge or point that is zero, then the others, and then beside the part.
 
 #### Automatic Dimensions {#autoDimensionButton icon=auto-dimension}
 
-Adds the overall size, the holes, the radii and the places of holes and steps.
+Adds the overall size, the holes, the radii and the places of holes and steps. Holes on a circle get the diameter of that circle, and even distances are written once, such as "14x 7".
 
 It works on the selected view, or on all straight views. Several views do not repeat the same size. Choose how the places are given, or leave them out. The program does not know what the part is for, so check the result, and delete or add what your part needs.
 

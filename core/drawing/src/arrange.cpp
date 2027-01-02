@@ -23,7 +23,12 @@ void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, con
         Dimension* dimension;
         double low;
         double high;
+        Vec2 half{}; // Of its text
+        double from = 0.0; // With arrows and a text that have no room between the ends
+        double to = 0.0;
+        double side = 0.0; // At which end such a text stands
     };
+    constexpr double kArrow = 4.0; // With the line behind it
     for (const bool level : {true, false}) {
         const auto along = [level](const Vec2& p) { return level ? p.u : p.v; };
         const auto across = [level](const Vec2& p) { return level ? p.v : p.u; };
@@ -45,11 +50,35 @@ void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, con
                 }
             }
             std::stable_sort(lines.begin(), lines.end(), [](const Line& a, const Line& b) { return a.high - a.low < b.high - b.low - 1.0e-6; });
+            const double middle = along(geometry.Center());
+            for (auto& line : lines) {
+                line.from = line.low;
+                line.to = line.high;
+                if (standard != DimensionStandard::Asme) {
+                    continue;
+                }
+                auto shown = *line.dimension;
+                shown.standard = standard;
+                shown.unit = unit;
+                shown.look = DimensionStyleOf(styles, shown.style);
+                line.half = HalfOfText(shown, line.high - line.low);
+                const double length = (line.high - line.low) * view.scale;
+                const double half = level ? line.half.u : line.half.v;
+                const double beyond = (2.0 * half + kArrow + 2.0) / view.scale;
+                if (length < 2.0 * (half + 1.0)) {
+                    // The text goes past the end that is closer to the edge of the part.
+                    line.side = 0.5 * (line.low + line.high) < middle - 1.0e-6 ? -1.0 : 1.0;
+                    (line.side < 0.0 ? line.from : line.to) += line.side * beyond;
+                } else if (length < 2.0 * (half + 1.0 + kArrow)) {
+                    line.from -= 2.0 * kArrow / view.scale;
+                    line.to += 2.0 * kArrow / view.scale;
+                }
+            }
             std::vector<int> rows(lines.size(), 0);
             int count = 0;
             for (std::size_t i = 0; i < lines.size(); ++i) {
                 for (std::size_t k = 0; k < i; ++k) {
-                    const double shared = std::min(lines[i].high, lines[k].high) - std::max(lines[i].low, lines[k].low);
+                    const double shared = std::min(lines[i].to, lines[k].to) - std::max(lines[i].from, lines[k].from);
                     if (shared > 1.0e-6) {
                         rows[i] = std::max(rows[i], rows[k] + 1);
                     }
@@ -63,27 +92,19 @@ void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, con
             }
             if (!level && standard == DimensionStandard::Asme) {
                 constexpr double kClear = 1.5;
-                std::vector<Vec2> halves;
-                for (const auto& line : lines) {
-                    auto shown = *line.dimension;
-                    shown.standard = standard;
-                    shown.unit = unit;
-                    shown.look = DimensionStyleOf(styles, shown.style);
-                    halves.push_back(HalfOfText(shown, line.high - line.low));
-                }
                 for (std::size_t row = 0; row < levels.size(); ++row) {
                     double least = row == 0 ? kDimensionStart : levels[row - 1] + kDimensionStep;
                     for (std::size_t i = 0; i < lines.size(); ++i) {
                         if (static_cast<std::size_t>(rows[i]) == row && row == 0) {
-                            least = std::max(least, halves[i].u + kClear);
+                            least = std::max(least, lines[i].half.u + kClear);
                         }
                         for (std::size_t k = 0; row > 0 && k < lines.size(); ++k) {
                             if (static_cast<std::size_t>(rows[k]) + 1 != row || static_cast<std::size_t>(rows[i]) != row) {
                                 continue;
                             }
                             const double apart = 0.5 * std::abs(lines[i].low + lines[i].high - lines[k].low - lines[k].high) * view.scale;
-                            const bool beside = apart < halves[i].v + halves[k].v + 0.5;
-                            least = std::max(least, levels[row - 1] + kClear + (beside ? halves[i].u + halves[k].u : std::max(halves[i].u, halves[k].u)));
+                            const bool beside = apart < lines[i].half.v + lines[k].half.v + 0.5;
+                            least = std::max(least, levels[row - 1] + kClear + (beside ? lines[i].half.u + lines[k].half.u : std::max(lines[i].half.u, lines[k].half.u)));
                         }
                     }
                     levels[row] = least;
@@ -95,7 +116,9 @@ void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, con
             };
             for (std::size_t i = 0; i < lines.size(); ++i) {
                 auto& d = *lines[i].dimension;
-                d.textAt = place(0.5 * (lines[i].low + lines[i].high), rows[i]);
+                // A hint for DrawSize, which then knows at which end a text goes that has no room between the arrows
+                const double hint = 1.0e-3 * lines[i].side * (lines[i].high - lines[i].low);
+                d.textAt = place(0.5 * (lines[i].low + lines[i].high) + hint, rows[i]);
                 d.clear = clear;
             }
             for (auto* d : ordinates) {
@@ -140,6 +163,13 @@ bool IsSame(const Extent& a, const Extent& b) {
     return close(a.axis.x, b.axis.x) && close(a.axis.y, b.axis.y) && close(a.axis.z, b.axis.z) && close(a.low, b.low) && close(a.high, b.high);
 }
 
+/// Whether one of the sizes begins or ends at this place along the axis of `of`.
+bool Says(const std::vector<Extent>& known, const Extent& of, double place) {
+    return std::any_of(known.begin(), known.end(), [&](const Extent& each) {
+        return IsSame({of.axis, 0.0, 0.0}, {each.axis, 0.0, 0.0}) && (std::abs(each.low - place) < 1.0e-3 || std::abs(each.high - place) < 1.0e-3);
+    });
+}
+
 } // namespace
 
 int DimensionViews(Drawing& drawing, Sheet& sheet, const std::vector<int>& views, const Model& model, const AutoOptions& options) {
@@ -168,6 +198,9 @@ int DimensionViews(Drawing& drawing, Sheet& sheet, const std::vector<int>& views
         for (auto& d : AutoDimensions(*view, *geometry, here, options)) {
             const auto extent = view->flat.empty() ? ExtentOf(*view, *geometry, d) : std::nullopt;
             if (extent && std::any_of(known.begin(), known.end(), [&](const Extent& other) { return IsSame(*extent, other); })) {
+                continue;
+            }
+            if (options.onlyHidden && extent && Says(known, *extent, extent->low) && Says(known, *extent, extent->high)) {
                 continue;
             }
             learn(*view, *geometry, d);

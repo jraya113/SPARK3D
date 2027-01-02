@@ -112,6 +112,7 @@ struct Hole {
     double threadDepth = 0.0;  // 0 when it goes all the way
     double sinkAngle = 0.0;    // Of the whole cone, in degrees
     int count = 1;             // How many of the same the part has on this side
+    int covered = 0;           // How many of them the view cannot show, because something lies in front of them
 };
 
 /// A thread on a round face of a part. The part itself stays smooth.

@@ -30,7 +30,11 @@ struct AutoOptions {
     bool radii = true;                               // The same for arcs
     std::optional<SetKind> places = SetKind::Baseline; // Of holes and steps, or nothing
     double unit = 1.0;                               // Millimeters in the unit of the numbers
+    bool onlyHidden = false;                         // Places of hidden edges only, such as of a floor inside
+    std::set<long long> knownHoles{};                // In that case: the radii in 0.001 mm of holes that a note describes
 };
+/// The circles through the middles of holes that lie around another circle, such as in a flange.
+[[nodiscard]] std::vector<const SourceEdge*> BoltCirclesOf(const ViewGeometry& geometry);
 /// The dimensions that a view of a simple part needs. Leaves out what `have` already says.
 [[nodiscard]] std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geometry, const std::vector<Dimension>& have,
                                                     const AutoOptions& options);

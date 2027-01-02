@@ -1,6 +1,8 @@
 #include "spark3d/drawing/first_drawing.hpp"
 
 #include "spark3d/drawing/arrange.hpp"
+#include "first_drawing_room.hpp"
+#include "first_drawing_sizes.hpp"
 #include "spark3d/drawing/feature_notes.hpp"
 #include "vec.hpp"
 
@@ -21,7 +23,7 @@ namespace {
 constexpr double kSame = 1.0e-3;
 constexpr double kLeastGap = 14.0;   // Between views, and to the frame
 constexpr double kLineOfText = 5.5;  // From one line of a note to the next
-constexpr int kManySizes = 40;       // A view with more than these is no longer readable
+constexpr double kClear = 4.0;       // Between what belongs to one view and the next
 
 Vec2 SizeOf(const ViewGeometry& geometry) { return Sub(geometry.high, geometry.low); }
 
@@ -39,16 +41,6 @@ double Telling(const ViewGeometry& geometry) {
     return score;
 }
 
-/// Whether the outline is one circle, so that the part was probably turned.
-bool IsRound(const ViewGeometry& geometry) {
-    const Vec2 size = SizeOf(geometry);
-    const Vec2 middle = geometry.Center();
-    return std::any_of(geometry.edges.begin(), geometry.edges.end(), [&](const SourceEdge& edge) {
-        return edge.kind == SourceEdge::Kind::Circle && edge.sweep > 2.0 * kPi - 1.0e-6 && Distance(edge.center, middle) < 1.0e-2 &&
-               std::abs(2.0 * edge.radius - size.u) < 1.0e-2 && std::abs(2.0 * edge.radius - size.v) < 1.0e-2;
-    });
-}
-
 /// Whether the view shows more than level and upright edges.
 bool HasShape(const ViewGeometry& geometry) {
     return std::any_of(geometry.edges.begin(), geometry.edges.end(), [](const SourceEdge& edge) {
@@ -57,18 +49,24 @@ bool HasShape(const ViewGeometry& geometry) {
     });
 }
 
-struct Box {
-    int owner = 0; // The view that it belongs to
-    Vec2 low{};
-    Vec2 high{};
-    void Take(const Vec2& at, double wide, double high_) {
-        low = {std::min(low.u, at.u - wide), std::min(low.v, at.v - high_)};
-        high = {std::max(high.u, at.u + wide), std::max(high.v, at.v + high_)};
-    }
-    [[nodiscard]] bool Meets(const Box& other) const {
-        return low.u < other.high.u && other.low.u < high.u && low.v < other.high.v && other.low.v < high.v;
-    }
-};
+/// Whether two views look the same, as the front of a turned part and what is above it do.
+bool LooksLike(const ViewGeometry& a, const ViewGeometry& b) {
+    const auto drawn = [](const ViewGeometry& geometry) {
+        std::array<double, 2> length{};
+        for (const auto& curve : geometry.curves) {
+            if (curve.line == LineClass::Visible || curve.line == LineClass::Tangent) {
+                for (std::size_t i = 0; i + 1 < curve.curve.points.size(); ++i) {
+                    length[curve.line == LineClass::Visible ? 0 : 1] += Distance(curve.curve.points[i], curve.curve.points[i + 1]);
+                }
+            }
+        }
+        return length;
+    };
+    const auto one = drawn(a);
+    const auto two = drawn(b);
+    const double slack = 2.0e-3 * (one[0] + 1.0);
+    return Distance(SizeOf(a), SizeOf(b)) < 1.0e-2 && std::abs(one[0] - two[0]) < slack && std::abs(one[1] - two[1]) < slack;
+}
 
 struct Plan {
     bool above = true;
@@ -115,22 +113,19 @@ public:
         };
         plan.above = isNeeded(made.views[1]);
         plan.side = isNeeded(made.views[2]);
-        // A turned part looks the same from above as from the front.
-        const auto lines = [&](const ViewGeometry& geometry) {
-            return std::count_if(geometry.edges.begin(), geometry.edges.end(), [&](const SourceEdge& edge) { return edge.visible && edge.kind == SourceEdge::Kind::Line && !IsSeam(geometry, edge); });
-        };
         const auto fromFront = model_.Geometry(sheet, *FindView(sheet, made.views[0]));
         const auto fromAbove = model_.Geometry(sheet, *FindView(sheet, made.views[1]));
-        if (IsRound(*model_.Geometry(sheet, *FindView(sheet, made.views[2]))) && !HasShape(*fromAbove) && lines(*fromAbove) == lines(*fromFront)) {
+        // A turned part looks the same from above as from the front.
+        if (IsRoundOutline(*model_.Geometry(sheet, *FindView(sheet, made.views[2]))) && LooksLike(*fromFront, *fromAbove)) {
             plan.above = false;
         }
         plan.above = plan.above || !plan.side; // One view alone does not show how deep the part is.
         return plan;
     }
 
-    /// Everything at this scale. False when there is no room for the views.
-    bool Make(Drawing& drawing, Sheet& sheet, const Plan& plan, double scale, FirstDrawing& made) const {
-        if (!Place(drawing, sheet, plan, scale, made)) {
+    /// Everything at this scale. False when there is no room for the views, which stay apart by `margins`.
+    bool Make(Drawing& drawing, Sheet& sheet, const Plan& plan, double scale, FirstDrawing& made, const std::vector<Margins>& margins = {}) const {
+        if (!Place(drawing, sheet, plan, scale, made, margins)) {
             return false;
         }
         std::vector<int> straight = made.views;
@@ -157,46 +152,14 @@ public:
         return true;
     }
 
-    /// How many things lie on each other or outside the frame.
-    int Conflicts(const Drawing& drawing, std::size_t index) const {
-        const Sheet& sheet = drawing.sheets[index];
-        std::vector<Box> boxes;
-        for (const auto& view : sheet.views) {
-            const auto geometry = model_.Geometry(sheet, view);
-            Box box{view.id, ToSheet(view, geometry->low), ToSheet(view, geometry->high)};
-            for (const auto& d : sheet.dimensions) {
-                if (d.view == view.id) {
-                    box.Take(ToSheet(view, d.textAt), 8.0, 4.0);
-                }
-            }
-            for (const auto& symbol : sheet.symbols) {
-                if (symbol.view == view.id) {
-                    box.Take(symbol.at, 6.0, 6.0);
-                }
-            }
-            boxes.push_back(box);
-        }
-        for (const auto& note : sheet.notes) {
-            const View* view = FindView(sheet, note.view); // None for notes that were on the sheet before
-            const auto text = view ? TextOf(note, *model_.Geometry(sheet, *view), info_.unit, drawing.standard).value_or("") : note.text;
-            const Vec2 size = SizeOfText(text);
-            boxes.push_back({note.view, {note.at.u, note.at.v - size.v + kLineOfText}, {note.at.u + size.u, note.at.v + kLineOfText}});
-        }
-        const auto [blockLow, blockHigh] = TitleBlockAndNotesArea(drawing, sheet);
-        std::vector<Box> taken{{0, blockLow, blockHigh}};
+    /// What the sheet looks like, and what the views must stay clear of.
+    SheetRoom Room(const Drawing& drawing, std::size_t index) const {
+        const auto [low, high] = TitleBlockAndNotesArea(drawing, drawing.sheets[index]);
+        std::vector<Area> taken{{0, low, high}};
         if (const auto table = TableBox(drawing, index)) {
             taken.push_back(*table);
         }
-        int count = 0;
-        for (std::size_t i = 0; i < boxes.size(); ++i) {
-            const auto& box = boxes[i];
-            count += box.low.u < kFrameMargin || box.low.v < kFrameMargin || box.high.u > sheet.width - kFrameMargin || box.high.v > sheet.height - kFrameMargin ? 1 : 0;
-            count += static_cast<int>(std::count_if(taken.begin(), taken.end(), [&](const Box& other) { return box.Meets(other); }));
-            for (std::size_t k = i + 1; k < boxes.size(); ++k) {
-                count += box.owner != boxes[k].owner && box.Meets(boxes[k]) ? 1 : 0;
-            }
-        }
-        return count;
+        return {drawing, index, model_, info_, taken};
     }
 
     /// The parts list on the empty sheet, which the views stay clear of.
@@ -219,7 +182,7 @@ private:
         return {wide, lines * kLineOfText};
     }
 
-    std::optional<Box> TableBox(const Drawing& drawing, std::size_t index) const {
+    std::optional<Area> TableBox(const Drawing& drawing, std::size_t index) const {
         const Sheet& sheet = drawing.sheets[index];
         const auto list = std::find_if(sheet.tables.begin(), sheet.tables.end(), [](const Table& each) { return each.kind == TableKind::Parts; });
         if (list == sheet.tables.end()) {
@@ -237,14 +200,14 @@ private:
         KeepBodies(listed, front_.bodies);
         for (const auto& area : Compose(alone, index, model_, listed).areas) {
             if (area.owner == list->id) {
-                return Box{0, area.low, area.high};
+                return Area{0, area.low, area.high};
             }
         }
         return std::nullopt;
     }
 
     /// Where the views may go: above or below the title block, and beside or above the parts list, whichever is larger.
-    std::array<Vec2, 2> Area(const Sheet& sheet) const {
+    std::array<Vec2, 2> Free(const Sheet& sheet) const {
         auto [low, high] = FreeArea(sheet);
         if (!table_) {
             return {low, high};
@@ -257,8 +220,8 @@ private:
         return *std::max_element(choices.begin(), choices.end(), [&](const auto& a, const auto& b) { return space(a) < space(b); });
     }
 
-    bool Place(Drawing& drawing, Sheet& sheet, const Plan& plan, double scale, FirstDrawing& made) const {
-        const auto [low, high] = Area(sheet);
+    bool Place(Drawing& drawing, Sheet& sheet, const Plan& plan, double scale, FirstDrawing& made, const std::vector<Margins>& margins = {}) const {
+        const auto [low, high] = Free(sheet);
         const Vec2 room = Sub(high, low);
         const bool third = drawing.projection == Projection::ThirdAngle;
         const double around = isAssembly_ && options_.partsList ? 44.0 : 0.0; // Balloons stand around the picture.
@@ -266,11 +229,36 @@ private:
         double column = plan.side ? deep : 0.0;
         double row = plan.above ? deep : 0.0;
         double cornerScale = 0.0;
+        // How far apart things must be: before the front, between it and the next view, and behind that
+        std::array<double, 3> gapsU{kLeastGap, kLeastGap, kLeastGap};
+        std::array<double, 3> gapsV = gapsU;
+        if (!margins.empty()) {
+            const std::size_t above = 1;
+            const std::size_t side = plan.above ? 2 : 1;
+            const Margins none;
+            const Margins& front = margins[0];
+            const Margins& over = plan.above ? margins[above] : none;
+            const Margins& beside = plan.side ? margins[side] : none;
+            const Margins& picture = options_.isometric ? margins.back() : none;
+            const double left = std::max(front.low.u, over.low.u);
+            const double middle = std::max(front.high.u, over.high.u) + std::max(beside.low.u, picture.low.u);
+            const double right = std::max(beside.high.u, picture.high.u);
+            gapsU = {std::max(kLeastGap, left + kClear), std::max(kLeastGap, middle + kClear), std::max(0.5 * kLeastGap, right + kClear)};
+            // Upwards, as the sheet counts
+            const double nearFront = third ? std::max(front.low.v, beside.low.v) : std::max(front.high.v, beside.high.v);
+            const double between = third ? std::max(front.high.v, beside.high.v) + std::max(over.low.v, picture.low.v)
+                                         : std::max(front.low.v, beside.low.v) + std::max(over.high.v, picture.high.v);
+            const double behind = third ? std::max(over.high.v, picture.high.v) : std::max(over.low.v, picture.low.v);
+            gapsV = {std::max(0.5 * kLeastGap, nearFront + kClear), std::max(kLeastGap, between + kClear), std::max(0.5 * kLeastGap, behind + kClear)};
+        }
+        const double apartU = gapsU[0] + gapsU[1] + gapsU[2];
+        const double apartV = gapsV[0] + gapsV[1] + gapsV[2];
         if (options_.isometric) {
             // In the corner between the three views, or in the row or column that nothing else needs.
-            const double wideRoom = plan.side ? std::max(column + kLeastGap, room.u - size_.u * scale - 2.0 * kLeastGap) : room.u - size_.u * scale - 3.0 * kLeastGap;
-            const double highRoom = plan.above ? (plan.side ? std::max(row + kLeastGap, room.v - size_.v * scale - 2.0 * kLeastGap) : room.v - 2.0 * kLeastGap)
-                                               : room.v - size_.v * scale - 3.0 * kLeastGap;
+            const double besideFront = room.u - size_.u * scale - apartU;
+            const double overFront = room.v - size_.v * scale - apartV;
+            const double wideRoom = plan.side ? std::max(column, besideFront) : besideFront;
+            const double highRoom = plan.above ? (plan.side ? std::max(row, overFront) : room.v - gapsV[0] - gapsV[2]) : overFront;
             for (const double usual : kScales) {
                 if (usual <= scale && solid_.u * usual + around <= wideRoom && solid_.v * usual + around <= highRoom) {
                     cornerScale = usual;
@@ -286,16 +274,17 @@ private:
             }
         }
         const Vec2 face = Mul(size_, scale);
-        const double gapU = (room.u - face.u - column) / (column > 0.0 ? 3.0 : 2.0);
-        const double gapV = (room.v - face.v - row) / (row > 0.0 ? 3.0 : 2.0);
-        if (gapU < kLeastGap || gapV < kLeastGap) {
+        const double spareU = room.u - face.u - column - apartU;
+        const double spareV = room.v - face.v - row - apartV;
+        if (spareU < 0.0 || spareV < 0.0) {
             return false;
         }
-        const double left = low.u + gapU + 0.5 * face.u;
-        const double right = low.u + 2.0 * gapU + face.u + 0.5 * column;
+        const double left = low.u + gapsU[0] + spareU / 3.0 + 0.5 * face.u;
+        const double right = left + 0.5 * face.u + gapsU[1] + spareU / 3.0 + 0.5 * column;
         // In third angle the view from above is above the front, in first angle below it.
-        const double faceAt = third ? low.v + gapV + 0.5 * face.v : high.v - gapV - 0.5 * face.v;
-        const double rowAt = third ? low.v + 2.0 * gapV + face.v + 0.5 * row : high.v - 2.0 * gapV - face.v - 0.5 * row;
+        const double up = third ? 1.0 : -1.0;
+        const double faceAt = (third ? low.v : high.v) + up * (gapsV[0] + spareV / 3.0 + 0.5 * face.v);
+        const double rowAt = faceAt + up * (0.5 * face.v + gapsV[1] + spareV / 3.0 + 0.5 * row);
 
         View front = front_;
         front.scale = scale;
@@ -325,10 +314,21 @@ private:
         return true;
     }
 
+    /// Radii have their texts just above the upper right corner, see AutoDimensions.
+    static int RowsOfRadii(const ViewGeometry& geometry) {
+        std::set<long long> sizes;
+        for (const auto& edge : geometry.edges) {
+            if (edge.visible && edge.kind == SourceEdge::Kind::Circle && edge.sweep <= kPi + 1.0e-6) {
+                sizes.insert(std::llround(edge.radius * 1.0e4));
+            }
+        }
+        return std::max(1, static_cast<int>(sizes.size()));
+    }
+
     /// One note for each kind of hole, stacked beside the upper right corner of its view.
     void AddHoleNotes(Drawing& drawing, Sheet& sheet, const std::vector<int>& views, FirstDrawing& made) const {
-        std::set<std::string> said;
         for (const int id : views) {
+            std::set<std::string> said; // Views from different sides show different holes.
             const View view = *FindView(std::as_const(sheet), id);
             const auto geometry = model_.Geometry(sheet, view);
             const Vec2 top = ToSheet(view, geometry->high);
@@ -338,7 +338,7 @@ private:
                 holes.push_back(&hole);
             }
             std::stable_sort(holes.begin(), holes.end(), [](const Hole* a, const Hole* b) { return a->at.u + a->at.v < b->at.u + b->at.v; });
-            double up = top.v + (options_.sizes ? 10.0 : 5.0); // Radii have their texts just above the corner.
+            double up = top.v + (options_.sizes ? 10.0 + 8.0 * (RowsOfRadii(*geometry) - 1) : 5.0);
             std::vector<std::pair<std::string, Note>> notes;
             for (auto each = holes.rbegin(); each != holes.rend(); ++each) {
                 const Hole& hole = **each;
@@ -381,41 +381,7 @@ private:
             sizes.radii = false;
             sizes.places.reset();
         }
-        for (const int id : views) {
-            const std::vector<Dimension> before = sheet.dimensions;
-            if (DimensionViews(drawing, sheet, {id}, model_, sizes) > kManySizes) {
-                sheet.dimensions = before;
-                auto fewer = sizes;
-                fewer.places.reset();
-                fewer.radii = false;
-                static_cast<void>(DimensionViews(drawing, sheet, {id}, model_, fewer));
-            }
-        }
-        // A hole with a note does not need its diameter once more.
-        std::set<long long> noted;
-        const auto round = [](double radius) { return std::llround(radius * 1.0e3); };
-        for (const auto& note : sheet.notes) {
-            const View* view = FindView(std::as_const(sheet), note.view);
-            if (!view || note.anchors.empty()) { // It was on the sheet before.
-                continue;
-            }
-            const auto geometry = model_.Geometry(sheet, *view);
-            const auto* rim = geometry->Find(note.anchors.front().body, note.anchors.front().edge);
-            for (const auto& hole : geometry->holes) {
-                if (rim && Distance(hole.at, rim->center) < 2.0 * kSame) {
-                    noted.insert({round(0.5 * hole.diameter), round(0.5 * hole.boreDiameter), round(0.5 * hole.sinkDiameter)});
-                }
-            }
-        }
-        std::erase_if(sheet.dimensions, [&](const Dimension& d) {
-            if (d.kind != DimensionKind::Diameter || d.anchors.empty()) {
-                return false;
-            }
-            const auto geometry = model_.Geometry(sheet, *FindView(std::as_const(sheet), d.view));
-            const auto* rim = geometry->Find(d.anchors.front().body, d.anchors.front().edge);
-            const bool isHole = rim && std::any_of(geometry->holes.begin(), geometry->holes.end(), [&](const Hole& hole) { return Distance(hole.at, rim->center) < 2.0 * kSame; });
-            return isHole && noted.contains(round(rim->radius));
-        });
+        AddFirstSizes(drawing, sheet, views, model_, sizes);
         made.dimensions = static_cast<int>(sheet.dimensions.size());
     }
 
@@ -428,7 +394,7 @@ private:
     Vec2 size_{};
     Vec2 solid_{};
     double depth_ = 0.0;
-    std::optional<Box> table_{};
+    std::optional<Area> table_{};
 };
 
 } // namespace
@@ -450,11 +416,21 @@ View BestFront(const Sheet& sheet, const Model& model, const View& base, bool is
             continue;
         }
         const Vec2 size = SizeOf(*geometry);
-        if (IsRound(*geometry)) {
+        if (IsRoundOutline(*geometry)) {
             View along = view;
             along.frame = {TowardViewer(view.frame), view.frame.up};
             if (SizeOf(*model.Geometry(sheet, along)).u > size.u) {
-                best.frame = along.frame; // As it lies in the lathe
+                // As it lies in the lathe, turned so that the viewer sees a keyway
+                const Vec3 axis = along.frame.right;
+                Vec3 up = along.frame.up;
+                for (int turn = 0; turn < 4; ++turn) {
+                    along.frame = {axis, up};
+                    if (const double told = Telling(*model.Geometry(sheet, along)); told > most + 1.0e-6 || turn == 0) {
+                        most = told;
+                        best.frame = along.frame;
+                    }
+                    up = Cross(axis, up);
+                }
                 return best;
             }
         }
@@ -503,7 +479,7 @@ kernel::Result<FirstDrawing> MakeFirstDrawing(Drawing& drawing, std::size_t inde
     int fewest = 0;
     double largest = 0.0; // That fits
     for (const double scale : kScales) {
-        if (scale < 0.49 * largest) {
+        if (scale < 0.24 * largest) {
             break; // Much smaller views are no better than some texts that touch.
         }
         Drawing next = start;
@@ -511,13 +487,30 @@ kernel::Result<FirstDrawing> MakeFirstDrawing(Drawing& drawing, std::size_t inde
         if (!maker.Make(next, next.sheets[index], plan, scale, made)) {
             continue;
         }
-        const int conflicts = maker.Conflicts(next, index);
-        if (!best || conflicts < fewest) {
-            fewest = conflicts;
-            made.isCrowded = conflicts > 0;
-            best = {std::move(next), std::move(made)};
-        }
         largest = std::max(largest, scale);
+        const auto consider = [&](Drawing& drawn, FirstDrawing& what, int conflicts) {
+            if (!best || conflicts < fewest) {
+                fewest = conflicts;
+                what.isCrowded = conflicts > 0;
+                best = {std::move(drawn), std::move(what)};
+            }
+        };
+        const SheetRoom room = maker.Room(next, index);
+        const int conflicts = room.Conflicts();
+        std::vector<Margins> margins;
+        for (const int id : made.views) {
+            const auto found = room.MarginsOfViews().find(id);
+            margins.push_back(found != room.MarginsOfViews().end() ? found->second : Margins{});
+        }
+        consider(next, made, conflicts);
+        if (fewest > 0) { // Once more, now that the room is known that the sizes need
+            Drawing again = start;
+            FirstDrawing better;
+            if (maker.Make(again, again.sheets[index], plan, scale, better, margins)) {
+                const int left = maker.Room(again, index).Conflicts();
+                consider(again, better, left);
+            }
+        }
         if (fewest == 0) {
             break;
         }

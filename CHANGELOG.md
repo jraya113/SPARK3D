@@ -377,6 +377,12 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 - **Shell with walls that are too thick**: When walls from both sides of a thin part would meet, the message says so. Before, it blamed small details or the time.
 - **Shell around cut threads**: Walls much thinner than the thread, such as 0.5 mm on a lid with a thread inside or on a threaded shaft, were refused, or left the threaded half full. The walls now follow the thread.
 - **Find Features on knobs with rounded grips**: They come back with their grips and roundings, which can be changed.
+- **Hole notes on drawings**: A hole that ends in a closed room, such as the neck of a bottle, was marked THRU. It now has its depth. A wide hole behind a thread is no longer called a counterbore, and holes that other edges cross are counted.
+- **First drawings of round parts** have the diameters beside the lengths of all steps.
+- **First drawings that did not fit**: A larger part gets a smaller scale, and sizes stay on the sheet, off the title block and off each other.
+- **First drawings without some sizes**: They now have bolt circles, distances between holes, angles and the depths inside. Even distances, such as those of cooling fins, are written once.
+- **Formulas in the points of a sketch** that an AI program or a script draws follow their parameters. Before, the points kept their first values without a message.
+- **Turning or sliding a joint from an AI program** moves the parts and holds them there. Before, the answer said that it worked, and nothing moved.
 - **Find Features on a busy computer**: It could find nothing on parts with many crossing pipes, because one search used up the time of the others.
 - **Zoom Window in a perspective view**: A window around a part that is nearer than the middle of the model ended in an empty view.
 - **Aircraft Data**: The names under Weights were cut off at the size in which the window opens.

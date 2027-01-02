@@ -204,8 +204,10 @@ json AddFeature(ICommandSession& session, const json& arguments) {
     CheckSizes(f);
     const std::string asked = f.name;
     f.name = asked.empty() ? NewName(f.type, session) : FreeName(asked, session);
+    const auto held = HoldWhereAsked(f, arguments, true);
     auto result = session.AddFeature(f);
     result.error = WithRemedy(result.error, f);
+    result.notes.insert(result.notes.end(), held.begin(), held.end());
     if (!asked.empty() && f.name != asked) {
         result.notes.push_back("Another feature is called '" + asked + "', so this one is '" + f.name + "'");
     }
@@ -236,8 +238,10 @@ json ChangeFeature(ICommandSession& session, const json& arguments) {
     const std::string before = f.name;
     ApplyFields(f, arguments, session);
     f.name = f.name == before ? before : FreeName(f.name, session);
+    const auto held = HoldWhereAsked(f, arguments, false);
     auto result = session.UpdateFeature(f);
     result.error = WithRemedy(result.error, f);
+    result.notes.insert(result.notes.end(), held.begin(), held.end());
     return Done(result);
 }
 
@@ -327,7 +331,7 @@ std::vector<Entry> MakeEntries() {
          "polyline {points, closed}, arc {center, from, to}, which always runs counterclockwise around the normal of the plane, or the other way with clockwise: true, slot {from, to, width}, "
          "polygon {center, corner, sides}, ellipse {center, to, other}, spline {points}, point {at}. "
          "Points are [x, y] on the plane, or [x, y, z] in the space of the part. The first axis of a sketch on XY points to X, on YZ to Y, "
-         "and on XZ to -X, so there it is safer to give all three. Sizes may be formulas. construction: true keeps a shape out of the profile"}};
+         "and on XZ to -X, so there it is safer to give all three. Sizes and points may be formulas, and then follow their parameters. construction: true keeps a shape out of the profile"}};
     const json fields = {
         {"type", Text("Kind of feature, from list_feature_types")},
         {"name", Text("Name in the model browser")},

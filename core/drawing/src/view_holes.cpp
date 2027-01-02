@@ -6,11 +6,13 @@
 #include "thread_lines.hpp"
 #include "vec.hpp"
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
@@ -275,9 +277,18 @@ std::optional<double> FirstHit(IntCurvesFace_ShapeIntersector& faces, const Vec3
     return first;
 }
 
-/// Round holes that are open towards the viewer, with their counterbores and countersinks.
-void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) {
-    const Vec3 toward = TowardViewer(frame);
+namespace {
+
+/// Finds the round holes of a view
+class HoleFinding {
+public:
+    HoleFinding(const TopoDS_Shape& shape, const Frame& frame) : frame_(frame), toward_(TowardViewer(frame)), shape_(shape) {
+        hits_.Load(shape, 1.0e-6);
+    }
+
+    std::vector<Hole> Run();
+
+private:
     struct Wall {
         double low; // Along the direction to the viewer
         double high;
@@ -286,92 +297,210 @@ void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) 
         bool cone;
         double angle; // Of the whole cone, in degrees
     };
-    std::map<std::pair<long long, long long>, std::vector<Wall>> axes;
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
-    TopExp::MapShapes(shape, TopAbs_FACE, faces);
-    for (int i = 1; i <= faces.Extent(); ++i) {
-        const TopoDS_Face& face = TopoDS::Face(faces.FindKey(i));
-        const BRepAdaptor_Surface surface(face);
-        const bool isCone = surface.GetType() == GeomAbs_Cone;
-        if (surface.GetType() != GeomAbs_Cylinder && !isCone) {
-            continue;
-        }
-        const gp_Ax1 axis = isCone ? surface.Cone().Axis() : surface.Cylinder().Axis();
-        const bool isDirect = isCone ? surface.Cone().Position().Direct() : surface.Cylinder().Position().Direct();
-        const double facing = Dot(From(axis.Direction()), toward);
-        // The wall of a hole faces its axis.
-        if (std::abs(facing) < 1.0 - 1.0e-9 || (face.Orientation() == TopAbs_REVERSED) != isDirect) {
-            continue;
-        }
-        const double slope = isCone ? std::cos(surface.Cone().SemiAngle()) : 1.0;
-        const double grow = isCone ? std::sin(surface.Cone().SemiAngle()) : 0.0;
-        const double base = Dot(From(axis.Location()), toward);
-        const double from = surface.FirstVParameter();
-        const double to = surface.LastVParameter();
-        const double a = base + facing * from * slope;
-        const double b = base + facing * to * slope;
-        const auto radiusAt = [&](double v) { return isCone ? std::abs(surface.Cone().RefRadius() + v * grow) : surface.Cylinder().Radius(); };
-        if (isCone && (radiusAt(from) > radiusAt(to)) != (a > b)) {
-            continue; // The tip of a drill gets narrower towards its bottom, and this one does not.
-        }
-        const Vec2 at = Project(frame, From(axis.Location()));
-        auto& walls = axes[{std::llround(at.u * 1.0e3), std::llround(at.v * 1.0e3)}];
-        const Wall wall{std::min(a, b), std::max(a, b), std::max(radiusAt(from), radiusAt(to)), surface.LastUParameter() - surface.FirstUParameter(), isCone,
-                        isCone ? 2.0 * std::abs(surface.Cone().SemiAngle()) * 180.0 / kPi : 0.0};
-        // Some shapes have a round wall in two halves.
-        const auto half = std::find_if(walls.begin(), walls.end(), [&](const Wall& other) {
-            return other.cone == wall.cone && std::abs(other.low - wall.low) < kSame && std::abs(other.high - wall.high) < kSame && std::abs(other.radius - wall.radius) < kSame;
-        });
-        if (half != walls.end()) {
-            half->turn += wall.turn;
-        } else {
-            walls.push_back(wall);
-        }
+
+    struct Found {
+        Hole hole;
+        double top = 0.0;
+        bool isCovered = false; // Something lies in front of it.
+    };
+
+    void ReadFace(const TopoDS_Face& face);
+    void JoinWalls(const Vec2& at, std::vector<Wall>& walls);
+    std::optional<Found> Read(const Vec2& at, std::vector<Wall>& walls);
+    [[nodiscard]] double MouthOf(const Vec2& at, double radius, double top) const;
+    bool IsInsideBody(const Vec3& from);
+    /// Beside the axis, because a line through the tip of a cone may miss it.
+    [[nodiscard]] Vec3 Inside(const Vec2& at, double radius, double height) const {
+        return Add(Add(Mul(frame_.right, at.u + 0.3 * radius), Mul(frame_.up, at.v + 0.2 * radius)), Mul(toward_, height));
     }
-    if (axes.empty()) {
+
+    const Frame& frame_;
+    Vec3 toward_;
+    const TopoDS_Shape& shape_;
+    std::map<std::pair<long long, long long>, std::vector<Wall>> axes_;
+    IntCurvesFace_ShapeIntersector hits_;
+};
+
+void HoleFinding::ReadFace(const TopoDS_Face& face) {
+    const BRepAdaptor_Surface surface(face);
+    const bool isCone = surface.GetType() == GeomAbs_Cone;
+    if (surface.GetType() != GeomAbs_Cylinder && !isCone) {
         return;
     }
-    IntCurvesFace_ShapeIntersector hits;
-    hits.Load(shape, 1.0e-6);
-    for (auto& [key, walls] : axes) {
-        std::erase_if(walls, [](const Wall& wall) { return wall.turn < 2.0 * kPi - 1.0e-6; });
-        const Wall* main = nullptr;
-        for (const auto& wall : walls) {
-            if (!wall.cone && (!main || wall.radius < main->radius)) {
-                main = &wall;
+    const gp_Ax1 axis = isCone ? surface.Cone().Axis() : surface.Cylinder().Axis();
+    const bool isDirect = isCone ? surface.Cone().Position().Direct() : surface.Cylinder().Position().Direct();
+    const double facing = Dot(From(axis.Direction()), toward_);
+    // The wall of a hole faces its axis.
+    if (std::abs(facing) < 1.0 - 1.0e-9 || (face.Orientation() == TopAbs_REVERSED) != isDirect) {
+        return;
+    }
+    const double slope = isCone ? std::cos(surface.Cone().SemiAngle()) : 1.0;
+    const double grow = isCone ? std::sin(surface.Cone().SemiAngle()) : 0.0;
+    const double base = Dot(From(axis.Location()), toward_);
+    const double from = surface.FirstVParameter();
+    const double to = surface.LastVParameter();
+    const double a = base + facing * from * slope;
+    const double b = base + facing * to * slope;
+    const auto radiusAt = [&](double v) { return isCone ? std::abs(surface.Cone().RefRadius() + v * grow) : surface.Cylinder().Radius(); };
+    if (isCone && (radiusAt(from) > radiusAt(to)) != (a > b)) {
+        return; // The tip of a drill gets narrower towards its bottom, and this one does not.
+    }
+    const Vec2 at = Project(frame_, From(axis.Location()));
+    auto& walls = axes_[{std::llround(at.u * 1.0e3), std::llround(at.v * 1.0e3)}];
+    const Wall wall{std::min(a, b), std::max(a, b), std::max(radiusAt(from), radiusAt(to)), surface.LastUParameter() - surface.FirstUParameter(), isCone,
+                    isCone ? 2.0 * std::abs(surface.Cone().SemiAngle()) * 180.0 / kPi : 0.0};
+    // Some shapes have a round wall in two halves.
+    const auto half = std::find_if(walls.begin(), walls.end(), [&](const Wall& other) {
+        return other.cone == wall.cone && std::abs(other.low - wall.low) < kSame && std::abs(other.high - wall.high) < kSame && std::abs(other.radius - wall.radius) < kSame;
+    });
+    if (half != walls.end()) {
+        half->turn += wall.turn;
+    } else {
+        walls.push_back(wall);
+    }
+}
+
+/// Pieces of one hole, such as between the turns of a thread, become one wall. What lies behind solid stays apart.
+void HoleFinding::JoinWalls(const Vec2& at, std::vector<Wall>& walls) {
+    std::sort(walls.begin(), walls.end(), [](const Wall& a, const Wall& b) { return a.high > b.high; });
+    for (std::size_t i = 0; i < walls.size(); ++i) {
+        for (std::size_t k = i + 1; k < walls.size() && !walls[i].cone;) {
+            Wall& wall = walls[i];
+            const Wall& next = walls[k];
+            bool isOne = !next.cone && std::abs(next.radius - wall.radius) < kSame;
+            if (isOne && next.high < wall.low - kSame) {
+                const double middle = 0.5 * (wall.low + wall.high);
+                const auto solid = FirstHit(hits_, Inside(at, wall.radius, middle), Mul(toward_, -1.0));
+                isOne = !solid || *solid > middle - next.high - kSame;
+            }
+            if (isOne) {
+                wall.low = std::min(wall.low, next.low);
+                wall.turn += next.turn;
+                walls.erase(walls.begin() + static_cast<std::ptrdiff_t>(k));
+            } else {
+                ++k;
             }
         }
-        if (!main) {
+    }
+    std::erase_if(walls, [](const Wall& wall) { return wall.turn < 2.0 * kPi - 1.0e-6; });
+}
+
+/// Where a hole begins whose thread has eaten the first bit of its wall: the flat face around it.
+double HoleFinding::MouthOf(const Vec2& at, double radius, double top) const {
+    std::optional<double> mouth;
+    for (TopExp_Explorer faces(shape_, TopAbs_FACE); faces.More(); faces.Next()) {
+        const BRepAdaptor_Surface surface(TopoDS::Face(faces.Current()));
+        if (surface.GetType() != GeomAbs_Plane || std::abs(Dot(From(surface.Plane().Axis().Direction()), toward_)) < 1.0 - 1.0e-9) {
             continue;
         }
-        Hole hole;
-        hole.at = {static_cast<double>(key.first) * 1.0e-3, static_cast<double>(key.second) * 1.0e-3};
-        hole.diameter = 2.0 * main->radius;
-        const double middle = 0.5 * (main->low + main->high);
-        // Beside the axis, because a line through the tip of a cone may miss it.
-        const Vec3 inside = Add(Add(Mul(frame.right, hole.at.u + 0.3 * main->radius), Mul(frame.up, hole.at.v + 0.2 * main->radius)), Mul(toward, middle));
-        if (FirstHit(hits, inside, toward)) {
-            continue; // Something lies in front of it.
+        const double height = Dot(From(surface.Plane().Location()), toward_);
+        if (height < top + kSame || height > top + 0.5 * radius || (mouth && height > *mouth)) {
+            continue;
         }
-        double top = main->high;
-        for (const auto& wall : walls) {
-            if (wall.low < main->high - kSame) {
-                continue;
-            }
-            top = std::max(top, wall.high);
-            if (wall.cone) {
-                hole.sinkAngle = 2.0 * wall.radius > hole.sinkDiameter ? wall.angle : hole.sinkAngle;
-                hole.sinkDiameter = std::max(hole.sinkDiameter, 2.0 * wall.radius);
-            } else if (2.0 * wall.radius > hole.boreDiameter) {
-                hole.boreDiameter = 2.0 * wall.radius;
-                hole.boreDepth = wall.high - wall.low;
+        for (TopExp_Explorer edges(faces.Current(), TopAbs_EDGE); edges.More(); edges.Next()) {
+            const BRepAdaptor_Curve curve(TopoDS::Edge(edges.Current()));
+            const double away = Distance(Project(frame_, From(curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter())))), at);
+            if (away > radius - kSame && away < 1.25 * radius) {
+                mouth = height;
             }
         }
-        const auto bottom = FirstHit(hits, inside, Mul(toward, -1.0));
-        if (bottom && *bottom < middle - main->low + main->radius) {
+    }
+    return mouth.value_or(top);
+}
+
+/// Whether there is solid on all sides of this place.
+bool HoleFinding::IsInsideBody(const Vec3& from) {
+    constexpr int kWays = 72; // A pipe can lie in any direction.
+    for (int i = 0; i < kWays; ++i) {
+        const double angle = i * 2.0 * kPi / kWays;
+        if (!FirstHit(hits_, from, Add(Mul(frame_.right, std::cos(angle)), Mul(frame_.up, std::sin(angle))))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::optional<HoleFinding::Found> HoleFinding::Read(const Vec2& at, std::vector<Wall>& walls) {
+    const auto pieces = walls.size();
+    JoinWalls(at, walls);
+    const Wall* main = nullptr;
+    for (const auto& wall : walls) {
+        if (!wall.cone && (!main || wall.radius < main->radius)) {
+            main = &wall;
+        }
+    }
+    if (!main) {
+        return std::nullopt;
+    }
+    Found found;
+    Hole& hole = found.hole;
+    hole.at = at;
+    hole.diameter = 2.0 * main->radius;
+    const double middle = 0.5 * (main->low + main->high);
+    const Vec3 inside = Inside(at, main->radius, middle);
+    found.isCovered = FirstHit(hits_, inside, toward_).has_value();
+    double top = main->high;
+    for (const auto& wall : walls) {
+        if (&wall == main || wall.low < main->high - kSame) {
+            continue;
+        }
+        top = std::max(top, wall.high);
+        if (wall.cone) {
+            hole.sinkAngle = 2.0 * wall.radius > hole.sinkDiameter ? wall.angle : hole.sinkAngle;
+            hole.sinkDiameter = std::max(hole.sinkDiameter, 2.0 * wall.radius);
+        } else if (2.0 * wall.radius > hole.boreDiameter) {
+            hole.boreDiameter = 2.0 * wall.radius;
+            hole.boreDepth = wall.high - wall.low;
+        }
+    }
+    if (walls.size() == 1 && pieces > 1) {
+        top = MouthOf(at, main->radius, top);
+    }
+    found.top = top;
+    if (const auto bottom = FirstHit(hits_, inside, Mul(toward_, -1.0))) {
+        const double end = middle - *bottom;
+        // It can also open into a closed room, such as the neck of a bottle.
+        if (end > main->low - main->radius || IsInsideBody(Inside(at, main->radius, 0.5 * (main->low + end)))) {
             hole.depth = top - main->low;
         }
-        out.holes.push_back(hole);
+    }
+    return found;
+}
+
+std::vector<Hole> HoleFinding::Run() {
+    for (TopExp_Explorer it(shape_, TopAbs_FACE); it.More(); it.Next()) {
+        ReadFace(TopoDS::Face(it.Current()));
+    }
+    std::vector<Found> all;
+    for (auto& [key, walls] : axes_) {
+        if (auto found = Read({static_cast<double>(key.first) * 1.0e-3, static_cast<double>(key.second) * 1.0e-3}, walls)) {
+            all.push_back(std::move(*found));
+        }
+    }
+    std::vector<Hole> out;
+    for (auto& found : all) {
+        if (found.isCovered) {
+            continue;
+        }
+        // The same ones in the same face that something else covers, such as a pipe in front of its flange
+        found.hole.covered = static_cast<int>(std::count_if(all.begin(), all.end(), [&](const Found& other) {
+            const Hole& a = found.hole;
+            const Hole& b = other.hole;
+            const auto same = [](double x, double y) { return std::abs(x - y) < kSame; };
+            return other.isCovered && same(found.top, other.top) && same(a.diameter, b.diameter) && same(a.depth, b.depth) && same(a.boreDiameter, b.boreDiameter) &&
+                   same(a.boreDepth, b.boreDepth) && same(a.sinkDiameter, b.sinkDiameter);
+        }));
+        out.push_back(std::move(found.hole));
+    }
+    return out;
+}
+
+} // namespace
+
+/// Round holes that are open towards the viewer, with their counterbores and countersinks.
+void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) {
+    for (auto& hole : HoleFinding(shape, frame).Run()) {
+        out.holes.push_back(std::move(hole));
     }
 }
 
@@ -396,7 +525,7 @@ void AddThreads(const Body& body, const Frame& frame, ViewGeometry& out, std::pt
                           rounded(hole.threadDepth));
     };
     for (auto hole = out.holes.begin() + first; hole != out.holes.end(); ++hole) {
-        hole->count = static_cast<int>(std::count_if(out.holes.begin() + first, out.holes.end(), [&](const Hole& other) { return key(other) == key(*hole); }));
+        hole->count = hole->covered + static_cast<int>(std::count_if(out.holes.begin() + first, out.holes.end(), [&](const Hole& other) { return key(other) == key(*hole); }));
     }
 }
 

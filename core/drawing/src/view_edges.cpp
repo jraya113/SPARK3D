@@ -17,6 +17,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Circ.hxx>
 
 #include <algorithm>
 #include <cmath>
@@ -123,12 +124,65 @@ void AddSides(const Body& body, const Frame& frame, const std::function<bool(con
     }
 }
 
+namespace {
+
+/// A circle of the model and the edge of the view that shows it, or a part of it.
+struct RoundPiece {
+    std::size_t edge = 0;
+    gp_Circ circle;
+};
+
+/// Files from other programs often have a circle in two halves. Dimensions treat all pieces of it as the whole.
+void JoinPieces(const std::vector<RoundPiece>& pieces, const Vec3& toward, std::vector<SourceEdge>& edges) {
+    const auto isSame = [](const gp_Circ& a, const gp_Circ& b) {
+        return std::abs(a.Radius() - b.Radius()) < kSame && a.Location().Distance(b.Location()) < kSame && a.Axis().Direction().IsParallel(b.Axis().Direction(), 1.0e-9);
+    };
+    std::vector<bool> isDone(pieces.size(), false);
+    for (std::size_t i = 0; i < pieces.size(); ++i) {
+        std::vector<std::size_t> same;
+        double sweep = 0.0;
+        for (std::size_t k = i; k < pieces.size(); ++k) {
+            if (!isDone[k] && isSame(pieces[i].circle, pieces[k].circle)) {
+                isDone[k] = true;
+                same.push_back(pieces[k].edge);
+                sweep += edges[pieces[k].edge].sweep;
+            }
+        }
+        if (same.size() < 2 || std::abs(sweep - 2.0 * kPi) > 1.0e-6) {
+            continue;
+        }
+        const auto isAny = [&](bool SourceEdge::*what) { return std::any_of(same.begin(), same.end(), [&](std::size_t k) { return edges[k].*what; }); };
+        const bool visible = isAny(&SourceEdge::visible);
+        const bool hidden = isAny(&SourceEdge::hidden);
+        const bool isSide = std::abs(Dot(From(pieces[i].circle.Axis().Direction()), toward)) < 1.0e-6;
+        for (const std::size_t k : same) {
+            SourceEdge& edge = edges[k];
+            if (!isSide && edge.kind != SourceEdge::Kind::Circle) {
+                continue; // On a slant
+            }
+            edge.sweep = 2.0 * kPi;
+            if (isSide) {
+                const Vec2 along = Unit(Sub(edges[same.front()].high, edges[same.front()].low));
+                edge.kind = SourceEdge::Kind::SideCircle;
+                edge.low = Add(edge.center, Mul(along, -edge.radius));
+                edge.high = Add(edge.center, Mul(along, edge.radius));
+                edge.points = {edge.low, edge.center, edge.high};
+                edge.visible = visible;
+                edge.hidden = hidden;
+            }
+        }
+    }
+}
+
+} // namespace
+
 /// The edges of the model that a dimension can use in this view.
 void AddSourceEdges(const Body& body, const Frame& frame, const std::function<bool(const Vec3&)>& isLeft, const DrawnLines& lines,
                     std::vector<SourceEdge>& out) {
     const Vec3 toward = TowardViewer(frame);
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
     TopExp::MapShapes(body.shape, TopAbs_EDGE, edges);
+    std::vector<RoundPiece> pieces;
     for (int i = 1; i <= edges.Extent() && static_cast<std::size_t>(i) <= body.edgeIds.size(); ++i) {
         const TopoDS_Edge& edge = TopoDS::Edge(edges.FindKey(i));
         if (BRep_Tool::Degenerated(edge) || body.edgeIds[static_cast<std::size_t>(i - 1)].empty()) {
@@ -202,6 +256,9 @@ void AddSourceEdges(const Body& body, const Frame& frame, const std::function<bo
                 }
             }
         }
+        if (curve.GetType() == GeomAbs_Circle && source.sweep < 2.0 * kPi - 1.0e-6) {
+            pieces.push_back({out.size(), curve.Circle()});
+        }
         if (kept) {
             constexpr double kReach = 2.0e-3;
             for (std::size_t n = 0; n + 1 < source.points.size() && !(source.visible && source.hidden); ++n) {
@@ -214,6 +271,7 @@ void AddSourceEdges(const Body& body, const Frame& frame, const std::function<bo
         }
         out.push_back(std::move(source));
     }
+    JoinPieces(pieces, toward, out);
 }
 
 /// The same as AddSourceEdges. Each edge is where the stretch puts it that shows it.

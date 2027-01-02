@@ -2,6 +2,7 @@
 
 #include "feature_choices.hpp"
 
+#include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
 
@@ -163,6 +164,19 @@ std::string FreeName(const std::string& name, const ICommandSession& session) {
         free = name + " (" + std::to_string(number) + ")";
     }
     return free;
+}
+
+std::vector<std::string> HoldWhereAsked(FeatureNode& f, const json& request, bool isNew) {
+    if (f.type != FeatureType::Constraint || request.contains(param::kDriven) || ValueOr(f, param::kDriven, 0.0) != 0.0) {
+        return {};
+    }
+    const auto kind = static_cast<assembly::ConstraintKind>(static_cast<int>(ValueOr(f, param::kKind, 0.0)));
+    const auto asks = [&](const char* name) { return request.contains(name) && !(isNew && ValueOr(f, name, 0.0) == 0.0); };
+    if (!assembly::IsJoint(kind) || !((assembly::CanTurn(kind) && asks(param::kAngleDeg)) || (assembly::CanSlide(kind) && asks(param::kOffset)))) {
+        return {};
+    }
+    f.parameters[param::kDriven] = 1.0;
+    return {"The joint is now held at this position, which is driven: true. With driven: false it can move again"};
 }
 
 std::string WithRemedy(const std::string& error, const FeatureNode& f) {

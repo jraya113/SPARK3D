@@ -156,6 +156,69 @@ TEST_F(FirstDrawingTest, NothingLiesOnAnotherViewInEitherProjection) {
     }
 }
 
+Shape Round(double radius, double from, double to) { return KernelAdapter::MakeCylinder(radius, to - from, {{from, 0.0, 0.0}, {1.0, 0.0, 0.0}}).value; }
+Shape Cut(const Shape& body, const Shape& tool) { return KernelAdapter::Boolean(body, tool, BooleanOp::Cut).value; }
+Shape Joined(const Shape& body, const Shape& tool) { return KernelAdapter::Boolean(body, tool, BooleanOp::Fuse).value; }
+
+TEST_F(FirstDrawingTest, ATurnedPartHasItsDiametersBesideItsLengths) {
+    const auto made = Make({Body("shaft", Joined(Joined(Round(15.0, 0.0, 50.0), Round(20.0, 50.0, 110.0)), Round(12.5, 110.0, 145.0)))});
+    EXPECT_FALSE(made.isCrowded);
+    for (const double size : {30.0, 40.0, 25.0, 50.0, 35.0, 145.0}) {
+        EXPECT_TRUE(Has(size)) << size;
+    }
+    int diameters = 0;
+    for (const auto& d : sheet().dimensions) {
+        EXPECT_NE(d.kind, DimensionKind::Diameter) << "each diameter stands once, beside the lengths";
+        diameters += d.prefix == "\u00d8" ? 1 : 0;
+    }
+    EXPECT_EQ(diameters, 3);
+}
+
+TEST_F(FirstDrawingTest, AHoleIntoAClosedRoomHasADepth) {
+    // A bottle: its neck opens into the room inside.
+    const auto outside = Joined(Round(35.0, 0.0, 110.0), Round(14.0, 110.0, 130.0));
+    const auto made = Make({Body("bottle", Cut(Cut(outside, Round(33.0, 2.0, 108.0)), Round(12.0, 100.0, 140.0)))});
+    ASSERT_EQ(made.notes, 1);
+    const auto text = TextOf(sheet().notes[0], *Shown(sheet().notes[0].view), 1.0, DimensionStandard::Asme).value_or("");
+    EXPECT_EQ(text.find("THRU"), std::string::npos) << text;
+    EXPECT_NE(text.find("22"), std::string::npos) << text;
+}
+
+TEST_F(FirstDrawingTest, AFlangeHasItsBoltCircle) {
+    auto flange = Cut(Round(60.0, 0.0, 12.0), Round(20.0, -5.0, 20.0));
+    for (const double v : {-32.0, 32.0}) {
+        for (const double w : {-32.0, 32.0}) {
+            flange = Cut(flange, KernelAdapter::MakeCylinder(5.0, 40.0, {{-5.0, v, w}, {1.0, 0.0, 0.0}}).value);
+        }
+    }
+    static_cast<void>(Make({Body("flange", flange)}));
+    EXPECT_TRUE(Has(64.0 * std::sqrt(2.0)));
+    EXPECT_FALSE(Has(64.0)) << "no places of the single holes";
+}
+
+TEST_F(FirstDrawingTest, FinsHaveOneSizeForTheirDistances) {
+    auto sink = KernelAdapter::MakeBox(100.0, 60.0, 6.0).value;
+    for (int i = 0; i < 12; ++i) {
+        sink = Joined(sink, KernelAdapter::MakeBox(2.0, 60.0, 30.0, {3.0 + 8.0 * i, 0.0, 6.0}).value);
+    }
+    const auto made = Make({Body("sink", sink)});
+    EXPECT_FALSE(made.isCrowded);
+    const auto pitch = std::find_if(sheet().dimensions.begin(), sheet().dimensions.end(), [](const Dimension& d) { return d.prefix == "11x "; });
+    ASSERT_NE(pitch, sheet().dimensions.end());
+    EXPECT_NEAR(Measure(*Shown(pitch->view), *pitch).value_or(0.0), 8.0, 1.0e-6);
+    EXPECT_LT(made.dimensions, 12);
+}
+
+TEST_F(FirstDrawingTest, ABarWithRoundEndsSaysHowFarItsHolesAreApart) {
+    const auto disc = [](double u, double radius) { return KernelAdapter::MakeCylinder(radius, 8.0, {{u, 8.0, 0.0}, {0.0, 0.0, 1.0}}).value; };
+    auto bar = Joined(Joined(KernelAdapter::MakeBox(80.0, 16.0, 8.0).value, disc(0.0, 8.0)), disc(80.0, 8.0));
+    bar = Cut(Cut(bar, disc(0.0, 4.0)), disc(80.0, 4.0));
+    static_cast<void>(Make({Body("bar", bar)}));
+    EXPECT_TRUE(Has(80.0));
+    EXPECT_TRUE(Has(8.0));
+    EXPECT_TRUE(Has(16.0));
+}
+
 TEST_F(FirstDrawingTest, AnAssemblyGetsItsListAndBalloons) {
     const auto base = KernelAdapter::MakeBox(80.0, 50.0, 10.0).value;
     const auto post = KernelAdapter::MakeCylinder(6.0, 40.0, {{40.0, 25.0, 10.0}, {0.0, 0.0, 1.0}}).value;

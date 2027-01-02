@@ -4,8 +4,14 @@
 #include "request_checks.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <set>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
 
 namespace spark3d::services::automation {
 
@@ -22,6 +28,13 @@ void Check(const sketch::EditError& error) {
         throw ApiError(error);
     }
 }
+
+/// A point whose place comes from formulas. Empty ones are plain numbers.
+struct Place {
+    Vec2 at{};
+    std::string level;
+    std::string upright;
+};
 
 /// Draws one shape after another. Every size becomes a dimension, so that it can be changed later,
 /// and one point of each shape is fixed, so that the shape grows from there.
@@ -42,6 +55,7 @@ public:
         }
         CheckShapeFields(shape);
         shape_ = &shape;
+        places_.clear();
         kind_ = shape["kind"].get<std::string>();
         construction_ = shape.value("construction", json(false)) == json(true);
         if (kind_ == "line") {
@@ -86,6 +100,7 @@ public:
             throw ApiError("There is no shape called '" + kind_ +
                            "'. Choose line, polyline, rectangle, circle, arc, ellipse, spline, polygon, slot or point");
         }
+        HoldPlaces();
     }
 
     [[nodiscard]] document::SketchData Finish() const {
@@ -114,19 +129,112 @@ private:
         }
         return *it;
     }
-    Vec2 AsPoint(const json& value, const char* name) const {
+    Vec2 AsPoint(const json& value, const char* name) {
         if (!value.is_array() || (value.size() != 2 && value.size() != 3)) {
             throw ApiError(std::string(name) + " of a " + kind_ + " must be two numbers, or three for a point in space");
         }
-        if (value.size() == 3) {
-            return OnPlane({ReadNumber(value[0], name, session_).value, ReadNumber(value[1], name, session_).value,
-                            ReadNumber(value[2], name, session_).value},
-                           plane_);
+        std::vector<NumberOrFormula> read;
+        for (const auto& part : value) {
+            read.push_back(ReadNumber(part, name, session_));
+            if (!UsesParameter(read.back().formula)) {
+                read.back().formula.clear();
+            }
         }
-        return {ReadNumber(value[0], name, session_).value, ReadNumber(value[1], name, session_).value};
+        Place place;
+        if (read.size() == 3) {
+            place.at = OnPlane({read[0].value, read[1].value, read[2].value}, plane_);
+            std::tie(place.level, place.upright) = OnAxes(read, name);
+        } else {
+            place = {{read[0].value, read[1].value}, read[0].formula, read[1].formula};
+        }
+        if (!place.level.empty() || !place.upright.empty()) {
+            places_.push_back(place);
+        }
+        return place.at;
     }
-    Vec2 Point(const char* name) const { return AsPoint(Field(name), name); }
-    std::vector<Vec2> Points(std::size_t atLeast) const {
+
+    /// Whether the value of a formula can change. "20 / 2" cannot.
+    bool UsesParameter(const std::string& formula) const {
+        const auto isPart = [&](std::size_t i) { return i < formula.size() && (std::isalnum(static_cast<unsigned char>(formula[i])) != 0 || formula[i] == '_'); };
+        for (const auto& parameter : session_.ListGlobalParameters()) {
+            for (auto at = formula.find(parameter.name); at != std::string::npos; at = formula.find(parameter.name, at + 1)) {
+                if (!isPart(at + parameter.name.size()) && (at == 0 || !isPart(at - 1))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// The formulas of a point in space along the two axes of the sketch.
+    std::pair<std::string, std::string> OnAxes(const std::vector<NumberOrFormula>& read, const char* name) const {
+        std::array<std::string, 2> out;
+        const Vec2 zero = OnPlane({}, plane_);
+        const std::array<Vec2, 3> axes{OnPlane({1.0, 0.0, 0.0}, plane_), OnPlane({0.0, 1.0, 0.0}, plane_), OnPlane({0.0, 0.0, 1.0}, plane_)};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const std::array<double, 2> way{axes[i].u - zero.u, axes[i].v - zero.v};
+            for (std::size_t k = 0; k < 2; ++k) {
+                if (read[i].formula.empty() || std::abs(way[k]) < kSamePlace) {
+                    continue;
+                }
+                if (std::abs(std::abs(way[k]) - 1.0) > kSamePlace || std::abs(k == 0 ? zero.u : zero.v) > kSamePlace) {
+                    throw ApiError(std::string(name) + " of a " + kind_ + " cannot follow a formula in space on this plane. Give two numbers or formulas on the plane, [x, y]");
+                }
+                out[k] = way[k] > 0.0 ? read[i].formula : "-(" + read[i].formula + ")";
+            }
+        }
+        return {out[0], out[1]};
+    }
+
+    /// The formula of the point at this place, along the first or the second axis.
+    std::string FormulaAt(const Vec2& at, bool level) const {
+        const auto place = std::find_if(places_.begin(), places_.end(), [&](const Place& each) { return Distance(each.at, at) < kSamePlace; });
+        return place == places_.end() ? "" : level ? place->level
+                                                   : place->upright;
+    }
+
+    /// Keeps a point at this distance from the origin of the sketch.
+    void Hold(int id, bool level, const NumberOrFormula& distance) {
+        const int origin = editor_.OriginPoint();
+        if (std::abs(distance.value) < kSamePlace) {
+            if (!distance.formula.empty()) {
+                throw ApiError("'" + distance.formula + "' is 0 now, and a place of a " + kind_ + " can only follow a formula from a value other than 0");
+            }
+            editor_.TryConstrain({0, level ? SketchConstraintKind::Vertical : SketchConstraintKind::Horizontal, {origin, id}, {}, 0.0, false});
+            return;
+        }
+        SketchConstraint size{0, level ? SketchConstraintKind::HorizontalDistance : SketchConstraintKind::VerticalDistance, {origin, id}, {}, std::abs(distance.value), false};
+        if (!distance.formula.empty()) {
+            size.formula = distance.value > 0.0 ? distance.formula : "-(" + distance.formula + ")";
+        }
+        if (!editor_.TryConstrain(std::move(size)) && !distance.formula.empty() && !held_.contains({level, distance.formula})) {
+            throw ApiError("A place of the " + kind_ + " cannot follow '" + distance.formula + "', because other sizes hold it already");
+        }
+        held_.insert({level, distance.formula});
+    }
+
+    /// Dimensions for the places that come from formulas, so that they follow their parameters.
+    void HoldPlaces() {
+        for (const auto& place : places_) {
+            const auto& points = editor_.Data().points;
+            const auto found = std::find_if(points.rbegin(), points.rend(), [&](const auto& p) { return Distance(p.at, place.at) < kSamePlace; });
+            if (found == points.rend()) {
+                throw ApiError("A " + kind_ + " cannot follow a formula in its points. Give numbers");
+            }
+            const int id = found->id;
+            const bool wasFixed = fixed_.erase(id) > 0;
+            Edit([&]() {
+                if (wasFixed || !place.level.empty()) {
+                    Hold(id, true, {place.at.u, place.level});
+                }
+                if (wasFixed || !place.upright.empty()) {
+                    Hold(id, false, {place.at.v, place.upright});
+                }
+            });
+        }
+    }
+    Vec2 Point(const char* name) { return AsPoint(Field(name), name); }
+    std::vector<Vec2> Points(std::size_t atLeast) {
         const json& list = Field("points");
         if (!list.is_array() || list.size() < atLeast) {
             throw ApiError("A " + kind_ + " needs at least " + std::to_string(atLeast) + " points");
@@ -179,9 +287,10 @@ private:
                 const int line = editor_.AddLine(ids[i - 1], ids[i], construction_);
                 const Vec2 a = document::FindPoint(editor_.Data(), ids[i - 1])->at;
                 const Vec2 b = document::FindPoint(editor_.Data(), ids[i])->at;
-                if (std::abs(a.v - b.v) < kSamePlace) {
+                // A line stays level when both ends follow the same formula, or none.
+                if (std::abs(a.v - b.v) < kSamePlace && FormulaAt(a, false) == FormulaAt(b, false)) {
                     editor_.TryConstrain({0, SketchConstraintKind::Horizontal, {}, {line}, 0.0, false});
-                } else if (std::abs(a.u - b.u) < kSamePlace) {
+                } else if (std::abs(a.u - b.u) < kSamePlace && FormulaAt(a, true) == FormulaAt(b, true)) {
                     editor_.TryConstrain({0, SketchConstraintKind::Vertical, {}, {line}, 0.0, false});
                 }
             }
@@ -252,6 +361,8 @@ private:
     bool construction_ = false;
     std::set<int> ends_;
     std::set<int> fixed_;
+    std::vector<Place> places_;                 // Of the shape that is drawn
+    std::set<std::pair<bool, std::string>> held_; // The axis and the formula
 };
 
 } // namespace

@@ -1,5 +1,8 @@
 // What the commands for scripts and AI programs say about unclear requests, and how they name places on a part.
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/services/automation/model_api.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
 
@@ -7,6 +10,8 @@
 #include <nlohmann/json.hpp>
 
 #include <cmath>
+#include <filesystem>
+#include <map>
 #include <numbers>
 #include <string>
 
@@ -45,6 +50,78 @@ TEST_F(ModelRequestsTest, AConstraintIsAnsweredWithItsOwnId) {
     const auto joint = Do("add_feature", {{"type", "Constraint"}, {"name", "Hinge"}, {"kind", "Rotational"}, {"body", "Two"}, {"face", "left"}, {"toolBody", "One"}, {"toolFace", "right"}, {"asBuilt", true}});
     EXPECT_EQ(joint["name"], "Hinge");
     EXPECT_EQ(joint["feature"], session.ListFeatures().back().id);
+}
+
+TEST_F(ModelRequestsTest, AJointStaysWhereARequestTurnsIt) {
+    // Only parts from a file can move.
+    const auto path = std::filesystem::temp_directory_path() / "spark3d_joint_request.spark3d";
+    {
+        DocumentSession part;
+        FeatureNode box;
+        box.type = FeatureType::Box;
+        box.parameters = {{param::kDx, 20.0}, {param::kDy, 20.0}, {param::kDz, 20.0}};
+        ASSERT_TRUE(part.AddFeature(box).ok);
+        ASSERT_TRUE(SaveDocument(part.ExportState(), path).ok);
+    }
+    ComponentLibrary library;
+    for (const char* name : {"One", "Two"}) {
+        FeatureNode placed;
+        placed.type = FeatureType::Component;
+        placed.name = name;
+        placed.componentFile = ComponentFileName(path);
+        placed.component = library.Load(placed.componentFile);
+        placed.parameters[param::kGrounded] = std::string(name) == "One" ? 1.0 : 0.0;
+        ASSERT_TRUE(session.AddFeature(placed).ok);
+    }
+    std::filesystem::remove(path);
+    Do("add_feature", {{"type", "Constraint"}, {"name", "Hinge"}, {"kind", "Rotational"}, {"body", "Two"}, {"face", "left"}, {"toolBody", "One"}, {"toolFace", "right"}, {"angleDeg", 0}});
+    const auto held = [&]() { const auto& sizes = session.ListFeatures().back().parameters; return sizes.contains("driven") && sizes.at("driven") != 0.0; };
+    EXPECT_FALSE(held()) << "0 is where it is anyway";
+    const auto turned = Do("change_feature", {{"feature", "Hinge"}, {"angleDeg", 30}});
+    EXPECT_TRUE(held());
+    ASSERT_TRUE(turned.contains("notes"));
+    EXPECT_TRUE(Says(turned["notes"].back(), "driven: false"));
+    EXPECT_FALSE(Do("change_feature", {{"feature", "Hinge"}, {"angleDeg", 40}}).contains("notes")) << "said once";
+    Do("change_feature", {{"feature", "Hinge"}, {"angleDeg", 50}, {"driven", false}});
+    EXPECT_FALSE(held()) << "what the request says counts";
+}
+
+TEST_F(ModelRequestsTest, PlacesInASketchFollowTheirFormulas) {
+    session.SetSketchSolver(spark3d::sketch::SolveConstraints);
+    Do("set_parameters", {{"values", {{"w", 20}, {"h", 10}}}});
+    const auto boxOf = [&](const json& shapes, const char* plane) {
+        const auto sketch = Do("add_feature", {{"type", "Sketch"}, {"plane", plane}, {"shapes", shapes}});
+        const auto body = Do("add_feature", {{"type", "ExtrudeSketch"}, {"sketch", sketch["feature"]}, {"distance", 2}});
+        return body["body"].get<std::string>();
+    };
+    const auto corner = boxOf({{{"kind", "rectangle"}, {"corner", {"w", "-h"}}, {"width", 5}, {"height", "h"}}}, "XY");
+    const auto circle = boxOf({{{"kind", "circle"}, {"center", {"w / 2", 0}}, {"diameter", 4}}}, "XY");
+    const auto lines = boxOf({{{"kind", "polyline"}, {"points", {{0, 0}, {"w", 0}, {"w", "h"}, {0, "h"}}}, {"closed", true}}}, "XY");
+    const auto space = boxOf({{{"kind", "rectangle"}, {"center", {"w", 0, "h"}}, {"width", 4}, {"height", 6}}}, "XZ");
+    Do("set_parameters", {{"values", {{"w", 30}, {"h", 14}}}});
+    std::map<std::string, json> boxes;
+    for (const auto& body : Do("list_bodies")) {
+        boxes[body["id"]] = body["box"];
+    }
+    const auto isAt = [&](const std::string& body, int axis, double low, double high) {
+        EXPECT_NEAR(boxes[body]["min"][static_cast<std::size_t>(axis)].get<double>(), low, 1.0e-3) << body << " " << axis;
+        EXPECT_NEAR(boxes[body]["max"][static_cast<std::size_t>(axis)].get<double>(), high, 1.0e-3) << body << " " << axis;
+    };
+    isAt(corner, 0, 30.0, 35.0);
+    isAt(corner, 1, -14.0, 0.0);
+    isAt(circle, 0, 13.0, 17.0);
+    isAt(circle, 1, -2.0, 2.0);
+    isAt(lines, 0, 0.0, 30.0);
+    isAt(lines, 1, 0.0, 14.0);
+    isAt(space, 0, 28.0, 32.0);
+    isAt(space, 2, 11.0, 17.0);
+}
+
+TEST_F(ModelRequestsTest, APlaceThatCannotFollowItsFormulaIsRefused) {
+    session.SetSketchSolver(spark3d::sketch::SolveConstraints);
+    Do("set_parameters", {{"values", {{"w", 0}}}});
+    EXPECT_TRUE(Says(Fails("add_feature", {{"type", "Sketch"}, {"plane", "XY"}, {"shapes", {{{"kind", "circle"}, {"center", {"w", 5}}, {"diameter", 4}}}}}), "other than 0"));
+    Do("add_feature", {{"type", "Sketch"}, {"plane", "XY"}, {"shapes", {{{"kind", "circle"}, {"center", {"0 * 2", "2 + 3"}}, {"diameter", 4}}}}});
 }
 
 TEST_F(ModelRequestsTest, SizesMustBeSaid) {

@@ -6,6 +6,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 // What a request has to say, so that nothing is made with a size that nobody chose.
 namespace spark3d::services::automation {
@@ -17,6 +18,10 @@ namespace spark3d::services::automation {
 void CheckSizes(const document::FeatureNode& feature);
 /// Gives such a size the value that the document uses when it is missing, so that a script can name it.
 void FillSizes(document::FeatureNode& feature);
+
+/// A joint only stays at an angle or offset when it is held there. Holds it when the request asks for such a place and
+/// says nothing about that. Returns what the caller should know.
+std::vector<std::string> HoldWhereAsked(document::FeatureNode& feature, const json& request, bool isNew);
 
 /// Throws when a shape of a sketch has a field that its kind does not know.
 void CheckShapeFields(const json& shape);
