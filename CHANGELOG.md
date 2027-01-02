@@ -17,6 +17,8 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 - **Blueprint theme**: A third theme beside Light and Dark, in the blue of old blueprints. Sketches have white lines on blue. Choose it on the View tab or in Application Options. Spark Vault has it too.
 - **Assemblies for AI programs**: AI programs can start a new part or assembly, place saved parts into an assembly, and import STEP, IGES and BREP files. They can also ask which edges a face has and which faces meet at an edge.
 - **Find Features finds more**: Boxes with even walls come back as a Shell, bent pipes as a Sweep with their bore, and smooth shoulders between two round ends as a Loft. Round grooves that run all the way through a curved body, such as the grips of a knob, become one cut.
+- **Imported parts are easier to resize**: Find Features turns equal holes, posts and spokes of imported parts into patterns, gives walls that lean by the same angle one taper, and ties sizes that belong together. A new length of a box with posts often needs one or two numbers instead of ten.
+- **Find Features on housings, threads and impellers**: Hollow housings keep their Shell when they have lips, ribs or posts inside. Cut threads come back as a Coil, and a hub with blades or arms as one blade and a pattern, so that their number can change.
 - **The same fastener in many places at once**: In the Content Center and in Bolted Joint, click all holes that get the same screws, washers or nuts, on any part, and place them with one OK. Select Equal Holes finds the other holes of the same size on the same level. One Undo takes them all away.
 - **Project planes, axes and the origin into a sketch**: Project Geometry also takes the planes and axes of the origin, the center point, and work planes, work axes and work points. Click them in the sketch, where they show while the tool is on, or in the model browser. They carry dimensions and constraints, and the sketch follows when a work feature moves.
 - **Startup screen**: While Spark Designer starts, it shows its logo, its version, and a picture that is half a drawing and half a realistic part. There are five pictures, and each start shows the next one. Spark Vault has one of its own with its safe.
@@ -355,6 +357,12 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 - **Holes that jumped to another face**: A hole, sketch or rounding on a face that an extrusion, cut, revolution, sweep or joined body had made could move to another face when the part changed its size. It now stays on its face, also in most parts from older versions.
 - **Preview of a track**: On a slow device it stayed away after the first change. A panel whose preview takes too long now says so itself, not only in the status bar.
 - **Calculators by touch**: A finger marks nothing in formulas that fit their place.
+- **Comparing parts**: Two parts that match to a few millionths of a millimeter, such as a gear and its imported copy, were shown as completely different.
+- **Messages about missing edges and faces**: When a changed size takes away an edge or a face that a later feature uses, SPARK3D says so and how to choose it again, without an internal number.
+- **Cut threads and coils**: Cutting a thread with Coil left the body unchanged in many positions, without a message. Each turn now has faces of its own where that happens.
+- **Volume and center of parts with threads**: They were off by up to 0.1%.
+- **Shell with walls that are too thick**: When walls from both sides of a thin part would meet, the message says so. Before, it blamed small details or the time.
+- **Find Features on a busy computer**: It could find nothing on parts with many crossing pipes, because one search used up the time of the others.
 - **Zoom Window in a perspective view**: A window around a part that is nearer than the middle of the model ended in an empty view.
 - **Aircraft Data**: The names under Weights were cut off at the size in which the window opens.
 - **New Circuit**: It says now that you choose where to save the circuit, and that KiCad opens with it.

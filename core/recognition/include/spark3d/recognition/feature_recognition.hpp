@@ -37,14 +37,17 @@ struct FeatureCounts {
     int shells = 0;
     int sweeps = 0; // Their bores count as pockets
     int lofts = 0;
+    int coils = 0;    // Threads and the like
     int patterns = 0; // Also mirrors. What they repeat counts once
 
-    [[nodiscard]] int Total() const { return extrusions + revolutions + pockets + holes + fillets + chamfers + shells + sweeps + lofts; } // Without patterns
+    [[nodiscard]] int Total() const { return extrusions + revolutions + pockets + holes + fillets + chamfers + shells + sweeps + lofts + coils; } // Without patterns
 };
 
 struct Recognition {
     /// Rebuild the solid in this order. They have IDs, and they all work on the same body.
     std::vector<document::FeatureNode> features;
+    /// What the formulas of the features use. They have to be in the document first, see UseFeatures.
+    std::vector<document::ParameterInput> parameters;
     FeatureCounts counts;
     /// True when the features alone make the solid. Otherwise the first one is an ImportedBody that
     /// holds the part of the shape that could not be explained.
@@ -60,6 +63,7 @@ struct RecognitionOptions {
     /// For measured solids: sizes may change by this much, in mm, to become multiples of `roundTo`, the
     /// coarsest first, and equal shapes in equal steps become patterns. 0 keeps the solid exactly.
     double slack = 0.0;
+    std::vector<std::string> takenNames{}; // Of the parameters that the document has already
     std::vector<double> roundTo{1.0, 0.5, 0.25, 0.1, 0.05, 0.01};
 };
 
@@ -75,5 +79,9 @@ struct RecognitionOptions {
 [[nodiscard]] kernel::Result<Recognition> RecognizeImport(
     const document::ICommandSession& session, std::string_view importFeatureId,
     const std::atomic<bool>* cancelled = nullptr);
+
+/// Puts the features and their parameters in the place of an imported body, as one undo step.
+[[nodiscard]] document::CommandResult UseFeatures(document::ICommandSession& session, const std::string& importFeatureId,
+                                                  const Recognition& recognition);
 
 } // namespace spark3d::recognition

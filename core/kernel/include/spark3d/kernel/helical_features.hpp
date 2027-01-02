@@ -20,6 +20,8 @@ struct HelixSpec {
     FlatEnd end{};
     /// Winds outwards in one plane, by `pitch` with every turn, or inwards when that is negative.
     bool spiral = false;
+    /// Gives every turn faces of its own. Cuts with faces that wind around many times can fail without an error.
+    bool divided = false;
 };
 /// Winds flat profile faces around an axis that lies beside them.
 [[nodiscard]] Result<Shape> SweepHelix(const Shape& faces, const HelixSpec& helix);

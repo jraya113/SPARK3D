@@ -1,6 +1,6 @@
 #include "spark3d/kernel/measure.hpp"
 
-#include "mass_properties.hpp"
+#include "spark3d/kernel/mass_properties.hpp"
 #include "occt_helpers.hpp"
 #include "shape_impl.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"

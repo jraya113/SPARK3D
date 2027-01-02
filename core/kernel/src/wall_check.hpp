@@ -7,8 +7,8 @@
 // Private to core/kernel: finds hollow bodies that look valid to the library but have the wrong walls.
 namespace spark3d::kernel::detail {
 
-/// Whether walls this thick along the faces that are not in `open` leave any room between them.
-[[nodiscard]] bool HasRoomInside(const TopoDS_Shape& body, const ShapeMap& open, double thickness);
+/// On how much of the surface outside `open` a wall this thick has nothing in its way, from 0 to 1.
+[[nodiscard]] double ShareWithRoom(const TopoDS_Shape& body, const ShapeMap& open, double thickness);
 
 /// Whether `walls`, made from `body`, are as thick as `thickness` along all faces that are not in `open`, and whether the
 /// faces in `open` are really open. A negative thickness means walls inside the body. Works on triangles, so it only finds

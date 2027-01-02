@@ -19,6 +19,8 @@ add_library(spark3d_recognition STATIC
     src/blends.cpp
     src/cadir.cpp
     src/closing.cpp
+    src/arms.cpp
+    src/coils.cpp
     src/design_history.cpp
     src/replay_sketches.cpp
     src/replay_sweeps.cpp
@@ -41,6 +43,7 @@ add_library(spark3d_recognition STATIC
     src/scan_features.cpp
     src/shape_signature.cpp
     src/sheet_bends.cpp
+    src/shared_sizes.cpp
     src/shells.cpp
     src/sweeps.cpp
 )

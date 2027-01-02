@@ -113,7 +113,7 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
             const auto it = std::find_if(body.edges->begin(), body.edges->end(),
                                          [&](const EdgeRef& e) { return e.id == id; });
             if (it == body.edges->end()) {
-                return Fail("Edge not found: '" + id + "'");
+                return Fail(EdgeMissing(id));
             }
             edges.push_back(it->currentIndex);
         }
@@ -300,7 +300,19 @@ Outcome TurnSketch(const FeatureNode& f, const FeatureContext& context) {
         helix.start = {Get(f, param::kStartFade, 0.0), Get(f, param::kStartFlat, 0.0)};
         helix.end = {Get(f, param::kEndFade, 0.0), Get(f, param::kEndFlat, 0.0)};
     }
-    return Combine(f, context, kernel::SweepHelix(profile.value, helix));
+    auto made = Combine(f, context, kernel::SweepHelix(profile.value, helix));
+    if (helix.spiral || f.targetBodyId.empty() || helix.turns <= 1.0) {
+        return made;
+    }
+    // Faces that wind around many times can miss the body, or a part of it, without an error. One face for every turn
+    // works, but older files know the long ones. So it only takes their place where the two differ.
+    helix.divided = true;
+    auto byTurns = Combine(f, context, kernel::SweepHelix(profile.value, helix));
+    if (!byTurns || !made) {
+        return byTurns ? byTurns : made;
+    }
+    const double volume = Volume(byTurns.value.shape);
+    return std::abs(Volume(made.value.shape) - volume) <= 1.0e-4 * std::abs(volume) ? made : byTurns;
 }
 
 Outcome Emboss(const FeatureNode& f, const FeatureContext& context) {

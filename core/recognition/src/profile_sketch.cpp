@@ -31,6 +31,7 @@ using kernel::Vec2;
 
 constexpr double kSamePoint = 1.0e-5;
 constexpr std::size_t kMostCurves = 80; // More would keep the solver busy for a long time.
+constexpr std::size_t kManyAlike = 4;
 constexpr int kSplinePoints = 40;
 
 double Distance(const Vec2& a, const Vec2& b) {
@@ -54,11 +55,15 @@ public:
         : editor_(data), original_(data), axisU_(axisU), axisV_(axisV), rule_(rule), near_(std::max(kSamePoint, rule.slack)) {}
 
     SketchData Run() {
+        const bool small = original_.curves.size() <= kMostCurves && original_.points.size() <= 2 * kMostCurves;
+        if (small) {
+            Mirrors();
+        }
         AddAll(Directions());
         AddAll(Tangents());
         Diameters();
-        const bool small = original_.curves.size() <= kMostCurves && original_.points.size() <= 2 * kMostCurves;
         if (small) {
+            Widths();
             Lengths();
         }
         if (rule_.slack > 0.0) {
@@ -234,6 +239,63 @@ private:
 
     [[nodiscard]] bool Done() const { return editor_.Status().dof == 0; }
 
+    /// Two halves that are mirror images stay so.
+    void Mirrors() {
+        for (const bool upright : {true, false}) {
+            const auto partners = PartnersAcross(upright);
+            if (partners.empty()) {
+                continue;
+            }
+            const int axis = upright ? axisV_ : axisU_;
+            const auto across = [&](int point) { return upright ? At(point).u : At(point).v; };
+            std::vector<SketchConstraint> relations;
+            for (const auto& [point, partner] : partners) {
+                if (point == partner) {
+                    relations.push_back(Relation(SketchConstraintKind::PointOnCurve, {point}, {axis}));
+                } else if (across(point) > 0.0) {
+                    relations.push_back(Relation(SketchConstraintKind::Symmetric, {point, partner}, {axis}));
+                }
+            }
+            AddAll(relations); // Between lines across both axes, some follow from the others.
+        }
+    }
+
+    /// Two equal halves get their whole width as one size.
+    void Widths() {
+        for (const bool upright : {true, false}) {
+            const auto partners = PartnersAcross(upright);
+            const auto across = [&](int point) { return upright ? At(point).u : At(point).v; };
+            const auto found = std::max_element(partners.begin(), partners.end(), [&](const auto& a, const auto& b) { return across(a.first) < across(b.first); });
+            if (found == partners.end()) {
+                continue;
+            }
+            const int widest = found->first;
+            if (across(widest) > near_ && !Done()) {
+                editor_.TryConstrain(Relation(upright ? SketchConstraintKind::HorizontalDistance : SketchConstraintKind::VerticalDistance,
+                                              {partners.at(widest), widest}, {}, 2.0 * across(widest)));
+            }
+        }
+    }
+
+    /// The mirror image of every point across an axis of the sketch. Empty when one has none.
+    [[nodiscard]] std::map<int, int> PartnersAcross(bool upright) const {
+        std::map<int, int> out;
+        for (const auto& p : original_.points) {
+            if (p.fixed) {
+                continue;
+            }
+            const Vec2 image = upright ? Vec2{-p.at.u, p.at.v} : Vec2{p.at.u, -p.at.v};
+            const auto partner = std::find_if(original_.points.begin(), original_.points.end(), [&](const auto& other) {
+                return !other.fixed && Distance(other.at, image) < near_;
+            });
+            if (partner == original_.points.end()) {
+                return {};
+            }
+            out[p.id] = partner->id;
+        }
+        return out;
+    }
+
     /// 0 for a distance that is a round number of the coarsest kind, and more for others
     [[nodiscard]] std::size_t Roundness(double distance) const {
         const auto at = std::find_if(rule_.steps.begin(), rule_.steps.end(), [&](double step) {
@@ -274,6 +336,26 @@ private:
                (runsInto(line.points[0], false) && runsInto(line.points[1], true));
     }
 
+    /// The parallel lines with the same length, such as those of cooling fins. With only a few it may be a coincidence.
+    [[nodiscard]] std::vector<int> LinesLike(const SketchCurve& line) const {
+        const auto reach = [&](const SketchCurve& c) {
+            const Vec2 a = At(c.points[0]), b = At(c.points[1]);
+            return Vec2{b.u - a.u, b.v - a.v};
+        };
+        const Vec2 wanted = reach(line);
+        std::vector<int> out;
+        for (const auto& c : original_.curves) {
+            if (c.kind != SketchCurveKind::Line || c.fixed || c.construction) {
+                continue;
+            }
+            const Vec2 is = reach(c);
+            if (Distance(is, wanted) < near_ || Distance(is, {-wanted.u, -wanted.v}) < near_) {
+                out.push_back(c.id);
+            }
+        }
+        return out;
+    }
+
     void Lengths() {
         std::vector<int> centers;
         std::vector<int> corners;
@@ -308,6 +390,11 @@ private:
                     // Of a bevel, the two sides are round numbers, not its length. They also let it move as a whole.
                     editor_.TryConstrain(Relation(SketchConstraintKind::HorizontalDistance, c.points, {}, std::abs(a.u - b.u)));
                     editor_.TryConstrain(Relation(SketchConstraintKind::VerticalDistance, c.points, {}, std::abs(a.v - b.v)));
+                    continue;
+                }
+                const auto like = LinesLike(c);
+                if (like.size() >= kManyAlike && like.front() != c.id) {
+                    editor_.TryConstrain(Relation(SketchConstraintKind::Equal, {}, {like.front(), c.id}));
                     continue;
                 }
                 editor_.TryConstrain(

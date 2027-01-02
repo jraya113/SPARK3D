@@ -3,7 +3,7 @@
 #include "spark3d/kernel/occt_shape.hpp"
 
 #include "kernel_helpers.hpp"
-#include "mass_properties.hpp"
+#include "spark3d/kernel/mass_properties.hpp"
 #include "placed_copy.hpp"
 
 #include <BRepAdaptor_Curve.hxx>

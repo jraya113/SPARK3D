@@ -1,6 +1,6 @@
 #include "spark3d/kernel/unwrap.hpp"
 
-#include "mass_properties.hpp"
+#include "spark3d/kernel/mass_properties.hpp"
 #include "occt_helpers.hpp"
 #include "unwrap_parts.hpp"
 

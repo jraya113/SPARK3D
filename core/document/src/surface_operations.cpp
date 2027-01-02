@@ -33,15 +33,15 @@ bool IsSurface(const Shape& shape) {
     return SolidCount(shape) == 0;
 }
 
-/// The current indices of faces or edges. The error names the first one that is gone.
+/// The current indices of faces or edges. `missing` says that one of them is gone.
 template <typename Ref>
-kernel::Result<std::vector<int>> IndicesOf(const std::vector<Ref>& refs, const std::vector<std::string>& ids, const char* what) {
+kernel::Result<std::vector<int>> IndicesOf(const std::vector<Ref>& refs, const std::vector<std::string>& ids, std::string (*missing)(const std::string&)) {
     using Out = kernel::Result<std::vector<int>>;
     std::vector<int> indices;
     for (const auto& id : ids) {
         const auto it = std::find_if(refs.begin(), refs.end(), [&](const Ref& ref) { return ref.id == id; });
         if (it == refs.end()) {
-            return Out::Failure(std::string(what) + " not found: '" + id + "'");
+            return Out::Failure(missing(id));
         }
         indices.push_back(it->currentIndex);
     }
@@ -58,7 +58,7 @@ Outcome OnEdges(const FeatureNode& f, const FeatureContext& context, const Actio
     if (f.targetEdgeIds.empty()) {
         return Fail("Select at least one edge");
     }
-    const auto edges = IndicesOf(*body.edges, f.targetEdgeIds, "Edge");
+    const auto edges = IndicesOf(*body.edges, f.targetEdgeIds, EdgeMissing);
     return edges ? Done(action(*body.shape, edges.value)) : Fail(edges.error);
 }
 
@@ -76,7 +76,7 @@ Outcome OnFaces(const FeatureNode& f, const FeatureContext& context, const Actio
     if (ids.empty()) {
         return Fail("Select a face first");
     }
-    const auto faces = IndicesOf(*body.faces, ids, "Face");
+    const auto faces = IndicesOf(*body.faces, ids, FaceMissing);
     return faces ? Done(action(*body.shape, faces.value)) : Fail(faces.error);
 }
 
@@ -162,7 +162,7 @@ Outcome WithToolEdges(const FeatureNode& f, const FeatureContext& context, const
     if (!body.shape || !body.edges) {
         return Fail(BodyMissing(f.toolBodyId));
     }
-    const auto edges = IndicesOf(*body.edges, f.toolEdgeIds, "Edge");
+    const auto edges = IndicesOf(*body.edges, f.toolEdgeIds, EdgeMissing);
     return edges ? action(*body.shape, edges.value) : Fail(edges.error);
 }
 
@@ -208,8 +208,8 @@ Outcome UndoTrim(const FeatureNode& f, const FeatureContext& context) {
     if (!body.shape || !body.faces || !body.edges) {
         return Fail(BodyMissing(f.targetBodyId));
     }
-    const auto faces = IndicesOf(*body.faces, f.targetFaceIds, "Face");
-    const auto edges = IndicesOf(*body.edges, f.targetEdgeIds, "Edge");
+    const auto faces = IndicesOf(*body.faces, f.targetFaceIds, FaceMissing);
+    const auto edges = IndicesOf(*body.edges, f.targetEdgeIds, EdgeMissing);
     if (!faces || !edges) {
         return Fail(faces ? edges.error : faces.error);
     }
@@ -221,7 +221,7 @@ Outcome TakeApart(const FeatureNode& f, const FeatureContext& context) {
     if (!body.shape || !body.faces) {
         return Fail(BodyMissing(f.targetBodyId));
     }
-    const auto faces = IndicesOf(*body.faces, f.targetFaceIds, "Face");
+    const auto faces = IndicesOf(*body.faces, f.targetFaceIds, FaceMissing);
     if (!faces) {
         return Fail(faces.error);
     }

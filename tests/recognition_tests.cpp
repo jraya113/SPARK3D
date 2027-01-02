@@ -210,7 +210,8 @@ TEST(Recognition, PlateWithHolesFilletsAndChamfers) {
     EXPECT_TRUE(found.complete);
     EXPECT_EQ(found.counts.extrusions, 1);
     EXPECT_EQ(found.counts.pockets, 0);
-    EXPECT_EQ(found.counts.holes, 5);
+    EXPECT_EQ(found.counts.holes, 2); // The counterbore, and one of the four in the corners
+    EXPECT_EQ(found.counts.patterns, 1);
     EXPECT_EQ(found.counts.fillets, 1);
     EXPECT_EQ(found.counts.chamfers, 1);
     EXPECT_NEAR(Value(Find(found, FeatureType::Fillet), param::kRadius), 8.0, 1.0e-9);
@@ -501,7 +502,7 @@ TEST(Recognition, ReplacesAnImportAndKeepsLaterFeatures) {
     EXPECT_EQ(recognition::ImportOf(session, "body_1"), import);
     const auto found = recognition::RecognizeImport(session, import);
     ASSERT_TRUE(found.ok) << found.error;
-    const auto replaced = session.ReplaceFeature(import, found.value.features);
+    const auto replaced = recognition::UseFeatures(session, import, found.value);
     ASSERT_TRUE(replaced.ok) << replaced.error;
     EXPECT_NEAR(session.GetBodyVolume("body_1").value, volume, 1.0e-3);
     EXPECT_TRUE(replaced.lostReferences.empty());
@@ -547,7 +548,7 @@ TEST(Recognition, SavedDocumentKeepsSketchesOnFreePlanes) {
     const std::string import = Import(session, part);
     const auto found = recognition::RecognizeImport(session, import);
     ASSERT_TRUE(found.ok) << found.error;
-    ASSERT_TRUE(session.ReplaceFeature(import, found.value.features).ok);
+    ASSERT_TRUE(recognition::UseFeatures(session, import, found.value).ok);
     DocumentSession other;
     const auto loaded = other.LoadState(session.ExportState());
     ASSERT_TRUE(loaded.ok) << loaded.error;
