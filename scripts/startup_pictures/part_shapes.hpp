@@ -25,6 +25,7 @@ using Bodies = std::vector<Body>;
 // Each makes the bodies of one picture, in millimeters, with Z up.
 Bodies TurboWheel();
 Bodies Gearbox();
+Bodies House();
 Bodies Drone();
 Bodies RadialEngine();
 Bodies RocketEngine();
