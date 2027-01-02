@@ -403,6 +403,7 @@ constexpr Place kPlaces[] = {
     {"compareVersionsButton", "", nullptr},
     {"costButton", "", nullptr},
     {"suggestTolerancesButton", "", nullptr},
+    {"annotateByRulesButton", "", nullptr},
     {"findSimilarButton", "", nullptr},
     {"zebraButton", "", nullptr},
     {"smoothnessButton", "", nullptr},

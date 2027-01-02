@@ -344,6 +344,8 @@ void AnnotationCommands::BuildAnnotateTab() {
                                                        tr("Looks for annotations that are missing, wrong or in conflict"), [this]() { OnCheckAnnotations(); }));
     auto* stackUp = MakeLargeButton(&workspace_, command("stackUpButton", tr("Tolerance\nStack-up"), "stack-up",
                                                          tr("Works out how far a gap, distance or angle can be off, through all sizes and parts between"), [this]() { OnStackUp(); }));
+    auto* byRules = MakeLargeButton(&workspace_, command("annotateByRulesButton", tr("Annotate\nby Rules"), "annotation-rules",
+                                                         tr("Writes sizes, tolerances and datums on a part by the rules of your company"), [this]() { OnAnnotateByRules(); }));
     auto* others = MakeSmallButtons(
         &workspace_, {command("suggestTolerancesButton", tr("Suggest"), "tolerance-advice", tr("Suggests datums and geometric tolerances for a part"),
                               [this]() { OnSuggestTolerances(); }),
@@ -372,7 +374,7 @@ void AnnotationCommands::BuildAnnotateTab() {
                                                                                                       {tr("Analyze"), {check, control, stackUp}, true},
                                                                                                       {tr("Views"), {newView, inView}},
                                                                                                       {tr("Publish"), {webPage, inspection}},
-                                                                                                      {tr("Manage"), {others}}}),
+                                                                                                      {tr("Manage"), {byRules, others}}}),
                                                                    tr("Annotate"));
 }
 

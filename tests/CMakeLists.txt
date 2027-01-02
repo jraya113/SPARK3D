@@ -87,6 +87,7 @@ add_executable(spark3d_core_tests
     body_materials_tests.cpp
     browser_notes_tests.cpp
     properties_and_forms_tests.cpp
+    annotation_rule_tests.cpp
     annotation_view_tests.cpp
     definition_check_tests.cpp
     hole_callout_tests.cpp
@@ -1038,6 +1039,7 @@ if(TARGET spark3d::ui_desktop)
 
     find_package(Qt6 COMPONENTS Network Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
+        desktop_annotation_rules_tests.cpp
         desktop_annotation_tests.cpp
         desktop_drawing_cut_tests.cpp
         desktop_drawing_view_kinds_tests.cpp

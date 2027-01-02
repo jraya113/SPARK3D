@@ -57,6 +57,7 @@ public:
 
 private:
     friend class StackUpPanel; // The panel for the tolerances that add up
+    friend class RulesPanel; // The panel of Annotate by Rules
     friend class AnnotationReports;
     friend class AnnotationEditing; // The panel of an annotation in the 3D view
     bool StoreAnnotations(const mbd::AnnotationSet& set, const QString& success);
@@ -70,6 +71,7 @@ private:
     void OnAnnotationSettings();
     void OnCheckAnnotations();
     void OnSuggestTolerances();
+    void OnAnnotateByRules();
     void OnShowAnnotations();
     void OnStackUp();
 

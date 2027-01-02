@@ -316,6 +316,7 @@
         <file>svg/overhang.svg</file>
         <file>svg/send-to-printer.svg</file>
         <file>svg/tolerance-advice.svg</file>
+        <file>svg/annotation-rules.svg</file>
         <file>svg/fill-holes.svg</file>
         <file>svg/suggest-constraints.svg</file>
         <file>svg/joint-origin.svg</file>

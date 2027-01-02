@@ -118,6 +118,9 @@ std::string Serialize(const AnnotationSet& set) {
     if (set.partsShown) {
         out["partsShown"] = true;
     }
+    if (!set.rules.empty()) {
+        out["rules"] = set.rules;
+    }
     if (set.byDecimals != DecimalTolerances{}) {
         out["byDecimals"] = {{"lengths", set.byDecimals.lengths}, {"angle", set.byDecimals.angle}};
     }
@@ -143,6 +146,7 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
         set.shown = j.value("shown", true);
         set.notes = j.value("notes", std::string());
         set.partsShown = j.value("partsShown", false);
+        set.rules = j.value("rules", std::string());
         const auto general = j.at("general").get<std::string>();
         const auto known = std::find_if(kGeneralTolerances.begin(), kGeneralTolerances.end(), [&](auto value) { return general == GeneralToleranceKey(value); });
         if (known == kGeneralTolerances.end()) {

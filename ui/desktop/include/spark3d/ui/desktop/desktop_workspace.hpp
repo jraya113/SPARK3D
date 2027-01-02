@@ -1326,6 +1326,7 @@ private:
     friend class GoalWindow; // The window that looks for sizes that meet goals
     friend class HoleForm; // The questions of a Hole
     friend class StackUpPanel; // The panel for the tolerances that add up
+    friend class RulesPanel; // The panel of Annotate by Rules
     friend class DocumentReading; // Opens one file
     friend class RegionFinding; // The panel that divides a scan into regions
     friend class ConstraintDriving; // The panel that drives a constraint

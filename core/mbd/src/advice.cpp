@@ -1,6 +1,7 @@
 #include "spark3d/mbd/advice.hpp"
 
 #include "math.hpp"
+#include "screw_holes.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 
 #include <algorithm>
@@ -23,9 +24,6 @@ struct Face {
     Reference on;
     const Feature* feature = nullptr;
 };
-
-/// The usual clearance hole for each metric screw, and the screw.
-constexpr std::array<std::pair<double, double>, 13> kClearance{{{2.4, 2.0}, {2.9, 2.5}, {3.4, 3.0}, {4.5, 4.0}, {5.5, 5.0}, {6.6, 6.0}, {9.0, 8.0}, {11.0, 10.0}, {13.5, 12.0}, {17.5, 16.0}, {22.0, 20.0}, {26.0, 24.0}, {33.0, 30.0}}};
 
 double Longest(const Feature& f) {
     double most = 0.0;
@@ -243,13 +241,12 @@ private:
             std::vector<Reference> others;
             std::transform(group.begin() + 1, group.end(), std::back_inserter(others), [](const Face& hole) { return hole.on; });
             const double wide = 2.0 * face.feature->radius;
-            const auto screw = std::find_if(kClearance.begin(), kClearance.end(), [wide](const auto& each) { return std::abs(each.first - wide) < 0.11; });
-            const bool isForScrew = screw != kClearance.end();
-            const double value = isForScrew ? wide - screw->second : AllowedRunout();
+            const auto screw = ScrewFor(wide);
+            const double value = screw ? wide - *screw : AllowedRunout();
             const std::string many = group.size() > 1 ? "These " + std::to_string(group.size()) + " holes" : "This hole";
-            Add(face.on, drawing::GeometricTolerance{Characteristic::Position, true, Text(value) + (isForScrew ? "(M)" : ""), letters},
-                isForScrew ? many + " leave " + Text(value) + " around an M" + drawing::NumberText(screw->second, 1) + " screw, so they may be off by that much"
-                           : many + " can be found from the datums",
+            Add(face.on, drawing::GeometricTolerance{Characteristic::Position, true, Text(value) + (screw ? "(M)" : ""), letters},
+                screw ? many + " leave " + Text(value) + " around an M" + drawing::NumberText(*screw, 1) + " screw, so they may be off by that much"
+                      : many + " can be found from the datums",
                 std::move(others));
         }
     }
