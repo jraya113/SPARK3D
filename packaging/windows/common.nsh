@@ -3,6 +3,7 @@
 ;   PROGRAM  its file
 ;   OLD_APP, OLD_PROGRAM  only for a program that had another name before
 ;   ABOUT    a sentence that says what it is
+;   PUBLISHER  who made it, for the list of installed apps, when that is somebody else than for Spark Designer
 ;   PACKED_ONE_BY_ONE  only for a program with more than 2 GB of files
 ;   APART    only for files that have a section of their own: what File needs to leave them out
 ; and the macro WaitUntilClosed, and OnStart if there is something to do before the first page. scripts/make_installer.py passes the other definitions and runs NSIS.
@@ -21,6 +22,9 @@ RequestExecutionLevel user
     SetCompressor lzma ; NSIS cannot keep more than 2 GB in one piece.
 !else
     SetCompressor /SOLID lzma
+!endif
+!ifndef PUBLISHER
+    !define PUBLISHER "Spark Designer contributors"
 !endif
 !ifndef APART
     !define APART ""
@@ -174,7 +178,7 @@ FunctionEnd
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${PROGRAM},0"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "Spark Designer contributors"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "${PUBLISHER}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'

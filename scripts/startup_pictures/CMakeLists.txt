@@ -3,6 +3,7 @@ add_executable(spark3d_startup_part EXCLUDE_FROM_ALL
     draw_part.cpp
     drone.cpp
     gearbox.cpp
+    house.cpp
     part_shapes.cpp
     part_shapes.hpp
     radial_engine.cpp
