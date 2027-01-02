@@ -33,6 +33,15 @@ template <class Json>
     return found == object.end() ? otherwise : WholeNumber(*found);
 }
 
+/// The version that a document says it has. 1 when it has none, or one that no program writes.
+template <std::integral Whole = int, class Json>
+[[nodiscard]] Whole VersionIn(const Json& document) {
+    const auto found = document.find("version");
+    const bool isWhole = found != document.end() && found->is_number_integer();
+    const double version = isWhole ? found->template get<double>() : 1.0;
+    return version >= 0.0 && version <= kMostWhole<Whole> ? static_cast<Whole>(version) : Whole{1};
+}
+
 /// The same for a list
 template <class Json>
 [[nodiscard]] std::vector<int> WholeNumbers(const Json& list) {

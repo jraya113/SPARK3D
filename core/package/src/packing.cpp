@@ -17,16 +17,39 @@ namespace {
 constexpr int kLevel = 5;
 /// Deflate cannot pack anything tighter, so a larger claim is a lie that would fill the memory.
 constexpr std::size_t kBestRatio = 1032;
+/// Models pack about 3 to 10 times smaller. An entry that is this large and packs far better holds nothing but a way to
+/// fill the memory.
+constexpr std::uint64_t kLarge = std::uint64_t{1} << 30;
+constexpr std::uint64_t kBestLargeRatio = 100;
 constexpr std::size_t kStep = std::size_t{1} << 30; // zlib counts in 32 bits.
 
+/// Gives the memory of zlib back on every way out, also when there is not enough for the result.
+class Stream {
+public:
+    explicit Stream(int (*end)(z_stream*)) : end_(end) {}
+    ~Stream() { end_(&stream); }
+    Stream(const Stream&) = delete;
+    Stream& operator=(const Stream&) = delete;
+
+    z_stream stream{};
+
+private:
+    int (*end_)(z_stream*);
+};
+
 } // namespace
+
+bool IsPlausible(std::size_t packed, std::uint64_t size) {
+    return size / kBestRatio <= packed && (size <= kLarge || size / kBestLargeRatio <= packed);
+}
 
 std::uint32_t Crc(std::string_view data) {
     return static_cast<std::uint32_t>(crc32_z(0, reinterpret_cast<const Bytef*>(data.data()), data.size()));
 }
 
 std::optional<std::string> Deflate(std::string_view data) {
-    z_stream stream{};
+    Stream packing(deflateEnd);
+    z_stream& stream = packing.stream;
     if (deflateInit2(&stream, kLevel, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
         return std::nullopt;
     }
@@ -45,12 +68,12 @@ std::optional<std::string> Deflate(std::string_view data) {
             out.append(block.data(), block.size() - stream.avail_out);
         } while (stream.avail_out == 0);
     } while (!data.empty());
-    deflateEnd(&stream);
     return state == Z_STREAM_END ? std::optional(std::move(out)) : std::nullopt;
 }
 
 std::optional<std::string> Inflate(std::string_view packed, std::size_t size) {
-    z_stream stream{};
+    Stream unpacking(inflateEnd);
+    z_stream& stream = unpacking.stream;
     if (inflateInit2(&stream, -MAX_WBITS) != Z_OK) {
         return std::nullopt;
     }
@@ -76,7 +99,6 @@ std::optional<std::string> Inflate(std::string_view packed, std::size_t size) {
         }
         written += made;
     }
-    inflateEnd(&stream);
     return state == Z_STREAM_END && written == size ? std::optional(std::move(out)) : std::nullopt;
 }
 
@@ -88,7 +110,7 @@ std::optional<std::string> Unpack(const PackedEntry& entry, std::string_view pac
     std::optional<std::string> data;
     if (entry.method == kStored && packed.size() == entry.size) {
         data = std::string(packed);
-    } else if (entry.method == kDeflated && entry.size / kBestRatio <= packed.size()) {
+    } else if (entry.method == kDeflated && IsPlausible(packed.size(), entry.size)) {
         data = Inflate(packed, static_cast<std::size_t>(entry.size));
     }
     const bool isGood = data && Crc(*data) == entry.crc && !(entry.name.ends_with(".json") && IsTooDeep(*data)) &&

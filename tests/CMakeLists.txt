@@ -174,6 +174,7 @@ add_executable(spark3d_package_tests
     property_texts_tests.cpp
     revisions_tests.cpp
 )
+target_include_directories(spark3d_package_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/package/src) # For packing.hpp alone
 target_link_libraries(spark3d_package_tests
     PRIVATE
         spark3d_compile_options

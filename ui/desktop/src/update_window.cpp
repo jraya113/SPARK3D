@@ -240,19 +240,19 @@ void UpdateWindow::InstallPackage() {
         return;
     }
     Say(tr("Installing..."), {});
-    delete installing_;
-    installing_ = new QProcess(this);
-    installing_->setProcessChannelMode(QProcess::MergedChannels);
-    connect(installing_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+    auto* installing = new QProcess(this);
+    installing->setProcessChannelMode(QProcess::MergedChannels);
+    connect(installing, &QProcess::finished, this, [this, installing](int code, QProcess::ExitStatus status) {
+        installing->deleteLater();
         if (status == QProcess::NormalExit && code == 0) {
             Say(tr("Version %1 is installed. Save your work and start Spark Designer again to use it.").arg(QString::fromStdString(release_->version.Text())), {});
             skip_->hide();
             return;
         }
-        const QString last = QString::fromLocal8Bit(installing_->readAll()).trimmed().section(QLatin1Char('\n'), -1);
+        const QString last = QString::fromLocal8Bit(installing->readAll()).trimmed().section(QLatin1Char('\n'), -1);
         Say(code == kPkexecRefused ? tr("Nothing was installed.") : tr("The system did not install it: %1").arg(last), tr("Install"));
     });
-    installing_->start(pkexec, command);
+    installing->start(pkexec, command);
 }
 
 } // namespace spark3d::ui::desktop

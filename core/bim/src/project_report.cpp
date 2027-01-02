@@ -1,5 +1,7 @@
 #include "spark3d/bim/project_report.hpp"
 
+#include "occupancy.hpp"
+
 #include "spark3d/bim/drawing_2d.hpp"
 #include "spark3d/bim/engineering_checks.hpp"
 #include "spark3d/bim/model_audit.hpp"
@@ -53,9 +55,7 @@ ProjectSummary BimProjectReport::ComputeSummary(const IfcDocument& doc) {
         if (el.type == IfcElementType::Slab) {
             s.grossFloorAreaM2 += std::max(0.0, el.bounds.SizeX()) * std::max(0.0, el.bounds.SizeY());
         } else if (el.type == IfcElementType::Space) {
-            if (auto it = el.properties.find("Occupancy"); it != el.properties.end()) {
-                try { s.totalOccupants += std::stoi(it->second); } catch (...) {}
-            }
+            s.totalOccupants += OccupancyOf(el).value_or(0);
         }
     }
 

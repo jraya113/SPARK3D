@@ -12,13 +12,14 @@
 #include <iomanip>
 #include <limits>
 #include <map>
+#include <numbers>
 #include <set>
 
 namespace spark3d::bim {
 
 namespace {
 
-constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+constexpr double kDegToRad = std::numbers::pi / 180.0;
 
 /// Every side with its own corners, so that the edges stay sharp
 void AppendMesh(const ElementMesh& mesh, RenderMeshNode& node) {

@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstring>
 #include <map>
+#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,7 +25,7 @@
 // Private to core/assembly: what the engine keeps, and places of parts.
 namespace spark3d::assembly {
 
-inline constexpr double kPi = 3.14159265358979323846;
+inline constexpr double kPi = std::numbers::pi;
 inline constexpr double kDegToRad = kPi / 180.0;
 
 gp_Trsf ToGpTrsf(const Transform3D& tf);

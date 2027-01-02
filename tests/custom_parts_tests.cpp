@@ -149,4 +149,13 @@ TEST_F(CustomPartsTest, NamesOfDevicesAndEmptyTextsAreHandled) {
     EXPECT_FALSE(Folder().Add(Block(5.0), part, {}, false));
 }
 
+TEST_F(CustomPartsTest, AListOfAMuchNewerVersionIsNotRead) {
+    for (const char* version : {"2000000000", "4294967297"}) { // The second is 1 when only its lower half is read.
+        WriteList(std::string(R"({"version": )") + version + R"(, "parts": []})");
+        const auto parts = Folder().List();
+        ASSERT_FALSE(parts) << version;
+        EXPECT_NE(parts.error.find("newer version"), std::string::npos) << parts.error;
+    }
+}
+
 } // namespace

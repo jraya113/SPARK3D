@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <numbers>
 #include <sstream>
 #include <unordered_map>
 #include <utility>
@@ -99,7 +100,7 @@ std::optional<StraightPart> StraightOf(const IfcElement& part, bool anySection) 
         }
         side = {u.x / width, u.y / width, 0.0};
     } else if (!form->section.IsEmpty()) {
-        const double angle = form->turn * 3.14159265358979323846 / 180.0;
+        const double angle = form->turn * std::numbers::pi / 180.0;
         side = {std::cos(angle), std::sin(angle), 0.0};
         const auto size = SizeOf(form->section);
         width = size[0];

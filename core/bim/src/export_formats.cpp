@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fstream>
 #include <iomanip>
+#include <numbers>
 #include <sstream>
 
 namespace spark3d::bim {
@@ -71,7 +72,7 @@ std::string BimExportFormats::ExportFootprintGeoJson(
     double originLon,
     double originLat) {
     constexpr double kMetersPerDegLat = 111320.0;
-    const double metersPerDegLon = std::max(1.0, kMetersPerDegLat * std::cos(originLat * 3.14159265358979323846 / 180.0));
+    const double metersPerDegLon = std::max(1.0, kMetersPerDegLat * std::cos(originLat * std::numbers::pi / 180.0));
 
     json features = json::array();
     for (const auto& el : doc.Elements()) {

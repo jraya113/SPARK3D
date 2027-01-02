@@ -3,10 +3,11 @@
 #include "spark3d/drawing/drawing.hpp"
 
 #include <cmath>
+#include <numbers>
 
 namespace spark3d::drawing::detail {
 
-inline constexpr double kPi = 3.14159265358979323846;
+inline constexpr double kPi = std::numbers::pi;
 
 inline Vec2 Add(const Vec2& a, const Vec2& b) { return {a.u + b.u, a.v + b.v}; }
 inline Vec2 Sub(const Vec2& a, const Vec2& b) { return {a.u - b.u, a.v - b.v}; }

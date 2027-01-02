@@ -1,3 +1,4 @@
+#include "spark3d/bim/engineering_advanced.hpp"
 #include "spark3d/bim/project_report.hpp"
 #include "spark3d/bim/scene_model.hpp"
 
@@ -35,6 +36,25 @@ TEST(BimReportTest, GeneratesStandaloneHtmlReportWithSvgAndTables) {
     EXPECT_NE(html.find("Quantity Take-Off"), std::string::npos);
     EXPECT_NE(html.find("Model Audit Log"), std::string::npos);
     EXPECT_NE(html.find("BEAM_1"), std::string::npos);
+}
+
+TEST(BimReportTest, RoomsWithoutAUsefulNumberOfPeopleAreLeftOut) {
+    IfcDocument doc;
+    int id = 0;
+    for (const char* people : {"12", " 8 people", "unknown", "", "99999999999999"}) {
+        IfcElement room;
+        room.globalId = "ROOM_" + std::to_string(++id);
+        room.type = IfcElementType::Space;
+        room.properties["Occupancy"] = people;
+        doc.AddElement(room);
+    }
+    EXPECT_EQ(BimProjectReport::ComputeSummary(doc).totalOccupants, 20);
+    EXPECT_EQ(BimEngineeringAdvanced::EstimatePlumbingFixturesIpc(doc).totalOccupants, 20);
+    const auto air = BimEngineeringAdvanced::CheckVentilationAshrae621(doc);
+    ASSERT_EQ(air.size(), 5u);
+    EXPECT_EQ(air[1].occupants, 8);
+    EXPECT_EQ(air[2].occupants, 10) << "what is taken when nothing is known";
+    EXPECT_EQ(air[4].occupants, 10);
 }
 
 } // namespace

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -326,7 +327,7 @@ SketchSolver::PatternResult2D SketchSolver::AddCircularPattern2D(
     if (count < 1) {
         return result;
     }
-    constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+    constexpr double kDegToRad = std::numbers::pi / 180.0;
     const double stepDeg = (std::abs(totalAngleDegrees - 360.0) < 1.0e-6)
                                ? (360.0 / static_cast<double>(count))
                                : (count > 1 ? totalAngleDegrees / static_cast<double>(count - 1) : 0.0);

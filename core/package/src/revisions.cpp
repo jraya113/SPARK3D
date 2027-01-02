@@ -1,6 +1,7 @@
 #include "spark3d/package/revisions.hpp"
 
 #include "spark3d/package/documents.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/json_texts.hpp"
 #include "spark3d/package/sha256.hpp"
 
@@ -184,8 +185,7 @@ public:
     }
 
     [[nodiscard]] int VersionOf(const std::string& inside) const {
-        const json version = items_.at(inside).content.value("version", json(1));
-        return version.is_number_integer() ? version.get<int>() : 1;
+        return VersionIn(items_.at(inside).content);
     }
 
 private:

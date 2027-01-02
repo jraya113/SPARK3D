@@ -3,6 +3,7 @@
 #include "spark3d/package/documents.hpp"
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/instruction_link.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/json_texts.hpp"
 #include "spark3d/package/revisions.hpp"
 
@@ -149,9 +150,8 @@ std::string ChangeDocuments(Container& container, bool& isChanged, const Change&
         if (!change(document, content)) {
             continue;
         }
-        const json version = content.value("version", json(1));
         if (!container.SetEntry(document.inside, {std::string(MainEntry(document.kind)), content.dump(1, ' ', false, json::error_handler_t::replace),
-                                                  version.is_number_integer() ? version.get<int>() : 1})) {
+                                                  VersionIn(content)})) {
             return kNoMemory;
         }
         isChanged = true;

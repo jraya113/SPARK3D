@@ -9,7 +9,6 @@
 #include <optional>
 
 class QLabel;
-class QProcess;
 class QProgressBar;
 class QPushButton;
 class QTextBrowser;
@@ -61,7 +60,6 @@ private:
     QPushButton* go_;
     QPushButton* skip_;
     QPushButton* page_;
-    QProcess* installing_ = nullptr;
 };
 
 } // namespace spark3d::ui::desktop

@@ -1,4 +1,6 @@
 // The ZIP file that SPARK3D's own files are: its list of entries with checksums, long numbers, and reading single entries.
+#include "packing.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/manifest.hpp"
 #include "spark3d/package/package.hpp"
 #include "spark3d/package/safe_file.hpp"
@@ -68,6 +70,38 @@ protected:
 
     fs::path folder;
 };
+
+TEST(PackingTest, WhatNothingRealPacksSoWellIsRefused) {
+    constexpr std::uint64_t kGiB = std::uint64_t{1} << 30;
+    EXPECT_TRUE(IsPlausible(1000, 1000 * 1000)) << "a small text that repeats itself";
+    EXPECT_FALSE(IsPlausible(1000, 2000 * 1000)) << "more than the method can do";
+    EXPECT_TRUE(IsPlausible(kGiB / 1000, kGiB)) << "still small enough to look at";
+    EXPECT_FALSE(IsPlausible(4 * kGiB / 1000, 4 * kGiB)) << "a few bytes that fill the memory";
+    EXPECT_TRUE(IsPlausible(4 * kGiB / 20, 4 * kGiB)) << "a very large model";
+}
+
+TEST(PackingTest, TextsComeBackAsTheyWere) {
+    std::string text;
+    for (int i = 0; i < 100000; ++i) {
+        text += std::to_string(i);
+    }
+    for (const std::string& content : {std::string(), std::string("a"), text}) {
+        const auto packed = Deflate(content);
+        ASSERT_TRUE(packed);
+        EXPECT_EQ(Inflate(*packed, content.size()), content);
+        EXPECT_FALSE(Inflate(*packed, content.size() + 1));
+        EXPECT_FALSE(Inflate(std::string_view(*packed).substr(0, packed->size() - 1), content.size()));
+    }
+}
+
+TEST(JsonNumbersTest, AVersionThatNoProgramWritesCountsAsTheFirst) {
+    EXPECT_EQ(VersionIn(json{{"version", 3}}), 3);
+    EXPECT_EQ(VersionIn(json::object()), 1);
+    EXPECT_EQ(VersionIn(json{{"version", "3"}}), 1);
+    EXPECT_EQ(VersionIn(json{{"version", 2.5}}), 1);
+    EXPECT_EQ(VersionIn(json{{"version", -4}}), 1);
+    EXPECT_EQ(VersionIn(json{{"version", 4294967299}}), 1) << "3 when only its lower half is read";
+}
 
 } // namespace
 

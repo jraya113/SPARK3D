@@ -1,6 +1,7 @@
 #include "spark3d/package/part_numbers.hpp"
 
 #include "spark3d/package/documents.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/package.hpp"
 #include "spark3d/package/revisions.hpp"
 
@@ -91,9 +92,8 @@ std::string SetPartNumbers(const std::filesystem::path& file, const std::map<std
             records = json::object();
         }
         records[kProject] = std::move(project);
-        const json version = content->value("version", json(1));
         if (!container->SetEntry(inside, {std::string(kDocumentEntry), content->dump(1, ' ', false, json::error_handler_t::replace),
-                                          version.is_number_integer() ? version.get<int>() : 1})) {
+                                          VersionIn(*content)})) {
             return "There is not enough memory to pack the file";
         }
     }

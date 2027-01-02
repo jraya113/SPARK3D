@@ -150,6 +150,7 @@ void Renderer::Start(std::shared_ptr<const PreparedScene> scene, const Camera& c
     const int count = std::max(1, static_cast<int>(std::thread::hardware_concurrency()) - 1);
     {
         const std::lock_guard lock(r.mutex);
+        r.shown.reserve(r.sums.size()); // So that showing a pass needs no memory, where running out would end the program
         r.shownPasses = 0;
         r.working = count;
     }

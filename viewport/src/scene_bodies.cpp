@@ -236,7 +236,8 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     std::unordered_set<std::string> rebuilt;
     for (const auto& body : bodies) {
         const auto it = impl_->bodies.find(body.id);
-        if (it != impl_->bodies.end() && it->second.source.Impl() == body.shape.Impl() && it->second.threads == body.threads) {
+        if (it != impl_->bodies.end() && it->second.source.Impl() == body.shape.Impl() && it->second.threads == body.threads &&
+            it->second.bead == body.bead) {
             it->second.faceRefs = body.faces;
             it->second.edgeRefs = body.edges;
             ++result.unchanged;

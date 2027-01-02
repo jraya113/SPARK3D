@@ -1,4 +1,7 @@
 #include "spark3d/bim/engineering_advanced.hpp"
+
+#include "occupancy.hpp"
+
 #include "spark3d/bim/building_systems.hpp"
 #include "spark3d/bim/code_compliance.hpp"
 #include "spark3d/bim/engineering_checks.hpp"
@@ -71,10 +74,7 @@ std::vector<Ventilation621Result> BimEngineeringAdvanced::CheckVentilationAshrae
         if (el.type != IfcElementType::Space) continue;
         const double areaM2 = std::max(0.0, el.bounds.SizeX() * el.bounds.SizeY());
         const double areaFt2 = areaM2 * 10.7639;
-        int occ = 10;
-        if (auto it = el.properties.find("Occupancy"); it != el.properties.end()) {
-            try { occ = std::max(1, std::stoi(it->second)); } catch (...) { occ = 10; }
-        }
+        const int occ = std::max(1, OccupancyOf(el).value_or(10));
         // Office ASHRAE 62.1: 5 CFM/person + 0.06 CFM/ft^2
         const double cfm = occ * 5.0 + areaFt2 * 0.06;
         out.push_back({el.globalId, areaM2, occ, cfm});
@@ -86,9 +86,7 @@ PlumbingFixtureEstimate BimEngineeringAdvanced::EstimatePlumbingFixturesIpc(cons
     PlumbingFixtureEstimate p;
     for (const auto& el : doc.Elements()) {
         if (el.type != IfcElementType::Space) continue;
-        if (auto it = el.properties.find("Occupancy"); it != el.properties.end()) {
-            try { p.totalOccupants += std::stoi(it->second); } catch (...) {}
-        }
+        p.totalOccupants += OccupancyOf(el).value_or(0);
     }
     if (p.totalOccupants <= 0) p.totalOccupants = 24;
     p.waterClosets = std::max(2, static_cast<int>(std::ceil(p.totalOccupants / 25.0)));

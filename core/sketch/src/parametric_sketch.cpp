@@ -4,13 +4,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <utility>
 
 namespace spark3d::sketch {
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
+constexpr double kPi = std::numbers::pi;
 constexpr double kPointTol = 1.0e-7;
 
 double Dot(const kernel::Vec3& a, const kernel::Vec3& b) {

@@ -48,6 +48,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <numbers>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -357,7 +358,7 @@ TopoDS_Shape LeanFaces(const TopoDS_Shape& body, const ShapeList& faces, const g
         // Some round and slanted faces make the library use a face that it did not find.
         GuardLibrary([&] {
             for (const TopoDS_Shape& face : faces) {
-                draft.Add(TopoDS::Face(face), pull, degrees * 3.14159265358979323846 / 180.0, neutral, false);
+                draft.Add(TopoDS::Face(face), pull, degrees * std::numbers::pi / 180.0, neutral, false);
                 isDone = isDone && draft.AddDone();
                 if (!isDone) {
                     return;

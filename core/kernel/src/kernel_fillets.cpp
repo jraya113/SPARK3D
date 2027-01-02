@@ -31,6 +31,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
@@ -312,7 +313,7 @@ Result<Shape> ChamferOnce(const Shape& solid, const ChamferSpec& spec, TopologyH
             const ShapeList& faces = neighbours.FindFromKey(edge);
             const TopoDS_Face face = TopoDS::Face(spec.flipped ? faces.Last() : faces.First());
             if (spec.angleDegrees > kEps) {
-                chamfer.AddDA(distance, spec.angleDegrees * 3.14159265358979323846 / 180.0, edge, face);
+                chamfer.AddDA(distance, spec.angleDegrees * std::numbers::pi / 180.0, edge, face);
             } else {
                 chamfer.Add(distance, spec.secondDistance, edge, face);
             }
@@ -321,7 +322,7 @@ Result<Shape> ChamferOnce(const Shape& solid, const ChamferSpec& spec, TopologyH
             return Result<Shape>::Failure(kNoRoomForChamfer);
         }
         const auto section = [&](double turn) {
-            const double angle = spec.angleDegrees * 3.14159265358979323846 / 180.0;
+            const double angle = spec.angleDegrees * std::numbers::pi / 180.0;
             const double across = spec.angleDegrees > kEps ? distance * std::sin(angle) / std::sin(turn - angle)
                                                            : std::max(distance, spec.secondDistance);
             return across > 0.0 ? 0.5 * distance * across * std::sin(turn) : -1.0;

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <numbers>
 #include <sstream>
 
 namespace spark3d::bim {
@@ -374,7 +375,7 @@ std::vector<ColumnAxialCheckResult> BimEngineeringTools::CheckColumnAxial(
     std::vector<ColumnAxialCheckResult> out;
     if (cols.empty()) return out;
     const double loadKN = (totalSlabArea / static_cast<double>(cols.size())) * slabGravityKPa;
-    constexpr double kPi = 3.14159265358979323846;
+    constexpr double kPi = std::numbers::pi;
     constexpr double kE = 200.0e9;   // Pa (steel)
     constexpr double kFy = 345.0e6;  // Pa (A992)
 

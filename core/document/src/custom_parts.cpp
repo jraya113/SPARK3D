@@ -130,7 +130,7 @@ Result<Parts> CustomPartFolder::List() const {
     if (!in || !j.is_object() || !j.contains("parts") || !j["parts"].is_array()) {
         return Out::Failure("The list of custom parts is damaged");
     }
-    if (const auto version = j.find("version"); version == j.end() || !version->is_number_integer() || version->get<int>() > kVersion) {
+    if (const auto version = j.find("version"); version == j.end() || !version->is_number_integer() || version->get<double>() > kVersion) {
         return Out::Failure("The list of custom parts was made by a newer version of Spark Designer");
     }
     Parts parts;

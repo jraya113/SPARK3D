@@ -174,6 +174,7 @@ add_library(spark3d_bim STATIC
     src/default_sheets.cpp
     src/sheet_list.cpp
     src/model_audit.cpp
+    src/occupancy.cpp
     src/project_report.cpp
     src/project_sidecar.cpp
     src/model_diff.cpp

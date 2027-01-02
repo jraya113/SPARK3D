@@ -19,6 +19,7 @@
 #pragma comment(lib, "ws2_32.lib")
 #else
 #include <arpa/inet.h>
+#include <cerrno>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -113,6 +114,18 @@ bool IsLoopbackHost(const std::string& hostHeader) {
     return host == "localhost" || host == "127.0.0.1" || host == "[::1]";
 }
 
+/// Calls `transfer` again when a signal interrupted it before it moved anything.
+template <typename Transfer>
+auto Uninterrupted(const Transfer& transfer) {
+    auto moved = transfer();
+#ifndef _WIN32
+    while (moved < 0 && errno == EINTR) {
+        moved = transfer();
+    }
+#endif
+    return moved;
+}
+
 template <typename SocketT>
 std::string ReadHttpRequest(SocketT client) {
     std::string raw;
@@ -122,7 +135,7 @@ std::string ReadHttpRequest(SocketT client) {
     const auto deadline = std::chrono::steady_clock::now() + kLongestRequest;
 
     while (raw.size() <= kMaxRequestBytes && std::chrono::steady_clock::now() < deadline) {
-        const auto n = recv(client, buf, sizeof(buf), 0);
+        const auto n = Uninterrupted([&] { return recv(client, buf, sizeof(buf), 0); });
         if (n <= 0) {
             break;
         }
@@ -177,7 +190,7 @@ void SendHttpResponse(SocketT client, const McpServer::HttpReply& reply) {
     const char* ptr = raw.data();
     std::size_t remaining = raw.size();
     while (remaining > 0) {
-        const auto sent = send(client, ptr, static_cast<int>(remaining), kSendFlags);
+        const auto sent = Uninterrupted([&] { return send(client, ptr, static_cast<int>(remaining), kSendFlags); });
         if (sent <= 0) {
             break;
         }

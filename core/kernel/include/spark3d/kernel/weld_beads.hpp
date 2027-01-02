@@ -43,6 +43,8 @@ struct WeldToe {
     Vec3 away;              // On the part, away from the weld
     Vec3 normal;            // Of the face of the part, outward
     double thickness = 0.0; // Of the part there. 0 when it has no face at the back
+
+    friend bool operator==(const WeldToe&, const WeldToe&) = default;
 };
 
 /// A cut across a weld, for its strength.
@@ -56,6 +58,8 @@ struct WeldSection {
     bool isRing = false;   // The run ends where it starts
     bool isWhole = false;  // The weld goes through the whole thickness
     std::array<WeldToe, 2> toes{}; // On the first and the second face
+
+    friend bool operator==(const WeldSection&, const WeldSection&) = default;
 };
 
 struct WeldBead {

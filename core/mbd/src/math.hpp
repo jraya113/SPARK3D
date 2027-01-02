@@ -3,12 +3,13 @@
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <cmath>
+#include <numbers>
 
 namespace spark3d::mbd::math {
 
 using kernel::Vec3;
 
-inline constexpr double kPi = 3.14159265358979323846;
+inline constexpr double kPi = std::numbers::pi;
 
 inline Vec3 Add(const Vec3& a, const Vec3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 inline Vec3 Sub(const Vec3& a, const Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }

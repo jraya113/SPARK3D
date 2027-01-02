@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <vector>
 
 namespace spark3d::kernel {
@@ -55,7 +56,7 @@ std::string AddSeat(const HoleSpec& spec, const gp_Ax2& ax2, TopoDS_Shape& cutte
 
     // Countersink cone
     if (spec.type == HoleType::Countersink && spec.csinkDiameter > spec.diameter) {
-        constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+        constexpr double kDegToRad = std::numbers::pi / 180.0;
         const double halfAng = std::max(10.0, std::min(80.0, spec.csinkAngleDeg * 0.5)) * kDegToRad;
         const double rTop = spec.csinkDiameter * 0.5;
         const double coneH = std::max(0.1, (rTop - radius) / std::tan(halfAng));
@@ -147,7 +148,7 @@ Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
             if (spec.pointAngleDeg < 10.0 || spec.pointAngleDeg >= 180.0) {
                 return Result<Shape>::Failure("The drill point angle must be from 10 to 180 degrees");
             }
-            constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+            constexpr double kDegToRad = std::numbers::pi / 180.0;
             const double tip = endRadius / std::tan(0.5 * spec.pointAngleDeg * kDegToRad);
             const gp_Ax2 bottom = ax2.Translated(gp_Vec(ax2.Direction()) * depth);
             BRepAlgoAPI_Fuse f(cutter, BRepPrimAPI_MakeCone(bottom, endRadius, 0.0, tip).Shape());
@@ -269,7 +270,7 @@ Result<Shape> KernelAdapter::PatternCircular(
         return Result<Shape>::Failure("PatternCircular: invalid axis direction");
     }
     try {
-        constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+        constexpr double kDegToRad = std::numbers::pi / 180.0;
         const double stepDeg = (std::abs(totalAngleDegrees - 360.0) < 1.0e-6)
                                    ? (360.0 / static_cast<double>(count))
                                    : (count > 1 ? totalAngleDegrees / static_cast<double>(count - 1) : 0.0);

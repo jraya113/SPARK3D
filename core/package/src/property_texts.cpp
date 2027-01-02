@@ -1,6 +1,7 @@
 #include "spark3d/package/property_texts.hpp"
 
 #include "spark3d/package/documents.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/package.hpp"
 #include "spark3d/package/revisions.hpp"
 
@@ -214,8 +215,7 @@ std::string SetPropertyTexts(const std::filesystem::path& file, const PropertyTe
     if (!(main->kind == Kind::Drawing ? SetInBlock(*content, texts) : SetInProject(*content, texts))) {
         return {};
     }
-    const json version = content->value("version", json(1));
-    if (!container->SetEntry({}, {entry, content->dump(1, ' ', false, json::error_handler_t::replace), version.is_number_integer() ? version.get<int>() : 1})) {
+    if (!container->SetEntry({}, {entry, content->dump(1, ' ', false, json::error_handler_t::replace), VersionIn(*content)})) {
         return kNoMemory;
     }
     // A part that was released before is another one now.

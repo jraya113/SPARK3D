@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -25,7 +26,7 @@ namespace {
 constexpr double kMetersPerMm = 1.0e-3;
 constexpr double kLitersPerMinute = 1.0 / 60000.0; // In m3/s
 constexpr double kPascal = 1000.0;                 // From kPa
-constexpr double kPi = 3.14159265358979323846;
+constexpr double kPi = std::numbers::pi;
 constexpr int kMostIterations = 1500;
 
 // Below these Reynolds numbers the flow stays in orderly layers.

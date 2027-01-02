@@ -334,7 +334,7 @@ Result<Shape> KernelAdapter::RotateFace(
             return Result<Shape>::Failure("RotateFace: face index out of range");
         }
         const TopoDS_Face oldFace = TopoDS::Face(faceMap.FindKey(faceIndex + 1));
-        constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+        constexpr double kDegToRad = std::numbers::pi / 180.0;
         gp_Trsf trsf;
         trsf.SetRotation(gp_Ax1(ToPoint(axis.origin), gp_Dir(d.x, d.y, d.z)), angleDegrees * kDegToRad);
         const TopoDS_Shape rotated = BRepBuilderAPI_Transform(oldFace, trsf, true).Shape();

@@ -101,6 +101,21 @@ TEST_F(BeadLookTest, ABeadAroundAPostHasRipplesOnItsOutside) {
     }
 }
 
+TEST_F(BeadLookTest, RipplesFollowTheirWeldWhenItsShapeStays) {
+    const auto plate = Box({-50, -50, -10}, {100, 100, 10});
+    const auto post = Box({-20, -20, 0}, {40, 40, 50});
+    const auto weld = Add(Weld(WeldKind::Fillet, post, {1, 0, 0}, plate, {0, 0, 1}, {{param::kLeg, 8.0}}));
+    auto bodies = viewport::CaptureBodies(session);
+    scene->Sync(bodies);
+    ASSERT_NE(Places(weld), nullptr);
+    EXPECT_EQ(scene->Sync(bodies).rebuilt, 0);
+    for (auto& body : bodies) {
+        body.bead.clear();
+    }
+    EXPECT_EQ(scene->Sync(bodies).rebuilt, 1);
+    EXPECT_EQ(Places(weld), nullptr);
+}
+
 TEST_F(BeadLookTest, RipplesShowInThePicture) {
     const auto plate = Box({-50, -50, -10}, {100, 100, 10});
     const auto wall = Box({-40, 0, 0}, {80, 8, 40});

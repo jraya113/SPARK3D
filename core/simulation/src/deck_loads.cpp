@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <utility>
@@ -155,7 +156,7 @@ std::string DeckWriter::AddLoads() {
             PullBody([&](const Vec3&, double density) { return Times(along, load.magnitude * kMmPerM * density * kTonPerMm3); });
             break;
         case LoadKind::Spin: {
-            const double speed = load.magnitude * 2.0 * 3.14159265358979323846 / 60.0;
+            const double speed = load.magnitude * 2.0 * std::numbers::pi / 60.0;
             PullBody([&](const Vec3& at, double density) {
                 const Vec3 r = Minus(at, frame.center);
                 return Times(Minus(r, Times(along, Dot(r, along))), speed * speed * density * kTonPerMm3);

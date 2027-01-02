@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,7 @@ namespace spark3d::document {
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
+constexpr double kPi = std::numbers::pi;
 
 double ParamOr(const FeatureNode& f, const char* key, double fallback) {
     const auto it = f.parameters.find(key);

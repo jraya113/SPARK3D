@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -37,7 +38,7 @@ std::shared_ptr<const render::Mesh> Ball() {
     auto mesh = std::make_shared<render::Mesh>();
     constexpr int kAround = 48;
     constexpr int kDown = 24;
-    constexpr float kPi = 3.14159265F;
+    constexpr float kPi = std::numbers::pi_v<float>;
     for (int j = 0; j <= kDown; ++j) {
         for (int i = 0; i <= kAround; ++i) {
             const float phi = 2.0F * kPi * static_cast<float>(i) / static_cast<float>(kAround);
