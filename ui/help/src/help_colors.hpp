@@ -13,12 +13,12 @@ namespace spark3d::ui::help {
 inline QPalette WindowColors(icons::IconTheme theme) {
     const bool blueprint = theme == icons::IconTheme::DesktopBlueprint;
     const bool dark = blueprint || theme == icons::IconTheme::DesktopDark;
-    const QColor window = blueprint ? QColor(0x05, 0x1a, 0x80) : dark ? QColor(0x3b, 0x44, 0x53)
+    const QColor window = blueprint ? QColor(0x12, 0x32, 0x62) : dark ? QColor(0x3b, 0x44, 0x53)
                                                                       : QColor(0xf5, 0xf5, 0xf5);
-    const QColor page = blueprint ? QColor(0x04, 0x14, 0x68) : dark ? QColor(0x2e, 0x36, 0x42)
+    const QColor page = blueprint ? QColor(0x0c, 0x26, 0x4e) : dark ? QColor(0x2e, 0x36, 0x42)
                                                                     : QColor(0xff, 0xff, 0xff);
     const QColor text = dark ? QColor(0xf0, 0xf2, 0xf5) : QColor(0x2b, 0x2f, 0x36);
-    const QColor accent = blueprint ? QColor(0x8f, 0xd0, 0xff) : dark ? QColor(0x6c, 0xb2, 0xff)
+    const QColor accent = blueprint ? QColor(0x7c, 0xc0, 0xf5) : dark ? QColor(0x6c, 0xb2, 0xff)
                                                                       : QColor(0x06, 0x74, 0xb8);
     QPalette palette;
     palette.setColor(QPalette::Window, window);
