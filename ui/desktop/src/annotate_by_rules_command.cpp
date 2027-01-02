@@ -108,7 +108,7 @@ private:
     /// The set with what is checked in the list
     [[nodiscard]] mbd::AnnotationSet Chosen() const {
         auto out = list_->With(Base());
-        if (out.items.size() > set_.items.size()) {
+        if (list_->Count() > 0) {
             out.rules = Rules().name;
         }
         return out;
@@ -116,8 +116,14 @@ private:
 
     void Look() {
         const auto base = Base();
-        list_->Fill(body_->items.empty() ? std::vector<mbd::Advice>{} : mbd::AnnotateByRules(base, model_->part, body_->BodyId(), Rules(), sight_), model_->part, base.standard);
-        panel_.SetMessage(list_->IsEmpty() && !body_->items.empty() ? tr("This part has all that these rules ask for.") : QString());
+        list_->Fill(body_->items.empty() ? std::vector<mbd::Advice>{} : mbd::UpdateByRules(base, model_->part, body_->BodyId(), Rules(), sight_), model_->part, base.standard);
+        QString message;
+        if (!body_->items.empty() && list_->IsEmpty()) {
+            message = tr("This part has all that these rules ask for.");
+        } else if (list_->HasOnlyByHand()) {
+            message = tr("Only annotations that were written by hand differ from these rules. Check those that should follow them.");
+        }
+        panel_.SetMessage(message);
         Show();
     }
 
@@ -130,14 +136,13 @@ private:
     void Store() {
         const auto result = Chosen();
         SetLastRules(Rules().name);
-        const bool isNew = result.items.size() > set_.items.size();
-        if (!isNew && (!settings_->isChecked() || mbd::Serialize(result) == mbd::Serialize(model_->set))) {
+        const int count = list_->Count();
+        if (count == 0 && (!settings_->isChecked() || mbd::Serialize(result) == mbd::Serialize(model_->set))) {
             return;
         }
-        const auto count = static_cast<int>(result.items.size() - set_.items.size());
         commands_.StoreAnnotations(result, count == 0   ? tr("Changed the settings of the annotations.")
-                                           : count == 1 ? tr("Added one annotation.")
-                                                        : tr("Added %1 annotations.").arg(count));
+                                           : count == 1 ? tr("Updated one annotation by the rules.")
+                                                        : tr("Updated %1 annotations by the rules.").arg(count));
     }
 
     AnnotationCommands& commands_;

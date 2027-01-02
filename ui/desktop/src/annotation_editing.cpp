@@ -419,6 +419,9 @@ void AnnotationEditing::Finish() {
             }
             workspace_.workspace_.OnSelectionChanged({});
         }
+        if (!isNew_ && !mbd::SayTheSame(*model_->set.Find(item_.id), item_)) {
+            item_.byRule.clear(); // The rules leave it alone from now on.
+        }
         *set_.Find(item_.id) = item_;
         workspace_.selectedAnnotation_ = item_.id;
         workspace_.StoreAnnotations(set_,

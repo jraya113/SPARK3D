@@ -58,6 +58,8 @@ struct Annotation {
     int number = 0;     // In the inspection list. 0 until it gets one. See characteristics.hpp
     std::string weld{}; // The ID of the Weld feature that this is the symbol of. See weld_symbols.hpp
     std::optional<drawing::ModelWeld> solid{}; // What that weld comes to. Not saved
+    /// The rule that wrote it, in words. Empty when a person wrote or changed it. See annotation_rules.hpp
+    std::string byRule{};
 };
 
 /// All annotations of a document. The document keeps them as the record kAnnotationsRecord.
@@ -85,6 +87,8 @@ inline constexpr const char* kAnnotationsRecord = "annotations";
 
 /// The first letter that no datum has. Leaves out I, O and Q, which look like digits. AA comes after Z.
 [[nodiscard]] std::string NextDatumLetter(const AnnotationSet& set);
+/// Whether both are about the same faces and say the same. Where they are drawn does not count.
+[[nodiscard]] bool SayTheSame(const Annotation& a, const Annotation& b);
 /// A text height that suits a model of this size.
 [[nodiscard]] double SuggestTextHeight(const kernel::BoundingBox& box);
 

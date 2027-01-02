@@ -105,6 +105,9 @@ std::string Serialize(const AnnotationSet& set) {
         if (!item.weld.empty()) {
             j["weld"] = item.weld;
         }
+        if (!item.byRule.empty()) {
+            j["byRule"] = item.byRule;
+        }
         items.push_back(std::move(j));
     }
     json out{{"version", kVersion}, {"nextId", set.nextId}, {"textHeight", set.textHeight}, {"general", GeneralToleranceKey(set.general)}, {"shown", set.shown}, {"items", items}};
@@ -192,6 +195,7 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
                 item.content = Note{i.at("note").get<std::string>()};
             }
             item.weld = i.value("weld", std::string());
+            item.byRule = i.value("byRule", std::string());
             if (const auto number = i.find("number"); number != i.end()) {
                 item.number = std::max(0, package::WholeNumber(*number));
             }

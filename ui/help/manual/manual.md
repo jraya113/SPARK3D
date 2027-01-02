@@ -3647,7 +3647,7 @@ Uncheck what you do not want, then choose **OK**. The values come from the size 
 
 Writes the sizes, tolerances and datums of a part by a table of rules, so that all parts of a company are annotated the same way.
 
-Choose the rules. The list shows what they ask for and the part does not have yet, each with the number of its rule, and the 3D view shows it on the part. Uncheck what you do not want, then choose **OK**. What is already written stays as it is, and a second run only adds what is missing. Equal holes get one annotation together. When a rule needs datums and the part has none, Spark Designer chooses them as Suggest does.
+Choose the rules. The list shows what they ask for and the part does not have yet, each with the number of its rule, and the 3D view shows it on the part. Uncheck what you do not want, then choose **OK**. Equal holes get one annotation together. When a rule needs datums and the part has none, Spark Designer chooses them as Suggest does.
 
 There are two sets of rules to start from, one for ASME and one for ISO, both for general machining. Their values are those of the standards and of usual practice. Someone who knows your parts has to review them.
 
@@ -3665,7 +3665,16 @@ There are two sets of rules to start from, one for ASME and one for ISO, both fo
 
 A range starts above its first number and includes its last one. Of the rules for the same annotation, the first one that fits counts, so put special rules above general ones. The value of a size is a fit such as *H7*, *+0.2/0*, *±0.1*, *exact*, or nothing for the general tolerance. The value of a position can be *by screw*: the tolerance is then the play of the screw in its hole, for the usual clearance holes from M2 to M30. Holes of other diameters go on to the next rule.
 
-The rules also have the standard, the general tolerance and the general notes. Uncheck *Also set standard, general tolerance and notes* to leave those of the document. When the part changes later, annotations that the rules have written follow their faces, but their values stay. On the desktop only.
+The rules also have the standard, the general tolerance and the general notes. Uncheck *Also set standard, general tolerance and notes* to leave those of the document. On the desktop only.
+
+**After a change.** When the part or the rules have changed, run the command again. It then lists only the differences:
+
+- What is missing, as before.
+- *Change*: an annotation that the rules have written and that needs another value or other holes now, with its old and its new text. It keeps its place, its number for the inspection, and the texts that you added beside its size.
+- *Remove*: an annotation that no rule asks for now, or whose face is gone.
+- *Written by hand*: an annotation of your own that says something else than the rules. It has no check mark. Check it when it should follow the rules from now on.
+
+An annotation that the rules have written becomes yours when you change what it says or its faces. Moving its text does not count. The command never takes away what you wrote, and datums stay as long as their faces do. All changes together are one step for Undo.
 
 #### Tolerance Stack-up {#stackUpButton icon=stack-up}
 

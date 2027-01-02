@@ -135,10 +135,10 @@ protected:
     }
 
     std::vector<Advice> Run(const RuleSet& rules) { return AnnotateByRules(set, PartFeatures(session), body, rules, {}); }
+    std::vector<Advice> Update(const RuleSet& rules) { return UpdateByRules(set, PartFeatures(session), body, rules, {}); }
     void Take(const std::vector<Advice>& all) {
         for (const auto& each : all) {
-            set.items.push_back(each.item);
-            set.items.back().id = set.nextId++;
+            Apply(set, each);
         }
     }
     static std::vector<const Size*> Sizes(const std::vector<Advice>& all, SizeKind kind) {
@@ -240,6 +240,96 @@ TEST_F(RulesOnAPlate, WhatIsWrittenStays) {
     ASSERT_EQ(rest.size(), 1U) << "The other hole has no size yet";
     EXPECT_TRUE(rest[0].item.also.empty());
     EXPECT_FALSE(rest[0].item.on[0] == own.on[0]);
+}
+
+TEST_F(RulesOnAPlate, UpdateFollowsTheRules) {
+    Drill(10, 10, {{"diameter", 6.6}, {"throughAll", 1.0}});
+    Drill(70, 10, {{"diameter", 6.6}, {"throughAll", 1.0}});
+    RuleSet rules;
+    rules.rules = {{RuleTarget::Holes, 0.0, 0.0, RuleWrites::HoleCallout, "H13"}, {RuleTarget::FirstDatum, 0.0, 0.0, RuleWrites::Form, "0.2"}, {RuleTarget::Holes, 0.0, 0.0, RuleWrites::Texture, "Ra 3.2"}};
+    Take(Update(rules));
+    const auto size = std::find_if(set.items.begin(), set.items.end(), [](const auto& item) { return std::holds_alternative<Size>(item.content); });
+    ASSERT_NE(size, set.items.end());
+    const int id = size->id;
+    size->number = 7;
+    size->offset = {1.0, 2.0, 3.0};
+    std::get<Size>(size->content).suffix = " REAMED";
+    set = Parse(Serialize(set)).value;
+    EXPECT_TRUE(Update(rules).empty()) << "Texts beside a size are no reason to change it";
+
+    rules.rules[0].value = "H7";
+    rules.rules.pop_back();
+    const auto all = Update(rules);
+    ASSERT_EQ(all.size(), 2U);
+    EXPECT_EQ(all[0].kind, Advice::Kind::Change);
+    EXPECT_NE(all[0].before.find("H13"), std::string::npos) << all[0].before;
+    EXPECT_EQ(all[1].kind, Advice::Kind::Remove);
+    Take(all);
+    const auto* changed = set.Find(id);
+    ASSERT_NE(changed, nullptr);
+    EXPECT_EQ(std::get<Size>(changed->content).fit, "H7");
+    EXPECT_EQ(std::get<Size>(changed->content).suffix, " REAMED");
+    EXPECT_EQ(changed->number, 7);
+    EXPECT_DOUBLE_EQ(changed->offset.y, 2.0);
+    EXPECT_TRUE(Update(rules).empty());
+}
+
+TEST_F(RulesOnAPlate, UpdateFollowsThePart) {
+    Drill(10, 10, {{"diameter", 6.6}, {"throughAll", 1.0}});
+    Drill(70, 10, {{"diameter", 6.6}, {"throughAll", 1.0}});
+    const auto& rules = BuiltInRules()[1];
+    Take(Update(rules));
+    const auto before = set;
+    Drill(70, 40, {{"diameter", 6.6}, {"throughAll", 1.0}});
+    Drill(40, 25, {{"diameter", 20.0}, {"throughAll", 1.0}});
+    const auto all = Update(rules);
+    std::map<Advice::Kind, int> kinds;
+    for (const auto& each : all) {
+        ++kinds[each.kind];
+        EXPECT_FALSE(each.byHand);
+    }
+    EXPECT_EQ(kinds, (std::map<Advice::Kind, int>{{Advice::Kind::Add, 2}, {Advice::Kind::Change, 2}})) << "Size and position of the large hole, and of three holes instead of two";
+    Take(all);
+    EXPECT_TRUE(Update(rules).empty());
+    for (const auto& item : before.items) {
+        ASSERT_NE(set.Find(item.id), nullptr);
+        EXPECT_EQ(set.Find(item.id)->on, item.on);
+    }
+
+    // Without the new holes, the third one leaves, and what the large one had goes.
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.Undo().ok);
+    Take(Update(rules));
+    ASSERT_EQ(set.items.size(), before.items.size());
+    for (const auto& item : before.items) {
+        EXPECT_TRUE(SayTheSame(*set.Find(item.id), item));
+    }
+}
+
+TEST_F(RulesOnAPlate, UpdateLeavesWhatAPersonWrote) {
+    Drill(10, 10, {{"diameter", 6.6}, {"throughAll", 1.0}});
+    RuleSet rules;
+    rules.rules = {{RuleTarget::Holes, 0.0, 0.0, RuleWrites::HoleCallout, "H13"}};
+    Take(Update(rules));
+    ASSERT_EQ(set.items.size(), 1U);
+    auto& own = set.items[0];
+    own.byRule.clear(); // As the panel does it
+    std::get<Size>(own.content).fit = "H9";
+    Annotation note;
+    note.id = set.nextId++;
+    note.on = own.on;
+    note.content = Note{"REAM LAST"};
+    set.items.push_back(note);
+    auto all = Update(rules);
+    ASSERT_EQ(all.size(), 1U);
+    EXPECT_TRUE(all[0].byHand);
+    EXPECT_EQ(std::get<Size>(all[0].item.content).fit, "H13");
+    EXPECT_TRUE(Update({}).empty()) << "No rule, and still it stays";
+    std::get<Size>(set.items[0].content).tolerance = SizeTolerance::Reference;
+    EXPECT_TRUE(Update(rules).empty());
+    Take(all); // When the user checks it
+    EXPECT_TRUE(Update(rules).empty());
+    EXPECT_FALSE(set.items[0].byRule.empty());
 }
 
 TEST_F(RulesOnAPlate, InchRulesAreConverted) {

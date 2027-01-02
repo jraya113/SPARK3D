@@ -28,6 +28,7 @@ add_library(spark3d_mbd STATIC
     src/stack_model_sizes.cpp
     src/stack_slanted.cpp
     src/stack_up_report.cpp
+    src/update_by_rules.cpp
     src/tolerances.cpp
     src/weld_symbols.cpp
     src/welds.cpp

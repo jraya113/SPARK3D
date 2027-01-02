@@ -19,10 +19,13 @@ public:
     /// `changed` is called when the user sets or takes a check mark.
     AdviceList(ParameterDialog& panel, const QString& label, int height, std::function<void()> changed);
 
-    /// Shows others, all with a check mark.
+    /// Shows others. All have a check mark, except those that would change what a person wrote.
     void Fill(std::vector<mbd::Advice> advice, const mbd::PartFeatures& part, drawing::DimensionStandard standard);
     [[nodiscard]] bool IsEmpty() const { return advice_.empty(); }
-    /// The set with those that have a check mark
+    /// How many have a check mark
+    [[nodiscard]] int Count() const;
+    [[nodiscard]] bool HasOnlyByHand() const;
+    /// The set after those that have a check mark
     [[nodiscard]] mbd::AnnotationSet With(mbd::AnnotationSet set) const;
 
 private:

@@ -85,4 +85,10 @@ void ApplySettings(AnnotationSet& set, const RuleSet& rules);
 [[nodiscard]] std::vector<Advice> AnnotateByRules(const AnnotationSet& set, const PartFeatures& part, const std::string& body, const RuleSet& rules,
                                                   const Sight& sight);
 
+/// What to do after the part or the rules have changed, so that the annotations that rules have written are right again: some
+/// change, some go, and new ones come. A changed one keeps its ID, its number and its place. Those that a person wrote or
+/// changed are only changed as advice with `byHand`, where they say something else than the rules. They come last.
+[[nodiscard]] std::vector<Advice> UpdateByRules(const AnnotationSet& set, const PartFeatures& part, const std::string& body, const RuleSet& rules,
+                                                const Sight& sight);
+
 } // namespace spark3d::mbd

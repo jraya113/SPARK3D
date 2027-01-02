@@ -3,10 +3,12 @@
 
 #include "annotation_rule_store.hpp"
 #include "annotation_rules_dialog.hpp"
+#include "browser_rows.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -14,7 +16,10 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 
+#include <algorithm>
 #include <functional>
 
 namespace {
@@ -86,6 +91,78 @@ TEST_F(DesktopAnnotationRulesTest, AnnotatesAPartAndRemembersTheRules) {
         Accept(panel);
     });
     EXPECT_EQ(mbd::Serialize(Set()), mbd::Serialize(set));
+}
+
+TEST_F(DesktopAnnotationRulesTest, ListsWhatChangedAndKeepsWhatIsWrittenByHand) {
+    mbd::RuleSet own;
+    own.name = "Our parts";
+    own.rules = {{mbd::RuleTarget::FirstDatum, 0.0, 0.0, mbd::RuleWrites::Form, "0.2"}, {mbd::RuleTarget::OppositeFace, 0.0, 0.0, mbd::RuleWrites::Direction, "0.3"}};
+    RememberRules(own);
+    const auto run = [&](const std::function<void(QDialog&, QListWidget&)>& look) {
+        ClickAndUse(QStringLiteral("annotateByRulesButton"), [&](QDialog& panel) {
+            auto* names = In<QComboBox>(panel, "rules");
+            names->setCurrentIndex(names->findText(QStringLiteral("Our parts")));
+            look(panel, *In<QListWidget>(panel, "suggestions"));
+            Accept(panel);
+        });
+    };
+    run([](QDialog&, QListWidget&) {});
+    const auto first = Set();
+    ASSERT_EQ(first.items.size(), 5U) << "Three datums and two tolerances. " << Error();
+
+    // One is edited in its panel.
+    const auto flat = std::find_if(first.items.begin(), first.items.end(), [](const auto& item) { return item.byRule.starts_with("Rule 1"); });
+    ASSERT_NE(flat, first.items.end());
+    QTreeWidgetItem* row = nullptr;
+    for (auto* tree : workspace.findChildren<QTreeWidget*>()) {
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+            row = (*it)->data(0, kRoleAnnotation).toInt() == flat->id ? *it : row;
+        }
+    }
+    ASSERT_NE(row, nullptr);
+    emit row->treeWidget()->itemDoubleClicked(row, 0); // Opens the panel when the events are next handled
+    bool isEdited = false;
+    QTimer::singleShot(50, &workspace, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        In<QLineEdit>(*panel, "value")->setText(QStringLiteral("0.01"));
+        Accept(*panel);
+        isEdited = true;
+    });
+    for (QElapsedTimer waited; !isEdited;) {
+        waited.isValid() ? void() : waited.start();
+        ASSERT_LT(waited.elapsed(), 10000);
+        QApplication::processEvents(QEventLoop::AllEvents, 50);
+    }
+    ASSERT_NE(Set().Find(flat->id), nullptr);
+    EXPECT_TRUE(Set().Find(flat->id)->byRule.empty()) << Error();
+
+    own.rules[0].value = "0.1";
+    own.rules[1].value = "0.5";
+    RememberRules(own);
+    run([](QDialog&, QListWidget& list) {
+        ASSERT_EQ(list.count(), 2);
+        EXPECT_TRUE(list.item(0)->text().startsWith(QStringLiteral("Change: "))) << list.item(0)->text().toStdString();
+        EXPECT_TRUE(list.item(0)->text().contains(QStringLiteral("0.3"))) << "The old value";
+        EXPECT_EQ(list.item(0)->checkState(), Qt::Checked);
+        EXPECT_TRUE(list.item(1)->text().startsWith(QStringLiteral("Written by hand: "))) << list.item(1)->text().toStdString();
+        EXPECT_EQ(list.item(1)->checkState(), Qt::Unchecked);
+        if (const auto to = qEnvironmentVariable("SPARK3D_KEEP_PICTURES"); !to.isEmpty()) {
+            list.resize(520, 150);
+            list.grab().save(to + QStringLiteral("/update-by-rules.png"));
+        }
+    });
+    const auto second = Set();
+    ASSERT_EQ(second.items.size(), 5U);
+    const auto valueOf = [&](int id) { return std::get<drawing::GeometricTolerance>(std::get<drawing::Sign>(second.Find(id)->content)).value; };
+    EXPECT_EQ(valueOf(flat->id), "0.01");
+    for (const auto& item : first.items) {
+        if (item.byRule.starts_with("Rule 2")) {
+            EXPECT_EQ(valueOf(item.id), "0.5");
+        }
+    }
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(mbd::Serialize(Set()).find("\"0.5\""), std::string::npos) << "All of it is one step";
 }
 
 TEST_F(DesktopAnnotationRulesTest, LeavesTheSettingsOfTheDocument) {

@@ -74,6 +74,7 @@ private:
         Place(item, part_, sight_, all_.textHeight, Shown(all_, part_));
         all_.items.push_back(item);
         item.id = 0;
+        item.byRule = reason;
         out_.push_back({std::move(item), std::move(reason)});
     }
 
