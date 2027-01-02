@@ -12,7 +12,7 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-constexpr const char* kTheme = "theme";
+constexpr const char* kThemeSetting = "theme";
 constexpr const char* kDark = "darkTheme"; // All that versions before the Blueprint theme know
 
 ThemeName& Shown() {
@@ -145,17 +145,17 @@ ThemeName RememberedTheme() {
     const auto settings = Settings();
     const bool isDark = settings.value(QLatin1String(kDark), false).toBool();
     // An older version on the same computer may have gone back to light since.
-    return !isDark                                                                          ? ThemeName::Light
-           : settings.value(QLatin1String(kTheme)).toString() == QLatin1String("blueprint") ? ThemeName::Blueprint
-                                                                                            : ThemeName::Dark;
+    return !isDark                                                                                 ? ThemeName::Light
+           : settings.value(QLatin1String(kThemeSetting)).toString() == QLatin1String("blueprint") ? ThemeName::Blueprint
+                                                                                                   : ThemeName::Dark;
 }
 
 void RememberTheme(ThemeName name) {
     auto settings = Settings();
     settings.setValue(QLatin1String(kDark), name != ThemeName::Light);
-    settings.setValue(QLatin1String(kTheme), name == ThemeName::Blueprint ? QLatin1String("blueprint")
-                                             : name == ThemeName::Dark    ? QLatin1String("dark")
-                                                                          : QLatin1String("light"));
+    settings.setValue(QLatin1String(kThemeSetting), name == ThemeName::Blueprint ? QLatin1String("blueprint")
+                                                    : name == ThemeName::Dark    ? QLatin1String("dark")
+                                                                                 : QLatin1String("light"));
 }
 
 QPalette PaletteOf(const Theme& t) {
