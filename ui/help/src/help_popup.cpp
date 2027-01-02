@@ -333,7 +333,7 @@ void HelpPopup::UpdateColors() {
                                  "QLabel { background: transparent; color: %3; font-size: %5px; border: none; }"
                                  "QLabel#helpTitle { font-size: %6px; }"
                                  "QLabel#helpShortcut, QLabel#helpNote { color: %4; }")
-                      .arg(pick("#ffffff", "#2e3642", "#0c264e"), pick("#9aa3ae", "#6d7a8c", "#3a5f96"), pick("#2b2f36", "#f0f2f5", "#f2f7ff"),
+                      .arg(pick("#ffffff", "#2e3642", "#091d3d"), pick("#9aa3ae", "#6d7a8c", "#2f5081"), pick("#2b2f36", "#f0f2f5", "#f2f7ff"),
                            pick("#5b636e", "#b4bdc9", "#a9c3e6"))
                       .arg(Scaled(kTextPixels))
                       .arg(Scaled(kTextPixels + 1)));

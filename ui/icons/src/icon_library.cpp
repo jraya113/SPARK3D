@@ -51,7 +51,7 @@ constexpr std::array kColors{
     ThemeColor{"#23863a", "#5fd07a", "#7fe3b0", "#0a6cff", "#5aa7ff"}, // Accepted
     ThemeColor{"#8593a3", "#9aa9b9", "#a3bfe2", "#93a0ae", "#93a0ae"}, // Helper line
     ThemeColor{"#16202b", "#10161d", "#050f22", "#1c2733", "#0b1016"}, // Depth of a hole
-    ThemeColor{"#ffffff", "#222c38", "#0f2a54", "#ffffff", "#1c2530"}, // Paper, and gaps between lines
+    ThemeColor{"#ffffff", "#222c38", "#0c2246", "#ffffff", "#1c2530"}, // Paper, and gaps between lines
 };
 
 /// Other names for a drawing.
