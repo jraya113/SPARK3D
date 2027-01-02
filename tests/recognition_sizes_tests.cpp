@@ -189,6 +189,41 @@ TEST(RecognizedSizes, CoolingFinsShareOneHeight) {
     EXPECT_LT(dimensions, 9);
 }
 
+TEST(RecognizedSizes, AKnobStaysOnItsAxisAndItsFoot) {
+    // The arc on top has its center beside the axis, and the one below ends level under the rim.
+    using Kind = kernel::SketchCurveKind;
+    const auto half = Got(kernel::MakeProfileFaces(
+        {{Kind::Line, {{0.0, 32.0}, {0.0, 0.0}}},
+         {Kind::Line, {{0.0, 0.0}, {14.0, 0.0}}},
+         {Kind::Line, {{14.0, 0.0}, {14.0, 8.0}}},
+         {Kind::Arc, {{30.0, -4.0}, {30.0, 16.0}, {14.0, 8.0}}},
+         {Kind::Line, {{30.0, 16.0}, {30.0, 24.0}}},
+         {Kind::Arc, {{0.0666765461403962, -27.999962951973515}, {30.0, 24.0}, {0.0, 32.0}}}},
+        {{0, 0, 0}, {0, -1, 0}, {1, 0, 0}}));
+    Found knob(Got(kernel::RevolveFaces(half, {{0, 0, 0}, {0, 0, 1}}, 360.0)));
+    const auto features = knob.session.ListFeatures();
+    const auto* sketch = First(features, FeatureType::Sketch);
+    ASSERT_NE(sketch, nullptr);
+    const std::string body = knob.session.ListBodies().front().id;
+    int sizes = 0;
+    for (const auto& size : sketch->sketch->constraints) {
+        if (!document::IsDimension(size.kind) || size.driven) {
+            continue;
+        }
+        ++sizes;
+        for (const double by : {0.95, 1.05}) {
+            sketch::SketchEditor editor(*sketch->sketch);
+            EXPECT_EQ(editor.SetDimension(size.id, size.value * by), "") << size.value << " times " << by;
+            const auto changed = knob.session.SetSketch(sketch->id, editor.Data());
+            ASSERT_TRUE(changed.ok) << changed.error;
+            const auto bounds = KernelAdapter::ComputeBoundingBox(Got(knob.session.GetBodyShape(body))).value;
+            EXPECT_NEAR(bounds.min.z, 0.0, 1.0e-3) << size.value << " times " << by;
+            EXPECT_NEAR(bounds.min.x, -bounds.max.x, 1.0e-3) << size.value << " times " << by;
+        }
+    }
+    EXPECT_EQ(sizes, 8); // Two diameters and six lengths
+}
+
 TEST(RecognizedSizes, SaysThatAnEdgeIsGoneWithoutItsId) {
     DocumentSession session;
     FeatureNode box;

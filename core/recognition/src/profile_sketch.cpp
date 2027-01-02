@@ -16,6 +16,7 @@
 #include <cmath>
 #include <map>
 #include <optional>
+#include <set>
 #include <utility>
 
 namespace spark3d::recognition {
@@ -30,6 +31,7 @@ using kernel::SketchCurveKind;
 using kernel::Vec2;
 
 constexpr double kSamePoint = 1.0e-5;
+constexpr double kSameDirection = 1.0e-4; // Across a line. Clean and the circles move its ends by up to half of this.
 constexpr std::size_t kMostCurves = 80; // More would keep the solver busy for a long time.
 constexpr std::size_t kManyAlike = 4;
 constexpr int kSplinePoints = 40;
@@ -159,15 +161,16 @@ private:
 
     std::vector<SketchConstraint> Directions() const {
         std::vector<SketchConstraint> out;
+        std::set<std::pair<int, int>> seen; // The axis may lie on a line of the outline. Twice, the solver counts too few ways to move.
         for (const auto& c : original_.curves) {
-            if (c.kind != SketchCurveKind::Line || c.fixed) {
+            if (c.kind != SketchCurveKind::Line || c.fixed || !seen.insert(std::minmax(c.points[0], c.points[1])).second) {
                 continue;
             }
             const Vec2& a = At(c.points[0]);
             const Vec2& b = At(c.points[1]);
-            if (std::abs(a.v - b.v) < kSamePoint) {
+            if (std::abs(a.v - b.v) < kSameDirection && std::abs(a.u - b.u) > kSameDirection) {
                 out.push_back(Relation(SketchConstraintKind::Horizontal, {}, {c.id}));
-            } else if (std::abs(a.u - b.u) < kSamePoint) {
+            } else if (std::abs(a.u - b.u) < kSameDirection && std::abs(a.v - b.v) > kSameDirection) {
                 out.push_back(Relation(SketchConstraintKind::Vertical, {}, {c.id}));
             }
         }
@@ -304,6 +307,27 @@ private:
         return rule_.slack > 0.0 ? static_cast<std::size_t>(at - rule_.steps.begin()) : 0;
     }
 
+    /// A point on an axis of the sketch stays there.
+    void KeepOnAxes(int point) {
+        for (const auto& [axis, isUpright] : {std::pair(axisV_, true), std::pair(axisU_, false)}) {
+            const auto distance = [this, upright = isUpright](int of) { return std::abs(upright ? At(of).u : At(of).v); };
+            if (distance(point) >= near_ || Done()) {
+                continue;
+            }
+            // A line along the axis brings its other end along. Held twice, the solver counts too few ways to move.
+            const bool isHeld = std::any_of(original_.curves.begin(), original_.curves.end(), [&, on = axis](const SketchCurve& c) {
+                if (c.kind != SketchCurveKind::Line || c.fixed || (c.points[0] != point && c.points[1] != point)) {
+                    return false;
+                }
+                const int other = c.points[0] == point ? c.points[1] : c.points[0];
+                return distance(other) < near_ && held_.contains({on, other});
+            });
+            if (isHeld || editor_.TryConstrain(Relation(SketchConstraintKind::PointOnCurve, {point}, {axis}))) {
+                held_.insert({axis, point});
+            }
+        }
+    }
+
     /// Ties a point to the axes of the sketch.
     void Locate(int point) {
         const Vec2 at = At(point);
@@ -376,6 +400,11 @@ private:
             Locate(corners.front()); // Places the whole outline.
         }
         for (const auto& c : original_.curves) {
+            if (rule_.slack == 0.0 && c.construction && !c.fixed) { // What the outline turns around
+                std::for_each(c.points.begin(), c.points.end(), [this](int point) { KeepOnAxes(point); });
+            }
+        }
+        for (const auto& c : original_.curves) {
             if (c.kind == SketchCurveKind::Line && !c.fixed && !c.construction && !Done()) {
                 const auto isOnArc = [&](int point) {
                     return std::any_of(original_.curves.begin(), original_.curves.end(), [point](const auto& other) {
@@ -401,6 +430,9 @@ private:
                     Relation(SketchConstraintKind::Distance, c.points, {}, Distance(At(c.points[0]), At(c.points[1]))));
             }
         }
+        if (rule_.slack == 0.0) { // Otherwise the centers of arcs could hold the outline, and a new size would move it away from there.
+            std::for_each(corners.begin(), corners.end(), [this](int point) { KeepOnAxes(point); });
+        }
         std::vector<int> marks;
         for (const auto& p : original_.points) {
             marks.push_back(p.id);
@@ -423,6 +455,7 @@ private:
     int axisV_;
     SizeRule rule_;
     double near_;
+    std::set<std::pair<int, int>> held_; // Each an axis and a point on it
 };
 
 } // namespace
