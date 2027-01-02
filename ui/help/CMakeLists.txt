@@ -5,7 +5,7 @@ if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
     set(_vcpkg_share "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share")
 endif()
 include(about_data.cmake)
-spark3d_about_data("${CMAKE_SOURCE_DIR}" "${_vcpkg_share}" "${CMAKE_CURRENT_BINARY_DIR}/about")
+spark3d_about_data("${SPARK3D_SOURCE_DIR}" "${_vcpkg_share}" "${CMAKE_CURRENT_BINARY_DIR}/about")
 
 add_library(spark3d_ui_help STATIC
     "${CMAKE_CURRENT_BINARY_DIR}/about/about.qrc"

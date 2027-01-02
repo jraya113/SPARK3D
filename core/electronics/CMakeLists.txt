@@ -86,7 +86,7 @@ if(SPARK3D_NGSPICE_INCLUDE_DIR AND SPARK3D_NGSPICE_LIBRARY)
     # The app looks for it in its own folder.
     set_target_properties(spark3d_circuit_program PROPERTIES
         OUTPUT_NAME "spark3d-circuit"
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/ui/shell"
+        RUNTIME_OUTPUT_DIRECTORY "${SPARK3D_BINARY_DIR}/ui/shell"
     )
     target_include_directories(spark3d_circuit_program SYSTEM PRIVATE "${SPARK3D_NGSPICE_INCLUDE_DIR}")
     target_link_libraries(spark3d_circuit_program

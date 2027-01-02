@@ -31,6 +31,7 @@
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
+#include "spark3d/ui/shell/program_setup.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "document_exports.hpp"
@@ -69,8 +70,22 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
         action->setObjectName(QString::fromLatin1(name));
         SetThemedIcon(action, QString::fromLatin1(icon));
     };
+#ifdef SPARK3D_HAS_BUILDINGS
+    const auto addBuilding = [this, add]() {
+        add("newBuildingAction", tr("New Building"), "building", [this]() { BuildingController::Of(*this)->StartInNewDocument(); });
+    };
+#else
+    const auto addBuilding = []() {};
+#endif
+    const bool buildingsFirst = shell::CurrentSetup().buildingsFirst;
+    if (buildingsFirst) {
+        addBuilding();
+    }
     add("newPartAction", tr("New Part"), "new-part", [this]() { OnNewPart(); });
     add("newAssemblyAction", tr("New Assembly"), "new-assembly", [this]() { OnNewAssembly(); });
+    if (!buildingsFirst) {
+        addBuilding();
+    }
     add("newDrawingAction", tr("New Drawing"), "new-drawing", [this]() { OnNewDrawing(); });
     add("newPresentationAction", tr("New Presentation"), "new-presentation", [this]() { OnNewPresentation(); });
     menu->addSeparator();
@@ -85,7 +100,9 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { automaticSaving_->OnAutomaticSaving(); });
     add("crashReportsAction", tr("Crash Reports..."), "crash-reports", [this]() { ExecuteRegistryCommand(QStringLiteral("help.crash_reports")); });
 #ifdef SPARK3D_HAS_UPDATES
-    add("updatesAction", tr("Check for Updates..."), "check-updates", [this]() { ExecuteRegistryCommand(QStringLiteral("help.updates")); });
+    if (shell::CurrentSetup().offersUpdates) {
+        add("updatesAction", tr("Check for Updates..."), "check-updates", [this]() { ExecuteRegistryCommand(QStringLiteral("help.updates")); });
+    }
 #endif
     menu->addSeparator();
     add("importAction", tr("Import..."), "import-model", [this]() { OnImport(); });
@@ -164,6 +181,14 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
         });
         action->setObjectName(QString::fromLatin1(name));
     }
+#ifdef SPARK3D_HAS_BUILDINGS
+    auto* building = new QAction(tr("New Building"), newMenu);
+    building->setObjectName(QStringLiteral("menu.newBuilding"));
+    connect(building, &QAction::triggered, this, [this]() {
+        ParameterDialog::RunCommand(this, [this]() { BuildingController::Of(*this)->StartInNewDocument(); });
+    });
+    newMenu->insertAction(newMenu->actions().value(shell::CurrentSetup().buildingsFirst ? 0 : 2), building);
+#endif
     newButton->setMenu(newMenu);
     addCommand("openButton", "open", "file.open");
     addCommand("saveButton", "save", "file.save");
@@ -230,13 +255,21 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
         findChild<CommandSearch*>()->Begin(); // Leaves an open command panel alone.
         return;
     }
+#ifdef SPARK3D_HAS_BUILDINGS
+    if (id == "file.new_building") {
+        BuildingController::Of(*this)->StartInNewDocument();
+        return;
+    }
+#endif
     if (id == "help.about") {
         help::OpenAbout();
         return;
     }
 #ifdef SPARK3D_HAS_UPDATES
     if (id == "help.updates") {
-        UpdateController::Of(*this)->ShowWindow();
+        if (auto* updates = UpdateController::Of(*this)) {
+            updates->ShowWindow();
+        }
         return;
     }
 #endif

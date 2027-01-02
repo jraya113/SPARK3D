@@ -10,6 +10,8 @@ add_library(spark3d_ui_tablet STATIC
     include/spark3d/ui/tablet/tablet_bridge.hpp
     include/spark3d/ui/tablet/text_input_pause.hpp
     include/spark3d/ui/tablet/touch_sizes.hpp
+    src/building_menu.cpp
+    src/building_menu.hpp
     src/command_menu.cpp
     src/command_menu.hpp
     src/context_actions.cpp

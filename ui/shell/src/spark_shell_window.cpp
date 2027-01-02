@@ -115,7 +115,9 @@ void SparkShellWindow::OfferRecovery() {
 
 void SparkShellWindow::StartUpdates() {
 #ifdef SPARK3D_HAS_UPDATES
-    desktop::UpdateController::Of(*desktop_)->Start();
+    if (auto* updates = desktop::UpdateController::Of(*desktop_)) { // Not every program has them.
+        updates->Start();
+    }
 #endif
 }
 

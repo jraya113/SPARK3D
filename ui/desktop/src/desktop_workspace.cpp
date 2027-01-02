@@ -26,6 +26,7 @@
 #include "section_tool.hpp"
 #include "server_question.hpp"
 #include "settings.hpp"
+#include "spark3d/ui/shell/program_setup.hpp"
 #include "spacemouse_input.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #ifdef SPARK3D_HAS_UPDATES
@@ -146,6 +147,12 @@ void DesktopWorkspace::BuildRibbon() {
     file->setMenu(BuildFileMenu(file));
     ribbon_->setCornerWidget(file, Qt::TopLeftCorner);
 
+#ifdef SPARK3D_HAS_BUILDINGS
+    const bool buildingsFirst = shell::CurrentSetup().buildingsFirst;
+    if (buildingsFirst) {
+        new BuildingController(*this);
+    }
+#endif
     BuildPartTab();
     BuildSketchTab();
     BuildSheetMetalTab();
@@ -173,13 +180,17 @@ void DesktopWorkspace::BuildRibbon() {
     new ChatController(*this);
 #endif
 #ifdef SPARK3D_HAS_BUILDINGS
-    new BuildingController(*this);
+    if (!buildingsFirst) {
+        new BuildingController(*this);
+    }
 #endif
 #ifdef SPARK3D_HAS_PLUGINS
     new PluginController(*this);
 #endif
 #ifdef SPARK3D_HAS_UPDATES
-    new UpdateController(*this);
+    if (shell::CurrentSetup().offersUpdates) {
+        new UpdateController(*this);
+    }
 #endif
 #ifdef SPARK3D_HAS_PDM
     BuildPdmTab();

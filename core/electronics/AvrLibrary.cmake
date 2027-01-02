@@ -1,6 +1,6 @@
 # Builds the library that runs programs of microcontrollers, beside the circuit program.
 # Sets SPARK3D_AVR_LIBRARY, or leaves it empty when there is no GCC for it.
-set(_folder "${CMAKE_BINARY_DIR}/ui/shell")
+set(_folder "${SPARK3D_BINARY_DIR}/ui/shell")
 set(SPARK3D_AVR_LIBRARY "")
 
 if(MSVC)

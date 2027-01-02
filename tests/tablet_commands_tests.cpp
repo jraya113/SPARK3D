@@ -1,3 +1,4 @@
+#include "building_menu.hpp"
 #include "context_actions.hpp"
 #include "feature_labels.hpp"
 
@@ -170,4 +171,17 @@ TEST(EditOfTest, OnlyCommandsOfEditsStartOne) {
     EXPECT_EQ(EditOf("edit.extrude_sketch"), EditKind::ExtrudeSketch);
     EXPECT_EQ(EditOf("tablet.hide"), EditKind::None);
     EXPECT_EQ(EditOf({}), EditKind::None);
+}
+
+TEST(BuildingMenuTest, EveryButtonHasAnIconAndAGroup) {
+    const auto groups = BuildingGroups();
+    ASSERT_GT(groups.size(), 3U);
+    for (const char* name : {"newBuildingButton", "buildingWallButton", "buildingIssuesButton", "buildingDrawingButton", "workTogetherButton"}) {
+        const auto* place = BuildingPlaceOf(name);
+        ASSERT_NE(place, nullptr) << name;
+        EXPECT_NE(std::ranges::find(groups, place->group), groups.end()) << name;
+        EXPECT_FALSE(ui::icons::MakeIcon(QString::fromLatin1(place->icon), ui::icons::IconTheme::DesktopLight).isNull()) << name;
+    }
+    EXPECT_EQ(BuildingPlaceOf("openInOtherButton")->group, nullptr); // A tablet starts no other programs.
+    EXPECT_EQ(BuildingPlaceOf("extrudeButton"), nullptr);
 }

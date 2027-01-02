@@ -1,7 +1,7 @@
 #pragma once
 
 #include "pdm_page.hpp"
-#include "programs.hpp"
+#include "spark_programs.hpp"
 
 #include <QMainWindow>
 
@@ -16,6 +16,8 @@ class QTimer;
 class QToolButton;
 
 namespace spark3d::ui::vault_app {
+
+using namespace programs; // Which program opens a file, and where it is
 
 /// The window of the program Spark Vault: the page of the Spark Vault tab in SPARK3D, without a model beside it. It opens
 /// files in SPARK3D or in Instructor.

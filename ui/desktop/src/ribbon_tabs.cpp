@@ -9,6 +9,7 @@
 #include "ribbon_preset_controller.hpp"
 #include "rocket_tab.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/ui/shell/program_setup.hpp"
 #ifdef SPARK3D_HAS_BUILDINGS
 #include "building_controller.hpp"
 #endif
@@ -72,13 +73,14 @@ void DesktopWorkspace::BuildEnvironmentsTab() {
 }
 
 void DesktopWorkspace::SortTabs() {
+    const bool buildingsFirst = shell::CurrentSetup().buildingsFirst;
     const std::map<QString, TabUse> uses{
         {tr("3D Model"), TabUse::Model},        {tr("Sketch"), TabUse::Sketch},           {tr("Sheet Metal"), TabUse::Part},
         {tr("Assemble"), TabUse::Assembly},     {tr("Design"), TabUse::Model},            {tr("Rocket"), TabUse::Environment},
         {tr("Inspect"), TabUse::Always},        {tr("Tools"), TabUse::Tools},             {tr("Manage"), TabUse::Model},
         {tr("View"), TabUse::Always},           {tr("Simulate"), TabUse::Environment},    {tr("Electronics"), TabUse::Environment},
         {tr("Aircraft"), TabUse::Environment},  {tr("Render"), TabUse::Environment},      {tr("Presentation"), TabUse::Presentation},
-        {tr("Environments"), TabUse::Model},    {tr("CAM"), TabUse::Environment},    {tr("Motion"), TabUse::Environment},    {tr("Building"), TabUse::Environment},    {tr("Spark Vault"), TabUse::Always},
+        {tr("Environments"), TabUse::Model},    {tr("CAM"), TabUse::Environment},    {tr("Motion"), TabUse::Environment},    {tr("Building"), buildingsFirst ? TabUse::Model : TabUse::Environment},    {tr("Spark Vault"), TabUse::Always},
         {tr("Addons"), TabUse::Tools}, // As in SolidWorks, add-ons are also there when nothing is open.
     };
     for (int i = 0; i < ribbon_->count(); ++i) {

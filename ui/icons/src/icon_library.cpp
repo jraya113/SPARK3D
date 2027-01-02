@@ -175,6 +175,16 @@ QImage RenderSvg(const QString& path, int height) {
     return image;
 }
 
+struct ProgramPictures {
+    QString icon = QStringLiteral(":/spark3d/ui/icons/app-icon");
+    QString logo = QStringLiteral(":/spark3d/ui/icons/logo.svg");
+};
+
+ProgramPictures& Pictures() {
+    static ProgramPictures pictures;
+    return pictures;
+}
+
 IconTheme& DesktopTheme() {
     static IconTheme theme = IconTheme::DesktopLight;
     return theme;
@@ -236,18 +246,18 @@ QIcon MakeIcon(const QString& name, IconTheme theme) {
 }
 
 QImage RenderLogo(int height) {
-    return RenderSvg(QStringLiteral(":/spark3d/ui/icons/logo.svg"), height);
+    return RenderSvg(Pictures().logo, height);
 }
 
 namespace {
 
-QIcon ProgramIcon(const QString& name) {
+QIcon ProgramIcon(const QString& file) {
     // The sparks of the large drawing blur below this size.
     constexpr int kSmallest = 56;
     QIcon icon;
     for (const int pixels : {16, 20, 24, 32, 40, 48, 64, 96, 128, 256}) {
-        icon.addPixmap(QPixmap::fromImage(RenderSvg(pixels < kSmallest ? QStringLiteral(":/spark3d/ui/icons/%1-small.svg").arg(name)
-                                                                       : QStringLiteral(":/spark3d/ui/icons/%1.svg").arg(name),
+        icon.addPixmap(QPixmap::fromImage(RenderSvg(pixels < kSmallest ? file + QStringLiteral("-small.svg")
+                                                                       : file + QStringLiteral(".svg"),
                                                     pixels)));
     }
     return icon;
@@ -256,11 +266,15 @@ QIcon ProgramIcon(const QString& name) {
 } // namespace
 
 QIcon AppIcon() {
-    return ProgramIcon(QStringLiteral("app-icon"));
+    return ProgramIcon(Pictures().icon);
 }
 
 QIcon VaultIcon() {
-    return ProgramIcon(QStringLiteral("vault-icon"));
+    return ProgramIcon(QStringLiteral(":/spark3d/ui/icons/vault-icon"));
+}
+
+void UseProgramPictures(const QString& icon, const QString& logo) {
+    Pictures() = {icon, logo};
 }
 
 void SetDesktopIconTheme(IconTheme theme) {

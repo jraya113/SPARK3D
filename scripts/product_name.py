@@ -67,7 +67,7 @@ KEPT_IN = {
     "ui/help/src/manual_window.cpp": "settings",
     "ui/shell/src/main.cpp": "folders for recovery copies, pictures and updates",
     "ui/vault/src/vault_viewer.cpp": "settings",
-    "ui/vault_app/src/programs.cpp": "the program file of older versions",
+    "ui/desktop/src/spark_programs.cpp": "the program file of older versions",
     "tests/help_tests.cpp": "the key of the license text",
     "tests/bim/bim_ifc_exchange_tests.cpp": "the program that wrote an IFC file",
 }

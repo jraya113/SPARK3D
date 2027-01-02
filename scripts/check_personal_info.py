@@ -43,7 +43,7 @@ TAR_ARCHIVES = (".tar", ".tar.gz", ".tgz", ".tar.xz")
 # own authors, who made the 3D models, and one of its files is a zip archive with a password. The same goes for the
 # libraries of other makers.
 FROM_OTHERS = re.compile(r"(?:^|/)toolchains/kicad(?:-libraries)?/")
-PROGRAMS = {"SparkDesigner.exe", "SparkVault.exe"}  # An installer without one of them was not opened right.
+PROGRAMS = {"SparkDesigner.exe", "SparkBuild.exe", "SparkVault.exe"}  # An installer without one of them was not opened right.
 
 
 def private_words():
