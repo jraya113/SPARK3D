@@ -473,6 +473,10 @@ std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const Part
             shown.isListedOnly = item.hidden && !withHidden;
             if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
                 shown.content = *sign;
+                if (std::holds_alternative<drawing::GeometricTolerance>(*sign)) {
+                    shown.count = CountText(item);
+                    shown.count.erase(shown.count.find_last_not_of(' ') + 1);
+                }
                 if (item.solid) {
                     shown.weld = item.solid;
                 } else if (const auto* weld = std::get_if<drawing::Weld>(sign); weld && item.on.size() == 2) {
@@ -523,6 +527,12 @@ std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const Part
             break;
         }
         const auto* hole = WholeHoleOf(item, part);
+        if (const auto rim = RimOfHole(item, shown.at, part)) {
+            // All is drawn in one plane, at the height of the text. The arrow would end inside the part at the height of the wall.
+            const Vec3 toward = drawing::TowardViewer(shown.frame);
+            shown.at = Add(shown.at, Mul(toward, Dot(Sub(*rim, shown.at), toward)));
+            shown.tip = *rim;
+        }
         if (hole || drawn.places.empty() || size->suffix.find('\n') != std::string::npos) {
             WriteOut(shown, hole, part.Unit(), set.standard);
         }

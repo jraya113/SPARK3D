@@ -2,6 +2,7 @@
 
 #include "spark3d/mbd/annotations.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,10 @@ namespace spark3d::mbd {
 /// The same annotation, but a callout that says all about a hole is only about those other holes that still are like it. They
 /// stay in the annotation that is saved, and come back when they are equal again.
 [[nodiscard]] Annotation OnEqualHoles(Annotation annotation, const PartFeatures& part);
+
+/// Where the arrow of a callout that says all about a hole points: at the outer rim of its counterbore or countersink, on
+/// the side of `at`. Nothing for a hole without one.
+[[nodiscard]] std::optional<Vec3> RimOfHole(const Annotation& annotation, const Vec3& at, const PartFeatures& part);
 
 /// All faces of a hole, also the flat ones at its steps and its bottom. Empty for a face that is no wall of a hole.
 [[nodiscard]] std::vector<Reference> FacesOfHole(const Reference& wall, const PartFeatures& part);

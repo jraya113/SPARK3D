@@ -87,6 +87,32 @@ Annotation OnEqualHoles(Annotation annotation, const PartFeatures& part) {
     return annotation;
 }
 
+std::optional<Vec3> RimOfHole(const Annotation& annotation, const Vec3& at, const PartFeatures& part) {
+    const auto* hole = WholeHoleOf(annotation, part);
+    if (!hole || (hole->boreDiameter <= 0.0 && hole->sinkDiameter <= 0.0)) {
+        return std::nullopt;
+    }
+    const auto& wall = annotation.on.front();
+    const auto step = StepOfHole(wall, hole->boreDiameter > 0.0 ? Feature::Shape::Cylinder : Feature::Shape::Cone, part);
+    if (!step) {
+        return std::nullopt;
+    }
+    const auto& own = *part.Find(wall);
+    const auto inner = ReachOf(own, own);
+    const auto outer = ReachOf(*part.Find(*step), own);
+    const double height = outer.first + outer.second > inner.first + inner.second ? outer.second : outer.first;
+    const auto outward = [&](const Vec3& to) {
+        const Vec3 from = Sub(to, own.point);
+        return Sub(from, Mul(own.direction, Dot(from, own.direction)));
+    };
+    Vec3 aside = outward(at);
+    if (Length(aside) < 1.0e-6) { // The text stands on the axis.
+        aside = outward(annotation.tip);
+    }
+    const double radius = 0.5 * std::max(hole->boreDiameter, hole->sinkDiameter);
+    return part.Nearest(*step, Add(Add(own.point, Mul(own.direction, height)), Mul(Unit(aside), radius)));
+}
+
 std::vector<Reference> FacesOfHole(const Reference& wall, const PartFeatures& part) {
     const auto* hole = part.HoleAt(wall);
     const auto* own = part.Find(wall);

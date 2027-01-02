@@ -38,6 +38,13 @@ bool Locates(const drawing::GeometricTolerance& tolerance) {
     }
 }
 
+/// What an annotation on one face is about: that face, and the other equal ones
+std::vector<Reference> PlacesOfOne(const Annotation& item) {
+    auto out = item.on;
+    out.insert(out.end(), item.also.begin(), item.also.end());
+    return out;
+}
+
 /// Whether two faces come this close to each other.
 bool Meet(const PartFeatures& part, const Reference& a, const Reference& b, double within) {
     const TopoDS_Shape first = kernel::OcctShape(part.ShapeOf(a));
@@ -109,11 +116,15 @@ std::optional<Limits> StackModel::Impl::DiameterLimits(const Reference& referenc
         const auto& set = layers[index].set;
         for (const auto& item : set.items) {
             const auto* size = std::get_if<Size>(&item.content);
-            if (!size || item.on.empty() || item.on[0].body != reference.body || (size->kind != SizeKind::Diameter && size->kind != SizeKind::Radius)) {
+            if (!size || item.on.empty() || (size->kind != SizeKind::Diameter && size->kind != SizeKind::Radius)) {
                 continue;
             }
-            const Feature* sized = part.Find(item.on[0]);
-            const auto nominal = sized && SameRoundFeature(*sized, feature) ? Nominal(item, part) : std::nullopt;
+            const auto on = PlacesOfOne(item);
+            const bool isSized = std::any_of(on.begin(), on.end(), [&](const auto& each) {
+                const Feature* sized = each.body == reference.body ? part.Find(each) : nullptr;
+                return sized && SameRoundFeature(*sized, feature);
+            });
+            const auto nominal = isSized ? Nominal(item, part) : std::nullopt;
             if (const auto limits = nominal ? LimitsOf(*size, *nominal, set, part.Unit()) : std::nullopt) {
                 const double twice = size->kind == SizeKind::Radius ? 2.0 : 1.0;
                 return Limits{limits->upper * twice, limits->lower * twice};
@@ -124,6 +135,53 @@ std::optional<Limits> StackModel::Impl::DiameterLimits(const Reference& referenc
         return Limits{*general, -*general};
     }
     return std::nullopt;
+}
+
+void StackModel::Impl::AddGeometricOn(Graph& g, const Layer& layer, const Annotation& item, const drawing::GeometricTolerance& tolerance,
+                                      const Reference& face, const std::map<std::string, std::vector<Reference>>& datums) const {
+    const auto value = ToleranceValue(tolerance.value, part.Unit());
+    const auto node = NodeOf(g, face);
+    if (!value || !node) {
+        return;
+    }
+    Contributor step;
+    step.kind = Kind::Geometric;
+    step.key = KeyOf(layer, item);
+    step.name = TextOf(layer, item);
+    step.annotation = layer.own ? item.id : 0;
+    step.on = {face};
+    double zone = *value;
+    const Feature* feature = part.Find(face);
+    if (tolerance.value.find("(M)") != std::string::npos && feature && feature->shape == Shape::Cylinder) {
+        if (const auto limits = DiameterLimits(face, *feature)) {
+            zone += limits->Width(); // What a hole gains when it is larger than its smallest size
+            step.name += " and what the size of the hole adds to it";
+        }
+    }
+    step.limits = {0.5 * zone, -0.5 * zone};
+    auto& known = At(g, *node).geometric;
+    if (!known || known->limits.Width() < step.limits.Width()) {
+        known = std::move(step);
+    }
+    // The model itself says where the face is from its datums, whether or not exact sizes are written.
+    for (const auto& name : tolerance.datums) {
+        const auto letter = datums.find(DatumLetter(name));
+        for (const auto& on : letter == datums.end() ? std::vector<Reference>{} : letter->second) {
+            const auto datum = NodeOf(g, on);
+            if (!datum || *datum == *node) {
+                continue;
+            }
+            Contributor exact;
+            exact.kind = Kind::Size;
+            exact.key = KeyOf(layer, item) + ":" + letter->first;
+            exact.nominal = At(g, *node).at - At(g, *datum).at;
+            exact.name = (layer.own ? std::string() : NameOf(layer.prefix) + ": ") + "exact distance " + Number(std::abs(exact.nominal)) + " from " + letter->first;
+            exact.on = {on, face};
+            const int from = ExactOf(g, *datum);
+            const int to = ExactOf(g, *node);
+            Join(g, from, to, 1.5, AddStep(g, std::move(exact)));
+        }
+    }
 }
 
 void StackModel::Impl::AddGeometric(Graph& g, const Layer& layer) const {
@@ -143,48 +201,8 @@ void StackModel::Impl::AddGeometric(Graph& g, const Layer& layer) const {
         if (!tolerance || item.on.size() != 1 || !Locates(*tolerance)) {
             continue;
         }
-        const auto value = ToleranceValue(tolerance->value, part.Unit());
-        const auto node = NodeOf(g, item.on[0]);
-        if (!value || !node) {
-            continue;
-        }
-        Contributor step;
-        step.kind = Kind::Geometric;
-        step.key = KeyOf(layer, item);
-        step.name = TextOf(layer, item);
-        step.annotation = layer.own ? item.id : 0;
-        step.on = item.on;
-        double zone = *value;
-        const Feature* feature = part.Find(item.on[0]);
-        if (tolerance->value.find("(M)") != std::string::npos && feature && feature->shape == Shape::Cylinder) {
-            if (const auto limits = DiameterLimits(item.on[0], *feature)) {
-                zone += limits->Width(); // What a hole gains when it is larger than its smallest size
-                step.name += " and what the size of the hole adds to it";
-            }
-        }
-        step.limits = {0.5 * zone, -0.5 * zone};
-        auto& known = At(g, *node).geometric;
-        if (!known || known->limits.Width() < step.limits.Width()) {
-            known = std::move(step);
-        }
-        // The model itself says where the face is from its datums, whether or not exact sizes are written.
-        for (const auto& name : tolerance->datums) {
-            const auto letter = datums.find(DatumLetter(name));
-            for (const auto& on : letter == datums.end() ? std::vector<Reference>{} : letter->second) {
-                const auto datum = NodeOf(g, on);
-                if (!datum || *datum == *node) {
-                    continue;
-                }
-                Contributor exact;
-                exact.kind = Kind::Size;
-                exact.key = KeyOf(layer, item) + ":" + letter->first;
-                exact.nominal = At(g, *node).at - At(g, *datum).at;
-                exact.name = (layer.own ? std::string() : NameOf(layer.prefix) + ": ") + "exact distance " + Number(std::abs(exact.nominal)) + " from " + letter->first;
-                exact.on = {on, item.on[0]};
-                const int from = ExactOf(g, *datum);
-                const int to = ExactOf(g, *node);
-                Join(g, from, to, 1.5, AddStep(g, std::move(exact)));
-            }
+        for (const auto& on : PlacesOfOne(item)) { // Each of them may be off on its own.
+            AddGeometricOn(g, layer, item, *tolerance, on, datums);
         }
     }
 }

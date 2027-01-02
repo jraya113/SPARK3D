@@ -124,6 +124,9 @@ bool Draw(Painter& paint, const View& view, const ModelAnnotation& annotation) {
     const Vec2 at = Add(tip, Mul(Sub(wanted, tip), std::max(1.0, textScale)));
     if (const auto* sign = std::get_if<Sign>(&annotation.content)) {
         DrawSign(paint, tip, at, *sign, annotation.unit, annotation.standard);
+        if (!annotation.count.empty()) {
+            paint.Text(annotation.count, {at.u, at.v + 1.4 * kTextHeight}, kTextHeight);
+        }
     } else {
         const auto& text = std::get<std::string>(annotation.content);
         DrawText(paint, annotation.standard == DimensionStandard::Asme ? WithSigns(text) : text, kTextHeight, at, tip);

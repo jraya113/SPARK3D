@@ -472,4 +472,23 @@ TEST_F(Annotations, AdviceForAPlateHasDatumsFormsAndTheHole) {
     EXPECT_TRUE(SuggestTolerances({}, part, "no such body", {}).empty());
 }
 
+TEST_F(Annotations, AdviceForEqualHolesIsOneTolerance) {
+    document::FeatureNode hole;
+    hole.type = document::FeatureType::Hole;
+    hole.targetBodyId = body;
+    hole.targetFaceId = Flat({0, 0, 1}).item;
+    hole.parameters = {{"diameter", 10.0}, {"throughAll", 1.0}, {"offsetV", 20.0}};
+    ASSERT_TRUE(session.AddFeature(hole).ok);
+    const PartFeatures part(session);
+    const auto advice = SuggestTolerances(set, part, body, {});
+    ASSERT_FALSE(advice.empty());
+    EXPECT_EQ(advice.back().item.also.size(), 1U) << "The reason speaks of both holes";
+    EXPECT_NE(advice.back().reason.find("2 holes"), std::string::npos) << advice.back().reason;
+    for (const auto& each : advice) {
+        set.items.push_back(each.item);
+        set.items.back().id = set.nextId++;
+    }
+    EXPECT_TRUE(SuggestTolerances(set, part, body, {}).empty());
+}
+
 } // namespace

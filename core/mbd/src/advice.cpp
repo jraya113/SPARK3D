@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <utility>
@@ -69,9 +70,10 @@ private:
         Face face;
     };
 
-    void Add(const Reference& on, drawing::Sign sign, std::string reason) {
+    void Add(const Reference& on, drawing::Sign sign, std::string reason, std::vector<Reference> also = {}) {
         Advice advice;
         advice.item.on = {on};
+        advice.item.also = std::move(also);
         advice.item.content = std::move(sign);
         std::vector<drawing::ModelAnnotation> others = Shown(set_, part_);
         AnnotationSet mine = set_;
@@ -91,10 +93,12 @@ private:
         return std::any_of(set_.items.begin(), set_.items.end(), [&](const Annotation& item) {
             const auto* sign = std::get_if<drawing::Sign>(&item.content);
             const auto* tolerance = sign ? std::get_if<drawing::GeometricTolerance>(sign) : nullptr;
-            return tolerance && kinds.contains(tolerance->characteristic) && std::any_of(item.on.begin(), item.on.end(), [&](const Reference& on) {
+            const auto isAbout = [&](const Reference& on) {
                 const auto* other = part_.Find(on);
                 return other && (other == &f || (other->HasAxis() && f.HasAxis() && SameRoundFeature(*other, f)));
-            });
+            };
+            return tolerance && kinds.contains(tolerance->characteristic) &&
+                   (std::any_of(item.on.begin(), item.on.end(), isAbout) || std::any_of(item.also.begin(), item.also.end(), isAbout));
         });
     }
 
@@ -212,7 +216,7 @@ private:
 
     void AddHoles() {
         const auto& base = *datums_.front().face.feature;
-        std::vector<std::pair<Face, int>> groups; // Holes of one size, and how many
+        std::vector<std::vector<Face>> groups; // Holes of one size
         std::vector<const Feature*> seen;
         for (const auto& f : faces_) {
             if (f.feature->shape != Shape::Cylinder || !f.feature->inside || f.feature->sweep < 0.95 * kPi || !Parallel(f.feature->direction, base.direction) || f.feature->radius > 25.0) {
@@ -223,25 +227,30 @@ private:
                 continue;
             }
             seen.push_back(f.feature);
-            const auto same = std::find_if(groups.begin(), groups.end(), [&](const auto& group) { return std::abs(group.first.feature->radius - f.feature->radius) < 1.0e-3; });
-            same == groups.end() ? groups.push_back({f, 1}) : static_cast<void>(++same->second);
+            const auto same = std::find_if(groups.begin(), groups.end(), [&](const auto& group) { return std::abs(group.front().feature->radius - f.feature->radius) < 1.0e-3; });
+            same == groups.end() ? groups.push_back({f}) : same->push_back(f);
         }
         std::vector<std::string> letters;
         for (const auto& datum : datums_) {
             letters.push_back(datum.letter);
         }
-        for (const auto& [face, count] : groups) {
-            if (HasTolerance(*face.feature, {Characteristic::Position})) {
+        for (auto& group : groups) {
+            std::erase_if(group, [&](const Face& hole) { return HasTolerance(*hole.feature, {Characteristic::Position}); });
+            if (group.empty()) {
                 continue;
             }
+            const auto& face = group.front();
+            std::vector<Reference> others;
+            std::transform(group.begin() + 1, group.end(), std::back_inserter(others), [](const Face& hole) { return hole.on; });
             const double wide = 2.0 * face.feature->radius;
             const auto screw = std::find_if(kClearance.begin(), kClearance.end(), [wide](const auto& each) { return std::abs(each.first - wide) < 0.11; });
             const bool isForScrew = screw != kClearance.end();
             const double value = isForScrew ? wide - screw->second : AllowedRunout();
-            const std::string many = count > 1 ? "These " + std::to_string(count) + " holes" : "This hole";
+            const std::string many = group.size() > 1 ? "These " + std::to_string(group.size()) + " holes" : "This hole";
             Add(face.on, drawing::GeometricTolerance{Characteristic::Position, true, Text(value) + (isForScrew ? "(M)" : ""), letters},
                 isForScrew ? many + " leave " + Text(value) + " around an M" + drawing::NumberText(screw->second, 1) + " screw, so they may be off by that much"
-                           : many + " can be found from the datums");
+                           : many + " can be found from the datums",
+                std::move(others));
         }
     }
 

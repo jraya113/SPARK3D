@@ -3544,7 +3544,7 @@ A conical face, such as a countersink, has its angle as a size.
 
 Writes all about a hole as one size: its diameter, depth, counterbore, countersink and thread.
 
-Pick the wall of the hole. With a counterbore or countersink, pick the narrow wall. Everything comes from the model and changes with it. The tolerance that you choose is that of the diameter.
+Pick the wall of the hole. With a counterbore or countersink, pick the narrow wall. The arrow then points at the outer rim. Everything comes from the model and changes with it. The tolerance that you choose is that of the diameter.
 
 - **With depth, counterbore, countersink and thread** writes more than the diameter. Without it, the callout is a plain size.
 - **For all equal holes** is on for a new callout, and puts the number of equal holes before it, such as `4X`. A hole that gets another size later is no longer counted, and [Check Annotations](#checkAnnotationsButton) says so.
@@ -3568,6 +3568,8 @@ Limits the form, the direction or the place of a face, a hole or a shaft.
 Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft.
 
 Letters in brackets become signs: `(M)` and `(L)` for the most and the least material, `(P)`, `(F)`, `(T)`, `(U)`, and `(ST)` for a statistical tolerance. **Goes** puts the circle for all around or all over at the arrow. **Second row** adds a tighter tolerance below the first: *Composite* shares its sign, and any other choice has its own.
+
+**For all equal holes** appears for a hole that has others like it. It writes the number of holes above the frame, such as `4X`, and the tolerance then counts for each of them in [Open Faces](#checkControlButton), the [Inspection List](#inspectionListButton) and the [Tolerance Stack-up](#stackUpButton). It is already on when a size of this hole is about all of them.
 
 #### Surface Texture on the model {#modelSurfaceButton icon=model-surface}
 

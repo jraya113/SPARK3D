@@ -228,6 +228,45 @@ TEST_F(StackUps, HolesByTheirPositionTolerance) {
     EXPECT_FALSE(result.notes.empty());
 }
 
+TEST_F(StackUps, OneToleranceForSeveralHolesCountsForEach) {
+    const auto body = Box({0, 0, 0}, {80, 50, 12});
+    for (const double v : {-20.0, 20.0}) {
+        FeatureNode hole;
+        hole.type = FeatureType::Hole;
+        hole.targetBodyId = body;
+        hole.targetFaceId = Face(body, {0, 0, 1}).item;
+        hole.parameters = {{"diameter", 8.0}, {"throughAll", 1.0}, {"offsetV", v}};
+        ASSERT_TRUE(session.AddFeature(hole).ok);
+    }
+    std::vector<Reference> holes;
+    {
+        const PartFeatures part(session);
+        for (const auto& face : part.Faces()) {
+            if (part.Find(face)->shape == Feature::Shape::Cylinder) {
+                holes.push_back(face);
+            }
+        }
+    }
+    ASSERT_EQ(holes.size(), 2U);
+    Write({Face(body, {-1, 0, 0})}, drawing::Sign{drawing::Datum{"A"}});
+    drawing::GeometricTolerance position;
+    position.diameter = true;
+    position.value = "0.2(M)";
+    position.datums = {"A"};
+    Write({holes[0]}, drawing::Sign{position});
+    EXPECT_TRUE(!Solve(holes[0], holes[1]).notes.empty()) << "Nothing is written on the second hole";
+    set.items.back().also = {holes[1]};
+    Size diameter = Within(0.1, 0.0);
+    diameter.kind = SizeKind::Diameter;
+    Write({holes[0]}, diameter);
+    set.items.back().also = {holes[1]};
+    const auto result = Solve(holes[0], holes[1]);
+    ASSERT_EQ(result.problem, "");
+    EXPECT_NEAR(result.nominal, 40.0, 1e-6);
+    EXPECT_NEAR(result.highest - result.nominal, 0.3, 1e-6) << "Half of 0.2 and of the 0.1 from the diameter, for each hole";
+    EXPECT_TRUE(result.notes.empty());
+}
+
 TEST_F(StackUps, PinInAHoleCanMove) {
     const auto plate = Plate();
     FeatureNode pin;

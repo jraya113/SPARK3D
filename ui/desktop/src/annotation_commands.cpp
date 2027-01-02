@@ -93,7 +93,6 @@ struct SizeForm {
     QLineEdit* prefix = nullptr;
     QLineEdit* suffix = nullptr;
     QCheckBox* wholeHole = nullptr;
-    QCheckBox* allEqual = nullptr; // Says "4X" for the holes that are like this one
     bool isHole = false;
 
     void AddTo(ParameterDialog& panel, const mbd::Size& size) {
@@ -111,15 +110,8 @@ struct SizeForm {
         prefix = panel.AddText(QStringLiteral("prefix"), tr("Text before:"), QString::fromStdString(size.prefix));
         suffix = panel.AddText(QStringLiteral("suffix"), tr("Text after:"), QString::fromStdString(size.suffix));
         wholeHole = panel.AddCheck(QStringLiteral("wholeHole"), tr("With depth, counterbore, countersink and thread"), size.wholeHole);
-        allEqual = panel.AddCheck(QStringLiteral("allEqual"), tr("For all equal holes"), false);
     }
-    /// Asks about the hole only when it is one, and about equal ones only when there are others.
-    void AskAboutHole(ParameterDialog& panel, std::size_t others) const {
-        const bool isDiameter = kind->currentIndex() >= 0 && kind->currentData().toInt() == static_cast<int>(SizeKind::Diameter);
-        panel.SetShown(wholeHole, isHole && isDiameter);
-        panel.SetShown(allEqual, others > 0 && isDiameter);
-        allEqual->setText(DesktopWorkspace::tr("For all %1 equal holes").arg(others + 1));
-    }
+    [[nodiscard]] bool IsDiameter() const { return kind->currentIndex() >= 0 && kind->currentData().toInt() == static_cast<int>(SizeKind::Diameter); }
     /// Offers the sizes that the picked items have. Keeps the chosen one if it is among them.
     void Offer(const std::vector<SizeKind>& kinds, SizeKind wanted) const {
         const QSignalBlocker quiet(kind);
@@ -408,6 +400,7 @@ private:
     ParameterDialog panel_{title_, &workspace_.workspace_};
     PickField* field_ = nullptr;
     SizeForm sizes_;
+    QCheckBox* allEqual_ = nullptr;     // Says "4X" for the holes that are like this one. Sizes and tolerances have it
     std::vector<mbd::Reference> equal_; // The other holes that are like the picked one
     SignForm signs_;
     QPlainTextEdit* text_ = nullptr;
@@ -416,6 +409,7 @@ private:
     Annotation before_;
     bool isPlaced_ = false;
     bool isOffered_ = false;
+    bool isCounted_ = false;
     std::vector<SelectionInfo> items_;
 };
 
@@ -468,12 +462,14 @@ void AnnotationEditing::BuildPanel() {
     field_ = panel_.AddPickField(QStringLiteral("items"), AnnotationCommands::tr("On:"), wanted);
     if (size_) {
         sizes_.AddTo(panel_, *size_);
-        sizes_.allEqual->setChecked(isNew_ ? size_->wholeHole : !item_.also.empty());
     } else if (sign_) {
         signs_ = AddSignFields(panel_, *sign_, set_.standard);
     } else {
         text_ = panel_.AddLines(QStringLiteral("text"), AnnotationCommands::tr("Text:"),
                                 QString::fromStdString(std::get<mbd::Note>(item_.content).text));
+    }
+    if (size_ || (sign_ && std::holds_alternative<drawing::GeometricTolerance>(*sign_))) {
+        allEqual_ = panel_.AddCheck(QStringLiteral("allEqual"), AnnotationCommands::tr("For all equal holes"), isNew_ ? size_ && size_->wholeHole : !item_.also.empty());
     }
     made_ = isWeld_ ? panel_.AddNote(QStringLiteral("weldResult")) : nullptr;
     turn_ = isNew_ ? nullptr : panel_.AddCheck(QStringLiteral("turn"), AnnotationCommands::tr("Place it again for this view"), false);
@@ -510,9 +506,7 @@ void AnnotationEditing::ShowSizes(bool isMoved) {
             sizes_.Offer(mbd::PossibleSizes(item_.on, part_), old);
             isOffered_ = true;
             sizes_.isHole = item_.on.size() == 1 && part_.HoleAt(item_.on.front());
-            equal_ = sizes_.isHole ? mbd::EqualHoles(item_.on.front(), part_) : std::vector<mbd::Reference>{};
         }
-        CountEqualHoles(isMoved);
         const auto now = sizes_.Read(old);
         isPlaced_ = isPlaced_ && now.kind == old;
         item_.content = now;
@@ -522,20 +516,37 @@ void AnnotationEditing::ShowSizes(bool isMoved) {
     } else {
         item_.content = mbd::Note{text_->toPlainText().trimmed().toStdString()};
     }
+    if (allEqual_) {
+        CountEqualHoles(isMoved);
+    }
 }
 
 void AnnotationEditing::CountEqualHoles(bool isMoved) {
-    sizes_.AskAboutHole(panel_, equal_.size());
+    if (isMoved || !isCounted_) {
+        equal_ = item_.on.size() == 1 ? mbd::EqualHoles(item_.on.front(), part_) : std::vector<mbd::Reference>{};
+        isCounted_ = true;
+        if (isNew_ && sign_) { // A tolerance below "4X" is about all four holes, as the size is.
+            const QSignalBlocker quiet(allEqual_);
+            allEqual_->setChecked(std::any_of(set_.items.begin(), set_.items.end(), [this](const auto& other) {
+                return other.id != item_.id && std::holds_alternative<mbd::Size>(other.content) && !other.also.empty() && other.on == item_.on;
+            }));
+        }
+    }
+    if (size_) {
+        panel_.SetShown(sizes_.wholeHole, sizes_.isHole && sizes_.IsDiameter());
+    }
+    panel_.SetShown(allEqual_, !equal_.empty() && (sign_ || sizes_.IsDiameter()));
+    allEqual_->setText(AnnotationCommands::tr("For all %1 equal holes").arg(equal_.size() + 1));
     const bool isSame = item_.on == before_.on;
     const bool wasAll = !before_.also.empty();
     if (isMoved && isSame && !isNew_) {
-        const QSignalBlocker quiet(sizes_.allEqual);
-        sizes_.allEqual->setChecked(wasAll);
+        const QSignalBlocker quiet(allEqual_);
+        allEqual_->setChecked(wasAll);
     }
-    if (isSame && (equal_.empty() || sizes_.allEqual->isChecked() == wasAll)) {
+    if (isSame && (equal_.empty() || allEqual_->isChecked() == wasAll)) {
         item_.also = before_.also; // A file can name others than those that are found here.
     } else {
-        item_.also = sizes_.allEqual->isChecked() ? equal_ : std::vector<mbd::Reference>{};
+        item_.also = allEqual_->isChecked() ? equal_ : std::vector<mbd::Reference>{};
     }
 }
 

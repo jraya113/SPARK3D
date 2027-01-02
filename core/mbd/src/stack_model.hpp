@@ -112,6 +112,9 @@ struct StackModel::Impl {
     [[nodiscard]] std::optional<Limits> DiameterLimits(const Reference& reference, const Feature& feature) const;
 
     void AddGeometric(Graph& g, const Layer& layer) const;
+    /// The same for one of the faces that the tolerance is about
+    void AddGeometricOn(Graph& g, const Layer& layer, const Annotation& item, const drawing::GeometricTolerance& tolerance, const Reference& face,
+                        const std::map<std::string, std::vector<Reference>>& datums) const;
 
     static void JoinExact(Graph& g);
 

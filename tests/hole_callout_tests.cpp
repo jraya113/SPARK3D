@@ -116,6 +116,55 @@ TEST_F(HoleCallouts, SayDepthCounterboreAndEqualOnes) {
     EXPECT_EQ(shown.size(), 1U);
 }
 
+TEST_F(HoleCallouts, ArrowsEndAtTheOuterRim) {
+    struct Case {
+        std::map<std::string, double> hole;
+        double radius;
+    };
+    const std::vector<Case> cases{{{{"kind", kBore}, {"diameter", 6.6}, {"throughAll", 1.0}, {"headDiameter", 11.0}, {"headDepth", 6.5}}, 5.5},
+                                  {{{"kind", kSink}, {"diameter", 5.5}, {"throughAll", 1.0}, {"headDiameter", 12.0}, {"headAngleDeg", 90.0}}, 6.0},
+                                  {{{"kind", 0.0}, {"diameter", 8.0}, {"throughAll", 1.0}}, 4.0}};
+    const PartFeatures before(session);
+    const double top = before.Find(Top())->point.z;
+    double x = 20.0;
+    for (const auto& [hole, radius] : cases) {
+        const auto wall = Drill(x, 20, hole);
+        const PartFeatures part(session);
+        auto& item = Write(wall);
+        Place(item, part, {{0.0, 0.0, 1.0}, {0.0, 1.0, 0.0}}, set.textHeight, {});
+        const auto shown = Shown(set, part).back();
+        EXPECT_NEAR(std::hypot(shown.tip.x - x, shown.tip.y - 20.0), radius, 1.0e-3);
+        EXPECT_NEAR(shown.tip.z, top, 1.0e-6);
+        EXPECT_NEAR(shown.at.z, top, 1.0e-6) << "All of it is drawn at the height of its text";
+        EXPECT_EQ(RimOfHole(item, shown.at, part).has_value(), hole.contains("headDiameter"));
+        if (hole.contains("headDiameter")) {
+            EXPECT_GT((shown.at.x - x) * (shown.tip.x - x) + (shown.at.y - 20.0) * (shown.tip.y - 20.0), 0.0) << "On the side of the text";
+        }
+        x += 25.0;
+    }
+}
+
+TEST_F(HoleCallouts, TolerancesSayForHowManyHolesTheyAre) {
+    const std::map<std::string, double> plain{{"kind", 0.0}, {"diameter", 8.0}, {"throughAll", 1.0}};
+    const auto one = Drill(20, 20, plain);
+    Drill(60, 20, plain);
+    const PartFeatures part(session);
+    Annotation item;
+    item.id = set.nextId++;
+    item.on = {one};
+    item.content = drawing::Sign(drawing::GeometricTolerance{drawing::Characteristic::Position, true, "0.1", {"A"}});
+    Place(item, part, {}, set.textHeight, {});
+    set.items.push_back(item);
+    const auto written = [&]() {
+        const auto labels = drawing::DrawAnnotation(Shown(set, part).back()).labels;
+        return std::any_of(labels.begin(), labels.end(), [](const auto& label) { return label.text == "2X"; });
+    };
+    EXPECT_FALSE(written());
+    set.items.back().also = EqualHoles(one, part);
+    EXPECT_TRUE(written());
+    EXPECT_EQ(Describe(set.items.back(), part), "2X \u00d80.1 | A");
+}
+
 TEST_F(HoleCallouts, HolesThatBecameDifferentAreNoLongerCounted) {
     const std::map<std::string, double> bore{{"kind", kBore}, {"diameter", 6.0}, {"depth", 16.0}, {"headDiameter", 12.0}, {"headDepth", 6.0}};
     const auto one = Drill(20, 20, bore);

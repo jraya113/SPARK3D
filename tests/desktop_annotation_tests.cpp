@@ -108,6 +108,19 @@ TEST_F(DesktopAnnotationTest, HoleCalloutSaysAllAndCountsEqualHoles) {
         Accept(panel);
     });
     EXPECT_EQ(Texts().back(), "Ø6.6") << "A plain size says only the diameter";
+    Select(wall);
+    ClickAndUse(QStringLiteral("modelToleranceButton"), [&](QDialog& panel) {
+        auto* all = panel.findChild<QCheckBox*>(QStringLiteral("allEqual"));
+        ASSERT_NE(all, nullptr);
+        EXPECT_FALSE(all->isHidden());
+        EXPECT_TRUE(all->isChecked()) << "The callout is about both";
+        panel.findChild<QLineEdit*>(QStringLiteral("value"))->setText(QStringLiteral("0.2"));
+        Accept(panel, {{"characteristic", 9}});
+    });
+    ASSERT_EQ(Set().items.back().also.size(), 1U) << refusal;
+    EXPECT_EQ(Texts().back().substr(0, 3), "2X ");
+    AddOn("modelToleranceButton", Face(body, {0, 0, 1}), {{"value", "0.1"}}, {{"characteristic", 2}});
+    EXPECT_TRUE(Set().items.back().also.empty());
 }
 
 TEST_F(DesktopAnnotationTest, SignsUseTheInputsOfTheDrawing) {
