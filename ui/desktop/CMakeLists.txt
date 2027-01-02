@@ -213,6 +213,8 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
     src/annotation_commands.cpp
+    src/advice_list.cpp
+    src/advice_list.hpp
     src/annotate_by_rules_command.cpp
     src/annotation_checks.cpp
     src/annotation_rule_store.cpp

@@ -1,20 +1,20 @@
+#include "advice_list.hpp"
 #include "annotation_commands.hpp"
 #include "annotation_model.hpp"
 #include "annotation_rule_store.hpp"
 #include "annotation_rules_dialog.hpp"
 #include "parameter_dialog.hpp"
-#include "sign_form.hpp"
 #include "spark3d/mbd/annotation_rules.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
-#include <QListWidget>
 #include <QPushButton>
 #include <QSignalBlocker>
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 // Writes annotations by the rules of the company.
@@ -52,17 +52,12 @@ private:
         auto* edit = panel_.AddButton(QStringLiteral("editRules"), tr("Edit Rules..."));
         edit->setToolTip(tr("Shows the table of rules, and makes rules of your own"));
         settings_ = panel_.AddCheck(QStringLiteral("rulesSettings"), tr("Also set standard, general tolerance and notes"), true);
-        list_ = panel_.AddList(QStringLiteral("suggestions"), tr("They ask for:"), false);
-        list_->setWordWrap(true);
-        list_->setFixedHeight(280);
+        list_.emplace(panel_, tr("They ask for:"), 280, [this]() { Show(); });
         if (workspace_.viewport_) {
             sight_ = SightOf(workspace_.viewport_->CaptureCameraState());
         }
         QObject::connect(&panel_, &ParameterDialog::ValueChanged, &panel_, [this]() { Look(); });
         QObject::connect(&panel_, &ParameterDialog::FieldActivated, &panel_, [this]() { workspace_.ShowPickField(*panel_.ActiveField()); });
-        // A check mark changes what is added, and not the suggestions. They would all be checked again.
-        QObject::disconnect(list_, &QListWidget::itemChanged, &panel_, &ParameterDialog::ValueChanged);
-        QObject::connect(list_, &QListWidget::itemChanged, &panel_, [this]() { Show(); });
         QObject::connect(edit, &QPushButton::clicked, &panel_, [this]() { Edit(); });
     }
 
@@ -112,35 +107,17 @@ private:
     }
     /// The set with what is checked in the list
     [[nodiscard]] mbd::AnnotationSet Chosen() const {
-        auto out = Base();
-        for (int i = 0; i < list_->count(); ++i) {
-            if (list_->item(i)->checkState() == Qt::Checked) {
-                auto item = advice_[static_cast<std::size_t>(i)].item;
-                item.id = out.nextId++;
-                out.items.push_back(std::move(item));
-                out.rules = Rules().name;
-            }
+        auto out = list_->With(Base());
+        if (out.items.size() > set_.items.size()) {
+            out.rules = Rules().name;
         }
         return out;
     }
 
     void Look() {
         const auto base = Base();
-        advice_ = body_->items.empty() ? std::vector<mbd::Advice>{} : mbd::AnnotateByRules(base, model_->part, body_->BodyId(), Rules(), sight_);
-        {
-            const QSignalBlocker quiet(list_);
-            list_->clear();
-            for (const auto& each : advice_) {
-                const auto* sign = std::get_if<drawing::Sign>(&each.item.content);
-                const auto* tolerance = sign ? std::get_if<drawing::GeometricTolerance>(sign) : nullptr;
-                const QString kind = tolerance ? CharacteristicTitle(tolerance->characteristic, base.standard) : sign ? SignTitle(*sign)
-                                                                                                                      : tr("Size");
-                const QString text = QString::fromStdString(mbd::Describe(each.item, model_->part, base.standard)).simplified();
-                auto* row = new QListWidgetItem(tr("%1 %2. %3").arg(kind, text, QString::fromStdString(each.reason)), list_);
-                row->setCheckState(Qt::Checked);
-            }
-        }
-        panel_.SetMessage(advice_.empty() && !body_->items.empty() ? tr("This part has all that these rules ask for.") : QString());
+        list_->Fill(body_->items.empty() ? std::vector<mbd::Advice>{} : mbd::AnnotateByRules(base, model_->part, body_->BodyId(), Rules(), sight_), model_->part, base.standard);
+        panel_.SetMessage(list_->IsEmpty() && !body_->items.empty() ? tr("This part has all that these rules ask for.") : QString());
         Show();
     }
 
@@ -168,13 +145,12 @@ private:
     std::shared_ptr<AnnotationModel> model_; // Stays while the panel is open.
     mbd::AnnotationSet set_;
     std::vector<mbd::RuleSet> known_;
-    std::vector<mbd::Advice> advice_;
     mbd::Sight sight_;
     ParameterDialog panel_{tr("Annotate by Rules"), &workspace_};
     PickField* body_ = nullptr;
     QComboBox* names_ = nullptr;
     QCheckBox* settings_ = nullptr;
-    QListWidget* list_ = nullptr;
+    std::optional<AdviceList> list_;
 };
 
 void AnnotationCommands::OnAnnotateByRules() {

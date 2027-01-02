@@ -4,9 +4,9 @@
 
 #include "spark3d/mbd/advice.hpp"
 
+#include "advice_list.hpp"
 #include "annotation_model.hpp"
 #include "parameter_dialog.hpp"
-#include "sign_form.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/checks.hpp"
 #include "spark3d/viewport/measurement.hpp"
@@ -18,6 +18,7 @@
 #include <QSignalBlocker>
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 // Checks tolerances and suggests them.
@@ -88,28 +89,14 @@ void AnnotationCommands::OnSuggestTolerances() {
     auto* datums = panel.AddCheck(QStringLiteral("datums"), tr("Datums to measure from"), true);
     auto* holes = panel.AddCheck(QStringLiteral("holes"), tr("Where the holes are"), true);
     auto* faces = panel.AddCheck(QStringLiteral("faces"), tr("Form and direction of the main faces"), true);
-    auto* list = panel.AddList(QStringLiteral("suggestions"), tr("Suggestions:"), false);
-    list->setWordWrap(true);
-    list->setFixedHeight(260);
-    const auto sight = workspace_.viewport_ ? SightOf(workspace_.viewport_->CaptureCameraState()) : mbd::Sight{};
-    std::vector<mbd::Advice> advice;
-    // The set with what is checked in the list
-    const auto chosen = [&]() {
-        auto out = set;
-        for (int i = 0; i < list->count(); ++i) {
-            if (list->item(i)->checkState() == Qt::Checked) {
-                auto item = advice[static_cast<std::size_t>(i)].item;
-                item.id = out.nextId++;
-                out.items.push_back(std::move(item));
-            }
-        }
-        return out;
-    };
+    std::optional<AdviceList> list;
     const auto show = [&]() {
         if (workspace_.viewport_) {
-            ShowOnModel(mbd::Shown(chosen(), model->part), 0);
+            ShowOnModel(mbd::Shown(list->With(set), model->part), 0);
         }
     };
+    list.emplace(panel, tr("Suggestions:"), 260, show);
+    const auto sight = workspace_.viewport_ ? SightOf(workspace_.viewport_->CaptureCameraState()) : mbd::Sight{};
     const auto suggest = [&]() {
         mbd::AdviceOptions options;
         options.accuracy = static_cast<mbd::AdviceOptions::Accuracy>(std::max(0, accuracy->currentIndex()));
@@ -117,30 +104,16 @@ void AnnotationCommands::OnSuggestTolerances() {
         options.holes = holes->isChecked();
         options.faces = faces->isChecked();
         options.sight = sight;
-        advice = body->items.empty() ? std::vector<mbd::Advice>{} : mbd::SuggestTolerances(set, model->part, body->BodyId(), options);
-        {
-            const QSignalBlocker quiet(list);
-            list->clear();
-            for (const auto& each : advice) {
-                const auto& sign = std::get<drawing::Sign>(each.item.content);
-                const auto* tolerance = std::get_if<drawing::GeometricTolerance>(&sign);
-                const QString kind = tolerance ? CharacteristicTitle(tolerance->characteristic, set.standard) : SignTitle(sign);
-                auto* row = new QListWidgetItem(tr("%1 %2. %3").arg(kind, QString::fromStdString(mbd::Describe(each.item, model->part, set.standard)).simplified(), QString::fromStdString(each.reason)), list);
-                row->setCheckState(Qt::Checked);
-            }
-        }
-        panel.SetMessage(advice.empty() && !body->items.empty() ? tr("Nothing to add here.") : QString());
+        list->Fill(body->items.empty() ? std::vector<mbd::Advice>{} : mbd::SuggestTolerances(set, model->part, body->BodyId(), options), model->part, set.standard);
+        panel.SetMessage(list->IsEmpty() && !body->items.empty() ? tr("Nothing to add here.") : QString());
         show();
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, suggest);
     connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
-    // A check mark changes what is added, and not the suggestions. They would all be checked again.
-    disconnect(list, &QListWidget::itemChanged, &panel, &ParameterDialog::ValueChanged);
-    connect(list, &QListWidget::itemChanged, &panel, show);
     suggest();
     const bool accepted = panel.Run();
     workspace_.ResetPicking();
-    if (const auto result = chosen(); accepted && result.items.size() > set.items.size()) {
+    if (const auto result = list->With(set); accepted && result.items.size() > set.items.size()) {
         const auto count = static_cast<int>(result.items.size() - set.items.size());
         StoreAnnotations(result, count == 1 ? tr("Added one annotation.") : tr("Added %1 annotations.").arg(count));
     }

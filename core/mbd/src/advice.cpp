@@ -1,5 +1,6 @@
 #include "spark3d/mbd/advice.hpp"
 
+#include "feature_size.hpp"
 #include "math.hpp"
 #include "screw_holes.hpp"
 #include "spark3d/drawing/dimensions.hpp"
@@ -24,16 +25,6 @@ struct Face {
     Reference on;
     const Feature* feature = nullptr;
 };
-
-double Longest(const Feature& f) {
-    double most = 0.0;
-    for (const auto& a : f.outline) {
-        for (const auto& b : f.outline) {
-            most = std::max(most, Length(Sub(a, b)));
-        }
-    }
-    return most;
-}
 
 class Adviser {
 public:
@@ -174,7 +165,7 @@ private:
         const std::set<Characteristic> own{Characteristic::Flatness, Characteristic::Cylindricity, Characteristic::Roundness};
         if (!HasTolerance(base, own)) {
             const bool isFlat = base.shape == Shape::Plane;
-            Add(first.face.on, drawing::GeometricTolerance{isFlat ? Characteristic::Flatness : Characteristic::Cylindricity, false, Text(Allowed(isFlat ? Longest(base) : 2.0 * base.radius, true)), {}},
+            Add(first.face.on, drawing::GeometricTolerance{isFlat ? Characteristic::Flatness : Characteristic::Cylindricity, false, Text(Allowed(isFlat ? LongestSide(base) : 2.0 * base.radius, true)), {}},
                 "Everything is measured from datum " + first.letter + ", so its own form comes first");
         }
         const std::set<Characteristic> toOthers{Characteristic::Perpendicularity, Characteristic::Parallelism, Characteristic::Angularity, Characteristic::Runout,
@@ -182,7 +173,7 @@ private:
         for (std::size_t i = 1; i < datums_.size(); ++i) {
             const auto& f = *datums_[i].face.feature;
             if (!HasTolerance(f, toOthers)) {
-                Add(datums_[i].face.on, drawing::GeometricTolerance{Characteristic::Perpendicularity, false, Text(Allowed(Longest(f), false)), {first.letter}},
+                Add(datums_[i].face.on, drawing::GeometricTolerance{Characteristic::Perpendicularity, false, Text(Allowed(LongestSide(f), false)), {first.letter}},
                     "Datum " + datums_[i].letter + " stands square on datum " + first.letter);
             }
         }
@@ -191,7 +182,7 @@ private:
             for (const auto& f : faces_) {
                 if (f.feature != &base && f.feature->shape == Shape::Plane && Dot(f.feature->direction, base.direction) < -1.0 + kSameWay && f.feature->area > 0.3 * base.area) {
                     if (!HasTolerance(*f.feature, toOthers)) {
-                        Add(f.on, drawing::GeometricTolerance{Characteristic::Parallelism, false, Text(Allowed(Longest(*f.feature), true)), {first.letter}},
+                        Add(f.on, drawing::GeometricTolerance{Characteristic::Parallelism, false, Text(Allowed(LongestSide(*f.feature), true)), {first.letter}},
                             "This face lies across from datum " + first.letter);
                     }
                     break;

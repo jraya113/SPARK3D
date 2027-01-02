@@ -1,3 +1,4 @@
+#include "feature_size.hpp"
 #include "math.hpp"
 #include "screw_holes.hpp"
 #include "spark3d/drawing/dimensions.hpp"
@@ -20,16 +21,6 @@ using drawing::Characteristic;
 using Shape = Feature::Shape;
 
 namespace {
-
-double Longest(const Feature& f) {
-    double most = 0.0;
-    for (const auto& a : f.outline) {
-        for (const auto& b : f.outline) {
-            most = std::max(most, Length(Sub(a, b)));
-        }
-    }
-    return most;
-}
 
 const std::set<Characteristic>& FormKinds() {
     static const std::set<Characteristic> kinds{Characteristic::Flatness, Characteristic::Cylindricity, Characteristic::Roundness, Characteristic::Straightness};
@@ -207,7 +198,7 @@ private:
         });
         return it == faces_.end() ? nullptr : &*it;
     }
-    static double SizeOf(const Feature& f) { return f.shape == Shape::Plane ? Longest(f) : 2.0 * f.radius; }
+    static double SizeOf(const Feature& f) { return f.shape == Shape::Plane ? LongestSide(f) : 2.0 * f.radius; }
 
     // --- Round faces ---
 
