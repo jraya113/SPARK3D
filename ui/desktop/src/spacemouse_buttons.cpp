@@ -63,7 +63,7 @@ std::vector<Choice> Choices() {
 QIcon IconOf(const Choice& choice) {
     return choice.icon.isEmpty()
                ? QIcon()
-               : icons::MakeIcon(choice.icon, CurrentTheme().dark ? icons::IconTheme::DesktopDark : icons::IconTheme::DesktopLight);
+               : icons::MakeIcon(choice.icon, icons::DesktopIconTheme());
 }
 
 /// Lets the user search for a command beside `field`, and calls `choose` with it.

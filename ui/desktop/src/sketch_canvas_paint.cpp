@@ -52,15 +52,20 @@ struct Inks {
     QColor selected{QStringLiteral("#ea580c")};
     QColor projected;
     QColor loose;
+    QColor loosePoint;
     QColor held;
+    double looseWidth;
 
     explicit Inks(const Theme& theme)
-        : projected(theme.dark ? QColor(0xe0, 0xb0, 0x50) : QColor(0xa1, 0x62, 0x07)),
-          loose(theme.dark ? QColor(0x4d, 0xa6, 0xff) : QColor(0x1a, 0x6f, 0xe8)),
-          held(theme.dark ? QColor(0xff, 0xff, 0xff) : QColor(0x10, 0x14, 0x1a)) {}
+        : projected(theme.sketchOutside),
+          loose(theme.sketchFree),
+          loosePoint(theme.sketchPoint),
+          held(theme.sketchHeld),
+          looseWidth(theme.freeWidth) {}
 
     /// Each part of a sketch tells for itself whether it can still move.
     const QColor& Of(const std::set<int>& isFree, int id) const { return isFree.contains(id) ? loose : held; }
+    const QColor& OfPoint(const std::set<int>& isFree, int id) const { return isFree.contains(id) ? loosePoint : held; }
 };
 
 } // namespace
@@ -170,7 +175,7 @@ void SketchCanvas::PaintCopy(QPainter& painter, const QSize& wanted) {
 }
 
 const QImage& SketchCanvas::SignOf(const QString& icon, double ratio) {
-    const auto theme = CurrentTheme().dark ? icons::IconTheme::DesktopDark : icons::IconTheme::DesktopLight;
+    const auto theme = icons::DesktopIconTheme();
     const int pixels = static_cast<int>(std::ceil((kSign - 2.0) * ratio));
     const QString key = QStringLiteral("%1/%2/%3").arg(icon).arg(static_cast<int>(theme)).arg(pixels);
     auto& picture = signs_[key];
@@ -232,8 +237,12 @@ void SketchCanvas::DrawCurves(QPainter& painter) const {
             }
             continue;
         }
-        painter.setPen(QPen(isSelected ? inks.selected : curve.fixed ? inks.projected : inks.Of(freedom.curves, curve.id), isSelected ? 3.0 : 2.0,
-                            curve.centerline ? Qt::DashDotLine : curve.construction ? Qt::DashLine : Qt::SolidLine));
+        painter.setPen(QPen(isSelected ? inks.selected : curve.fixed ? inks.projected
+                                                                     : inks.Of(freedom.curves, curve.id),
+                            isSelected ? 3.0 : freedom.curves.contains(curve.id) ? inks.looseWidth
+                                                                                 : 2.0,
+                            curve.centerline ? Qt::DashDotLine : curve.construction ? Qt::DashLine
+                                                                                    : Qt::SolidLine));
         if (sketch::SketchEditor::IsDatumLine(curve)) {
             painter.drawPath(PathThrough(WholeAxis(curve)));
             continue;
@@ -258,7 +267,7 @@ void SketchCanvas::DrawPoints(QPainter& painter) const {
     }
     for (const auto& at : document::LoosePointsOf(drawn)) {
         const auto mark = std::find_if(drawn.points.begin(), drawn.points.end(), [&](const auto& p) { return p.at.u == at.u && p.at.v == at.v; });
-        painter.setPen(QPen(mark == drawn.points.end() ? inks.loose : inks.Of(freedom.points, mark->id), 1.5));
+        painter.setPen(QPen(mark == drawn.points.end() ? inks.loosePoint : inks.OfPoint(freedom.points, mark->id), 1.5));
         const QPointF center = ToScreen(at); // A cross, so that it stands out from the ends of lines
         painter.drawLine(center - QPointF(6.0, 0.0), center + QPointF(6.0, 0.0));
         painter.drawLine(center - QPointF(0.0, 6.0), center + QPointF(0.0, 6.0));
@@ -270,7 +279,8 @@ void SketchCanvas::DrawPoints(QPainter& painter) const {
             continue;
         }
         const bool isSelected = Contains(selection_.points, point.id);
-        painter.setBrush(isSelected ? inks.selected : point.fixed ? inks.projected : inks.Of(freedom.points, point.id));
+        painter.setBrush(isSelected ? inks.selected : point.fixed ? inks.projected
+                                                                  : inks.OfPoint(freedom.points, point.id));
         painter.drawEllipse(ToScreen(point.at), isSelected ? 5.0 : 3.0, isSelected ? 5.0 : 3.0);
     }
 }
@@ -303,10 +313,10 @@ void SketchCanvas::Paint(QPainter& painter) {
 
     DrawImages(painter);
 
-    painter.setPen(QPen(theme.dark ? QColor(0xc8, 0x55, 0x55) : QColor(0xd9, 0x4a, 0x4a), 1.2));
+    painter.setPen(QPen(theme.sketchAxisX, 1.2));
     const double reach = AxisReach();
     painter.drawPath(PathThrough({{-reach, 0.0}, {reach, 0.0}}));
-    painter.setPen(QPen(theme.dark ? QColor(0x46, 0xa8, 0x62) : QColor(0x2e, 0x9e, 0x4f), 1.2));
+    painter.setPen(QPen(theme.sketchAxisY, 1.2));
     painter.drawPath(PathThrough({{0.0, -reach}, {0.0, reach}}));
 
     if (tool_ == Tool::Project || !view_) {

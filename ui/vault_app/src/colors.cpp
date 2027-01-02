@@ -1,33 +1,25 @@
 #include "colors.hpp"
 
 #include "ribbon_builder.hpp"
-#include "settings.hpp"
-#include "spark3d/ui/icons/icon_library.hpp"
 #include "theme.hpp"
 
-#include <QApplication>
 #include <QColor>
 #ifdef Q_OS_ANDROID
 #include <QCoreApplication>
 #include <QJniObject>
 #endif
+#include <QGuiApplication>
 #include <QStyleHints>
 #include <QWidget>
 
 namespace spark3d::ui::vault_app {
 
-namespace {
-
-constexpr const char* kDark = "darkTheme"; // The same as in SPARK3D
-
-} // namespace
-
 bool WantsDark() {
-    return desktop::Settings().value(QLatin1String(kDark), false).toBool();
+    return desktop::RememberedTheme() != desktop::ThemeName::Light;
 }
 
 void RememberDark(bool dark) {
-    desktop::Settings().setValue(QLatin1String(kDark), dark);
+    desktop::RememberTheme(dark ? desktop::ThemeName::Dark : desktop::ThemeName::Light);
 }
 
 void FitSystemBars([[maybe_unused]] bool dark, [[maybe_unused]] const QColor& behind) {
@@ -39,11 +31,9 @@ void FitSystemBars([[maybe_unused]] bool dark, [[maybe_unused]] const QColor& be
 #endif
 }
 
-void ApplyColors(QWidget& window, bool dark) {
-    desktop::SetCurrentTheme(dark);
-    FitSystemBars(dark, desktop::CurrentTheme().tabRow);
-    icons::SetDesktopIconTheme(dark ? icons::IconTheme::DesktopDark : icons::IconTheme::DesktopLight);
-    QApplication::setPalette(desktop::PaletteOf(desktop::CurrentTheme()));
+void ApplyColors(QWidget& window, desktop::ThemeName name) {
+    desktop::UseTheme(name);
+    FitSystemBars(desktop::CurrentTheme().dark, desktop::CurrentTheme().tabRow);
     window.setStyleSheet(desktop::WorkspaceStyle(desktop::CurrentTheme()));
     desktop::RefreshThemedIcons(&window);
 }

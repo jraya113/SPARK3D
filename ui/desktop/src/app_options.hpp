@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/ui/desktop/view_settings.hpp"
+#include "theme.hpp"
 
 #include <QDialog>
 #include <QStringList>
@@ -34,7 +35,7 @@ struct AppOptions {
     bool copyUnsaved = true;
     int copyMinutes = 1;
     // Colors
-    bool dark = false;
+    ThemeName theme = ThemeName::Light;
     // Display
     int style = 0; // In the list of the View tab
     ViewOptions view;

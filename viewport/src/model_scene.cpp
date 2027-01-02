@@ -131,6 +131,7 @@ void ModelScene::SetStyle(SceneStyle style) {
         renderer->SetGradientBackground(impl_->backdropGradient);
     }
     impl_->ShowDatumLayer();
+    impl_->UseInks();
     impl_->grid->SetVisible(isPaper);
     for (auto& [id, entry] : impl_->bodies) {
         impl_->looks->Apply(id, entry);
@@ -213,6 +214,12 @@ void ModelScene::SetDisplayMode(DisplayMode mode) {
         impl_->renderer->SetBackgroundTexture(onPaper ? impl_->paper.Get() : nullptr);
         impl_->renderer->SetTexturedBackground(onPaper);
     }
+    impl_->UseInks();
+}
+
+void ModelScene::SetInks(const SceneInks& inks) {
+    impl_->inks = inks;
+    impl_->UseInks();
 }
 
 DisplayMode ModelScene::CurrentDisplayMode() const noexcept {
