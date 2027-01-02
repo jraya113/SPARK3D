@@ -77,6 +77,39 @@ TEST_F(DesktopAnnotationTest, SizeBetweenTwoFacesFollowsTheModel) {
     EXPECT_TRUE(Set().items.empty());
 }
 
+TEST_F(DesktopAnnotationTest, HoleCalloutSaysAllAndCountsEqualHoles) {
+    for (const double x : {15.0, 45.0}) {
+        document::FeatureNode hole;
+        hole.type = document::FeatureType::Hole;
+        hole.targetBodyId = body;
+        hole.targetFaceId = Face(body, {0, 0, 1});
+        hole.parameters = {{"offsetV", x - 30.0}, {"kind", 1.0}, {"diameter", 6.6}, {"throughAll", 1.0}, {"headDiameter", 11.0}, {"headDepth", 6.5}};
+        ASSERT_TRUE(session.AddFeature(hole).ok);
+    }
+    workspace.RefreshFromDocument();
+    Select(Face(body, {1, 0, 0}));
+    ClickAndUse(QStringLiteral("holeCalloutButton"), [&](QDialog& panel) {
+        Accept(panel);
+        EXPECT_NE(refusal.find("wall of a hole"), std::string::npos) << refusal;
+    });
+    std::string wall;
+    const mbd::PartFeatures part(session);
+    for (const auto& face : part.Faces()) {
+        if (part.Find(face)->shape == mbd::Feature::Shape::Cylinder && part.Find(face)->radius < 4.0) {
+            wall = face.item;
+        }
+    }
+    AddOn("holeCalloutButton", wall);
+    ASSERT_EQ(Texts(), std::vector<std::string>{"2X Ø6.6 THRU ⌴Ø11 ↧6.5"}) << refusal;
+    Select(wall);
+    ClickAndUse(QStringLiteral("modelSizeButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QCheckBox*>(QStringLiteral("wholeHole"))->isHidden());
+        EXPECT_FALSE(panel.findChild<QCheckBox*>(QStringLiteral("allEqual"))->isChecked());
+        Accept(panel);
+    });
+    EXPECT_EQ(Texts().back(), "Ø6.6") << "A plain size says only the diameter";
+}
+
 TEST_F(DesktopAnnotationTest, SignsUseTheInputsOfTheDrawing) {
     AddOn("modelDatumButton", Face(body, {0, 0, -1}));
     AddOn("modelDatumButton", Face(body, {-1, 0, 0}));

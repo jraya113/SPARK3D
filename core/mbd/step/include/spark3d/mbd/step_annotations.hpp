@@ -27,6 +27,7 @@ struct FromFile {
     AnnotationSet set;
     int added = 0;
     std::vector<int> ids; // Of each annotation of the file, or 0
+    int asNotes = 0; // Of those: sizes that the model does not have between their faces, which are kept as texts
     int leftOut = 0; // On faces that are gone, or of a kind that SPARK3D does not have
 };
 /// Adds the annotations of a file to `set`. `bodies` are those that the parts of the file have become,

@@ -37,7 +37,7 @@ struct StepSize {
                       SphereDiameter,
                       Radius,
                       SphereRadius,
-                      Angle,   // Between `on` and `to`, in degrees
+                      Angle,   // Between `on` and `to`, or of a cone without `to`, in degrees
                       Other }; // Something that SPARK3D has no size for
     Kind kind = Kind::Distance;
     double value = 0.0;

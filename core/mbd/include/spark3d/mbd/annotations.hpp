@@ -35,6 +35,8 @@ struct Size {
     int decimals = 2;
     std::string prefix; // Before the sign of a diameter or radius, such as "4X "
     std::string suffix;
+    /// Of a diameter: also writes the depth, the counterbore, the countersink and the thread of the hole. See hole_callout.hpp
+    bool wholeHole = false;
     bool operator==(const Size&) const = default;
 };
 
@@ -91,6 +93,8 @@ struct Sight {
     Vec3 up{0.0, 0.0, 1.0};
 };
 
+/// What it says about the whole hole. Null when it does not, or when its face is no longer the narrowest wall of a hole.
+[[nodiscard]] const drawing::Hole* WholeHoleOf(const Annotation& annotation, const PartFeatures& part);
 /// Which sizes these faces or edges have, the most likely one first.
 [[nodiscard]] std::vector<SizeKind> PossibleSizes(const std::vector<Reference>& on, const PartFeatures& part);
 /// The plane that suits an annotation best: one that can show it, and that faces the viewer most.

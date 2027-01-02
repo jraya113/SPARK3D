@@ -13,6 +13,7 @@
 #include "workspace_commands.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/checks.hpp"
+#include "spark3d/mbd/hole_callout.hpp"
 #include "spark3d/mbd/welds.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
@@ -91,6 +92,9 @@ struct SizeForm {
     QSpinBox* decimals = nullptr;
     QLineEdit* prefix = nullptr;
     QLineEdit* suffix = nullptr;
+    QCheckBox* wholeHole = nullptr;
+    QCheckBox* allEqual = nullptr; // Says "4X" for the holes that are like this one
+    bool isHole = false;
 
     void AddTo(ParameterDialog& panel, const mbd::Size& size) {
         const auto tr = [](const char* text) { return DesktopWorkspace::tr(text); };
@@ -106,6 +110,15 @@ struct SizeForm {
         decimals = panel.AddCount(QStringLiteral("decimals"), tr("Decimals:"), size.decimals, 0, 6);
         prefix = panel.AddText(QStringLiteral("prefix"), tr("Text before:"), QString::fromStdString(size.prefix));
         suffix = panel.AddText(QStringLiteral("suffix"), tr("Text after:"), QString::fromStdString(size.suffix));
+        wholeHole = panel.AddCheck(QStringLiteral("wholeHole"), tr("With depth, counterbore, countersink and thread"), size.wholeHole);
+        allEqual = panel.AddCheck(QStringLiteral("allEqual"), tr("For all equal holes"), false);
+    }
+    /// Asks about the hole only when it is one, and about equal ones only when there are others.
+    void AskAboutHole(ParameterDialog& panel, std::size_t others) const {
+        const bool isDiameter = kind->currentIndex() >= 0 && kind->currentData().toInt() == static_cast<int>(SizeKind::Diameter);
+        panel.SetShown(wholeHole, isHole && isDiameter);
+        panel.SetShown(allEqual, others > 0 && isDiameter);
+        allEqual->setText(DesktopWorkspace::tr("For all %1 equal holes").arg(others + 1));
     }
     /// Offers the sizes that the picked items have. Keeps the chosen one if it is among them.
     void Offer(const std::vector<SizeKind>& kinds, SizeKind wanted) const {
@@ -127,6 +140,7 @@ struct SizeForm {
         size.decimals = decimals->value();
         size.prefix = prefix->text().toStdString();
         size.suffix = suffix->text().toStdString();
+        size.wholeHole = isHole && size.kind == SizeKind::Diameter && wholeHole->isChecked();
         return size;
     }
     void Show(ParameterDialog& panel, std::optional<double> nominal, const mbd::AnnotationSet& set) const {
@@ -375,6 +389,7 @@ private:
     void Place();
     void Update();
     void ShowSizes(bool isMoved);
+    void CountEqualHoles(bool isMoved);
     void ShowPreview(bool isMoved);
     void Finish();
 
@@ -393,6 +408,7 @@ private:
     ParameterDialog panel_{title_, &workspace_.workspace_};
     PickField* field_ = nullptr;
     SizeForm sizes_;
+    std::vector<mbd::Reference> equal_; // The other holes that are like the picked one
     SignForm signs_;
     QPlainTextEdit* text_ = nullptr;
     QLabel* made_ = nullptr;
@@ -415,6 +431,9 @@ void AnnotationEditing::Run() {
         Update();
         if (size_) {
             const auto nominal = mbd::Nominal(item_, part_);
+            if (size_->wholeHole && isNew_ && !sizes_.isHole) {
+                return AnnotationCommands::tr("Pick the wall of a hole. With a counterbore or a countersink, pick the narrow wall.");
+            }
             return !nominal
                        ? AnnotationCommands::tr(
                              "These have no size in common. Pick a round face or edge, a straight edge, or two flat or round ones.")
@@ -449,6 +468,7 @@ void AnnotationEditing::BuildPanel() {
     field_ = panel_.AddPickField(QStringLiteral("items"), AnnotationCommands::tr("On:"), wanted);
     if (size_) {
         sizes_.AddTo(panel_, *size_);
+        sizes_.allEqual->setChecked(isNew_ ? size_->wholeHole : !item_.also.empty());
     } else if (sign_) {
         signs_ = AddSignFields(panel_, *sign_, set_.standard);
     } else {
@@ -489,7 +509,10 @@ void AnnotationEditing::ShowSizes(bool isMoved) {
         if (isMoved || !isOffered_) {
             sizes_.Offer(mbd::PossibleSizes(item_.on, part_), old);
             isOffered_ = true;
+            sizes_.isHole = item_.on.size() == 1 && part_.HoleAt(item_.on.front());
+            equal_ = sizes_.isHole ? mbd::EqualHoles(item_.on.front(), part_) : std::vector<mbd::Reference>{};
         }
+        CountEqualHoles(isMoved);
         const auto now = sizes_.Read(old);
         isPlaced_ = isPlaced_ && now.kind == old;
         item_.content = now;
@@ -498,6 +521,21 @@ void AnnotationEditing::ShowSizes(bool isMoved) {
         signs_.show();
     } else {
         item_.content = mbd::Note{text_->toPlainText().trimmed().toStdString()};
+    }
+}
+
+void AnnotationEditing::CountEqualHoles(bool isMoved) {
+    sizes_.AskAboutHole(panel_, equal_.size());
+    const bool isSame = item_.on == before_.on;
+    const bool wasAll = !before_.also.empty();
+    if (isMoved && isSame && !isNew_) {
+        const QSignalBlocker quiet(sizes_.allEqual);
+        sizes_.allEqual->setChecked(wasAll);
+    }
+    if (isSame && (equal_.empty() || sizes_.allEqual->isChecked() == wasAll)) {
+        item_.also = before_.also; // A file can name others than those that are found here.
+    } else {
+        item_.also = sizes_.allEqual->isChecked() ? equal_ : std::vector<mbd::Reference>{};
     }
 }
 
@@ -574,7 +612,7 @@ void AnnotationCommands::EditAnnotation(Annotation item) {
 
     const auto* sign = std::get_if<drawing::Sign>(&item.content);
     const auto* size = std::get_if<mbd::Size>(&item.content);
-    const QString title = sign ? SignTitle(*sign) : size ? tr("Size") : tr("Note");
+    const QString title = sign ? SignTitle(*sign) : size ? (size->wholeHole ? tr("Hole Callout") : tr("Size")) : tr("Note");
     const bool isWeld = sign && std::holds_alternative<drawing::Weld>(*sign);
     const bool takesTwo = size || isWeld || (sign && (std::holds_alternative<drawing::Datum>(*sign) || std::holds_alternative<drawing::GeometricTolerance>(*sign)));
     AnnotationEditing(*this, item, model, part, isNew, set, sign, size, title, isWeld, takesTwo).Run();
@@ -676,6 +714,13 @@ void AnnotationCommands::BuildAnnotateTab() {
     using drawing::Sign;
     auto* size = MakeLargeButton(&workspace_, add("modelSizeButton", tr("Size"), "model-size", tr("Writes a size with its tolerance on the model"),
                                                   []() { return mbd::Size{}; }));
+    auto* hole = MakeLargeButton(&workspace_, add("holeCalloutButton", tr("Hole\nCallout"), "model-hole",
+                                                  tr("Writes the diameter, depth, counterbore, countersink and thread of a hole as one size"), []() {
+                                                      mbd::Size whole;
+                                                      whole.kind = SizeKind::Diameter;
+                                                      whole.wholeHole = true;
+                                                      return whole;
+                                                  }));
     auto* note = MakeLargeButton(&workspace_, add("modelNoteButton", tr("Note"), "model-note", tr("Writes a text with an arrow on the model"),
                                                   []() { return mbd::Note{}; }));
     auto* datum = MakeLargeButton(&workspace_, add("modelDatumButton", tr("Datum"), "model-datum", tr("Names a face or a hole that tolerances refer to"),
@@ -713,7 +758,7 @@ void AnnotationCommands::BuildAnnotateTab() {
     auto* inspection = MakeLargeButton(&workspace_, command("inspectionListButton", tr("Inspection\nList"), "inspection-list",
                                                             tr("Numbers what has to be measured, and saves it as a table or a QIF file"),
                                                             [this]() { workspace_.commands_->annotationReports.OnInspectionList(); }));
-    workspace_.modelAnnotateTabIndex_ = workspace_.ribbon_->addTab(MakeRibbonTab(workspace_.ribbon_, {{tr("Sizes"), {size, note}, true},
+    workspace_.modelAnnotateTabIndex_ = workspace_.ribbon_->addTab(MakeRibbonTab(workspace_.ribbon_, {{tr("Sizes"), {size, hole, note}, true},
                                                                                                       {tr("Tolerances"), {datum, tolerance, surface}, true},
                                                                                                       {tr("Welding"), {weld}},
                                                                                                       {tr("Analyze"), {check, control, stackUp}, true},

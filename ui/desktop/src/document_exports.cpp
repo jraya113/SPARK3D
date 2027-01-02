@@ -131,7 +131,7 @@ int TakeAnnotations(const io::AssemblyDocument& file, const std::vector<std::str
         mbd::TakeViewsFromFile(file, read.ids, representations);
         document::StoreRepresentations(session, representations);
     }
-    return read.leftOut;
+    return read.leftOut + read.asNotes;
 }
 
 } // namespace spark3d::ui::desktop

@@ -3,6 +3,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/mbd/characteristics.hpp"
 #include "spark3d/mbd/comparison.hpp"
 #include "spark3d/mbd/component_annotations.hpp"
@@ -315,6 +316,25 @@ TEST_F(DefinitionChecks, PlacedPartsBringTheirAnnotations) {
     const auto shown = ShownOnParts(assembly, part);
     EXPECT_EQ(shown.size(), 4U);
     EXPECT_TRUE(std::all_of(shown.begin(), shown.end(), [](const auto& each) { return each.id == 0; }));
+
+    document::FeatureNode mirror;
+    mirror.type = document::FeatureType::Mirror;
+    mirror.targetBodyId = all[1].body;
+    mirror.parameters = {{document::param::kPlane, static_cast<double>(document::StandardPlane::XZ)}};
+    const auto mirrored = assembly.AddFeature(mirror);
+    ASSERT_TRUE(mirrored.ok) << mirrored.error;
+    const auto hands = ComponentAnnotations(assembly);
+    ASSERT_EQ(hands.size(), 3U) << "Also its opposite hand";
+    const auto& other = hands[2].set;
+    ASSERT_EQ(other.items.size(), 2U);
+    const PartFeatures both(assembly);
+    const auto& first = all[1].set.items[1]; // The hole
+    EXPECT_NEAR(both.Find(other.items[1].on[0])->point.y, -both.Find(first.on[0])->point.y, 1e-6);
+    EXPECT_NEAR(both.Find(other.items[1].on[0])->point.z, both.Find(first.on[0])->point.z, 1e-6);
+    EXPECT_EQ(Describe(other.items[1], both), "\u00d810 \u00b10.1");
+    EXPECT_TRUE(near(other.items[0].offset, {0, 0, 30}));
+    const auto toward = drawing::TowardViewer(all[1].set.items[0].frame);
+    EXPECT_TRUE(near(drawing::TowardViewer(other.items[0].frame), {toward.x, -toward.y, toward.z})) << "It can be read from the mirrored side";
 
     std::filesystem::remove_all(folder);
 }

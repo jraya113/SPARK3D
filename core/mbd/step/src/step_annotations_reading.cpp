@@ -3,6 +3,8 @@
 #include "step_texts.hpp"
 #include "tolerance_text.hpp"
 
+#include "spark3d/mbd/hole_callout.hpp"
+
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
@@ -112,19 +114,67 @@ bool IsCount(const std::string& note) {
     return digits != 0 && digits != std::string::npos && (note[digits] == 'x' || note[digits] == 'X') && digits + 1 == note.size();
 }
 
-/// Nothing when the faces do not have such a size, or another one than the file says.
-std::optional<Size> SizeFromFile(const StepSize& from, Annotation& annotation, const PartFeatures& part) {
-    Size size;
-    switch (from.kind) {
+std::optional<SizeKind> KindFromFile(StepSize::Kind kind) {
+    switch (kind) {
     case StepSize::Kind::Distance:
-    case StepSize::Kind::Length: size.kind = SizeKind::Distance; break;
+    case StepSize::Kind::Length: return SizeKind::Distance;
     case StepSize::Kind::Diameter:
-    case StepSize::Kind::SphereDiameter: size.kind = SizeKind::Diameter; break;
+    case StepSize::Kind::SphereDiameter: return SizeKind::Diameter;
     case StepSize::Kind::Radius:
-    case StepSize::Kind::SphereRadius: size.kind = SizeKind::Radius; break;
-    case StepSize::Kind::Angle: size.kind = SizeKind::Angle; break;
-    case StepSize::Kind::Other: return std::nullopt;
+    case StepSize::Kind::SphereRadius: return SizeKind::Radius;
+    case StepSize::Kind::Angle: return SizeKind::Angle;
+    case StepSize::Kind::Other: break;
     }
+    return std::nullopt;
+}
+
+/// The lines of a hole callout that a file has on one
+std::string InLines(std::string text) {
+    for (auto at = text.find(" / "); at != std::string::npos; at = text.find(" / ", at)) {
+        text.replace(at, 3, "\n");
+    }
+    return text;
+}
+
+/// The tolerance and the texts of a size. `off` is how far the size of the file is from that of the model.
+void TakeTolerance(const StepSize& from, double off, Size& size) {
+    const double upper = from.upper.value_or(0.0);
+    const double lower = from.lower.value_or(0.0);
+    if (from.exact || from.reference) {
+        size.tolerance = from.exact ? SizeTolerance::Exact : SizeTolerance::Reference;
+    } else if (!from.fit.empty()) {
+        size.tolerance = SizeTolerance::Fit;
+        size.fit = from.fit;
+    } else if (from.asLimits) {
+        size.tolerance = SizeTolerance::Limits;
+        size.upper = upper + off;
+        size.lower = lower + off;
+    } else if (from.upper) {
+        const bool symmetric = std::abs(upper + lower) < 1.0e-9;
+        size.tolerance = symmetric ? SizeTolerance::Symmetric : SizeTolerance::Deviation;
+        size.upper = upper;
+        size.lower = lower;
+    }
+    for (const auto& note : from.notes) {
+        if (note.starts_with(kHole)) {
+            continue;
+        }
+        if (IsCount(note)) {
+            size.prefix = note + " ";
+        } else {
+            size.suffix += " " + note;
+        }
+    }
+}
+
+/// Nothing when the faces do not have such a size, or another one than the file says.
+std::optional<Size> SizeFromFile(const StepSize& from, Annotation& annotation, const PartFeatures& part, drawing::DimensionStandard standard) {
+    const auto kind = KindFromFile(from.kind);
+    if (!kind) {
+        return std::nullopt;
+    }
+    Size size;
+    size.kind = *kind;
     size.decimals = std::clamp(from.decimals, 0, 6);
     const auto possible = PossibleSizes(annotation.on, part);
     if (std::find(possible.begin(), possible.end(), size.kind) == possible.end()) {
@@ -146,38 +196,55 @@ std::optional<Size> SizeFromFile(const StepSize& from, Annotation& annotation, c
     const double off = value == 0.0 ? 0.0 : value - *nominal;
     constexpr double kSame = 0.0051; // Files may hold rounded sizes.
     const bool within = from.asLimits && off + upper > -kSame && off + lower < kSame;
-    const bool other = size.kind == SizeKind::Angle && std::abs(180.0 - value - *nominal) < kSame;
+    const bool other = size.kind == SizeKind::Angle && annotation.on.size() == 2 && std::abs(180.0 - value - *nominal) < kSame;
     if (std::abs(off) > kSame && !within && !other) {
         return std::nullopt;
     }
-    if (from.exact || from.reference) {
-        size.tolerance = from.exact ? SizeTolerance::Exact : SizeTolerance::Reference;
-    } else if (!from.fit.empty()) {
-        size.tolerance = SizeTolerance::Fit;
-        size.fit = from.fit;
-    } else if (from.asLimits) {
-        size.tolerance = SizeTolerance::Limits;
-        size.upper = upper + off;
-        size.lower = lower + off;
-    } else if (from.upper) {
-        const bool symmetric = std::abs(upper + lower) < 1.0e-9;
-        size.tolerance = symmetric ? SizeTolerance::Symmetric : SizeTolerance::Deviation;
-        size.upper = upper;
-        size.lower = lower;
-    }
-    for (const auto& note : from.notes) {
-        if (IsCount(note)) {
-            size.prefix = note + " ";
-        } else {
-            size.suffix += " " + note;
-        }
+    TakeTolerance(from, off, size);
+    const auto written = std::find_if(from.notes.begin(), from.notes.end(), [](const auto& note) { return note.starts_with(kHole); });
+    if (written != from.notes.end()) { // Without the features of the hole, its thread is known from this text alone.
+        const auto* hole = annotation.on.size() == 1 ? part.HoleAt(annotation.on.front()) : nullptr;
+        size.wholeHole = hole && HoleLine(*hole, part.Unit(), standard) == written->substr(kHole.size());
+        size.suffix = (size.wholeHole ? std::string() : " " + InLines(written->substr(kHole.size()))) + size.suffix;
     }
     return size;
 }
 
+/// What a size says that the model does not have, such as the distance between two faces in one plane. Empty when the
+/// file has no number for it either.
+std::string SizeText(const StepSize& from, double unit, drawing::DimensionStandard standard) {
+    if (from.value == 0.0) {
+        return {};
+    }
+    Size size;
+    size.kind = KindFromFile(from.kind).value_or(SizeKind::Distance);
+    TakeTolerance(from, 0.0, size);
+    drawing::Dimension text;
+    text.kind = drawing::DimensionKind::Aligned;
+    text.standard = standard;
+    text.unit = unit;
+    text.decimals = std::clamp(from.decimals, 0, 6);
+    text.prefix = size.prefix + (size.kind == SizeKind::Diameter ? "\u00d8" : size.kind == SizeKind::Radius ? "R" : "");
+    text.suffix = size.suffix;
+    if (size.kind == SizeKind::Angle) {
+        text.kind = drawing::DimensionKind::Angle;
+        text.suffix = "\u00b0" + text.suffix;
+    }
+    text.reference = size.tolerance == SizeTolerance::Reference;
+    text.fit = size.tolerance == SizeTolerance::Fit ? size.fit : std::string();
+    text.upper = size.upper;
+    text.lower = size.lower;
+    text.tolerance = size.tolerance == SizeTolerance::Symmetric   ? drawing::ToleranceKind::Symmetric
+                     : size.tolerance == SizeTolerance::Deviation ? drawing::ToleranceKind::Deviation
+                     : size.tolerance == SizeTolerance::Limits    ? drawing::ToleranceKind::Limits
+                                                                  : drawing::ToleranceKind::None;
+    const auto all = drawing::DimensionText(text, from.value);
+    return size.tolerance == SizeTolerance::Exact ? "[" + all + "]" : all;
+}
+
 /// Finds the two faces or the one that the size of the file is between. Files name every piece of a
 /// round face, and all sides of something that has a width.
-bool PlaceSize(const StepAnnotation& from, const Bodies& found, const PartFeatures& part, Annotation& item) {
+bool PlaceSize(const StepAnnotation& from, const Bodies& found, const PartFeatures& part, Annotation& item, drawing::DimensionStandard standard) {
     constexpr std::size_t kMost = 16; // Pieces to try
     const auto first = found.FindAll(from.on, kMost);
     const auto second = found.FindAll(from.to, kMost);
@@ -187,6 +254,14 @@ bool PlaceSize(const StepAnnotation& from, const Bodies& found, const PartFeatur
         for (const auto& a : first) {
             for (const auto& b : second) {
                 ways.push_back({a, b});
+            }
+        }
+        // Some files name the edge itself twice, or the one beside it. Only its length tells.
+        for (const auto* some : {&first, &second}) {
+            for (std::size_t i = 0; twoEnds && from.size.value != 0.0 && i < some->size(); ++i) {
+                if ((*some)[i].edge) {
+                    ways.push_back({(*some)[i]});
+                }
             }
         }
     } else {
@@ -204,7 +279,7 @@ bool PlaceSize(const StepAnnotation& from, const Bodies& found, const PartFeatur
     for (const auto& way : ways) {
         Annotation one = item;
         one.on = way;
-        const auto size = SizeFromFile(from.size, one, part);
+        const auto size = SizeFromFile(from.size, one, part, standard);
         if (!size) {
             continue;
         }
@@ -267,10 +342,15 @@ std::optional<Reference> FaceAt(const Vec3& at, const std::vector<std::string>& 
 }
 
 void ReadContent(const io::StepAnnotation& from, bool& fits, const Bodies& found, const PartFeatures& part, Annotation& item,
-                 std::map<std::string, std::string>& letters, const LengthText& length, const std::vector<std::string>& bodies) {
+                 std::map<std::string, std::string>& letters, const LengthText& length, const std::vector<std::string>& bodies, drawing::DimensionStandard standard) {
     switch (from.kind) {
     case StepAnnotation::Kind::Size:
-        fits = PlaceSize(from, found, part, item);
+        if (!PlaceSize(from, found, part, item, standard)) {
+            auto text = SizeText(from.size, part.Unit(), standard);
+            fits = !text.empty() && (fits || from.hasPlane);
+            item.on.resize(std::min<std::size_t>(item.on.size(), 1));
+            item.content = Note{std::move(text)};
+        }
         break;
     case StepAnnotation::Kind::Datum:
         item.content = drawing::Sign(drawing::Datum{letters.at(from.text)});
@@ -415,6 +495,10 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
     };
 
     for (const auto& from : file.annotations) {
+        if (std::find(from.size.notes.begin(), from.size.notes.end(), kStepOfHole) != from.size.notes.end()) {
+            out.ids.push_back(0); // The callout says it already.
+            continue;
+        }
         Annotation item;
         const auto on = found.Find(from.on);
         const auto to = found.Find(from.to);
@@ -428,7 +512,7 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
             item.frame = {from.right, from.up};
         }
         bool fits = on.has_value();
-        ReadContent(from, fits, found, part, item, letters, length, bodies);
+        ReadContent(from, fits, found, part, item, letters, length, bodies, set.standard);
         if (!fits) {
             ++out.leftOut;
             out.ids.push_back(0);
@@ -447,6 +531,7 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
             Place(item, part, {}, set.textHeight, Shown(set, part));
         }
         if (from.kind == StepAnnotation::Kind::Size) {
+            out.asNotes += std::holds_alternative<Note>(item.content) ? 1 : 0;
             ShowAngleOf(from.size, part, item);
         }
         if (from.kind == StepAnnotation::Kind::Target && from.target.middle && !item.on.empty()) {

@@ -88,6 +88,9 @@ std::string Serialize(const AnnotationSet& set) {
         json j{{"id", item.id}, {"on", on}, {"right", ToJson(item.frame.right)}, {"up", ToJson(item.frame.up)}, {"tip", ToJson(item.tip)}, {"offset", ToJson(item.offset)}, {"hidden", item.hidden}};
         if (const auto* size = std::get_if<Size>(&item.content)) {
             j["size"] = {{"kind", NameOf(kSizeKinds, size->kind)}, {"tolerance", NameOf(kTolerances, size->tolerance)}, {"upper", size->upper}, {"lower", size->lower}, {"fit", size->fit}, {"decimals", size->decimals}, {"prefix", size->prefix}, {"suffix", size->suffix}};
+            if (size->wholeHole) {
+                j["size"]["wholeHole"] = true;
+            }
         } else if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
             j["sign"] = json::parse(drawing::SerializeSign(*sign));
         } else {
@@ -174,7 +177,7 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
                 item.content = Size{ValueOf(kSizeKinds, size->at("kind")), ValueOf(kTolerances, size->at("tolerance")),
                                     Number(size->at("upper")), Number(size->at("lower")), size->at("fit").get<std::string>(),
                                     std::clamp(package::WholeNumber(size->at("decimals")), 0, 6), size->at("prefix").get<std::string>(),
-                                    size->at("suffix").get<std::string>()};
+                                    size->at("suffix").get<std::string>(), size->value("wholeHole", false)};
             } else if (const auto sign = i.find("sign"); sign != i.end()) {
                 auto parsed = drawing::ParseSign(sign->dump());
                 if (!parsed) {

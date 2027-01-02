@@ -11,6 +11,7 @@ add_library(spark3d_mbd STATIC
     src/comparison.cpp
     src/component_annotations.cpp
     src/control_check.cpp
+    src/hole_callout.cpp
     src/part_features.cpp
     src/product_data.cpp
     src/qif_file.cpp

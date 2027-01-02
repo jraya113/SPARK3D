@@ -393,6 +393,7 @@
         <file>svg/mirror.svg</file>
         <file>svg/model-datum.svg</file>
         <file>svg/model-note.svg</file>
+        <file>svg/model-hole.svg</file>
         <file>svg/model-size.svg</file>
         <file>svg/model-surface.svg</file>
         <file>svg/model-tolerance.svg</file>

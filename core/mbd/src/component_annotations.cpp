@@ -1,5 +1,6 @@
 #include "spark3d/mbd/component_annotations.hpp"
 
+#include "math.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -11,22 +12,33 @@ namespace spark3d::mbd {
 
 namespace {
 
-/// The way from the file of a part to its place in the assembly. None for a body with a shape of its own, such as the
-/// opposite hand.
-std::optional<kernel::Plane3> WayTo(const document::ComponentPart& file, const document::ICommandSession& session, const std::string& body) {
+/// The way from the file of a part to its place in the assembly, also to its opposite hand. None for a body with a shape of
+/// its own, such as one with a hole that the assembly has made.
+std::optional<kernel::WayToLike> WayTo(const document::ComponentPart& file, const document::ICommandSession& session, const std::string& body) {
     const auto shape = session.GetBodyShape(body);
-    return shape && !file.shape.IsNull() ? kernel::WayToCopy(file.shape, shape.value) : std::nullopt;
+    if (!shape || file.shape.IsNull()) {
+        return std::nullopt;
+    }
+    if (const auto way = kernel::WayToCopy(file.shape, shape.value)) {
+        return kernel::WayToLike{*way, false};
+    }
+    return kernel::WayToLikeShape(file.shape, shape.value);
 }
 
-Vec3 Turned(const Vec3& v, const kernel::Plane3& way) {
-    const auto& [origin, z, x] = way;
-    const Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
-    return {v.x * x.x + v.y * y.x + v.z * z.x, v.x * x.y + v.y * y.y + v.z * z.y, v.x * x.z + v.y * y.z + v.z * z.z};
+Vec3 Turned(const Vec3& v, const kernel::WayToLike& way) {
+    const auto& [origin, z, x] = way.place;
+    const Vec3 y = math::Mul(math::Cross(z, x), way.mirrored ? -1.0 : 1.0);
+    return math::Add(math::Add(math::Mul(x, v.x), math::Mul(y, v.y)), math::Mul(z, v.z));
 }
 
-Vec3 Moved(const Vec3& p, const kernel::Plane3& way) {
-    const Vec3 out = Turned(p, way);
-    return {out.x + way.origin.x, out.y + way.origin.y, out.z + way.origin.z};
+/// A mirrored text would be read from behind, so one of its two directions stays. The one that changes less keeps its side.
+drawing::Frame Turned(const drawing::Frame& frame, const kernel::WayToLike& way) {
+    drawing::Frame out{Turned(frame.right, way), Turned(frame.up, way)};
+    if (way.mirrored) {
+        auto& back = math::Dot(out.up, frame.up) < math::Dot(out.right, frame.right) ? out.up : out.right;
+        back = math::Mul(back, -1.0);
+    }
+    return out;
 }
 
 } // namespace
@@ -60,8 +72,8 @@ AnnotationSet OnBody(AnnotationSet set, const document::ComponentPart& file, con
     });
     if (const auto way = WayTo(file, session, body)) {
         for (auto& item : set.items) {
-            item.frame = {Turned(item.frame.right, *way), Turned(item.frame.up, *way)};
-            item.tip = Moved(item.tip, *way);
+            item.frame = Turned(item.frame, *way);
+            item.tip = math::Add(Turned(item.tip, *way), way->place.origin);
             item.offset = Turned(item.offset, *way);
         }
     }

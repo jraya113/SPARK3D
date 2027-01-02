@@ -1,9 +1,11 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/drawing/view_geometry.hpp"
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +36,8 @@ struct Feature {
     Vec3 point{};     // On the plane, the axis or the edge, or the center
     Vec3 direction{}; // The outer normal of a plane, or the axis, or the way of a straight edge
     double radius = 0.0;
+    double halfAngle = 0.0; // Of a cone, between its axis and its side, in radians
+    Vec3 tip{};             // Of a cone, where its sides meet
     double sweep = 0.0;   // Of a cylinder or round edge around its axis, in radians
     bool inside = false;  // Of a round face: the material is around it, as in a hole
     Vec3 middle{};        // A point in the middle of the face or edge, on it
@@ -65,6 +69,8 @@ public:
     [[nodiscard]] const std::vector<Reference>& Faces() const { return faces_; }
     /// Whether two faces belong to one piece. A body holds several when Mirror or a pattern repeats it.
     [[nodiscard]] bool AreOnOnePiece(const Reference& face, const Reference& other) const;
+    /// The round hole whose narrowest wall this face is, with its counterbore, countersink and thread. Null for any other.
+    [[nodiscard]] const drawing::Hole* HoleAt(const Reference& wall) const;
     /// Around all bodies.
     [[nodiscard]] const kernel::BoundingBox& Box() const { return box_; }
     /// Millimeters in the unit that the document shows.
@@ -77,6 +83,7 @@ private:
     kernel::BoundingBox box_;
     double unit_ = 1.0;
     mutable std::map<Reference, std::unique_ptr<Feature>> known_;
+    mutable std::map<Reference, std::optional<drawing::Hole>> holes_;
 };
 
 /// The same axis, and for cylinders also the same radius: the halves of one hole, for example.

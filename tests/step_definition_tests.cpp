@@ -5,6 +5,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/project_properties.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/mbd/hole_callout.hpp"
 #include "spark3d/mbd/product_data.hpp"
 #include "spark3d/mbd/step_product.hpp"
 #include "spark3d/mbd/step_views.hpp"
@@ -146,6 +147,44 @@ TEST_F(StepDefinition, EqualHolesKeepTheirOthers) {
     const auto taken = mbd::ReadFromFile(read, Import(read), *other, {});
     ASSERT_EQ(taken.set.items.size(), 2u);
     EXPECT_EQ(taken.set.items.back().also.size(), 1u);
+}
+
+TEST_F(StepDefinition, AHoleCalloutIsOneSizeAgain) {
+    document::FeatureNode second;
+    second.type = document::FeatureType::Hole;
+    second.targetBodyId = body;
+    second.targetFaceId = Flat({0.0, 0.0, 1.0}).item;
+    second.origin = {60.0, 25.0, 12.0};
+    second.parameters = {{"kind", static_cast<double>(kernel::HoleType::Countersink)}, {"diameter", 6.0}, {"throughAll", 1.0}, {"headDiameter", 11.0}, {"headAngleDeg", 90.0}};
+    ASSERT_TRUE(session.AddFeature(second).ok);
+    const mbd::PartFeatures part(session);
+    mbd::Reference wall;
+    for (const auto& face : part.Faces()) {
+        if (part.Find(face)->shape == mbd::Feature::Shape::Cylinder && part.Find(face)->radius < 4.0) {
+            wall = face;
+        }
+    }
+    mbd::Size whole;
+    whole.kind = mbd::SizeKind::Diameter;
+    whole.tolerance = mbd::SizeTolerance::Symmetric;
+    whole.wholeHole = true;
+    Write({wall}, whole);
+    const auto cone = mbd::StepOfHole(wall, mbd::Feature::Shape::Cone, part);
+    ASSERT_TRUE(cone);
+    mbd::Size angle;
+    angle.kind = mbd::SizeKind::Angle;
+    angle.tolerance = mbd::SizeTolerance::Symmetric;
+    angle.upper = 1.0;
+    Write({*cone}, angle);
+    auto out = Parts();
+    mbd::AddToFile(set, part, {}, out);
+    const auto read = Back(out);
+    EXPECT_NE(FileText().find("ANGULAR_SIZE("), std::string::npos);
+    EXPECT_GT(read.annotations.size(), 2u) << "The countersink has its diameter as data for other programs";
+    const auto taken = mbd::ReadFromFile(read, Import(read), *other, {});
+    EXPECT_EQ(Texts(taken.set, *other), Texts(set, session));
+    ASSERT_EQ(taken.set.items.size(), 2u);
+    EXPECT_TRUE(std::get<mbd::Size>(taken.set.items[0].content).wholeHole || std::get<mbd::Size>(taken.set.items[1].content).wholeHole);
 }
 
 TEST_F(StepDefinition, ViewsKeepCameraAnnotationsAndSection) {

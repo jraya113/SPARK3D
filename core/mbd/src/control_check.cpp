@@ -1,5 +1,7 @@
 #include "spark3d/mbd/control_check.hpp"
 
+#include "spark3d/mbd/hole_callout.hpp"
+
 #include "spark3d/mbd/checks.hpp"
 
 #include <algorithm>
@@ -27,6 +29,7 @@ struct Known {
     bool isProfiled = false; // By a profile with datums, which also holds size and form
     std::vector<std::pair<std::size_t, Vec3>> links{}; // Faces at a toleranced distance or angle, and along which way
     bool isHeld = false;
+    std::optional<std::size_t> hole{}; // The narrowest wall of the hole whose callout gives the size of this step
 };
 
 class ControlCheck {
@@ -100,10 +103,29 @@ private:
             all_[i].isWritten = true;
             all_[i].hasSize = all_[i].hasSize || (isHeld && (size.kind == SizeKind::Diameter || size.kind == SizeKind::Radius));
         }
+        for (const auto* walls : {&item.on, &item.also}) {
+            for (const auto& wall : WholeHoleOf(item, part_) ? *walls : std::vector<Reference>{}) {
+                TakeHole(wall);
+            }
+        }
         if (isHeld && (size.kind == SizeKind::Distance || size.kind == SizeKind::Angle) && item.on.size() == 2 && of.size() >= 2 && of[0] != of[1]) {
             const auto way = WayOf(all_[of[0]], all_[of[1]]);
             all_[of[0]].links.emplace_back(of[1], way);
             all_[of[1]].links.emplace_back(of[0], way);
+        }
+    }
+
+    /// The note gives the sizes of all steps. They lie where the hole does, and their depths count from the face that it starts in.
+    void TakeHole(const Reference& wall) {
+        const auto hole = at_.at(wall);
+        const bool isHeld = LimitsOf(Size{}, 1.0, set_, part_.Unit()).has_value();
+        for (const auto& face : FacesOfHole(wall, part_)) {
+            const auto i = at_.at(face);
+            all_[i].isWritten = true;
+            if (i != hole) {
+                all_[i].hasSize = all_[i].hasSize || isHeld;
+                all_[i].hole = isHeld ? std::optional(hole) : all_[i].hole;
+            }
         }
     }
 
@@ -188,7 +210,7 @@ private:
         for (bool again = true; again;) {
             again = false;
             for (auto& one : all_) {
-                if (!one.isHeld && IsHeldBySizes(one)) {
+                if (!one.isHeld && ((one.hole && all_[*one.hole].isHeld) || IsHeldBySizes(one))) {
                     one.isHeld = again = true;
                 }
             }
@@ -210,6 +232,10 @@ private:
     [[nodiscard]] static FaceControl Judge(const Reference& face, const Known& one) {
         FaceControl out{face, Control::Open, {}};
         if (one.isProfiled) {
+            out.control = Control::Fully;
+            return out;
+        }
+        if (one.hole && one.isHeld) {
             out.control = Control::Fully;
             return out;
         }

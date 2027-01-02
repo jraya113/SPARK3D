@@ -2,6 +2,8 @@
 
 #include "math.hpp"
 #include "spark3d/document/length_unit.hpp"
+#include "spark3d/document/noted_threads.hpp"
+#include "spark3d/drawing/feature_notes.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
@@ -82,6 +84,8 @@ Feature LookAt(const TopoDS_Face& face) {
         break;
     case GeomAbs_Cone:
         round(Shape::Cone, surface.Cone().Position(), surface.Cone().RefRadius());
+        out.halfAngle = std::abs(surface.Cone().SemiAngle());
+        out.tip = From(surface.Cone().Apex());
         break;
     case GeomAbs_Sphere:
         round(Shape::Sphere, surface.Sphere().Position(), surface.Sphere().Radius());
@@ -154,6 +158,8 @@ struct PartFeatures::Body {
     Items edges;
     std::map<std::string, int> faceIndex;
     std::map<std::string, int> edgeIndex;
+    std::vector<drawing::ModelThread> threads;
+    std::vector<std::pair<drawing::Frame, std::vector<drawing::Hole>>> holes; // By where they are seen from
     std::vector<int> pieceOf; // For each face, the number of its solid
 
     [[nodiscard]] TopoDS_Shape Item(const Reference& reference) const {
@@ -168,6 +174,7 @@ PartFeatures::PartFeatures(const document::ICommandSession& session)
     : unit_(document::MillimetersIn(document::UnitOf(session))) {
     auto& all = box_;
     bool first = true;
+    const auto threads = document::NotedThreads(session);
     for (const auto& summary : session.ListBodies()) {
         auto shape = session.GetBodyShape(summary.id);
         if (!shape) {
@@ -175,6 +182,13 @@ PartFeatures::PartFeatures(const document::ICommandSession& session)
         }
         auto body = std::make_unique<Body>();
         body->shape = shape.value;
+        if (const auto noted = threads.find(summary.id); noted != threads.end()) {
+            for (const auto& t : noted->second) {
+                if (!t.onlyShown) {
+                    body->threads.push_back({t.face, t.pitch, t.length, t.unified, t.leftHanded, t.tolerance, t.fromFarEnd, t.depth, t.isCut});
+                }
+            }
+        }
         TopExp::MapShapes(kernel::OcctShape(shape.value), TopAbs_FACE, body->faces);
         TopExp::MapShapes(kernel::OcctShape(shape.value), TopAbs_EDGE, body->edges);
         body->pieceOf.assign(static_cast<std::size_t>(body->faces.Extent()), 0);
@@ -222,6 +236,41 @@ const Feature* PartFeatures::Find(const Reference& reference) const {
 kernel::Shape PartFeatures::ShapeOf(const Reference& reference) const {
     const auto body = bodies_.find(reference.body);
     return body == bodies_.end() ? kernel::Shape{} : kernel::FromOcctShape(body->second->Item(reference));
+}
+
+const drawing::Hole* PartFeatures::HoleAt(const Reference& wall) const {
+    if (const auto it = holes_.find(wall); it != holes_.end()) {
+        return it->second ? &*it->second : nullptr;
+    }
+    auto& best = holes_[wall];
+    const auto* face = wall.edge ? nullptr : Find(wall);
+    if (!face || face->shape != Feature::Shape::Cylinder || !face->inside) {
+        return nullptr;
+    }
+    auto& body = *bodies_.at(wall.body);
+    const Vec3 right = math::Unit(Cross(std::abs(face->direction.x) < 0.9 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0}, face->direction));
+    for (const double side : {1.0, -1.0}) {
+        const Vec3 toward = Mul(face->direction, side);
+        const drawing::Frame frame{right, Cross(toward, right)};
+        auto seen = std::find_if(body.holes.begin(), body.holes.end(), [&](const auto& each) {
+            return Dot(drawing::TowardViewer(each.first), toward) > 1.0 - 1.0e-9;
+        });
+        if (seen == body.holes.end()) {
+            body.holes.emplace_back(frame, drawing::HolesOf(body.shape, body.threads, frame));
+            seen = std::prev(body.holes.end());
+        }
+        constexpr double kNear = 2.0e-3; // Their places are rounded.
+        const Vec3 across = seen->first.right;
+        const Vec3 up = seen->first.up;
+        for (const auto& hole : seen->second) {
+            const bool isIt = std::hypot(Dot(face->point, across) - hole.at.u, Dot(face->point, up) - hole.at.v) < kNear && std::abs(hole.diameter - 2.0 * face->radius) < kNear;
+            const auto mouth = [](const drawing::Hole& of) { return std::max(of.boreDiameter, of.sinkDiameter); };
+            if (isIt && (!best || mouth(hole) > mouth(*best))) { // From the side of its counterbore
+                best = hole;
+            }
+        }
+    }
+    return best ? &*best : nullptr;
 }
 
 bool PartFeatures::AreOnOnePiece(const Reference& face, const Reference& other) const {

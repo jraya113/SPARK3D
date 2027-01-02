@@ -235,6 +235,7 @@ constexpr Place kPlaces[] = {
     {"contactSetButton", "contact-set", "More"},
     {"fastenerStackButton", "fastener-stack", "Insert"},
     {"modelSizeButton", "model-size", "More", QT_TRANSLATE_NOOP("TabletMenu", "Size on the Model")},
+    {"holeCalloutButton", "model-hole", "More"},
     {"modelNoteButton", "model-note", "More", QT_TRANSLATE_NOOP("TabletMenu", "Note on the Model")},
     {"modelDatumButton", "model-datum", "More", QT_TRANSLATE_NOOP("TabletMenu", "Datum on the Model")},
     {"modelToleranceButton", "model-tolerance", "More"},

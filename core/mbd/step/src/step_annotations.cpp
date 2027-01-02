@@ -3,10 +3,13 @@
 #include "step_texts.hpp"
 #include "tolerance_text.hpp"
 
+#include "spark3d/mbd/hole_callout.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <numeric>
 #include <optional>
@@ -194,6 +197,31 @@ std::optional<io::StepTarget> TargetOf(const Annotation& item, const Note& note,
 
 void Append(std::vector<kernel::Shape>& to, const std::vector<kernel::Shape>& more) { to.insert(to.end(), more.begin(), more.end()); }
 
+/// The sizes of the steps of a hole, which other programs can only read one by one. They have no picture of their own.
+std::vector<StepAnnotation> StepsOfHole(const Annotation& item, const drawing::Hole& hole, const PartFeatures& part) {
+    std::vector<StepAnnotation> out;
+    const auto add = [&](Shape shape, StepSize::Kind kind, double value) {
+        StepAnnotation one;
+        one.kind = StepAnnotation::Kind::Size;
+        for (const auto* walls : {&item.on, &item.also}) {
+            for (const auto& wall : *walls) {
+                if (const auto face = StepOfHole(wall, shape, part)) {
+                    Append(one.on, ItemsOf(*face, part));
+                }
+            }
+        }
+        one.size.kind = kind;
+        one.size.value = value;
+        one.size.notes = {std::string(kStepOfHole)};
+        if (value > 0.0 && !one.on.empty()) {
+            out.push_back(std::move(one));
+        }
+    };
+    add(Shape::Cylinder, StepSize::Kind::Diameter, hole.boreDiameter);
+    add(Shape::Cone, StepSize::Kind::Angle, hole.sinkAngle);
+    return out;
+}
+
 } // namespace
 
 std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLines& textLines, io::AssemblyDocument& file) {
@@ -217,6 +245,7 @@ std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeature
         for (const auto& other : item.also) {
             Append(out.on, ItemsOf(other, part));
         }
+        std::vector<StepAnnotation> steps;
         const auto describe = [&]() { return Describe(item, part, set.standard); };
         if (const auto* size = std::get_if<Size>(&item.content)) {
             const auto nominal = Nominal(item, part);
@@ -231,6 +260,10 @@ std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeature
             }
             if (item.on.size() > 1) {
                 out.to = ItemsOf(item.on[1], part);
+            }
+            if (const auto* hole = WholeHoleOf(item, part)) {
+                out.size.notes.push_back(std::string(kHole) + HoleLine(*hole, part.Unit(), set.standard));
+                steps = StepsOfHole(item, *hole, part);
             }
         } else if (const auto* note = std::get_if<Note>(&item.content)) {
             out.words = LinesOf(note->text);
@@ -267,6 +300,7 @@ std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeature
         }
         places.emplace(item.id, file.annotations.size());
         file.annotations.push_back(std::move(out));
+        std::move(steps.begin(), steps.end(), std::back_inserter(file.annotations));
     }
     return places;
 }

@@ -11,7 +11,7 @@
 namespace spark3d::mbd {
 
 struct Characteristic {
-    std::string number; // Such as "4", or "4.2" for the second row of a frame
+    std::string number; // Such as "4", or "4.2" for the second row of a frame or line of a hole
     int annotation = 0;
     std::string kind;        // Such as "Diameter" or "Position"
     std::string requirement; // As it is written on the model
@@ -24,6 +24,9 @@ struct Characteristic {
     bool growsWithSize = false; // (M) or (L): the real size of the hole may add to the highest value.
     std::string datums{};       // Such as "A | B(M)"
     std::optional<drawing::GeometricTolerance> tolerance{}; // Of a tolerance: this row alone
+    std::optional<SizeKind> size{};                         // Of a size
+    /// The face to measure in each place, when that is not the one of the annotation, such as the wall of a counterbore
+    std::vector<Reference> on{};
 };
 
 /// Such as "Circular runout"

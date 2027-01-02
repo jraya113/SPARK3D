@@ -1,5 +1,8 @@
 #include "spark3d/mbd/characteristics.hpp"
 
+#include "spark3d/drawing/dimensions.hpp"
+#include "spark3d/mbd/hole_callout.hpp"
+
 #include "spark3d/mbd/checks.hpp"
 
 #include <algorithm>
@@ -56,6 +59,10 @@ public:
         one.requirement = Describe(item, part_, set_.standard);
         if (const auto* size = std::get_if<Size>(&item.content)) {
             AddSize(item, *size, one);
+            if (const auto* hole = WholeHoleOf(item, part_)) {
+                AddHole(item, *hole, one, out);
+                return;
+            }
         } else if (const auto* note = std::get_if<Note>(&item.content)) {
             one.kind = "Note";
             one.requirement = note->text;
@@ -73,12 +80,68 @@ public:
 private:
     void AddSize(const Annotation& item, const Size& size, Characteristic& to) const {
         to.kind = NameOf(size.kind);
+        to.size = size.kind;
         to.isAngle = size.kind == SizeKind::Angle;
         to.places = std::max(to.places, CountIn(size.prefix));
         to.nominal = Nominal(item, part_);
         if (const auto limits = to.nominal ? LimitsOf(size, *to.nominal, set_, part_.Unit()) : std::nullopt) {
             to.lowest = *to.nominal + limits->lower;
             to.highest = *to.nominal + limits->upper;
+        }
+    }
+
+    /// One line for each size of the hole. Only its diameter has a tolerance of its own, and the others have the general one.
+    void AddHole(const Annotation& item, const drawing::Hole& hole, const Characteristic& start, std::vector<Characteristic>& out) const {
+        std::vector<Characteristic> all;
+        const auto add = [&](const char* kind, SizeKind size, double value, const std::string& text, std::optional<Feature::Shape> step) {
+            auto one = start;
+            one.kind = kind;
+            one.requirement = text;
+            one.size = size;
+            one.isAngle = size == SizeKind::Angle;
+            one.nominal = value;
+            one.lowest = one.highest = std::nullopt;
+            Size general;
+            general.kind = size;
+            if (const auto limits = LimitsOf(general, value, set_, part_.Unit())) {
+                one.lowest = value + limits->lower;
+                one.highest = value + limits->upper;
+            }
+            for (const auto* walls : {&item.on, &item.also}) {
+                for (const auto& wall : step ? *walls : std::vector<Reference>{}) {
+                    if (const auto face = StepOfHole(wall, *step, part_)) {
+                        one.on.push_back(*face);
+                    }
+                }
+            }
+            all.push_back(std::move(one));
+        };
+        const auto length = [&](double value) { return drawing::LengthNumber(value, part_.Unit(), 2, set_.standard); };
+        all.push_back(start);
+        if (hole.depth > 0.0) {
+            add("Depth", SizeKind::Distance, hole.depth, length(hole.depth), std::nullopt);
+        }
+        if (hole.boreDiameter > 0.0) {
+            add("Counterbore diameter", SizeKind::Diameter, hole.boreDiameter, "\u00d8" + length(hole.boreDiameter), Feature::Shape::Cylinder);
+            add("Counterbore depth", SizeKind::Distance, hole.boreDepth, length(hole.boreDepth), Feature::Shape::Cylinder);
+        }
+        if (hole.sinkDiameter > 0.0) {
+            add("Countersink diameter", SizeKind::Diameter, hole.sinkDiameter, "\u00d8" + length(hole.sinkDiameter), Feature::Shape::Cone);
+            add("Countersink angle", SizeKind::Angle, hole.sinkAngle, drawing::NumberText(hole.sinkAngle, 1) + "\u00b0", Feature::Shape::Cone);
+        }
+        if (!hole.thread.empty()) {
+            auto one = start;
+            one.kind = "Thread";
+            one.requirement = hole.thread + (hole.threadDepth > 0.0 ? ", depth " + length(hole.threadDepth) : std::string());
+            one.size.reset();
+            one.nominal = one.lowest = one.highest = std::nullopt;
+            all.push_back(std::move(one));
+        }
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            if (all.size() > 1 && !all[i].number.empty()) {
+                all[i].number += "." + std::to_string(i + 1);
+            }
+            out.push_back(std::move(all[i]));
         }
     }
 

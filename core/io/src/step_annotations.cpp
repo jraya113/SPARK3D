@@ -106,6 +106,9 @@ void AddSize(const StepAnnotation& from, std::size_t number, const Labels& on, c
     }
     const handle<XCAFDimTolObjects_DimensionObject> object = new XCAFDimTolObjects_DimensionObject();
     object->SetType(std::find_if(kSizes.begin(), kSizes.end(), [&](const auto& entry) { return entry.first == size.kind; })->second);
+    if (size.kind == StepSize::Kind::Angle && to.IsEmpty()) {
+        object->SetType(XCAFDimTolObjects_DimensionType_Size_Angular);
+    }
     object->SetValue(size.value);
     if (size.upper && size.lower && size.asLimits) {
         object->SetLowerBound(size.value + *size.lower); // Instead of the value
@@ -242,9 +245,10 @@ std::vector<std::string> AddAnnotations(const std::vector<StepAnnotation>& annot
         case StepAnnotation::Kind::Datum:
             break;
         case StepAnnotation::Kind::Size: {
-            const bool twoEnds = annotation.size.kind == StepSize::Kind::Distance || annotation.size.kind == StepSize::Kind::Angle;
             const auto to = LabelsOf(annotation.to, topology, *shapes);
-            if (on.IsEmpty() || twoEnds == to.IsEmpty() || annotation.size.kind == StepSize::Kind::Other) {
+            // An angle is between two faces, or the one of a cone.
+            const bool fits = annotation.size.kind == StepSize::Kind::Angle || (annotation.size.kind == StepSize::Kind::Distance) != to.IsEmpty();
+            if (on.IsEmpty() || !fits || annotation.size.kind == StepSize::Kind::Other) {
                 AddText(annotation, i, on, *tool);
             } else {
                 AddSize(annotation, i, on, to, *tool, grades);

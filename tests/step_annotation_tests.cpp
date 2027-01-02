@@ -232,19 +232,21 @@ TEST_F(StepAnnotations, SizesFindTheFacesThatFit) {
     out.annotations.push_back(note);
 
     const auto taken = mbd::ReadFromFile(out, {body}, session, {});
-    EXPECT_EQ(taken.leftOut, 2);
-    ASSERT_EQ(taken.set.items.size(), 4u);
+    EXPECT_EQ(taken.leftOut, 1);
+    EXPECT_EQ(taken.asNotes, 1);
+    ASSERT_EQ(taken.set.items.size(), 5u);
     EXPECT_NEAR(mbd::Nominal(taken.set.items[0], part).value_or(0.0), 80.0, 1.0e-6);
     EXPECT_NEAR(mbd::Nominal(taken.set.items[1], part).value_or(0.0), 80.0, 1.0e-6);
     EXPECT_NEAR(mbd::Nominal(taken.set.items[2], part).value_or(0.0), 12.0, 1.0e-6);
-    const auto& general = taken.set.items[3];
+    EXPECT_EQ(std::get<mbd::Note>(taken.set.items[3].content).text, "70") << "What does not fit stays readable";
+    const auto& general = taken.set.items[4];
     EXPECT_TRUE(general.on.empty());
     EXPECT_EQ(std::get<mbd::Note>(general.content).text, "DO NOT SCALE");
     const auto tip = mbd::TipOf(general, part);
     EXPECT_NEAR(tip.z + general.offset.z, 60.0, 1.0e-6);
     const auto again = mbd::Parse(mbd::Serialize(taken.set));
     ASSERT_TRUE(again) << again.error;
-    EXPECT_EQ(again.value.items.size(), 4u);
+    EXPECT_EQ(again.value.items.size(), 5u);
 }
 
 /// Signs beside the number and the letters, each way.

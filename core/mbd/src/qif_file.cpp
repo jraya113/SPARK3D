@@ -251,10 +251,10 @@ private:
             if (one.tolerance->characteristic == What::LineProfile) { // It is for lines in the plane of the annotation.
                 target = Tag("Vector", Numbers(math::Cross(item->frame.right, item->frame.up)));
             }
-        } else if (const auto* size = std::get_if<Size>(&item->content); size && one.nominal) {
+        } else if (one.size && one.nominal) {
             const bool hasTwo = item->on.size() > 1;
-            kind = size->kind == SizeKind::Diameter ? "Diameter" : size->kind == SizeKind::Radius ? "Radius"
-                                                               : size->kind == SizeKind::Angle    ? "AngleBetween"
+            kind = *one.size == SizeKind::Diameter ? "Diameter" : *one.size == SizeKind::Radius ? "Radius"
+                                                              : *one.size == SizeKind::Angle    ? (hasTwo ? "AngleBetween" : "Angle")
                                                                : hasTwo                           ? "DistanceBetween"
                                                                                                   : "Length";
             content = Limits(one);
@@ -283,7 +283,11 @@ private:
                     on.push_back(Tag("Id", std::to_string(itemOf_.at(feature))));
                 }
             };
-            if (i == 0) {
+            if (!one.on.empty()) {
+                if (static_cast<std::size_t>(i) < one.on.size()) {
+                    add(one.on[static_cast<std::size_t>(i)]);
+                }
+            } else if (i == 0) {
                 std::for_each(item.on.begin(), item.on.end(), add);
             } else if (static_cast<std::size_t>(i) <= item.also.size()) {
                 add(item.also[static_cast<std::size_t>(i) - 1]);
