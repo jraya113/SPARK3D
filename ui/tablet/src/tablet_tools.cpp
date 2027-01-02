@@ -8,6 +8,8 @@
 
 namespace spark3d::ui::tablet {
 
+using namespace detail;
+
 namespace {
 
 struct CutName {
@@ -84,7 +86,7 @@ QVariantMap TabletBridge::SectionState() const {
             base = QLatin1String(name);
         }
     }
-    const auto reach = section_ ? viewport::ReachOf(session_, *section_) : std::pair{0.0, 0.0};
+    const auto reach = section_ ? viewport::ReachOf(session_, *section_, BuildingBox(viewport_)) : std::pair{0.0, 0.0};
     return {{QStringLiteral("low"), reach.first},
             {QStringLiteral("high"), reach.second},
             {QStringLiteral("on"), section_.has_value()},
@@ -97,12 +99,12 @@ QVariantMap TabletBridge::SectionState() const {
 void TabletBridge::toggleSection() {
     if (section_) {
         section_.reset();
-    } else if (session_.ListBodies().empty()) {
+    } else if (session_.ListBodies().empty() && !BuildingBox(viewport_)) {
         ShowToast(tr("Add a body first."));
         return;
     } else {
         setSpread(0.0);
-        section_ = viewport::MiddleCut(session_, viewport::SectionCut::Base::Front);
+        section_ = viewport::MiddleCut(session_, viewport::SectionCut::Base::Front, BuildingBox(viewport_));
         if (const auto cut = CutAtSelection()) {
             section_ = cut;
         }
@@ -116,7 +118,7 @@ void TabletBridge::setSectionBase(const QString& base) {
             continue;
         }
         if (known != viewport::SectionCut::Base::Face) {
-            section_ = viewport::MiddleCut(session_, known);
+            section_ = viewport::MiddleCut(session_, known, BuildingBox(viewport_));
         } else if (const auto cut = CutAtSelection()) {
             section_ = cut;
         } else {
@@ -135,7 +137,7 @@ void TabletBridge::flipSection() {
 
 void TabletBridge::ApplySection() {
     const std::optional<kernel::Plane3> plane = section_ ? std::optional(section_->Plane()) : std::nullopt;
-    OnView([&plane](auto& view) { view.SetSection(plane); });
+    OnEveryView([&plane](auto& view) { view.SetSection(plane); }); // The shared one finds the part of a building under a finger.
     emit SectionUpdated();
     emit HandleUpdated();
 }

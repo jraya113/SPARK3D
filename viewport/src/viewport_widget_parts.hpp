@@ -108,6 +108,7 @@ struct ViewportWidget::Impl {
     bool datumsPickable = false; // Also when annotations are not
     bool placeClicks = false; // Of SetPlaceClicks
     std::shared_ptr<const ColoredPartList> coloredParts; // Null or not empty
+    std::optional<kernel::BoundingBox> coloredBox; // Around them
     bool annotationMoved = false;
     std::optional<kernel::Plane3> sectionPlane; // Of the handle
     kernel::Plane3 sectionFrom{};               // Where it was when the mouse was pressed

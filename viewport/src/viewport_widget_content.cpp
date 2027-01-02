@@ -15,6 +15,25 @@
 
 namespace spark3d::viewport {
 
+namespace {
+
+std::optional<kernel::BoundingBox> BoxOf(const ColoredPartList& parts) {
+    std::optional<kernel::BoundingBox> box;
+    for (const auto& part : parts) {
+        for (const auto& point : part->points) {
+            const kernel::Vec3 at{point[0], point[1], point[2]};
+            if (!box) {
+                box = {at, at};
+            }
+            box->min = {std::min(box->min.x, at.x), std::min(box->min.y, at.y), std::min(box->min.z, at.z)};
+            box->max = {std::max(box->max.x, at.x), std::max(box->max.y, at.y), std::max(box->max.z, at.z)};
+        }
+    }
+    return box;
+}
+
+} // namespace
+
 void ViewportWidget::ShowAnnotations(const std::vector<drawing::ModelAnnotation>& annotations, int selected) {
     impl_->scene->SetAnnotations(annotations);
     impl_->scene->SelectAnnotation(selected);
@@ -135,12 +154,20 @@ void ViewportWidget::SetPointClouds(const std::vector<PointCloudGeometry>& cloud
 void ViewportWidget::SetColoredParts(const ColoredParts& parts) {
     const bool wasEmpty = !VisibleBox();
     impl_->scene->SetColoredParts(parts);
-    impl_->coloredParts = parts.parts && !parts.parts->empty() ? parts.parts : nullptr;
+    const auto list = parts.parts && !parts.parts->empty() ? parts.parts : nullptr;
+    if (list != impl_->coloredParts) { // Not for another selection of the same parts
+        impl_->coloredParts = list;
+        impl_->coloredBox = list ? BoxOf(*list) : std::nullopt;
+    }
     emit ColoredPartsShown(parts);
     if (wasEmpty && impl_->coloredParts) {
         FitAll();
     }
     RefreshView();
+}
+
+const std::optional<kernel::BoundingBox>& ViewportWidget::ColoredPartsBox() const noexcept {
+    return impl_->coloredBox;
 }
 
 void ViewportWidget::ClickColoredPart(double x, double y, bool add) {
@@ -233,6 +260,7 @@ void ViewportWidget::SetGridPlane(const kernel::Plane3& plane) {
 void ViewportWidget::SetSection(const std::optional<kernel::Plane3>& plane) {
     impl_->scene->SetSection(plane);
     RefreshView();
+    emit SectionShown(Section());
 }
 
 const std::optional<kernel::Plane3>& ViewportWidget::Section() const noexcept {
@@ -242,6 +270,7 @@ const std::optional<kernel::Plane3>& ViewportWidget::Section() const noexcept {
 void ViewportWidget::SetSectionView(const std::optional<SectionView>& view) {
     impl_->scene->SetSectionView(view);
     RefreshView();
+    emit SectionShown(Section());
 }
 
 const std::optional<SectionView>& ViewportWidget::CurrentSectionView() const noexcept {

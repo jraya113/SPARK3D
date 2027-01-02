@@ -31,6 +31,11 @@ inline constexpr DisplayName kDisplayModes[] = {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
+/// The box of the building in the view, if there is one.
+[[nodiscard]] inline std::optional<kernel::BoundingBox> BuildingBox(const viewport::ViewportWidget* view) {
+    return view ? view->ColoredPartsBox() : std::nullopt;
+}
+
 } // namespace detail
 
 template <typename Change>

@@ -54,6 +54,8 @@ public:
     void SetPointClouds(const std::vector<PointCloudGeometry>& clouds);
     /// See ModelScene::SetColoredParts. Shows the whole of them when there is nothing else in the view.
     void SetColoredParts(const ColoredParts& parts);
+    /// The box around them, also while a section leaves some out. Empty without parts.
+    [[nodiscard]] const std::optional<kernel::BoundingBox>& ColoredPartsBox() const noexcept;
     /// Tells with ColoredPartClicked which part is at a point given in widget pixels.
     void ClickColoredPart(double x, double y, bool add = false);
     /// The ID of that part. Empty for none.
@@ -322,6 +324,8 @@ signals:
     /// The user dragged a window that holds no bodies.
     void ColoredPartsInWindow(const std::vector<std::string>& ids, bool add);
     void ColoredPartsShown(const spark3d::viewport::ColoredParts& parts);
+    /// The plane of the section view has changed. Empty when nothing is cut any more.
+    void SectionShown(const std::optional<spark3d::kernel::Plane3>& plane);
     void GuidesShown(const spark3d::viewport::Guides& guides);
     /// Every arrow of SetHandles, also when this view does not show them itself. For views that show the same model.
     void HandlesShown(const std::vector<spark3d::viewport::Handle>& handles);
