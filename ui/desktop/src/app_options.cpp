@@ -1,6 +1,7 @@
 #include "app_options.hpp"
 
 #include "settings.hpp"
+#include "spark3d/ui/shell/program_setup.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -186,9 +187,11 @@ OptionsWindow::OptionsWindow(const AppOptions& options, const QStringList& style
     general.Check("startAtHome", tr("Start with the Home page"), options_.startAtHome);
     general.Number("recentFiles", tr("Files to remember on the Home page:"), {}, options_.recentFiles, 0, kMostFiles);
 #ifdef SPARK3D_HAS_UPDATES
-    general.Check("lookForUpdates", tr("Look for a new version of SPARK3D once a day"), options_.lookForUpdates);
-    general.Choice("updateChannel", tr("Offer:"), {tr("Stable versions"), tr("Review versions too")}, options_.reviewVersions ? 1 : 0,
-                   [this](int at) { options_.reviewVersions = at == 1; });
+    if (shell::CurrentSetup().offersUpdates) {
+        general.Check("lookForUpdates", tr("Look for a new version of SPARK3D once a day"), options_.lookForUpdates);
+        general.Choice("updateChannel", tr("Offer:"), {tr("Stable versions"), tr("Review versions too")}, options_.reviewVersions ? 1 : 0,
+                       [this](int at) { options_.reviewVersions = at == 1; });
+    }
 #endif
 
     Page save(tabs, tr("Save"));

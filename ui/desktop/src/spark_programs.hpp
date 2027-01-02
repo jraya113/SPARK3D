@@ -5,18 +5,19 @@
 
 #include <vector>
 
-/// The programs that open the files of a vault.
-namespace spark3d::ui::vault_app {
+/// The other programs of the family, which open the files of this one or of a vault.
+namespace spark3d::ui::programs {
 
 enum class Program {
     Spark3d,
+    SparkBuild, // Buildings, from the project of the same name
     Instructor // Work instructions, from the project of the same name
 };
 
 [[nodiscard]] QString NameOf(Program program);
 
 /// The programs that open this file, the one that it belongs to first. Looks into the file where its name does not say
-/// what it is. Empty for files that neither opens.
+/// what it is. Empty for files that none opens.
 [[nodiscard]] std::vector<Program> ProgramsFor(const QString& file);
 
 /// The names of the program's file, without the folder. The first one that is there counts.
@@ -31,7 +32,7 @@ void RememberProgram(Program program, const QString& path);
 /// The program in a command as Windows keeps it for file types, such as "C:\Programs\SPARK3D.exe" "%1".
 [[nodiscard]] QString ProgramInCommand(const QString& command);
 
-/// Opens the file in the open window of SPARK3D, or starts the program with it. Returns whether that worked.
+/// Opens the file in the open window of that program, or starts the program with it. Returns whether that worked.
 [[nodiscard]] bool StartProgram(const QString& program, const QString& file);
 
-} // namespace spark3d::ui::vault_app
+} // namespace spark3d::ui::programs

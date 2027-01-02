@@ -63,3 +63,12 @@ TEST(RibbonPresetsTest, SimpleKeepsTheWayToAModel) {
     EXPECT_FALSE(ShowsPlace(Trade::General, Level::Simple, "3D Model/3D Printing"));
     EXPECT_FALSE(ShowsPlace(Trade::Mechanical, Level::Expert, "3D Model/3D Printing"));
 }
+
+TEST(RibbonPresetsTest, BuildingBeginsWithItsTab) {
+    EXPECT_EQ(TradeFrom("building"), Trade::Building);
+    EXPECT_EQ(FirstPartTab(Trade::Building), "Building");
+    for (const char* place : {"Building", "Render", "Drawing", "Spark Vault"}) {
+        EXPECT_TRUE(ShowsPlace(Trade::Building, Level::Expert, place)) << place;
+    }
+    EXPECT_FALSE(ShowsPlace(Trade::Building, Level::Expert, "Sheet Metal"));
+}

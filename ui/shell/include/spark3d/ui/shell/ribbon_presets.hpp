@@ -7,7 +7,7 @@
 namespace spark3d::ui::shell {
 
 /// Which kind of work the ribbon is set up for.
-enum class Trade { General, Mechanical, SheetMetal, Printing, Aerospace };
+enum class Trade { General, Mechanical, SheetMetal, Printing, Aerospace, Building };
 /// How many of the commands show.
 enum class Level { Simple, Advanced, Expert };
 

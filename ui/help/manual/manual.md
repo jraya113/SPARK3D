@@ -131,7 +131,7 @@ SPARK3D starts with the Home page. Click **Home** at the bottom left to come bac
 
 ![The Home page with buttons for a new part, sheet metal part, assembly, drawing and presentation, and the recent files below.](images/home-page.png)
 
-- **New** starts a part, a sheet metal part, an assembly, a drawing or a presentation.
+- **New** starts a part, a sheet metal part, an assembly, a building, a drawing or a presentation.
 - **Recent** shows the files you used last, each with a picture. Double-click one to open it. Type a part of its name in **Search recent files**, or show only one kind of file.
 
 To start with an empty part instead, clear **Start with the Home page** in the [Application Options](#optionsButton).
@@ -1202,6 +1202,7 @@ Chooses which tabs and commands the ribbon shows.
 - **Sheet Metal** is for bent and cut sheets, frames and pipes. A part begins with the **Sheet Metal** tab.
 - **3D Printing** is for printed parts, plastic parts and meshes.
 - **Aerospace** is for surfaces, light structures, aircraft and rockets.
+- **Building** is for buildings with their drawings, pictures and parts. New parts begin on the [Building tab](#building).
 
 **Commands Shown** sets how much there is in it:
 
@@ -6001,6 +6002,8 @@ Starts a building with as many levels as you want, or with an example. A buildin
 
 Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF or DWG file. SPARK3D says what it could not read.
 
+**File > Open** opens an IFC file in a document of its own.
+
 DWG plans can be read on Windows and Linux. On Android, save the plan as DXF first, in the program that made it.
 
 #### Save Building As {#saveBuildingButton bim.save icon=save-building}
@@ -6344,6 +6347,24 @@ Shows how much heat each room needs, how much daylight it gets, and how much the
 - **Heat of the sun** shows the hottest hour of a clear day. It needs the [Location](#locationButton).
 
 The materials and layers come from [Types](#buildingTypesButton). The note under the table lists every value that SPARK3D had to assume. The results are first estimates and no proof for an energy certificate.
+
+### The building in other programs {#building-programs}
+
+Spark Build is a program of its own for buildings. It shares the Building tab with {designer}, and both keep buildings in the same files, so you can go on in either of them. Instructor makes work instructions, for example for the order in which a building goes up.
+
+#### Open in another program {#openInOtherButton bim.open_other icon=building}
+
+Saves the document and opens it in Spark Build, or from Spark Build in {designer}.
+
+Close it in one of them before you change it in the other. Both programs warn when a file was changed on the disk.
+
+#### Open in Instructor {#openBuildingInInstructorButton bim.open_instructor icon=presentation}
+
+Saves the building as a STEP file beside the document and opens that file in Instructor, for work instructions.
+
+After a change of the building, click it again. It asks before it replaces the file.
+
+**If a program is not found,** install it, or choose its place on the **View** tab of the program Spark Vault.
 
 ### What the Building tab cannot do {#building-limits}
 
@@ -8172,9 +8193,21 @@ Gets the selected file with its parts from the vault and opens it in Instructor.
 
 Instructor makes work instructions. It opens its own files (`.winst`), and parts, assemblies, presentations, STEP, IGES and BREP files. It does not open drawings.
 
+#### Open in Spark Build {#openInSparkBuildButton icon=building}
+
+Gets the selected file with its parts from the vault and opens it in Spark Build, the program for buildings.
+
+Spark Build opens the same files as SPARK3D, and buildings of other programs as IFC.
+
 #### Where SPARK3D is {#chooseSpark3dButton icon=part}
 
 Sets which SPARK3D on this computer opens the files of the vault.
+
+You need this only when Spark Vault does not find it, or to use another version.
+
+#### Where Spark Build is {#chooseSparkBuildButton icon=building}
+
+Sets which Spark Build on this computer opens the files of the vault.
 
 You need this only when Spark Vault does not find it, or to use another version.
 
@@ -8256,6 +8289,12 @@ Choose **Metric (millimeters)** or **Inch** in the window that opens. You can ch
 #### New Sheet Metal Part {#homeNewSheetMetal icon=sheet-face}
 
 Starts an empty part in the [Sheet Metal](#sheet-metal) tab. It is on the [Home page](#home).
+
+#### New Building {#newBuildingAction menu.newBuilding homeNewBuilding file.new_building icon=building}
+
+Starts a building in a document of its own, on the [Building tab](#building).
+
+Choose empty levels or an example in the panel that opens. To add a building to the open document, use [New Building](#newBuildingButton) on the tab.
 
 #### New Assembly {#newAssemblyAction menu.newAssembly homeNewAssembly icon=new-assembly}
 
@@ -8382,6 +8421,7 @@ Looks on GitHub for a newer version and shows what is new in it. You find it in 
 | OBJ | .obj | Meshes without units | Yes | Yes |
 | PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
 | glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
+| Building | .ifc | A building from any BIM program, see [Building tab](#building) | Yes | No |
 | OpenRocket design | .ork | A model rocket, see [Rocket tab](#rockets) | Open only | No |
 | KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, on Windows and Linux | No |
 
@@ -8543,6 +8583,12 @@ Goes back to the model. The drawing stays in the document.
 Holds ready shapes and parts, from a box to gears and rocket parts.
 
 A box, cylinder or sphere asks for its size and position first. The menu also has freeform shapes, placed components, standard parts, and the parts of the [Design](#design) and [Rocket](#rockets) tabs.
+
+#### Building {#tablet.building icon=building}
+
+Holds the commands for buildings in Spark Build, in the order of the work: start, look, check on site, add parts, change them, and get the results.
+
+In SPARK3D, the same commands are in the **More** menu.
 
 #### Construct menu {#tablet.construct icon=construct}
 

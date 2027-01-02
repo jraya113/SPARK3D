@@ -86,8 +86,8 @@ if(ANDROID)
     list(APPEND CMAKE_AUTORCC_OPTIONS --no-zstd)
     # Keeps the folders of the computer that builds the app out of the app.
     add_compile_options(
-        "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=/spark3d"
-        "-ffile-prefix-map=${CMAKE_BINARY_DIR}=/spark3d/build"
+        "-ffile-prefix-map=${SPARK3D_SOURCE_DIR}=/spark3d"
+        "-ffile-prefix-map=${SPARK3D_BINARY_DIR}=/spark3d/build"
     )
 endif()
 
@@ -222,7 +222,7 @@ endif()
 # ------------------------------------------------------------------------------
 # Out-of-process external tools (pinned in tools-manifest.json)
 # ------------------------------------------------------------------------------
-set(_spark3d_tools_root "${CMAKE_SOURCE_DIR}/toolchains")
+set(_spark3d_tools_root "${SPARK3D_SOURCE_DIR}/toolchains")
 # Takes the grain out of photorealistic pictures. The only one here that is linked: vcpkg does not
 # have it. Without it, the renderer uses its own code.
 if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -243,7 +243,7 @@ if(TARGET OpenImageDenoise)
                 "${SPARK3D_DENOISER_DIR}/OpenImageDenoise_core.dll"
                 "${SPARK3D_DENOISER_DIR}/OpenImageDenoise_device_cpu.dll"
                 "${SPARK3D_DENOISER_DIR}/tbb12.dll"
-                DESTINATION "${CMAKE_BINARY_DIR}/${_folder}")
+                DESTINATION "${SPARK3D_BINARY_DIR}/${_folder}")
         endforeach()
     endif()
 endif()
@@ -270,13 +270,13 @@ find_program(SPARK3D_OPENFOAM_EXECUTABLE
 # Unaltered Git submodules in /external built out-of-process via ExternalProject
 # (Prevents upstream CMake overrides from leaking into SPARK3D and isolates GPLv2)
 # ------------------------------------------------------------------------------
-set(_libslvs_src "${CMAKE_SOURCE_DIR}/external/libslvs")
+set(_libslvs_src "${SPARK3D_SOURCE_DIR}/external/libslvs")
 set(_spark3d_libslvs_present OFF)
 if(EXISTS "${_libslvs_src}/CMakeLists.txt")
     set(_spark3d_libslvs_present ON)
 endif()
 
-set(SPARK3D_LIBSLVS_INSTALL_DIR "${CMAKE_BINARY_DIR}/_external/libslvs-install"
+set(SPARK3D_LIBSLVS_INSTALL_DIR "${SPARK3D_BINARY_DIR}/_external/libslvs-install"
     CACHE PATH "Install prefix of the unaltered SolveSpace libslvs build")
 
 if(EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/include/slvs.h" AND
@@ -350,7 +350,7 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
                 "-DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT}"
                 "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}"
                 "-DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}"
-                "-DCMAKE_PROJECT_solvespace_INCLUDE=${CMAKE_SOURCE_DIR}/cmake/libslvs_static.cmake"
+                "-DCMAKE_PROJECT_solvespace_INCLUDE=${SPARK3D_SOURCE_DIR}/cmake/libslvs_static.cmake"
                 "-DFORCE_VENDORED_Eigen3=ON"
                 # Its allocator would use ARMv8.1 instructions, which iPads before the A11 chip don't have.
                 "-DMI_NO_OPT_ARCH=ON"
@@ -361,13 +361,13 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
         endif()
         if(UNIX AND NOT APPLE AND NOT ANDROID)
             list(APPEND _libslvs_extra_args
-                "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--version-script=${CMAKE_SOURCE_DIR}/cmake/libslvs_exports.map"
+                "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--version-script=${SPARK3D_SOURCE_DIR}/cmake/libslvs_exports.map"
             )
         endif()
         ExternalProject_Add(
             spark3d_ext_libslvs
             SOURCE_DIR "${_libslvs_src}"
-            BINARY_DIR "${CMAKE_BINARY_DIR}/_external/libslvs"
+            BINARY_DIR "${SPARK3D_BINARY_DIR}/_external/libslvs"
             INSTALL_DIR "${SPARK3D_LIBSLVS_INSTALL_DIR}"
             EXCLUDE_FROM_ALL TRUE
             ${_libslvs_generator}
@@ -422,16 +422,18 @@ if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND 
     add_library(spark3d_ui_registry STATIC
         ui/shell/include/spark3d/ui/shell/command_matching.hpp
         ui/shell/include/spark3d/ui/shell/command_registry.hpp
+        ui/shell/include/spark3d/ui/shell/program_setup.hpp
         ui/shell/include/spark3d/ui/shell/ribbon_presets.hpp
         ui/shell/include/spark3d/ui/shell/stalled_thread.hpp
         ui/shell/include/spark3d/ui/shell/startup_options.hpp
         ui/shell/include/spark3d/ui/shell/workspace_host.hpp
         ui/shell/src/command_matching.cpp
         ui/shell/src/command_registry.cpp
+        ui/shell/src/program_setup.cpp
         ui/shell/src/ribbon_presets.cpp
     )
     add_library(spark3d::ui_registry ALIAS spark3d_ui_registry)
-    target_include_directories(spark3d_ui_registry PUBLIC ${CMAKE_SOURCE_DIR}/ui/shell/include)
+    target_include_directories(spark3d_ui_registry PUBLIC ${SPARK3D_SOURCE_DIR}/ui/shell/include)
     target_link_libraries(spark3d_ui_registry PUBLIC spark3d_compile_options)
     target_compile_features(spark3d_ui_registry PUBLIC cxx_std_20)
 

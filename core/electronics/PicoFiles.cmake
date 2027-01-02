@@ -3,10 +3,10 @@
 
 set(SPARK3D_PICO_FOLDER "")
 find_path(SPARK3D_RP2040JS_DIR dist/esm/index.js
-    PATHS "${CMAKE_SOURCE_DIR}/toolchains/rp2040js/1.4.4/package" NO_DEFAULT_PATH
+    PATHS "${SPARK3D_SOURCE_DIR}/toolchains/rp2040js/1.4.4/package" NO_DEFAULT_PATH
     DOC "Folder of rp2040js, with its package.json")
 if(SPARK3D_RP2040JS_DIR)
-    set(SPARK3D_PICO_FOLDER "${CMAKE_BINARY_DIR}/ui/shell/pico")
+    set(SPARK3D_PICO_FOLDER "${SPARK3D_BINARY_DIR}/ui/shell/pico")
     set(_link "${CMAKE_CURRENT_LIST_DIR}/program/pico_chip.mjs")
     add_custom_command(OUTPUT "${SPARK3D_PICO_FOLDER}/pico_chip.mjs"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${SPARK3D_RP2040JS_DIR}/dist/esm" "${SPARK3D_PICO_FOLDER}/rp2040js/dist/esm"

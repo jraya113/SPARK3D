@@ -8,6 +8,10 @@
 #include "rocket_tab.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
+#include "spark3d/ui/shell/program_setup.hpp"
+#ifdef SPARK3D_HAS_BUILDINGS
+#include "building_controller.hpp"
+#endif
 
 #include <QAction>
 #include <QComboBox>
@@ -32,7 +36,9 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -40,6 +46,7 @@ namespace {
 
 const QString kRecentFiles = QStringLiteral("recentFiles");
 constexpr QSize kPicture{160, 110};
+constexpr int kColumns = 8; // One for each kind of document, and one that takes the rest of the width
 
 } // namespace
 
@@ -61,17 +68,22 @@ void DesktopWorkspace::BuildHomePage() {
         const char* name;
         QString text;
         const char* icon;
-        void (DesktopWorkspace::*run)();
+        std::function<void()> run;
     };
-    const Entry entries[] = {
-        {"homeNewPart", tr("Part"), "new-part", &DesktopWorkspace::OnNewPart},
-        {"homeNewSheetMetal", tr("Sheet Metal Part"), "sheet-face", &DesktopWorkspace::OnNewSheetMetal},
-        {"homeNewAssembly", tr("Assembly"), "new-assembly", &DesktopWorkspace::OnNewAssembly},
-        {"homeNewDrawing", tr("Drawing"), "new-drawing", &DesktopWorkspace::OnNewDrawing},
-        {"homeNewPresentation", tr("Presentation"), "new-presentation", &DesktopWorkspace::OnNewPresentation},
-        {"homeOpen", tr("Open..."), "open", &DesktopWorkspace::OnOpen},
+    const auto call = [this](void (DesktopWorkspace::*run)()) { return [this, run]() { (this->*run)(); }; };
+    std::vector<Entry> entries{
+        {"homeNewPart", tr("Part"), "new-part", call(&DesktopWorkspace::OnNewPart)},
+        {"homeNewSheetMetal", tr("Sheet Metal Part"), "sheet-face", call(&DesktopWorkspace::OnNewSheetMetal)},
+        {"homeNewAssembly", tr("Assembly"), "new-assembly", call(&DesktopWorkspace::OnNewAssembly)},
+        {"homeNewDrawing", tr("Drawing"), "new-drawing", call(&DesktopWorkspace::OnNewDrawing)},
+        {"homeNewPresentation", tr("Presentation"), "new-presentation", call(&DesktopWorkspace::OnNewPresentation)},
+        {"homeOpen", tr("Open..."), "open", call(&DesktopWorkspace::OnOpen)},
     };
-    grid->addWidget(heading(tr("New")), 0, 0, 1, 7);
+#ifdef SPARK3D_HAS_BUILDINGS
+    entries.insert(shell::CurrentSetup().buildingsFirst ? entries.begin() : entries.begin() + 3,
+                   {"homeNewBuilding", tr("Building"), "building", [this]() { BuildingController::Of(*this)->StartInNewDocument(); }});
+#endif
+    grid->addWidget(heading(tr("New")), 0, 0, 1, kColumns);
     int column = 0;
     for (const auto& entry : entries) {
         auto* button = new QToolButton(homePage_);
@@ -81,7 +93,7 @@ void DesktopWorkspace::BuildHomePage() {
         button->setMinimumSize(130, 96);
         SetThemedIcon(button, QString::fromLatin1(entry.icon), 40);
         connect(button, &QToolButton::clicked, this, [this, run = entry.run]() {
-            ParameterDialog::RunCommand(this, [this, run]() { (this->*run)(); });
+            ParameterDialog::RunCommand(this, run);
         });
         grid->addWidget(button, 1, column++);
     }
@@ -101,7 +113,7 @@ void DesktopWorkspace::BuildHomePage() {
     search->setClearButtonEnabled(true);
     search->setMaximumWidth(260);
     recentRow->addWidget(search);
-    grid->addLayout(recentRow, 2, 0, 1, 7);
+    grid->addLayout(recentRow, 2, 0, 1, kColumns);
     recentFiles_ = new QListWidget(homePage_);
     recentFiles_->setObjectName(QStringLiteral("recentFiles"));
     recentFiles_->setViewMode(QListView::IconMode);
@@ -132,8 +144,8 @@ void DesktopWorkspace::BuildHomePage() {
             OpenInTab(file);
         }, Qt::QueuedConnection);
     });
-    grid->addWidget(recentFiles_, 3, 0, 1, 7);
-    grid->setColumnStretch(6, 1);
+    grid->addWidget(recentFiles_, 3, 0, 1, kColumns);
+    grid->setColumnStretch(kColumns - 1, 1);
     grid->setRowStretch(3, 1);
     homePage_->hide();
 }

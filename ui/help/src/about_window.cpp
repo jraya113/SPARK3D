@@ -134,21 +134,42 @@ QString LicenseText(const QString& name) {
     return Read(name == QLatin1String("SPARK3D") ? QStringLiteral("LICENSE") : QStringLiteral("licenses/%1.txt").arg(name));
 }
 
-QString AboutMarkdown() {
+namespace {
+
+/// Version, date, copyright and license of a program from another repository
+QString AboutOtherProgram() {
+    const auto& facts = CurrentFacts();
+    return Tr("**Version:** %1\n\n**Created:** %2\n\n"
+              "Copyright © %3 %4. %5 is free software. You may pass it on and change it "
+              "under the terms of the GNU General Public License, version 3. It comes with **no warranty**, "
+              "to the extent that the law permits.\n\n"
+              "[Read the license](license:SPARK3D) · [Get the source code](%6)\n\n%7"
+              "## Open source software in %5")
+        .arg(facts.version, facts.created, QString::number(AboutData::Instance().date.year()), facts.authors, facts.name, facts.sourceCode,
+             facts.madeFrom.isEmpty() ? QString() : facts.madeFrom + QStringLiteral("\n\n"));
+}
+
+/// The same for SPARK3D and Spark Vault
+QString AboutOwnProgram() {
     const auto& data = AboutData::Instance();
     QString created = QLocale().toString(data.date, QLocale::LongFormat);
     if (!data.commit.isEmpty()) {
         created += Tr(" (commit %1)").arg(data.commit);
     }
     // The GPL asks for this notice: copyright, no warranty, the right to pass it on, and the license.
-    QString text = Tr("**Version:** %1\n\n**Created:** %2\n\n"
-                      "Copyright © %3 the SPARK3D authors. %4 is free software. You may pass it on and change it "
-                      "under the terms of the GNU General Public License, version 3. It comes with **no warranty**, "
-                      "to the extent that the law permits.\n\n"
-                      "[Read the license](license:SPARK3D) · [Get the source code](https://github.com/jraya113/SPARK3D)\n\n"
-                      "## Open source software in %4")
-                       .arg(QCoreApplication::applicationVersion(), created, QString::number(data.date.year()), ProgramName());
+    return Tr("**Version:** %1\n\n**Created:** %2\n\n"
+              "Copyright © %3 the SPARK3D authors. %4 is free software. You may pass it on and change it "
+              "under the terms of the GNU General Public License, version 3. It comes with **no warranty**, "
+              "to the extent that the law permits.\n\n"
+              "[Read the license](license:SPARK3D) · [Get the source code](https://github.com/jraya113/SPARK3D)\n\n"
+              "## Open source software in %4")
+        .arg(QCoreApplication::applicationVersion(), created, QString::number(data.date.year()), ProgramName());
+}
 
+} // namespace
+
+QString AboutMarkdown() {
+    const QString text = CurrentProgram() == Program::Other ? AboutOtherProgram() : AboutOwnProgram();
     QString notices = Notices();
     notices.replace(QLatin1String("\n## "), QLatin1String("\n### "));
     return text + QLatin1Char('\n') + notices + PackageTable();

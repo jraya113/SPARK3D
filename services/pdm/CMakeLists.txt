@@ -146,7 +146,7 @@ add_executable(spark3d_pdm_server src/server_main.cpp)
 # Beside the app, which starts it from its own folder.
 set_target_properties(spark3d_pdm_server PROPERTIES
     OUTPUT_NAME "spark3d-pdm-server"
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/ui/shell"
+    RUNTIME_OUTPUT_DIRECTORY "${SPARK3D_BINARY_DIR}/ui/shell"
 )
 target_link_libraries(spark3d_pdm_server PRIVATE spark3d::pdm)
 target_compile_definitions(spark3d_pdm_server PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")

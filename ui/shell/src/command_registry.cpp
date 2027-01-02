@@ -1,5 +1,7 @@
 #include "spark3d/ui/shell/command_registry.hpp"
 
+#include "spark3d/ui/shell/program_setup.hpp"
+
 #include <cmath>
 #include <numbers>
 #include <utility>
@@ -126,7 +128,7 @@ void CommandRegistry::RegisterDefaults() {
         {"edit.find_command", "Search Commands", "search", "Ctrl+F", false, false, InRibbonOnly},
         {"ui.toggle_mode", "Desktop / Tablet", "desktop-tablet", "Ctrl+Shift+T", false, false, AlwaysTrue},
         {"help.manual", "Manual", "help", "F1", false, false, InRibbonOnly},
-        {"help.about", "About SPARK3D", "about", "", false, false, InRibbonOnly},
+        {"help.about", "About " + CurrentSetup().name, "about", "", false, false, InRibbonOnly},
         {"help.updates", "Check for Updates", "check-updates", "", false, false, InRibbonOnly},
         {"help.crash_reports", "Crash Reports", "crash-reports", "", false, false, InRibbonOnly},
 
@@ -377,6 +379,8 @@ void CommandRegistry::RegisterDefaults() {
         {"bim.schedules", "Schedules", "building-schedules", "", false, false, InRibbonOnly},
         {"bim.check", "Check Building", "building-check", "", false, false, InRibbonOnly},
         {"bim.stress", "Stress in Building", "building-stress", "", false, false, InRibbonOnly},
+        {"bim.open_other", "Open Building in Other Program", "part", "", false, false, InRibbonOnly},
+        {"bim.open_instructor", "Open Building in Instructor", "presentation", "", false, false, InRibbonOnly},
 
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},
@@ -476,6 +480,9 @@ void CommandRegistry::RegisterDefaults() {
              return w == WorkbenchContext::Assembly || s == SelectionContext::PlanarFace;
          }},
     };
+    if (!CurrentSetup().offersUpdates) {
+        std::erase_if(commands_, [](const auto& command) { return command.id == "help.updates"; });
+    }
 }
 
 const CommandDef* CommandRegistry::FindById(std::string_view id) const {

@@ -131,6 +131,8 @@ constexpr OtherWords kOtherWords[] = {
     {"Base Plate", "column anchor foot steel connection"},
     {"End Plates", "splice bolted beam steel connection"},
     {"Fin Plate", "shear tab bolted beam steel connection"},
+    {"Open Building in Other Program", "spark build spark3d designer"},
+    {"Open Building in Instructor", "assembler work instructions steps"},
     {"New Building", "bim building house architecture revit floor plan"},
     {"Open Building", "bim building ifc revit dwg dxf plan import"},
     {"Save Building As", "bim building ifc pdf sheets gltf export"},

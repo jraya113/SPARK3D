@@ -142,7 +142,7 @@ class PackageTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("7z"), "needs 7-Zip")
     def test_knows_the_programs_of_installers(self):
         path = self.folder / "app-setup.exe"
-        for program, is_known in (("SparkVault.exe", True), ("other.exe", False)):
+        for program, is_known in (("SparkVault.exe", True), ("SparkBuild.exe", True), ("other.exe", False)):
             with zipfile.ZipFile(path, "w") as archive:
                 archive.writestr(program, "fine")
             if is_known:

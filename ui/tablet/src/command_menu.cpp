@@ -1,5 +1,7 @@
 #include "command_menu.hpp"
 
+#include "building_menu.hpp"
+#include "spark3d/ui/shell/program_setup.hpp"
 #include "spark3d/ui/shell/workspace_host.hpp"
 
 #include <QCoreApplication>
@@ -620,6 +622,25 @@ QVariantMap Group(const QString& title, const QVariantList& commands) {
     return {{QStringLiteral("title"), title}, {QStringLiteral("commands"), commands}};
 }
 
+/// What is on the desktop's Building tab, in the order of the work
+QVariantList BuildingMenu(const std::vector<shell::HostCommand>& desktop) {
+    QVariantList groups;
+    for (const char* group : BuildingGroups()) {
+        QVariantList commands;
+        for (const auto& command : desktop) {
+            const auto* place = BuildingPlaceOf(command.name);
+            if (place && place->group == group) {
+                commands << MenuEntry(QString::fromStdString(command.name), place->label ? Tr(place->label) : QString::fromStdString(command.label),
+                                      QLatin1String(place->icon));
+            }
+        }
+        if (!commands.isEmpty()) {
+            groups << Group(Tr(group), commands);
+        }
+    }
+    return groups;
+}
+
 } // namespace
 
 QVariantMap MenuEntry(const QString& id, const QString& label, const QString& icon) {
@@ -627,6 +648,10 @@ QVariantMap MenuEntry(const QString& id, const QString& label, const QString& ic
 }
 
 QVariantList MenuGroups(const QString& menu, const std::vector<shell::HostCommand>& desktop) {
+    const bool hasBuildingMenu = shell::CurrentSetup().buildingsFirst;
+    if (hasBuildingMenu && menu == QLatin1String("Building")) {
+        return BuildingMenu(desktop);
+    }
     QVariantList groups;
     if (menu == QLatin1String("Sketch") && !desktop.empty()) {
         groups << Group(Tr("New sketch on"),
@@ -646,7 +671,8 @@ QVariantList MenuGroups(const QString& menu, const std::vector<shell::HostComman
     QList<QVariantList> commands;
     for (const auto& command : desktop) {
         const Place* place = PlaceOf(command.name);
-        if (place && !place->menu) {
+        const auto* building = BuildingPlaceOf(command.name);
+        if ((place && !place->menu) || (building && (hasBuildingMenu || !building->group))) {
             continue;
         }
         if (menu != QLatin1String(place ? place->menu : "More")) {
@@ -660,7 +686,8 @@ QVariantList MenuGroups(const QString& menu, const std::vector<shell::HostComman
         commands[tabs.indexOf(tab)] << MenuEntry(QString::fromStdString(command.name),
                                                  place && place->label ? Tr(place->label)
                                                                        : QString::fromStdString(command.label),
-                                                 QLatin1String(place ? place->icon : "feature"));
+                                                 QLatin1String(place ? place->icon : building ? building->icon
+                                                                                              : "feature"));
     }
     for (qsizetype i = 0; i < tabs.size(); ++i) {
         groups << Group(tabs[i], commands[i]);
@@ -670,7 +697,7 @@ QVariantList MenuGroups(const QString& menu, const std::vector<shell::HostComman
 
 QVariantList AllMenuEntries(const std::vector<shell::HostCommand>& desktop) {
     QVariantList out;
-    for (const char* menu : {"File", "Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
+    for (const char* menu : {"File", "Building", "Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
         for (const auto& group : MenuGroups(QLatin1String(menu), desktop)) {
             const QString title = group.toMap().value(QStringLiteral("title")).toString();
             for (const auto& command : group.toMap().value(QStringLiteral("commands")).toList()) {

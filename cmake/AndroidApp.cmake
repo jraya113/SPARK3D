@@ -20,7 +20,7 @@ function(spark3d_android_app target package_folder)
         QT_ANDROID_TARGET_SDK_VERSION 36
         # The QML files belong to the tablet library, but Qt only looks in this folder for imports. The
         # phone's files import nothing else.
-        QT_QML_ROOT_PATH "${CMAKE_SOURCE_DIR}/ui/tablet/qml"
+        QT_QML_ROOT_PATH "${SPARK3D_SOURCE_DIR}/ui/tablet/qml"
     )
     # The Android tools always add debug data, which would make the app a gigabyte.
     target_link_options(${target} PRIVATE $<$<CONFIG:Release>:-Wl,--strip-debug,--gc-sections>)
@@ -29,7 +29,7 @@ function(spark3d_android_app target package_folder)
         set_property(TARGET ${target} APPEND PROPERTY QT_ANDROID_EXTRA_LIBS "${_spark3d_libslvs}")
     endif()
     # Android has no OpenSSL that apps may use, and Qt opens these two by their names.
-    file(GLOB _spark3d_openssl "${CMAKE_SOURCE_DIR}/toolchains/android-openssl/3.1.8/*/ssl_3/arm64-v8a/lib*_3.so")
+    file(GLOB _spark3d_openssl "${SPARK3D_SOURCE_DIR}/toolchains/android-openssl/3.1.8/*/ssl_3/arm64-v8a/lib*_3.so")
     if(_spark3d_openssl)
         set_property(TARGET ${target} APPEND PROPERTY QT_ANDROID_EXTRA_LIBS ${_spark3d_openssl})
     elseif(SPARK3D_REQUIRE_DEPS)

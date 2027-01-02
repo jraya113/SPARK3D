@@ -90,6 +90,8 @@ void VaultWindow::BuildRibbon() {
     const std::vector<desktop::RibbonItem> openWith{
         {QStringLiteral("openInSpark3dButton"), tr("Open in SPARK3D"), QStringLiteral("part"), [openIn]() { openIn(Program::Spark3d); },
          tr("Opens the selected file, with its parts, in SPARK3D")},
+        {QStringLiteral("openInSparkBuildButton"), tr("Open in Spark Build"), QStringLiteral("building"), [openIn]() { openIn(Program::SparkBuild); },
+         tr("Opens the selected file, with its parts, in Spark Build, the program for buildings")},
         {QStringLiteral("openInInstructorButton"), tr("Open in Instructor"), QStringLiteral("presentation"), [openIn]() { openIn(Program::Instructor); },
          tr("Opens the selected file, with its parts, in Instructor, the program for work instructions")}};
     auto ribbon = desktop::MakePdmRibbon(this, [this](PdmCommand command) {
@@ -120,6 +122,7 @@ QWidget* VaultWindow::MakeProgramTab() {
     const QString tip = tr("Sets which program on this computer opens the files");
     auto* programs = desktop::MakeSmallButtons(
         this, {{QStringLiteral("chooseSpark3dButton"), NameOf(Program::Spark3d), QStringLiteral("part"), choose(Program::Spark3d), tip},
+               {QStringLiteral("chooseSparkBuildButton"), NameOf(Program::SparkBuild), QStringLiteral("building"), choose(Program::SparkBuild), tip},
                {QStringLiteral("chooseInstructorButton"), NameOf(Program::Instructor), QStringLiteral("presentation"), choose(Program::Instructor), tip}});
     auto* about = desktop::MakeSmallButtons(
         this, {{QStringLiteral("vaultManualButton"), tr("Manual"), QStringLiteral("help"), []() { help::OpenManual(); },
@@ -146,7 +149,7 @@ void VaultWindow::Open(const QString& file) {
     if (programs.empty()) {
         // Never starts a file that someone else put into the vault. It could be a program.
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(file).absolutePath()));
-        statusBar()->showMessage(tr("Neither SPARK3D nor Instructor opens %1. This is its folder.").arg(QFileInfo(file).fileName()));
+        statusBar()->showMessage(tr("None of SPARK3D, Spark Build and Instructor opens %1. This is its folder.").arg(QFileInfo(file).fileName()));
         return;
     }
     // A model opens in the only program that is there. If none is, the question is about the first.

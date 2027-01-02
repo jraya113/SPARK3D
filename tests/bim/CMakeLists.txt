@@ -106,5 +106,5 @@ if(TARGET spark3d::bim_engines)
         )
     endif()
     gtest_discover_tests(spark3d_bim_engines_tests DISCOVERY_TIMEOUT 60
-        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
+        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${SPARK3D_SOURCE_DIR}/toolchains")
 endif()

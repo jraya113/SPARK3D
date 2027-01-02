@@ -4,14 +4,14 @@
 
 set(SPARK3D_ESP32_FOLDER "")
 find_path(SPARK3D_ESP32SIM_DIR esp-soc/Cargo.toml
-    PATHS "${CMAKE_SOURCE_DIR}/toolchains/esp32sim/0.4.0-5f5bc34/esp32sim-5f5bc3414096baccdae23b1a2337aec0b02520e3" NO_DEFAULT_PATH
+    PATHS "${SPARK3D_SOURCE_DIR}/toolchains/esp32sim/0.4.0-5f5bc34/esp32sim-5f5bc3414096baccdae23b1a2337aec0b02520e3" NO_DEFAULT_PATH
     DOC "Folder with the source of esp32sim")
 find_path(SPARK3D_ESP32_ROM_DIR esp32_rev300_rom.elf
-    PATHS "${CMAKE_SOURCE_DIR}/toolchains/esp-rom-elfs/20241011" NO_DEFAULT_PATH
+    PATHS "${SPARK3D_SOURCE_DIR}/toolchains/esp-rom-elfs/20241011" NO_DEFAULT_PATH
     DOC "Folder with the start programs of the ESP32 chips")
 find_program(SPARK3D_CARGO cargo HINTS "$ENV{CARGO_HOME}/bin" "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin")
 if(SPARK3D_ESP32SIM_DIR AND SPARK3D_ESP32_ROM_DIR AND SPARK3D_CARGO)
-    set(SPARK3D_ESP32_FOLDER "${CMAKE_BINARY_DIR}/ui/shell/esp32")
+    set(SPARK3D_ESP32_FOLDER "${SPARK3D_BINARY_DIR}/ui/shell/esp32")
     set(SPARK3D_ESP32_SOURCE "${CMAKE_CURRENT_LIST_DIR}/esp32")
     set(_build "${CMAKE_CURRENT_BINARY_DIR}/esp32")
     configure_file("${SPARK3D_ESP32_SOURCE}/Cargo.toml.in" "${_build}/Cargo.toml" @ONLY)

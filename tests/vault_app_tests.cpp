@@ -1,5 +1,5 @@
 // The program Spark Vault together with a real server on this computer.
-#include "programs.hpp"
+#include "spark_programs.hpp"
 #include "settings.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/services/pdm/vault.hpp"
@@ -64,11 +64,12 @@ void Write(const QString& path, const QByteArray& text, bool program = false) {
 TEST(VaultProgramsTest, EachFileOpensInTheProgramThatItBelongsTo) {
     EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.winst")), Programs{Program::Instructor});
     EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.WINST")), Programs{Program::Instructor});
-    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.SPARK")), (Programs{Program::Spark3d, Program::Instructor}));
-    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.SPARKP")), (Programs{Program::Spark3d, Program::Instructor}));
-    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.SPARKD")), Programs{Program::Spark3d}); // Instructor refuses drawings.
-    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.step")), (Programs{Program::Spark3d, Program::Instructor}));
-    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.stl")), Programs{Program::Spark3d});
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.SPARK")), (Programs{Program::Spark3d, Program::SparkBuild, Program::Instructor}));
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.SPARKP")), (Programs{Program::Spark3d, Program::SparkBuild, Program::Instructor}));
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.SPARKD")), (Programs{Program::Spark3d, Program::SparkBuild})); // Instructor refuses drawings.
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.step")), (Programs{Program::Spark3d, Program::SparkBuild, Program::Instructor}));
+    EXPECT_EQ(ProgramsFor(QStringLiteral("House.ifc")), (Programs{Program::SparkBuild, Program::Spark3d})); // For buildings first
+    EXPECT_EQ(ProgramsFor(QStringLiteral("Pump.stl")), (Programs{Program::Spark3d, Program::SparkBuild}));
     for (const auto* other : {"setup.exe", "run.bat", "notes.pdf", "README", "Pump.SPARK.exe"}) {
         EXPECT_TRUE(ProgramsFor(QString::fromLatin1(other)).empty()) << other;
     }

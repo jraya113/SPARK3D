@@ -133,7 +133,7 @@ if(NOT SPARK3D_MOBILE)
         # The app looks for it in its own folder.
         set_target_properties(spark3d_dwg_program PROPERTIES
             OUTPUT_NAME "spark3d-dwg"
-            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/ui/shell"
+            RUNTIME_OUTPUT_DIRECTORY "${SPARK3D_BINARY_DIR}/ui/shell"
         )
         target_link_libraries(spark3d_dwg_program PRIVATE spark3d_compile_options ${_spark3d_libredwg})
         target_compile_features(spark3d_dwg_program PRIVATE cxx_std_20)

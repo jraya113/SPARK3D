@@ -1,5 +1,7 @@
 #include "spark3d/ui/help/program.hpp"
 
+#include <utility>
+
 namespace spark3d::ui::help {
 
 namespace {
@@ -9,12 +11,31 @@ Program& Current() {
     return program;
 }
 
+ProgramFacts& Facts() {
+    static ProgramFacts facts;
+    return facts;
+}
+
 } // namespace
 
 void SetProgram(Program program) { Current() = program; }
 
+void SetProgram(ProgramFacts facts) {
+    Facts() = std::move(facts);
+    Current() = Program::Other;
+}
+
 Program CurrentProgram() { return Current(); }
 
-QString ProgramName() { return Current() == Program::SparkVault ? QStringLiteral("Spark Vault") : QStringLiteral("SPARK3D"); }
+const ProgramFacts& CurrentFacts() { return Facts(); }
+
+QString ProgramName() {
+    switch (Current()) {
+    case Program::SparkVault: return QStringLiteral("Spark Vault");
+    case Program::Other: return Facts().name;
+    case Program::Spark3d: break;
+    }
+    return QStringLiteral("SPARK3D");
+}
 
 } // namespace spark3d::ui::help

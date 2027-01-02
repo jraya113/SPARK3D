@@ -5,6 +5,7 @@
 #include "building_picture.hpp"
 #include "building_record.hpp"
 #include "building_view.hpp"
+#include "spark_programs.hpp"
 #include "spark3d/bim/ifc_document.hpp"
 #include "spark3d/drawing/drawing.hpp"
 #include "spark3d/services/mcp/mcp_server.hpp"
@@ -25,6 +26,7 @@
 
 class QDockWidget;
 class QJsonObject;
+class QWidget;
 
 namespace spark3d::viewport {
 class ViewportWidget;
@@ -84,6 +86,15 @@ public:
     /// For photorealistic pictures, with what the view shows of the building. Null without one.
     [[nodiscard]] std::shared_ptr<const RenderBuilding> ForPictures();
 
+    // --- Documents and other programs, in building_start.cpp ---
+    /// Asks for a new building, in a document of its own.
+    void StartInNewDocument();
+    /// Makes the shown document one with the building of an IFC file. False, with a message, when that is not possible.
+    bool OpenFile(const QString& file);
+    /// Runs a program with a file. Tests give their own.
+    using Starter = std::function<bool(const QString& program, const QString& file)>;
+    void SetStarter(Starter starter) { starter_ = std::move(starter); }
+
     // --- Drawings, in building_drawings.cpp ---
     /// Puts a plan, a section or an elevation on the open sheet.
     void AddDrawnView();
@@ -125,6 +136,13 @@ private:
 
     void New();
     void Open();
+    // These are in building_start.cpp.
+    bool Take(const QString& file); // Puts the building of a file into this document
+    [[nodiscard]] static programs::Program OtherProgram(); // SPARK3D in Spark Build, and the other way round
+    [[nodiscard]] QWidget* MakeProgramButtons();
+    void OpenInOther();
+    void OpenInInstructor();
+    void Hand(programs::Program program, const QString& file);
     void Save();
     void Add(const std::string& command);
     /// The selected parts. Tells the user when there are none.
@@ -199,6 +217,7 @@ private:
     std::set<std::string> hiddenLevels_;
     std::set<bim::IfcDiscipline> hiddenTrades_;
     bool showsCollisions_ = true;
+    Starter starter_ = &programs::StartProgram;
 };
 
 } // namespace spark3d::ui::desktop

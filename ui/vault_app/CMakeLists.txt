@@ -3,8 +3,6 @@
 add_library(spark3d_vault_app STATIC
     src/colors.cpp
     src/colors.hpp
-    src/programs.cpp
-    src/programs.hpp
     src/vault_host.cpp
     src/vault_host.hpp
     src/vault_window.cpp
@@ -15,7 +13,7 @@ set_target_properties(spark3d_vault_app PROPERTIES AUTOMOC ON)
 target_include_directories(spark3d_vault_app
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_SOURCE_DIR}/ui/desktop/src # For the windows that it shares with the tab
+        ${SPARK3D_SOURCE_DIR}/ui/desktop/src # For the windows that it shares with the tab
 )
 target_link_libraries(spark3d_vault_app
     PUBLIC
@@ -63,11 +61,11 @@ if(ANDROID)
     # Qt takes the Java code, the pictures and the manifest from one folder. Most of them are those of SPARK3D.
     set(_vault_package "${CMAKE_CURRENT_BINARY_DIR}/android-package")
     file(REMOVE_RECURSE "${_vault_package}")
-    file(COPY "${CMAKE_SOURCE_DIR}/android/src" "${CMAKE_SOURCE_DIR}/android/res" DESTINATION "${_vault_package}")
-    file(COPY "${CMAKE_SOURCE_DIR}/android/vault/" DESTINATION "${_vault_package}")
-    file(GLOB_RECURSE _vault_package_files CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/android/*")
+    file(COPY "${SPARK3D_SOURCE_DIR}/android/src" "${SPARK3D_SOURCE_DIR}/android/res" DESTINATION "${_vault_package}")
+    file(COPY "${SPARK3D_SOURCE_DIR}/android/vault/" DESTINATION "${_vault_package}")
+    file(GLOB_RECURSE _vault_package_files CONFIGURE_DEPENDS "${SPARK3D_SOURCE_DIR}/android/*")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_vault_package_files})
-    include(${CMAKE_SOURCE_DIR}/cmake/AndroidApp.cmake)
+    include(${SPARK3D_SOURCE_DIR}/cmake/AndroidApp.cmake)
     spark3d_android_app(spark3d_vault_program "${_vault_package}")
     return()
 endif()
@@ -75,7 +73,7 @@ endif()
 qt_add_executable(spark3d_vault_program src/main.cpp)
 set_target_properties(spark3d_vault_program PROPERTIES
     OUTPUT_NAME "SparkVault"
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/ui/shell" # Beside the server that it starts
+    RUNTIME_OUTPUT_DIRECTORY "${SPARK3D_BINARY_DIR}/ui/shell" # Beside the server that it starts
     WIN32_EXECUTABLE ON
 )
 target_link_libraries(spark3d_vault_program PRIVATE spark3d::vault_app spark3d::ui_help spark3d::ui_icons)
@@ -83,12 +81,12 @@ target_compile_definitions(spark3d_vault_program PRIVATE SPARK3D_VERSION="${PROJ
 target_compile_features(spark3d_vault_program PRIVATE cxx_std_20)
 
 if(WIN32)
-    set(SPARK3D_ICON "${CMAKE_SOURCE_DIR}/packaging/vault-icon.ico")
+    set(SPARK3D_ICON "${SPARK3D_SOURCE_DIR}/packaging/vault-icon.ico")
     set(SPARK3D_PROGRAM_NAME "Spark Vault")
     set(SPARK3D_PROGRAM_FILE "SparkVault.exe")
-    configure_file("${CMAKE_SOURCE_DIR}/packaging/windows/program.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/SparkVault.rc" @ONLY)
+    configure_file("${SPARK3D_SOURCE_DIR}/packaging/windows/program.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/SparkVault.rc" @ONLY)
     target_sources(spark3d_vault_program PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/SparkVault.rc")
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/SparkVault.rc" PROPERTIES OBJECT_DEPENDS "${SPARK3D_ICON}")
 endif()
 
-include(${CMAKE_SOURCE_DIR}/cmake/InstallVaultApp.cmake)
+include(${SPARK3D_SOURCE_DIR}/cmake/InstallVaultApp.cmake)

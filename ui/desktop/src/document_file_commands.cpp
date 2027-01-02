@@ -34,6 +34,9 @@
 #include "pdm_views.hpp"
 #include "spark3d/services/pdm/workspace.hpp"
 #endif
+#ifdef SPARK3D_HAS_BUILDINGS
+#include "building_controller.hpp"
+#endif
 
 #include <QDir>
 #include <QFile>
@@ -386,6 +389,11 @@ void DesktopWorkspace::OnOpen() {
 }
 
 bool DesktopWorkspace::OpenFile(const QString& file) {
+#ifdef SPARK3D_HAS_BUILDINGS
+    if (QFileInfo(ShownFile(file)).suffix().compare(QLatin1String("ifc"), Qt::CaseInsensitive) == 0) {
+        return BuildingController::Of(*this)->OpenFile(file);
+    }
+#endif
     if (!ReadDocument(file, nullptr)) {
         return false;
     }

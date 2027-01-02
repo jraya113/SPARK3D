@@ -37,15 +37,15 @@ Prefix = @_vault_qt_conf_prefix@
 Plugins = @SPARK3D_QT_PLUGINS@
 " @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/install/qt.conf" DESTINATION "${_vault_programs_folder}" ${_vault_component})
-install(FILES "${CMAKE_SOURCE_DIR}/LICENSE" "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+install(FILES "${SPARK3D_SOURCE_DIR}/LICENSE" "${SPARK3D_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
     DESTINATION "." ${_vault_component})
-install(FILES "${CMAKE_SOURCE_DIR}/external/libslvs/COPYING.txt"
+install(FILES "${SPARK3D_SOURCE_DIR}/external/libslvs/COPYING.txt"
     DESTINATION "licenses" RENAME "libslvs.txt" ${_vault_component})
 
 set(SPARK3D_INSTALL_FOLDER "$<TARGET_FILE_DIR:spark3d_vault_program>")
 set(SPARK3D_INSTALL_PLUGINS "platforms platforminputcontexts platformthemes xcbglintegrations egldeviceintegrations imageformats iconengines styles tls networkinformation")
 set(SPARK3D_INSTALL_QML OFF)
-configure_file("${CMAKE_SOURCE_DIR}/cmake/InstallRuntime.cmake.in"
+configure_file("${SPARK3D_SOURCE_DIR}/cmake/InstallRuntime.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/InstallRuntime.cmake.in" @ONLY)
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/InstallRuntime-$<CONFIG>.cmake"
     INPUT "${CMAKE_CURRENT_BINARY_DIR}/InstallRuntime.cmake.in")

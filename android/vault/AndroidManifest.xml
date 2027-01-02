@@ -16,6 +16,7 @@
     <!-- The app that shows the files. Without this, Android says that it is not there. -->
     <queries>
         <package android:name="org.spark3d.app" />
+        <package android:name="org.spark3d.build" />
     </queries>
 
     <application

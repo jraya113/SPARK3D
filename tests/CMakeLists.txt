@@ -318,7 +318,7 @@ if(TARGET spark3d::aircraft_flight)
             GTest::gtest_main
     )
     target_compile_definitions(spark3d_ready_designs_tests
-        PRIVATE SPARK3D_DESIGNS_FOLDER="${CMAKE_SOURCE_DIR}/designs")
+        PRIVATE SPARK3D_DESIGNS_FOLDER="${SPARK3D_SOURCE_DIR}/designs")
     if(TARGET spark3d::io)
         target_link_libraries(spark3d_ready_designs_tests PRIVATE spark3d::io)
         target_compile_definitions(spark3d_ready_designs_tests PRIVATE SPARK3D_READS_STEP)
@@ -419,7 +419,7 @@ if(TARGET spark3d::electronics)
     endif()
     # Lets the tests find a Renode that scripts/setup_tools installed.
     gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60
-        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${SPARK3D_SOURCE_DIR}/toolchains"
     )
 endif()
 
@@ -474,7 +474,7 @@ if(TARGET spark3d::render)
         render_tests.cpp
     )
     # Some tests look at single steps of the renderer.
-    target_include_directories(spark3d_render_tests PRIVATE ${CMAKE_SOURCE_DIR}/viewport/render/src)
+    target_include_directories(spark3d_render_tests PRIVATE ${SPARK3D_SOURCE_DIR}/viewport/render/src)
     target_link_libraries(spark3d_render_tests
         PRIVATE
             spark3d_compile_options
@@ -931,7 +931,7 @@ if(TARGET spark3d::ui_tablet AND TARGET spark3d::mcp AND TARGET spark3d::bim_eng
             Qt6::Test
             GTest::gtest
     )
-    target_include_directories(spark3d_tablet_controls_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src) # For the canvas of drawings
+    target_include_directories(spark3d_tablet_controls_tests PRIVATE ${SPARK3D_SOURCE_DIR}/ui/desktop/src) # For the canvas of drawings
     gtest_discover_tests(spark3d_tablet_controls_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ${_spark3d_qml_test_properties}
     )
@@ -948,7 +948,7 @@ if(TARGET spark3d::ui_tablet AND TARGET spark3d::mcp AND TARGET spark3d::bim_eng
             GTest::gtest
             GTest::gtest_main
     )
-    target_include_directories(spark3d_tablet_commands_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/tablet/src)
+    target_include_directories(spark3d_tablet_commands_tests PRIVATE ${SPARK3D_SOURCE_DIR}/ui/tablet/src)
     gtest_discover_tests(spark3d_tablet_commands_tests DISCOVERY_TIMEOUT 60)
 endif()
 
@@ -970,14 +970,14 @@ if(TARGET spark3d::ui_help AND TARGET spark3d::ui_tablet)
             GTest::gtest
     )
     target_compile_definitions(spark3d_help_tests PRIVATE
-        SPARK3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+        SPARK3D_SOURCE_DIR="${SPARK3D_SOURCE_DIR}"
         $<$<BOOL:${VCPKG_TARGET_TRIPLET}>:SPARK3D_USES_VCPKG>
     )
     gtest_discover_tests(spark3d_help_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ${_spark3d_qml_test_properties}
     )
     add_test(NAME AboutData.ReadsThePackagesOfVcpkg
-        COMMAND "${CMAKE_COMMAND}" -DSOURCE=${CMAKE_SOURCE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/about_data
+        COMMAND "${CMAKE_COMMAND}" -DSOURCE=${SPARK3D_SOURCE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/about_data
             -P "${CMAKE_CURRENT_SOURCE_DIR}/about_data_test.cmake"
     )
 endif()
@@ -1073,6 +1073,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_fitting_tests.cpp
         desktop_fastener_places_tests.cpp
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_tests.cpp>
+        $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_start_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_view_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_shapes_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_types_tests.cpp>
@@ -1117,6 +1118,7 @@ if(TARGET spark3d::ui_desktop)
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>
             $<TARGET_NAME_IF_EXISTS:spark3d::voice>
             $<TARGET_NAME_IF_EXISTS:spark3d::plugins>
+            $<TARGET_NAME_IF_EXISTS:spark3d::bim_engines>
             $<TARGET_NAME_IF_EXISTS:spark3d::trade>
             $<TARGET_NAME_IF_EXISTS:spark3d::ai>
             $<TARGET_NAME_IF_EXISTS:spark3d::cloud>
@@ -1126,7 +1128,7 @@ if(TARGET spark3d::ui_desktop)
     )
     # For the canvases of sketches and drawings, and the file helpers, which the desktop library
     # keeps to itself.
-    target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
+    target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${SPARK3D_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_keys_tests.cpp desktop_panel_place_tests.cpp desktop_part_parameter_tests.cpp desktop_presets_tests.cpp desktop_quick_tests.cpp desktop_select_tests.cpp desktop_sketch_datum_tests.cpp desktop_sketch_repair_tests.cpp desktop_sketch_tests.cpp desktop_stale_tests.cpp)
     endif()
@@ -1139,7 +1141,7 @@ if(TARGET spark3d::ui_desktop)
                 $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_pdm_assistant_tests.cpp>
             $<$<TARGET_EXISTS:spark3d::bim_engines>:desktop_building_team_tests.cpp>)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm OpenSSL::Crypto)
-        target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
+        target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${SPARK3D_SOURCE_DIR}/services/pdm/src)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_pdm_server)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
             SPARK3D_INSTRUCTION_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data/instruction"
@@ -1152,7 +1154,7 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_AIRCRAFT=1)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::aircraft_flight)
         target_compile_definitions(spark3d_desktop_workspace_tests
-            PRIVATE SPARK3D_DESIGNS_FOLDER="${CMAKE_SOURCE_DIR}/designs")
+            PRIVATE SPARK3D_DESIGNS_FOLDER="${SPARK3D_SOURCE_DIR}/designs")
         if(TARGET spark3d_aerodynamics_program)
             add_dependencies(spark3d_desktop_workspace_tests spark3d_aerodynamics_program)
             target_compile_definitions(spark3d_desktop_workspace_tests
@@ -1164,7 +1166,7 @@ if(TARGET spark3d::ui_desktop)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::simulation_run)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_SIMULATION=1)
         # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
-        set(_desktop_environment ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
+        set(_desktop_environment ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${SPARK3D_SOURCE_DIR}/toolchains")
     endif()
     # Stands in for cadmpeg, so that the tests need no files of other programs.
     add_executable(spark3d_test_cadmpeg test_cadmpeg.cpp)
@@ -1311,7 +1313,7 @@ if(TARGET spark3d::simulation_run)
         weld_strength_tests.cpp
         weld_test_shapes.hpp
     )
-    target_include_directories(spark3d_simulation_tests PRIVATE ${CMAKE_SOURCE_DIR}/core/simulation/src) # For the air solver alone
+    target_include_directories(spark3d_simulation_tests PRIVATE ${SPARK3D_SOURCE_DIR}/core/simulation/src) # For the air solver alone
     target_link_libraries(spark3d_simulation_tests
         PRIVATE
             spark3d_compile_options
@@ -1322,7 +1324,7 @@ if(TARGET spark3d::simulation_run)
     )
     # Lets the tests find the solvers that scripts/setup_tools.ps1 installed.
     gtest_discover_tests(spark3d_simulation_tests DISCOVERY_TIMEOUT 60
-        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${SPARK3D_SOURCE_DIR}/toolchains"
     )
 endif()
 
@@ -1342,7 +1344,7 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postp
     )
     # Lets the tests find the solvers that scripts/setup_tools.ps1 installed.
     gtest_discover_tests(spark3d_cae_tests DISCOVERY_TIMEOUT 60
-        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${SPARK3D_SOURCE_DIR}/toolchains"
     )
 endif()
 
@@ -1438,7 +1440,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
     if(TARGET spark3d::cloud)
         target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_HAS_CLOUD=1)
         target_link_libraries(spark3d_services_tests PRIVATE spark3d::cloud)
-        target_include_directories(spark3d_services_tests PRIVATE "${CMAKE_SOURCE_DIR}/services/cloud/src")
+        target_include_directories(spark3d_services_tests PRIVATE "${SPARK3D_SOURCE_DIR}/services/cloud/src")
     endif()
     gtest_discover_tests(spark3d_services_tests DISCOVERY_TIMEOUT 60)
 endif()
@@ -1455,7 +1457,7 @@ if(TARGET spark3d::pdm)
             Qt6::Test
             OpenSSL::Crypto
     )
-    target_include_directories(spark3d_pdm_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src) # The tests let time pass.
+    target_include_directories(spark3d_pdm_tests PRIVATE ${SPARK3D_SOURCE_DIR}/services/pdm/src) # The tests let time pass.
     add_dependencies(spark3d_pdm_tests spark3d_pdm_server)
     target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PDM_SERVER="$<TARGET_FILE:spark3d_pdm_server>")
     if(Python3_Interpreter_FOUND)

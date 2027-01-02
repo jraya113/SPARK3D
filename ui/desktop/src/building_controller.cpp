@@ -94,6 +94,7 @@ BuildingController::BuildingController(DesktopWorkspace& workspace) : QObject(&w
 #endif
     connect(workspace_.ribbon_, &QTabWidget::currentChanged, this, &BuildingController::ShowPanel);
     connect(&workspace_, &DesktopWorkspace::DocumentMutated, this, &BuildingController::Refresh);
+    dock_->setVisible(IsTabOpen()); // The first tab is open from the start, and nothing tells that.
 }
 
 BuildingController::~BuildingController() = default;
@@ -172,7 +173,8 @@ void BuildingController::BuildTab() {
                large("workTogetherButton", tr("Work\nTogether"), "bim.team", tr("Several people change one building, which is shared through Spark Vault")),
                MakeSmallButtons(&workspace_, {item("buildingIssuesButton", tr("Issues"), "bim.issues", tr("Notes about parts that have to be changed or decided, also as BCF files for other programs")),
                                               item("requirementsButton", tr("Requirements"), "bim.requirements", tr("Checks the building with an IDS file, which says what a customer wants to know about its parts"))})},
-              true}}),
+              true},
+             {tr("Programs"), {MakeProgramButtons()}}}),
         DesktopWorkspace::tr("Building"));
 }
 
@@ -472,6 +474,7 @@ void BuildingController::Run(const std::string& id) {
         {"bim.reinforcement", &BuildingController::EditReinforcement}, {"bim.joint", &BuildingController::EditJoint},
         {"bim.sizes", &BuildingController::SizeRuns},      {"bim.circuits", &BuildingController::MakeCircuits},
         {"bim.energy", &BuildingController::ShowEnergy},
+        {"bim.open_other", &BuildingController::OpenInOther}, {"bim.open_instructor", &BuildingController::OpenInInstructor},
         {"bim.issues", &BuildingController::ShowIssues},   {"bim.requirements", &BuildingController::CheckRequirements}};
     static const std::map<std::string, void (BuildingCoordination::*)()> kTogether{{"bim.collisions", &BuildingCoordination::ShowCollisions},
                                                                                    {"bim.links", &BuildingCoordination::ShowLinks},
@@ -517,32 +520,7 @@ void BuildingController::Open() {
                                            tr("This takes the place of the building in this document. Undo brings it back.")) != QMessageBox::Yes) {
         return;
     }
-    const PickedFile picked(file);
-    if (!picked.Error().isEmpty()) {
-        workspace_.Refuse(picked.Error());
-        return;
-    }
-    const std::filesystem::path path(picked.ReadablePath().toStdU16String());
-    bim::Result<IfcDocument> read;
-    if (!RunInBackground(&workspace_, tr("Open Building"), tr("Reading %1…").arg(ShownFile(file)), QStringLiteral("buildingProgress"),
-                         [&](const std::atomic<bool>&) { read = bim_engines::OpenBuilding(path, program); })) {
-        return;
-    }
-    if (!read) {
-        workspace_.Refuse(tr("%1 could not be opened: %2").arg(ShownFile(file), QString::fromStdString(read.error)));
-        return;
-    }
-    if (Replace(read.value, tr("Opened a building with %1 parts.").arg(read.value.Elements().size())) && !read.value.ImportNotes().empty()) {
-        QStringList notes;
-        for (const auto& note : read.value.ImportNotes()) {
-            notes << QString::fromStdString(note);
-        }
-        QMessageBox box(QMessageBox::Information, tr("Open Building"), tr("Some of the file could not be read."), QMessageBox::Ok, ParameterDialog::HostOr(&workspace_));
-        box.setObjectName(QStringLiteral("buildingNotes"));
-        box.setInformativeText(notes.mid(0, 8).join(QLatin1Char('\n')));
-        box.setDetailedText(notes.join(QLatin1Char('\n')));
-        box.exec();
-    }
+    Take(file);
 }
 
 void BuildingController::Save() {
