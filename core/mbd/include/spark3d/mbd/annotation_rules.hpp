@@ -77,6 +77,13 @@ struct RuleSet {
 [[nodiscard]] std::string Serialize(const RuleSet& set);
 [[nodiscard]] kernel::Result<RuleSet> ParseRules(std::string_view text);
 
+/// Another text for rules that say something else, whatever their name is
+[[nodiscard]] std::string VersionOf(const RuleSet& set);
+/// Whether the set was written by rules of this name that said something else then.
+[[nodiscard]] bool IsOutOfDate(const AnnotationSet& set, const RuleSet& rules);
+/// Writes down which rules the set is made by.
+void NameRules(AnnotationSet& set, const RuleSet& rules);
+
 /// Takes over the standard, the general tolerance and the notes. Notes that are there stay.
 void ApplySettings(AnnotationSet& set, const RuleSet& rules);
 

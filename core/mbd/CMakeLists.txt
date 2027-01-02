@@ -20,6 +20,7 @@ add_library(spark3d_mbd STATIC
     src/part_features.cpp
     src/product_data.cpp
     src/qif_file.cpp
+    src/rule_table.cpp
     src/size_places.cpp
     src/sketch_sizes.cpp
     src/stack_calculation.cpp

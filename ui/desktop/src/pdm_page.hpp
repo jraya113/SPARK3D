@@ -132,6 +132,7 @@ protected:
 
 signals:
     void StateChanged(); // Other commands can be used now
+    void VaultRead();    // After connecting, and after every change that someone made
     void Message(const QString& text);
     void Refused(const QString& reason);
     void ShapeProgress(int done, int all);

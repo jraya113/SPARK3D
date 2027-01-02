@@ -94,6 +94,7 @@ add_library(spark3d_pdm_vault STATIC
     src/vault_reviews.cpp
     src/vault_rights.cpp
     src/vault_settings.cpp
+    src/vault_annotation_rules.cpp
     src/vault_stages.cpp
     src/vault_storage.cpp
     src/vault_structure.cpp

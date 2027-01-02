@@ -3676,6 +3676,16 @@ The rules also have the standard, the general tolerance and the general notes. U
 
 An annotation that the rules have written becomes yours when you change what it says or its faces. Moving its text does not count. The command never takes away what you wrote, and datums stay as long as their faces do. All changes together are one step for Undo.
 
+A document keeps the name of its rules and what they said. When they say something else now, the panel and [Check Annotations](#checkAnnotationsButton) tell you so.
+
+**Sharing the rules.** There are three ways, all in the window of **Edit Rules**:
+
+- **Save As** writes the rules to a file, and **Open** reads such a file on another computer. When you have rules with the same name, it asks whether to replace them.
+- **In Excel**: choose *Excel* as the type of file under **Save As**. Change the lines of the table, add others, and read the file with **Open**. Keep the names in the first column and under *Write* as they are in the window of the rules. If something cannot be read, Spark Designer names the row. A CSV file with the same rows works too.
+- **In Spark Vault**: an administrator of the vault checks **Share with everyone who connects to the vault** and chooses **OK**. Everyone who connects has these rules from then on, and gets every later change. They stay on the computer without a connection, until you connect to another vault. Only administrators can change or delete them. Everyone else can choose **Copy** to make rules of their own. Uncheck the box to take the rules back from the others.
+
+When the vault shares rules that have the name of your own ones, yours get the ending *own*. If someone else changed the rules of the company while your window was open, Spark Designer refuses yours and says so. After someone shares rules in a Google Drive vault, everyone needs this version of Spark Designer or a newer one to open it. A Spark Vault server has to be of this version too.
+
 #### Tolerance Stack-up {#stackUpButton icon=stack-up}
 
 Works out how far a gap, a distance or an angle can be off, through all sizes and touching parts between two faces.

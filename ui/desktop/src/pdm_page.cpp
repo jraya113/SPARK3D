@@ -493,6 +493,7 @@ void PdmPage::Show(const Listing& listing) {
     }
     pictures_->Show(files, MayEditSome());
     Changed();
+    emit VaultRead();
     if (whenConnected_) {
         QTimer::singleShot(0, this, std::exchange(whenConnected_, nullptr)); // It can ask questions of its own.
     }

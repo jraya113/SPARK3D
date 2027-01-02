@@ -143,6 +143,9 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"delete-view-comment", [&] { return done([&] { vault.DeleteViewComment(user, number("comment")); }); }},
         {"settings", [&] { return json(vault.Settings()); }},
         {"change-settings", [&] { return done([&] { vault.ChangeSettings(user, request.value("settings", VaultSettings{})); }); }},
+        {"annotation-rules", [&] { return json(vault.AnnotationRules()); }},
+        {"change-annotation-rules",
+         [&] { return done([&] { vault.ChangeAnnotationRules(user, request.value("before", std::vector<std::string>{}), request.value("rules", std::vector<std::string>{})); }); }},
         {"take-numbers", [&] { return json(vault.TakeNumbers(user, package::WholeNumber(request, "count", 1), text("pattern"))); }},
         {"used-numbers", [&] { return json(vault.UsedNumbers(request.value("numbers", std::vector<std::string>{}))); }},
         {"due-releases", [&] { return json(vault.DueReleases(user.name)); }},
@@ -158,13 +161,14 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
 }
 
 bool IsChange(const std::string& command) {
-    static const std::set<std::string> kChanges{"add-folder", "rename-folder", "delete-folder", "rename-file",    "move-file", "delete-files",
-                                                "restore-file", "check-out",   "undo-check-out", "commit",        "roll-back", "set-state",
-                                                "revise",     "follow",       "give-up",        "replace-contents",
-                                                "add-order",  "rewrite-order", "add-to-order",  "take-from-order", "keep-old-version", "move-order",
-                                                "start-branch", "take-over",    "drop-branch",     "add-to-branch",
+    static const std::set<std::string> kChanges{"add-folder", "rename-folder", "delete-folder", "rename-file", "move-file", "delete-files",
+                                                "restore-file", "check-out", "undo-check-out", "commit", "roll-back", "set-state",
+                                                "revise", "follow", "give-up", "replace-contents",
+                                                "add-order", "rewrite-order", "add-to-order", "take-from-order", "keep-old-version", "move-order",
+                                                "start-branch", "take-over", "drop-branch", "add-to-branch",
                                                 "change-settings", "take-numbers", "store-release-files", "add-note", "finish-note",
-                                                "store-items", "remove-items", "change-list", "set-stage", "set-archived"};
+                                                "store-items", "remove-items", "change-list", "set-stage", "set-archived",
+                                                "change-annotation-rules"};
     return kChanges.contains(command);
 }
 
@@ -172,8 +176,12 @@ int RulesFor(const Vault& vault, const std::string& command, const json& request
     constexpr int kBeforeReviews = 6;
     constexpr int kReviews = 7;
     constexpr int kItems = 8;
-    if (command == "set-stage" || command == "set-archived" || (command == "take-numbers" && !request.value("pattern", std::string()).empty())) {
+    constexpr int kOwnStates = 9;
+    if (command == "change-annotation-rules") {
         return kRules;
+    }
+    if (command == "set-stage" || command == "set-archived" || (command == "take-numbers" && !request.value("pattern", std::string()).empty())) {
+        return kOwnStates;
     }
     if (command == "store-items" || command == "remove-items" || command == "change-list") {
         return kItems;
@@ -186,7 +194,7 @@ int RulesFor(const Vault& vault, const std::string& command, const json& request
         const auto now = vault.Settings();
         const auto isNewer = [](const VaultSettings& settings) { return !settings.numberRules.empty() || !settings.stages.empty() || !settings.maker.empty(); };
         if (isNewer(next) || isNewer(now)) {
-            return kRules;
+            return kOwnStates;
         }
         return next.reviews != ReviewRules{} || now.reviews != ReviewRules{} ? kReviews : kBeforeReviews;
     }

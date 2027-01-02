@@ -73,6 +73,7 @@ struct AnnotationSet {
     int nextNumber = 1; // For the inspection list. A number that is gone does not come back
     bool partsShown = false; // In an assembly, the 3D view shows what is written on its parts in their files
     std::string rules; // The name of the rules that wrote them. Empty for none
+    std::string rulesVersion; // VersionOf the rules at that time. Empty in files from before there was one
     bool shown = true; // In the 3D view. Drawings show them anyway
     std::vector<Annotation> items;
 

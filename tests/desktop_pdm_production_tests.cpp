@@ -1,6 +1,8 @@
 // Part numbers, pictures in the list and files for production, as the user of the Spark Vault tab meets them.
 #include "desktop_pdm_fixture.hpp"
 
+#include "annotation_rule_store.hpp"
+#include "company_rules.hpp"
 #include "pdm_pictures.hpp"
 #include "pdm_release_files.hpp"
 #include "release_maker.hpp"
@@ -149,6 +151,36 @@ TEST_F(DesktopPdmProductionTest, NewNumbersInPartsAreNoChangeForTheAssembly) {
         EXPECT_NE(features[0].component->records.at("project").find("P-"), std::string::npos) << "the assembly knows the number";
         EXPECT_FALSE(title.ends_with("*")) << title;
     }
+}
+
+TEST_F(DesktopPdmProductionTest, EveryoneGetsTheAnnotationRulesOfTheCompany) {
+    using namespace spark3d::ui::desktop;
+    spark3d::mbd::RuleSet rules;
+    rules.name = "Our parts";
+    rules.rules = {{spark3d::mbd::RuleTarget::Holes, 0.0, 0.0, spark3d::mbd::RuleWrites::HoleCallout, "H13"}};
+    EXPECT_FALSE(SharingWith(nullptr).isAllowed);
+    Connect();
+    const auto sharing = SharingWith(&Page());
+    ASSERT_TRUE(sharing.isAllowed);
+    const auto sent = sharing.send({}, {rules});
+    ASSERT_TRUE(sent) << sent.error;
+    EXPECT_EQ(vault->AnnotationRules(), sent.value);
+    EXPECT_FALSE(sharing.send({}, {})) << "They are others than this window has seen";
+
+    // The next one who connects has them, and may not change them.
+    Next<QMessageBox>([](QMessageBox& box) { box.button(QMessageBox::Yes)->click(); });
+    Next<QDialog>([this](QDialog& dialog) {
+        Type(dialog, "pdmUser", QStringLiteral("ben"));
+        Type(dialog, "pdmPassword", QStringLiteral("battery staple"));
+        dialog.accept();
+    });
+    Click("pdmConnectButton");
+    Settle();
+    ASSERT_TRUE(Page().IsConnected()) << Error();
+    EXPECT_EQ(CompanyRules(), std::vector{rules});
+    EXPECT_EQ(CompanyVault(), QStringLiteral("Workshop"));
+    EXPECT_FALSE(SharingWith(&Page()).isAllowed);
+    KeepCompanyRules({}, {}); // For the tests that follow
 }
 
 TEST_F(DesktopPdmProductionTest, TheListHasPictures) {

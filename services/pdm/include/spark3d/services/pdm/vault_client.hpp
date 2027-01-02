@@ -171,6 +171,8 @@ public:
 
     VaultSettings Settings();
     void ChangeSettings(const VaultSettings& settings);
+    std::vector<std::string> AnnotationRules();
+    void ChangeAnnotationRules(const std::vector<std::string>& before, const std::vector<std::string>& rules);
     std::vector<std::string> TakeNumbers(int count, const std::string& pattern = {});
     std::vector<std::string> UsedNumbers(const std::vector<std::string>& numbers);
     std::vector<DueRelease> DueReleases();

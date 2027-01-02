@@ -1,9 +1,11 @@
 #include "annotation_rules_dialog.hpp"
 
 #include "annotation_rule_store.hpp"
+#include "rule_files.hpp"
 #include "spark3d/mbd/checks.hpp"
 #include "value_box.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -13,6 +15,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -20,6 +23,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -82,7 +86,11 @@ QDoubleSpinBox* MakeRange(double value, const QString& none, const QString& name
 
 } // namespace
 
-AnnotationRulesDialog::AnnotationRulesDialog(const std::string& name, QWidget* parent) : QDialog(parent), known_(KnownRules()) {
+AnnotationRulesDialog::AnnotationRulesDialog(const std::string& name, RuleSharing sharing, QWidget* parent)
+    : QDialog(parent), known_(KnownRules()), sharing_(std::move(sharing)), sharedBefore_(CompanyRules()) {
+    for (const auto& each : sharedBefore_) {
+        shared_.insert(each.name);
+    }
     setObjectName(QStringLiteral("annotationRulesDialog"));
     setWindowTitle(tr("Annotation Rules"));
     resize(900, 680);
@@ -137,7 +145,13 @@ void AnnotationRulesDialog::MakeTop(QFormLayout* form) {
     delete_ = new QPushButton(tr("Delete"), this);
     delete_->setObjectName(QStringLiteral("deleteRules"));
     delete_->setToolTip(tr("Deletes these rules from this computer. Annotations that they have written stay"));
-    for (auto* button : {copy, delete_}) {
+    auto* open = new QPushButton(tr("Open..."), this);
+    open->setObjectName(QStringLiteral("openRules"));
+    open->setToolTip(tr("Takes over rules from a file, also from a table in Excel"));
+    auto* save = new QPushButton(tr("Save As..."), this);
+    save->setObjectName(QStringLiteral("saveRules"));
+    save->setToolTip(tr("Saves these rules as a file for others, or as a table for Excel"));
+    for (auto* button : {copy, delete_, open, save}) {
         button->setAutoDefault(false);
         line->addWidget(button);
     }
@@ -147,6 +161,11 @@ void AnnotationRulesDialog::MakeTop(QFormLayout* form) {
     about_->setWordWrap(true);
     about_->setTextFormat(Qt::PlainText);
     form->addRow(about_);
+    share_ = new QCheckBox(tr("Share with everyone who connects to the vault %1").arg(sharing_.vault), this);
+    share_->setObjectName(QStringLiteral("shareRules"));
+    share_->setToolTip(tr("Only administrators of the vault can change rules that are shared"));
+    share_->setVisible(sharing_.isAllowed);
+    form->addRow(share_);
 
     const auto choice = [&](const char* id, const QString& label, const QStringList& entries) {
         auto* box = new QComboBox(this);
@@ -179,7 +198,8 @@ void AnnotationRulesDialog::MakeTop(QFormLayout* form) {
     lengths_ = {value("rulesDecimals0", tr("X ±"), 1000.0), value("rulesDecimals1", tr("X.X ±"), 1000.0), value("rulesDecimals2", tr("X.XX ±"), 1000.0), value("rulesDecimals3", tr("X.XXX ±"), 1000.0)};
     angle_ = value("rulesAngle", tr("Angles ±"), 90.0);
     angle_->ShowAsNumber(QStringLiteral("°"));
-    form->addRow(tr("By decimals:"), decimals_);
+    decimalsLabel_ = new QLabel(tr("By decimals:"), this);
+    form->addRow(decimalsLabel_, decimals_);
     changing_.push_back(decimals_);
     unit_ = choice("rulesUnit", tr("Unit of the table:"), {tr("Millimeters"), tr("Inches")});
     unit_->setToolTip(tr("The numbers in the table stay as they are when this changes"));
@@ -192,6 +212,9 @@ void AnnotationRulesDialog::MakeTop(QFormLayout* form) {
     connect(names_, &QComboBox::currentIndexChanged, this, &AnnotationRulesDialog::Open);
     connect(copy, &QPushButton::clicked, this, &AnnotationRulesDialog::Copy);
     connect(delete_, &QPushButton::clicked, this, &AnnotationRulesDialog::Delete);
+    connect(open, &QPushButton::clicked, this, &AnnotationRulesDialog::OpenFile);
+    connect(save, &QPushButton::clicked, this, &AnnotationRulesDialog::SaveFile);
+    connect(share_, &QCheckBox::clicked, this, &AnnotationRulesDialog::Share);
     connect(general_, &QComboBox::currentIndexChanged, this, &AnnotationRulesDialog::ShowDecimals);
     connect(unit_, &QComboBox::currentIndexChanged, this, &AnnotationRulesDialog::ShowDecimals);
 }
@@ -235,8 +258,18 @@ void AnnotationRulesDialog::Open(int index) {
 
 void AnnotationRulesDialog::Show(const mbd::RuleSet& set) {
     now_ = set;
-    const bool isOwn = !AreBuiltIn(set.name);
-    about_->setText(QString::fromStdString(set.about) + (isOwn ? QString() : tr(" Choose Copy to change these rules.")));
+    const bool isOwn = MayChange(set.name);
+    const bool isShared = shared_.contains(set.name);
+    QString about = QString::fromStdString(set.about);
+    if (isShared) {
+        about += QLatin1Char(' ') + tr("Shared by the vault %1.").arg(sharing_.isAllowed ? sharing_.vault : CompanyVault());
+    }
+    if (!isOwn) {
+        about += QLatin1Char(' ') + tr("Choose Copy to change these rules.");
+    }
+    about_->setText(about.trimmed());
+    share_->setChecked(isShared);
+    share_->setEnabled(isOwn);
     about_->setVisible(!about_->text().isEmpty());
     standard_->setCurrentIndex(static_cast<int>(set.standard));
     general_->setCurrentIndex(static_cast<int>(std::find(mbd::kGeneralTolerances.begin(), mbd::kGeneralTolerances.end(), set.general) - mbd::kGeneralTolerances.begin()));
@@ -264,7 +297,9 @@ void AnnotationRulesDialog::Show(const mbd::RuleSet& set) {
 }
 
 void AnnotationRulesDialog::ShowDecimals() {
-    decimals_->setVisible(mbd::kGeneralTolerances[static_cast<std::size_t>(std::max(0, general_->currentIndex()))] == mbd::GeneralTolerance::ByDecimals);
+    const bool isByDecimals = mbd::kGeneralTolerances[static_cast<std::size_t>(std::max(0, general_->currentIndex()))] == mbd::GeneralTolerance::ByDecimals;
+    decimals_->setVisible(isByDecimals);
+    decimalsLabel_->setVisible(isByDecimals);
     for (auto* box : lengths_) {
         box->ShowAsLength(unit_->currentIndex() == 1 ? document::LengthUnit::Inch : document::LengthUnit::Millimeter);
     }
@@ -353,7 +388,7 @@ mbd::RuleSet AnnotationRulesDialog::Read() const {
 }
 
 bool AnnotationRulesDialog::Keep() {
-    if (AreBuiltIn(now_.name)) {
+    if (!MayChange(now_.name)) {
         return true;
     }
     auto set = Read();
@@ -388,13 +423,68 @@ void AnnotationRulesDialog::Copy() {
     auto copy = now_;
     copy.name = name.toStdString();
     copy.about = tr("Made from %1.").arg(QString::fromStdString(now_.name)).toStdString();
-    known_.push_back(copy);
-    Show(copy);
+    AddSet(std::move(copy));
+}
+
+void AnnotationRulesDialog::AddSet(mbd::RuleSet set) {
+    known_.push_back(set);
+    Show(set);
     FillNames();
 }
 
+void AnnotationRulesDialog::OpenFile() {
+    if (!Keep()) {
+        return;
+    }
+    QString problem;
+    auto read = OpenRuleFile(this, problem);
+    message_->setText(problem);
+    if (!read) {
+        return;
+    }
+    const auto it = std::find_if(known_.begin(), known_.end(), [&](const auto& each) { return each.name == read->name; });
+    if (it == known_.end()) {
+        AddSet(std::move(*read));
+        return;
+    }
+    const QString name = QString::fromStdString(read->name);
+    if (MayChange(read->name) && QMessageBox::question(this, tr("Open Rules"), tr("There are already rules with the name %1. Replace them? Choose No to keep both.").arg(name)) == QMessageBox::Yes) {
+        *it = *read;
+        Show(*read);
+        FillNames();
+        return;
+    }
+    read->name = FreeName(read->name, known_);
+    AddSet(std::move(*read));
+}
+
+void AnnotationRulesDialog::SaveFile() {
+    if (!Keep()) {
+        return;
+    }
+    QString problem;
+    const bool isSaved = SaveRuleFile(this, now_, problem);
+    message_->setText(isSaved ? tr("Saved the rules.") : problem);
+}
+
+void AnnotationRulesDialog::Share(bool on) {
+    if (!Keep()) {
+        share_->setChecked(!on);
+        return;
+    }
+    if (on) {
+        shared_.insert(now_.name);
+    } else {
+        shared_.erase(now_.name);
+    }
+    Show(mbd::RuleSet(now_));
+}
+
+bool AnnotationRulesDialog::MayChange(const std::string& name) const { return !AreBuiltIn(name) && (sharing_.isAllowed || !shared_.contains(name)); }
+
 void AnnotationRulesDialog::Delete() {
     std::erase_if(known_, [&](const auto& each) { return each.name == now_.name; });
+    shared_.erase(now_.name);
     Show(known_.front());
     FillNames();
 }
@@ -441,18 +531,39 @@ int AnnotationRulesDialog::RowOf(const QWidget* inside) const {
     return 0;
 }
 
+bool AnnotationRulesDialog::SendShared() {
+    std::vector<mbd::RuleSet> wanted;
+    std::copy_if(known_.begin(), known_.end(), std::back_inserter(wanted), [&](const auto& each) { return shared_.contains(each.name); });
+    std::sort(wanted.begin(), wanted.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+    auto before = sharedBefore_;
+    std::sort(before.begin(), before.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+    if (!sharing_.isAllowed || wanted == before) {
+        return true;
+    }
+    const auto sent = sharing_.send(before, wanted);
+    if (!sent) {
+        message_->setText(QString::fromStdString(sent.error));
+        return false;
+    }
+    for (const auto& each : wanted) {
+        ForgetRules(each.name); // It is the company's now.
+    }
+    KeepCompanyRules(sharing_.vault, sent.value);
+    return true;
+}
+
 void AnnotationRulesDialog::accept() {
-    if (!Keep()) {
+    // Nothing changes before, on this computer or in the vault.
+    if (!Keep() || !SendShared()) {
         return;
     }
-    // Nothing on this computer changes before.
     for (const auto& before : KnownRules()) {
         if (std::none_of(known_.begin(), known_.end(), [&](const auto& each) { return each.name == before.name; })) {
             ForgetRules(before.name);
         }
     }
     for (const auto& each : known_) {
-        if (!AreBuiltIn(each.name)) {
+        if (!AreBuiltIn(each.name) && !shared_.contains(each.name)) {
             RememberRules(each);
         }
     }

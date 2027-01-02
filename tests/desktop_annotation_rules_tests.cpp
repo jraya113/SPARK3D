@@ -4,6 +4,8 @@
 #include "annotation_rule_store.hpp"
 #include "annotation_rules_dialog.hpp"
 #include "browser_rows.hpp"
+#include "file_dialogs.hpp"
+#include "spark3d/document/table_file.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
 #include <QCheckBox>
@@ -56,6 +58,20 @@ protected:
             question->accept();
         });
         In<QPushButton>(dialog, "copyRules")->click();
+    }
+
+    /// Names the file in the window that the button opens.
+    static void PickFile(AnnotationRulesDialog& dialog, const QString& file, const char* button) {
+        QTimer::singleShot(0, &dialog, [file]() {
+            auto* window = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(window, nullptr);
+            if (file.endsWith(QStringLiteral(".xlsx")) && window->acceptMode() == QFileDialog::AcceptSave) {
+                window->selectNameFilter(window->nameFilters().last());
+            }
+            NameFile(*window, file);
+            static_cast<QDialog*>(window)->accept();
+        });
+        In<QPushButton>(dialog, button)->click();
     }
 
     QTemporaryDir settings;
@@ -179,7 +195,7 @@ TEST_F(DesktopAnnotationRulesTest, LeavesTheSettingsOfTheDocument) {
 
 TEST_F(DesktopAnnotationRulesTest, SetsOfTheProgramCanOnlyBeCopied) {
     const auto& builtIn = mbd::BuiltInRules()[0];
-    AnnotationRulesDialog dialog(builtIn.name, nullptr);
+    AnnotationRulesDialog dialog(builtIn.name, {}, nullptr);
     auto* table = In<QTableWidget>(dialog, "rulesTable");
     ASSERT_EQ(table->rowCount(), static_cast<int>(builtIn.rules.size()));
     EXPECT_FALSE(Cell<QComboBox>(dialog, 0, 0)->isEnabled());
@@ -210,7 +226,7 @@ TEST_F(DesktopAnnotationRulesTest, TableChangesRulesAndRefusesMistakes) {
     own.rules = {{mbd::RuleTarget::Holes, 0.0, 0.0, mbd::RuleWrites::HoleCallout, "H7"}, {mbd::RuleTarget::Shafts, 0.0, 0.0, mbd::RuleWrites::Size, "h6"}};
     RememberRules(own);
     {
-        AnnotationRulesDialog dialog(own.name, nullptr);
+        AnnotationRulesDialog dialog(own.name, {}, nullptr);
         auto* table = In<QTableWidget>(dialog, "rulesTable");
         ASSERT_EQ(table->rowCount(), 2);
         table->selectRow(1);
@@ -242,11 +258,131 @@ TEST_F(DesktopAnnotationRulesTest, TableChangesRulesAndRefusesMistakes) {
         EXPECT_GE(In<QComboBox>(panel, "rules")->findText(QStringLiteral("Our parts")), 0);
         panel.reject();
     });
-    AnnotationRulesDialog dialog(own.name, nullptr);
+    AnnotationRulesDialog dialog(own.name, {}, nullptr);
     In<QPushButton>(dialog, "deleteRules")->click();
     EXPECT_EQ(dialog.Name(), mbd::BuiltInRules()[0].name);
     dialog.accept();
     EXPECT_EQ(KnownRules().size(), 2U);
+}
+
+TEST_F(DesktopAnnotationRulesTest, TellsWhenTheRulesHaveChanged) {
+    mbd::RuleSet own;
+    own.name = "Our parts";
+    own.rules = {{mbd::RuleTarget::FirstDatum, 0.0, 0.0, mbd::RuleWrites::Form, "0.2"}};
+    RememberRules(own);
+    const auto use = [&](const std::function<void(QDialog&)>& look) {
+        ClickAndUse(QStringLiteral("annotateByRulesButton"), [&](QDialog& panel) {
+            auto* names = In<QComboBox>(panel, "rules");
+            names->setCurrentIndex(names->findText(QStringLiteral("Our parts")));
+            look(panel);
+            Accept(panel);
+        });
+    };
+    use([](QDialog&) {});
+    EXPECT_EQ(Set().rulesVersion, mbd::VersionOf(own)) << Error();
+    EXPECT_TRUE(NewsOfRules(Set()).isEmpty());
+    own.rules.push_back({mbd::RuleTarget::Holes, 0.0, 0.0, mbd::RuleWrites::Position, "0.1"}); // The part has no hole.
+    RememberRules(own);
+    EXPECT_TRUE(NewsOfRules(Set()).contains(QStringLiteral("have changed")));
+    use([](QDialog& panel) { In<QCheckBox>(panel, "rulesSettings")->setChecked(false); });
+    EXPECT_TRUE(NewsOfRules(Set()).isEmpty()) << "It has all that they ask for";
+    ForgetRules(own.name);
+    EXPECT_TRUE(NewsOfRules(Set()).contains(QStringLiteral("not on this computer")));
+}
+
+TEST_F(DesktopAnnotationRulesTest, CompanyRulesComeBeforeOwnOnes) {
+    mbd::RuleSet own;
+    own.name = "Our parts";
+    own.rules = {{mbd::RuleTarget::Holes, 0.0, 0.0, mbd::RuleWrites::HoleCallout, "H7"}};
+    auto same = own;
+    same.name = "Castings";
+    RememberRules(own);
+    RememberRules(same);
+    auto company = own;
+    company.rules[0].value = "H13";
+    KeepCompanyRules(QStringLiteral("Workshop"), {mbd::Serialize(company), mbd::Serialize(same), "from a newer version"});
+    const auto known = KnownRules();
+    ASSERT_EQ(known.size(), 5U);
+    EXPECT_EQ(known[2], same);
+    EXPECT_EQ(known[3], company);
+    EXPECT_EQ(known[4].name, "Our parts, own") << "Nothing of the user's gets lost";
+    EXPECT_EQ(known[4].rules, own.rules);
+
+    AnnotationRulesDialog reader("Our parts", {}, nullptr);
+    EXPECT_FALSE(Cell<QComboBox>(reader, 0, 0)->isEnabled()) << "Only administrators change them";
+    EXPECT_TRUE(In<QLabel>(reader, "rulesAbout")->text().contains(QStringLiteral("Workshop")));
+    CopyAs(reader, QStringLiteral("Mine"));
+    EXPECT_TRUE(Cell<QComboBox>(reader, 0, 0)->isEnabled());
+
+    // An administrator shares another one and takes one back.
+    std::vector<mbd::RuleSet> sent;
+    bool isRefused = true;
+    RuleSharing sharing{true, QStringLiteral("Workshop"), [&](const auto& before, const auto& after) {
+                            using Out = kernel::Result<std::vector<std::string>>;
+                            EXPECT_EQ(before.size(), 2U);
+                            sent = after;
+                            std::vector<std::string> texts;
+                            for (const auto& each : after) {
+                                texts.push_back(mbd::Serialize(each));
+                            }
+                            return isRefused ? Out::Failure("No connection") : Out::Success(std::move(texts));
+                        }};
+    AnnotationRulesDialog dialog("Our parts, own", sharing, nullptr);
+    In<QCheckBox>(dialog, "shareRules")->click();
+    In<QComboBox>(dialog, "rulesName")->setCurrentText(QStringLiteral("Castings"));
+    ASSERT_EQ(dialog.Name(), "Castings");
+    EXPECT_TRUE(In<QCheckBox>(dialog, "shareRules")->isChecked());
+    In<QCheckBox>(dialog, "shareRules")->click();
+    if (const auto to = qEnvironmentVariable("SPARK3D_KEEP_PICTURES"); !to.isEmpty()) {
+        dialog.grab().save(to + QStringLiteral("/share-rules.png"));
+    }
+    dialog.accept();
+    EXPECT_EQ(dialog.result(), 0) << "It stays open";
+    EXPECT_EQ(In<QLabel>(dialog, "rulesMessage")->text(), QStringLiteral("No connection"));
+    EXPECT_EQ(CompanyRules().size(), 2U);
+    isRefused = false;
+    dialog.accept();
+    EXPECT_EQ(dialog.result(), static_cast<int>(QDialog::Accepted));
+    ASSERT_EQ(sent.size(), 2U);
+    EXPECT_EQ(sent[0].name, "Our parts");
+    EXPECT_EQ(sent[1].name, "Our parts, own");
+    EXPECT_EQ(CompanyRules(), sent);
+    EXPECT_EQ(KnownRules().size(), 5U) << "Castings are the user's own again";
+}
+
+TEST_F(DesktopAnnotationRulesTest, RulesGoIntoFilesAndBack) {
+    mbd::RuleSet own;
+    own.name = "Our parts";
+    own.rules = {{mbd::RuleTarget::Holes, 3.0, 10.0, mbd::RuleWrites::HoleCallout, "+0.2/0"}, {mbd::RuleTarget::Holes, 0.0, 0.0, mbd::RuleWrites::Position, "0.1"}};
+    RememberRules(own);
+    for (const char* name : {"rules.json", "rules.xlsx"}) {
+        if (QString::fromLatin1(name).endsWith(QStringLiteral(".xlsx")) && !document::CanWriteExcel()) {
+            continue;
+        }
+        const QString file = settings.filePath(QString::fromLatin1(name));
+        {
+            AnnotationRulesDialog dialog(own.name, {}, nullptr);
+            PickFile(dialog, file, "saveRules");
+            EXPECT_EQ(In<QLabel>(dialog, "rulesMessage")->text().toStdString(), "Saved the rules.");
+        }
+        ASSERT_TRUE(QFile::exists(file));
+        ForgetRules(own.name);
+        AnnotationRulesDialog dialog(mbd::BuiltInRules()[0].name, {}, nullptr);
+        PickFile(dialog, file, "openRules");
+        EXPECT_EQ(dialog.Name(), own.name) << In<QLabel>(dialog, "rulesMessage")->text().toStdString();
+        dialog.accept();
+        ASSERT_EQ(KnownRules().size(), 3U);
+        EXPECT_EQ(KnownRules()[2], own) << name;
+    }
+    const QString bad = settings.filePath(QStringLiteral("bad.csv"));
+    QFile text(bad);
+    ASSERT_TRUE(text.open(QIODevice::WriteOnly));
+    text.write("Annotation rules,Bad\nFor,More than,Up to,Write,Value\nCorners,,,Size,\n");
+    text.close();
+    AnnotationRulesDialog dialog(own.name, {}, nullptr);
+    PickFile(dialog, bad, "openRules");
+    EXPECT_TRUE(In<QLabel>(dialog, "rulesMessage")->text().startsWith(QStringLiteral("Row 3:"))) << In<QLabel>(dialog, "rulesMessage")->text().toStdString();
+    EXPECT_EQ(dialog.Name(), own.name);
 }
 
 } // namespace

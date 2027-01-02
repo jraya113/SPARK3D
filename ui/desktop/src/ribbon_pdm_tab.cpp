@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "company_rules.hpp"
 #include "document_address.hpp"
 #include "document_tiles.hpp"
 #include "drawing_file_models.hpp"
@@ -158,6 +159,7 @@ void DesktopWorkspace::MakePdmPage() {
     };
     host.makeView = [this](QString& problem) { return ViewToShare(problem); };
     pdmPage_ = new PdmPage(std::move(host), viewportHost_);
+    FollowCompanyRules(*pdmPage_);
     connect(pdmPage_, &PdmPage::StateChanged, this, &DesktopWorkspace::UpdatePdmButtons);
     connect(pdmPage_, &PdmPage::Message, this, &DesktopWorkspace::StatusMessage);
     connect(pdmPage_, &PdmPage::Refused, this, &DesktopWorkspace::Refuse);

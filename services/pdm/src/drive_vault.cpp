@@ -27,7 +27,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kFormat = 9;          // The newest that this version reads. Each entry has the number of the rules that it needs, see kRules
+constexpr int kFormat = 10;         // The newest that this version reads. Each entry has the number of the rules that it needs, see kRules
 static_assert(kFormat == kRules);
 constexpr int kFirstFormat = 6;     // Of a new vault
 constexpr const char* kVaultFormat = "1"; // On the folder, so that all versions of SPARK3D find it

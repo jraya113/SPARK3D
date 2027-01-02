@@ -3,6 +3,7 @@
 #include "annotation_model.hpp"
 #include "annotation_rule_store.hpp"
 #include "annotation_rules_dialog.hpp"
+#include "company_rules.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/mbd/annotation_rules.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -82,15 +83,15 @@ private:
             names_->addItem(QString::fromStdString(each.name));
         }
         names_->setCurrentIndex(std::max(0, names_->findText(chosen)));
-        if (!set_.rules.empty() && names_->findText(QString::fromStdString(set_.rules)) < 0) {
-            panel_.SetHint(tr("The rules of this document, %1, are not on this computer.").arg(QString::fromStdString(set_.rules)));
+        if (const auto news = NewsOfRules(set_); !news.isEmpty()) {
+            panel_.SetHint(news);
         }
     }
 
     [[nodiscard]] const mbd::RuleSet& Rules() const { return known_[static_cast<std::size_t>(std::max(0, names_->currentIndex()))]; }
 
     void Edit() {
-        AnnotationRulesDialog dialog(Rules().name, &panel_);
+        AnnotationRulesDialog dialog(Rules().name, SharingWith(workspace_.pdmPage_), &panel_);
         if (dialog.exec() == QDialog::Accepted) {
             FillNames(QString::fromStdString(dialog.Name()));
             Look();
@@ -105,11 +106,13 @@ private:
         }
         return out;
     }
+    /// The rules that have written the annotations have changed, and ask for nothing else now.
+    [[nodiscard]] bool IsConfirmed() const { return !body_->items.empty() && list_->IsEmpty() && mbd::IsOutOfDate(set_, Rules()); }
     /// The set with what is checked in the list
     [[nodiscard]] mbd::AnnotationSet Chosen() const {
         auto out = list_->With(Base());
-        if (list_->Count() > 0) {
-            out.rules = Rules().name;
+        if (list_->Count() > 0 || IsConfirmed()) {
+            mbd::NameRules(out, Rules());
         }
         return out;
     }
@@ -137,7 +140,7 @@ private:
         const auto result = Chosen();
         SetLastRules(Rules().name);
         const int count = list_->Count();
-        if (count == 0 && (!settings_->isChecked() || mbd::Serialize(result) == mbd::Serialize(model_->set))) {
+        if (count == 0 && ((!settings_->isChecked() && !IsConfirmed()) || mbd::Serialize(result) == mbd::Serialize(model_->set))) {
             return;
         }
         commands_.StoreAnnotations(result, count == 0   ? tr("Changed the settings of the annotations.")

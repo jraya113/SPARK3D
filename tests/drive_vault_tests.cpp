@@ -434,13 +434,30 @@ TEST_F(DriveVaultTest, DevicesShareABranch) {
     EXPECT_EQ(office.client->Branches().at(0).state, BranchState::TakenOver);
 }
 
+TEST_F(DriveVaultTest, DevicesShareTheRulesOfTheCompany) {
+    const auto office = Client("Office");
+    const auto laptop = Client("Laptop");
+    const std::vector<std::string> rules{R"({"name":"Our parts"})"};
+    office->ChangeAnnotationRules({}, rules);
+    LetTimePass();
+    EXPECT_EQ(laptop->AnnotationRules(), rules);
+    EXPECT_REFUSED(laptop->ChangeAnnotationRules({}, {}), "Someone else");
+    bool isNewFormat = false;
+    google.Change([&](auto& files) {
+        for (auto& [id, file] : files) {
+            isNewFormat = isNewFormat || file.contents.contains("\"format\":10");
+        }
+    });
+    EXPECT_TRUE(isNewFormat) << "Older versions ask for an update";
+}
+
 TEST_F(DriveVaultTest, ANewerFormatIsNotTouched) {
     const auto office = Client("Office");
     office->AddFolder(0, "Pump");
     google.Change([](auto& files) {
         for (auto& [id, file] : files) {
             if (file.about.value("name", std::string()) == "00000002.json") {
-                file.contents.replace("\"format\":6", "\"format\":10");
+                file.contents.replace("\"format\":6", "\"format\":11");
             }
         }
     });

@@ -217,6 +217,10 @@ add_library(spark3d_ui_desktop STATIC
     src/advice_list.hpp
     src/annotate_by_rules_command.cpp
     src/annotation_checks.cpp
+    src/company_rules.cpp
+    src/company_rules.hpp
+    src/rule_files.cpp
+    src/rule_files.hpp
     src/annotation_rule_store.cpp
     src/annotation_rule_store.hpp
     src/annotation_rules_dialog.cpp

@@ -3,11 +3,14 @@
 #include "spark3d/mbd/annotation_rules.hpp"
 #include "spark3d/mbd/checks.hpp"
 #include "spark3d/mbd/hole_callout.hpp"
+#include "spark3d/mbd/rule_table.hpp"
+#include "spark3d/document/table_file.hpp"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <utility>
@@ -34,6 +37,92 @@ TEST(AnnotationRules, BuiltInSetsAreRightAndComeBackFromTheirText) {
         ASSERT_TRUE(read) << read.error;
         EXPECT_EQ(read.value, set);
     }
+}
+
+TEST(AnnotationRules, ComeBackFromATable) {
+    auto sets = BuiltInRules();
+    auto inches = sets[0];
+    inches.name = "Inches";
+    inches.isInch = true;
+    inches.byDecimals = {{0.03 * 25.4, 0.02 * 25.4, 0.01 * 25.4, 0.005 * 25.4}, 0.5};
+    inches.notes = "ONE\nTWO";
+    inches.rules.push_back({RuleTarget::Holes, 0.1875, 0.5, RuleWrites::Size, "\u00b10.005"});
+    sets.push_back(inches);
+    for (const auto& set : sets) {
+        const auto read = RulesFromTable(RuleTable(set));
+        ASSERT_TRUE(read) << read.error;
+        EXPECT_EQ(read.value.rules, set.rules);
+        EXPECT_EQ(read.value.name, set.name);
+        EXPECT_EQ(read.value.about, set.about);
+        EXPECT_EQ(read.value.notes, set.notes);
+        EXPECT_EQ(read.value.general, set.general);
+        EXPECT_EQ(read.value.standard, set.standard);
+        EXPECT_EQ(read.value.isInch, set.isInch);
+        EXPECT_NEAR(read.value.byDecimals.lengths[3], set.byDecimals.lengths[3], 1.0e-9);
+        EXPECT_EQ(read.value.byDecimals.angle, set.byDecimals.angle);
+        for (const char* ending : {".xlsx", ".csv"}) {
+            if (std::string(ending) == ".xlsx" && !document::CanWriteExcel()) {
+                continue;
+            }
+            const auto file = std::filesystem::temp_directory_path() / ("spark3d-rules" + std::string(ending));
+            const auto written = document::WriteTable(RuleTable(set), file, "Annotation Rules", {kRuleValueColumn});
+            ASSERT_TRUE(written) << written.error;
+            const auto rows = document::ReadTable(file, "Annotation Rules");
+            std::filesystem::remove(file);
+            ASSERT_TRUE(rows) << rows.error;
+            const auto again = RulesFromTable(rows.value);
+            ASSERT_TRUE(again) << ending << again.error;
+            EXPECT_EQ(again.value, read.value) << ending;
+        }
+    }
+}
+
+TEST(AnnotationRules, TablesNameTheRowOfAMistake) {
+    const auto table = RuleTable(BuiltInRules()[1]);
+    const auto first = static_cast<std::size_t>(std::find_if(table.begin(), table.end(), [](const auto& row) { return !row.empty() && row[0] == "For"; }) - table.begin()) + 1;
+    const auto errorWith = [&](std::size_t row, std::size_t column, const std::string& text) {
+        auto rows = table;
+        rows[row].resize(5);
+        rows[row][column] = text;
+        return RulesFromTable(rows).error;
+    };
+    const auto place = "Row " + std::to_string(first + 1) + ":";
+    EXPECT_TRUE(errorWith(first, 0, "Corners").starts_with(place)) << errorWith(first, 0, "Corners");
+    EXPECT_TRUE(errorWith(first, 1, "about 3").starts_with(place));
+    EXPECT_TRUE(errorWith(first, 1, "-3").starts_with(place));
+    EXPECT_TRUE(errorWith(first, 3, "Runout").starts_with(place));
+    EXPECT_TRUE(errorWith(first, 4, "much").starts_with(place));
+    EXPECT_TRUE(errorWith(2, 1, "ft").starts_with("Row 3:"));
+    EXPECT_NE(errorWith(0, 0, "Name"), "");
+    EXPECT_NE(errorWith(first - 1, 0, "Rules"), "") << "Without the headings";
+    EXPECT_FALSE(RulesFromTable({}));
+    // What people type
+    auto rows = table;
+    rows.resize(first);
+    rows.push_back({" holes FOR screws ", "3,5", "", "hole callout", "H13"});
+    rows.emplace_back();
+    const auto read = RulesFromTable(rows);
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.rules, (std::vector<AnnotationRule>{{RuleTarget::ScrewHoles, 3.5, 0.0, RuleWrites::HoleCallout, "H13"}}));
+}
+
+TEST(AnnotationRules, ADocumentKnowsWhenItsRulesHaveChanged) {
+    auto rules = BuiltInRules()[0];
+    AnnotationSet set;
+    EXPECT_FALSE(IsOutOfDate(set, rules));
+    ApplySettings(set, rules);
+    const auto read = Parse(Serialize(set));
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.rulesVersion, VersionOf(rules));
+    rules.about = "Other words";
+    EXPECT_FALSE(IsOutOfDate(read.value, rules));
+    rules.rules[0].value = "+0.1/0";
+    EXPECT_TRUE(IsOutOfDate(read.value, rules));
+    rules.name = "Others";
+    EXPECT_FALSE(IsOutOfDate(read.value, rules));
+    auto older = read.value; // From before there was a version
+    older.rulesVersion.clear();
+    EXPECT_FALSE(IsOutOfDate(older, rules));
 }
 
 TEST(AnnotationRules, ValuesOfSizes) {

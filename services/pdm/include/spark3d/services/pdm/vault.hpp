@@ -26,7 +26,8 @@ namespace spark3d::services::pdm {
 /// 8: Part numbers have records, and lists for the workshop differ from the designs.
 /// 9: Folders can be archived, files have states with names of the vault, there are several patterns for part numbers, and one
 ///    computer can make the files of all releases.
-inline constexpr int kRules = 9;
+/// 10: The vault keeps the rules by which a company annotates its parts.
+inline constexpr int kRules = 10;
 
 class FolderRoles;
 /// What can be in the folders of a vault.
@@ -225,6 +226,10 @@ public:
     // --- Settings and part numbers ---
     [[nodiscard]] VaultSettings Settings() const;
     void ChangeSettings(const User& by, const VaultSettings& settings);
+    /// The rules by which the company annotates its parts. Each is the text of a file with rules, which the vault only keeps.
+    [[nodiscard]] std::vector<std::string> AnnotationRules() const;
+    /// Refuses when they are not `before` any more, because someone else has changed them.
+    void ChangeAnnotationRules(const User& by, const std::vector<std::string>& before, const std::vector<std::string>& rules);
     /// Numbers that no file ever had. `pattern` is one of the settings, or empty for the usual one.
     std::vector<std::string> TakeNumbers(const User& by, int count, const std::string& pattern = {});
     /// Those of these numbers that a file has now.

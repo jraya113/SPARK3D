@@ -379,6 +379,10 @@ void VaultClient::DeleteViewComment(Id comment) { Call("delete-view-comment", {{
 
 VaultSettings VaultClient::Settings() { return As<VaultSettings>(Call("settings", json::object())); }
 void VaultClient::ChangeSettings(const VaultSettings& settings) { Call("change-settings", {{"settings", settings}}); }
+std::vector<std::string> VaultClient::AnnotationRules() { return As<std::vector<std::string>>(Call("annotation-rules", json::object())); }
+void VaultClient::ChangeAnnotationRules(const std::vector<std::string>& before, const std::vector<std::string>& rules) {
+    Call("change-annotation-rules", {{"before", before}, {"rules", rules}});
+}
 std::vector<std::string> VaultClient::TakeNumbers(int count, const std::string& pattern) {
     json request{{"count", count}};
     if (!pattern.empty()) {

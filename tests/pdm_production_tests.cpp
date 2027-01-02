@@ -103,6 +103,25 @@ TEST_F(ProductionTest, GivesEachNumberOnce) {
     EXPECT_NE(ErrorOf([&] { static_cast<void>(vault->TakeNumbers(editor, 0)); }), "");
 }
 
+TEST_F(ProductionTest, KeepsTheRulesOfTheCompany) {
+    using Texts = std::vector<std::string>;
+    const Texts first{R"({"name":"Our parts"})"};
+    const Texts second{R"({"name":"Our parts","rules":[]})", R"({"name":"Castings"})"};
+    EXPECT_TRUE(vault->AnnotationRules().empty());
+    EXPECT_NE(ErrorOf([&] { vault->ChangeAnnotationRules(approver, {}, first); }), "") << "Only administrators";
+    vault->ChangeAnnotationRules(admin, {}, first);
+    EXPECT_EQ(vault->AnnotationRules(), first);
+    EXPECT_NE(ErrorOf([&] { vault->ChangeAnnotationRules(admin, {}, second); }), "") << "Someone else has changed them";
+    vault->ChangeAnnotationRules(admin, first, second);
+    for (const Texts& wrong : {Texts{"no rules"}, Texts{R"({"name":""})"}, Texts{R"({"name":3})"}, Texts{first[0], first[0]}, Texts(101, first[0]),
+                               Texts{R"({"name":"Large","about":")" + std::string(1024 * 1024, 'a') + "\"}"}}) {
+        EXPECT_NE(ErrorOf([&] { vault->ChangeAnnotationRules(admin, second, wrong); }), "") << wrong[0].substr(0, 40);
+    }
+    vault->ChangeSettings(admin, kNumbers); // Of an older program, which knows nothing of them
+    vault = std::make_unique<Vault>(Place());
+    EXPECT_EQ(vault->AnnotationRules(), second);
+}
+
 TEST_F(ProductionTest, AReleaseWaitsForItsFiles) {
     const Id part = Add("arm.SPARK");
     const Id other = Add("arm.stl");

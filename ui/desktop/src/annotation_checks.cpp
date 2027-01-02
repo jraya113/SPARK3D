@@ -6,6 +6,7 @@
 
 #include "advice_list.hpp"
 #include "annotation_model.hpp"
+#include "annotation_rule_store.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/checks.hpp"
@@ -31,7 +32,10 @@ void AnnotationCommands::OnCheckAnnotations() {
         return;
     }
     const auto model = annotations_; // Stays while the panel is open.
-    const auto findings = mbd::Check(model->set, model->part);
+    auto findings = mbd::Check(model->set, model->part);
+    if (const auto news = NewsOfRules(model->set); !news.isEmpty()) {
+        findings.push_back({mbd::Finding::Level::Hint, 0, news.toStdString(), {}});
+    }
     if (findings.empty()) {
         emit workspace_.StatusMessage(tr("The annotations are complete and agree with each other."));
         return;

@@ -16,5 +16,7 @@ namespace spark3d::document {
 [[nodiscard]] kernel::Result<bool> WriteTable(const std::vector<std::vector<std::string>>& rows, const std::filesystem::path& file, const std::string& sheet,
                                               const std::set<std::size_t>& texts = {});
 [[nodiscard]] bool CanWriteExcel();
+/// The cells of an Excel (.xlsx) or CSV file as texts. Of an Excel file it takes the sheet with this name, or the first one.
+[[nodiscard]] kernel::Result<std::vector<std::vector<std::string>>> ReadTable(const std::filesystem::path& file, const std::string& sheet);
 
 } // namespace spark3d::document

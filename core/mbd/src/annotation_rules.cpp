@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
+#include <iomanip>
 #include <locale>
 #include <sstream>
 
@@ -147,11 +149,34 @@ std::string Describe(const AnnotationRule& rule, bool isInch) {
     return out;
 }
 
+std::string VersionOf(const RuleSet& set) {
+    auto rules = set;
+    rules.name.clear();
+    rules.about.clear();
+    std::uint64_t hash = 0xcbf29ce484222325U; // FNV-1a, the same on every computer
+    for (const char c : Serialize(rules)) {
+        hash = (hash ^ static_cast<unsigned char>(c)) * 0x100000001b3U;
+    }
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::hex << std::setw(16) << std::setfill('0') << hash;
+    return out.str();
+}
+
+bool IsOutOfDate(const AnnotationSet& set, const RuleSet& rules) {
+    return !set.rulesVersion.empty() && set.rules == rules.name && set.rulesVersion != VersionOf(rules);
+}
+
+void NameRules(AnnotationSet& set, const RuleSet& rules) {
+    set.rules = rules.name;
+    set.rulesVersion = VersionOf(rules);
+}
+
 void ApplySettings(AnnotationSet& set, const RuleSet& rules) {
     set.standard = rules.standard;
     set.general = rules.general;
     set.byDecimals = rules.byDecimals;
-    set.rules = rules.name;
+    NameRules(set, rules);
     std::istringstream lines(rules.notes);
     for (std::string line; std::getline(lines, line);) {
         const bool isThere = ("\n" + set.notes + "\n").find("\n" + line + "\n") != std::string::npos;
