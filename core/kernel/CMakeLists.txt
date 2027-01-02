@@ -46,6 +46,8 @@ add_library(spark3d_kernel STATIC
     src/side_work.hpp
     src/slivers.cpp
     src/slivers.hpp
+    src/extended_walls.cpp
+    src/extended_walls.hpp
     src/shell_bodies.cpp
     src/threaded_walls.cpp
     src/shell_bodies.hpp

@@ -28,7 +28,26 @@ namespace {
 
 constexpr double kOffsetTolerance = 1.0e-4;
 
-/// The closed surface at this distance from the body, as a solid. Null when the library cannot make it.
+/// Where a wall is thicker than the body allows, the inside shape turns itself inside out, and can
+/// look right again. Its corners then lie too close to the surface.
+bool KeepsDistance(const TopoDS_Shape& inside, const TopoDS_Shape& body, double least) {
+    ShapeMap shells;
+    TopExp::MapShapes(body, TopAbs_SHELL, shells);
+    ShapeMap corners;
+    TopExp::MapShapes(inside, TopAbs_VERTEX, corners);
+    for (int i = 1; i <= corners.Extent(); ++i) {
+        for (int s = 1; s <= shells.Extent(); ++s) {
+            const BRepExtrema_DistShapeShape between(corners.FindKey(i), shells.FindKey(s));
+            if (!between.IsDone() || between.Value() < least - 10.0 * kOffsetTolerance) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 TopoDS_Shape OffsetSolid(const TopoDS_Shape& body, double distance) {
     // Rounded edges crash the library for some bodies. Sharp ones can work there.
     for (const GeomAbs_JoinType join : {GeomAbs_Arc, GeomAbs_Intersection}) {
@@ -56,26 +75,6 @@ TopoDS_Shape OffsetSolid(const TopoDS_Shape& body, double distance) {
     }
     return {};
 }
-
-/// Where a wall is thicker than the body allows, the inside shape turns itself inside out, and can
-/// look right again. Its corners then lie too close to the surface.
-bool KeepsDistance(const TopoDS_Shape& inside, const TopoDS_Shape& body, double least) {
-    ShapeMap shells;
-    TopExp::MapShapes(body, TopAbs_SHELL, shells);
-    ShapeMap corners;
-    TopExp::MapShapes(inside, TopAbs_VERTEX, corners);
-    for (int i = 1; i <= corners.Extent(); ++i) {
-        for (int s = 1; s <= shells.Extent(); ++s) {
-            const BRepExtrema_DistShapeShape between(corners.FindKey(i), shells.FindKey(s));
-            if (!between.IsDone() || between.Value() < least - 10.0 * kOffsetTolerance) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-} // namespace
 
 std::optional<MergedBody> MergeFaces(const Shape& body, const std::vector<int>& groups) {
     const TopoDS_Shape& before = UnwrapShape(body);

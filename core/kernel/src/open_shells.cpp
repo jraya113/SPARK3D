@@ -1,5 +1,6 @@
 #include "open_shells.hpp"
 
+#include "extended_walls.hpp"
 #include "kernel_helpers.hpp"
 #include "layered_walls.hpp"
 #include "prism_walls.hpp"
@@ -207,6 +208,13 @@ Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, doub
     const TopoDS_Shape thick = ThickenStayingFaces(body, open, thickness);
     if (IsHollow(body, open, thick, thickness)) {
         return tracker.Finish(Result<Shape>::Success(WrapShape(thick)));
+    }
+    if (thickness < 0.0 && !limit.IsOver()) {
+        TopologyTracker extended(body, history);
+        const TopoDS_Shape walls = ExtendedWalls(body, open, -thickness, extended);
+        if (IsHollow(body, open, walls, thickness)) {
+            return CountSolids(walls) > 1 ? Result<Shape>::Failure(kLoose) : extended.Finish(Result<Shape>::Success(WrapShape(walls)));
+        }
     }
     for (const CutOrder order : {CutOrder::AllAtOnce, CutOrder::OneByOne}) {
         if (thickness > 0.0 || limit.IsOver()) {

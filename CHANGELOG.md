@@ -385,6 +385,8 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 - **Formulas in the points of a sketch** that an AI program or a script draws follow their parameters. Before, the points kept their first values without a message.
 - **Turning or sliding a joint from an AI program** moves the parts and holds them there. Before, the answer said that it worked, and nothing moved.
 - **Answers to AI programs**: Undo and redo say which bodies are there. A changed feature is named, not the first part of the assembly. Messages about several shapes in a sketch and about faces of placed parts say what to write instead, and the way in which a joint slides is described.
+- **Shell on trays with round edges**: a tray that is opened at its flat bottom, between round edges, now gets thin walls.
+  Before, Shell gave up after 30 seconds.
 - **Find Features on a busy computer**: It could find nothing on parts with many crossing pipes, because one search used up the time of the others.
 - **Zoom Window in a perspective view**: A window around a part that is nearer than the middle of the model ended in an empty view.
 - **Aircraft Data**: The names under Weights were cut off at the size in which the window opens.

@@ -103,6 +103,36 @@ TEST(ShellWallsTest, OpensAFaceThatRunsSmoothlyIntoTheNext) {
     ExpectWalls(cup.value, FlatFacesAt(cup.value, 0.0, -1.0), 2.0, walls);
 }
 
+TEST(ShellWallsTest, HollowsTheWallsOfATray) {
+    // The round edges run smoothly into the flat bottom, which is open, and the rim has sharp edges.
+    const auto edgesWhere = [](const Shape& body, const auto& isWanted) {
+        std::vector<int> out;
+        for (const auto& edge : KernelAdapter::EnumerateEdges(body)) {
+            if (isWanted(edge)) {
+                out.push_back(edge.index);
+            }
+        }
+        return out;
+    };
+    const auto block = KernelAdapter::MakeBox(60.0, 40.0, 20.0);
+    const auto corners = edgesWhere(block.value, [](const auto& e) { return std::abs(e.start.z - e.end.z) > 1.0; });
+    const auto round = KernelAdapter::FilletEdges(block.value, corners, 10.0);
+    ASSERT_TRUE(round) << round.error;
+    const auto bottom = edgesWhere(round.value, [](const auto& e) { return e.start.z < 1.0e-6 && e.end.z < 1.0e-6; });
+    const auto pillow = KernelAdapter::FilletEdges(round.value, bottom, 5.0);
+    ASSERT_TRUE(pillow) << pillow.error;
+    const auto tray = KernelAdapter::HollowSolid(pillow.value, FlatFacesAt(pillow.value, 20.0, 1.0), -2.0);
+    ASSERT_TRUE(tray) << tray.error;
+
+    constexpr double kThin = 0.5;
+    const auto closed = KernelAdapter::HollowSolid(tray.value, std::vector<int>{}, -kThin);
+    ASSERT_TRUE(closed) << closed.error;
+    // The open face is a rectangle of 50 x 30 mm with corners of 5 mm.
+    const double area = 50.0 * 30.0 - (4.0 - kPi) * 25.0;
+    const double walls = KernelAdapter::ComputeVolume(closed.value).value - area * kThin;
+    ExpectWalls(tray.value, FlatFacesAt(tray.value, 0.0, -1.0), kThin, walls, 1.0e-3);
+}
+
 TEST(ShellWallsTest, OpensThePointedEndOfAPin) {
     const Shape rod = Rod(2.5, 0.0, 60.0);
     std::vector<int> ends = CirclesAt(rod, 0.0, 2.5);

@@ -24,6 +24,9 @@ struct MergedBody {
 /// The faces that these became, each once.
 [[nodiscard]] std::vector<int> FacesAfter(const MergedBody& merged, const std::vector<int>& faces);
 
+/// The closed surface at this distance from the body, as a solid. Null when the library cannot make it.
+[[nodiscard]] TopoDS_Shape OffsetSolid(const TopoDS_Shape& body, double distance);
+
 /// A body with walls all around and a hollow space that no face opens. A negative thickness puts the
 /// walls inside the body, a positive one around it.
 [[nodiscard]] Result<Shape> HollowWithoutOpening(const TopoDS_Shape& body, double thickness, TopologyHistory* history);
