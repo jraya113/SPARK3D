@@ -2,6 +2,7 @@
 #include "size_rule.hpp"
 #include "spark3d/kernel/helical_features.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 #include "steps.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
@@ -144,14 +145,15 @@ std::optional<Flank> FlankOf(const FaceGraph& graph, int index, const Frame& fra
     return std::nullopt;
 }
 
-/// The cylinder around the axis that has the most area of those with one of two radii.
+/// A cylinder around the axis.
 struct Wall {
     double radius = 0.0;
     double low = 0.0, high = 0.0;
     bool concave = false;
 };
 
-std::optional<Wall> WallOf(const FaceGraph& graph, const Frame& frame, double near, double far) {
+/// Those with one of two radii that the part has, the one with the most area first.
+std::vector<Wall> WallsOf(const FaceGraph& graph, const Frame& frame, double near, double far) {
     std::array<Wall, 2> walls{Wall{near, 1.0e9, -1.0e9}, Wall{far, 1.0e9, -1.0e9}};
     std::array<double, 2> areas{};
     for (const auto& face : graph.faces) {
@@ -167,8 +169,13 @@ std::optional<Wall> WallOf(const FaceGraph& graph, const Frame& frame, double ne
             }
         }
     }
-    const std::size_t larger = areas[0] >= areas[1] ? 0 : 1;
-    return areas[larger] > 0.0 ? std::optional(walls[larger]) : std::nullopt;
+    std::vector<Wall> out;
+    for (const std::size_t i : areas[0] >= areas[1] ? std::array<std::size_t, 2>{0, 1} : std::array<std::size_t, 2>{1, 0}) {
+        if (areas[i] > 0.0) {
+            out.push_back(walls[i]);
+        }
+    }
+    return out;
 }
 
 /// The edges of a side, each with the face that it belongs to.
@@ -243,31 +250,86 @@ TopoDS_Shape WithPlainWall(const TopoDS_Shape& part, const Frame& frame, const W
     return Tidy(ridge ? Fuse(Cut(part, rough), trim) : Cut(Fuse(part, rough), trim));
 }
 
-std::optional<Peeled> CoilAround(const TopoDS_Shape& part, const FaceGraph& graph, const gp_Ax1& axis) {
-    const Frame frame(axis);
-    std::vector<Flank> found;
-    for (int f = 0; f < graph.Count(); ++f) {
-        if (const auto flank = FlankOf(graph, f, frame)) {
-            found.push_back(*flank);
+/// The heights of flat ends across the axis that the sides of a groove run into.
+std::vector<double> FlatEndsOf(const FaceGraph& graph, const Frame& frame, const std::array<Flank, 2>& sides) {
+    std::vector<double> out;
+    for (const auto& side : sides) {
+        for (const auto& [face, e] : EdgesOf(graph, side)) {
+            const GraphFace& end = graph.Face(graph.Edge(e).Other(face));
+            const double height = frame.Height(end.middle);
+            if (end.type == GeomAbs_Plane && AreParallel(end.normal, frame.axes.Direction()) &&
+                std::none_of(out.begin(), out.end(), [&](double other) { return std::abs(other - height) < 1.0e-4; })) {
+                out.push_back(height);
+            }
         }
     }
-    found = Joined(found);
-    if (found.size() != 2 || found[0].looksUp == found[1].looksUp || std::abs(found[0].rise - found[1].rise) > 1.0e-3) {
+    return out;
+}
+
+/// The face of a plain cylinder around the axis, or -1.
+int RoundFaceOf(const kernel::Shape& body, const ThreadStep& step) {
+    const int count = SubShapes(kernel::OcctShape(body), TopAbs_FACE).Extent();
+    for (int i = 0; i < count; ++i) {
+        if (EndOfWall(kernel::DescribeCylinderFace(body, i), step)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/// A groove with the profile of a screw thread, as the Thread feature cuts it from one end of a round face.
+std::optional<Peeled> ThreadAround(const TopoDS_Shape& part, const TopoDS_Shape& rest, const FaceGraph& graph, const Frame& frame,
+                                   const std::array<Flank, 2>& sides, const Wall& wall, double root) {
+    const double pitch = std::abs(sides[0].rise) * kTurn;
+    const double lean = 1.0 / std::numbers::sqrt3, depth = 0.625 * 0.5 * std::numbers::sqrt3 * pitch;
+    if (std::abs(std::abs(sides[0].slope) - lean) > 1.0e-3 || std::abs(std::abs(sides[1].slope) - lean) > 1.0e-3 ||
+        std::abs(std::abs(root - wall.radius) - depth) > 5.0 * kOff) {
         return std::nullopt;
     }
+    ThreadStep step;
+    step.radius = wall.radius;
+    step.pitch = Clean(pitch);
+    step.leftHanded = sides[0].rise < 0.0;
+    step.apart = 3.0 * kOff * (SideArea(graph, sides[0]) + SideArea(graph, sides[1]));
+    std::vector<double> ends = FlatEndsOf(graph, frame, sides);
+    std::erase_if(ends, [&](double h) { return h < wall.low + 1.0e-3 || h > wall.high - 1.0e-3; });
+    if (ends.size() > 1) {
+        return std::nullopt;
+    }
+    const kernel::Shape plain = kernel::FromOcctShape(rest);
+    for (const bool fromLow : {true, false}) {
+        const double start = fromLow ? wall.low : wall.high, stop = ends.empty() ? (fromLow ? wall.high : wall.low) : ends[0];
+        step.start = gp_Ax1(frame.At(0.0, 0.0, start), fromLow ? frame.axes.Direction() : frame.axes.Direction().Reversed());
+        step.length = Clean(std::abs(stop - start));
+        kernel::ThreadCut cut;
+        cut.faceIndex = RoundFaceOf(plain, step);
+        if (cut.faceIndex < 0) {
+            continue;
+        }
+        cut.pitch = step.pitch;
+        cut.length = step.length;
+        cut.leftHanded = step.leftHanded;
+        cut.fromFarEnd = *EndOfWall(kernel::DescribeCylinderFace(plain, cut.faceIndex), step) == WallEnd::Far;
+        const auto again = kernel::CutThread(plain, cut);
+        if (again && AreSame(Tidy(kernel::OcctShape(again.value)), part, step.apart)) {
+            return Peeled{{step, VolumeOf(part), part}, rest};
+        }
+    }
+    return std::nullopt;
+}
+
+/// The groove or ridge with these two sides, when `wall` is the cylinder that it was made on.
+std::optional<Peeled> WindingOn(const TopoDS_Shape& part, const FaceGraph& graph, const Frame& frame, const std::vector<Flank>& found,
+                                const Wall& wall) {
     const double near = std::min(found[0].near, found[1].near), far = std::max(found[0].far, found[1].far);
-    const auto wall = WallOf(graph, frame, near, far);
-    if (!wall) {
-        return std::nullopt;
-    }
-    const bool wallIsNear = std::abs(wall->radius - near) < 2.0 * kOff;
-    const bool ridge = wall->concave != wallIsNear;
+    const bool wallIsNear = std::abs(wall.radius - near) < 2.0 * kOff;
+    const bool ridge = wall.concave != wallIsNear;
     std::array<Flank, 2> sides{found[0], found[1]}; // The lower one first
     if (sides[0].looksUp == ridge) {
         std::swap(sides[0], sides[1]);
     }
     const double rise = sides[0].rise, pitch = std::abs(rise) * kTurn, up = rise > 0.0 ? 1.0 : -1.0;
-    sides[1].Shift(up * std::floor((sides[1].At(wall->radius) - sides[0].At(wall->radius)) / pitch));
+    sides[1].Shift(up * std::floor((sides[1].At(wall.radius) - sides[0].At(wall.radius)) / pitch));
 
     // Where it starts and ends. A groove without an end of its own runs out of the part.
     double low = std::min(up * sides[0].first, up * sides[0].last), high = std::max(up * sides[0].first, up * sides[0].last);
@@ -286,10 +348,10 @@ std::optional<Peeled> CoilAround(const TopoDS_Shape& part, const FaceGraph& grap
     const double outside = wallIsNear ? -1.0 : 1.0;
     double beyond = 0.25 * (far - near);
     const auto width = [&](double radius) { return sides[1].At(radius) - sides[0].At(radius); };
-    while (beyond > 0.01 && width(wall->radius + outside * beyond) > 0.97 * pitch) {
+    while (beyond > 0.01 && width(wall.radius + outside * beyond) > 0.97 * pitch) {
         beyond *= 0.5;
     }
-    const double edge = wall->radius + outside * beyond;
+    const double edge = wall.radius + outside * beyond;
     const double angle = up * low;
     const auto at = [&](double radius, const Flank& side) { return frame.At(radius, angle, side.At(radius) + rise * angle); };
     BRepBuilderAPI_MakePolygon border;
@@ -301,6 +363,15 @@ std::optional<Peeled> CoilAround(const TopoDS_Shape& part, const FaceGraph& grap
     border.Add(at(edge, sides[1]));
     border.Close();
 
+    const TopoDS_Shape rest = WithPlainWall(part, frame, wall, root, ridge);
+    if (rest.IsNull()) {
+        return std::nullopt;
+    }
+    if (!ridge) {
+        if (auto thread = ThreadAround(part, rest, graph, frame, sides, wall, root)) {
+            return thread;
+        }
+    }
     CoilStep step;
     step.profile = BRepBuilderAPI_MakeFace(border.Wire(), true).Face();
     step.axis = frame.axes.Axis();
@@ -309,9 +380,8 @@ std::optional<Peeled> CoilAround(const TopoDS_Shape& part, const FaceGraph& grap
     step.leftHanded = rise < 0.0;
     step.op = ridge ? kernel::BooleanOp::Fuse : kernel::BooleanOp::Cut;
     step.apart = 3.0 * kOff * (SideArea(graph, sides[0]) + SideArea(graph, sides[1]));
-    const TopoDS_Shape rest = WithPlainWall(part, frame, *wall, root, ridge);
     const TopoDS_Shape coil = SolidOf(step);
-    if (rest.IsNull() || coil.IsNull()) {
+    if (coil.IsNull()) {
         return std::nullopt;
     }
     const TopoDS_Shape again = Tidy(ridge ? Fuse(rest, coil) : Cut(rest, coil));
@@ -321,7 +391,44 @@ std::optional<Peeled> CoilAround(const TopoDS_Shape& part, const FaceGraph& grap
     return Peeled{{step, VolumeOf(part), part}, rest};
 }
 
+/// What winds around the axis.
+std::optional<Peeled> CoilAround(const TopoDS_Shape& part, const FaceGraph& graph, const gp_Ax1& axis) {
+    const Frame frame(axis);
+    std::vector<Flank> found;
+    for (int f = 0; f < graph.Count(); ++f) {
+        if (const auto flank = FlankOf(graph, f, frame)) {
+            found.push_back(*flank);
+        }
+    }
+    found = Joined(found);
+    if (found.size() != 2 || found[0].looksUp == found[1].looksUp || std::abs(found[0].rise - found[1].rise) > 1.0e-3) {
+        return std::nullopt;
+    }
+    const double near = std::min(found[0].near, found[1].near), far = std::max(found[0].far, found[1].far);
+    // Both the crest and the root of a thread can be cylinders.
+    for (const Wall& wall : WallsOf(graph, frame, near, far)) {
+        if (auto made = WindingOn(part, graph, frame, found, wall)) {
+            return made;
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
+
+std::optional<WallEnd> EndOfWall(const kernel::Result<kernel::CylinderFace>& wall, const ThreadStep& step) {
+    if (!wall || std::abs(wall.value.radius - step.radius) > 5.0e-3) {
+        return std::nullopt;
+    }
+    const gp_Dir along(wall.value.axis.direction.x, wall.value.axis.direction.y, wall.value.axis.direction.z);
+    const gp_Pnt from(wall.value.axis.origin.x, wall.value.axis.origin.y, wall.value.axis.origin.z);
+    if (!AreParallel(along, step.start.Direction())) {
+        return std::nullopt;
+    }
+    const bool isFar = along.Dot(step.start.Direction()) < 0.0;
+    const gp_Pnt end = isFar ? from.Translated(gp_Vec(along) * wall.value.length) : from;
+    return end.Distance(step.start.Location()) < 5.0e-3 && step.length < wall.value.length + 5.0e-3 ? std::optional(isFar ? WallEnd::Far : WallEnd::Near) : std::nullopt;
+}
 
 TopoDS_Shape SolidOf(const CoilStep& step) {
     kernel::HelixSpec helix;

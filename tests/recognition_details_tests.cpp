@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <string>
@@ -101,6 +102,32 @@ Shape Lid(double outer, double height) {
     return Minus(cup, Thread(outer - 4.35, outer - 2.6, 4.0, 3.0, height / 3.0));
 }
 
+/// A block of 60 x 60 mm with M12 x 1.75 holes that the Hole command made, each so far from its middle.
+Shape Tapped(double height, const std::vector<double>& places, const std::map<std::string, double>& more) {
+    DocumentSession session;
+    FeatureNode block;
+    block.type = FeatureType::ImportedBody;
+    block.importedBrep = std::make_shared<const std::string>(KernelAdapter::SerializeBrep(Box(60, 60, height)).value);
+    EXPECT_TRUE(session.AddFeature(block).ok);
+    for (const double place : places) {
+        FeatureNode hole;
+        hole.type = FeatureType::Hole;
+        hole.targetBodyId = "body_1";
+        for (const auto& face : session.ListFaces("body_1")) {
+            if (face.info.surfaceType == kernel::FaceSurfaceType::Plane && face.info.normal.z > 0.9 && face.info.area > 1000.0) {
+                hole.targetFaceId = face.id;
+            }
+        }
+        hole.parameters = {{param::kDiameter, 12}, {param::kPitch, 1.75}, {param::kTapped, 1}, {param::kModeled, 1}, {param::kOffsetU, place}, {param::kOffsetV, 0}};
+        for (const auto& [name, value] : more) {
+            hole.parameters[name] = value;
+        }
+        const auto added = session.AddFeature(hole);
+        EXPECT_TRUE(added.ok) << added.error;
+    }
+    return session.GetBodyShape("body_1").value;
+}
+
 /// A disc with a hub and arms that bend.
 Shape Wheel(int arms, double height) {
     Shape part = Join(Cylinder(35, 3, {}), Cylinder(10, 3 + height, {}));
@@ -138,6 +165,56 @@ TEST(RecognizedDetails, AThreadInsideComesBackAsACoil) {
 TEST(RecognizedDetails, AThreadOnAShaftComesBackAsACoil) {
     const Found bolt(Minus(Cylinder(10, 40, {}), Thread(10.5, 8.5, 20.0, 2.5, 9.0)));
     EXPECT_EQ(bolt.recognition.counts.coils, 1);
+}
+
+TEST(RecognizedDetails, AThreadThroughAHoleComesBackAsAThread) {
+    const Found part(Tapped(15, {0}, {{param::kThroughAll, 1}}));
+    const auto* thread = First(part.recognition.features, FeatureType::Thread);
+    ASSERT_NE(thread, nullptr);
+    EXPECT_NEAR(thread->parameters.at(param::kPitch), 1.75, 1.0e-4);
+    EXPECT_EQ(thread->parameters.at(param::kModeled), 1.0);
+    EXPECT_NE(First(part.recognition.features, FeatureType::Hole), nullptr);
+}
+
+TEST(RecognizedDetails, AThreadInABlindHoleKeepsItsLength) {
+    Found part(Tapped(25, {0}, {{param::kDepth, 20}, {param::kThreadDepth, 16}, {param::kPointAngleDeg, 118}}));
+    const auto* thread = First(part.recognition.features, FeatureType::Thread);
+    ASSERT_NE(thread, nullptr);
+    EXPECT_NEAR(thread->parameters.at(param::kLength), 16.0, 1.0e-3);
+    const auto changed = part.session.SetParameter(thread->id, param::kLength, 12.0);
+    ASSERT_TRUE(changed.ok) << changed.error;
+    const Shape wanted = Tapped(25, {0}, {{param::kDepth, 20}, {param::kThreadDepth, 12}, {param::kPointAngleDeg, 118}});
+    const auto compared = recognition::CompareSolids(wanted, part.session.GetBodyShape("body_1").value);
+    ASSERT_TRUE(compared.ok) << compared.error;
+    EXPECT_TRUE(compared.value.Matches());
+}
+
+TEST(RecognizedDetails, ThreadsInTwoHolesComeBack) {
+    const Found part(Tapped(12, {-15, 15}, {{param::kThroughAll, 1}, {param::kLeftHanded, 1}}));
+    EXPECT_EQ(part.recognition.counts.coils, 2);
+    const auto* thread = First(part.recognition.features, FeatureType::Thread);
+    ASSERT_NE(thread, nullptr);
+    EXPECT_EQ(thread->parameters.at(param::kLeftHanded), 1.0);
+}
+
+TEST(RecognizedDetails, AThreadBelowACountersinkComesBack) {
+    const Found part(Tapped(15, {0}, {{param::kThroughAll, 1}, {param::kKind, static_cast<double>(kernel::HoleType::Countersink)}, {param::kHeadDiameter, 14}}));
+    EXPECT_NE(First(part.recognition.features, FeatureType::Thread), nullptr);
+}
+
+TEST(RecognizedDetails, AScrewThreadOnAShaftComesBackAsAThread) {
+    const Shape shaft = Cylinder(6, 30, {});
+    kernel::ThreadCut cut;
+    for (int i = 0; i < 3; ++i) {
+        cut.faceIndex = kernel::DescribeCylinderFace(shaft, i) ? i : cut.faceIndex;
+    }
+    cut.pitch = 1.75;
+    cut.length = 18;
+    cut.fromFarEnd = true;
+    const Found bolt(Got(kernel::CutThread(shaft, cut)));
+    const auto* thread = First(bolt.recognition.features, FeatureType::Thread);
+    ASSERT_NE(thread, nullptr);
+    EXPECT_NEAR(thread->parameters.at(param::kLength), 18.0, 1.0e-3);
 }
 
 TEST(RecognizedDetails, TheNumberOfArmsCanChange) {

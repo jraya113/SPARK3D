@@ -2,6 +2,7 @@
 
 #include "geometry.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
 #include <gp_Ax1.hxx>
 #include <gp_Dir.hxx>
@@ -100,8 +101,18 @@ struct CoilStep {
     double apart = 0.0; // How much the volume may differ, because helical faces are only close, in mm3
 };
 
+/// A screw thread that the Thread feature cuts into a round face.
+struct ThreadStep {
+    gp_Ax1 start; // At the end of the face where the thread begins, and the way it goes from there
+    double radius = 0.0; // Of the face
+    double pitch = 0.0;
+    double length = 0.0;
+    bool leftHanded = false;
+    double apart = 0.0; // As in CoilStep
+};
+
 struct Step {
-    std::variant<BlendStep, HoleStep, PrismStep, TurnStep, ShellStep, SweepStep, LoftStep, CoilStep> what;
+    std::variant<BlendStep, HoleStep, PrismStep, TurnStep, ShellStep, SweepStep, LoftStep, CoilStep, ThreadStep> what;
     double volume = 0.0;    // Of the part after this step
     TopoDS_Shape result{};  // The part after this step. Null for the steps of the base shape
 };
@@ -159,6 +170,11 @@ struct FaceGraph;
 [[nodiscard]] std::vector<SweepStep> SweepsIn(const FaceGraph& graph);
 /// Extrusions and lofts on top of each other, with at least one loft or slanted side.
 [[nodiscard]] std::vector<Step> ExplainLayers(const FaceGraph& graph, const Deadline& deadline);
+
+enum class WallEnd { Near,
+                     Far };
+/// At which end of this round face the thread begins. Empty when it is another face.
+[[nodiscard]] std::optional<WallEnd> EndOfWall(const kernel::Result<kernel::CylinderFace>& wall, const ThreadStep& step);
 
 /// What the step adds or cuts off, made just as its feature makes it. Null when that fails.
 [[nodiscard]] TopoDS_Shape SolidOf(const PrismStep& step);

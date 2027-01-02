@@ -2,6 +2,7 @@
 
 #include "profile_sketch.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -131,6 +132,37 @@ bool FormSteps::Make(const CoilStep& step, std::optional<double> volume) {
     }
     if (volume && std::abs(CurrentVolume() - *volume) > step.apart + 1.0e-6 * *volume) {
         TakeBack(2);
+        Restore(before);
+        return false;
+    }
+    ++counts_.coils;
+    return true;
+}
+
+bool FormSteps::Make(const ThreadStep& step, std::optional<double> volume) {
+    const auto before = Save();
+    FeatureNode f = NewFeature(FeatureType::Thread, "Thread");
+    SetBody(f);
+    const kernel::Shape body = kernel::FromOcctShape(Body());
+    for (const auto& face : Session().ListFaces(f.targetBodyId)) {
+        const auto wall = kernel::DescribeCylinderFace(body, face.currentIndex);
+        if (const auto end = EndOfWall(wall, step)) {
+            f.targetFaceId = face.id;
+            f.parameters = {{param::kPitch, step.pitch},
+                            {param::kModeled, 1.0},
+                            {param::kFlipped, *end == WallEnd::Far ? 1.0 : 0.0},
+                            {param::kLeftHanded, step.leftHanded ? 1.0 : 0.0}};
+            if (step.length < wall.value.length - 1.0e-3) { // Otherwise it goes along with the face
+                f.parameters[param::kLength] = step.length;
+            }
+        }
+    }
+    if (f.targetFaceId.empty() || !AddOrRestore({f}, std::nullopt, before)) {
+        Restore(before);
+        return false;
+    }
+    if (volume && std::abs(CurrentVolume() - *volume) > step.apart + 1.0e-6 * *volume) {
+        TakeBack(1);
         Restore(before);
         return false;
     }

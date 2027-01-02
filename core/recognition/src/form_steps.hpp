@@ -20,6 +20,7 @@ protected:
     bool Make(const SweepStep& step, std::optional<double> volume);
     bool Make(const LoftStep& step, std::optional<double> volume);
     bool Make(const CoilStep& step, std::optional<double> volume);
+    bool Make(const ThreadStep& step, std::optional<double> volume);
 
     FeatureCounts counts_;
 
