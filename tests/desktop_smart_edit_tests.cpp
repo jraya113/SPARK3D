@@ -301,15 +301,17 @@ TEST_F(DesktopSmartEditTest, APartGoesToTheProgramOfThePrinter) {
 
 TEST_F(DesktopSmartEditTest, SuggestedTolerancesAreAdded) {
     BlockWithHoles();
+    std::size_t left = 0;
     ClickAndUse(QStringLiteral("suggestTolerancesButton"), [&](QDialog& panel) {
         auto* list = panel.findChild<QListWidget*>(QStringLiteral("suggestions"));
         ASSERT_GE(list->count(), 5);
+        left = static_cast<std::size_t>(list->count()) - 1;
         list->item(list->count() - 1)->setCheckState(Qt::Unchecked);
         Accept(panel);
     });
     const auto set = spark3d::mbd::Parse(session.Record(spark3d::mbd::kAnnotationsRecord));
     ASSERT_TRUE(set) << set.error;
-    EXPECT_GE(set.value.items.size(), 4U);
+    EXPECT_EQ(set.value.items.size(), left) << "The one without its check mark is left out";
 }
 
 } // namespace

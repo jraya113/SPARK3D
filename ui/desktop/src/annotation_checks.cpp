@@ -134,6 +134,8 @@ void AnnotationCommands::OnSuggestTolerances() {
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, suggest);
     connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
+    // A check mark changes what is added, and not the suggestions. They would all be checked again.
+    disconnect(list, &QListWidget::itemChanged, &panel, &ParameterDialog::ValueChanged);
     connect(list, &QListWidget::itemChanged, &panel, show);
     suggest();
     const bool accepted = panel.Run();
