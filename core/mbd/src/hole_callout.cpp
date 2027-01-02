@@ -77,6 +77,16 @@ std::vector<Reference> EqualHoles(const Reference& wall, const PartFeatures& par
     return out;
 }
 
+Annotation OnEqualHoles(Annotation annotation, const PartFeatures& part) {
+    if (const auto* hole = annotation.also.empty() ? nullptr : WholeHoleOf(annotation, part)) {
+        std::erase_if(annotation.also, [&](const Reference& wall) {
+            const auto* other = part.HoleAt(wall);
+            return other && !IsSame(*hole, *other);
+        });
+    }
+    return annotation;
+}
+
 std::vector<Reference> FacesOfHole(const Reference& wall, const PartFeatures& part) {
     const auto* hole = part.HoleAt(wall);
     const auto* own = part.Find(wall);

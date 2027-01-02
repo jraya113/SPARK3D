@@ -69,6 +69,7 @@ void ModelScene::Impl::UseInks() {
     previewLines.actor->GetProperty()->SetColor(used.drawing.data());
     guideDots.actor->GetProperty()->SetColor(used.drawing.data());
     datums->SetInks(used);
+    annotations->SetInk(used.annotation);
 }
 
 void ModelScene::Impl::DrawSketches() {

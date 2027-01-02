@@ -17,6 +17,10 @@ namespace spark3d::mbd {
 /// The holes of the same body that are like this one, each by its narrowest wall, and without the hole itself.
 [[nodiscard]] std::vector<Reference> EqualHoles(const Reference& wall, const PartFeatures& part);
 
+/// The same annotation, but a callout that says all about a hole is only about those other holes that still are like it. They
+/// stay in the annotation that is saved, and come back when they are equal again.
+[[nodiscard]] Annotation OnEqualHoles(Annotation annotation, const PartFeatures& part);
+
 /// All faces of a hole, also the flat ones at its steps and its bottom. Empty for a face that is no wall of a hole.
 [[nodiscard]] std::vector<Reference> FacesOfHole(const Reference& wall, const PartFeatures& part);
 

@@ -109,7 +109,7 @@ io::AssemblyDocument AnnotatedAssemblyOf(const document::ICommandSession& sessio
     if (!set.value.items.empty() || set.value.general != mbd::GeneralTolerance::None) {
         places = mbd::AddToFile(set.value, part, TextAsLines, assembly);
     }
-    const auto onParts = mbd::AddPartsToFile(mbd::ComponentAnnotations(session), part, written, TextAsLines, assembly);
+    const auto onParts = mbd::AddPartsToFile(mbd::ComponentAnnotations(session, true), part, written, TextAsLines, assembly);
     mbd::AddViewsToFile(document::ReadRepresentations(session), places, onParts, assembly);
     return assembly;
 }

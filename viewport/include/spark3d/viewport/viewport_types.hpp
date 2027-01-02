@@ -244,6 +244,7 @@ struct SceneInks {
     Ink axisY{0.10, 0.55, 0.15};
     Ink axisZ{0.12, 0.30, 0.85};
     Ink cornerZ{0.0, 0.0, 1.0}; // Of the small axes in the corner of the view
+    Ink annotation{0.05, 0.16, 0.42};
 };
 
 } // namespace spark3d::viewport

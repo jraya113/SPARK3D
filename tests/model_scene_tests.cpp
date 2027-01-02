@@ -969,6 +969,34 @@ TEST_F(ModelSceneTest, WiderToleranceFindsAnEdgeBesideTheFinger) {
     EXPECT_EQ(scene_.Pick(400.0, edge + 8.0, viewport::SelectionFilter::Bodies).kind, SelectionKind::Body);
 }
 
+TEST_F(ModelSceneTest, AnnotationsTakeTheInkExceptOnPaper) {
+    drawing::ModelAnnotation note;
+    note.id = 7;
+    note.frame = {{1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}};
+    note.at = {50.0, 0.0, 70.0};
+    note.content = std::string("Weld here");
+    const auto isDrawnIn = [this](const viewport::SceneInks::Ink& ink) {
+        auto* actors = renderer_->GetActors();
+        actors->InitTraversal();
+        while (auto* actor = actors->GetNextActor()) {
+            if (std::equal(ink.begin(), ink.end(), actor->GetProperty()->GetColor())) {
+                return true;
+            }
+        }
+        return false;
+    };
+    viewport::SceneInks inks;
+    inks.annotation = {0.31, 0.57, 0.93};
+    scene_.SetAnnotations({note});
+    EXPECT_FALSE(isDrawnIn(inks.annotation));
+    scene_.SetInks(inks);
+    EXPECT_TRUE(isDrawnIn(inks.annotation));
+    scene_.SetAnnotations({note});
+    EXPECT_TRUE(isDrawnIn(inks.annotation)) << "Also one that comes later";
+    scene_.SetStyle(viewport::SceneStyle::Paper);
+    EXPECT_FALSE(isDrawnIn(inks.annotation));
+}
+
 TEST_F(ModelSceneTest, AnnotationsArePickedAndMovedInTheirPlane) {
     drawing::ModelAnnotation note;
     note.id = 7;

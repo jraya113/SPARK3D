@@ -30,7 +30,7 @@ drawing::ModelAnnotation SizeToDraw(const Annotation& annotation, const Size& si
     drawing::ModelSize shown;
     shown.places = PlacesOf(annotation, size.kind, part);
     auto& text = shown.text;
-    text.prefix = CountText(annotation) + size.prefix;
+    text.prefix = CountText(OnEqualHoles(annotation, part)) + size.prefix;
     text.suffix = size.suffix;
     text.decimals = size.decimals;
     text.unit = part.Unit();

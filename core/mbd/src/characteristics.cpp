@@ -51,7 +51,8 @@ public:
     Listing(const AnnotationSet& set, const PartFeatures& part)
         : set_(set), part_(part) {}
 
-    void Add(const Annotation& item, std::vector<Characteristic>& out) const {
+    void Add(const Annotation& written, std::vector<Characteristic>& out) const {
+        const auto item = OnEqualHoles(written, part_);
         Characteristic one;
         one.number = item.number > 0 ? std::to_string(item.number) : std::string();
         one.annotation = item.id;

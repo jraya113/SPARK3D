@@ -2,6 +2,7 @@
 
 #include "math.hpp"
 #include "spark3d/drawing/dimensions.hpp"
+#include "spark3d/mbd/hole_callout.hpp"
 #include "spark3d/mbd/welds.hpp"
 
 #include <algorithm>
@@ -133,6 +134,8 @@ private:
         });
         if (other > 0) {
             Add(Level::Error, std::to_string(other) + " of the other places have another diameter than this size says.");
+        } else if (const auto equal = OnEqualHoles(*item_, part_).also.size(); equal < item_->also.size()) {
+            Add(Level::Error, std::to_string(item_->also.size() - equal) + " of the other holes are no longer like this one, so the callout leaves them out.");
         }
     }
 

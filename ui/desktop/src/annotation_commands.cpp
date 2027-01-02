@@ -582,6 +582,12 @@ void AnnotationEditing::Finish() {
     const bool accepted = panel_.Run();
     workspace_.workspace_.ResetPicking();
     if (accepted) {
+        if (isNew_) { // Or the next one would be about the same face too.
+            if (auto* view = workspace_.workspace_.viewport_) {
+                view->ClearSelection();
+            }
+            workspace_.workspace_.OnSelectionChanged({});
+        }
         *set_.Find(item_.id) = item_;
         workspace_.selectedAnnotation_ = item_.id;
         workspace_.StoreAnnotations(set_,

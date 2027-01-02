@@ -272,8 +272,25 @@ TEST_F(StepDefinition, TheFileSaysWhatThePartIs) {
     EXPECT_FALSE(mbd::TakeProductFromFile(read, *other, taken)); // What the document says stays.
 }
 
+TEST_F(StepDefinition, WhatThePartSaysAboutItselfIsNoMaterial) {
+    set.notes = "BREAK ALL EDGES";
+    for (const bool hasMaterial : {false, true}) {
+        auto out = Parts();
+        out.roots.front().name = "Tr\u00e4ger";
+        if (hasMaterial) {
+            out.roots.front().material = "Steel";
+            out.roots.front().density = 7.85e-6;
+        }
+        mbd::AddProductToFile(session, set, {body}, out);
+        const auto read = Back(out);
+        EXPECT_EQ(read.roots.front().material, hasMaterial ? "Steel" : "");
+        EXPECT_NEAR(read.roots.front().density, out.roots.front().density, 1.0e-9);
+    }
+}
+
 TEST_F(StepDefinition, EveryCopyOfAPartHasItsOwnDatums) {
     Write({Flat({0.0, 0.0, -1.0})}, Sign(drawing::Datum{"A"}));
+    set.items.back().hidden = true; // The tolerance still needs it.
     Write({HoleFace()}, Sign(GeometricTolerance{Characteristic::Perpendicularity, true, "0.1", {"A"}}));
     ASSERT_TRUE(session.SetRecord(mbd::kAnnotationsRecord, mbd::Serialize(set)).ok);
     const auto part = std::filesystem::temp_directory_path() / "spark3d_copies.spark";
@@ -294,7 +311,7 @@ TEST_F(StepDefinition, EveryCopyOfAPartHasItsOwnDatums) {
         root.shape = assembly.GetBodyShape(bodies.back()).value;
         out.roots.push_back(root);
     }
-    const auto places = mbd::AddPartsToFile(mbd::ComponentAnnotations(assembly), mbd::PartFeatures(assembly), bodies, {}, out);
+    const auto places = mbd::AddPartsToFile(mbd::ComponentAnnotations(assembly, true), mbd::PartFeatures(assembly), bodies, {}, out);
     EXPECT_EQ(places, (std::vector<std::size_t>{0, 1, 2, 3}));
     const auto read = Back(out);
     EXPECT_NE(FileText().find(",'A')"), std::string::npos);

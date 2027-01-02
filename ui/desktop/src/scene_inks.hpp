@@ -16,6 +16,9 @@ namespace spark3d::ui::desktop {
     inks.axisY = ink(theme.axisY);
     inks.axisZ = ink(theme.axisZ);
     inks.cornerZ = ink(theme.cornerZ);
+    if (theme.dark) { // Clear on the dark background, and still on a light part
+        inks.annotation = {0.30, 0.58, 0.95};
+    }
     return inks;
 }
 

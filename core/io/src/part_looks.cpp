@@ -13,6 +13,9 @@
 #include <StepBasic_MassUnit.hxx>
 #include <StepBasic_MeasureWithUnit.hxx>
 #include <StepBasic_NamedUnit.hxx>
+#include <StepBasic_Product.hxx>
+#include <StepBasic_ProductDefinition.hxx>
+#include <StepBasic_ProductDefinitionFormation.hxx>
 #include <StepBasic_SiUnit.hxx>
 #include <StepBasic_SiUnitAndMassUnit.hxx>
 #include <StepRepr_DescriptiveRepresentationItem.hxx>
@@ -21,7 +24,9 @@
 #include <StepRepr_PropertyDefinitionRepresentation.hxx>
 #include <StepRepr_Representation.hxx>
 #include <StepRepr_RepresentedDefinition.hxx>
+#include <TCollection_AsciiString.hxx>
 #include <TCollection_HAsciiString.hxx>
+#include <TDataStd_Name.hxx>
 #include <TDataStd_TreeNode.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -163,7 +168,38 @@ void SetColorOfPart(const TDF_Label& part, const ColorRGBA& color) {
     }
 }
 
-void ReadMaterialOfPart(const TDF_Label& part, AssemblyNode& node) {
+WrittenMaterials ReadMaterials(const opencascade::handle<Interface_InterfaceModel>& file) {
+    WrittenMaterials out;
+    std::set<std::string> unclear;
+    for (int i = 1; i <= file->NbEntities(); ++i) {
+        const auto data = opencascade::handle<StepRepr_PropertyDefinitionRepresentation>::DownCast(file->Value(i));
+        const auto property = data.IsNull() ? nullptr : data->Definition().PropertyDefinition();
+        const auto held = data.IsNull() ? nullptr : data->UsedRepresentation();
+        if (property.IsNull() || held.IsNull() || !TextOf(property->Name()).starts_with("material")) {
+            continue;
+        }
+        const auto definition = opencascade::handle<StepBasic_ProductDefinition>::DownCast(property->Definition().Value());
+        const auto formation = definition.IsNull() ? nullptr : definition->Formation();
+        const auto product = formation.IsNull() || formation->OfProduct().IsNull() ? std::string() : TextOf(formation->OfProduct()->Name());
+        for (int item = 1; item <= held->NbItems(); ++item) {
+            const auto text = opencascade::handle<StepRepr_DescriptiveRepresentationItem>::DownCast(held->ItemsValue(item));
+            const auto name = text.IsNull() ? std::string() : TextOf(text->Name());
+            if (name.empty()) {
+                continue;
+            }
+            out.names.insert(name);
+            if (const auto [known, isNew] = out.ofProducts.emplace(product, name); !isNew && known->second != name) {
+                unclear.insert(product);
+            }
+        }
+    }
+    for (const auto& product : unclear) {
+        out.ofProducts.erase(product);
+    }
+    return out;
+}
+
+void ReadMaterialOfPart(const TDF_Label& part, const WrittenMaterials* written, AssemblyNode& node) {
     opencascade::handle<TDataStd_TreeNode> link;
     if (!part.FindAttribute(XCAFDoc::MaterialRefGUID(), link) || !link->HasFather()) {
         return;
@@ -177,6 +213,13 @@ void ReadMaterialOfPart(const TDF_Label& part, AssemblyNode& node) {
         return;
     }
     node.material = TextOf(name);
+    if (written && !written->names.contains(node.material)) {
+        opencascade::handle<TDataStd_Name> product;
+        const auto found = part.FindAttribute(TDataStd_Name::GetID(), product)
+                               ? written->ofProducts.find(TCollection_AsciiString(product->Get()).ToCString())
+                               : written->ofProducts.end();
+        node.material = found == written->ofProducts.end() ? std::string() : found->second;
+    }
 }
 
 std::map<std::string, double> ReadDensities(const opencascade::handle<Interface_InterfaceModel>& file) {
