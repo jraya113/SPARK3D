@@ -215,6 +215,8 @@ add_library(spark3d_ui_desktop STATIC
     src/annotation_commands.cpp
     src/annotation_checks.cpp
     src/annotation_commands.hpp
+    src/annotation_editing.cpp
+    src/annotation_editing.hpp
     src/annotation_view_commands.cpp
     src/annotation_view_commands.hpp
     src/annotation_reports.cpp

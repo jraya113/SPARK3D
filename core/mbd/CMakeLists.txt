@@ -5,6 +5,7 @@ add_library(spark3d_mbd STATIC
     src/advice.cpp
     src/annotations.cpp
     src/annotation_json.cpp
+    src/annotation_placing.cpp
     src/annotation_views.cpp
     src/characteristics.cpp
     src/checks.cpp
