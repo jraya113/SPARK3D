@@ -1,6 +1,7 @@
 // Welds in grooves: V, bevel, U, J and square, with the cuts in the parts.
 #include "solid_helpers.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "weld_borders.hpp"
 #include "weld_sweep.hpp"
 
 #include <BRep_Builder.hxx>
@@ -333,7 +334,7 @@ struct Tools {
 };
 
 /// The cuts and the raw welds along one chain.
-Result<bool> AddAlong(const Chain& chain, const Groove& groove, Tools& tools, std::vector<TopoDS_Shape>& beads, WeldBead& out) {
+Result<bool> AddAlong(const Chain& chain, const Groove& groove, const Ground& ground, Tools& tools, std::vector<TopoDS_Shape>& beads, WeldBead& out) {
     using Out = Result<bool>;
     const int sides = groove.bead.bothSides ? 2 : 1;
     for (const auto& piece : PiecesOf(chain, groove.bead.spans, false)) {
@@ -361,7 +362,10 @@ Result<bool> AddAlong(const Chain& chain, const Groove& groove, Tools& tools, st
         if (isThrough) {
             own = {Joined(own)};
         }
-        std::move(own.begin(), own.end(), std::back_inserter(beads));
+        const double size = 4.0 * groove.thickness + 2.0 * (groove.gap + groove.Opening() + groove.bead.bulge);
+        for (const auto& solid : own) {
+            beads.push_back(groove.isButt ? ground.TrimmedOverBoth(solid, size) : ground.Trimmed(solid, size));
+        }
         if (out.length == 0.0) {
             out.middle = MiddleOf(piece);
         }
@@ -375,6 +379,7 @@ Result<GrooveWeld> Make(const WeldFaces& first, const WeldFaces& second, const G
     GrooveWeld out;
     Tools tools;
     std::vector<TopoDS_Shape> beads;
+    const std::vector<TopoDS_Shape> before{UnwrapShape(first.body), UnwrapShape(second.body)};
     out.bead.isClosed = std::all_of(found.chains.begin(), found.chains.end(), [](const Chain& chain) { return chain.isClosed; });
     for (const auto& chain : found.chains) {
         const Groove groove = GrooveFor(bead, first, second, chain, found.isButt);
@@ -389,7 +394,7 @@ Result<GrooveWeld> Make(const WeldFaces& first, const WeldFaces& second, const G
         }
         out.wasPrepared = out.wasPrepared || groove.isPrepared;
         out.thickness = groove.thickness;
-        if (const auto added = AddAlong(chain, groove, tools, beads, out.bead); !added) {
+        if (const auto added = AddAlong(chain, groove, Ground(chain, before), tools, beads, out.bead); !added) {
             return Out::Failure(added.error);
         }
     }

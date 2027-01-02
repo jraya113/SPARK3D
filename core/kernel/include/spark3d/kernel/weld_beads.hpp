@@ -63,7 +63,7 @@ struct WeldBead {
     double length = 0.0; // Of the root, all pieces on both sides together
     double gap = 0.0;    // The largest one between the parts
     bool isClosed = false;
-    bool standsOver = false; // A leg is longer than the face under it
+    bool standsOver = false; // A leg was longer than the face under it, so the weld is smaller
     Vec3 middle{};           // Of the first piece, at the root
     std::vector<WeldSection> sections{}; // Of fillets and grooves, in the order of the weld
 };
