@@ -89,8 +89,19 @@ struct LoftStep {
     double startWeight = 0.0, endWeight = 0.0; // As in kernel::LoftSpec
 };
 
+/// A flat profile that was wound around an axis, such as a thread.
+struct CoilStep {
+    TopoDS_Shape profile; // In a plane with the axis
+    gp_Ax1 axis;
+    double pitch = 0.0;
+    double turns = 0.0;
+    bool leftHanded = false;
+    kernel::BooleanOp op = kernel::BooleanOp::Cut;
+    double apart = 0.0; // How much the volume may differ, because helical faces are only close, in mm3
+};
+
 struct Step {
-    std::variant<BlendStep, HoleStep, PrismStep, TurnStep, ShellStep, SweepStep, LoftStep> what;
+    std::variant<BlendStep, HoleStep, PrismStep, TurnStep, ShellStep, SweepStep, LoftStep, CoilStep> what;
     double volume = 0.0;    // Of the part after this step
     TopoDS_Shape result{};  // The part after this step. Null for the steps of the base shape
 };
@@ -127,8 +138,12 @@ private:
 /// The ones beside freely formed faces, which take much longer.
 [[nodiscard]] std::vector<Peeled> PeelBlendsAtFreeForms(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 [[nodiscard]] std::vector<Peeled> PeelHoles(const TopoDS_Shape& part, const Deadline& deadline, double slack);
+/// Threads and other grooves and ridges around a cylinder.
+[[nodiscard]] std::vector<Peeled> PeelCoils(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 /// A Shell with one open face.
 [[nodiscard]] std::vector<Peeled> PeelShells(const TopoDS_Shape& part, const Deadline& deadline, double slack);
+/// A Shell with ribs, posts or a lip that were added afterwards.
+[[nodiscard]] std::vector<Peeled> PeelFurnishedShells(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 /// The bore of a bent pipe.
 [[nodiscard]] std::vector<Peeled> PeelBores(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 [[nodiscard]] std::vector<Peeled> PeelPockets(const TopoDS_Shape& part, const Deadline& deadline, double slack);
@@ -149,5 +164,6 @@ struct FaceGraph;
 [[nodiscard]] TopoDS_Shape SolidOf(const PrismStep& step);
 [[nodiscard]] TopoDS_Shape SolidOf(const SweepStep& step);
 [[nodiscard]] TopoDS_Shape SolidOf(const LoftStep& step);
+[[nodiscard]] TopoDS_Shape SolidOf(const CoilStep& step);
 
 } // namespace spark3d::recognition

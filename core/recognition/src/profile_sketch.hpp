@@ -6,6 +6,9 @@
 
 #include <gp_Ax1.hxx>
 
+#include <utility>
+#include <vector>
+
 namespace spark3d::recognition {
 
 inline constexpr double kSameEnd = 1.0e-4; // Other programs leave gaps like this between the curves of an outline.
@@ -31,6 +34,8 @@ private:
     int PointAt(const kernel::Vec2& at);
     int AddCurve(kernel::SketchCurveKind kind, std::vector<int> points, double radius = 0.0);
     int AddEdge(const TopoDS_Edge& edge);
+    /// Puts every point between two arcs exactly on both circles. The IDs of the arcs come with their radii.
+    void CrossArcs(const std::vector<std::pair<int, double>>& radii);
     /// Where an arc ends on its neighbor, that end can be a little off its circle. Moves the center to fit both ends.
     void CenterArcs();
 

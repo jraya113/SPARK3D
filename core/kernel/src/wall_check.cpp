@@ -394,13 +394,18 @@ bool KeepDistance(const Sides& sides, const Meshed& result, double step) {
 
 } // namespace
 
-bool HasRoomInside(const TopoDS_Shape& body, const ShapeMap& open, double thickness) {
+double ShareWithRoom(const TopoDS_Shape& body, const ShapeMap& open, double thickness) {
     const double least = std::abs(thickness);
     const Sides sides = SidesOf(body, open, {}, thickness, thickness, kDeflection * least);
-    return std::any_of(sides.walls.begin(), sides.walls.end(), [&](const Side& side) {
-        const std::vector<Place> places = Places(side.triangles, std::max(0.25 * least, SizeOf(body) / 160.0));
-        return std::any_of(places.begin(), places.end(), [&](const Place& place) { return HasRoomBehind(sides, side, place); });
-    });
+    double all = 0.0;
+    double roomy = 0.0;
+    for (const Side& side : sides.walls) {
+        for (const Place& place : Places(side.triangles, std::max(0.25 * least, SizeOf(body) / 160.0))) {
+            all += place.area;
+            roomy += HasRoomBehind(sides, side, place) ? place.area : 0.0;
+        }
+    }
+    return all > 0.0 ? roomy / all : 0.0;
 }
 
 bool WallsAreRight(const TopoDS_Shape& body, const ShapeMap& open, const TopoDS_Shape& walls, double thickness) {

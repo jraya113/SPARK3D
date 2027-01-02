@@ -107,4 +107,35 @@ bool FormSteps::Make(const LoftStep& step, std::optional<double> volume) {
     return true;
 }
 
+bool FormSteps::Make(const CoilStep& step, std::optional<double> volume) {
+    const auto before = Save();
+    const TopoDS_Edge edge = TopoDS::Edge(SubShapes(step.profile, TopAbs_EDGE).FindKey(1));
+    const gp_Vec outwards = gp_Vec(step.axis.Location(), PointOn(edge, 0.3)).Crossed(gp_Vec(step.axis.Direction()));
+    kernel::Plane3 plane;
+    FeatureNode sketch = SketchAt(step.axis.Location(), gp_Dir(outwards), plane);
+    ProfileSketch drawing(plane, Rule());
+    drawing.AddFaces(step.profile);
+    const Extent reach = ExtentAlong(step.profile, step.axis.Direction());
+    gp_Ax1 axis = step.axis;
+    axis.SetLocation(axis.Location().Translated(gp_Vec(axis.Direction()) * (reach.low - Along(axis.Direction(), axis.Location()))));
+    const int line = drawing.AddAxis(axis, reach.Length());
+    sketch.sketch = std::make_shared<const document::SketchData>(drawing.Finish());
+
+    FeatureNode f = NewFeature(FeatureType::Coil, "Coil");
+    SetBody(f);
+    f.referenceFeatureId = sketch.id;
+    f.booleanOp = step.op;
+    f.parameters = {{param::kPitch, step.pitch}, {param::kTurns, step.turns}, {param::kLeftHanded, step.leftHanded ? 1.0 : 0.0}, {param::kAxisLine, static_cast<double>(line)}};
+    if (!AddOrRestore({sketch, f}, std::nullopt, before)) {
+        return false;
+    }
+    if (volume && std::abs(CurrentVolume() - *volume) > step.apart + 1.0e-6 * *volume) {
+        TakeBack(2);
+        Restore(before);
+        return false;
+    }
+    ++counts_.coils;
+    return true;
+}
+
 } // namespace spark3d::recognition

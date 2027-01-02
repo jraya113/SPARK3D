@@ -1,4 +1,4 @@
-#include "mass_properties.hpp"
+#include "spark3d/kernel/mass_properties.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
@@ -11,15 +11,20 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <gp.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace spark3d::kernel {
 
 namespace {
 
 constexpr double kRelativeError = 1.0e-6;
+constexpr double kMisread = 1.0e-5; // Measurements that differ by more can't both be right.
 
 /// Open CASCADE measures extruded and revolved splines wrongly, but the same faces as plain splines
 /// correctly.
@@ -57,18 +62,73 @@ double VolumeOfTriangles(const TopoDS_Shape& shape) {
     return props.Mass();
 }
 
+/// Whether one of the faces goes around more than once, such as the side of a thread or a spring.
+bool HasWindingFace(const TopoDS_Shape& shape) {
+    constexpr int kSteps = 500;
+    for (TopExp_Explorer each(shape, TopAbs_FACE); each.More(); each.Next()) {
+        const BRepAdaptor_Surface surface(TopoDS::Face(each.Current()));
+        if (surface.GetType() < GeomAbs_BezierSurface) {
+            continue;
+        }
+        const double u0 = surface.FirstUParameter();
+        const double v0 = surface.FirstVParameter();
+        const double u1 = surface.LastUParameter();
+        const double v1 = surface.LastVParameter();
+        for (const bool alongU : {true, false}) {
+            double turned = 0.0;
+            gp_Vec before;
+            for (int i = 0; i <= kSteps; ++i) {
+                const double t = static_cast<double>(i) / kSteps;
+                gp_Pnt at;
+                gp_Vec du;
+                gp_Vec dv;
+                surface.D1(alongU ? u0 + t * (u1 - u0) : 0.5 * (u0 + u1), alongU ? 0.5 * (v0 + v1) : v0 + t * (v1 - v0), at, du, dv);
+                const gp_Vec& now = alongU ? du : dv;
+                if (now.Magnitude() > gp::Resolution()) {
+                    turned += before.Magnitude() > gp::Resolution() ? before.Angle(now) : 0.0;
+                    before = now;
+                }
+            }
+            if (turned > 2.5 * std::numbers::pi) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// With a tolerance, Open CASCADE now and then misreads long faces that wind around an axis, such as the sides of a
+/// thread. Without one, it misreads others. A third way, which can take minutes on other faces, then decides.
+GProp_GProps Measure(const TopoDS_Shape& shape, double relativeError) {
+    GProp_GProps adaptive;
+    BRepGProp::VolumeProperties(shape, adaptive, relativeError);
+    GProp_GProps simple;
+    BRepGProp::VolumeProperties(shape, simple);
+    const double size = std::cbrt(std::abs(adaptive.Mass()));
+    if (std::abs(simple.Mass() - adaptive.Mass()) <= kMisread * std::abs(adaptive.Mass()) &&
+        simple.CentreOfMass().Distance(adaptive.CentreOfMass()) <= 10.0 * kMisread * size) {
+        return adaptive;
+    }
+    GProp_GProps judge;
+    if (!HasWindingFace(shape) || BRepGProp::VolumePropertiesGK(shape, judge, 1.0e-4, false, false, true) < 0.0) {
+        return adaptive;
+    }
+    const auto off = [&](const GProp_GProps& each) {
+        return std::abs(each.Mass() - judge.Mass()) / (size * size) + each.CentreOfMass().Distance(judge.CentreOfMass());
+    };
+    return off(simple) < off(adaptive) ? simple : adaptive;
+}
+
 } // namespace
 
-GProp_GProps VolumeProperties(const TopoDS_Shape& shape) {
-    GProp_GProps props;
+GProp_GProps VolumeProperties(const TopoDS_Shape& shape, double relativeError) {
     const TopoDS_Shape measurable = Measurable(shape);
-    BRepGProp::VolumeProperties(measurable, props, kRelativeError);
+    const GProp_GProps props = Measure(measurable, relativeError);
     if (measurable.IsSame(shape)) {
         return props;
     }
     // Some revolved faces that touch their axis are the other way round: wrong as splines, and right as they are.
-    GProp_GProps plain;
-    BRepGProp::VolumeProperties(shape, plain, kRelativeError);
+    const GProp_GProps plain = Measure(shape, relativeError);
     if (std::abs(plain.Mass() - props.Mass()) <= 0.01 * std::abs(props.Mass())) {
         return props;
     }

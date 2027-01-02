@@ -1,6 +1,6 @@
 #include "spark3d/kernel/body_inertia.hpp"
 
-#include "mass_properties.hpp"
+#include "spark3d/kernel/mass_properties.hpp"
 #include "occt_helpers.hpp"
 
 #include <gp_Mat.hxx>

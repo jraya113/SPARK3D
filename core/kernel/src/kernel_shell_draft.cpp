@@ -4,7 +4,7 @@
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include "kernel_helpers.hpp"
-#include "mass_properties.hpp"
+#include "spark3d/kernel/mass_properties.hpp"
 #include "open_shells.hpp"
 #include "shell_bodies.hpp"
 #include "side_work.hpp"
@@ -208,6 +208,19 @@ Result<Shape> HollowTwoWalls(const Shape& solid, const HollowSpec& spec, double 
     }
 }
 
+/// The faces with these indices. Those that the body does not have are left out.
+ShapeMap FacesAt(const Shape& body, const std::vector<int>& indices) {
+    ShapeMap faces;
+    TopExp::MapShapes(UnwrapShape(body), TopAbs_FACE, faces);
+    ShapeMap out;
+    for (const int index : indices) {
+        if (index >= 0 && index < faces.Extent()) {
+            out.Add(faces.FindKey(index + 1));
+        }
+    }
+    return out;
+}
+
 Result<Shape> HollowEvenly(const Shape& solid, const std::vector<int>& openFaceIndices, double thickness, TopologyHistory* history) {
     // Merged faces or thinner walls do not help then.
     const auto isKnown = [](const Result<Shape>& refused) { return refused.error == kNoRoomInside || refused.error == kLoose; };
@@ -227,7 +240,13 @@ Result<Shape> HollowEvenly(const Shape& solid, const std::vector<int>& openFaceI
     };
     const Handle(TimeLimit) limit = new TimeLimit(std::chrono::seconds(30));
     auto made = hollow(thickness, history, *limit);
-    if (made || solid.IsNull() || thickness >= -kEps || isKnown(made) || limit->IsOver()) {
+    if (made || solid.IsNull() || thickness >= -kEps || isKnown(made)) {
+        return made;
+    }
+    if (ShareWithRoom(UnwrapShape(solid), FacesAt(solid, openFaceIndices), thickness) < 0.5) {
+        return Result<Shape>::Failure("The wall is too thick for most of this body, because walls from both sides would meet. Enter a thinner wall");
+    }
+    if (limit->IsOver()) {
         return made;
     }
     // When thin walls work at these faces, only the thickness is wrong.

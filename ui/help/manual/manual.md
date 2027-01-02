@@ -2119,10 +2119,11 @@ A STEP, IGES or BREP file holds only the finished shape. This command finds its 
 **Sizes that belong together**
 
 - **Patterns**: equal holes, posts, pockets and spokes in rows or circles become one feature and a pattern or a mirror. Change the first one, and the others follow. To get more holes in a circle, change the number in the pattern.
+- **Arms and blades**: a hub with blades or spokes becomes one blade and a pattern. To get more blades, change the number in the pattern.
 - **Shared positions**: when holes sit in the middle of posts, both use the same parameter, such as `spacing_x`. Change it in [Parameters](#parametersButton), and both move.
 - **Sketches**: shapes that are the same on both sides of the middle stay so, and one dimension sets the whole width. Equal ribs and fins share their height and thickness.
 
-Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Other free-form surfaces stay as they are, and threads are not recognized. Difficult parts take a minute or longer.
+Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Other free-form surfaces stay as they are. Threads that are cut into the solid come back as a [Coil](#coilButton), so you can change the sizes of the part or use Shell before the thread. Difficult parts take a minute or longer.
 
 **Solids from a 3D scan**
 

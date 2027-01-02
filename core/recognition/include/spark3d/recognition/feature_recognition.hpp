@@ -37,9 +37,10 @@ struct FeatureCounts {
     int shells = 0;
     int sweeps = 0; // Their bores count as pockets
     int lofts = 0;
+    int coils = 0;    // Threads and the like
     int patterns = 0; // Also mirrors. What they repeat counts once
 
-    [[nodiscard]] int Total() const { return extrusions + revolutions + pockets + holes + fillets + chamfers + shells + sweeps + lofts; } // Without patterns
+    [[nodiscard]] int Total() const { return extrusions + revolutions + pockets + holes + fillets + chamfers + shells + sweeps + lofts + coils; } // Without patterns
 };
 
 struct Recognition {

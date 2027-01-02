@@ -9,7 +9,7 @@
 
 namespace spark3d::recognition {
 
-/// Makes the features of shells, sweeps and lofts.
+/// Makes the features of shells, sweeps, lofts and coils.
 class FormSteps : public FeatureList {
 public:
     using FeatureList::FeatureList;
@@ -19,6 +19,7 @@ protected:
     bool Make(const ShellStep& step, std::optional<double> volume);
     bool Make(const SweepStep& step, std::optional<double> volume);
     bool Make(const LoftStep& step, std::optional<double> volume);
+    bool Make(const CoilStep& step, std::optional<double> volume);
 
     FeatureCounts counts_;
 
