@@ -134,7 +134,7 @@ EditHandle TabletBridge::HandleAt(int handle) const {
         kernel::Vec3 middle{};
         for (const auto base : {viewport::SectionCut::Base::Side, viewport::SectionCut::Base::Front,
                                 viewport::SectionCut::Base::Top}) {
-            const auto cut = viewport::MiddleCut(session_, base);
+            const auto cut = viewport::MiddleCut(session_, base, BuildingBox(viewport_));
             middle = Plus(middle, cut.Axis(), cut.offset);
         }
         const kernel::Vec3 from = section_->base == viewport::SectionCut::Base::Face ? section_->face.origin : kernel::Vec3{};

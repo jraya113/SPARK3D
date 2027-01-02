@@ -127,9 +127,6 @@ void TabletBridge::SetShown(bool shown) {
     if (section_ || (viewport_ && viewport_->Section())) {
         section_.reset(); // Each interface has its own.
         ApplySection();
-        if (viewport_) {
-            viewport_->SetSection(std::nullopt);
-        }
     }
     shown_ = shown;
     if (host_) {

@@ -148,6 +148,8 @@ void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
                 quickViewport_, &QuickVtkViewport::MoveStandIn, Qt::UniqueConnection);
         connect(viewport_, &viewport::ViewportWidget::ColoredPartsShown,
                 quickViewport_, &QuickVtkViewport::SetColoredParts, Qt::UniqueConnection);
+        connect(viewport_, &viewport::ViewportWidget::SectionShown,
+                quickViewport_, &QuickVtkViewport::SetSection, Qt::UniqueConnection);
         connect(viewport_, &viewport::ViewportWidget::GuidesShown,
                 quickViewport_, &QuickVtkViewport::SetGuides, Qt::UniqueConnection);
         connect(viewport_, &viewport::ViewportWidget::BodyLooksChanged,

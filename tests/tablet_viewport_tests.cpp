@@ -499,6 +499,17 @@ TEST_F(TabletViewportTest, WhatIsDrawnAfterTheCameraWasSetIsNotCutOff) {
     EXPECT_TRUE(WaitFor([this]() { return ShowsModel(); }, 3000));
 }
 
+TEST_F(TabletViewportTest, TheSectionOfACommandCutsTheModel) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    const auto picture = [this]() { return workspace_->findChild<QQuickWidget*>()->grabFramebuffer(); };
+    const QImage whole = picture();
+    shared_->SetSection(kernel::Plane3{{0.0, 0.0, 5.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}); // As Plan View of a building does
+    EXPECT_TRUE(WaitFor([&]() { return picture() != whole; }));
+    shared_->SetSection(std::nullopt);
+    EXPECT_TRUE(WaitFor([&]() { return picture() == whole; }));
+}
+
 TEST_F(TabletViewportTest, AnEmptyDocumentShowsItsGrid) {
     session_.Reset();
     SyncAll();

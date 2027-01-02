@@ -8790,7 +8790,7 @@ Weight is shown when the document has a material.
 | --- | --- |
 | **Parts** | Lists the parts. Tap a name to find the part, or its eye to hide it. On an open foldable the list stays at the left. |
 | **Measure** | Measures a face or an edge, or the distance between two of them. Double-tap measures a whole part. |
-| **Section** | Cuts the model open. Move the slider or the arrow. |
+| **Section** | Cuts the model or the building open. Move the slider or the arrow. |
 | **Explode** | Moves the parts away from each other. The slider sets how far. |
 | **Look** | Changes edges, light and finish on the screen only. |
 

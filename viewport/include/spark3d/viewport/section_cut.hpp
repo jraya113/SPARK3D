@@ -27,10 +27,10 @@ struct SectionCut {
     [[nodiscard]] kernel::Plane3 Plane() const;
 };
 
-/// A cut through the middle of all bodies.
-[[nodiscard]] SectionCut MiddleCut(const document::ICommandSession& session, SectionCut::Base base);
-/// The smallest and the largest offset at which this cut still touches the bodies.
-[[nodiscard]] std::pair<double, double> ReachOf(const document::ICommandSession& session, const SectionCut& cut);
+/// A cut through the middle of all bodies. `others` is the box of what the view shows beside them, such as a building.
+[[nodiscard]] SectionCut MiddleCut(const document::ICommandSession& session, SectionCut::Base base, const std::optional<kernel::BoundingBox>& others = {});
+/// The smallest and the largest offset at which this cut still touches the bodies or the others.
+[[nodiscard]] std::pair<double, double> ReachOf(const document::ICommandSession& session, const SectionCut& cut, const std::optional<kernel::BoundingBox>& others = {});
 /// A cut just below a flat face. Empty when the item is none.
 [[nodiscard]] std::optional<SectionCut> CutBelow(const document::ICommandSession& session, const SelectionInfo& face);
 

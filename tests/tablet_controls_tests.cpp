@@ -901,6 +901,61 @@ TEST_F(TabletControlsTest, WallsAreDrawnAndSelectedByTaps) {
     EXPECT_EQ(drawn, 2U);
 }
 
+TEST_F(TabletControlsTest, ABuildingIsCutOpen) {
+    std::optional<kernel::Plane3> shown; // What the view of Android gets, which draws the building itself
+    QObject::connect(viewport_, &viewport::ViewportWidget::SectionShown, workspace_.get(), [&](const auto& plane) { shown = plane; });
+    const auto plan = [this]() {
+        Bridge()->run("buildingPlanButton");
+        QTest::qWait(100);
+    };
+    session_.Reset(); // Only the building is there to cut.
+    WhenPanelOpens([](QDialog& panel) { panel.accept(); });
+    Bridge()->run("newBuildingButton");
+    QTest::qWait(400);
+    Bridge()->toggleSection();
+    EXPECT_EQ(Toast(), "Add a body first.") << "nothing is drawn yet";
+    EXPECT_FALSE(shown);
+
+    viewport::CameraState camera; // From above
+    camera.position = {5000, 4000, 50000};
+    camera.focalPoint = {5000, 4000, 0};
+    camera.viewUp = {0, 1, 0};
+    camera.parallelProjection = true;
+    camera.parallelScale = 5000;
+    viewport_->RestoreCameraState(camera);
+    WhenPanelOpens([this](QDialog& panel) {
+        for (const double x : {2000.0, 8000.0}) {
+            const auto at = viewport_->PixelOf({x, 3000.0, 0.0}).value_or(QPointF());
+            Bridge()->tap(at.x(), at.y());
+            QApplication::processEvents();
+        }
+        panel.accept();
+    });
+    Bridge()->run("buildingWallButton");
+    QTest::qWait(600);
+    ASSERT_TRUE(viewport_->ColoredPartsBox());
+
+    plan();
+    ASSERT_TRUE(shown);
+    EXPECT_NEAR(shown->origin.z, 1200.0, 1.0e-6);
+    plan();
+    EXPECT_FALSE(shown);
+
+    Bridge()->toggleSection();
+    ASSERT_TRUE(shown);
+    EXPECT_NEAR(shown->origin.y, 3000.0, 150.0);
+    Bridge()->setSectionBase("side");
+    EXPECT_NEAR(shown->origin.x, 5000.0, 50.0);
+    EXPECT_NEAR(Bridge()->SectionState().value("low").toDouble(), 2000.0, 150.0);
+    EXPECT_NEAR(Bridge()->SectionState().value("high").toDouble(), 8000.0, 150.0);
+    plan(); // The plan, and then the cut from before
+    EXPECT_NEAR(shown->origin.z, 1200.0, 1.0e-6);
+    plan();
+    EXPECT_NEAR(shown->origin.x, 5000.0, 50.0);
+    Bridge()->toggleSection();
+    EXPECT_FALSE(shown);
+}
+
 TEST_F(TabletControlsTest, PointsOfA3DSketchAreTapped) {
     viewport::CameraState camera; // From above, so that a pixel is about 0.4 mm
     camera.position = {50, 30, 1000};
