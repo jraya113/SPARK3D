@@ -66,9 +66,7 @@ StepAnnotation ReadSize(const XCAFDimTolObjects_DimensionObject& object, StepAnn
         size.kind = known->first;
     } else if (type == XCAFDimTolObjects_DimensionType_Size_Angular) {
         size.kind = StepSize::Kind::Angle;
-    } else if (type == XCAFDimTolObjects_DimensionType_Size_Thickness) {
-        size.kind = StepSize::Kind::Distance;
-    } else if (XCAFDimTolObjects_DimensionObject::IsDimensionalLocation(type)) {
+    } else if (type == XCAFDimTolObjects_DimensionType_Size_Thickness || XCAFDimTolObjects_DimensionObject::IsDimensionalLocation(type)) {
         size.kind = StepSize::Kind::Distance; // Such as the one from an outer to an inner side
     } else {
         size.kind = StepSize::Kind::Other;

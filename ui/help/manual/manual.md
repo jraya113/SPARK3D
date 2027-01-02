@@ -3505,8 +3505,8 @@ To show the annotations on a drawing, check **Annotations of the model** in [Bas
 - A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
 - Beads that come from a weld symbol alone are not in the file. [Solid welds](#weldButton) are parts of their own and can be in it.
 - A size without a number gets the one of the model. A note without a face stands where the file puts it.
-- Spark Designer leaves out what it cannot find the face or the words of, and sizes that do not fit the model. It says how many annotations that were.
-- In an assembly, every copy of a part has the annotations from the part's own file. Each part can have a datum A. When such a file is read as one document, the letters of the other parts change to free ones.
+- A size that does not fit the model comes in as a note with its number. Spark Designer leaves out what it cannot find the face or the words of, and says how many annotations that were.
+- In an assembly, every copy of a part has the annotations from the part's own file, also its opposite hand. Each part can have a datum A. When such a file is read as one document, the letters of the other parts change to free ones.
 - When a part of a file from another program stands in several places, only the first one gets the annotations.
 
 #### Size {#modelSizeButton icon=model-size}
@@ -3520,6 +3520,21 @@ Pick a round face or edge, a straight edge, or two faces or edges for the distan
 - **Fit**: a class of ISO 286, such as `H7` or `g6`. The panel shows the limits. It knows sizes up to 500 mm.
 - **Exact**: in a box. A geometric tolerance says how far the place may be off.
 - **Reference**: in brackets, for information only.
+
+**For all equal holes** counts the holes of the same body that are like the picked one, and writes their number before the size, such as `4X`.
+
+A conical face, such as a countersink, has its angle as a size.
+
+#### Hole Callout {#holeCalloutButton icon=model-hole}
+
+Writes all about a hole as one size: its diameter, depth, counterbore, countersink and thread.
+
+Pick the wall of the hole. With a counterbore or countersink, pick the narrow wall. Everything comes from the model and changes with it. The tolerance that you choose is that of the diameter.
+
+- **With depth, counterbore, countersink and thread** writes more than the diameter. Without it, the callout is a plain size.
+- **For all equal holes** is on for a new callout, and puts the number of equal holes before it, such as `4X`.
+- The [Inspection List](#inspectionListButton) has a line for the diameter and for each depth, counterbore, countersink and thread.
+- In a STEP file, other programs get the diameters and the angle as sizes of their own, and the whole callout as text.
 
 #### Note on the model {#modelNoteButton icon=model-note}
 

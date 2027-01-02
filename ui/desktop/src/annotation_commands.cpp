@@ -612,7 +612,8 @@ void AnnotationCommands::EditAnnotation(Annotation item) {
 
     const auto* sign = std::get_if<drawing::Sign>(&item.content);
     const auto* size = std::get_if<mbd::Size>(&item.content);
-    const QString title = sign ? SignTitle(*sign) : size ? (size->wholeHole ? tr("Hole Callout") : tr("Size")) : tr("Note");
+    const QString title = sign ? SignTitle(*sign) : size ? (size->wholeHole ? tr("Hole Callout") : tr("Size"))
+                                                         : tr("Note");
     const bool isWeld = sign && std::holds_alternative<drawing::Weld>(*sign);
     const bool takesTwo = size || isWeld || (sign && (std::holds_alternative<drawing::Datum>(*sign) || std::holds_alternative<drawing::GeometricTolerance>(*sign)));
     AnnotationEditing(*this, item, model, part, isNew, set, sign, size, title, isWeld, takesTwo).Run();

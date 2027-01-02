@@ -255,8 +255,8 @@ private:
             const bool hasTwo = item->on.size() > 1;
             kind = *one.size == SizeKind::Diameter ? "Diameter" : *one.size == SizeKind::Radius ? "Radius"
                                                               : *one.size == SizeKind::Angle    ? (hasTwo ? "AngleBetween" : "Angle")
-                                                               : hasTwo                           ? "DistanceBetween"
-                                                                                                  : "Length";
+                                                              : hasTwo                          ? "DistanceBetween"
+                                                                                                : "Length";
             content = Limits(one);
             target = Tag("TargetValue", Number(*one.nominal)) + (kind.ends_with("Between") ? Tag("AnalysisMode", "THREEDIMENSIONAL") : std::string());
         } else if (const auto roughness = RoughnessOf(*item)) {

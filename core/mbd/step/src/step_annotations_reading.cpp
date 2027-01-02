@@ -224,7 +224,8 @@ std::string SizeText(const StepSize& from, double unit, drawing::DimensionStanda
     text.standard = standard;
     text.unit = unit;
     text.decimals = std::clamp(from.decimals, 0, 6);
-    text.prefix = size.prefix + (size.kind == SizeKind::Diameter ? "\u00d8" : size.kind == SizeKind::Radius ? "R" : "");
+    text.prefix = size.prefix + (size.kind == SizeKind::Diameter ? "\u00d8" : size.kind == SizeKind::Radius ? "R"
+                                                                                                            : "");
     text.suffix = size.suffix;
     if (size.kind == SizeKind::Angle) {
         text.kind = drawing::DimensionKind::Angle;
