@@ -63,7 +63,6 @@ protected:
     void TakeBack(std::size_t nodes);
 
 private:
-    friend class HoleReplay; // Makes the holes of a design history again
     std::string bodyId_;
     std::unique_ptr<document::DocumentSession> session_ = std::make_unique<document::DocumentSession>();
     std::vector<document::FeatureNode> features_;

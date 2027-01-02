@@ -73,6 +73,9 @@ struct Blend {
     }
 };
 
+class HoleReplay;
+class ExtrusionReplay;
+
 class Replay : public FeatureList {
 public:
     /// `sheet` says which of the possible first sheets is taken.

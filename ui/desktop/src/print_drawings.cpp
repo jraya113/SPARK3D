@@ -132,7 +132,9 @@ private:
     void Report(const QString& done);
     bool WriteEach();
     bool WriteOne();
+#ifdef SPARK3D_HAS_PRINTER
     void Print();
+#endif
 
     DesktopWorkspace& workspace_;
     ParameterDialog panel_{DesktopWorkspace::tr("Print Drawings"), &workspace_};
@@ -312,6 +314,7 @@ bool DrawingPrinting::WriteOne() {
     return true;
 }
 
+#ifdef SPARK3D_HAS_PRINTER
 void DrawingPrinting::Print() {
     QPrinter printer(QPrinter::HighResolution);
     printer.setDocName(jobs_.size() == 1 ? jobs_.front().name : DesktopWorkspace::tr("Drawings"));
@@ -329,6 +332,7 @@ void DrawingPrinting::Print() {
     }
     Report(printed ? DesktopWorkspace::tr("Sent %1 sheets to the printer.").arg(count_) : QString());
 }
+#endif
 
 void DesktopWorkspace::OnPrintDrawings() {
     ribbon_->setCurrentIndex(drawingTabIndex_);

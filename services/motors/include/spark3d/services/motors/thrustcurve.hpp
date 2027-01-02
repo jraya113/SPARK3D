@@ -61,7 +61,10 @@ struct FoundMotor {
 /// while it lives.
 class ThrustCurveClient final : public QObject {
 public:
-    explicit ThrustCurveClient(QUrl address = QUrl(QStringLiteral("https://www.thrustcurve.org/api/v1/")),
+    /// The address of ThrustCurve.org.
+    [[nodiscard]] static QUrl UsualAddress() { return QUrl(QStringLiteral("https://www.thrustcurve.org/api/v1/")); }
+
+    explicit ThrustCurveClient(QUrl address = UsualAddress(),
                                QObject* parent = nullptr);
     ~ThrustCurveClient() override;
 

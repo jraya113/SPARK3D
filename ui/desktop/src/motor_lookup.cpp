@@ -53,7 +53,7 @@ private:
     QLabel* note_ = nullptr;
     QDialogButtonBox* buttons_ = nullptr;
     QPushButton* ok_ = nullptr;
-    ThrustCurveClient client_{address_.isEmpty() ? ThrustCurveClient() : ThrustCurveClient(address_)};
+    ThrustCurveClient client_{address_.isEmpty() ? ThrustCurveClient::UsualAddress() : address_};
     std::vector<ListedMotor> motors_;
     std::optional<rocketry::Motor> chosen_;
 };
